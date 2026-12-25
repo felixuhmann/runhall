@@ -1,5 +1,5 @@
 import type { Editor } from "@tiptap/core";
-import { Focus as FocusedBlock, Placeholder, Selection } from "@tiptap/extensions";
+import { Placeholder, Selection } from "@tiptap/extensions";
 import { keydownHandler } from "@tiptap/pm/keymap";
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import { cn } from "cn";
@@ -33,7 +33,7 @@ import { Search } from "./search.ts";
 import { SlashMenu } from "./slash.tsx";
 import { Tables } from "./tables.ts";
 import { Toolbar } from "./toolbar.tsx";
-import { elementAt, useScrollMemory, useTypewriter } from "./view.ts";
+import { elementAt, useScrollMemory } from "./view.ts";
 
 const extensions = [
   ...schemaExtensions,
@@ -42,7 +42,6 @@ const extensions = [
   Paste,
   Completion,
   Selection.configure({ className: "kept-selection" }),
-  FocusedBlock.configure({ className: "has-focus", mode: "shallowest" }),
   Placeholder.configure({
     showOnlyCurrent: false,
     placeholder: ({ editor, node, hasAnchor }) => {
@@ -147,7 +146,6 @@ export function RichText({
   });
   const session: Session = { ...outer, editor };
   const { open, view } = session;
-  useTypewriter(editor, view.isTypewriter);
   useScrollMemory(editor, pageId);
   useCompletion(editor, { isOn: view.isCompleting, workspaceId: workspace.id, pageId });
 
@@ -266,13 +264,7 @@ export function RichText({
         ) : null}
         {panel === "find" ? <FindBar {...shared} /> : null}
       </div>
-      <div
-        data-writing
-        data-focus-mode={view.isFocused}
-        data-typewriter={view.isTypewriter}
-        className="page-text relative min-w-0"
-        style={{ "--page-zoom": String(view.zoom) }}
-      >
+      <div data-writing className="page-text relative min-w-0">
         <EditorContent editor={editor} />
         <SelectionMenu
           session={session}

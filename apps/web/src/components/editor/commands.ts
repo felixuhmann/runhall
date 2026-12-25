@@ -12,9 +12,7 @@ import {
   Bold,
   Code,
   Code2,
-  Crosshair,
   Eraser,
-  Focus,
   Heading1,
   Heading2,
   Heading3,
@@ -31,7 +29,6 @@ import {
   PanelTop,
   Quote,
   Redo2,
-  RotateCcw,
   Save,
   Search,
   Sparkles,
@@ -41,14 +38,11 @@ import {
   Trash2,
   Type,
   Undo2,
-  ZoomIn,
-  ZoomOut,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { CALLOUTS } from "@/lib/callouts";
 import type { CalloutKind } from "@/lib/callouts";
 import { rangeIn } from "./passage.ts";
-import { zoomed } from "./view.ts";
 import type { View } from "./view.ts";
 
 export type Panel =
@@ -191,36 +185,14 @@ const panel = (
   },
 });
 
-const toggle = (
-  id: string,
-  label: string,
-  icon: LucideIcon,
-  setting: "isToolbarOpen" | "isFocused" | "isTypewriter" | "isCompleting",
-  keys?: string,
-): ViewCommand => ({
+const toggle = (id: string, label: string, icon: LucideIcon, setting: keyof View): ViewCommand => ({
   id,
   label,
   icon,
   group: "View",
-  ...(keys ? { keys, isGlobal: true } : null),
   isActive: ({ view }) => view[setting],
   run: ({ changeView }) => {
     changeView((view) => ({ [setting]: !view[setting] }));
-  },
-});
-
-const zoom = (
-  id: string,
-  label: string,
-  icon: LucideIcon,
-  next: (zoom: number) => number,
-): ViewCommand => ({
-  id,
-  label,
-  icon,
-  group: "View",
-  run: ({ changeView }) => {
-    changeView((view) => ({ zoom: next(view.zoom) }));
   },
 });
 
@@ -466,12 +438,7 @@ export const COMMANDS = {
   },
 
   toolbar: toggle("toolbar", "Formatting toolbar", PanelTop, "isToolbarOpen"),
-  focusMode: toggle("focus-mode", "Focus mode", Focus, "isFocused", "Mod-Shift-f"),
-  typewriter: toggle("typewriter", "Typewriter mode", Crosshair, "isTypewriter"),
   completion: toggle("completion", "AI suggestions while writing", Sparkles, "isCompleting"),
-  zoomIn: zoom("zoom-in", "Larger text", ZoomIn, (now) => zoomed(now, 0.1)),
-  zoomOut: zoom("zoom-out", "Smaller text", ZoomOut, (now) => zoomed(now, -0.1)),
-  zoomReset: zoom("zoom-reset", "Usual text size", RotateCcw, () => 1),
   outline: panel("outline", "Outline", ListTree, "View"),
   shortcuts: panel("shortcuts", "Keyboard shortcuts", Keyboard, "View", { keys: "?" }),
 } satisfies Record<string, EditorCommand>;

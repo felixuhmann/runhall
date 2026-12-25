@@ -4,10 +4,7 @@ import { z } from "zod";
 
 const settings = z.object({
   isToolbarOpen: z.boolean(),
-  isFocused: z.boolean(),
-  isTypewriter: z.boolean(),
   isCompleting: z.boolean(),
-  zoom: z.number().min(0.8).max(1.4),
 });
 
 export type View = z.output<typeof settings>;
@@ -15,10 +12,7 @@ export type View = z.output<typeof settings>;
 const KEY = "runhall-editor";
 const usual: View = {
   isToolbarOpen: true,
-  isFocused: false,
-  isTypewriter: false,
   isCompleting: true,
-  zoom: 1,
 };
 
 function stored(): View {
@@ -42,9 +36,6 @@ export function useView() {
   return { view, change };
 }
 
-export const zoomed = (zoom: number, step: number) =>
-  Math.min(1.4, Math.max(0.8, Math.round((zoom + step) * 10) / 10));
-
 const isElement = (part: EventTarget): part is Element => "closest" in part;
 const isNode = (part: EventTarget): part is Node => "parentElement" in part;
 
@@ -63,36 +54,6 @@ export function scrollerOf(element: HTMLElement | null): HTMLElement | null {
     next = next.parentElement;
   }
   return next;
-}
-
-/** Keeps the line someone writes in at the middle of the screen. */
-export function useTypewriter(editor: Editor, isOn: boolean) {
-  useEffect(() => {
-    if (!isOn) {
-      return;
-    }
-    let frame = 0;
-    const center = () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        const scroller = editor.isDestroyed ? null : scrollerOf(editor.view.dom);
-        if (!scroller || !editor.view.hasFocus()) {
-          return;
-        }
-        const { top, bottom } = editor.view.coordsAtPos(editor.state.selection.head);
-        const box = scroller.getBoundingClientRect();
-        scroller.scrollBy({ top: (top + bottom) / 2 - (box.top + box.height / 2) });
-      });
-    };
-    editor.on("transaction", center);
-    editor.on("focus", center);
-    center();
-    return () => {
-      cancelAnimationFrame(frame);
-      editor.off("transaction", center);
-      editor.off("focus", center);
-    };
-  }, [editor, isOn]);
 }
 
 /** Opens a page where this window last left it. */

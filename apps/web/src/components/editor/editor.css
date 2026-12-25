@@ -93,11 +93,6 @@
   background-color: oklch(0.65 0.2 55 / 0.8);
 }
 
-/* Room below, so that the last line can stand in the middle too. */
-.page-text[data-typewriter="true"] .ProseMirror {
-  padding-bottom: 45vh;
-}
-
 .page-text .kept-selection {
   background-color: color-mix(in oklab, var(--primary) 18%, transparent);
 }
@@ -131,13 +126,6 @@
 .ghost-hint kbd {
   font: inherit;
   color: var(--foreground);
-}
-
-.page-text[data-focus-mode="true"] .ProseMirror > * {
-  transition: opacity 200ms ease;
-}
-.page-text[data-focus-mode="true"] .ProseMirror-focused > :not(.has-focus) {
-  opacity: 0.3;
 }
 
 .page-text {

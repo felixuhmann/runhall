@@ -52,7 +52,7 @@
   .page-text .typeset {
     --typeset-leading: 1.7;
     --typeset-flow: 1em;
-    font-size: calc(0.9375rem * var(--page-zoom, 1));
+    font-size: 0.9375rem;
   }
 
   .page-text .typeset :is(h2, h3, h4) {

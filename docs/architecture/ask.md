@@ -106,6 +106,5 @@ Start with a team of two. Both can read “Launch plan”. Only the first can re
 
 - [ ] Search the repository for Ask, runs, worker, model connections, `AUTH_SECRET` and “no AI runtime”. Compare every reference with the verified behavior.
 - [ ] Turn the affected part of this plan and of [agent runs](agent-runs.md) into a description of what was built. Update [architecture](README.md), `README.md`, `AGENTS.md`, `.env.example` and the feature map of verify-runhall.
-- [ ] Update the wireframes of new screens in FigCraft and save the file.
 - [ ] Leave meeting notes and story criteria as they are. Raise any mismatch before closing.
 - [ ] Render the diagrams, check links and rerun the affected verification. Attach the results.
