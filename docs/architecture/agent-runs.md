@@ -127,11 +127,46 @@ The worker’s one operation is “do the next step of this run from what is sav
 
 ## Later, on the same runs
 
-| Next                        | How it fits                                                                                               |
-| --------------------------- | --------------------------------------------------------------------------------------------------------- |
-| Questions and approvals     | A run waits without a worker until someone answers                                                        |
-| Schedules and webhooks      | They add a run                                                                                            |
-| Helpers working in parallel | A run starts child runs and receives their results                                                        |
-| Outside writes              | Save the intent before sending and check the destination after a crash                                    |
-| Files and code              | A sandbox is a tool the worker calls. It never holds keys. **No story covers this for hosted agents yet** |
-| Paired Mac                  | Claude Code and Codex add events to the same thread                                                       |
+| Next                        | How it fits                                                            |
+| --------------------------- | ---------------------------------------------------------------------- |
+| Questions and approvals     | A run waits without a worker until someone answers                     |
+| Schedules and webhooks      | They add a run                                                         |
+| Helpers working in parallel | A run starts child runs and receives their results                     |
+| Outside writes              | Save the intent before sending and check the destination after a crash |
+| Files and code              | The [sandbox](agent-runs.md#files-and-code) below                      |
+| Paired Mac                  | Claude Code and Codex add events to the same thread                    |
+
+## Files and code
+
+```mermaid
+flowchart LR
+    W[Worker] -->|start, read, stop| S[Sandbox service]:::new
+    S --> C[One sandbox per conversation]:::new
+    W <-->|pages and connected tools| T[Tools, as the person who asked]
+    C -->|finished files| F[(Files kept with the conversation)]:::new
+    C -. no keys, no internet by default .-> X[Outside world]
+    classDef new stroke-width:3px,stroke-dasharray:6 4
+```
+
+**Proposed as the slice after Ask. No story exists yet.** Ask reads text pages and needs no sandbox. Agents that work on spreadsheets, write documents or run code do.
+
+- **The loop stays outside.** The worker starts a sandbox only when the agent needs one. Losing the sandbox does not lose the run.
+- **One per conversation.** A folder shared by the whole company would let one person’s restricted page reach another person’s agent.
+- **No keys inside.** Pages and connected tools go through the worker, which checks access. Internet access is an allowlist.
+- **Long commands get an ID.** After a crash the next worker looks the command up instead of starting it again.
+- **Off until isolation is set up.** Plain Docker shares the kernel with the server. Onyx also leaves its [Docker Compose sandboxes off by default](https://docs.onyx.app/deployment/local/docker) and warns that control of the Docker socket is control of the host.
+
+Prototype before choosing. [microsandbox](https://lizard.build/blog/microsandbox) and [E2B](https://github.com/e2b-dev/runtime/blob/main/self-host.md) start small virtual machines and need a server with KVM, which many rented servers lack. [OpenSandbox](https://github.com/opensandbox-group/OpenSandbox) runs on Docker. gVisor is the stronger container option without KVM. Compare start time, isolation, recovery and what a self-hoster must install.
+
+## Open
+
+| Question                                                 | Proposed answer                                                                                         | Settled by               |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------ |
+| Does pg-boss survive our crash tests?                    | Yes, otherwise the prototype’s queue                                                                    | PR 2                     |
+| Can every model continue from saved reasoning?           | Save the provider’s whole reply                                                                         | PR 2, with real models   |
+| How large is a model’s window? Many endpoints do not say | The owner enters it when connecting a model. Without it, summarize when the provider refuses the length | PR 1 and 3               |
+| What survives several summaries?                         | Measure 10 early facts                                                                                  | PR 3                     |
+| Does word search find enough?                            | Measure 30 questions before adding search by meaning                                                    | PR 4                     |
+| Tokens or money?                                         | Tokens. Most endpoints do not report prices                                                             | Founder                  |
+| How many runs fit on one server?                         | Unknown                                                                                                 | Load test before release |
+| Which sandbox, and when?                                 | The slice after Ask, chosen by a prototype                                                              | Founder                  |
