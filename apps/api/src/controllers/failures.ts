@@ -1,0 +1,29 @@
+import type { ProblemCode } from "@company/shared";
+import type { ErrorHandler } from "hono";
+import { routePath } from "hono/route";
+import { logFailure } from "../services/failure-log.ts";
+import { isProblem } from "../services/problem.ts";
+
+const statuses = {
+  invalid: 400,
+  unauthenticated: 401,
+  forbidden: 403,
+  not_found: 404,
+  already_member: 409,
+  owner_must_stay: 409,
+  seats_full: 409,
+  wrong_account: 409,
+  mail_failed: 502,
+} as const satisfies Record<ProblemCode, number>;
+
+export const onError: ErrorHandler = (error, c) => {
+  const what = c.req.method + " " + routePath(c, -1) + " failed";
+  if (!isProblem(error)) {
+    logFailure(what, error);
+    return c.body(null, 500);
+  }
+  if (error.cause) {
+    logFailure(what, error.cause);
+  }
+  return c.json({ error: error.code }, statuses[error.code]);
+};

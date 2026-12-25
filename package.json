@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "stack": "node scripts/stack.mjs",
-    "dev": "turbo run dev",
+    "dev": "node --env-file-if-exists=.env node_modules/turbo/bin/turbo run dev --env-mode=loose",
     "build": "turbo run build",
     "catalog": "node scripts/catalog.mjs",
     "db:generate": "pnpm --filter @company/db generate",
