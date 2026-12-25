@@ -161,4 +161,4 @@ The loop runs hosted work on the workspace’s key. Claude Code and Codex on a p
 
 The founder also asked about TanStack AI. It sits at the same level as the Vercel AI SDK and [could do this job](https://tanstack.com/ai/latest/docs/chat/agentic-cycle). The recommendation is to stay with the Vercel AI SDK. Our crash and access tests ran on it. TanStack AI [reached 1.0](https://tanstack.com/blog/tanstack-ai-1-0) on 23 October 2026 and has not been tested here. Its main additions concern the browser side of a chat, which Ask does not use. Only the loop’s own module may import the SDK, so changing later stays a small job.
 
-The founder asked for a [design for Ask](../../architecture/ask.md). Building it is not approved.
+The founder asked for a [design for Ask](../../architecture/ask.md). Building it is not approved. The founder wants several model connections in one workspace, each with its own address and key. The existing test key may be used for checks with a real model.

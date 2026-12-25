@@ -4,17 +4,17 @@
 
 Ask lets a member put a question to the workspace and get an answer that links to the exact words behind it. It covers parts of [MEM-2](../requirements/company-brain.md#mem-2-ask-for-a-reason), [MEM-13](../requirements/company-brain.md#mem-13-ask-the-brain-in-conversation), [MODEL-1](../requirements/providers.md#model-1-bring-an-endpoint) and [MODEL-2](../requirements/providers.md#model-2-account-for-usage). Those stories stay Draft.
 
-| In this slice                                | Later                                                   |
-| -------------------------------------------- | ------------------------------------------------------- |
-| Ask from the brain and ask follow-ups        | Shared threads, co-owners and the inbox                 |
-| Answers from pages, with sources that open   | Meetings, issues and the graph as sources               |
-| One model connection for each workspace      | A model for each agent, and personal plans on a Mac     |
-| Stop an answer and ask again after a failure | Agents, schedules, connected tools and anything written |
+| In this slice                                       | Later                                                   |
+| --------------------------------------------------- | ------------------------------------------------------- |
+| Ask from the brain and ask follow-ups               | Shared threads, co-owners and the inbox                 |
+| Answers from pages, with sources that open          | Meetings, issues and the graph as sources               |
+| Several model connections, one of them used for Ask | A model for each agent, and personal plans on a Mac     |
+| Stop an answer and ask again after a failure        | Agents, schedules, connected tools and anything written |
 
 ## What a person sees
 
 1. They type a question on the brain page. A conversation opens and shows what is happening, such as “Searching pages” or “Reading Launch plan”.
-2. The whole answer appears once it has been checked. Each claim carries a numbered source. Opening one shows the page beside the conversation with the passage highlighted.
+2. The whole answer appears once its [sources](ask.md#sources) have been checked. Each claim carries a numbered source. Opening one shows the page beside the conversation with the passage highlighted.
 3. A follow-up continues the conversation. New conversation starts without any earlier context.
 4. If the pages do not say, the answer says so. An answer without a single valid source is labelled that way.
 5. If the page changed after the answer, the source still shows the words that were used and says there is a newer version.
@@ -48,7 +48,7 @@ flowchart LR
 
 ## Sources
 
-The model marks a claim with the number of a passage. Code accepts a marker only if that passage was sent to the model in this run, and removes any other. A source is stored as page, revision and position in the text. The words are not copied, so they exist once and [page revisions](README.md#shared-pages) never change.
+A source is a passage from a page in this workspace, such as one paragraph of “Launch plan”. The model marks a claim with the number of a passage. Code accepts a marker only if that passage was sent to the model in this run, and removes any other. It is stored as page, revision and position in the text. The words are not copied, so they exist once and [page revisions](README.md#shared-pages) never change.
 
 This proves that a source exists and was read. It does not prove that the passage supports the claim. Only the [evaluation](ask.md#proof) measures that.
 
@@ -58,15 +58,15 @@ Pages can contain text that tries to instruct the model. The tools cannot write 
 
 ## What is stored
 
-| Record             | Holds                                                                                                  |
-| ------------------ | ------------------------------------------------------------------------------------------------------ |
-| `model_connection` | One for each workspace. Address, model name and the encrypted key.                                     |
-| `thread`           | One conversation. Belongs to one membership and ends with it.                                          |
-| `message`          | A question or an answer, in order. The browser picks the question’s ID, so sending twice asks once.    |
-| `run`              | The work on one question. Status, attempt, worker lease and reason for failure. One active per thread. |
-| `run_step`         | One model request, written before it is sent. Model, times, tokens and error code. Never any text.     |
-| `run_page`         | Each page and revision whose title or text was sent to the model.                                      |
-| `citation`         | Which passage supports which marker in an answer.                                                      |
+| Record             | Holds                                                                                                                       |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| `model_connection` | Any number for each workspace. Name, address, encrypted key and the models to use. One model is marked as the one Ask uses. |
+| `thread`           | One conversation. Belongs to one membership and ends with it.                                                               |
+| `message`          | A question or an answer, in order. The browser picks the question’s ID, so sending twice asks once.                         |
+| `run`              | The work on one question. Status, attempt, worker lease and reason for failure. One active per thread.                      |
+| `run_step`         | One model request, written before it is sent. Connection, model, times, tokens and error code. Never any text.              |
+| `run_page`         | Each page and revision whose title or text was sent to the model.                                                           |
+| `citation`         | Which passage supports which marker in an answer.                                                                           |
 
 Every table is a workspace table with its own row-level security policy. Only the owner of a conversation can read it. The workspace owner gets no exception here.
 
@@ -82,12 +82,16 @@ Saving the answer is one transaction. It checks the lease, the membership and ev
 
 The browser asks for progress about once a second. A live connection can replace that when shared threads need it.
 
-## The model connection
+## Model connections
 
-A workspace connects any endpoint that speaks the OpenAI chat format. That includes OpenRouter, OpenAI and local servers such as Ollama. The Test button reports tool calls, structured results and streaming separately. Ask needs only tool calls. A connection that fails the test is not saved, and the previous one keeps working.
+A workspace can hold several connections, each with its own name, address, key and models. Two connections can use the same address with different keys. Any endpoint that speaks the OpenAI chat format works. That includes OpenRouter, OpenAI and local servers such as Ollama.
 
-- **Only the workspace owner can change it.** Whoever controls the endpoint receives the text of restricted pages that others ask about. Admins cannot read those pages, so they must not be able to choose where the text goes.
-- **The key is encrypted** with a separate secret from the environment and never returned to a browser. Changing the address requires entering the key again, so a stored key cannot be sent to a new server.
+The owner picks which connection and model Ask uses. Changing it affects the next question. A run keeps the connection it started with. If that connection fails, the run fails with the reason and never moves to another key by itself, because that would send page text to a different provider and charge a different account. The connection Ask uses cannot be deleted until another is picked. Agents can later pick from the same list.
+
+The Test button reports tool calls, structured results and streaming separately. Ask needs only tool calls. A new or changed connection that fails the test is not saved, and the existing ones keep working.
+
+- **Only the workspace owner can manage connections.** Whoever controls the endpoint receives the text of restricted pages that others ask about. Admins cannot read those pages, so they must not be able to choose where the text goes.
+- **Each key is encrypted** with a separate secret from the environment and never returned to a browser. Changing the address requires entering the key again, so a stored key cannot be sent to a new server.
 - **Addresses are restricted.** The server accepts public HTTPS addresses and checks where the name resolves. A private address, such as a local Ollama, works only if the operator lists it in the environment.
 - **The screen says** that page text goes to this provider.
 
@@ -106,7 +110,7 @@ Answer quality needs a real model. A set of about 20 questions with an answer an
 
 ## Order of work
 
-1. Model connection, its test and its settings screen.
+1. Model connections, their test and their settings screen.
 2. Conversations, runs and the loop in the API, with the scripted model.
 3. Ask, conversation, conversation list and source screens, with their wireframes.
 4. The question set on a real model.
@@ -117,8 +121,8 @@ Answer quality needs a real model. A set of about 20 questions with an answer an
 | -------------------------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
 | Who sees a conversation    | Only the person who asked                      | No sharing until shared threads are built. Sharing also needs a rule for readers with less access.   |
 | How the answer appears     | Complete, after its sources and access checked | A wait of several seconds with progress shown. Word by word would show text before it is checked.    |
-| Which providers            | Any endpoint in the OpenAI chat format         | Direct Anthropic and Google connections come later. Both are reachable through OpenRouter meanwhile. |
-| Who connects the model     | The workspace owner                            | An admin cannot set it up for them.                                                                  |
+| Which providers            | Several connections in the OpenAI chat format  | Direct Anthropic and Google connections come later. Both are reachable through OpenRouter meanwhile. |
+| Who manages connections    | The workspace owner                            | An admin cannot set them up.                                                                         |
 | What answers can draw on   | Pages only                                     | Questions about meetings and issues wait for those features.                                         |
 | When a member is removed   | Their conversations are deleted                | Nobody can recover them.                                                                             |
-| Key for the real-model run | A new key with a small spending limit          | Without it, the quality of answers stays unmeasured.                                                 |
+| Key for the real-model run | Decided. Use the existing test key             | Invented pages only, within its spending limit.                                                      |
