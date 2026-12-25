@@ -1,7 +1,10 @@
 import { endpoints } from "@company/shared";
 import type { Context, Hono, MiddlewareHandler } from "hono";
+import { streamSSE } from "hono/streaming";
 import { rateLimiter } from "hono-rate-limiter";
 import { z } from "zod";
+import { ask, followConversation, readConversation, stopRun } from "../services/ask.ts";
+import { logFailure } from "../services/failure-log.ts";
 import { editInstallation, signUpsOn } from "../services/installation.ts";
 import { acceptInvitation, previewInvitation, signUpInvited } from "../services/joining.ts";
 import { listModels, pickAskModel, removeConnection, saveConnection } from "../services/models.ts";
@@ -28,7 +31,7 @@ import {
   sendPasswordReset,
   transferOwnership,
 } from "../services/people.ts";
-import { Problem } from "../services/problem.ts";
+import { isProblem, Problem } from "../services/problem.ts";
 import type { Actor, Runtime } from "../services/runtime.ts";
 import { createWorkspace, editWorkspace, me, readWorkspace } from "../services/workspaces.ts";
 import type { AppEnv } from "./app.ts";
@@ -63,6 +66,11 @@ const countingNumber = z
 const pageIn = (param: (name: "workspaceId" | "pageId") => string) => ({
   workspaceId: param("workspaceId"),
   pageId: param("pageId"),
+});
+
+const conversationIn = (param: (name: "workspaceId" | "conversationId") => string) => ({
+  workspaceId: param("workspaceId"),
+  conversationId: param("conversationId"),
 });
 
 const connectionIn = (param: (name: "workspaceId" | "connectionId") => string) => ({
@@ -113,12 +121,14 @@ interface Guards {
   authenticate: MiddlewareHandler<AppEnv>;
   /** Caps the emails one person can send to others. Counts are kept in this process. */
   limitEmails: boolean;
+  /** Ends open streams. */
+  closing: AbortSignal;
 }
 
 export function registerRoutes(
   app: Hono<AppEnv>,
   runtime: Runtime,
-  { authenticate, limitEmails }: Guards,
+  { authenticate, limitEmails, closing }: Guards,
 ) {
   function open<Path extends string, Input extends z.ZodType, Output extends z.ZodType>(
     endpoint: Endpoint<Path, Input, Output>,
@@ -252,6 +262,45 @@ export function registerRoutes(
   signedIn(endpoints.searchPages, (actor, { input, param }) =>
     searchPages(runtime, actor, param("workspaceId"), input.query),
   );
+
+  signedIn(endpoints.ask, (actor, { input, param }) =>
+    ask(runtime, actor, conversationIn(param), input),
+  );
+  signedIn(endpoints.conversation, (actor, { param }) =>
+    readConversation(runtime, actor, conversationIn(param)),
+  );
+  signedIn(endpoints.stopRun, (actor, { param }) => stopRun(runtime, actor, conversationIn(param)));
+  const { conversationStream } = endpoints;
+  app.on(conversationStream.method, conversationStream.path, authenticate, async (c) => {
+    const { param } = await readCall<typeof conversationStream.path, z.ZodNull>(
+      c,
+      conversationStream.input,
+    );
+    const gone = new AbortController();
+    const updates = followConversation(runtime, c.get("actor"), conversationIn(param), {
+      after: countingNumber.safeParse(c.req.header("last-event-id")).data ?? 0,
+      signal: AbortSignal.any([closing, gone.signal]),
+    });
+    // The first look decides whether there is a stream or a normal failure.
+    let update = await updates.next();
+    // Asks reverse proxies such as nginx to pass each event on at once.
+    c.header("x-accel-buffering", "no");
+    return streamSSE(c, async (stream) => {
+      stream.onAbort(() => {
+        gone.abort();
+      });
+      try {
+        for (; !update.done; update = await updates.next()) {
+          const { position, conversation } = update.value;
+          await stream.writeSSE({ id: String(position), data: JSON.stringify(conversation) });
+        }
+      } catch (error) {
+        if (!(error instanceof Error && isProblem(error))) {
+          logFailure("Following a conversation failed", error);
+        }
+      }
+    });
+  });
 
   signedIn(endpoints.modelSettings, (actor, { param }) =>
     listModels(runtime, actor, param("workspaceId")),

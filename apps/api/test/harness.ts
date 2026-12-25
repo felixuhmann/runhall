@@ -2,13 +2,20 @@ import { randomInt, randomUUID } from "node:crypto";
 import { connect } from "@company/db";
 import type { Transaction } from "@company/db";
 import { endpoints } from "@company/shared";
-import type { MemberRole, PageAccessInput, ProblemCode } from "@company/shared";
+import type {
+  Conversation,
+  MemberRole,
+  PageAccessInput,
+  ProblemCode,
+  RunStatus,
+} from "@company/shared";
 import { afterAll, expect, vi } from "vite-plus/test";
 import { z } from "zod";
 import { createApp } from "../src/controllers/app.ts";
 import type { AppOptions } from "../src/controllers/app.ts";
+import { startWorker } from "../src/controllers/worker.ts";
 import { readEnv } from "../src/infra/env.ts";
-import { smtpMailer } from "../src/infra/smtp.ts";
+import { runtimeOptions } from "../src/infra/options.ts";
 import { startModelServer } from "./model-server.ts";
 
 // Vitest replaces BASE_URL with its own value.
@@ -24,20 +31,21 @@ export const { MAILPIT_URL, UNCLAIMED_DATABASE_URL } = z
 export const modelServer = await startModelServer();
 afterAll(modelServer.close);
 
+const options = {
+  ...runtimeOptions(env),
+  privateModelOrigins: [modelServer.origin],
+  answerDelay: 0,
+};
+
 export function startApp(overrides: Partial<AppOptions> = {}) {
-  const { app, close } = createApp({
-    baseUrl: env.BASE_URL,
-    databaseUrl: env.DATABASE_URL,
-    authSecret: env.AUTH_SECRET,
-    encryptionSecret: env.ENCRYPTION_KEY,
-    privateModelOrigins: [modelServer.origin],
-    mailer: smtpMailer({ url: env.SMTP_URL, from: env.MAIL_FROM }),
-    rateLimit: false,
-    answerDelay: 0,
-    ...overrides,
-  });
+  const { app, close } = createApp({ ...options, ...overrides });
   afterAll(close);
   return app;
+}
+
+/** A worker in this process, until the tests of the file are done. */
+export async function work(overrides: Partial<AppOptions> = {}) {
+  afterAll(await startWorker({ ...options, ...overrides }));
 }
 
 /** Only for reading what the API stored. Tests change state through the API. */
@@ -268,6 +276,41 @@ export async function connectModels(
   return connectionId;
 }
 
+/** Connects one of the scripted models and makes Ask use it. */
+export async function pickModel(owner: Person, workspaceId: string, model: string, key?: string) {
+  const connectionId = await connectModels(owner, workspaceId, {
+    key: key ?? null,
+    models: [{ name: model, contextWindow: 32_000 }],
+  });
+  await owner.ask(endpoints.setAskModel, { workspaceId }, { connectionId, model });
+}
+
+/** Asks in a new conversation and returns where it is. */
+export async function askNew(asker: Person, workspaceId: string, question: string) {
+  const target = { workspaceId, conversationId: randomUUID() };
+  await asker.ask(endpoints.ask, target, { question });
+  return target;
+}
+
+/** Waits until the run of a conversation has this status and returns the conversation. */
+export function untilRun(
+  asker: Person,
+  target: { workspaceId: string; conversationId: string },
+  status: RunStatus,
+  timeout = 15_000,
+): Promise<Conversation> {
+  return vi.waitFor(
+    async () => {
+      const conversation = await asker.ask(endpoints.conversation, target, null);
+      if (conversation.run.status !== status) {
+        throw new Error("The run is " + conversation.run.status + ", not " + status);
+      }
+      return conversation;
+    },
+    { timeout, interval: 50 },
+  );
+}
+
 /** Who can read a page now, in the form a request names it. */
 export async function storedAccess(workspaceId: string, pageId: string): Promise<PageAccessInput> {
   const { pages, readers } = await stored(workspaceId);
@@ -335,6 +378,12 @@ export function stored(workspaceId: string) {
       orderBy: [{ connectionId: "asc" }, { name: "asc" }],
     }),
     askModel: await tx.askModel.findUnique({ where: { workspaceId } }),
+    conversations: await tx.conversation.findMany({ where: { workspaceId } }),
+    runs: await tx.run.findMany({ where: { workspaceId }, orderBy: { createdAt: "asc" } }),
+    log: await tx.event.findMany({
+      where: { workspaceId },
+      orderBy: [{ conversationId: "asc" }, { position: "asc" }],
+    }),
   }));
 }
 

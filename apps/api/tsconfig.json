@@ -1,1 +1,5 @@
-{ "extends": "../../tsconfig.json", "include": ["src", "test"] }
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": { "target": "ES2024" },
+  "include": ["src", "test"]
+}

@@ -21,6 +21,7 @@ const statuses = {
   too_many_emails: 429,
   key_required: 409,
   connections_full: 409,
+  no_model: 409,
 } as const satisfies Record<ProblemCode, number>;
 
 export const onError: ErrorHandler = (error, c) => {

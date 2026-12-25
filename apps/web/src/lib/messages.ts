@@ -2,6 +2,7 @@ import { CONNECTION_LIMIT } from "@company/shared";
 import type {
   ModelFailure,
   Page,
+  PauseReason,
   ProblemCode,
   Role,
   Workspace,
@@ -27,6 +28,14 @@ const problems: Record<ProblemCode, string> = {
   too_many_emails: "You sent a lot of emails in the last hour. Wait a while and try again.",
   key_required: "Enter the key again. The stored one works for its earlier address only.",
   connections_full: `This workspace has ${CONNECTION_LIMIT} model connections. Remove one first.`,
+  no_model: "Ask has no model yet. The owner of the workspace chooses it.",
+};
+
+export const pauseText: Record<PauseReason, string> = {
+  model_failed: "The model did not answer.",
+  no_model: "Ask has no model anymore.",
+  too_many_steps: "This took too many steps without an answer.",
+  worker_lost: "This failed several times at the same step.",
 };
 
 const reasons = new Map<string, string>([

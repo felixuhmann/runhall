@@ -4,6 +4,7 @@ import { beforeAll, describe, expect, it } from "vite-plus/test";
 import type { z } from "zod";
 import {
   addPage,
+  askNew,
   browser,
   connectModels,
   db,
@@ -59,6 +60,7 @@ const inputs = (memberId: string, connectionId: string) =>
         models: [{ name: "works", contextWindow: 1 }],
       },
     ],
+    ["ask", { question: "Who?" }],
     ["setAskModel", { connectionId, model: "works" }],
   ]);
 
@@ -85,6 +87,8 @@ describe.each(inWorkspace)("%s", (name, endpoint) => {
     const { id: invitationId } = await invite(owner, workspaceId, newEmail());
     const page = await addPage(owner, workspaceId);
     const connectionId = await connectModels(owner, workspaceId);
+    await owner.ask(endpoints.setAskModel, { workspaceId }, { connectionId, model: "works" });
+    const { conversationId } = await askNew(owner, workspaceId, "Who?");
 
     const input =
       endpoint.input.type === "null" ? null : inputs(bystander.id, connectionId).get(name);
@@ -98,6 +102,7 @@ describe.each(inWorkspace)("%s", (name, endpoint) => {
       pageId: page.id,
       revision: "1",
       connectionId,
+      conversationId,
     };
     // A test that moves the clock forward makes Better Auth delete everyone's older resets.
     const since = new Date();
@@ -132,7 +137,10 @@ describe.each(inWorkspace)("%s", (name, endpoint) => {
     await expect(watch()).resolves.toEqual(before);
 
     // The same request succeeds from inside, so the 404 came from the gate.
-    expect((await owner.call(endpoint, params, input)).status).toBe(200);
+    const inside = await owner.call(endpoint, params, input);
+    expect(inside.status).toBe(200);
+    // A stream would go on.
+    await inside.body?.cancel();
   });
 });
 
@@ -143,6 +151,7 @@ const anyParams = {
   pageId: randomUUID(),
   revision: "1",
   connectionId: randomUUID(),
+  conversationId: randomUUID(),
 };
 
 describe("signed out", () => {

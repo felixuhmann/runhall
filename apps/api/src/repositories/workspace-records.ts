@@ -2,6 +2,8 @@ import type { Prisma, Transaction } from "@company/db";
 import type { WorkspaceEvent } from "../domain/events.ts";
 import { modelRecords } from "./model-records.ts";
 import { pageRecords } from "./page-records.ts";
+import type { Queue } from "./queue.ts";
+import { runRecords } from "./run-records.ts";
 
 export type WorkspaceRecords = ReturnType<typeof workspaceRecords>;
 
@@ -23,10 +25,11 @@ const invitationFields = {
  * One workspace's rows inside one transaction. Row-level security also shows a person their
  * memberships elsewhere, so every query here names the workspace.
  */
-export function workspaceRecords(tx: Transaction, workspaceId: string) {
+export function workspaceRecords(tx: Transaction, workspaceId: string, queue: Queue) {
   return {
     pages: pageRecords(tx, workspaceId),
     models: modelRecords(tx, workspaceId),
+    runs: runRecords(tx, workspaceId, queue),
 
     /** Holds until the transaction ends. Queries after it see what the previous holder committed. */
     lock: async () => {

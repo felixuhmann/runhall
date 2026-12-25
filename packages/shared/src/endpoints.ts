@@ -1,7 +1,9 @@
 import { z } from "zod";
 import {
+  askInput,
   askModel,
   changeRoleInput,
+  conversation,
   createPageInput,
   createWorkspaceInput,
   editWorkspaceInput,
@@ -42,6 +44,7 @@ interface Endpoint {
 const nothing = z.null();
 const workspacePath = "/api/workspaces/:workspaceId";
 const pagePath = `${workspacePath}/pages/:pageId` as const;
+const conversationPath = `${workspacePath}/conversations/:conversationId` as const;
 const connectionPath = `${workspacePath}/models/:connectionId` as const;
 
 /**
@@ -193,6 +196,31 @@ export const endpoints = {
     path: `${workspacePath}/search`,
     input: searchPagesInput,
     output: z.array(pageMatch),
+  },
+
+  /**
+   * The client picks the ID, so repeating the request returns the same conversation. Repeating it
+   * with another question answers `already_created`. Answers `no_model` when the owner picked none.
+   */
+  ask: { method: "PUT", path: conversationPath, input: askInput, output: conversation },
+  conversation: { method: "GET", path: conversationPath, input: nothing, output: conversation },
+  /**
+   * Server-sent events. Each holds this output with only the events that are new, and its ID is the
+   * position of the last one. `Last-Event-ID` resumes after that position. The stream ends when the
+   * run does, and after a few minutes so that a new request checks the session again.
+   */
+  conversationStream: {
+    method: "GET",
+    path: `${conversationPath}/stream`,
+    input: nothing,
+    output: conversation,
+  },
+  /** Keeps the text so far. Stopping a run that has ended changes nothing. */
+  stopRun: {
+    method: "POST",
+    path: `${conversationPath}/stop`,
+    input: nothing,
+    output: conversation,
   },
 
   modelSettings: {

@@ -9,7 +9,7 @@ import type {
 import { openKey, sealKey } from "../domain/sealed-key.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { enter } from "./gate.ts";
-import { listContextWindows, testModel } from "./model-endpoint.ts";
+import { languageModel, listContextWindows, testModel } from "./model-endpoint.ts";
 import { Problem } from "./problem.ts";
 import type { Actor, Runtime } from "./runtime.ts";
 
@@ -163,4 +163,31 @@ export function pickAskModel(
       return picked;
     },
   );
+}
+
+/** Null when the owner picked none, or its key no longer opens. */
+export async function findAskModel(
+  { database, encryptionSecret, modelFetch }: Runtime,
+  userId: string,
+  workspaceId: string,
+) {
+  const ownerId = await enter(
+    database,
+    { userId, workspaceId },
+    async ({ workspace }) => workspace.ownerId,
+  );
+  // Row-level security shows connections to the owner only, and everyone may use the picked one.
+  return database.inWorkspace({ userId: ownerId, workspaceId }, async ({ models }) => {
+    const picked = await models.picked();
+    const connection = picked && (await models.connection(picked.connectionId));
+    if (!connection) {
+      return null;
+    }
+    const { address, sealedKey } = connection;
+    const place = { workspaceId, connectionId: picked.connectionId, address };
+    const key = sealedKey && openKey(encryptionSecret, place, sealedKey);
+    return sealedKey && !key
+      ? null
+      : { name: picked.model, model: languageModel(modelFetch, { address, key }, picked.model) };
+  });
 }

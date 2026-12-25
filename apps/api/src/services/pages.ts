@@ -25,12 +25,13 @@ interface Target {
   pageId: string;
 }
 
+type Reader = Pick<Actor, "id">;
 type PageRow = NonNullable<Awaited<ReturnType<WorkspaceRecords["pages"]["find"]>>>;
 
-const isManager = (row: PageRow, { workspace, role }: Entry, actor: Actor) =>
+const isManager = (row: PageRow, { workspace, role }: Entry, actor: Reader) =>
   canManageAccess(row, workspace, { userId: actor.id, role });
 
-const toPage = (row: PageRow, entry: Entry, actor: Actor): Page => ({
+const toPage = (row: PageRow, entry: Entry, actor: Reader): Page => ({
   id: row.id,
   parentId: row.parentId,
   title: row.title,
@@ -50,7 +51,7 @@ async function livePage({ records }: Entry, pageId: string): Promise<PageRow> {
   return row;
 }
 
-const describePage = async (entry: Entry, actor: Actor, pageId: string) =>
+const describePage = async (entry: Entry, actor: Reader, pageId: string) =>
   toPage(await livePage(entry, pageId), entry, actor);
 
 /** Null means everyone. Whoever chooses the readers stays one of them. */
@@ -83,7 +84,7 @@ export function listPages(
 
 export function readPage(
   { database }: Runtime,
-  actor: Actor,
+  actor: Reader,
   { workspaceId, pageId }: Target,
 ): Promise<Page> {
   return enter(database, { userId: actor.id, workspaceId }, (entry) =>
@@ -275,7 +276,7 @@ export function readRevision(
 
 export function searchPages(
   { database }: Runtime,
-  actor: Actor,
+  actor: Reader,
   workspaceId: string,
   query: string,
 ): Promise<Array<PageMatch>> {

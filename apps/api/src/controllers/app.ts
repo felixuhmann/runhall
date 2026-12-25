@@ -69,9 +69,18 @@ export function createApp({ clientIpHeader, ...options }: AppOptions) {
     await next();
   });
 
-  registerRoutes(app, runtime, { authenticate, limitEmails: options.rateLimit });
+  const streams = new AbortController();
+  registerRoutes(app, runtime, {
+    authenticate,
+    limitEmails: options.rateLimit,
+    closing: streams.signal,
+  });
   return {
     app,
+    /** Lets the server close. Browsers connect again on their own. */
+    endStreams: () => {
+      streams.abort();
+    },
     startJobs: () => purgeDaily(runtime.database),
     close: () => Promise.all([runtime.database.close(), runtime.modelFetch.close()]),
   };

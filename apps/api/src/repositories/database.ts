@@ -1,13 +1,16 @@
 import { connect, inScope } from "@company/db";
 import { prismaAdapter } from "better-auth/adapters/prisma";
+import { openQueue } from "./queue.ts";
 import { workspaceRecords } from "./workspace-records.ts";
 import type { WorkspaceRecords } from "./workspace-records.ts";
 
 export type Database = ReturnType<typeof openDatabase>;
 
-export function openDatabase(url: string) {
+export function openDatabase(url: string, onQueueError: (error: Error) => void) {
   const db = connect(url);
+  const queue = openQueue(url, onQueueError);
   return {
+    queue,
     authAdapter: prismaAdapter(db, { provider: "postgresql" }),
 
     membershipsOf: (userId: string) =>
@@ -26,7 +29,7 @@ export function openDatabase(url: string) {
     inWorkspace: <T>(
       scope: { userId?: string; workspaceId: string },
       work: (records: WorkspaceRecords) => Promise<T>,
-    ) => inScope(db, scope, (tx) => work(workspaceRecords(tx, scope.workspaceId))),
+    ) => inScope(db, scope, (tx) => work(workspaceRecords(tx, scope.workspaceId, queue))),
 
     /** Deletes what has been in Trash for more than 30 days, in every workspace. */
     purgeExpiredPages: async () => {
@@ -87,6 +90,6 @@ export function openDatabase(url: string) {
       return count === 1;
     },
 
-    close: () => db.$disconnect(),
+    close: () => Promise.all([db.$disconnect(), queue.close()]),
   };
 }

@@ -1,0 +1,104 @@
+import type { Transaction } from "@company/db";
+import { fromPrisma, PgBoss } from "pg-boss";
+import type { ConstructorOptions } from "pg-boss";
+
+const QUEUE = "ask";
+/** Seconds until a job that another worker lost or gave back is noticed. */
+const POLL = 2;
+
+/** Which run to work on, and as whom. A job never holds what someone asked. */
+export interface Job {
+  workspaceId: string;
+  userId: string;
+  runId: string;
+}
+
+export type Queue = ReturnType<typeof openQueue>;
+
+/** The migration created the queue and its settings. The role used here may only read and write rows. */
+export function openQueue(connectionString: string, onError: (error: Error) => void) {
+  const connect = (options: ConstructorOptions) => {
+    const boss = new PgBoss({
+      connectionString,
+      options: "-c role=company_app",
+      migrate: false,
+      createSchema: false,
+      schedule: false,
+      registerInstance: false,
+      reindex: false,
+      monitorVacuum: false,
+      ...options,
+    });
+    boss.on("error", onError);
+    return boss;
+  };
+
+  let sender: Promise<PgBoss> | undefined;
+  /** pg-boss reads its queues on a connection of its own, because Prisma cannot read their types. */
+  const startSender = async () => {
+    const boss = connect({ max: 1, supervise: false });
+    try {
+      return await boss.start();
+    } catch (error) {
+      sender = undefined;
+      throw error;
+    }
+  };
+
+  return {
+    /** Await this before the transaction that adds a job, so that it does not wait inside. */
+    ready: () => (sender ??= startSender()),
+
+    /** Saved and rolled back with everything else in the transaction. */
+    add: async (tx: Transaction, conversationId: string, job: Job) => {
+      const boss = await (sender ??= startSender());
+      await boss.send(QUEUE, job, {
+        db: fromPrisma(tx),
+        singletonKey: job.workspaceId + " " + conversationId,
+      });
+    },
+
+    /**
+     * Hands jobs to `work` until the returned function is called. A job whose `work` throws, or
+     * whose worker stops or disappears, goes to another worker. The signal aborts when this one
+     * has to let go.
+     */
+    work: async (
+      /** How many jobs this worker does at the same time. */
+      concurrency: number,
+      work: (job: Job, signal: AbortSignal) => Promise<void>,
+    ) => {
+      const boss = connect({
+        max: 4,
+        useListenNotify: true,
+        superviseIntervalSeconds: POLL,
+        monitorIntervalSeconds: POLL,
+      });
+      await boss.start();
+      const active = new Set<Promise<void>>();
+      await boss.work<Job>(
+        QUEUE,
+        {
+          localConcurrency: concurrency,
+          pollingIntervalSeconds: POLL,
+          notifyPollingIntervalSeconds: POLL,
+        },
+        async ([job]) => {
+          if (job) {
+            const working = work(job.data, job.signal);
+            active.add(working);
+            await working.finally(() => active.delete(working));
+          }
+        },
+      );
+      return async () => {
+        await boss.stop({ graceful: false });
+        await Promise.allSettled(active);
+      };
+    },
+
+    close: async () => {
+      await (await sender)?.stop();
+    },
+  };
+}

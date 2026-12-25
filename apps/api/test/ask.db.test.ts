@@ -1,0 +1,422 @@
+import { randomUUID } from "node:crypto";
+import { conversation as conversationContract, endpoints } from "@company/shared";
+import type { Conversation } from "@company/shared";
+import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
+import {
+  addPage,
+  askNew,
+  browser,
+  found,
+  join,
+  modelServer,
+  outcome,
+  PASSWORD,
+  person,
+  problem,
+  startApp,
+  stored,
+  unrestricted,
+  untilBlocked,
+  untilRun,
+  pickModel,
+  work,
+} from "./harness.ts";
+import type { Person } from "./harness.ts";
+
+vi.hoisted(() => {
+  process.env.DATABASE_URL = process.env.ASK_DATABASE_URL;
+});
+
+type Target = Awaited<ReturnType<typeof askNew>>;
+
+let owner: Person;
+let member: Person;
+
+beforeAll(async () => {
+  [owner, member] = await Promise.all([person("Owner"), person("Member")]);
+  await work({ modelSilence: 1500 });
+});
+
+/** A team of two whose Ask uses this scripted model. */
+async function team(model: string) {
+  const workspaceId = await found(owner);
+  await join(owner, workspaceId, member);
+  await pickModel(owner, workspaceId, model);
+  return workspaceId;
+}
+
+/** Every request to the scripted models that belongs to this question. */
+const requestsAbout = (question: string) =>
+  modelServer.requests.filter(({ body }) => (JSON.stringify(body) ?? "").includes(question));
+
+const read = (asker: Person, target: Target) => asker.ask(endpoints.conversation, target, null);
+
+const untilDraft = (asker: Person, target: Target, text: string) =>
+  vi.waitFor(
+    async () => {
+      const { run } = await read(asker, target);
+      expect(run.draft?.text).toContain(text);
+    },
+    { timeout: 10_000, interval: 50 },
+  );
+
+const jobsOf = ({ conversationId }: Target) =>
+  unrestricted(
+    (tx) => tx.$queryRaw<Array<{ data: unknown; state: string }>>`
+      SELECT data, state::text FROM pgboss.job WHERE singleton_key LIKE ${"%" + conversationId}`,
+  );
+
+/** What an EventSource gets, one message at a time. */
+async function* follow(asker: Person, target: Target, lastEventId?: string) {
+  const { workspaceId, conversationId } = target;
+  const response = await asker.send(
+    "GET",
+    `/api/workspaces/${workspaceId}/conversations/${conversationId}/stream`,
+    null,
+    lastEventId ? { "last-event-id": lastEventId } : {},
+  );
+  expect([response.status, response.headers.get("content-type")]).toEqual([
+    200,
+    "text/event-stream",
+  ]);
+  let buffer = "";
+  for await (const bytes of response.body ?? []) {
+    buffer += Buffer.from(bytes).toString();
+    const messages = buffer.split("\n\n");
+    buffer = messages.pop() ?? "";
+    for (const message of messages) {
+      const [, data = "", id = ""] = /^data: (.*)\nid: (\d+)$/u.exec(message) ?? [];
+      yield { id, conversation: conversationContract.parse(JSON.parse(data)) };
+    }
+  }
+}
+
+describe.concurrent("asking", () => {
+  it("answers from the pages with a link to the one it used", async () => {
+    const workspaceId = await team("researcher");
+    const text = "The launch moved to March because the supplier was late.";
+    const { id } = await addPage(owner, workspaceId, { title: "Launch plan", body: text });
+    const target = await askNew(member, workspaceId, "Why did the launch move?");
+
+    await expect(untilRun(member, target, "complete")).resolves.toEqual({
+      id: target.conversationId,
+      events: [
+        { position: 1, kind: "question", text: "Why did the launch move?" },
+        {
+          position: 2,
+          kind: "step",
+          text: "",
+          lookups: [{ kind: "search", query: "launch", found: 1 }],
+        },
+        {
+          position: 3,
+          kind: "step",
+          text: "",
+          lookups: [{ kind: "read", page: { id, title: "Launch plan" }, isDone: true }],
+        },
+        {
+          position: 4,
+          kind: "step",
+          text: `${text} See [Launch plan](page:${id}).`,
+          lookups: [],
+        },
+      ],
+      run: { status: "complete", reason: null, draft: null },
+    });
+
+    const { log } = await stored(workspaceId);
+    expect(log.at(-1)?.content).toEqual({
+      messages: [{ role: "assistant", content: [expect.objectContaining({ type: "text" })] }],
+      model: "researcher",
+      instructions: 1,
+      tokens: { input: 20, output: 5 },
+      cost: 0.000125,
+      milliseconds: expect.any(Number),
+      claim: 1,
+    });
+  });
+
+  it("never shows the model a page that the person who asks cannot read", async () => {
+    const workspaceId = await team("researcher");
+    const secret = await addPage(owner, workspaceId, {
+      title: "Pricing",
+      body: "Consulting costs 1350 a day for Quillfeather.",
+      access: { kind: "selected", readerIds: [] },
+    });
+    const open = `Open ${secret.id}`;
+    const search = `What does consulting cost in ${workspaceId.slice(0, 4)}?`;
+
+    const answers = [];
+    for (const question of [open, search]) {
+      const target = await askNew(member, workspaceId, question);
+      answers.push((await untilRun(member, target, "complete")).events.at(-1));
+    }
+    expect(answers).toMatchObject([
+      { text: "The pages do not say." },
+      { text: "The pages do not say." },
+    ]);
+    const sent = JSON.stringify([requestsAbout(open), requestsAbout(search)]);
+    expect(sent).toContain("There is no page with this ID.");
+    expect(sent).not.toMatch(/Pricing|1350|Quillfeather/u);
+
+    const missing = await askNew(member, workspaceId, `Open ${randomUUID()}`);
+    const { events } = await untilRun(member, missing, "complete");
+    expect(events[1]).toMatchObject({ lookups: [{ kind: "read", page: null, isDone: true }] });
+
+    const allowed = await askNew(owner, workspaceId, search);
+    const answer = (await untilRun(owner, allowed, "complete")).events.at(-1);
+    expect(answer).toMatchObject({ text: expect.stringContaining("Quillfeather") });
+  });
+
+  it("hands out a long page in parts", async () => {
+    const workspaceId = await team("researcher");
+    const { id } = await addPage(owner, workspaceId, { body: "x".repeat(19_999) + "🙂end" });
+    await untilRun(owner, await askNew(owner, workspaceId, `Open ${id}`), "complete");
+    const sent = JSON.stringify(requestsAbout(id).at(-1)?.body);
+    expect(sent).toContain("The page has 20004 characters. Read on with from: 20000.");
+    expect(sent).not.toContain("end");
+  });
+
+  it("creates one question and one run when it is sent twice", async () => {
+    const workspaceId = await team("researcher");
+    const target = { workspaceId, conversationId: randomUUID() };
+    const send = (asker: Person, question: string) =>
+      asker.call(endpoints.ask, target, { question });
+    const twice = await Promise.all([send(member, "Which one?"), send(member, "Which one?")]);
+    expect(twice.map(({ status }) => status)).toEqual([200, 200]);
+    await untilRun(member, target, "complete");
+    expect((await send(member, "Which one?")).status).toBe(200);
+
+    await expect(outcome(send(member, "Another?"))).resolves.toEqual(
+      problem(409, "already_created"),
+    );
+    await expect(outcome(send(owner, "Which one?"))).resolves.toEqual(problem(404, "not_found"));
+    const { conversations, runs, log } = await stored(workspaceId);
+    expect([conversations.length, runs.length]).toEqual([1, 1]);
+    expect(log.filter(({ kind }) => kind === "question")).toHaveLength(1);
+    await expect(jobsOf(target)).resolves.toEqual([
+      { data: { workspaceId, userId: member.id, runId: runs[0]?.id }, state: expect.any(String) },
+    ]);
+  });
+
+  it("is only seen by the person who asked", async () => {
+    const workspaceId = await team("researcher");
+    const target = await askNew(member, workspaceId, "Who sees this?");
+    for (const endpoint of [
+      endpoints.conversation,
+      endpoints.conversationStream,
+      endpoints.stopRun,
+    ]) {
+      await expect(outcome(owner.call(endpoint, target, null))).resolves.toEqual(
+        problem(404, "not_found"),
+      );
+    }
+    expect((await untilRun(member, target, "complete")).events).not.toHaveLength(1);
+  });
+
+  it("refuses an empty question and one that is too long", async () => {
+    const workspaceId = await team("researcher");
+    for (const question of [" \n", "x".repeat(10_001), "nul \0"]) {
+      const target = { workspaceId, conversationId: randomUUID() };
+      await expect(outcome(member.call(endpoints.ask, target, { question }))).resolves.toEqual(
+        problem(400, "invalid"),
+      );
+    }
+  });
+
+  it("needs a model, and keeps what was asked before it went", async () => {
+    const workspaceId = await team("steps-20-every-200");
+    const target = await askNew(member, workspaceId, "How long?");
+    const [connection] = (await owner.ask(endpoints.modelSettings, { workspaceId }, null))
+      .connections;
+    await owner.ask(
+      endpoints.removeConnection,
+      { workspaceId, connectionId: connection?.id ?? "" },
+      null,
+    );
+    const { run } = await untilRun(member, target, "paused");
+    expect(run.reason).toBe("no_model");
+
+    await expect(
+      member.ask(endpoints.ask, target, { question: "How long?" }),
+    ).resolves.toMatchObject({ run });
+    const other = { workspaceId, conversationId: randomUUID() };
+    await expect(outcome(member.call(endpoints.ask, other, { question: "Why?" }))).resolves.toEqual(
+      problem(409, "no_model"),
+    );
+    expect((await stored(workspaceId)).conversations).toHaveLength(1);
+  });
+
+  it.each([["conversation"], ["pgboss.job"]])(
+    "saves the question and its job together or not at all when %s fails",
+    async (table) => {
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      const workspaceId = await team("researcher");
+      const name = "refuse_" + randomUUID().replaceAll("-", "");
+      const holds =
+        table === "conversation" ? "NEW.workspace_id::text" : "NEW.data->>'workspaceId'";
+      // Deferred, a conversation is refused only when the transaction commits.
+      const [kind, when] =
+        table === "conversation"
+          ? ["CONSTRAINT TRIGGER", "AFTER INSERT ON conversation DEFERRABLE INITIALLY DEFERRED"]
+          : ["TRIGGER", "BEFORE INSERT ON pgboss.job"];
+      await unrestricted(async (tx) => {
+        await tx.$executeRawUnsafe(`CREATE FUNCTION ${name}() RETURNS trigger LANGUAGE plpgsql AS $$
+          BEGIN
+            IF ${holds} = '${workspaceId}' THEN RAISE EXCEPTION 'refused'; END IF;
+            RETURN NEW;
+          END $$`);
+        await tx.$executeRawUnsafe(
+          `CREATE ${kind} ${name} ${when} FOR EACH ROW EXECUTE FUNCTION ${name}()`,
+        );
+      });
+      const target = { workspaceId, conversationId: randomUUID() };
+      const response = await member.call(endpoints.ask, target, { question: "Together?" });
+      await unrestricted((tx) => tx.$executeRawUnsafe(`DROP FUNCTION ${name} CASCADE`));
+
+      expect(response.status).toBe(500);
+      await expect(jobsOf(target)).resolves.toEqual([]);
+      await expect(stored(workspaceId)).resolves.toMatchObject({ conversations: [], log: [] });
+    },
+  );
+});
+
+describe.concurrent("leaving and returning", () => {
+  it("goes on without the browser and resumes after the last event it saw", async () => {
+    const workspaceId = await team("steps-8-every-150");
+    const target = await askNew(member, workspaceId, "What did I miss?");
+
+    const seen: Conversation["events"] = [];
+    let lastEventId = "";
+    for await (const { id, conversation } of follow(member, target)) {
+      seen.push(...conversation.events);
+      lastEventId = id;
+      if (seen.length >= 3) {
+        break;
+      }
+    }
+
+    // Another API process, and a browser that signs in again.
+    const returned = { ...member, ...browser(startApp()) };
+    const { email } = member;
+    await returned.send("POST", "/api/auth/sign-in/email", { email, password: PASSWORD });
+    expect((await read(returned, target)).run.status).toBe("running");
+    const later = [];
+    for await (const { conversation } of follow(returned, target, lastEventId)) {
+      later.push(...conversation.events);
+    }
+    const { events, run } = await read(returned, target);
+    expect([run.status, events.length]).toEqual(["complete", 10]);
+    expect(events.map(({ position }) => position)).toEqual(
+      Array.from({ length: 10 }, (_, index) => index + 1),
+    );
+    expect([...seen, ...later]).toEqual(events);
+  });
+
+  it("streams the text while the model writes it", async () => {
+    const workspaceId = await team("slow-researcher");
+    const drafts = new Set<string>();
+    const target = await askNew(member, workspaceId, "What is slow?");
+    for await (const { conversation } of follow(member, target)) {
+      const { draft } = conversation.run;
+      if (draft?.text) {
+        drafts.add(draft.text);
+      }
+    }
+    expect(drafts.size).toBeGreaterThan(5);
+    const [shortest = "", longest = ""] = [[...drafts][0], [...drafts].at(-1)];
+    expect(longest.startsWith(shortest)).toBe(true);
+  });
+
+  it("ends the stream and the run when the person leaves the workspace", async () => {
+    const workspaceId = await team("steps-100-every-150");
+    const question = "Am I still here " + workspaceId;
+    const target = await askNew(member, workspaceId, question);
+    let updates = 0;
+    for await (const _ of follow(member, target)) {
+      updates += 1;
+      if (updates === 2) {
+        await owner.ask(endpoints.removeMember, { workspaceId, userId: member.id }, null);
+      }
+    }
+    await expect(outcome(member.call(endpoints.conversation, target, null))).resolves.toEqual(
+      problem(404, "not_found"),
+    );
+    const { conversations, runs, log } = await stored(workspaceId);
+    expect([conversations, runs, log]).toEqual([[], [], []]);
+    await vi.waitFor(() => expect(jobsOf(target)).resolves.toMatchObject([{ state: "completed" }]));
+    expect(requestsAbout(question).length).toBeLessThan(20);
+  });
+});
+
+describe.concurrent("stopping", () => {
+  it("cancels the request and keeps the text so far", async () => {
+    const workspaceId = await team("slow-researcher");
+    const question = "What takes so long in " + workspaceId;
+    const target = await askNew(member, workspaceId, question);
+    await untilDraft(member, target, "Thought 2.");
+
+    const stopped = await member.ask(endpoints.stopRun, target, null);
+    expect(stopped.run).toEqual({ status: "stopped", reason: null, draft: null });
+    expect(stopped.events.at(-1)).toMatchObject({
+      kind: "stopped",
+      text: expect.stringMatching(/^Thought 1\. Thought 2\./u),
+    });
+    await vi.waitFor(() => {
+      expect(requestsAbout(question).at(-1)?.isCancelled).toBe(true);
+    });
+    await expect(member.ask(endpoints.stopRun, target, null)).resolves.toEqual(stopped);
+  });
+
+  it("changes nothing once the answer is there", async () => {
+    const workspaceId = await team("researcher");
+    const target = await askNew(member, workspaceId, "Is it done?");
+    const complete = await untilRun(member, target, "complete");
+    await expect(member.ask(endpoints.stopRun, target, null)).resolves.toEqual(complete);
+  });
+});
+
+describe.concurrent("a worker that lost its run", () => {
+  it.each([
+    ["another worker took it", { claim: { increment: 1 } }],
+    ["the person stopped it", { status: "stopped" as const }],
+  ])("cannot save its step after %s", async (_, data) => {
+    // The reply arrives before the first tick, so that saving it is the first thing to wait.
+    const workspaceId = await team("steps-1-every-300");
+    const target = await askNew(member, workspaceId, "Who writes?");
+    await untilRun(member, target, "running");
+    await unrestricted(async (tx) => {
+      await tx.$queryRaw`SELECT 1 FROM run WHERE workspace_id = ${workspaceId}::uuid FOR UPDATE`;
+      await untilBlocked(tx);
+      await tx.run.updateMany({ where: { workspaceId }, data });
+    });
+    await vi.waitFor(async () => {
+      const { runs } = await stored(workspaceId);
+      expect(runs[0]).toMatchObject({ draft: null });
+    });
+    expect((await read(member, target)).events).toHaveLength(1);
+  });
+});
+
+describe.concurrent("a run that cannot go on", () => {
+  it.each([
+    ["refuses", "quotes-and-fails", ""],
+    ["never answers", "silent", ""],
+    ["falls silent", "stalls", "Let me see"],
+  ])("pauses when the model %s, and keeps what there is", async (_, model, text) => {
+    const workspaceId = await team(model);
+    const target = await askNew(member, workspaceId, "Hello?");
+    const { events, run } = await untilRun(member, target, "paused");
+    expect(events).toHaveLength(1);
+    expect(run).toMatchObject({ reason: "model_failed" });
+    expect(run.draft?.text ?? "").toBe(text);
+  });
+
+  it("pauses after 500 steps", { timeout: 60_000 }, async () => {
+    const workspaceId = await team("steps-501");
+    const target = await askNew(member, workspaceId, "How far?");
+    const { events, run } = await untilRun(member, target, "paused", 55_000);
+    expect(run.reason).toBe("too_many_steps");
+    expect(events).toHaveLength(501);
+  });
+});
