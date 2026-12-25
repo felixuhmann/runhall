@@ -130,11 +130,12 @@ model Membership {
   role        MemberRole
   joinedAt    DateTime   @default(now()) @map("joined_at") @db.Timestamptz(3)
 
-  workspace Workspace    @relation("member", fields: [workspaceId], references: [id], onDelete: Cascade)
-  user      User         @relation(fields: [userId], references: [id], onDelete: Restrict)
-  owns      Workspace?   @relation("owner")
+  workspace Workspace      @relation("member", fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User           @relation(fields: [userId], references: [id], onDelete: Restrict)
+  owns      Workspace?     @relation("owner")
   invited   Invitation[]
   reads     PageReader[]
+  asks      Conversation[]
 
   @@id([workspaceId, userId])
   @@index([userId])
@@ -282,4 +283,69 @@ model AskModel {
   picked Model @relation(fields: [workspaceId, connectionId, model], references: [workspaceId, connectionId, name], onDelete: Cascade, onUpdate: NoAction)
 
   @@map("ask_model")
+}
+
+/// Belongs to one person and ends with their membership. Nobody else can see it, nor its runs and events.
+model Conversation {
+  workspaceId String   @map("workspace_id") @db.Uuid
+  /// Chosen by whoever asks, so that repeating the request finds it.
+  id          String   @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  asker Membership @relation(fields: [workspaceId, userId], references: [workspaceId, userId], onDelete: Cascade, onUpdate: NoAction)
+  runs  Run[]
+
+  @@id([workspaceId, id])
+  @@index([workspaceId, userId])
+  @@map("conversation")
+}
+
+enum RunStatus {
+  queued
+  running
+  complete
+  stopped
+  paused
+
+  @@map("run_status")
+}
+
+/// The work on one question. Its finished steps are events.
+model Run {
+  workspaceId    String    @map("workspace_id") @db.Uuid
+  id             String    @db.Uuid
+  conversationId String    @map("conversation_id") @db.Uuid
+  status         RunStatus @default(queued)
+  /// Why it is paused. Null otherwise.
+  reason         String?
+  /// Rises each time a worker takes the run. Only the latest one may write.
+  claim          Int       @default(0)
+  /// The step in progress, as far as it can be shown.
+  draft          Json?
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  conversation Conversation @relation(fields: [workspaceId, conversationId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  events       Event[]
+
+  @@id([workspaceId, id])
+  @@unique([workspaceId, conversationId, id])
+  @@map("run")
+}
+
+/// What happened in a conversation, in order. The application role can insert and read, and cannot
+/// change a row.
+model Event {
+  workspaceId    String   @map("workspace_id") @db.Uuid
+  conversationId String   @map("conversation_id") @db.Uuid
+  position       Int
+  runId          String   @map("run_id") @db.Uuid
+  kind           String
+  content        Json
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  run Run @relation(fields: [workspaceId, conversationId, runId], references: [workspaceId, conversationId, id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([workspaceId, conversationId, position])
+  @@map("event")
 }
