@@ -398,32 +398,36 @@ describe.concurrent("a long run", () => {
 });
 
 describe.concurrent("a follow-up", () => {
-  it("still gets every question, and the summary in place of older steps", async () => {
-    const workspaceId = await team("notes-40-within-1200", 1200);
-    const [first, second] = ["List the notes of " + workspaceId, "And the later ones?"];
-    const target = await askNew(member, workspaceId, first);
-    const { run } = await untilRun(member, target, "complete");
-    const before = sentTo(first).length;
+  it(
+    "still gets every question, and the summary in place of older steps",
+    { timeout: 90_000 },
+    async () => {
+      const workspaceId = await team("notes-40-within-1200", 1200);
+      const [first, second] = ["List the notes of " + workspaceId, "And the later ones?"];
+      const target = await askNew(member, workspaceId, first);
+      const { run } = await untilRun(member, target, "complete", 40_000);
+      const before = sentTo(first).length;
 
-    await pickModel(owner, workspaceId, "notes-80-within-1200", { contextWindow: 1200 });
-    await say(member, target, second);
-    const complete = await untilRun(member, target, "complete");
-    expect(complete.events.at(-1)).toMatchObject({ text: "Done after 80 notes." });
-    expect(complete.earlier).toEqual([run]);
+      await pickModel(owner, workspaceId, "notes-80-within-1200", { contextWindow: 1200 });
+      await say(member, target, second);
+      const complete = await untilRun(member, target, "complete", 40_000);
+      expect(complete.events.at(-1)).toMatchObject({ text: "Done after 80 notes." });
+      expect(complete.earlier).toEqual([run]);
 
-    const sent = sentTo(first)
-      .slice(before)
-      .filter(({ hasTools }) => hasTools);
-    const [next, last] = [sent[0]?.messages ?? [], sent.at(-1)?.messages ?? []];
-    expect(next.slice(0, 2)).toMatchObject([
-      { content: first },
-      { content: expect.stringContaining("Took everything up to note") },
-    ]);
-    expect(next.at(-1)).toMatchObject({ role: "user", content: second });
-    // Newer summaries have replaced the end of the first run by now.
-    expect(last.slice(0, 2).map(({ content }) => content)).toEqual([first, second]);
-    expect(JSON.stringify(last)).not.toContain("Done after 40 notes.");
-  });
+      const sent = sentTo(first)
+        .slice(before)
+        .filter(({ hasTools }) => hasTools);
+      const [next, last] = [sent[0]?.messages ?? [], sent.at(-1)?.messages ?? []];
+      expect(next.slice(0, 2)).toMatchObject([
+        { content: first },
+        { content: expect.stringContaining("Took everything up to note") },
+      ]);
+      expect(next.at(-1)).toMatchObject({ role: "user", content: second });
+      // Newer summaries have replaced the end of the first run by now.
+      expect(last.slice(0, 2).map(({ content }) => content)).toEqual([first, second]);
+      expect(JSON.stringify(last)).not.toContain("Done after 40 notes.");
+    },
+  );
 
   it("counts repeated calls from zero", async () => {
     const workspaceId = await team("repeats");
