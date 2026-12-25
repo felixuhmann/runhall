@@ -1,5 +1,5 @@
 import { isUnderWay } from "@company/shared";
-import type { Conversation, Lookup } from "@company/shared";
+import type { Conversation, ConversationEvent, Lookup, Run } from "@company/shared";
 import { pauseText } from "./messages.ts";
 
 export const askPath = (workspaceId: string) => `/w/${workspaceId}/brain/ask`;
@@ -7,34 +7,67 @@ export const askPath = (workspaceId: string) => `/w/${workspaceId}/brain/ask`;
 export const conversationPath = (workspaceId: string, conversationId: string) =>
   `${askPath(workspaceId)}/${conversationId}`;
 
-/** Adds what is new. Events never change, so it does not matter which of the two is older. */
-export function mergeConversation(
+const hasEnded = ({ status }: Run) => status === "complete" || status === "stopped";
+
+/** Events never change, so it does not matter which are older. `isKept` decides that for a run. */
+function merge(
   saved: Conversation | undefined,
   update: Conversation,
+  isKept: (known: Run, news: Run) => boolean,
 ): Conversation {
   const events = new Map(
     [...(saved?.events ?? []), ...update.events].map((event) => [event.position, event]),
   );
-  return { ...update, events: [...events.values()].toSorted((a, b) => a.position - b.position) };
+  const runs = new Map(
+    (saved ? [...saved.earlier, saved.run] : []).map((known) => [known.id, known]),
+  );
+  for (const news of [...update.earlier, update.run]) {
+    const known = runs.get(news.id);
+    runs.set(news.id, known && isKept(known, news) ? known : news);
+  }
+  const earlier = [...runs.values()];
+  const run = earlier.pop() ?? update.run;
+  return {
+    id: update.id,
+    events: [...events.values()].toSorted((a, b) => a.position - b.position),
+    earlier,
+    run,
+  };
 }
+
+/** Adds what the stream says is new. A run that has ended stays as it is. */
+export const mergeConversation = (saved: Conversation | undefined, update: Conversation) =>
+  merge(saved, update, hasEnded);
 
 /** Adds a response, which can be late. While a run is under way, its stream knows better. */
-export function mergeResponse(
-  saved: Conversation | undefined,
-  response: Conversation,
-): Conversation {
-  const merged = mergeConversation(saved, response);
-  return saved && isUnderWay(saved.run.status) ? { ...merged, run: saved.run } : merged;
+export const mergeResponse = (saved: Conversation | undefined, response: Conversation) =>
+  merge(
+    saved,
+    response,
+    (known, news) => hasEnded(known) || (isUnderWay(known.status) && !hasEnded(news)),
+  );
+
+export type Turn = ReturnType<typeof turnsOf>[number];
+export type Entry = Turn["entries"][number];
+
+/** Each question with what followed it, oldest first. */
+export function turnsOf({ events, earlier, run }: Conversation) {
+  const starts = events.flatMap(({ kind }, index) => (kind === "question" ? [index] : []));
+  return [...earlier, run].map((it, index) => {
+    const own = events.slice(starts[index], starts[index + 1]);
+    return { run: it, ...turnOf(own, it, events) };
+  });
 }
 
-export type Entry = ReturnType<typeof threadOf>["entries"][number];
-
-export function threadOf({ events, run }: Conversation) {
-  const steps = events.filter((event) => event.kind === "step");
+function turnOf(
+  own: Array<ConversationEvent>,
+  { status, reason, draft }: Run,
+  all: Array<ConversationEvent>,
+) {
   // The last step before the limit answers with what it has.
-  const isAnswered = run.status === "complete" || run.reason === "too_many_steps";
-  const answer = isAnswered ? steps.at(-1) : undefined;
-  const entries = events.flatMap((event) => {
+  const isAnswered = status === "complete" || reason === "too_many_steps";
+  const answer = isAnswered ? own.findLast((event) => event.kind === "step") : undefined;
+  const entries = own.flatMap((event) => {
     if (event.kind === "question" || event.kind === "stopped" || event === answer) {
       return [];
     }
@@ -42,18 +75,17 @@ export function threadOf({ events, run }: Conversation) {
       ? {
           kind: event.kind,
           text: event.text,
-          count: steps.filter(({ position }) => position <= event.upTo).length,
+          count: all.filter(({ kind, position }) => kind === "step" && position <= event.upTo)
+            .length,
         }
       : event;
   });
-  const { draft } = run;
   const isDraftWork = draft !== null && draft.lookups.length > 0;
   return {
-    question: events.find(({ kind }) => kind === "question")?.text ?? "",
+    question: own.find(({ kind }) => kind === "question")?.text ?? "",
     entries: isDraftWork ? [...entries, { ...draft, kind: "step" as const }] : entries,
     answer: answer?.text,
-    partial:
-      (isDraftWork ? null : draft?.text) ?? events.find(({ kind }) => kind === "stopped")?.text,
+    partial: (isDraftWork ? null : draft?.text) ?? own.find(({ kind }) => kind === "stopped")?.text,
   };
 }
 
@@ -68,16 +100,16 @@ function nameOf(lookup: Lookup): string {
   }
 }
 
-export function pauseOf({ events, run }: Conversation): string | null {
+export function pauseOf({ run, entries }: Pick<Turn, "run" | "entries">): string | null {
   if (run.reason !== "repeated_call") {
     return run.reason && pauseText[run.reason];
   }
-  const last = events.findLast((event) => event.kind === "step");
+  const last = entries.findLast((entry) => entry.kind === "step");
   return [pauseText[run.reason], ...(last?.lookups ?? []).map((it) => `${nameOf(it)}.`)].join(" ");
 }
 
 /** What happens right now, in words that change only when it does. */
-export function activityOf({ status, draft }: Conversation["run"]): string {
+export function activityOf({ status, draft }: Run): string {
   if (status === "queued") {
     return "Waiting to start";
   }

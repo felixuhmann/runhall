@@ -79,6 +79,12 @@ test("the owner connects, picks, changes and removes a model", async ({ browser 
   await page.getByLabel("Address").fill(MODELS + "/moved");
   await page.getByRole("button", { name: "Test and save" }).click();
   await expect(page.getByLabel("Key")).toHaveAccessibleDescription(/Enter the key again/u);
+  // The form focuses the refused field a second time from a timer, which would take the typing below.
+  await page.evaluate(async () => {
+    await new Promise((resolve) => {
+      setTimeout(resolve);
+    });
+  });
   await page.getByLabel("Address").fill(MODELS + "/v1");
   await page.getByLabel("Name", { exact: true }).fill("Studio models");
   await page.getByRole("button", { name: "Remove model 2" }).click();

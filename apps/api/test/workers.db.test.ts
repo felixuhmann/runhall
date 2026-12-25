@@ -3,7 +3,6 @@ import {
   addPage,
   askNew,
   found,
-  goOn,
   person,
   pickModel,
   say,
@@ -118,7 +117,7 @@ describe("a worker process", () => {
     const { run } = await untilRun(owner, target, "paused", 40_000);
     await unrestricted((tx) => tx.$executeRaw`ALTER TABLE event DROP CONSTRAINT quotes`);
     expect(run.reason).toBe("worker_lost");
-    await goOn(owner, target, { text: "Zanzibar once more" });
+    await say(owner, target, "Zanzibar once more");
     await untilRun(owner, target, "complete");
 
     await pickModel(owner, workspaceId, "notes-60-within-3000", {

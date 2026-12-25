@@ -4,7 +4,6 @@ import { z } from "zod";
 import {
   askNew,
   found,
-  goOn,
   modelServer,
   person,
   pickModel,
@@ -72,7 +71,7 @@ it(
       await setBudget(owner, workspaceId, { unit: "usd", amount: 0.0001 });
       await untilClosed();
       await setBudget(owner, workspaceId, null);
-      await Promise.all(targets.map((target) => goOn(owner, target)));
+      await Promise.all(targets.map((target) => say(owner, target, null)));
     };
 
     let kills = 0;

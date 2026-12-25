@@ -3,10 +3,12 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { conversation as conversationContract, isUnderWay } from "@company/shared";
 import type {
   AskInput,
-  ContinueInput,
   Conversation,
-  MessageInput,
+  ConversationList,
+  ConversationsInput,
+  SayInput,
   StepResults,
+  StopInput,
 } from "@company/shared";
 import { resultsIn, toScreen, usedBy } from "../domain/run.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
@@ -21,28 +23,44 @@ interface Target {
 }
 
 const POLL_MS = 300;
+/** How many conversations a list has at a time. */
+const LIST_LENGTH = 20;
 
 async function describe(
   { runs }: WorkspaceRecords,
   conversationId: string,
-  after?: number,
+  after = 0,
 ): Promise<Conversation> {
-  const run = await runs.latest(conversationId);
-  if (!run) {
+  const all = await runs.list(conversationId);
+  const latest = all.at(-1);
+  if (!latest) {
     throw new Problem("not_found");
   }
-  // What a run used is added up once, when it is no longer under way.
-  const isOpen = isUnderWay(run.status);
-  const events = await runs.events(conversationId, isOpen ? after : 0);
-  const own = events.filter(({ runId }) => runId === run.id);
+  const news = await runs.events(conversationId, after);
+  // What a run used is added up from all its events, so only when one has begun or ended.
+  const isGoingOn =
+    after > 0 && isUnderWay(latest.status) && !news.some(({ event }) => event.kind === "question");
+  const events = after > 0 && !isGoingOn ? await runs.events(conversationId) : news;
+  const [run, ...earlier] = (isGoingOn ? [latest] : all.toReversed()).map((it) => ({
+    ...it,
+    used: isUnderWay(it.status)
+      ? null
+      : usedBy(
+          events.filter(({ runId }) => runId === it.id),
+          it.cutOff,
+        ),
+  }));
+  // A follow-up can arrive between reading the runs and reading the events.
+  const known = new Set(all.map(({ id }) => id));
   return conversationContract.parse({
     id: conversationId,
-    events: events.filter(({ position }) => position > (after ?? 0)).map(toScreen),
-    run: { ...run, used: isOpen ? null : usedBy(own, run.cutOff) },
+    events: news.filter(({ runId }) => known.has(runId)).map(toScreen),
+    earlier: earlier.toReversed(),
+    run,
   });
 }
 
-/** Why nobody can ask or continue right now. */
+/** Why nobody can ask, follow up or continue right now. */
 async function refusalOf(runtime: Runtime, userId: string, workspaceId: string) {
   const ask = await findAskModel(runtime, userId, workspaceId);
   if (!ask) {
@@ -62,7 +80,7 @@ export async function ask(
   await database.queue.ready();
   return enter(database, { userId: actor.id, workspaceId, lock: "shared" }, async ({ records }) => {
     const { runs } = records;
-    if (refusal && !(await runs.latest(conversationId))) {
+    if (refusal && (await runs.list(conversationId)).length === 0) {
       throw new Problem(refusal);
     }
     await runs.ask(actor.id, { conversationId, runId: randomUUID() }, question);
@@ -75,75 +93,70 @@ export async function ask(
   });
 }
 
-/** The latest run, which stays as it is until the transaction ends. */
-type HeldRun = NonNullable<Awaited<ReturnType<WorkspaceRecords["runs"]["hold"]>>>;
-
-/** Adds what the person says once. `add` also gets a message that is there, to continue after it. */
-function say(
-  { database }: Runtime,
+export async function say(
+  runtime: Runtime,
   actor: Actor,
   { workspaceId, conversationId }: Target,
-  { id, text }: ContinueInput,
-  add: (runs: WorkspaceRecords["runs"], run: HeldRun, isSaid: boolean) => Promise<void>,
+  { id, text }: SayInput,
 ): Promise<Conversation> {
-  return enter(database, { userId: actor.id, workspaceId }, async ({ records }) => {
+  const { database } = runtime;
+  const refusal = await refusalOf(runtime, actor.id, workspaceId);
+  const checkAllowed = () => {
+    if (refusal) {
+      throw new Problem(refusal);
+    }
+  };
+  await database.queue.ready();
+  return enter(database, { userId: actor.id, workspaceId, lock: "shared" }, async ({ records }) => {
     const { runs } = records;
     const run = await runs.hold(conversationId);
     if (!run) {
       throw new Problem("not_found");
     }
+    const { id: runId, status, claim, reason } = run;
     const said = await runs.said(conversationId, id);
     if (said && (!("text" in said.content) || said.content.text !== text)) {
       throw new Problem("already_created");
     }
-    if (said?.kind !== "continued") {
-      await add(runs, run, said !== null);
+    // The browser may not know that its message arrived before the pause, and wants to continue.
+    const isContinue =
+      !said ||
+      (said.kind === "message" &&
+        said.runId === runId &&
+        !(await runs.hasContinuedAfter({ conversationId, runId }, said.position)));
+    if (status === "paused" && isContinue) {
+      checkAllowed();
+      const words = said ? { id: randomUUID(), text: null } : { id, text };
+      await runs.continue(actor.id, { conversationId, runId, claim, reason }, words);
+    } else if (!said && text !== null) {
+      if (isUnderWay(status)) {
+        await runs.addMessage({ conversationId, runId }, { id, text });
+      } else {
+        checkAllowed();
+        await runs.followUp(actor.id, { conversationId, runId: randomUUID() }, { id, text });
+      }
     }
     return describe(records, conversationId);
   });
 }
 
-const addMessage =
-  (conversationId: string, message: MessageInput) =>
-  async (runs: WorkspaceRecords["runs"], { id: runId, status }: HeldRun, isSaid: boolean) => {
-    if (isSaid) {
-      return;
-    }
-    if (status === "complete" || status === "stopped") {
-      throw new Problem("run_ended");
-    }
-    await runs.addMessage({ conversationId, runId }, message);
-  };
-
-export const sendMessage = (
-  runtime: Runtime,
+/** Newest activity first. Row-level security leaves out what others asked. */
+export function listConversations(
+  { database }: Runtime,
   actor: Actor,
-  target: Target,
-  message: MessageInput,
-): Promise<Conversation> =>
-  say(runtime, actor, target, message, addMessage(target.conversationId, message));
-
-export async function continueRun(
-  runtime: Runtime,
-  actor: Actor,
-  target: Target,
-  { id, text }: ContinueInput,
-): Promise<Conversation> {
-  const { conversationId } = target;
-  const refusal = await refusalOf(runtime, actor.id, target.workspaceId);
-  await runtime.database.queue.ready();
-  return say(runtime, actor, target, { id, text }, async (runs, run, isSaid) => {
-    if (run.status === "paused") {
-      if (refusal) {
-        throw new Problem(refusal);
-      }
-      const { id: runId, claim, reason } = run;
-      // The browser may not know that its message arrived before the pause.
-      const said = isSaid ? { id: randomUUID(), text: null } : { id, text };
-      await runs.continue(actor.id, { conversationId, runId, claim, reason }, said);
-    } else if (text !== null) {
-      await addMessage(conversationId, { id, text })(runs, run, isSaid);
-    }
+  workspaceId: string,
+  { after }: ConversationsInput,
+): Promise<ConversationList> {
+  return enter(database, { userId: actor.id, workspaceId }, async ({ records }) => {
+    const found = await records.runs.conversations(after, LIST_LENGTH + 1);
+    const conversations = found
+      .slice(0, LIST_LENGTH)
+      .map(({ at, ...rest }) => ({ ...rest, at: at.toISOString() }));
+    const last = conversations.at(-1);
+    return {
+      conversations,
+      next: last && found.length > LIST_LENGTH ? { at: last.at, id: last.id } : null,
+    };
   });
 }
 
@@ -178,9 +191,10 @@ export function stopRun(
   { database }: Runtime,
   actor: Actor,
   { workspaceId, conversationId }: Target,
+  { runId }: StopInput,
 ): Promise<Conversation> {
   return enter(database, { userId: actor.id, workspaceId }, async ({ records }) => {
-    await records.runs.stop(conversationId);
+    await records.runs.stop({ conversationId, runId });
     return describe(records, conversationId);
   });
 }

@@ -23,7 +23,7 @@ export const askTools = (
 ) => ({
   search_pages: tool({
     description:
-      "Finds pages whose title or text contains the words, best match first. It matches words and their English forms, not meaning.",
+      "Finds pages whose title or text contains every word of the query, or any of several with or between them. Best match first. It matches words and their English forms, not meaning.",
     inputSchema: searchPagesTool.input,
     execute: async (input): Promise<z.output<typeof searchPagesTool.output>> => {
       const { data } = searchPagesInput.safeParse(input);

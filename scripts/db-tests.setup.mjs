@@ -22,5 +22,6 @@ export default function setup() {
   process.env.LONG_DATABASE_URL = claimed("runhall_test_long");
   process.env.CRASHES_DATABASE_URL = claimed("runhall_test_crashes");
   process.env.WORKERS_DATABASE_URL = claimed("runhall_test_workers");
+  process.env.QUESTIONS_DATABASE_URL = claimed("runhall_test_questions");
   process.env.DATABASE_URL = claimed("runhall_test");
 }

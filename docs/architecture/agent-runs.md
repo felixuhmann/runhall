@@ -15,7 +15,7 @@ flowchart LR
 
 **Change.** An agent works in a separate worker, for as long as the job needs. The database holds every finished step, so a crash, a deploy or a closed browser never loses the work. [Ask](ask.md) is the first user. Shared threads, schedules and company agents use the same runs later.
 
-**Approved for [Ask](ask.md) on 25 December 2026 and built.** [Questions on a worker](README.md#questions-on-a-worker) and [long questions](README.md#long-questions) describe how it works. The [sandbox](agent-runs.md#files-and-code) and the other later parts are proposals. This design replaces the first Ask design, which ran inside an API request with 8 model requests or 2 minutes. Those numbers had no evidence behind them. The [research](../research/agents.md#how-comparable-products-run-agents) shows what others do.
+**Approved for [Ask](ask.md) on 25 December 2026 and built.** [Questions on a worker](README.md#questions-on-a-worker), [long questions](README.md#long-questions) and [conversations](README.md#conversations) describe how it works. The [sandbox](agent-runs.md#files-and-code) and the other later parts are proposals. This design replaces the first Ask design, which ran inside an API request with 8 model requests or 2 minutes. Those numbers had no evidence behind them. The [research](../research/agents.md#how-comparable-products-run-agents) shows what others do.
 
 ## One run, with a crash in the middle
 
@@ -178,6 +178,6 @@ Prototype before choosing. [microsandbox](https://lizard.build/blog/microsandbox
 | Can every model continue from saved reasoning?                        | Save the provider’s whole reply                                                                                  | Yes on one real model in PR 2. Others untested |
 | How large is a model’s window? OpenRouter says, many endpoints do not | Read it from the endpoint, or let the owner enter it. Without it, summarize when the provider refuses the length | PR 1 and 3                                     |
 | What survives several summaries?                                      | All 10 early facts and the instructions, in three runs with 21 or 22 summaries each on one real model            | Measured in PR 3. Other models untested        |
-| Does word search find enough?                                         | Measure 30 questions before adding search by meaning                                                             | PR 4                                           |
+| Does word search find enough?                                         | Yes for 30 questions on 20 invented pages. Measure again with a large workspace before adding search by meaning  | Measured in PR 4                               |
 | How many runs fit on one server?                                      | Unknown                                                                                                          | Load test before release                       |
 | Which sandbox, and when?                                              | The slice after Ask, chosen by a prototype                                                                       | Founder                                        |

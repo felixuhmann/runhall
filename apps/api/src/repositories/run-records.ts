@@ -16,6 +16,11 @@ export interface Claim extends RunKey {
   claim: number;
 }
 
+type RunStatus = Prisma.RunModel["status"];
+
+/** How much of a question names its conversation in a list. */
+const QUESTION_START = 200;
+
 const storableText = (text: string) => text.replaceAll("\0", "").toWellFormed();
 
 /** PostgreSQL stores neither NUL nor halves of characters, and a model can send both. */
@@ -67,9 +72,40 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
     return count === 1;
   };
 
-  const hasMessageAfter = async ({ conversationId }: Claim, position: number) =>
+  /**
+   * The time orders the runs. It is not that of the transaction, which may have waited long for the
+   * lock, and not that of the API, because several can run with clocks that differ.
+   */
+  const start = async (
+    userId: string,
+    { conversationId, runId }: RunKey,
+    question: { id?: string; text: string },
+  ) => {
+    await tx.$executeRaw`
+      INSERT INTO "run" ("workspace_id", "id", "conversation_id", "created_at")
+      VALUES (${workspaceId}::uuid, ${runId}::uuid, ${conversationId}::uuid, clock_timestamp())`;
+    await append({ conversationId, runId }, { kind: "question", content: question });
+    await queue.add(tx, conversationId, { workspaceId, userId, runId, claim: 0 });
+  };
+
+  const lockRun = async (conversationId: string, which: "first" | "latest") => {
+    const [run] = await tx.$queryRaw<
+      Array<{ id: string; status: RunStatus; reason: string | null; claim: number }>
+    >`
+      SELECT "id", "status"::text, "reason", "claim" FROM "run"
+      WHERE "workspace_id" = ${workspaceId}::uuid AND "conversation_id" = ${conversationId}::uuid
+      ORDER BY "created_at" ${which === "first" ? Prisma.sql`ASC` : Prisma.sql`DESC`} LIMIT 1
+      FOR UPDATE`;
+    return run;
+  };
+
+  const hasAfter = async (
+    kind: "message" | "continued",
+    { conversationId }: RunKey,
+    position: number,
+  ) =>
     (await tx.event.count({
-      where: { workspaceId, conversationId, kind: "message", position: { gt: position } },
+      where: { workspaceId, conversationId, kind, position: { gt: position } },
     })) > 0;
 
   const addUsage = async ({ cost, tokens: { input, output } }: Pick<Step, "cost" | "tokens">) => {
@@ -88,17 +124,38 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
       if (count === 0) {
         return false;
       }
-      await tx.run.createMany({ data: { workspaceId, id: runId, conversationId } });
-      await append({ conversationId, runId }, { kind: "question", content: { text: question } });
-      await queue.add(tx, conversationId, { workspaceId, userId, runId, claim: 0 });
+      await start(userId, { conversationId, runId }, { text: question });
       return true;
     },
 
-    latest: (conversationId: string) =>
-      tx.run.findFirst({
+    /** Needs `hold`, and a run that has ended. */
+    followUp: start,
+
+    /** The latest activity first, and only what comes after `after`. */
+    conversations: (after: { at: string; id: string } | null, limit: number) =>
+      tx.$queryRaw<Array<{ id: string; question: string; status: RunStatus; at: Date }>>`
+        SELECT c."id", left(first."content"->>'text', ${QUESTION_START}) AS "question",
+          r."status"::text, last."created_at" AS "at"
+        FROM "conversation" c
+        JOIN LATERAL (
+          SELECT e."run_id", e."created_at" FROM "event" e
+          WHERE e."workspace_id" = c."workspace_id" AND e."conversation_id" = c."id"
+          ORDER BY e."position" DESC LIMIT 1
+        ) last ON true
+        JOIN "run" r ON r."workspace_id" = c."workspace_id" AND r."id" = last."run_id"
+        JOIN "event" first
+          ON first."workspace_id" = c."workspace_id" AND first."conversation_id" = c."id" AND first."position" = 1
+        WHERE c."workspace_id" = ${workspaceId}::uuid
+          AND ${after ? Prisma.sql`(last."created_at", c."id") < (${after.at}::timestamptz, ${after.id}::uuid)` : Prisma.sql`true`}
+        ORDER BY last."created_at" DESC, c."id" DESC
+        LIMIT ${limit}`,
+
+    /** The runs of a conversation, oldest first. */
+    list: (conversationId: string) =>
+      tx.run.findMany({
         where: { workspaceId, conversationId },
         select: { id: true, status: true, reason: true, draft: true, cutOff: true },
-        orderBy: { createdAt: "desc" },
+        orderBy: { createdAt: "asc" },
       }),
 
     events: async (conversationId: string, after = 0) => {
@@ -124,27 +181,23 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
 
     /** The latest run. It stays as it is until the transaction ends. */
     hold: async (conversationId: string) => {
-      await tx.$queryRaw`
-        SELECT 1 FROM "run"
-        WHERE "workspace_id" = ${workspaceId}::uuid AND "conversation_id" = ${conversationId}::uuid
-        FOR UPDATE`;
-      return tx.run.findFirst({
-        where: { workspaceId, conversationId },
-        select: { id: true, status: true, reason: true, claim: true },
-        orderBy: { createdAt: "desc" },
-      });
+      // The first run never changes, so everyone who wants to add one waits here for their turn.
+      await lockRun(conversationId, "first");
+      return lockRun(conversationId, "latest");
     },
 
-    /** The message or Continue that a browser gave this ID. */
+    /** The message, Continue or follow-up that a browser gave this ID. */
     said: async (conversationId: string, id: string) => {
       const stored = await tx.event.findFirst({
         where: { workspaceId, conversationId, content: { path: ["id"], equals: id } },
-        select: { kind: true, content: true },
+        select: { runId: true, position: true, kind: true, content: true },
       });
-      return stored && readEvent(stored);
+      return stored && { ...stored, ...readEvent(stored) };
     },
 
-    /** Needs `hold`. */
+    hasContinuedAfter: (run: RunKey, position: number) => hasAfter("continued", run, position),
+
+    /** Needs `hold`, and a run that is under way. */
     addMessage: (run: RunKey, message: { id: string; text: string }) =>
       append(run, { kind: "message", content: message }),
 
@@ -195,7 +248,7 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
       if (!(await finishStep(claim))) {
         return "lost";
       }
-      const isComplete = isAnswer && !(await hasMessageAfter(claim, step.seen));
+      const isComplete = isAnswer && !(await hasAfter("message", claim, step.seen));
       if (isComplete) {
         await tx.run.updateMany({ where: held(claim), data: { status: "complete" } });
       }
@@ -220,17 +273,17 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
         data: { status: "paused", reason, ...(isCutOff && { cutOff: true }) },
       }),
 
-    stop: async (conversationId: string) => {
-      const [run] = await tx.$queryRaw<Array<{ id: string; status: string; text: string | null }>>`
-        SELECT "id", "status"::text, "draft"->>'text' AS "text" FROM "run"
+    stop: async ({ conversationId, runId }: RunKey) => {
+      const [run] = await tx.$queryRaw<Array<{ status: string; text: string | null }>>`
+        SELECT "status"::text, "draft"->>'text' AS "text" FROM "run"
         WHERE "workspace_id" = ${workspaceId}::uuid AND "conversation_id" = ${conversationId}::uuid
-          AND "status" IN ('queued', 'running')
+          AND "id" = ${runId}::uuid AND "status" IN ('queued', 'running')
         FOR UPDATE`;
       if (!run) {
         return;
       }
       await tx.run.updateMany({
-        where: { workspaceId, id: run.id },
+        where: { workspaceId, id: runId },
         data: {
           status: "stopped",
           draft: Prisma.DbNull,
@@ -238,10 +291,7 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
         },
       });
       if (run.text) {
-        await append(
-          { conversationId, runId: run.id },
-          { kind: "stopped", content: { text: run.text } },
-        );
+        await append({ conversationId, runId }, { kind: "stopped", content: { text: run.text } });
       }
     },
   };

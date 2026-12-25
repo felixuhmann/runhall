@@ -1,9 +1,10 @@
 import { endpoints } from "@company/shared";
-import type { Conversation, Me } from "@company/shared";
+import type { Conversation, ConversationsInput, Me } from "@company/shared";
 import {
   MutationCache,
   QueryCache,
   QueryClient,
+  infiniteQueryOptions,
   queryOptions,
   useMutation,
   useQueryClient,
@@ -107,6 +108,18 @@ export const conversationQuery = (workspaceId: string, conversationId: string) =
       const loaded = await call(endpoints.conversation, params, null, signal);
       return mergeResponse(client.getQueryData<Conversation>(queryKey), loaded);
     },
+  });
+
+/** This person's own, newest activity first. */
+export const conversationsQuery = (workspaceId: string) =>
+  infiniteQueryOptions({
+    queryKey: [...workspaceKey(workspaceId), "conversations"],
+    queryFn: ({ pageParam: after, signal }) =>
+      call(endpoints.conversations, { workspaceId }, { after }, signal),
+    initialPageParam: null as ConversationsInput["after"],
+    getNextPageParam: ({ next }) => next,
+    // Rows move to the top as things happen, so the parts already loaded go out of date.
+    refetchInterval: 5000,
   });
 
 /** Never changes, because a finished step does not. */

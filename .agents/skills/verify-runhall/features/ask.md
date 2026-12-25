@@ -12,6 +12,8 @@ A member asks a question and watches Ask search and read the pages they can open
 - `message` adds something while Ask works. The next step takes it into account.
 - `long` summarizes earlier steps for the model. Every step stays on the screen, with where each summary took over.
 - `retrying` says that the model is not answering and tries again.
+- `follow-up` asks the next question in the same conversation, with what came before.
+- `list` shows a person their own conversations below the question box, the latest first, and marks those that are working or paused.
 - `used` shows what the question cost, or its tokens when the endpoint reports no charge.
 - `access` never finds a page that the person who asks cannot read.
 - `own` hides a question from everyone else, the workspace owner included.
@@ -20,7 +22,7 @@ A member asks a question and watches Ask search and read the pages they can open
 ## How to get to it (user POV)
 
 - Choose `Ask` in the sidebar. Enter sends the question.
-- After `Ask` the question has an address of its own. There is no list of questions yet.
+- After `Ask` the conversation has an address of its own. `New question` leads back to the start, where `Your conversations` lists it.
 
 ## Driving it with verify-app
 
@@ -62,6 +64,8 @@ address_of() { app as "$1" --raw eval "location.pathname" | tr -d '"'; }
 - **Continue.** Run `use_model repeats` and `ask ana "What is long?"`. `app see ana "Ask did the same thing 20 times"` finds the reason with the search it repeated. Run `use_model steps-2-unpriced` and `app as ana click "getByRole('button', { name: 'Continue' })"`. `app see ana "You continued"` and `app see ana "Done after 2 steps"` find the rest. [Models](models.md) has the budget.
 - **Long.** Run `use_model notes-40-within-1200`, `ask ana "What do the notes say?"` and `app see ana "Done after 40 notes"`. Open `What Ask looked at`. It lists 40 searches and `worked with a summary of the first` between them. Choose that line to read the summary.
 - **Retrying.** Run `use_model refuses-429-for-60` and `ask ana "Will it answer?"`. `app see ana "Trying again"` finds the reason. Stop ends the wait.
+- **Follow-up.** Run `use_model researcher` and `ask ana "Why did the launch move?"`. After `app see ana "The launch moved"`, run `app as ana fill "getByLabel('Follow-up')" "Is anything written about consulting?"` and `app as ana click "getByRole('button', { name: 'Ask', exact: true })"`. `app see ana "The pages do not say"` finds the second answer, and the first question is still above it.
+- **List.** Run `app as ana click "getByRole('link', { name: 'New question' })"`. `app see ana "Your conversations"` finds the list with `Why did the launch move?` on top. Choose it to return. After `app as mira goto "$BRAIN/brain/ask"`, the list has none of Ana's questions.
 - **Nothing in the log.** `grep -iE "consulting|did the launch|only this year" .local/verify/app.log` finds nothing.
 - **Proof.** Run `app proof ana ask/answer` after the answer, `app proof ana ask/working` while text arrives, `app proof ana ask/stopped`, `app proof ana ask/paused`, `app proof ana ask/continued`, `app proof ana ask/summary`, `app proof ana ask/retrying` and `app proof mira ask/refused`.
 

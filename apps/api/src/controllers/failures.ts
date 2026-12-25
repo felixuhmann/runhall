@@ -23,7 +23,6 @@ const statuses = {
   connections_full: 409,
   no_model: 409,
   budget_used_up: 409,
-  run_ended: 409,
 } as const satisfies Record<ProblemCode, number>;
 
 export const onError: ErrorHandler = (error, c) => {

@@ -33,7 +33,6 @@ const problems: Record<ProblemCode, string> = {
   no_model: "Ask has no model yet. The owner of the workspace chooses it.",
   budget_used_up:
     "This workspace has used its model budget for this month. Its owner can change it in Models.",
-  run_ended: "This has already ended. Ask another question instead.",
 };
 
 export const pauseText: Record<PauseReason, string> = {
@@ -81,11 +80,6 @@ export function explainPage(error: unknown): string {
   }
 }
 
-export const explainSay = (error: unknown) =>
-  codeOf(error) === "already_created"
-    ? "An earlier try already sent a different message. Sending now adds this one too."
-    : explain(error);
-
 export function explainModel({ reason, status }: ModelFailure): string {
   switch (reason) {
     case "address_refused":
@@ -125,6 +119,24 @@ const when = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "sh
 
 export function formatInstant(instant: string): string {
   return when.format(new Date(instant));
+}
+
+const MINUTE = 60_000;
+const DAY = 24 * 60 * MINUTE;
+const units = [
+  ["year", 365 * DAY],
+  ["month", 30 * DAY],
+  ["week", 7 * DAY],
+  ["day", DAY],
+  ["hour", 60 * MINUTE],
+  ["minute", MINUTE],
+] as const;
+const ago = new Intl.RelativeTimeFormat("en");
+
+export function formatAgo(instant: string, now = Date.now()): string {
+  const passed = now - Date.parse(instant);
+  const [unit, length] = units.find(([, size]) => passed >= size) ?? [];
+  return unit ? ago.format(-Math.floor(passed / length), unit) : "just now";
 }
 
 const dollars = new Intl.NumberFormat("en", {

@@ -115,7 +115,7 @@ The crash test runs 50 questions of 40 steps each while killing workers at rando
 
 This is the third part of [Ask](ask.md). A question can take hundreds of steps. The person can steer it, the model keeps an overview, and nothing runs or costs without end.
 
-**A message joins the next step.** The person can write while Ask works. The message is saved as an event, the step in progress finishes, and the next one reads it. The browser gives each message an ID, so sending it again adds it once. A message that arrives while the model finishes its answer keeps the run going.
+**A message joins the next step.** The person can write while Ask works. The message is saved as an event, the step in progress finishes, and the next one reads it. A message that arrives while the model finishes its answer keeps the run going.
 
 **A summary replaces older steps for the model only.** Before a request would fill 85% of the model’s window, the model sums up the older steps. Everything the person said stays word for word, and so do the newest steps. The model can read an earlier step again with `read_step`. The screen shows every original step and where each summary took over. A finished step opens to show what the model got from it at the time. The window comes from the endpoint or the owner. If neither gives one, a summary is made when the endpoint says that a request is too long.
 
@@ -129,13 +129,25 @@ This is the third part of [Ask](ask.md). A question can take hundreds of steps. 
 
 **A finished question shows what it used.** The amount says “at least” when a request ended without a report, for example because its worker died.
 
+## Conversations
+
+This is the last part of [Ask](ask.md). A person can follow up on an answer, find what they asked before and start again.
+
+**One box takes everything a person says.** The server decides what it is. It adds the text to a question that is under way, continues a paused one, or asks a follow-up when the last question has ended. Nothing typed is lost because an answer finished a moment earlier. The browser gives each text an ID, so sending it again after a lost connection says it once.
+
+**A follow-up is a new run in the same conversation.** The model gets everything before it, with summaries where they took over. Steps, repeated calls and lost workers are counted for each question on its own. One question runs at a time. A new conversation gets nothing from another.
+
+**Earlier conversations are on the Ask screen.** Each has the name of its first question. The latest activity comes first, 20 at a time, with a mark on those that are still working or paused. The order comes from the last event of each conversation, so no date has to be kept up to date.
+
+**Thirty questions measure the answers.** An [invented company](../../apps/api/test/questions.ts) of 20 pages answers 20 of them and says nothing about 10. A person reads the report. On 25 December 2026 one real model answered all 20 with the right page linked, and said for all 10 that the pages do not contain it. Word search was enough at this size, because the model joins several words with `or`. A large workspace is not measured. To run it, set `QUESTIONS_ADDRESS`, `QUESTIONS_MODEL`, `QUESTIONS_KEY_FILE` and `QUESTIONS_REPORT` and run `pnpm run test:db thirty-questions.db`. It costs about two cents.
+
 ## Proposed first build
 
 Start with one question two teammates can answer from shared company memory. This is a proposed sequence for building the first workflow. The [full catalog](../CATALOG.md) retains its scope.
 
 1. **Workspace access.** Use Better Auth, create a company and invite a second person. Give the founder a separate private workspace. Verify membership on every request and keep two tabs in their respective workspaces. Cover [switching](../requirements/team.md#team-9-create-and-switch-workspaces) and [isolation](../requirements/team.md#team-11-keep-workspaces-isolated) before storing company content.
 2. **Shared evidence.** Save a versioned Markdown page explaining why a launch moved from May 4 to May 11. Use the same title with a different date in the private workspace. Apply [page restrictions](../requirements/team.md#team-5-add-finer-read-permissions) before retrieval. Start with PostgreSQL text search and retain source passages and revisions for citations.
-3. **Ask the Brain.** The [plan](ask.md) is approved. Its first three parts, [model connections](README.md#model-connections), [questions on a worker](README.md#questions-on-a-worker) and [long questions](README.md#long-questions), are built. It runs on durable [agent runs](agent-runs.md). The second person asks [why the launch moved](../requirements/company-brain.md#mem-2-ask-for-a-reason), opens the exact source and [asks a follow-up](../requirements/company-brain.md#mem-13-ask-the-brain-in-conversation). Use a workspace-funded provider and a deterministic test substitute. Test again after editing the page, restricting access and revoking membership. The next answer must use current permitted evidence or state what is missing. Verify no private passage entered the model request, response or citation.
+3. **Ask the Brain.** The [plan](ask.md) is approved. All four parts are built, [model connections](README.md#model-connections), [questions on a worker](README.md#questions-on-a-worker), [long questions](README.md#long-questions) and [conversations](README.md#conversations). It runs on durable [agent runs](agent-runs.md). The second person asks [why the launch moved](../requirements/company-brain.md#mem-2-ask-for-a-reason), opens the exact source and [asks a follow-up](../requirements/company-brain.md#mem-13-ask-the-brain-in-conversation). Use a workspace-funded provider and a deterministic test substitute. Test again after editing the page, restricting access and revoking membership. The next answer must use current permitted evidence or state what is missing. Verify no private passage entered the model request, response or citation.
 
 Use [NFR-01 and NFR-02](../NON_FUNCTIONAL.md#nfr-01-workspace-isolation) on the implemented surfaces with two browser sessions. Add the agent decision loop once the evidence path works. This workflow needs no personal subscription, desktop release, transcription vendor or workflow engine.
 
