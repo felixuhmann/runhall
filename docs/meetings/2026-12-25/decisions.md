@@ -115,6 +115,7 @@ These are engineering choices made while building. None came from the founder.
 - **Mail is needed for invitations and password resets.** Creating an account and signing in work without it.
 - **A workspace URL uses its ID.** A readable address would have to be unique, and "already taken" would reveal that someone else's workspace exists. The workspace address field in the prototype is left out.
 - **A workspace has exactly one owner.** After a transfer, the previous owner stays as an admin. Admins manage people and settings. Only the owner transfers ownership.
+- **Invitations end with their sender’s access.** Removing an admin, or making them a member, withdraws the invitations they sent. Otherwise an admin could invite a second address and return through it. Sending an invitation again makes it the new sender’s.
 - **Expired invitations free their seat.** Members and unexpired invitations count toward 20.
 - **The sidebar lists only what works.** Other destinations appear as they are built.
 

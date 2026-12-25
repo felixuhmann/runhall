@@ -10,8 +10,12 @@ export interface Mailer {
   send: (message: Message) => Promise<void>;
 }
 
-/** Keeps a name someone typed from adding lines or headers to a message. */
-export const oneLine = (value: string) => value.replaceAll(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, " ");
+/**
+ * Keeps a name someone typed from adding lines, headers or links to a message. Mail apps turn bare
+ * domains into links too, so a space follows every dot, slash and colon.
+ */
+export const plain = (value: string) =>
+  value.replaceAll(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, " ").replaceAll(/[.:/@](?=\S)/gu, "$& ");
 
 export async function deliver(mailer: Mailer, message: Message): Promise<void> {
   try {

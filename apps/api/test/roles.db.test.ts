@@ -228,12 +228,13 @@ describe("a workspace", () => {
 });
 
 describe("an invitation email", () => {
-  it("keeps names on one line", async () => {
-    const workspaceId = await found(owner, "team", "Forma\r\nBcc: someone@example.test");
+  it("turns names into text on one line, without links", async () => {
+    const workspaceId = await found(owner, "team", "Forma\r\nBcc: https://evil.test/a");
     const email = newEmail();
     await invite(owner, workspaceId, email);
     const [mail] = await mailTo(email);
-    expect(mail?.Subject).toBe("Join Forma Bcc: someone@example.test on Runhall");
+    expect(mail?.Subject).toBe("Join Forma Bcc: https: / / evil. test/ a on Runhall");
     expect(mail?.Text).toContain(env.BASE_URL + "/join/" + workspaceId + "/");
+    expect(mail?.Text).not.toContain("evil.test");
   });
 });

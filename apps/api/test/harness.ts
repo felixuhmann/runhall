@@ -10,7 +10,11 @@ import { readEnv } from "../src/infra/env.ts";
 import { smtpMailer } from "../src/infra/smtp.ts";
 
 // Vitest replaces BASE_URL with its own value.
-export const env = readEnv({ ...process.env, BASE_URL: "http://runhall.test" });
+export const env = readEnv({
+  ...process.env,
+  BASE_URL: "http://runhall.test",
+  NODE_ENV: "development",
+});
 const { MAILPIT_URL } = z.object({ MAILPIT_URL: z.url() }).parse(process.env);
 
 export function startApp(overrides: Partial<AppOptions> = {}) {

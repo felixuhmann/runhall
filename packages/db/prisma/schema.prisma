@@ -115,23 +115,27 @@ model Membership {
   workspace Workspace  @relation("member", fields: [workspaceId], references: [id], onDelete: Cascade)
   user      User       @relation(fields: [userId], references: [id], onDelete: Restrict)
   owns      Workspace? @relation("owner")
+  invited   Invitation[]
 
   @@id([workspaceId, userId])
   @@index([userId])
   @@map("membership")
 }
 
-/// One live row per address. Resending replaces the token hash. Accepting or revoking deletes the row.
+/// One live row per address. Resending replaces the token hash and the sender. Accepting or revoking
+/// deletes the row, and so does the end of the sender's membership.
 model Invitation {
   id          String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   workspaceId String     @map("workspace_id") @db.Uuid
   email       String
   role        MemberRole
   tokenHash   String     @map("token_hash")
+  invitedBy   String     @map("invited_by") @db.Uuid
   expiresAt   DateTime   @map("expires_at") @db.Timestamptz(3)
   createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspace Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  sender    Membership @relation(fields: [workspaceId, invitedBy], references: [workspaceId, userId], onDelete: Cascade)
 
   @@unique([workspaceId, email])
   @@map("invitation")

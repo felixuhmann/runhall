@@ -71,7 +71,7 @@ it("never lets a demoted admin's change land after the demotion", async () => {
     const { events } = await stored(workspaceId);
     const kinds = events.map(({ kind }) => kind).slice(3);
     expect([
-      [200, "invitation.sent", "member.role_changed"],
+      [200, "invitation.sent", "member.role_changed", "invitation.revoked"],
       [403, "member.role_changed"],
     ]).toContainEqual([change, ...kinds]);
   }

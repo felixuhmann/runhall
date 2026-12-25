@@ -79,7 +79,7 @@ function MemberDetail({ member }: { member: Member }) {
               <Confirm
                 trigger="Make member"
                 title="Give up admin access?"
-                body="You will no longer manage people or settings. An admin or the owner can restore your access."
+                body="You will no longer manage people or settings, and your pending invitations stop working. An admin or the owner can restore your access."
                 action="Become a member"
                 mutation={changeRole}
                 onDone={() => {
@@ -151,7 +151,10 @@ function MemberDetail({ member }: { member: Member }) {
           />
         ) : null}
         {isSelf && !isOwner ? (
-          <ActionRow title="Leave workspace" text="You lose access right away.">
+          <ActionRow
+            title="Leave workspace"
+            text="You lose access right away, and pending invitations you sent stop working."
+          >
             <Confirm
               trigger="Leave"
               title={`Leave ${workspace.name}?`}
@@ -163,7 +166,10 @@ function MemberDetail({ member }: { member: Member }) {
           </ActionRow>
         ) : null}
         {isManager && !isSelf && !isOwner ? (
-          <ActionRow title="Remove from workspace" text="Their access ends right away.">
+          <ActionRow
+            title="Remove from workspace"
+            text="Their access ends right away, and pending invitations they sent stop working."
+          >
             <Confirm
               trigger="Remove"
               title={`Remove ${name}?`}

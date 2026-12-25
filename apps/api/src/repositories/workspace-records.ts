@@ -101,13 +101,16 @@ export function workspaceRecords(tx: Transaction, workspaceId: string) {
         orderBy: { createdAt: "asc" },
       }),
 
+    invitationsFrom: (invitedBy: string) =>
+      tx.invitation.findMany({ where: { workspaceId, invitedBy }, select: invitationFields }),
+
     invitation: (key: { id: string } | { tokenHash: string }) =>
       tx.invitation.findFirst({ where: { workspaceId, ...key }, select: invitationFields }),
 
     saveInvitation: (
       invitation: Pick<
         Prisma.InvitationCreateManyInput,
-        "email" | "role" | "tokenHash" | "expiresAt"
+        "email" | "role" | "tokenHash" | "expiresAt" | "invitedBy"
       >,
     ) => {
       const { email, ...rotated } = invitation;

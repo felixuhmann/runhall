@@ -115,6 +115,22 @@ describe("signed out", () => {
   );
 });
 
+describe("another site", () => {
+  const params = { workspaceId: randomUUID(), userId: randomUUID(), invitationId: randomUUID() };
+  const path = (endpoint: Endpoint) =>
+    endpoint.path.replaceAll(/:(\w+)/gu, (_, name: keyof typeof params) => params[name]);
+
+  it.each(registry.filter(([name, { method }]) => method !== "GET" && !OPEN.has(name)))(
+    "cannot use a visitor's session for %s",
+    async (_, endpoint) => {
+      const response = await owner.send(endpoint.method, path(endpoint), null, {
+        origin: "http://other.runhall.test",
+      });
+      expect([response.status, await response.text()]).toEqual(problem(403, "forbidden"));
+    },
+  );
+});
+
 describe("two workspaces", () => {
   it("keep the same name and the same invited address apart", async () => {
     const email = newEmail();

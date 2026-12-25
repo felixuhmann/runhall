@@ -72,6 +72,9 @@ export function createAuth(options: {
       maxPasswordLength: PASSWORD_LENGTH.max,
       resetPasswordTokenExpiresIn: RESET_SECONDS,
       revokeSessionsOnPasswordReset: true,
+      onPasswordReset: async ({ user }) => {
+        await options.database.forgetResetLinks(user.id);
+      },
       // Not awaited. A slow or failing mail server would otherwise reveal that the address exists.
       sendResetPassword: async ({ user, token }) => {
         void mailResetLink(user.email, token).catch((error: unknown) =>

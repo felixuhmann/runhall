@@ -25,7 +25,8 @@ async function workspace(ownerId: string, kind: "team" | "private" = "team") {
   return id;
 }
 
-const invitation = (workspaceId: string) => ({
+const invitation = (workspaceId: string, invitedBy: string) => ({
+  invitedBy,
   workspaceId,
   email: randomUUID() + "@example.test",
   role: "member" as const,
@@ -46,7 +47,7 @@ beforeAll(async () => {
   juniper = await workspace(jay);
   personal = await workspace(mira, "private");
   await inScope(db, { userId: jay, workspaceId: juniper }, async (tx) => {
-    await tx.invitation.create({ data: invitation(juniper) });
+    await tx.invitation.create({ data: invitation(juniper, jay) });
     await tx.workspaceEvent.create({
       data: { workspaceId: juniper, actorId: jay, kind: "test", detail: {} },
     });
@@ -93,7 +94,7 @@ describe("scoped to one workspace", () => {
   it("cannot write into another workspace", async () => {
     const scope = { userId: mira, workspaceId: forma };
     await expect(
-      inScope(db, scope, (tx) => tx.invitation.create({ data: invitation(juniper) })),
+      inScope(db, scope, (tx) => tx.invitation.create({ data: invitation(juniper, jay) })),
     ).rejects.toThrow(/row-level security/u);
     await expect(
       inScope(db, scope, (tx) =>
@@ -150,7 +151,7 @@ describe("a private workspace", () => {
       ),
     ).rejects.toThrow(/row-level security/u);
     await expect(
-      inScope(db, scope, (tx) => tx.invitation.create({ data: invitation(personal) })),
+      inScope(db, scope, (tx) => tx.invitation.create({ data: invitation(personal, mira) })),
     ).rejects.toThrow(/row-level security/u);
   });
 

@@ -126,6 +126,17 @@ describe("a password reset", () => {
     expect((await signIn(mira, mira.email, NEW_PASSWORD)).status).toBe(200);
   });
 
+  it("ends every other link sent before it", async () => {
+    const mira = await person();
+    const older = await requestReset(mira.email);
+    await browser().send("POST", "/api/auth/request-password-reset", { email: mira.email });
+    await vi.waitFor(async () => expect(await mailTo(mira.email)).toHaveLength(2));
+    const newer = await tokenFor(mira.email, RESET_PATH);
+    expect(newer).not.toBe(older);
+    expect((await reset(newer)).status).toBe(200);
+    expect((await reset(older, "a third long password")).status).toBe(400);
+  });
+
   it("expires after an hour", async () => {
     const mira = await person();
     const token = await requestReset(mira.email);

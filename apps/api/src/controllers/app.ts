@@ -49,6 +49,10 @@ export function createApp({ clientIpHeader, ...options }: AppOptions) {
   });
 
   const authenticate = createMiddleware<AppEnv>(async (c, next) => {
+    // Cookies also travel from other sites on the same domain. Browsers name the sender of a change.
+    if (c.req.method !== "GET" && c.req.header("origin") !== options.baseUrl) {
+      throw new Problem("forbidden");
+    }
     const { headers, response } = await runtime.auth.getSession({
       headers: c.req.raw.headers,
       returnHeaders: true,

@@ -6,6 +6,7 @@ import {
   found,
   invite,
   inviteToken,
+  join,
   later,
   newEmail,
   outcome,
@@ -110,6 +111,40 @@ describe("a dead link", () => {
     await expect(outcome(owner.call(endpoints.revokeInvitation, params, null))).resolves.toEqual(
       gone,
     );
+  });
+
+  it.each(["removed", "demoted"])("fails after its sender is %s", async (fate) => {
+    const workspaceId = await found(owner);
+    const [mallory, jay] = await Promise.all([person("Mallory"), person("Jay")]);
+    await join(owner, workspaceId, mallory, "admin");
+    const token = await inviteToken(mallory, workspaceId, jay.email, "admin");
+    const kept = await invite(owner, workspaceId, newEmail());
+    const target = { workspaceId, userId: mallory.id };
+    await (fate === "removed"
+      ? owner.ask(endpoints.removeMember, target, null)
+      : owner.ask(endpoints.changeRole, target, { role: "member" }));
+
+    await expect(accept(jay, workspaceId, token)).resolves.toEqual(gone);
+    const { invitations, events } = await stored(workspaceId);
+    expect(invitations.map(({ id }) => id)).toEqual([kept.id]);
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        kind: "invitation.revoked",
+        actorId: owner.id,
+        detail: expect.objectContaining({ email: jay.email }),
+      }),
+    );
+  });
+
+  it("belongs to whoever sent it last", async () => {
+    const workspaceId = await found(owner);
+    const [admin, jay] = await Promise.all([person("Admin"), person("Jay")]);
+    await join(owner, workspaceId, admin, "admin");
+    await invite(admin, workspaceId, jay.email);
+    const { id } = await invite(owner, workspaceId, jay.email);
+    await owner.ask(endpoints.removeMember, { workspaceId, userId: admin.id }, null);
+    const { invitations } = await stored(workspaceId);
+    expect(invitations.map((row) => row.id)).toEqual([id]);
   });
 
   it("fails after seven days and frees its seat", async () => {

@@ -25,7 +25,7 @@ The founder approved building this slice on 25 December 2026. It covers sign-in,
 
 **One gate for each request.** A workspace request names its workspace in the URL. In a single transaction, the API opens the scope, reads the caller's current membership, checks the action and does the work. Changes to people or ownership lock the workspace row first, so two of them never interleave. A missing workspace, someone else's workspace and a revoked membership all return the same 404.
 
-**Structure rules out the bad states.** `workspace.owner_id` references a membership, so exactly one owner exists and that person cannot be removed. The database refuses a second member or an invitation in a private workspace. Accepting an invitation deletes it, and accepting again returns the existing membership. `workspace_event` can be added to and never edited.
+**Structure rules out the bad states.** `workspace.owner_id` references a membership, so exactly one owner exists and that person cannot be removed. The database refuses a second member or an invitation in a private workspace. Accepting an invitation deletes it, and accepting again returns the existing membership. An invitation belongs to the membership of the person who sent it, so it ends when that person is removed or loses the admin role. `workspace_event` can be added to and never edited.
 
 **One contract.** `packages/shared` defines each endpoint's method, path, input and output, plus the table of roles and permitted actions. The API and the web client both read it.
 

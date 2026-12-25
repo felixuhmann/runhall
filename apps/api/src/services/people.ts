@@ -5,7 +5,7 @@ import { INVITATION_DAYS, invitationExpiry, isLive } from "../domain/invitation.
 import { hashToken, newToken } from "../domain/token.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { enter } from "./gate.ts";
-import { deliver, oneLine } from "./mail.ts";
+import { deliver, plain } from "./mail.ts";
 import { Problem } from "./problem.ts";
 import type { Actor, Runtime } from "./runtime.ts";
 import { describe } from "./workspaces.ts";
@@ -45,6 +45,17 @@ export function listPeople(
   });
 }
 
+/** Someone who can no longer invite must not have a way back in, so their open invitations end too. */
+async function withdrawInvitations(records: WorkspaceRecords, actor: Actor, senderId: string) {
+  for (const { id, email } of await records.invitationsFrom(senderId)) {
+    await records.removeInvitation(id);
+    await records.record(actor.id, {
+      kind: "invitation.revoked",
+      detail: { invitationId: id, email },
+    });
+  }
+}
+
 export function changeRole(
   { database }: Runtime,
   actor: Actor,
@@ -70,6 +81,9 @@ export function changeRole(
         kind: "member.role_changed",
         detail: { userId: member.userId, from: member.role, to: role },
       });
+      if (role === "member") {
+        await withdrawInvitations(records, actor, member.userId);
+      }
       return toMember(workspace, changed);
     },
   );
@@ -90,6 +104,7 @@ export function removeMember(
       if (target.userId === workspace.ownerId) {
         throw new Problem("owner_must_stay");
       }
+      await withdrawInvitations(records, actor, target.userId);
       const { count } = await records.removeMember(target.userId);
       if (count === 0) {
         throw new Problem("not_found");
@@ -184,6 +199,7 @@ export async function invite(
       const saved = await records.saveInvitation({
         ...input,
         tokenHash: hashToken(token),
+        invitedBy: actor.id,
         expiresAt: invitationExpiry(),
       });
       await records.record(actor.id, {
@@ -193,12 +209,12 @@ export async function invite(
       return { invitation: saved, workspace: entry.workspace };
     },
   );
-  const name = oneLine(workspace.name);
+  const name = plain(workspace.name);
   await deliver(mailer, {
     to: invitation.email,
     subject: "Join " + name + " on Runhall",
     text:
-      oneLine(actor.name || actor.email) +
+      plain(actor.name || actor.email) +
       " invited you to join " +
       name +
       " on Runhall.\n\n" +
