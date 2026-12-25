@@ -37,7 +37,6 @@ beforeAll(async () => {
   await work({ modelSilence: 1500 });
 });
 
-/** A team of two whose Ask uses this scripted model. */
 async function team(model: string) {
   const workspaceId = await found(owner);
   await join(owner, workspaceId, member);
@@ -45,7 +44,6 @@ async function team(model: string) {
   return workspaceId;
 }
 
-/** Every request to the scripted models that belongs to this question. */
 const requestsAbout = (question: string) =>
   modelServer.requests.filter(({ body }) => (JSON.stringify(body) ?? "").includes(question));
 
@@ -66,7 +64,6 @@ const jobsOf = ({ conversationId }: Target) =>
       SELECT data, state::text FROM pgboss.job WHERE singleton_key LIKE ${"%" + conversationId}`,
   );
 
-/** What an EventSource gets, one message at a time. */
 async function* follow(asker: Person, target: Target, lastEventId?: string) {
   const { workspaceId, conversationId } = target;
   const response = await asker.send(
@@ -247,9 +244,13 @@ describe.concurrent("asking", () => {
     expect((await stored(workspaceId)).conversations).toHaveLength(1);
   });
 
-  it.each([["conversation"], ["pgboss.job"]])(
-    "saves the question and its job together or not at all when %s fails",
-    async (table) => {
+  it.each([
+    ["conversation", "RAISE EXCEPTION 'refused'"],
+    ["pgboss.job", "RAISE EXCEPTION 'refused'"],
+    ["pgboss.job", "RETURN NULL"],
+  ])(
+    "saves the question and its job together or not at all when %s answers with %s",
+    async (table, refuse) => {
       vi.spyOn(console, "error").mockImplementation(() => undefined);
       const workspaceId = await team("researcher");
       const name = "refuse_" + randomUUID().replaceAll("-", "");
@@ -263,7 +264,7 @@ describe.concurrent("asking", () => {
       await unrestricted(async (tx) => {
         await tx.$executeRawUnsafe(`CREATE FUNCTION ${name}() RETURNS trigger LANGUAGE plpgsql AS $$
           BEGIN
-            IF ${holds} = '${workspaceId}' THEN RAISE EXCEPTION 'refused'; END IF;
+            IF ${holds} = '${workspaceId}' THEN ${refuse}; END IF;
             RETURN NEW;
           END $$`);
         await tx.$executeRawUnsafe(
@@ -296,7 +297,6 @@ describe.concurrent("leaving and returning", () => {
       }
     }
 
-    // Another API process, and a browser that signs in again.
     const returned = { ...member, ...browser(startApp()) };
     const { email } = member;
     await returned.send("POST", "/api/auth/sign-in/email", { email, password: PASSWORD });
@@ -349,6 +349,48 @@ describe.concurrent("leaving and returning", () => {
   });
 });
 
+describe("access that ends between two steps", () => {
+  it.each([["stops the run"], ["leaves the workspace"]])(
+    "sends nothing more to the model when the person %s",
+    async (what) => {
+      const workspaceId = await team("steps-3-every-300");
+      const question = "Is there a second request in " + workspaceId;
+      const target = await askNew(member, workspaceId, question);
+      await vi.waitFor(() => {
+        expect(requestsAbout(question)).toHaveLength(1);
+      });
+      await unrestricted(async (tx) => {
+        await tx.$executeRaw`LOCK TABLE ask_model IN ACCESS EXCLUSIVE MODE`;
+        await untilBlocked(tx);
+        await (what === "stops the run"
+          ? member.ask(endpoints.stopRun, target, null)
+          : owner.ask(endpoints.removeMember, { workspaceId, userId: member.id }, null));
+      });
+      await vi.waitFor(() =>
+        expect(jobsOf(target)).resolves.toMatchObject([{ state: "completed" }]),
+      );
+      expect(requestsAbout(question)).toHaveLength(1);
+    },
+  );
+
+  it("sends nothing more to a browser that signed out", async () => {
+    const workspaceId = await team("steps-10-every-200");
+    const target = await askNew(member, workspaceId, "Who is watching?");
+    const { email } = member;
+    const returned = { ...member, ...browser(startApp()) };
+    await returned.send("POST", "/api/auth/sign-in/email", { email, password: PASSWORD });
+    let updates = 0;
+    for await (const _ of follow(returned, target)) {
+      updates += 1;
+      if (updates === 2) {
+        await returned.send("POST", "/api/auth/sign-out", {});
+      }
+    }
+    expect(updates).toBeLessThan(5);
+    expect((await untilRun(member, target, "complete")).events).toHaveLength(12);
+  });
+});
+
 describe.concurrent("stopping", () => {
   it("cancels the request and keeps the text so far", async () => {
     const workspaceId = await team("slow-researcher");
@@ -377,25 +419,50 @@ describe.concurrent("stopping", () => {
 });
 
 describe.concurrent("a worker that lost its run", () => {
+  it("cannot take it back with a job that reached it late", async () => {
+    const workspaceId = await team("steps-20-every-200");
+    const target = await askNew(member, workspaceId, "Who has it?");
+    await untilRun(member, target, "running");
+    const late = "late " + target.conversationId;
+    await unrestricted(
+      (tx) => tx.$executeRaw`
+        INSERT INTO pgboss.job (name, data, policy, singleton_key)
+        SELECT name, data, policy, ${late} FROM pgboss.job
+        WHERE singleton_key LIKE ${"%" + target.conversationId}`,
+    );
+    await untilRun(member, target, "complete");
+    const { runs } = await stored(workspaceId);
+    expect(runs).toMatchObject([{ claim: 1 }]);
+    await expect(jobsOf(target)).resolves.toMatchObject([
+      { state: "completed" },
+      { state: "completed" },
+    ]);
+  });
+
   it.each([
     ["another worker took it", { claim: { increment: 1 } }],
     ["the person stopped it", { status: "stopped" as const }],
   ])("cannot save its step after %s", async (_, data) => {
-    // The reply arrives before the first tick, so that saving it is the first thing to wait.
-    const workspaceId = await team("steps-1-every-300");
+    // Replies arrive before the first tick, so that saving a step is the first thing to wait.
+    const workspaceId = await team("steps-50-every-300");
     const target = await askNew(member, workspaceId, "Who writes?");
     await untilRun(member, target, "running");
-    await unrestricted(async (tx) => {
+    const before = await unrestricted(async (tx) => {
       await tx.$queryRaw`SELECT 1 FROM run WHERE workspace_id = ${workspaceId}::uuid FOR UPDATE`;
       await untilBlocked(tx);
       await tx.run.updateMany({ where: { workspaceId }, data });
+      return tx.event.count({ where: { workspaceId } });
     });
-    await vi.waitFor(async () => {
-      const { runs } = await stored(workspaceId);
-      expect(runs[0]).toMatchObject({ draft: null });
-    });
-    expect((await read(member, target)).events).toHaveLength(1);
+    await vi.waitFor(() => expect(jobsOf(target)).resolves.toMatchObject([{ state: "completed" }]));
+    expect((await read(member, target)).events).toHaveLength(before);
   });
+});
+
+it("keeps what a model says without the characters PostgreSQL cannot store", async () => {
+  const workspaceId = await team("sends-nul");
+  const target = await askNew(member, workspaceId, "What is NUL?");
+  const { events } = await untilRun(member, target, "complete");
+  expect(events.at(-1)).toMatchObject({ kind: "step", text: "Done." });
 });
 
 describe.concurrent("a run that cannot go on", () => {
@@ -403,6 +470,9 @@ describe.concurrent("a run that cannot go on", () => {
     ["refuses", "quotes-and-fails", ""],
     ["never answers", "silent", ""],
     ["falls silent", "stalls", "Let me see"],
+    ["ends without a word", "says-nothing", ""],
+    ["runs out of room", "ends-with-length", "The launch date is"],
+    ["breaks off with an error", "ends-with-error", "The launch date is"],
   ])("pauses when the model %s, and keeps what there is", async (_, model, text) => {
     const workspaceId = await team(model);
     const target = await askNew(member, workspaceId, "Hello?");
@@ -410,6 +480,15 @@ describe.concurrent("a run that cannot go on", () => {
     expect(events).toHaveLength(1);
     expect(run).toMatchObject({ reason: "model_failed" });
     expect(run.draft?.text ?? "").toBe(text);
+  });
+
+  it("pauses when the model never stops writing", async () => {
+    const workspaceId = await team("never-ends");
+    const target = await askNew(member, workspaceId, "Will this end?");
+    const { run } = await untilRun(member, target, "paused");
+    expect(run.reason).toBe("model_failed");
+    // The model would have sent 2.4 million characters.
+    expect(run.draft?.text.length).toBeLessThan(600_000);
   });
 
   it("pauses after 500 steps", { timeout: 60_000 }, async () => {

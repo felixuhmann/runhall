@@ -1,6 +1,6 @@
 import { reasonToPause, toMessages } from "../domain/run.ts";
 import type { Reason } from "../domain/run.ts";
-import type { Job } from "../repositories/queue.ts";
+import type { Delivery, Job } from "../repositories/queue.ts";
 import type { Claim } from "../repositories/run-records.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { logFailure } from "./failure-log.ts";
@@ -20,7 +20,7 @@ const asAsker =
   <T>(work: (runs: WorkspaceRecords["runs"]) => Promise<T>) =>
     enter(database, { userId, workspaceId }, ({ records }) => work(records.runs));
 
-/** Does the next step of a run from what is saved. Returns whether there is another one to do. */
+/** Returns whether there is another step to do. */
 async function nextStep(
   runtime: Runtime,
   job: Job,
@@ -34,7 +34,17 @@ async function nextStep(
     return false;
   };
 
-  const saved = await run((runs) => runs.events(claim.conversationId));
+  const ask = await findAskModel(runtime, userId, workspaceId);
+  if (!ask) {
+    return pause("no_model");
+  }
+  // The last look before the request, so that nothing more goes out after Stop or without access.
+  const saved = await run(async (runs) =>
+    (await runs.holds(claim)) ? runs.events(claim.conversationId) : null,
+  );
+  if (!saved) {
+    return false;
+  }
   const own = saved.filter((row) => row.runId === runId);
   const reason = reasonToPause(
     own.map(({ event }) => event),
@@ -42,10 +52,6 @@ async function nextStep(
   );
   if (reason) {
     return pause(reason);
-  }
-  const ask = await findAskModel(runtime, userId, workspaceId);
-  if (!ask) {
-    return pause("no_model");
   }
 
   const lost = new AbortController();
@@ -71,23 +77,28 @@ async function nextStep(
   return isSaved && !isAnswer;
 }
 
-async function continueRun(runtime: Runtime, job: Job, signal: AbortSignal) {
+/** Returns false when another worker has to try again. */
+async function continueRun(runtime: Runtime, job: Delivery, signal: AbortSignal) {
   try {
-    const claim = await asAsker(runtime, job)((runs) => runs.take(job.runId));
+    const claim = await asAsker(runtime, job)((runs) => runs.take(job.runId, job.attempt));
     let isOpen = claim !== null;
     while (claim && isOpen && !signal.aborted) {
       isOpen = await nextStep(runtime, job, claim, signal);
     }
+    return true;
   } catch (error) {
     if (error instanceof Error && isProblem(error) && error.code === "not_found") {
-      return;
+      return true;
     }
     logFailure("Working on a run failed", error);
-    // pg-boss stores what it catches, and the message can quote a page.
-    throw new Error("Failed", { cause: error });
+    return false;
   }
 }
 
-/** Works on runs until the returned function is called, which hands them to other workers. */
 export const workOnRuns = (runtime: Runtime) =>
-  runtime.database.queue.work(CONCURRENCY, (job, signal) => continueRun(runtime, job, signal));
+  runtime.database.queue.work(CONCURRENCY, async (job, signal) => {
+    if (!(await continueRun(runtime, job, signal))) {
+      // pg-boss stores what it catches with every cause, and those can quote a page.
+      throw new Error("Failed");
+    }
+  });

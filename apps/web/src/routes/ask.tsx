@@ -132,12 +132,7 @@ function Thread({ conversation }: { conversation: Conversation }) {
       ) : null}
       {/* Empty until the answer is finished, so that it is announced once and as a whole. */}
       <section aria-label="Answer" aria-live="polite" className="mt-8">
-        {answer === undefined ? null : (
-          <Markdown
-            workspaceId={workspace.id}
-            text={answer || "The model finished without writing an answer."}
-          />
-        )}
+        {answer === undefined ? null : <Markdown workspaceId={workspace.id} text={answer} />}
       </section>
       {isOpen ? (
         <div className="mt-8 flex flex-wrap items-center gap-4">
@@ -197,7 +192,6 @@ function Ended({
   );
 }
 
-/** Folds up once there is something else to read. */
 function Steps({ steps, isOpen }: { steps: Array<Reply>; isOpen: boolean }) {
   const { workspace } = useShell();
   return (

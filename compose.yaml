@@ -16,6 +16,9 @@ services:
       retries: 45
   mail:
     image: axllent/mailpit:v1.35
+    environment:
+      # Test runs side by side send more than the 500 it keeps by default.
+      MP_MAX_MESSAGES: 20000
     ports:
       - "127.0.0.1::1025"
       - "127.0.0.1::8025"

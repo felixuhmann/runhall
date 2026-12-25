@@ -572,7 +572,6 @@ describe("a page in Trash", () => {
 const addConversation = (tx: Transaction, workspaceId: string, userId: string, id = randomUUID()) =>
   tx.conversation.createMany({ data: { workspaceId, id, userId } });
 
-/** Uses one ID for the conversation and its run. */
 async function conversation(scope: { userId: string; workspaceId: string }, id = randomUUID()) {
   const { workspaceId, userId } = scope;
   await inScope(db, scope, async (tx) => {

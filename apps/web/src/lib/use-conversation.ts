@@ -5,10 +5,8 @@ import { fillPath } from "./api.ts";
 import { mergeConversation } from "./ask.ts";
 import { conversationQuery } from "./queries.ts";
 
-/** Milliseconds before another try, after the server refused a stream or was not there. */
-const RETRY = 2000;
+const RETRY_MS = 2000;
 
-/** A conversation that keeps itself up to date while its run is under way. */
 export function useConversation(workspaceId: string, conversationId: string) {
   const client = useQueryClient();
   const query = useQuery(conversationQuery(workspaceId, conversationId));
@@ -33,7 +31,7 @@ export function useConversation(workspaceId: string, conversationId: string) {
         void client.invalidateQueries({ queryKey });
         retry = setTimeout(() => {
           setAttempt((count) => count + 1);
-        }, RETRY);
+        }, RETRY_MS);
       }
     });
     return () => {

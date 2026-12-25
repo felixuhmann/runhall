@@ -3,7 +3,6 @@ import { resolve } from "node:path";
 import { onTestFinished } from "vite-plus/test";
 import { env, modelServer } from "./harness.ts";
 
-/** Starts a real worker, the way an installation runs it, and waits until it takes jobs. */
 export async function startWorkerProcess() {
   const worker = spawn(process.execPath, ["--import", "tsx", "src/worker.ts"], {
     cwd: resolve(import.meta.dirname, ".."),

@@ -4,13 +4,18 @@ import type { ConstructorOptions } from "pg-boss";
 
 const QUEUE = "ask";
 /** Seconds until a job that another worker lost or gave back is noticed. */
-const POLL = 2;
+const POLL_SECONDS = 2;
 
 /** Which run to work on, and as whom. A job never holds what someone asked. */
 export interface Job {
   workspaceId: string;
   userId: string;
   runId: string;
+}
+
+/** A job as a worker gets it. Each worker that gets the same job has a higher attempt. */
+export interface Delivery extends Job {
+  attempt: number;
 }
 
 export type Queue = ReturnType<typeof openQueue>;
@@ -52,10 +57,13 @@ export function openQueue(connectionString: string, onError: (error: Error) => v
     /** Saved and rolled back with everything else in the transaction. */
     add: async (tx: Transaction, conversationId: string, job: Job) => {
       const boss = await (sender ??= startSender());
-      await boss.send(QUEUE, job, {
+      const id = await boss.send(QUEUE, job, {
         db: fromPrisma(tx),
         singletonKey: job.workspaceId + " " + conversationId,
       });
+      if (id === null) {
+        throw new Error("The queue did not take the job");
+      }
     },
 
     /**
@@ -64,15 +72,14 @@ export function openQueue(connectionString: string, onError: (error: Error) => v
      * has to let go.
      */
     work: async (
-      /** How many jobs this worker does at the same time. */
       concurrency: number,
-      work: (job: Job, signal: AbortSignal) => Promise<void>,
+      work: (job: Delivery, signal: AbortSignal) => Promise<void>,
     ) => {
       const boss = connect({
         max: 4,
         useListenNotify: true,
-        superviseIntervalSeconds: POLL,
-        monitorIntervalSeconds: POLL,
+        superviseIntervalSeconds: POLL_SECONDS,
+        monitorIntervalSeconds: POLL_SECONDS,
       });
       await boss.start();
       const active = new Set<Promise<void>>();
@@ -80,12 +87,12 @@ export function openQueue(connectionString: string, onError: (error: Error) => v
         QUEUE,
         {
           localConcurrency: concurrency,
-          pollingIntervalSeconds: POLL,
-          notifyPollingIntervalSeconds: POLL,
+          pollingIntervalSeconds: POLL_SECONDS,
+          notifyPollingIntervalSeconds: POLL_SECONDS,
         },
         async ([job]) => {
           if (job) {
-            const working = work(job.data, job.signal);
+            const working = work({ ...job.data, attempt: job.retryCount + 1 }, job.signal);
             active.add(working);
             await working.finally(() => active.delete(working));
           }

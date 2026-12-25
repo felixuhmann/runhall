@@ -15,17 +15,24 @@ export interface Claim extends RunKey {
   claim: number;
 }
 
+const storableText = (text: string) => text.replaceAll("\0", "").toWellFormed();
+
 /** PostgreSQL stores neither NUL nor halves of characters, and a model can send both. */
 const storable = (content: object) =>
-  z
-    .record(z.string(), z.json())
-    .parse(
-      JSON.parse(
-        JSON.stringify(content, (_, part: unknown) =>
-          typeof part === "string" ? part.replaceAll("\0", "").toWellFormed() : part,
-        ),
-      ),
-    );
+  z.record(z.string(), z.json()).parse(
+    JSON.parse(
+      JSON.stringify(content, (_, part: unknown) => {
+        if (typeof part === "string") {
+          return storableText(part);
+        }
+        return typeof part === "object" && part !== null && !Array.isArray(part)
+          ? Object.fromEntries(
+              Object.entries(part).map(([name, value]) => [storableText(name), value]),
+            )
+          : part;
+      }),
+    ),
+  );
 
 /** One person's conversations inside one transaction. Row-level security leaves out all others. */
 export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
@@ -51,7 +58,6 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
   };
 
   return {
-    /** Saves the question, its run and the job for a worker. Returns false when the ID is taken. */
     ask: async (userId: string, { conversationId, runId }: RunKey, question: string) => {
       const { count } = await tx.conversation.createMany({
         data: { workspaceId, id: conversationId, userId },
@@ -66,7 +72,6 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
       return true;
     },
 
-    /** The newest run of a conversation. */
     latest: (conversationId: string) =>
       tx.run.findFirst({
         where: { workspaceId, conversationId },
@@ -87,15 +92,25 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
       }));
     },
 
-    /** Makes the caller the only one who may write. Null when there is nothing left to do. */
-    take: async (runId: string): Promise<Claim | null> => {
+    /**
+     * Makes the caller the only one who may write. Null when there is nothing left to do, or when a
+     * later attempt already has the run, because a frozen worker can get its job late.
+     */
+    take: async (runId: string, attempt: number): Promise<Claim | null> => {
       const [run] = await tx.run.updateManyAndReturn({
-        where: { workspaceId, id: runId, status: { in: ["queued", "running"] } },
-        data: { claim: { increment: 1 }, status: "running", draft: Prisma.DbNull },
+        where: {
+          workspaceId,
+          id: runId,
+          status: { in: ["queued", "running"] },
+          claim: { lt: attempt },
+        },
+        data: { claim: attempt, status: "running", draft: Prisma.DbNull },
         select: { conversationId: true, claim: true },
       });
       return run ? { ...run, runId } : null;
     },
+
+    holds: async (claim: Claim) => (await tx.run.count({ where: held(claim) })) === 1,
 
     /** Returns false when the run was stopped or taken by another worker, and changes nothing. */
     saveDraft: async (claim: Claim, draft: Draft) => {
@@ -106,7 +121,6 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
       return count === 1;
     },
 
-    /** Returns false like `saveDraft`. A step that is the answer completes the run. */
     saveStep: async (claim: Claim, step: Step, isAnswer: boolean) => {
       const { count } = await tx.run.updateMany({
         where: held(claim),
@@ -122,7 +136,6 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
     pause: (claim: Claim, reason: Reason) =>
       tx.run.updateMany({ where: held(claim), data: { status: "paused", reason } }),
 
-    /** Ends the newest run and keeps the text so far. Changes nothing when it has ended. */
     stop: async (conversationId: string) => {
       const [run] = await tx.$queryRaw<Array<{ id: string; text: string | null }>>`
         SELECT "id", "draft"->>'text' AS "text" FROM "run"

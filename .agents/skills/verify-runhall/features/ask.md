@@ -51,7 +51,7 @@ address_of() { app as "$1" --raw eval "location.pathname" | tr -d '"'; }
 - **Only hers.** Run `app as mira goto "$HERE"`. `app see mira "This item is unavailable"` finds the refusal.
 - **Stop.** Run `ask ana "Why did the launch move?"`, `app see ana "Thought 3."` and `app as ana click "getByRole('button', { name: 'Stop' })"`. `app see ana "You stopped this"` finds the result. After `app as ana reload`, the text so far and the same words are there.
 - **Replaced worker.** Run `ask ana "Why did the launch move?"`, `app see ana "Thought 3."` and `touch apps/api/src/worker.ts`, which restarts the worker. `grep -c "Worker ready" .local/verify/app.log` counts one more. Run `app see ana "The launch moved"` after fifteen seconds. It finds the answer. `pnpm run test:crashes` kills workers without a warning.
-- **Paused.** Run `use_model quotes-and-fails` and `ask ana "Why did the launch move?"`. `app see ana "The model did not answer"` finds the reason.
+- **Paused.** Run `use_model quotes-and-fails` and `ask ana "Why did the launch move?"`. `app see ana "The model did not finish"` finds the reason.
 - **Nothing in the log.** `grep -iE "consulting|did the launch" .local/verify/app.log` finds nothing.
 - **Proof.** Run `app proof ana ask/answer` after the answer, `app proof ana ask/working` while text arrives, `app proof ana ask/stopped`, `app proof ana ask/paused` and `app proof mira ask/refused`.
 

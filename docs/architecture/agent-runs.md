@@ -134,7 +134,7 @@ A queue must give each run to one worker, notice a dead worker and try again. **
 | [DBOS](https://docs.dbos.dev/production/workflow-recovery)              | A library on PostgreSQL                                                                                                                                                                                                    | Second copy of the conversation outside our access rules. Recovery on another machine needs its Conductor service or our own code |
 | [Workflow SDK](https://workflow-sdk.dev/worlds/postgres-production)     | Made for the AI SDK                                                                                                                                                                                                        | Second copy too. Its PostgreSQL version calls itself a reference implementation and leaves its queue route without authentication |
 
-pg-boss does not know which steps are finished and cannot stop a frozen worker from writing to our tables. The saved events and the claim number do. A job can run for at most 14 days, so a long run moves to a new job between two steps.
+pg-boss does not know which steps are finished and cannot stop a frozen worker from writing to our tables. The saved events and the claim number do. A job lasts one day at most. After that it goes back to the queue and the run continues from its last finished step.
 
 The worker’s one operation is “do the next step of this run from what is saved”. Temporal could call that same operation later without a change to the loop or the data. **Move when** runs get lost or stuck in production, or one installation needs many worker machines.
 

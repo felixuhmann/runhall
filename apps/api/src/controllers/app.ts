@@ -72,6 +72,13 @@ export function createApp({ clientIpHeader, ...options }: AppOptions) {
   const streams = new AbortController();
   registerRoutes(app, runtime, {
     authenticate,
+    isSignedIn: async (c) => {
+      const session = await runtime.auth.getSession({
+        headers: c.req.raw.headers,
+        query: { disableRefresh: true },
+      });
+      return session !== null;
+    },
     limitEmails: options.rateLimit,
     closing: streams.signal,
   });

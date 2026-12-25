@@ -32,7 +32,7 @@ const problems: Record<ProblemCode, string> = {
 };
 
 export const pauseText: Record<PauseReason, string> = {
-  model_failed: "The model did not answer.",
+  model_failed: "The model did not finish its answer.",
   no_model: "Ask has no model anymore.",
   too_many_steps: "This took too many steps without an answer.",
   worker_lost: "This failed several times at the same step.",

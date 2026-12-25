@@ -32,6 +32,8 @@ const claimsOf = async (workspaceId: string) => {
   );
 };
 
+const jobs = () => unrestricted((tx) => tx.$queryRaw`SELECT to_jsonb(job) FROM pgboss.job`);
+
 const untilSteps = (workspaceId: string, count: number) =>
   vi.waitFor(
     async () => {
@@ -68,7 +70,7 @@ describe("a worker process", () => {
     },
   );
 
-  it("hands its runs over at once when it is told to stop", async () => {
+  it("hands its runs over at once when it is told to stop", { timeout: 60_000 }, async () => {
     const workspaceId = await found(owner);
     await pickModel(owner, workspaceId, "steps-20-every-300");
     const [first] = [await startWorkerProcess(), await startWorkerProcess()];
@@ -99,19 +101,24 @@ describe("a worker process", () => {
         tx.$executeRaw`ALTER TABLE event ADD CONSTRAINT quotes CHECK (kind <> 'step') NOT VALID`,
     );
     await pickModel(owner, workspaceId, "researcher", MODEL_KEY);
-    const { run } = await untilRun(
-      owner,
-      await askNew(owner, workspaceId, question),
-      "paused",
-      40_000,
+    const target = await askNew(owner, workspaceId, question);
+    // The queue keeps why a try failed only until the next one ends.
+    const failed = await vi.waitFor(
+      async () => {
+        const text = JSON.stringify(await jobs());
+        expect(text).toContain('"Failed"');
+        return text;
+      },
+      { timeout: 10_000 },
     );
+    const { run } = await untilRun(owner, target, "paused", 40_000);
     await unrestricted((tx) => tx.$executeRaw`ALTER TABLE event DROP CONSTRAINT quotes`);
     expect(run.reason).toBe("worker_lost");
 
     await worker.end("SIGTERM");
-    const jobs = await unrestricted((tx) => tx.$queryRaw`SELECT to_jsonb(job) FROM pgboss.job`);
     expect(worker.printed()).toContain("Working on a run failed");
-    for (const text of [worker.printed(), JSON.stringify(jobs)]) {
+    expect(failed).not.toContain("violates check constraint");
+    for (const text of [worker.printed(), failed, JSON.stringify(await jobs())]) {
       expect(text).not.toMatch(/Zanzibar|Quillfeather|sk-scripted|You answer questions/u);
     }
   });

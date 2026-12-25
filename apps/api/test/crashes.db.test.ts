@@ -9,7 +9,6 @@ vi.hoisted(() => {
   process.env.DATABASE_URL = process.env.CRASHES_DATABASE_URL;
 });
 
-// `pnpm run test:crashes` runs the full size.
 const [RUNS, STEPS, WORKERS, MAX_KILLS] = process.env.FULL_CRASH_TEST
   ? [50, 40, 6, 30]
   : [12, 20, 3, 5];

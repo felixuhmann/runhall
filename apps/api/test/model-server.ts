@@ -19,6 +19,11 @@ const models = [
   { id: "silent" },
   { id: "stalls" },
   { id: "quotes-and-fails" },
+  { id: "ends-with-length" },
+  { id: "ends-with-error" },
+  { id: "never-ends" },
+  { id: "says-nothing" },
+  { id: "sends-nul" },
 ];
 
 const chatRequest = z.object({
@@ -33,9 +38,7 @@ type Reply =
   | {
       kind: "stream";
       chunks: Array<object>;
-      /** The milliseconds before the first chunk and between two. */
       wait?: { first?: number; next?: number };
-      /** Whether the endpoint then breaks the connection or never sends anything again. */
       end?: "cut" | "stuck";
     };
 
@@ -94,10 +97,6 @@ const toolResult = z.string().transform((text) => {
   }
 });
 
-/**
- * Opens the page whose ID the question names. Without one, it searches for the longest word of the
- * question and opens the best match. Then it quotes the page with a link.
- */
 function research(messages: ChatRequest["messages"], answerWith: (text: string) => Reply): Reply {
   const last = messages.at(-1);
   if (last?.role !== "tool") {
@@ -118,13 +117,11 @@ function research(messages: ChatRequest["messages"], answerWith: (text: string) 
   return match ? callTool("read_page", { pageId: match.id }) : answerWith("The pages do not say.");
 }
 
-/** Takes about eight seconds. */
 const slowly = (text: string): Reply => ({
   ...say(...Array.from({ length: 40 }, (_, index) => `Thought ${index + 1}. `), text),
   wait: { next: 200 },
 });
 
-/** The models that answer questions. Each decides only from the messages it gets. */
 function work({ model, messages }: ChatRequest, authorization: string): Reply | null {
   const [, steps, wait = "0"] = /^steps-(\d+)(?:-every-(\d+))?$/u.exec(model) ?? [];
   if (steps) {
@@ -145,6 +142,25 @@ function work({ model, messages }: ChatRequest, authorization: string): Reply | 
       return { kind: "stream", chunks: [], end: "stuck" };
     case "stalls":
       return { kind: "stream", chunks: [chunk({ content: "Let me see" })], end: "stuck" };
+    case "ends-with-length":
+    case "ends-with-error":
+      return {
+        kind: "stream",
+        chunks: [chunk({ content: "The launch date is" }), chunk({}, model.slice(10)), usage],
+      };
+    case "says-nothing":
+      return say();
+    case "never-ends":
+      return {
+        kind: "stream",
+        chunks: Array.from({ length: 200 }, () => chunk({ content: "again ".repeat(2000) })),
+        wait: { next: 1 },
+        end: "stuck",
+      };
+    case "sends-nul":
+      return messages.at(-1)?.role === "tool"
+        ? say("Do\0ne.")
+        : callTool("search_pages", { "que\0ry": "x" });
     case "quotes-and-fails":
       return failure(400, authorization + JSON.stringify(messages));
     default:
@@ -222,7 +238,6 @@ interface ReceivedRequest {
   path: string;
   authorization: string | undefined;
   body: unknown;
-  /** Whether the caller hung up before the reply was complete. */
   isCancelled: boolean;
 }
 

@@ -55,7 +55,6 @@ export function Input(props: Omit<ComponentProps<"input">, "className">) {
   return <input {...props} className={`${control} read-only:bg-panel read-only:text-muted`} />;
 }
 
-/** `isCode` is for text whose columns matter, such as Markdown. */
 export function TextArea({
   isCode = false,
   ...props

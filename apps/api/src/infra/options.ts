@@ -2,7 +2,6 @@ import type { RuntimeOptions } from "../services/runtime.ts";
 import type { readEnv } from "./env.ts";
 import { smtpMailer } from "./smtp.ts";
 
-/** What the API and the worker share. */
 export const runtimeOptions = (env: ReturnType<typeof readEnv>): RuntimeOptions => ({
   baseUrl: env.BASE_URL,
   databaseUrl: env.DATABASE_URL,

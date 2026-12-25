@@ -14,12 +14,8 @@ interface Target {
   conversationId: string;
 }
 
-/** How often a stream looks for news. */
-const POLL = 300;
-/** A stream ends after this long, so that the next request checks the session again. */
-const STREAM_TIME = 5 * 60 * 1000;
+const POLL_MS = 300;
 
-/** With only the events after a position. */
 async function describe(
   { runs }: WorkspaceRecords,
   conversationId: string,
@@ -83,20 +79,16 @@ export function stopRun(
   });
 }
 
-/**
- * The conversation now and after each change, with only the events that are new since the last one.
- * Every look checks access again.
- */
+/** Every look checks access again. */
 export async function* followConversation(
   runtime: Runtime,
   actor: Actor,
   target: Target,
   { after, signal }: { after: number; signal: AbortSignal },
 ): AsyncGenerator<{ position: number; conversation: Conversation }> {
-  const endsAt = Date.now() + STREAM_TIME;
   let position = after;
   let shown = "";
-  while (!signal.aborted && Date.now() < endsAt) {
+  while (!signal.aborted) {
     const conversation = await readConversation(runtime, actor, target, position);
     const { events, run } = conversation;
     position = events.at(-1)?.position ?? position;
@@ -108,6 +100,6 @@ export async function* followConversation(
     if (!isUnderWay(run.status)) {
       return;
     }
-    await sleep(POLL, undefined, { signal }).catch(() => undefined);
+    await sleep(POLL_MS, undefined, { signal }).catch(() => undefined);
   }
 }

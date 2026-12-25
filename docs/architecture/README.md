@@ -84,15 +84,15 @@ This is the second part of [Ask](ask.md). A member asks a question on the brain 
 
 **pg-boss only decides which worker tries.** A job holds the workspace, the person and the run, never what was asked. If a worker dies, another one gets the job after 10 to 15 seconds and continues after the last finished step.
 
-**A claim decides who may write.** Taking a run raises its claim number. Every write names that number and needs a run that is still going. A worker that was frozen, replaced or stopped therefore changes nothing.
+**A claim decides who may write.** The claim is the number of the queue’s attempt, and only a later attempt can take a run. Every write names that number and needs a run that is still going. A worker that was frozen, replaced or stopped therefore changes nothing.
 
 **Only the person who asked can read a conversation.** Row-level security shows it to nobody else, including the workspace owner. It belongs to the membership and is deleted with it.
 
 **Each tool call checks access again.** `search_pages` and `read_page` call the same page services as the website, as the person who asked. No transaction stays open while the model works.
 
-**The browser follows a stream.** The API looks for news every 300 milliseconds and checks access each time. After a lost connection, the browser continues from the last event it saw. A stream ends after five minutes and the browser opens a new one, which checks the session again.
+**The browser follows a stream.** The API looks for news every 300 milliseconds and checks membership each time. It also checks the session before it sends anything. After a lost connection, the browser continues from the last event it saw.
 
-**A run that cannot continue pauses and says why.** The reasons are a model that failed or sent nothing for two minutes, no chosen model, 500 steps, or a step that lost its worker more than five times. Continuing a paused run is not built yet.
+**A run that cannot continue pauses and says why.** The reasons are a model that did not finish its answer, no chosen model, 500 steps, or a step that lost its worker more than five times. A model did not finish when it failed, sent nothing for two minutes, ran out of room or wrote more than 500,000 characters in one reply. Continuing a paused run is not built yet.
 
 The crash test runs 50 questions of 40 steps each while killing workers at random. Run it with `pnpm run test:crashes`.
 

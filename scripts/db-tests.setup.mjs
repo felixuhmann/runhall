@@ -1,6 +1,5 @@
 import { databaseUrl, freshDatabase, runSql } from "./fresh-database.mjs";
 
-/** An installation whose admin has opened sign-ups. */
 function claimed(name) {
   const url = databaseUrl(name);
   freshDatabase(url);

@@ -119,16 +119,17 @@ async function readCall<Path extends string, Input extends z.ZodType>(
 
 interface Guards {
   authenticate: MiddlewareHandler<AppEnv>;
+  /** For streams, which outlive the check at their start. */
+  isSignedIn: (c: Context<AppEnv>) => Promise<boolean>;
   /** Caps the emails one person can send to others. Counts are kept in this process. */
   limitEmails: boolean;
-  /** Ends open streams. */
   closing: AbortSignal;
 }
 
 export function registerRoutes(
   app: Hono<AppEnv>,
   runtime: Runtime,
-  { authenticate, limitEmails, closing }: Guards,
+  { authenticate, isSignedIn, limitEmails, closing }: Guards,
 ) {
   function open<Path extends string, Input extends z.ZodType, Output extends z.ZodType>(
     endpoint: Endpoint<Path, Input, Output>,
@@ -291,6 +292,9 @@ export function registerRoutes(
       });
       try {
         for (; !update.done; update = await updates.next()) {
+          if (!(await isSignedIn(c))) {
+            return;
+          }
           const { position, conversation } = update.value;
           await stream.writeSSE({ id: String(position), data: JSON.stringify(conversation) });
         }

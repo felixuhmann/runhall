@@ -10,24 +10,21 @@ export const CLAIM_LIMIT = 5;
 
 const text = z.object({ text: z.string() });
 
-/** What an event keeps. PostgreSQL returns it as unknown JSON. */
 const runEvent = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("question"), content: text }),
   z.object({
     kind: z.literal("step"),
     content: z.object({
-      /** The whole reply and its tool results, as later requests repeat them. */
+      /** The whole reply with its reasoning and tool results, because some providers need it back. */
       messages: z.array(modelMessageSchema),
       model: z.string(),
       instructions: z.int(),
       tokens: z.object({ input: z.number().nullable(), output: z.number().nullable() }),
-      /** What the endpoint says it charged. */
       cost: z.number().nullable(),
       milliseconds: z.number(),
       claim: z.int(),
     }),
   }),
-  /** The text of a step that Stop cut off. */
   z.object({ kind: z.literal("stopped"), content: text }),
 ]);
 export type Draft = Reply;
@@ -39,8 +36,8 @@ export const readEvent = (stored: { kind: string; content: unknown }): RunEvent 
   runEvent.parse(stored);
 
 /** Why a run must not continue, given its own events and the number of the claim that has it. */
-export function reasonToPause(events: Array<RunEvent>, claim: number): PauseReason | null {
-  const steps = events.filter((event) => event.kind === "step");
+export function reasonToPause(ownEvents: Array<RunEvent>, claim: number): PauseReason | null {
+  const steps = ownEvents.filter((event) => event.kind === "step");
   if (steps.length >= STEP_LIMIT) {
     return "too_many_steps";
   }

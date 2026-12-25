@@ -43,7 +43,6 @@ export function startApp(overrides: Partial<AppOptions> = {}) {
   return app;
 }
 
-/** A worker in this process, until the tests of the file are done. */
 export async function work(overrides: Partial<AppOptions> = {}) {
   afterAll(await startWorker({ ...options, ...overrides }));
 }
@@ -276,7 +275,6 @@ export async function connectModels(
   return connectionId;
 }
 
-/** Connects one of the scripted models and makes Ask use it. */
 export async function pickModel(owner: Person, workspaceId: string, model: string, key?: string) {
   const connectionId = await connectModels(owner, workspaceId, {
     key: key ?? null,
@@ -285,14 +283,12 @@ export async function pickModel(owner: Person, workspaceId: string, model: strin
   await owner.ask(endpoints.setAskModel, { workspaceId }, { connectionId, model });
 }
 
-/** Asks in a new conversation and returns where it is. */
 export async function askNew(asker: Person, workspaceId: string, question: string) {
   const target = { workspaceId, conversationId: randomUUID() };
   await asker.ask(endpoints.ask, target, { question });
   return target;
 }
 
-/** Waits until the run of a conversation has this status and returns the conversation. */
 export function untilRun(
   asker: Person,
   target: { workspaceId: string; conversationId: string },
@@ -329,15 +325,19 @@ export const unrestricted = <T>(work: (tx: Transaction) => Promise<T>) =>
     return work(tx);
   });
 
-/** Waits until a request needs a row that this transaction has locked. */
+/**
+ * Waits until a request needs a row that this transaction has locked. Reads `pg_locks`, because
+ * `pg_stat_activity` does not change during a transaction.
+ */
 export const untilBlocked = (tx: Transaction) =>
-  expect
-    .poll(
-      () =>
-        tx.$queryRaw`SELECT count(*)::int AS n FROM pg_stat_activity WHERE pg_backend_pid() = ANY(pg_blocking_pids(pid))`,
-      { timeout: 3000 },
-    )
-    .not.toEqual([{ n: 0 }]);
+  vi.waitFor(
+    async () => {
+      const blocked =
+        await tx.$queryRaw`SELECT count(*)::int AS n FROM pg_locks WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid))`;
+      expect(blocked).not.toEqual([{ n: 0 }]);
+    },
+    { timeout: 3000 },
+  );
 
 export const DAY = 24 * 60 * 60 * 1000;
 

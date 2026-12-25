@@ -165,7 +165,6 @@ export function pickAskModel(
   );
 }
 
-/** Null when the owner picked none, or its key no longer opens. */
 export async function findAskModel(
   { database, encryptionSecret, modelFetch }: Runtime,
   userId: string,

@@ -2,10 +2,8 @@ import { PAGE_BODY_LENGTH } from "@company/shared";
 import type { Lookup } from "@company/shared";
 import { z } from "zod";
 
-/** How many characters of a page one request returns. */
 const PART_LENGTH = 20_000;
 
-/** What the two tools take and return. A page that cannot be opened returns `NOT_FOUND` instead. */
 export const searchPagesTool = {
   input: z.object({ query: z.string() }),
   output: z.object({
@@ -24,7 +22,6 @@ export const readPageTool = {
 };
 export const NOT_FOUND = "There is no page with this ID.";
 
-/** One part of a long text, and how to ask for the next. */
 export function partOf(text: string, from = 0) {
   const end = from + PART_LENGTH;
   return {
@@ -36,7 +33,6 @@ export function partOf(text: string, from = 0) {
   };
 }
 
-/** How the screen shows a tool call. `output` is undefined until the tool returns. */
 export function lookupOf(
   { toolName, input }: { toolName: string; input: unknown },
   output?: unknown,

@@ -16,7 +16,6 @@ export function mergeConversation(
   return { ...update, events: [...events.values()].toSorted((a, b) => a.position - b.position) };
 }
 
-/** What the screen shows, from the events and the step in progress. */
 export function threadOf({ events, run }: Conversation) {
   const steps = events.filter((event) => event.kind === "step");
   const answer = run.status === "complete" ? steps.pop() : undefined;
@@ -24,10 +23,8 @@ export function threadOf({ events, run }: Conversation) {
   const isDraftWork = draft !== null && draft.lookups.length > 0;
   return {
     question: events.find(({ kind }) => kind === "question")?.text ?? "",
-    /** What the model did and noted on the way to its answer. */
     steps: isDraftWork ? [...steps, draft] : steps,
     answer: answer?.text,
-    /** The part of an answer that is being written, or that was cut off. */
     partial:
       (isDraftWork ? null : draft?.text) ?? events.find(({ kind }) => kind === "stopped")?.text,
   };
