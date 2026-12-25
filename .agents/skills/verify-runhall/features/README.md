@@ -65,3 +65,4 @@ An H1 and one paragraph on what a person can do, then exactly these sections: `S
 4. [Teammates](teammates.md) covers invitations, joining, roles, ownership, leaving and removal.
 5. [Pages](pages.md) covers writing, linking, restricting, searching, deleting and restoring pages, and two people editing one.
 6. [Models](models.md) covers connecting, testing, picking and removing the models that answer questions.
+7. [Ask](ask.md) covers asking a question, leaving and returning, stopping, and who can see it.

@@ -1,6 +1,6 @@
 # Models
 
-The workspace owner connects model endpoints with their own keys, tests them and picks the one that Ask will use. Nothing asks questions yet.
+The workspace owner connects model endpoints with their own keys, tests them and picks the one that [Ask](ask.md) uses.
 
 ## Sub-features
 
