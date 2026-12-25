@@ -1,7 +1,7 @@
 import { endpoints } from "@company/shared";
 import type { Page } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { Eye, FileText, History, MoreHorizontal, Trash2 } from "lucide-react";
+import { Eye, FolderInput, History, MoreHorizontal, Trash2 } from "lucide-react";
 import { Suspense, lazy, useState } from "react";
 import type { ReactNode } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router";
@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { Boundary } from "@/components/boundary";
 import { Confirm } from "@/components/confirm";
 import { Markdown } from "@/components/markdown";
+import { MoveDialog } from "@/components/move-dialog";
 import { Screen } from "@/components/screen";
 import { VisibilityMenu } from "@/components/visibility-menu";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -20,7 +21,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Item, ItemContent, ItemMedia, ItemTitle } from "@/components/ui/item";
 import { call } from "@/lib/api";
 import { describeReaders, formatInstant } from "@/lib/messages";
 import { pagePath, pagesAbove } from "@/lib/pages";
@@ -64,19 +64,17 @@ export function PageScreen() {
 }
 
 /** What someone has opened around the text. */
-type Open = "menu" | "visibility" | "trash" | null;
+type Open = "menu" | "visibility" | "move" | "trash" | null;
 
 /** Whoever can read a page can write in it. It shows as text until the editor has loaded. */
 function PageView({ page, onDraft }: { page: Page; onDraft: (isUnsaved: boolean) => void }) {
   const { workspace } = useShell();
-  const { data: pages = [] } = useQuery(pagesQuery(workspace.id));
   // Kept here, because the editor replaces what stands around the text when it has loaded.
   const [open, setOpen] = useState<Open>(null);
   const navigate = useNavigate();
   const trash = useChange(workspace.id, () =>
     call(endpoints.trashPage, { workspaceId: workspace.id, pageId: page.id }, null),
   );
-  const below = pages.filter(({ parentId }) => parentId === page.id);
   const trail = useTrail(page.parentId);
   const description = `${describeReaders(page.access, workspace)} · Edited by ${page.lastEdit.by}, ${formatInstant(page.lastEdit.at)}`;
   const actions = (items?: ReactNode) => (
@@ -95,26 +93,6 @@ function PageView({ page, onDraft }: { page: Page; onDraft: (isUnsaved: boolean)
       </PageMenu>
     </>
   );
-  const children = (
-    <section className="grid gap-2 empty:hidden">
-      {below.length > 0 ? <h2 className="text-sm font-medium">Pages below this one</h2> : null}
-      {below.map(({ id, title }) => (
-        <Item
-          key={id}
-          variant="outline"
-          size="sm"
-          render={<Link to={pagePath(workspace.id, id)} />}
-        >
-          <ItemMedia variant="icon">
-            <FileText aria-hidden />
-          </ItemMedia>
-          <ItemContent className="min-w-0">
-            <ItemTitle className="wrap-anywhere">{title}</ItemTitle>
-          </ItemContent>
-        </Item>
-      ))}
-    </section>
-  );
   const reading = (note?: ReactNode) => (
     <Screen
       isDocument
@@ -126,7 +104,6 @@ function PageView({ page, onDraft }: { page: Page; onDraft: (isUnsaved: boolean)
     >
       {note}
       <PageBody text={page.body} />
-      {children}
     </Screen>
   );
   return (
@@ -150,11 +127,18 @@ function PageView({ page, onDraft }: { page: Page; onDraft: (isUnsaved: boolean)
             trail={trail}
             description={description}
             actions={actions}
-          >
-            {children}
-          </PageEditor>
+          />
         </Suspense>
       </Boundary>
+      {open === "move" ? (
+        <MoveDialog
+          workspaceId={workspace.id}
+          page={page}
+          onClose={() => {
+            setOpen(null);
+          }}
+        />
+      ) : null}
       <Confirm
         isOpen={open === "trash"}
         onOpenChange={(isOpen) => {
@@ -217,6 +201,15 @@ function PageMenu({
         </DropdownMenuItem>
         {page.id === workspace.id ? null : (
           <>
+            <DropdownMenuItem
+              closeOnClick={false}
+              onClick={() => {
+                onOpen("move");
+              }}
+            >
+              <FolderInput />
+              Move to…
+            </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem
               variant="destructive"

@@ -27,6 +27,7 @@ export type Attributes = {
   kind?: CalloutKind;
   language?: string | null;
   level?: 1 | 2 | 3 | 4 | 5 | 6;
+  pageId?: string;
   spread?: boolean;
   src?: string;
   start?: number | null;
@@ -103,6 +104,32 @@ const Image = Node.create({
     return alt || src;
   },
 });
+
+/** A link that shows the title of its page. In Markdown it has no words, as in `<page:ID>`. */
+export const PageLink = Node.create({
+  name: "pageLink",
+  group: "inline",
+  inline: true,
+  atom: true,
+  addAttributes: () => ({ pageId: { default: "" } }),
+  parseHTML: () => [
+    {
+      tag: "a[data-page]",
+      priority: 60,
+      getAttrs: ({ dataset }) => ({ pageId: dataset.page }),
+    },
+  ],
+  renderHTML: ({ node }) => {
+    const { pageId = "" } = attributesOf(node);
+    return ["a", { "data-page": pageId, href: `page:${pageId}` }, `page:${pageId}`];
+  },
+  renderText: ({ node }) => `page:${attributesOf(node).pageId}`,
+});
+
+export const pageLink = (pageId: string) => [
+  { type: "pageLink", attrs: { pageId } },
+  { type: "text", text: " " },
+];
 
 /** Markdown this editor has no block for. It shows as written and saves unchanged. */
 const written = (name: string, tag: "div" | "span") =>
@@ -211,6 +238,7 @@ export const schemaExtensions: Extensions = [
   oneLine(TableCell),
   Callout,
   Image,
+  PageLink,
   written("writtenBlock", "div"),
   written("writtenInline", "span"),
 ];

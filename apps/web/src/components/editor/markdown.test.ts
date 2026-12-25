@@ -35,6 +35,7 @@ const modelled = {
   marks: "**bold** *it* ~~del~~ `co*de` **_both_** a\\*b\\*c 1 < 2 && 3 > 2 snake_case_name",
   "code in marks": "**`bold code`** [`linked`](https://a.example)",
   links: `See [Launch plan](${PAGE}) and <https://a.example/x?y=1&z=2>.\n\n[t](https://e.example "Title")`,
+  "a link that follows its page": `Read <${PAGE}> and **<${PAGE}>**.\n\n- <${PAGE}>`,
   "unsafe links": "[a](javascript:alert) [b](/api/me)",
   bullets: "- a\n  - b\n    - c\n- d",
   numbers: "1. one\n2. two\n   1. deep\n3. three",

@@ -143,6 +143,7 @@ describe("a function that reads past the policies", () => {
       WHERE n.nspname = 'public' AND p.prosecdef ORDER BY name`;
     expect(functions).toEqual([
       { name: "is_page_reader", callers: ["company_app"] },
+      { name: "is_page_within", callers: ["company_app"] },
       { name: "purge_expired_pages", callers: ["company_app"] },
     ]);
   });
@@ -386,7 +387,7 @@ describe("a page", () => {
     for (const work of [
       (tx: Transaction) => tx.pageRevision.updateMany({ data: { body: "Rewritten" } }),
       (tx: Transaction) => tx.page.deleteMany(),
-      (tx: Transaction) => tx.page.updateMany({ data: { parentId: null } }),
+      (tx: Transaction) => tx.page.updateMany({ data: { createdBy: mira } }),
     ]) {
       await expect(inScope(db, inForma(mira), work)).rejects.toThrow(/permission denied/u);
     }

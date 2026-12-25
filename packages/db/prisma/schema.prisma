@@ -186,6 +186,8 @@ model Page {
   workspaceId String     @map("workspace_id") @db.Uuid
   id          String     @db.Uuid
   parentId    String?    @map("parent_id") @db.Uuid
+  /// Among the pages with the same parent. The migration sets the default to the time in seconds.
+  position    Decimal    @default(dbgenerated("EXTRACT(epoch FROM clock_timestamp())")) @db.Decimal
   access      PageAccess
   revision    Int
   createdBy   String     @map("created_by") @db.Uuid

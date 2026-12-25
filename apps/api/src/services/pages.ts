@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { SEARCH_LIMIT } from "@company/shared";
 import type {
   CreatePageInput,
+  MovePageInput,
   Page,
   PageAccessInput,
   PageListItem,
@@ -96,12 +97,15 @@ async function restrict({ records }: Entry, pageId: string, access: Selected) {
   await records.pages.setReaders(pageId, access);
 }
 
+const listed = async ({ records }: Entry): Promise<Array<PageListItem>> =>
+  (await records.pages.live()).map(({ position, ...item }) => item);
+
 export function listPages(
   { database }: Runtime,
   actor: Actor,
   workspaceId: string,
 ): Promise<Array<PageListItem>> {
-  return enter(database, { userId: actor.id, workspaceId }, ({ records }) => records.pages.live());
+  return enter(database, { userId: actor.id, workspaceId }, listed);
 }
 
 export function readPage(
@@ -131,6 +135,42 @@ export function createPage(
       await restrict(entry, id, selected);
     }
     return describePage(entry, actor, id);
+  });
+}
+
+/** Takes the lock alone, so that two moves at once cannot put two pages below each other. */
+export function movePage(
+  { database }: Runtime,
+  actor: Actor,
+  { workspaceId, pageId }: Target,
+  { parentId, afterId }: MovePageInput,
+): Promise<Array<PageListItem>> {
+  return enter(database, { userId: actor.id, workspaceId, lock: true }, async (entry) => {
+    const { pages } = entry.records;
+    const row = await livePage(entry, pageId);
+    if (pageId === workspaceId) {
+      throw new Problem("forbidden");
+    }
+    if (parentId) {
+      await livePage(entry, parentId);
+      if (await pages.isWithin(parentId, pageId)) {
+        throw new Problem("page_loop");
+      }
+    }
+    const beside = (await pages.live()).filter(
+      (page) => page.parentId === parentId && page.id !== pageId && page.id !== workspaceId,
+    );
+    const index = beside.findIndex(({ id }) => id === afterId);
+    if (afterId && index === -1) {
+      throw new Problem("changed_elsewhere");
+    }
+    await pages.place(pageId, {
+      // Below a page this person cannot open, it only changes its order.
+      parentId: parentId === row.parentId ? row.storedParentId : parentId,
+      after: beside[index]?.position ?? null,
+      before: beside[index + 1]?.position ?? null,
+    });
+    return listed(entry);
   });
 }
 

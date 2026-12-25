@@ -248,3 +248,20 @@ These choices were made while building and need the founder’s review.
 - Each model is still tested before it is added. OpenRouter shows its list without a key, so a wrong key there shows up in that test.
 - A connection holds up to 20 models.
 - Icons come from the open-source package `@lobehub/icons-static-svg` and are told from the name of the model.
+
+## Subpages and their order
+
+**The founder asked for pages that nest like in Notion.**
+
+- `/page` adds a page below the open one and links to it in the text.
+- Pages are ordered and nested by dragging them in the sidebar.
+- A page no longer lists the pages below it by itself. It links to them where its writers put the links.
+
+These choices were made while building and need the founder’s review.
+
+- `+` beside `Pages` adds a page at the top level, open to everyone. `+` on a row adds one below that page, with the same readers.
+- Pages are no longer below Home unless someone puts them there. Home stays first.
+- Everyone sees the same order. Anyone who can read a page can move it.
+- Moving a page does not change who can read it.
+- Taking the link out of the text does not remove the page, and moving a page does not change the text.
+- `Move to…` in the menu of a page does the same as dragging, for a keyboard or a phone.

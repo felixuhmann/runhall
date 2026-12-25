@@ -5,6 +5,7 @@ import type { Components } from "react-markdown";
 import { Link } from "react-router";
 import remarkGfm from "remark-gfm";
 import { Boundary } from "@/components/boundary";
+import { PageTitle } from "@/components/page-title";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { remarkCallouts } from "@/lib/callouts";
 import { isQuickToRender, limitDepth } from "@/lib/markdown-cost";
@@ -22,7 +23,11 @@ const componentsFor = (workspaceId: string): Components => ({
   a: ({ href = "", children }) => {
     const pageId = linkedPageId(href);
     if (pageId) {
-      return <Link to={pagePath(workspaceId, pageId)}>{children}</Link>;
+      return (
+        <Link to={pagePath(workspaceId, pageId)}>
+          {children === href ? <PageTitle workspaceId={workspaceId} pageId={pageId} /> : children}
+        </Link>
+      );
     }
     return isOutside(href) ? <OutsideLink href={href}>{children}</OutsideLink> : children;
   },

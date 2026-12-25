@@ -43,6 +43,7 @@ const inputs = (memberId: string, connectionId: string) =>
     ["invite", { email: newEmail(), role: "member" }],
     ["createPage", { title: "New", body: "", parentId: null, access: { kind: "everyone" } }],
     ["saveReadRole", { name: "Taken", memberIds: [memberId] }],
+    ["movePage", { parentId: null, afterId: null }],
     ["savePage", { title: "Taken", body: "Taken", baseRevision: 1 }],
     [
       "setPageAccess",

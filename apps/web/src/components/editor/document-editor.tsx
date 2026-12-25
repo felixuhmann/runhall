@@ -38,7 +38,6 @@ export function DocumentEditor({
   pageId,
   onEdit,
   onSave,
-  children,
 }: {
   ref: Ref<DocumentHandle>;
   /** What the bar and the tab call it. */
@@ -54,7 +53,6 @@ export function DocumentEditor({
   pageId: string;
   onEdit: () => void;
   onSave: () => void;
-  children: ReactNode;
 }) {
   const { workspace } = useShell();
   const { view, change } = useView();
@@ -119,20 +117,15 @@ export function DocumentEditor({
           onReady={(handle) => {
             text.current = handle;
           }}
-        >
-          {children}
-        </RichText>
+        />
       ) : (
-        <>
-          <PlainText
-            start={start.body}
-            onEdit={onEdit}
-            onReady={(handle) => {
-              text.current = handle;
-            }}
-          />
-          {children}
-        </>
+        <PlainText
+          start={start.body}
+          onEdit={onEdit}
+          onReady={(handle) => {
+            text.current = handle;
+          }}
+        />
       )}
     </Screen>
   );

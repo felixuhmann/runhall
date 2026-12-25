@@ -39,7 +39,7 @@ export const askTools = (
   }),
   read_page: tool({
     description:
-      "Returns the text of a page. A long page comes in parts. A link to another page looks like [Title](page:ID).",
+      "Returns the text of a page. A long page comes in parts. A link to another page looks like [Title](page:ID), or <page:ID> without its title.",
     inputSchema: readPageTool.input,
     execute: async ({ pageId, from }): Promise<z.output<typeof readPageTool.output> | string> => {
       if (!z.uuid().safeParse(pageId).success) {

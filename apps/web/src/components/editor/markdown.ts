@@ -2,6 +2,7 @@ import type { Mark, Node as DocNode, Schema } from "@tiptap/pm/model";
 import type {
   BlockContent,
   DefinitionContent,
+  Link,
   List,
   ListItem,
   PhrasingContent,
@@ -13,6 +14,7 @@ import remarkParse from "remark-parse";
 import remarkStringify from "remark-stringify";
 import { unified } from "unified";
 import { calloutOf } from "@/lib/callouts";
+import { linkedPageId } from "@/lib/pages";
 import { isQuickToRender, limitDepth } from "@/lib/markdown-cost";
 import { attributesOf, canLink } from "./schema.ts";
 import type { Attributes } from "./schema.ts";
@@ -42,6 +44,12 @@ const stringify = (children: Array<RootContent>) =>
   writer.stringify({ type: "root", children }).trimEnd();
 
 const asIs = (value: string) => ({ type: "html", value }) as const;
+
+/** The page of a link without words of its own. */
+function pageNamedBy({ url, title, children }: Link): string | undefined {
+  const [words] = children;
+  return !title && words?.type === "text" && words.value === url ? linkedPageId(url) : undefined;
+}
 
 const EMPHASIS = { strong: "bold", emphasis: "italic", delete: "strike" } as const;
 
@@ -91,10 +99,15 @@ function reader(schema: Schema, text: string) {
         case "emphasis":
         case "delete":
           return marked(schema.mark(EMPHASIS[node.type]));
-        case "link":
+        case "link": {
+          const pageId = pageNamedBy(node);
+          if (pageId) {
+            return single(active, "pageLink", { pageId });
+          }
           return canLink(node.url)
             ? marked(schema.mark("link", { href: node.url, title: node.title ?? null }))
             : single(active, "writtenInline", { text: written(node) });
+        }
         case "break":
           return single(active, "hardBreak");
         case "image":
@@ -238,7 +251,7 @@ function withoutLooseSpaces(content: ReadonlyArray<DocNode>): Array<DocNode> {
 }
 
 function leaf(node: DocNode): PhrasingContent {
-  const { src = "", alt = "", title = null, text = "" } = attributesOf(node);
+  const { src = "", alt = "", title = null, text = "", pageId = "" } = attributesOf(node);
   switch (node.type.name) {
     case "text":
       return {
@@ -249,6 +262,8 @@ function leaf(node: DocNode): PhrasingContent {
       return { type: "break" };
     case "image":
       return { type: "image", url: src, alt, title };
+    case "pageLink":
+      return asIs(`<page:${pageId}>`);
     default:
       return asIs(text);
   }

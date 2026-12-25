@@ -31,7 +31,6 @@ export default function PageEditor({
   trail,
   description,
   actions,
-  children,
 }: {
   /** The newest version this window knows. */
   page: Page;
@@ -41,7 +40,6 @@ export default function PageEditor({
   description: string;
   /** What can be done with the page. Its menu begins with the items of the editor. */
   actions: (items: ReactNode) => ReactNode;
-  children: ReactNode;
 }) {
   const handle = useRef<DocumentHandle>(null);
   const send = useSave(page.id);
@@ -117,9 +115,7 @@ export default function PageEditor({
         }
         onEdit={autosave.touch}
         onSave={() => void autosave.flush()}
-      >
-        {children}
-      </DocumentEditor>
+      />
     </>
   );
 }
