@@ -15,7 +15,7 @@ flowchart LR
 
 **Change.** An agent works in a separate worker, for as long as the job needs. The database holds every finished step, so a crash, a deploy or a closed browser never loses the work. [Ask](ask.md) is the first user. Shared threads, schedules and company agents use the same runs later.
 
-**Approved for [Ask](ask.md) on 25 December 2026. Nothing here is built.** The [sandbox](agent-runs.md#files-and-code) and the other later parts are proposals. This design replaces the first Ask design, which ran inside an API request with 8 model requests or 2 minutes. Those numbers had no evidence behind them. The [research](../research/agents.md#how-comparable-products-run-agents) shows what others do.
+**Approved for [Ask](ask.md) on 25 December 2026. Runs, claims, the queue and Stop are built** and described in [questions on a worker](README.md#questions-on-a-worker). Messages during a run, Continue, the budget, retries, the check for repeated calls, summaries and showing money are not. The [sandbox](agent-runs.md#files-and-code) and the other later parts are proposals. This design replaces the first Ask design, which ran inside an API request with 8 model requests or 2 minutes. Those numbers had no evidence behind them. The [research](../research/agents.md#how-comparable-products-run-agents) shows what others do.
 
 ## One run, with a crash in the middle
 
@@ -31,11 +31,11 @@ sequenceDiagram
     W->>D: Take the run
     loop Until the model is finished
         W->>W: Model request, then its tools
-        W->>D: Save the step and renew the claim
+        W->>D: Save the step
         D-->>P: Live events through the API
     end
     Note over W: Crashes during step 14
-    X->>D: Claim has expired, take the run
+    X->>D: Queue noticed the lost worker, take the run
     X->>D: Load steps 1 to 13
     X->>X: Repeat only step 14
     P->>A: “Only look at 2026”
@@ -44,7 +44,7 @@ sequenceDiagram
     X->>D: Save the answer
 ```
 
-A claim carries a number that rises each time a run changes hands. The database refuses a write with an old number, so a frozen worker cannot come back and overwrite the new one. A deploy hands runs over the same way, without waiting for the claim to expire.
+A claim carries a number that rises each time a run changes hands. A write with an old number changes nothing, so a frozen worker cannot come back and overwrite the new one. A deploy hands runs over the same way, without waiting for the queue to notice.
 
 ## States
 
@@ -91,9 +91,7 @@ erDiagram
         text status
         text reason
         int claim
-        timestamp claimed_until
-        int tokens
-        decimal cost "empty if not reported"
+        json draft "the reply being written"
     }
     EVENT {
         int position
@@ -102,11 +100,11 @@ erDiagram
     }
 ```
 
-An event is a message, a finished model step, a tool result, a summary or a change of status. Events are added and never edited. Live text arrives in small events that are removed once the step is saved. The browser reconnects with the last position it saw.
+An event is a message, a finished model step, a tool result, a summary or a change of status. Events are added and never edited. Live text is kept on the run and cleared once the step is saved. The browser reconnects with the last position it saw.
 
 ### The full trace stays
 
-A summary changes what the model sees and never what is stored. Each step records its model, instructions version, tokens, duration and which events and summary it was given. That is enough to rebuild any request without saving the whole conversation again for every step.
+A summary changes what the model sees and never what is stored. Each step records its model, instructions version, tokens, reported cost, duration and claim. With summaries, it will also record which one it was given. That is enough to rebuild any request without saving the whole conversation again for every step.
 
 The trace has the same readers as its conversation and is deleted with it. Nothing expires by default. An operator can set a retention period.
 
@@ -126,11 +124,11 @@ A request cut off by a crash reports nothing. Its run shows “at least” befor
 
 ## Who hands out the work
 
-A queue must give each run to one worker, notice a dead worker and try again. **pg-boss does that. Our tables stay the record.** A job holds only the run’s ID, so no page text or conversation leaves our access rules.
+A queue must give each run to one worker, notice a dead worker and try again. **pg-boss does that. Our tables stay the record.** A job holds only the IDs of the workspace, the person and the run, so no page text or conversation leaves our access rules.
 
 | Option                                                                  | For                                                                                                                                                                                                                        | Against here                                                                                                                      |
 | ----------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| **[pg-boss](https://pgboss.io/)** (recommended)                         | A library on the PostgreSQL we already run. Heartbeats, retries, schedules and one active job per conversation. A job can be [saved in the same Prisma transaction](https://pgboss.io/api/adapters#prisma) as the question | Not in our prototype yet. PR 2 proves it with the crash tests                                                                     |
+| **[pg-boss](https://pgboss.io/)** (chosen)                              | A library on the PostgreSQL we already run. Heartbeats, retries, schedules and one active job per conversation. A job can be [saved in the same Prisma transaction](https://pgboss.io/api/adapters#prisma) as the question | The API and each worker open connections of their own                                                                             |
 | Our own queue                                                           | Survived 148 kills in 60 jobs                                                                                                                                                                                              | We would maintain what pg-boss already does. Cursor began with its own workers and later left them                                |
 | [Temporal](https://docs.temporal.io/self-hosted-guide/small-deployment) | Proven at Cursor and Dust                                                                                                                                                                                                  | Another server and two databases for every self-hoster, and upgrades one version at a time                                        |
 | [DBOS](https://docs.dbos.dev/production/workflow-recovery)              | A library on PostgreSQL                                                                                                                                                                                                    | Second copy of the conversation outside our access rules. Recovery on another machine needs its Conductor service or our own code |
@@ -175,12 +173,11 @@ Prototype before choosing. [microsandbox](https://lizard.build/blog/microsandbox
 
 ## Open
 
-| Question                                                              | Proposed answer                                                                                                  | Settled by               |
-| --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ------------------------ |
-| Does pg-boss survive our crash tests?                                 | Yes, otherwise the prototype’s queue                                                                             | PR 2                     |
-| Can every model continue from saved reasoning?                        | Save the provider’s whole reply                                                                                  | PR 2, with real models   |
-| How large is a model’s window? OpenRouter says, many endpoints do not | Read it from the endpoint, or let the owner enter it. Without it, summarize when the provider refuses the length | PR 1 and 3               |
-| What survives several summaries?                                      | Measure 10 early facts                                                                                           | PR 3                     |
-| Does word search find enough?                                         | Measure 30 questions before adding search by meaning                                                             | PR 4                     |
-| How many runs fit on one server?                                      | Unknown                                                                                                          | Load test before release |
-| Which sandbox, and when?                                              | The slice after Ask, chosen by a prototype                                                                       | Founder                  |
+| Question                                                              | Proposed answer                                                                                                  | Settled by                                     |
+| --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| Can every model continue from saved reasoning?                        | Save the provider’s whole reply                                                                                  | Yes on one real model in PR 2. Others untested |
+| How large is a model’s window? OpenRouter says, many endpoints do not | Read it from the endpoint, or let the owner enter it. Without it, summarize when the provider refuses the length | PR 1 and 3                                     |
+| What survives several summaries?                                      | Measure 10 early facts                                                                                           | PR 3                                           |
+| Does word search find enough?                                         | Measure 30 questions before adding search by meaning                                                             | PR 4                                           |
+| How many runs fit on one server?                                      | Unknown                                                                                                          | Load test before release                       |
+| Which sandbox, and when?                                              | The slice after Ask, chosen by a prototype                                                                       | Founder                                        |

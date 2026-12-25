@@ -7,11 +7,12 @@ flowchart LR
   Web[React and Vite+] --> Shared[Shared contracts]
   API[Hono] --> Shared
   API --> DB[Database package]
+  Worker[Worker, same package as the API] --> DB
   DB --> PG[(PostgreSQL)]
   Web -. HTTP boundary .-> API
 ```
 
-Arrows show intended package boundaries. The [foundation](README.md#foundation), [shared pages](README.md#shared-pages) and [model connections](README.md#model-connections) are implemented. No deployment, worker, scheduler or AI runtime exists.
+Arrows show intended package boundaries. The [foundation](README.md#foundation), [shared pages](README.md#shared-pages) [model connections](README.md#model-connections) and [questions on a worker](README.md#questions-on-a-worker) are implemented. No deployment or scheduler exists.
 
 The frontend uses React Router, TanStack Query, nuqs and Tailwind. React Hook Form, Zod resolvers, TanStack Table and shadcn configuration are prepared for future use. The API has a Hono entry point and Better Auth installed. Prisma 7 is pinned to its migration workflow. Prisma 8 replaced those CLI commands. Strict TypeScript checks the packages separately. Fallow 4 uses the renamed flag `--fail-on-findings`.
 
@@ -63,7 +64,7 @@ The founder approved building this slice on 25 December 2026. It covers Markdown
 
 ## Model connections
 
-The founder approved this as the first part of [Ask](ask.md) on 25 December 2026. The workspace owner connects model endpoints with their own keys and picks the one Ask will use. Nothing asks questions yet.
+The founder approved this as the first part of [Ask](ask.md) on 25 December 2026. The workspace owner connects model endpoints with their own keys and picks the one Ask uses.
 
 **A stored model has passed its test.** Saving a connection first asks every model on it to stream, call a tool and use the result, on that address and key. If one fails, nothing is stored and the owner sees why. No transaction stays open during the test. The caller’s role is checked again before writing.
 
@@ -75,13 +76,33 @@ The founder approved this as the first part of [Ask](ask.md) on 25 December 2026
 
 **Failures come in our own words.** An endpoint’s reply can repeat the key, so the owner sees a reason and the HTTP status, and the reply is dropped.
 
+## Questions on a worker
+
+This is the second part of [Ask](ask.md). A member asks a question on the brain page and a separate worker answers it from the pages that member can read. [Agent runs](agent-runs.md) explains the design and what comes later.
+
+**Our tables are the record.** `conversation` names who asked. `run` holds the status, the claim and the reply being written. `event` holds the question and every finished step in order, and is never edited. The question, its run and its job are saved in one transaction. The browser chooses the conversation’s ID, so sending the same question again asks once.
+
+**pg-boss only decides which worker tries.** A job holds the workspace, the person and the run, never what was asked. If a worker dies, another one gets the job after 10 to 15 seconds and continues after the last finished step.
+
+**A claim decides who may write.** Taking a run raises its claim number. Every write names that number and needs a run that is still going. A worker that was frozen, replaced or stopped therefore changes nothing.
+
+**Only the person who asked can read a conversation.** Row-level security shows it to nobody else, including the workspace owner. It belongs to the membership and is deleted with it.
+
+**Each tool call checks access again.** `search_pages` and `read_page` call the same page services as the website, as the person who asked. No transaction stays open while the model works.
+
+**The browser follows a stream.** The API looks for news every 300 milliseconds and checks access each time. After a lost connection, the browser continues from the last event it saw. A stream ends after five minutes and the browser opens a new one, which checks the session again.
+
+**A run that cannot continue pauses and says why.** The reasons are a model that failed or sent nothing for two minutes, no chosen model, 500 steps, or a step that lost its worker more than five times. Continuing a paused run is not built yet.
+
+The crash test runs 50 questions of 40 steps each while killing workers at random. Run it with `pnpm run test:crashes`.
+
 ## Proposed first build
 
 Start with one question two teammates can answer from shared company memory. This is a proposed sequence for building the first workflow. The [full catalog](../CATALOG.md) retains its scope.
 
 1. **Workspace access.** Use Better Auth, create a company and invite a second person. Give the founder a separate private workspace. Verify membership on every request and keep two tabs in their respective workspaces. Cover [switching](../requirements/team.md#team-9-create-and-switch-workspaces) and [isolation](../requirements/team.md#team-11-keep-workspaces-isolated) before storing company content.
 2. **Shared evidence.** Save a versioned Markdown page explaining why a launch moved from May 4 to May 11. Use the same title with a different date in the private workspace. Apply [page restrictions](../requirements/team.md#team-5-add-finer-read-permissions) before retrieval. Start with PostgreSQL text search and retain source passages and revisions for citations.
-3. **Ask the Brain.** The [plan](ask.md) is approved, and its first part, [model connections](README.md#model-connections), is built. It runs on durable [agent runs](agent-runs.md). The second person asks [why the launch moved](../requirements/company-brain.md#mem-2-ask-for-a-reason), opens the exact source and [asks a follow-up](../requirements/company-brain.md#mem-13-ask-the-brain-in-conversation). Use a workspace-funded provider and a deterministic test substitute. Test again after editing the page, restricting access and revoking membership. The next answer must use current permitted evidence or state what is missing. Verify no private passage entered the model request, response or citation.
+3. **Ask the Brain.** The [plan](ask.md) is approved. Its first two parts, [model connections](README.md#model-connections) and [questions on a worker](README.md#questions-on-a-worker), are built. It runs on durable [agent runs](agent-runs.md). The second person asks [why the launch moved](../requirements/company-brain.md#mem-2-ask-for-a-reason), opens the exact source and [asks a follow-up](../requirements/company-brain.md#mem-13-ask-the-brain-in-conversation). Use a workspace-funded provider and a deterministic test substitute. Test again after editing the page, restricting access and revoking membership. The next answer must use current permitted evidence or state what is missing. Verify no private passage entered the model request, response or citation.
 
 Use [NFR-01 and NFR-02](../NON_FUNCTIONAL.md#nfr-01-workspace-isolation) on the implemented surfaces with two browser sessions. Add the agent decision loop once the evidence path works. This workflow needs no personal subscription, desktop release, transcription vendor or workflow engine.
 
