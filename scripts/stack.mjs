@@ -48,6 +48,8 @@ if (process.argv[2] === "down") {
     WEB_PORT: webPort,
     API_PORT: saved.API_PORT || (await freePort()),
     BASE_URL: "http://127.0.0.1:" + webPort,
+    E2E_WEB_PORT: saved.E2E_WEB_PORT || (await freePort()),
+    E2E_API_PORT: saved.E2E_API_PORT || (await freePort()),
     DB_PASSWORD: password,
     DATABASE_URL:
       "postgresql://postgres:" + password + "@127.0.0.1:" + published("db", 5432) + "/postgres",

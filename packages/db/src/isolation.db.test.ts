@@ -66,7 +66,7 @@ describe("the application role", () => {
     const open = await db.$queryRaw`
       SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
       WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND NOT c.relrowsecurity
-        AND c.relname NOT IN ('user', 'session', 'account', 'verification', '_prisma_migrations')`;
+        AND c.relname NOT IN ('user', 'session', 'account', 'verification', 'installation', '_prisma_migrations')`;
     expect(open).toEqual([]);
   });
 });

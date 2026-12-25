@@ -28,12 +28,24 @@ export function openDatabase(url: string) {
       work: (records: WorkspaceRecords) => Promise<T>,
     ) => inScope(db, scope, (tx) => work(workspaceRecords(tx, scope.workspaceId))),
 
-    /** Ends the person's other reset links, which store the user ID as their value. */
-    finishReset: (userId: string) =>
-      db.$transaction([
-        db.verification.deleteMany({ where: { value: userId } }),
-        db.user.update({ where: { id: userId }, data: { emailVerified: true } }),
-      ]),
+    /** A reset link stores the user ID as its value. No other verification in use does. */
+    forgetResetLinks: (userId: string) => db.verification.deleteMany({ where: { value: userId } }),
+
+    /** Null until someone claims it. */
+    installation: () => db.installation.findFirst({ select: { adminId: true, openSignUps: true } }),
+
+    /** Does nothing once the installation has an admin. */
+    claimInstallation: (adminId: string) =>
+      db.installation.createMany({ data: { adminId }, skipDuplicates: true }),
+
+    /** Returns false unless this person is the admin. */
+    setOpenSignUps: async (adminId: string, openSignUps: boolean) => {
+      const { count } = await db.installation.updateMany({
+        where: { adminId },
+        data: { openSignUps },
+      });
+      return count === 1;
+    },
 
     close: () => db.$disconnect(),
   };

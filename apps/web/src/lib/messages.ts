@@ -11,6 +11,8 @@ const problems: Record<ProblemCode, string> = {
   seats_full: "Every seat is taken. Remove a teammate or revoke an invitation first.",
   wrong_account: "This invitation is for a different email address.",
   mail_failed: "The email was not sent. Try again.",
+  invite_only: "Only invited people can create an account here. Ask for an invitation.",
+  already_registered: "This address already has an account. Sign in instead.",
 };
 
 const reasons = new Map<string, string>([

@@ -4,8 +4,10 @@ import { APIError, createAuthMiddleware } from "better-auth/api";
 import { newToken } from "../domain/token.ts";
 import type { Database } from "../repositories/database.ts";
 import { logFailure } from "./failure-log.ts";
+import { admit, signUpsOn } from "./installation.ts";
 import { deliver } from "./mail.ts";
 import type { Mailer } from "./mail.ts";
+import { Problem } from "./problem.ts";
 
 /** The controllers overwrite this header on every request. Rate limits trust nothing else. */
 export const CLIENT_ADDRESS_HEADER = "x-runhall-client-address";
@@ -24,6 +26,9 @@ function checkedName(input: unknown) {
   }
   return parsed.data;
 }
+
+const inviteOnly = () =>
+  new APIError("FORBIDDEN", { error: "invite_only", message: "Ask for an invitation." });
 
 /** Never awaited. A slow or failing mail server would reveal whether an address has an account. */
 function inBackground(what: string, sending: Promise<void>) {
@@ -109,9 +114,13 @@ export function createAuth(options: {
       maxPasswordLength: PASSWORD_LENGTH.max,
       resetPasswordTokenExpiresIn: LINK_SECONDS,
       revokeSessionsOnPasswordReset: true,
-      // The link came from their inbox, so using it confirms the address as well.
       onPasswordReset: async ({ user }) => {
-        await options.database.finishReset(user.id);
+        await options.database.forgetResetLinks(user.id);
+        // The link came from their inbox, so using it confirms the address as well.
+        if (!user.emailVerified && (await admit(options.database, user.id))) {
+          const { internalAdapter } = await context();
+          await internalAdapter.updateUser(user.id, { emailVerified: true });
+        }
       },
       sendResetPassword: async ({ user, token }) => {
         inBackground("Password reset", mailResetLink(user.email, token));
@@ -122,16 +131,24 @@ export function createAuth(options: {
       // The link never signs anyone in. Whoever registered the address chose the password, and its
       // real owner must not end up working in an account that someone else can open.
       autoSignInAfterVerification: false,
+      beforeEmailVerification: async ({ id }) => {
+        if (!(await admit(options.database, id))) {
+          throw inviteOnly();
+        }
+      },
       sendVerificationEmail: async ({ user, token, url }) => {
         const next = new URL(url).searchParams.get("callbackURL");
         inBackground("Confirmation", mailConfirmation(user.email, token, next));
       },
     },
     hooks: {
-      // Checked before the address is looked up, so a bad name does not reveal a taken address.
+      // Checked before the address is looked up, so a refusal says nothing about the address.
       before: createAuthMiddleware(async ({ path, body }) => {
         if (path === "/sign-up/email") {
           checkedName(body);
+          if ((await signUpsOn(options.database)) === "invited") {
+            throw inviteOnly();
+          }
         }
       }),
     },
@@ -146,9 +163,48 @@ export function createAuth(options: {
     },
   });
 
+  // Declared as a function because the options above use it.
+  function context() {
+    return auth.$context;
+  }
+
   return {
     handler: auth.handler,
     getSession: auth.api.getSession,
+
+    /**
+     * Creates an account whose address is already proven. An unconfirmed account in the way belongs
+     * to nobody yet, so this one takes it over. Confirming comes last, so a retry can finish the job.
+     */
+    createConfirmed: async (person: { name: string; email: string; password: string }) => {
+      const { internalAdapter, password } = await context();
+      const existing = await internalAdapter.findUserByEmail(person.email);
+      if (existing?.user.emailVerified) {
+        throw new Problem("already_registered");
+      }
+      const hash = await password.hash(person.password);
+      const { id } =
+        existing?.user ??
+        (await internalAdapter.createUser(
+          {
+            name: person.name,
+            email: person.email,
+            emailVerified: false,
+          },
+          { method: "email-password" },
+        ));
+      if (await internalAdapter.findCredentialAccount(id)) {
+        await internalAdapter.updatePassword(id, hash);
+      } else {
+        await internalAdapter.linkAccount({
+          userId: id,
+          providerId: "credential",
+          accountId: id,
+          password: hash,
+        });
+      }
+      await internalAdapter.updateUser(id, { name: person.name, emailVerified: true });
+    },
 
     /**
      * Resets a password on someone else's request and reports whether the email went out. Better

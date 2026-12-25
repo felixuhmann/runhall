@@ -14,6 +14,8 @@ const statuses = {
   seats_full: 409,
   wrong_account: 409,
   mail_failed: 502,
+  invite_only: 403,
+  already_registered: 409,
 } as const satisfies Record<ProblemCode, number>;
 
 export const onError: ErrorHandler = (error, c) => {

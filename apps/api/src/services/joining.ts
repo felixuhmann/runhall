@@ -26,6 +26,16 @@ export function previewInvitation(
   });
 }
 
+/** The link reached the invited inbox, so it proves the address without a second email. */
+export async function signUpInvited(
+  runtime: Runtime,
+  { name, password, ...link }: Link & { name: string; password: string },
+): Promise<null> {
+  const { email } = await previewInvitation(runtime, link);
+  await runtime.auth.createConfirmed({ name, email, password });
+  return null;
+}
+
 /** The way in for someone who is not a member yet. It takes the same lock as the gate. */
 export function acceptInvitation(
   { database }: Runtime,

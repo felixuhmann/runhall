@@ -15,7 +15,9 @@ export const env = readEnv({
   BASE_URL: "http://runhall.test",
   NODE_ENV: "development",
 });
-const { MAILPIT_URL } = z.object({ MAILPIT_URL: z.url() }).parse(process.env);
+export const { MAILPIT_URL, UNCLAIMED_DATABASE_URL } = z
+  .object({ MAILPIT_URL: z.url(), UNCLAIMED_DATABASE_URL: z.url() })
+  .parse(process.env);
 
 export function startApp(overrides: Partial<AppOptions> = {}) {
   const { app, close } = createApp({
@@ -121,16 +123,16 @@ export const PASSWORD = "correct horse battery";
 export const signUp = (visitor: ReturnType<typeof browser>, email: string, name = "Person") =>
   visitor.send("POST", "/api/auth/sign-up/email", { name, email, password: PASSWORD });
 
-export const verify = (token: string) =>
-  browser().send("GET", "/api/auth/verify-email?token=" + token);
+export const verify = (token: string, target = app) =>
+  browser(target).send("GET", "/api/auth/verify-email?token=" + token);
 
 /** Signs up, confirms the address from the email and signs in, all in a new browser. */
-export async function person(name = "Person") {
-  const visitor = browser();
+export async function person(name = "Person", target = app) {
+  const visitor = browser(target);
   const email = newEmail();
   const statuses = [
     await signUp(visitor, email, name),
-    await verify(await tokenFor(email, VERIFY_PATH)),
+    await verify(await tokenFor(email, VERIFY_PATH), target),
     await visitor.send("POST", "/api/auth/sign-in/email", { email, password: PASSWORD }),
   ].map(({ status }) => status);
   if (statuses.some((status) => status !== 200)) {

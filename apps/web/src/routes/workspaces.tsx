@@ -1,7 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { createWorkspaceInput, endpoints } from "@company/shared";
 import type { Me, WorkspaceKind } from "@company/shared";
-import { Check, ChevronRight, Lock, Plus, Users } from "lucide-react";
+import { Check, ChevronRight, Lock, Plus, Settings2, Users } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
@@ -74,6 +74,15 @@ export function Workspaces({ me }: { me: Me }) {
         <Plus aria-hidden className="size-4" />
         Create workspace
       </Link>
+      {me.installation ? (
+        <Link
+          to="/installation"
+          className="flex min-h-10 items-center gap-4 rounded-sm px-3 text-accent underline-offset-4 hover:underline"
+        >
+          <Settings2 aria-hidden className="size-4" />
+          Installation settings
+        </Link>
+      ) : null}
       <p className="mt-16 flex items-center gap-3 text-sm text-muted">
         <Lock aria-hidden className="size-4" />
         Only you can see this list.

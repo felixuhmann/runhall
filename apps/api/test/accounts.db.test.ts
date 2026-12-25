@@ -58,6 +58,7 @@ describe("an account", () => {
     await expect(mira.ask(endpoints.me, {}, null)).resolves.toEqual({
       user: { id: mira.id, name: "Mira", email: mira.email },
       workspaces: [],
+      installation: null,
     });
 
     await mira.send("POST", "/api/auth/sign-out", {});

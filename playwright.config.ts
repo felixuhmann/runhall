@@ -4,21 +4,34 @@ import { defineConfig, devices } from "@playwright/test";
 if (existsSync(".env")) {
   process.loadEnvFile(".env");
 }
-const baseURL = process.env.BASE_URL;
-if (!baseURL) {
-  throw new Error("BASE_URL is required. Run pnpm run stack first.");
+const { DATABASE_URL, E2E_API_PORT, E2E_WEB_PORT } = process.env;
+if (!DATABASE_URL || !E2E_API_PORT || !E2E_WEB_PORT) {
+  throw new Error("Run pnpm run stack first.");
 }
+const baseURL = "http://127.0.0.1:" + E2E_WEB_PORT;
+const database = new URL(DATABASE_URL);
+database.pathname = "/runhall_test_e2e";
 
+// Runs its own servers on a new, unclaimed installation, beside the one you develop against.
 export default defineConfig({
   testDir: "e2e",
   forbidOnly: Boolean(process.env.CI),
   use: { ...devices["Desktop Chrome"], baseURL, trace: "retain-on-failure" },
+  projects: [
+    { name: "claim", testMatch: "installation.spec.ts" },
+    { name: "journeys", testMatch: "foundation.spec.ts", dependencies: ["claim"] },
+  ],
   webServer: {
-    command: "pnpm run dev",
+    command: "node scripts/fresh-database.mjs && pnpm run dev",
+    env: {
+      DATABASE_URL: database.href,
+      API_PORT: E2E_API_PORT,
+      WEB_PORT: E2E_WEB_PORT,
+      BASE_URL: baseURL,
+    },
     // Answers 401 once both the web server and the API behind it are up.
     url: baseURL + "/api/me",
-    reuseExistingServer: !process.env.CI,
-    // The default kill leaves the servers under Turbo running for the next run to find.
+    // The default kill leaves the servers under Turbo running.
     gracefulShutdown: { signal: "SIGTERM", timeout: 5000 },
   },
 });

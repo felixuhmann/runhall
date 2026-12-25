@@ -38,10 +38,23 @@ export const changeRoleInput = z.object({ role: memberRole });
 export const transferInput = z.object({ userId: id });
 export const joinInput = z.object({ workspaceId: id, token: z.string().min(1).max(200) });
 
+export const inviteeInput = joinInput.extend({ name, password: newPassword });
+
+/**
+ * Who can create an account. `first` lasts until someone confirms an address and becomes the admin.
+ * After that it is `invited`, or `open` if the admin chooses so.
+ */
+export const signUps = z.enum(["first", "invited", "open"]);
+export type SignUps = z.infer<typeof signUps>;
+export const signUpPolicy = z.object({ signUps });
+export const installation = z.object({ openSignUps: z.boolean() });
+
 export const workspaceSummary = z.object({ id, name: z.string(), kind: workspaceKind, role });
 export const me = z.object({
   user: z.object({ id, name: z.string(), email: z.string() }),
   workspaces: z.array(workspaceSummary),
+  /** Null for everyone but the installation's admin. */
+  installation: installation.nullable(),
 });
 export const workspace = workspaceSummary.extend({
   timeZone: z.string(),
@@ -96,6 +109,8 @@ export const problemCode = z.enum([
   "seats_full",
   "wrong_account",
   "mail_failed",
+  "invite_only",
+  "already_registered",
 ]);
 export type ProblemCode = z.infer<typeof problemCode>;
 export const problem = z.object({ error: problemCode });

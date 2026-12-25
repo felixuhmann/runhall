@@ -3,13 +3,16 @@ import {
   changeRoleInput,
   createWorkspaceInput,
   editWorkspaceInput,
+  installation,
   invitation,
+  inviteeInput,
   inviteInput,
   joinInput,
   joinPreview,
   me,
   member,
   people,
+  signUpPolicy,
   transferInput,
   workspace,
   workspaceSummary,
@@ -31,6 +34,15 @@ const workspacePath = "/api/workspaces/:workspaceId";
  */
 export const endpoints = {
   me: { method: "GET", path: "/api/me", input: nothing, output: me },
+
+  /** Works signed out. */
+  signUpPolicy: { method: "GET", path: "/api/sign-ups", input: nothing, output: signUpPolicy },
+  editInstallation: {
+    method: "PATCH",
+    path: "/api/installation",
+    input: installation,
+    output: installation,
+  },
 
   /** The client picks the ID, so repeating the request returns the same workspace. */
   createWorkspace: {
@@ -99,6 +111,16 @@ export const endpoints = {
     path: "/api/join/preview",
     input: joinInput,
     output: joinPreview,
+  },
+  /**
+   * Creates an account for the invited address, whoever may sign up otherwise. Works signed out and
+   * signs nobody in. The emailed token already proves the address.
+   */
+  signUpInvited: {
+    method: "POST",
+    path: "/api/join/sign-up",
+    input: inviteeInput,
+    output: nothing,
   },
   /** Repeating this after joining succeeds and changes nothing. */
   acceptInvitation: {

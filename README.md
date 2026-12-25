@@ -15,7 +15,7 @@ pnpm run stack
 pnpm run dev
 ```
 
-`stack` starts PostgreSQL and a local mail catcher, applies migrations, writes `.env` and prints two addresses. Open the first to use the app. Confirmation links, invitations and password resets arrive at the second, and nothing leaves your machine. Every checkout gets its own ports, database and password, so several worktrees can run at once. Stop it with `node scripts/stack.mjs down`. The data stays until you remove the Docker volume.
+`stack` starts PostgreSQL and a local mail catcher, applies migrations, writes `.env` and prints two addresses. Open the first to use the app. Confirmation links, invitations and password resets arrive at the second, and nothing leaves your machine. The first account you confirm becomes the admin of the installation. Everyone after that needs an invitation, unless the admin opens sign-ups under Installation settings. Every checkout gets its own ports, database and password, so several worktrees can run at once. Stop it with `node scripts/stack.mjs down`. The data stays until you remove the Docker volume.
 
 | Check              | Command             | Needs the stack |
 | ------------------ | ------------------- | --------------- |
@@ -23,7 +23,7 @@ pnpm run dev
 | Database and API   | `pnpm run test:db`  | Yes             |
 | Browser journeys   | `pnpm run test:e2e` | Yes             |
 
-Browser tests need Chromium once, with `pnpm exec playwright install chromium`. An installation outside this setup needs the variables in [.env.example](.env.example), including a mail server.
+Database and browser tests recreate their own databases, named `runhall_test…`, and leave your data alone. Browser tests need Chromium once, with `pnpm exec playwright install chromium`. On a public server, sign up before anyone else can reach it. An installation outside this setup needs the variables in [.env.example](.env.example), including a mail server.
 
 ## Explore the prototype
 

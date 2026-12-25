@@ -30,6 +30,12 @@ export const meQuery = queryOptions({
   },
 });
 
+/** Who can create an account. Works signed out. */
+export const signUpPolicyQuery = queryOptions({
+  queryKey: ["sign-ups"],
+  queryFn: ({ signal }) => call(endpoints.signUpPolicy, {}, null, signal),
+});
+
 export const workspaceQuery = (workspaceId: string) =>
   queryOptions({
     queryKey: [workspaceId, "workspace"],

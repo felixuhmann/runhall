@@ -108,10 +108,16 @@ The founder asked to start building with the foundation proposed at the end of t
 
 The founder chose email and password sign-in for now. This replaces an earlier plan to sign in with emailed links and changes the sign-in help in [TEAM-7](../../requirements/team.md#team-7-manage-teammates-and-invitations) to a password reset. The founder then asked for email verification, so nobody can sign in before confirming their address.
 
+The founder decided that the first person to sign up on a new installation becomes its admin. After that, only invited people can create an account unless the admin opens sign-ups in the settings.
+
 These are engineering choices made while building. None came from the founder.
 
 - **The confirmation link does not sign anyone in.** It confirms the address, and the person then signs in with their password. Otherwise the owner of an address could click a link for an account that someone else registered, and work in it while the other person still knows the password.
 - **Completing a password reset also confirms the address.** The reset link reached the same inbox.
+- **The first confirmed address claims the installation.** Claiming at sign-up would let a mistyped address lock everyone out. Whoever confirms first is the admin, so sign up before you make a new installation public.
+- **An installation has one admin.** That role covers installation settings only. It gives no access to anyone’s workspace. It cannot be handed over yet.
+- **Installation settings have their own page.** They apply to every workspace, so they stay out of [workspace settings](../../requirements/providers.md#model-4-run-it-independently).
+- **An invited person needs no second email.** The invitation reached their inbox, so its link creates a confirmed account for that address even while sign-ups are closed. Without the link, the answer never says whether an address was invited.
 - **Signing up never reveals that an address is taken.** The screen answers the same either way. The existing account gets an email instead.
 - **Joining takes the emailed link and an account with the invited address.** The link goes only to that inbox, so holding it proves control of the address. Admins never see the link. A password reset ends every open session, so the real owner of an address can take back an account someone else registered.
 - **Mail is needed for new accounts, invitations and password resets.** Signing in to a confirmed account works without it.
@@ -123,6 +129,4 @@ These are engineering choices made while building. None came from the founder.
 
 Still open for the founder.
 
-- Who may register on a public installation. Today anyone who can reach it can create an account and a workspace.
-- Whether to verify addresses at sign-up. Sign-up currently reveals that an address already has an account.
 - How long a sign-in lasts and how an operator recovers access when email is down.

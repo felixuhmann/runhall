@@ -21,8 +21,22 @@ model User {
   accounts    Account[]
   memberships Membership[]
   events      WorkspaceEvent[]
+  administers Installation[]
 
   @@map("user")
+}
+
+/// The only row says who runs this installation. Without it, the next person to confirm an address
+/// becomes the admin.
+model Installation {
+  id          Int      @id @default(1)
+  adminId     String   @map("admin_id") @db.Uuid
+  openSignUps Boolean  @default(false) @map("open_sign_ups")
+  claimedAt   DateTime @default(now()) @map("claimed_at") @db.Timestamptz(3)
+
+  admin User @relation(fields: [adminId], references: [id], onDelete: Restrict)
+
+  @@map("installation")
 }
 
 model Session {

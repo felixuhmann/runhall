@@ -7,6 +7,7 @@ import { Loaded, Unavailable } from "@/components/feedback";
 import { accountPath, safeNext } from "@/lib/next";
 import { forgetAccount, meQuery, onSignOut } from "@/lib/queries";
 import { InboxScreen, Welcome } from "@/routes/inbox";
+import { InstallationSettings } from "@/routes/installation";
 import { Invite } from "@/routes/invite";
 import { Join } from "@/routes/join";
 import { ForgotPassword, ResetPassword } from "@/routes/reset-password";
@@ -52,6 +53,7 @@ function Screens({ me }: { me: Me | null }) {
             <Route path="/" element={<Start me={me} />} />
             <Route path="/workspaces" element={<Workspaces me={me} />} />
             <Route path="/workspaces/new" element={<NewWorkspace me={me} />} />
+            <Route path="/installation" element={<InstallationSettings me={me} />} />
             <Route path="*" element={<Unavailable />} />
           </>
         ) : (

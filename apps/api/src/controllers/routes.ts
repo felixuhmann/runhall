@@ -1,7 +1,8 @@
 import { endpoints } from "@company/shared";
 import type { Context, Hono, MiddlewareHandler } from "hono";
 import { z } from "zod";
-import { acceptInvitation, previewInvitation } from "../services/joining.ts";
+import { editInstallation, signUpsOn } from "../services/installation.ts";
+import { acceptInvitation, previewInvitation, signUpInvited } from "../services/joining.ts";
 import {
   changeRole,
   invite,
@@ -98,6 +99,11 @@ export function registerRoutes(
 
   signedIn(endpoints.me, (actor) => me(runtime, actor));
 
+  open(endpoints.signUpPolicy, async () => ({ signUps: await signUpsOn(runtime.database) }));
+  signedIn(endpoints.editInstallation, (actor, { input }) =>
+    editInstallation(runtime, actor, input),
+  );
+
   signedIn(endpoints.createWorkspace, (actor, { input, param }) =>
     createWorkspace(runtime, actor, param("workspaceId"), input),
   );
@@ -145,6 +151,7 @@ export function registerRoutes(
   );
 
   open(endpoints.previewInvitation, ({ input }) => previewInvitation(runtime, input));
+  open(endpoints.signUpInvited, ({ input }) => signUpInvited(runtime, input));
   signedIn(endpoints.acceptInvitation, (actor, { input }) =>
     acceptInvitation(runtime, actor, input),
   );

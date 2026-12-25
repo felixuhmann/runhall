@@ -7,12 +7,12 @@ description: Check accounts, workspaces, isolation, teammates, permissions and t
 
 Run `pnpm run stack` once per checkout, then the checks for what changed.
 
-| Changed                                | Run                 | Proves                                                    |
-| -------------------------------------- | ------------------- | --------------------------------------------------------- |
-| Role rules in `packages/shared`        | `pnpm run verify`   | Who may do what                                           |
-| Tables, policies or `inScope`          | `pnpm run test:db`  | One workspace cannot read or write another                |
-| API services, repositories or contract | `pnpm run test:db`  | Access, joining, ownership, password resets and races     |
-| Screens or routing                     | `pnpm run test:e2e` | The journeys in `e2e/foundation.spec.ts` in real Chromium |
+| Changed                                | Run                 | Proves                                                |
+| -------------------------------------- | ------------------- | ----------------------------------------------------- |
+| Role rules in `packages/shared`        | `pnpm run verify`   | Who may do what                                       |
+| Tables, policies or `inScope`          | `pnpm run test:db`  | One workspace cannot read or write another            |
+| API services, repositories or contract | `pnpm run test:db`  | Access, joining, ownership, password resets and races |
+| Screens or routing                     | `pnpm run test:e2e` | The journeys in `e2e/` in real Chromium               |
 
 ## Adding to it
 

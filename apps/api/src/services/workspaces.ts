@@ -23,12 +23,17 @@ export async function describe({ records, workspace, role }: Entry): Promise<Wor
 }
 
 export async function me({ database }: Runtime, actor: Actor): Promise<Me> {
-  const memberships = await database.membershipsOf(actor.id);
+  const [memberships, installation] = await Promise.all([
+    database.membershipsOf(actor.id),
+    database.installation(),
+  ]);
   return {
     user: { id: actor.id, name: actor.name, email: actor.email },
     workspaces: memberships.map((membership) =>
       summarize(membership.workspace, roleOf(membership.workspace, membership)),
     ),
+    installation:
+      installation?.adminId === actor.id ? { openSignUps: installation.openSignUps } : null,
   };
 }
 

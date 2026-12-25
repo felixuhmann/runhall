@@ -16,7 +16,7 @@ import { useChange, workspaceQuery } from "@/lib/queries";
 import { useShell } from "@/routes/shell";
 
 export function Settings() {
-  const { workspace } = useShell();
+  const { me, workspace } = useShell();
   const [isEditing, setIsEditing] = useState(false);
   if (isEditing) {
     return (
@@ -70,6 +70,14 @@ export function Settings() {
           New workspace
         </Link>
       </div>
+      {me.installation ? (
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-border pt-6">
+          <p className="text-muted">You are the admin of this installation.</p>
+          <Link to="/installation" className={buttonVariants({ variant: "outline" })}>
+            Installation settings
+          </Link>
+        </div>
+      ) : null}
     </>
   );
 }

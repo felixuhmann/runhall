@@ -24,7 +24,7 @@ interface Endpoint {
 }
 const registry: Array<[string, Endpoint]> = Object.entries(endpoints);
 
-const OPEN = new Set(["previewInvitation"]);
+const OPEN = new Set(["signUpPolicy", "previewInvitation", "signUpInvited"]);
 const FOUNDING = "createWorkspace";
 const inWorkspace = registry.filter(
   ([name, { path }]) => path.includes(":workspaceId") && name !== FOUNDING,
