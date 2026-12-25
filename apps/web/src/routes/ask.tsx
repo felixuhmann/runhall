@@ -1,7 +1,7 @@
 import { endpoints, isUnderWay } from "@company/shared";
 import type { AskInput, Conversation } from "@company/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { LinkButton } from "@/components/buttons";
 import { Chat } from "@/components/chat/chat";
@@ -33,7 +33,6 @@ export function Ask() {
       call(endpoints.ask, { workspaceId: workspace.id, conversationId }, input),
     onSuccess: async (conversation) => {
       client.setQueryData(conversationQuery(workspace.id, conversationId).queryKey, conversation);
-      void client.invalidateQueries({ queryKey: conversationsQuery(workspace.id).queryKey });
       await navigate(conversationPath(workspace.id, conversationId));
     },
     onError: (error) => {
@@ -106,6 +105,10 @@ function Thread({ conversation }: { conversation: Conversation }) {
   const client = useQueryClient();
   const { id: conversationId, run } = conversation;
   const say = useSay(workspace.id, conversationId);
+  // The list in the sidebar says at once that this one started, paused or ended.
+  useEffect(() => {
+    void client.invalidateQueries({ queryKey: conversationsQuery(workspace.id).queryKey });
+  }, [client, workspace.id, run.id, run.status]);
   const stop = useMutation({
     mutationFn: () =>
       call(endpoints.stopRun, { workspaceId: workspace.id, conversationId }, { runId: run.id }),
