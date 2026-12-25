@@ -1,4 +1,12 @@
-import type { Page, ProblemCode, Role, Workspace, WorkspaceKind } from "@company/shared";
+import { CONNECTION_LIMIT } from "@company/shared";
+import type {
+  ModelFailure,
+  Page,
+  ProblemCode,
+  Role,
+  Workspace,
+  WorkspaceKind,
+} from "@company/shared";
 import { codeOf, reasonOf } from "./api.ts";
 
 const problems: Record<ProblemCode, string> = {
@@ -17,6 +25,8 @@ const problems: Record<ProblemCode, string> = {
     "An earlier try already created a workspace. You find it under Your workspaces. Create workspace now adds this one too.",
   changed_elsewhere: "Someone else saved a newer version.",
   too_many_emails: "You sent a lot of emails in the last hour. Wait a while and try again.",
+  key_required: "Enter the key again. The stored one works for its earlier address only.",
+  connections_full: `This workspace has ${CONNECTION_LIMIT} model connections. Remove one first.`,
 };
 
 const reasons = new Map<string, string>([
@@ -50,6 +60,30 @@ export function explainPage(error: unknown): string {
       return "This was not saved. The text has characters that cannot be stored, or someone you chose has left the workspace.";
     default:
       return explain(error);
+  }
+}
+
+/** Why a model failed its test, in words for the person who entered it. */
+export function explainModel({ reason, status }: ModelFailure): string {
+  switch (reason) {
+    case "address_refused":
+      return "Runhall does not connect to this address. Use a public one that starts with https://, or ask whoever runs this server to allow it.";
+    case "unreachable":
+      return "Nothing answered at this address.";
+    case "key_refused":
+      return "The endpoint refused the key.";
+    case "unknown_model":
+      return "The endpoint does not offer this model. Check its name and the address.";
+    case "no_tools":
+      return "This model did not use the tool it was given. Ask needs one that can.";
+    case "no_answer":
+      return "This model used a tool but did not answer with its result.";
+    case "timed_out":
+      return "This model took too long to answer.";
+    case "endpoint_error":
+      return status === 400
+        ? "The endpoint refused the test with error 400. Some do this for models that cannot use tools."
+        : `The endpoint failed${status ? ` with error ${status}` : " while answering"}. Try again later.`;
   }
 }
 

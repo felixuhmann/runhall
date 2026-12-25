@@ -73,6 +73,6 @@ export function createApp({ clientIpHeader, ...options }: AppOptions) {
   return {
     app,
     startJobs: () => purgeDaily(runtime.database),
-    close: () => runtime.database.close(),
+    close: () => Promise.all([runtime.database.close(), runtime.modelFetch.close()]),
   };
 }

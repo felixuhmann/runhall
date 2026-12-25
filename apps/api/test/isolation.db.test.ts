@@ -5,11 +5,13 @@ import type { z } from "zod";
 import {
   addPage,
   browser,
+  connectModels,
   db,
   found,
   invite,
   join,
   mailTo,
+  modelServer,
   newEmail,
   person,
   problem,
@@ -32,7 +34,7 @@ const inWorkspace = registry.filter(
 );
 
 /** Valid input for each endpoint that takes any. An endpoint missing here fails its test. */
-const inputs = (memberId: string) =>
+const inputs = (memberId: string, connectionId: string) =>
   new Map<string, unknown>([
     ["editWorkspace", { name: "Taken", timeZone: "Europe/Vienna" }],
     ["transferOwnership", { userId: memberId }],
@@ -48,6 +50,16 @@ const inputs = (memberId: string) =>
       { access: { kind: "selected", readerIds: [memberId] }, base: { kind: "everyone" } },
     ],
     ["searchPages", { query: "salaries" }],
+    [
+      "saveConnection",
+      {
+        name: "Taken",
+        address: modelServer.address,
+        key: null,
+        models: [{ name: "works", contextWindow: 1 }],
+      },
+    ],
+    ["setAskModel", { connectionId, model: "works" }],
   ]);
 
 let owner: Person;
@@ -72,8 +84,10 @@ describe.each(inWorkspace)("%s", (name, endpoint) => {
     await owner.ask(endpoints.removeMember, { workspaceId, userId: removed.id }, null);
     const { id: invitationId } = await invite(owner, workspaceId, newEmail());
     const page = await addPage(owner, workspaceId);
+    const connectionId = await connectModels(owner, workspaceId);
 
-    const input = endpoint.input.type === "null" ? null : inputs(bystander.id).get(name);
+    const input =
+      endpoint.input.type === "null" ? null : inputs(bystander.id, connectionId).get(name);
     if (input === undefined) {
       throw new Error("Add a valid input for " + name);
     }
@@ -83,6 +97,7 @@ describe.each(inWorkspace)("%s", (name, endpoint) => {
       invitationId,
       pageId: page.id,
       revision: "1",
+      connectionId,
     };
     // A test that moves the clock forward makes Better Auth delete everyone's older resets.
     const since = new Date();
@@ -127,6 +142,7 @@ const anyParams = {
   invitationId: randomUUID(),
   pageId: randomUUID(),
   revision: "1",
+  connectionId: randomUUID(),
 };
 
 describe("signed out", () => {

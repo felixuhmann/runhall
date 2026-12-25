@@ -8,6 +8,8 @@ const start = (databaseUrl: string) => {
   const { startJobs, close } = createApp({
     baseUrl: env.BASE_URL,
     authSecret: env.AUTH_SECRET,
+    encryptionSecret: env.ENCRYPTION_KEY,
+    privateModelOrigins: [],
     mailer: { send: () => Promise.resolve() },
     rateLimit: false,
     databaseUrl,

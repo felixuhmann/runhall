@@ -3,12 +3,18 @@ import type { Database } from "../repositories/database.ts";
 import { createAuth } from "./auth.ts";
 import type { Auth } from "./auth.ts";
 import type { Mailer } from "./mail.ts";
+import { createModelFetch } from "./model-endpoint.ts";
+import type { ModelFetch } from "./model-endpoint.ts";
 
 export interface RuntimeOptions {
   /** The public origin, without a trailing slash. */
   baseUrl: string;
   databaseUrl: string;
   authSecret: string;
+  /** Protects the stored keys of model connections. */
+  encryptionSecret: string;
+  /** Exact origins that model connections may use although they are private or without TLS. */
+  privateModelOrigins: Array<string>;
   mailer: Mailer;
   /** Limits sign-in, sign-up and reset attempts per client address, and emails per sender. */
   rateLimit: boolean;
@@ -21,6 +27,8 @@ export interface Runtime {
   auth: Auth;
   mailer: Mailer;
   baseUrl: string;
+  encryptionSecret: string;
+  modelFetch: ModelFetch;
 }
 
 /** The signed-in person, as the current session states them. */
@@ -31,7 +39,7 @@ export interface Actor {
 }
 
 export function createRuntime(options: RuntimeOptions): Runtime {
-  const { baseUrl, mailer } = options;
+  const { baseUrl, encryptionSecret, mailer } = options;
   const database = openDatabase(options.databaseUrl);
   const auth = createAuth({
     database,
@@ -41,5 +49,6 @@ export function createRuntime(options: RuntimeOptions): Runtime {
     rateLimit: options.rateLimit,
     answerDelay: options.answerDelay,
   });
-  return { database, auth, mailer, baseUrl };
+  const modelFetch = createModelFetch(options.privateModelOrigins);
+  return { database, auth, mailer, baseUrl, encryptionSecret, modelFetch };
 }

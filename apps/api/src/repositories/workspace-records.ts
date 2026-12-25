@@ -1,5 +1,6 @@
 import type { Prisma, Transaction } from "@company/db";
 import type { WorkspaceEvent } from "../domain/events.ts";
+import { modelRecords } from "./model-records.ts";
 import { pageRecords } from "./page-records.ts";
 
 export type WorkspaceRecords = ReturnType<typeof workspaceRecords>;
@@ -25,6 +26,7 @@ const invitationFields = {
 export function workspaceRecords(tx: Transaction, workspaceId: string) {
   return {
     pages: pageRecords(tx, workspaceId),
+    models: modelRecords(tx, workspaceId),
 
     /** Holds until the transaction ends. Queries after it see what the previous holder committed. */
     lock: async () => {

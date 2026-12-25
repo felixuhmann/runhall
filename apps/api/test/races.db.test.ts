@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 import { inScope } from "@company/db";
-import type { Transaction } from "@company/db";
 import { endpoints } from "@company/shared";
 import { beforeAll, expect, it } from "vite-plus/test";
 import {
@@ -15,6 +14,7 @@ import {
   problem,
   stored,
   storedAccess,
+  untilBlocked,
 } from "./harness.ts";
 import type { Person } from "./harness.ts";
 
@@ -89,16 +89,6 @@ it("never lets a demoted admin's change land after the demotion", async () => {
     ]).toContainEqual([change, ...kinds]);
   }
 });
-
-/** Waits until a request needs a row that this transaction has locked. */
-const untilBlocked = (tx: Transaction) =>
-  expect
-    .poll(
-      () =>
-        tx.$queryRaw`SELECT count(*)::int AS n FROM pg_stat_activity WHERE pg_backend_pid() = ANY(pg_blocking_pids(pid))`,
-      { timeout: 3000 },
-    )
-    .not.toEqual([{ n: 0 }]);
 
 it("rechecks a waiting admin's role once it gets the lock", async () => {
   const workspaceId = await found(owner);
