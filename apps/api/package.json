@@ -5,14 +5,16 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit",
-    "dev": "tsx watch src/index.ts"
+    "dev": "NODE_ENV=development tsx watch src/index.ts"
   },
   "dependencies": {
     "@company/db": "workspace:*",
     "@company/shared": "workspace:*",
     "@hono/node-server": "2.1.13",
     "better-auth": "1.7.31",
-    "hono": "5.0.5"
+    "hono": "5.0.5",
+    "nodemailer": "10.6.4",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "tsx": "4.23.16",
