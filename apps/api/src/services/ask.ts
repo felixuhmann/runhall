@@ -1,8 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { conversation as conversationContract, isUnderWay } from "@company/shared";
-import type { AskInput, ContinueInput, Conversation, MessageInput } from "@company/shared";
-import { toScreen, usedBy } from "../domain/run.ts";
+import type {
+  AskInput,
+  ContinueInput,
+  Conversation,
+  MessageInput,
+  StepResults,
+} from "@company/shared";
+import { resultsIn, toScreen, usedBy } from "../domain/run.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { enter } from "./gate.ts";
 import { findAskModel } from "./models.ts";
@@ -72,13 +78,13 @@ export async function ask(
 /** The latest run, which stays as it is until the transaction ends. */
 type HeldRun = NonNullable<Awaited<ReturnType<WorkspaceRecords["runs"]["hold"]>>>;
 
-/** Adds what the person says once, whatever `add` does with the run. */
+/** Adds what the person says once. `add` also gets a message that is there, to continue after it. */
 function say(
   { database }: Runtime,
   actor: Actor,
   { workspaceId, conversationId }: Target,
   { id, text }: ContinueInput,
-  add: (runs: WorkspaceRecords["runs"], run: HeldRun) => Promise<void>,
+  add: (runs: WorkspaceRecords["runs"], run: HeldRun, isSaid: boolean) => Promise<void>,
 ): Promise<Conversation> {
   return enter(database, { userId: actor.id, workspaceId }, async ({ records }) => {
     const { runs } = records;
@@ -87,10 +93,11 @@ function say(
       throw new Problem("not_found");
     }
     const said = await runs.said(conversationId, id);
-    if (!said) {
-      await add(runs, run);
-    } else if (!("text" in said.content) || said.content.text !== text) {
+    if (said && (!("text" in said.content) || said.content.text !== text)) {
       throw new Problem("already_created");
+    }
+    if (said?.kind !== "continued") {
+      await add(runs, run, said !== null);
     }
     return describe(records, conversationId);
   });
@@ -98,11 +105,14 @@ function say(
 
 const addMessage =
   (conversationId: string, message: MessageInput) =>
-  (runs: WorkspaceRecords["runs"], { id: runId, status }: HeldRun) => {
+  async (runs: WorkspaceRecords["runs"], { id: runId, status }: HeldRun, isSaid: boolean) => {
+    if (isSaid) {
+      return;
+    }
     if (status === "complete" || status === "stopped") {
       throw new Problem("run_ended");
     }
-    return runs.addMessage({ conversationId, runId }, message);
+    await runs.addMessage({ conversationId, runId }, message);
   };
 
 export const sendMessage = (
@@ -122,15 +132,17 @@ export async function continueRun(
   const { conversationId } = target;
   const refusal = await refusalOf(runtime, actor.id, target.workspaceId);
   await runtime.database.queue.ready();
-  return say(runtime, actor, target, { id, text }, async (runs, run) => {
+  return say(runtime, actor, target, { id, text }, async (runs, run, isSaid) => {
     if (run.status === "paused") {
       if (refusal) {
         throw new Problem(refusal);
       }
       const { id: runId, claim, reason } = run;
-      await runs.continue(actor.id, { conversationId, runId, claim, reason }, { id, text });
+      // The browser may not know that its message arrived before the pause.
+      const said = isSaid ? { id: randomUUID(), text: null } : { id, text };
+      await runs.continue(actor.id, { conversationId, runId, claim, reason }, said);
     } else if (text !== null) {
-      await addMessage(conversationId, { id, text })(runs, run);
+      await addMessage(conversationId, { id, text })(runs, run, isSaid);
     }
   });
 }
@@ -144,6 +156,22 @@ export function readConversation(
   return enter(database, { userId: actor.id, workspaceId }, ({ records }) =>
     describe(records, conversationId, after),
   );
+}
+
+/** What a step looked at stays as it was, also when the page has changed since. */
+export function readStepResults(
+  { database }: Runtime,
+  actor: Actor,
+  { workspaceId, conversationId }: Target,
+  position: number,
+): Promise<StepResults> {
+  return enter(database, { userId: actor.id, workspaceId }, async ({ records }) => {
+    const event = await records.runs.event(conversationId, position);
+    if (!event) {
+      throw new Problem("not_found");
+    }
+    return { results: resultsIn(event) };
+  });
 }
 
 export function stopRun(

@@ -46,19 +46,22 @@ interface Request {
   onProgress: (draft: Reply) => Promise<void>;
 }
 
+type Spent = Pick<Step, "model" | "tokens" | "cost" | "milliseconds">;
+
+/** `spent` is there when the endpoint reported it, which it can also do for a failed reply. */
 type Outcome =
   | {
       kind: "done";
       text: string;
       isAnswer: boolean;
       messages: Step["messages"];
-      spent: Pick<Step, "model" | "tokens" | "cost" | "milliseconds">;
+      spent: Spent;
     }
   /** `isCutOff` says that the endpoint had begun a reply, which may cost something. */
-  | { kind: "failed"; isCutOff: boolean }
+  | { kind: "failed"; isCutOff: boolean; spent?: Spent }
   | { kind: "too_long" }
   /** Can work later. `after` is how many milliseconds the endpoint asks to wait. */
-  | { kind: "retry"; after: number }
+  | { kind: "retry"; after: number; spent?: Spent }
   | { kind: "cancelled" };
 
 function askedToWait(headers: Record<string, string> = {}): number {
@@ -165,8 +168,14 @@ export async function requestModel({
       throw toolFailure.error;
     }
     const { usage, toolCalls, finishReason, rawFinishReason } = await reply.finalStep;
+    const spent = {
+      model: ask.name,
+      tokens: { input: usage.inputTokens ?? null, output: usage.outputTokens ?? null },
+      cost: reportedCost(usage.raw),
+      milliseconds: Date.now() - startedAt,
+    };
     if (finishReason === "error" || rawFinishReason === "error") {
-      return { kind: "retry", after: 0 };
+      return { kind: "retry", after: 0, spent };
     }
     const isAnswer = toolCalls.length === 0;
     if (
@@ -174,19 +183,14 @@ export async function requestModel({
       CUT_SHORT.has(rawFinishReason ?? "") ||
       (isAnswer && !text.trim())
     ) {
-      return { kind: "failed", isCutOff: true };
+      return { kind: "failed", isCutOff: true, spent };
     }
     return {
       kind: "done",
       text,
       isAnswer,
       messages: await reply.responseMessages,
-      spent: {
-        model: ask.name,
-        tokens: { input: usage.inputTokens ?? null, output: usage.outputTokens ?? null },
-        cost: reportedCost(usage.raw),
-        milliseconds: Date.now() - startedAt,
-      },
+      spent,
     };
   }
 

@@ -8,6 +8,7 @@ import {
   continueRun,
   followConversation,
   readConversation,
+  readStepResults,
   sendMessage,
   stopRun,
 } from "../services/ask.ts";
@@ -282,6 +283,9 @@ export function registerRoutes(
   );
   signedIn(endpoints.conversation, (actor, { param }) =>
     readConversation(runtime, actor, conversationIn(param)),
+  );
+  signedIn(endpoints.stepResults, (actor, { number, param }) =>
+    readStepResults(runtime, actor, conversationIn(param), number("position")),
   );
   signedIn(endpoints.sendMessage, (actor, { input, param }) =>
     sendMessage(runtime, actor, conversationIn(param), input),

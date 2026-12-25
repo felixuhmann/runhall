@@ -349,6 +349,9 @@ export const conversation = z.object({
   }),
 });
 
+/** What each lookup of one step gave the model, as Markdown, in the order of the lookups. */
+export const stepResults = z.object({ results: z.array(z.string()) });
+
 export type AskInput = z.infer<typeof askInput>;
 export type MessageInput = z.infer<typeof messageInput>;
 export type ContinueInput = z.infer<typeof continueInput>;
@@ -358,6 +361,7 @@ export type ConversationEvent = z.infer<typeof conversationEvent>;
 export type RunStatus = z.infer<typeof runStatus>;
 export type PauseReason = z.infer<typeof pauseReason>;
 export type Conversation = z.infer<typeof conversation>;
+export type StepResults = z.infer<typeof stepResults>;
 
 export type SaveConnectionInput = z.infer<typeof saveConnectionInput>;
 export type AskModel = z.infer<typeof askModel>;

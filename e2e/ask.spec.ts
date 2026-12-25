@@ -78,6 +78,10 @@ test("a member asks, leaves, returns to the answer and opens the page it names",
   const returned = await ana.page.context().newPage();
   await returned.goto(address);
   await expect(returned.getByText("Searched for “launch” · 1 page")).toBeVisible();
+  await returned.getByRole("button", { name: "What it got" }).last().click();
+  await expect(
+    returned.getByRole("listitem").getByText("The launch moved because of the supplier."),
+  ).toBeVisible();
   const answer = returned.getByRole("region", { name: "Answer" });
   await expect(answer).toContainText("The launch moved because of the supplier.", {
     timeout: 20_000,
@@ -165,4 +169,31 @@ test("a long question shows every step and where a summary took over", async ({ 
     .first()
     .click();
   await expect(page.getByText(/Took everything up to note/u).first()).toBeVisible();
+});
+
+test("a late response does not hide what happens now", async ({ browser }) => {
+  const mira = await newPerson(browser, "Mira Klein");
+  await signUp(mira);
+  const { page } = mira;
+  const workspace = await createWorkspace(page, "Team", "Forma Studio");
+  await connect(page, workspace, "refuses-429-for-60");
+  // The screen loads the question again when it opens. That gets what the API said at first, late.
+  let body = "";
+  await page.route(/\/conversations\/[^/]+$/u, async (route) => {
+    if (route.request().method() === "PUT") {
+      const response = await route.fetch();
+      body = await response.text();
+      await route.fulfill({ response, body });
+      return;
+    }
+    await expect(page.getByRole("status")).toContainText("Trying again");
+    await route.fulfill({
+      contentType: "application/json",
+      body: body.replace("Will it answer?", "This came late."),
+    });
+  });
+  await page.goto(workspace + "/brain");
+  await ask(page, "Will it answer?");
+  await expect(page.getByText("This came late.")).toBeVisible();
+  await expect(page.getByRole("status")).toContainText("Trying again");
 });

@@ -106,6 +106,7 @@ describe.each(inWorkspace)("%s", (name, endpoint) => {
       revision: "1",
       connectionId,
       conversationId,
+      position: "1",
     };
     // A test that moves the clock forward makes Better Auth delete everyone's older resets.
     const since = new Date();
@@ -155,6 +156,7 @@ const anyParams = {
   revision: "1",
   connectionId: randomUUID(),
   conversationId: randomUUID(),
+  position: "1",
 };
 
 describe("signed out", () => {

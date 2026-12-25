@@ -77,6 +77,9 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
   };
 
   return {
+    /** For a request that adds no event. The others count what they used themselves. */
+    addUsage,
+
     ask: async (userId: string, { conversationId, runId }: RunKey, question: string) => {
       const { count } = await tx.conversation.createMany({
         data: { workspaceId, id: conversationId, userId },

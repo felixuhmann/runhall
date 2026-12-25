@@ -1,6 +1,6 @@
 import type { Conversation } from "@company/shared";
 import { describe, expect, it } from "vite-plus/test";
-import { activityOf, mergeConversation, pauseOf, threadOf } from "./ask.ts";
+import { activityOf, mergeConversation, mergeResponse, pauseOf, threadOf } from "./ask.ts";
 
 const question = { position: 1, kind: "question" as const, text: "Why?" };
 const search = { kind: "search" as const, query: "launch", found: 1 };
@@ -32,6 +32,16 @@ describe("merging an update", () => {
     expect(mergeConversation(old, news)).toEqual(all);
     expect(mergeConversation(news, old)).toEqual(all);
     expect(mergeConversation(all, news)).toEqual(all);
+  });
+
+  it("leaves a run that is under way to its stream, because a response can be late", () => {
+    const draft = { text: "", lookups: [], doing: "retrying" as const };
+    const streamed = conversation([question], { draft });
+    const late = conversation([question, ...steps]);
+    expect(mergeResponse(streamed, late)).toEqual({ ...late, run: streamed.run });
+    const paused = conversation([question], { status: "paused", reason: "model_failed" });
+    expect(mergeResponse(paused, late)).toEqual(late);
+    expect(mergeResponse(undefined, late)).toEqual(late);
   });
 });
 

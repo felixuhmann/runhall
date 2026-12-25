@@ -29,6 +29,7 @@ import {
   saveConnectionResult,
   savePageInput,
   searchPagesInput,
+  stepResults,
   setPageAccessInput,
   signUpPolicy,
   transferInput,
@@ -208,6 +209,13 @@ export const endpoints = {
    */
   ask: { method: "PUT", path: conversationPath, input: askInput, output: conversation },
   conversation: { method: "GET", path: conversationPath, input: nothing, output: conversation },
+  /** What a finished step looked at, as it was then. */
+  stepResults: {
+    method: "GET",
+    path: `${conversationPath}/steps/:position`,
+    input: nothing,
+    output: stepResults,
+  },
   /**
    * Server-sent events. Each holds this output with only the events that are new, and its ID is the
    * position of the last one. `Last-Event-ID` resumes after that position. The stream ends when the

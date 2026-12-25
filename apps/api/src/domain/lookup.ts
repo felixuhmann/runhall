@@ -36,6 +36,25 @@ export function partOf(text: string, from = 0) {
   };
 }
 
+const escaped = (text: string) => text.replaceAll(/[\\[\]]/gu, String.raw`\$&`);
+
+/** A tool result as Markdown for the person who asked. */
+export function resultOf(output: unknown): string {
+  const { data: found } = searchPagesTool.output.safeParse(output);
+  if (found) {
+    return (
+      found.pages
+        .map(
+          ({ id, title, snippet }) =>
+            `- [${escaped(title)}](page:${id}) ${snippet.replaceAll(/\s+/gu, " ")}`,
+        )
+        .join("\n") || "It found no pages."
+    );
+  }
+  const { data: part } = z.object({ text: z.string() }).safeParse(output);
+  return part?.text ?? (typeof output === "string" ? output : "");
+}
+
 export function lookupOf(
   { toolName, input }: { toolName: string; input: unknown },
   output?: unknown,

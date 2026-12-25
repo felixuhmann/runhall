@@ -1,8 +1,8 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { askInput, endpoints, isUnderWay, messageInput } from "@company/shared";
 import type { AskInput, Conversation, Lookup } from "@company/shared";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { CirclePause, FileText, History, Search, Square } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ChevronRight, CirclePause, FileText, History, Search, Square } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { Link, useNavigate, useParams } from "react-router";
@@ -14,6 +14,8 @@ import { Markdown } from "@/components/markdown";
 import { Screen } from "@/components/screen";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
+import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Marker, MarkerContent, MarkerIcon } from "@/components/ui/marker";
 import { Message, MessageContent } from "@/components/ui/message";
@@ -23,7 +25,7 @@ import { activityOf, askPath, conversationPath, pauseOf, threadOf } from "@/lib/
 import type { Entry } from "@/lib/ask";
 import { describeUsed, explain, explainSay, pauseText } from "@/lib/messages";
 import { pagePath } from "@/lib/pages";
-import { conversationQuery } from "@/lib/queries";
+import { conversationQuery, stepResultsQuery } from "@/lib/queries";
 import { useConversation, useSay } from "@/lib/use-conversation";
 import { LoadedScreen, useShell } from "@/routes/shell";
 
@@ -145,7 +147,7 @@ function Thread({ conversation }: { conversation: Conversation }) {
         </LinkButton>
       }
     >
-      <div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
+      <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6">
         <Said text={question} />
         {entries.length > 0 ? <Steps entries={entries} isOpen={isOpen || isPaused} /> : null}
         {partial ? <Markdown workspaceId={workspace.id} text={partial} /> : null}
@@ -153,31 +155,36 @@ function Thread({ conversation }: { conversation: Conversation }) {
         <section aria-label="Answer" aria-live="polite" className="empty:hidden">
           {answer === undefined ? null : <Markdown workspaceId={workspace.id} text={answer} />}
         </section>
-        {isOpen ? (
-          <div className="flex items-center justify-between gap-4">
-            <Marker role="status">
-              <MarkerIcon>
-                <Spinner aria-hidden />
-              </MarkerIcon>
-              <MarkerContent>{activityOf(run)}</MarkerContent>
-            </Marker>
-            <PendingButton
-              variant="outline"
-              size="sm"
-              pending={stop.isPending}
-              onClick={() => {
-                stop.mutate();
-              }}
-            >
-              <Square aria-hidden data-icon="inline-start" />
-              Stop
-            </PendingButton>
-          </div>
-        ) : (
+        {isOpen ? null : (
           <Ended conversation={conversation} hasFindings={entries.length > 0 || Boolean(partial)} />
         )}
-        {isOpen || isPaused ? <Say conversation={conversation} /> : null}
-        {stop.error ? <ErrorText>{explain(stop.error)}</ErrorText> : null}
+        {isOpen || isPaused ? (
+          <div className="sticky bottom-0 mt-auto -mb-4 grid gap-4 bg-background py-4 md:-mb-8">
+            {isOpen ? (
+              <div className="flex items-center justify-between gap-4">
+                <Marker role="status">
+                  <MarkerIcon>
+                    <Spinner aria-hidden />
+                  </MarkerIcon>
+                  <MarkerContent>{activityOf(run)}</MarkerContent>
+                </Marker>
+                <PendingButton
+                  variant="outline"
+                  size="sm"
+                  pending={stop.isPending}
+                  onClick={() => {
+                    stop.mutate();
+                  }}
+                >
+                  <Square aria-hidden data-icon="inline-start" />
+                  Stop
+                </PendingButton>
+              </div>
+            ) : null}
+            {stop.error ? <ErrorText>{explain(stop.error)}</ErrorText> : null}
+            <Say conversation={conversation} />
+          </div>
+        ) : null}
       </div>
     </Screen>
   );
@@ -299,7 +306,12 @@ function EntryRow({ entry }: { entry: Entry }) {
         <>
           {text}
           {entry.lookups.map((lookup, place) => (
-            <LookupRow key={place} lookup={lookup} />
+            <LookupRow
+              key={place}
+              lookup={lookup}
+              position={"position" in entry ? entry.position : undefined}
+              place={place}
+            />
           ))}
         </>
       );
@@ -330,12 +342,65 @@ function EntryRow({ entry }: { entry: Entry }) {
   }
 }
 
-function LookupRow({ lookup }: { lookup: Lookup }) {
+/** What a lookup was. Once its step is finished, it opens to show what the model got. */
+function LookupRow({
+  lookup,
+  position,
+  place,
+}: {
+  lookup: Lookup;
+  position: number | undefined;
+  place: number;
+}) {
+  return (
+    <Collapsible>
+      <div className="flex items-center gap-1">
+        <LookupLine lookup={lookup} />
+        {position === undefined ? null : (
+          <CollapsibleTrigger
+            className="group/trigger"
+            render={<Button variant="ghost" size="icon-xs" aria-label="What it got" />}
+          >
+            <ChevronRight
+              aria-hidden
+              className="transition-transform group-data-panel-open/trigger:rotate-90"
+            />
+          </CollapsibleTrigger>
+        )}
+      </div>
+      {position === undefined ? null : (
+        <CollapsibleContent>
+          <StepResult position={position} place={place} />
+        </CollapsibleContent>
+      )}
+    </Collapsible>
+  );
+}
+
+function StepResult({ position, place }: { position: number; place: number }) {
+  const { workspace } = useShell();
+  const { conversationId = "" } = useParams();
+  const { data, error } = useQuery(stepResultsQuery(workspace.id, conversationId, position));
+  if (error && !data) {
+    return <ErrorText>{explain(error)}</ErrorText>;
+  }
+  return (
+    <div className="my-2 max-h-96 overflow-y-auto border-l pl-4">
+      {data ? (
+        <Markdown workspaceId={workspace.id} text={data.results[place] ?? ""} />
+      ) : (
+        <Spinner />
+      )}
+    </div>
+  );
+}
+
+function LookupLine({ lookup }: { lookup: Lookup }) {
   const { workspace } = useShell();
   if (lookup.kind === "search") {
     const { query, found } = lookup;
     return (
-      <Marker>
+      <Marker className="w-auto min-w-0">
         <MarkerIcon>
           <Search />
         </MarkerIcon>
@@ -348,7 +413,7 @@ function LookupRow({ lookup }: { lookup: Lookup }) {
   }
   if (lookup.kind === "step") {
     return (
-      <Marker>
+      <Marker className="w-auto min-w-0">
         <MarkerIcon>
           <History />
         </MarkerIcon>
@@ -358,7 +423,7 @@ function LookupRow({ lookup }: { lookup: Lookup }) {
   }
   const { page, isDone } = lookup;
   return (
-    <Marker>
+    <Marker className="w-auto min-w-0">
       <MarkerIcon>
         <FileText />
       </MarkerIcon>

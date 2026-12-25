@@ -3,7 +3,7 @@ import type { ContinueInput, Conversation } from "@company/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { call, codeOf, fillPath } from "./api.ts";
-import { mergeConversation } from "./ask.ts";
+import { mergeConversation, mergeResponse } from "./ask.ts";
 import { conversationQuery } from "./queries.ts";
 
 const RETRY_MS = 2000;
@@ -62,7 +62,7 @@ export function useSay(
     onSuccess: (update) => {
       setId(crypto.randomUUID());
       const { queryKey } = conversationQuery(workspaceId, conversationId);
-      client.setQueryData(queryKey, (saved) => mergeConversation(saved, update));
+      client.setQueryData(queryKey, (saved) => mergeResponse(saved, update));
     },
     onError: (error) => {
       if (codeOf(error) === "already_created") {

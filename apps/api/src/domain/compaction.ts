@@ -16,7 +16,7 @@ export type Placed = ModelMessage & { position: number };
 
 const CHARS_PER_TOKEN = 4;
 const KEEP_RECENT_TOKENS = 20_000;
-/** Of the whole conversation, when that is less. */
+/** Of all steps, when that is less. */
 const KEEP_RECENT_SHARE = 0.25;
 const TOOL_RESULT_CHARS = 2000;
 const TOOL_RESULTS_SHARE = 0.5;
@@ -112,11 +112,12 @@ export function transcript(messages: ReadonlyArray<Placed>): string {
  * stays, because the model has not seen its results yet. What the person said stays anyway.
  */
 export function findOlder(messages: Array<Placed>) {
-  const newest = messages.findLast(({ role }) => role !== "user")?.position;
+  const steps = messages.filter(({ role }) => role !== "user");
+  const newest = steps.at(-1)?.position;
   const { older } = splitMessages({
     messages,
     keepCurrentTurn: false,
-    maxRecentTokens: Math.min(KEEP_RECENT_TOKENS, estimateTokens(messages) * KEEP_RECENT_SHARE),
+    maxRecentTokens: Math.min(KEEP_RECENT_TOKENS, estimateTokens(steps) * KEEP_RECENT_SHARE),
     countTokens: (recent) =>
       estimateTokens(recent.filter(({ role, position }) => role !== "user" && position !== newest)),
   });

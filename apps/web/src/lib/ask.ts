@@ -1,3 +1,4 @@
+import { isUnderWay } from "@company/shared";
 import type { Conversation, Lookup } from "@company/shared";
 import { pauseText } from "./messages.ts";
 
@@ -15,6 +16,15 @@ export function mergeConversation(
     [...(saved?.events ?? []), ...update.events].map((event) => [event.position, event]),
   );
   return { ...update, events: [...events.values()].toSorted((a, b) => a.position - b.position) };
+}
+
+/** Adds a response, which can be late. While a run is under way, its stream knows better. */
+export function mergeResponse(
+  saved: Conversation | undefined,
+  response: Conversation,
+): Conversation {
+  const merged = mergeConversation(saved, response);
+  return saved && isUnderWay(saved.run.status) ? { ...merged, run: saved.run } : merged;
 }
 
 export type Entry = ReturnType<typeof threadOf>["entries"][number];

@@ -143,6 +143,10 @@ async function nextRequest(work: Work): Promise<boolean> {
         }),
   });
 
+  if ((outcome.kind === "failed" || outcome.kind === "retry") && outcome.spent) {
+    const { spent } = outcome;
+    await run((runs) => runs.addUsage(spent));
+  }
   switch (outcome.kind) {
     case "cancelled":
       return false;

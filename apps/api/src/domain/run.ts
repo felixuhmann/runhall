@@ -6,7 +6,7 @@ import { z } from "zod";
 import { estimateTokens, summaryMessage } from "./compaction.ts";
 import type { Placed } from "./compaction.ts";
 import { CLAIM_LIMIT, REPEATS, STEP_LIMIT } from "./limits.ts";
-import { lookupOf } from "./lookup.ts";
+import { lookupOf, resultOf } from "./lookup.ts";
 
 const text = z.object({ text: z.string() });
 const claim = z.int();
@@ -237,19 +237,29 @@ export function toScreen({ position, event }: Saved): ConversationEvent {
   }
 }
 
-function replyOf(messages: Array<ModelMessage>): Reply {
+function lookupsOf(messages: Array<ModelMessage>) {
   const parts = partsOf(messages);
   const results = new Map(
     parts.flatMap((part) => (part.type === "tool-result" ? [[part.toolCallId, part.output]] : [])),
   );
-  return {
-    text: parts.map((part) => (part.type === "text" ? part.text : "")).join(""),
-    lookups: parts.flatMap((part) => {
-      if (part.type !== "tool-call") {
-        return [];
-      }
-      const output = results.get(part.toolCallId);
-      return lookupOf(part, output && "value" in output ? output.value : null) ?? [];
-    }),
-  };
+  return parts.flatMap((part) => {
+    if (part.type !== "tool-call") {
+      return [];
+    }
+    const stored = results.get(part.toolCallId);
+    const output = stored && "value" in stored ? stored.value : null;
+    const lookup = lookupOf(part, output);
+    return lookup ? [{ lookup, output }] : [];
+  });
 }
+
+const replyOf = (messages: Array<ModelMessage>): Reply => ({
+  text: partsOf(messages)
+    .map((part) => (part.type === "text" ? part.text : ""))
+    .join(""),
+  lookups: lookupsOf(messages).map(({ lookup }) => lookup),
+});
+
+/** What the lookups of a step gave the model. Other events have none. */
+export const resultsIn = ({ kind, content }: RunEvent): Array<string> =>
+  kind === "step" ? lookupsOf(content.messages).map(({ output }) => resultOf(output)) : [];

@@ -9,7 +9,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { call, codeOf, reasonOf, signIn, verifyEmail } from "./api.ts";
-import { mergeConversation } from "./ask.ts";
+import { mergeResponse } from "./ask.ts";
 
 const meKey = ["me"];
 /** Everything cached for one workspace sits under this, so it can be reloaded or forgotten at once. */
@@ -105,8 +105,22 @@ export const conversationQuery = (workspaceId: string, conversationId: string) =
     queryFn: async ({ client, queryKey, signal }) => {
       const params = { workspaceId, conversationId };
       const loaded = await call(endpoints.conversation, params, null, signal);
-      return mergeConversation(client.getQueryData<Conversation>(queryKey), loaded);
+      return mergeResponse(client.getQueryData<Conversation>(queryKey), loaded);
     },
+  });
+
+/** Never changes, because a finished step does not. */
+export const stepResultsQuery = (workspaceId: string, conversationId: string, position: number) =>
+  queryOptions({
+    queryKey: [...workspaceKey(workspaceId), "step", conversationId, position],
+    queryFn: ({ signal }) =>
+      call(
+        endpoints.stepResults,
+        { workspaceId, conversationId, position: String(position) },
+        null,
+        signal,
+      ),
+    staleTime: Infinity,
   });
 
 export const modelsQuery = (workspaceId: string) =>

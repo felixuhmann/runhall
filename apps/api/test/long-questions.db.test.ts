@@ -211,6 +211,22 @@ describe("Continue", () => {
     ]);
   });
 
+  it("goes on when its message arrived before the pause without an answer", async () => {
+    const workspaceId = await team("refuses-401");
+    const question = "Did it arrive in " + workspaceId;
+    const target = await askNew(member, workspaceId, question);
+    await untilRun(member, target, "paused");
+    const input = { id: randomUUID(), text: "Only 2026" };
+    await say(member, target, input.text, input.id);
+    await pickModel(owner, workspaceId, "steps-1");
+    await expect(goOn(member, target, input)).resolves.toMatchObject({ run: { status: "queued" } });
+    const { events } = await untilRun(member, target, "complete");
+    expect(events.slice(1, 3)).toMatchObject([
+      { kind: "message", text: "Only 2026" },
+      { kind: "continued", text: null },
+    ]);
+  });
+
   it("saves itself and its job together or not at all", async () => {
     const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const workspaceId = await team("refuses-401");
@@ -297,6 +313,45 @@ describe.concurrent("a long run", () => {
       expect(usage).toMatchObject([{ tokens: run.used?.tokens }]);
     },
   );
+
+  it("makes room when the question fills most of the window", async () => {
+    const workspaceId = await team("notes-10-within-1200", 1200);
+    const question = `Check the notes of ${workspaceId}. ${"x".repeat(2700)}`;
+    const target = await askNew(member, workspaceId, question);
+    const complete = await untilRun(member, target, "complete");
+    expect(kindsOf(complete)).toContain("summary");
+  });
+
+  it("shows what each step got, as it was then, and only to its asker", async () => {
+    const workspaceId = await team("researcher");
+    const page = await addPage(owner, workspaceId, {
+      title: "Launch [plan]",
+      body: "The launch moved.",
+    });
+    const target = await askNew(member, workspaceId, "Which launch?");
+    await untilRun(member, target, "complete");
+    await owner.ask(
+      endpoints.savePage,
+      { workspaceId, pageId: page.id },
+      { title: "Renamed", body: "Nothing.", baseRevision: 1 },
+    );
+    const resultsOf = (position: number) =>
+      member.ask(endpoints.stepResults, { ...target, position: String(position) }, null);
+    await expect(Promise.all([1, 2, 3, 4].map(resultsOf))).resolves.toEqual([
+      { results: [] },
+      { results: [`- [Launch \\[plan\\]](page:${page.id}) The launch moved.`] },
+      { results: ["The launch moved."] },
+      { results: [] },
+    ]);
+    for (const [asker, position] of [
+      [owner, "2"],
+      [member, "9"],
+    ] as const) {
+      await expect(
+        outcome(asker.call(endpoints.stepResults, { ...target, position }, null)),
+      ).resolves.toEqual(problem(404, "not_found"));
+    }
+  });
 
   it("pauses when a step is still too long after a summary", async () => {
     const workspaceId = await team("outgrows");
@@ -450,6 +505,16 @@ describe.concurrent("what a run used", () => {
     await goOn(member, target);
     const { run } = await untilRun(member, target, "complete");
     expect(run.used).toEqual({ usd: null, tokens: 75, isAtLeast: false });
+  });
+
+  it.each(["ends-with-length", "ends-with-error"])("includes a reply that %s", async (model) => {
+    const workspaceId = await team(model);
+    await setBudget(owner, workspaceId, { unit: "usd", amount: COST });
+    const question = "What did it cost in " + workspaceId;
+    const target = await askNew(member, workspaceId, question);
+    await untilRun(member, target, "paused");
+    expect(sentTo(question)).toHaveLength(1);
+    expect((await stored(workspaceId)).usage).toMatchObject([{ cost: COST, tokens: 25 }]);
   });
 
   it("does not count against the budget of the next month", async () => {
