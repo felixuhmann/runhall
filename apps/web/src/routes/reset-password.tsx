@@ -2,6 +2,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { PASSWORD_LENGTH, requestResetInput, resetPasswordInput } from "@company/shared";
 import type { Me } from "@company/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Check, Send } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { AccountCard, StillSignedIn } from "@/components/account-frame";
@@ -47,7 +48,7 @@ export function ForgotPassword() {
             )}
           </FormField>
           {request.error ? <ErrorText>{explain(request.error)}</ErrorText> : null}
-          <PendingButton type="submit" pending={request.isPending}>
+          <PendingButton icon={Send} type="submit" pending={request.isPending}>
             Send link
           </PendingButton>
         </FieldGroup>
@@ -86,7 +87,9 @@ export function ResetPassword({ me }: { me: Me | null }) {
         title="This link does not work"
         description="It may have expired or been used already."
       >
-        <LinkButton to="/forgot-password">Send a new link</LinkButton>
+        <LinkButton icon={Send} to="/forgot-password">
+          Send a new link
+        </LinkButton>
       </AccountCard>
     );
   }
@@ -119,7 +122,7 @@ export function ResetPassword({ me }: { me: Me | null }) {
             )}
           </FormField>
           {reset.error ? <ErrorText>{explain(reset.error)}</ErrorText> : null}
-          <PendingButton type="submit" pending={reset.isPending}>
+          <PendingButton icon={Check} type="submit" pending={reset.isPending}>
             Save password
           </PendingButton>
         </FieldGroup>

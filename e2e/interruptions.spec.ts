@@ -80,3 +80,30 @@ test("Back after leaving shows nothing of the workspace", async ({ browser }) =>
   await expect(heading(page, "This did not load")).toBeVisible({ timeout: 10_000 });
   await expect(page.getByText("Mira Klein")).toHaveCount(0);
 });
+
+test("the owner deletes a workspace after typing its name", async ({ browser }) => {
+  const mira = await newPerson(browser, "Mira Klein");
+  const ana = await newPerson(browser, "Ana Rivera");
+  await signUp(mira);
+  const { page } = mira;
+  const workspace = await createWorkspace(page, "Forma Studio");
+  await invite(page, workspace, ana.email);
+  await joinAsNewAccount(ana, await linkFor(ana.email));
+  await ana.page.goto(workspace + "/settings");
+  await expect(ana.page.getByRole("button", { name: "Leave workspace" })).toBeEnabled();
+  await expect(ana.page.getByRole("button", { name: "Delete workspace" })).toHaveCount(0);
+
+  await page.goto(workspace + "/settings");
+  await expect(page.getByRole("button", { name: "Leave workspace" })).toBeDisabled();
+  await page.getByRole("button", { name: "Delete workspace" }).click();
+  const dialog = page.getByRole("alertdialog", { name: "Delete Forma Studio?" });
+  const go = dialog.getByRole("button", { name: "Delete workspace" });
+  await expect(go).toBeDisabled();
+  await dialog.getByLabel("Type Forma Studio to go ahead").fill("Forma");
+  await expect(go).toBeDisabled();
+  await dialog.getByLabel("Type Forma Studio to go ahead").fill("Forma Studio");
+  await go.click();
+  await expect(heading(page, "Create workspace")).toBeVisible();
+  await ana.page.getByRole("link", { name: "Inbox" }).click();
+  await expect(heading(ana.page, "This item is unavailable")).toBeVisible();
+});

@@ -1,5 +1,5 @@
 import { SEAT_LIMIT, can } from "@company/shared";
-import { Inbox, Users } from "lucide-react";
+import { ArrowRight, Inbox, UserPlus, Users } from "lucide-react";
 import { Navigate } from "react-router";
 import { LinkButton } from "@/components/buttons";
 import { Screen } from "@/components/screen";
@@ -49,10 +49,10 @@ export function Welcome() {
         </EmptyHeader>
         <EmptyContent>
           <div className="flex flex-wrap justify-center gap-2">
-            <LinkButton to={`/w/${workspace.id}/settings/members?invite=true`}>
+            <LinkButton icon={UserPlus} to={`/w/${workspace.id}/settings/members?invite=true`}>
               Invite people
             </LinkButton>
-            <LinkButton to={`/w/${workspace.id}/inbox`} variant="outline">
+            <LinkButton icon={ArrowRight} to={`/w/${workspace.id}/inbox`} variant="outline">
               Skip for now
             </LinkButton>
           </div>

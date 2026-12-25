@@ -1,5 +1,6 @@
 import { endpoints } from "@company/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { LockOpen } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Confirm } from "@/components/confirm";
@@ -72,6 +73,7 @@ function SignUpSetting({ isOpen }: { isOpen: boolean }) {
       <Confirm
         isOpen={isAsking}
         onOpenChange={setIsAsking}
+        icon={LockOpen}
         title="Open sign-ups to everyone?"
         body="Anyone who can open this address can create an account and their own workspaces. Joining an existing workspace still takes an invitation."
         action="Open sign-ups"

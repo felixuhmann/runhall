@@ -53,6 +53,8 @@ The founder approved building this slice on 25 December 2026. It covers sign-in,
 
 **One account per browser.** Windows of one browser share the session. Signing in or out in one tells the others, and they drop everything cached for the previous account.
 
+**Deleting a workspace is one statement.** Everything in a workspace belongs to its row and goes with it. Only the owner may delete it, and the database enforces that too. There is no copy to restore from.
+
 **One contract.** `packages/shared` defines each endpoint's method, path, input and output, plus the table of roles and permitted actions. The API and the web client both read it.
 
 ## Shared pages
@@ -69,7 +71,7 @@ The founder approved building this slice on 25 December 2026. It covers Markdown
 
 **The server chooses the ID of every other page.** An ID therefore never returns after its page is deleted, so an old link cannot lead to someone else’s page. A new page exists as soon as someone asks for one. It starts empty, with the readers of the page above it, and saves like any other. If the answer gets lost, an empty page stays in the list.
 
-**The database decides who can read a page.** A page is open to everyone in the workspace, or to selected roles and people. Row-level security applies that rule to pages, revisions and reader lists, so a query that forgets it returns nothing extra. A reader is a membership, and so is everyone in a role, so removing a person removes them from every page and role. The workspace owner can read every page, which means no page can be left without a reader. Admins get no such exception. Earlier versions follow the same rule as the page, so letting someone in also shows them what it said before. The Share menu says so.
+**The database decides who can read a page.** A page is open to everyone in the workspace, or to selected roles and people. Row-level security applies that rule to pages, revisions and reader lists, so a query that forgets it returns nothing extra. A reader is a membership, and so is everyone in a role, so removing a person removes them from every page and role. The workspace owner can read every page, which means no page can be left without a reader. Admins get no such exception. Earlier versions follow the same rule as the page, so letting someone in also shows them what it said before. The Visibility menu says so.
 
 **Roles for reading are separate from owner, admin and member.** `read_role` names a group such as Finance, and `read_role_member` holds its people. A role grants reading of the pages opened to it and nothing else. Owner, admin and member still decide what someone can change in the workspace. Only the owner manages roles, because an admin could otherwise join one and read pages that are closed to them. The database enforces that too.
 

@@ -2,6 +2,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { PASSWORD_LENGTH, endpoints, inviteeInput } from "@company/shared";
 import type { Me, WorkspaceSummary } from "@company/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Check, UserPlus } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { Link, Navigate, useParams } from "react-router";
 import { AccountCard, SignOutButton } from "@/components/account-frame";
@@ -134,7 +135,7 @@ function JoinAsNewAccount({ email, link }: { email: string; link: InvitationLink
           )}
         </FormField>
         {join.error ? <ErrorText>{explain(join.error)}</ErrorText> : null}
-        <PendingButton type="submit" pending={join.isPending}>
+        <PendingButton icon={UserPlus} type="submit" pending={join.isPending}>
           Create account and join
         </PendingButton>
       </FieldGroup>
@@ -171,6 +172,7 @@ function NextStep({
   return (
     <>
       <PendingButton
+        icon={Check}
         pending={accept.isPending}
         onClick={() => {
           accept.mutate(undefined);

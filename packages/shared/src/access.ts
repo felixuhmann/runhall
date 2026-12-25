@@ -10,6 +10,7 @@ export type Role = z.infer<typeof role>;
 export type Action =
   | "workspace.edit"
   | "workspace.transfer"
+  | "workspace.delete"
   | "people.manage"
   | "roles.manage"
   | "models.manage";
@@ -18,6 +19,7 @@ export type Action =
 const allowed: Record<Action, Array<Role>> = {
   "workspace.edit": ["owner", "admin"],
   "workspace.transfer": ["owner"],
+  "workspace.delete": ["owner"],
   "people.manage": ["owner", "admin"],
   // Whoever fills a role decides who reads its pages, and admins cannot read every page.
   "roles.manage": ["owner"],

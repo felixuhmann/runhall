@@ -98,7 +98,7 @@ export function Bar({
 
 export function Toolbar({ session, children }: { session: Session; children?: ReactNode }) {
   return (
-    <Bar label="Formatting" className="rounded-lg border p-1">
+    <Bar label="Formatting" className="border-y px-4 py-1">
       <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto">
         {groups.map((commands, index) => (
           <Fragment key={commands[0]?.id}>

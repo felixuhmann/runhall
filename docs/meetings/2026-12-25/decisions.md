@@ -144,13 +144,13 @@ This builds parts of [MEM-16](../../requirements/company-brain.md#mem-16-organiz
 
 These defaults were chosen while building and need the founder’s review.
 
-- The workspace owner can read every page, including restricted ones, and Share says so. Admins cannot.
+- The workspace owner can read every page, including restricted ones, and Visibility says so. Admins cannot.
 - Anyone who can read a page can edit it, move it to Trash and restore it.
 - The page’s creator can change who reads it. So can an owner or admin who can read it.
 - A new page starts with the access rule of its parent.
 - Deleting a page keeps its child pages. They move to the top level until the parent is restored.
 - A page’s parent cannot be changed after creation.
-- Opening a restricted page to more people also opens its earlier versions to them. Share says so before saving.
+- Opening a restricted page to more people also opens its earlier versions to them. Visibility says so.
 
 The runtime prototype is finished. Its result is recorded under [Agent runtime](decisions.md#agent-runtime).
 
@@ -207,8 +207,10 @@ These choices were made while building and need the founder’s review.
 - Focus mode, typewriter mode and the text sizes are gone. A browser can zoom.
 - The wireframes no longer follow the product. They stay as an early sketch.
 - A new page exists at once and saves by itself. This replaces `Save page` and the question who can read it. It starts with the readers of the page above it.
-- **Share** opens who can read the page, and so does **Visibility** in the menu of the page.
-- The owner can create roles, such as Finance. A page can be open to everyone, or to selected roles and people.
+- **Visibility** beside the title opens who can read the page, and so does the menu of the page.
+- The owner can create roles, such as Finance, in Settings. Choosing who can read a page only picks from them. A page can be open to everyone, or to selected roles and people.
+
+- The formatting bar spans the page, between the path and the title.
 
 These choices were made while building and need the founder’s review.
 
@@ -217,3 +219,15 @@ These choices were made while building and need the founder’s review.
 - A choice of readers applies at once, without a button to save it.
 - Whoever chooses the readers stays one of them, so nobody locks themselves out by mistake.
 - If the connection fails while a page is being added, an empty page can stay in the list.
+
+## Buttons and the danger zone
+
+**The founder asked for two rules.**
+
+- A button with an important action has an icon beside its words. Cancel has none.
+- Leaving and deleting a workspace sit together in a danger zone at the end of General.
+
+These choices were made while building and need the founder’s review.
+
+- Only the owner deletes a workspace, after typing its name. It is gone at once, for everyone, without a way back.
+- The owner sees why they cannot leave, instead of a missing button.

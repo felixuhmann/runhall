@@ -6,6 +6,7 @@ import { cn } from "cn";
 import { Command as CommandIcon, Sparkles } from "lucide-react";
 import { useEffect, useEffectEvent, useRef } from "react";
 import type { ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate } from "react-router";
 import { Button } from "@/components/ui/button";
 import { Toggle } from "@/components/ui/toggle";
@@ -77,6 +78,7 @@ export function RichText({
   start,
   session: outer,
   pageId,
+  tools,
   panel,
   onEdit,
   onReady,
@@ -87,6 +89,8 @@ export function RichText({
   session: Omit<Session, "editor">;
   panel: Panel | null;
   pageId: string;
+  /** Where the toolbar and the search in the text stand. */
+  tools: HTMLElement | null;
   onEdit: () => void;
   onReady: (text: TextHandle) => void;
   /** Stands between the text and the footer. */
@@ -242,28 +246,30 @@ export function RichText({
   const shared = { session, onClose: close };
   return (
     <>
-      <div
-        ref={toolbar}
-        className="sticky top-0 z-30 -my-2 grid grid-cols-1 gap-2 bg-background py-2 empty:hidden"
-      >
-        {view.isToolbarOpen ? (
-          <Toolbar session={session}>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="size-7 shrink-0 p-0 text-muted-foreground"
-              aria-label="Editor commands"
-              title={`Editor commands (${keyText("Mod-Shift-p")})`}
-              onClick={() => {
-                open("commands");
-              }}
-            >
-              <CommandIcon aria-hidden />
-            </Button>
-          </Toolbar>
-        ) : null}
-        {panel === "find" ? <FindBar {...shared} /> : null}
-      </div>
+      {tools
+        ? createPortal(
+            <div ref={toolbar} className="grid grid-cols-1 empty:hidden">
+              {view.isToolbarOpen ? (
+                <Toolbar session={session}>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="size-7 shrink-0 p-0 text-muted-foreground"
+                    aria-label="Editor commands"
+                    title={`Editor commands (${keyText("Mod-Shift-p")})`}
+                    onClick={() => {
+                      open("commands");
+                    }}
+                  >
+                    <CommandIcon aria-hidden />
+                  </Button>
+                </Toolbar>
+              ) : null}
+              {panel === "find" ? <FindBar {...shared} /> : null}
+            </div>,
+            tools,
+          )
+        : null}
       <div data-writing className="page-text relative min-w-0">
         <EditorContent editor={editor} />
         <SelectionMenu

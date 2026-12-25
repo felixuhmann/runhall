@@ -1,5 +1,5 @@
 import { useEditorState } from "@tiptap/react";
-import { CaseSensitive, ChevronDown, ChevronUp, Replace, X } from "lucide-react";
+import { CaseSensitive, ChevronDown, ChevronUp, Replace, ReplaceAll, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import { Button } from "@/components/ui/button";
@@ -74,7 +74,7 @@ export function FindBar({
   return (
     <search
       aria-label="Find in this page"
-      className="ml-auto grid w-full max-w-md gap-2 rounded-lg border bg-popover p-2 shadow-md"
+      className="grid gap-2 border-b px-4 py-2"
       onKeyDown={onKeyDown}
     >
       <div className="flex items-center gap-1">
@@ -172,6 +172,7 @@ export function FindBar({
               editor.commands.replaceMatch(replacement);
             }}
           >
+            <Replace aria-hidden data-icon="inline-start" />
             Replace
           </Button>
           <Button
@@ -182,6 +183,7 @@ export function FindBar({
               editor.commands.replaceMatches(replacement);
             }}
           >
+            <ReplaceAll aria-hidden data-icon="inline-start" />
             Replace all
           </Button>
         </div>

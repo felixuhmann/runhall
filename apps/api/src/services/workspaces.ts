@@ -87,3 +87,18 @@ export function editWorkspace(
     },
   );
 }
+
+export function deleteWorkspace(
+  { database }: Runtime,
+  actor: Actor,
+  workspaceId: string,
+): Promise<null> {
+  return enter(
+    database,
+    { userId: actor.id, workspaceId, action: "workspace.delete", lock: true },
+    async ({ records }) => {
+      await records.remove();
+      return null;
+    },
+  );
+}

@@ -1,5 +1,6 @@
 import type { Page } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
+import { FileText } from "lucide-react";
 import { Link, useParams } from "react-router";
 import { LinkButton } from "@/components/buttons";
 import { Loaded } from "@/components/feedback";
@@ -108,7 +109,7 @@ function VersionView({ page }: { page: Page }) {
               : `This is version ${number}, not the current one.`
           } Saved by ${by}, ${formatInstant(at)}.`}
           actions={
-            <LinkButton to={path} variant="outline" size="sm">
+            <LinkButton icon={FileText} to={path} variant="outline" size="sm">
               Open the current page
             </LinkButton>
           }

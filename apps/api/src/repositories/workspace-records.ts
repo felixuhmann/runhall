@@ -77,6 +77,9 @@ export function workspaceRecords(tx: Transaction, workspaceId: string, queue: Qu
     edit: (values: { name?: string; timeZone?: string; ownerId?: string }) =>
       tx.workspace.updateMany({ where: { id: workspaceId }, data: values }),
 
+    /** Takes everything in the workspace with it. */
+    remove: () => tx.workspace.deleteMany({ where: { id: workspaceId } }),
+
     members: () =>
       tx.membership.findMany({
         where: { workspaceId },

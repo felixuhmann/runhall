@@ -1,5 +1,5 @@
 import type { UseQueryResult } from "@tanstack/react-query";
-import { CircleAlert, CircleCheck, FileQuestion } from "lucide-react";
+import { CircleAlert, CircleCheck, FileQuestion, Inbox, LayoutGrid, RotateCcw } from "lucide-react";
 import type { ReactNode } from "react";
 import { LinkButton, PendingButton } from "@/components/buttons";
 import { Heading, useDocumentTitle } from "@/components/heading";
@@ -79,9 +79,13 @@ export function Unavailable({ workspace }: { workspace?: { id: string; name: str
       body="The link may have expired, or you may not have access."
     >
       {workspace ? (
-        <LinkButton to={`/w/${workspace.id}/inbox`}>Back to inbox</LinkButton>
+        <LinkButton icon={Inbox} to={`/w/${workspace.id}/inbox`}>
+          Back to inbox
+        </LinkButton>
       ) : (
-        <LinkButton to="/workspaces">Your workspaces</LinkButton>
+        <LinkButton icon={LayoutGrid} to="/workspaces">
+          Your workspaces
+        </LinkButton>
       )}
     </ScreenMessage>
   );
@@ -90,7 +94,7 @@ export function Unavailable({ workspace }: { workspace?: { id: string; name: str
 function Failed({ error, retry, busy }: { error: Error; retry: () => void; busy: boolean }) {
   return (
     <ScreenMessage title="This did not load" body={explain(error)}>
-      <PendingButton pending={busy} onClick={retry}>
+      <PendingButton icon={RotateCcw} pending={busy} onClick={retry}>
         Try again
       </PendingButton>
     </ScreenMessage>
@@ -104,7 +108,7 @@ export function Broken({ retry }: { retry: () => void }) {
       title="This screen stopped working"
       body="What you saved is safe. Try again, or open something else."
     >
-      <PendingButton pending={false} onClick={retry}>
+      <PendingButton icon={RotateCcw} pending={false} onClick={retry}>
         Try again
       </PendingButton>
     </ScreenMessage>

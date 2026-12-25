@@ -1,6 +1,6 @@
 import type { Me } from "@company/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ChevronsUpDown, LogOut } from "lucide-react";
+import { ArrowRight, ChevronsUpDown, LogOut } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
 import { Link } from "react-router";
 import { toast } from "sonner";
@@ -49,7 +49,7 @@ function useSignOut(next = "/sign-in") {
 export function SignOutButton({ next }: { next: string }) {
   const signOut = useSignOut(next);
   return (
-    <PendingButton pending={signOut.isPending} onClick={signOut.start}>
+    <PendingButton icon={LogOut} pending={signOut.isPending} onClick={signOut.start}>
       Sign out
     </PendingButton>
   );
@@ -158,7 +158,7 @@ export function StillSignedIn({ title, me, next }: { title: string; me: Me; next
     >
       <div className="flex flex-wrap gap-2">
         <SignOutButton next={next} />
-        <LinkButton to="/" variant="outline">
+        <LinkButton icon={ArrowRight} to="/" variant="outline">
           Continue as {me.user.name}
         </LinkButton>
       </div>

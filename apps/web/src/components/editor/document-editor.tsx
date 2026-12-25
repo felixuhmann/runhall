@@ -61,6 +61,7 @@ export function DocumentEditor({
   const [panel, setPanel] = useState<Panel | null>(null);
   const [canFormat] = useState(() => readMarkdown(schema, start.body) !== null);
   const [title, setTitle] = useState(start.title);
+  const [tools, setTools] = useState<HTMLElement | null>(null);
   const titleBox = useRef<HTMLTextAreaElement>(null);
   const text = useRef<TextHandle>(null);
 
@@ -87,7 +88,13 @@ export function DocumentEditor({
 
   const controls: Controls = { view, changeView: change, open: setPanel };
   return (
-    <Screen title={name} workspace={workspace.name} trail={trail} actions={actions(controls)}>
+    <Screen
+      title={name}
+      workspace={workspace.name}
+      trail={trail}
+      actions={actions(controls)}
+      tools={<div ref={setTools} />}
+    >
       <div className="grid min-w-0 gap-1" data-writing>
         <TitleBox
           ref={titleBox}
@@ -107,6 +114,7 @@ export function DocumentEditor({
           session={{ ...controls, save: onSave }}
           panel={panel}
           pageId={pageId}
+          tools={tools}
           onEdit={onEdit}
           onReady={(handle) => {
             text.current = handle;

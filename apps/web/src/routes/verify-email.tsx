@@ -1,5 +1,6 @@
 import type { Me } from "@company/shared";
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { LogIn, Send } from "lucide-react";
 import { useSearchParams } from "react-router";
 import { AccountCard, StillSignedIn } from "@/components/account-frame";
 import { LinkButton, PendingButton } from "@/components/buttons";
@@ -17,6 +18,7 @@ export function SendConfirmation({ email, next }: { email: string; next: string 
   return (
     <>
       <PendingButton
+        icon={Send}
         variant="outline"
         pending={resend.isPending}
         onClick={() => {
@@ -39,7 +41,7 @@ export function NeedInvitation({ next }: { next: string }) {
       description="Only invited people can create an account here. Ask a workspace owner or admin to invite you, then open the link in the email."
     >
       {/* Loads anew, because the sign-in screen itself shows this after a refused try. */}
-      <LinkButton reloadDocument to={accountPath("/sign-in", next)}>
+      <LinkButton icon={LogIn} reloadDocument to={accountPath("/sign-in", next)}>
         Sign in
       </LinkButton>
     </AccountCard>
@@ -63,7 +65,9 @@ export function VerifyEmail({ me }: { me: Me | null }) {
         title="This link does not work"
         description="It may have expired. Sign in to get a new one."
       >
-        <LinkButton to={signIn}>Sign in</LinkButton>
+        <LinkButton icon={LogIn} to={signIn}>
+          Sign in
+        </LinkButton>
       </AccountCard>
     );
   }
@@ -74,7 +78,9 @@ export function VerifyEmail({ me }: { me: Me | null }) {
           <StillSignedIn title="Email confirmed" me={me} next={signIn} />
         ) : (
           <AccountCard title="Email confirmed" description="Sign in with the password you chose.">
-            <LinkButton to={signIn}>Sign in</LinkButton>
+            <LinkButton icon={LogIn} to={signIn}>
+              Sign in
+            </LinkButton>
           </AccountCard>
         )
       }

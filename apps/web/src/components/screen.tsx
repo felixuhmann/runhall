@@ -25,6 +25,7 @@ export function Screen({
   isDocument = false,
   isFilled = false,
   description,
+  tools,
   children,
 }: {
   /** Absent while it is not known, or when the content has its own heading. */
@@ -36,6 +37,8 @@ export function Screen({
   /** The content takes all the room and scrolls by itself. */
   isFilled?: boolean;
   description?: ReactNode;
+  /** Stays between the bar and the content, across the whole width. */
+  tools?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -71,6 +74,7 @@ export function Screen({
         </Breadcrumb>
         <div className="flex shrink-0 items-center gap-2">{actions}</div>
       </header>
+      {tools}
       {isFilled ? (
         <div className="min-h-0 flex-1">{children}</div>
       ) : (

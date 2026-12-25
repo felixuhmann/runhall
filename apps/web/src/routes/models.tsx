@@ -1,7 +1,7 @@
 import { can, endpoints } from "@company/shared";
 import type { Budget, ModelConnection, ModelSettings } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { Cpu, MoreHorizontal, TriangleAlert } from "lucide-react";
+import { Cpu, MoreHorizontal, Pencil, Plus, Trash2, TriangleAlert, Wallet } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { BudgetDialog } from "@/components/budget-dialog";
@@ -73,6 +73,7 @@ function ManageModels() {
             setDraft({ id: crypto.randomUUID() });
           }}
         >
+          <Plus aria-hidden data-icon="inline-start" />
           Add connection
         </Button>
       }
@@ -204,6 +205,7 @@ function BudgetCard({ settings: { connections, ask, budget, used } }: { settings
               setIsSetting(true);
             }}
           >
+            <Wallet aria-hidden data-icon="inline-start" />
             Set budget
           </Button>
         </CardAction>
@@ -261,13 +263,17 @@ function ConnectionCard({
               <MoreHorizontal aria-hidden />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem onClick={onEdit}>Edit</DropdownMenuItem>
+              <DropdownMenuItem onClick={onEdit}>
+                <Pencil />
+                Edit
+              </DropdownMenuItem>
               <DropdownMenuItem
                 variant="destructive"
                 onClick={() => {
                   setIsRemoving(true);
                 }}
               >
+                <Trash2 />
                 Remove
               </DropdownMenuItem>
             </DropdownMenuContent>
@@ -299,6 +305,7 @@ function ConnectionCard({
       <Confirm
         isOpen={isRemoving}
         onOpenChange={setIsRemoving}
+        icon={Trash2}
         title={`Remove ${name}?`}
         body={
           asked === null

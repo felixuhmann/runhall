@@ -1,6 +1,9 @@
 import type { UseMutationResult } from "@tanstack/react-query";
+import type { LucideIcon } from "lucide-react";
+import { useState } from "react";
 import { PendingButton } from "@/components/buttons";
 import { ErrorText } from "@/components/feedback";
+import { FormField } from "@/components/form-field";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -10,9 +13,11 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { Input } from "@/components/ui/input";
 import { explain } from "@/lib/messages";
 
 export interface Question {
+  icon: LucideIcon;
   title: string;
   body: string;
   /** What the button that goes ahead says. */
@@ -22,10 +27,13 @@ export interface Question {
     "mutate" | "reset" | "isPending" | "error"
   >;
   onDone: () => void;
+  /** What someone has to type first, for something nobody can undo. */
+  typed?: string;
 }
 
 /** Asks before something that is hard to undo. Focus starts on Cancel, so a held Enter key is safe. */
 export function Confirm({
+  icon,
   isOpen,
   onOpenChange,
   title,
@@ -33,12 +41,15 @@ export function Confirm({
   action,
   mutation,
   onDone,
+  typed,
 }: Question & { isOpen: boolean; onOpenChange: (isOpen: boolean) => void }) {
+  const [text, setText] = useState("");
   return (
     <AlertDialog
       open={isOpen}
       onOpenChange={(next) => {
         mutation.reset();
+        setText("");
         onOpenChange(next);
       }}
     >
@@ -47,12 +58,28 @@ export function Confirm({
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription>{body}</AlertDialogDescription>
         </AlertDialogHeader>
+        {typed === undefined ? null : (
+          <FormField label={`Type ${typed} to go ahead`}>
+            {(control) => (
+              <Input
+                {...control}
+                value={text}
+                autoComplete="off"
+                onChange={({ target }) => {
+                  setText(target.value);
+                }}
+              />
+            )}
+          </FormField>
+        )}
         {mutation.error ? <ErrorText>{explain(mutation.error)}</ErrorText> : null}
         <AlertDialogFooter>
           <AlertDialogCancel>Cancel</AlertDialogCancel>
           <PendingButton
+            icon={icon}
             variant="destructive"
             pending={mutation.isPending}
+            disabled={typed !== undefined && text.trim() !== typed}
             onClick={() => {
               mutation.mutate(undefined, {
                 onSuccess: () => {

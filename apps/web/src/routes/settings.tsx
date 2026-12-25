@@ -1,6 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { can, editWorkspaceInput, endpoints } from "@company/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Check, LogOut, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { useNavigate } from "react-router";
@@ -15,7 +16,6 @@ import { TimeZonePicker } from "@/components/time-zone";
 import { Button } from "@/components/ui/button";
 import {
   Card,
-  CardAction,
   CardContent,
   CardDescription,
   CardFooter,
@@ -23,6 +23,14 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { FieldGroup, FieldSet } from "@/components/ui/field";
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemTitle,
+} from "@/components/ui/item";
 import { Input } from "@/components/ui/input";
 import { call } from "@/lib/api";
 import { explain, formatInstant } from "@/lib/messages";
@@ -34,7 +42,7 @@ export function GeneralSettings() {
   return (
     <Screen title="General" workspace={workspace.name}>
       <WorkspaceDetails />
-      <LeaveWorkspace />
+      <DangerZone />
     </Screen>
   );
 }
@@ -104,7 +112,7 @@ function WorkspaceDetails() {
         </CardContent>
         {isEditor ? (
           <CardFooter className="justify-end">
-            <PendingButton type="submit" pending={edit.isPending}>
+            <PendingButton icon={Check} type="submit" pending={edit.isPending}>
               Save changes
             </PendingButton>
           </CardFooter>
@@ -114,49 +122,108 @@ function WorkspaceDetails() {
   );
 }
 
-function LeaveWorkspace() {
+/** Both ways out of a workspace. The owner can only delete it, and everyone else can only leave. */
+function DangerZone() {
   const { me, workspace } = useShell();
   const client = useQueryClient();
   const navigate = useNavigate();
-  const [isAsking, setIsAsking] = useState(false);
-  const isOwner = workspace.role === "owner";
-  const leave = useMutation({
-    mutationFn: () =>
-      call(endpoints.removeMember, { workspaceId: workspace.id, userId: me.user.id }, null),
+  const [open, setOpen] = useState<"leave" | "delete" | null>(null);
+  const isOwner = can(workspace.role, "workspace.delete");
+  const settle = {
     // Also after a failure, since the request may have arrived even if the answer did not.
     onSettled: () => client.refetchQueries({ queryKey: meQuery.queryKey }),
     onError: () => client.invalidateQueries({ queryKey: workspaceQuery(workspace.id).queryKey }),
+  };
+  const leave = useMutation({
+    mutationFn: () =>
+      call(endpoints.removeMember, { workspaceId: workspace.id, userId: me.user.id }, null),
+    ...settle,
   });
+  const remove = useMutation({
+    mutationFn: () => call(endpoints.deleteWorkspace, { workspaceId: workspace.id }, null),
+    ...settle,
+  });
+  const close = () => {
+    setOpen(null);
+  };
+  const done = () => void navigate("/", { replace: true });
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Leave workspace</CardTitle>
-        <CardDescription>
-          {isOwner
-            ? "You own this workspace. Transfer ownership to someone in Teammates before you leave."
-            : "You lose access right away, and pending invitations you sent stop working."}
-        </CardDescription>
-        {isOwner ? null : (
-          <CardAction>
-            <Button
-              variant="destructive"
-              onClick={() => {
-                setIsAsking(true);
-              }}
-            >
-              Leave workspace
-            </Button>
-          </CardAction>
-        )}
+        <CardTitle>Danger zone</CardTitle>
       </CardHeader>
+      <CardContent>
+        <ItemGroup>
+          <Item variant="outline">
+            <ItemContent>
+              <ItemTitle>Leave workspace</ItemTitle>
+              <ItemDescription>
+                {isOwner
+                  ? "You own this workspace. Transfer ownership to someone in Teammates first."
+                  : "You lose access right away, and pending invitations you sent stop working."}
+              </ItemDescription>
+            </ItemContent>
+            <ItemActions>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={isOwner}
+                onClick={() => {
+                  setOpen("leave");
+                }}
+              >
+                <LogOut aria-hidden data-icon="inline-start" />
+                Leave workspace
+              </Button>
+            </ItemActions>
+          </Item>
+          {isOwner ? (
+            <Item variant="outline">
+              <ItemContent>
+                <ItemTitle>Delete workspace</ItemTitle>
+                <ItemDescription>
+                  Deletes its pages, conversations and settings for everyone. Nobody can undo it.
+                </ItemDescription>
+              </ItemContent>
+              <ItemActions>
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  onClick={() => {
+                    setOpen("delete");
+                  }}
+                >
+                  <Trash2 aria-hidden data-icon="inline-start" />
+                  Delete workspace
+                </Button>
+              </ItemActions>
+            </Item>
+          ) : null}
+        </ItemGroup>
+      </CardContent>
       <Confirm
-        isOpen={isAsking}
-        onOpenChange={setIsAsking}
+        isOpen={open === "leave"}
+        onOpenChange={close}
+        icon={LogOut}
         title={`Leave ${workspace.name}?`}
         body="You lose access right away, and what you asked is deleted. You need a new invitation to return."
         action="Leave workspace"
         mutation={leave}
-        onDone={() => void navigate("/", { replace: true })}
+        onDone={done}
+      />
+      <Confirm
+        isOpen={open === "delete"}
+        onOpenChange={close}
+        icon={Trash2}
+        title={`Delete ${workspace.name}?`}
+        body="Its pages, conversations, roles and model connections are deleted for everyone. Nobody can undo this."
+        typed={workspace.name}
+        action="Delete workspace"
+        mutation={remove}
+        onDone={() => {
+          toast.success(`${workspace.name} was deleted.`);
+          done();
+        }}
       />
     </Card>
   );

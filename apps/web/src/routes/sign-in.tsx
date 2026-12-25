@@ -2,6 +2,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { PASSWORD_LENGTH, signInInput, signUpInput } from "@company/shared";
 import type { SignUps } from "@company/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { LogIn, UserPlus } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { Link, useSearchParams } from "react-router";
 import type { z } from "zod";
@@ -89,7 +90,7 @@ export function SignIn() {
             )}
           </FormField>
           {signIn.error ? <ErrorText>{explain(signIn.error)}</ErrorText> : null}
-          <PendingButton type="submit" pending={signIn.isPending}>
+          <PendingButton icon={LogIn} type="submit" pending={signIn.isPending}>
             Sign in
           </PendingButton>
         </FieldGroup>
@@ -194,7 +195,7 @@ function SignUpForm({ signUps }: { signUps: Exclude<SignUps, "invited"> }) {
             )}
           </FormField>
           {signUp.error ? <ErrorText>{explain(signUp.error)}</ErrorText> : null}
-          <PendingButton type="submit" pending={signUp.isPending}>
+          <PendingButton icon={UserPlus} type="submit" pending={signUp.isPending}>
             Create account
           </PendingButton>
         </FieldGroup>

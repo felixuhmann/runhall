@@ -58,8 +58,7 @@ export function Workspaces({ me }: { me: Me }) {
           </li>
         ))}
       </ul>
-      <LinkButton to="/workspaces/new" variant="outline">
-        <Plus aria-hidden data-icon="inline-start" />
+      <LinkButton icon={Plus} to="/workspaces/new" variant="outline">
         Create workspace
       </LinkButton>
     </AccountCard>
@@ -114,7 +113,7 @@ export function NewWorkspace({ me }: { me: Me }) {
             )}
           </FormField>
           {create.error ? <ErrorText>{explain(create.error)}</ErrorText> : null}
-          <PendingButton type="submit" pending={create.isPending}>
+          <PendingButton icon={Plus} type="submit" pending={create.isPending}>
             Create workspace
           </PendingButton>
         </FieldGroup>

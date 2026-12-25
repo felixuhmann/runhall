@@ -1,7 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { endpoints, MODEL_LIMIT, saveConnectionInput } from "@company/shared";
 import type { ModelConnection } from "@company/shared";
-import { Plus, Send, X } from "lucide-react";
+import { Check, Plus, Send, X } from "lucide-react";
 import { useFieldArray, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import type { z } from "zod";
@@ -230,7 +230,7 @@ function ConnectionForm({
       </p>
       <DialogFooter>
         <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
-        <PendingButton type="submit" pending={save.isPending}>
+        <PendingButton icon={Check} type="submit" pending={save.isPending}>
           Test and save
         </PendingButton>
       </DialogFooter>
