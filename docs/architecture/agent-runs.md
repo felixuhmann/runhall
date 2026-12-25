@@ -120,7 +120,7 @@ The trace has the same readers as its conversation and is deleted with it. Nothi
 | [LiteLLM proxy](https://docs.litellm.ai/docs/completion/usage)      | Same field in streamed responses                         | Documentation only                                                              |
 | Others                                                              | Tokens only, unless they send the same field             | No                                                                              |
 
-Calculating would be wrong. OpenRouter picks a provider for each request, and one of the two test requests cost about ten times what the model’s listed price gives. Its charge is in credits, which are US dollars. With a workspace’s own provider key, `usage.cost` leaves out the provider’s bill, so add `upstream_inference_cost` when `is_byok` is set.
+Calculating would be wrong. OpenRouter picks a provider for each request, and one of the two test requests cost about seven times what the model’s listed price gives. Its charge is in credits, which are US dollars. With a workspace’s own provider key, `usage.cost` leaves out the provider’s bill, so add `upstream_inference_cost` when `is_byok` is set.
 
 A request cut off by a crash reports nothing. Its run shows “at least” before the amount.
 
