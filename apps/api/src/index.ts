@@ -8,6 +8,8 @@ const { app, startJobs, close } = createApp({
   baseUrl: env.BASE_URL,
   databaseUrl: env.DATABASE_URL,
   authSecret: env.AUTH_SECRET,
+  encryptionSecret: env.ENCRYPTION_KEY,
+  privateModelOrigins: env.PRIVATE_MODEL_ORIGINS,
   clientIpHeader: env.CLIENT_IP_HEADER,
   rateLimit: env.NODE_ENV !== "development",
   mailer: smtpMailer({ url: env.SMTP_URL, from: env.MAIL_FROM }),

@@ -4,6 +4,7 @@ import { rateLimiter } from "hono-rate-limiter";
 import { z } from "zod";
 import { editInstallation, signUpsOn } from "../services/installation.ts";
 import { acceptInvitation, previewInvitation, signUpInvited } from "../services/joining.ts";
+import { listModels, pickAskModel, removeConnection, saveConnection } from "../services/models.ts";
 import {
   createPage,
   listPages,
@@ -62,6 +63,11 @@ const countingNumber = z
 const pageIn = (param: (name: "workspaceId" | "pageId") => string) => ({
   workspaceId: param("workspaceId"),
   pageId: param("pageId"),
+});
+
+const connectionIn = (param: (name: "workspaceId" | "connectionId") => string) => ({
+  workspaceId: param("workspaceId"),
+  connectionId: param("connectionId"),
 });
 
 function parse<S extends z.ZodType>(schema: S, value: unknown): z.output<S> {
@@ -245,6 +251,19 @@ export function registerRoutes(
   );
   signedIn(endpoints.searchPages, (actor, { input, param }) =>
     searchPages(runtime, actor, param("workspaceId"), input.query),
+  );
+
+  signedIn(endpoints.modelSettings, (actor, { param }) =>
+    listModels(runtime, actor, param("workspaceId")),
+  );
+  signedIn(endpoints.saveConnection, (actor, { input, param }) =>
+    saveConnection(runtime, actor, connectionIn(param), input),
+  );
+  signedIn(endpoints.removeConnection, (actor, { param }) =>
+    removeConnection(runtime, actor, connectionIn(param)),
+  );
+  signedIn(endpoints.setAskModel, (actor, { input, param }) =>
+    pickAskModel(runtime, actor, param("workspaceId"), input),
   );
 
   open(endpoints.previewInvitation, ({ input }) => previewInvitation(runtime, input));

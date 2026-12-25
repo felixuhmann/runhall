@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  askModel,
   changeRoleInput,
   createPageInput,
   createWorkspaceInput,
@@ -12,12 +13,15 @@ import {
   joinPreview,
   me,
   member,
+  modelSettings,
   page,
   pageListItem,
   pageMatch,
   pageRevision,
   pageRevisionSummary,
   people,
+  saveConnectionInput,
+  saveConnectionResult,
   savePageInput,
   searchPagesInput,
   setPageAccessInput,
@@ -38,6 +42,7 @@ interface Endpoint {
 const nothing = z.null();
 const workspacePath = "/api/workspaces/:workspaceId";
 const pagePath = `${workspacePath}/pages/:pageId` as const;
+const connectionPath = `${workspacePath}/models/:connectionId` as const;
 
 /**
  * The browser API. The server registers these and the client calls them, so neither spells a path or
@@ -188,6 +193,32 @@ export const endpoints = {
     path: `${workspacePath}/search`,
     input: searchPagesInput,
     output: z.array(pageMatch),
+  },
+
+  modelSettings: {
+    method: "GET",
+    path: `${workspacePath}/models`,
+    input: nothing,
+    output: modelSettings,
+  },
+  /**
+   * Tests every model first and saves only if all of them pass. The client picks the ID, so
+   * repeating the request does the same again. Answers `key_required` when the stored key cannot be
+   * kept, because the address is new or the key no longer opens.
+   */
+  saveConnection: {
+    method: "PUT",
+    path: connectionPath,
+    input: saveConnectionInput,
+    output: saveConnectionResult,
+  },
+  /** Ask has no model afterwards if it used one of this connection. */
+  removeConnection: { method: "DELETE", path: connectionPath, input: nothing, output: nothing },
+  setAskModel: {
+    method: "PUT",
+    path: `${workspacePath}/ask-model`,
+    input: askModel,
+    output: askModel,
   },
 
   /** Works signed out. The token travels in the body to stay out of server logs. */

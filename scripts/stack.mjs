@@ -38,10 +38,12 @@ if (process.argv[2] === "down") {
     BASE_URL: "http://127.0.0.1:" + webPort,
     E2E_WEB_PORT: saved.E2E_WEB_PORT || (await freePort()),
     E2E_API_PORT: saved.E2E_API_PORT || (await freePort()),
+    E2E_MODEL_PORT: saved.E2E_MODEL_PORT || (await freePort()),
     DB_PASSWORD: password,
     DATABASE_URL:
       "postgresql://postgres:" + password + "@127.0.0.1:" + published("db", 5432) + "/postgres",
     AUTH_SECRET: saved.AUTH_SECRET || secret(),
+    ENCRYPTION_KEY: saved.ENCRYPTION_KEY || secret(),
     SMTP_URL: "smtp://127.0.0.1:" + published("mail", 1025),
     MAIL_FROM: saved.MAIL_FROM || "Runhall <runhall@localhost>",
     MAILPIT_URL: "http://127.0.0.1:" + published("mail", 8025),

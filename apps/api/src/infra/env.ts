@@ -1,11 +1,24 @@
 import { z } from "zod";
 
+function isWebOrigin(value: string) {
+  return /^https?:/u.test(value) && URL.canParse(value) && new URL(value).origin === value;
+}
+
 const schema = z
   .object({
     BASE_URL: z.url({ protocol: /^https?$/u }).transform((value) => new URL(value).origin),
     API_PORT: z.coerce.number().int().min(1).max(65_535).default(4300),
     DATABASE_URL: z.string(),
     AUTH_SECRET: z.string().min(32),
+    ENCRYPTION_KEY: z.string().min(32),
+    PRIVATE_MODEL_ORIGINS: z
+      .string()
+      .default("")
+      .transform((list) => list.split(",").flatMap((origin) => origin.trim() || []))
+      .refine(
+        (origins) => origins.every(isWebOrigin),
+        "needs exact origins such as http://127.0.0.1:11434, separated by commas",
+      ),
     SMTP_URL: z.url({ protocol: /^smtps?$/u }),
     MAIL_FROM: z.string(),
     CLIENT_IP_HEADER: z.string().optional(),

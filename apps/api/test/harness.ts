@@ -3,12 +3,13 @@ import { connect } from "@company/db";
 import type { Transaction } from "@company/db";
 import { endpoints } from "@company/shared";
 import type { MemberRole, PageAccessInput, ProblemCode } from "@company/shared";
-import { afterAll, vi } from "vite-plus/test";
+import { afterAll, expect, vi } from "vite-plus/test";
 import { z } from "zod";
 import { createApp } from "../src/controllers/app.ts";
 import type { AppOptions } from "../src/controllers/app.ts";
 import { readEnv } from "../src/infra/env.ts";
 import { smtpMailer } from "../src/infra/smtp.ts";
+import { startModelServer } from "./model-server.ts";
 
 // Vitest replaces BASE_URL with its own value.
 export const env = readEnv({
@@ -20,11 +21,16 @@ export const { MAILPIT_URL, UNCLAIMED_DATABASE_URL } = z
   .object({ MAILPIT_URL: z.url(), UNCLAIMED_DATABASE_URL: z.url() })
   .parse(process.env);
 
+export const modelServer = await startModelServer();
+afterAll(modelServer.close);
+
 export function startApp(overrides: Partial<AppOptions> = {}) {
   const { app, close } = createApp({
     baseUrl: env.BASE_URL,
     databaseUrl: env.DATABASE_URL,
     authSecret: env.AUTH_SECRET,
+    encryptionSecret: env.ENCRYPTION_KEY,
+    privateModelOrigins: [modelServer.origin],
     mailer: smtpMailer({ url: env.SMTP_URL, from: env.MAIL_FROM }),
     rateLimit: false,
     answerDelay: 0,
@@ -237,6 +243,31 @@ export const addPage = (
     { key, title: "Pay", body: "Salaries", parentId: null, access: { kind: "everyone" }, ...input },
   );
 
+export async function connectModels(
+  owner: Person,
+  workspaceId: string,
+  {
+    connectionId = randomUUID(),
+    ...input
+  }: { connectionId?: string } & Partial<z.input<typeof endpoints.saveConnection.input>> = {},
+) {
+  const result = await owner.ask(
+    endpoints.saveConnection,
+    { workspaceId, connectionId },
+    {
+      name: "Scripted",
+      address: modelServer.address,
+      key: null,
+      models: [{ name: "works", contextWindow: null }],
+      ...input,
+    },
+  );
+  if (!result.saved) {
+    throw new Error("The scripted models failed: " + JSON.stringify(result.failures));
+  }
+  return connectionId;
+}
+
 /** Who can read a page now, in the form a request names it. */
 export async function storedAccess(workspaceId: string, pageId: string): Promise<PageAccessInput> {
   const { pages, readers } = await stored(workspaceId);
@@ -254,6 +285,16 @@ export const unrestricted = <T>(work: (tx: Transaction) => Promise<T>) =>
     await tx.$executeRaw`SET LOCAL ROLE NONE`;
     return work(tx);
   });
+
+/** Waits until a request needs a row that this transaction has locked. */
+export const untilBlocked = (tx: Transaction) =>
+  expect
+    .poll(
+      () =>
+        tx.$queryRaw`SELECT count(*)::int AS n FROM pg_stat_activity WHERE pg_backend_pid() = ANY(pg_blocking_pids(pid))`,
+      { timeout: 3000 },
+    )
+    .not.toEqual([{ n: 0 }]);
 
 export const DAY = 24 * 60 * 60 * 1000;
 
@@ -285,6 +326,15 @@ export function stored(workspaceId: string) {
       where: { workspaceId },
       orderBy: [{ pageId: "asc" }, { userId: "asc" }],
     }),
+    connections: await tx.modelConnection.findMany({
+      where: { workspaceId },
+      orderBy: { createdAt: "asc" },
+    }),
+    models: await tx.model.findMany({
+      where: { workspaceId },
+      orderBy: [{ connectionId: "asc" }, { name: "asc" }],
+    }),
+    askModel: await tx.askModel.findUnique({ where: { workspaceId } }),
   }));
 }
 

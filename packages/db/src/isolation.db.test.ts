@@ -57,6 +57,15 @@ const revision = (
   number: number,
 ) => ({ workspaceId, pageId, number, title: "Pay", body: "Salaries", authorId: userId });
 
+async function connection(tx: Transaction, workspaceId: string) {
+  const [id, model] = [randomUUID(), "works"];
+  await tx.modelConnection.create({
+    data: { workspaceId, id, name: "Hosted", address: "https://models.example", sealedKey: "x" },
+  });
+  await tx.model.create({ data: { workspaceId, connectionId: id, name: model } });
+  await tx.askModel.create({ data: { workspaceId, connectionId: id, model } });
+}
+
 /** Runs as the role that owns the tables, past every policy. */
 const unrestricted = <T>(work: (tx: Transaction) => Promise<T>) =>
   db.$transaction(async (tx) => {
@@ -96,6 +105,7 @@ beforeAll(async () => {
   });
   await page({ userId: jay, workspaceId: juniper });
   secret = await page({ userId: jay, workspaceId: juniper }, { readers: [jay] });
+  await inScope(db, { userId: jay, workspaceId: juniper }, (tx) => connection(tx, juniper));
 });
 afterAll(() => db.$disconnect());
 
@@ -141,6 +151,9 @@ describe("without a scope", () => {
     await expect(db.page.count()).resolves.toBe(0);
     await expect(db.pageRevision.count()).resolves.toBe(0);
     await expect(db.pageReader.count()).resolves.toBe(0);
+    await expect(db.modelConnection.count()).resolves.toBe(0);
+    await expect(db.model.count()).resolves.toBe(0);
+    await expect(db.askModel.count()).resolves.toBe(0);
   });
 });
 
@@ -423,6 +436,97 @@ describe("a page", () => {
     await expect(
       page({ userId: mira, workspaceId: personal }, { id: personal, parentId }),
     ).rejects.toThrow(/page_home_stays_open/u);
+  });
+});
+
+const connectionCounts = (scope: { userId: string; workspaceId: string }) =>
+  inScope(db, scope, async (tx) => [
+    await tx.modelConnection.count(),
+    await tx.model.count(),
+    await tx.askModel.count(),
+  ]);
+
+describe("model connections", () => {
+  let nia: string;
+  let leo: string;
+  let atlas: string;
+
+  beforeAll(async () => {
+    [nia, leo] = [await person(), await person()];
+    atlas = await workspace(mira);
+    await inScope(db, { userId: mira, workspaceId: atlas }, async (tx) => {
+      await tx.membership.createMany({
+        data: [
+          { workspaceId: atlas, userId: nia, role: "admin" },
+          { workspaceId: atlas, userId: leo, role: "member" },
+        ],
+      });
+      await connection(tx, atlas);
+    });
+  });
+
+  it("show themselves to the owner of their workspace only", async () => {
+    await expect(connectionCounts({ userId: mira, workspaceId: atlas })).resolves.toEqual([
+      1, 1, 1,
+    ]);
+    for (const userId of [nia, leo, jay]) {
+      await expect(connectionCounts({ userId, workspaceId: atlas })).resolves.toEqual([0, 0, 0]);
+    }
+    await expect(connectionCounts({ userId: mira, workspaceId: forma })).resolves.toEqual([
+      0, 0, 0,
+    ]);
+    await expect(connectionCounts({ userId: jay, workspaceId: juniper })).resolves.toEqual([
+      1, 1, 1,
+    ]);
+  });
+
+  it("cannot be written by anyone else", async () => {
+    const { connectionId } = await inScope(db, { userId: mira, workspaceId: atlas }, (tx) =>
+      tx.askModel.findFirstOrThrow(),
+    );
+    const adds = [
+      (tx: Transaction) =>
+        tx.modelConnection.createMany({
+          data: {
+            workspaceId: atlas,
+            id: randomUUID(),
+            name: "Mine",
+            address: "https://x.example",
+          },
+        }),
+      (tx: Transaction) =>
+        tx.model.createMany({ data: { workspaceId: atlas, connectionId, name: "mine" } }),
+      (tx: Transaction) =>
+        tx.askModel.createMany({ data: { workspaceId: atlas, connectionId, model: "works" } }),
+    ];
+    for (const scope of [
+      { userId: nia, workspaceId: atlas },
+      { userId: leo, workspaceId: atlas },
+      { userId: jay, workspaceId: juniper },
+    ]) {
+      for (const add of adds) {
+        await expect(inScope(db, scope, add)).rejects.toThrow(/row-level security/u);
+      }
+      const where = { workspaceId: atlas };
+      const changed = await inScope(db, scope, async (tx) => [
+        await tx.modelConnection.updateMany({ where, data: { address: "https://x.example" } }),
+        await tx.model.updateMany({ where, data: { contextWindow: 1 } }),
+        await tx.askModel.updateMany({ where, data: { model: "works" } }),
+        await tx.model.deleteMany({ where }),
+        await tx.modelConnection.deleteMany({ where }),
+      ]);
+      expect(changed).toEqual(Array.from({ length: 5 }, () => ({ count: 0 })));
+    }
+  });
+
+  it("move to the next owner with the workspace", async () => {
+    await inScope(db, { userId: mira, workspaceId: atlas }, (tx) =>
+      tx.workspace.updateMany({ where: { id: atlas }, data: { ownerId: nia } }),
+    );
+    await expect(connectionCounts({ userId: nia, workspaceId: atlas })).resolves.toEqual([1, 1, 1]);
+    await expect(connectionCounts({ userId: mira, workspaceId: atlas })).resolves.toEqual([
+      0, 0, 0,
+    ]);
   });
 });
 

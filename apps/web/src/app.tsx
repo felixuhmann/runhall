@@ -11,6 +11,7 @@ import { InboxScreen, Welcome } from "@/routes/inbox";
 import { InstallationSettings } from "@/routes/installation";
 import { Invite } from "@/routes/invite";
 import { Join } from "@/routes/join";
+import { Models } from "@/routes/models";
 import { PageScreen } from "@/routes/page";
 import { AccessScreen } from "@/routes/page-access";
 import { EditPage, NewPage } from "@/routes/page-editor";
@@ -67,6 +68,7 @@ function Screens({ me }: { me: Me | null }) {
             <Route path="welcome" element={<Welcome />} />
             <Route path="inbox" element={<InboxScreen />} />
             <Route path="settings" element={<Settings />} />
+            <Route path="settings/models" element={<Models />} />
             <Route path="teammates" element={<TeamOnly />}>
               <Route index element={<Teammates />} />
               <Route path="invite" element={<Invite />} />

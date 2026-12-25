@@ -64,3 +64,4 @@ An H1 and one paragraph on what a person can do, then exactly these sections: `S
 3. [Workspaces](workspaces.md) covers creating, switching and editing them, and keeping them apart.
 4. [Teammates](teammates.md) covers invitations, joining, roles, ownership, leaving and removal.
 5. [Pages](pages.md) covers writing, linking, restricting, searching, deleting and restoring pages, and two people editing one.
+6. [Models](models.md) covers connecting, testing, picking and removing the models that answer questions.

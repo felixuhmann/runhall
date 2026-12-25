@@ -8,10 +8,13 @@
     "dev": "NODE_ENV=development tsx watch src/index.ts"
   },
   "dependencies": {
+    "@ai-sdk/openai-compatible": "3.0.112",
     "@company/db": "workspace:*",
     "@company/shared": "workspace:*",
     "@hono/node-server": "2.1.13",
+    "ai": "7.1.20",
     "better-auth": "1.7.31",
+    "guarded-fetch": "0.3.0",
     "hono": "5.0.5",
     "hono-rate-limiter": "0.5.5",
     "nodemailer": "10.6.4",

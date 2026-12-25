@@ -170,6 +170,92 @@ export const pageMatch = z.object({
   snippet: z.array(z.object({ text: z.string(), hit: z.boolean() })),
 });
 
+export const CONNECTION_LIMIT = 10;
+export const MODEL_LIMIT = 10;
+
+const modelAddress = z
+  .string()
+  .trim()
+  .max(500, "Use 500 characters or fewer.")
+  .pipe(z.url({ protocol: /^https?$/u, error: "Enter an address that starts with https://." }))
+  .transform((value) => new URL(value))
+  .refine(
+    ({ username, password, search, hash }) => !(username || password || search || hash),
+    "Use an address without a sign-in, a question mark or a #.",
+  )
+  .transform(({ origin, pathname }) => origin + pathname.replace(/\/+$/u, ""));
+const modelName = z
+  .string()
+  .trim()
+  .min(1, "Enter the name of a model.")
+  .max(200, "Use 200 characters or fewer.")
+  .regex(printable, UNPRINTABLE);
+const TOKENS = "Enter a whole number of tokens, or leave it empty.";
+const contextWindow = z.int(TOKENS).positive(TOKENS).max(100_000_000, TOKENS).nullable();
+const modelInput = z.object({ name: modelName, contextWindow });
+
+/** Without a `key`, a connection keeps the one it has. A new one then has none. */
+export const saveConnectionInput = z.object({
+  name,
+  address: modelAddress,
+  key: z
+    .string()
+    .trim()
+    .max(4000, "Use 4,000 characters or fewer.")
+    .regex(/^[\u0021-\u007e]+$/u, "A key has no spaces or special letters.")
+    .nullable(),
+  models: z
+    .array(modelInput)
+    .min(1, "Add a model.")
+    .max(MODEL_LIMIT, `Use ${MODEL_LIMIT} models or fewer.`)
+    .refine(
+      (models) => new Set(models.map((model) => model.name)).size === models.length,
+      "List each model once.",
+    ),
+});
+export const askModel = z.object({ connectionId: pickedId, model: modelName });
+
+/** `contextWindow` is null when neither the owner nor the endpoint said how long it is. */
+export const modelConnection = z.object({
+  id,
+  name: z.string(),
+  address: z.string(),
+  hasKey: z.boolean(),
+  models: z.array(z.object({ name: z.string(), contextWindow: z.int().nullable() })),
+});
+export const modelSettings = z.object({
+  connections: z.array(modelConnection),
+  ask: askModel.nullable(),
+});
+/** Why a model failed its test. The endpoint's own words can repeat the key, so they stay out. */
+export const modelFailureReason = z.enum([
+  "address_refused",
+  "unreachable",
+  "key_refused",
+  "unknown_model",
+  "no_tools",
+  "no_answer",
+  "timed_out",
+  "endpoint_error",
+]);
+export const modelFailure = z.object({
+  model: z.string(),
+  reason: modelFailureReason,
+  /** The HTTP status the endpoint answered with, if that was the failure. */
+  status: z.int().optional(),
+});
+export const saveConnectionResult = z.discriminatedUnion("saved", [
+  z.object({ saved: z.literal(true), connection: modelConnection }),
+  z.object({ saved: z.literal(false), failures: z.array(modelFailure) }),
+]);
+
+export type SaveConnectionInput = z.infer<typeof saveConnectionInput>;
+export type AskModel = z.infer<typeof askModel>;
+export type ModelConnection = z.infer<typeof modelConnection>;
+export type ModelSettings = z.infer<typeof modelSettings>;
+export type ModelFailure = z.infer<typeof modelFailure>;
+export type SaveConnectionResult = z.infer<typeof saveConnectionResult>;
+
 export type PageAccessInput = z.infer<typeof pageAccessInput>;
 export type SetPageAccessInput = z.infer<typeof setPageAccessInput>;
 export type PageTextInput = z.infer<typeof pageTextInput>;
@@ -210,6 +296,8 @@ export const problemCode = z.enum([
   "already_created",
   "changed_elsewhere",
   "too_many_emails",
+  "key_required",
+  "connections_full",
 ]);
 export type ProblemCode = z.infer<typeof problemCode>;
 export const problem = z.object({ error: problemCode });

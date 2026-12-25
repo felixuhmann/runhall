@@ -113,11 +113,12 @@ model Workspace {
   createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
 
   /// The migration makes this key deferrable. The owner must be a member when the transaction commits.
-  owner       Membership       @relation("owner", fields: [id, ownerId], references: [workspaceId, userId], onDelete: NoAction, onUpdate: NoAction)
-  memberships Membership[]     @relation("member")
+  owner       Membership        @relation("owner", fields: [id, ownerId], references: [workspaceId, userId], onDelete: NoAction, onUpdate: NoAction)
+  memberships Membership[]      @relation("member")
   invitations Invitation[]
   events      WorkspaceEvent[]
   pages       Page[]
+  connections ModelConnection[]
 
   @@unique([id, ownerId])
   @@map("workspace")
@@ -242,4 +243,43 @@ model PageReader {
 
   @@id([workspaceId, pageId, userId])
   @@map("page_reader")
+}
+
+model ModelConnection {
+  workspaceId String   @map("workspace_id") @db.Uuid
+  id          String   @db.Uuid
+  name        String
+  address     String
+  /// Encrypted by the API, for this address only. Null when the endpoint needs no key.
+  sealedKey   String?  @map("sealed_key")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  models    Model[]
+
+  @@id([workspaceId, id])
+  @@map("model_connection")
+}
+
+model Model {
+  workspaceId   String @map("workspace_id") @db.Uuid
+  connectionId  String @map("connection_id") @db.Uuid
+  name          String
+  contextWindow Int?   @map("context_window")
+
+  connection ModelConnection @relation(fields: [workspaceId, connectionId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  askedBy    AskModel[]
+
+  @@id([workspaceId, connectionId, name])
+  @@map("model")
+}
+
+model AskModel {
+  workspaceId  String @id @map("workspace_id") @db.Uuid
+  connectionId String @map("connection_id") @db.Uuid
+  model        String
+
+  picked Model @relation(fields: [workspaceId, connectionId, model], references: [workspaceId, connectionId, name], onDelete: Cascade, onUpdate: NoAction)
+
+  @@map("ask_model")
 }

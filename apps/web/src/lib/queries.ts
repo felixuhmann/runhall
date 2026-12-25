@@ -97,6 +97,12 @@ export const searchQuery = (workspaceId: string, query: string) =>
     queryFn: ({ signal }) => call(endpoints.searchPages, { workspaceId }, { query }, signal),
   });
 
+export const modelsQuery = (workspaceId: string) =>
+  queryOptions({
+    queryKey: [...workspaceKey(workspaceId), "models"],
+    queryFn: ({ signal }) => call(endpoints.modelSettings, { workspaceId }, null, signal),
+  });
+
 export const joinQuery = (workspaceId: string, token: string) =>
   queryOptions({
     queryKey: ["join", workspaceId, token],
