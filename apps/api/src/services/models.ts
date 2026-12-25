@@ -40,6 +40,16 @@ async function existing(records: WorkspaceRecords, connectionId: string): Promis
   return connection;
 }
 
+/** The connection to replace, if there is one. A new one needs a free place. */
+async function findWithRoom(records: WorkspaceRecords, connectionId: string) {
+  const connections = await records.models.connections();
+  const connection = connections.find(({ id }) => id === connectionId);
+  if (!connection && connections.length >= CONNECTION_LIMIT) {
+    throw new Problem("connections_full");
+  }
+  return connection;
+}
+
 export function listModels(
   { database }: Runtime,
   actor: Actor,
@@ -64,14 +74,9 @@ export async function saveConnection(
   const place = { workspaceId, connectionId, address };
   const request = { userId: actor.id, workspaceId, action: "models.manage" } as const;
 
-  const before = await enter(database, request, async ({ records }) => {
-    const connections = await records.models.connections();
-    const connection = connections.find(({ id }) => id === connectionId);
-    if (!connection && connections.length >= CONNECTION_LIMIT) {
-      throw new Problem("connections_full");
-    }
-    return connection;
-  });
+  const before = await enter(database, request, ({ records }) =>
+    findWithRoom(records, connectionId),
+  );
   const sealed = before?.sealedKey ?? null;
   // A key opens for the address it was sealed for, so this also refuses to send it to a new one.
   const key = newKey ?? (sealed && openKey(encryptionSecret, place, sealed));
@@ -92,8 +97,9 @@ export async function saveConnection(
     : new Map<string, number>();
 
   return enter(database, { ...request, lock: true }, async ({ records }) => {
-    const current = await records.models.connection(connectionId);
-    if (newKey === null && current?.sealedKey !== before?.sealedKey) {
+    const current = await findWithRoom(records, connectionId);
+    const isRemoved = before && !current;
+    if (isRemoved || (newKey === null && current?.sealedKey !== before?.sealedKey)) {
       throw new Problem("changed_elsewhere");
     }
     await records.models.save(connectionId, {

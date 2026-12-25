@@ -163,6 +163,18 @@ describe("connecting models", () => {
     ).resolves.toEqual(problem(409, "connections_full"));
     await connectModels(owner, workspaceId, { connectionId: ids[0]!, name: "Renamed" });
   });
+
+  it("stops at ten connections when more are saved at once", async () => {
+    const workspaceId = await found(owner);
+    const answers = await Promise.all(
+      Array.from({ length: 12 }, () =>
+        outcome(save(owner, { workspaceId, connectionId: randomUUID() })),
+      ),
+    );
+    const refused = problem(409, "connections_full");
+    expect(answers.filter(([status]) => status !== 200)).toEqual([refused, refused]);
+    expect((await stored(workspaceId)).connections).toHaveLength(10);
+  });
 });
 
 describe("changing a connection", () => {
@@ -466,13 +478,14 @@ describe("managing models", () => {
 
 async function saveDuring(
   change: (tx: Transaction, workspaceId: string) => Promise<{ count: number }>,
+  key: string | null = null,
 ) {
   const workspaceId = await found(owner);
   await join(owner, workspaceId, admin, "admin");
   const connectionId = await connectModels(owner, workspaceId, { key: MODEL_KEY });
   const { saving } = await unrestricted(async (tx) => {
     await tx.$queryRaw`SELECT 1 FROM "workspace" WHERE "id" = ${workspaceId}::uuid FOR UPDATE`;
-    const request = outcome(save(owner, { workspaceId, connectionId }, { name: "Late" }));
+    const request = outcome(save(owner, { workspaceId, connectionId }, { name: "Late", key }));
     await untilBlocked(tx);
     await change(tx, workspaceId);
     return { saving: request };
@@ -489,6 +502,15 @@ describe("while models are being tested", () => {
         tx.workspace.updateMany({ where: { id }, data: { ownerId: admin.id } }),
       ),
     ).resolves.toEqual({ answer: problem(403, "forbidden"), name: "Scripted" });
+  });
+
+  it("does not bring back a connection that was removed", async () => {
+    await expect(
+      saveDuring(
+        (tx, workspaceId) => tx.modelConnection.deleteMany({ where: { workspaceId } }),
+        MODEL_KEY,
+      ),
+    ).resolves.toEqual({ answer: problem(409, "changed_elsewhere"), name: undefined });
   });
 
   it("does not bring back a key that was replaced or removed", async () => {
