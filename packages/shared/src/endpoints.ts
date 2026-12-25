@@ -4,6 +4,7 @@ import {
   askModel,
   budget,
   changeRoleInput,
+  completeInput,
   conversation,
   conversationList,
   conversationsInput,
@@ -25,6 +26,7 @@ import {
   pageRevision,
   pageRevisionSummary,
   people,
+  rewriteInput,
   saveConnectionInput,
   saveConnectionResult,
   savePageInput,
@@ -38,6 +40,7 @@ import {
   trashedPage,
   workspace,
   workspaceSummary,
+  writtenText,
 } from "./contracts.ts";
 
 interface Endpoint {
@@ -195,6 +198,26 @@ export const endpoints = {
     path: `${pagePath}/revisions/:revision`,
     input: nothing,
     output: pageRevision,
+  },
+  /**
+   * Suggests how the text goes on, with the model of Ask. The text is empty when there is nothing
+   * to suggest, no model or no budget left.
+   */
+  completeText: {
+    method: "POST",
+    path: `${pagePath}/complete`,
+    input: completeInput,
+    output: writtenText,
+  },
+  /**
+   * Changes a passage as asked, with the model of Ask, and saves nothing. Answers `no_model`,
+   * `budget_used_up` or `model_failed` when there is no new text.
+   */
+  rewriteText: {
+    method: "POST",
+    path: `${pagePath}/rewrite`,
+    input: rewriteInput,
+    output: writtenText,
   },
   /** Best match first. A POST keeps what people search for out of server logs. */
   searchPages: {

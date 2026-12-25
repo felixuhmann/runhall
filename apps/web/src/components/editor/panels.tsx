@@ -290,6 +290,7 @@ const more: Array<{ title: string; rows: Array<{ label: string; keys: string }> 
     rows: [
       { label: "Editor commands", keys: "Mod-Shift-p" },
       { label: "Insert a block", keys: "/" },
+      { label: "Take a suggestion", keys: "Tab" },
       { label: "Go to the toolbar", keys: "Alt-F10" },
       { label: "Open the link at the caret", keys: "Alt-Enter" },
     ],

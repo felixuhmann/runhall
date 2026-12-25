@@ -48,6 +48,7 @@ import {
 import { isProblem, Problem } from "../services/problem.ts";
 import type { Actor, Runtime } from "../services/runtime.ts";
 import { createWorkspace, editWorkspace, me, readWorkspace } from "../services/workspaces.ts";
+import { complete, rewrite } from "../services/writing.ts";
 import type { AppEnv } from "./app.ts";
 
 interface Endpoint<Path extends string, Input extends z.ZodType, Output extends z.ZodType> {
@@ -69,6 +70,8 @@ interface Call<Path extends string, Input extends z.ZodType> {
   param: (name: ParamName<Path>) => string;
   /** A counting number in the path. */
   number: (name: ParamName<Path>) => number;
+  /** Aborts when the caller hangs up. */
+  signal: AbortSignal;
 }
 
 const id = z.uuid().toLowerCase();
@@ -128,6 +131,7 @@ async function readCall<Path extends string, Input extends z.ZodType>(
     input: schema.type === "null" ? parse(schema, null) : await readBody(c, schema),
     param: (name) => read(name, id),
     number: (name) => read(name, countingNumber),
+    signal: c.req.raw.signal,
   };
 }
 
@@ -273,6 +277,22 @@ export function registerRoutes(
   );
   signedIn(endpoints.pageRevision, (actor, { number, param }) =>
     readRevision(runtime, actor, pageIn(param), number("revision")),
+  );
+  signedIn(endpoints.completeText, (actor, { input, param, signal }) =>
+    complete(
+      runtime,
+      actor,
+      { ...pageIn(param), signal: AbortSignal.any([closing, signal]) },
+      input,
+    ),
+  );
+  signedIn(endpoints.rewriteText, (actor, { input, param, signal }) =>
+    rewrite(
+      runtime,
+      actor,
+      { ...pageIn(param), signal: AbortSignal.any([closing, signal]) },
+      input,
+    ),
   );
   signedIn(endpoints.searchPages, (actor, { input, param }) =>
     searchPages(runtime, actor, param("workspaceId"), input.query),

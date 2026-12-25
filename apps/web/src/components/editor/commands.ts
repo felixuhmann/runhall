@@ -34,6 +34,7 @@ import {
   RotateCcw,
   Save,
   Search,
+  Sparkles,
   Strikethrough,
   Table,
   TableProperties,
@@ -46,10 +47,19 @@ import {
 import type { LucideIcon } from "lucide-react";
 import { CALLOUTS } from "@/lib/callouts";
 import type { CalloutKind } from "@/lib/callouts";
+import { rangeIn } from "./passage.ts";
 import { zoomed } from "./view.ts";
 import type { View } from "./view.ts";
 
-export type Panel = "commands" | "find" | "image" | "link" | "outline" | "shortcuts" | "table";
+export type Panel =
+  | "ai"
+  | "commands"
+  | "find"
+  | "image"
+  | "link"
+  | "outline"
+  | "shortcuts"
+  | "table";
 
 /** What the menu of the page can change about the editor. */
 export interface Controls {
@@ -185,7 +195,7 @@ const toggle = (
   id: string,
   label: string,
   icon: LucideIcon,
-  setting: "isToolbarOpen" | "isFocused" | "isTypewriter",
+  setting: "isToolbarOpen" | "isFocused" | "isTypewriter" | "isCompleting",
   keys?: string,
 ): ViewCommand => ({
   id,
@@ -398,6 +408,12 @@ export const COMMANDS = {
   clearCells: inTable("clear-cells", "Clear cells", Eraser, (chain) => chain.clearCells()),
   deleteTable: inTable("delete-table", "Delete table", Trash2, (chain) => chain.deleteTable()),
 
+  askAi: panel("ai", "Ask AI to edit the selection", Sparkles, "Edit", {
+    keywords: "rewrite improve grammar shorter translate",
+    keys: "Mod-.",
+    isGlobal: true,
+    isPossible: ({ state }) => rangeIn(state) !== null,
+  }),
   undo: {
     id: "undo",
     label: "Undo",
@@ -452,6 +468,7 @@ export const COMMANDS = {
   toolbar: toggle("toolbar", "Formatting toolbar", PanelTop, "isToolbarOpen"),
   focusMode: toggle("focus-mode", "Focus mode", Focus, "isFocused", "Mod-Shift-f"),
   typewriter: toggle("typewriter", "Typewriter mode", Crosshair, "isTypewriter"),
+  completion: toggle("completion", "AI suggestions while writing", Sparkles, "isCompleting"),
   zoomIn: zoom("zoom-in", "Larger text", ZoomIn, (now) => zoomed(now, 0.1)),
   zoomOut: zoom("zoom-out", "Smaller text", ZoomOut, (now) => zoomed(now, -0.1)),
   zoomReset: zoom("zoom-reset", "Usual text size", RotateCcw, () => 1),

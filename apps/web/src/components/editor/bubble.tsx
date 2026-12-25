@@ -1,7 +1,7 @@
 import type { Editor } from "@tiptap/core";
 import { useEditorState } from "@tiptap/react";
 import { BubbleMenu } from "@tiptap/react/menus";
-import { ChevronDown, Columns3, Rows3 } from "lucide-react";
+import { ChevronDown, Columns3, Rows3, Sparkles } from "lucide-react";
 import { useCallback } from "react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
@@ -12,14 +12,19 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Kbd } from "@/components/ui/kbd";
+import { AskAi } from "./ask-ai.tsx";
 import { COMMANDS } from "./commands.ts";
 import type { EditorCommand, Session } from "./commands.ts";
+import { keyText } from "./keys.tsx";
+import { rangeIn } from "./passage.ts";
 import { Bar, BarSeparator, CommandButton } from "./toolbar.tsx";
 import { elementAt } from "./view.ts";
 
 const look =
   "z-40 rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10";
 const above = { placement: "top-start", offset: 8, shift: { padding: 8 } } as const;
+const below = { ...above, placement: "bottom-start" } as const;
 
 /** Focus goes back to the text once the menu is gone, because every command works on it. */
 function CommandMenu({
@@ -94,12 +99,26 @@ function hasWords({ state, isEditable }: Editor) {
   );
 }
 
-export function SelectionMenu({ session }: { session: Session }) {
+const SELECTION_MENU = "selection-menu";
+
+export function SelectionMenu({
+  session,
+  pageId,
+  isAsking,
+  onClose,
+}: {
+  session: Session;
+  pageId: string | undefined;
+  /** Whether AI changes the selection instead of a command. */
+  isAsking: boolean;
+  onClose: () => void;
+}) {
   const { editor } = session;
-  const { style, isInTable } = useEditorState({
+  const { style, isInTable, canAsk } = useEditorState({
     editor,
     selector: ({ editor: now }) => ({
       isInTable: now.isActive("table"),
+      canAsk: rangeIn(now.state) !== null,
       style:
         styles.flat().find(({ isActive }) => isActive?.({ ...session, editor: now }))?.label ??
         "Style",
@@ -109,27 +128,51 @@ export function SelectionMenu({ session }: { session: Session }) {
   return (
     <BubbleMenu
       editor={editor}
-      pluginKey="selection-menu"
+      pluginKey={SELECTION_MENU}
       updateDelay={150}
       shouldShow={shouldShow}
-      options={above}
+      options={isAsking ? below : above}
       className={look}
     >
-      <Bar label="Selection">
-        {isInTable ? null : (
-          <>
-            <CommandMenu session={session} label="Change block type" commands={styles}>
-              {style}
-            </CommandMenu>
-            <BarSeparator />
-          </>
-        )}
-        {[COMMANDS.bold, COMMANDS.italic, COMMANDS.strike, COMMANDS.code].map((command) => (
-          <CommandButton key={command.id} session={session} command={command} />
-        ))}
-        <BarSeparator />
-        <CommandButton session={session} command={COMMANDS.link} />
-      </Bar>
+      {isAsking ? (
+        <AskAi session={session} pageId={pageId} menu={SELECTION_MENU} onClose={onClose} />
+      ) : (
+        <Bar label="Selection">
+          {canAsk ? (
+            <>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-7 gap-1.5 px-2"
+                title={COMMANDS.askAi.label}
+                onClick={() => {
+                  COMMANDS.askAi.run(session);
+                }}
+              >
+                <Sparkles aria-hidden />
+                Ask AI
+                <Kbd aria-hidden className="max-sm:hidden">
+                  {keyText("Mod-.")}
+                </Kbd>
+              </Button>
+              <BarSeparator />
+            </>
+          ) : null}
+          {isInTable ? null : (
+            <>
+              <CommandMenu session={session} label="Change block type" commands={styles}>
+                {style}
+              </CommandMenu>
+              <BarSeparator />
+            </>
+          )}
+          {[COMMANDS.bold, COMMANDS.italic, COMMANDS.strike, COMMANDS.code].map((command) => (
+            <CommandButton key={command.id} session={session} command={command} />
+          ))}
+          <BarSeparator />
+          <CommandButton session={session} command={COMMANDS.link} />
+        </Bar>
+      )}
     </BubbleMenu>
   );
 }

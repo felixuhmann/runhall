@@ -608,3 +608,66 @@ test("a lost answer never saves a page twice", async ({ browser }) => {
   await expect(page.getByRole("alert")).toHaveCount(0);
   expect(await stored(page)).toMatchObject({ body: "One", revision: 2 });
 });
+
+test("AI goes on with a sentence and changes a selection once someone accepts it", async ({
+  browser,
+}) => {
+  const { mira, ana, workspace } = await teamOfTwo(browser);
+  await mira.goto(workspace + "/brain");
+  await seedPage(mira, "Launch", "A very late **very** big launch.");
+  await ana.goto(mira.url());
+
+  const passage = textOf(ana).getByText("big launch.");
+  const askAi = ana.getByRole("group", { name: "Ask AI" });
+  await passage.click({ clickCount: 3 });
+  await button(ana, "Ask AI").click();
+  await expect(ana.getByLabel("Instruction")).toBeFocused();
+  await ana.keyboard.type("Make it shorter");
+  await ana.keyboard.press("ControlOrMeta+Enter");
+  await expect(askAi.getByRole("alert")).toContainText("Ask has no model yet.");
+  await ana.keyboard.press("Escape");
+  await expect(askAi).toBeHidden();
+
+  const models = `/api${workspace.replace("/w/", "/workspaces/")}`;
+  const connectionId = randomUUID();
+  const { origin } = new URL(mira.url());
+  const connected = await mira.request.put(`${models}/models/${connectionId}`, {
+    headers: { origin },
+    data: {
+      name: "Scripted",
+      address: `http://127.0.0.1:${process.env.E2E_MODEL_PORT}/v1`,
+      key: null,
+      models: [{ name: "writer", contextWindow: 32_000 }],
+    },
+  });
+  expect(await connected.json()).toMatchObject({ saved: true });
+  const picked = await mira.request.put(`${models}/ask-model`, {
+    headers: { origin },
+    data: { connectionId, model: "writer" },
+  });
+  expect(picked.status()).toBe(200);
+
+  const proposal = ana.getByRole("group", { name: "AI proposal" });
+  await passage.click({ clickCount: 3 });
+  await ana.keyboard.press("ControlOrMeta+.");
+  await button(ana, "Make shorter").click();
+  await expect(proposal.getByRole("insertion")).toHaveText("A late **very** big launch.");
+  await button(ana, "Discard").click();
+  await expect(textOf(ana)).toHaveText("A very late very big launch.");
+
+  await ana.keyboard.press("ControlOrMeta+.");
+  await button(ana, "Make shorter").click();
+  await button(ana, "Accept").click();
+  await expect(textOf(ana)).toHaveText("A late very big launch.");
+
+  await write(ana, " It moved");
+  await expect(ana.getByText("because the supplier was late.")).toBeVisible();
+  await ana.keyboard.press("Tab");
+  await saveNow(ana);
+  expect((await stored(ana)).body).toBe(
+    "A late **very** big launch. It moved because the supplier was late.",
+  );
+
+  await button(ana, "AI on").click();
+  await expect(button(ana, "AI off")).toBeVisible();
+});

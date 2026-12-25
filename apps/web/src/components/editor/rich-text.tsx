@@ -1,17 +1,20 @@
 import type { Editor } from "@tiptap/core";
-import { Focus as FocusedBlock, Placeholder } from "@tiptap/extensions";
+import { Focus as FocusedBlock, Placeholder, Selection } from "@tiptap/extensions";
 import { keydownHandler } from "@tiptap/pm/keymap";
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
-import { Command as CommandIcon } from "lucide-react";
+import { cn } from "cn";
+import { Command as CommandIcon, Sparkles } from "lucide-react";
 import { useEffect, useEffectEvent, useRef } from "react";
 import type { ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { Button } from "@/components/ui/button";
+import { Toggle } from "@/components/ui/toggle";
 import { isOutside, linkedPageId, pagePath } from "@/lib/pages";
 import { useShell } from "@/routes/shell";
 import { SelectionMenu, TableMenu } from "./bubble.tsx";
 import { COMMANDS, allCommands } from "./commands.ts";
 import type { Panel, Session } from "./commands.ts";
+import { Completion, useCompletion } from "./completion.ts";
 import { BlockHandle } from "./drag.tsx";
 import { FindBar } from "./find.tsx";
 import { keyText } from "./keys.tsx";
@@ -37,6 +40,8 @@ const extensions = [
   Tables,
   Search,
   Paste,
+  Completion,
+  Selection.configure({ className: "kept-selection" }),
   FocusedBlock.configure({ className: "has-focus", mode: "shallowest" }),
   Placeholder.configure({
     showOnlyCurrent: false,
@@ -144,6 +149,7 @@ export function RichText({
   const { open, view } = session;
   useTypewriter(editor, view.isTypewriter);
   useScrollMemory(editor, pageId);
+  useCompletion(editor, { isOn: view.isCompleting, workspaceId: workspace.id, pageId });
 
   const ready = useEffectEvent(() => {
     onReady({
@@ -202,8 +208,13 @@ export function RichText({
         return true;
       },
     };
-    for (const { keys, isGlobal, run } of allCommands) {
-      if (keys && isGlobal && !(isFinding && keys === COMMANDS.find.keys)) {
+    for (const { keys, isGlobal, isPossible, run } of allCommands) {
+      if (
+        keys &&
+        isGlobal &&
+        (isPossible?.(editor) ?? true) &&
+        !(isFinding && keys === COMMANDS.find.keys)
+      ) {
         bindings[keys] = () => {
           run(session);
           return true;
@@ -258,11 +269,17 @@ export function RichText({
       <div
         data-writing
         data-focus-mode={view.isFocused}
+        data-typewriter={view.isTypewriter}
         className="page-text relative min-w-0"
         style={{ "--page-zoom": String(view.zoom) }}
       >
         <EditorContent editor={editor} />
-        <SelectionMenu session={session} />
+        <SelectionMenu
+          session={session}
+          pageId={pageId}
+          isAsking={panel === "ai"}
+          onClose={close}
+        />
         <TableMenu session={session} />
         <BlockHandle editor={editor} />
         <SlashMenu session={session} />
@@ -274,6 +291,30 @@ export function RichText({
           {words(all)}
           {chosen > 0 ? ` (${chosen.toLocaleString("en")} selected)` : null}
         </span>
+        {pageId ? (
+          <Toggle
+            size="sm"
+            className="h-6 gap-1.5 rounded-full px-2 text-xs"
+            pressed={view.isCompleting}
+            title={
+              view.isCompleting
+                ? "AI suggests how to go on when you pause. Tab accepts."
+                : "AI suggests nothing while you write."
+            }
+            onPressedChange={() => {
+              COMMANDS.completion.run(session);
+            }}
+          >
+            <Sparkles
+              aria-hidden
+              className={cn(
+                "size-3",
+                view.isCompleting && "text-emerald-600 dark:text-emerald-400",
+              )}
+            />
+            {view.isCompleting ? "AI on" : "AI off"}
+          </Toggle>
+        ) : null}
       </footer>
       {panel === "commands" ? <CommandPalette {...shared} /> : null}
       {panel === "link" ? <LinkDialog {...shared} except={pageId} /> : null}

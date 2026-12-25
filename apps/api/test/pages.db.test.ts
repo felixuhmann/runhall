@@ -9,6 +9,7 @@ import {
   join,
   outcome,
   person,
+  pickModel,
   problem,
   stored,
   storedAccess,
@@ -108,6 +109,8 @@ const inputFor = (name: string) =>
   new Map<string, unknown>([
     ["savePage", { title: "Taken", body: "Taken", baseRevision: 1 }],
     ["setPageAccess", { access: everyone, base: only(ana) }],
+    ["completeText", { before: "Pay", after: "" }],
+    ["rewriteText", { text: "Pay", instruction: "Shorter" }],
   ]).get(name) ?? null;
 
 describe("a new workspace", () => {
@@ -376,6 +379,7 @@ describe("a restricted page", () => {
 
   it.each(pageEndpoints)("answers %s like a missing one", async (name, endpoint) => {
     const workspaceId = await team();
+    await pickModel(owner, workspaceId, "writer");
     const elsewhere = await addPage(owner, await found(owner));
     const [hidden, trashed] = [
       await addPage(ana, workspaceId, { access: only() }),

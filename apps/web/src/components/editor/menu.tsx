@@ -10,7 +10,7 @@ import type { Controls } from "./commands.ts";
 import { keyText } from "./keys.tsx";
 
 const panels = [COMMANDS.find, COMMANDS.outline, COMMANDS.shortcuts];
-const settings = [COMMANDS.toolbar, COMMANDS.focusMode, COMMANDS.typewriter];
+const settings = [COMMANDS.toolbar, COMMANDS.focusMode, COMMANDS.typewriter, COMMANDS.completion];
 const sizes = [COMMANDS.zoomIn, COMMANDS.zoomOut, COMMANDS.zoomReset];
 
 /** What the menu of a page offers for writing in it. */

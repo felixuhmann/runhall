@@ -1,6 +1,9 @@
+import { getSchema } from "@tiptap/core";
+import { Fragment, Slice } from "@tiptap/pm/model";
+import { hasRows, oneLine, rowsOf } from "./paste.ts";
+import { schemaExtensions } from "./schema.ts";
 import { describe, expect, it } from "vite-plus/test";
 import { allCommands, fitOf } from "./commands.ts";
-import { rowsOf } from "./paste.ts";
 
 describe("pasted rows", () => {
   it.each([
@@ -49,4 +52,18 @@ const best = (typed: string) =>
 it("finds a command by its name before its keywords", () => {
   expect(best("outl")).toBe("Outline");
   expect(best("todo")).toBe("Task list");
+});
+
+describe("what is pasted into a cell", () => {
+  const schema = getSchema(schemaExtensions);
+  const cell = (words: string) =>
+    schema.node("tableCell", null, schema.node("paragraph", null, schema.text(words)));
+
+  it("is one line, unless it has rows", () => {
+    const lines = new Slice(Fragment.from([cell("a"), cell("b")]), 0, 0);
+    expect(hasRows(lines)).toBe(false);
+    expect(oneLine(lines, schema).textBetween(0, 3)).toBe("a b");
+    const rows = schema.node("tableRow", null, [cell("a"), cell("b")]);
+    expect(hasRows(new Slice(Fragment.from(rows), 0, 0))).toBe(true);
+  });
 });

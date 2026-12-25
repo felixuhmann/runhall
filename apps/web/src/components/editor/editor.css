@@ -93,6 +93,46 @@
   background-color: oklch(0.65 0.2 55 / 0.8);
 }
 
+/* Room below, so that the last line can stand in the middle too. */
+.page-text[data-typewriter="true"] .ProseMirror {
+  padding-bottom: 45vh;
+}
+
+.page-text .kept-selection {
+  background-color: color-mix(in oklab, var(--primary) 18%, transparent);
+}
+
+.ghost {
+  pointer-events: none;
+  user-select: none;
+}
+.page-text .is-empty:has(.ghost)::before {
+  content: none;
+}
+.ghost-words {
+  color: var(--muted-foreground);
+  opacity: 0.75;
+  white-space: pre-wrap;
+}
+.ghost-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-inline-start: 0.5rem;
+  padding: 0 0.35rem;
+  border: 1px solid var(--border);
+  border-radius: 0.375rem;
+  background: var(--muted);
+  color: var(--muted-foreground);
+  font-size: 0.65rem;
+  font-weight: 500;
+  line-height: 1.25rem;
+}
+.ghost-hint kbd {
+  font: inherit;
+  color: var(--foreground);
+}
+
 .page-text[data-focus-mode="true"] .ProseMirror > * {
   transition: opacity 200ms ease;
 }

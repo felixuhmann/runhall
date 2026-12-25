@@ -6,13 +6,20 @@ const settings = z.object({
   isToolbarOpen: z.boolean(),
   isFocused: z.boolean(),
   isTypewriter: z.boolean(),
+  isCompleting: z.boolean(),
   zoom: z.number().min(0.8).max(1.4),
 });
 
 export type View = z.output<typeof settings>;
 
 const KEY = "runhall-editor";
-const usual: View = { isToolbarOpen: true, isFocused: false, isTypewriter: false, zoom: 1 };
+const usual: View = {
+  isToolbarOpen: true,
+  isFocused: false,
+  isTypewriter: false,
+  isCompleting: true,
+  zoom: 1,
+};
 
 function stored(): View {
   try {

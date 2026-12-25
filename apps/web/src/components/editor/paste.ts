@@ -88,7 +88,7 @@ function fromMarkdown(schema: Schema, text: string): Slice | null {
 }
 
 /** The words of a slice in one line, for a cell. */
-function oneLine({ content }: Slice, schema: Schema): Fragment {
+export function oneLine({ content }: Slice, schema: Schema): Fragment {
   const words: Array<DocNode> = [];
   content.descendants((node) => {
     if (node.isTextblock && words.length > 0) {
@@ -101,10 +101,11 @@ function oneLine({ content }: Slice, schema: Schema): Fragment {
   return Fragment.from(words);
 }
 
-function hasTable({ content }: Slice) {
+/** Whether it holds rows. Single cells are lines the editor wrapped to fit them into a table. */
+export function hasRows({ content }: Slice) {
   let isFound = false;
   content.descendants((node) => {
-    isFound ||= node.type.name.startsWith("table");
+    isFound ||= node.type.name === "tableRow";
     return !isFound;
   });
   return isFound;
@@ -137,7 +138,7 @@ export const Paste = Extension.create({
               return false;
             }
             if (tableAround(selection)) {
-              if (hasTable(slice)) {
+              if (hasRows(slice)) {
                 return false;
               }
               const words = oneLine(slice, schema);
