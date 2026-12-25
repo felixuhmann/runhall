@@ -11,7 +11,7 @@ flowchart LR
   Web -. HTTP boundary .-> API
 ```
 
-Arrows show intended package boundaries. The [foundation](README.md#foundation) is implemented and [shared pages](README.md#shared-pages) are being built. No deployment, worker, scheduler or AI runtime exists.
+Arrows show intended package boundaries. The [foundation](README.md#foundation) and [shared pages](README.md#shared-pages) are implemented. No deployment, worker, scheduler or AI runtime exists.
 
 The frontend uses React Router, TanStack Query, nuqs and Tailwind. React Hook Form, Zod resolvers, TanStack Table and shadcn configuration are prepared for future use. The API has a Hono entry point and Better Auth installed. Prisma 7 is pinned to its migration workflow. Prisma 8 replaced those CLI commands. Strict TypeScript checks the packages separately. Fallow 4 uses the renamed flag `--fail-on-findings`.
 
