@@ -1,9 +1,9 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { askInput, endpoints, isUnderWay, messageInput } from "@company/shared";
-import type { AskInput, Conversation, Lookup } from "@company/shared";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { askInput, endpoints, isUnderWay, messageText } from "@company/shared";
+import type { AskInput, Conversation, ConversationList, Lookup } from "@company/shared";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, CirclePause, FileText, History, Search, Square } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { Link, useNavigate, useParams } from "react-router";
 import { LinkButton, PendingButton } from "@/components/buttons";
@@ -13,19 +13,21 @@ import { ErrorText } from "@/components/feedback";
 import { Markdown } from "@/components/markdown";
 import { Screen } from "@/components/screen";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
+import { Item, ItemActions, ItemContent, ItemTitle } from "@/components/ui/item";
 import { Marker, MarkerContent, MarkerIcon } from "@/components/ui/marker";
 import { Message, MessageContent } from "@/components/ui/message";
 import { Spinner } from "@/components/ui/spinner";
 import { call, codeOf } from "@/lib/api";
-import { activityOf, askPath, conversationPath, pauseOf, threadOf } from "@/lib/ask";
-import type { Entry } from "@/lib/ask";
-import { describeUsed, explain, explainSay, pauseText } from "@/lib/messages";
+import { activityOf, askPath, conversationPath, mergeResponse, pauseOf, turnsOf } from "@/lib/ask";
+import type { Entry, Turn } from "@/lib/ask";
+import { describeUsed, explain, formatAgo, formatInstant, pauseText } from "@/lib/messages";
 import { pagePath } from "@/lib/pages";
-import { conversationQuery, stepResultsQuery } from "@/lib/queries";
+import { conversationQuery, conversationsQuery, stepResultsQuery } from "@/lib/queries";
 import { useConversation, useSay } from "@/lib/use-conversation";
 import { LoadedScreen, useShell } from "@/routes/shell";
 
@@ -54,7 +56,7 @@ export function Ask() {
   }, [form]);
   return (
     <Screen title="Ask" workspace={workspace.name}>
-      <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center gap-4 pb-16">
+      <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-4 md:pt-8">
         <Empty className="flex-none">
           <EmptyHeader>
             <EmptyTitle>What do you want to know?</EmptyTitle>
@@ -83,8 +85,73 @@ export function Ask() {
           />
           {ask.error ? <AskFailed error={ask.error} /> : null}
         </form>
+        <Earlier />
       </div>
     </Screen>
+  );
+}
+
+/** What this person asked before. */
+function Earlier() {
+  const { workspace } = useShell();
+  const { data, error, hasNextPage, isFetchingNextPage, fetchNextPage } = useInfiniteQuery(
+    conversationsQuery(workspace.id),
+  );
+  const conversations = data?.pages.flatMap((page) => page.conversations) ?? [];
+  return (
+    <>
+      {conversations.length > 0 ? (
+        <section aria-labelledby="earlier" className="mt-4 flex flex-col gap-2">
+          <h2 id="earlier" className="px-3 text-sm font-medium text-muted-foreground">
+            Your conversations
+          </h2>
+          <ul>
+            {conversations.map((conversation) => (
+              <li key={conversation.id}>
+                <ConversationRow conversation={conversation} />
+              </li>
+            ))}
+          </ul>
+          {hasNextPage ? (
+            <div>
+              <PendingButton
+                variant="ghost"
+                size="sm"
+                pending={isFetchingNextPage}
+                onClick={() => void fetchNextPage()}
+              >
+                Show more
+              </PendingButton>
+            </div>
+          ) : null}
+        </section>
+      ) : null}
+      {error ? <ErrorText>{explain(error)}</ErrorText> : null}
+    </>
+  );
+}
+
+function ConversationRow({
+  conversation: { id, question, status, at },
+}: {
+  conversation: ConversationList["conversations"][number];
+}) {
+  const { workspace } = useShell();
+  const mark = isUnderWay(status) ? "Working" : status === "paused" ? "Paused" : null;
+  return (
+    <Item size="sm" render={<Link to={conversationPath(workspace.id, id)} />}>
+      <ItemContent className="min-w-0">
+        <ItemTitle className="max-w-full">
+          <span className="truncate">{question}</span>
+        </ItemTitle>
+      </ItemContent>
+      <ItemActions>
+        {mark ? <Badge variant="secondary">{mark}</Badge> : null}
+        <time dateTime={at} title={formatInstant(at)} className="text-muted-foreground">
+          {formatAgo(at)}
+        </time>
+      </ItemActions>
+    </Item>
   );
 }
 
@@ -108,7 +175,7 @@ function AskFailed({ error }: { error: Error }) {
   return (
     <ErrorText>
       {code === "already_created"
-        ? "An earlier try already sent a different question. Ask now sends this one too."
+        ? "An earlier try already sent something else. Sending now adds this too."
         : explain(error)}
     </ErrorText>
   );
@@ -128,13 +195,19 @@ function Thread({ conversation }: { conversation: Conversation }) {
   const { workspace } = useShell();
   const client = useQueryClient();
   const { id: conversationId, run } = conversation;
-  const { question, entries, answer, partial } = threadOf(conversation);
-  const isOpen = isUnderWay(run.status);
-  const isPaused = run.status === "paused";
+  const turns = turnsOf(conversation);
+  const isFollowUp = turns.length > 1;
+  const newest = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (isFollowUp) {
+      newest.current?.scrollIntoView();
+    }
+  }, [isFollowUp, run.id]);
   const stop = useMutation({
     mutationFn: () => call(endpoints.stopRun, { workspaceId: workspace.id, conversationId }, null),
     onSuccess: (stopped) => {
-      client.setQueryData(conversationQuery(workspace.id, conversationId).queryKey, stopped);
+      const { queryKey } = conversationQuery(workspace.id, conversationId);
+      client.setQueryData(queryKey, (saved) => mergeResponse(saved, stopped));
     },
   });
   return (
@@ -148,19 +221,19 @@ function Thread({ conversation }: { conversation: Conversation }) {
       }
     >
       <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6">
-        <Said text={question} />
-        {entries.length > 0 ? <Steps entries={entries} isOpen={isOpen || isPaused} /> : null}
-        {partial ? <Markdown workspaceId={workspace.id} text={partial} /> : null}
-        {/* Empty until the answer is finished, so that it is announced once and as a whole. */}
-        <section aria-label="Answer" aria-live="polite" className="empty:hidden">
-          {answer === undefined ? null : <Markdown workspaceId={workspace.id} text={answer} />}
-        </section>
-        {isOpen ? null : (
-          <Ended conversation={conversation} hasFindings={entries.length > 0 || Boolean(partial)} />
-        )}
-        {isOpen || isPaused ? (
+        {turns.slice(0, -1).map((turn) => (
+          <TurnView key={turn.run.id} turn={turn} />
+        ))}
+        {/* A follow-up gets a screen of its own, so that it is at the top with room for its answer. */}
+        <div
+          ref={newest}
+          className={`flex scroll-mt-16 flex-col gap-6 ${isFollowUp ? "min-h-svh" : "flex-1"}`}
+        >
+          {turns.slice(-1).map((turn) => (
+            <TurnView key={turn.run.id} turn={turn} isLatest />
+          ))}
           <div className="sticky bottom-0 mt-auto -mb-4 grid gap-4 bg-background py-4 md:-mb-8">
-            {isOpen ? (
+            {isUnderWay(run.status) ? (
               <div className="flex items-center justify-between gap-4">
                 <Marker role="status">
                   <MarkerIcon>
@@ -184,9 +257,30 @@ function Thread({ conversation }: { conversation: Conversation }) {
             {stop.error ? <ErrorText>{explain(stop.error)}</ErrorText> : null}
             <Say conversation={conversation} />
           </div>
-        ) : null}
+        </div>
       </div>
     </Screen>
+  );
+}
+
+/** One question, what Ask did about it and how that ended. */
+function TurnView({ turn, isLatest = false }: { turn: Turn; isLatest?: boolean }) {
+  const { workspace } = useShell();
+  const { run, question, entries, answer, partial } = turn;
+  const isOpen = isUnderWay(run.status);
+  return (
+    <>
+      <Said text={question} />
+      {entries.length > 0 ? (
+        <Steps entries={entries} isOpen={isOpen || run.status === "paused"} />
+      ) : null}
+      {partial ? <Markdown workspaceId={workspace.id} text={partial} /> : null}
+      {/* Empty until the answer is finished, so that it is announced once and as a whole. */}
+      <section aria-label="Answer" aria-live="polite" className="empty:hidden">
+        {answer === undefined ? null : <Markdown workspaceId={workspace.id} text={answer} />}
+      </section>
+      {isOpen ? null : <Ended turn={turn} isLatest={isLatest} />}
+    </>
   );
 }
 
@@ -203,26 +297,35 @@ function Said({ text }: { text: string }) {
   );
 }
 
-/** Adds to a question that is under way, or continues a paused one with or without a message. */
-function Say({ conversation }: { conversation: Conversation }) {
+/** One box for all a person can say. The server decides what it is, because the run may just have ended. */
+function Say({ conversation: { id, run } }: { conversation: Conversation }) {
   const { workspace } = useShell();
-  const isPaused = conversation.run.status === "paused";
-  const say = useSay(workspace.id, conversation);
+  const say = useSay(workspace.id, id);
   const form = useForm({ defaultValues: { text: "" } });
+  const isPaused = run.status === "paused";
+  const { label, placeholder, action } = isPaused
+    ? {
+        label: "Message (optional)",
+        placeholder: "Add a message, or just continue",
+        action: "Continue",
+      }
+    : isUnderWay(run.status)
+      ? { label: "Add a message", placeholder: "Add something while Ask works", action: "Send" }
+      : { label: "Follow-up", placeholder: "Ask a follow-up", action: "Ask" };
   return (
     <form
       noValidate
       className="grid gap-4"
       onSubmit={(event) =>
         void form.handleSubmit(({ text }) => {
-          say.mutate(
-            { text: text.trim() || null },
-            {
-              onSuccess: () => {
+          say.mutate(text.trim() || null, {
+            onSuccess: () => {
+              // Keeps what the person has typed since.
+              if (form.getValues("text") === text) {
                 form.reset();
-              },
+              }
             },
-          );
+          });
         })(event)
       }
     >
@@ -230,35 +333,29 @@ function Say({ conversation }: { conversation: Conversation }) {
         field={form.register("text", {
           validate: (text) =>
             (isPaused && !text.trim()) ||
-            (messageInput.shape.text.safeParse(text).error?.issues[0]?.message ?? true),
+            (messageText.safeParse(text).error?.issues[0]?.message ?? true),
         })}
-        label={isPaused ? "Message (optional)" : "Add a message"}
-        placeholder={isPaused ? "Add a message, or just continue" : "Add something while Ask works"}
+        label={label}
+        placeholder={placeholder}
         rows={2}
         error={form.formState.errors.text?.message}
-        action={isPaused ? "Continue" : "Send"}
+        action={action}
         isActionSpelledOut={isPaused}
         isPending={say.isPending}
       />
-      {say.error ? <ErrorText>{explainSay(say.error)}</ErrorText> : null}
+      {say.error ? <AskFailed error={say.error} /> : null}
     </form>
   );
 }
 
-function Ended({
-  conversation,
-  hasFindings,
-}: {
-  conversation: Conversation;
-  hasFindings: boolean;
-}) {
-  const { run } = conversation;
+function Ended({ turn, isLatest }: { turn: Turn; isLatest: boolean }) {
+  const { run, entries, partial } = turn;
   const used = run.used && describeUsed(run.used);
-  const kept = hasFindings ? " What it found so far stays here." : "";
+  const kept = entries.length > 0 || partial ? " What it found so far stays here." : "";
   return (
     <>
       {run.status === "stopped" ? (
-        <Marker role="status" variant="separator">
+        <Marker role={isLatest ? "status" : undefined} variant="separator">
           <MarkerContent>You stopped this.{kept}</MarkerContent>
         </Marker>
       ) : null}
@@ -267,7 +364,7 @@ function Ended({
           <CirclePause />
           <AlertTitle>Paused</AlertTitle>
           <AlertDescription>
-            {pauseOf(conversation)}
+            {pauseOf(turn)}
             {kept}
           </AlertDescription>
         </Alert>

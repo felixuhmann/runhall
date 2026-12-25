@@ -304,14 +304,13 @@ export const setBudget = (
   budget: z.input<typeof endpoints.setBudget.input>["budget"],
 ) => owner.ask(endpoints.setBudget, { workspaceId }, { budget });
 
-export const say = (asker: Person, target: Target, text: string, id: string = randomUUID()) =>
-  asker.ask(endpoints.sendMessage, target, { id, text });
-
-export const goOn = (
+/** Without text, this only continues a paused run. */
+export const say = (
   asker: Person,
   target: Target,
-  { id = randomUUID(), text = null }: { id?: string; text?: string | null } = {},
-) => asker.ask(endpoints.continueRun, target, { id, text });
+  text: string | null,
+  id: string = randomUUID(),
+) => asker.ask(endpoints.say, target, { id, text });
 
 export type Target = Awaited<ReturnType<typeof askNew>>;
 

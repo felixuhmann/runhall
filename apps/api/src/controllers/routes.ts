@@ -5,11 +5,11 @@ import { rateLimiter } from "hono-rate-limiter";
 import { z } from "zod";
 import {
   ask,
-  continueRun,
   followConversation,
+  listConversations,
   readConversation,
   readStepResults,
-  sendMessage,
+  say,
   stopRun,
 } from "../services/ask.ts";
 import { logFailure } from "../services/failure-log.ts";
@@ -278,6 +278,9 @@ export function registerRoutes(
     searchPages(runtime, actor, param("workspaceId"), input.query),
   );
 
+  signedIn(endpoints.conversations, (actor, { input, param }) =>
+    listConversations(runtime, actor, param("workspaceId"), input),
+  );
   signedIn(endpoints.ask, (actor, { input, param }) =>
     ask(runtime, actor, conversationIn(param), input),
   );
@@ -287,11 +290,8 @@ export function registerRoutes(
   signedIn(endpoints.stepResults, (actor, { number, param }) =>
     readStepResults(runtime, actor, conversationIn(param), number("position")),
   );
-  signedIn(endpoints.sendMessage, (actor, { input, param }) =>
-    sendMessage(runtime, actor, conversationIn(param), input),
-  );
-  signedIn(endpoints.continueRun, (actor, { input, param }) =>
-    continueRun(runtime, actor, conversationIn(param), input),
+  signedIn(endpoints.say, (actor, { input, param }) =>
+    say(runtime, actor, conversationIn(param), input),
   );
   signedIn(endpoints.stopRun, (actor, { param }) => stopRun(runtime, actor, conversationIn(param)));
   const { conversationStream } = endpoints;

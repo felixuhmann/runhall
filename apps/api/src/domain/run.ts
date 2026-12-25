@@ -1,5 +1,5 @@
 import { pauseReason } from "@company/shared";
-import type { Conversation, ConversationEvent, PauseReason, Reply } from "@company/shared";
+import type { ConversationEvent, PauseReason, Reply, Run } from "@company/shared";
 import { modelMessageSchema, tokenUsage } from "ai";
 import type { AssistantModelMessage, ModelMessage, ToolModelMessage } from "ai";
 import { z } from "zod";
@@ -21,7 +21,8 @@ const request = z.object({
 });
 
 const runEvent = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("question"), content: text }),
+  /** Begins a run. Only a follow-up has the ID that the browser gave it. */
+  z.object({ kind: z.literal("question"), content: text.extend({ id: z.string().optional() }) }),
   z.object({ kind: z.literal("message"), content: text.extend({ id: z.string() }) }),
   z.object({
     kind: z.literal("step"),
@@ -50,7 +51,7 @@ const runEvent = z.discriminatedUnion("kind", [
     }),
   }),
 ]);
-export type Draft = NonNullable<Conversation["run"]["draft"]>;
+export type Draft = NonNullable<Run["draft"]>;
 export type Reason = PauseReason;
 export type RunEvent = z.infer<typeof runEvent>;
 type ContentOf<Kind extends RunEvent["kind"]> = Extract<RunEvent, { kind: Kind }>["content"];
@@ -204,7 +205,7 @@ export function contextSize(saved: Array<Saved>, messages: Array<Placed>): numbe
 }
 
 /** What a run used. `isCutOff` says that one of its requests ended without a report. */
-export function usedBy(own: Array<Saved>, isCutOff: boolean): Conversation["run"]["used"] {
+export function usedBy(own: Array<Saved>, isCutOff: boolean): Run["used"] {
   const requests = own.flatMap(({ event }) =>
     event.kind === "step" || event.kind === "summary" ? [event.content] : [],
   );

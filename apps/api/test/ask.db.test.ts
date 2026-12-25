@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
 import { conversation as conversationContract, endpoints } from "@company/shared";
-import type { Conversation } from "@company/shared";
+import type { Conversation, ConversationList } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
+import { z } from "zod";
 import {
   addPage,
   askNew,
@@ -15,6 +17,7 @@ import {
   problem,
   read,
   requestsAbout,
+  say,
   startApp,
   stored,
   unrestricted,
@@ -108,7 +111,9 @@ describe.concurrent("asking", () => {
           lookups: [],
         },
       ],
+      earlier: [],
       run: {
+        id: expect.any(String),
         status: "complete",
         reason: null,
         draft: null,
@@ -419,6 +424,208 @@ describe.concurrent("stopping", () => {
     const target = await askNew(member, workspaceId, "Is it done?");
     const complete = await untilRun(member, target, "complete");
     await expect(member.ask(endpoints.stopRun, target, null)).resolves.toEqual(complete);
+  });
+});
+
+/** The messages in the newest model request about this, without the instructions. */
+const lastSent = (question: string) =>
+  z
+    .object({ messages: z.array(z.looseObject({ role: z.string(), content: z.unknown() })) })
+    .parse(requestsAbout(question).at(-1)?.body)
+    .messages.slice(1);
+
+describe.concurrent("a follow-up", () => {
+  it("gets what came before, and a new conversation gets none of it", async () => {
+    const workspaceId = await team("researcher");
+    const body = "The launch moved because of the supplier. Noor decided.";
+    await addPage(owner, workspaceId, { title: "Launch plan", body });
+    const [first, second] = [
+      "Why did the launch move " + workspaceId.slice(0, 5),
+      "Who decided that?",
+    ];
+    const target = await askNew(member, workspaceId, first);
+    const { events, run } = await untilRun(member, target, "complete");
+
+    const asked = await say(member, target, second);
+    expect(asked).toMatchObject({ earlier: [run], run: { status: "queued", used: null } });
+    expect(asked.events).toEqual([
+      ...events,
+      { position: events.length + 1, kind: "question", text: second },
+    ]);
+    const complete = await untilRun(member, target, "complete");
+    expect(complete.events.slice(0, events.length)).toEqual(events);
+    expect(complete.earlier).toEqual([run]);
+    // The search for the longest word of the question finds the same page.
+    expect(complete.run.used).toEqual({ usd: 0.000375, tokens: 75, isAtLeast: false });
+
+    const sent = lastSent(first);
+    const place = sent.findIndex(({ content }) => content === second);
+    expect(sent[0]).toMatchObject({ role: "user", content: first });
+    expect(sent.slice(1, place).map(({ role }) => role)).toEqual([
+      "assistant",
+      "tool",
+      "assistant",
+      "tool",
+      "assistant",
+    ]);
+    expect(sent[place - 1]).toMatchObject({ content: expect.stringContaining(body) });
+
+    const other = "Is this new " + workspaceId;
+    await untilRun(member, await askNew(member, workspaceId, other), "complete");
+    const { body: fresh } = requestsAbout(other)[0] ?? {};
+    expect(JSON.stringify(fresh)).not.toMatch(/supplier|Who decided/u);
+  });
+
+  it("goes on from what a stopped run had written", async () => {
+    const workspaceId = await team("slow-researcher");
+    const first = "What takes so long in " + workspaceId;
+    const target = await askNew(member, workspaceId, first);
+    await untilDraft(member, target, "Thought 2.");
+    const stopped = await member.ask(endpoints.stopRun, target, null);
+    await pickModel(owner, workspaceId, "researcher");
+    await say(member, target, "Shorter?");
+    const { earlier } = await untilRun(member, target, "complete");
+    expect(earlier).toEqual([stopped.run]);
+    const sent = lastSent(first);
+    const place = sent.findIndex(({ content }) => content === "Shorter?");
+    expect(sent[place - 1]).toMatchObject({
+      role: "assistant",
+      content: expect.stringMatching(/^Thought 1\. Thought 2\./u),
+    });
+  });
+
+  it("starts one run, also when it is sent twice or together with another", async () => {
+    const workspaceId = await team("steps-0-every-500");
+    const target = await askNew(member, workspaceId, "First?");
+    await untilRun(member, target, "complete");
+    const id = randomUUID();
+    await Promise.all([
+      say(member, target, "Second?", id),
+      say(member, target, "Second?", id),
+      say(member, target, "Third?"),
+    ]);
+    await expect(
+      outcome(member.call(endpoints.say, target, { id, text: "Fourth?" })),
+    ).resolves.toEqual(problem(409, "already_created"));
+    const complete = await untilRun(member, target, "complete");
+    await expect(say(member, target, "Second?", id)).resolves.toEqual(complete);
+    const said = complete.events.filter(({ kind }) => kind !== "step");
+    expect(said.map(({ kind }) => kind)).toEqual(["question", "question", "message"]);
+    expect((await stored(workspaceId)).runs).toHaveLength(2);
+    await expect(jobsOf(target)).resolves.toHaveLength(2);
+  });
+
+  it("is answered when it is sent at the moment the answer completes", async () => {
+    const workspaceId = await team("steps-0-every-300");
+    const first = "Is it ready in " + workspaceId;
+    const target = await askNew(member, workspaceId, first);
+    await vi.waitFor(() => {
+      expect(requestsAbout(first)).toHaveLength(1);
+    });
+    const id = randomUUID();
+    // The worker waits to save the answer, and both tries wait behind it.
+    const sending = await unrestricted(async (tx) => {
+      await tx.$queryRaw`SELECT 1 FROM run WHERE workspace_id = ${workspaceId}::uuid FOR UPDATE`;
+      await untilBlocked(tx);
+      const tries = [1, 2].map(() => say(member, target, "One more thing", id));
+      await sleep(300);
+      return { tries };
+    });
+    await Promise.all(sending.tries);
+    const { events } = await untilRun(member, target, "complete");
+    const said = events.filter((event) => "text" in event && event.text === "One more thing");
+    expect(said).toHaveLength(1);
+    expect(events.at(-1)).toMatchObject({ kind: "step", text: "Done after 0 steps." });
+    expect(lastSent(first).at(-1)).toMatchObject({ role: "user", content: "One more thing" });
+  });
+
+  it("needs a model, and changes nothing without one", async () => {
+    const workspaceId = await team("researcher");
+    const target = await askNew(member, workspaceId, "Is there a model?");
+    const complete = await untilRun(member, target, "complete");
+    const { connections } = await owner.ask(endpoints.modelSettings, { workspaceId }, null);
+    await owner.ask(
+      endpoints.removeConnection,
+      { workspaceId, connectionId: connections[0]?.id ?? "" },
+      null,
+    );
+    const input = { id: randomUUID(), text: "And now?" };
+    await expect(outcome(member.call(endpoints.say, target, input))).resolves.toEqual(
+      problem(409, "no_model"),
+    );
+    await expect(read(member, target)).resolves.toEqual(complete);
+  });
+
+  it("tells a browser that missed the end of the first run how it ended", async () => {
+    const workspaceId = await team("steps-2-every-200");
+    const target = await askNew(member, workspaceId, "Who missed it?");
+    const { events, run } = await untilRun(member, target, "complete");
+    await say(member, target, "And this?");
+    const updates = [];
+    for await (const { conversation } of follow(member, target, "2")) {
+      updates.push(conversation);
+    }
+    expect(updates[0]?.earlier).toEqual([run]);
+    expect(updates[0]?.events.slice(0, 2)).toEqual(events.slice(2));
+    expect(updates.at(-1)).toMatchObject({ earlier: [run], run: { status: "complete" } });
+  });
+});
+
+const list = (asker: Person, workspaceId: string, after: ConversationList["next"] = null) =>
+  asker.ask(endpoints.conversations, { workspaceId }, { after });
+
+describe.concurrent("the list of conversations", () => {
+  it("has the newest activity first, with the first question and the status", async () => {
+    const workspaceId = await team("steps-0");
+    await expect(list(member, workspaceId)).resolves.toEqual({ conversations: [], next: null });
+    const long = "Why? " + "x".repeat(300);
+    const one = await askNew(member, workspaceId, long);
+    await untilRun(member, one, "complete");
+    await pickModel(owner, workspaceId, "quotes-and-fails");
+    const two = await askNew(member, workspaceId, "Two?");
+    await untilRun(member, two, "paused");
+    const at = expect.any(String);
+    const second = { id: two.conversationId, question: "Two?", status: "paused", at };
+    const first = { id: one.conversationId, question: long.slice(0, 200), at };
+    await expect(list(member, workspaceId)).resolves.toEqual({
+      conversations: [second, { ...first, status: "complete" }],
+      next: null,
+    });
+
+    await pickModel(owner, workspaceId, "silent");
+    await say(member, one, "And then?");
+    const { conversations } = await list(member, workspaceId);
+    expect(conversations).toEqual([
+      { ...first, status: expect.stringMatching(/^(?:queued|running)$/u) },
+      second,
+    ]);
+  });
+
+  it("comes in pages", async () => {
+    const workspaceId = await team("steps-0");
+    const targets = await Promise.all(
+      Array.from({ length: 23 }, (_, index) => askNew(member, workspaceId, `Question ${index}`)),
+    );
+    await Promise.all(targets.map((target) => untilRun(member, target, "complete")));
+    const first = await list(member, workspaceId);
+    const second = await list(member, workspaceId, first.next);
+    expect([first.conversations.length, second.conversations.length]).toEqual([20, 3]);
+    expect(second.next).toBeNull();
+    const all = [...first.conversations, ...second.conversations];
+    expect(new Set(all.map(({ id }) => id))).toEqual(
+      new Set(targets.map(({ conversationId }) => conversationId)),
+    );
+    const times = all.map(({ at }) => at);
+    expect(times).toEqual(times.toSorted().toReversed());
+  });
+
+  it("has only what the person asked in this workspace", async () => {
+    const [workspaceId, other] = [await team("steps-0"), await team("steps-0")];
+    const own = await askNew(owner, workspaceId, "Mine?");
+    await askNew(member, workspaceId, "Secret?");
+    await askNew(owner, other, "Elsewhere?");
+    const { conversations } = await list(owner, workspaceId);
+    expect(conversations.map(({ id }) => id)).toEqual([own.conversationId]);
   });
 });
 

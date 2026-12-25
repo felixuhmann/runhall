@@ -1,6 +1,6 @@
 import type { Conversation } from "@company/shared";
 import { describe, expect, it } from "vite-plus/test";
-import { activityOf, mergeConversation, mergeResponse, pauseOf, threadOf } from "./ask.ts";
+import { activityOf, mergeConversation, mergeResponse, pauseOf, turnsOf } from "./ask.ts";
 
 const question = { position: 1, kind: "question" as const, text: "Why?" };
 const search = { kind: "search" as const, query: "launch", found: 1 };
@@ -12,14 +12,24 @@ const step = (position: number, reply: Partial<Omit<Draft, "doing">>) => ({
   lookups: [],
   ...reply,
 });
+const first: Conversation["run"] = {
+  id: "11111111-6f0c-4d0e-9d3b-0a4a3c1f7e11",
+  status: "running",
+  reason: null,
+  draft: null,
+  used: null,
+};
+const second = { ...first, id: "22222222-6f0c-4d0e-9d3b-0a4a3c1f7e11" };
 const conversation = (
   events: Conversation["events"],
   run: Partial<Conversation["run"]> = {},
 ): Conversation => ({
   id: "4d1c5a4e-6f0c-4d0e-9d3b-0a4a3c1f7e11",
   events,
-  run: { status: "running", reason: null, draft: null, used: null, ...run },
+  earlier: [],
+  run: { ...first, ...run },
 });
+const threadOf = (it: Conversation) => turnsOf(it)[0];
 
 describe("merging an update", () => {
   const steps = [step(2, { lookups: [search] }), step(3, { text: "Done" })];
@@ -42,6 +52,24 @@ describe("merging an update", () => {
     const paused = conversation([question], { status: "paused", reason: "model_failed" });
     expect(mergeResponse(paused, late)).toEqual(late);
     expect(mergeResponse(undefined, late)).toEqual(late);
+  });
+
+  it("never goes back to a run that has ended", () => {
+    const ended = conversation([question, ...steps], { status: "complete" });
+    const followed = {
+      ...conversation([question, ...steps, { ...question, position: 4 }]),
+      earlier: [ended.run],
+      run: second,
+    };
+    const late = conversation([question]);
+    expect(mergeConversation(followed, late)).toEqual(followed);
+    expect(mergeResponse(followed, late)).toEqual(followed);
+    expect(mergeResponse(late, followed)).toEqual(followed);
+    expect(mergeResponse(ended, late)).toEqual(ended);
+    expect(mergeResponse(late, ended)).toEqual(ended);
+    // The stream leaves out earlier runs that have not changed.
+    const news = conversation([step(5, {})], { ...second, draft: null });
+    expect(mergeConversation(followed, news)).toMatchObject({ earlier: [ended.run], run: second });
   });
 });
 
@@ -69,8 +97,30 @@ describe("a thread", () => {
   it("shows a step in progress below the finished ones", () => {
     const draft = { text: "Let me look.", lookups: [{ ...search, found: null }], doing: null };
     const thread = threadOf(conversation([question, looked], { draft }));
-    expect(thread.entries).toEqual([looked, { ...draft, kind: "step" }]);
-    expect(thread.partial).toBeUndefined();
+    expect(thread?.entries).toEqual([looked, { ...draft, kind: "step" }]);
+    expect(thread?.partial).toBeUndefined();
+  });
+
+  it("keeps each question with its own steps and answer", () => {
+    const events = [
+      question,
+      looked,
+      step(3, { text: "Because." }),
+      { position: 4, kind: "question" as const, text: "Who decided?" },
+      step(5, { lookups: [search] }),
+      { position: 6, kind: "stopped" as const, text: "It was" },
+      { position: 7, kind: "question" as const, text: "Well?" },
+    ];
+    const complete = { ...first, status: "complete" as const };
+    const stopped = { ...second, status: "stopped" as const };
+    const latest = { ...first, id: "33333333-6f0c-4d0e-9d3b-0a4a3c1f7e11" };
+    expect(
+      turnsOf({ ...conversation(events), earlier: [complete, stopped], run: latest }),
+    ).toMatchObject([
+      { run: complete, question: "Why?", entries: [looked], answer: "Because." },
+      { run: stopped, question: "Who decided?", answer: undefined, partial: "It was" },
+      { run: latest, question: "Well?", entries: [], answer: undefined, partial: undefined },
+    ]);
   });
 
   it("keeps what Stop cut off", () => {
@@ -85,30 +135,31 @@ describe("a long thread", () => {
   const message = { position: 3, kind: "message" as const, text: "Only this year" };
   const summary = { position: 5, kind: "summary" as const, text: "So far", upTo: 4 };
   const steps = [2, 4, 6].map((position) => step(position, { lookups: [search] }));
-  const [first, second, third] = steps;
+  const [one, two, three] = steps;
   const events = [question, ...steps, message, summary].toSorted((a, b) => a.position - b.position);
 
   it("shows messages in their place, and how many steps a summary stands for", () => {
-    expect(threadOf(conversation(events)).entries).toEqual([
-      first,
+    expect(threadOf(conversation(events))?.entries).toEqual([
+      one,
       message,
-      second,
+      two,
       { kind: "summary", text: "So far", count: 2 },
-      third,
+      three,
     ]);
   });
 
   it("shows the answer of the last step before the limit, until the run goes on", () => {
     const answered = [...events, step(7, { text: "Mostly." })];
     const paused = { status: "paused", reason: "too_many_steps" } as const;
-    expect(threadOf(conversation(answered, paused)).answer).toBe("Mostly.");
-    expect(threadOf(conversation(answered)).answer).toBeUndefined();
-    expect(threadOf(conversation(answered)).entries.at(-1)).toMatchObject({ text: "Mostly." });
+    expect(threadOf(conversation(answered, paused))?.answer).toBe("Mostly.");
+    expect(threadOf(conversation(answered))?.answer).toBeUndefined();
+    expect(threadOf(conversation(answered))?.entries.at(-1)).toMatchObject({ text: "Mostly." });
   });
 
   it("names the call that was repeated", () => {
-    const run = { status: "paused", reason: "repeated_call" } as const;
-    expect(pauseOf(conversation(events, run))).toBe(
+    const run = { ...first, status: "paused", reason: "repeated_call" } as const;
+    const [turn] = turnsOf(conversation(events, run));
+    expect(turn && pauseOf(turn)).toBe(
       "Ask did the same thing 20 times in a row. Searching for “launch”.",
     );
   });

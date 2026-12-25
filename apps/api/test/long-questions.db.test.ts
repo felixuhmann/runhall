@@ -7,7 +7,6 @@ import {
   addPage,
   askNew,
   found,
-  goOn,
   jobsOf,
   join,
   outcome,
@@ -96,7 +95,7 @@ describe.concurrent("a message during a run", () => {
     const id = randomUUID();
     await Promise.all([1, 2].map(() => say(member, target, "Only look at 2026", id)));
     await expect(
-      outcome(member.call(endpoints.sendMessage, target, { id, text: "Another" })),
+      outcome(member.call(endpoints.say, target, { id, text: "Another" })),
     ).resolves.toEqual(problem(409, "already_created"));
 
     const complete = await untilRun(member, target, "complete");
@@ -135,26 +134,24 @@ describe.concurrent("a message during a run", () => {
     ]);
   });
 
-  it("is refused once the run has ended, but not when it was already added", async () => {
+  it("is a follow-up once the run has ended, but not when it was already added", async () => {
     const workspaceId = await team("steps-3-every-200");
     const target = await askNew(member, workspaceId, "Too late?");
     const id = randomUUID();
     await say(member, target, "In time", id);
     const complete = await untilRun(member, target, "complete");
     await expect(say(member, target, "In time", id)).resolves.toEqual(complete);
+    // Continue in a window that has not heard of the answer yet.
+    await expect(say(member, target, null)).resolves.toEqual(complete);
     const late = { id: randomUUID(), text: "Late" };
-    for (const [asker, answer] of [
-      [member, problem(409, "run_ended")],
-      [owner, problem(404, "not_found")],
-    ] as const) {
-      await expect(
-        Promise.all([
-          outcome(asker.call(endpoints.sendMessage, target, late)),
-          outcome(asker.call(endpoints.continueRun, target, late)),
-        ]),
-      ).resolves.toEqual([answer, answer]);
-    }
+    await expect(outcome(owner.call(endpoints.say, target, late))).resolves.toEqual(
+      problem(404, "not_found"),
+    );
     await expect(read(member, target)).resolves.toEqual(complete);
+    const { run, earlier, events } = await say(member, target, "Late");
+    expect(run.status).toBe("queued");
+    expect(earlier).toEqual([complete.run]);
+    expect(events.at(-1)).toMatchObject({ kind: "question", text: "Late" });
   });
 });
 
@@ -174,14 +171,12 @@ describe("Continue", () => {
       refused,
     );
     const input = { id: randomUUID(), text: "Keep it short" };
-    await expect(outcome(member.call(endpoints.continueRun, target, input))).resolves.toEqual(
-      refused,
-    );
+    await expect(outcome(member.call(endpoints.say, target, input))).resolves.toEqual(refused);
     await expect(read(member, target)).resolves.toEqual(paused);
 
     await setBudget(owner, workspaceId, { unit: "usd", amount: 1 });
-    await Promise.all([1, 2].map(() => goOn(member, target, input)));
-    await goOn(member, target);
+    await Promise.all([1, 2].map(() => say(member, target, input.text, input.id)));
+    await say(member, target, null);
     const complete = await untilRun(member, target, "complete");
     expect(kindsOf(complete).filter((kind) => kind === "continued")).toHaveLength(1);
     expect(complete.events[4]).toMatchObject({ text: "Keep it short", reason: "budget_used_up" });
@@ -193,33 +188,17 @@ describe("Continue", () => {
     expect(complete.run.used).toEqual({ usd: 7 * COST, tokens: 175, isAtLeast: false });
   });
 
-  it("keeps a message to a paused run for later", async () => {
-    const workspaceId = await team("refuses-401");
-    const question = "Who refused in " + workspaceId;
-    const target = await askNew(member, workspaceId, question);
-    await untilRun(member, target, "paused");
-    await expect(say(member, target, "Take your time")).resolves.toMatchObject({
-      run: { status: "paused", reason: "model_failed" },
-    });
-    await pickModel(owner, workspaceId, "steps-1");
-    await goOn(member, target);
-    await untilRun(member, target, "complete");
-    expect(sentTo(question)[1]?.messages.map(({ content }) => content)).toEqual([
-      question,
-      "Take your time",
-      "Continue.",
-    ]);
-  });
-
   it("goes on when its message arrived before the pause without an answer", async () => {
-    const workspaceId = await team("refuses-401");
-    const question = "Did it arrive in " + workspaceId;
-    const target = await askNew(member, workspaceId, question);
-    await untilRun(member, target, "paused");
+    const workspaceId = await team("refuses-429-for-1");
+    const target = await askNew(member, workspaceId, "Did it arrive?");
+    await untilRetrying(target);
     const input = { id: randomUUID(), text: "Only 2026" };
     await say(member, target, input.text, input.id);
+    await untilRun(member, target, "paused");
     await pickModel(owner, workspaceId, "steps-1");
-    await expect(goOn(member, target, input)).resolves.toMatchObject({ run: { status: "queued" } });
+    await expect(say(member, target, input.text, input.id)).resolves.toMatchObject({
+      run: { status: "queued" },
+    });
     const { events } = await untilRun(member, target, "complete");
     expect(events.slice(1, 3)).toMatchObject([
       { kind: "message", text: "Only 2026" },
@@ -244,7 +223,7 @@ describe("Continue", () => {
       );
     });
     const input = { id: randomUUID(), text: "Go" };
-    const { status } = await member.call(endpoints.continueRun, target, input);
+    const { status } = await member.call(endpoints.say, target, input);
     await unrestricted((tx) => tx.$executeRawUnsafe(`DROP FUNCTION ${name} CASCADE`));
     logged.mockRestore();
     expect(status).toBe(500);
@@ -398,9 +377,50 @@ describe.concurrent("a long run", () => {
     expect(last?.hasTools).toBe(false);
     expect(last?.messages.at(-1)?.content).toContain("This is the last step for now");
 
-    await goOn(member, target);
+    await say(member, target, null);
     const complete = await untilRun(member, target, "complete");
     expect(kindsOf(complete).slice(501)).toEqual(["continued", "step", "step"]);
+  });
+});
+
+describe.concurrent("a follow-up", () => {
+  it("still gets every question, and the summary in place of older steps", async () => {
+    const workspaceId = await team("notes-40-within-1200", 1200);
+    const [first, second] = ["List the notes of " + workspaceId, "And the later ones?"];
+    const target = await askNew(member, workspaceId, first);
+    const { run } = await untilRun(member, target, "complete");
+    const before = sentTo(first).length;
+
+    await pickModel(owner, workspaceId, "notes-80-within-1200", { contextWindow: 1200 });
+    await say(member, target, second);
+    const complete = await untilRun(member, target, "complete");
+    expect(complete.events.at(-1)).toMatchObject({ text: "Done after 80 notes." });
+    expect(complete.earlier).toEqual([run]);
+
+    const sent = sentTo(first)
+      .slice(before)
+      .filter(({ hasTools }) => hasTools);
+    const [next, last] = [sent[0]?.messages ?? [], sent.at(-1)?.messages ?? []];
+    expect(next.slice(0, 2)).toMatchObject([
+      { content: first },
+      { content: expect.stringContaining("Took everything up to note") },
+    ]);
+    expect(next.at(-1)).toMatchObject({ role: "user", content: second });
+    // Newer summaries have replaced the end of the first run by now.
+    expect(last.slice(0, 2).map(({ content }) => content)).toEqual([first, second]);
+    expect(JSON.stringify(last)).not.toContain("Done after 40 notes.");
+  });
+
+  it("counts repeated calls from zero", async () => {
+    const workspaceId = await team("repeats");
+    const target = await askNew(member, workspaceId, "Once?");
+    await untilSteps(target, 5);
+    await member.ask(endpoints.stopRun, target, null);
+    await say(member, target, "Twice?");
+    const { run, events } = await untilRun(member, target, "paused");
+    expect(run.reason).toBe("repeated_call");
+    const start = events.findLastIndex(({ kind }) => kind === "question");
+    expect(events.slice(start + 1)).toHaveLength(20);
   });
 });
 
@@ -476,7 +496,7 @@ describe.concurrent("the same tool call again and again", () => {
     const last = JSON.stringify(sentTo(question).at(-1)?.messages);
     expect(last.split("Note from Runhall")).toHaveLength(2);
 
-    expect((await goOn(member, target)).run.status).toBe("queued");
+    expect((await say(member, target, null)).run.status).toBe("queued");
     expect((await untilRun(member, target, "paused")).events).toHaveLength(42);
   });
 });
@@ -502,7 +522,7 @@ describe.concurrent("what a run used", () => {
     await untilRun(member, target, "paused");
     await setBudget(owner, workspaceId, null);
     await pickModel(owner, workspaceId, "steps-2-unpriced");
-    await goOn(member, target);
+    await say(member, target, null);
     const { run } = await untilRun(member, target, "complete");
     expect(run.used).toEqual({ usd: null, tokens: 75, isAtLeast: false });
   });
@@ -526,7 +546,7 @@ describe.concurrent("what a run used", () => {
       (tx) =>
         tx.$executeRaw`UPDATE model_usage SET month = month - interval '1 month' WHERE workspace_id = ${workspaceId}::uuid`,
     );
-    await goOn(member, target);
+    await say(member, target, null);
     const { events } = await untilRun(member, target, "paused");
     expect(events.at(-1)).toMatchObject({ kind: "step" });
   });

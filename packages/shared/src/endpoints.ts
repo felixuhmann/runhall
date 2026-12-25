@@ -4,8 +4,9 @@ import {
   askModel,
   budget,
   changeRoleInput,
-  continueInput,
   conversation,
+  conversationList,
+  conversationsInput,
   createPageInput,
   createWorkspaceInput,
   editWorkspaceInput,
@@ -17,7 +18,6 @@ import {
   joinPreview,
   me,
   member,
-  messageInput,
   modelSettings,
   page,
   pageListItem,
@@ -28,6 +28,7 @@ import {
   saveConnectionInput,
   saveConnectionResult,
   savePageInput,
+  sayInput,
   searchPagesInput,
   stepResults,
   setPageAccessInput,
@@ -202,6 +203,13 @@ export const endpoints = {
     output: z.array(pageMatch),
   },
 
+  /** The caller's own, newest activity first. The input holds where the page before ended. */
+  conversations: {
+    method: "POST",
+    path: `${workspacePath}/conversations`,
+    input: conversationsInput,
+    output: conversationList,
+  },
   /**
    * The client picks the ID, so repeating the request returns the same conversation. Repeating it
    * with another question answers `already_created`. Answers `no_model` when the owner picked none
@@ -217,9 +225,9 @@ export const endpoints = {
     output: stepResults,
   },
   /**
-   * Server-sent events. Each holds this output with only the events that are new, and its ID is the
-   * position of the last one. `Last-Event-ID` resumes after that position. The stream ends when the
-   * run does, and after a few minutes so that a new request checks the session again.
+   * Server-sent events. Each holds this output with only the events that are new, and with the
+   * earlier runs only when a run has begun or ended. Its ID is the position of the last event.
+   * `Last-Event-ID` resumes after that position. The stream ends when the run does, and after a few minutes so that a new request checks the session again.
    */
   conversationStream: {
     method: "GET",
@@ -228,23 +236,14 @@ export const endpoints = {
     output: conversation,
   },
   /**
-   * The next step gets the message. Repeating the request adds it once. Repeating it with another
-   * text answers `already_created`. Answers `run_ended` once the run is complete or stopped.
+   * Adds to a run that is under way, continues one that is paused, and asks a follow-up when the
+   * last one has ended. Repeating the request does it once. Repeating it with another text answers
+   * `already_created`. Continuing and following up refuse like `ask`.
    */
-  sendMessage: {
+  say: {
     method: "POST",
     path: `${conversationPath}/messages`,
-    input: messageInput,
-    output: conversation,
-  },
-  /**
-   * Goes on after the last finished step of a paused run. Repeating the request, or sending it
-   * while the run is under way, continues once and still adds the message. Refuses like `ask`.
-   */
-  continueRun: {
-    method: "POST",
-    path: `${conversationPath}/continue`,
-    input: continueInput,
+    input: sayInput,
     output: conversation,
   },
   /** Keeps the text so far. Stopping a run that has ended changes nothing. */

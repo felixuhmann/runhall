@@ -16,6 +16,11 @@ export interface Claim extends RunKey {
   claim: number;
 }
 
+type RunStatus = Prisma.RunModel["status"];
+
+/** How much of a question names its conversation in a list. */
+const QUESTION_START = 200;
+
 const storableText = (text: string) => text.replaceAll("\0", "").toWellFormed();
 
 /** PostgreSQL stores neither NUL nor halves of characters, and a model can send both. */
@@ -67,6 +72,26 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
     return count === 1;
   };
 
+  /** Stamped here because the transaction may have started long before it got the lock. */
+  const start = async (
+    userId: string,
+    { conversationId, runId }: RunKey,
+    question: { id?: string; text: string },
+  ) => {
+    await tx.run.createMany({
+      data: { workspaceId, id: runId, conversationId, createdAt: new Date() },
+    });
+    await append({ conversationId, runId }, { kind: "question", content: question });
+    await queue.add(tx, conversationId, { workspaceId, userId, runId, claim: 0 });
+  };
+
+  const lockRuns = (conversationId: string) =>
+    tx.$queryRaw<Array<{ id: string; status: RunStatus; reason: string | null; claim: number }>>`
+      SELECT "id", "status"::text, "reason", "claim" FROM "run"
+      WHERE "workspace_id" = ${workspaceId}::uuid AND "conversation_id" = ${conversationId}::uuid
+      ORDER BY "created_at" DESC
+      FOR UPDATE`;
+
   const hasMessageAfter = async ({ conversationId }: Claim, position: number) =>
     (await tx.event.count({
       where: { workspaceId, conversationId, kind: "message", position: { gt: position } },
@@ -88,17 +113,38 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
       if (count === 0) {
         return false;
       }
-      await tx.run.createMany({ data: { workspaceId, id: runId, conversationId } });
-      await append({ conversationId, runId }, { kind: "question", content: { text: question } });
-      await queue.add(tx, conversationId, { workspaceId, userId, runId, claim: 0 });
+      await start(userId, { conversationId, runId }, { text: question });
       return true;
     },
 
-    latest: (conversationId: string) =>
-      tx.run.findFirst({
+    /** Needs `hold`, and a run that has ended. */
+    followUp: start,
+
+    /** The latest activity first, and only what comes after `after`. */
+    conversations: (after: { at: string; id: string } | null, limit: number) =>
+      tx.$queryRaw<Array<{ id: string; question: string; status: RunStatus; at: Date }>>`
+        SELECT c."id", left(first."content"->>'text', ${QUESTION_START}) AS "question",
+          r."status"::text, last."created_at" AS "at"
+        FROM "conversation" c
+        JOIN LATERAL (
+          SELECT e."run_id", e."created_at" FROM "event" e
+          WHERE e."workspace_id" = c."workspace_id" AND e."conversation_id" = c."id"
+          ORDER BY e."position" DESC LIMIT 1
+        ) last ON true
+        JOIN "run" r ON r."workspace_id" = c."workspace_id" AND r."id" = last."run_id"
+        JOIN "event" first
+          ON first."workspace_id" = c."workspace_id" AND first."conversation_id" = c."id" AND first."position" = 1
+        WHERE c."workspace_id" = ${workspaceId}::uuid
+          AND ${after ? Prisma.sql`(last."created_at", c."id") < (${after.at}::timestamptz, ${after.id}::uuid)` : Prisma.sql`true`}
+        ORDER BY last."created_at" DESC, c."id" DESC
+        LIMIT ${limit}`,
+
+    /** The runs of a conversation, oldest first. */
+    list: (conversationId: string) =>
+      tx.run.findMany({
         where: { workspaceId, conversationId },
         select: { id: true, status: true, reason: true, draft: true, cutOff: true },
-        orderBy: { createdAt: "desc" },
+        orderBy: { createdAt: "asc" },
       }),
 
     events: async (conversationId: string, after = 0) => {
@@ -124,27 +170,22 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
 
     /** The latest run. It stays as it is until the transaction ends. */
     hold: async (conversationId: string) => {
-      await tx.$queryRaw`
-        SELECT 1 FROM "run"
-        WHERE "workspace_id" = ${workspaceId}::uuid AND "conversation_id" = ${conversationId}::uuid
-        FOR UPDATE`;
-      return tx.run.findFirst({
-        where: { workspaceId, conversationId },
-        select: { id: true, status: true, reason: true, claim: true },
-        orderBy: { createdAt: "desc" },
-      });
+      // Whoever had the locks before may have added a run, which only a second look can see.
+      await lockRuns(conversationId);
+      const [latest] = await lockRuns(conversationId);
+      return latest;
     },
 
-    /** The message or Continue that a browser gave this ID. */
+    /** The message, Continue or follow-up that a browser gave this ID. */
     said: async (conversationId: string, id: string) => {
       const stored = await tx.event.findFirst({
         where: { workspaceId, conversationId, content: { path: ["id"], equals: id } },
-        select: { kind: true, content: true },
+        select: { runId: true, kind: true, content: true },
       });
-      return stored && readEvent(stored);
+      return stored && { runId: stored.runId, ...readEvent(stored) };
     },
 
-    /** Needs `hold`. */
+    /** Needs `hold`, and a run that is under way. */
     addMessage: (run: RunKey, message: { id: string; text: string }) =>
       append(run, { kind: "message", content: message }),
 

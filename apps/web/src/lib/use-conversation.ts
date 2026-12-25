@@ -1,5 +1,4 @@
 import { endpoints, isUnderWay } from "@company/shared";
-import type { ContinueInput, Conversation } from "@company/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { call, codeOf, fillPath } from "./api.ts";
@@ -12,10 +11,12 @@ export function useConversation(workspaceId: string, conversationId: string) {
   const client = useQueryClient();
   const query = useQuery(conversationQuery(workspaceId, conversationId));
   const [attempt, setAttempt] = useState(0);
-  const isOpen = query.data !== undefined && isUnderWay(query.data.run.status);
+  const run = query.data?.run;
+  // Each run has its own stream.
+  const openRunId = run && isUnderWay(run.status) ? run.id : undefined;
 
   useEffect(() => {
-    if (!isOpen) {
+    if (!openRunId) {
       return;
     }
     const { queryKey } = conversationQuery(workspaceId, conversationId);
@@ -39,26 +40,19 @@ export function useConversation(workspaceId: string, conversationId: string) {
       source.close();
       clearTimeout(retry);
     };
-  }, [client, workspaceId, conversationId, isOpen, attempt]);
+  }, [client, workspaceId, conversationId, openRunId, attempt]);
 
   return query;
 }
 
-/** Adds a message to a run, or continues it when it is paused. */
-export function useSay(
-  workspaceId: string,
-  { id: conversationId, run }: Pick<Conversation, "id" | "run">,
-) {
+/** Adds to a question that is under way, continues a paused one, or asks the next one. */
+export function useSay(workspaceId: string, conversationId: string) {
   const client = useQueryClient();
-  // The same for every try, so that sending again adds it once.
+  // The same for every try, so that sending again says it once.
   const [id, setId] = useState(() => crypto.randomUUID());
   return useMutation({
-    mutationFn: ({ text }: Pick<ContinueInput, "text">) => {
-      const target = { workspaceId, conversationId };
-      return run.status === "paused" || text === null
-        ? call(endpoints.continueRun, target, { id, text })
-        : call(endpoints.sendMessage, target, { id, text });
-    },
+    mutationFn: (text: string | null) =>
+      call(endpoints.say, { workspaceId, conversationId }, { id, text }),
     onSuccess: (update) => {
       setId(crypto.randomUUID());
       const { queryKey } = conversationQuery(workspaceId, conversationId);

@@ -282,9 +282,12 @@ const words = (missing: string) =>
     .max(QUESTION_LENGTH, `Use ${QUESTION_LENGTH.toLocaleString("en")} characters or fewer.`)
     .regex(printableLines, UNPRINTABLE);
 export const askInput = z.object({ question: words("Enter a question.") });
-/** `id` is new for each message, and stays the same when someone sends the request again. */
-export const messageInput = z.object({ id: pickedId, text: words("Enter a message.") });
-export const continueInput = messageInput.extend({ text: messageInput.shape.text.nullable() });
+export const messageText = words("Enter a message.");
+/**
+ * `id` is new for each thing someone says, and stays the same when they send the request again.
+ * Without text, it only continues a paused run.
+ */
+export const sayInput = z.object({ id: pickedId, text: messageText.nullable() });
 
 /** What Ask looked at. `found` is null until it is known. A page is null until it opens. */
 export const lookup = z.discriminatedUnion("kind", [
@@ -328,39 +331,66 @@ export const conversationEvent = z.discriminatedUnion("kind", [
 export const runStatus = z.enum(["queued", "running", "complete", "stopped", "paused"]);
 export const isUnderWay = (status: z.infer<typeof runStatus>) =>
   status === "queued" || status === "running";
+/** The work on one question. */
+export const run = z.object({
+  id,
+  status: runStatus,
+  /** Null unless the run is paused. */
+  reason: pauseReason.nullable(),
+  /** The step in progress, or the one that was cut off when the run paused. */
+  draft: reply
+    .extend({ doing: z.enum(["retrying", "summarizing"]).nullable().default(null) })
+    .nullable(),
+  /**
+   * What it used, or null while it is under way. `usd` is null unless every request reported its
+   * charge. `isAtLeast` says that a request ended without reporting.
+   */
+  used: z
+    .object({ usd: z.number().nullable(), tokens: z.number(), isAtLeast: z.boolean() })
+    .nullable(),
+});
 export const conversation = z.object({
   id,
+  /** Each `question` begins the events of the next run. */
   events: z.array(conversationEvent),
-  run: z.object({
-    status: runStatus,
-    /** Null unless the run is paused. */
-    reason: pauseReason.nullable(),
-    /** The step in progress, or the one that was cut off when the run paused. */
-    draft: reply
-      .extend({ doing: z.enum(["retrying", "summarizing"]).nullable().default(null) })
-      .nullable(),
-    /**
-     * What it used, or null while it is under way. `usd` is null unless every request reported its
-     * charge. `isAtLeast` says that a request ended without reporting.
-     */
-    used: z
-      .object({ usd: z.number().nullable(), tokens: z.number(), isAtLeast: z.boolean() })
-      .nullable(),
-  }),
+  /** The runs of earlier questions, oldest first. They are complete or stopped. */
+  earlier: z.array(run),
+  /** The run of the newest question. */
+  run,
+});
+
+const place = z.object({ at: instant, id: pickedId });
+/** `after` is the `next` of the page before, or null for the first page. */
+export const conversationsInput = z.object({ after: place.nullable() });
+export const conversationList = z.object({
+  conversations: z.array(
+    z.object({
+      id,
+      /** How its first question begins. */
+      question: z.string(),
+      status: runStatus,
+      /** When something last happened in it. */
+      at: instant,
+    }),
+  ),
+  /** Null on the last page. */
+  next: place.nullable(),
 });
 
 /** What each lookup of one step gave the model, as Markdown, in the order of the lookups. */
 export const stepResults = z.object({ results: z.array(z.string()) });
 
 export type AskInput = z.infer<typeof askInput>;
-export type MessageInput = z.infer<typeof messageInput>;
-export type ContinueInput = z.infer<typeof continueInput>;
+export type SayInput = z.infer<typeof sayInput>;
 export type Lookup = z.infer<typeof lookup>;
 export type Reply = z.infer<typeof reply>;
 export type ConversationEvent = z.infer<typeof conversationEvent>;
 export type RunStatus = z.infer<typeof runStatus>;
 export type PauseReason = z.infer<typeof pauseReason>;
+export type Run = z.infer<typeof run>;
 export type Conversation = z.infer<typeof conversation>;
+export type ConversationsInput = z.infer<typeof conversationsInput>;
+export type ConversationList = z.infer<typeof conversationList>;
 export type StepResults = z.infer<typeof stepResults>;
 
 export type SaveConnectionInput = z.infer<typeof saveConnectionInput>;
@@ -415,7 +445,6 @@ export const problemCode = z.enum([
   "connections_full",
   "no_model",
   "budget_used_up",
-  "run_ended",
 ]);
 export type ProblemCode = z.infer<typeof problemCode>;
 export const problem = z.object({ error: problemCode });
