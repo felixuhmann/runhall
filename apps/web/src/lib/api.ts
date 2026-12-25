@@ -1,0 +1,105 @@
+import { problem } from "@company/shared";
+import type { ProblemCode } from "@company/shared";
+import { z } from "zod";
+
+type PathParam<Path extends string> = Path extends `${string}:${infer Name}/${infer Rest}`
+  ? Name | PathParam<Rest>
+  : Path extends `${string}:${infer Name}`
+    ? Name
+    : never;
+
+interface Endpoint<Path extends string, Input extends z.ZodType, Output extends z.ZodType> {
+  method: string;
+  path: Path;
+  input: Input;
+  output: Output;
+}
+
+/** A request the server turned down. `error` is the contract's code or Better Auth's. */
+class Refusal extends Error {
+  readonly error: string;
+
+  constructor(error: string) {
+    super(error);
+    this.error = error;
+  }
+}
+
+const contractBody = problem.transform(({ error }) => error);
+const authBody = z.object({ code: z.string() }).transform(({ code }) => code);
+const refusal = z.object({ error: z.string() });
+
+export function reasonOf(error: unknown): string | undefined {
+  return refusal.safeParse(error).data?.error;
+}
+
+/** The contract's code for a failure, or undefined when the server gave no such answer. */
+export function codeOf(error: unknown): ProblemCode | undefined {
+  return problem.safeParse(error).data?.error;
+}
+
+export function fillPath<Path extends string>(
+  path: Path,
+  params: Record<PathParam<Path>, string>,
+): string {
+  const values = new Map<string, string>(Object.entries(params));
+  return path.replaceAll(/:(\w+)/g, (_, name: string) => {
+    const value = values.get(name);
+    if (!value) {
+      throw new Error(`Missing ${name} for ${path}`);
+    }
+    return encodeURIComponent(value);
+  });
+}
+
+function reasonIn(body: string): string | undefined {
+  try {
+    return contractBody.or(authBody).safeParse(JSON.parse(body)).data;
+  } catch {
+    return undefined;
+  }
+}
+
+async function send<Output extends z.ZodType>(
+  method: string,
+  path: string,
+  body: unknown,
+  output: Output,
+  signal?: AbortSignal,
+): Promise<z.output<Output>> {
+  const request: RequestInit = { method, signal: signal ?? null };
+  if (body !== null) {
+    request.body = JSON.stringify(body);
+    request.headers = { "Content-Type": "application/json" };
+  }
+  const response = await fetch(path, request);
+  const text = await response.text();
+  if (response.ok) {
+    return output.parse(text ? JSON.parse(text) : null);
+  }
+  const reason = response.status === 429 ? "too_many_requests" : reasonIn(text);
+  throw reason ? new Refusal(reason) : new Error(`${method} ${path} answered ${response.status}`);
+}
+
+export async function call<Path extends string, Input extends z.ZodType, Output extends z.ZodType>(
+  endpoint: Endpoint<Path, Input, Output>,
+  params: Record<PathParam<Path>, string>,
+  input: z.input<Input>,
+  signal?: AbortSignal,
+): Promise<z.output<Output>> {
+  const path = fillPath(endpoint.path, params);
+  return await send(endpoint.method, path, input, endpoint.output, signal);
+}
+
+/** Better Auth's own endpoints, which use the session cookie and sit outside the contract. */
+export async function callAuth(
+  path:
+    | "sign-up/email"
+    | "sign-in/email"
+    | "request-password-reset"
+    | "reset-password"
+    | "sign-out",
+  body: Record<string, string>,
+): Promise<void> {
+  await send("POST", `/api/auth/${path}`, body, z.unknown());
+}
