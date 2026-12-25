@@ -1,6 +1,7 @@
 import cloudflare from "@cloudflare/oxlint-config/vite-plus";
 import { defineConfig } from "vite-plus";
 export default defineConfig({
+  resolve: { tsconfigPaths: true },
   fmt: {
     ignorePatterns: [
       "**/dist/**",

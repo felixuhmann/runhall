@@ -7,6 +7,7 @@ import { Avatar, Logo } from "@/components/brand";
 import { ErrorText } from "@/components/feedback";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { callAuth } from "@/lib/api";
+import { askToLeave, stopAsking } from "@/lib/leaving";
 import { explain } from "@/lib/messages";
 import { signedOutHere } from "@/lib/queries";
 
@@ -16,6 +17,7 @@ export function SignOut({ next }: { next?: string }) {
   const signOut = useMutation({
     mutationFn: () => callAuth("sign-out", {}),
     onSuccess: async () => {
+      stopAsking();
       await signedOutHere(client);
       window.location.replace(next ?? "/sign-in");
     },
@@ -28,7 +30,9 @@ export function SignOut({ next }: { next?: string }) {
         title="Sign out"
         pending={signOut.isPending}
         onClick={() => {
-          signOut.mutate();
+          askToLeave(() => {
+            signOut.mutate();
+          });
         }}
       >
         {next ? "Sign out" : <LogOut aria-hidden className="size-4" />}

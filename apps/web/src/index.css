@@ -56,3 +56,70 @@
     outline: none;
   }
 }
+
+@layer components {
+  .markdown {
+    @apply leading-7 wrap-anywhere;
+
+    > * + * {
+      @apply mt-4;
+    }
+    h2,
+    h3,
+    h4,
+    h5,
+    h6 {
+      @apply mt-8 text-heading;
+    }
+    h2 {
+      @apply text-2xl font-semibold;
+    }
+    h3 {
+      @apply text-xl font-semibold;
+    }
+    a {
+      @apply rounded-sm text-accent underline underline-offset-4;
+    }
+    ul,
+    ol {
+      @apply list-disc pl-6;
+    }
+    ol {
+      @apply list-decimal;
+    }
+    li + li,
+    li > ul,
+    li > ol {
+      @apply mt-1;
+    }
+    .contains-task-list {
+      @apply list-none pl-1;
+    }
+    .task-list-item > ul,
+    .task-list-item > ol {
+      @apply ml-5;
+    }
+    blockquote {
+      @apply border-l-2 border-border pl-4 text-secondary;
+    }
+    code {
+      @apply rounded-sm bg-panel px-1 font-mono text-sm;
+    }
+    pre {
+      @apply overflow-x-auto rounded-lg bg-panel p-4;
+    }
+    pre code {
+      @apply bg-transparent p-0 wrap-normal;
+    }
+    hr {
+      @apply border-border;
+    }
+    th,
+    td {
+      @apply border border-border px-3 py-2 text-left;
+    }
+    th {
+      @apply bg-panel font-semibold;
+    }
+  }
+}

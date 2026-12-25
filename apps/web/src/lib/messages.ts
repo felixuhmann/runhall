@@ -1,4 +1,4 @@
-import type { ProblemCode, Role, WorkspaceKind } from "@company/shared";
+import type { Page, ProblemCode, Role, Workspace, WorkspaceKind } from "@company/shared";
 import { codeOf, reasonOf } from "./api.ts";
 
 const problems: Record<ProblemCode, string> = {
@@ -39,6 +39,20 @@ export function explainInvite(error: unknown): string {
     : explain(error);
 }
 
+/** What went wrong with a draft that is still on screen. */
+export function explainPage(error: unknown): string {
+  switch (codeOf(error)) {
+    case "not_found":
+      return "This page, or the one above it, is no longer available to you. Copy your text before you leave.";
+    case "already_created":
+      return "An earlier try already saved this page. You find it in the page list. Save page now adds this one too.";
+    case "invalid":
+      return "This was not saved. The text has characters that cannot be stored, or someone you chose has left the workspace.";
+    default:
+      return explain(error);
+  }
+}
+
 export const roleName: Record<Role, string> = { owner: "Owner", admin: "Admin", member: "Member" };
 
 export const roleAccess: Record<Role, string> = {
@@ -55,4 +69,21 @@ const when = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "sh
 
 export function formatInstant(instant: string): string {
   return when.format(new Date(instant));
+}
+
+const names = new Intl.ListFormat("en");
+
+/** Who can read a page. The workspace owner always can, whether or not they were chosen. */
+export function describeReaders(
+  access: Page["access"],
+  { kind, name, owner }: Pick<Workspace, "kind" | "name" | "owner">,
+): string {
+  if (kind === "private") {
+    return "Only you";
+  }
+  if (access.kind === "everyone") {
+    return `Everyone at ${name}`;
+  }
+  const readers = new Map([...access.readers, owner].map((reader) => [reader.userId, reader.name]));
+  return `Only ${names.format(readers.values())}`;
 }

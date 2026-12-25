@@ -1,13 +1,11 @@
 import type { UseMutationResult } from "@tanstack/react-query";
-import { useId, useRef } from "react";
+import { useRef } from "react";
+import { Dialog } from "@/components/dialog";
 import { Button } from "@/components/ui/button";
 import { ErrorText } from "@/components/feedback";
 import { explain } from "@/lib/messages";
 
-/**
- * A button that asks before it acts. The native dialog traps focus and returns it on close. Focus
- * starts on Cancel, so a held Enter key cannot confirm.
- */
+/** A button that asks before it acts. Focus starts on Cancel, so a held Enter key cannot confirm. */
 export function Confirm({
   trigger,
   title,
@@ -28,7 +26,6 @@ export function Confirm({
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
-  const id = useId();
   const close = () => dialog.current?.close();
   return (
     <>
@@ -43,18 +40,7 @@ export function Confirm({
       >
         {trigger}
       </Button>
-      <dialog
-        ref={dialog}
-        aria-labelledby={`${id}-title`}
-        aria-describedby={`${id}-body`}
-        className="m-auto w-11/12 max-w-md rounded-xl border border-border p-6 text-left text-foreground shadow-xl backdrop:bg-foreground/30"
-      >
-        <h2 id={`${id}-title`} className="text-xl font-semibold wrap-anywhere">
-          {title}
-        </h2>
-        <p id={`${id}-body`} className="mt-3 text-secondary wrap-anywhere">
-          {body}
-        </p>
+      <Dialog ref={dialog} title={title} body={body}>
         {mutation.error ? <ErrorText>{explain(mutation.error)}</ErrorText> : null}
         <div className="mt-6 flex flex-wrap gap-3">
           <Button
@@ -75,7 +61,7 @@ export function Confirm({
             Cancel
           </Button>
         </div>
-      </dialog>
+      </Dialog>
     </>
   );
 }

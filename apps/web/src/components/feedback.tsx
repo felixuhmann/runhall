@@ -89,15 +89,18 @@ function Failed({ error, retry, busy }: { error: Error; retry: () => void; busy:
 export function Loaded<Data>({
   query,
   frame = (state) => state,
+  workspace,
   children,
 }: {
   query: Pick<UseQueryResult<Data>, "data" | "error" | "isFetching" | "refetch">;
   frame?: (state: ReactNode) => ReactNode;
+  /** Where the person still is when only this item is out of reach. */
+  workspace?: { id: string; name: string };
   children: (data: Data) => ReactNode;
 }) {
   const code = codeOf(query.error);
   if (code === "not_found" || code === "invalid") {
-    return frame(<Unavailable />);
+    return frame(workspace ? <Unavailable workspace={workspace} /> : <Unavailable />);
   }
   if (query.data !== undefined) {
     return children(query.data);
