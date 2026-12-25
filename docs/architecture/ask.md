@@ -65,7 +65,8 @@ They see each search and page as it happens. **Sources come from the system prom
 
 **Risks.**
 
-- **Taking a run crosses workspaces.** The worker finds the next run through one narrow database function that returns only IDs. Everything after that runs inside the workspace’s policies.
+- **The queue crosses workspaces.** A job holds only the workspace and run IDs. Everything after that runs inside the workspace’s policies. The API can add jobs but the browser never reaches the queue.
+- **pg-boss is new here.** If it fails the crash cases in PR 2, use the queue from the prototype.
 - **Some providers need their reasoning sent back.** Save the provider’s whole reply with each step. The prototype did not test this.
 - **A model request can take minutes.** Open a database transaction for each tool call and close it before calling the model.
 - **Search matches words, not meaning.** The prompt tells the model to try other words. PR 4 measures how often that fails.
@@ -88,6 +89,7 @@ Start with a team of two. Both can read “Launch plan”. Only the first can re
 | 2   | Stop             | Press Stop during a model request                                  | The request is cancelled and the text so far is kept                                     |
 | 3   | Change direction | Send a message during step 5                                       | Step 6 contains it. Steps 1 to 5 are not repeated                                        |
 | 3   | Long             | Run 200 steps on a model with a small window                       | It completes after several summaries. The question and later messages are still followed |
+| 3   | Full trace       | Open that run afterwards                                           | All 200 steps with their original tool results, and where each summary took over         |
 | 3   | Guards           | Silent provider, one call repeated, budget used up, 500 steps      | Each pauses with its reason. Continue goes on from there                                 |
 | 4   | Follow-up        | Ask “Who decided that?”                                            | The model receives the earlier messages. A new conversation receives none                |
 | 4   | Someone else     | Open another person’s conversation by its address                  | Not found, also for the workspace owner                                                  |

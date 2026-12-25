@@ -76,7 +76,7 @@ There is **no time limit**. All values are settings. The defaults come from proj
 
 ## Long work
 
-- **Context fills up.** At 85% of the model’s window, older steps are replaced by a summary for the model. People still see every step. If the provider reports that a request is too long, summarize and retry once.
+- **Context fills up.** At 85% of the model’s window, older steps are replaced by a summary for the model. The trace keeps the originals, and the model can look up an earlier step with a tool. If the provider reports that a request is too long, summarize and retry once. The [AI SDK helpers](https://ai-sdk.dev/docs/ai-sdk-core/compaction) split, shorten and check the history. The summary prompt and the moment are ours.
 - **Large results.** Tools return a part and say how to read the next one.
 - **Prompt caching.** Instructions and tools stay the same during a run and history is only added to. Every step sends the whole conversation again, so this decides most of the cost.
 - **Several tools at once.** Tool calls in one step run in parallel.
@@ -103,16 +103,27 @@ erDiagram
 
 An event is a message, a finished model step, a tool result, a summary or a change of status. Events are added and never edited. Live text arrives in small events that are removed once the step is saved. The browser reconnects with the last position it saw.
 
-## Why PostgreSQL and not Temporal
+### The full trace stays
 
-| Option                                                                  | For                                                                               | Against here                                                                                                                      |
-| ----------------------------------------------------------------------- | --------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| **Our run table** (recommended)                                         | One record, one access rule, nothing extra to host. Survived 148 kills in 60 jobs | We own retries and hand-over. Cursor began with its own workers and later left them                                               |
-| [Temporal](https://docs.temporal.io/self-hosted-guide/small-deployment) | Proven at Cursor and Dust                                                         | Another server and two databases for every self-hoster, and upgrades one version at a time                                        |
-| [DBOS](https://docs.dbos.dev/production/workflow-recovery)              | A library on PostgreSQL                                                           | Second copy of the conversation outside our access rules. Recovery on another machine needs its Conductor service or our own code |
-| [Workflow SDK](https://workflow-sdk.dev/worlds/postgres-production)     | Made for the AI SDK                                                               | Second copy too. Its PostgreSQL version calls itself a reference implementation and leaves its queue route without authentication |
+A summary changes what the model sees and never what is stored. Each step records its model, instructions version, tokens, duration and which events and summary it was given. That is enough to rebuild any request without saving the whole conversation again for every step.
 
-The worker’s one operation is “do the next step of this run from what is saved”. Temporal could call that same operation, so moving later does not change the loop or the data. **Move when** runs get lost or stuck in production, or one installation needs many worker machines.
+The trace has the same readers as its conversation and is deleted with it. Nothing expires by default. An operator can set a retention period.
+
+## Who hands out the work
+
+A queue must give each run to one worker, notice a dead worker and try again. **pg-boss does that. Our tables stay the record.** A job holds only the run’s ID, so no page text or conversation leaves our access rules.
+
+| Option                                                                  | For                                                                                                                                                                                                                        | Against here                                                                                                                      |
+| ----------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| **[pg-boss](https://pgboss.io/)** (recommended)                         | A library on the PostgreSQL we already run. Heartbeats, retries, schedules and one active job per conversation. A job can be [saved in the same Prisma transaction](https://pgboss.io/api/adapters#prisma) as the question | Not in our prototype yet. PR 2 proves it with the crash tests                                                                     |
+| Our own queue                                                           | Survived 148 kills in 60 jobs                                                                                                                                                                                              | We would maintain what pg-boss already does. Cursor began with its own workers and later left them                                |
+| [Temporal](https://docs.temporal.io/self-hosted-guide/small-deployment) | Proven at Cursor and Dust                                                                                                                                                                                                  | Another server and two databases for every self-hoster, and upgrades one version at a time                                        |
+| [DBOS](https://docs.dbos.dev/production/workflow-recovery)              | A library on PostgreSQL                                                                                                                                                                                                    | Second copy of the conversation outside our access rules. Recovery on another machine needs its Conductor service or our own code |
+| [Workflow SDK](https://workflow-sdk.dev/worlds/postgres-production)     | Made for the AI SDK                                                                                                                                                                                                        | Second copy too. Its PostgreSQL version calls itself a reference implementation and leaves its queue route without authentication |
+
+pg-boss does not know which steps are finished and cannot stop a frozen worker from writing to our tables. The saved events and the claim number do. A job can run for at most 14 days, so a long run moves to a new job between two steps.
+
+The worker’s one operation is “do the next step of this run from what is saved”. Temporal could call that same operation later without a change to the loop or the data. **Move when** runs get lost or stuck in production, or one installation needs many worker machines.
 
 ## Later, on the same runs
 
