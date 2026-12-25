@@ -51,6 +51,23 @@ const pageLink = /^page:([\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12})$/iu;
 /** The page a Markdown address points to, or undefined for any other address. */
 export const linkedPageId = (address: string) => pageLink.exec(address)?.[1]?.toLowerCase();
 
+/** An address a page may link to. Any other shows as plain words. */
+export const isOutside = (address: string) => /^(?:https?:\/\/|mailto:)/iu.test(address);
+
 /** Markdown for a link to a page. Punctuation in the words loses its Markdown meaning. */
 export const linkToPage = (pageId: string, words: string) =>
   `[${words.replaceAll(/[!-/:-@[-`{-~]/gu, String.raw`\$&`)}](page:${pageId})`;
+
+/** Completes an address someone typed without its beginning. Undefined when it is no address. */
+export function addressFrom(text: string): string | undefined {
+  const typed = text.trim();
+  if (isOutside(typed)) {
+    return typed;
+  }
+  if (/^[^\s@/]+@[^\s@/]+\.[a-z]{2,}$/iu.test(typed)) {
+    return `mailto:${typed}`;
+  }
+  return /^[^\s/:@]+\.[a-z]{2,}(?::\d+)?(?:[/?#]\S*)?$/iu.test(typed)
+    ? `https://${typed}`
+    : undefined;
+}

@@ -35,7 +35,7 @@ export function Notice({ children }: { children: string }) {
   );
 }
 
-function Loading() {
+export function Loading() {
   useDocumentTitle("Loading");
   return (
     <Empty>

@@ -1,0 +1,151 @@
+/* What only someone who writes sees. Reading uses page-text.css alone. */
+
+.page-text .ProseMirror {
+  min-height: 30vh;
+  padding-block-end: 4rem;
+  outline: none;
+}
+/* Blocks can be dropped in the space beside the text too, straight below their handle. */
+@media (width >= 80rem) {
+  .page-text .ProseMirror {
+    margin: -1rem 0 0 -4rem;
+    padding: 1rem 0 4rem 4rem;
+  }
+}
+.page-text .ProseMirror a {
+  cursor: pointer;
+}
+.page-text .ProseMirror [data-placeholder]::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  color: color-mix(in oklab, var(--muted-foreground) 65%, transparent);
+  font-weight: inherit;
+  pointer-events: none;
+}
+
+/* Shown as written: images by address, and Markdown the editor has no block for. */
+.page-text .ProseMirror :is([data-image], span[data-written]) {
+  border-radius: calc(var(--radius) * 0.6);
+  background-color: var(--muted);
+  padding: 0.1em 0.4em;
+  font-size: 0.9em;
+}
+.page-text .ProseMirror div[data-written] {
+  margin-block-start: var(--typeset-flow);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  padding: 0.75em 1em;
+  color: var(--muted-foreground);
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  white-space: pre-wrap;
+}
+.page-text .ProseMirror .ProseMirror-selectednode {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.page-text .ProseMirror .selectedCell {
+  background-color: color-mix(in oklab, var(--primary) 8%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--primary) 25%, transparent);
+}
+.page-text .ProseMirror.ProseMirror-hideselection *::selection {
+  background: transparent;
+}
+.page-text .ProseMirror :is(td, th) > p {
+  margin: 0;
+}
+
+.page-text .ProseMirror-gapcursor {
+  display: none;
+  position: absolute;
+  pointer-events: none;
+}
+.page-text .ProseMirror-gapcursor::after {
+  content: "";
+  position: absolute;
+  top: -2px;
+  width: 1.25rem;
+  border-block-start: 1px solid var(--foreground);
+  animation: caret-blink 1.1s steps(2, start) infinite;
+}
+.page-text .ProseMirror-focused .ProseMirror-gapcursor {
+  display: block;
+}
+@keyframes caret-blink {
+  to {
+    visibility: hidden;
+  }
+}
+
+.page-text .found {
+  border-radius: 0.15rem;
+  background-color: oklch(0.92 0.16 96 / 0.7);
+}
+.page-text .found-current {
+  background-color: oklch(0.82 0.17 65);
+}
+.dark .page-text .found {
+  background-color: oklch(0.62 0.18 90 / 0.45);
+}
+.dark .page-text .found-current {
+  background-color: oklch(0.65 0.2 55 / 0.8);
+}
+
+.page-text[data-focus-mode="true"] .ProseMirror > * {
+  transition: opacity 200ms ease;
+}
+.page-text[data-focus-mode="true"] .ProseMirror-focused > :not(.has-focus) {
+  opacity: 0.3;
+}
+
+.page-text {
+  --code-keyword: oklch(0.5 0.2 302);
+  --code-text: oklch(0.48 0.13 152);
+  --code-number: oklch(0.52 0.16 40);
+  --code-title: oklch(0.5 0.16 254);
+  --code-type: oklch(0.48 0.1 200);
+}
+.dark .page-text {
+  --code-keyword: oklch(0.78 0.16 302);
+  --code-text: oklch(0.78 0.14 152);
+  --code-number: oklch(0.78 0.14 60);
+  --code-title: oklch(0.78 0.14 254);
+  --code-type: oklch(0.78 0.1 200);
+}
+.hljs-comment,
+.hljs-quote {
+  color: var(--muted-foreground);
+  font-style: italic;
+}
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-literal,
+.hljs-name,
+.hljs-built_in {
+  color: var(--code-keyword);
+}
+.hljs-string,
+.hljs-attr,
+.hljs-addition {
+  color: var(--code-text);
+}
+.hljs-number,
+.hljs-symbol,
+.hljs-variable,
+.hljs-template-variable {
+  color: var(--code-number);
+}
+.hljs-title,
+.hljs-section {
+  color: var(--code-title);
+}
+.hljs-type,
+.hljs-meta,
+.hljs-params {
+  color: var(--code-type);
+}
+.hljs-deletion {
+  color: var(--destructive);
+}

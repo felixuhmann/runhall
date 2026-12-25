@@ -21,7 +21,10 @@ export function Heading({
   const ref = useRef<HTMLHeadingElement>(null);
   useDocumentTitle(title, ...(workspace ? [workspace] : []));
   useEffect(() => {
-    ref.current?.focus();
+    // Saving a new title must not take someone out of the text they are writing.
+    if (!document.activeElement?.closest("[data-writing]")) {
+      ref.current?.focus();
+    }
   }, [title]);
   return (
     <h1

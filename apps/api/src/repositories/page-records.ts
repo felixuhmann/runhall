@@ -12,6 +12,7 @@ interface PageRow {
   title: string;
   body: string;
   savedBy: string;
+  savedById: string;
   savedAt: Date;
   /** Null when everyone can read the page. */
   readers: Array<{ userId: string; name: string }> | null;
@@ -46,7 +47,8 @@ export function pageRecords(tx: Transaction, workspaceId: string) {
       const [row] = await tx.$queryRaw<Array<PageRow>>`
         SELECT p."id", parent."id" AS "parentId", p."parent_id" AS "storedParentId",
           p."created_by" AS "createdBy", p."trashed_at" AS "trashedAt", p."revision",
-          r."title", r."body", author."name" AS "savedBy", r."created_at" AS "savedAt",
+          r."title", r."body", author."name" AS "savedBy",
+          r."author_id" AS "savedById", r."created_at" AS "savedAt",
           CASE p."access" WHEN 'selected' THEN (
             SELECT coalesce(json_agg(json_build_object('userId', u."id", 'name', u."name") ORDER BY u."name", u."id"), '[]')
             FROM "page_reader" reader JOIN "user" u ON u."id" = reader."user_id"
@@ -138,6 +140,11 @@ export function pageRecords(tx: Transaction, workspaceId: string) {
         data: { workspaceId, pageId, authorId, createdAt: new Date(), ...revision },
       });
       await tx.page.update({ where: key(pageId), data: { revision: revision.number } });
+    },
+
+    /** Only the acting person's own, and never the first or the current one. */
+    deleteRevision: async (pageId: string, number: number) => {
+      await tx.pageRevision.deleteMany({ where: { workspaceId, pageId, number } });
     },
 
     /** Null opens the page to everyone. The readers must include whoever is acting. */

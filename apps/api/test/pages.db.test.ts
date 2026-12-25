@@ -13,6 +13,7 @@ import {
   stored,
   storedAccess,
   trashedDaysAgo,
+  unrestricted,
 } from "./harness.ts";
 import type { Person } from "./harness.ts";
 
@@ -304,6 +305,41 @@ describe("a save", () => {
       "Salaries",
       "Ana",
     ]);
+  });
+
+  it("soon after one's own takes its place, but not that of the first or of someone else", async () => {
+    const workspaceId = await team();
+    const page = await addPage(owner, workspaceId);
+    const write = async (writer: Person, revision: number, body: string) =>
+      expect((await save(writer, workspaceId, { ...page, revision }, { body })).status).toBe(200);
+    const history = async () =>
+      (await stored(workspaceId)).revisions
+        .filter(({ pageId }) => pageId === page.id)
+        .map(({ number, body }) => [number, body]);
+
+    await write(owner, 1, "One");
+    await write(owner, 2, "Two");
+    await write(ana, 3, "Ana");
+    await write(owner, 4, "Three");
+    await write(owner, 5, "Four");
+    await expect(history()).resolves.toEqual([
+      [1, "Salaries"],
+      [3, "Two"],
+      [4, "Ana"],
+      [6, "Four"],
+    ]);
+
+    await unrestricted((tx) =>
+      tx.pageRevision.updateMany({
+        where: { pageId: page.id },
+        data: { createdAt: new Date(Date.now() - 11 * 60 * 1000) },
+      }),
+    );
+    await write(owner, 6, "Later");
+    await expect(history()).resolves.toHaveLength(5);
+    await expect(outcome(save(owner, workspaceId, { ...page, revision: 3 }, {}))).resolves.toEqual(
+      problem(409, "changed_elsewhere"),
+    );
   });
 });
 

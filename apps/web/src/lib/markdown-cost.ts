@@ -49,3 +49,24 @@ export function isQuickToRender(text: string): boolean {
   }
   return blocks <= LIMIT.blocks && cells <= LIMIT.cells && search <= LIMIT.search;
 }
+
+interface Tree {
+  type: string;
+  children?: Array<Tree>;
+}
+
+/** Browsers differ in how deep a page they can lay out. This is well within all of them. */
+const DEEPEST = 300;
+
+/** Fails for emphasis or images nested too deeply, which only parsing can tell. */
+export function limitDepth() {
+  return (tree: Tree) => {
+    let level: Array<Tree> = [tree];
+    for (let depth = 0; level.length > 0; depth += 1) {
+      if (depth > DEEPEST) {
+        throw new Error("This text is nested too deeply");
+      }
+      level = level.flatMap(({ children = [] }) => children);
+    }
+  };
+}

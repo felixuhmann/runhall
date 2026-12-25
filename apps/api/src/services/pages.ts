@@ -13,7 +13,7 @@ import type {
   TrashedPage,
 } from "@company/shared";
 import { canManageAccess } from "../domain/access.ts";
-import { daysLeft, snippetSegments } from "../domain/page.ts";
+import { daysLeft, isSameSitting, snippetSegments } from "../domain/page.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { enter } from "./gate.ts";
 import type { Entry } from "./gate.ts";
@@ -148,6 +148,9 @@ export function savePage(
       throw new Problem("changed_elsewhere");
     }
     await pages.addRevision(actor.id, { pageId, number: row.revision + 1, title, body });
+    if (isSameSitting(row, actor.id)) {
+      await pages.deleteRevision(pageId, row.revision);
+    }
     return describePage(entry, actor, pageId);
   });
 }

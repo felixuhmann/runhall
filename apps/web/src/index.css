@@ -4,6 +4,7 @@
 @import "@fontsource-variable/inter";
 @import "@fontsource-variable/jetbrains-mono";
 @import "./typeset.css";
+@import "./page-text.css";
 
 @custom-variant dark (&:is(.dark *));
 
