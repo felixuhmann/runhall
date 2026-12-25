@@ -7,6 +7,9 @@ export function useDocumentTitle(...parts: Array<string>) {
   }, [title]);
 }
 
+/** Where someone is busy: in the text of a page, or in what they opened over the screen. */
+const BUSY = "[data-writing], [data-open]:is([role=dialog], [role=alertdialog], [role=menu])";
+
 /** Names the screen in the tab and takes focus when the screen appears. Looks like its parent. */
 export function Heading({
   title,
@@ -21,8 +24,7 @@ export function Heading({
   const ref = useRef<HTMLHeadingElement>(null);
   useDocumentTitle(title, ...(workspace ? [workspace] : []));
   useEffect(() => {
-    // Saving a new title must not take someone out of the text they are writing.
-    if (!document.activeElement?.closest("[data-writing]")) {
+    if (!document.activeElement?.closest(BUSY)) {
       ref.current?.focus();
     }
   }, [title]);

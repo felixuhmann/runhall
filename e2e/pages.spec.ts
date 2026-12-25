@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
-import type { Browser, Page } from "@playwright/test";
+import type { Browser, Page, Route } from "@playwright/test";
 import { z } from "zod";
 import { linkFor } from "./mail.ts";
 import {
@@ -561,6 +561,27 @@ test("search finds codes and word forms from the keyboard", async ({ browser }) 
   await expect(mira.locator("mark")).toHaveText("launched");
   await mira.keyboard.press("Enter");
   await expect(heading(mira, "Checkout retries")).toBeVisible();
+});
+
+test("search keeps the keyboard when the editor loads behind it", async ({ browser }) => {
+  const person = await newPerson(browser, "Mira Klein");
+  const { page } = person;
+  await signUp(person);
+  const workspace = await createWorkspace(page, "Private", "Personal");
+  const held: Array<Route> = [];
+  await page.route(/page-editor/u, (route) => {
+    held.push(route);
+  });
+  await page.goto(workspace + "/brain");
+  await expect(heading(page, "Home")).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+k");
+  const box = page.getByPlaceholder("Search pages or go to…");
+  await expect(box).toBeFocused();
+  await expect.poll(() => held.length).toBeGreaterThan(0);
+  await Promise.all(held.map((route) => route.continue()));
+  await expect(page.getByLabel("Title")).toBeAttached();
+  await page.keyboard.type("home");
+  await expect(box).toHaveValue("home");
 });
 
 test("a page asks no other site for anything", async ({ browser }) => {
