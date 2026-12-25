@@ -29,7 +29,7 @@ export function SearchMenu({
 }) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "k" && (event.metaKey || event.ctrlKey)) {
+      if (event.key === "k" && !event.shiftKey && (event.metaKey || event.ctrlKey)) {
         event.preventDefault();
         onOpenChange(!isOpen);
       }

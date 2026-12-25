@@ -6,10 +6,9 @@ import { Link } from "react-router";
 import remarkGfm from "remark-gfm";
 import { Boundary } from "@/components/boundary";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { isQuickToRender } from "@/lib/markdown-cost";
-import { linkedPageId, pagePath } from "@/lib/pages";
-
-const external = /^(?:https?:\/\/|mailto:)/iu;
+import { remarkCallouts } from "@/lib/callouts";
+import { isQuickToRender, limitDepth } from "@/lib/markdown-cost";
+import { isOutside, linkedPageId, pagePath } from "@/lib/pages";
 
 function OutsideLink({ href, children }: { href: string; children: ReactNode }) {
   return (
@@ -19,36 +18,16 @@ function OutsideLink({ href, children }: { href: string; children: ReactNode }) 
   );
 }
 
-interface Node {
-  children?: Array<Node>;
-}
-
-/** Browsers differ in how deep a page they can lay out. This is well within all of them. */
-const DEEPEST = 300;
-
-/** Fails for emphasis or images nested too deeply, which only parsing can tell. */
-function limitDepth() {
-  return (tree: Node) => {
-    let level = [tree];
-    for (let depth = 0; level.length > 0; depth += 1) {
-      if (depth > DEEPEST) {
-        throw new Error("This text is nested too deeply");
-      }
-      level = level.flatMap(({ children = [] }) => children);
-    }
-  };
-}
-
 const componentsFor = (workspaceId: string): Components => ({
   a: ({ href = "", children }) => {
     const pageId = linkedPageId(href);
     if (pageId) {
       return <Link to={pagePath(workspaceId, pageId)}>{children}</Link>;
     }
-    return external.test(href) ? <OutsideLink href={href}>{children}</OutsideLink> : children;
+    return isOutside(href) ? <OutsideLink href={href}>{children}</OutsideLink> : children;
   },
   img: ({ src, alt }) =>
-    typeof src === "string" && external.test(src) ? (
+    typeof src === "string" && isOutside(src) ? (
       <OutsideLink href={src}>Image: {alt || src}</OutsideLink>
     ) : (
       alt
@@ -79,7 +58,7 @@ export function Markdown({ workspaceId, text }: { workspaceId: string; text: str
     <Boundary resetKey={text} fallback={() => <AsWritten text={text} />}>
       <div className="typeset min-w-0 wrap-anywhere">
         <ReactMarkdown
-          remarkPlugins={[remarkGfm]}
+          remarkPlugins={[remarkGfm, remarkCallouts]}
           rehypePlugins={[limitDepth]}
           // The components above decide what each address may do.
           urlTransform={(address) => address}

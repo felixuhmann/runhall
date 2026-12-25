@@ -125,6 +125,18 @@ export const createPageInput = pageTextInput.extend({
 });
 /** `baseRevision` is the revision the writer started from. */
 export const savePageInput = pageTextInput.extend({ baseRevision: z.int().positive() });
+/** How much of a page around the caret a suggestion is made from. */
+export const NEARBY_LENGTH = { before: 6000, after: 800 };
+export const completeInput = z.object({
+  before: z.string().max(NEARBY_LENGTH.before),
+  after: z.string().max(NEARBY_LENGTH.after),
+});
+/** `text` is Markdown, and so is the answer. */
+export const rewriteInput = z.object({
+  text: z.string().min(1).max(PAGE_BODY_LENGTH),
+  instruction: z.string().trim().min(1).max(2000),
+});
+export const writtenText = z.object({ text: z.string() });
 /** `base` is the access the person saw when they made their choice. */
 export const setPageAccessInput = z.object({ access: pageAccessInput, base: pageAccessInput });
 export const searchPagesInput = z.object({
@@ -410,6 +422,9 @@ export type SetPageAccessInput = z.infer<typeof setPageAccessInput>;
 export type PageTextInput = z.infer<typeof pageTextInput>;
 export type CreatePageInput = z.infer<typeof createPageInput>;
 export type SavePageInput = z.infer<typeof savePageInput>;
+export type CompleteInput = z.infer<typeof completeInput>;
+export type RewriteInput = z.infer<typeof rewriteInput>;
+export type WrittenText = z.infer<typeof writtenText>;
 export type PageAccess = z.infer<typeof pageAccess>;
 export type PageListItem = z.infer<typeof pageListItem>;
 export type Page = z.infer<typeof page>;
@@ -449,6 +464,7 @@ export const problemCode = z.enum([
   "connections_full",
   "no_model",
   "budget_used_up",
+  "model_failed",
 ]);
 export type ProblemCode = z.infer<typeof problemCode>;
 export const problem = z.object({ error: problemCode });

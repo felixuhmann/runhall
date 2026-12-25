@@ -28,6 +28,8 @@ const models = [
   { id: "repeats-until-told" },
   { id: "rereads" },
   { id: "outgrows" },
+  { id: "writer" },
+  { id: "slow-writer" },
 ];
 
 const chatRequest = z.object({
@@ -133,6 +135,13 @@ const slowly = (text: string): Reply => ({
   ...say(...Array.from({ length: 40 }, (_, index) => `Thought ${index + 1}. `), text),
   wait: { next: 200 },
 });
+
+/** Goes on with a text, or takes every "very" out of a passage. */
+function writeFor(messages: ChatRequest["messages"]) {
+  const [, passage] =
+    /^SELECTED_TEXT:\n"""\n(.*?)\n"""/su.exec(String(messages.at(-1)?.content)) ?? [];
+  return say(passage?.replaceAll("very ", "") ?? " because the supplier was late.\n");
+}
 
 const isSummarizing = ({ messages }: ChatRequest) =>
   String(messages[0]?.content).startsWith("You are a context summarization assistant");
@@ -240,6 +249,10 @@ function work(request: ChatRequest, authorization: string): Reply | null {
           ? failure(400, "prompt is too long")
           : callTool("search_pages", { query: `step ${done + 1}` });
     }
+    case "writer":
+      return writeFor(messages);
+    case "slow-writer":
+      return { ...writeFor(messages), wait: { first: 3000 } };
     case "researcher":
       return research(messages, say);
     case "slow-researcher":

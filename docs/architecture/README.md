@@ -22,7 +22,7 @@ Every screen is built from [shadcn](https://ui.shadcn.com) components in their d
 
 - **The sidebar** in `components/shell` is a rail with one icon for each area, and a panel with what the open area holds. The panel lists pages only in Company brain and conversations only in Ask. It can be resized and closed.
 - **The chat** in `components/chat` runs on [assistant-ui](https://www.assistant-ui.com), which handles scrolling, the composer, Stop and Copy. The conversation from our API stays the only record. `messagesOf` in `lib/ask.ts` turns it into messages.
-- **The page editor** has a folder of its own, `components/editor`.
+- **The page editor** in `components/editor` runs on [Tiptap](https://tiptap.dev) and is ported from [Scribe](https://github.com/felixuhmann/scribe). A page opens in it straight away and stays Markdown in the database. Blocks nobody touched keep their exact text. Command or Control, Shift and P lists every command.
 
 | What a person needs    | Where it always is                                                                    |
 | ---------------------- | ------------------------------------------------------------------------------------- |
@@ -59,7 +59,11 @@ The founder approved building this slice on 25 December 2026. It covers sign-in,
 
 The founder approved building this slice on 25 December 2026. It covers Markdown pages that a workspace can write, restrict, search, delete and restore. The [decision record](../meetings/2026-12-25/decisions.md#shared-pages-slice) lists the choices still open for review.
 
-**A page is an identity. Its words are revisions.** `page` holds the parent, who can read it, when it went to Trash and the number of its current revision. `page_revision` holds a title and a Markdown body with an author and a time, and never changes. Saving adds a revision and moves the number. The current text therefore exists once, and a later citation can name a page and revision that will still say the same thing.
+**A page is an identity. Its words are revisions.** `page` holds the parent, who can read it, when it went to Trash and the number of its current revision. `page_revision` holds a title and a Markdown body with an author and a time, and its text never changes. Saving adds a revision and moves the number, so the current text exists once.
+
+**The editor saves as someone writes.** For ten minutes from where they began, each save takes the place of their last one, and the replaced revision is deleted. After ten minutes, or when someone else saves, a new version begins. The first version always stays. A citation that must last therefore needs its own copy of the text or a revision that is no longer current.
+
+**AI helps with writing.** After a pause in typing, the page asks the model of Ask how the text goes on, and Tab takes the suggestion. Ask AI changes a selection as told and shows the change before anything happens. Both send page text to the chosen model and count toward its budget. A request that was cut off is not counted, because no charge was reported. `AI on` below the text turns it off in that browser.
 
 **Every workspace has one home page.** It has the same ID as the workspace. The database refuses to restrict it, delete it or give it a parent.
 
@@ -127,7 +131,7 @@ This is the third part of [Ask](ask.md). A question can take hundreds of steps. 
 
 **A loop ends.** After the same tool call three times in a row, the model is told that the result will not change. After 20 the run pauses. Step 500 answers without tools and then the run pauses too.
 
-**The owner can set a monthly budget.** It covers all questions in the workspace in a calendar month, in UTC. It counts US dollars when the test of the picked model showed that its endpoint reports the charge, and tokens otherwise. No price list is used. A budget in dollars does not stop a model that reports no charge, so the Models screen warns the owner to set one in tokens. The budget is checked before each request, so requests already on their way can go slightly over it.
+**The owner can set a monthly budget.** It covers all questions and all help with writing in the workspace in a calendar month, in UTC. It counts US dollars when the test of the picked model showed that its endpoint reports the charge, and tokens otherwise. No price list is used. A budget in dollars does not stop a model that reports no charge, so the Models screen warns the owner to set one in tokens. The budget is checked before each request, so requests already on their way can go slightly over it.
 
 **Continue goes on from the last finished step.** Every pause says why and keeps the work. Continue can carry a message, and it starts the counts of steps and repeated calls again.
 

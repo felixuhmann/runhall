@@ -8,6 +8,19 @@ export const HOME_PAGE = {
   body: "Start here. Edit this page to introduce your workspace, then add pages below it.",
 };
 
+const SITTING = 10 * 60 * 1000;
+
+/**
+ * The editor saves as someone writes. For ten minutes from where they began, their saves are one
+ * version, so a new one takes the place of the last. After that the history keeps what was there. The
+ * first version always stays, because creating a page compares with it.
+ */
+export const isSameSitting = (
+  last: { revision: number; savedById: string; startedAt: Date },
+  userId: string,
+) =>
+  last.revision > 1 && last.savedById === userId && Date.now() - last.startedAt.getTime() < SITTING;
+
 /** Counts a day that has begun as a whole one, so it reaches 0 only when the page is gone. */
 export const daysLeft = (trashedAt: Date) =>
   Math.min(TRASH_DAYS, Math.ceil((trashedAt.getTime() - Date.now()) / DAY + TRASH_DAYS));

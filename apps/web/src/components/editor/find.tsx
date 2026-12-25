@@ -1,0 +1,191 @@
+import { useEditorState } from "@tiptap/react";
+import { CaseSensitive, ChevronDown, ChevronUp, Replace, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import type { KeyboardEvent } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Toggle } from "@/components/ui/toggle";
+import type { Session } from "./commands.ts";
+import { foundIn } from "./search.ts";
+
+/** Finds and replaces words in this page. */
+export function FindBar({
+  session: { editor },
+  onClose,
+}: {
+  session: Session;
+  onClose: () => void;
+}) {
+  const [words, setWords] = useState(() => {
+    const { selection, doc } = editor.state;
+    const chosen = doc.textBetween(selection.from, selection.to, "\n");
+    return chosen.includes("\n") || chosen.length > 200 ? "" : chosen;
+  });
+  const [isExact, setIsExact] = useState(false);
+  const [replacement, setReplacement] = useState("");
+  const [isReplacing, setIsReplacing] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const { count, current } = useEditorState({
+    editor,
+    selector: ({ editor: now }) => {
+      const found = foundIn(now.state);
+      return { count: found.matches.length, current: found.current };
+    },
+  });
+
+  useEffect(() => {
+    input.current?.select();
+  }, []);
+  useEffect(() => {
+    editor.commands.find({ words, isExact });
+  }, [editor, words, isExact]);
+  useEffect(
+    () => () => {
+      if (!editor.isDestroyed) {
+        editor.commands.find({ words: "", isExact: false });
+      }
+    },
+    [editor],
+  );
+  useEffect(() => {
+    if (current >= 0) {
+      editor.view.dom.querySelector(".found-current")?.scrollIntoView({ block: "center" });
+    }
+  }, [editor, current, words]);
+
+  const go = (step: 1 | -1) => {
+    editor.commands.goToMatch(step);
+  };
+  const close = () => {
+    onClose();
+    editor.commands.focus();
+  };
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      close();
+    }
+    if (event.key === "Enter" && event.target === input.current) {
+      event.preventDefault();
+      go(event.shiftKey ? -1 : 1);
+    }
+  };
+  const isMissing = words !== "" && count === 0;
+  return (
+    <search
+      aria-label="Find in this page"
+      className="ml-auto grid w-full max-w-md gap-2 rounded-lg border bg-popover p-2 shadow-md"
+      onKeyDown={onKeyDown}
+    >
+      <div className="flex items-center gap-1">
+        <Input
+          ref={input}
+          autoFocus
+          value={words}
+          onChange={({ target }) => {
+            setWords(target.value);
+          }}
+          placeholder="Find in this page"
+          aria-label="Find"
+          aria-invalid={isMissing}
+          autoComplete="off"
+          spellCheck={false}
+          className="h-7 min-w-0 flex-1"
+        />
+        <span
+          role="status"
+          className="min-w-14 text-right text-xs text-muted-foreground tabular-nums"
+        >
+          {isMissing ? "No results" : words ? `${current + 1} of ${count}` : null}
+        </span>
+        <Toggle
+          size="sm"
+          pressed={isExact}
+          onPressedChange={setIsExact}
+          aria-label="Match case"
+          title="Match case"
+          className="p-0"
+        >
+          <CaseSensitive aria-hidden />
+        </Toggle>
+        <Toggle
+          size="sm"
+          pressed={isReplacing}
+          onPressedChange={setIsReplacing}
+          aria-label="Replace"
+          title="Replace"
+          className="p-0"
+        >
+          <Replace aria-hidden />
+        </Toggle>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          disabled={count === 0}
+          aria-label="Previous match"
+          title="Previous match"
+          onClick={() => {
+            go(-1);
+          }}
+        >
+          <ChevronUp aria-hidden />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          disabled={count === 0}
+          aria-label="Next match"
+          title="Next match"
+          onClick={() => {
+            go(1);
+          }}
+        >
+          <ChevronDown aria-hidden />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Close find"
+          title="Close"
+          onClick={close}
+        >
+          <X aria-hidden />
+        </Button>
+      </div>
+      {isReplacing ? (
+        <div className="flex items-center gap-1">
+          <Input
+            value={replacement}
+            onChange={({ target }) => {
+              setReplacement(target.value);
+            }}
+            placeholder="Replace with"
+            aria-label="Replace with"
+            autoComplete="off"
+            className="h-7 min-w-0 flex-1"
+          />
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={count === 0}
+            onClick={() => {
+              editor.commands.replaceMatch(replacement);
+            }}
+          >
+            Replace
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={count === 0}
+            onClick={() => {
+              editor.commands.replaceMatches(replacement);
+            }}
+          >
+            Replace all
+          </Button>
+        </div>
+      ) : null}
+    </search>
+  );
+}

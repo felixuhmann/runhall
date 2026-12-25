@@ -16,7 +16,7 @@ interface Endpoint<Path extends string, Input extends z.ZodType, Output extends 
 }
 
 /** A request the server turned down. `error` is the contract's code or Better Auth's. */
-class Refusal extends Error {
+export class Refusal extends Error {
   readonly error: string;
 
   constructor(error: string) {
@@ -65,9 +65,9 @@ async function send<Output extends z.ZodType>(
   path: string,
   body: unknown,
   output: Output,
-  signal?: AbortSignal,
+  options?: Pick<RequestInit, "signal" | "keepalive">,
 ): Promise<z.output<Output>> {
-  const request: RequestInit = { method, signal: signal ?? null };
+  const request: RequestInit = { method, ...options };
   if (body !== null) {
     request.body = JSON.stringify(body);
     request.headers = { "Content-Type": "application/json" };
@@ -86,9 +86,12 @@ export async function call<Path extends string, Input extends z.ZodType, Output 
   params: Record<PathParam<Path>, string>,
   input: z.input<Input>,
   signal?: AbortSignal,
+  /** For a window that closes. The browser still delivers the request, up to 64 KiB. */
+  keepalive = false,
 ): Promise<z.output<Output>> {
   const path = fillPath(endpoint.path, params);
-  return await send(endpoint.method, path, input, endpoint.output, signal);
+  const options = { signal: signal ?? null, keepalive };
+  return await send(endpoint.method, path, input, endpoint.output, options);
 }
 
 /** Better Auth's own endpoints, which use the session cookie and sit outside the contract. */

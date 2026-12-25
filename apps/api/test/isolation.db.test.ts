@@ -50,6 +50,8 @@ const inputs = (memberId: string, connectionId: string) =>
       "setPageAccess",
       { access: { kind: "selected", readerIds: [memberId] }, base: { kind: "everyone" } },
     ],
+    ["completeText", { before: "Salaries are", after: "" }],
+    ["rewriteText", { text: "Taken", instruction: "Make it shorter" }],
     ["searchPages", { query: "salaries" }],
     [
       "saveConnection",

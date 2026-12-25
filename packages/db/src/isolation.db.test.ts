@@ -384,10 +384,29 @@ describe("a page", () => {
     ).rejects.toThrow(/row-level security/u);
   });
 
+  it("lets a person take back their own later revisions only", async () => {
+    const id = await page(inForma(ana));
+    await inScope(db, inForma(ana), async (tx) => {
+      await tx.pageRevision.createMany({
+        data: [2, 3].map((number) => revision(inForma(ana), id, number)),
+      });
+      await tx.page.updateMany({ where: { id }, data: { revision: 3 } });
+    });
+    const remove = (userId: string) =>
+      inScope(db, inForma(userId), (tx) =>
+        tx.pageRevision.deleteMany({ where: { pageId: id, number: { lt: 3 } } }),
+      );
+    await expect(remove(kim)).resolves.toEqual({ count: 0 });
+    await expect(remove(ana)).resolves.toEqual({ count: 1 });
+    await expect(visible(kim, id)).resolves.toMatchObject({ revisions: 2 });
+    await expect(
+      inScope(db, inForma(ana), (tx) => tx.pageRevision.deleteMany({ where: { pageId: id } })),
+    ).rejects.toThrow(/[Ff]oreign ?[Kk]ey/u);
+  });
+
   it("keeps its history and cannot be deleted by the API", async () => {
     for (const work of [
       (tx: Transaction) => tx.pageRevision.updateMany({ data: { body: "Rewritten" } }),
-      (tx: Transaction) => tx.pageRevision.deleteMany(),
       (tx: Transaction) => tx.page.deleteMany(),
       (tx: Transaction) => tx.page.updateMany({ data: { parentId: null } }),
     ]) {

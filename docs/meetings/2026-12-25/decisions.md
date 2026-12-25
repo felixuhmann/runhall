@@ -191,3 +191,7 @@ These choices were made while building and need the founder’s review.
 - The rail shows only areas that are built. Projects, Issues, CRM and the others from the wireframes join it when they are.
 - What Ask did is one line that opens, instead of a list that stays open while it works.
 - A message sent while Ask works stands in the thread, between the work before and after it.
+- A page is open for writing at once and saves by itself. One person’s saves within ten minutes are one version in the history.
+- A new page still waits for `Save page`, because its writer first chooses who can read it.
+- Suggestions while writing are on until someone turns them off in their browser. They send the text near the caret to the model of Ask and use its budget.
+- Underline, text alignment, merged cells and image upload from Scribe are left out, because Markdown cannot store them or nothing here keeps files. Its document chat and plan review can follow on top of the new chat.
