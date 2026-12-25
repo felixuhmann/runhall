@@ -4,6 +4,8 @@ import ReactMarkdown from "react-markdown";
 import type { Components } from "react-markdown";
 import { Link } from "react-router";
 import remarkGfm from "remark-gfm";
+import { Boundary } from "@/components/boundary";
+import { isQuickToRender } from "@/lib/markdown-cost";
 import { linkedPageId, pagePath } from "@/lib/pages";
 
 const external = /^(?:https?:\/\/|mailto:)/iu;
@@ -14,6 +16,26 @@ function OutsideLink({ href, children }: { href: string; children: ReactNode }) 
       {children}
     </a>
   );
+}
+
+interface Node {
+  children?: Array<Node>;
+}
+
+/** Browsers differ in how deep a page they can lay out. This is well within all of them. */
+const DEEPEST = 300;
+
+/** Fails for emphasis or images nested too deeply, which only parsing can tell. */
+function limitDepth() {
+  return (tree: Node) => {
+    let level = [tree];
+    for (let depth = 0; level.length > 0; depth += 1) {
+      if (depth > DEEPEST) {
+        throw new Error("This text is nested too deeply");
+      }
+      level = level.flatMap(({ children = [] }) => children);
+    }
+  };
 }
 
 const componentsFor = (workspaceId: string): Components => ({
@@ -48,16 +70,35 @@ const componentsFor = (workspaceId: string): Components => ({
  */
 export function Markdown({ workspaceId, text }: { workspaceId: string; text: string }) {
   const components = useMemo(() => componentsFor(workspaceId), [workspaceId]);
+  const isQuick = useMemo(() => isQuickToRender(text), [text]);
+  if (!isQuick) {
+    return <AsWritten text={text} />;
+  }
   return (
-    <div className="markdown">
-      <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
-        // The components above decide what each address may do.
-        urlTransform={(address) => address}
-        components={components}
-      >
-        {text}
-      </ReactMarkdown>
-    </div>
+    <Boundary resetKey={text} fallback={() => <AsWritten text={text} />}>
+      <div className="markdown">
+        <ReactMarkdown
+          remarkPlugins={[remarkGfm]}
+          rehypePlugins={[limitDepth]}
+          // The components above decide what each address may do.
+          urlTransform={(address) => address}
+          components={components}
+        >
+          {text}
+        </ReactMarkdown>
+      </div>
+    </Boundary>
+  );
+}
+
+/** For text that would freeze or crash the browser as Markdown. */
+function AsWritten({ text }: { text: string }) {
+  return (
+    <>
+      <p className="mb-8 rounded-lg bg-accent-faint px-4 py-3 text-nav">
+        The formatting of this text is too complex to show, so it appears as it was written.
+      </p>
+      <p className="whitespace-pre-wrap wrap-anywhere">{text}</p>
+    </>
   );
 }

@@ -41,8 +41,10 @@ async function addPage(page: Page, title: string, text: string) {
 }
 
 async function search(page: Page, query: string) {
-  await page.getByRole("searchbox", { name: "Search pages" }).fill(query);
-  await page.keyboard.press("Enter");
+  const box = page.getByRole("searchbox", { name: "Search pages" });
+  await box.fill(query);
+  // The heading takes focus when the page loads, so press the key in the box.
+  await box.press("Enter");
   await expect(page.getByText(new RegExp(`mentions? “${query}”`, "u"))).toBeVisible();
 }
 
@@ -125,6 +127,78 @@ test("restricting a page hides it from others, and opening it brings it back onc
   await expect(inList(ana, "Salaries")).toHaveCount(1);
   await search(ana, "earns");
   await expect(link(ana, "Salaries")).toHaveCount(1);
+});
+
+test("text that would break the browser shows as written and can be repaired", async ({
+  browser,
+}) => {
+  const { mira, ana, workspace } = await teamOfTwo(browser);
+  await ana.goto(workspace + "/brain");
+  const asWritten = "The formatting of this text is too complex to show";
+  // The first overflows the stack, the second never ends, and the third is too deep to show.
+  const texts = [
+    ">".repeat(5000) + " x",
+    "*".repeat(50_000) + "a" + "*".repeat(49_999),
+    "*a _b ".repeat(1000) + "x" + " b_ a*".repeat(1000),
+  ];
+  for (const text of texts) {
+    await link(ana, "Edit").click();
+    await ana.getByLabel("Text").fill(text);
+    await button(ana, "Save page").click();
+    await expect(ana.getByText(asWritten)).toBeVisible();
+    await mira.goto(workspace + "/brain");
+    await expect(heading(mira, "Home")).toBeVisible();
+    await expect(mira.getByText(asWritten)).toBeVisible();
+    await expect(mira.getByRole("main")).toContainText(text);
+    await expect(mira.getByRole("link", { name: "Inbox" })).toBeVisible();
+  }
+  await link(mira, "Edit").click();
+  await mira.getByLabel("Text").fill("Welcome **back**");
+  await button(mira, "Save page").click();
+  await expect(mira.getByRole("strong")).toHaveText("back");
+  for (const version of ["Version 2", "Version 3", "Version 4"]) {
+    await link(mira, "History").click();
+    await link(mira, version).click();
+    await expect(mira.getByText(asWritten)).toBeVisible();
+  }
+});
+
+test("a screen that fails leaves everything around it", async ({ browser }) => {
+  const { page, ...mira } = await newPerson(browser, "Mira Klein");
+  await signUp({ page, ...mira });
+  await page.goto((await createWorkspace(page, "Private", "Personal")) + "/brain");
+  await expect(heading(page, "Home")).toBeVisible();
+  const breakDates = (isBroken: boolean) =>
+    page.evaluate((broken) => {
+      const { prototype } = Intl.DateTimeFormat;
+      if (broken) {
+        Object.defineProperty(prototype, "formatBefore", {
+          ...Object.getOwnPropertyDescriptor(prototype, "format"),
+        });
+      }
+      Object.defineProperty(prototype, "format", {
+        configurable: true,
+        ...(broken
+          ? {
+              get: () => {
+                throw new Error("Broken on purpose");
+              },
+            }
+          : Object.getOwnPropertyDescriptor(prototype, "formatBefore")),
+      });
+    }, isBroken);
+  await breakDates(true);
+  await link(page, "History").click();
+  const broken = heading(page, "This screen stopped working");
+  await expect(broken).toBeVisible();
+  await expect(inList(page, "Home")).toBeVisible();
+  await page.getByRole("link", { name: "Inbox" }).click();
+  await expect(heading(page, "Inbox")).toBeVisible();
+  await page.goBack();
+  await expect(broken).toBeVisible();
+  await breakDates(false);
+  await button(page, "Try again").click();
+  await expect(heading(page, "History")).toBeVisible();
 });
 
 test("a save that meets a newer version keeps the draft until its writer decides", async ({

@@ -7,6 +7,7 @@ Every workspace has a home page and Markdown pages below it. Members write them,
 - `write` adds or edits a page and links it to others.
 - `access` limits a page to selected people. The workspace owner can always read it.
 - `conflict` keeps a draft when someone else saved first.
+- `as written` shows text whose formatting would freeze the browser without formatting it.
 - `history` shows every earlier version, read-only.
 - `trash` takes a page away for up to 30 days and restores it.
 - `search` finds codes, words and word forms in what a person may read.
@@ -32,6 +33,7 @@ Preconditions:
 - **Give it back.** Run `app as mira goto "$PAGE/access"`, `app as mira check "getByRole('checkbox', { name: 'Ana Rivera' })"` and `app as mira click "getByRole('button', { name: 'Save access' })"`. After `app as ana goto "$BRAIN/brain/search?q=launching"`, `app see ana "1 page mentions"` finds it once, with `launched` marked.
 - **Conflict.** Run `app as ana goto "$PAGE/edit"` and `app as ana fill "getByLabel('Text')" "Draft by Ana"`. Then run `app as mira goto "$PAGE/edit"`, `app as mira fill "getByLabel('Text')" "Saved by Mira"`, `app as mira click "getByRole('button', { name: 'Save page' })"` and `app see mira "Saved by Mira"`. Run `app as ana click "getByRole('button', { name: 'Save page' })"`. `app see ana "Mira Klein saved version 2"` finds the warning, and her text is still in the form. Run `app as ana click "getByRole('button', { name: 'Save over version 2' })"`. `app see ana "Draft by Ana"` finds the saved page.
 - **History.** Run `app as mira goto "$PAGE/history/2"`. `app see mira "not the current one"` finds the marker above Mira’s text.
+- **As written.** Run `app as mira goto "$BRAIN/brain"`, `app as mira click "getByRole('link', { name: 'New page' })"`, `app as mira fill "getByLabel('Title')" "Quotes"`, `app as mira fill "getByLabel('Text')" "$(printf '>%.0s' {1..5000}) x"` and `app as mira click "getByRole('button', { name: 'Save page' })"`. `app see mira "too complex to show"` finds the note above the text. The sidebar and `Edit` are still there.
 - **Unsaved text.** Run `app as ana goto "$PAGE/edit"`, `app as ana fill "getByLabel('Text')" "Not saved"` and `app as ana click "getByRole('link', { name: 'Inbox' })"`. `app see ana "Leave without saving?"` finds the question. Run `app as ana click "getByRole('button', { name: 'Leave without saving' })"`.
 - **Trash.** Run `app as ana goto "$PAGE"`, `app as ana click "getByRole('button', { name: 'Move to Trash' })"` and `app as ana click "getByRole('dialog').getByRole('button', { name: 'Move to Trash' })"`. `app see ana "30 days left"` finds the page in Trash. After `app as mira goto "$PAGE"`, `app see mira "This item is unavailable"` finds the refusal. Run `app as ana click "getByRole('button', { name: 'Restore Salaries' })"` and `app as mira reload`. `app see mira "Draft by Ana"` finds the same page at the same address.
 - **Proof.** Run `app proof mira pages/restored` and `app proof ana pages/trash`.

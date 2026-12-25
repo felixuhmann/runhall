@@ -49,6 +49,8 @@ The founder approved building this slice on 25 December 2026. It covers Markdown
 
 **A save names the revision it started from.** If someone saved in between, the second save is refused and the writer keeps their text. Repeating a save that already happened changes nothing.
 
+**Markdown has a budget.** Some short texts take the parser minutes or overflow the stack. A single pass estimates the work before parsing, and text beyond the [limits](../../apps/web/src/lib/markdown-cost.ts) appears as it was written. The estimate covers the slow shapes known today, found by hand and by a random search. An unknown one could still be slow. Any other failure while drawing a screen stays inside that screen.
+
 **Trash lasts 30 days.** A page in Trash leaves the sidebar, search and its own address at once. Restoring brings back the same page under its present access rule. After 30 days no query returns it, and a daily job deletes the rows. Child pages stay where they are.
 
 **Search is PostgreSQL text search over current revisions.** The index column is written with the revision, so a saved page is searchable in the same transaction. PostgreSQL does not use a text index behind row-level security here, so a search reads each page of one workspace.

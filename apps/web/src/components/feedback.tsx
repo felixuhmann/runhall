@@ -82,6 +82,19 @@ function Failed({ error, retry, busy }: { error: Error; retry: () => void; busy:
   );
 }
 
+/** For a screen whose code failed. */
+export function Broken({ retry }: { retry: () => void }) {
+  return (
+    <div>
+      <Heading title="This screen stopped working" />
+      <p className="mt-3 mb-8 text-muted">
+        What you saved is safe. Try again, or open something else.
+      </p>
+      <Button onClick={retry}>Try again</Button>
+    </div>
+  );
+}
+
 /**
  * Shows the data, or why there is none. Losing access wins over data already on screen. A failed
  * reload does not. `frame` surrounds everything but the data, where no layout exists yet.
