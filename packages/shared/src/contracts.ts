@@ -170,11 +170,9 @@ export const pageMatch = z.object({
   snippet: z.array(z.object({ text: z.string(), hit: z.boolean() })),
 });
 
-/** How many connections one workspace can have, and how many models one connection. */
 export const CONNECTION_LIMIT = 10;
 export const MODEL_LIMIT = 10;
 
-/** The base address of an API in the OpenAI chat format, always without a slash at the end. */
 const modelAddress = z
   .string()
   .trim()

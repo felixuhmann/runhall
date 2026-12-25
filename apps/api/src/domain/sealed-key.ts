@@ -1,6 +1,5 @@
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "node:crypto";
 
-/** Where a key may be sent. A sealed key opens for the place it was sealed for and no other. */
 export interface KeyPlace {
   workspaceId: string;
   connectionId: string;

@@ -74,7 +74,6 @@ async function listening(server: Server) {
   return z.object({ port: z.int() }).parse(server.address()).port;
 }
 
-/** Everything this process prints while `work` runs. */
 async function printed(work: () => Promise<void>) {
   const spies = [
     ...(["debug", "error", "info", "log", "warn"] as const).map((name) => vi.spyOn(console, name)),
@@ -349,12 +348,10 @@ describe("a key", () => {
       answers.push(await outcome(owner.call(endpoints.removeConnection, params, null)));
       rows.push(await stored(workspaceId));
     });
-    // The endpoint did receive it, and repeated it in its errors.
     expect(modelServer.requests.slice(requests).map((sent) => sent.authorization)).toEqual(
       Array.from({ length: 5 }, () => "Bearer " + MODEL_KEY),
     );
     expect(JSON.stringify([answers, rows, output])).not.toContain(MODEL_KEY);
-    // The sealed key stays in its row.
     const sealedKey = z.string().parse(rows[0]?.connections[0]?.sealedKey);
     expect(JSON.stringify([answers, output])).not.toContain(sealedKey);
     expect((await stored(workspaceId)).events.map(({ kind, detail }) => [kind, detail])).toEqual([
@@ -461,14 +458,12 @@ describe("managing models", () => {
         outsider.call(endpoints.removeConnection, { workspaceId: elsewhere, connectionId }, null),
       ),
     ).resolves.toEqual(problem(404, "not_found"));
-    // The same ID makes a connection of their own.
     await connectModels(outsider, elsewhere, { connectionId });
     expect((await list(outsider, elsewhere)).connections).toMatchObject([{ hasKey: false }]);
     await expect(stored(workspaceId)).resolves.toEqual(before);
   });
 });
 
-/** Saves once more and lets `change` happen between the test of the models and the write. */
 async function saveDuring(
   change: (tx: Transaction, workspaceId: string) => Promise<{ count: number }>,
 ) {

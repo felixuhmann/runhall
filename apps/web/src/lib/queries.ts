@@ -97,7 +97,6 @@ export const searchQuery = (workspaceId: string, query: string) =>
     queryFn: ({ signal }) => call(endpoints.searchPages, { workspaceId }, { query }, signal),
   });
 
-/** Model connections. Only the workspace owner may ask. */
 export const modelsQuery = (workspaceId: string) =>
   queryOptions({
     queryKey: [...workspaceKey(workspaceId), "models"],

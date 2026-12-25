@@ -8,7 +8,6 @@ const connectionFields = {
   models: { select: { name: true, contextWindow: true }, orderBy: { name: "asc" } },
 } satisfies Prisma.ModelConnectionSelect;
 
-/** Row-level security shows these rows to the workspace owner only. */
 export function modelRecords(tx: Transaction, workspaceId: string) {
   return {
     connections: () =>
@@ -24,7 +23,7 @@ export function modelRecords(tx: Transaction, workspaceId: string) {
         select: connectionFields,
       }),
 
-    /** Keeps the rows of models that stay, so the one that Ask uses remains picked. */
+    /** Keeps the rows of models that stay. Deleting one that Ask uses would also delete the pick. */
     save: async (
       id: string,
       {

@@ -55,10 +55,6 @@ export function listModels(
   );
 }
 
-/**
- * Whatever is stored has passed its test on that address and key, so a failed change leaves the
- * working connection alone. No transaction stays open while the models answer.
- */
 export async function saveConnection(
   { database, encryptionSecret, modelFetch }: Runtime,
   actor: Actor,

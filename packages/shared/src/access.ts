@@ -17,7 +17,6 @@ const allowed: Record<Action, { roles: Array<Role>; kinds: Array<WorkspaceKind> 
   "workspace.edit": { roles: ["owner", "admin"], kinds: ["team", "private"] },
   "workspace.transfer": { roles: ["owner"], kinds: ["team"] },
   "people.manage": { roles: ["owner", "admin"], kinds: ["team"] },
-  // A model endpoint receives restricted pages, which admins cannot read.
   "models.manage": { roles: ["owner"], kinds: ["team", "private"] },
 };
 

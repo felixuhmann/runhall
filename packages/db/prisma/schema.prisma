@@ -245,8 +245,6 @@ model PageReader {
   @@map("page_reader")
 }
 
-/// An endpoint in the OpenAI chat format. Every model below it has passed its test on this address and
-/// key. Only the workspace owner sees these three models.
 model ModelConnection {
   workspaceId String   @map("workspace_id") @db.Uuid
   id          String   @db.Uuid
@@ -267,7 +265,6 @@ model Model {
   workspaceId   String @map("workspace_id") @db.Uuid
   connectionId  String @map("connection_id") @db.Uuid
   name          String
-  /// In tokens. Null when nobody said how long it is.
   contextWindow Int?   @map("context_window")
 
   connection ModelConnection @relation(fields: [workspaceId, connectionId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
@@ -277,7 +274,6 @@ model Model {
   @@map("model")
 }
 
-/// The model that answers questions in a workspace. Ends with that model.
 model AskModel {
   workspaceId  String @id @map("workspace_id") @db.Uuid
   connectionId String @map("connection_id") @db.Uuid

@@ -11,7 +11,6 @@ export interface RuntimeOptions {
   baseUrl: string;
   databaseUrl: string;
   authSecret: string;
-  /** Protects the stored keys of model connections. */
   encryptionSecret: string;
   /** Exact origins that model connections may use although they are private or without TLS. */
   privateModelOrigins: Array<string>;

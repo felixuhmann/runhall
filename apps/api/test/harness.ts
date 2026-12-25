@@ -21,7 +21,6 @@ export const { MAILPIT_URL, UNCLAIMED_DATABASE_URL } = z
   .object({ MAILPIT_URL: z.url(), UNCLAIMED_DATABASE_URL: z.url() })
   .parse(process.env);
 
-/** Scripted models at an address the operator allows. */
 export const modelServer = await startModelServer();
 afterAll(modelServer.close);
 
@@ -244,7 +243,6 @@ export const addPage = (
     { key, title: "Pay", body: "Salaries", parentId: null, access: { kind: "everyone" }, ...input },
   );
 
-/** Adds a tested connection to the scripted models and returns its ID. */
 export async function connectModels(
   owner: Person,
   workspaceId: string,

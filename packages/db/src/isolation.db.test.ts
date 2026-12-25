@@ -57,7 +57,6 @@ const revision = (
   number: number,
 ) => ({ workspaceId, pageId, number, title: "Pay", body: "Salaries", authorId: userId });
 
-/** Adds a connection with one model and picks it for Ask. */
 async function connection(tx: Transaction, workspaceId: string) {
   const [id, model] = [randomUUID(), "works"];
   await tx.modelConnection.create({
@@ -473,7 +472,6 @@ describe("model connections", () => {
     for (const userId of [nia, leo, jay]) {
       await expect(connectionCounts({ userId, workspaceId: atlas })).resolves.toEqual([0, 0, 0]);
     }
-    // Jay owns a connection too, in another workspace.
     await expect(connectionCounts({ userId: mira, workspaceId: forma })).resolves.toEqual([
       0, 0, 0,
     ]);

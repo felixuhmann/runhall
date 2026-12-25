@@ -1,22 +1,10 @@
-// A model endpoint in the OpenAI chat format with fixed replies, so that tests cost nothing and need
-// no provider. Tests start it in their own process. `node apps/api/test/model-server.ts <port>` runs
-// it for a browser.
 import { createServer } from "node:http";
 import type { IncomingMessage } from "node:http";
 import { json } from "node:stream/consumers";
 import { z } from "zod";
 
-/** The only key that `needs-key` accepts. */
 export const MODEL_KEY = "sk-scripted-0123456789abcdef";
 
-/**
- * - `works` calls the first tool it is offered and answers with what the tool returned.
- * - `needs-key` does the same, and only for someone with the key.
- * - `ignores-tools` answers at once.
- * - `forgets-result` calls a tool and leaves its result out of the answer.
- * - `fails` answers with an error that repeats the key it was sent.
- * - `breaks-off` does so in the middle of an answer.
- */
 const models = [
   { id: "works", context_length: 32_000 },
   { id: "needs-key", max_model_len: 16_000 },
@@ -34,7 +22,6 @@ const chatRequest = z.object({
 
 interface Reply {
   status?: number;
-  /** Sent as JSON, or as a stream of events when it is a list. */
   body: unknown;
 }
 
@@ -102,7 +89,6 @@ function answer(input: unknown, authorization = ""): Reply {
   }
 }
 
-/** Starts the endpoint on this machine. Without a port it takes a free one. */
 export async function startModelServer(port = 0) {
   const requests: Array<{ path: string; authorization: string | undefined; body: unknown }> = [];
 
@@ -139,9 +125,7 @@ export async function startModelServer(port = 0) {
   return {
     origin,
     address: origin + "/v1",
-    /** The same models, without the list that names them. */
     unlisted: origin + "/unlisted",
-    /** Everything it was asked, oldest first. */
     requests,
     close: () => {
       server.closeAllConnections();

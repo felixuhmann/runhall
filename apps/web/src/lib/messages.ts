@@ -63,7 +63,6 @@ export function explainPage(error: unknown): string {
   }
 }
 
-/** Why a model failed its test, in words for the person who entered it. */
 export function explainModel({ reason, status }: ModelFailure): string {
   switch (reason) {
     case "address_refused":

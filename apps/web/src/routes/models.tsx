@@ -22,7 +22,6 @@ export function Models() {
   return can(workspace, "models.manage") ? <ManageModels /> : <Unavailable workspace={workspace} />;
 }
 
-/** The connection in the form. A new one gets its ID here, so that trying again saves it once. */
 interface Draft {
   id: string;
   stored?: ModelConnection;
@@ -130,7 +129,6 @@ function ConnectionItem({
   onNotice,
 }: {
   connection: ModelConnection;
-  /** The model that Ask uses, if it is one of these. */
   asked: string | null;
   onEdit: () => void;
   onNotice: (notice: string) => void;

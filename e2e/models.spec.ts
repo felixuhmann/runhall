@@ -37,7 +37,6 @@ test("the owner connects, picks, changes and removes a model", async ({ browser 
   await page.getByLabel("Context window 2").fill("8000");
   await page.getByRole("button", { name: "Test and save" }).click();
 
-  // One unsuitable model keeps everything unsaved, and the draft stays.
   await expect(page.getByRole("alert")).toContainText("Nothing was saved");
   await expect(page.getByLabel("Model 2", { exact: true })).toHaveAccessibleDescription(
     /did not use the tool/u,

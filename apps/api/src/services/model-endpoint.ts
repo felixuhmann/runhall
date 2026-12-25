@@ -11,25 +11,17 @@ import {
 } from "guarded-fetch";
 import { z } from "zod";
 
-// A warning can quote the request.
-globalThis.AI_SDK_LOG_WARNINGS = false;
-
 /** Together these stay below the minute after which many proxies give up on an answer. */
 const TEST_TIMEOUT = 50_000;
 const LIST_TIMEOUT = 5000;
 
 export type ModelFetch = ReturnType<typeof createModelFetch>;
 
-/** What a request to a model needs. The key is in plain text, so this never leaves the services. */
 export interface ModelEndpoint {
   address: string;
   key: string | null;
 }
 
-/**
- * Reaches public HTTPS addresses, and any address on the trusted origins. It checks the address it
- * actually connects to and follows no redirects.
- */
 export function createModelFetch(trustedOrigins: Array<string>) {
   const guarded = createGuardedFetch({ trustedOrigins });
   const send = async (input: string | URL | Request, init?: RequestInit) => {
@@ -39,12 +31,11 @@ export function createModelFetch(trustedOrigins: Array<string>) {
     if (protocol !== "https:" && !trustedOrigins.includes(origin)) {
       throw new GuardedFetchError(GuardedFetchErrorCode.PROTOCOL_NOT_ALLOWED, "Use HTTPS");
     }
-    return guarded(input, init);
+    return guarded(input, { ...init, redirect: "error" });
   };
   return Object.assign(send, { close: () => guarded.close() });
 }
 
-/** Never passes on what the endpoint said, because that can repeat the key. */
 function explainFailure(error: unknown): Omit<ModelFailure, "model"> {
   const cause = APICallError.isInstance(error) ? error.cause : error;
   if (isGuardedFetchError(cause)) {
@@ -67,7 +58,6 @@ function explainFailure(error: unknown): Omit<ModelFailure, "model"> {
   }
 }
 
-/** Whether a model can do what Ask needs: stream, call a tool and use its result. Null means yes. */
 export async function testModel(
   modelFetch: ModelFetch,
   { address, key }: ModelEndpoint,
@@ -126,7 +116,6 @@ const modelList = z.object({
   data: z.array(z.object({ id: z.string(), context_length: tokens, max_model_len: tokens })),
 });
 
-/** The context windows the endpoint lists by model name. Most endpoints list none. */
 export async function listContextWindows(
   modelFetch: ModelFetch,
   { address, key }: ModelEndpoint,
