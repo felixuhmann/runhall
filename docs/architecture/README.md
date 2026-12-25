@@ -11,7 +11,7 @@ flowchart LR
   Web -. HTTP boundary .-> API
 ```
 
-Arrows show intended package boundaries. The [foundation](README.md#foundation) and [shared pages](README.md#shared-pages) are implemented. No deployment, worker, scheduler or AI runtime exists.
+Arrows show intended package boundaries. The [foundation](README.md#foundation), [shared pages](README.md#shared-pages) and [model connections](README.md#model-connections) are implemented. No deployment, worker, scheduler or AI runtime exists.
 
 The frontend uses React Router, TanStack Query, nuqs and Tailwind. React Hook Form, Zod resolvers, TanStack Table and shadcn configuration are prepared for future use. The API has a Hono entry point and Better Auth installed. Prisma 7 is pinned to its migration workflow. Prisma 8 replaced those CLI commands. Strict TypeScript checks the packages separately. Fallow 4 uses the renamed flag `--fail-on-findings`.
 
@@ -61,13 +61,27 @@ The founder approved building this slice on 25 December 2026. It covers Markdown
 
 **Search is PostgreSQL text search over current revisions.** The index column is written with the revision, so a saved page is searchable in the same transaction. PostgreSQL does not use a text index behind row-level security here, so a search reads each page of one workspace.
 
+## Model connections
+
+The founder approved this as the first part of [Ask](ask.md) on 25 December 2026. The workspace owner connects model endpoints with their own keys and picks the one Ask will use. Nothing asks questions yet.
+
+**A stored model has passed its test.** Saving a connection first asks every model on it to stream, call a tool and use the result, on that address and key. If one fails, nothing is stored and the owner sees why. No transaction stays open during the test. The caller’s role is checked again before writing.
+
+**Only the workspace owner manages connections.** An endpoint receives restricted pages that admins cannot read. The API checks the action, and row-level security shows the rows to the owner alone. After a transfer, the new owner manages them and the old one no longer can.
+
+**A key opens for one address only.** It is encrypted with a key derived from `ENCRYPTION_KEY` and bound to its workspace, connection and address. A changed address therefore needs the key again, even if someone edits the row. The browser only learns that a key exists.
+
+**Requests go to public HTTPS addresses.** The check applies to the address the server really connects to, and redirects are refused. An operator can allow exact private origins with `PRIVATE_MODEL_ORIGINS`, such as a local Ollama. Every workspace owner on the installation can then use them.
+
+**Failures come in our own words.** An endpoint’s reply can repeat the key, so the owner sees a reason and the HTTP status, and the reply is dropped.
+
 ## Proposed first build
 
 Start with one question two teammates can answer from shared company memory. This is a proposed sequence for building the first workflow. The [full catalog](../CATALOG.md) retains its scope.
 
 1. **Workspace access.** Use Better Auth, create a company and invite a second person. Give the founder a separate private workspace. Verify membership on every request and keep two tabs in their respective workspaces. Cover [switching](../requirements/team.md#team-9-create-and-switch-workspaces) and [isolation](../requirements/team.md#team-11-keep-workspaces-isolated) before storing company content.
 2. **Shared evidence.** Save a versioned Markdown page explaining why a launch moved from May 4 to May 11. Use the same title with a different date in the private workspace. Apply [page restrictions](../requirements/team.md#team-5-add-finer-read-permissions) before retrieval. Start with PostgreSQL text search and retain source passages and revisions for citations.
-3. **Ask the Brain.** The [plan](ask.md) is approved and not built. It runs on durable [agent runs](agent-runs.md). The second person asks [why the launch moved](../requirements/company-brain.md#mem-2-ask-for-a-reason), opens the exact source and [asks a follow-up](../requirements/company-brain.md#mem-13-ask-the-brain-in-conversation). Use a workspace-funded provider and a deterministic test substitute. Test again after editing the page, restricting access and revoking membership. The next answer must use current permitted evidence or state what is missing. Verify no private passage entered the model request, response or citation.
+3. **Ask the Brain.** The [plan](ask.md) is approved, and its first part, [model connections](README.md#model-connections), is built. It runs on durable [agent runs](agent-runs.md). The second person asks [why the launch moved](../requirements/company-brain.md#mem-2-ask-for-a-reason), opens the exact source and [asks a follow-up](../requirements/company-brain.md#mem-13-ask-the-brain-in-conversation). Use a workspace-funded provider and a deterministic test substitute. Test again after editing the page, restricting access and revoking membership. The next answer must use current permitted evidence or state what is missing. Verify no private passage entered the model request, response or citation.
 
 Use [NFR-01 and NFR-02](../NON_FUNCTIONAL.md#nfr-01-workspace-isolation) on the implemented surfaces with two browser sessions. Add the agent decision loop once the evidence path works. This workflow needs no personal subscription, desktop release, transcription vendor or workflow engine.
 
