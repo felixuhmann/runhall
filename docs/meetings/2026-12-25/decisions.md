@@ -110,6 +110,8 @@ The founder chose email and password sign-in for now. This replaces an earlier p
 
 The founder decided that the first person to sign up on a new installation becomes its admin. After that, only invited people can create an account unless the admin opens sign-ups in the settings.
 
+The founder chose React Email for the emails Runhall sends. The templates are in `apps/api/src/emails`. The founder also wants every user screen and email sketched in FigCraft. These wireframes show the user flows and a rough idea of the app. The app does not have to match them, and the design will be reworked later.
+
 These are engineering choices made while building. None came from the founder.
 
 - **The confirmation link does not sign anyone in.** It confirms the address, and the person then signs in with their password. Otherwise the owner of an address could click a link for an account that someone else registered, and work in it while the other person still knows the password.
