@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { linkFor } from "./mail.ts";
 import {
+  confirm,
   createWorkspace,
   heading,
   invite,
@@ -13,22 +14,24 @@ import {
 test("a changed second try creates what the form says", async ({ browser }) => {
   const { page, ...mira } = await newPerson(browser, "Mira Klein");
   await signUp({ page, ...mira });
-  await page.getByLabel("Workspace name").fill("Forma Studio");
+  await page.getByLabel("Name").fill("Forma Studio");
   await loseAnswer(page, "**/api/workspaces/*");
   const create = page.getByRole("button", { name: "Create workspace" });
   await create.click();
   await expect(page.getByRole("alert")).toBeVisible();
 
   await page.getByRole("radio", { name: "Private" }).check();
-  await page.getByLabel("Workspace name").fill("Personal");
+  await page.getByLabel("Name").fill("Personal");
   await create.click();
   await expect(page.getByText(/An earlier try already created a workspace/u)).toBeVisible();
   await create.click();
   await expect(heading(page, "Inbox")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Teammates" })).toHaveCount(0);
+  await page.getByRole("link", { name: "Settings" }).click();
+  await expect(heading(page, "General")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Members" })).toHaveCount(0);
   await page.goto("/workspaces");
-  await expect(page.getByRole("link", { name: /Forma Studio Team/u })).toBeVisible();
-  await expect(page.getByRole("link", { name: /Personal Private/u })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Forma Studio.*Team/u })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Personal.*Private/u })).toBeVisible();
 });
 
 test("joining continues where it was cut off", async ({ browser }) => {
@@ -68,11 +71,10 @@ test("Back after leaving shows nothing of the workspace", async ({ browser }) =>
   await invite(mira.page, workspace, ana.email);
   const { page } = ana;
   await joinAsNewAccount(ana, await linkFor(ana.email));
-  await page.getByRole("link", { name: "Teammates" }).click();
-  await page.getByRole("link", { name: "Ana Rivera" }).click();
+  await page.getByRole("link", { name: "Settings" }).click();
   await loseAnswer(page, "**/api/workspaces/*/members/*");
-  await page.getByRole("button", { name: "Leave" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Leave workspace" }).click();
+  await page.getByRole("button", { name: "Leave workspace" }).click();
+  await confirm(page, "Leave workspace");
   await expect(heading(page, "This item is unavailable")).toBeVisible();
   await page.getByRole("link", { name: "Your workspaces" }).click();
   await expect(heading(page, "Your workspaces")).toBeVisible();

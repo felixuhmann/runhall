@@ -1,21 +1,32 @@
 import { SEAT_LIMIT, can } from "@company/shared";
-import { Check } from "lucide-react";
-import { Link, Navigate } from "react-router";
-import { Heading } from "@/components/heading";
-import { ActionRow, Panel } from "@/components/layout";
-import { buttonVariants } from "@/components/ui/button";
+import { Inbox, Users } from "lucide-react";
+import { Navigate } from "react-router";
+import { LinkButton } from "@/components/buttons";
+import { Screen } from "@/components/screen";
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty";
 import { useShell } from "@/routes/shell";
 
 export function InboxScreen() {
   const { workspace } = useShell();
   return (
-    <>
-      <Heading title="Inbox" workspace={workspace.name} />
-      <p className="mt-3 text-muted wrap-anywhere">{workspace.name}</p>
-      <Panel icon={Check} title="You are all caught up">
-        Nothing needs your attention right now.
-      </Panel>
-    </>
+    <Screen title="Inbox" workspace={workspace.name}>
+      <Empty>
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <Inbox aria-hidden />
+          </EmptyMedia>
+          <EmptyTitle>You are all caught up</EmptyTitle>
+          <EmptyDescription>Nothing needs your attention right now.</EmptyDescription>
+        </EmptyHeader>
+      </Empty>
+    </Screen>
   );
 }
 
@@ -25,25 +36,28 @@ export function Welcome() {
     return <Navigate to={`/w/${workspace.id}/inbox`} replace />;
   }
   return (
-    <>
-      <Heading title={`Welcome to ${workspace.name}`} workspace={workspace.name} />
-      <p className="mt-3 text-muted">Your workspace is ready.</p>
-      <div className="mt-6 mb-10">
-        <ActionRow
-          title="Invite your teammates"
-          text={`Up to ${SEAT_LIMIT - 1} colleagues can join you.`}
-        >
-          <Link
-            to={`/w/${workspace.id}/teammates/invite`}
-            className={buttonVariants({ variant: "link" })}
-          >
-            Invite
-          </Link>
-        </ActionRow>
-      </div>
-      <Link to={`/w/${workspace.id}/inbox`} className={buttonVariants()}>
-        Open workspace
-      </Link>
-    </>
+    <Screen title={`Welcome to ${workspace.name}`} workspace={workspace.name}>
+      <Empty>
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <Users aria-hidden />
+          </EmptyMedia>
+          <EmptyTitle>Your workspace is ready</EmptyTitle>
+          <EmptyDescription>
+            Invite the people you work with. Up to {SEAT_LIMIT - 1} can join you.
+          </EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent>
+          <div className="flex flex-wrap justify-center gap-2">
+            <LinkButton to={`/w/${workspace.id}/settings/members?invite=true`}>
+              Invite people
+            </LinkButton>
+            <LinkButton to={`/w/${workspace.id}/inbox`} variant="outline">
+              Skip for now
+            </LinkButton>
+          </div>
+        </EmptyContent>
+      </Empty>
+    </Screen>
   );
 }

@@ -30,8 +30,25 @@ sign_in() { # person, address, on the sign-in screen
 create_workspace() { # person, Team or Private, name
   app as "$1" goto /workspaces/new
   app as "$1" check "getByRole('radio', { name: '$2' })"
-  app as "$1" fill "getByLabel('Workspace name')" "$3"
+  app as "$1" fill "getByLabel('Name')" "$3"
   app as "$1" click "getByRole('button', { name: 'Create workspace' })"
+}
+choose() { # person, name of the menu, what to choose from it
+  app as "$1" click "getByRole('button', { name: '$2', exact: true })"
+  app as "$1" click "getByRole('menuitem', { name: '$3', exact: true })"
+}
+confirm() { # person, the button that goes ahead
+  app as "$1" click "getByRole('alertdialog').getByRole('button', { name: '$2' })"
+}
+invite() { # person, path of the workspace, address
+  app as "$1" goto "$2/settings/members?invite=true"
+  app as "$1" fill "getByLabel('Email')" "$3"
+  app as "$1" click "getByRole('button', { name: 'Send invitation' })"
+  app see "$1" "Invitation sent to $3"
+}
+find_page() { # person, words
+  app as "$1" press ControlOrMeta+k
+  app as "$1" fill "getByPlaceholder('Search pages or go to…')" "$2"
 }
 workspace_of() { # person, prints /w/<id> for the open workspace
   app as "$1" --raw eval "location.pathname.split('/').slice(0, 3).join('/')" | tr -d '"'
@@ -45,6 +62,7 @@ Mira is always the first person, so she is the admin of the installation. Every 
 - Run the features in the order below. Each one starts where the last ended.
 - Commands are literal. Keep the quotes.
 - After a command that changes something, wait for its result with `app see` before the next one.
+- Results of an action appear in the bottom corner for a few seconds. Look for them right away.
 - Every person needs their own browser. Two tabs of one person share a sign-in.
 
 ## Proof and skips
@@ -62,7 +80,7 @@ An H1 and one paragraph on what a person can do, then exactly these sections: `S
 1. [Installation](installation.md) covers the first admin, invitation-only sign-ups and opening them.
 2. [Accounts](accounts.md) covers signing up, confirming an address, signing in and out, and password resets.
 3. [Workspaces](workspaces.md) covers creating, switching and editing them, and keeping them apart.
-4. [Teammates](teammates.md) covers invitations, joining, roles, ownership, leaving and removal.
+4. [Members](members.md) covers invitations, joining, roles, ownership, leaving and removal.
 5. [Pages](pages.md) covers writing, linking, restricting, searching, deleting and restoring pages, and two people editing one.
 6. [Models](models.md) covers connecting, testing, picking and removing the models that answer questions.
 7. [Ask](ask.md) covers asking a question, leaving and returning, stopping, and who can see it.

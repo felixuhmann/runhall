@@ -1,10 +1,9 @@
 import type { Me } from "@company/shared";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Link, useSearchParams } from "react-router";
-import { StillSignedIn } from "@/components/account-frame";
+import { useSearchParams } from "react-router";
+import { AccountCard, StillSignedIn } from "@/components/account-frame";
+import { LinkButton, PendingButton } from "@/components/buttons";
 import { ErrorText, Loaded, Notice } from "@/components/feedback";
-import { Heading } from "@/components/heading";
-import { Button, buttonVariants } from "@/components/ui/button";
 import { callAuth, reasonOf } from "@/lib/api";
 import { explain } from "@/lib/messages";
 import { accountPath, safeNext } from "@/lib/next";
@@ -16,8 +15,8 @@ export function SendConfirmation({ email, next }: { email: string; next: string 
     mutationFn: () => callAuth("send-verification-email", { email, callbackURL: next }),
   });
   return (
-    <div className="mt-8">
-      <Button
+    <>
+      <PendingButton
         variant="outline"
         pending={resend.isPending}
         onClick={() => {
@@ -25,27 +24,25 @@ export function SendConfirmation({ email, next }: { email: string; next: string 
         }}
       >
         Send a new link
-      </Button>
+      </PendingButton>
       {resend.error ? <ErrorText>{explain(resend.error)}</ErrorText> : null}
       {resend.isSuccess ? <Notice>We sent a new link. Check your spam folder too.</Notice> : null}
-    </div>
+    </>
   );
 }
 
 /** Someone who signed up while anyone could, and confirms after that ended, lands here too. */
 export function NeedInvitation({ next }: { next: string }) {
   return (
-    <>
-      <Heading title="You need an invitation" />
-      <p className="mt-3 mb-8 text-muted">
-        Only invited people can create an account here. Ask a workspace owner or admin to invite
-        you, then open the link in the email.
-      </p>
+    <AccountCard
+      title="You need an invitation"
+      description="Only invited people can create an account here. Ask a workspace owner or admin to invite you, then open the link in the email."
+    >
       {/* Loads anew, because the sign-in screen itself shows this after a refused try. */}
-      <Link reloadDocument to={accountPath("/sign-in", next)} className={buttonVariants()}>
+      <LinkButton reloadDocument to={accountPath("/sign-in", next)}>
         Sign in
-      </Link>
-    </>
+      </LinkButton>
+    </AccountCard>
   );
 }
 
@@ -62,32 +59,25 @@ export function VerifyEmail({ me }: { me: Me | null }) {
   }
   if (deadLink.has(reason)) {
     return (
-      <>
-        <Heading title="This link does not work" />
-        <p className="mt-3 mb-8 text-muted">It may have expired. Sign in to get a new one.</p>
-        <Link to={signIn} className={buttonVariants()}>
-          Sign in
-        </Link>
-      </>
+      <AccountCard
+        title="This link does not work"
+        description="It may have expired. Sign in to get a new one."
+      >
+        <LinkButton to={signIn}>Sign in</LinkButton>
+      </AccountCard>
     );
   }
   return (
     <Loaded query={query}>
-      {() => (
-        <>
-          <Heading title="Email confirmed" />
-          {me ? (
-            <StillSignedIn me={me} next={signIn} />
-          ) : (
-            <>
-              <p className="mt-3 mb-8 text-muted">Sign in with the password you chose.</p>
-              <Link to={signIn} className={buttonVariants()}>
-                Sign in
-              </Link>
-            </>
-          )}
-        </>
-      )}
+      {() =>
+        me ? (
+          <StillSignedIn title="Email confirmed" me={me} next={signIn} />
+        ) : (
+          <AccountCard title="Email confirmed" description="Sign in with the password you chose.">
+            <LinkButton to={signIn}>Sign in</LinkButton>
+          </AccountCard>
+        )
+      }
     </Loaded>
   );
 }

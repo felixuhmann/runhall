@@ -59,17 +59,18 @@ export async function signIn({ page, email, password }: Person) {
 export async function createWorkspace(page: Page, kind: "Team" | "Private", name: string) {
   await page.goto("/workspaces/new");
   await page.getByRole("radio", { name: kind }).check();
-  await page.getByLabel("Workspace name").fill(name);
+  await page.getByLabel("Name").fill(name);
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page.waitForURL(/\/w\/[^/]+\/(?:welcome|inbox)$/u);
   return new URL(page.url()).pathname.replace(/\/[^/]+$/u, "");
 }
 
 export async function invite(page: Page, workspace: string, email: string) {
-  await page.goto(workspace + "/teammates/invite");
-  await page.getByLabel("Work email").fill(email);
+  await page.goto(workspace + "/settings/members");
+  await page.getByRole("button", { name: "Invite" }).click();
+  await page.getByLabel("Email").fill(email);
   await page.getByRole("button", { name: "Send invitation" }).click();
-  await expect(heading(page, "Invitation sent")).toBeVisible();
+  await expect(page.getByText(`Invitation sent to ${email}.`)).toBeVisible();
 }
 
 /** Opens the emailed invitation, creates the invited account and joins. */
@@ -92,8 +93,18 @@ export const loseAnswer = (page: Page, url: string) =>
     { times: 1 },
   );
 
-export async function openTeammate(page: Page, workspace: string, name: string) {
-  await page.goto(workspace + "/teammates");
-  await page.getByRole("link", { name }).click();
-  await expect(heading(page, name)).toBeVisible();
+/** Opens a menu and chooses from it. */
+export async function choose(page: Page, menu: string, item: string) {
+  await page.getByRole("button", { name: menu, exact: true }).click();
+  await page.getByRole("menuitem", { name: item, exact: true }).click();
 }
+
+/** Chooses from the menu of one person in Members. */
+export async function actOn(page: Page, workspace: string, name: string, item: string) {
+  await page.goto(workspace + "/settings/members");
+  await choose(page, `Actions for ${name}`, item);
+}
+
+/** Goes ahead with what a dialog asks about. */
+export const confirm = (page: Page, action: string) =>
+  page.getByRole("alertdialog").getByRole("button", { name: action, exact: true }).click();

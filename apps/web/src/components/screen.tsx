@@ -1,0 +1,86 @@
+import { Fragment } from "react";
+import type { ReactNode } from "react";
+import { Link } from "react-router";
+import { Heading } from "@/components/heading";
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from "@/components/ui/breadcrumb";
+import { Separator } from "@/components/ui/separator";
+import { SidebarTrigger } from "@/components/ui/sidebar";
+
+/**
+ * Every screen in a workspace. The bar says where it is on the left and holds what can be done here
+ * on the right. With `isDocument` the title stands large above the content too.
+ */
+export function Screen({
+  title,
+  workspace,
+  trail = [],
+  actions,
+  isDocument = false,
+  description,
+  children,
+}: {
+  /** Absent while it is not known, or when the content has its own heading. */
+  title?: string;
+  workspace?: string;
+  trail?: Array<{ label: string; to: string }>;
+  actions?: ReactNode;
+  isDocument?: boolean;
+  description?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <>
+      <header className="sticky top-0 z-10 flex h-12 shrink-0 items-center gap-2 rounded-t-xl border-b bg-background px-4">
+        <SidebarTrigger className="-ml-1" />
+        <Separator
+          orientation="vertical"
+          className="mr-2 data-vertical:h-4 data-vertical:self-auto"
+        />
+        <Breadcrumb className="min-w-0 flex-1">
+          <BreadcrumbList className="flex-nowrap">
+            {trail.map(({ label, to }) => (
+              <Fragment key={to}>
+                <BreadcrumbItem className="hidden min-w-0 md:flex">
+                  <BreadcrumbLink className="truncate" render={<Link to={to}>{label}</Link>} />
+                </BreadcrumbItem>
+                <BreadcrumbSeparator className="hidden md:block" />
+              </Fragment>
+            ))}
+            {title ? (
+              <BreadcrumbItem className="min-w-0">
+                {isDocument ? (
+                  <BreadcrumbPage className="truncate">{title}</BreadcrumbPage>
+                ) : (
+                  <span className="min-w-0 text-foreground">
+                    <Heading title={title} workspace={workspace} />
+                  </span>
+                )}
+              </BreadcrumbItem>
+            ) : null}
+          </BreadcrumbList>
+        </Breadcrumb>
+        <div className="flex shrink-0 items-center gap-2">{actions}</div>
+      </header>
+      <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-6 p-4 md:p-8">
+        {isDocument && title ? (
+          <div className="grid min-w-0 gap-1">
+            <div className="text-2xl font-semibold tracking-tight">
+              <Heading title={title} workspace={workspace} isWrapping />
+            </div>
+            {description ? (
+              <p className="text-sm text-muted-foreground wrap-anywhere">{description}</p>
+            ) : null}
+          </div>
+        ) : null}
+        {children}
+      </div>
+    </>
+  );
+}

@@ -1,21 +1,46 @@
 import type { ComponentProps } from "react";
-import { Select } from "@/components/ui/field";
+import {
+  Combobox,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxList,
+} from "@/components/ui/combobox";
 
 export const localTimeZone = new Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-/** `current` stays selectable even when the browser lists that zone under another name. */
-export function TimeZoneSelect({
-  current,
+/** The value stays selectable even when the browser lists that zone under another name. */
+export function TimeZonePicker({
+  value,
+  onChange,
   ...props
-}: ComponentProps<typeof Select> & { current: string }) {
-  const zones = new Set([current, ...Intl.supportedValuesOf("timeZone")]);
+}: Omit<ComponentProps<typeof ComboboxInput>, "value" | "onChange"> & {
+  value: string;
+  onChange: (zone: string) => void;
+}) {
+  const zones = new Set([value, ...Intl.supportedValuesOf("timeZone")]);
   return (
-    <Select {...props}>
-      {[...zones]
-        .toSorted((a, b) => a.localeCompare(b))
-        .map((zone) => (
-          <option key={zone}>{zone}</option>
-        ))}
-    </Select>
+    <Combobox
+      items={[...zones].toSorted((a, b) => a.localeCompare(b))}
+      value={value}
+      onValueChange={(zone) => {
+        if (zone) {
+          onChange(zone);
+        }
+      }}
+    >
+      <ComboboxInput {...props} />
+      <ComboboxContent>
+        <ComboboxEmpty>No time zone matches.</ComboboxEmpty>
+        <ComboboxList>
+          {(zone: string) => (
+            <ComboboxItem key={zone} value={zone}>
+              {zone}
+            </ComboboxItem>
+          )}
+        </ComboboxList>
+      </ComboboxContent>
+    </Combobox>
   );
 }

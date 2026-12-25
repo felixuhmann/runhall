@@ -15,16 +15,11 @@ test("long names fit a narrow screen, and the table keeps its headings", async (
     "ana." + crypto.randomUUID() + "@" + "forma".repeat(12) + ".example",
   );
 
-  await page.goto(workspace + "/teammates");
-  await expect(page.getByRole("columnheader")).toHaveText(["Name", "Email", "Role or status"]);
-  const teammate = new URL(
-    (await page.getByRole("link", { name: LONG }).last().getAttribute("href")) ?? "",
-    page.url(),
-  ).pathname;
+  await expect(page.getByRole("columnheader")).toHaveText(["Name", "Email", "Role", "Actions"]);
   await page.goto(workspace + "/brain");
   await expect(heading(page, "Home")).toBeVisible();
   const home = new URL(page.url()).pathname;
-  await page.getByRole("button", { name: "Pages" }).click();
+  await page.getByRole("button", { name: "Toggle Sidebar" }).first().click();
   await page.getByRole("link", { name: "New page" }).click();
   await page.getByLabel("Title").fill(LONG);
   await page
@@ -38,28 +33,24 @@ test("long names fit a narrow screen, and the table keeps its headings", async (
   const screens = {
     "/workspaces": "Your workspaces",
     "/workspaces/new": "Create workspace",
-    "/installation": "This item is unavailable",
     [workspace + "/welcome"]: "Welcome to " + LONG,
     [workspace + "/inbox"]: "Inbox",
-    [workspace + "/settings"]: "Settings",
+    [workspace + "/settings"]: "General",
+    [workspace + "/settings/installation"]: "This item is unavailable",
     [workspace + "/settings/models"]: "Models",
-    [workspace + "/teammates"]: "Teammates",
-    [workspace + "/teammates/invite"]: "Invite a teammate",
-    [teammate]: LONG,
+    [workspace + "/settings/members"]: "Members",
     [home]: "Home",
     [home + "/edit"]: "Edit page",
     [written]: LONG,
     [written + "/edit"]: "Edit page",
-    [written + "/access"]: "Page access",
     [written + "/history"]: "History",
     [workspace + "/brain/new"]: "New page",
-    [workspace + "/brain/search?q=" + LONG]: "Search",
     [workspace + "/brain/trash"]: "Trash",
   };
   for (const [path, title] of Object.entries(screens)) {
     await page.goto(path);
     await expect(heading(page, title)).toBeVisible();
     const width = await page.evaluate(() => document.documentElement.scrollWidth);
-    expect(width, path).toBe(320);
+    expect.soft(width, path).toBe(320);
   }
 });

@@ -2,6 +2,8 @@ import { expect, test } from "@playwright/test";
 import type { Browser, Page } from "@playwright/test";
 import { linkFor } from "./mail.ts";
 import {
+  choose,
+  confirm,
   createWorkspace,
   heading,
   invite,
@@ -41,23 +43,31 @@ async function addPage(page: Page, title: string, text: string) {
 }
 
 async function search(page: Page, query: string) {
-  const box = page.getByRole("searchbox", { name: "Search pages" });
-  await box.fill(query);
-  // The heading takes focus when the page loads, so press the key in the box.
-  await box.press("Enter");
-  await expect(page.getByText(new RegExp(`mentions? “${query}”`, "u"))).toBeVisible();
+  await button(page, "Search").click();
+  await page.getByPlaceholder("Search pages or go to…").fill(query);
 }
+
+const found = (page: Page, title: string) => page.getByRole("option", { name: title });
+
+async function findsNothing(page: Page, query: string) {
+  await search(page, query);
+  await expect(page.getByText(`No page mentions “${query}”.`)).toBeVisible();
+  await page.keyboard.press("Escape");
+}
+
+const more = (page: Page, item: string) => choose(page, "More actions", item);
 
 async function restrict(page: Page, address: string) {
   await page.goto(address);
-  await link(page, "Access").click();
+  await button(page, "Share").click();
   await page.getByRole("radio", { name: "Selected people" }).check();
-  await button(page, "Save access").click();
+  await button(page, "Save").click();
 }
 
 test("a person writes a page, links to it and follows the link", async ({ browser }) => {
   const { mira, ana, workspace } = await teamOfTwo(browser);
-  await mira.getByRole("link", { name: "Company brain" }).click();
+  await mira.getByRole("link", { name: "Back to app" }).click();
+  await inList(mira, "Home").click();
   await expect(heading(mira, "Home")).toBeVisible();
   await addPage(mira, "Refunds [2026]", "## Issuing a credit\n\nConfirm the *payment* first.");
   await expect(mira.getByRole("heading", { level: 3, name: "Issuing a credit" })).toBeVisible();
@@ -66,8 +76,9 @@ test("a person writes a page, links to it and follows the link", async ({ browse
   await expect(link(mira, "Refunds [2026]")).toBeVisible();
   await link(mira, "Edit").click();
   await mira.getByLabel("Text").fill("Start with ");
-  await mira.getByLabel("Link a page").selectOption({ label: "Refunds [2026]" });
-  await button(mira, "Insert link").click();
+  await button(mira, "Link a page").click();
+  await mira.getByPlaceholder("Find a page…").fill("refunds");
+  await mira.keyboard.press("Enter");
   await expect(mira.getByLabel("Text")).toBeFocused();
   await button(mira, "Save page").click();
 
@@ -82,11 +93,11 @@ test("a private workspace keeps pages without choosing readers", async ({ browse
   const { page } = mira;
   await signUp(mira);
   await createWorkspace(page, "Private", "Personal");
-  await page.getByRole("link", { name: "Brain", exact: true }).click();
+  await inList(page, "Home").click();
   await expect(heading(page, "Home")).toBeVisible();
   await addPage(page, "Ideas", "One");
   await expect(page.getByText(/^Only you · Edited by Mira Klein/u)).toBeVisible();
-  await expect(link(page, "Access")).toHaveCount(0);
+  await expect(button(page, "Share")).toHaveCount(0);
 });
 
 test("restricting a page hides it from others, and opening it brings it back once", async ({
@@ -110,8 +121,7 @@ test("restricting a page hides it from others, and opening it brings it back onc
   await expect(ana.getByRole("main")).not.toContainText("Salaries");
   await ana.goto(salaries + "/history/1");
   await expect(unavailable(ana)).toBeVisible();
-  await search(ana, "earns");
-  await expect(ana.getByText("No page mentions “earns”.")).toBeVisible();
+  await findsNothing(ana, "earns");
 
   // A new page below it starts with the same readers, and says so before it is saved.
   await pageList(mira).getByRole("link", { name: "New page" }).click();
@@ -119,14 +129,14 @@ test("restricting a page hides it from others, and opening it brings it back onc
   await expect(mira.getByRole("checkbox", { name: /Ana Rivera/u })).not.toBeChecked();
 
   await mira.goto(salaries);
-  await link(mira, "Access").click();
+  await button(mira, "Share").click();
   await mira.getByRole("checkbox", { name: /Ana Rivera/u }).check();
-  await button(mira, "Save access").click();
+  await button(mira, "Save").click();
   await expect(mira.getByText(/^Only .*Ana Rivera/u)).toBeVisible();
   await ana.goto(home);
   await expect(inList(ana, "Salaries")).toHaveCount(1);
   await search(ana, "earns");
-  await expect(link(ana, "Salaries")).toHaveCount(1);
+  await expect(found(ana, "Salaries")).toHaveCount(1);
 });
 
 test("losing access empties the screen and the page list without a reload", async ({ browser }) => {
@@ -144,13 +154,14 @@ test("losing access empties the screen and the page list without a reload", asyn
   await expect(unavailable(ana)).toBeVisible();
   await expect(ana.getByText("Everyone earns the same.")).toHaveCount(0);
 
-  await inList(ana, "Trash").click();
+  await ana.getByRole("link", { name: "Trash" }).click();
   await expect(heading(ana, "Trash")).toBeVisible();
   await expect(inList(ana, "Salaries")).toHaveCount(0);
   await expect(inList(ana, "Pay rises")).toBeVisible();
   await restrict(mira, pay);
   await expect(mira.getByText(/^Only Mira Klein · Edited by/u)).toBeVisible();
-  await search(ana, "spring");
+  await findsNothing(ana, "spring");
+  await ana.getByRole("link", { name: "Inbox" }).click();
   await expect(inList(ana, "Pay rises")).toHaveCount(0);
 });
 
@@ -158,7 +169,8 @@ test("choosing readers after someone else did shows their choice first", async (
   const { mira, ana, workspace } = await teamOfTwo(browser);
   await ana.goto(workspace + "/brain");
   const salaries = await addPage(ana, "Salaries", "Everyone earns the same.");
-  await mira.goto(salaries + "/access");
+  await mira.goto(salaries);
+  await button(mira, "Share").click();
   await mira.getByRole("radio", { name: "Selected people" }).check();
   await mira.getByRole("checkbox", { name: /Ana Rivera/u }).check();
   const widening = mira.getByText(/New readers can also open every earlier version/u);
@@ -166,7 +178,7 @@ test("choosing readers after someone else did shows their choice first", async (
 
   await restrict(ana, salaries);
   await expect(ana.getByText(/^Only Ana Rivera and Mira Klein/u)).toBeVisible();
-  await button(mira, "Save access").click();
+  await button(mira, "Save").click();
   const alert = mira.getByRole("alert");
   await expect(alert).toContainText("Someone else changed who can read this page");
   await expect(alert).toContainText("Only Ana Rivera and Mira Klein");
@@ -177,7 +189,7 @@ test("choosing readers after someone else did shows their choice first", async (
 
   await mira.getByRole("radio", { name: "Everyone at Forma Studio" }).check();
   await expect(widening).toBeVisible();
-  await button(mira, "Save access").click();
+  await button(mira, "Save").click();
   await expect(mira.getByText(/^Everyone at Forma Studio · Edited by/u)).toBeVisible();
 });
 
@@ -208,10 +220,11 @@ test("text that would break the browser shows as written and can be repaired", a
   await mira.getByLabel("Text").fill("Welcome **back**");
   await button(mira, "Save page").click();
   await expect(mira.getByRole("strong")).toHaveText("back");
+  await more(mira, "History");
   for (const version of ["Version 2", "Version 3", "Version 4"]) {
-    await link(mira, "History").click();
     await link(mira, version).click();
     await expect(mira.getByText(asWritten)).toBeVisible();
+    await link(mira, "History").click();
   }
 });
 
@@ -240,7 +253,7 @@ test("a screen that fails leaves everything around it", async ({ browser }) => {
       });
     }, isBroken);
   await breakDates(true);
-  await link(page, "History").click();
+  await more(page, "History");
   const broken = heading(page, "This screen stopped working");
   await expect(broken).toBeVisible();
   await expect(inList(page, "Home")).toBeVisible();
@@ -279,10 +292,10 @@ test("a save that meets a newer version keeps the draft until its writer decides
   await expect(heading(ana, "Plan")).toBeVisible();
   await expect(ana.getByText("We launch on May 11.")).toBeVisible();
 
-  await link(ana, "History").click();
-  await expect(ana.getByRole("listitem").filter({ hasText: /^Version/u })).toHaveCount(3);
+  await more(ana, "History");
+  await expect(ana.getByRole("row", { name: /^Version \d/u })).toHaveCount(3);
   await link(ana, "Version 2").click();
-  await expect(ana.getByText("This is version 2, not the current one.")).toBeVisible();
+  await expect(ana.getByText(/^This is version 2, not the current one\./u)).toBeVisible();
   await expect(ana.getByText("We launch in June.")).toBeVisible();
   await expect(link(ana, "Edit")).toHaveCount(0);
 });
@@ -296,7 +309,7 @@ test("leaving an unsaved draft asks first", async ({ browser }) => {
   await link(page, "Edit").click();
   const text = page.getByLabel("Text");
   await text.fill("A long draft");
-  const dialog = page.getByRole("dialog", { name: "Leave without saving?" });
+  const dialog = page.getByRole("alertdialog", { name: "Leave without saving?" });
   const stay = async () => {
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole("button", { name: "Keep editing" })).toBeFocused();
@@ -309,7 +322,7 @@ test("leaving an unsaved draft asks first", async ({ browser }) => {
   await stay();
   await page.goBack();
   await stay();
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await choose(page, mira.name, "Sign out");
   await stay();
   await pageList(page).getByRole("link", { name: "New page" }).click();
   await stay();
@@ -330,7 +343,7 @@ test("leaving an unsaved draft asks first", async ({ browser }) => {
 
   await link(page, "Edit").click();
   await page.getByLabel("Text").fill("Another draft");
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await choose(page, mira.name, "Sign out");
   await dialog.getByRole("button", { name: "Leave without saving" }).click();
   await expect(heading(page, "Sign in")).toBeVisible();
 });
@@ -341,47 +354,51 @@ test("a page comes back from Trash with its links and the page below it", async 
   const handbook = await addPage(mira, "Finance handbook", "Payment terms");
   await addPage(mira, "Invoicing", "Send a purchase order number.");
   await expect(mira.getByRole("navigation", { name: "Breadcrumb" })).toHaveText(
-    "Forma Studio/ Home/ Finance handbook/ Invoicing",
+    "HomeFinance handbookInvoicing",
   );
 
   await ana.goto(handbook);
-  await button(ana, "Move to Trash").click();
-  await ana.getByRole("dialog").getByRole("button", { name: "Move to Trash" }).click();
+  await more(ana, "Move to Trash");
+  await confirm(ana, "Move to Trash");
   await expect(heading(ana, "Trash")).toBeVisible();
   await expect(ana.getByText("30 days left")).toBeVisible();
   await expect(inList(ana, "Finance handbook")).toHaveCount(0);
   await expect(inList(ana, "Invoicing")).toBeVisible();
   await mira.goto(handbook);
   await expect(unavailable(mira)).toBeVisible();
-  await search(mira, "payment terms");
-  await expect(mira.getByText("No page mentions “payment terms”.")).toBeVisible();
+  await findsNothing(mira, "payment terms");
 
   await ana.getByRole("button", { name: "Restore Finance handbook" }).click();
   await expect(ana.getByText("Finance handbook is back in the page list.")).toBeVisible();
-  await expect(ana.getByText("Trash is empty.")).toBeVisible();
+  await expect(ana.getByText("Trash is empty")).toBeVisible();
   await mira.goto(handbook);
   await expect(link(mira, "Invoicing")).toBeVisible();
   await mira.goto(workspace + "/brain");
   await expect(heading(mira, "Home")).toBeVisible();
-  await expect(button(mira, "Move to Trash")).toHaveCount(0);
+  await button(mira, "More actions").click();
+  await expect(mira.getByRole("menuitem")).toHaveText(["History"]);
 });
 
-test("search finds codes and word forms, and its address can be shared", async ({ browser }) => {
-  const { mira, ana, workspace } = await teamOfTwo(browser);
+test("search finds codes and word forms from the keyboard", async ({ browser }) => {
+  const person = await newPerson(browser, "Mira Klein");
+  const { page: mira } = person;
+  await signUp(person);
+  const workspace = await createWorkspace(mira, "Team", "Forma Studio");
   await mira.goto(workspace + "/brain");
   await addPage(mira, "Checkout retries", "Tracked as BIL-42. We **launched** a fix.");
   await inList(mira, "Home").click();
   await addPage(mira, "Other ticket", "BIL-421 is something else.");
   await search(mira, "BIL-42");
-  await expect(mira.getByText("1 page mentions “BIL-42”.")).toBeVisible();
   await expect(mira.locator("mark").first()).toHaveText(/BIL/u);
+  await expect(mira.getByRole("option")).toHaveCount(1);
+  await mira.keyboard.press("Escape");
+  await expect(mira.getByRole("option")).toHaveCount(0);
 
-  await search(mira, "launching");
+  await mira.keyboard.press("ControlOrMeta+k");
+  await mira.keyboard.type("launching");
   await expect(mira.locator("mark")).toHaveText("launched");
-  await ana.goto(mira.url());
-  await expect(ana.getByRole("searchbox", { name: "Search pages" })).toHaveValue("launching");
-  await link(ana, "Checkout retries").click();
-  await expect(heading(ana, "Checkout retries")).toBeVisible();
+  await mira.keyboard.press("Enter");
+  await expect(heading(mira, "Checkout retries")).toBeVisible();
 });
 
 test("a page asks no other site for anything", async ({ browser }) => {
@@ -425,7 +442,7 @@ test("a lost answer never saves a page twice", async ({ browser }) => {
   await expect(page.getByRole("alert")).toBeVisible();
   await button(page, "Save page").click();
   await expect(heading(page, "Ideas")).toBeVisible();
-  await link(page, "History").click();
+  await more(page, "History");
   await expect(link(page, "Version 2")).toBeVisible();
   await expect(link(page, "Version 3")).toHaveCount(0);
 });

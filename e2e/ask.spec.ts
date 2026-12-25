@@ -12,8 +12,9 @@ async function connect(page: Page, workspace: string, model: string) {
   await page.getByLabel("Address").fill(MODELS + "/v1");
   await page.getByLabel("Model 1", { exact: true }).fill(model);
   await page.getByRole("button", { name: "Test and save" }).click();
-  await page.getByRole("button", { name: `Use ${model} from Scripted for Ask` }).click();
-  await expect(page.getByText("Used by Ask")).toBeVisible();
+  await page.getByRole("combobox", { name: "Model for Ask" }).click();
+  await page.getByRole("option", { name: `${model} · Scripted` }).click();
+  await expect(page.getByText(`Ask now uses ${model} · Scripted.`)).toBeVisible();
 }
 
 async function addPage(page: Page, workspace: string, title: string, text: string) {
@@ -26,8 +27,9 @@ async function addPage(page: Page, workspace: string, title: string, text: strin
 
 async function ask(page: Page, question: string) {
   await page.getByRole("link", { name: "Ask", exact: true }).click();
-  await page.getByLabel("Question").fill(question);
-  await page.getByRole("button", { name: "Ask", exact: true }).click();
+  await expect(page.getByLabel("Question")).toBeFocused();
+  await page.keyboard.type(question);
+  await page.keyboard.press("Enter");
   await page.waitForURL(/\/brain\/ask\/[^/]+$/u);
 }
 

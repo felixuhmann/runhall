@@ -15,7 +15,7 @@ A member asks a question and watches Ask search and read the pages they can open
 
 ## How to get to it (user POV)
 
-- Choose `Company brain` in the sidebar, then `Ask` above the page search.
+- Choose `Ask` in the sidebar. Enter sends the question.
 - After `Ask` the question has an address of its own. There is no list of questions yet.
 
 ## Driving it with verify-app
@@ -38,7 +38,9 @@ use_model() { # model, for Mira
   app as mira fill "getByLabel('Address')" "$MODELS"
   app as mira fill "getByLabel('Model 1', { exact: true })" "$1"
   app as mira click "getByRole('button', { name: 'Test and save' })"
-  app as mira click "getByRole('button', { name: 'Use $1 from $1 for Ask' })"
+  app see mira "passed its test"
+  app as mira click "getByLabel('Model for Ask')"
+  app as mira click "getByRole('option', { name: '$1 · $1', exact: true })"
   app see mira "Ask now uses $1"
 }
 address_of() { app as "$1" --raw eval "location.pathname" | tr -d '"'; }

@@ -1,26 +1,42 @@
 import { endpoints } from "@company/shared";
-import type { Me } from "@company/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { toast } from "sonner";
 import { Confirm } from "@/components/confirm";
-import { ErrorText, Unavailable } from "@/components/feedback";
-import { Heading } from "@/components/heading";
-import { ActionRow, BackLink } from "@/components/layout";
-import { Button } from "@/components/ui/button";
+import { Screen } from "@/components/screen";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Switch } from "@/components/ui/switch";
 import { call } from "@/lib/api";
 import { explain } from "@/lib/messages";
 import { meQuery } from "@/lib/queries";
+import { UnknownScreen, useShell } from "@/routes/shell";
 
-/** Settings for everyone on this server. They stay out of any one workspace's settings. */
-export function InstallationSettings({ me }: { me: Me }) {
+/** Settings for everyone on this server, not for one workspace. */
+export function InstallationSettings() {
+  const { me, workspace } = useShell();
   return me.installation ? (
-    <SignUpSetting key={String(me.installation.openSignUps)} isOpen={me.installation.openSignUps} />
+    <Screen title="Installation" workspace={workspace.name}>
+      <Card>
+        <CardHeader>
+          <CardTitle>Accounts</CardTitle>
+          <CardDescription>
+            Applies to every workspace on this server. Only you, its admin, can see this.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <SignUpSetting isOpen={me.installation.openSignUps} />
+        </CardContent>
+      </Card>
+    </Screen>
   ) : (
-    <Unavailable />
+    <UnknownScreen />
   );
 }
 
 function SignUpSetting({ isOpen }: { isOpen: boolean }) {
   const client = useQueryClient();
+  const [isAsking, setIsAsking] = useState(false);
   const change = useMutation({
     mutationFn: () => call(endpoints.editInstallation, {}, { openSignUps: !isOpen }),
     // Also after a failure, since the change may have arrived even if the answer did not.
@@ -28,43 +44,40 @@ function SignUpSetting({ isOpen }: { isOpen: boolean }) {
   });
   return (
     <>
-      <BackLink to="/workspaces">Your workspaces</BackLink>
-      <Heading title="Installation settings" />
-      <p className="mt-3 text-muted">
-        These apply to every workspace on this server. Only you, its admin, can see them.
-      </p>
-      <div className="mt-6">
-        <ActionRow
-          title={isOpen ? "Sign-ups are open" : "Sign-ups are by invitation"}
-          text={
-            isOpen
+      <Field orientation="horizontal">
+        <FieldContent>
+          <FieldLabel htmlFor="open-sign-ups">Open sign-ups</FieldLabel>
+          <FieldDescription>
+            {isOpen
               ? "Anyone who can open this address can create an account."
-              : "Only people invited to a workspace can create an account."
-          }
-        >
-          {isOpen ? (
-            <Button
-              variant="link"
-              pending={change.isPending}
-              onClick={() => {
-                change.mutate();
-              }}
-            >
-              Require an invitation
-            </Button>
-          ) : (
-            <Confirm
-              trigger="Open sign-ups"
-              title="Open sign-ups to everyone?"
-              body="Anyone who can open this address can create an account and their own workspaces. Joining an existing workspace still takes an invitation."
-              action="Open sign-ups"
-              mutation={change}
-              onDone={() => undefined}
-            />
-          )}
-          {isOpen && change.error ? <ErrorText>{explain(change.error)}</ErrorText> : null}
-        </ActionRow>
-      </div>
+              : "Only people invited to a workspace can create an account."}
+          </FieldDescription>
+        </FieldContent>
+        <Switch
+          id="open-sign-ups"
+          checked={isOpen}
+          disabled={change.isPending}
+          onCheckedChange={(next) => {
+            if (next) {
+              setIsAsking(true);
+              return;
+            }
+            change.mutate(undefined, {
+              onSuccess: () => toast.success("Sign-ups need an invitation now."),
+              onError: (error) => toast.error(explain(error)),
+            });
+          }}
+        />
+      </Field>
+      <Confirm
+        isOpen={isAsking}
+        onOpenChange={setIsAsking}
+        title="Open sign-ups to everyone?"
+        body="Anyone who can open this address can create an account and their own workspaces. Joining an existing workspace still takes an invitation."
+        action="Open sign-ups"
+        mutation={change}
+        onDone={() => toast.success("Sign-ups are open to everyone.")}
+      />
     </>
   );
 }

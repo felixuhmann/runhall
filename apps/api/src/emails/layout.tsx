@@ -14,14 +14,25 @@ import {
 import type { CSSProperties, ReactNode } from "react";
 
 // Mail apps ignore stylesheets and custom properties, so these repeat the web app's tokens.
-const color = { text: "#202125", secondary: "#53565f", muted: "#6c707b", border: "#e5e6eb" };
+const color = {
+  foreground: "#0a0a0a",
+  mutedForeground: "#737373",
+  primary: "#171717",
+  primaryForeground: "#fafafa",
+  border: "#e5e5e5",
+};
 const paragraph: CSSProperties = {
   margin: "0 0 16px",
-  color: color.secondary,
+  color: color.foreground,
   fontSize: 16,
   lineHeight: "24px",
 };
-const small: CSSProperties = { ...paragraph, color: color.muted, fontSize: 14, lineHeight: "20px" };
+const small: CSSProperties = {
+  ...paragraph,
+  color: color.mutedForeground,
+  fontSize: 14,
+  lineHeight: "20px",
+};
 
 export function EmailLayout({
   preview,
@@ -45,15 +56,22 @@ export function EmailLayout({
         style={{
           margin: 0,
           backgroundColor: "#ffffff",
-          fontFamily: "Inter, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif",
+          fontFamily: "Geist, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif",
         }}
       >
         <Container style={{ maxWidth: 560, padding: "40px 24px" }}>
-          <Text style={{ margin: "0 0 32px", color: color.text, fontSize: 18, fontWeight: 600 }}>
+          <Text
+            style={{ margin: "0 0 32px", color: color.foreground, fontSize: 18, fontWeight: 600 }}
+          >
             Runhall
           </Text>
           <Heading
-            style={{ margin: "0 0 16px", color: color.text, fontSize: 26, lineHeight: "34px" }}
+            style={{
+              margin: "0 0 16px",
+              color: color.foreground,
+              fontSize: 24,
+              lineHeight: "32px",
+            }}
           >
             {title}
           </Heading>
@@ -62,10 +80,10 @@ export function EmailLayout({
             <Button
               href={action.url}
               style={{
-                padding: "12px 20px",
-                borderRadius: 8,
-                backgroundColor: color.text,
-                color: "#ffffff",
+                padding: "10px 16px",
+                borderRadius: 10,
+                backgroundColor: color.primary,
+                color: color.primaryForeground,
                 fontSize: 16,
               }}
             >
@@ -75,7 +93,10 @@ export function EmailLayout({
           <Text style={{ ...small, wordBreak: "break-all" }}>
             Or open this link:
             <br />
-            <Link href={action.url} style={{ color: "#4551cf" }}>
+            <Link
+              href={action.url}
+              style={{ color: color.foreground, textDecoration: "underline" }}
+            >
               {action.url}
             </Link>
           </Text>

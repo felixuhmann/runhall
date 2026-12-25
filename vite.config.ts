@@ -1,5 +1,13 @@
 import cloudflare from "@cloudflare/oxlint-config/vite-plus";
 import { defineConfig } from "vite-plus";
+
+/** Copied from shadcn as they are, so that its command line can update them. */
+const shadcn = [
+  "apps/web/src/components/ui/**",
+  "apps/web/src/hooks/use-mobile.ts",
+  "apps/web/src/typeset.css",
+];
+
 export default defineConfig({
   resolve: { tsconfigPaths: true },
   fmt: {
@@ -10,12 +18,13 @@ export default defineConfig({
       "docs/CATALOG.md",
       "docs/PRODUCT.md",
       "design/Runhall.html",
+      ...shadcn,
     ],
   },
   lint: {
     ...cloudflare,
     options: { typeAware: true },
-    ignorePatterns: [...cloudflare.ignorePatterns, "**/generated/**", "**/dist/**"],
+    ignorePatterns: [...cloudflare.ignorePatterns, "**/generated/**", "**/dist/**", ...shadcn],
     jsPlugins: [
       ...(cloudflare.jsPlugins ?? []),
       "eslint-plugin-playwright",
@@ -51,7 +60,7 @@ export default defineConfig({
           "jsx-a11y/label-has-associated-control": "error",
           "react-doctor/effect-needs-cleanup": "error",
           "shadcn/no-arbitrary-values": "error",
-          "shadcn/no-restyle": "error",
+          "shadcn/no-restyle": ["error", { allow: ["layout", "truncate"] }],
         },
       },
     ],

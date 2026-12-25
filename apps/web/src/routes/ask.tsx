@@ -2,27 +2,42 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { askInput, endpoints, isUnderWay } from "@company/shared";
 import type { AskInput, Conversation, Lookup, Reply } from "@company/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { FileText, Search } from "lucide-react";
-import { useState } from "react";
+import { ArrowUp, ChevronRight, CirclePause, FileText, Search, Square } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { Link, useNavigate, useParams } from "react-router";
-import { ErrorText, Loaded, Notice } from "@/components/feedback";
-import { Heading } from "@/components/heading";
+import { LinkButton, PendingButton } from "@/components/buttons";
+import { ErrorText } from "@/components/feedback";
 import { Markdown } from "@/components/markdown";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { Field, TextArea } from "@/components/ui/field";
+import { Screen } from "@/components/screen";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Bubble, BubbleContent } from "@/components/ui/bubble";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
+import { Field, FieldError } from "@/components/ui/field";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupText,
+  InputGroupTextarea,
+} from "@/components/ui/input-group";
+import { Marker, MarkerContent, MarkerIcon } from "@/components/ui/marker";
+import { Message, MessageContent } from "@/components/ui/message";
+import { Spinner } from "@/components/ui/spinner";
 import { call, codeOf } from "@/lib/api";
 import { activityOf, askPath, conversationPath, threadOf } from "@/lib/ask";
 import { explain, pauseText } from "@/lib/messages";
 import { pagePath } from "@/lib/pages";
 import { conversationQuery } from "@/lib/queries";
 import { useConversation } from "@/lib/use-conversation";
-import { useShell } from "@/routes/shell";
+import { LoadedScreen, useShell } from "@/routes/shell";
 
 export function Ask() {
   const { workspace } = useShell();
   const client = useQueryClient();
   const navigate = useNavigate();
+  const textArea = useRef<HTMLTextAreaElement>(null);
   // The same for every try, so that sending again asks once.
   const [conversationId, setConversationId] = useState(() => crypto.randomUUID());
   const form = useForm({ resolver: zodResolver(askInput), defaultValues: { question: "" } });
@@ -39,32 +54,75 @@ export function Ask() {
       }
     },
   });
+  useEffect(() => {
+    textArea.current?.focus();
+  }, []);
+  const { ref: registerQuestion, ...question } = form.register("question");
+  const error = form.formState.errors.question?.message;
   return (
-    <>
-      <Heading title="Ask" workspace={workspace.name} />
-      <p className="mt-3 text-muted">
-        Answers come from the pages you can read. Only you see what you ask.
-      </p>
-      <form
-        noValidate
-        className="mt-10 grid gap-6"
-        onSubmit={(event) =>
-          void form.handleSubmit((input) => {
-            ask.mutate(input);
-          })(event)
-        }
-      >
-        <Field label="Question" error={form.formState.errors.question?.message}>
-          {(control) => <TextArea {...control} {...form.register("question")} rows={4} />}
-        </Field>
-        {ask.error ? <AskFailed error={ask.error} /> : null}
-        <div>
-          <Button type="submit" pending={ask.isPending}>
-            Ask
-          </Button>
-        </div>
-      </form>
-    </>
+    <Screen title="Ask" workspace={workspace.name}>
+      <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center gap-4 pb-16">
+        <Empty className="flex-none">
+          <EmptyHeader>
+            <EmptyTitle>What do you want to know?</EmptyTitle>
+            <EmptyDescription>
+              Answers come from the pages you can read. Only you see what you ask.
+            </EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+        <form
+          noValidate
+          className="grid gap-4"
+          onSubmit={(event) =>
+            void form.handleSubmit((input) => {
+              ask.mutate(input);
+            })(event)
+          }
+        >
+          <Field data-invalid={error !== undefined}>
+            <InputGroup>
+              <InputGroupTextarea
+                {...question}
+                ref={(area) => {
+                  registerQuestion(area);
+                  textArea.current = area;
+                }}
+                aria-label="Question"
+                aria-invalid={error !== undefined}
+                aria-describedby={error ? "question-error" : undefined}
+                placeholder="Ask about anything in your pages"
+                rows={3}
+                onKeyDown={(event) => {
+                  // While a word is being composed, Enter picks it.
+                  if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                    event.preventDefault();
+                    if (!ask.isPending) {
+                      event.currentTarget.form?.requestSubmit();
+                    }
+                  }
+                }}
+              />
+              <InputGroupAddon align="block-end">
+                <InputGroupText>Shift + Enter for a new line</InputGroupText>
+                <InputGroupButton
+                  type="submit"
+                  variant="default"
+                  size="icon-sm"
+                  className="ml-auto"
+                  aria-label="Ask"
+                  disabled={ask.isPending}
+                  focusableWhenDisabled
+                >
+                  {ask.isPending ? <Spinner aria-hidden /> : <ArrowUp aria-hidden />}
+                </InputGroupButton>
+              </InputGroupAddon>
+            </InputGroup>
+            {error ? <FieldError id="question-error">{error}</FieldError> : null}
+          </Field>
+          {ask.error ? <AskFailed error={ask.error} /> : null}
+        </form>
+      </div>
+    </Screen>
   );
 }
 
@@ -77,9 +135,7 @@ function AskFailed({ error }: { error: Error }) {
         {workspace.role === "owner" ? (
           <>
             Ask has no model yet.{" "}
-            <Link to={`/w/${workspace.id}/settings/models`} className="underline">
-              Choose one in Models
-            </Link>
+            <Link to={`/w/${workspace.id}/settings/models`}>Choose one in Models</Link>
           </>
         ) : (
           `Ask has no model yet. ${workspace.owner.name} owns this workspace and can choose one.`
@@ -100,9 +156,9 @@ export function ConversationScreen() {
   const { workspace } = useShell();
   const { conversationId = "" } = useParams();
   return (
-    <Loaded query={useConversation(workspace.id, conversationId)} workspace={workspace}>
+    <LoadedScreen query={useConversation(workspace.id, conversationId)} workspace={workspace}>
       {(conversation) => <Thread key={conversation.id} conversation={conversation} />}
-    </Loaded>
+    </LoadedScreen>
   );
 }
 
@@ -119,95 +175,107 @@ function Thread({ conversation }: { conversation: Conversation }) {
     },
   });
   return (
-    <>
-      <Heading title="Ask" workspace={workspace.name} />
-      <p className="mt-6 rounded-lg bg-panel px-4 py-3 whitespace-pre-wrap wrap-anywhere">
-        {question}
-      </p>
-      {steps.length > 0 ? <Steps steps={steps} isOpen={isOpen} /> : null}
-      {partial ? (
-        <div className="mt-8">
-          <Markdown workspaceId={workspace.id} text={partial} />
-        </div>
-      ) : null}
-      {/* Empty until the answer is finished, so that it is announced once and as a whole. */}
-      <section aria-label="Answer" aria-live="polite" className="mt-8">
-        {answer === undefined ? null : <Markdown workspaceId={workspace.id} text={answer} />}
-      </section>
-      {isOpen ? (
-        <div className="mt-8 flex flex-wrap items-center gap-4">
-          <Button
-            variant="outline"
-            pending={stop.isPending}
-            onClick={() => {
-              stop.mutate();
-            }}
-          >
-            Stop
-          </Button>
-          <p role="status" className="min-w-0 text-nav text-muted wrap-anywhere">
-            {activityOf(run)}
-          </p>
-        </div>
-      ) : (
-        <Ended
-          run={run}
-          isStoppedHere={stop.isSuccess}
-          hasFindings={steps.length > 0 || Boolean(partial)}
-        />
-      )}
-      {stop.error ? <ErrorText>{explain(stop.error)}</ErrorText> : null}
-    </>
+    <Screen
+      title="Ask"
+      workspace={workspace.name}
+      actions={
+        <LinkButton to={askPath(workspace.id)} variant="outline" size="sm">
+          New question
+        </LinkButton>
+      }
+    >
+      <div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
+        <Message align="end">
+          <MessageContent>
+            <Bubble variant="muted" align="end">
+              <BubbleContent className="whitespace-pre-wrap wrap-anywhere">
+                {question}
+              </BubbleContent>
+            </Bubble>
+          </MessageContent>
+        </Message>
+        {steps.length > 0 ? <Steps steps={steps} isUnderWay={isOpen} /> : null}
+        {partial ? <Markdown workspaceId={workspace.id} text={partial} /> : null}
+        {/* Empty until the answer is finished, so that it is announced once and as a whole. */}
+        <section aria-label="Answer" aria-live="polite" className="empty:hidden">
+          {answer === undefined ? null : <Markdown workspaceId={workspace.id} text={answer} />}
+        </section>
+        {isOpen ? (
+          <div className="flex items-center justify-between gap-4">
+            <Marker role="status">
+              <MarkerIcon>
+                <Spinner aria-hidden />
+              </MarkerIcon>
+              <MarkerContent>{activityOf(run)}</MarkerContent>
+            </Marker>
+            <PendingButton
+              variant="outline"
+              size="sm"
+              pending={stop.isPending}
+              onClick={() => {
+                stop.mutate();
+              }}
+            >
+              <Square aria-hidden data-icon="inline-start" />
+              Stop
+            </PendingButton>
+          </div>
+        ) : (
+          <Ended run={run} hasFindings={steps.length > 0 || Boolean(partial)} />
+        )}
+        {stop.error ? <ErrorText>{explain(stop.error)}</ErrorText> : null}
+      </div>
+    </Screen>
   );
 }
 
-function Ended({
-  run,
-  isStoppedHere,
-  hasFindings,
-}: {
-  run: Conversation["run"];
-  isStoppedHere: boolean;
-  hasFindings: boolean;
-}) {
-  const { workspace } = useShell();
+function Ended({ run, hasFindings }: { run: Conversation["run"]; hasFindings: boolean }) {
   const kept = hasFindings ? " What it found so far stays here." : "";
-  const stopped = `You stopped this.${kept}`;
-  return (
-    <>
-      {run.status === "stopped" && isStoppedHere ? <Notice>{stopped}</Notice> : null}
-      {run.status === "stopped" && !isStoppedHere ? (
-        <p className="mt-6 text-nav text-muted">{stopped}</p>
-      ) : null}
-      {run.reason ? (
-        <p role="status" className="mt-6 rounded-lg bg-accent-faint px-4 py-3 text-nav">
-          <strong className="font-semibold">Paused.</strong> {pauseText[run.reason]}
-          {kept}
-        </p>
-      ) : null}
-      <Link to={askPath(workspace.id)} className={`mt-8 ${buttonVariants({ variant: "outline" })}`}>
-        Ask another question
-      </Link>
-    </>
-  );
+  if (run.status === "stopped") {
+    return (
+      <Marker role="status" variant="separator">
+        <MarkerContent>You stopped this.{kept}</MarkerContent>
+      </Marker>
+    );
+  }
+  return run.reason ? (
+    <Alert role="status">
+      <CirclePause />
+      <AlertTitle>Paused</AlertTitle>
+      <AlertDescription>
+        {pauseText[run.reason]}
+        {kept}
+      </AlertDescription>
+    </Alert>
+  ) : null;
 }
 
-function Steps({ steps, isOpen }: { steps: Array<Reply>; isOpen: boolean }) {
+/** Open while Ask works. Afterwards the answer matters more. */
+function Steps({ steps, isUnderWay: isWorking }: { steps: Array<Reply>; isUnderWay: boolean }) {
   const { workspace } = useShell();
+  const [choice, setChoice] = useState<boolean>();
   return (
-    <details open={isOpen} className="mt-6 text-nav">
-      <summary className="cursor-pointer text-muted">What Ask looked at</summary>
-      <ol className="mt-3 grid gap-2">
-        {steps.map(({ text, lookups }, index) => (
-          <li key={index} className="grid gap-2">
-            {text ? <Markdown workspaceId={workspace.id} text={text} /> : null}
-            {lookups.map((lookup, place) => (
-              <LookupRow key={place} lookup={lookup} />
-            ))}
-          </li>
-        ))}
-      </ol>
-    </details>
+    <Collapsible open={choice ?? isWorking} onOpenChange={setChoice} className="group/collapsible">
+      <CollapsibleTrigger render={<Marker render={<button type="button" />} />}>
+        <MarkerContent>What Ask looked at</MarkerContent>
+        <ChevronRight
+          aria-hidden
+          className="transition-transform group-data-open/collapsible:rotate-90"
+        />
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        <ol className="mt-2 grid gap-2 border-l pl-4">
+          {steps.map(({ text, lookups }, index) => (
+            <li key={index} className="grid gap-2">
+              {text ? <Markdown workspaceId={workspace.id} text={text} /> : null}
+              {lookups.map((lookup, place) => (
+                <LookupRow key={place} lookup={lookup} />
+              ))}
+            </li>
+          ))}
+        </ol>
+      </CollapsibleContent>
+    </Collapsible>
   );
 }
 
@@ -216,36 +284,34 @@ function LookupRow({ lookup }: { lookup: Lookup }) {
   if (lookup.kind === "search") {
     const { query, found } = lookup;
     return (
-      <p className="flex items-start gap-2.5 text-secondary">
-        <Search aria-hidden className="mt-1 size-4 shrink-0" />
-        <span className="min-w-0 wrap-anywhere">
+      <Marker>
+        <MarkerIcon>
+          <Search />
+        </MarkerIcon>
+        <MarkerContent>
           Searched for “{query}”
           {found === null ? null : ` · ${found === 1 ? "1 page" : `${found || "no"} pages`}`}
-        </span>
-      </p>
+        </MarkerContent>
+      </Marker>
     );
   }
   const { page, isDone } = lookup;
   return (
-    <p className="flex items-start gap-2.5 text-secondary">
-      <FileText aria-hidden className="mt-1 size-4 shrink-0" />
-      <span className="min-w-0 wrap-anywhere">
+    <Marker>
+      <MarkerIcon>
+        <FileText />
+      </MarkerIcon>
+      <MarkerContent>
         {page ? (
           <>
-            Read{" "}
-            <Link
-              to={pagePath(workspace.id, page.id)}
-              className="rounded-sm text-accent underline-offset-4 hover:underline"
-            >
-              {page.title}
-            </Link>
+            Read <Link to={pagePath(workspace.id, page.id)}>{page.title}</Link>
           </>
         ) : isDone ? (
           "Tried a page that is not there"
         ) : (
           "Opening a page"
         )}
-      </span>
-    </p>
+      </MarkerContent>
+    </Marker>
   );
 }

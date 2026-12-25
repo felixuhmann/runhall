@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { linkFor } from "./mail.ts";
 import {
+  choose,
   createWorkspace,
   heading,
   invite,
@@ -21,7 +22,7 @@ test("every window follows the account that signs in", async ({ browser }) => {
   await secondWindow.goto("/workspaces");
   await expect(secondWindow.getByRole("link", { name: /Forma Studio/u })).toBeVisible();
 
-  await secondWindow.getByRole("button", { name: "Sign out" }).click();
+  await choose(secondWindow, mira.name, "Sign out");
   await expect(heading(mira.page, "Sign in")).toBeVisible();
   await signIn({ ...ana, page: secondWindow });
   await expect(heading(secondWindow, "Create workspace")).toBeVisible();

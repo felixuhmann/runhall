@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { linkFor } from "./mail.ts";
 import {
+  confirm,
   createWorkspace,
   heading,
   loseAnswer,
@@ -37,15 +38,17 @@ test("the first person runs the installation and decides who can sign up", async
 
   // The screen shows what the server has, even when its answer gets lost.
   await mira.page.goto(workspace + "/settings");
-  await mira.page.getByRole("link", { name: "Installation settings" }).click();
-  await expect(mira.page.getByText("Sign-ups are by invitation")).toBeVisible();
+  await mira.page.getByRole("link", { name: "Installation" }).click();
+  await expect(mira.page.getByText(/^Only people invited to a workspace/u)).toBeVisible();
   await loseAnswer(mira.page, "**/api/installation");
-  await mira.page.getByRole("button", { name: "Open sign-ups" }).click();
-  await mira.page.getByRole("dialog").getByRole("button", { name: "Open sign-ups" }).click();
-  await expect(mira.page.getByText("Sign-ups are open")).toBeVisible();
-  await expect(mira.page.getByRole("alert")).toHaveCount(0);
+  await mira.page.getByRole("switch", { name: "Open sign-ups" }).click();
+  await confirm(mira.page, "Open sign-ups");
+  await expect(mira.page.getByText(/^Anyone who can open this address/u)).toBeVisible();
 
   await signUp(sam);
-  await sam.page.goto("/installation");
+  await sam.page.goto((await createWorkspace(sam.page, "Team", "Stone")) + "/settings");
+  await expect(heading(sam.page, "General")).toBeVisible();
+  await expect(sam.page.getByRole("link", { name: "Installation" })).toHaveCount(0);
+  await sam.page.goto(sam.page.url() + "/installation");
   await expect(heading(sam.page, "This item is unavailable")).toBeVisible();
 });

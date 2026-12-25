@@ -13,7 +13,10 @@ export interface PageNode extends PageListItem {
   children: Array<PageNode>;
 }
 
-/** Home first, then by title. A page whose parent is not listed stands at the top level. */
+/**
+ * Home first, then by title. The pages below Home stand beside it at the top level, and so does a
+ * page whose parent is not listed.
+ */
 export function pageTree(pages: Array<PageListItem>, homeId: string): Array<PageNode> {
   const nodes = pages
     .toSorted(
@@ -25,8 +28,8 @@ export function pageTree(pages: Array<PageListItem>, homeId: string): Array<Page
   const byId = new Map(nodes.map((node) => [node.id, node]));
   const top: Array<PageNode> = [];
   for (const node of nodes) {
-    const siblings = byId.get(node.parentId ?? "")?.children ?? top;
-    siblings.push(node);
+    const parent = node.parentId === homeId ? undefined : byId.get(node.parentId ?? "");
+    (parent?.children ?? top).push(node);
   }
   return top;
 }

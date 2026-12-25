@@ -14,7 +14,7 @@ The workspace owner connects model endpoints with their own keys, tests them and
 ## How to get to it (user POV)
 
 - Choose `Settings` in the sidebar, then `Models`. Only the workspace owner sees that row.
-- `Add connection`, `Edit`, `Remove` and `Use for Ask` are on the `Models` screen.
+- `Add connection` is at the top of `Models`. `…` beside a connection has `Edit` and `Remove`, and `Model for Ask` picks the model.
 
 ## Driving it with verify-app
 
@@ -27,10 +27,10 @@ Preconditions:
 - **Private address.** Run `app as mira click "getByRole('button', { name: 'Add connection' })"`, `app as mira fill "getByLabel('Name', { exact: true })" "Hosted"`, `app as mira fill "getByLabel('Address')" "https://10.0.0.1/v1"`, `app as mira fill "getByLabel('Key')" "$KEY"`, `app as mira fill "getByLabel('Model 1', { exact: true })" "needs-key"` and `app as mira click "getByRole('button', { name: 'Test and save' })"`. `app see mira "Runhall does not connect to this address"` finds the refusal, and the form keeps what was typed.
 - **Unsuitable model.** Run `app as mira fill "getByLabel('Address')" "$MODELS"`, `app as mira click "getByRole('button', { name: 'Add another model' })"`, `app as mira fill "getByLabel('Model 2', { exact: true })" "ignores-tools"` and `app as mira click "getByRole('button', { name: 'Test and save' })"`. `app see mira "did not use the tool"` finds the reason below the second model.
 - **Connect.** Run `app as mira click "getByRole('button', { name: 'Remove model 2' })"` and `app as mira click "getByRole('button', { name: 'Test and save' })"`. `app see mira "Hosted passed its test"` finds the result, with `Key stored` and `16,000 tokens` below it.
-- **Pick.** Run `app as mira click "getByRole('button', { name: 'Use needs-key from Hosted for Ask' })"`, `app see mira "Ask now uses needs-key"` and `app as mira reload`. `app see mira "Used by Ask"` finds it again.
-- **Another address.** Run `app as mira click "getByRole('button', { name: 'Edit Hosted' })"`, `app as mira fill "getByLabel('Address')" "https://models.example/v1"` and `app as mira click "getByRole('button', { name: 'Test and save' })"`. `app see mira "Enter the key again"` finds the refusal. Run `app as mira click "getByRole('button', { name: 'Cancel' })"`.
+- **Pick.** Run `app as mira click "getByLabel('Model for Ask')"`, `app as mira click "getByRole('option', { name: 'needs-key · Hosted' })"`, `app see mira "Ask now uses needs-key"` and `app as mira reload`. `app see mira "needs-key · Hosted"` finds it again.
+- **Another address.** Run `choose mira "Actions for Hosted" "Edit"`, `app as mira fill "getByLabel('Address')" "https://models.example/v1"` and `app as mira click "getByRole('button', { name: 'Test and save' })"`. `app see mira "Enter the key again"` finds the refusal. Run `app as mira click "getByRole('button', { name: 'Cancel' })"`.
 - **Not for Ana.** Run `app as ana goto "$BRAIN/settings"`. The screen has no `Models`. After `app as ana goto "$BRAIN/settings/models"`, `app see ana "This item is unavailable"` finds the refusal. Making her an admin changes neither.
-- **Remove.** Run `app as mira click "getByRole('button', { name: 'Remove' })"`. `app see mira "stops answering"` finds the warning. Run `app as mira click "getByRole('button', { name: 'Remove connection' })"`, `app see mira "Hosted was removed"` and `app as mira reload`. `app see mira "No models are connected"` finds the empty list.
+- **Remove.** Run `choose mira "Actions for Hosted" "Remove"`. `app see mira "stops answering"` finds the warning. Run `confirm mira "Remove connection"`, `app see mira "Hosted was removed"` and `app as mira reload`. `app see mira "No models are connected"` finds the empty list.
 - **No key in the log.** `grep "$KEY" .local/verify/app.log` finds nothing.
 - **Proof.** Run `app proof mira models/picked` after picking and `app proof ana models/refused`.
 

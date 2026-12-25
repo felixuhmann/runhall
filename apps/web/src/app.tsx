@@ -7,23 +7,18 @@ import { Loaded, Unavailable } from "@/components/feedback";
 import { accountPath, safeNext } from "@/lib/next";
 import { dropWorkspaces, followOtherWindows, meQuery } from "@/lib/queries";
 import { Ask, ConversationScreen } from "@/routes/ask";
-import { Brain, Home } from "@/routes/brain";
 import { InboxScreen, Welcome } from "@/routes/inbox";
 import { InstallationSettings } from "@/routes/installation";
-import { Invite } from "@/routes/invite";
 import { Join } from "@/routes/join";
 import { Models } from "@/routes/models";
-import { PageScreen } from "@/routes/page";
-import { AccessScreen } from "@/routes/page-access";
+import { Members } from "@/routes/members";
+import { Home, PageScreen } from "@/routes/page";
 import { EditPage, NewPage } from "@/routes/page-editor";
 import { History, OldRevision } from "@/routes/page-history";
 import { ForgotPassword, ResetPassword } from "@/routes/reset-password";
-import { Search } from "@/routes/search";
-import { Settings } from "@/routes/settings";
-import { Screen, TeamOnly, UnknownScreen, WorkspaceRoute } from "@/routes/shell";
+import { GeneralSettings } from "@/routes/settings";
+import { TeamOnly, UnknownScreen, WorkspaceRoute } from "@/routes/shell";
 import { SignIn, SignUp } from "@/routes/sign-in";
-import { Teammate } from "@/routes/teammate";
-import { Teammates } from "@/routes/teammates";
 import { Trash } from "@/routes/trash";
 import { VerifyEmail } from "@/routes/verify-email";
 import { NewWorkspace, Start, Workspaces } from "@/routes/workspaces";
@@ -56,7 +51,6 @@ function Screens({ me }: { me: Me | null }) {
             <Route path="/" element={<Start me={me} />} />
             <Route path="/workspaces" element={<Workspaces me={me} />} />
             <Route path="/workspaces/new" element={<NewWorkspace me={me} />} />
-            <Route path="/installation" element={<InstallationSettings me={me} />} />
             <Route path="*" element={<Unavailable />} />
           </>
         ) : (
@@ -65,35 +59,29 @@ function Screens({ me }: { me: Me | null }) {
       </Route>
       {me ? (
         <Route path="/w/:workspaceId" element={<WorkspaceRoute me={me} />}>
-          <Route element={<Screen />}>
-            <Route path="welcome" element={<Welcome />} />
-            <Route path="inbox" element={<InboxScreen />} />
-            <Route path="settings" element={<Settings />} />
-            <Route path="settings/models" element={<Models />} />
-            <Route path="teammates" element={<TeamOnly />}>
-              <Route index element={<Teammates />} />
-              <Route path="invite" element={<Invite />} />
-              <Route path=":userId" element={<Teammate />} />
+          <Route index element={<Navigate to="inbox" replace />} />
+          <Route path="welcome" element={<Welcome />} />
+          <Route path="inbox" element={<InboxScreen />} />
+          <Route path="settings">
+            <Route index element={<GeneralSettings />} />
+            <Route element={<TeamOnly />}>
+              <Route path="members" element={<Members />} />
             </Route>
-            <Route index element={<Navigate to="inbox" replace />} />
-            <Route path="*" element={<UnknownScreen />} />
+            <Route path="models" element={<Models />} />
+            <Route path="installation" element={<InstallationSettings />} />
           </Route>
-          <Route path="brain" element={<Brain />}>
+          <Route path="brain">
             <Route index element={<Home />} />
             <Route path="ask" element={<Ask />} />
             <Route path="ask/:conversationId" element={<ConversationScreen />} />
             <Route path="new" element={<NewPage />} />
-            <Route path="search" element={<Search />} />
             <Route path="trash" element={<Trash />} />
-            <Route path=":pageId">
-              <Route index element={<PageScreen />} />
-              <Route path="edit" element={<EditPage />} />
-              <Route path="access" element={<AccessScreen />} />
-              <Route path="history" element={<History />} />
-              <Route path="history/:revision" element={<OldRevision />} />
-            </Route>
-            <Route path="*" element={<UnknownScreen />} />
+            <Route path=":pageId" element={<PageScreen />} />
+            <Route path=":pageId/edit" element={<EditPage />} />
+            <Route path=":pageId/history" element={<History />} />
+            <Route path=":pageId/history/:revision" element={<OldRevision />} />
           </Route>
+          <Route path="*" element={<UnknownScreen />} />
         </Route>
       ) : null}
     </Routes>
