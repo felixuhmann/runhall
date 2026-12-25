@@ -65,15 +65,6 @@ export const pageQuery = (workspaceId: string, pageId: string) =>
     queryFn: ({ signal }) => call(endpoints.page, { workspaceId, pageId }, null, signal),
   });
 
-/** The page as it is when a draft begins. It never loads again underneath the draft. */
-export const draftStartQuery = (workspaceId: string, pageId: string) =>
-  queryOptions({
-    ...pageQuery(workspaceId, pageId),
-    queryKey: [...workspaceKey(workspaceId), "draft", pageId],
-    staleTime: "static",
-    gcTime: 0,
-  });
-
 export const revisionsQuery = (workspaceId: string, pageId: string) =>
   queryOptions({
     queryKey: [...workspaceKey(workspaceId), "revisions", pageId],
@@ -163,14 +154,19 @@ export function dropWorkspaces(client: QueryClient, keep?: string) {
   });
 }
 
-/** A change to one workspace. Reloads it afterwards, also on failure: `mail_failed` saves first. */
+/**
+ * A change to one workspace. Reloads it afterwards, also on failure: `mail_failed` saves first.
+ * Changes in the same `queue` run one after another.
+ */
 export function useChange<Output, Input = void>(
   workspaceId: string,
   mutationFn: (input: Input) => Promise<Output>,
+  queue?: string,
 ) {
   const client = useQueryClient();
   return useMutation({
     mutationFn,
+    ...(queue ? { scope: { id: queue } } : null),
     onSettled: () => {
       void client.invalidateQueries({ queryKey: workspaceKey(workspaceId) });
       void client.invalidateQueries({ queryKey: meKey });

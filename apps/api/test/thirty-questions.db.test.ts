@@ -28,7 +28,7 @@ it.runIf(QUESTIONS_ADDRESS)(
     const titles = new Map(start.map(({ id, title }) => [id, title]));
     for (const { title, body, isRestricted } of PAGES) {
       const access = isRestricted
-        ? { kind: "selected" as const, readerIds: [] }
+        ? { kind: "selected" as const, readerIds: [], roleIds: [] }
         : { kind: "everyone" as const };
       const { id } = await addPage(owner, workspaceId, { title, body, access });
       titles.set(id, title);

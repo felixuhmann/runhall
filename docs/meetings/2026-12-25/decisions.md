@@ -199,3 +199,21 @@ These choices were made while building and need the founder’s review.
 ## One kind of workspace
 
 **The founder removed private workspaces.** Every workspace works the same way. Someone who wants to be alone does not invite anyone. This supersedes the proposal of 24 December and withdraws TEAM-10, whose ID is not used again. Existing private workspaces keep their content and can now invite people. **Only me** threads, personal connections and restricted pages stay.
+
+## Pages like in Notion
+
+**The founder asked for simpler pages**, with Notion as the reference.
+
+- Focus mode, typewriter mode and the text sizes are gone. A browser can zoom.
+- The wireframes no longer follow the product. They stay as an early sketch.
+- A new page exists at once and saves by itself. This replaces `Save page` and the question who can read it. It starts with the readers of the page above it.
+- **Share** opens who can read the page, and so does **Visibility** in the menu of the page.
+- The owner can create roles, such as Finance. A page can be open to everyone, or to selected roles and people.
+
+These choices were made while building and need the founder’s review.
+
+- Owner, Admin and Member still decide what someone can change. The new roles decide only what they can read.
+- Only the owner manages roles. An admin cannot read restricted pages, and could otherwise join a role that can.
+- A choice of readers applies at once, without a button to save it.
+- Whoever chooses the readers stays one of them, so nobody locks themselves out by mistake.
+- If the connection fails while a page is being added, an empty page can stay in the list.

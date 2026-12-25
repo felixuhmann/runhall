@@ -86,5 +86,6 @@ An H1 and one paragraph on what a person can do, then exactly these sections: `S
 3. [Workspaces](workspaces.md) covers creating, switching and editing them, and keeping them apart.
 4. [Members](members.md) covers invitations, joining, roles, ownership, leaving and removal.
 5. [Pages](pages.md) covers writing, linking, restricting, searching, deleting and restoring pages, and two people editing one.
-6. [Models](models.md) covers connecting, testing, picking and removing the models that answer questions, and a monthly budget.
-7. [Ask](ask.md) covers asking a question, leaving and returning, adding a message, stopping, continuing, what it used, and who can see it.
+6. [Roles](roles.md) covers grouping people by what they can read, and opening pages to them.
+7. [Models](models.md) covers connecting, testing, picking and removing the models that answer questions, and a monthly budget.
+8. [Ask](ask.md) covers asking a question, leaving and returning, adding a message, stopping, continuing, what it used, and who can see it.

@@ -105,10 +105,10 @@ function nearby({ doc, selection }: EditorState) {
 /** Suggests how the text goes on whenever its writer pauses. Failures stay silent. */
 export function useCompletion(
   editor: Editor,
-  { isOn, workspaceId, pageId }: { isOn: boolean; workspaceId: string; pageId: string | undefined },
+  { isOn, workspaceId, pageId }: { isOn: boolean; workspaceId: string; pageId: string },
 ) {
   useEffect(() => {
-    if (!isOn || !pageId || editor.isDestroyed) {
+    if (!isOn || editor.isDestroyed) {
       return;
     }
     let timer = 0;

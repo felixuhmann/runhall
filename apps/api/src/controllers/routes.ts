@@ -46,6 +46,7 @@ import {
   transferOwnership,
 } from "../services/people.ts";
 import { isProblem, Problem } from "../services/problem.ts";
+import { deleteReadRole, saveReadRole } from "../services/read-roles.ts";
 import type { Actor, Runtime } from "../services/runtime.ts";
 import { createWorkspace, editWorkspace, me, readWorkspace } from "../services/workspaces.ts";
 import { complete, rewrite } from "../services/writing.ts";
@@ -256,6 +257,21 @@ export function registerRoutes(
   );
   signedIn(endpoints.revokeInvitation, (actor, { param }) =>
     revokeInvitation(runtime, actor, param("workspaceId"), param("invitationId")),
+  );
+
+  signedIn(endpoints.saveReadRole, (actor, { input, param }) =>
+    saveReadRole(
+      runtime,
+      actor,
+      { workspaceId: param("workspaceId"), roleId: param("roleId") },
+      input,
+    ),
+  );
+  signedIn(endpoints.deleteReadRole, (actor, { param }) =>
+    deleteReadRole(runtime, actor, {
+      workspaceId: param("workspaceId"),
+      roleId: param("roleId"),
+    }),
   );
 
   signedIn(endpoints.pages, (actor, { param }) => listPages(runtime, actor, param("workspaceId")));

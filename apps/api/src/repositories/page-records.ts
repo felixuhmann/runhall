@@ -17,7 +17,10 @@ interface PageRow {
   /** When its author began the current version. */
   startedAt: Date;
   /** Null when everyone can read the page. */
-  readers: Array<{ userId: string; name: string }> | null;
+  selected: {
+    readers: Array<{ userId: string; name: string }>;
+    roles: Array<{ id: string; name: string }>;
+  } | null;
 }
 
 /** How many characters of a page one snippet is chosen from. */
@@ -52,11 +55,19 @@ export function pageRecords(tx: Transaction, workspaceId: string) {
           r."title", r."body", author."name" AS "savedBy",
           r."author_id" AS "savedById", r."created_at" AS "savedAt",
           r."started_at" AS "startedAt",
-          CASE p."access" WHEN 'selected' THEN (
-            SELECT coalesce(json_agg(json_build_object('userId', u."id", 'name', u."name") ORDER BY u."name", u."id"), '[]')
-            FROM "page_reader" reader JOIN "user" u ON u."id" = reader."user_id"
-            WHERE reader."workspace_id" = p."workspace_id" AND reader."page_id" = p."id"
-          ) END AS "readers"
+          CASE p."access" WHEN 'selected' THEN json_build_object(
+            'readers', (
+              SELECT coalesce(json_agg(json_build_object('userId', u."id", 'name', u."name") ORDER BY u."name", u."id"), '[]')
+              FROM "page_reader" reader JOIN "user" u ON u."id" = reader."user_id"
+              WHERE reader."workspace_id" = p."workspace_id" AND reader."page_id" = p."id"
+            ),
+            'roles', (
+              SELECT coalesce(json_agg(json_build_object('id', role."id", 'name', role."name") ORDER BY role."name", role."id"), '[]')
+              FROM "page_read_role" chosen JOIN "read_role" role
+                ON role."workspace_id" = chosen."workspace_id" AND role."id" = chosen."role_id"
+              WHERE chosen."workspace_id" = p."workspace_id" AND chosen."page_id" = p."id"
+            )
+          ) END AS "selected"
         FROM "page" p
         JOIN "page_revision" r
           ON r."workspace_id" = p."workspace_id" AND r."page_id" = p."id" AND r."number" = p."revision"
@@ -65,15 +76,6 @@ export function pageRecords(tx: Transaction, workspaceId: string) {
           ON parent."workspace_id" = p."workspace_id" AND parent."id" = p."parent_id" AND parent."trashed_at" IS NULL
         WHERE p."workspace_id" = ${workspaceId}::uuid AND p."id" = ${id}::uuid`;
       return row;
-    },
-
-    /** The ID of the page this person created with this key, if they can still read it. */
-    createdWith: async (createdBy: string, creationKey: string) => {
-      const row = await tx.page.findFirst({
-        where: { workspaceId, createdBy, creationKey },
-        select: { id: true },
-      });
-      return row?.id;
     },
 
     live: () =>
@@ -98,40 +100,28 @@ export function pageRecords(tx: Transaction, workspaceId: string) {
         WHERE p."workspace_id" = ${workspaceId}::uuid AND p."trashed_at" IS NOT NULL
         ORDER BY p."trashed_at" DESC, p."id"`,
 
-    /** Open to everyone at first. Returns false when its author already used the key. */
+    /** Open to everyone at first. */
     create: async (
       authorId: string,
       {
         id,
-        creationKey,
         parentId,
         ...text
-      }: {
-        id: string;
-        creationKey: string | null;
-        parentId: string | null;
-        title: string;
-        body: string;
-      },
+      }: { id: string; parentId: string | null; title: string; body: string },
     ) => {
-      const { count } = await tx.page.createMany({
+      await tx.page.createMany({
         data: {
           workspaceId,
           id,
-          creationKey,
           parentId,
           access: "everyone",
           revision: 1,
           createdBy: authorId,
         },
-        skipDuplicates: true,
       });
-      if (count === 1) {
-        await tx.pageRevision.createMany({
-          data: { workspaceId, pageId: id, number: 1, authorId, ...text },
-        });
-      }
-      return count === 1;
+      await tx.pageRevision.createMany({
+        data: { workspaceId, pageId: id, number: 1, authorId, ...text },
+      });
     },
 
     /** Stamped here because the transaction may have started long before it got the lock. */
@@ -163,19 +153,28 @@ export function pageRecords(tx: Transaction, workspaceId: string) {
     },
 
     /** Null opens the page to everyone. The readers must include whoever is acting. */
-    setReaders: async (pageId: string, readerIds: Array<string> | null) => {
-      if (readerIds) {
-        await tx.pageReader.createMany({
-          data: readerIds.map((userId) => ({ workspaceId, pageId, userId })),
-          skipDuplicates: true,
-        });
-      }
+    setReaders: async (
+      pageId: string,
+      selected: { readerIds: Array<string>; roleIds: Array<string> } | null,
+    ) => {
+      const { readerIds, roleIds } = selected ?? { readerIds: [], roleIds: [] };
+      await tx.pageReader.createMany({
+        data: readerIds.map((userId) => ({ workspaceId, pageId, userId })),
+        skipDuplicates: true,
+      });
+      await tx.pageReadRole.createMany({
+        data: roleIds.map((roleId) => ({ workspaceId, pageId, roleId })),
+        skipDuplicates: true,
+      });
       await tx.page.update({
         where: key(pageId),
-        data: { access: readerIds ? "selected" : "everyone" },
+        data: { access: selected ? "selected" : "everyone" },
       });
       await tx.pageReader.deleteMany({
-        where: { workspaceId, pageId, userId: { notIn: readerIds ?? [] } },
+        where: { workspaceId, pageId, userId: { notIn: readerIds } },
+      });
+      await tx.pageReadRole.deleteMany({
+        where: { workspaceId, pageId, roleId: { notIn: roleIds } },
       });
     },
 

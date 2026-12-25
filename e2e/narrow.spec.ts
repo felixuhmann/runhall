@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { createWorkspace, heading, invite, newPerson, signUp } from "./person.ts";
+import { addPage, createWorkspace, heading, invite, newPerson, signUp } from "./person.ts";
 
 const LONG = "W".repeat(80);
 
@@ -20,16 +20,11 @@ test("long names fit a narrow screen, and the table keeps its headings", async (
   await expect(heading(page, "Home")).toBeVisible();
   const home = new URL(page.url()).pathname;
   await page.getByRole("button", { name: "Toggle Sidebar" }).first().click();
-  await page.getByRole("link", { name: "New page" }).click();
-  await page.getByLabel("Title").fill(LONG);
-  await page
-    .getByLabel("Text")
-    .fill(
-      ["# " + LONG, "`" + LONG + "`", "| " + LONG + " | " + LONG + " |\n| - | - |"].join("\n\n"),
-    );
-  await page.getByRole("button", { name: "Save page" }).click();
-  await expect(heading(page, LONG)).toBeVisible();
-  const written = new URL(page.url()).pathname;
+  const written = await addPage(
+    page,
+    LONG,
+    ["# " + LONG, "`" + LONG + "`", "| " + LONG + " | " + LONG + " |\n| - | - |"].join("\n\n"),
+  );
   const screens = {
     "/workspaces": "Your workspaces",
     "/workspaces/new": "Create workspace",
@@ -39,10 +34,10 @@ test("long names fit a narrow screen, and the table keeps its headings", async (
     [workspace + "/settings/installation"]: "This item is unavailable",
     [workspace + "/settings/models"]: "Models",
     [workspace + "/settings/members"]: "Teammates",
+    [workspace + "/settings/roles"]: "Roles",
     [home]: "Home",
     [written]: LONG,
     [written + "/history"]: "History",
-    [workspace + "/brain/new"]: "New page",
     [workspace + "/brain/trash"]: "Trash",
   };
   for (const [path, title] of Object.entries(screens)) {

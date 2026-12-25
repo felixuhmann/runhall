@@ -13,6 +13,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   SquarePen,
+  Tag,
   Trash2,
   UserPlus,
   Users,
@@ -203,6 +204,7 @@ function SettingsPanel({ me, workspace }: Props) {
       <NavGroup label="Workspace">
         <NavItem to={base} end icon={SlidersHorizontal} label="General" />
         <NavItem to={`${base}/members`} icon={Users} label="Teammates" />
+        <NavItem to={`${base}/roles`} icon={Tag} label="Roles" />
         {can(workspace.role, "models.manage") ? (
           <NavItem to={`${base}/models`} icon={Cpu} label="Models" />
         ) : null}

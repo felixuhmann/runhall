@@ -140,7 +140,7 @@ describe.concurrent("asking", () => {
     const secret = await addPage(owner, workspaceId, {
       title: "Pricing",
       body: "Consulting costs 1350 a day for Quillfeather.",
-      access: { kind: "selected", readerIds: [] },
+      access: { kind: "selected", readerIds: [], roleIds: [] },
     });
     const open = `Open ${secret.id}`;
     const search = `What does consulting cost in ${workspaceId.slice(0, 4)}?`;

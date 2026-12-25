@@ -12,6 +12,7 @@ const statuses = {
   already_member: 409,
   owner_must_stay: 409,
   seats_full: 409,
+  role_exists: 409,
   wrong_account: 409,
   mail_failed: 502,
   invite_only: 403,

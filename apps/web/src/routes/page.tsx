@@ -1,7 +1,7 @@
 import { endpoints } from "@company/shared";
 import type { Page } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { FileText, History, MoreHorizontal, Trash2 } from "lucide-react";
+import { Eye, FileText, History, MoreHorizontal, Trash2 } from "lucide-react";
 import { Suspense, lazy, useState } from "react";
 import type { ReactNode } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router";
@@ -9,8 +9,8 @@ import { toast } from "sonner";
 import { Boundary } from "@/components/boundary";
 import { Confirm } from "@/components/confirm";
 import { Markdown } from "@/components/markdown";
-import { ShareDialog } from "@/components/page-access";
 import { Screen } from "@/components/screen";
+import { ShareMenu } from "@/components/share-menu";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -82,15 +82,13 @@ function PageView({ page, onDraft }: { page: Page; onDraft: (isUnsaved: boolean)
   const actions = (items?: ReactNode) => (
     <>
       {page.canManageAccess ? (
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => {
-            setOpen("share");
+        <ShareMenu
+          page={page}
+          isOpen={open === "share"}
+          onOpenChange={(isOpen) => {
+            setOpen(isOpen ? "share" : null);
           }}
-        >
-          Share
-        </Button>
+        />
       ) : null}
       <PageMenu page={page} open={open} onOpen={setOpen}>
         {items}
@@ -157,14 +155,6 @@ function PageView({ page, onDraft }: { page: Page; onDraft: (isUnsaved: boolean)
           </PageEditor>
         </Suspense>
       </Boundary>
-      {open === "share" ? (
-        <ShareDialog
-          page={page}
-          onClose={() => {
-            setOpen(null);
-          }}
-        />
-      ) : null}
       <Confirm
         isOpen={open === "trash"}
         onOpenChange={(isOpen) => {
@@ -209,6 +199,17 @@ function PageMenu({
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-56">
         {children}
+        {page.canManageAccess ? (
+          <DropdownMenuItem
+            closeOnClick={false}
+            onClick={() => {
+              onOpen("share");
+            }}
+          >
+            <Eye />
+            Visibility
+          </DropdownMenuItem>
+        ) : null}
         <DropdownMenuItem render={<Link to={`${pagePath(workspace.id, page.id)}/history`} />}>
           <History />
           History

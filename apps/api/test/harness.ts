@@ -234,11 +234,7 @@ export async function join(
 export const addPage = (
   author: Person,
   workspaceId: string,
-  {
-    key = randomUUID(),
-    ...input
-  }: {
-    key?: string;
+  input: {
     title?: string;
     body?: string;
     parentId?: string | null;
@@ -248,7 +244,7 @@ export const addPage = (
   author.ask(
     endpoints.createPage,
     { workspaceId },
-    { key, title: "Pay", body: "Salaries", parentId: null, access: { kind: "everyone" }, ...input },
+    { title: "Pay", body: "Salaries", parentId: null, access: { kind: "everyone" }, ...input },
   );
 
 export async function connectModels(
@@ -354,11 +350,12 @@ export async function untilRun(
 
 /** Who can read a page now, in the form a request names it. */
 export async function storedAccess(workspaceId: string, pageId: string): Promise<PageAccessInput> {
-  const { pages, readers } = await stored(workspaceId);
+  const { pages, readers, pageRoles } = await stored(workspaceId);
   return pages.find(({ id }) => id === pageId)?.access === "selected"
     ? {
         kind: "selected",
         readerIds: readers.filter((row) => row.pageId === pageId).map(({ userId }) => userId),
+        roleIds: pageRoles.filter((row) => row.pageId === pageId).map(({ roleId }) => roleId),
       }
     : { kind: "everyone" };
 }
@@ -413,6 +410,15 @@ export function stored(workspaceId: string) {
     readers: await tx.pageReader.findMany({
       where: { workspaceId },
       orderBy: [{ pageId: "asc" }, { userId: "asc" }],
+    }),
+    pageRoles: await tx.pageReadRole.findMany({
+      where: { workspaceId },
+      orderBy: [{ pageId: "asc" }, { roleId: "asc" }],
+    }),
+    roles: await tx.readRole.findMany({
+      where: { workspaceId },
+      include: { members: { orderBy: { userId: "asc" } } },
+      orderBy: { id: "asc" },
     }),
     connections: await tx.modelConnection.findMany({
       where: { workspaceId },

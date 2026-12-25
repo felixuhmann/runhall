@@ -108,7 +108,7 @@ export function SelectionMenu({
   onClose,
 }: {
   session: Session;
-  pageId: string | undefined;
+  pageId: string;
   /** Whether AI changes the selection instead of a command. */
   isAsking: boolean;
   onClose: () => void;

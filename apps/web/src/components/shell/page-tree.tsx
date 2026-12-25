@@ -17,7 +17,8 @@ import {
   SidebarMenuSub,
 } from "@/components/ui/sidebar";
 import { explain } from "@/lib/messages";
-import { newPagePath, pagePath, pageTree } from "@/lib/pages";
+import { useNewPage } from "@/lib/new-page";
+import { pagePath, pageTree } from "@/lib/pages";
 import type { PageNode } from "@/lib/pages";
 import { pagesQuery } from "@/lib/queries";
 
@@ -26,6 +27,7 @@ export function PageTree({ workspaceId }: { workspaceId: string }) {
   const client = useQueryClient();
   const { pathname } = useLocation();
   const pages = useQuery(pagesQuery(workspaceId));
+  const { create, isPending } = useNewPage(workspaceId);
 
   // Each move checks which pages this person can still read.
   useEffect(() => {
@@ -40,7 +42,11 @@ export function PageTree({ workspaceId }: { workspaceId: string }) {
         <SidebarGroupLabel>Pages</SidebarGroupLabel>
         <SidebarGroupAction
           title="New page"
-          render={<Link to={newPagePath(workspaceId, parent)} aria-label="New page" />}
+          aria-label="New page"
+          disabled={isPending}
+          onClick={() => {
+            create(parent);
+          }}
         >
           <Plus aria-hidden />
         </SidebarGroupAction>

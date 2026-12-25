@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { linkFor } from "./mail.ts";
 import {
+  addPage,
   createWorkspace,
   heading,
   invite,
@@ -23,14 +24,6 @@ async function connect(page: Page, workspace: string, model: string) {
   await page.getByRole("combobox", { name: "Model for Ask" }).click();
   await page.getByRole("option", { name: `${model} · Scripted` }).click();
   await expect(page.getByText(`Ask now uses ${model} · Scripted.`)).toBeVisible();
-}
-
-async function addPage(page: Page, workspace: string, title: string, text: string) {
-  await page.goto(workspace + "/brain/new");
-  await page.getByLabel("Title").fill(title);
-  await page.getByLabel("Text").fill(text);
-  await page.getByRole("button", { name: "Save page" }).click();
-  await expect(heading(page, title)).toBeVisible();
 }
 
 async function ask(page: Page, question: string) {
@@ -61,7 +54,8 @@ test("a member asks, leaves, returns to the answer and opens the page it names",
   const workspace = await createWorkspace(mira.page, "Forma Studio");
   await invite(mira.page, workspace, ana.email);
   await joinAsNewAccount(ana, await linkFor(ana.email));
-  await addPage(mira.page, workspace, "Launch plan", "The launch moved because of the supplier.");
+  await mira.page.goto(workspace + "/brain");
+  await addPage(mira.page, "Launch plan", "The launch moved because of the supplier.");
 
   await ana.page.goto(workspace + "/brain");
   await ana.page.getByRole("link", { name: "Ask", exact: true }).click();
@@ -191,7 +185,8 @@ test("a person asks a follow-up, and finds the conversation again", async ({ bro
   await invite(mira.page, workspace, ana.email);
   await joinAsNewAccount(ana, await linkFor(ana.email));
   const text = "The launch moved because of the supplier. Noor decided. ";
-  await addPage(mira.page, workspace, "Launch plan", (text + "\n\n").repeat(12));
+  await mira.page.goto(workspace + "/brain");
+  await addPage(mira.page, "Launch plan", (text + "\n\n").repeat(12));
   await connect(mira.page, workspace, "researcher");
 
   const { page } = ana;

@@ -3,6 +3,7 @@ import type { WorkspaceEvent } from "../domain/events.ts";
 import { modelRecords } from "./model-records.ts";
 import { pageRecords } from "./page-records.ts";
 import type { Queue } from "./queue.ts";
+import { readRoleRecords } from "./read-role-records.ts";
 import { runRecords } from "./run-records.ts";
 
 export type WorkspaceRecords = ReturnType<typeof workspaceRecords>;
@@ -28,6 +29,7 @@ const invitationFields = {
 export function workspaceRecords(tx: Transaction, workspaceId: string, queue: Queue) {
   return {
     pages: pageRecords(tx, workspaceId),
+    readRoles: readRoleRecords(tx, workspaceId),
     models: modelRecords(tx, workspaceId),
     runs: runRecords(tx, workspaceId, queue),
 

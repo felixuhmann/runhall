@@ -20,7 +20,13 @@ export type WorkspaceEvent =
   | { kind: "member.joined"; detail: { invitationId: string; role: MemberRole } }
   | { kind: "member.role_changed"; detail: { userId: string; from: MemberRole; to: MemberRole } }
   | { kind: "member.removed"; detail: { userId: string } }
-  | { kind: "page.access_changed"; detail: { pageId: string; readerIds: Array<string> | null } }
+  | { kind: "role.saved"; detail: { roleId: string; name: string; memberIds: Array<string> } }
+  | { kind: "role.deleted"; detail: { roleId: string; name: string } }
+  /** Both lists are null when everyone can read the page. */
+  | {
+      kind: "page.access_changed";
+      detail: { pageId: string; readerIds: Array<string> | null; roleIds: Array<string> | null };
+    }
   | { kind: "page.trashed"; detail: { pageId: string } }
   | { kind: "page.restored"; detail: { pageId: string } }
   | { kind: "models.connection_saved"; detail: Connection }

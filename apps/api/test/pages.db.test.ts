@@ -44,6 +44,7 @@ const everyone: PageAccessInput = { kind: "everyone" };
 const only = (...readers: Array<Person>): PageAccessInput => ({
   kind: "selected",
   readerIds: readers.map(({ id }) => id),
+  roleIds: [],
 });
 
 const missing = problem(404, "not_found");
@@ -140,78 +141,30 @@ describe("a new workspace", () => {
 });
 
 describe("a page", () => {
-  it("is created once however often the request repeats", async () => {
+  it("is created below its parent, for the people its writer chose", async () => {
     const workspaceId = await team();
     const parent = await addPage(owner, workspaceId);
-    const params = { workspaceId };
-    const input = {
-      key: randomUUID(),
+    const page = await addPage(ana, workspaceId, {
       title: " Refunds ",
       body: "One\r\nTwo\ttabs\rThree",
       parentId: parent.id,
       access: only(kim),
-    };
-    const first = await ana.ask(endpoints.createPage, params, input);
-    expect(first).toMatchObject({
+    });
+    expect(page).toMatchObject({
       parentId: parent.id,
       title: "Refunds",
       body: "One\nTwo\ttabs\nThree",
       revision: 1,
       lastEdit: { by: "Ana" },
-      access: { kind: "selected", readers: [{ name: "Ana" }, { name: "Kim" }] },
+      access: { kind: "selected", readers: [{ name: "Ana" }, { name: "Kim" }], roles: [] },
       canManageAccess: true,
     });
-    await expect(ana.ask(endpoints.createPage, params, input)).resolves.toEqual(first);
-
-    const taken = problem(409, "already_created");
-    for (const change of [
-      { title: "Other" },
-      { body: "Other" },
-      { parentId: null },
-      { access: everyone },
-      { access: only(admin) },
-    ]) {
-      await expect(
-        outcome(ana.call(endpoints.createPage, params, { ...input, ...change })),
-      ).resolves.toEqual(taken);
-    }
-    // The first request succeeded, so repeating it still does after a later save.
-    expect((await save(kim, workspaceId, first, { body: "Newer" })).status).toBe(200);
-    await expect(ana.ask(endpoints.createPage, params, input)).resolves.toMatchObject({
-      body: "Newer",
-    });
-    expect((await stored(workspaceId)).pages).toHaveLength(3);
-  });
-
-  it("belongs to whoever created it, even when someone else uses the same key", async () => {
-    const workspaceId = await team();
-    const key = randomUUID();
-    const hidden = await addPage(ana, workspaceId, { key, access: only() });
-    const before = await everythingFor(kim, workspaceId);
-    const own = await addPage(kim, workspaceId, { key, access: only() });
-    expect(own.id).not.toBe(hidden.id);
-    expect(own.access).toEqual({ kind: "selected", readers: [{ userId: kim.id, name: "Kim" }] });
-    await expect(addPage(kim, workspaceId, { key, access: only() })).resolves.toEqual(own);
-    await expect(addPage(ana, workspaceId, { key, access: only() })).resolves.toEqual(hidden);
-    await trash(kim, workspaceId, own);
-    await trashedDaysAgo(own.id, 30.01);
-    await expect(everythingFor(kim, workspaceId)).resolves.toBe(before);
-
-    const shared = randomUUID();
-    const open = await addPage(ana, workspaceId, { key: shared });
-    const other = await addPage(kim, workspaceId, { key: shared });
-    expect(other.id).not.toBe(open.id);
-    await expect(addPage(kim, workspaceId, { key: shared })).resolves.toEqual(other);
-
-    // The same person can use the key again in another workspace.
-    const elsewhere = await addPage(ana, await found(ana), { key });
-    expect(elsewhere.id).not.toBe(hidden.id);
   });
 
   it("gets an ID nobody can choose", async () => {
     const workspaceId = await team();
-    const [chosen, key] = [randomUUID(), randomUUID()];
-    const input = { key, title: "Mine", body: "", parentId: null, access: everyone };
+    const chosen = randomUUID();
+    const input = { title: "Mine", body: "", parentId: null, access: everyone };
     const answer = await kim.send("POST", `/api/workspaces/${workspaceId}/pages`, {
       ...input,
       id: chosen,
@@ -222,7 +175,6 @@ describe("a page", () => {
     const ids = (await list(kim, workspaceId)).map(({ id }) => id);
     expect(ids).toHaveLength(2);
     expect(ids).not.toContain(chosen);
-    expect(ids).not.toContain(key);
   });
 
   it("refuses text it could not store or show", async () => {
@@ -233,7 +185,7 @@ describe("a page", () => {
         owner.call(
           endpoints.createPage,
           { workspaceId },
-          { key: randomUUID(), title: "Pay", body: "", parentId: null, access: everyone, ...input },
+          { title: "Pay", body: "", parentId: null, access: everyone, ...input },
         ),
       );
     for (const input of [
@@ -430,7 +382,7 @@ describe("a restricted page", () => {
       const create = admin.call(
         endpoints.createPage,
         { workspaceId },
-        { key: randomUUID(), title: "Child", body: "", parentId, access: everyone },
+        { title: "Child", body: "", parentId, access: everyone },
       );
       await expect(outcome(create)).resolves.toEqual(missing);
     }
@@ -481,6 +433,7 @@ describe("page access", () => {
         { userId: admin.id, name: "Admin" },
         { userId: ana.id, name: "Ana" },
       ],
+      roles: [],
     });
     await expect(
       outcome(kim.call(endpoints.page, { workspaceId, pageId: page.id }, null)),
@@ -538,7 +491,7 @@ describe("page access", () => {
       const create = ana.call(
         endpoints.createPage,
         { workspaceId },
-        { key: randomUUID(), title: "New", body: "", parentId: null, access: only(reader) },
+        { title: "New", body: "", parentId: null, access: only(reader) },
       );
       await expect(outcome(create)).resolves.toEqual(problem(400, "invalid"));
     }
@@ -558,7 +511,7 @@ describe("page access", () => {
     }
     // Nobody but the owner is left, so the page is not lost.
     await expect(read(owner, workspaceId, page)).resolves.toMatchObject({
-      access: { kind: "selected", readers: [] },
+      access: { kind: "selected", readers: [], roles: [] },
     });
   });
 
@@ -632,12 +585,12 @@ describe("history", () => {
     const restored = { kind: "page.restored", actorId: ana.id, detail: { pageId } };
     const changed = { kind: "page.access_changed", actorId: ana.id };
     expect(events).toMatchObject([
-      { ...changed, detail: { pageId, readerIds: [ana.id, kim.id] } },
+      { ...changed, detail: { pageId, readerIds: [ana.id, kim.id], roleIds: [] } },
       trashed,
       restored,
       trashed,
       restored,
-      { ...changed, detail: { pageId, readerIds: null } },
+      { ...changed, detail: { pageId, readerIds: null, roleIds: null } },
     ]);
     expect(JSON.stringify(events)).not.toContain("Confidential");
   });

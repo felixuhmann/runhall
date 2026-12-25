@@ -170,7 +170,7 @@ Draft · First · [Source](../meetings/2026-12-25/decisions.md#mem)
 As a teammate, I want to organize our knowledge by editing linked pages so people and agents can find the same material.
 
 1. Opening the brain lands on the workspace home page. Its default Meetings and Issues links open the existing records. Ask the brain starts a conversation from the sidebar.
-2. Edit Markdown, save it and follow a link from the rendered page or the sidebar. A new linked page appears under its parent. Cancel leaves the previous version intact.
+2. Edit Markdown, save it and follow a link from the rendered page or the sidebar. A new page appears under its parent at once and saves by itself. Undo and History lead back to earlier text.
 3. Links can point to an existing page without duplicating it. A circular link cannot produce an infinite sidebar. Pages outside the reader’s access stay hidden.
 4. A new project has a linked home using the same Markdown editor. Follow a link back to its project without creating another copy.
 

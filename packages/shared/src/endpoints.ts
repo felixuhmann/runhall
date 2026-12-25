@@ -26,10 +26,12 @@ import {
   pageRevision,
   pageRevisionSummary,
   people,
+  readRole,
   rewriteInput,
   saveConnectionInput,
   saveConnectionResult,
   savePageInput,
+  saveReadRoleInput,
   sayInput,
   searchPagesInput,
   stepResults,
@@ -53,6 +55,7 @@ interface Endpoint {
 const nothing = z.null();
 const workspacePath = "/api/workspaces/:workspaceId";
 const pagePath = `${workspacePath}/pages/:pageId` as const;
+const readRolePath = `${workspacePath}/roles/:roleId` as const;
 const conversationPath = `${workspacePath}/conversations/:conversationId` as const;
 const connectionPath = `${workspacePath}/models/:connectionId` as const;
 
@@ -143,6 +146,16 @@ export const endpoints = {
     output: nothing,
   },
 
+  /** The client picks the ID of a new role. Answers `role_exists` when another one has the name. */
+  saveReadRole: {
+    method: "PUT",
+    path: readRolePath,
+    input: saveReadRoleInput,
+    output: readRole,
+  },
+  /** Whoever read a page only through this role loses it. */
+  deleteReadRole: { method: "DELETE", path: readRolePath, input: nothing, output: nothing },
+
   /** Every page the caller can read, without those in Trash. */
   pages: {
     method: "GET",
@@ -150,10 +163,6 @@ export const endpoints = {
     input: nothing,
     output: z.array(pageListItem),
   },
-  /**
-   * Repeating the request with the same key returns the same page. Repeating it with other values
-   * answers `already_created`. Two people can use the same key without noticing.
-   */
   createPage: {
     method: "POST",
     path: `${workspacePath}/pages`,

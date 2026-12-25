@@ -86,7 +86,7 @@ export function RichText({
   start: string;
   session: Omit<Session, "editor">;
   panel: Panel | null;
-  pageId: string | undefined;
+  pageId: string;
   onEdit: () => void;
   onReady: (text: TextHandle) => void;
   /** Stands between the text and the footer. */
@@ -283,30 +283,25 @@ export function RichText({
           {words(all)}
           {chosen > 0 ? ` (${chosen.toLocaleString("en")} selected)` : null}
         </span>
-        {pageId ? (
-          <Toggle
-            size="sm"
-            className="h-6 gap-1.5 rounded-full px-2 text-xs"
-            pressed={view.isCompleting}
-            title={
-              view.isCompleting
-                ? "AI suggests how to go on when you pause. Tab accepts."
-                : "AI suggests nothing while you write."
-            }
-            onPressedChange={() => {
-              COMMANDS.completion.run(session);
-            }}
-          >
-            <Sparkles
-              aria-hidden
-              className={cn(
-                "size-3",
-                view.isCompleting && "text-emerald-600 dark:text-emerald-400",
-              )}
-            />
-            {view.isCompleting ? "AI on" : "AI off"}
-          </Toggle>
-        ) : null}
+        <Toggle
+          size="sm"
+          className="h-6 gap-1.5 rounded-full px-2 text-xs"
+          pressed={view.isCompleting}
+          title={
+            view.isCompleting
+              ? "AI suggests how to go on when you pause. Tab accepts."
+              : "AI suggests nothing while you write."
+          }
+          onPressedChange={() => {
+            COMMANDS.completion.run(session);
+          }}
+        >
+          <Sparkles
+            aria-hidden
+            className={cn("size-3", view.isCompleting && "text-emerald-600 dark:text-emerald-400")}
+          />
+          {view.isCompleting ? "AI on" : "AI off"}
+        </Toggle>
       </footer>
       {panel === "commands" ? <CommandPalette {...shared} /> : null}
       {panel === "link" ? <LinkDialog {...shared} except={pageId} /> : null}

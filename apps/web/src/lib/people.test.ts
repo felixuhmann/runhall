@@ -7,6 +7,7 @@ const person = { userId: "", name: "", joinedAt: "" };
 const invite = { id: "", expiresAt: "" };
 const people: People = {
   seats: { used: 4, limit: 20 },
+  readRoles: [],
   members: [
     { ...person, email: "mira", role: "owner" },
     { ...person, email: "jay", role: "admin" },

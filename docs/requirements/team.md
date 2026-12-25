@@ -53,12 +53,12 @@ As a teammate, I want to ask a bot for progress without leaving chat.
 
 Draft · First · [Source](../meetings/2026-12-25/decisions.md#team)
 
-As a workspace owner, I want to limit a page to selected people and agents from day one so I can keep sensitive work inside the company workspace.
+As a workspace owner, I want to limit a page to selected roles, people and agents from day one so I can keep sensitive work inside the company workspace.
 
 1. A restricted passage is absent from unauthorized answers, titles, counts, exports and agent context.
 2. An existing summary inherits the restriction or is regenerated without those facts.
 3. Restoring company access makes the item searchable again without duplicate records.
-4. Open Access on a document to choose everyone or selected readers. An agent’s page selection can narrow its access. It cannot grant access to restricted material or reveal content to an unauthorized recipient.
+4. Open Share on a document, or Visibility in its menu, to choose everyone or selected roles and people. The owner creates roles, such as Finance, and chooses who is in them. A role decides what its people can read, never what they can change. An agent’s page selection can narrow its access. It cannot grant access to restricted material or reveal content to an unauthorized recipient.
 
 ## TEAM-6 Manage company settings
 

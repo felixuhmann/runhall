@@ -14,7 +14,8 @@ import {
 } from "@/components/ui/command";
 import { askPath } from "@/lib/ask";
 import { explain } from "@/lib/messages";
-import { newPagePath, pagePath } from "@/lib/pages";
+import { useNewPage } from "@/lib/new-page";
+import { pagePath } from "@/lib/pages";
 import { searchQuery } from "@/lib/queries";
 
 /** Opens with a click or with Command or Control and K. */
@@ -27,6 +28,8 @@ export function SearchMenu({
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
 }) {
+  // Here, because the panel is gone before the page is there.
+  const { create } = useNewPage(workspaceId);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "k" && !event.shiftKey && (event.metaKey || event.ctrlKey)) {
@@ -48,6 +51,9 @@ export function SearchMenu({
     >
       <SearchPanel
         workspaceId={workspaceId}
+        onNewPage={() => {
+          create(workspaceId);
+        }}
         onDone={() => {
           onOpenChange(false);
         }}
@@ -58,7 +64,15 @@ export function SearchMenu({
 
 const TYPING_MS = 200;
 
-function SearchPanel({ workspaceId, onDone }: { workspaceId: string; onDone: () => void }) {
+function SearchPanel({
+  workspaceId,
+  onNewPage,
+  onDone,
+}: {
+  workspaceId: string;
+  onNewPage: () => void;
+  onDone: () => void;
+}) {
   const navigate = useNavigate();
   const [text, setText] = useState("");
   const [query, setQuery] = useState("");
@@ -81,18 +95,15 @@ function SearchPanel({ workspaceId, onDone }: { workspaceId: string; onDone: () 
   const isSettled = query === text && !search.isFetching;
 
   const base = `/w/${workspaceId}`;
+  const goTo = (to: string) => () => void navigate(to);
   const screens = [
-    { label: "Inbox", icon: Inbox, to: `${base}/inbox` },
-    { label: "Ask", icon: MessageCircleQuestion, to: askPath(workspaceId) },
-    { label: "New page", icon: Plus, to: newPagePath(workspaceId, workspaceId) },
-    { label: "Trash", icon: Trash2, to: `${base}/brain/trash` },
-    { label: "Settings", icon: Settings, to: `${base}/settings` },
+    { label: "Inbox", icon: Inbox, run: goTo(`${base}/inbox`) },
+    { label: "Ask", icon: MessageCircleQuestion, run: goTo(askPath(workspaceId)) },
+    { label: "New page", icon: Plus, run: onNewPage },
+    { label: "Trash", icon: Trash2, run: goTo(`${base}/brain/trash`) },
+    { label: "Settings", icon: Settings, run: goTo(`${base}/settings`) },
   ].filter(({ label }) => label.toLowerCase().includes(text.trim().toLowerCase()));
 
-  const open = (to: string) => {
-    onDone();
-    void navigate(to);
-  };
   return (
     <Command shouldFilter={false} label="Search">
       <CommandInput
@@ -116,7 +127,8 @@ function SearchPanel({ workspaceId, onDone }: { workspaceId: string; onDone: () 
                 key={id}
                 value={id}
                 onSelect={() => {
-                  open(pagePath(workspaceId, id));
+                  onDone();
+                  void navigate(pagePath(workspaceId, id));
                 }}
               >
                 <FileText aria-hidden />
@@ -134,12 +146,13 @@ function SearchPanel({ workspaceId, onDone }: { workspaceId: string; onDone: () 
         ) : null}
         {screens.length > 0 ? (
           <CommandGroup heading="Go to">
-            {screens.map(({ label, icon: Icon, to }) => (
+            {screens.map(({ label, icon: Icon, run }) => (
               <CommandItem
-                key={to}
+                key={label}
                 value={label}
                 onSelect={() => {
-                  open(to);
+                  onDone();
+                  run();
                 }}
               >
                 <Icon aria-hidden />
