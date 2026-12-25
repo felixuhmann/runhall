@@ -1,8 +1,154 @@
 generator client {
   provider = "prisma-client"
-  output = "../src/generated"
+  output   = "../src/generated"
 }
+
 datasource db {
   provider = "postgresql"
 }
 
+/// Identity. Better Auth owns these four models. They belong to the installation and never to a workspace.
+model User {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name          String
+  email         String   @unique
+  emailVerified Boolean
+  image         String?
+  createdAt     DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @db.Timestamptz(3)
+
+  sessions    Session[]
+  accounts    Account[]
+  memberships Membership[]
+  events      WorkspaceEvent[]
+
+  @@map("user")
+}
+
+model Session {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  token     String   @unique
+  expiresAt DateTime @db.Timestamptz(3)
+  ipAddress String?
+  userAgent String?
+  userId    String   @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  @@index([userId])
+  @@map("session")
+}
+
+model Account {
+  id                    String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  accountId             String
+  providerId            String
+  userId                String    @db.Uuid
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime? @db.Timestamptz(3)
+  refreshTokenExpiresAt DateTime? @db.Timestamptz(3)
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt             DateTime  @updatedAt @db.Timestamptz(3)
+
+  @@index([userId])
+  @@map("account")
+}
+
+model Verification {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  identifier String
+  value      String
+  expiresAt  DateTime @db.Timestamptz(3)
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @db.Timestamptz(3)
+
+  @@index([identifier])
+  @@map("verification")
+}
+
+enum WorkspaceKind {
+  team
+  private
+
+  @@map("workspace_kind")
+}
+
+/// A membership is never "owner". Ownership is Workspace.ownerId, so exactly one owner always exists.
+enum MemberRole {
+  admin
+  member
+
+  @@map("member_role")
+}
+
+/// The tenant. Row-level security applies to this model and to everything below it.
+model Workspace {
+  id        String        @id @db.Uuid
+  kind      WorkspaceKind
+  name      String
+  timeZone  String        @map("time_zone")
+  ownerId   String        @map("owner_id") @db.Uuid
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  /// The migration makes this key deferrable. The owner must be a member when the transaction commits.
+  owner       Membership       @relation("owner", fields: [id, ownerId], references: [workspaceId, userId], onDelete: NoAction, onUpdate: NoAction)
+  memberships Membership[]     @relation("member")
+  invitations Invitation[]
+  events      WorkspaceEvent[]
+
+  @@unique([id, ownerId])
+  @@map("workspace")
+}
+
+model Membership {
+  workspaceId String     @map("workspace_id") @db.Uuid
+  userId      String     @map("user_id") @db.Uuid
+  role        MemberRole
+  joinedAt    DateTime   @default(now()) @map("joined_at") @db.Timestamptz(3)
+
+  workspace Workspace  @relation("member", fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User       @relation(fields: [userId], references: [id], onDelete: Restrict)
+  owns      Workspace? @relation("owner")
+
+  @@id([workspaceId, userId])
+  @@index([userId])
+  @@map("membership")
+}
+
+/// One live row per address. Resending replaces the token hash. Accepting or revoking deletes the row.
+model Invitation {
+  id          String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId String     @map("workspace_id") @db.Uuid
+  email       String
+  role        MemberRole
+  tokenHash   String     @map("token_hash")
+  expiresAt   DateTime   @map("expires_at") @db.Timestamptz(3)
+  createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, email])
+  @@map("invitation")
+}
+
+/// Append-only access history. The application role can insert and read, and cannot change a row.
+model WorkspaceEvent {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId String   @map("workspace_id") @db.Uuid
+  actorId     String   @map("actor_id") @db.Uuid
+  kind        String
+  detail      Json
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  actor     User      @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([workspaceId, createdAt])
+  @@map("workspace_event")
+}

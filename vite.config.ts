@@ -55,5 +55,8 @@ export default defineConfig({
       },
     ],
   },
-  test: { include: ["apps/**/*.test.ts", "packages/**/*.test.ts", "scripts/**/*.test.mjs"] },
+  test: {
+    include: ["apps/**/*.test.ts", "packages/**/*.test.ts", "scripts/**/*.test.mjs"],
+    exclude: ["**/node_modules/**", "**/*.db.test.ts"],
+  },
 });

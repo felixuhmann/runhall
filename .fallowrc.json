@@ -64,7 +64,7 @@
       },
       {
         "from": "http",
-        "allow": ["http", "controllers"]
+        "allow": ["http", "controllers", "infra"]
       },
       {
         "from": "controllers",

@@ -11,9 +11,23 @@ flowchart LR
   Web -. HTTP boundary .-> API
 ```
 
-Arrows show intended package boundaries. The client renders no screen and the API defines no endpoints. The database schema has no product models. No deployment, identity flow, worker, scheduler or AI runtime is implemented.
+Arrows show intended package boundaries. Only the [foundation](README.md#foundation) is implemented. No deployment, worker, scheduler or AI runtime exists.
 
 The frontend uses React Router, TanStack Query, nuqs and Tailwind. React Hook Form, Zod resolvers, TanStack Table and shadcn configuration are prepared for future use. The API has a Hono entry point and Better Auth installed. Prisma 7 is pinned to its migration workflow. Prisma 8 replaced those CLI commands. Strict TypeScript checks the packages separately. Fallow 4 uses the renamed flag `--fail-on-findings`.
+
+## Foundation
+
+The founder approved building this slice on 25 December 2026. It covers sign-in, workspaces, isolation, teammates, permissions and the application shell. The [decision record](../meetings/2026-12-25/decisions.md#foundation-slice) lists the choices still open for review.
+
+**Identity belongs to the installation.** Better Auth owns `user`, `session`, `account` and `verification`. It knows nothing about workspaces. People sign in with a link sent to their email address. Its organization plugin is not used, because it keeps one active organization per session and two tabs must be able to show two workspaces.
+
+**The workspace is the tenant.** `workspace`, `membership`, `invitation` and `workspace_event` carry a workspace ID and use row-level security. Every connection runs as `company_app`, a role that cannot bypass those policies. `inScope` in `packages/db` opens a transaction with the acting person and one workspace. Without it, tenant tables return nothing. A table added later without a policy fails `pnpm run test:db`.
+
+**One gate for each request.** A workspace request names its workspace in the URL. In a single transaction, the API opens the scope, reads the caller's current membership, checks the action and does the work. Changes to people or ownership lock the workspace row first, so two of them never interleave. A missing workspace, someone else's workspace and a revoked membership all return the same 404.
+
+**Structure rules out the bad states.** `workspace.owner_id` references a membership, so exactly one owner exists and that person cannot be removed. The database refuses a second member or an invitation in a private workspace. Accepting an invitation deletes it, and accepting again returns the existing membership. `workspace_event` can be added to and never edited.
+
+**One contract.** `packages/shared` defines each endpoint's method, path, input and output, plus the table of roles and permitted actions. The API and the web client both read it.
 
 ## Proposed first build
 
@@ -53,7 +67,7 @@ One installation serves multiple tenants. The workspace is the tenant for both p
 
 ## Workspace isolation
 
-These are proposed controls to verify before enabling shared hosting. No isolation mechanism is implemented in the scaffold.
+These are proposed controls to verify before enabling shared hosting. The [foundation](README.md#foundation) implements the membership, request and record boundaries. The rest is still a proposal.
 
 | Boundary                | Proposed behavior                                                                                                                                                                                                                                                                                                                  |
 | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -147,7 +161,7 @@ Proposed design — bundle the web client in an isolated renderer. Expose a narr
 
 ## Decisions deliberately left open
 
-- **Authentication.** Better Auth is a dependency. Determine invite flow, installation owner recovery and credential isolation before adding auth tables.
+- **Accounts.** Decide who may register on a public installation and how an operator recovers access without email. See the [foundation record](../meetings/2026-12-25/decisions.md#foundation-slice).
 - **Execution.** Decide whether stored-agent authoring or durable shared sessions is the highest-risk assumption. Evaluate Mastra and Pi Durable separately.
 - **Search.** Establish a labeled workload before adding a vector extension, graph database or reranker.
 - **Desktop and audio.** Verify minimum macOS and Electron versions, signed packaging, supported browser inputs and transcription service retention before advertising compatibility.

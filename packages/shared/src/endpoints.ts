@@ -1,0 +1,109 @@
+import { z } from "zod";
+import {
+  changeRoleInput,
+  createWorkspaceInput,
+  editWorkspaceInput,
+  invitation,
+  inviteInput,
+  joinInput,
+  joinPreview,
+  me,
+  member,
+  people,
+  transferInput,
+  workspace,
+  workspaceSummary,
+} from "./contracts.ts";
+
+interface Endpoint {
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+  path: `/api/${string}`;
+  input: z.ZodType;
+  output: z.ZodType;
+}
+
+const nothing = z.null();
+const workspacePath = "/api/workspaces/:workspaceId";
+
+/**
+ * The browser API. The server registers these and the client calls them, so neither spells a path or
+ * a payload twice. Every workspace request names its workspace in the path.
+ */
+export const endpoints = {
+  me: { method: "GET", path: "/api/me", input: nothing, output: me },
+
+  /** The client picks the ID, so repeating the request returns the same workspace. */
+  createWorkspace: {
+    method: "PUT",
+    path: workspacePath,
+    input: createWorkspaceInput,
+    output: workspace,
+  },
+  workspace: { method: "GET", path: workspacePath, input: nothing, output: workspace },
+  editWorkspace: {
+    method: "PATCH",
+    path: workspacePath,
+    input: editWorkspaceInput,
+    output: workspace,
+  },
+  transferOwnership: {
+    method: "PUT",
+    path: `${workspacePath}/owner`,
+    input: transferInput,
+    output: workspace,
+  },
+
+  people: {
+    method: "GET",
+    path: `${workspacePath}/people`,
+    input: nothing,
+    output: people,
+  },
+  changeRole: {
+    method: "PATCH",
+    path: `${workspacePath}/members/:userId`,
+    input: changeRoleInput,
+    output: member,
+  },
+  /** Removing yourself leaves the workspace. */
+  removeMember: {
+    method: "DELETE",
+    path: `${workspacePath}/members/:userId`,
+    input: nothing,
+    output: nothing,
+  },
+  sendSignInLink: {
+    method: "POST",
+    path: `${workspacePath}/members/:userId/sign-in-link`,
+    input: nothing,
+    output: nothing,
+  },
+  /** Inviting an address again replaces its link, role and expiry. */
+  invite: {
+    method: "POST",
+    path: `${workspacePath}/invitations`,
+    input: inviteInput,
+    output: invitation,
+  },
+  revokeInvitation: {
+    method: "DELETE",
+    path: `${workspacePath}/invitations/:invitationId`,
+    input: nothing,
+    output: nothing,
+  },
+
+  /** Works signed out. The token travels in the body to stay out of server logs. */
+  previewInvitation: {
+    method: "POST",
+    path: "/api/join/preview",
+    input: joinInput,
+    output: joinPreview,
+  },
+  /** Repeating this after joining succeeds and changes nothing. */
+  acceptInvitation: {
+    method: "POST",
+    path: "/api/join",
+    input: joinInput,
+    output: workspaceSummary,
+  },
+} as const satisfies Record<string, Endpoint>;
