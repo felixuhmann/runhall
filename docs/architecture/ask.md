@@ -2,87 +2,41 @@
 
 ```mermaid
 flowchart LR
-    Q[Ask on the brain page]:::new --> L[Our loop in the API]:::new
-    L <--> M[Model the owner picked]:::new
-    L <--> T[Search and read tools]:::new
+    Q[Ask on the brain page]:::new --> R[A run in the worker]:::new
+    R <--> M[Model the owner picked]:::new
+    R <--> T[Search and read tools]:::new
     T --> P[(Pages the asker can read)]
-    L --> A[Answer streams in and is saved]:::new
+    R --> A[Steps and answer stream in and are saved]:::new
     A -->|page link| O[Existing page screen]
     classDef new stroke-width:3px,stroke-dasharray:6 4
 ```
 
 Dashed boxes are new. Solid ones exist and stay the same.
 
-**Change.** A member asks a question and gets an answer from the workspace’s pages, with links to the pages used. Search, pages and who can read them stay unchanged.
+**Change.** A member asks a question and gets an answer from the workspace’s pages, with links to the pages used. A quick question takes seconds. A hard one can read a hundred pages while the person does something else. Search, pages and who can read them stay unchanged.
 
-**Proposed, 25 December 2026. Nothing here is built.** Building waits for the founder’s approval. It covers parts of [MEM-2](../requirements/company-brain.md#mem-2-ask-for-a-reason), [MEM-13](../requirements/company-brain.md#mem-13-ask-the-brain-in-conversation), [MODEL-1](../requirements/providers.md#model-1-bring-an-endpoint) and [MODEL-2](../requirements/providers.md#model-2-account-for-usage). Those stories stay Draft.
+**Proposed, 25 December 2026. Nothing here is built.** Building waits for the founder’s approval. It covers parts of [MEM-2](../requirements/company-brain.md#mem-2-ask-for-a-reason), [MEM-13](../requirements/company-brain.md#mem-13-ask-the-brain-in-conversation), [MODEL-1](../requirements/providers.md#model-1-bring-an-endpoint) and [MODEL-2](../requirements/providers.md#model-2-account-for-usage). Those stories stay Draft. How a run survives, pauses and handles long work is in [agent runs](agent-runs.md).
 
-## One question
-
-```mermaid
-sequenceDiagram
-    actor P as Person
-    participant A as API loop
-    participant D as Pages
-    participant M as Model
-    P->>A: Why did the launch move?
-    A->>A: Save question and empty answer
-    loop Up to 8 model requests or 2 minutes
-        A->>M: Conversation and tools
-        M-->>A: Search “launch”, then read Launch plan
-        A->>D: Run the tool as this person
-        D-->>A: Only pages they can read
-    end
-    M-->>P: Answer streams through the API
-    A->>A: Save the finished answer
-```
-
-The Vercel AI SDK runs the loop with `streamText`, and `useChat` shows it in the browser. **Sources come from the system prompt.** It tells the model to answer from pages, link the ones it used and say when they do not contain the answer. No code checks the links.
-
-## States of an answer
+## What the person can do
 
 ```mermaid
-stateDiagram-v2
-    [*] --> Writing
-    Writing --> Complete: model finished
-    Writing --> Stopped: person pressed Stop
-    Writing --> Failed: provider error, time limit or API restart
-    Stopped --> [*]
-    Complete --> [*]
-    Failed --> [*]: Ask again adds a new answer
+flowchart LR
+    W[Answer in progress] --> L[Leave and return]
+    W --> S[Add a message]
+    W --> X[Stop]
+    W --> D[Finished answer]
+    S --> W
+    D --> F[Follow-up in the same conversation]
 ```
 
-Leaving the page changes nothing. The answer finishes and is there on return.
+They see each search and page as it happens. **Sources come from the system prompt.** It tells the model to answer from pages, link the ones it used and say when they do not contain the answer. No code checks the links.
 
-## What is stored
-
-```mermaid
-erDiagram
-    WORKSPACE ||--o{ MODEL_CONNECTION : "has (new)"
-    MEMBERSHIP ||--o{ THREAD : "owns (new)"
-    THREAD ||--o{ MESSAGE : "contains (new)"
-    MODEL_CONNECTION |o--o{ MESSAGE : "answered with"
-    MODEL_CONNECTION {
-        text name
-        text address
-        text sealed_key
-        text models
-    }
-    THREAD {
-        uuid owner
-    }
-    MESSAGE {
-        text body
-        text status
-        text model
-        int tokens
-        int duration
-    }
-```
+## Rules
 
 | Rule                | Behavior                                                                                                            |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| Who sees a thread   | Only its owner. It is deleted when they leave the workspace.                                                        |
+| Who sees a thread   | Only its owner. It is deleted when they leave the workspace, and a run in progress ends.                            |
+| Page access         | Every tool call reads as the person who asked, with the access they have at that moment.                            |
 | Old answers         | Keep their words when a page changes, is restricted or is deleted. Only the person who already read them sees them. |
 | Several connections | Each has its own name, address, key and models. The owner picks the one Ask uses. A failure never switches keys.    |
 | Who manages them    | Only the workspace owner. The endpoint receives restricted page text that admins cannot read.                       |
@@ -94,53 +48,60 @@ erDiagram
 
 **Outcome.** A teammate can find out why something happened without interrupting anyone.
 
-**Not included.** Shared conversations, meetings and issues as sources, agents, schedules, connected tools, paired Macs and resuming an answer after a crash.
+**Not included.** Shared conversations, meetings and issues as sources, agents, schedules, connected tools, parallel helpers, a sandbox and paired Macs.
 
-**Base.** `main`, after the shared pages pull request is merged. The three pull requests below build on each other in order.
+**Base.** `main`, after the shared pages pull request is merged. The four pull requests build on each other in order.
 
 ## Implementation
 
-| PR                         | Works afterwards                                                         | Affected paths                                                                                                                                                                                                                                                  |
-| -------------------------- | ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1. Connect a model         | The owner adds, tests and picks model connections in Settings.           | `packages/db/prisma` (migration), `packages/shared/src/{access,contracts,endpoints}.ts`, `apps/api/src/infra/env.ts`, `apps/api/src/services/models.ts` (new), `apps/web/src/routes/settings.tsx`, `apps/web/src/routes/models.tsx` (new), `scripts/stack.mjs`  |
-| 2. Ask one question        | A member asks, watches the answer arrive, stops it or opens a page link. | `packages/db/prisma` (migration), `apps/api/src/services/ask.ts` (new), `apps/api/src/repositories/thread-records.ts` (new), `apps/api/src/controllers/routes.ts`, `apps/web/src/routes/ask.tsx` (new), `apps/web/src/routes/brain.tsx`, `apps/web/src/app.tsx` |
-| 3. Continue a conversation | Follow-ups, a list of conversations and starting a new one.              | `apps/api/src/services/ask.ts`, `apps/web/src/routes/ask.tsx`, `apps/web/src/routes/conversations.tsx` (new), the question set (new)                                                                                                                            |
+| PR                         | Works afterwards                                                                              | Affected paths                                                                                                                                                                                                                                                                                                                           |
+| -------------------------- | --------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. Connect a model         | The owner adds, tests and picks model connections in Settings.                                | `packages/db/prisma` (migration), `packages/shared/src/{access,contracts,endpoints}.ts`, `apps/api/src/infra/env.ts`, `apps/api/src/services/models.ts` (new), `apps/web/src/routes/settings.tsx`, `apps/web/src/routes/models.tsx` (new), `scripts/stack.mjs`                                                                           |
+| 2. Ask on a durable worker | A member asks, watches the steps, leaves, returns or stops. Killing the worker loses nothing. | `packages/db/prisma` (migration), `apps/api/src/worker.ts` (new), `apps/api/src/services/{runs,ask}.ts` (new), `apps/api/src/repositories/run-records.ts` (new), `apps/api/src/controllers/routes.ts`, `apps/web/src/routes/ask.tsx` (new), `apps/web/src/routes/brain.tsx`, `apps/web/src/app.tsx`, `compose.yaml`, `scripts/stack.mjs` |
+| 3. Long questions          | Messages during a run, summaries, the four guards, Continue and tokens used.                  | `apps/api/src/services/{runs,ask,models}.ts`, `apps/web/src/routes/{ask,models}.tsx`                                                                                                                                                                                                                                                     |
+| 4. Conversations           | Follow-ups, a list of conversations and starting a new one.                                   | `apps/api/src/services/ask.ts`, `apps/web/src/routes/ask.tsx`, `apps/web/src/routes/conversations.tsx` (new), the question set (new)                                                                                                                                                                                                     |
 
-**Reuse.** `searchPages` and `readPage` in `apps/api/src/services/pages.ts` become the two tools. `enter` in `gate.ts` checks membership for each tool call. `components/markdown.tsx` shows answers. It already opens page links and never loads images.
+**Reuse.** `searchPages` and `readPage` in `apps/api/src/services/pages.ts` become the two tools. `enter` in `gate.ts` checks membership for each tool call. `components/markdown.tsx` shows answers. The worker is a second entry point of the API package, so it uses the same services and access rules. The Vercel AI SDK makes one `streamText` call per step, and our code saves between steps.
 
 **Risks.**
 
-- **Search matches words, not meaning.** The prompt tells the model to try other words. PR 3 measures how often that fails.
-- **A model request can take a minute.** Open a database transaction for each tool call and close it before calling the model.
-- **A question sent twice.** The browser picks its ID, so the second one returns the first.
+- **Taking a run crosses workspaces.** The worker finds the next run through one narrow database function that returns only IDs. Everything after that runs inside the workspace’s policies.
+- **Some providers need their reasoning sent back.** Save the provider’s whole reply with each step. The prototype did not test this.
+- **A model request can take minutes.** Open a database transaction for each tool call and close it before calling the model.
+- **Search matches words, not meaning.** The prompt tells the model to try other words. PR 4 measures how often that fails.
 
 ## Verification
 
 Start with a team of two. Both can read “Launch plan”. Only the first can read “Pricing”. A scripted model server gives fixed replies, so these tests cost nothing.
 
-| PR  | Case             | Action                                                | Expected evidence                                                         |
-| --- | ---------------- | ----------------------------------------------------- | ------------------------------------------------------------------------- |
-| 1   | Connect          | Owner adds two connections and tests both             | Both work. The key appears in no response or log                          |
-| 1   | Refused          | An admin, another workspace and a private address try | Three refusals and no change to the stored connection                     |
-| 1   | Unsuitable model | Test a model that cannot call tools                   | A clear message. The connection in use keeps working                      |
-| 2   | Reason           | Ask why the launch moved                              | An answer with a working link to “Launch plan”                            |
-| 2   | Access           | Both people ask about pricing                         | The second person’s model requests contain no word of “Pricing”           |
-| 2   | Interrupted      | Press Stop, fail the provider, restart the API        | One stopped and two failed answers, each with Ask again                   |
-| 2   | Leave and return | Open the page link while the answer is being written  | The finished answer is there on return                                    |
-| 2   | Sent twice       | Repeat the same request                               | One question and one answer                                               |
-| 3   | Follow-up        | Ask “Who decided that?”                               | The model receives the earlier messages. A new conversation receives none |
-| 3   | Someone else     | Open another person’s conversation by its address     | Not found, also for the workspace owner                                   |
-| 3   | Unchanged        | Search and edit pages as before                       | Existing `pages` tests pass without edits                                 |
+| PR  | Case             | Action                                                             | Expected evidence                                                                        |
+| --- | ---------------- | ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
+| 1   | Connect          | Owner adds two connections and tests both                          | Both work. The key appears in no response or log                                         |
+| 1   | Refused          | An admin, another workspace and a private address try              | Three refusals and no change to the stored connection                                    |
+| 1   | Unsuitable model | Test a model that cannot call tools                                | A clear message. The connection in use keeps working                                     |
+| 2   | Reason           | Ask why the launch moved                                           | An answer with a working link to “Launch plan”                                           |
+| 2   | Access           | Both people ask about pricing                                      | The second person’s model requests contain no word of “Pricing”                          |
+| 2   | Crash            | Kill workers at random moments during 50 runs of 40 steps each     | Every run completes. No finished step is repeated, lost or out of order                  |
+| 2   | Frozen worker    | Pause a worker until another takes its run, then wake it           | Its write is refused and the answer is unchanged                                         |
+| 2   | Leave and return | Close the browser, restart the API and open the conversation again | The same steps in the same order, still going                                            |
+| 2   | Sent twice       | Repeat the same request                                            | One question and one run                                                                 |
+| 2   | Stop             | Press Stop during a model request                                  | The request is cancelled and the text so far is kept                                     |
+| 3   | Change direction | Send a message during step 5                                       | Step 6 contains it. Steps 1 to 5 are not repeated                                        |
+| 3   | Long             | Run 200 steps on a model with a small window                       | It completes after several summaries. The question and later messages are still followed |
+| 3   | Guards           | Silent provider, one call repeated, budget used up, 500 steps      | Each pauses with its reason. Continue goes on from there                                 |
+| 4   | Follow-up        | Ask “Who decided that?”                                            | The model receives the earlier messages. A new conversation receives none                |
+| 4   | Someone else     | Open another person’s conversation by its address                  | Not found, also for the workspace owner                                                  |
+| 4   | Unchanged        | Search and edit pages as before                                    | Existing `pages` tests pass without edits                                                |
 
 - [ ] Run `pnpm run verify`, `pnpm run test:db` and `pnpm run test:e2e`.
 - [ ] Drive each new screen with the [verify-runhall](../../.agents/skills/verify-runhall/SKILL.md) skill and attach its evidence.
-- [ ] In PR 2, ask a few questions on the real model with the existing test key and invented pages only.
-- [ ] In PR 3, ask 20 questions the invented pages answer and 10 they do not. Read every reply. Report correct answers, correct page links and honest “not in the pages” replies.
+- [ ] In PR 2 and 3, ask a few short and long questions on the real model with the existing test key and invented pages only.
+- [ ] In PR 4, ask 20 questions the invented pages answer and 10 they do not. Read every reply. Report correct answers, correct page links and honest “not in the pages” replies.
 
 ## Final step of every PR · Update and verify documentation
 
-- [ ] Search the repository for Ask, model connections, `AUTH_SECRET` and “no AI runtime”. Compare every reference with the verified behavior.
-- [ ] Turn the affected part of this plan into a description of what was built. Update [architecture](README.md), `README.md`, `AGENTS.md`, `.env.example` and the feature map of verify-runhall.
+- [ ] Search the repository for Ask, runs, worker, model connections, `AUTH_SECRET` and “no AI runtime”. Compare every reference with the verified behavior.
+- [ ] Turn the affected part of this plan and of [agent runs](agent-runs.md) into a description of what was built. Update [architecture](README.md), `README.md`, `AGENTS.md`, `.env.example` and the feature map of verify-runhall.
 - [ ] Update the wireframes of new screens in FigCraft and save the file.
 - [ ] Leave meeting notes and story criteria as they are. Raise any mismatch before closing.
 - [ ] Render the diagrams, check links and rerun the affected verification. Attach the results.
