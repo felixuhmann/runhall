@@ -129,6 +129,31 @@ test("restricting a page hides it from others, and opening it brings it back onc
   await expect(link(ana, "Salaries")).toHaveCount(1);
 });
 
+test("losing access empties the screen and the page list without a reload", async ({ browser }) => {
+  const { mira, ana, workspace } = await teamOfTwo(browser);
+  await mira.goto(workspace + "/brain");
+  const salaries = await addPage(mira, "Salaries", "Everyone earns the same.");
+  const pay = await addPage(mira, "Pay rises", "In spring.");
+  await ana.goto(salaries);
+  await expect(ana.getByText("Everyone earns the same.")).toBeVisible();
+
+  await restrict(mira, salaries);
+  await expect(mira.getByText(/^Only Mira Klein · Edited by/u)).toBeVisible();
+  // Coming back to the window asks for the page again.
+  await ana.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await expect(unavailable(ana)).toBeVisible();
+  await expect(ana.getByText("Everyone earns the same.")).toHaveCount(0);
+
+  await inList(ana, "Trash").click();
+  await expect(heading(ana, "Trash")).toBeVisible();
+  await expect(inList(ana, "Salaries")).toHaveCount(0);
+  await expect(inList(ana, "Pay rises")).toBeVisible();
+  await restrict(mira, pay);
+  await expect(mira.getByText(/^Only Mira Klein · Edited by/u)).toBeVisible();
+  await search(ana, "spring");
+  await expect(inList(ana, "Pay rises")).toHaveCount(0);
+});
+
 test("choosing readers after someone else did shows their choice first", async ({ browser }) => {
   const { mira, ana, workspace } = await teamOfTwo(browser);
   await ana.goto(workspace + "/brain");

@@ -115,6 +115,23 @@ describe("the application role", () => {
   });
 });
 
+describe("a function that reads past the policies", () => {
+  it("runs for the application role only", async () => {
+    const functions = await db.$queryRaw`
+      SELECT p.proname AS name, (
+        SELECT array_agg(CASE acl.grantee WHEN 0 THEN 'everyone' ELSE acl.grantee::regrole::text END)
+        FROM aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) acl
+        WHERE acl.grantee <> p.proowner
+      ) AS callers
+      FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+      WHERE n.nspname = 'public' AND p.prosecdef ORDER BY name`;
+    expect(functions).toEqual([
+      { name: "is_page_reader", callers: ["company_app"] },
+      { name: "purge_expired_pages", callers: ["company_app"] },
+    ]);
+  });
+});
+
 describe("without a scope", () => {
   it("returns no tenant rows", async () => {
     await expect(db.workspace.count()).resolves.toBe(0);
