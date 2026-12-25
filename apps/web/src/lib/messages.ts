@@ -82,7 +82,7 @@ export function explainModel({ reason, status }: ModelFailure): string {
       return "This model took too long to answer.";
     case "endpoint_error":
       return status === 400
-        ? "The endpoint refused the test with error 400. Some do this for models that cannot use tools."
+        ? "The endpoint refused this model with error 400. Check its name, and that it can use tools."
         : `The endpoint failed${status ? ` with error ${status}` : " while answering"}. Try again later.`;
   }
 }
