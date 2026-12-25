@@ -135,3 +135,18 @@ These are engineering choices made while building. None came from the founder.
 Still open for the founder.
 
 - How long a sign-in lasts and how an operator recovers access when email is down.
+
+## Shared pages slice
+
+The founder approved two things to start next. One is shared pages, which are Markdown pages a workspace can write, restrict and search. The other is a throwaway prototype comparing Mastra and Pi Durable, so the agent runtime is chosen before work on Ask starts. Ask itself is not approved.
+
+This builds parts of [MEM-16](../../requirements/company-brain.md#mem-16-organize-linked-markdown-pages), [MEM-17](../../requirements/company-brain.md#mem-17-recover-a-deleted-page) and [TEAM-5](../../requirements/team.md#team-5-add-finer-read-permissions). The stories stay Draft. Links to Meetings and Issues, project homes, the graph and agent page access wait for the features they point to.
+
+These defaults were chosen while building and need the founder’s review.
+
+- The workspace owner can read every page, including restricted ones, and the access screen says so. Admins cannot.
+- Anyone who can read a page can edit it, move it to Trash and restore it.
+- The page’s creator can change who reads it. So can an owner or admin who can read it.
+- A new page starts with the access rule of its parent.
+- Deleting a page keeps its child pages. They move to the top level until the parent is restored.
+- A page’s parent cannot be changed after creation.

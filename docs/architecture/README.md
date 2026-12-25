@@ -11,7 +11,7 @@ flowchart LR
   Web -. HTTP boundary .-> API
 ```
 
-Arrows show intended package boundaries. Only the [foundation](README.md#foundation) is implemented. No deployment, worker, scheduler or AI runtime exists.
+Arrows show intended package boundaries. The [foundation](README.md#foundation) is implemented and [shared pages](README.md#shared-pages) are being built. No deployment, worker, scheduler or AI runtime exists.
 
 The frontend uses React Router, TanStack Query, nuqs and Tailwind. React Hook Form, Zod resolvers, TanStack Table and shadcn configuration are prepared for future use. The API has a Hono entry point and Better Auth installed. Prisma 7 is pinned to its migration workflow. Prisma 8 replaced those CLI commands. Strict TypeScript checks the packages separately. Fallow 4 uses the renamed flag `--fail-on-findings`.
 
@@ -34,6 +34,24 @@ The founder approved building this slice on 25 December 2026. It covers sign-in,
 **One account per browser.** Windows of one browser share the session. Signing in or out in one tells the others, and they drop everything cached for the previous account.
 
 **One contract.** `packages/shared` defines each endpoint's method, path, input and output, plus the table of roles and permitted actions. The API and the web client both read it.
+
+## Shared pages
+
+The founder approved building this slice on 25 December 2026. It covers Markdown pages that a workspace can write, restrict, search, delete and restore. The [decision record](../meetings/2026-12-25/decisions.md#shared-pages-slice) lists the choices still open for review.
+
+**A page is an identity. Its words are revisions.** `page` holds the parent, who can read it, when it went to Trash and the number of its current revision. `page_revision` holds a title and a Markdown body with an author and a time, and never changes. Saving adds a revision and moves the number. The current text therefore exists once, and a later citation can name a page and revision that will still say the same thing.
+
+**Every workspace has one home page.** It has the same ID as the workspace. The database refuses to restrict it, delete it or give it a parent.
+
+**The database decides who can read a page.** A page is open to everyone in the workspace or to selected readers. Row-level security applies that rule to pages, revisions and reader lists, so a query that forgets it returns nothing extra. A reader is a membership, so removing a person removes them from every page. The workspace owner can read every page, which means no page can be left without a reader. Admins get no such exception.
+
+**The sidebar follows parents, never links.** A page has at most one parent, chosen when it is created, so the tree cannot loop. A Markdown link to another page has `page:` and the page ID as its address. It survives a rename and tells a reader without access nothing beyond the words its author typed. A page whose parent the reader cannot see appears at the top level.
+
+**A save names the revision it started from.** If someone saved in between, the second save is refused and the writer keeps their text. Repeating a save that already happened changes nothing.
+
+**Trash lasts 30 days.** A page in Trash leaves the sidebar, search and its own address at once. Restoring brings back the same page under its present access rule. After 30 days no query returns it, and a daily job deletes the rows. Child pages stay where they are.
+
+**Search is PostgreSQL text search over current revisions.** The index column is written with the revision, so a saved page is searchable in the same transaction. PostgreSQL does not use a text index behind row-level security here, so a search reads each page of one workspace.
 
 ## Proposed first build
 
