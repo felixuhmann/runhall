@@ -2,7 +2,28 @@
 
 An open-source operating system for a small team running a company of agents. Temporary project name. Apache-2.0.
 
-**Requirements discovery.** Start with the [research brief](docs/research/README.md) and [product direction](docs/DIRECTION.md), then review the [user stories by feature](docs/CATALOG.md), [non-functional requirements](docs/NON_FUNCTIONAL.md) and [latest decisions](docs/meetings/2026-12-25/decisions.md#requirements-review). No product features are implemented. The [approved catalog](docs/PRODUCT.md) stays empty until the detailed criteria are accepted.
+**First slice in progress.** People can sign in, create team and private workspaces, invite teammates and manage roles. Each workspace is isolated in the database. See [how the foundation works](docs/architecture/README.md#foundation) and [what is still open](docs/meetings/2026-12-25/decisions.md#foundation-slice). Everything else is a proposal. Read the [product direction](docs/DIRECTION.md), the [user stories by feature](docs/CATALOG.md) and the [non-functional requirements](docs/NON_FUNCTIONAL.md). The [approved catalog](docs/PRODUCT.md) stays empty until the detailed criteria are accepted.
+
+## Run it
+
+You need Node 22.23.5, pnpm 12.23.0 and Docker. From the repository root run
+
+```sh
+pnpm install --frozen-lockfile
+pnpm run db:generate
+pnpm run stack
+pnpm run dev
+```
+
+`stack` starts PostgreSQL and a local mail catcher, applies migrations, writes `.env` and prints two addresses. Open the first to use the app. Confirmation links, invitations and password resets arrive at the second, and nothing leaves your machine. The first account you confirm becomes the admin of the installation. Everyone after that needs an invitation, unless the admin opens sign-ups under Installation settings. Every checkout gets its own ports, database and password, so several worktrees can run at once. Stop it with `node scripts/stack.mjs down`. The data stays until you remove the Docker volume.
+
+| Check              | Command             | Needs the stack |
+| ------------------ | ------------------- | --------------- |
+| Lint, types, units | `pnpm run verify`   | No              |
+| Database and API   | `pnpm run test:db`  | Yes             |
+| Browser journeys   | `pnpm run test:e2e` | Yes             |
+
+Database and browser tests recreate their own databases, named `runhall_test…`, and leave your data alone. Browser tests need Chromium once, with `pnpm exec playwright install chromium`. On a public server, sign up before anyone else can reach it. An installation outside this setup needs the variables in [.env.example](.env.example), including a mail server.
 
 ## Explore the prototype
 
@@ -33,21 +54,5 @@ The offline walkthrough keeps one section per view and a template per example. F
 ## Working on requirements
 
 Edit the feature files under [docs/requirements](docs/requirements/). Each story has a stable ID, role, goal, acceptance criteria and source link. Phase hints in the source files are provisional. The full catalog is organized by feature and carries no release sequencing. Keep a Mermaid flow with each feature. Record changes in dated notes. Regenerate both indexes with `pnpm run catalog`. The workspace build also includes catalog generation. Do not edit the indexes manually.
-
-## Framework setup
-
-Use Node 22.23.5 and pnpm 12.23.0. From the repository root run
-
-```sh
-pnpm install --frozen-lockfile
-pnpm run db:generate
-pnpm run verify
-```
-
-Verification currently covers catalog generation, formatting, lint, type checks, documentation tests and import boundaries. `pnpm run test:rules` checks allowed and forbidden database imports using temporary fixtures. Playwright is installed for later workflows. No end-to-end feature tests or live integrations exist.
-
-The [architecture notes](docs/architecture/README.md) distinguish installed tooling from proposed runtime choices. The optional `pnpm run dev` starts a blank React shell and an empty Hono server. Use distinct WEB_PORT and API_PORT environment variables per worktree. No external service or database is required to review the docs.
-
-For future database work, copy [.env.example](.env.example) to .env, set a unique local DB_PASSWORD and run `docker compose -p company-local up -d --wait`. Choose a different project name for each checkout. Find the assigned port with `docker compose -p company-local port db 5432`. Set DATABASE_URL for the postgres database using that port and user postgres. Stop with `docker compose -p company-local down`. The volume persists.
 
 [Engineering playbook](https://felixuhmann.com/blog/agentic-engineering) · [Contributor instructions](AGENTS.md) · [License](LICENSE)

@@ -101,3 +101,37 @@ The founder asked for the whole [prototype](../../PROTOTYPE.md) to be represente
 - **Product** — maintain stable story IDs, record clarified exceptions and identify screens that only approximate a requirement.
 - **Design** — review automatic project homes, secondary issue links, restrictions on who can use an agent and eligible thread transfers.
 - **Engineering** — after acceptance, map each criterion to a test and record results for the relevant quality targets. The current checks cover documentation and scripted navigation.
+
+## Foundation slice
+
+The founder asked to start building with the foundation proposed at the end of the discovery thread. That approves building [TEAM-1](../../requirements/team.md#team-1-start-a-company), [TEAM-6](../../requirements/team.md#team-6-manage-company-settings), [TEAM-7](../../requirements/team.md#team-7-manage-teammates-and-invitations), [TEAM-8](../../requirements/team.md#team-8-remove-a-teammate-and-reassign-work), [TEAM-9](../../requirements/team.md#team-9-create-and-switch-workspaces), [TEAM-10](../../requirements/team.md#team-10-create-a-private-workspace), [TEAM-11](../../requirements/team.md#team-11-keep-workspaces-isolated) and [TEAM-12](../../requirements/team.md#team-12-complete-first-run-setup) as far as they concern people and workspaces. The stories stay drafts until the founder accepts their criteria. Later slices still need approval.
+
+The founder chose email and password sign-in for now. This replaces an earlier plan to sign in with emailed links and changes the sign-in help in [TEAM-7](../../requirements/team.md#team-7-manage-teammates-and-invitations) to a password reset. The founder then asked for email verification, so nobody can sign in before confirming their address.
+
+The founder decided that the first person to sign up on a new installation becomes its admin. After that, only invited people can create an account unless the admin opens sign-ups in the settings.
+
+The founder chose React Email for the emails Runhall sends. The templates are in `apps/api/src/emails`. The founder also wants every user screen and email sketched in FigCraft. These wireframes show the user flows and a rough idea of the app. The app does not have to match them, and the design will be reworked later.
+
+These are engineering choices made while building. None came from the founder.
+
+- **The confirmation link does not sign anyone in.** It confirms the address, and the person then signs in with their password. Otherwise the owner of an address could click a link for an account that someone else registered, and work in it while the other person still knows the password.
+- **Completing a password reset also confirms the address.** The reset link reached the same inbox.
+- **The first confirmed address claims the installation.** Claiming at sign-up would let a mistyped address lock everyone out. Whoever confirms first is the admin, so sign up before you make a new installation public.
+- **An installation has one admin.** That role covers installation settings only. It gives no access to anyone’s workspace. It cannot be handed over yet.
+- **Installation settings have their own page.** They apply to every workspace, so they stay out of [workspace settings](../../requirements/providers.md#model-4-run-it-independently).
+- **An invited person needs no second email.** The invitation reached their inbox, so its link creates a confirmed account for that address even while sign-ups are closed. Without the link, the answer never says whether an address was invited.
+- **Signing up never reveals that an address is taken.** The screen answers the same either way. The existing account gets an email instead.
+- **Signing up again before confirming asks the inbox for a password.** The email links to a screen that sets the password and confirms the address. The password typed in the form never replaces the stored one, because the first or the second sign-up may come from someone who does not own the address.
+- **A repeated request keeps what the first one did.** Creating a workspace again with other details is refused, and the form then creates a second one. Sending an invitation again keeps the role it has by then.
+- **Emails to other people are limited.** One person can send 30 an hour, and 5 an hour to the same person. That leaves room to fill all 20 seats at once.
+- **Joining takes the emailed link and an account with the invited address.** The link goes only to that inbox, so holding it proves control of the address. Admins never see the link. A password reset ends every open session, so the real owner of an address can take back an account someone else registered.
+- **Mail is needed for new accounts, invitations and password resets.** Signing in to a confirmed account works without it.
+- **A workspace URL uses its ID.** A readable address would have to be unique, and "already taken" would reveal that someone else's workspace exists. The workspace address field in the prototype is left out.
+- **A workspace has exactly one owner.** After a transfer, the previous owner stays as an admin. Admins manage people and settings. Only the owner transfers ownership.
+- **Invitations end with their sender’s access.** Removing an admin, or making them a member, withdraws the invitations they sent. Otherwise an admin could invite a second address and return through it. Sending an invitation again makes it the new sender’s.
+- **Expired invitations free their seat.** Members and unexpired invitations count toward 20.
+- **The sidebar lists only what works.** Other destinations appear as they are built.
+
+Still open for the founder.
+
+- How long a sign-in lasts and how an operator recovers access when email is down.

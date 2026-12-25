@@ -1,0 +1,9 @@
+import { defineConfig } from "vite-plus";
+
+// Tests against the PostgreSQL and mail catcher that `pnpm run stack` starts, in databases of their own.
+export default defineConfig({
+  test: {
+    include: ["apps/**/*.db.test.ts", "packages/**/*.db.test.ts"],
+    globalSetup: "scripts/db-tests.setup.mjs",
+  },
+});
