@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 import { connect, inScope } from "./index.ts";
+import type { Transaction } from "./index.ts";
 
 const url = process.env.DATABASE_URL;
 if (!url) {
@@ -25,6 +26,46 @@ async function workspace(ownerId: string, kind: "team" | "private" = "team") {
   return id;
 }
 
+/** Adds a page the way the API does. Naming readers restricts it to them. */
+async function page(
+  scope: { userId: string; workspaceId: string },
+  { readers, ...fields }: { id?: string; parentId?: string; readers?: Array<string> } = {},
+) {
+  const { workspaceId, userId } = scope;
+  const id = fields.id ?? randomUUID();
+  await inScope(db, scope, async (tx) => {
+    await tx.page.create({
+      data: { workspaceId, id, access: "everyone", revision: 1, createdBy: userId, ...fields },
+    });
+    await tx.pageRevision.create({ data: revision(scope, id, 1), select: { number: true } });
+    if (readers) {
+      await tx.pageReader.createMany({
+        data: readers.map((reader) => ({ workspaceId, pageId: id, userId: reader })),
+      });
+      await tx.page.update({
+        where: { workspaceId_id: { workspaceId, id } },
+        data: { access: "selected" },
+      });
+    }
+  });
+  return id;
+}
+
+const revision = (
+  { userId, workspaceId }: { userId: string; workspaceId: string },
+  pageId: string,
+  number: number,
+) => ({ workspaceId, pageId, number, title: "Pay", body: "Salaries", authorId: userId });
+
+/** Runs as the role that owns the tables, past every policy. */
+const unrestricted = <T>(work: (tx: Transaction) => Promise<T>) =>
+  db.$transaction(async (tx) => {
+    await tx.$executeRaw`SET LOCAL ROLE NONE`;
+    return work(tx);
+  });
+
+const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+
 const invitation = (workspaceId: string, invitedBy: string) => ({
   invitedBy,
   workspaceId,
@@ -39,6 +80,7 @@ let jay: string;
 let forma: string;
 let juniper: string;
 let personal: string;
+let secret: string;
 
 beforeAll(async () => {
   mira = await person();
@@ -52,6 +94,8 @@ beforeAll(async () => {
       data: { workspaceId: juniper, actorId: jay, kind: "test", detail: {} },
     });
   });
+  await page({ userId: jay, workspaceId: juniper });
+  secret = await page({ userId: jay, workspaceId: juniper }, { readers: [jay] });
 });
 afterAll(() => db.$disconnect());
 
@@ -77,6 +121,9 @@ describe("without a scope", () => {
     await expect(db.membership.count()).resolves.toBe(0);
     await expect(db.invitation.count()).resolves.toBe(0);
     await expect(db.workspaceEvent.count()).resolves.toBe(0);
+    await expect(db.page.count()).resolves.toBe(0);
+    await expect(db.pageRevision.count()).resolves.toBe(0);
+    await expect(db.pageReader.count()).resolves.toBe(0);
   });
 });
 
@@ -87,8 +134,19 @@ describe("scoped to one workspace", () => {
       members: await tx.membership.count({ where: { workspaceId: juniper } }),
       invitations: await tx.invitation.count(),
       events: await tx.workspaceEvent.count(),
+      pages: await tx.page.count(),
+      revisions: await tx.pageRevision.count(),
+      readers: await tx.pageReader.count(),
     }));
-    expect(seen).toEqual({ workspace: null, members: 0, invitations: 0, events: 0 });
+    expect(seen).toEqual({
+      workspace: null,
+      members: 0,
+      invitations: 0,
+      events: 0,
+      pages: 0,
+      revisions: 0,
+      readers: 0,
+    });
   });
 
   it("cannot write into another workspace", async () => {
@@ -99,6 +157,19 @@ describe("scoped to one workspace", () => {
     await expect(
       inScope(db, scope, (tx) =>
         tx.membership.create({ data: { workspaceId: juniper, userId: mira, role: "admin" } }),
+      ),
+    ).rejects.toThrow(/row-level security/u);
+    await expect(
+      inScope(db, scope, (tx) =>
+        tx.page.create({
+          data: {
+            workspaceId: juniper,
+            id: randomUUID(),
+            access: "everyone",
+            revision: 1,
+            createdBy: mira,
+          },
+        }),
       ),
     ).rejects.toThrow(/row-level security/u);
     const changed = await inScope(db, scope, (tx) =>
@@ -177,5 +248,188 @@ describe("access history", () => {
         }),
       ),
     ).rejects.toThrow(/row-level security/u);
+  });
+});
+
+const inForma = (userId: string) => ({ userId, workspaceId: forma });
+
+/** Everything one person can find out about a page through the three tables. */
+const visible = (userId: string, id: string) =>
+  inScope(db, inForma(userId), async (tx) => ({
+    pages: await tx.page.count({ where: { id } }),
+    revisions: await tx.pageRevision.count({ where: { pageId: id } }),
+    readers: await tx.pageReader.count({ where: { pageId: id } }),
+  }));
+
+const trashed = (id: string, days: number) =>
+  unrestricted((tx) => tx.page.updateMany({ where: { id }, data: { trashedAt: daysAgo(days) } }));
+
+const left = (ids: Array<string>) =>
+  unrestricted(async (tx) => {
+    const rows = await tx.page.findMany({ where: { id: { in: ids } } });
+    return new Map(rows.map((row) => [row.id, row]));
+  });
+
+describe("a page", () => {
+  let ana: string;
+  let kim: string;
+  let restricted: string;
+
+  beforeAll(async () => {
+    [ana, kim] = [await person(), await person()];
+    await inScope(db, inForma(mira), (tx) =>
+      tx.membership.createMany({
+        data: [
+          { workspaceId: forma, userId: ana, role: "member" },
+          { workspaceId: forma, userId: kim, role: "admin" },
+        ],
+      }),
+    );
+    restricted = await page(inForma(ana), { readers: [ana] });
+  });
+
+  it("shows itself, its text and its readers to its readers and the owner only", async () => {
+    const all = { pages: 1, revisions: 1, readers: 1 };
+    await expect(visible(ana, restricted)).resolves.toEqual(all);
+    await expect(visible(mira, restricted)).resolves.toEqual(all);
+    await expect(visible(kim, restricted)).resolves.toEqual({ pages: 0, revisions: 0, readers: 0 });
+  });
+
+  it("cannot be changed by someone who cannot read it", async () => {
+    const { count } = await inScope(db, inForma(kim), (tx) =>
+      tx.page.updateMany({ data: { trashedAt: new Date() }, where: { id: restricted } }),
+    );
+    expect(count).toBe(0);
+    // Without a WHERE clause, PostgreSQL applies only the rule for writing.
+    await expect(
+      inScope(db, inForma(kim), async (tx) => {
+        await tx.$executeRaw`UPDATE "page" SET "access" = 'everyone'`;
+        return tx.page.count({ where: { id: restricted } });
+      }),
+    ).resolves.toBe(0);
+    await expect(
+      inScope(db, inForma(kim), (tx) =>
+        tx.pageReader.createMany({
+          data: { workspaceId: forma, pageId: restricted, userId: kim },
+        }),
+      ),
+    ).rejects.toThrow(/row-level security/u);
+    await expect(
+      inScope(db, inForma(kim), (tx) =>
+        tx.pageRevision.createMany({ data: revision(inForma(kim), restricted, 2) }),
+      ),
+    ).rejects.toThrow(/row-level security/u);
+  });
+
+  it("names whoever wrote it", async () => {
+    const id = await page(inForma(ana));
+    await expect(
+      inScope(db, inForma(kim), (tx) =>
+        tx.pageRevision.createMany({ data: revision(inForma(ana), id, 2) }),
+      ),
+    ).rejects.toThrow(/row-level security/u);
+    await expect(
+      inScope(db, inForma(kim), (tx) =>
+        tx.page.createMany({
+          data: {
+            workspaceId: forma,
+            id: randomUUID(),
+            access: "everyone",
+            revision: 1,
+            createdBy: ana,
+          },
+        }),
+      ),
+    ).rejects.toThrow(/row-level security/u);
+  });
+
+  it("keeps its history and cannot be deleted by the API", async () => {
+    for (const work of [
+      (tx: Transaction) => tx.pageRevision.updateMany({ data: { body: "Rewritten" } }),
+      (tx: Transaction) => tx.pageRevision.deleteMany(),
+      (tx: Transaction) => tx.page.deleteMany(),
+      (tx: Transaction) => tx.page.updateMany({ data: { parentId: null } }),
+    ]) {
+      await expect(inScope(db, inForma(mira), work)).rejects.toThrow(/permission denied/u);
+    }
+  });
+
+  it("can have the ID of a page in another workspace, which stays hidden", async () => {
+    await expect(page(inForma(mira), { id: secret })).resolves.toBe(secret);
+    await expect(visible(ana, secret)).resolves.toEqual({ pages: 1, revisions: 1, readers: 0 });
+  });
+
+  it("has a parent and readers from its own workspace only", async () => {
+    const elsewhere = await page({ userId: jay, workspaceId: juniper });
+    await expect(page(inForma(mira), { parentId: elsewhere })).rejects.toThrow(/[Ff]oreign key/u);
+    await expect(page(inForma(mira), { readers: [mira, jay] })).rejects.toThrow(/[Ff]oreign key/u);
+  });
+
+  it("loses a reader who leaves the workspace, for good", async () => {
+    const id = await page(inForma(mira), { readers: [mira, ana] });
+    const membership = { workspaceId: forma, userId: ana };
+    await inScope(db, inForma(mira), async (tx) => {
+      await tx.membership.deleteMany({ where: membership });
+      await tx.membership.createMany({ data: { ...membership, role: "member" } });
+    });
+    await expect(visible(ana, id)).resolves.toEqual({ pages: 0, revisions: 0, readers: 0 });
+  });
+
+  it("needs a current revision that exists", async () => {
+    const id = await page(inForma(mira));
+    await expect(
+      inScope(db, inForma(mira), (tx) =>
+        tx.page.updateMany({ where: { id }, data: { revision: 2 } }),
+      ),
+    ).rejects.toThrow();
+  });
+
+  it("stays open, in place and out of Trash when it is the home page", async () => {
+    await page(inForma(mira), { id: forma });
+    for (const data of [{ access: "selected" as const }, { trashedAt: new Date() }]) {
+      await expect(
+        inScope(db, inForma(mira), (tx) => tx.page.updateMany({ where: { id: forma }, data })),
+      ).rejects.toThrow(/page_home_stays_open/u);
+    }
+    const parentId = await page({ userId: mira, workspaceId: personal });
+    await expect(
+      page({ userId: mira, workspaceId: personal }, { id: personal, parentId }),
+    ).rejects.toThrow(/page_home_stays_open/u);
+  });
+});
+
+describe("a page in Trash", () => {
+  it("disappears after 30 days, even before the purge", async () => {
+    const scope = { userId: mira, workspaceId: forma };
+    const id = await page(scope);
+    const count = () =>
+      inScope(db, scope, async (tx) => [
+        await tx.page.count({ where: { id } }),
+        await tx.pageRevision.count({ where: { pageId: id } }),
+      ]);
+    await trashed(id, 29.99);
+    await expect(count()).resolves.toEqual([1, 1]);
+    await trashed(id, 30.01);
+    await expect(count()).resolves.toEqual([0, 0]);
+  });
+
+  it("is purged after 30 days in every workspace, and its children stay", async () => {
+    const [scope, other] = [
+      { userId: mira, workspaceId: forma },
+      { userId: jay, workspaceId: juniper },
+    ];
+    const parent = await page(scope, { readers: [mira] });
+    const child = await page(scope, { parentId: parent });
+    const [elsewhere, recent, live] = [await page(other), await page(other), await page(other)];
+    await Promise.all([trashed(parent, 31), trashed(elsewhere, 30.01), trashed(recent, 29.99)]);
+
+    await Promise.all([1, 2].map(() => db.$queryRaw`SELECT purge_expired_pages()::text`));
+    await db.$queryRaw`SELECT purge_expired_pages()::text`;
+    const pages = await left([parent, child, elsewhere, recent, live]);
+    expect(new Set(pages.keys())).toEqual(new Set([child, recent, live]));
+    expect(pages.get(child)?.parentId).toBeNull();
+    await expect(
+      unrestricted((tx) => tx.pageRevision.count({ where: { pageId: parent } })),
+    ).resolves.toBe(0);
   });
 });
