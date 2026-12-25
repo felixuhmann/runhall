@@ -19,7 +19,7 @@ The frontend uses React Router, TanStack Query, nuqs and Tailwind. React Hook Fo
 
 The founder approved building this slice on 25 December 2026. It covers sign-in, workspaces, isolation, teammates, permissions and the application shell. The [decision record](../meetings/2026-12-25/decisions.md#foundation-slice) lists the choices still open for review.
 
-**Identity belongs to the installation.** Better Auth owns `user`, `session`, `account` and `verification`. It knows nothing about workspaces. People sign in with an email address and password. Its organization plugin is not used, because it keeps one active organization per session and two tabs must be able to show two workspaces.
+**Identity belongs to the installation.** Better Auth owns `user`, `session`, `account` and `verification`. It knows nothing about workspaces. People sign in with an email address and password, once they have confirmed the address. Its organization plugin is not used, because it keeps one active organization per session and two tabs must be able to show two workspaces.
 
 **The workspace is the tenant.** `workspace`, `membership`, `invitation` and `workspace_event` carry a workspace ID and use row-level security. Every connection runs as `company_app`, a role that cannot bypass those policies. `inScope` in `packages/db` opens a transaction with the acting person and one workspace. Without it, tenant tables return nothing. A table added later without a policy fails `pnpm run test:db`.
 

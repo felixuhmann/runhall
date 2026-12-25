@@ -28,8 +28,12 @@ export function openDatabase(url: string) {
       work: (records: WorkspaceRecords) => Promise<T>,
     ) => inScope(db, scope, (tx) => work(workspaceRecords(tx, scope.workspaceId))),
 
-    /** A reset link stores the user ID as its value. No other verification in use does. */
-    forgetResetLinks: (userId: string) => db.verification.deleteMany({ where: { value: userId } }),
+    /** Ends the person's other reset links, which store the user ID as their value. */
+    finishReset: (userId: string) =>
+      db.$transaction([
+        db.verification.deleteMany({ where: { value: userId } }),
+        db.user.update({ where: { id: userId }, data: { emailVerified: true } }),
+      ]),
 
     close: () => db.$disconnect(),
   };

@@ -4,23 +4,16 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { useForm } from "react-hook-form";
 import { Link, useSearchParams } from "react-router";
+import type { z } from "zod";
 import { ErrorText, Notice } from "@/components/feedback";
 import { Heading } from "@/components/heading";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
-import { callAuth } from "@/lib/api";
+import { callAuth, reasonOf } from "@/lib/api";
 import { explain } from "@/lib/messages";
 import { accountPath, safeNext } from "@/lib/next";
 import { meQuery } from "@/lib/queries";
-
-/** Signs in, then loads the account. The router moves on once the account is known. */
-function useSession(path: "sign-in/email" | "sign-up/email") {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: (input: Record<string, string>) => callAuth(path, input),
-    onSuccess: () => client.refetchQueries({ queryKey: meQuery.queryKey }),
-  });
-}
+import { SendConfirmation } from "@/routes/verify-email";
 
 function useAccountSearch() {
   const [search] = useSearchParams();
@@ -36,7 +29,12 @@ const textLink = "rounded-sm text-accent underline-offset-4 hover:underline";
 export function SignIn() {
   const { next, email } = useAccountSearch();
   const [search] = useSearchParams();
-  const signIn = useSession("sign-in/email");
+  const client = useQueryClient();
+  const signIn = useMutation({
+    mutationFn: (input: z.infer<typeof signInInput>) => callAuth("sign-in/email", input),
+    // The router moves on once the account is known.
+    onSuccess: () => client.refetchQueries({ queryKey: meQuery.queryKey }),
+  });
   const form = useForm({
     resolver: zodResolver(signInInput),
     defaultValues: { email: email ?? "", password: "" },
@@ -88,6 +86,9 @@ export function SignIn() {
           </Link>
         </div>
       </form>
+      {signIn.variables && reasonOf(signIn.error) === "EMAIL_NOT_VERIFIED" ? (
+        <SendConfirmation email={signIn.variables.email} next={next} />
+      ) : null}
       <Aside>
         New here?{" "}
         <Link to={accountPath("/sign-up", next, email)} className={textLink}>
@@ -100,12 +101,26 @@ export function SignIn() {
 
 export function SignUp() {
   const { next, email } = useAccountSearch();
-  const signUp = useSession("sign-up/email");
+  const signUp = useMutation({
+    mutationFn: (input: z.infer<typeof signUpInput>) =>
+      callAuth("sign-up/email", { ...input, callbackURL: next }),
+  });
   const form = useForm({
     resolver: zodResolver(signUpInput),
     defaultValues: { name: "", email: email ?? "", password: "" },
   });
   const { errors } = form.formState;
+  if (signUp.isSuccess) {
+    return (
+      <>
+        <Heading title="Confirm your email" />
+        <p className="mt-3 text-muted wrap-anywhere">
+          We sent a link to {signUp.variables.email}. Open it, then sign in.
+        </p>
+        <SendConfirmation email={signUp.variables.email} next={next} />
+      </>
+    );
+  }
   return (
     <>
       <Heading title="Create your account" />

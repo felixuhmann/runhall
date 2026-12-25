@@ -106,13 +106,15 @@ The founder asked for the whole [prototype](../../PROTOTYPE.md) to be represente
 
 The founder asked to start building with the foundation proposed at the end of the discovery thread. That approves building [TEAM-1](../../requirements/team.md#team-1-start-a-company), [TEAM-6](../../requirements/team.md#team-6-manage-company-settings), [TEAM-7](../../requirements/team.md#team-7-manage-teammates-and-invitations), [TEAM-8](../../requirements/team.md#team-8-remove-a-teammate-and-reassign-work), [TEAM-9](../../requirements/team.md#team-9-create-and-switch-workspaces), [TEAM-10](../../requirements/team.md#team-10-create-a-private-workspace), [TEAM-11](../../requirements/team.md#team-11-keep-workspaces-isolated) and [TEAM-12](../../requirements/team.md#team-12-complete-first-run-setup) as far as they concern people and workspaces. The stories stay drafts until the founder accepts their criteria. Later slices still need approval.
 
-The founder chose email and password sign-in for now. This replaces an earlier plan to sign in with emailed links and changes the sign-in help in [TEAM-7](../../requirements/team.md#team-7-manage-teammates-and-invitations) to a password reset.
+The founder chose email and password sign-in for now. This replaces an earlier plan to sign in with emailed links and changes the sign-in help in [TEAM-7](../../requirements/team.md#team-7-manage-teammates-and-invitations) to a password reset. The founder then asked for email verification, so nobody can sign in before confirming their address.
 
 These are engineering choices made while building. None came from the founder.
 
-- **Signing up does not verify the address.** Someone can register an address they do not own. That gives them an account and nothing else.
+- **The confirmation link does not sign anyone in.** It confirms the address, and the person then signs in with their password. Otherwise the owner of an address could click a link for an account that someone else registered, and work in it while the other person still knows the password.
+- **Completing a password reset also confirms the address.** The reset link reached the same inbox.
+- **Signing up never reveals that an address is taken.** The screen answers the same either way. The existing account gets an email instead.
 - **Joining takes the emailed link and an account with the invited address.** The link goes only to that inbox, so holding it proves control of the address. Admins never see the link. A password reset ends every open session, so the real owner of an address can take back an account someone else registered.
-- **Mail is needed for invitations and password resets.** Creating an account and signing in work without it.
+- **Mail is needed for new accounts, invitations and password resets.** Signing in to a confirmed account works without it.
 - **A workspace URL uses its ID.** A readable address would have to be unique, and "already taken" would reveal that someone else's workspace exists. The workspace address field in the prototype is left out.
 - **A workspace has exactly one owner.** After a transfer, the previous owner stays as an admin. Admins manage people and settings. Only the owner transfers ownership.
 - **Invitations end with their sender’s access.** Removing an admin, or making them a member, withdraws the invitations they sent. Otherwise an admin could invite a second address and return through it. Sending an invitation again makes it the new sender’s.

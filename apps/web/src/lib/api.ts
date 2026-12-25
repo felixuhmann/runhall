@@ -98,8 +98,16 @@ export async function callAuth(
     | "sign-in/email"
     | "request-password-reset"
     | "reset-password"
+    | "send-verification-email"
     | "sign-out",
   body: Record<string, string>,
 ): Promise<void> {
   await send("POST", `/api/auth/${path}`, body, z.unknown());
+}
+
+/** Works again when repeated, until the link expires. */
+export async function verifyEmail(token: string): Promise<true> {
+  const search = new URLSearchParams({ token });
+  await send("GET", `/api/auth/verify-email?${search.toString()}`, null, z.unknown());
+  return true;
 }

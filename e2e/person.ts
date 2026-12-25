@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 import type { Browser, Page } from "@playwright/test";
+import { linkFor } from "./mail.ts";
 
 export interface Person {
   name: string;
@@ -24,12 +25,24 @@ export async function newPerson(browser: Browser, name: string): Promise<Person>
 export const heading = (page: Page, name: string) =>
   page.getByRole("heading", { level: 1, name, exact: true });
 
-export async function signUp({ page, name, email, password }: Person) {
+/** Opens the nth email to this person, which must confirm the address, and signs in. */
+async function confirmEmail(person: Person, nth: number) {
+  const { page, email } = person;
+  await expect(heading(page, "Confirm your email")).toBeVisible();
+  await page.goto(await linkFor(email, nth));
+  await expect(heading(page, "Email confirmed")).toBeVisible();
+  await page.getByRole("link", { name: "Sign in" }).click();
+  await signIn(person);
+}
+
+export async function signUp(person: Person) {
+  const { page, name, email, password } = person;
   await page.goto("/sign-up");
   await page.getByLabel("Name").fill(name);
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Create account" }).click();
+  await confirmEmail(person, 1);
   await expect(heading(page, "Create workspace")).toBeVisible();
 }
 
@@ -56,13 +69,15 @@ export async function invite(page: Page, workspace: string, email: string) {
   await expect(heading(page, "Invitation sent")).toBeVisible();
 }
 
-/** Opens the emailed link, creates the invited account and joins. */
-export async function joinAsNewAccount({ page, name, password }: Person, link: string) {
+/** Opens the emailed invitation, creates the invited account and joins. */
+export async function joinAsNewAccount(person: Person, link: string) {
+  const { page, name, password } = person;
   await page.goto(link);
   await page.getByRole("link", { name: "Create account" }).click();
   await page.getByLabel("Name").fill(name);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Create account" }).click();
+  await confirmEmail(person, 2);
   await page.getByRole("button", { name: "Accept invitation" }).click();
   await expect(heading(page, "Inbox")).toBeVisible();
 }

@@ -13,8 +13,11 @@ import {
   person,
   problem,
   RESET_PATH,
+  signUp,
   startApp,
   tokenFor,
+  VERIFY_PATH,
+  verify,
   found,
 } from "./harness.ts";
 
@@ -33,8 +36,21 @@ async function requestReset(email: string) {
 const reset = (token: string, newPassword = NEW_PASSWORD) =>
   browser().send("POST", "/api/auth/reset-password", { newPassword, token });
 
-const signUp = (password: string) =>
+const signUpWith = (password: string) =>
   browser().send("POST", "/api/auth/sign-up/email", { name: "Mira", email: newEmail(), password });
+
+const signUpFrom = (callbackURL: string) => {
+  const email = newEmail();
+  const body = { name: "Mira", email, password: PASSWORD, callbackURL };
+  return { email, sent: browser().send("POST", "/api/auth/sign-up/email", body) };
+};
+
+/** The answer to a sign-up without the values that differ every time. */
+const signUpAnswer = async (email: string, name?: string) => {
+  const response = await signUp(browser(), email, name);
+  const text = await response.text();
+  return [response.status, text.replaceAll(/"[^"]*(?:@|-|T\d)[^"]*"/gu, "…")];
+};
 
 describe("an account", () => {
   it("signs up, signs out and signs in again", async () => {
@@ -67,7 +83,7 @@ describe("an account", () => {
     }
     await expect(db.user.count({ where: { email } })).resolves.toBe(0);
 
-    const mira = await person("  Mira  ", email);
+    const mira = await person("  Mira  ");
     expect(mira.name).toBe("Mira");
     expect((await mira.send("POST", "/api/auth/update-user", { name: " " })).status).toBe(400);
     expect((await mira.send("POST", "/api/auth/update-user", { name: " Mira K " })).status).toBe(
@@ -77,9 +93,9 @@ describe("an account", () => {
   });
 
   it("enforces the shared password length", async () => {
-    expect((await signUp("x".repeat(7))).status).toBe(400);
-    expect((await signUp("x".repeat(129))).status).toBe(400);
-    expect((await signUp("x".repeat(8))).status).toBe(200);
+    expect((await signUpWith("x".repeat(7))).status).toBe(400);
+    expect((await signUpWith("x".repeat(129))).status).toBe(400);
+    expect((await signUpWith("x".repeat(8))).status).toBe(200);
   });
 
   it("rejects requests from another origin", async () => {
@@ -91,6 +107,62 @@ describe("an account", () => {
       { origin: "https://elsewhere.example" },
     );
     expect(response.status).toBe(403);
+  });
+});
+
+describe("confirming an address", () => {
+  it("is needed before signing in, and only the password's holder learns that", async () => {
+    const email = newEmail();
+    const visitor = browser();
+    const response = await signUp(visitor, email);
+    expect([response.status, response.headers.getSetCookie()]).toEqual([200, []]);
+    expect((await signIn(visitor, email, "not the password")).status).toBe(401);
+    const refused = await signIn(visitor, email, PASSWORD);
+    expect(refused.status).toBe(403);
+    await expect(refused.json()).resolves.toMatchObject({ code: "EMAIL_NOT_VERIFIED" });
+
+    expect((await verify(await tokenFor(email, VERIFY_PATH))).status).toBe(200);
+    expect((await signIn(visitor, email, PASSWORD)).status).toBe(200);
+  });
+
+  it("fails with a forged link or after an hour", async () => {
+    const email = newEmail();
+    await signUp(browser(), email);
+    const token = await tokenFor(email, VERIFY_PATH);
+    expect((await verify(token.slice(0, -4) + "AAAA")).status).toBe(401);
+    expect((await later(HOUR + 1000, () => verify(token))).status).toBe(401);
+    expect((await signIn(browser(), email, PASSWORD)).status).toBe(403);
+  });
+
+  it("carries the page to return to, but never another site", async () => {
+    const invited = signUpFrom("/join/a/b");
+    expect((await invited.sent).status).toBe(200);
+    await tokenFor(invited.email, VERIFY_PATH);
+    const [mail] = await mailTo(invited.email);
+    expect(mail?.Text).toContain("&next=%2Fjoin%2Fa%2Fb");
+    expect((await signUpFrom("https://elsewhere.example/").sent).status).toBe(403);
+  });
+
+  it("happens when a password reset is completed", async () => {
+    const email = newEmail();
+    await signUp(browser(), email);
+    expect((await reset(await requestReset(email))).status).toBe(200);
+    expect((await signIn(browser(), email, NEW_PASSWORD)).status).toBe(200);
+  });
+});
+
+describe("signing up with a taken address", () => {
+  it("answers as if it were free and tells only its inbox", async () => {
+    const mira = await person();
+    await expect(signUpAnswer(mira.email)).resolves.toEqual(await signUpAnswer(newEmail()));
+    await expect(signUpAnswer(mira.email, " ")).resolves.toEqual(
+      await signUpAnswer(newEmail(), " "),
+    );
+    await vi.waitFor(async () => {
+      const subjects = (await mailTo(mira.email)).map(({ Subject }) => Subject);
+      expect(subjects).toContain("You already have a Runhall account");
+    });
+    expect((await signIn(mira, mira.email, PASSWORD)).status).toBe(200);
   });
 });
 
@@ -130,7 +202,7 @@ describe("a password reset", () => {
     const mira = await person();
     const older = await requestReset(mira.email);
     await browser().send("POST", "/api/auth/request-password-reset", { email: mira.email });
-    await vi.waitFor(async () => expect(await mailTo(mira.email)).toHaveLength(2));
+    await vi.waitFor(async () => expect(await mailTo(mira.email)).toHaveLength(3));
     const newer = await tokenFor(mira.email, RESET_PATH);
     expect(newer).not.toBe(older);
     expect((await reset(newer)).status).toBe(200);
@@ -185,19 +257,17 @@ describe("a password reset", () => {
     const owner = await person();
     const workspaceId = await found(owner);
     const email = newEmail();
-    const squatter = await person("Squatter", email);
+    const squatter = browser();
+    await signUp(squatter, email);
     const token = await inviteToken(owner, workspaceId, email);
+    expect((await signIn(squatter, email, PASSWORD)).status).toBe(403);
 
-    await expect(
-      outcome(squatter.call(endpoints.workspace, { workspaceId }, null)),
-    ).resolves.toEqual(problem(404, "not_found"));
-    await expect(
-      outcome(squatter.call(endpoints.acceptInvitation, {}, { workspaceId, token: "guess" })),
-    ).resolves.toEqual(problem(404, "not_found"));
-    expect((await squatter.ask(endpoints.me, {}, null)).workspaces).toEqual([]);
+    // Following the squatter's own link confirms the address and signs nobody in.
+    const confirmed = await verify(await tokenFor(email, VERIFY_PATH));
+    expect([confirmed.status, confirmed.headers.getSetCookie()]).toEqual([200, []]);
 
     expect((await reset(await requestReset(email))).status).toBe(200);
-    expect((await squatter.call(endpoints.me, {}, null)).status).toBe(401);
+    expect((await signIn(squatter, email, PASSWORD)).status).toBe(401);
     const real = browser();
     await signIn(real, email, NEW_PASSWORD);
     const joined = await real.ask(endpoints.acceptInvitation, {}, { workspaceId, token });
@@ -224,6 +294,15 @@ describe("attempt limits", () => {
     await expect(
       attempts(browser(), ["x-forwarded-for", "x-runhall-client-address"]),
     ).resolves.toEqual([401, 401, 401, 429]);
+  });
+
+  it("cover the emails that signing up sends", async () => {
+    const visitor = browser();
+    const statuses = [];
+    for (let count = 0; count < 6; count += 1) {
+      statuses.push((await signUp(visitor, newEmail())).status);
+    }
+    expect(statuses).toEqual([200, 200, 200, 200, 200, 429]);
   });
 
   it("follow the configured proxy header", async () => {

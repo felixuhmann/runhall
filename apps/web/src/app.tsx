@@ -15,6 +15,7 @@ import { TeamOnly, UnknownScreen, WorkspaceRoute } from "@/routes/shell";
 import { SignIn, SignUp } from "@/routes/sign-in";
 import { Teammate } from "@/routes/teammate";
 import { Teammates } from "@/routes/teammates";
+import { VerifyEmail } from "@/routes/verify-email";
 import { NewWorkspace, Start, Workspaces } from "@/routes/workspaces";
 
 export function App() {
@@ -41,6 +42,7 @@ function Screens({ me }: { me: Me | null }) {
         <Route path="/join/:workspaceId/:token" element={<Join me={me} />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/reset-password" element={<ResetPassword />} />
+        <Route path="/verify-email" element={<VerifyEmail />} />
         <Route element={me ? <Continue /> : <Outlet />}>
           <Route path="/sign-in" element={<SignIn />} />
           <Route path="/sign-up" element={<SignUp />} />

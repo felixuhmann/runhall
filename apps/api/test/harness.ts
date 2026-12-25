@@ -118,16 +118,23 @@ export function browser(target = app, address = newAddress()) {
 export const newEmail = () => randomUUID() + "@example.test";
 export const PASSWORD = "correct horse battery";
 
-/** Signs up in a new browser. */
-export async function person(name = "Person", email = newEmail()) {
+export const signUp = (visitor: ReturnType<typeof browser>, email: string, name = "Person") =>
+  visitor.send("POST", "/api/auth/sign-up/email", { name, email, password: PASSWORD });
+
+export const verify = (token: string) =>
+  browser().send("GET", "/api/auth/verify-email?token=" + token);
+
+/** Signs up, confirms the address from the email and signs in, all in a new browser. */
+export async function person(name = "Person") {
   const visitor = browser();
-  const response = await visitor.send("POST", "/api/auth/sign-up/email", {
-    name,
-    email,
-    password: PASSWORD,
-  });
-  if (response.status !== 200) {
-    throw new Error("Sign-up failed with " + response.status);
+  const email = newEmail();
+  const statuses = [
+    await signUp(visitor, email, name),
+    await verify(await tokenFor(email, VERIFY_PATH)),
+    await visitor.send("POST", "/api/auth/sign-in/email", { email, password: PASSWORD }),
+  ].map(({ status }) => status);
+  if (statuses.some((status) => status !== 200)) {
+    throw new Error("Signing up, confirming and signing in answered " + statuses.join(", "));
   }
   const { user } = await visitor.ask(endpoints.me, {}, null);
   return { ...visitor, ...user };
@@ -158,14 +165,14 @@ export async function mailTo(email: string) {
   return Promise.all(messages.map(({ ID }) => mailpit("message/" + ID, message)));
 }
 
-/** Waits for an email that contains this path and returns the token at the end of its link. */
+/** Waits for an email that contains this path and returns the token that follows it. */
 export function tokenFor(email: string, path: string): Promise<string> {
   const link = env.BASE_URL + path;
   return vi.waitFor(
     async () => {
       for (const { Text } of await mailTo(email)) {
         if (Text.includes(link)) {
-          return Text.slice(Text.indexOf(link) + link.length).split(/\s/u, 1)[0] ?? "";
+          return Text.slice(Text.indexOf(link) + link.length).split(/[\s&]/u, 1)[0] ?? "";
         }
       }
       throw new Error("No email to " + email + " with " + path);
@@ -175,6 +182,7 @@ export function tokenFor(email: string, path: string): Promise<string> {
 }
 
 export const RESET_PATH = "/reset-password?token=";
+export const VERIFY_PATH = "/verify-email?token=";
 
 export const invite = (
   inviter: Person,

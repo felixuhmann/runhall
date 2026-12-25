@@ -8,7 +8,7 @@ import {
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query";
-import { call, codeOf } from "./api.ts";
+import { call, codeOf, reasonOf, verifyEmail } from "./api.ts";
 
 const meKey = ["me"];
 
@@ -46,6 +46,14 @@ export const joinQuery = (workspaceId: string, token: string) =>
   queryOptions({
     queryKey: [workspaceId, "join", token],
     queryFn: ({ signal }) => call(endpoints.previewInvitation, {}, { workspaceId, token }, signal),
+  });
+
+export const verifyQuery = (token: string) =>
+  queryOptions({
+    queryKey: ["verify", token],
+    queryFn: () => verifyEmail(token),
+    staleTime: Infinity,
+    retry: (count, error) => reasonOf(error) === undefined && count < 2,
   });
 
 /** Forgets every workspace, or every workspace except `keep`. */

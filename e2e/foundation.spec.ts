@@ -113,6 +113,30 @@ test("ownership moves to one teammate and the former owner stays as an admin", a
   await expect(ana.page.getByText(/Transfer ownership to a teammate before/u)).toBeVisible();
 });
 
+test("an unconfirmed account cannot sign in, and can ask for a new link", async ({ browser }) => {
+  const mira = await newPerson(browser, "Mira Klein");
+  const { page, email } = mira;
+  await page.goto("/sign-up");
+  await page.getByLabel("Name").fill(mira.name);
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill(mira.password);
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(heading(page, "Confirm your email")).toBeVisible();
+
+  await page.goto("/sign-in");
+  await signIn(mira);
+  await expect(page.getByText("Confirm your email address first.")).toBeVisible();
+  await page.getByRole("button", { name: "Send a new link" }).click();
+  await expect(page.getByText(/We sent a new link/u)).toBeVisible();
+  await page.goto(await linkFor(email, 2));
+  await page.getByRole("link", { name: "Sign in" }).click();
+  await signIn(mira);
+  await expect(heading(page, "Create workspace")).toBeVisible();
+
+  await page.goto("/verify-email?token=broken");
+  await expect(heading(page, "This link does not work")).toBeVisible();
+});
+
 test("a password reset works once and ends every other session", async ({ browser }) => {
   const mira = await newPerson(browser, "Mira Klein");
   await signUp(mira);
@@ -122,7 +146,7 @@ test("a password reset works once and ends every other session", async ({ browse
   await elsewhere.page.getByRole("button", { name: "Send link" }).click();
   await expect(elsewhere.page.getByText(/we sent a link/u)).toBeVisible();
 
-  const link = await linkFor(mira.email);
+  const link = await linkFor(mira.email, 2);
   await elsewhere.page.goto(link);
   await elsewhere.page.getByLabel("New password").fill("another long password");
   await elsewhere.page.getByRole("button", { name: "Save password" }).click();
@@ -158,7 +182,17 @@ test("the keyboard alone creates an account and a workspace", async ({ page }) =
   await page.getByLabel("Name").focus();
   await keyboard.type("Mira Klein");
   await keyboard.press("Tab");
-  await keyboard.type("mira." + crypto.randomUUID() + "@forma.example");
+  const email = "mira." + crypto.randomUUID() + "@forma.example";
+  await keyboard.type(email);
+  await keyboard.press("Tab");
+  await keyboard.type("a long enough password");
+  await keyboard.press("Enter");
+  await expect(heading(page, "Confirm your email")).toBeVisible();
+  await page.goto(await linkFor(email));
+  await page.getByRole("link", { name: "Sign in" }).focus();
+  await keyboard.press("Enter");
+  await page.getByLabel("Email").focus();
+  await keyboard.type(email);
   await keyboard.press("Tab");
   await keyboard.type("a long enough password");
   await keyboard.press("Enter");

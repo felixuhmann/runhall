@@ -16,10 +16,7 @@ const problems: Record<ProblemCode, string> = {
 const reasons = new Map<string, string>([
   ...Object.entries(problems),
   ["INVALID_EMAIL_OR_PASSWORD", "The email or password is wrong."],
-  [
-    "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL",
-    "This address already has an account. Sign in instead.",
-  ],
+  ["EMAIL_NOT_VERIFIED", "Confirm your email address first."],
   ["too_many_requests", "Too many attempts. Wait a minute and try again."],
 ]);
 
