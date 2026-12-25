@@ -249,6 +249,59 @@ export const saveConnectionResult = z.discriminatedUnion("saved", [
   z.object({ saved: z.literal(false), failures: z.array(modelFailure) }),
 ]);
 
+export const QUESTION_LENGTH = 10_000;
+export const askInput = z.object({
+  question: z
+    .string()
+    .trim()
+    .overwrite((text) => text.replaceAll(/\r\n?/gu, "\n"))
+    .min(1, "Enter a question.")
+    .max(QUESTION_LENGTH, `Use ${QUESTION_LENGTH.toLocaleString("en")} characters or fewer.`)
+    .regex(printableLines, UNPRINTABLE),
+});
+
+/** What Ask looked at. `found` is null until it is known. A page is null until it opens. */
+export const lookup = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("search"), query: z.string(), found: z.int().nullable() }),
+  z.object({
+    kind: z.literal("read"),
+    page: z.object({ id, title: z.string() }).nullable(),
+    isDone: z.boolean(),
+  }),
+]);
+const reply = z.object({ text: z.string(), lookups: z.array(lookup) });
+const position = z.int();
+/** The part of an event that its asker sees, in the order it happened. */
+export const conversationEvent = z.discriminatedUnion("kind", [
+  z.object({ position, kind: z.literal("question"), text: z.string() }),
+  /** The last step of a complete run has no lookups. Its text is the answer. */
+  reply.extend({ position, kind: z.literal("step") }),
+  z.object({ position, kind: z.literal("stopped"), text: z.string() }),
+]);
+export const runStatus = z.enum(["queued", "running", "complete", "stopped", "paused"]);
+export const isUnderWay = (status: z.infer<typeof runStatus>) =>
+  status === "queued" || status === "running";
+export const pauseReason = z.enum(["model_failed", "no_model", "too_many_steps", "worker_lost"]);
+export const conversation = z.object({
+  id,
+  events: z.array(conversationEvent),
+  run: z.object({
+    status: runStatus,
+    /** Null unless the run is paused. */
+    reason: pauseReason.nullable(),
+    /** The step in progress, or the one that was cut off when the run paused. */
+    draft: reply.nullable(),
+  }),
+});
+
+export type AskInput = z.infer<typeof askInput>;
+export type Lookup = z.infer<typeof lookup>;
+export type Reply = z.infer<typeof reply>;
+export type ConversationEvent = z.infer<typeof conversationEvent>;
+export type RunStatus = z.infer<typeof runStatus>;
+export type PauseReason = z.infer<typeof pauseReason>;
+export type Conversation = z.infer<typeof conversation>;
+
 export type SaveConnectionInput = z.infer<typeof saveConnectionInput>;
 export type AskModel = z.infer<typeof askModel>;
 export type ModelConnection = z.infer<typeof modelConnection>;
@@ -298,6 +351,7 @@ export const problemCode = z.enum([
   "too_many_emails",
   "key_required",
   "connections_full",
+  "no_model",
 ]);
 export type ProblemCode = z.infer<typeof problemCode>;
 export const problem = z.object({ error: problemCode });

@@ -6,6 +6,7 @@ import { AccountFrame } from "@/components/account-frame";
 import { Loaded, Unavailable } from "@/components/feedback";
 import { accountPath, safeNext } from "@/lib/next";
 import { dropWorkspaces, followOtherWindows, meQuery } from "@/lib/queries";
+import { Ask, ConversationScreen } from "@/routes/ask";
 import { Brain, Home } from "@/routes/brain";
 import { InboxScreen, Welcome } from "@/routes/inbox";
 import { InstallationSettings } from "@/routes/installation";
@@ -79,6 +80,8 @@ function Screens({ me }: { me: Me | null }) {
           </Route>
           <Route path="brain" element={<Brain />}>
             <Route index element={<Home />} />
+            <Route path="ask" element={<Ask />} />
+            <Route path="ask/:conversationId" element={<ConversationScreen />} />
             <Route path="new" element={<NewPage />} />
             <Route path="search" element={<Search />} />
             <Route path="trash" element={<Trash />} />

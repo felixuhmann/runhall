@@ -160,7 +160,7 @@ function MemberDetail({ member }: { member: Member }) {
             <Confirm
               trigger="Leave"
               title={`Leave ${workspace.name}?`}
-              body="You lose access right away. You need a new invitation to return."
+              body="You lose access right away, and what you asked is deleted. You need a new invitation to return."
               action="Leave workspace"
               mutation={leave}
               onDone={() => void navigate("/", { replace: true })}
@@ -175,7 +175,7 @@ function MemberDetail({ member }: { member: Member }) {
             <Confirm
               trigger="Remove"
               title={`Remove ${name}?`}
-              body={`${name} loses access to ${workspace.name} right away. You can invite them again later.`}
+              body={`${name} loses access to ${workspace.name} right away, and what they asked is deleted. You can invite them again later.`}
               action="Remove teammate"
               mutation={remove}
               onDone={() => void navigate(teammates, { replace: true })}

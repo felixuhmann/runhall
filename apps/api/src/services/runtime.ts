@@ -2,6 +2,7 @@ import { openDatabase } from "../repositories/database.ts";
 import type { Database } from "../repositories/database.ts";
 import { createAuth } from "./auth.ts";
 import type { Auth } from "./auth.ts";
+import { logFailure } from "./failure-log.ts";
 import type { Mailer } from "./mail.ts";
 import { createModelFetch } from "./model-endpoint.ts";
 import type { ModelFetch } from "./model-endpoint.ts";
@@ -19,6 +20,8 @@ export interface RuntimeOptions {
   rateLimit: boolean;
   /** The least milliseconds an answer takes that could otherwise reveal an account by its speed. */
   answerDelay?: number;
+  /** The milliseconds after which a model that sends nothing has failed. */
+  modelSilence?: number;
 }
 
 export interface Runtime {
@@ -28,6 +31,7 @@ export interface Runtime {
   baseUrl: string;
   encryptionSecret: string;
   modelFetch: ModelFetch;
+  modelSilence: number;
 }
 
 /** The signed-in person, as the current session states them. */
@@ -38,8 +42,10 @@ export interface Actor {
 }
 
 export function createRuntime(options: RuntimeOptions): Runtime {
-  const { baseUrl, encryptionSecret, mailer } = options;
-  const database = openDatabase(options.databaseUrl);
+  const { baseUrl, encryptionSecret, mailer, modelSilence = 120_000 } = options;
+  const database = openDatabase(options.databaseUrl, (error) => {
+    logFailure("The queue of runs failed", error);
+  });
   const auth = createAuth({
     database,
     mailer,
@@ -49,5 +55,5 @@ export function createRuntime(options: RuntimeOptions): Runtime {
     answerDelay: options.answerDelay,
   });
   const modelFetch = createModelFetch(options.privateModelOrigins);
-  return { database, auth, mailer, baseUrl, encryptionSecret, modelFetch };
+  return { database, auth, mailer, baseUrl, encryptionSecret, modelFetch, modelSilence };
 }

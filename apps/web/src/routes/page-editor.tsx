@@ -246,6 +246,7 @@ function PageForm({
               textArea.current = area;
             }}
             rows={18}
+            isCode
           />
         )}
       </Field>

@@ -1,0 +1,49 @@
+import { spawn } from "node:child_process";
+import { resolve } from "node:path";
+import { onTestFinished } from "vite-plus/test";
+import { env, modelServer } from "./harness.ts";
+
+export async function startWorkerProcess() {
+  const worker = spawn(process.execPath, ["--import", "tsx", "src/worker.ts"], {
+    cwd: resolve(import.meta.dirname, ".."),
+    env: {
+      ...process.env,
+      DATABASE_URL: env.DATABASE_URL,
+      BASE_URL: env.BASE_URL,
+      NODE_ENV: "development",
+      PRIVATE_MODEL_ORIGINS: modelServer.origin,
+    },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  onTestFinished(() => {
+    worker.kill("SIGKILL");
+  });
+  let printed = "";
+  const exit = new Promise<number | null>((resolveExit) => {
+    worker.once("exit", resolveExit);
+  });
+  await new Promise<void>((ready, fail) => {
+    for (const stream of [worker.stdout, worker.stderr]) {
+      stream.on("data", (data: Buffer) => {
+        printed += data.toString();
+        if (printed.includes("Worker ready")) {
+          ready();
+        }
+      });
+    }
+    worker.once("exit", () => {
+      fail(new Error("The worker stopped. " + printed));
+    });
+  });
+  return {
+    printed: () => printed,
+    /** Resolves with its exit code, which is null after SIGKILL. */
+    end: (signal: "SIGTERM" | "SIGKILL") => {
+      worker.kill(signal);
+      return exit;
+    },
+    freeze: () => worker.kill("SIGSTOP"),
+    wake: () => worker.kill("SIGCONT"),
+  };
+}
+export type WorkerProcess = Awaited<ReturnType<typeof startWorkerProcess>>;

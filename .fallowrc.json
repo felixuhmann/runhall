@@ -21,8 +21,8 @@
         "publicFiles": ["packages/db/src/index.ts"]
       },
       {
-        "name": "http",
-        "patterns": ["apps/api/src/index.ts"]
+        "name": "entries",
+        "patterns": ["apps/api/src/index.ts", "apps/api/src/worker.ts"]
       },
       {
         "name": "controllers",
@@ -75,8 +75,8 @@
         "allow": ["shared"]
       },
       {
-        "from": "http",
-        "allow": ["http", "controllers", "infra"]
+        "from": "entries",
+        "allow": ["entries", "controllers", "infra"]
       },
       {
         "from": "controllers",

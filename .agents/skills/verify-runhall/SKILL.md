@@ -7,12 +7,13 @@ description: Launch a throwaway copy of the Runhall web app, drive it in a real 
 
 Automated checks come first. Then drive what changed the way a person would, using the [feature map](features/README.md).
 
-| Changed                                | Run                 | Proves                                                |
-| -------------------------------------- | ------------------- | ----------------------------------------------------- |
-| Role rules in `packages/shared`        | `pnpm run verify`   | Who may do what                                       |
-| Tables, policies or `inScope`          | `pnpm run test:db`  | One workspace cannot read or write another            |
-| API services, repositories or contract | `pnpm run test:db`  | Access, joining, ownership, password resets and races |
-| Screens or routing                     | `pnpm run test:e2e` | The journeys in `e2e/` in real Chromium               |
+| Changed                                | Run                     | Proves                                                |
+| -------------------------------------- | ----------------------- | ----------------------------------------------------- |
+| Role rules in `packages/shared`        | `pnpm run verify`       | Who may do what                                       |
+| Tables, policies or `inScope`          | `pnpm run test:db`      | One workspace cannot read or write another            |
+| API services, repositories or contract | `pnpm run test:db`      | Access, joining, ownership, password resets and races |
+| The worker, its queue or its steps     | `pnpm run test:crashes` | 50 runs of 40 steps while workers are killed          |
+| Screens or routing                     | `pnpm run test:e2e`     | The journeys in `e2e/` in real Chromium               |
 
 ## Launch
 
@@ -36,7 +37,7 @@ The [scripted models](../../../apps/api/test/model-server.ts) are an endpoint in
 
 ## Doctor
 
-`app doctor` changes nothing. It fails unless both ports belong to this run and the API, its database, the test inbox and the scripted models answer. `Sign-ups` shows `first` on an unclaimed installation, then `invited` or `open`. Run it whenever something looks off, and read `.local/verify/app.log`.
+`app doctor` changes nothing. It fails unless both ports belong to this run, a worker is running, and the API, its database, the test inbox and the scripted models answer. `Sign-ups` shows `first` on an unclaimed installation, then `invited` or `open`. Run it whenever something looks off, and read `.local/verify/app.log`.
 
 ## Drive
 

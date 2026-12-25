@@ -36,6 +36,19 @@ export function createModelFetch(trustedOrigins: Array<string>) {
   return Object.assign(send, { close: () => guarded.close() });
 }
 
+export const languageModel = (
+  modelFetch: ModelFetch,
+  { address, key }: ModelEndpoint,
+  model: string,
+) =>
+  createOpenAICompatible({
+    name: "endpoint",
+    baseURL: address,
+    fetch: modelFetch,
+    includeUsage: true,
+    ...(key === null ? null : { apiKey: key }),
+  })(model);
+
 function explainFailure(error: unknown): Omit<ModelFailure, "model"> {
   const cause = APICallError.isInstance(error) ? error.cause : error;
   if (isGuardedFetchError(cause)) {
@@ -60,21 +73,14 @@ function explainFailure(error: unknown): Omit<ModelFailure, "model"> {
 
 export async function testModel(
   modelFetch: ModelFetch,
-  { address, key }: ModelEndpoint,
+  endpoint: ModelEndpoint,
   model: string,
 ): Promise<ModelFailure | null> {
   const codeWord = randomUUID().slice(0, 8);
-  const provider = createOpenAICompatible({
-    name: "endpoint",
-    baseURL: address,
-    fetch: modelFetch,
-    includeUsage: true,
-    ...(key === null ? null : { apiKey: key }),
-  });
   let isToolUsed = false;
   let text = "";
   const { stream } = streamText({
-    model: provider(model),
+    model: languageModel(modelFetch, endpoint, model),
     prompt: "Call the code_word tool. Then answer with the code word it returned.",
     tools: {
       code_word: tool({

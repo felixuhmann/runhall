@@ -5,13 +5,14 @@
   "type": "module",
   "scripts": {
     "stack": "node scripts/stack.mjs",
-    "dev": "node --env-file-if-exists=.env node_modules/turbo/bin/turbo run dev --env-mode=loose",
+    "dev": "node --env-file-if-exists=.env node_modules/turbo/bin/turbo run dev dev:worker --env-mode=loose",
     "build": "turbo run build",
     "catalog": "node scripts/catalog.mjs",
     "db:generate": "pnpm --filter @company/db generate",
     "check": "vp check && tsc --noEmit && turbo run typecheck && vp test run && fallow architecture --fail-on-findings",
     "test:rules": "node scripts/rules.mjs",
     "test:db": "node --env-file-if-exists=.env node_modules/vite-plus/bin/vp test run --config vitest.db.config.ts",
+    "test:crashes": "FULL_CRASH_TEST=1 node --env-file-if-exists=.env node_modules/vite-plus/bin/vp test run --config vitest.db.config.ts crashes.db --reporter=default",
     "verify": "pnpm run catalog && pnpm run check && pnpm run test:rules",
     "test:e2e": "playwright test"
   },

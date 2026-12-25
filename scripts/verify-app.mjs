@@ -110,12 +110,16 @@ async function doctor() {
     lines(quiet("lsof", ["-nP", "-t", "-iTCP:" + port, "-sTCP:LISTEN"])).some((pid) =>
       tree.includes(Number(pid)),
     );
+  const hasWorker = lines(quiet("ps", ["-A", "-o", "pid=,command="])).some(
+    (line) => line.includes("src/worker.ts") && tree.includes(Number.parseInt(line, 10)),
+  );
   const policy = await status(baseUrl + "/api/sign-ups");
   const checks = [
     ["the web port belongs to this run", ownsPort(webPort)],
     ["the API port belongs to this run", ownsPort(apiPort)],
     ["the API answers through the web server", (await status(baseUrl + "/api/me")).code === 401],
     ["the API reads its database", policy.code === 200],
+    ["a worker is running", hasWorker],
     [
       "the test inbox answers",
       (await status(process.env.MAILPIT_URL + "/api/v1/info")).code === 200,

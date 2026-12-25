@@ -24,6 +24,10 @@
       "persistent": true,
       "cache": false
     },
+    "dev:worker": {
+      "persistent": true,
+      "cache": false
+    },
     "verify": {
       "cache": false
     }

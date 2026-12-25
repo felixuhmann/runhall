@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vite-plus/test";
 import { connect, inScope } from "./index.ts";
 import type { Transaction } from "./index.ts";
 
@@ -154,6 +154,9 @@ describe("without a scope", () => {
     await expect(db.modelConnection.count()).resolves.toBe(0);
     await expect(db.model.count()).resolves.toBe(0);
     await expect(db.askModel.count()).resolves.toBe(0);
+    await expect(db.conversation.count()).resolves.toBe(0);
+    await expect(db.run.count()).resolves.toBe(0);
+    await expect(db.event.count()).resolves.toBe(0);
   });
 });
 
@@ -563,5 +566,135 @@ describe("a page in Trash", () => {
     await expect(
       unrestricted((tx) => tx.pageRevision.count({ where: { pageId: parent } })),
     ).resolves.toBe(0);
+  });
+});
+
+const addConversation = (tx: Transaction, workspaceId: string, userId: string, id = randomUUID()) =>
+  tx.conversation.createMany({ data: { workspaceId, id, userId } });
+
+async function conversation(scope: { userId: string; workspaceId: string }, id = randomUUID()) {
+  const { workspaceId, userId } = scope;
+  await inScope(db, scope, async (tx) => {
+    await addConversation(tx, workspaceId, userId, id);
+    await tx.run.createMany({ data: { workspaceId, id, conversationId: id } });
+    await tx.event.createMany({ data: question(workspaceId, id, 1) });
+  });
+  return id;
+}
+
+const question = (workspaceId: string, id: string, position: number) => ({
+  workspaceId,
+  conversationId: id,
+  runId: id,
+  position,
+  kind: "question",
+  content: { text: "Why?" },
+});
+
+const conversationCounts = (scope: { userId: string; workspaceId: string }) =>
+  inScope(db, scope, async (tx) => [
+    await tx.conversation.count(),
+    await tx.run.count(),
+    await tx.event.count(),
+  ]);
+
+describe("a conversation", () => {
+  let ana: string;
+  let kim: string;
+  let team: string;
+
+  beforeAll(async () => {
+    [ana, kim] = [await person(), await person()];
+  });
+
+  beforeEach(async () => {
+    team = await workspace(mira);
+    await inScope(db, { userId: mira, workspaceId: team }, (tx) =>
+      tx.membership.createMany({
+        data: [
+          { workspaceId: team, userId: ana, role: "member" },
+          { workspaceId: team, userId: kim, role: "admin" },
+        ],
+      }),
+    );
+  });
+
+  it("shows itself, its runs and its events to the person who asked only", async () => {
+    await conversation({ userId: ana, workspaceId: team });
+    await expect(conversationCounts({ userId: ana, workspaceId: team })).resolves.toEqual([
+      1, 1, 1,
+    ]);
+    for (const scope of [
+      { userId: mira, workspaceId: team },
+      { userId: kim, workspaceId: team },
+      { userId: jay, workspaceId: team },
+      { userId: ana, workspaceId: forma },
+    ]) {
+      await expect(conversationCounts(scope)).resolves.toEqual([0, 0, 0]);
+    }
+  });
+
+  it("cannot be written by anyone else", async () => {
+    const id = await conversation({ userId: ana, workspaceId: team });
+    for (const scope of [
+      { userId: mira, workspaceId: team },
+      { userId: kim, workspaceId: team },
+      { userId: jay, workspaceId: juniper },
+    ]) {
+      for (const write of [
+        (tx: Transaction) => addConversation(tx, team, ana),
+        (tx: Transaction) =>
+          tx.run.createMany({ data: { workspaceId: team, id: randomUUID(), conversationId: id } }),
+        (tx: Transaction) => tx.event.createMany({ data: question(team, id, 2) }),
+      ]) {
+        await expect(inScope(db, scope, write)).rejects.toThrow(/row-level security/u);
+      }
+      const { count } = await inScope(db, scope, (tx) =>
+        tx.run.updateMany({ where: { id }, data: { status: "stopped" } }),
+      );
+      expect(count).toBe(0);
+    }
+  });
+
+  it("keeps what happened in it", async () => {
+    await conversation({ userId: ana, workspaceId: team });
+    for (const change of [
+      (tx: Transaction) => tx.event.updateMany({ data: { content: {} } }),
+      (tx: Transaction) => tx.event.deleteMany(),
+      (tx: Transaction) => tx.run.updateMany({ data: { createdAt: new Date() } }),
+      (tx: Transaction) => tx.run.deleteMany(),
+      (tx: Transaction) => tx.conversation.updateMany({ data: { createdAt: new Date() } }),
+      (tx: Transaction) => tx.conversation.deleteMany(),
+    ]) {
+      await expect(inScope(db, { userId: ana, workspaceId: team }, change)).rejects.toThrow(
+        /permission denied/u,
+      );
+    }
+  });
+
+  it("has only events of its own runs", async () => {
+    const [one, other] = [
+      await conversation({ userId: ana, workspaceId: team }),
+      await conversation({ userId: ana, workspaceId: team }),
+    ];
+    await expect(
+      inScope(db, { userId: ana, workspaceId: team }, (tx) =>
+        tx.event.createMany({ data: { ...question(team, one, 2), runId: other } }),
+      ),
+    ).rejects.toThrow(/[Ff]oreign key/u);
+  });
+
+  it("goes when the person who asked leaves the workspace", async () => {
+    const id = await conversation({ userId: ana, workspaceId: team });
+    await inScope(db, { userId: mira, workspaceId: team }, (tx) =>
+      tx.membership.deleteMany({ where: { workspaceId: team, userId: ana } }),
+    );
+    await expect(
+      unrestricted(async (tx) => [
+        await tx.conversation.count({ where: { id } }),
+        await tx.run.count({ where: { id } }),
+        await tx.event.count({ where: { runId: id } }),
+      ]),
+    ).resolves.toEqual([0, 0, 0]);
   });
 });
