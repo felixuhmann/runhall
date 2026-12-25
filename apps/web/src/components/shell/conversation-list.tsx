@@ -86,8 +86,8 @@ function Row({
         }
       >
         <span className="flex-1 truncate">{question}</span>
-        {isUnderWay(status) ? <Spinner aria-label="Working" /> : null}
-        {status === "paused" ? <CirclePause aria-label="Paused" /> : null}
+        {isUnderWay(status) ? <Spinner role="img" aria-label="Working" /> : null}
+        {status === "paused" ? <CirclePause role="img" aria-label="Paused" /> : null}
       </SidebarMenuButton>
     </SidebarMenuItem>
   );

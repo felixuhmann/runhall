@@ -23,6 +23,7 @@ export function Screen({
   trail = [],
   actions,
   isDocument = false,
+  isFilled = false,
   description,
   children,
 }: {
@@ -32,6 +33,8 @@ export function Screen({
   trail?: Array<{ label: string; to: string }>;
   actions?: ReactNode;
   isDocument?: boolean;
+  /** The content takes all the room and scrolls by itself. */
+  isFilled?: boolean;
   description?: ReactNode;
   children: ReactNode;
 }) {
@@ -68,21 +71,25 @@ export function Screen({
         </Breadcrumb>
         <div className="flex shrink-0 items-center gap-2">{actions}</div>
       </header>
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col gap-6 px-4 pt-4 pb-16 md:px-8 md:pt-8">
-          {isDocument && title ? (
-            <div className="grid min-w-0 gap-1">
-              <div className="text-3xl font-semibold tracking-tight">
-                <Heading title={title} workspace={workspace} isWrapping />
+      {isFilled ? (
+        <div className="min-h-0 flex-1">{children}</div>
+      ) : (
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col gap-6 px-4 pt-4 pb-16 md:px-8 md:pt-8">
+            {isDocument && title ? (
+              <div className="grid min-w-0 gap-1">
+                <div className="text-3xl font-semibold tracking-tight">
+                  <Heading title={title} workspace={workspace} isWrapping />
+                </div>
+                {description ? (
+                  <p className="text-sm text-muted-foreground wrap-anywhere">{description}</p>
+                ) : null}
               </div>
-              {description ? (
-                <p className="text-sm text-muted-foreground wrap-anywhere">{description}</p>
-              ) : null}
-            </div>
-          ) : null}
-          {children}
+            ) : null}
+            {children}
+          </div>
         </div>
-      </div>
+      )}
     </>
   );
 }

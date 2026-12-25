@@ -66,7 +66,7 @@ async function restrict(page: Page, address: string) {
 
 test("a person writes a page, links to it and follows the link", async ({ browser }) => {
   const { mira, ana, workspace } = await teamOfTwo(browser);
-  await mira.getByRole("link", { name: "Back to app" }).click();
+  await mira.getByRole("link", { name: "Company brain" }).click();
   await inList(mira, "Home").click();
   await expect(heading(mira, "Home")).toBeVisible();
   await addPage(mira, "Refunds [2026]", "## Issuing a credit\n\nConfirm the *payment* first.");
@@ -93,7 +93,7 @@ test("a private workspace keeps pages without choosing readers", async ({ browse
   const { page } = mira;
   await signUp(mira);
   await createWorkspace(page, "Private", "Personal");
-  await inList(page, "Home").click();
+  await page.getByRole("link", { name: "Company brain" }).click();
   await expect(heading(page, "Home")).toBeVisible();
   await addPage(page, "Ideas", "One");
   await expect(page.getByText(/^Only you · Edited by Mira Klein/u)).toBeVisible();

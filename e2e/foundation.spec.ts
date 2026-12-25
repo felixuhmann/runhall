@@ -70,7 +70,7 @@ test("two tabs keep separate workspaces, and a private one has no people", async
   await mira.page.reload();
   await expect(mira.page.getByLabel("Name")).toHaveValue("Forma Studio");
 
-  await expect(secondTab.getByRole("link", { name: "Members" })).toHaveCount(0);
+  await expect(secondTab.getByRole("link", { name: "Teammates" })).toHaveCount(0);
   await secondTab.goto(personal + "/settings/members");
   await expect(heading(secondTab, "This item is unavailable")).toBeVisible();
 });
@@ -113,7 +113,7 @@ test("ownership moves to one teammate and the former owner stays as an admin", a
   await expect(ana.page.getByRole("row", { name: /Mira Klein.*Admin/u })).toBeVisible();
   await expect(ana.page.getByRole("row", { name: /Ana Rivera.*Owner/u })).toBeVisible();
   await ana.page.getByRole("link", { name: "General" }).click();
-  await expect(ana.page.getByText(/Transfer ownership to someone in Members/u)).toBeVisible();
+  await expect(ana.page.getByText(/Transfer ownership to someone in Teammates/u)).toBeVisible();
 });
 
 test("an unconfirmed account cannot sign in, and can ask for a new link", async ({ browser }) => {
