@@ -14,7 +14,7 @@ The owner and admins of a team workspace invite people by email, change roles, s
 
 ## How to get to it (user POV)
 
-- Choose `Settings` in the sidebar of a team workspace, then `Members`. `Invite` is at the top, and `…` beside a person has the rest.
+- Choose `Settings` in the sidebar of a team workspace, then `Teammates`, or the people icon above it. `Invite` is at the top, and `…` beside a person has the rest.
 - Choose `Invite people` in the menu of the workspace name, or on the `Welcome` screen of a new team.
 - Open the link in an invitation email.
 - Choose `Leave workspace` under `General` in the settings.

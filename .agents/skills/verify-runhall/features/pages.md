@@ -14,9 +14,9 @@ Every workspace has a home page and Markdown pages below it. Members write them,
 
 ## How to get to it (user POV)
 
-- Choose a page under `Pages` in the sidebar, or follow a link inside a page. `+` beside `Pages` adds one below the page that is open.
+- Choose `Company brain` in the sidebar, then a page under `Pages`, or follow a link inside a page. `+` beside `Pages` adds one below the page that is open.
 - `Share`, `Edit` and `…` are at the top of a page. `…` has `History` and `Move to Trash`.
-- `Search` in the sidebar, or Command or Control and K, finds pages. `Trash` is at the bottom of the sidebar.
+- `Search pages` in `Company brain`, or Command or Control and K, finds pages. `Trash` is at the bottom of `Company brain`.
 - On a narrow screen, the button at the top left opens the sidebar.
 
 ## Driving it with verify-app

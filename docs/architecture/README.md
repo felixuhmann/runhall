@@ -18,11 +18,15 @@ The frontend uses React Router, TanStack Query, nuqs, React Hook Form with Zod r
 
 ## Screens
 
-Every screen is built from [shadcn](https://ui.shadcn.com) components in their default theme. They sit unchanged in `apps/web/src/components/ui`, so the shadcn command line can update them. The one exception is the toaster, which is fixed to the light theme. Lint refuses restyling them elsewhere.
+Every screen is built from [shadcn](https://ui.shadcn.com) components in their default theme. They sit unchanged in `apps/web/src/components/ui`, so the shadcn command line can update them. The one exception is the toaster, which is fixed to the light theme. Lint refuses restyling them elsewhere, except in the three parts below. Text is set in Inter and code in JetBrains Mono.
+
+- **The sidebar** in `components/shell` is a rail with one icon for each area, and a panel with what the open area holds. The panel lists pages only in Company brain and conversations only in Ask. It can be resized and closed.
+- **The chat** in `components/chat` runs on [assistant-ui](https://www.assistant-ui.com), which handles scrolling, the composer, Stop and Copy. The conversation from our API stays the only record. `messagesOf` in `lib/ask.ts` turns it into messages.
+- **The page editor** has a folder of its own, `components/editor`.
 
 | What a person needs    | Where it always is                                                                    |
 | ---------------------- | ------------------------------------------------------------------------------------- |
-| Going somewhere        | The sidebar, or Search with Command or Control and K. Settings replaces the sidebar   |
+| Going somewhere        | The rail and the panel beside it, or Search with Command or Control and K             |
 | Where they are         | The bar at the top, left. A page shows the pages above it                             |
 | The main action        | The bar at the top, right                                                             |
 | Rarer actions          | A `…` menu beside the thing they act on. Destructive ones are red and ask first       |

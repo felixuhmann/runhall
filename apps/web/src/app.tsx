@@ -1,12 +1,11 @@
 import type { Me } from "@company/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { lazy, useEffect } from "react";
 import { Navigate, Outlet, Route, Routes, useLocation, useSearchParams } from "react-router";
 import { AccountFrame } from "@/components/account-frame";
 import { Loaded, Unavailable } from "@/components/feedback";
 import { accountPath, safeNext } from "@/lib/next";
 import { dropWorkspaces, followOtherWindows, meQuery } from "@/lib/queries";
-import { Ask, ConversationScreen } from "@/routes/ask";
 import { InboxScreen, Welcome } from "@/routes/inbox";
 import { InstallationSettings } from "@/routes/installation";
 import { Join } from "@/routes/join";
@@ -22,6 +21,11 @@ import { SignIn, SignUp } from "@/routes/sign-in";
 import { Trash } from "@/routes/trash";
 import { VerifyEmail } from "@/routes/verify-email";
 import { NewWorkspace, Start, Workspaces } from "@/routes/workspaces";
+
+const Ask = lazy(async () => ({ default: (await import("@/routes/ask")).Ask }));
+const ConversationScreen = lazy(async () => ({
+  default: (await import("@/routes/ask")).ConversationScreen,
+}));
 
 export function App() {
   const client = useQueryClient();

@@ -1,6 +1,6 @@
 import type { Me, Workspace } from "@company/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { Suspense, useEffect } from "react";
 import type { ComponentProps } from "react";
 import { Outlet, useLocation, useOutletContext, useParams } from "react-router";
 import { AccountFrame } from "@/components/account-frame";
@@ -58,7 +58,9 @@ function Shell({ me, workspaceId }: { me: Me; workspaceId: string }) {
                 </Screen>
               )}
             >
-              <Outlet context={{ me, workspace } satisfies ShellContext} />
+              <Suspense fallback={<Screen>{null}</Screen>}>
+                <Outlet context={{ me, workspace } satisfies ShellContext} />
+              </Suspense>
             </Boundary>
           </SidebarInset>
         </SidebarProvider>
