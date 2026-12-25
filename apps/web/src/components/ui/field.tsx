@@ -55,8 +55,13 @@ export function Input(props: Omit<ComponentProps<"input">, "className">) {
   return <input {...props} className={`${control} read-only:bg-panel read-only:text-muted`} />;
 }
 
-export function TextArea(props: Omit<ComponentProps<"textarea">, "className">) {
-  return <textarea {...props} className={`block py-3 font-mono text-sm leading-6 ${box}`} />;
+/** `isCode` is for text whose columns matter, such as Markdown. */
+export function TextArea({
+  isCode = false,
+  ...props
+}: Omit<ComponentProps<"textarea">, "className"> & { isCode?: boolean }) {
+  const font = isCode ? "font-mono text-sm leading-6" : "leading-7";
+  return <textarea {...props} className={`block py-3 ${font} ${box}`} />;
 }
 
 export function Select(props: Omit<ComponentProps<"select">, "className">) {

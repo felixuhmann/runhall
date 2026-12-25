@@ -1,5 +1,5 @@
 import { endpoints } from "@company/shared";
-import type { Me } from "@company/shared";
+import type { Conversation, Me } from "@company/shared";
 import {
   MutationCache,
   QueryCache,
@@ -9,6 +9,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { call, codeOf, reasonOf, signIn, verifyEmail } from "./api.ts";
+import { mergeConversation } from "./ask.ts";
 
 const meKey = ["me"];
 /** Everything cached for one workspace sits under this, so it can be reloaded or forgotten at once. */
@@ -95,6 +96,17 @@ export const searchQuery = (workspaceId: string, query: string) =>
   queryOptions({
     queryKey: [...workspaceKey(workspaceId), "search", query],
     queryFn: ({ signal }) => call(endpoints.searchPages, { workspaceId }, { query }, signal),
+  });
+
+/** Keeps what the stream added while this request was on its way. */
+export const conversationQuery = (workspaceId: string, conversationId: string) =>
+  queryOptions({
+    queryKey: [...workspaceKey(workspaceId), "conversation", conversationId],
+    queryFn: async ({ client, queryKey, signal }) => {
+      const params = { workspaceId, conversationId };
+      const loaded = await call(endpoints.conversation, params, null, signal);
+      return mergeConversation(client.getQueryData<Conversation>(queryKey), loaded);
+    },
   });
 
 export const modelsQuery = (workspaceId: string) =>

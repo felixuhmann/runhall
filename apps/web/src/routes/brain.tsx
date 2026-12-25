@@ -1,5 +1,13 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, FileText, Lock, Plus, Search as SearchIcon, Trash2 } from "lucide-react";
+import {
+  ChevronDown,
+  FileText,
+  Lock,
+  MessageCircleQuestion,
+  Plus,
+  Search as SearchIcon,
+  Trash2,
+} from "lucide-react";
 import { parseAsString, useQueryState } from "nuqs";
 import { useEffect, useState } from "react";
 import {
@@ -13,6 +21,7 @@ import {
 } from "react-router";
 import { ErrorText } from "@/components/feedback";
 import { Button } from "@/components/ui/button";
+import { askPath } from "@/lib/ask";
 import { explain } from "@/lib/messages";
 import { newPagePath, pagePath, pageTree } from "@/lib/pages";
 import type { PageNode } from "@/lib/pages";
@@ -45,6 +54,10 @@ export function Brain() {
   return (
     <div className="min-w-0 grow lg:flex">
       <aside className="border-b border-border px-4 py-3 lg:sticky lg:top-0 lg:h-dvh lg:w-64 lg:shrink-0 lg:overflow-y-auto lg:border-r lg:border-b-0 lg:py-6">
+        <NavLink to={askPath(workspace.id)} end className={row}>
+          <MessageCircleQuestion aria-hidden className="size-4 shrink-0" />
+          Ask
+        </NavLink>
         <SearchForm base={base} />
         <div className="mt-2 lg:hidden">
           <Button
@@ -124,7 +137,7 @@ function SearchForm({ base }: { base: string }) {
   return (
     <form
       role="search"
-      className="relative"
+      className="relative mt-2"
       onSubmit={(event) => {
         event.preventDefault();
         const q = new FormData(event.currentTarget).get("q");
