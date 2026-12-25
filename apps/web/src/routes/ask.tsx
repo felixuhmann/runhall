@@ -204,7 +204,8 @@ function Thread({ conversation }: { conversation: Conversation }) {
     }
   }, [isFollowUp, run.id]);
   const stop = useMutation({
-    mutationFn: () => call(endpoints.stopRun, { workspaceId: workspace.id, conversationId }, null),
+    mutationFn: () =>
+      call(endpoints.stopRun, { workspaceId: workspace.id, conversationId }, { runId: run.id }),
     onSuccess: (stopped) => {
       const { queryKey } = conversationQuery(workspace.id, conversationId);
       client.setQueryData(queryKey, (saved) => mergeResponse(saved, stopped));

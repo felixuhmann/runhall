@@ -8,6 +8,7 @@ import type {
   ConversationsInput,
   SayInput,
   StepResults,
+  StopInput,
 } from "@company/shared";
 import { resultsIn, toScreen, usedBy } from "../domain/run.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
@@ -117,9 +118,14 @@ export async function say(
     if (said && (!("text" in said.content) || said.content.text !== text)) {
       throw new Problem("already_created");
     }
-    if (status === "paused" && (!said || (said.kind === "message" && said.runId === runId))) {
+    // The browser may not know that its message arrived before the pause, and wants to continue.
+    const isContinue =
+      !said ||
+      (said.kind === "message" &&
+        said.runId === runId &&
+        !(await runs.hasContinuedAfter({ conversationId, runId }, said.position)));
+    if (status === "paused" && isContinue) {
       checkAllowed();
-      // The browser may not know that its message arrived before the pause.
       const words = said ? { id: randomUUID(), text: null } : { id, text };
       await runs.continue(actor.id, { conversationId, runId, claim, reason }, words);
     } else if (!said && text !== null) {
@@ -185,9 +191,10 @@ export function stopRun(
   { database }: Runtime,
   actor: Actor,
   { workspaceId, conversationId }: Target,
+  { runId }: StopInput,
 ): Promise<Conversation> {
   return enter(database, { userId: actor.id, workspaceId }, async ({ records }) => {
-    await records.runs.stop(conversationId);
+    await records.runs.stop({ conversationId, runId });
     return describe(records, conversationId);
   });
 }

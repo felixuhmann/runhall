@@ -1,4 +1,4 @@
-import { endpoints, isUnderWay } from "@company/shared";
+import { endpoints } from "@company/shared";
 import type { Conversation, ConversationsInput, Me } from "@company/shared";
 import {
   MutationCache,
@@ -118,13 +118,8 @@ export const conversationsQuery = (workspaceId: string) =>
       call(endpoints.conversations, { workspaceId }, { after }, signal),
     initialPageParam: null as ConversationsInput["after"],
     getNextPageParam: ({ next }) => next,
-    // Marks do not go away by themselves while something is still working.
-    refetchInterval: ({ state }) =>
-      state.data?.pages.some(({ conversations }) =>
-        conversations.some(({ status }) => isUnderWay(status)),
-      )
-        ? 5000
-        : false,
+    // Rows move to the top as things happen, so the parts already loaded go out of date.
+    refetchInterval: 5000,
   });
 
 /** Never changes, because a finished step does not. */

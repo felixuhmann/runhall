@@ -16,6 +16,7 @@ import {
   read,
   requestsAbout,
   say,
+  stop,
   setBudget,
   stored,
   unrestricted,
@@ -204,6 +205,19 @@ describe("Continue", () => {
       { kind: "message", text: "Only 2026" },
       { kind: "continued", text: null },
     ]);
+  });
+
+  it("goes on only once when its message is sent again after every pause", async () => {
+    const workspaceId = await team("refuses-429-for-1");
+    const target = await askNew(member, workspaceId, "How often?");
+    await untilRetrying(target);
+    const id = randomUUID();
+    await say(member, target, "Only 2026", id);
+    await untilRun(member, target, "paused");
+    await pickModel(owner, workspaceId, "refuses-401");
+    await say(member, target, "Only 2026", id);
+    const paused = await untilRun(member, target, "paused");
+    await expect(say(member, target, "Only 2026", id)).resolves.toEqual(paused);
   });
 
   it("saves itself and its job together or not at all", async () => {
@@ -415,7 +429,7 @@ describe.concurrent("a follow-up", () => {
     const workspaceId = await team("repeats");
     const target = await askNew(member, workspaceId, "Once?");
     await untilSteps(target, 5);
-    await member.ask(endpoints.stopRun, target, null);
+    await stop(member, target);
     await say(member, target, "Twice?");
     const { run, events } = await untilRun(member, target, "paused");
     expect(run.reason).toBe("repeated_call");
@@ -467,7 +481,7 @@ describe.concurrent("a model that fails for a while", () => {
     const question = "Can I stop in " + workspaceId;
     const target = await askNew(member, workspaceId, question);
     await untilRetrying(target);
-    const stopped = await member.ask(endpoints.stopRun, target, null);
+    const stopped = await stop(member, target);
     expect(stopped.run).toMatchObject({ status: "stopped", used: { isAtLeast: true } });
     await vi.waitFor(
       () => expect(jobsOf(target)).resolves.toMatchObject([{ state: "completed" }]),

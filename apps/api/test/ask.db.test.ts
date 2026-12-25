@@ -18,6 +18,7 @@ import {
   read,
   requestsAbout,
   say,
+  stop,
   startApp,
   stored,
   unrestricted,
@@ -203,14 +204,13 @@ describe.concurrent("asking", () => {
   it("is only seen by the person who asked", async () => {
     const workspaceId = await team("researcher");
     const target = await askNew(member, workspaceId, "Who sees this?");
-    for (const endpoint of [
-      endpoints.conversation,
-      endpoints.conversationStream,
-      endpoints.stopRun,
+    const { run } = await read(member, target);
+    for (const refused of [
+      owner.call(endpoints.conversation, target, null),
+      owner.call(endpoints.conversationStream, target, null),
+      owner.call(endpoints.stopRun, target, { runId: run.id }),
     ]) {
-      await expect(outcome(owner.call(endpoint, target, null))).resolves.toEqual(
-        problem(404, "not_found"),
-      );
+      await expect(outcome(refused)).resolves.toEqual(problem(404, "not_found"));
     }
     expect((await untilRun(member, target, "complete")).events).not.toHaveLength(1);
   });
@@ -367,7 +367,7 @@ describe("access that ends between two steps", () => {
         await tx.$executeRaw`LOCK TABLE ask_model IN ACCESS EXCLUSIVE MODE`;
         await untilBlocked(tx);
         await (what === "stops the run"
-          ? member.ask(endpoints.stopRun, target, null)
+          ? stop(member, target)
           : owner.ask(endpoints.removeMember, { workspaceId, userId: member.id }, null));
       });
       await vi.waitFor(() =>
@@ -402,7 +402,7 @@ describe.concurrent("stopping", () => {
     const target = await askNew(member, workspaceId, question);
     await untilDraft(member, target, "Thought 2.");
 
-    const stopped = await member.ask(endpoints.stopRun, target, null);
+    const stopped = await stop(member, target);
     expect(stopped.run).toMatchObject({
       status: "stopped",
       reason: null,
@@ -416,14 +416,24 @@ describe.concurrent("stopping", () => {
     await vi.waitFor(() => {
       expect(requestsAbout(question).at(-1)?.isCancelled).toBe(true);
     });
-    await expect(member.ask(endpoints.stopRun, target, null)).resolves.toEqual(stopped);
+    await expect(stop(member, target)).resolves.toEqual(stopped);
   });
 
   it("changes nothing once the answer is there", async () => {
     const workspaceId = await team("researcher");
     const target = await askNew(member, workspaceId, "Is it done?");
     const complete = await untilRun(member, target, "complete");
-    await expect(member.ask(endpoints.stopRun, target, null)).resolves.toEqual(complete);
+    await expect(stop(member, target)).resolves.toEqual(complete);
+  });
+
+  it("does not reach a follow-up when it arrives late", async () => {
+    const workspaceId = await team("steps-1-every-300");
+    const target = await askNew(member, workspaceId, "Is it done?");
+    const { run } = await untilRun(member, target, "complete");
+    await say(member, target, "And now?");
+    const late = await member.ask(endpoints.stopRun, target, { runId: run.id });
+    expect(late.run.status).toMatch(/queued|running/u);
+    expect((await untilRun(member, target, "complete")).earlier).toEqual([run]);
   });
 });
 
@@ -481,7 +491,7 @@ describe.concurrent("a follow-up", () => {
     const first = "What takes so long in " + workspaceId;
     const target = await askNew(member, workspaceId, first);
     await untilDraft(member, target, "Thought 2.");
-    const stopped = await member.ask(endpoints.stopRun, target, null);
+    const stopped = await stop(member, target);
     await pickModel(owner, workspaceId, "researcher");
     await say(member, target, "Shorter?");
     const { earlier } = await untilRun(member, target, "complete");
@@ -537,6 +547,24 @@ describe.concurrent("a follow-up", () => {
     expect(said).toHaveLength(1);
     expect(events.at(-1)).toMatchObject({ kind: "step", text: "Done after 0 steps." });
     expect(lastSent(first).at(-1)).toMatchObject({ role: "user", content: "One more thing" });
+  });
+
+  it("takes many at the same moment", async () => {
+    const workspaceId = await team("steps-0-every-100");
+    const target = await askNew(member, workspaceId, "Who is first?");
+    await untilRun(member, target, "complete");
+    const texts = Array.from({ length: 40 }, (_, index) => `Me, ${index}`);
+    await Promise.all(
+      texts.map(async (text, index) => {
+        await sleep((index % 10) * 2 + Math.floor(index / 10) * 400);
+        await say(member, target, text);
+      }),
+    );
+    const { events } = await untilRun(member, target, "complete");
+    const said = events.flatMap((event) => ("text" in event ? [event.text] : []));
+    expect(texts.map((text) => said.filter((it) => it === text).length)).toEqual(
+      texts.map(() => 1),
+    );
   });
 
   it("needs a model, and changes nothing without one", async () => {

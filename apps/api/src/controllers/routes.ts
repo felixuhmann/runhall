@@ -293,7 +293,9 @@ export function registerRoutes(
   signedIn(endpoints.say, (actor, { input, param }) =>
     say(runtime, actor, conversationIn(param), input),
   );
-  signedIn(endpoints.stopRun, (actor, { param }) => stopRun(runtime, actor, conversationIn(param)));
+  signedIn(endpoints.stopRun, (actor, { input, param }) =>
+    stopRun(runtime, actor, conversationIn(param), input),
+  );
   const { conversationStream } = endpoints;
   app.on(conversationStream.method, conversationStream.path, authenticate, async (c) => {
     const { param } = await readCall<typeof conversationStream.path, z.ZodNull>(

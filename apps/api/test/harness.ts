@@ -312,6 +312,10 @@ export const say = (
   id: string = randomUUID(),
 ) => asker.ask(endpoints.say, target, { id, text });
 
+/** Stops the latest run. */
+export const stop = async (asker: Person, target: Target) =>
+  asker.ask(endpoints.stopRun, target, { runId: (await read(asker, target)).run.id });
+
 export type Target = Awaited<ReturnType<typeof askNew>>;
 
 export const requestsAbout = (question: string) =>

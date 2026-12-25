@@ -262,24 +262,38 @@ test("the list marks what goes on, shows more and fits a narrow screen", async (
   await connect(page, workspace, "steps-0");
   const conversations = `/api${workspace.replace("/w/", "/workspaces/")}/conversations`;
   const headers = { origin: new URL(page.url()).origin };
-  for (let number = 1; number <= 21; number += 1) {
+  const oldest = `${conversations}/${crypto.randomUUID()}`;
+  const first = await page.request.put(oldest, { headers, data: { question: "Oldest question" } });
+  expect(first.status()).toBe(200);
+  for (let number = 2; number <= 21; number += 1) {
     const data = { question: `Question ${number} ` + "W".repeat(80) };
     const path = `${conversations}/${crypto.randomUUID()}`;
     expect((await page.request.put(path, { headers, data })).status()).toBe(200);
   }
+  const links = page.getByRole("region", { name: "Your conversations" }).getByRole("link");
+  await page.goto(workspace + "/brain/ask");
+  await expect(links).toHaveCount(20);
+  await expect(page.getByText("Working")).toHaveCount(0);
+  // Moves from the part that is not loaded to the top.
+  const data = { id: crypto.randomUUID(), text: "And now?" };
+  expect((await page.request.post(oldest + "/messages", { headers, data })).status()).toBe(200);
+  await page.getByRole("button", { name: "Show more" }).click();
+  await expect(links).toHaveCount(21, { timeout: 10_000 });
+  await expect(links.first()).toContainText("Oldest question");
+
   await connect(page, workspace, "refuses-429-for-60");
   await page.goto(workspace + "/brain/ask");
   await page.getByLabel("Question").fill("Will it answer?");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("status")).toContainText("Trying again");
   await page.getByRole("link", { name: "New question" }).click();
-  const links = page.getByRole("region", { name: "Your conversations" }).getByRole("link");
   await expect(links.first()).toContainText("Will it answer?");
   await expect(links.first()).toContainText("Working");
+  await page.reload();
   await expect(links).toHaveCount(20);
   await page.getByRole("button", { name: "Show more" }).click();
   await expect(links).toHaveCount(22);
-  await expect(links.filter({ hasText: "Question 1 W" })).toBeVisible();
+  await expect(links.filter({ hasText: "Question 2 W" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Show more" })).toHaveCount(0);
   await page.setViewportSize({ width: 320, height: 640 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);

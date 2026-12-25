@@ -289,6 +289,9 @@ export const messageText = words("Enter a message.");
  */
 export const sayInput = z.object({ id: pickedId, text: messageText.nullable() });
 
+/** Names the run, because a follow-up may have begun since. */
+export const stopInput = z.object({ runId: id });
+
 /** What Ask looked at. `found` is null until it is known. A page is null until it opens. */
 export const lookup = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("search"), query: z.string(), found: z.int().nullable() }),
@@ -382,6 +385,7 @@ export const stepResults = z.object({ results: z.array(z.string()) });
 
 export type AskInput = z.infer<typeof askInput>;
 export type SayInput = z.infer<typeof sayInput>;
+export type StopInput = z.infer<typeof stopInput>;
 export type Lookup = z.infer<typeof lookup>;
 export type Reply = z.infer<typeof reply>;
 export type ConversationEvent = z.infer<typeof conversationEvent>;

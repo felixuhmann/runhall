@@ -62,6 +62,7 @@ const inputs = (memberId: string, connectionId: string) =>
     ],
     ["ask", { question: "Who?" }],
     ["say", { id: randomUUID(), text: "Only 2026" }],
+    ["stopRun", { runId: randomUUID() }],
     ["conversations", { after: null }],
     ["setAskModel", { connectionId, model: "works" }],
     ["setBudget", { budget: { unit: "usd", amount: 20 } }],
