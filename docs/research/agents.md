@@ -1,6 +1,6 @@
 # TypeScript agents, user-created bots and shared runs
 
-Research snapshot, 24 December 2026. No runtime is selected or installed. “PyDurable” most likely refers to [Pi Durable](https://pi.dev/durable). Its first-party documentation specifically covers multiplayer agents running in JavaScript.
+Research snapshot, 24 December 2026, with a [prototype comparison](agents.md#prototype-comparison) from the next day. No runtime is selected or installed in the product. “PyDurable” most likely refers to [Pi Durable](https://pi.dev/durable). Its first-party documentation specifically covers multiplayer agents running in JavaScript.
 
 ## Recommendation for discussion
 
@@ -54,4 +54,39 @@ Choose based on the most important failures and operating burden. The public doc
 
 [Scheduled workflow delivery](https://mastra.ai/docs/workflows/scheduled-workflows) is best effort. A worker can claim an occurrence before the start event is published, and later occurrences may run even if one is missed. Record the expected occurrence in its original time zone. Compare expected starts with actual runs and provider receipts before retrying. Reconcile a timed-out send with the destination using its original reference.
 
-If durable scheduling dominates, compare [DBOS workflows](https://docs.dbos.dev/typescript/tutorials/workflow-tutorial) and [scheduled workflows](https://docs.dbos.dev/typescript/tutorials/scheduled-workflows). Stable workflow IDs can collapse repeated starts. A step can run more than once, so an external write still needs a stable identifier and a way to check the outcome. Evaluate the extra operational cost before adopting a second execution layer. None of these candidates has been installed or benchmarked.
+If durable scheduling dominates, compare [DBOS workflows](https://docs.dbos.dev/typescript/tutorials/workflow-tutorial) and [scheduled workflows](https://docs.dbos.dev/typescript/tutorials/scheduled-workflows). Stable workflow IDs can collapse repeated starts. A step can run more than once, so an external write still needs a stable identifier and a way to check the outcome. Evaluate the extra operational cost before adopting a second execution layer. DBOS, LangGraph and Temporal have not been installed or benchmarked.
+
+## Prototype comparison
+
+25 December 2026. A throwaway prototype ran Mastra, Pi Durable and a small loop of our own on the Vercel AI SDK through the same job. **It recommends the small loop. The founder has not decided yet.** The prototype code is not in this repository.
+
+**The question it answers.** Runhall owns the thread, its owners, questions, agent versions, the tool gateway and receipts. Claude Code and Codex on a paired Mac bring their own agent loop and work behind that same record. A runtime could only fill the third place, the hosted worker that runs shared threads, schedules and Ask on the workspace’s key.
+
+**The job.** A schedule fires twice. The agent reads restricted pages, uses two tools over MCP and asks two questions. Both processes restart while it waits. Owners change, two people answer at once, one loses a page and another leaves the workspace. Two messages arrive during a tool call and an email is sent. Processes are killed at random moments throughout.
+
+| 60 jobs and 148 kills each, after fixes                | Small loop | Pi Durable | Mastra   |
+| ------------------------------------------------------ | ---------- | ---------- | -------- |
+| Lost, repeated or reordered messages and answers       | 0          | 0          | 0        |
+| Emails sent twice                                      | 0          | 0          | 0        |
+| Requests containing text the owners may no longer read | 0          | 0          | 0        |
+| Real model, jobs scoring 8 of 8                        | 10 of 10   | 10 of 10   | 10 of 10 |
+| Installed packages                                     | 48         | 108        | 166      |
+
+All three reach the same result once our own code surrounds them. What separates them is the second copy of the conversation that a runtime keeps.
+
+- **Mastra** replaced an accepted answer with an error, and moved a message so that the real model sent a second email. Left to its own crash recovery it repeated an outside write without saying so. Each has a workaround on our side.
+- **Pi Durable** could not take over a session from a frozen worker until our storage driver checked the lease. It has no PostgreSQL store of its own and calls its API experimental.
+- **Both** sent revoked text to the model again through stored reasoning.
+- **The small loop** keeps no copy. It needed its own retry of a dropped stream, handling of invalid tool arguments and a step limit.
+
+The leases, receipts, access checks and reconnection around the executor are the larger part of the work, and all three options need them.
+
+**What it does not show.** Claude Code and Codex were read about and not run. One model on one host was used. Providers that require their reasoning to be sent back were not tested, and that is the main risk of the small loop. Several machines and heavy load were not tested. Reconsider Mastra if long branching workflows become the main need.
+
+**Carry into Ask, whichever is chosen.**
+
+1. Store with each model step the pages it relied on. Check them again before every model request, including any stored reasoning.
+2. Return page references from tools and insert the text when the request is made.
+3. Give every accepted message, answer and edit an ID chosen by the client.
+4. Stop a worker as soon as it loses its lease. Never report that as a tool result.
+5. Test where a message stands relative to tool results as well as other messages.

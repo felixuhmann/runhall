@@ -150,3 +150,5 @@ These defaults were chosen while building and need the founder’s review.
 - A new page starts with the access rule of its parent.
 - Deleting a page keeps its child pages. They move to the top level until the parent is restored.
 - A page’s parent cannot be changed after creation.
+
+The runtime prototype is finished. It recommends neither runtime, and a small loop of our own on the Vercel AI SDK behind Runhall’s thread record. The [comparison](../../research/agents.md#prototype-comparison) has the evidence and its gaps. **The founder still has to choose.**
