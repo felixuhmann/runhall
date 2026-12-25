@@ -99,7 +99,7 @@ export function removeMember(
     database,
     { userId: actor.id, workspaceId: target.workspaceId, lock: true },
     async ({ records, workspace, role }) => {
-      if (target.userId !== actor.id && !can({ role, kind: workspace.kind }, "people.manage")) {
+      if (target.userId !== actor.id && !can(role, "people.manage")) {
         throw new Problem("forbidden");
       }
       if (target.userId === workspace.ownerId) {

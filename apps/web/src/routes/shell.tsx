@@ -74,11 +74,6 @@ export function LoadedScreen<Data>(props: Omit<ComponentProps<typeof Loaded<Data
   return <Loaded {...props} frame={(state) => <Screen>{state}</Screen>} />;
 }
 
-export function TeamOnly() {
-  const context = useShell();
-  return context.workspace.kind === "team" ? <Outlet context={context} /> : <UnknownScreen />;
-}
-
 export function UnknownScreen() {
   const { workspace } = useShell();
   return (

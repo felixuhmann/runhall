@@ -1,4 +1,4 @@
-import type { MemberRole, Role, WorkspaceKind } from "@company/shared";
+import type { MemberRole, Role } from "@company/shared";
 
 export function roleOf(
   workspace: { ownerId: string },
@@ -8,17 +8,13 @@ export function roleOf(
 }
 
 /**
- * Whether this person decides who reads a page they can already read. In a private workspace there
- * is nobody to choose, and the home page stays open to everyone.
+ * Whether this person decides who reads a page they can already read. The home page stays open to
+ * everyone.
  */
 export function canManageAccess(
   page: { id: string; createdBy: string },
-  workspace: { id: string; kind: WorkspaceKind },
+  workspace: { id: string },
   person: { userId: string; role: Role },
 ): boolean {
-  return (
-    workspace.kind === "team" &&
-    page.id !== workspace.id &&
-    (page.createdBy === person.userId || person.role !== "member")
-  );
+  return page.id !== workspace.id && (page.createdBy === person.userId || person.role !== "member");
 }

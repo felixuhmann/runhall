@@ -49,7 +49,7 @@ export function Members() {
   const query = useQuery(peopleQuery(workspace.id));
   const [filter, setFilter] = useQueryState("show", show);
   const [isInviting, setIsInviting] = useQueryState("invite", parseAsBoolean.withDefault(false));
-  const isManager = can(workspace, "people.manage");
+  const isManager = can(workspace.role, "people.manage");
   return (
     <Screen
       title="Teammates"
@@ -184,7 +184,7 @@ function MemberRow({ member }: { member: Member }) {
       email={email}
       role={roleName[role]}
       menu={
-        can(workspace, "people.manage") && !(isSelf && role === "owner") ? (
+        can(workspace.role, "people.manage") && !(isSelf && role === "owner") ? (
           <MemberMenu member={member} isSelf={isSelf} />
         ) : null
       }
@@ -272,7 +272,7 @@ function MemberMenu({ member, isSelf }: { member: Member; isSelf: boolean }) {
             Send password reset
           </DropdownMenuItem>
         )}
-        {can(workspace, "workspace.transfer") && !isSelf ? (
+        {can(workspace.role, "workspace.transfer") && !isSelf ? (
           <DropdownMenuItem
             onClick={() => {
               ask("transfer");
@@ -306,7 +306,9 @@ function InvitationRow({ invitation }: { invitation: Invitation }) {
       note={status === "expired" ? "Expired" : "Pending"}
       email={email}
       role={roleName[role]}
-      menu={can(workspace, "people.manage") ? <InvitationMenu invitation={invitation} /> : null}
+      menu={
+        can(workspace.role, "people.manage") ? <InvitationMenu invitation={invitation} /> : null
+      }
     />
   );
 }

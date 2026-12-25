@@ -213,10 +213,7 @@ describe("two workspaces", () => {
   });
 
   it("never reveal a person's memberships elsewhere", async () => {
-    const [shared, elsewhere] = [
-      await found(owner, "team", "Forma"),
-      await found(bystander, "team", "Juniper"),
-    ];
+    const [shared, elsewhere] = [await found(owner, "Forma"), await found(bystander, "Juniper")];
     await join(owner, shared, bystander, "admin");
     const seen = JSON.stringify([
       await owner.ask(endpoints.people, { workspaceId: shared }, null),
@@ -229,13 +226,11 @@ describe("two workspaces", () => {
     expect(workspaces).toContainEqual({
       id: shared,
       name: "Forma",
-      kind: "team",
       role: "admin",
     });
     expect(workspaces).toContainEqual({
       id: elsewhere,
       name: "Juniper",
-      kind: "team",
       role: "owner",
     });
   });

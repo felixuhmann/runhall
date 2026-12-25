@@ -34,7 +34,7 @@ export function GeneralSettings() {
   return (
     <Screen title="General" workspace={workspace.name}>
       <WorkspaceDetails />
-      {workspace.kind === "team" ? <LeaveWorkspace /> : null}
+      <LeaveWorkspace />
     </Screen>
   );
 }
@@ -42,7 +42,7 @@ export function GeneralSettings() {
 function WorkspaceDetails() {
   const { workspace } = useShell();
   const client = useQueryClient();
-  const isEditor = can(workspace, "workspace.edit");
+  const isEditor = can(workspace.role, "workspace.edit");
   const edit = useChange(workspace.id, (input: z.infer<typeof editWorkspaceInput>) =>
     call(endpoints.editWorkspace, { workspaceId: workspace.id }, input),
   );

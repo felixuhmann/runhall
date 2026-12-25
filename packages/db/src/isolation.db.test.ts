@@ -17,10 +17,10 @@ async function person() {
   return id;
 }
 
-async function workspace(ownerId: string, kind: "team" | "private" = "team") {
+async function workspace(ownerId: string) {
   const id = randomUUID();
   await inScope(db, { userId: ownerId, workspaceId: id }, async (tx) => {
-    await tx.workspace.create({ data: { id, kind, name: "Same name", timeZone: "UTC", ownerId } });
+    await tx.workspace.create({ data: { id, name: "Same name", timeZone: "UTC", ownerId } });
     await tx.membership.create({ data: { workspaceId: id, userId: ownerId, role: "admin" } });
   });
   return id;
@@ -91,7 +91,7 @@ let mira: string;
 let jay: string;
 let forma: string;
 let juniper: string;
-let personal: string;
+let studio: string;
 let secret: string;
 
 beforeAll(async () => {
@@ -99,7 +99,7 @@ beforeAll(async () => {
   jay = await person();
   forma = await workspace(mira);
   juniper = await workspace(jay);
-  personal = await workspace(mira, "private");
+  studio = await workspace(mira);
   await inScope(db, { userId: jay, workspaceId: juniper }, async (tx) => {
     await tx.invitation.create({ data: invitation(juniper, jay) });
     await tx.workspaceEvent.create({
@@ -232,7 +232,7 @@ describe("a person", () => {
     const ids = await inScope(db, { userId: mira }, (tx) =>
       tx.workspace.findMany({ select: { id: true } }),
     );
-    expect(new Set(ids.map((row) => row.id))).toEqual(new Set([forma, personal]));
+    expect(new Set(ids.map((row) => row.id))).toEqual(new Set([forma, studio]));
   });
 });
 
@@ -251,28 +251,6 @@ describe("ownership", () => {
         tx.membership.deleteMany({ where: { workspaceId: forma, userId: mira } }),
       ),
     ).rejects.toThrow();
-  });
-});
-
-describe("a private workspace", () => {
-  it("admits no one else and holds no invitations", async () => {
-    const scope = { userId: mira, workspaceId: personal };
-    await expect(
-      inScope(db, scope, (tx) =>
-        tx.membership.create({ data: { workspaceId: personal, userId: jay, role: "member" } }),
-      ),
-    ).rejects.toThrow(/row-level security/u);
-    await expect(
-      inScope(db, scope, (tx) => tx.invitation.create({ data: invitation(personal, mira) })),
-    ).rejects.toThrow(/row-level security/u);
-  });
-
-  it("cannot be turned into a team", async () => {
-    await expect(
-      inScope(db, { userId: mira, workspaceId: personal }, (tx) =>
-        tx.workspace.update({ where: { id: personal }, data: { kind: "team" } }),
-      ),
-    ).rejects.toThrow(/permission denied/u);
   });
 });
 
@@ -462,9 +440,9 @@ describe("a page", () => {
         inScope(db, inForma(mira), (tx) => tx.page.updateMany({ where: { id: forma }, data })),
       ).rejects.toThrow(/page_home_stays_open/u);
     }
-    const parentId = await page({ userId: mira, workspaceId: personal });
+    const parentId = await page({ userId: mira, workspaceId: studio });
     await expect(
-      page({ userId: mira, workspaceId: personal }, { id: personal, parentId }),
+      page({ userId: mira, workspaceId: studio }, { id: studio, parentId }),
     ).rejects.toThrow(/page_home_stays_open/u);
   });
 });

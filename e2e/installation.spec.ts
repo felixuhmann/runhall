@@ -18,7 +18,7 @@ test("the first person runs the installation and decides who can sign up", async
   await mira.page.goto("/sign-up");
   await expect(mira.page.getByText(/you become its admin/u)).toBeVisible();
   await signUp(mira);
-  const workspace = await createWorkspace(mira.page, "Team", "Forma Studio");
+  const workspace = await createWorkspace(mira.page, "Forma Studio");
 
   // Leo signed up in time but confirms too late, and learns what to do instead.
   await leo.page.goto(await linkFor(leo.email));
@@ -46,7 +46,7 @@ test("the first person runs the installation and decides who can sign up", async
   await expect(mira.page.getByText(/^Anyone who can open this address/u)).toBeVisible();
 
   await signUp(sam);
-  await sam.page.goto((await createWorkspace(sam.page, "Team", "Stone")) + "/settings");
+  await sam.page.goto((await createWorkspace(sam.page, "Stone")) + "/settings");
   await expect(heading(sam.page, "General")).toBeVisible();
   await expect(sam.page.getByRole("link", { name: "Installation" })).toHaveCount(0);
   await sam.page.goto(sam.page.url() + "/installation");

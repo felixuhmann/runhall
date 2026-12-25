@@ -78,7 +78,7 @@ const permitted: Record<keyof typeof people, Array<ActionName>> = {
   member: [],
 };
 
-describe.each(["owner", "admin", "member"] as const)("a team %s", (role) => {
+describe.each(["owner", "admin", "member"] as const)("%s", (role) => {
   it.each(every)("%s follows the permission table", async (name) => {
     const workspaceId = await team();
     const invitation = await invite(owner, workspaceId, newEmail());
@@ -88,17 +88,6 @@ describe.each(["owner", "admin", "member"] as const)("a team %s", (role) => {
     expect(response.status).toBe(allowed ? 200 : 403);
     const unchanged = JSON.stringify(await stored(workspaceId)) === JSON.stringify(before);
     expect(unchanged).toBe(!allowed || name === "sendReset");
-  });
-});
-
-describe("a private workspace", () => {
-  it.each(every)("%s is limited to editing", async (name) => {
-    const workspaceId = await found(owner, "private");
-    const before = await stored(workspaceId);
-    const response = await actions[name](owner, workspaceId, randomUUID());
-    expect(response.status).toBe(name === "edit" ? 200 : 403);
-    const unchanged = JSON.stringify(await stored(workspaceId)) === JSON.stringify(before);
-    expect(unchanged).toBe(name !== "edit");
   });
 });
 
@@ -178,12 +167,12 @@ describe("a member", () => {
 describe("a workspace", () => {
   it("is created once however often the request repeats", async () => {
     const workspaceId = randomUUID();
-    const input = { name: " Forma ", kind: "team", timeZone: "Europe/Vienna" } as const;
+    const input = { name: " Forma ", timeZone: "Europe/Vienna" } as const;
     const first = await owner.ask(endpoints.createWorkspace, { workspaceId }, input);
     expect(first).toEqual({
       id: workspaceId,
       name: "Forma",
-      kind: "team",
+
       role: "owner",
       timeZone: "Europe/Vienna",
       owner: { userId: owner.id, name: "Owner" },
@@ -192,7 +181,7 @@ describe("a workspace", () => {
     await expect(owner.ask(endpoints.createWorkspace, { workspaceId }, input)).resolves.toEqual(
       first,
     );
-    for (const change of [{ name: "Changed" }, { kind: "private" }, { timeZone: "UTC" }] as const) {
+    for (const change of [{ name: "Changed" }, { timeZone: "UTC" }] as const) {
       const changed = { ...input, ...change };
       await expect(
         outcome(owner.call(endpoints.createWorkspace, { workspaceId }, changed)),
@@ -238,7 +227,7 @@ describe("a workspace", () => {
 
 describe("an invitation email", () => {
   it("turns names into text on one line, without links", async () => {
-    const workspaceId = await found(owner, "team", "Forma\r\nBcc: https://evil.test/a");
+    const workspaceId = await found(owner, "Forma\r\nBcc: https://evil.test/a");
     const email = newEmail();
     await invite(owner, workspaceId, email);
     const [mail] = await mailTo(email);

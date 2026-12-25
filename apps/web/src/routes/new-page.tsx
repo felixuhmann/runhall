@@ -80,9 +80,7 @@ function NewPageForm({ parent, members }: { parent: Page; members: Array<Member>
           });
         }}
       >
-        {workspace.kind === "team" ? (
-          <AccessFields draft={access} onChange={setAccess} members={members} />
-        ) : null}
+        <AccessFields draft={access} onChange={setAccess} members={members} />
       </NewPageEditor>
     </Suspense>
   );

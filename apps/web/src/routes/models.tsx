@@ -55,7 +55,7 @@ import { UnknownScreen, useShell } from "@/routes/shell";
 
 export function Models() {
   const { workspace } = useShell();
-  return can(workspace, "models.manage") ? <ManageModels /> : <UnknownScreen />;
+  return can(workspace.role, "models.manage") ? <ManageModels /> : <UnknownScreen />;
 }
 
 function ManageModels() {

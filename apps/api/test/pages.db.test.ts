@@ -114,8 +114,8 @@ const inputFor = (name: string) =>
   ]).get(name) ?? null;
 
 describe("a new workspace", () => {
-  it.each(["team", "private"] as const)("has a home page when it is %s", async (kind) => {
-    const workspaceId = await found(owner, kind);
+  it("has a home page", async () => {
+    const workspaceId = await found(owner);
     const home = await read(owner, workspaceId, { id: workspaceId });
     expect(home).toMatchObject({
       title: "Home",
@@ -525,7 +525,7 @@ describe("page access", () => {
     expect((await list(kim, workspaceId)).filter(({ id }) => id === page.id)).toHaveLength(1);
   });
 
-  it("names current members of a team only", async () => {
+  it("names current members only", async () => {
     const workspaceId = await team();
     const outsider = await person("Outsider");
     const page = await addPage(ana, workspaceId);
@@ -543,18 +543,6 @@ describe("page access", () => {
       await expect(outcome(create)).resolves.toEqual(problem(400, "invalid"));
     }
     await expect(stored(workspaceId)).resolves.toEqual(before);
-
-    const personal = await found(owner, "private");
-    const own = await addPage(owner, personal);
-    expect(own.canManageAccess).toBe(false);
-    await expect(outcome(setAccess(owner, personal, own, only()))).resolves.toEqual(forbidden);
-    const create = owner.call(
-      endpoints.createPage,
-      { workspaceId: personal },
-      { key: randomUUID(), title: "New", body: "", parentId: null, access: only() },
-    );
-    await expect(outcome(create)).resolves.toEqual(forbidden);
-    expect((await stored(personal)).pages).toHaveLength(2);
   });
 
   it("ends with a membership and does not return with a new one", async () => {

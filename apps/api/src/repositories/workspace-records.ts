@@ -47,7 +47,6 @@ export function workspaceRecords(tx: Transaction, workspaceId: string, queue: Qu
         select: {
           id: true,
           name: true,
-          kind: true,
           timeZone: true,
           ownerId: true,
           owner: { select: { user: { select: { name: true } } } },
@@ -64,7 +63,7 @@ export function workspaceRecords(tx: Transaction, workspaceId: string, queue: Qu
     /** Returns false when the ID is taken. */
     create: async (
       ownerId: string,
-      workspace: Pick<Prisma.WorkspaceCreateManyInput, "name" | "kind" | "timeZone">,
+      workspace: Pick<Prisma.WorkspaceCreateManyInput, "name" | "timeZone">,
     ) => {
       const { count } = await tx.workspace.createMany({
         data: { id: workspaceId, ownerId, ...workspace },

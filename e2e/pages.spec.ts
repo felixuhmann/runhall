@@ -15,12 +15,12 @@ import {
   signUp,
 } from "./person.ts";
 
-/** Mira owns a team workspace. Ana joined it as a member. */
+/** Mira owns a workspace. Ana joined it as a member. */
 async function teamOfTwo(browser: Browser) {
   const mira = await newPerson(browser, "Mira Klein");
   const ana = await newPerson(browser, "Ana Rivera");
   await signUp(mira);
-  const workspace = await createWorkspace(mira.page, "Team", "Forma Studio");
+  const workspace = await createWorkspace(mira.page, "Forma Studio");
   await invite(mira.page, workspace, ana.email);
   await joinAsNewAccount(ana, await linkFor(ana.email));
   return { mira: mira.page, ana: ana.page, workspace };
@@ -134,18 +134,6 @@ test("a person writes a page, links to it and follows the link", async ({ browse
   await expect(ana.getByText(/^Everyone at Forma Studio · Edited by Mira Klein/u)).toBeVisible();
 });
 
-test("a private workspace keeps pages without choosing readers", async ({ browser }) => {
-  const mira = await newPerson(browser, "Mira Klein");
-  const { page } = mira;
-  await signUp(mira);
-  await createWorkspace(page, "Private", "Personal");
-  await page.getByRole("link", { name: "Company brain" }).click();
-  await expect(heading(page, "Home")).toBeVisible();
-  await addPage(page, "Ideas", "One");
-  await expect(page.getByText(/^Only you · Edited by Mira Klein/u)).toBeVisible();
-  await expect(button(page, "Share")).toHaveCount(0);
-});
-
 test("restricting a page hides it from others, and opening it brings it back once", async ({
   browser,
 }) => {
@@ -245,7 +233,7 @@ test("a person formats a page with the keyboard and finds it the same after a re
   const mira = await newPerson(browser, "Mira Klein");
   const { page } = mira;
   await signUp(mira);
-  await page.goto((await createWorkspace(page, "Private", "Personal")) + "/brain");
+  await page.goto((await createWorkspace(page, "Forma Studio")) + "/brain");
   await addPage(page, "Plan", "");
   const { keyboard } = page;
   await textOf(page).click();
@@ -300,7 +288,7 @@ test("writing saves by itself, and a selection can be found, replaced and format
   const mira = await newPerson(browser, "Mira Klein");
   const { page } = mira;
   await signUp(mira);
-  await page.goto((await createWorkspace(page, "Private", "Personal")) + "/brain");
+  await page.goto((await createWorkspace(page, "Forma Studio")) + "/brain");
   await seedPage(page, "Notes", "Ana checks the import.");
   await write(page, " Ana writes it down.");
   await expect(page.getByTitle("Saved", { exact: true })).toBeVisible();
@@ -369,7 +357,7 @@ test("text that would break the browser stays Markdown and can be repaired", asy
 test("a screen that fails leaves everything around it", async ({ browser }) => {
   const { page, ...mira } = await newPerson(browser, "Mira Klein");
   await signUp({ page, ...mira });
-  await page.goto((await createWorkspace(page, "Private", "Personal")) + "/brain");
+  await page.goto((await createWorkspace(page, "Forma Studio")) + "/brain");
   await expect(heading(page, "Home")).toBeVisible();
   const breakDates = (isBroken: boolean) =>
     page.evaluate((broken) => {
@@ -452,7 +440,7 @@ test("leaving a page saves it first, and asks only when that fails", async ({ br
   const mira = await newPerson(browser, "Mira Klein");
   const { page } = mira;
   await signUp(mira);
-  await page.goto((await createWorkspace(page, "Team", "Forma Studio")) + "/inbox");
+  await page.goto((await createWorkspace(page, "Forma Studio")) + "/inbox");
   await page.getByRole("link", { name: "Company brain" }).click();
   await textOf(page).fill("Written in a hurry");
   await page.getByRole("link", { name: "Inbox" }).click();
@@ -497,7 +485,7 @@ test("a new page is saved by hand, so leaving its draft asks", async ({ browser 
   const mira = await newPerson(browser, "Mira Klein");
   const { page } = mira;
   await signUp(mira);
-  await page.goto((await createWorkspace(page, "Private", "Personal")) + "/brain/new");
+  await page.goto((await createWorkspace(page, "Forma Studio")) + "/brain/new");
   await textOf(page).fill("A long draft");
   const dialog = page.getByRole("alertdialog", { name: "Leave without saving?" });
   await page.getByRole("link", { name: "Inbox" }).click();
@@ -545,7 +533,7 @@ test("search finds codes and word forms from the keyboard", async ({ browser }) 
   const person = await newPerson(browser, "Mira Klein");
   const { page: mira } = person;
   await signUp(person);
-  const workspace = await createWorkspace(mira, "Team", "Forma Studio");
+  const workspace = await createWorkspace(mira, "Forma Studio");
   await mira.goto(workspace + "/brain");
   await seedPage(mira, "Checkout retries", "Tracked as BIL-42. We **launched** a fix.");
   await inList(mira, "Home").click();
@@ -567,7 +555,7 @@ test("search keeps the keyboard when the editor loads behind it", async ({ brows
   const person = await newPerson(browser, "Mira Klein");
   const { page } = person;
   await signUp(person);
-  const workspace = await createWorkspace(page, "Private", "Personal");
+  const workspace = await createWorkspace(page, "Forma Studio");
   const held: Array<Route> = [];
   await page.route(/page-editor/u, (route) => {
     held.push(route);
@@ -588,7 +576,7 @@ test("a page asks no other site for anything", async ({ browser }) => {
   const mira = await newPerson(browser, "Mira Klein");
   const { page } = mira;
   await signUp(mira);
-  await page.goto((await createWorkspace(page, "Private", "Personal")) + "/brain");
+  await page.goto((await createWorkspace(page, "Forma Studio")) + "/brain");
   const hosts = new Set<string>();
   page.on("request", (request) => hosts.add(new URL(request.url()).host));
   await seedPage(
@@ -613,7 +601,7 @@ test("a lost answer never saves a page twice", async ({ browser }) => {
   const mira = await newPerson(browser, "Mira Klein");
   const { page } = mira;
   await signUp(mira);
-  await page.goto((await createWorkspace(page, "Private", "Personal")) + "/brain");
+  await page.goto((await createWorkspace(page, "Forma Studio")) + "/brain");
   await pageList(page).getByRole("link", { name: "New page" }).click();
   await page.getByLabel("Title").fill("Ideas");
   await loseAnswer(page, "**/api/workspaces/*/pages");

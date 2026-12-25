@@ -63,10 +63,7 @@ const sameReaders = (row: PageRow, readerIds: Array<string> | null) =>
   (row.readers ?? []).every(({ userId }) => readerIds?.includes(userId));
 
 /** Needs either workspace lock, so that nobody chosen here can leave in between. */
-async function restrict({ records, workspace }: Entry, pageId: string, readerIds: Array<string>) {
-  if (workspace.kind !== "team") {
-    throw new Problem("forbidden");
-  }
+async function restrict({ records }: Entry, pageId: string, readerIds: Array<string>) {
   const members = new Set((await records.members()).map(({ userId }) => userId));
   if (!readerIds.every((userId) => members.has(userId))) {
     throw new Problem("invalid");

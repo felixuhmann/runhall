@@ -32,7 +32,7 @@ export function InboxScreen() {
 
 export function Welcome() {
   const { workspace } = useShell();
-  if (!can(workspace, "people.manage")) {
+  if (!can(workspace.role, "people.manage")) {
     return <Navigate to={`/w/${workspace.id}/inbox`} replace />;
   }
   return (

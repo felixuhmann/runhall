@@ -20,7 +20,7 @@ test("the owner connects, picks, changes and removes a model", async ({ browser 
   const mira = await newPerson(browser, "Mira Klein");
   const { page } = mira;
   await signUp(mira);
-  const workspace = await createWorkspace(page, "Team", "Forma Studio");
+  const workspace = await createWorkspace(page, "Forma Studio");
   await page.goto(workspace + "/settings");
   await page.getByRole("link", { name: "Models" }).click();
   await expect(page.getByText("No models are connected")).toBeVisible();
@@ -103,7 +103,7 @@ test("an admin sees no models until the workspace is theirs", async ({ browser }
   const mira = await newPerson(browser, "Mira Klein");
   const ana = await newPerson(browser, "Ana Rivera");
   await signUp(mira);
-  const workspace = await createWorkspace(mira.page, "Team", "Forma Studio");
+  const workspace = await createWorkspace(mira.page, "Forma Studio");
   await invite(mira.page, workspace, ana.email);
   await joinAsNewAccount(ana, await linkFor(ana.email));
   await actOn(mira.page, workspace, ana.name, "Make admin");

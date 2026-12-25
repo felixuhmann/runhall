@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { memberRole, role, workspaceKind } from "./access.ts";
+import { memberRole, role } from "./access.ts";
 
 /** Members plus unexpired invitations. */
 export const SEAT_LIMIT = 20;
@@ -31,7 +31,7 @@ export const signInInput = z.object({ email, password: z.string().min(1, "Enter 
 export const requestResetInput = z.object({ email });
 export const resetPasswordInput = z.object({ newPassword });
 export const personName = z.object({ name });
-export const createWorkspaceInput = z.object({ name, kind: workspaceKind, timeZone });
+export const createWorkspaceInput = z.object({ name, timeZone });
 export const editWorkspaceInput = z.object({ name, timeZone });
 export const inviteInput = z.object({ email, role: memberRole });
 export const changeRoleInput = z.object({ role: memberRole });
@@ -49,7 +49,7 @@ export type SignUps = z.infer<typeof signUps>;
 export const signUpPolicy = z.object({ signUps });
 export const installation = z.object({ openSignUps: z.boolean() });
 
-export const workspaceSummary = z.object({ id, name: z.string(), kind: workspaceKind, role });
+export const workspaceSummary = z.object({ id, name: z.string(), role });
 export const me = z.object({
   user: z.object({ id, name: z.string(), email: z.string() }),
   workspaces: z.array(workspaceSummary),

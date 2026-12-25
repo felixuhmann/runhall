@@ -1,5 +1,3 @@
-import type { WorkspaceKind } from "@company/shared";
-import { Lock } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 
 export function Logo() {
@@ -26,13 +24,13 @@ export function PersonAvatar({ name }: { name: string }) {
   );
 }
 
-export function WorkspaceMark({ name, kind }: { name: string; kind: WorkspaceKind }) {
+export function WorkspaceMark({ name }: { name: string }) {
   return (
     <span
       aria-hidden
       className="flex size-6 shrink-0 items-center justify-center rounded-md bg-primary text-xs font-medium text-primary-foreground"
     >
-      {kind === "private" ? <Lock className="size-3" /> : initials(name)}
+      {initials(name)}
     </span>
   );
 }

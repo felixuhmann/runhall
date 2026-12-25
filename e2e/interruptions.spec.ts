@@ -20,24 +20,20 @@ test("a changed second try creates what the form says", async ({ browser }) => {
   await create.click();
   await expect(page.getByRole("alert")).toBeVisible();
 
-  await page.getByRole("radio", { name: "Private" }).check();
-  await page.getByLabel("Name").fill("Personal");
+  await page.getByLabel("Name").fill("Juniper");
   await create.click();
   await expect(page.getByText(/An earlier try already created a workspace/u)).toBeVisible();
   await create.click();
-  await expect(heading(page, "Inbox")).toBeVisible();
-  await page.getByRole("link", { name: "Settings" }).click();
-  await expect(heading(page, "General")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Teammates" })).toHaveCount(0);
+  await expect(heading(page, "Welcome to Juniper")).toBeVisible();
   await page.goto("/workspaces");
-  await expect(page.getByRole("link", { name: /Forma Studio.*Team/u })).toBeVisible();
-  await expect(page.getByRole("link", { name: /Personal.*Private/u })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Forma Studio.*Owner/u })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Juniper.*Owner/u })).toBeVisible();
 });
 
 test("joining continues where it was cut off", async ({ browser }) => {
   const mira = await newPerson(browser, "Mira Klein");
   await signUp(mira);
-  const workspace = await createWorkspace(mira.page, "Team", "Forma Studio");
+  const workspace = await createWorkspace(mira.page, "Forma Studio");
   const tryToJoin = async (name: string, lostStep: string) => {
     const person = await newPerson(browser, name);
     const { page } = person;
@@ -67,7 +63,7 @@ test("Back after leaving shows nothing of the workspace", async ({ browser }) =>
   const mira = await newPerson(browser, "Mira Klein");
   const ana = await newPerson(browser, "Ana Rivera");
   await signUp(mira);
-  const workspace = await createWorkspace(mira.page, "Team", "Forma Studio");
+  const workspace = await createWorkspace(mira.page, "Forma Studio");
   await invite(mira.page, workspace, ana.email);
   const { page } = ana;
   await joinAsNewAccount(ana, await linkFor(ana.email));

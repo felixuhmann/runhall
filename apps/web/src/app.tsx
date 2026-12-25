@@ -16,7 +16,7 @@ import { NewPage } from "@/routes/new-page";
 import { History, OldRevision } from "@/routes/page-history";
 import { ForgotPassword, ResetPassword } from "@/routes/reset-password";
 import { GeneralSettings } from "@/routes/settings";
-import { TeamOnly, UnknownScreen, WorkspaceRoute } from "@/routes/shell";
+import { UnknownScreen, WorkspaceRoute } from "@/routes/shell";
 import { SignIn, SignUp } from "@/routes/sign-in";
 import { Trash } from "@/routes/trash";
 import { VerifyEmail } from "@/routes/verify-email";
@@ -68,9 +68,7 @@ function Screens({ me }: { me: Me | null }) {
           <Route path="inbox" element={<InboxScreen />} />
           <Route path="settings">
             <Route index element={<GeneralSettings />} />
-            <Route element={<TeamOnly />}>
-              <Route path="members" element={<Members />} />
-            </Route>
+            <Route path="members" element={<Members />} />
             <Route path="models" element={<Models />} />
             <Route path="installation" element={<InstallationSettings />} />
           </Route>

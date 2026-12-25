@@ -1,6 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { createWorkspaceInput, endpoints } from "@company/shared";
-import type { Me, WorkspaceKind } from "@company/shared";
+import type { Me } from "@company/shared";
 import { ChevronRight, Plus } from "lucide-react";
 import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
@@ -12,16 +12,7 @@ import { ErrorText } from "@/components/feedback";
 import { FormField } from "@/components/form-field";
 import { WorkspaceMark } from "@/components/names";
 import { TimeZonePicker, localTimeZone } from "@/components/time-zone";
-import {
-  Field,
-  FieldContent,
-  FieldDescription,
-  FieldGroup,
-  FieldLabel,
-  FieldLegend,
-  FieldSet,
-  FieldTitle,
-} from "@/components/ui/field";
+import { FieldGroup } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
   Item,
@@ -31,12 +22,9 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { call, codeOf } from "@/lib/api";
-import { describeAccess, explain } from "@/lib/messages";
+import { explain, roleName } from "@/lib/messages";
 import { useChange } from "@/lib/queries";
-
-const kindName: Record<WorkspaceKind, string> = { team: "Team", private: "Private" };
 
 export function Start({ me }: { me: Me }) {
   const [first, second] = me.workspaces;
@@ -57,13 +45,11 @@ export function Workspaces({ me }: { me: Me }) {
           <li key={workspace.id}>
             <Item variant="outline" size="sm" render={<Link to={`/w/${workspace.id}/inbox`} />}>
               <ItemMedia>
-                <WorkspaceMark name={workspace.name} kind={workspace.kind} />
+                <WorkspaceMark name={workspace.name} />
               </ItemMedia>
               <ItemContent className="min-w-0">
                 <ItemTitle className="wrap-anywhere">{workspace.name}</ItemTitle>
-                <ItemDescription>
-                  {kindName[workspace.kind]} · {describeAccess(workspace)}
-                </ItemDescription>
+                <ItemDescription>{roleName[workspace.role]}</ItemDescription>
               </ItemContent>
               <ItemActions>
                 <ChevronRight aria-hidden className="size-4 text-muted-foreground" />
@@ -80,11 +66,6 @@ export function Workspaces({ me }: { me: Me }) {
   );
 }
 
-const kinds: Array<{ kind: WorkspaceKind; text: string }> = [
-  { kind: "team", text: "Invite people to work together." },
-  { kind: "private", text: "Only you. Nobody can be invited." },
-];
-
 export function NewWorkspace({ me }: { me: Me }) {
   const [workspaceId, setWorkspaceId] = useState(() => crypto.randomUUID());
   const navigate = useNavigate();
@@ -93,7 +74,7 @@ export function NewWorkspace({ me }: { me: Me }) {
   );
   const form = useForm<z.infer<typeof createWorkspaceInput>>({
     resolver: zodResolver(createWorkspaceInput),
-    defaultValues: { name: "", kind: "team", timeZone: localTimeZone },
+    defaultValues: { name: "", timeZone: localTimeZone },
   });
   const { errors } = form.formState;
   return (
@@ -107,10 +88,7 @@ export function NewWorkspace({ me }: { me: Me }) {
         onSubmit={(event) =>
           void form.handleSubmit((input) => {
             create.mutate(input, {
-              onSuccess: ({ id, kind }) =>
-                void navigate(`/w/${id}/${kind === "team" ? "welcome" : "inbox"}`, {
-                  replace: true,
-                }),
+              onSuccess: ({ id }) => void navigate(`/w/${id}/welcome`, { replace: true }),
               onError: (error) => {
                 if (codeOf(error) === "already_created") {
                   setWorkspaceId(crypto.randomUUID());
@@ -124,28 +102,6 @@ export function NewWorkspace({ me }: { me: Me }) {
           <FormField label="Name" error={errors.name?.message}>
             {(control) => <Input {...control} {...form.register("name")} autoComplete="off" />}
           </FormField>
-          <FieldSet>
-            <FieldLegend variant="label">Who is it for?</FieldLegend>
-            <Controller
-              control={form.control}
-              name="kind"
-              render={({ field: { value, onChange } }) => (
-                <RadioGroup value={value} onValueChange={onChange}>
-                  {kinds.map(({ kind, text }) => (
-                    <FieldLabel key={kind} htmlFor={`kind-${kind}`}>
-                      <Field orientation="horizontal">
-                        <FieldContent>
-                          <FieldTitle>{kindName[kind]}</FieldTitle>
-                          <FieldDescription>{text}</FieldDescription>
-                        </FieldContent>
-                        <RadioGroupItem value={kind} id={`kind-${kind}`} />
-                      </Field>
-                    </FieldLabel>
-                  ))}
-                </RadioGroup>
-              )}
-            />
-          </FieldSet>
           <FormField label="Time zone" error={errors.timeZone?.message}>
             {(control) => (
               <Controller

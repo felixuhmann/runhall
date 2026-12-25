@@ -115,11 +115,7 @@ it("creates one workspace from simultaneous identical requests", async () => {
   for (const _ of ROUNDS) {
     const workspaceId = randomUUID();
     const create = () =>
-      owner.ask(
-        endpoints.createWorkspace,
-        { workspaceId },
-        { name: "Forma", kind: "team", timeZone: "UTC" },
-      );
+      owner.ask(endpoints.createWorkspace, { workspaceId }, { name: "Forma", timeZone: "UTC" });
     const [first, second, third] = await Promise.all([create(), create(), create()]);
     expect(second).toEqual(first);
     expect(third).toEqual(first);
