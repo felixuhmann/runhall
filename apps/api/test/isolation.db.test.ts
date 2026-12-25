@@ -1,0 +1,170 @@
+import { randomUUID } from "node:crypto";
+import { endpoints } from "@company/shared";
+import { beforeAll, describe, expect, it } from "vite-plus/test";
+import type { z } from "zod";
+import {
+  browser,
+  db,
+  found,
+  invite,
+  join,
+  mailTo,
+  newEmail,
+  person,
+  problem,
+  stored,
+} from "./harness.ts";
+import type { Person } from "./harness.ts";
+
+interface Endpoint {
+  method: string;
+  path: string;
+  input: z.ZodType;
+  output: z.ZodType;
+}
+const registry: Array<[string, Endpoint]> = Object.entries(endpoints);
+
+const OPEN = new Set(["previewInvitation"]);
+const FOUNDING = "createWorkspace";
+const inWorkspace = registry.filter(
+  ([name, { path }]) => path.includes(":workspaceId") && name !== FOUNDING,
+);
+
+/** Valid input for each endpoint that takes any. An endpoint missing here fails its test. */
+const inputs = (memberId: string) =>
+  new Map<string, unknown>([
+    ["editWorkspace", { name: "Taken", timeZone: "Europe/Vienna" }],
+    ["transferOwnership", { userId: memberId }],
+    ["changeRole", { role: "admin" }],
+    ["invite", { email: newEmail(), role: "member" }],
+  ]);
+
+let owner: Person;
+let bystander: Person;
+let removed: Person;
+let outsider: Person;
+
+beforeAll(async () => {
+  [owner, bystander, removed, outsider] = await Promise.all([
+    person("Owner"),
+    person("Bystander"),
+    person("Removed"),
+    person("Outsider"),
+  ]);
+});
+
+describe.each(inWorkspace)("%s", (name, endpoint) => {
+  it("tells people outside nothing and changes nothing", async () => {
+    const workspaceId = await found(owner);
+    await join(owner, workspaceId, bystander);
+    await join(owner, workspaceId, removed);
+    await owner.ask(endpoints.removeMember, { workspaceId, userId: removed.id }, null);
+    const { id: invitationId } = await invite(owner, workspaceId, newEmail());
+
+    const input = endpoint.input.type === "null" ? null : inputs(bystander.id).get(name);
+    if (input === undefined) {
+      throw new Error("Add a valid input for " + name);
+    }
+    const params = { workspaceId, userId: bystander.id, invitationId };
+    const watch = async () => ({
+      stored: await stored(workspaceId),
+      mail: (await mailTo(bystander.email)).length,
+      resets: await db.verification.count({ where: { value: bystander.id } }),
+    });
+    const before = await watch();
+
+    const answers = [];
+    for (const [visitor, scope] of [
+      [outsider, params],
+      [removed, params],
+      [removed, { ...params, userId: removed.id }],
+      [outsider, { ...params, workspaceId: randomUUID() }],
+      [owner, { ...params, workspaceId: randomUUID() }],
+      [outsider, { ...params, workspaceId: "not-an-id" }],
+    ] as const) {
+      const response = await visitor.call(endpoint, scope, input);
+      answers.push({
+        status: response.status,
+        headers: [...response.headers],
+        body: await response.text(),
+      });
+    }
+    const [status, body] = problem(404, "not_found");
+    expect(new Set(answers.map((answer) => JSON.stringify(answer))).size).toBe(1);
+    expect(answers[0]).toMatchObject({ status, body });
+    await expect(watch()).resolves.toEqual(before);
+
+    // The same request succeeds from inside, so the 404 came from the gate.
+    expect((await owner.call(endpoint, params, input)).status).toBe(200);
+  });
+});
+
+describe("signed out", () => {
+  const params = {
+    workspaceId: randomUUID(),
+    userId: randomUUID(),
+    invitationId: randomUUID(),
+  };
+
+  it.each(registry.filter(([name]) => !OPEN.has(name)))(
+    "%s asks to sign in",
+    async (_, endpoint) => {
+      const response = await browser().call(endpoint, params, null);
+      expect([response.status, await response.text()]).toEqual(problem(401, "unauthenticated"));
+    },
+  );
+});
+
+describe("two workspaces", () => {
+  it("keep the same name and the same invited address apart", async () => {
+    const email = newEmail();
+    const [first, second] = [await found(owner), await found(outsider)];
+    await invite(owner, first, email, "admin");
+    const other = await invite(outsider, second, email, "member");
+    await owner.ask(
+      endpoints.revokeInvitation,
+      {
+        workspaceId: first,
+        invitationId: (await owner.ask(endpoints.people, { workspaceId: first }, null))
+          .invitations[0]!.id,
+      },
+      null,
+    );
+    const people = await outsider.ask(endpoints.people, { workspaceId: second }, null);
+    expect(people.invitations).toEqual([other]);
+    const crossed = await owner.call(
+      endpoints.revokeInvitation,
+      { workspaceId: first, invitationId: other.id },
+      null,
+    );
+    expect(crossed.status).toBe(404);
+  });
+
+  it("never reveal a person's memberships elsewhere", async () => {
+    const [shared, elsewhere] = [
+      await found(owner, "team", "Forma"),
+      await found(bystander, "team", "Juniper"),
+    ];
+    await join(owner, shared, bystander, "admin");
+    const seen = JSON.stringify([
+      await owner.ask(endpoints.people, { workspaceId: shared }, null),
+      await owner.ask(endpoints.workspace, { workspaceId: shared }, null),
+      await owner.ask(endpoints.me, {}, null),
+    ]);
+    expect(seen).not.toContain(elsewhere);
+    expect(seen).not.toContain("Juniper");
+    const { workspaces } = await bystander.ask(endpoints.me, {}, null);
+    expect(workspaces).toContainEqual({
+      id: shared,
+      name: "Forma",
+      kind: "team",
+      role: "admin",
+    });
+    expect(workspaces).toContainEqual({
+      id: elsewhere,
+      name: "Juniper",
+      kind: "team",
+      role: "owner",
+    });
+  });
+});

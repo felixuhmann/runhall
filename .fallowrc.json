@@ -45,6 +45,10 @@
         "patterns": ["apps/api/src/infra/**"]
       },
       {
+        "name": "api-tests",
+        "patterns": ["apps/api/test/**"]
+      },
+      {
         "name": "verification",
         "patterns": ["e2e/**", "scripts/**", "*.ts"]
       }
@@ -85,6 +89,10 @@
       {
         "from": "infra",
         "allow": ["infra", "services", "shared"]
+      },
+      {
+        "from": "api-tests",
+        "allow": ["api-tests", "controllers", "infra", "shared", "db"]
       },
       {
         "from": "verification",

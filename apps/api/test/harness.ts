@@ -1,0 +1,235 @@
+import { randomInt, randomUUID } from "node:crypto";
+import { connect, inScope } from "@company/db";
+import { endpoints } from "@company/shared";
+import type { MemberRole, ProblemCode } from "@company/shared";
+import { afterAll, vi } from "vite-plus/test";
+import { z } from "zod";
+import { createApp } from "../src/controllers/app.ts";
+import type { AppOptions } from "../src/controllers/app.ts";
+import { readEnv } from "../src/infra/env.ts";
+import { smtpMailer } from "../src/infra/smtp.ts";
+
+// Vitest replaces BASE_URL with its own value.
+export const env = readEnv({ ...process.env, BASE_URL: "http://runhall.test" });
+const { MAILPIT_URL } = z.object({ MAILPIT_URL: z.url() }).parse(process.env);
+
+export function startApp(overrides: Partial<AppOptions> = {}) {
+  const { app, close } = createApp({
+    baseUrl: env.BASE_URL,
+    databaseUrl: env.DATABASE_URL,
+    authSecret: env.AUTH_SECRET,
+    mailer: smtpMailer({ url: env.SMTP_URL, from: env.MAIL_FROM }),
+    rateLimit: true,
+    ...overrides,
+  });
+  afterAll(close);
+  return app;
+}
+
+/** Only for reading what the API stored. Tests change state through the API. */
+export const db = connect(env.DATABASE_URL);
+afterAll(() => db.$disconnect());
+
+const app = startApp();
+
+interface Endpoint<Input extends z.ZodType, Output extends z.ZodType> {
+  method: string;
+  path: string;
+  input: Input;
+  output: Output;
+}
+type Params = Record<string, string>;
+
+function fill(path: string, params: Params) {
+  return path.replaceAll(/:(\w+)/gu, (_, name: string) => {
+    const value = params[name];
+    if (!value) {
+      throw new Error("Add a value for :" + name + " in " + path);
+    }
+    return value;
+  });
+}
+
+const newAddress = () => ["10", randomInt(256), randomInt(256), randomInt(1, 255)].join(".");
+
+/** One browser with its own cookies and network address. */
+export function browser(target = app, address = newAddress()) {
+  const cookies = new Map<string, string>();
+
+  async function send(
+    method: string,
+    path: string,
+    body: unknown = null,
+    headers: Record<string, string> = {},
+  ) {
+    const response = await target.request(
+      env.BASE_URL + path,
+      {
+        method,
+        headers: {
+          origin: env.BASE_URL,
+          cookie: [...cookies].map((pair) => pair.join("=")).join("; "),
+          ...(body === null ? null : { "content-type": "application/json" }),
+          ...headers,
+        },
+        body: body === null ? null : JSON.stringify(body),
+      },
+      { incoming: { socket: { remoteAddress: address } } },
+    );
+    for (const cookie of response.headers.getSetCookie()) {
+      const [name = "", value = ""] = (cookie.split(";")[0] ?? "").split(/=(.*)/su);
+      if (value) {
+        cookies.set(name, value);
+      } else {
+        cookies.delete(name);
+      }
+    }
+    return response;
+  }
+
+  const call = <Input extends z.ZodType, Output extends z.ZodType>(
+    endpoint: Endpoint<Input, Output>,
+    params: Params,
+    input: z.input<Input>,
+  ) => send(endpoint.method, fill(endpoint.path, params), input);
+
+  return {
+    send,
+    call,
+    /** Expects success and returns the parsed answer. */
+    ask: async <Input extends z.ZodType, Output extends z.ZodType>(
+      endpoint: Endpoint<Input, Output>,
+      params: Params,
+      input: z.input<Input>,
+    ): Promise<z.output<Output>> => {
+      const response = await call(endpoint, params, input);
+      if (response.status !== 200) {
+        throw new Error(endpoint.path + " " + response.status + " " + (await response.text()));
+      }
+      return endpoint.output.parse(await response.json());
+    },
+  };
+}
+
+export const newEmail = () => randomUUID() + "@example.test";
+export const PASSWORD = "correct horse battery";
+
+/** Signs up in a new browser. */
+export async function person(name = "Person", email = newEmail()) {
+  const visitor = browser();
+  const response = await visitor.send("POST", "/api/auth/sign-up/email", {
+    name,
+    email,
+    password: PASSWORD,
+  });
+  if (response.status !== 200) {
+    throw new Error("Sign-up failed with " + response.status);
+  }
+  const { user } = await visitor.ask(endpoints.me, {}, null);
+  return { ...visitor, ...user };
+}
+export type Person = Awaited<ReturnType<typeof person>>;
+
+export async function found(owner: Person, kind: "team" | "private" = "team", name = "Forma") {
+  const { id } = await owner.ask(
+    endpoints.createWorkspace,
+    { workspaceId: randomUUID() },
+    { name, kind, timeZone: "UTC" },
+  );
+  return id;
+}
+
+const searchResult = z.object({ messages: z.array(z.object({ ID: z.string() })) });
+const message = z.object({ Subject: z.string(), Text: z.string() });
+
+async function mailpit<S extends z.ZodType>(path: string, schema: S): Promise<z.output<S>> {
+  const response = await fetch(MAILPIT_URL + "/api/v1/" + path);
+  return schema.parse(await response.json());
+}
+
+/** Every email to an address, newest first. */
+export async function mailTo(email: string) {
+  const query = encodeURIComponent('to:"' + email + '"');
+  const { messages } = await mailpit("search?query=" + query, searchResult);
+  return Promise.all(messages.map(({ ID }) => mailpit("message/" + ID, message)));
+}
+
+/** Waits for an email that contains this path and returns the token at the end of its link. */
+export function tokenFor(email: string, path: string): Promise<string> {
+  const link = env.BASE_URL + path;
+  return vi.waitFor(
+    async () => {
+      for (const { Text } of await mailTo(email)) {
+        if (Text.includes(link)) {
+          return Text.slice(Text.indexOf(link) + link.length).split(/\s/u, 1)[0] ?? "";
+        }
+      }
+      throw new Error("No email to " + email + " with " + path);
+    },
+    { timeout: 10_000 },
+  );
+}
+
+export const RESET_PATH = "/reset-password?token=";
+
+export const invite = (
+  inviter: Person,
+  workspaceId: string,
+  email: string,
+  role: MemberRole = "member",
+) => inviter.ask(endpoints.invite, { workspaceId }, { email, role });
+
+export async function inviteToken(
+  inviter: Person,
+  workspaceId: string,
+  email: string,
+  role: MemberRole = "member",
+) {
+  await invite(inviter, workspaceId, email, role);
+  return tokenFor(email, "/join/" + workspaceId + "/");
+}
+
+/** Brings someone in the way a teammate joins, by email. */
+export async function join(
+  inviter: Person,
+  workspaceId: string,
+  newcomer: Person,
+  role: MemberRole = "member",
+) {
+  const token = await inviteToken(inviter, workspaceId, newcomer.email, role);
+  await newcomer.ask(endpoints.acceptInvitation, {}, { workspaceId, token });
+}
+
+/** Everything stored for a workspace. */
+export function stored(workspaceId: string) {
+  return inScope(db, { workspaceId }, async (tx) => ({
+    workspace: await tx.workspace.findUnique({ where: { id: workspaceId } }),
+    members: await tx.membership.findMany({ where: { workspaceId }, orderBy: { userId: "asc" } }),
+    invitations: await tx.invitation.findMany({ where: { workspaceId }, orderBy: { id: "asc" } }),
+    events: await tx.workspaceEvent.findMany({
+      where: { workspaceId },
+      orderBy: { createdAt: "asc" },
+    }),
+  }));
+}
+
+/** What a client can tell two responses apart by. */
+export async function outcome(request: Promise<Response>) {
+  const response = await request;
+  return [response.status, await response.text()];
+}
+
+export const problem = (status: number, code: ProblemCode) => [
+  status,
+  JSON.stringify({ error: code }),
+];
+
+/** Runs `work` as if this much time had passed. */
+export async function later<T>(milliseconds: number, work: () => Promise<T>): Promise<T> {
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + milliseconds });
+  try {
+    return await work();
+  } finally {
+    vi.useRealTimers();
+  }
+}
