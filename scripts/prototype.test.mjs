@@ -336,14 +336,11 @@ test("recording can pause and save the current transcript back to the originatin
 test("alternate workspaces link only to local work or their account switcher", () => {
   const picker = screens.get(screens.get("s0").actions.get("Switch workspace"));
   expect(picker.title).toBe("Switch workspace · Forma Labs");
-  for (const name of ["Personal", "Juniper", "Orbit Works", "Field notes"]) {
+  for (const name of ["Juniper", "Orbit Works"]) {
     const prefix = name + " · ";
     const local = [...screens.values()].filter(({ title }) => title.startsWith(prefix));
     expect(local.length).toBeGreaterThan(0);
     for (const screen of local) {
-      if (name === "Personal" || name === "Field notes") {
-        expect(screen.actions.has("Teammates")).toBe(false);
-      }
       for (const id of screen.links) {
         const dest = screens.get(id).title;
         expect(
@@ -353,33 +350,26 @@ test("alternate workspaces link only to local work or their account switcher", (
       }
     }
   }
-  for (const name of ["Personal", "Juniper"]) {
-    const inbox = screens.get(picker.actions.get("Open " + name));
-    const projects = follow(inbox, "Projects");
-    expect(follow(projects, "Studio booking", "Choose a studio date").title).toContain(name);
-    expect(follow(projects, "Issues")).toBe(follow(inbox, "Issues"));
-    const brain = screens.get(inbox.actions.get(name === "Personal" ? "Brain" : "Company brain"));
-    const result = screens.get(brain.actions.get("Ask about the studio"));
-    expect(result.title.startsWith(name + " · ")).toBe(true);
-    expect(screens.get(result.actions.get("Switch workspace")).title).toBe(
-      "Switch workspace · " + name,
-    );
-  }
+  const inbox = follow(picker, "Open Juniper");
+  const projects = follow(inbox, "Projects");
+  expect(follow(projects, "Studio booking", "Choose a studio date").title).toContain("Juniper");
+  expect(follow(projects, "Issues")).toBe(follow(inbox, "Issues"));
+  const answer = follow(inbox, "Company brain", "Ask about the studio");
+  expect(answer.title).toBe("Juniper · Company brain");
+  expect(follow(answer, "Switch workspace").title).toBe("Switch workspace · Juniper");
 });
 
 test("the environment determines whether a run uses a personal subscription or the workspace API", () => {
   const chats = [...screens.values()].filter(({ actions }) => actions.has("Choose environment"));
   const agents = new Set();
-  const alternateWorkspaces = new Set();
   for (const chat of chats) {
     const picker = screens.get(chat.actions.get("Choose environment"));
-    if (/^(Personal|Juniper) · /u.test(picker.title)) {
-      const [workspace, agent] = picker.title.split(" · ");
-      alternateWorkspaces.add(workspace);
+    if (picker.title.startsWith("Juniper · ")) {
+      const agent = picker.title.split(" · ")[1];
       const local = screens.get(picker.actions.get("Mira’s MacBook"));
-      expect(local.title).toBe(workspace + " · " + agent + " · Execution on MacBook");
+      expect(local.title).toBe("Juniper · " + agent + " · Execution on MacBook");
       expect(screens.get(local.actions.get("Run " + agent)).title).toBe(
-        workspace + " · " + agent + " · Result on MacBook",
+        "Juniper · " + agent + " · Result on MacBook",
       );
       continue;
     }
@@ -403,7 +393,6 @@ test("the environment determines whether a run uses a personal subscription or t
     expect(screens.get(cloud.actions.get(name)).actions.has("Open main thread")).toBe(true);
   }
   expect(agents).toEqual(new Set(["Run Cleo", "Run Atlas", "Run June", "Run Otto", "Run Sage"]));
-  expect(alternateWorkspaces).toEqual(new Set(["Personal", "Juniper"]));
 });
 
 test("interrupted personal runs require an explicit choice before company billing", () => {

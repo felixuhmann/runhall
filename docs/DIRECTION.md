@@ -4,9 +4,9 @@
 
 ## One account, separate workspaces
 
-A person can own a company, join another team and keep a private workspace on the same installation. The workspace is the tenant. Each has a separate brain, inbox, board, recordings, agents, tools, schedules and billing. The account switcher is personal. A company cannot see which other workspaces its people belong to.
+A person can own a company, join another team and keep a workspace to themselves on the same installation. The workspace is the tenant. Each has a separate brain, inbox, board, recordings, agents, tools, schedules and billing. The account switcher is personal. A company cannot see which other workspaces its people belong to.
 
-Select the workspace name above the sidebar to switch or create another. In the proposed private workspace, only the owner can enter and invitations are disabled. An **Only me** thread inside a company remains tied to that company. The private workspace has its own agents and credentials.
+Select the workspace name above the sidebar to switch or create another. All workspaces are alike. To work alone, invite nobody. An **Only me** thread remains tied to the workspace it was started in.
 
 Switching changes the current view. An agent already running for one company continues there, with its original tools and destination. Nothing follows the user into the next workspace. See the [isolation requirements](requirements/team.md#team-11-keep-workspaces-isolated) and [architecture proposal](architecture/README.md#workspace-isolation).
 

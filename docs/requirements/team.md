@@ -3,10 +3,7 @@
 ```mermaid
 flowchart LR
   U[Sign in] --> W[Select or create a workspace]
-  W --> A[Team workspace]
-  W --> P[Private workspace]
-  P --> Q[Owner only]
-  A --> B[Invite people and register agents]
+  W --> B[Invite people and register agents]
   B --> C[Create workspace activity]
   C --> D[Agent main thread]
   D --> E[Teammate replies in context]
@@ -103,16 +100,6 @@ As a member of several companies, I want to switch workspaces under one sign-in 
 1. The account switcher lists only my memberships and my role in each. Creating a workspace makes me its owner and starts with empty content, connections and membership apart from me.
 2. The current workspace is visible during work. Switching replaces the inbox, drafts, search, live subscriptions and navigation in that tab. A second tab keeps its own workspace.
 3. I can own one workspace and be a member of another. Inviting, promoting, removing or transferring ownership affects only the selected workspace. Company administrators cannot discover a person’s other memberships.
-
-## TEAM-10 Create a private workspace
-
-Draft · First · [Source](../meetings/2026-12-24/decisions.md#team)
-
-As an individual, I want a private workspace with its own tools and memory so I can use agents for personal work independently of every team.
-
-1. Choosing Private creates a workspace for me alone. Other people cannot discover it, join it or receive an invitation to it.
-2. Its agents, recordings, sources, automations, credentials and usage belong there. My employers’ tools and model keys are unavailable. A private company thread stays in its original company.
-3. Leaving or losing access to a company preserves my independent sign-in and private work. Deleting a private workspace leaves company data intact.
 
 ## TEAM-11 Keep workspaces isolated
 
