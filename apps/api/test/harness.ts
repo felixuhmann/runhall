@@ -25,7 +25,8 @@ export function startApp(overrides: Partial<AppOptions> = {}) {
     databaseUrl: env.DATABASE_URL,
     authSecret: env.AUTH_SECRET,
     mailer: smtpMailer({ url: env.SMTP_URL, from: env.MAIL_FROM }),
-    rateLimit: true,
+    rateLimit: false,
+    answerDelay: 0,
     ...overrides,
   });
   afterAll(close);

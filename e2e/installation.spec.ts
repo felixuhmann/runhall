@@ -1,12 +1,32 @@
 import { expect, test } from "@playwright/test";
-import { createWorkspace, heading, newPerson, signUp } from "./person.ts";
+import { linkFor } from "./mail.ts";
+import {
+  createWorkspace,
+  heading,
+  loseAnswer,
+  newPerson,
+  register,
+  signIn,
+  signUp,
+} from "./person.ts";
 
 test("the first person runs the installation and decides who can sign up", async ({ browser }) => {
+  const leo = await newPerson(browser, "Leo Park");
+  await register(leo);
   const mira = await newPerson(browser, "Mira Klein");
   await mira.page.goto("/sign-up");
   await expect(mira.page.getByText(/you become its admin/u)).toBeVisible();
   await signUp(mira);
   const workspace = await createWorkspace(mira.page, "Team", "Forma Studio");
+
+  // Leo signed up in time but confirms too late, and learns what to do instead.
+  await leo.page.goto(await linkFor(leo.email));
+  await expect(heading(leo.page, "You need an invitation")).toBeVisible();
+  await leo.page.getByRole("link", { name: "Sign in" }).click();
+  await signIn(leo);
+  await expect(heading(leo.page, "You need an invitation")).toBeVisible();
+  await leo.page.getByRole("link", { name: "Sign in" }).click();
+  await expect(heading(leo.page, "Sign in")).toBeVisible();
 
   const sam = await newPerson(browser, "Sam Stone");
   await sam.page.goto("/sign-in");
@@ -15,12 +35,15 @@ test("the first person runs the installation and decides who can sign up", async
   await sam.page.goto("/sign-up");
   await expect(heading(sam.page, "You need an invitation")).toBeVisible();
 
+  // The screen shows what the server has, even when its answer gets lost.
   await mira.page.goto(workspace + "/settings");
   await mira.page.getByRole("link", { name: "Installation settings" }).click();
   await expect(mira.page.getByText("Sign-ups are by invitation")).toBeVisible();
+  await loseAnswer(mira.page, "**/api/installation");
   await mira.page.getByRole("button", { name: "Open sign-ups" }).click();
   await mira.page.getByRole("dialog").getByRole("button", { name: "Open sign-ups" }).click();
   await expect(mira.page.getByText("Sign-ups are open")).toBeVisible();
+  await expect(mira.page.getByRole("alert")).toHaveCount(0);
 
   await signUp(sam);
   await sam.page.goto("/installation");

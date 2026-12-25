@@ -6,7 +6,7 @@ The owner and admins of a team workspace invite people by email, change roles, s
 
 - `invite` emails a link that works for one address.
 - `join` lets that person create an account, or sign in, and enter the workspace.
-- `resend-revoke` replaces or withdraws an open invitation.
+- `resend-revoke` replaces the link of an open invitation and keeps its role, or withdraws it.
 - `role` moves someone between member and admin.
 - `transfer` makes a teammate the owner. The former owner stays as an admin.
 - `remove-leave` ends access right away.
@@ -42,5 +42,7 @@ Preconditions:
 
 - Invitations end when the person who sent them is removed or stops being an admin.
 - Members and unexpired invitations share the 20 seats.
-- Someone signed in with a different address sees which address the invitation is for, and `Sign out`.
+- Someone signed in with a different address sees which address the invitation is for, and `Sign out`. That includes members of the workspace.
+- If `Create account and join` is cut off, pressing it again with the same password continues.
+- Outside development, one person can send 30 emails an hour to others, and 5 to the same person.
 - An address that already has an account chooses `Sign in` on the invitation screen, then `Accept invitation`.

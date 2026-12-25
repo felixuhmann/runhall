@@ -1,5 +1,6 @@
 import { endpoints } from "@company/shared";
 import type { Context, Hono, MiddlewareHandler } from "hono";
+import { rateLimiter } from "hono-rate-limiter";
 import { z } from "zod";
 import { editInstallation, signUpsOn } from "../services/installation.ts";
 import { acceptInvitation, previewInvitation, signUpInvited } from "../services/joining.ts";
@@ -8,6 +9,7 @@ import {
   invite,
   listPeople,
   removeMember,
+  resendInvitation,
   revokeInvitation,
   sendPasswordReset,
   transferOwnership,
@@ -74,10 +76,16 @@ async function readCall<Path extends string, Input extends z.ZodType>(
   };
 }
 
+interface Guards {
+  authenticate: MiddlewareHandler<AppEnv>;
+  /** Caps the emails one person can send to others. Counts are kept in this process. */
+  limitEmails: boolean;
+}
+
 export function registerRoutes(
   app: Hono<AppEnv>,
   runtime: Runtime,
-  authenticate: MiddlewareHandler<AppEnv>,
+  { authenticate, limitEmails }: Guards,
 ) {
   function open<Path extends string, Input extends z.ZodType, Output extends z.ZodType>(
     endpoint: Endpoint<Path, Input, Output>,
@@ -91,10 +99,37 @@ export function registerRoutes(
   function signedIn<Path extends string, Input extends z.ZodType, Output extends z.ZodType>(
     endpoint: Endpoint<Path, Input, Output>,
     handle: (actor: Actor, call: Call<Path, Input>) => Promise<z.output<Output>>,
+    ...limits: Array<MiddlewareHandler<AppEnv>>
   ) {
-    app.on(endpoint.method, endpoint.path, authenticate, async (c) =>
+    app.on(endpoint.method, endpoint.path, authenticate, ...limits, async (c) =>
       c.json(await handle(c.get("actor"), await readCall(c, endpoint.input))),
     );
+  }
+
+  const emailLimit = (limit: number, keyOf: (c: Context<AppEnv>) => Promise<string> | string) =>
+    rateLimiter<AppEnv>({
+      windowMs: 60 * 60 * 1000,
+      limit,
+      keyGenerator: keyOf,
+      skip: () => !limitEmails,
+      skipFailedRequests: true,
+      handler: () => {
+        throw new Problem("too_many_emails");
+      },
+    });
+  const perSender = emailLimit(30, (c) => c.get("actor").id);
+
+  /** For a request that emails someone else. `recipient` names that person in any stable way. */
+  function emailing<Path extends string, Input extends z.ZodType, Output extends z.ZodType>(
+    endpoint: Endpoint<Path, Input, Output>,
+    recipient: (call: Call<Path, Input>) => string,
+    handle: (actor: Actor, call: Call<Path, Input>) => Promise<z.output<Output>>,
+  ) {
+    const perRecipient = emailLimit(
+      5,
+      async (c) => c.get("actor").id + " " + recipient(await readCall(c, endpoint.input)),
+    );
+    signedIn(endpoint, handle, perSender, perRecipient);
   }
 
   signedIn(endpoints.me, (actor) => me(runtime, actor));
@@ -137,14 +172,25 @@ export function registerRoutes(
       userId: param("userId"),
     }),
   );
-  signedIn(endpoints.sendPasswordReset, (actor, { param }) =>
-    sendPasswordReset(runtime, actor, {
-      workspaceId: param("workspaceId"),
-      userId: param("userId"),
-    }),
+  emailing(
+    endpoints.sendPasswordReset,
+    ({ param }) => param("userId"),
+    (actor, { param }) =>
+      sendPasswordReset(runtime, actor, {
+        workspaceId: param("workspaceId"),
+        userId: param("userId"),
+      }),
   );
-  signedIn(endpoints.invite, (actor, { input, param }) =>
-    invite(runtime, actor, param("workspaceId"), input),
+  emailing(
+    endpoints.invite,
+    ({ input }) => input.email,
+    (actor, { input, param }) => invite(runtime, actor, param("workspaceId"), input),
+  );
+  emailing(
+    endpoints.resendInvitation,
+    ({ param }) => param("invitationId"),
+    (actor, { param }) =>
+      resendInvitation(runtime, actor, param("workspaceId"), param("invitationId")),
   );
   signedIn(endpoints.revokeInvitation, (actor, { param }) =>
     revokeInvitation(runtime, actor, param("workspaceId"), param("invitationId")),

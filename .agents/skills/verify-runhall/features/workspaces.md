@@ -34,5 +34,6 @@ Preconditions:
 ## Gotchas
 
 - A new team opens on `Welcome`. A private workspace opens on `Inbox`.
+- If the answer to `Create workspace` is lost and the form then changes, the next try says that an earlier try already created a workspace. Pressing the button again creates the second one.
 - With one workspace, `/` opens it. With several, `/` opens the list.
 - The workspace link in the sidebar reads as its name followed by `Switch workspace`.

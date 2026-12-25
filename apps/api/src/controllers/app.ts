@@ -67,6 +67,6 @@ export function createApp({ clientIpHeader, ...options }: AppOptions) {
     await next();
   });
 
-  registerRoutes(app, runtime, authenticate);
+  registerRoutes(app, runtime, { authenticate, limitEmails: options.rateLimit });
   return { app, close: () => runtime.database.close() };
 }

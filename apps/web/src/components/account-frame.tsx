@@ -1,31 +1,29 @@
 import type { Me } from "@company/shared";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { LogOut } from "lucide-react";
 import type { ReactNode } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link } from "react-router";
 import { Avatar, Logo } from "@/components/brand";
 import { ErrorText } from "@/components/feedback";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { callAuth } from "@/lib/api";
 import { explain } from "@/lib/messages";
-import { announceSignOut } from "@/lib/queries";
+import { signedOutHere } from "@/lib/queries";
 
-/** Ends the session. Leaves for the sign-in screen, or with `stay` keeps the current one. */
-export function SignOut({ stay = false }: { stay?: boolean }) {
-  const navigate = useNavigate();
+/** Ends the session and loads the next page anew. With `next` it is a full button, not an icon. */
+export function SignOut({ next }: { next?: string }) {
+  const client = useQueryClient();
   const signOut = useMutation({
     mutationFn: () => callAuth("sign-out", {}),
-    onSuccess: () => {
-      if (!stay) {
-        void navigate("/sign-in");
-      }
-      announceSignOut();
+    onSuccess: async () => {
+      await signedOutHere(client);
+      window.location.replace(next ?? "/sign-in");
     },
   });
   return (
     <>
       <Button
-        variant={stay ? "primary" : "icon"}
+        variant={next ? "primary" : "icon"}
         aria-label="Sign out"
         title="Sign out"
         pending={signOut.isPending}
@@ -33,9 +31,29 @@ export function SignOut({ stay = false }: { stay?: boolean }) {
           signOut.mutate();
         }}
       >
-        {stay ? "Sign out" : <LogOut aria-hidden className="size-4" />}
+        {next ? "Sign out" : <LogOut aria-hidden className="size-4" />}
       </Button>
       {signOut.error ? <ErrorText>{explain(signOut.error)}</ErrorText> : null}
+    </>
+  );
+}
+
+/**
+ * For a link that may concern another account than the one signed in here. `next` is where to go
+ * after signing out.
+ */
+export function StillSignedIn({ me, next }: { me: Me; next: string }) {
+  return (
+    <>
+      <p className="mt-3 mb-8 text-muted wrap-anywhere">
+        You are signed in as {me.user.email}. To use another account, sign out first.
+      </p>
+      <div className="flex flex-wrap gap-3">
+        <Link to="/" className={buttonVariants({ variant: "outline" })}>
+          Continue as {me.user.name}
+        </Link>
+        <SignOut next={next} />
+      </div>
     </>
   );
 }

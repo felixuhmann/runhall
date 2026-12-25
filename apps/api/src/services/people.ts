@@ -175,11 +175,12 @@ export async function sendPasswordReset(
   return null;
 }
 
-export async function invite(
+/** Saves an invitation with a new link and emails it. An address has at most one, so it replaces. */
+async function sendInvitation(
   { database, mailer, baseUrl }: Runtime,
   actor: Actor,
   workspaceId: string,
-  input: { email: string; role: MemberRole },
+  choose: (records: WorkspaceRecords) => Promise<{ email: string; role: MemberRole }>,
 ): Promise<Invitation> {
   const token = newToken();
   const { invitation, workspace } = await enter(
@@ -187,18 +188,20 @@ export async function invite(
     { userId: actor.id, workspaceId, action: "people.manage", lock: true },
     async (entry) => {
       const { records } = entry;
-      if (await records.memberByEmail(input.email)) {
+      const { email, role } = await choose(records);
+      if (await records.memberByEmail(email)) {
         throw new Problem("already_member");
       }
       const members = await records.members();
       const others = (await records.invitations()).filter(
-        (row) => isLive(row) && row.email !== input.email,
+        (row) => isLive(row) && row.email !== email,
       );
       if (members.length + others.length >= SEAT_LIMIT) {
         throw new Problem("seats_full");
       }
       const saved = await records.saveInvitation({
-        ...input,
+        email,
+        role,
         tokenHash: hashToken(token),
         invitedBy: actor.id,
         expiresAt: invitationExpiry(),
@@ -224,6 +227,28 @@ export async function invite(
   );
   return toInvitation(invitation);
 }
+
+export const invite = (
+  runtime: Runtime,
+  actor: Actor,
+  workspaceId: string,
+  input: { email: string; role: MemberRole },
+) => sendInvitation(runtime, actor, workspaceId, () => Promise.resolve(input));
+
+/** Reads the role from the stored invitation. The caller's screen may show an older one. */
+export const resendInvitation = (
+  runtime: Runtime,
+  actor: Actor,
+  workspaceId: string,
+  invitationId: string,
+) =>
+  sendInvitation(runtime, actor, workspaceId, async (records) => {
+    const invitation = await records.invitation({ id: invitationId });
+    if (!invitation) {
+      throw new Problem("not_found");
+    }
+    return invitation;
+  });
 
 export function revokeInvitation(
   { database }: Runtime,

@@ -8,13 +8,13 @@ import { Link, useSearchParams } from "react-router";
 import type { z } from "zod";
 import { ErrorText, Loaded, Notice } from "@/components/feedback";
 import { Heading } from "@/components/heading";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
 import { callAuth, reasonOf } from "@/lib/api";
 import { explain } from "@/lib/messages";
 import { accountPath, safeNext } from "@/lib/next";
-import { meQuery, signUpPolicyQuery } from "@/lib/queries";
-import { SendConfirmation } from "@/routes/verify-email";
+import { meQuery, signInHere, signUpPolicyQuery } from "@/lib/queries";
+import { NeedInvitation, SendConfirmation } from "@/routes/verify-email";
 
 function useAccountSearch() {
   const [search] = useSearchParams();
@@ -33,7 +33,7 @@ export function SignIn() {
   const client = useQueryClient();
   const policy = useQuery(signUpPolicyQuery);
   const signIn = useMutation({
-    mutationFn: (input: z.infer<typeof signInInput>) => callAuth("sign-in/email", input),
+    mutationFn: (input: z.infer<typeof signInInput>) => signInHere(input),
     // The router moves on once the account is known.
     onSuccess: () => client.refetchQueries({ queryKey: meQuery.queryKey }),
   });
@@ -42,6 +42,11 @@ export function SignIn() {
     defaultValues: { email: email ?? "", password: "" },
   });
   const { errors } = form.formState;
+  const isUnconfirmed = reasonOf(signIn.error) === "EMAIL_NOT_VERIFIED";
+  const isInviteOnly = policy.data?.signUps === "invited";
+  if (isUnconfirmed && isInviteOnly) {
+    return <NeedInvitation next={next} />;
+  }
   return (
     <>
       <Heading title="Sign in" />
@@ -88,10 +93,10 @@ export function SignIn() {
           </Link>
         </div>
       </form>
-      {signIn.variables && reasonOf(signIn.error) === "EMAIL_NOT_VERIFIED" ? (
+      {signIn.variables && isUnconfirmed ? (
         <SendConfirmation email={signIn.variables.email} next={next} />
       ) : null}
-      {policy.data?.signUps === "invited" ? (
+      {isInviteOnly ? (
         <Aside>New here? Open the link in your invitation to create an account.</Aside>
       ) : (
         <Aside>
@@ -111,20 +116,7 @@ export function SignUp() {
   return (
     <Loaded query={query}>
       {({ signUps }) =>
-        signUps === "invited" ? (
-          <>
-            <Heading title="You need an invitation" />
-            <p className="mt-3 mb-8 text-muted">
-              Only invited people can create an account here. Ask a workspace owner or admin to
-              invite you, then open the link in the email.
-            </p>
-            <Link to={accountPath("/sign-in", next)} className={buttonVariants()}>
-              Sign in
-            </Link>
-          </>
-        ) : (
-          <SignUpForm signUps={signUps} />
-        )
+        signUps === "invited" ? <NeedInvitation next={next} /> : <SignUpForm signUps={signUps} />
       }
     </Loaded>
   );

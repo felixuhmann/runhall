@@ -8,6 +8,7 @@ import {
   joinAsNewAccount,
   newPerson,
   openTeammate,
+  register,
   signIn,
   signUp,
 } from "./person.ts";
@@ -116,12 +117,7 @@ test("ownership moves to one teammate and the former owner stays as an admin", a
 test("an unconfirmed account cannot sign in, and can ask for a new link", async ({ browser }) => {
   const mira = await newPerson(browser, "Mira Klein");
   const { page, email } = mira;
-  await page.goto("/sign-up");
-  await page.getByLabel("Name").fill(mira.name);
-  await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password").fill(mira.password);
-  await page.getByRole("button", { name: "Create account" }).click();
-  await expect(heading(page, "Confirm your email")).toBeVisible();
+  await register(mira);
 
   await page.goto("/sign-in");
   await signIn(mira);

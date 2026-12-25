@@ -47,6 +47,8 @@ const actions = {
     actor.call(endpoints.editWorkspace, { workspaceId }, { name: "New", timeZone: "UTC" }),
   invite: (actor: Person, workspaceId: string) =>
     actor.call(endpoints.invite, { workspaceId }, { email: newEmail(), role: "member" }),
+  resend: (actor: Person, workspaceId: string, invitationId: string) =>
+    actor.call(endpoints.resendInvitation, { workspaceId, invitationId }, null),
   revoke: (actor: Person, workspaceId: string, invitationId: string) =>
     actor.call(endpoints.revokeInvitation, { workspaceId, invitationId }, null),
   changeRole: (actor: Person, workspaceId: string) =>
@@ -63,6 +65,7 @@ type ActionName = keyof typeof actions;
 const every: Array<ActionName> = [
   "edit",
   "invite",
+  "resend",
   "revoke",
   "changeRole",
   "remove",
@@ -186,9 +189,15 @@ describe("a workspace", () => {
       owner: { userId: owner.id, name: "Owner" },
       lastEdit: null,
     });
-    await expect(
-      owner.ask(endpoints.createWorkspace, { workspaceId }, { ...input, name: "Changed" }),
-    ).resolves.toEqual(first);
+    await expect(owner.ask(endpoints.createWorkspace, { workspaceId }, input)).resolves.toEqual(
+      first,
+    );
+    for (const change of [{ name: "Changed" }, { kind: "private" }, { timeZone: "UTC" }] as const) {
+      const changed = { ...input, ...change };
+      await expect(
+        outcome(owner.call(endpoints.createWorkspace, { workspaceId }, changed)),
+      ).resolves.toEqual(problem(409, "already_created"));
+    }
     await expect(
       outcome(other.call(endpoints.createWorkspace, { workspaceId }, input)),
     ).resolves.toEqual(problem(404, "not_found"));

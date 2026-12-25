@@ -30,7 +30,7 @@ app() { node scripts/verify-app.mjs "$@"; }
 app up
 ```
 
-`up` returns once the app answers. It prints the address and the evidence folder. The app has its own ports and a new database that nobody has claimed, so it never touches the data behind `pnpm run dev`. It serves the working tree and reloads on edits. One copy runs per checkout, so use another worktree to run a second one.
+`up` returns once the app answers. It prints the address and the evidence folder. The app has its own ports and a new database that nobody has claimed, so it never touches the data behind `pnpm run dev`. It serves the working tree and reloads on edits. It can run beside `pnpm run dev` and `pnpm run test:e2e`. One throwaway copy runs per checkout, so use another worktree to run a second one.
 
 ## Doctor
 

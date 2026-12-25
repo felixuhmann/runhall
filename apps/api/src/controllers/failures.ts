@@ -16,6 +16,8 @@ const statuses = {
   mail_failed: 502,
   invite_only: 403,
   already_registered: 409,
+  already_created: 409,
+  too_many_emails: 429,
 } as const satisfies Record<ProblemCode, number>;
 
 export const onError: ErrorHandler = (error, c) => {

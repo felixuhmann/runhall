@@ -51,6 +51,22 @@ export const existingAccount = ({ url }: { url: string }): Email => ({
   ),
 });
 
+/** For someone who signs up again before confirming the address. */
+export const finishSignUp = ({ url }: { url: string }): Email => ({
+  subject: "Finish creating your Runhall account",
+  body: (
+    <EmailLayout
+      preview="Choose your password to confirm this address."
+      title="Finish creating your account"
+      action={{ label: "Choose a password", url }}
+      footnote="If you did not create a Runhall account, ignore this email."
+    >
+      Someone signed up with this address more than once. If it was you, choose the password you
+      want to use. That also confirms your address. The link works once and expires in an hour.
+    </EmailLayout>
+  ),
+});
+
 /** Takes names that already went through `plain`. */
 export const invitationEmail = ({
   inviter,

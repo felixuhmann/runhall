@@ -10,8 +10,10 @@ export interface RuntimeOptions {
   databaseUrl: string;
   authSecret: string;
   mailer: Mailer;
-  /** Limits sign-in, sign-up and reset attempts per client address. */
+  /** Limits sign-in, sign-up and reset attempts per client address, and emails per sender. */
   rateLimit: boolean;
+  /** The least milliseconds an answer takes that could otherwise reveal an account by its speed. */
+  answerDelay?: number;
 }
 
 export interface Runtime {
@@ -37,6 +39,7 @@ export function createRuntime(options: RuntimeOptions): Runtime {
     baseUrl,
     secret: options.authSecret,
     rateLimit: options.rateLimit,
+    answerDelay: options.answerDelay,
   });
   return { database, auth, mailer, baseUrl };
 }

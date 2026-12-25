@@ -14,7 +14,7 @@ import { BackLink } from "@/components/layout";
 import { TimeZoneSelect, localTimeZone } from "@/components/time-zone";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
-import { call } from "@/lib/api";
+import { call, codeOf } from "@/lib/api";
 import { describeAccess, explain } from "@/lib/messages";
 import { useChange } from "@/lib/queries";
 
@@ -97,7 +97,7 @@ const kinds: Array<{ kind: WorkspaceKind; icon: LucideIcon; text: string }> = [
 ];
 
 export function NewWorkspace({ me }: { me: Me }) {
-  const [workspaceId] = useState(() => crypto.randomUUID());
+  const [workspaceId, setWorkspaceId] = useState(() => crypto.randomUUID());
   const navigate = useNavigate();
   const create = useChange(workspaceId, (input: z.infer<typeof createWorkspaceInput>) =>
     call(endpoints.createWorkspace, { workspaceId }, input),
@@ -122,6 +122,11 @@ export function NewWorkspace({ me }: { me: Me }) {
                 void navigate(`/w/${id}/${kind === "team" ? "welcome" : "inbox"}`, {
                   replace: true,
                 }),
+              onError: (error) => {
+                if (codeOf(error) === "already_created") {
+                  setWorkspaceId(crypto.randomUUID());
+                }
+              },
             });
           })(event)
         }

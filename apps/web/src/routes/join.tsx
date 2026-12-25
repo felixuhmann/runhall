@@ -11,31 +11,21 @@ import { Heading } from "@/components/heading";
 import { ActionRow, Panel } from "@/components/layout";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
-import { call, callAuth, codeOf } from "@/lib/api";
+import { call, codeOf, reasonOf } from "@/lib/api";
 import { explain, roleAccess, roleName } from "@/lib/messages";
 import { accountPath } from "@/lib/next";
-import { joinQuery, meQuery } from "@/lib/queries";
+import { joinQuery, meQuery, signInHere } from "@/lib/queries";
 
 export function Join({ me }: { me: Me | null }) {
   const { workspaceId = "", token = "" } = useParams();
-  if (me?.workspaces.some(({ id }) => id === workspaceId)) {
-    return <Navigate to={`/w/${workspaceId}/inbox`} replace />;
-  }
-  return <Invited me={me} workspaceId={workspaceId} token={token} />;
-}
-
-function Invited({
-  me,
-  workspaceId,
-  token,
-}: {
-  me: Me | null;
-  workspaceId: string;
-  token: string;
-}) {
   const query = useQuery(joinQuery(workspaceId, token));
   const here = `/join/${workspaceId}/${token}`;
-  if (!me && codeOf(query.error) === "not_found") {
+  const isUsedUp = codeOf(query.error) === "not_found";
+  const isMember = me?.workspaces.some(({ id }) => id === workspaceId);
+  if (isMember && (isUsedUp || query.data?.email === me?.user.email)) {
+    return <Navigate to={`/w/${workspaceId}/inbox`} replace />;
+  }
+  if (!me && isUsedUp) {
     return (
       <>
         <Unavailable />
@@ -75,12 +65,15 @@ interface InvitationLink {
   token: string;
 }
 
-/** Once the account lists the workspace, Join sends the person there. */
+/**
+ * Once the account lists the workspace, Join sends the person there. Reads it after a failure too,
+ * since signing in or joining may have worked although the answer got lost.
+ */
 function useJoin<Input>(mutationFn: (input: Input) => Promise<WorkspaceSummary>) {
   const client = useQueryClient();
   return useMutation({
     mutationFn,
-    onSuccess: () => client.refetchQueries({ queryKey: meQuery.queryKey }),
+    onSettled: () => client.refetchQueries({ queryKey: meQuery.queryKey }),
   });
 }
 
@@ -97,8 +90,18 @@ function JoinAsNewAccount({
   here: string;
 }) {
   const join = useJoin(async (input: { name: string; password: string }) => {
-    await call(endpoints.signUpInvited, {}, { ...link, ...input });
-    await callAuth("sign-in/email", { email, password: input.password });
+    // An earlier try may have been cut off after this step. The same password then signs in.
+    const taken = await call(endpoints.signUpInvited, {}, { ...link, ...input }).catch(
+      (error: unknown) => {
+        if (codeOf(error) !== "already_registered") {
+          throw error;
+        }
+        return error;
+      },
+    );
+    await signInHere({ email, password: input.password }).catch((error: unknown) => {
+      throw taken && reasonOf(error) === "INVALID_EMAIL_OR_PASSWORD" ? taken : error;
+    });
     return await call(endpoints.acceptInvitation, {}, link);
   });
   const form = useForm({
@@ -181,7 +184,7 @@ function NextStep({
           This invitation is for {email}. You are signed in as {me.user.email}. Sign out, then
           continue with {email}.
         </p>
-        <SignOut stay />
+        <SignOut next={here} />
       </>
     );
   }

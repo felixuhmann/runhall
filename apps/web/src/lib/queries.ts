@@ -8,9 +8,11 @@ import {
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query";
-import { call, codeOf, reasonOf, verifyEmail } from "./api.ts";
+import { call, codeOf, reasonOf, signIn, verifyEmail } from "./api.ts";
 
 const meKey = ["me"];
+/** Everything cached for one workspace sits under this, so it can be reloaded or forgotten at once. */
+const workspaceKey = (workspaceId: string) => ["w", workspaceId];
 
 /** Resolves to null when signed out. */
 export const meQuery = queryOptions({
@@ -38,19 +40,19 @@ export const signUpPolicyQuery = queryOptions({
 
 export const workspaceQuery = (workspaceId: string) =>
   queryOptions({
-    queryKey: [workspaceId, "workspace"],
+    queryKey: [...workspaceKey(workspaceId), "workspace"],
     queryFn: ({ signal }) => call(endpoints.workspace, { workspaceId }, null, signal),
   });
 
 export const peopleQuery = (workspaceId: string) =>
   queryOptions({
-    queryKey: [workspaceId, "people"],
+    queryKey: [...workspaceKey(workspaceId), "people"],
     queryFn: ({ signal }) => call(endpoints.people, { workspaceId }, null, signal),
   });
 
 export const joinQuery = (workspaceId: string, token: string) =>
   queryOptions({
-    queryKey: [workspaceId, "join", token],
+    queryKey: ["join", workspaceId, token],
     queryFn: ({ signal }) => call(endpoints.previewInvitation, {}, { workspaceId, token }, signal),
   });
 
@@ -65,7 +67,7 @@ export const verifyQuery = (token: string) =>
 /** Forgets every workspace, or every workspace except `keep`. */
 export function dropWorkspaces(client: QueryClient, keep?: string) {
   client.removeQueries({
-    predicate: ({ queryKey: [scope] }) => scope !== meKey[0] && scope !== keep,
+    predicate: ({ queryKey: [scope, id] }) => scope === "w" && id !== keep,
   });
 }
 
@@ -78,7 +80,7 @@ export function useChange<Output, Input = void>(
   return useMutation({
     mutationFn,
     onSettled: () => {
-      void client.invalidateQueries({ queryKey: [workspaceId] });
+      void client.invalidateQueries({ queryKey: workspaceKey(workspaceId) });
       void client.invalidateQueries({ queryKey: meKey });
     },
   });
@@ -106,10 +108,11 @@ export function createClient(): QueryClient {
         if (code === "unauthenticated") {
           void forgetAccount(client);
         }
-        if (code === "not_found" && queryKey[1] !== "join") {
+        const [scope, id, what] = queryKey;
+        if (code === "not_found" && scope === "w") {
           void client.invalidateQueries({ queryKey: meKey });
-          if (queryKey[1] !== "workspace") {
-            void client.invalidateQueries({ queryKey: [queryKey[0], "workspace"] });
+          if (what !== "workspace") {
+            void client.invalidateQueries({ queryKey: [scope, id, "workspace"] });
           }
         }
       },
@@ -125,19 +128,31 @@ export function createClient(): QueryClient {
   return client;
 }
 
-const sessionChannel = "runhall-session";
+// One channel both sends and listens, because a channel does not hear itself.
+const session = new BroadcastChannel("runhall-session");
 
-/** Tells every open tab, including this one, that the session ended. */
-export function announceSignOut() {
-  const channel = new BroadcastChannel(sessionChannel);
-  channel.postMessage("signed-out");
-  channel.close();
+/** Signs in and tells this browser's other windows, which share the session. */
+export async function signInHere(input: { email: string; password: string }) {
+  session.postMessage(await signIn(input));
 }
 
-export function onSignOut(listener: () => void): () => void {
-  const channel = new BroadcastChannel(sessionChannel);
-  channel.addEventListener("message", listener);
+/** Clears this window, then tells the others that nobody is signed in. */
+export async function signedOutHere(client: QueryClient) {
+  await forgetAccount(client);
+  session.postMessage(null);
+}
+
+/** Switches this window to the account another window just signed in to, or signs it out. */
+export function followOtherWindows(client: QueryClient): () => void {
+  const follow = ({ data }: MessageEvent<unknown>) => {
+    if (data === null) {
+      void forgetAccount(client);
+    } else if (data !== client.getQueryData<Me | null>(meKey)?.user.id) {
+      void forgetAccount(client).then(() => client.resetQueries({ queryKey: meKey }));
+    }
+  };
+  session.addEventListener("message", follow);
   return () => {
-    channel.close();
+    session.removeEventListener("message", follow);
   };
 }

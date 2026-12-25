@@ -111,6 +111,8 @@ export const problemCode = z.enum([
   "mail_failed",
   "invite_only",
   "already_registered",
+  "already_created",
+  "too_many_emails",
 ]);
 export type ProblemCode = z.infer<typeof problemCode>;
 export const problem = z.object({ error: problemCode });

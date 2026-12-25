@@ -5,7 +5,7 @@ import { Navigate, Outlet, Route, Routes, useLocation, useSearchParams } from "r
 import { AccountFrame } from "@/components/account-frame";
 import { Loaded, Unavailable } from "@/components/feedback";
 import { accountPath, safeNext } from "@/lib/next";
-import { forgetAccount, meQuery, onSignOut } from "@/lib/queries";
+import { dropWorkspaces, followOtherWindows, meQuery } from "@/lib/queries";
 import { InboxScreen, Welcome } from "@/routes/inbox";
 import { InstallationSettings } from "@/routes/installation";
 import { Invite } from "@/routes/invite";
@@ -22,7 +22,7 @@ import { NewWorkspace, Start, Workspaces } from "@/routes/workspaces";
 export function App() {
   const client = useQueryClient();
   const query = useQuery(meQuery);
-  useEffect(() => onSignOut(() => void forgetAccount(client)), [client]);
+  useEffect(() => followOtherWindows(client), [client]);
   return (
     <Loaded query={query} frame={(state) => <AccountFrame me={null}>{state}</AccountFrame>}>
       {(me) => <Screens key={me?.user.id} me={me} />}
@@ -33,17 +33,11 @@ export function App() {
 function Screens({ me }: { me: Me | null }) {
   return (
     <Routes>
-      <Route
-        element={
-          <AccountFrame me={me}>
-            <Outlet />
-          </AccountFrame>
-        }
-      >
+      <Route element={<OutsideWorkspaces me={me} />}>
         <Route path="/join/:workspaceId/:token" element={<Join me={me} />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
-        <Route path="/reset-password" element={<ResetPassword />} />
-        <Route path="/verify-email" element={<VerifyEmail />} />
+        <Route path="/reset-password" element={<ResetPassword me={me} />} />
+        <Route path="/verify-email" element={<VerifyEmail me={me} />} />
         <Route element={me ? <Continue /> : <Outlet />}>
           <Route path="/sign-in" element={<SignIn />} />
           <Route path="/sign-up" element={<SignUp />} />
@@ -75,6 +69,19 @@ function Screens({ me }: { me: Me | null }) {
         </Route>
       ) : null}
     </Routes>
+  );
+}
+
+/** Nothing of a workspace stays in memory here, so Back cannot show one the person has left. */
+function OutsideWorkspaces({ me }: { me: Me | null }) {
+  const client = useQueryClient();
+  useEffect(() => {
+    dropWorkspaces(client);
+  }, [client]);
+  return (
+    <AccountFrame me={me}>
+      <Outlet />
+    </AccountFrame>
   );
 }
 

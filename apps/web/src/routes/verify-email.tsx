@@ -1,5 +1,7 @@
+import type { Me } from "@company/shared";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router";
+import { StillSignedIn } from "@/components/account-frame";
 import { ErrorText, Loaded, Notice } from "@/components/feedback";
 import { Heading } from "@/components/heading";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -30,13 +32,35 @@ export function SendConfirmation({ email, next }: { email: string; next: string 
   );
 }
 
+/** Someone who signed up while anyone could, and confirms after that ended, lands here too. */
+export function NeedInvitation({ next }: { next: string }) {
+  return (
+    <>
+      <Heading title="You need an invitation" />
+      <p className="mt-3 mb-8 text-muted">
+        Only invited people can create an account here. Ask a workspace owner or admin to invite
+        you, then open the link in the email.
+      </p>
+      {/* Loads anew, because the sign-in screen itself shows this after a refused try. */}
+      <Link reloadDocument to={accountPath("/sign-in", next)} className={buttonVariants()}>
+        Sign in
+      </Link>
+    </>
+  );
+}
+
 const deadLink = new Set(["TOKEN_EXPIRED", "INVALID_TOKEN", "USER_NOT_FOUND"]);
 
-export function VerifyEmail() {
+export function VerifyEmail({ me }: { me: Me | null }) {
   const [search] = useSearchParams();
-  const signIn = accountPath("/sign-in", safeNext(search.get("next")));
+  const next = safeNext(search.get("next"));
+  const signIn = accountPath("/sign-in", next);
   const query = useQuery(verifyQuery(search.get("token") ?? ""));
-  if (deadLink.has(reasonOf(query.error) ?? "")) {
+  const reason = reasonOf(query.error) ?? "";
+  if (reason === "invite_only") {
+    return <NeedInvitation next={next} />;
+  }
+  if (deadLink.has(reason)) {
     return (
       <>
         <Heading title="This link does not work" />
@@ -52,10 +76,16 @@ export function VerifyEmail() {
       {() => (
         <>
           <Heading title="Email confirmed" />
-          <p className="mt-3 mb-8 text-muted">Sign in with the password you chose.</p>
-          <Link to={signIn} className={buttonVariants()}>
-            Sign in
-          </Link>
+          {me ? (
+            <StillSignedIn me={me} next={signIn} />
+          ) : (
+            <>
+              <p className="mt-3 mb-8 text-muted">Sign in with the password you chose.</p>
+              <Link to={signIn} className={buttonVariants()}>
+                Sign in
+              </Link>
+            </>
+          )}
         </>
       )}
     </Loaded>

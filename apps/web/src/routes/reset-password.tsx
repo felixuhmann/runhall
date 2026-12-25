@@ -1,8 +1,10 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { PASSWORD_LENGTH, requestResetInput, resetPasswordInput } from "@company/shared";
+import type { Me } from "@company/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { Link, useNavigate, useSearchParams } from "react-router";
+import { StillSignedIn } from "@/components/account-frame";
 import { ErrorText, Notice } from "@/components/feedback";
 import { Heading } from "@/components/heading";
 import { BackLink } from "@/components/layout";
@@ -55,15 +57,23 @@ export function ForgotPassword() {
   );
 }
 
-export function ResetPassword() {
+const afterReset = "/sign-in?reset=done";
+
+export function ResetPassword({ me }: { me: Me | null }) {
   const [search] = useSearchParams();
   const token = search.get("token");
-  const navigate = useNavigate();
   const client = useQueryClient();
+  const navigate = useNavigate();
   const reset = useMutation({
     mutationFn: (input: { newPassword: string; token: string }) =>
       callAuth("reset-password", input),
-    onSuccess: () => client.refetchQueries({ queryKey: meQuery.queryKey }),
+    // Resetting your own password ends your session. Whoever is still signed in is someone else.
+    onSuccess: async () => {
+      await client.refetchQueries({ queryKey: meQuery.queryKey });
+      if (!client.getQueryData(meQuery.queryKey)) {
+        void navigate(afterReset, { replace: true });
+      }
+    },
   });
   const form = useForm({
     resolver: zodResolver(resetPasswordInput),
@@ -81,6 +91,14 @@ export function ResetPassword() {
       </>
     );
   }
+  if (me && reset.isSuccess) {
+    return (
+      <>
+        <Heading title="The password is changed" />
+        <StillSignedIn me={me} next={afterReset} />
+      </>
+    );
+  }
   return (
     <>
       <Heading title="Choose a new password" />
@@ -90,10 +108,7 @@ export function ResetPassword() {
         className="mt-8 grid gap-6"
         onSubmit={(event) =>
           void form.handleSubmit(({ newPassword }) => {
-            reset.mutate(
-              { newPassword, token },
-              { onSuccess: () => void navigate("/sign-in?reset=done", { replace: true }) },
-            );
+            reset.mutate({ newPassword, token });
           })(event)
         }
       >

@@ -32,9 +32,9 @@ export function Teammates() {
         return (
           <>
             <div className="flex flex-wrap items-start justify-between gap-4">
-              <div>
+              <div className="min-w-0">
                 <Heading title="Teammates" workspace={workspace.name} />
-                <p className="mt-2 text-muted">
+                <p className="mt-2 text-muted wrap-anywhere">
                   {people.seats.used} of {people.seats.limit} seats used · {workspace.name}
                 </p>
               </div>
@@ -60,7 +60,7 @@ export function Teammates() {
             </div>
             <table role="table" className="mt-8 block">
               <caption className="sr-only">People in {workspace.name}</caption>
-              <thead role="rowgroup" className="hidden md:block">
+              <thead role="rowgroup" className="sr-only md:not-sr-only md:block">
                 <tr role="row" className={`${rowGrid} pb-4 text-left text-sm text-muted`}>
                   <th role="columnheader" scope="col" className="col-span-4 font-normal">
                     Name
@@ -160,12 +160,12 @@ function InvitationActions({
   invitation: Invitation;
   onDone: (notice: string) => void;
 }) {
-  const { email, role } = invitation;
+  const { email, id: invitationId } = invitation;
   const resend = useChange(workspaceId, () =>
-    call(endpoints.invite, { workspaceId }, { email, role }),
+    call(endpoints.resendInvitation, { workspaceId, invitationId }, null),
   );
   const revoke = useChange(workspaceId, () =>
-    call(endpoints.revokeInvitation, { workspaceId, invitationId: invitation.id }, null),
+    call(endpoints.revokeInvitation, { workspaceId, invitationId }, null),
   );
   return (
     <>

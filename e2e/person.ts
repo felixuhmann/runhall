@@ -27,22 +27,26 @@ export const heading = (page: Page, name: string) =>
 
 async function confirmEmail(person: Person) {
   const { page, email } = person;
-  await expect(heading(page, "Confirm your email")).toBeVisible();
   await page.goto(await linkFor(email));
   await expect(heading(page, "Email confirmed")).toBeVisible();
   await page.getByRole("link", { name: "Sign in" }).click();
   await signIn(person);
 }
 
-export async function signUp(person: Person) {
-  const { page, name, email, password } = person;
+/** Fills in the sign-up form and stops at the emailed link. */
+export async function register({ page, name, email, password }: Person) {
   await page.goto("/sign-up");
   await page.getByLabel("Name").fill(name);
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Create account" }).click();
+  await expect(heading(page, "Confirm your email")).toBeVisible();
+}
+
+export async function signUp(person: Person) {
+  await register(person);
   await confirmEmail(person);
-  await expect(heading(page, "Create workspace")).toBeVisible();
+  await expect(heading(person.page, "Create workspace")).toBeVisible();
 }
 
 export async function signIn({ page, email, password }: Person) {
@@ -76,6 +80,17 @@ export async function joinAsNewAccount({ page, name, password }: Person, link: s
   await page.getByRole("button", { name: "Create account and join" }).click();
   await expect(heading(page, "Inbox")).toBeVisible();
 }
+
+/** Lets the next request to this address reach the server and drops the answer. */
+export const loseAnswer = (page: Page, url: string) =>
+  page.route(
+    url,
+    async (route) => {
+      await route.fetch();
+      await route.abort();
+    },
+    { times: 1 },
+  );
 
 export async function openTeammate(page: Page, workspace: string, name: string) {
   await page.goto(workspace + "/teammates");

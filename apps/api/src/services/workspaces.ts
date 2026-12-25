@@ -52,6 +52,10 @@ export function createWorkspace(
     if (workspace?.ownerId !== actor.id) {
       throw new Problem("not_found");
     }
+    const { name, kind, timeZone } = workspace;
+    if (name !== input.name || kind !== input.kind || timeZone !== input.timeZone) {
+      throw new Problem("already_created");
+    }
     return describe({ records, workspace, role: "owner" });
   });
 }

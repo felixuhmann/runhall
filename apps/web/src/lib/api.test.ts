@@ -60,9 +60,14 @@ describe("call", () => {
   });
 
   it("carries the problem code", async () => {
-    answer(409, '{"error":"seats_full"}');
-    const error: unknown = await call(endpoints.me, {}, null).catch((error: unknown) => error);
-    expect(codeOf(error)).toBe("seats_full");
+    for (const [status, code] of [
+      [409, "seats_full"],
+      [429, "too_many_emails"],
+    ] as const) {
+      answer(status, JSON.stringify({ error: code }));
+      const error: unknown = await call(endpoints.me, {}, null).catch((error: unknown) => error);
+      expect(codeOf(error)).toBe(code);
+    }
   });
 
   it.each([
@@ -84,7 +89,7 @@ describe("callAuth", () => {
     [500, "", undefined],
   ])("reads the reason from a %i", async (status, body, reason) => {
     answer(status, body);
-    const error: unknown = await callAuth("sign-in/email", {}).catch((error: unknown) => error);
+    const error: unknown = await callAuth("sign-up/email", {}).catch((error: unknown) => error);
     expect(error).toBeInstanceOf(Error);
     expect(reasonOf(error)).toBe(reason);
     expect(codeOf(error)).toBeUndefined();

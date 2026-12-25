@@ -156,14 +156,57 @@ describe("signing up with a taken address", () => {
   it("answers as if it were free and tells only its inbox", async () => {
     const mira = await person();
     await expect(signUpAnswer(mira.email)).resolves.toEqual(await signUpAnswer(newEmail()));
-    await expect(signUpAnswer(mira.email, " ")).resolves.toEqual(
-      await signUpAnswer(newEmail(), " "),
-    );
+    for (const name of [" ", "  Mira  "]) {
+      await expect(signUpAnswer(mira.email, name)).resolves.toEqual(
+        await signUpAnswer(newEmail(), name),
+      );
+    }
     await vi.waitFor(async () => {
       const subjects = (await mailTo(mira.email)).map(({ Subject }) => Subject);
       expect(subjects).toContain("You already have a Runhall account");
     });
     expect((await signIn(mira, mira.email, PASSWORD)).status).toBe(200);
+  });
+});
+
+describe("signing up again before confirming", () => {
+  it("lets the inbox choose the password that counts", async () => {
+    const email = newEmail();
+    await signUp(browser(), email);
+    await browser().send("POST", "/api/auth/sign-up/email", {
+      name: "Mira",
+      email,
+      password: NEW_PASSWORD,
+    });
+    const token = await tokenFor(email, RESET_PATH);
+    const [mail] = await mailTo(email);
+    expect(mail?.Subject).toBe("Finish creating your Runhall account");
+    expect((await signIn(browser(), email, NEW_PASSWORD)).status).toBe(401);
+
+    expect((await reset(token, "a third long password")).status).toBe(200);
+    expect((await signIn(browser(), email, PASSWORD)).status).toBe(401);
+    expect((await signIn(browser(), email, "a third long password")).status).toBe(200);
+  });
+});
+
+describe("the time an answer takes", () => {
+  it("hides whether an address has an account", async () => {
+    const slow = startApp({ answerDelay: 400 });
+    const mira = await person();
+    const timed = async (path: string, body: Record<string, string>) => {
+      const start = performance.now();
+      await browser(slow).send("POST", "/api/auth/" + path, body);
+      return performance.now() - start;
+    };
+    for (const email of [mira.email, newEmail()]) {
+      const wrong = { email, password: "not the password", name: "Mira" };
+      for (const path of ["sign-up/email", "sign-in/email", "request-password-reset"]) {
+        expect(await timed(path, wrong)).toBeGreaterThan(395);
+      }
+    }
+    expect(await timed("sign-in/email", { email: mira.email, password: PASSWORD })).toBeLessThan(
+      395,
+    );
   });
 });
 
@@ -291,14 +334,16 @@ const attempts = async (visitor: ReturnType<typeof browser>, headers: Array<stri
 };
 
 describe("attempt limits", () => {
+  const limited = startApp({ rateLimit: true });
+
   it("follow the socket address and ignore headers a client can forge", async () => {
     await expect(
-      attempts(browser(), ["x-forwarded-for", "x-runhall-client-address"]),
+      attempts(browser(limited), ["x-forwarded-for", "x-runhall-client-address"]),
     ).resolves.toEqual([401, 401, 401, 429]);
   });
 
   it("cover the emails that signing up sends", async () => {
-    const visitor = browser();
+    const visitor = browser(limited);
     const statuses = [];
     for (let count = 0; count < 6; count += 1) {
       statuses.push((await signUp(visitor, newEmail())).status);
@@ -306,8 +351,42 @@ describe("attempt limits", () => {
     expect(statuses).toEqual([200, 200, 200, 200, 200, 429]);
   });
 
+  it("cap the emails one person sends, in total and to one address", async () => {
+    const owner = await person("Owner", startApp({ rateLimit: true }));
+    const workspaceId = await found(owner);
+    const invite = async (email: string) => {
+      const input = { email, role: "member" } as const;
+      return (await outcome(owner.call(endpoints.invite, { workspaceId }, input)))[1];
+    };
+    const refused = problem(429, "too_many_emails")[1];
+    const email = newEmail();
+    const first = await owner.ask(endpoints.invite, { workspaceId }, { email, role: "member" });
+    for (let count = 1; count < 5; count += 1) {
+      await expect(invite(email.toUpperCase())).resolves.toContain(email);
+    }
+    await expect(invite(email)).resolves.toBe(refused);
+
+    // A refused invitation sends nothing, so it does not count.
+    await expect(invite(owner.email)).resolves.toContain("already_member");
+    const params = { workspaceId, invitationId: first.id };
+    for (let count = 0; count < 5; count += 1) {
+      await owner.ask(endpoints.resendInvitation, params, null);
+    }
+    for (let count = 0; count < 18; count += 1) {
+      await expect(invite(newEmail())).resolves.toContain("pending");
+    }
+    for (let count = 0; count < 2; count += 1) {
+      const target = { workspaceId, userId: owner.id };
+      await owner.ask(endpoints.sendPasswordReset, target, null);
+    }
+    await expect(outcome(owner.call(endpoints.resendInvitation, params, null))).resolves.toEqual(
+      problem(429, "too_many_emails"),
+    );
+    await later(HOUR + 1000, () => owner.ask(endpoints.resendInvitation, params, null));
+  });
+
   it("follow the configured proxy header", async () => {
-    const proxied = startApp({ clientIpHeader: "x-real-ip" });
+    const proxied = startApp({ rateLimit: true, clientIpHeader: "x-real-ip" });
     await expect(attempts(browser(proxied), ["x-real-ip"])).resolves.toEqual([401, 401, 401, 401]);
     await expect(attempts(browser(proxied), ["x-forwarded-for"])).resolves.toContain(429);
   });

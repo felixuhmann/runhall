@@ -148,6 +148,27 @@ describe("an invitation", () => {
     await expect(accept(email, link)).resolves.toMatchObject({ id: workspaceId });
   });
 
+  it("keeps one of two passwords chosen at the same moment", async () => {
+    const admin = await person("Admin", app);
+    const workspaceId = await found(admin);
+    for (let round = 0; round < 8; round += 1) {
+      const email = newEmail();
+      const link = { workspaceId, token: await inviteToken(admin, workspaceId, email) };
+      const passwords = ["the first password", "the second password"];
+      const answers = await Promise.all(
+        passwords.map((password) =>
+          visitor().call(endpoints.signUpInvited, {}, { ...link, name: "Jay", password }),
+        ),
+      );
+      const statuses = answers.map(({ status }) => status);
+      expect(statuses.toSorted((a, b) => a - b)).toEqual([200, 409]);
+      const signedIn = await Promise.all(passwords.map((password) => signIn(email, password)));
+      expect(signedIn.map(({ status }) => status)).toEqual(
+        statuses.map((status) => (status === 200 ? 200 : 401)),
+      );
+    }
+  });
+
   it("is needed for real", async () => {
     const admin = await person("Admin", app);
     const workspaceId = await found(admin);

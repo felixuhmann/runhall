@@ -10,6 +10,9 @@ A person creates an account with an email address and password, confirms the add
 - `sign-out` ends the session in every tab.
 - `reset` changes the password once per link and ends every other session.
 - `taken` never reveals that an address has an account.
+- `sign-up-twice` lets the inbox choose the password when someone signs up again before confirming.
+- `other-account` says who is signed in when a link belongs to someone else.
+- `windows` moves every window of a browser to the account that signs in or out.
 
 ## How to get to it (user POV)
 
@@ -36,12 +39,15 @@ Preconditions:
 - **Reset.** Run `RESET=$(app link "$LEA" 4)`, `app as guest goto "$RESET"`, `app as guest fill "getByLabel('New password')" "another long password"` and `app as guest click "getByRole('button', { name: 'Save password' })"`. `app see guest "Your password is changed"` finds the notice.
 - **Other sessions end.** Lea was signed in elsewhere. Run `app as lea reload`. `app see lea "Forgot your password"` finds the sign-in screen.
 - **The link is used up.** Run `app as guest goto "$RESET"`, `app as guest fill "getByLabel('New password')" "a third long password"` and `app as guest click "getByRole('button', { name: 'Save password' })"`. `app see guest "This link does not work"` finds the refusal.
+- **Sign up twice.** Run `TWICE=twice.$RUN@forma.example`. Sign up with it in a new browser, twice. Run `app as twice open /sign-up`, `app as twice fill "getByLabel('Name')" "Tia Wong"`, `app as twice fill "getByLabel('Email')" "$TWICE"`, `app as twice fill "getByLabel('Password')" "$PASSWORD"`, `app as twice click "getByRole('button', { name: 'Create account' })"` and `app see twice "Confirm your email"`, then the same commands again with `goto` in place of `open`. `app mail "$TWICE" 2` prints `Finish creating your Runhall account`.
+- **Someone else’s link.** Mira opens it while signed in. Run `app as mira goto "$(app link "$TWICE" 2)"`, `app as mira fill "getByLabel('New password')" "$PASSWORD"` and `app as mira click "getByRole('button', { name: 'Save password' })"`. `app see mira "You are signed in as"` finds Mira’s address. Return with `app as mira goto /installation`. The new account works. Run `app as twice goto /sign-in` and `sign_in twice "$TWICE"`. `app see twice "Create workspace"` finds the first screen.
 - **Close sign-ups.** Run `app as mira click "getByRole('button', { name: 'Require an invitation' })"`. `app see mira "Sign-ups are by invitation"` finds the setting.
-- **Sign out everywhere.** Open a second tab for Mira and sign out in it. Run `app as mira tab-new /workspaces`, `app as mira click "getByRole('button', { name: 'Sign out' })"` and `app as mira tab-select 0`. `app see mira "Forgot your password"` finds the sign-in screen in the first tab. Sign her in again with `sign_in mira "$MIRA"`.
+- **Sign out everywhere.** Open a second tab for Mira and sign out in it. Run `app as mira tab-new /workspaces`, `app as mira click "getByRole('button', { name: 'Sign out' })"` and `app as mira tab-select 0`. `app see mira "Forgot your password"` finds the sign-in screen in the first tab. Sign her in again with `sign_in mira "$MIRA"`, and the second tab follows.
 - **Proof.** Run `app proof guest accounts/used-link` and `app proof lea accounts/session-ended`.
 
 ## Gotchas
 
-- Sign-in and email requests are rate limited. `Too many attempts` means wait a minute. It is not a wrong password.
+- Outside development, sign-in and email requests are rate limited. `Too many attempts` means wait a minute. It is not a wrong password.
+- Signing up, a failed sign-in and a reset request take half a second on purpose.
 - The confirmation link never signs anyone in. That is a decision, not a bug.
 - An address field that came from an invitation cannot be edited.

@@ -12,14 +12,19 @@ import { meQuery } from "@/lib/queries";
 
 /** Settings for everyone on this server. They stay out of any one workspace's settings. */
 export function InstallationSettings({ me }: { me: Me }) {
-  return me.installation ? <SignUpSetting isOpen={me.installation.openSignUps} /> : <Unavailable />;
+  return me.installation ? (
+    <SignUpSetting key={String(me.installation.openSignUps)} isOpen={me.installation.openSignUps} />
+  ) : (
+    <Unavailable />
+  );
 }
 
 function SignUpSetting({ isOpen }: { isOpen: boolean }) {
   const client = useQueryClient();
   const change = useMutation({
     mutationFn: () => call(endpoints.editInstallation, {}, { openSignUps: !isOpen }),
-    onSuccess: () => client.refetchQueries({ queryKey: meQuery.queryKey }),
+    // Also after a failure, since the change may have arrived even if the answer did not.
+    onSettled: () => client.refetchQueries({ queryKey: meQuery.queryKey }),
   });
   return (
     <>

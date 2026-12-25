@@ -13,6 +13,9 @@ const problems: Record<ProblemCode, string> = {
   mail_failed: "The email was not sent. Try again.",
   invite_only: "Only invited people can create an account here. Ask for an invitation.",
   already_registered: "This address already has an account. Sign in instead.",
+  already_created:
+    "An earlier try already created a workspace. You find it under Your workspaces. Create workspace now adds this one too.",
+  too_many_emails: "You sent a lot of emails in the last hour. Wait a while and try again.",
 };
 
 const reasons = new Map<string, string>([

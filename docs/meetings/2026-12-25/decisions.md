@@ -121,6 +121,9 @@ These are engineering choices made while building. None came from the founder.
 - **Installation settings have their own page.** They apply to every workspace, so they stay out of [workspace settings](../../requirements/providers.md#model-4-run-it-independently).
 - **An invited person needs no second email.** The invitation reached their inbox, so its link creates a confirmed account for that address even while sign-ups are closed. Without the link, the answer never says whether an address was invited.
 - **Signing up never reveals that an address is taken.** The screen answers the same either way. The existing account gets an email instead.
+- **Signing up again before confirming asks the inbox for a password.** The email links to a screen that sets the password and confirms the address. The password typed in the form never replaces the stored one, because the first or the second sign-up may come from someone who does not own the address.
+- **A repeated request keeps what the first one did.** Creating a workspace again with other details is refused, and the form then creates a second one. Sending an invitation again keeps the role it has by then.
+- **Emails to other people are limited.** One person can send 30 an hour, and 5 an hour to the same person. That leaves room to fill all 20 seats at once.
 - **Joining takes the emailed link and an account with the invited address.** The link goes only to that inbox, so holding it proves control of the address. Admins never see the link. A password reset ends every open session, so the real owner of an address can take back an account someone else registered.
 - **Mail is needed for new accounts, invitations and password resets.** Signing in to a confirmed account works without it.
 - **A workspace URL uses its ID.** A readable address would have to be unique, and "already taken" would reveal that someone else's workspace exists. The workspace address field in the prototype is left out.

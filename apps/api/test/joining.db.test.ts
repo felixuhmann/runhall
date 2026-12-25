@@ -8,6 +8,7 @@ import {
   inviteToken,
   join,
   later,
+  mailTo,
   newEmail,
   outcome,
   PASSWORD,
@@ -15,6 +16,7 @@ import {
   problem,
   startApp,
   stored,
+  tokenFor,
 } from "./harness.ts";
 import type { Person } from "./harness.ts";
 
@@ -97,6 +99,27 @@ describe("a dead link", () => {
     expect(seats.used).toBe(2);
     await expect(preview(workspaceId, first)).resolves.toEqual(gone);
     await expect(accept(jay, workspaceId, first)).resolves.toEqual(gone);
+  });
+
+  it("is replaced when sent again, with the role the invitation has by then", async () => {
+    const workspaceId = await found(owner);
+    const jay = await person("Jay");
+    const first = await inviteToken(owner, workspaceId, jay.email, "admin");
+    const { id: invitationId } = await invite(owner, workspaceId, jay.email, "member");
+    const params = { workspaceId, invitationId };
+    await expect(owner.ask(endpoints.resendInvitation, params, null)).resolves.toMatchObject({
+      id: invitationId,
+      role: "member",
+    });
+    await vi.waitFor(async () => expect(await mailTo(jay.email)).toHaveLength(4));
+    const last = await tokenFor(jay.email, "/join/" + workspaceId + "/");
+    await expect(preview(workspaceId, first)).resolves.toEqual(gone);
+    await accept(jay, workspaceId, last);
+    const { members } = await owner.ask(endpoints.people, { workspaceId }, null);
+    expect(members).toContainEqual(expect.objectContaining({ userId: jay.id, role: "member" }));
+    await expect(outcome(owner.call(endpoints.resendInvitation, params, null))).resolves.toEqual(
+      gone,
+    );
   });
 
   it("fails after the invitation is revoked", async () => {

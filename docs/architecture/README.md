@@ -27,6 +27,12 @@ The founder approved building this slice on 25 December 2026. It covers sign-in,
 
 **Structure rules out the bad states.** `workspace.owner_id` references a membership, so exactly one owner exists and that person cannot be removed. The database refuses a second member or an invitation in a private workspace. Accepting an invitation deletes it, and accepting again returns the existing membership. An invitation belongs to the membership of the person who sent it, so it ends when that person is removed or loses the admin role. `workspace_event` can be added to and never edited.
 
+**Limits.** Better Auth limits sign-in, sign-up and reset attempts per client address. `hono-rate-limiter` limits the emails one signed-in person can send to others, to 30 an hour and 5 an hour to the same person. Both count in the memory of one API process, so a restart clears them and a second process would count separately. `pnpm run dev` turns both off.
+
+**Answers do not reveal accounts.** Signing up, failing to sign in and asking for a reset take at least half a second, because the server does more work when an address has an account.
+
+**One account per browser.** Windows of one browser share the session. Signing in or out in one tells the others, and they drop everything cached for the previous account.
+
 **One contract.** `packages/shared` defines each endpoint's method, path, input and output, plus the table of roles and permitted actions. The API and the web client both read it.
 
 ## Proposed first build

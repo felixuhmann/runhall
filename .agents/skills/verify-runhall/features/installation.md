@@ -35,6 +35,7 @@ Preconditions:
 
 ## Gotchas
 
+- Someone who signed up in time but confirms after the installation got its admin sees `You need an invitation`, both on the link and when signing in.
 - Signing up does not claim the installation. Confirming the address does. Until then a second person can still sign up first.
 - Installation settings give no access to anyone’s workspace.
 - Only a new database can show `first`. Run `app down` and `app up` to get one.

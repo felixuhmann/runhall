@@ -1,8 +1,10 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import { PASSWORD_LENGTH, personName } from "@company/shared";
 import { betterAuth } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
+import { z } from "zod";
 import { newToken } from "../domain/token.ts";
-import { confirmEmail, existingAccount, resetPassword } from "../emails/emails.tsx";
+import { confirmEmail, existingAccount, finishSignUp, resetPassword } from "../emails/emails.tsx";
 import type { Database } from "../repositories/database.ts";
 import { logFailure } from "./failure-log.ts";
 import { admit, signUpsOn } from "./installation.ts";
@@ -14,6 +16,10 @@ import { Problem } from "./problem.ts";
 export const CLIENT_ADDRESS_HEADER = "x-runhall-client-address";
 
 const LINK_SECONDS = 60 * 60;
+
+/** These do more work when an address has an account, so a fixed delay covers the difference. */
+const revealing = ["/sign-up/email", "/sign-in/email", "/request-password-reset"];
+const revealsAccounts = (path: string) => revealing.some((known) => path.includes(known));
 
 export type Auth = ReturnType<typeof createAuth>;
 
@@ -42,10 +48,10 @@ export function createAuth(options: {
   baseUrl: string;
   secret: string;
   rateLimit: boolean;
+  answerDelay?: number | undefined;
 }) {
-  const { baseUrl, mailer } = options;
-  const mailResetLink = (email: string, token: string) =>
-    deliver(mailer, email, resetPassword({ url: baseUrl + "/reset-password?token=" + token }));
+  const { baseUrl, mailer, answerDelay = 500 } = options;
+  const resetUrl = (token: string) => baseUrl + "/reset-password?token=" + token;
 
   const mailConfirmation = (email: string, token: string, next: string | null) => {
     const search = new URLSearchParams({ token, ...(next && next !== "/" ? { next } : null) });
@@ -53,8 +59,17 @@ export function createAuth(options: {
     return deliver(mailer, email, confirmEmail({ url }));
   };
 
-  const mailExistingAccount = (email: string) =>
-    deliver(mailer, email, existingAccount({ url: baseUrl + "/sign-in" }));
+  /** Whoever signed up first may not own the inbox, so its owner chooses the password that counts. */
+  const mailExistingAccount = async (user: {
+    id: string;
+    email: string;
+    emailVerified: boolean;
+  }) => {
+    const email = user.emailVerified
+      ? existingAccount({ url: baseUrl + "/sign-in" })
+      : finishSignUp({ url: await newResetLink(user.id) });
+    await deliver(mailer, user.email, email);
+  };
 
   const auth = betterAuth({
     baseURL: options.baseUrl,
@@ -85,7 +100,7 @@ export function createAuth(options: {
       requireEmailVerification: true,
       // Signing up answers the same for a taken address. Only its inbox learns the difference.
       onExistingUserSignUp: async ({ user }) => {
-        inBackground("Existing account", mailExistingAccount(user.email));
+        inBackground("Existing account", mailExistingAccount(user));
       },
       minPasswordLength: PASSWORD_LENGTH.min,
       maxPasswordLength: PASSWORD_LENGTH.max,
@@ -100,7 +115,8 @@ export function createAuth(options: {
         }
       },
       sendResetPassword: async ({ user, token }) => {
-        inBackground("Password reset", mailResetLink(user.email, token));
+        const email = resetPassword({ url: resetUrl(token) });
+        inBackground("Password reset", deliver(mailer, user.email, email));
       },
     },
     emailVerification: {
@@ -121,12 +137,18 @@ export function createAuth(options: {
     hooks: {
       // Checked before the address is looked up, so a refusal says nothing about the address.
       before: createAuthMiddleware(async ({ path, body }) => {
-        if (path === "/sign-up/email") {
-          checkedName(body);
-          if ((await signUpsOn(options.database)) === "invited") {
-            throw inviteOnly();
-          }
+        if (path !== "/sign-up/email") {
+          return undefined;
         }
+        const sent = {
+          ...z.looseObject({}).parse(body),
+          ...checkedName(body),
+        };
+        if ((await signUpsOn(options.database)) === "invited") {
+          throw inviteOnly();
+        }
+        // The answer repeats the name, and must not show whether an account was stored under it.
+        return { context: { body: sent } };
       }),
     },
     databaseHooks: {
@@ -145,57 +167,42 @@ export function createAuth(options: {
     return auth.$context;
   }
 
+  /** Better Auth's own endpoint hides a failed email, so this stores the token the way it does. */
+  async function newResetLink(userId: string) {
+    const token = newToken();
+    const { internalAdapter } = await context();
+    await internalAdapter.createVerificationValue({
+      identifier: "reset-password:" + token,
+      value: userId,
+      expiresAt: new Date(Date.now() + LINK_SECONDS * 1000),
+    });
+    return resetUrl(token);
+  }
+
   return {
-    handler: auth.handler,
+    handler: async (request: Request) => {
+      const { pathname } = new URL(request.url);
+      const earliest = sleep(revealsAccounts(pathname) ? answerDelay : 0);
+      const response = await auth.handler(request);
+      if (!(response.ok && pathname.includes("/sign-in/email"))) {
+        await earliest;
+      }
+      return response;
+    },
     getSession: auth.api.getSession,
 
-    /**
-     * Creates an account whose address is already proven. An unconfirmed account in the way belongs
-     * to nobody yet, so this one takes it over. Confirming comes last, so a retry can finish the job.
-     */
+    /** Creates an account whose address is already proven. */
     createConfirmed: async (person: { name: string; email: string; password: string }) => {
-      const { internalAdapter, password } = await context();
-      const existing = await internalAdapter.findUserByEmail(person.email);
-      if (existing?.user.emailVerified) {
+      const { password } = await context();
+      const hashed = { ...person, password: await password.hash(person.password) };
+      if (!(await options.database.createConfirmedUser(hashed))) {
         throw new Problem("already_registered");
       }
-      const hash = await password.hash(person.password);
-      const { id } =
-        existing?.user ??
-        (await internalAdapter.createUser(
-          {
-            name: person.name,
-            email: person.email,
-            emailVerified: false,
-          },
-          { method: "email-password" },
-        ));
-      if (await internalAdapter.findCredentialAccount(id)) {
-        await internalAdapter.updatePassword(id, hash);
-      } else {
-        await internalAdapter.linkAccount({
-          userId: id,
-          providerId: "credential",
-          accountId: id,
-          password: hash,
-        });
-      }
-      await internalAdapter.updateUser(id, { name: person.name, emailVerified: true });
     },
 
-    /**
-     * Resets a password on someone else's request and reports whether the email went out. Better
-     * Auth's own endpoint swallows that failure, so this stores the token the way it does.
-     */
+    /** Resets a password on someone else's request and reports whether the email went out. */
     sendPasswordReset: async (user: { id: string; email: string }) => {
-      const token = newToken();
-      const { internalAdapter } = await auth.$context;
-      await internalAdapter.createVerificationValue({
-        identifier: "reset-password:" + token,
-        value: user.id,
-        expiresAt: new Date(Date.now() + LINK_SECONDS * 1000),
-      });
-      await mailResetLink(user.email, token);
+      await deliver(mailer, user.email, resetPassword({ url: await newResetLink(user.id) }));
     },
   };
 }

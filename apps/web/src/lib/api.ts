@@ -77,7 +77,7 @@ async function send<Output extends z.ZodType>(
   if (response.ok) {
     return output.parse(text ? JSON.parse(text) : null);
   }
-  const reason = response.status === 429 ? "too_many_requests" : reasonIn(text);
+  const reason = reasonIn(text) ?? (response.status === 429 ? "too_many_requests" : undefined);
   throw reason ? new Refusal(reason) : new Error(`${method} ${path} answered ${response.status}`);
 }
 
@@ -95,7 +95,6 @@ export async function call<Path extends string, Input extends z.ZodType, Output 
 export async function callAuth(
   path:
     | "sign-up/email"
-    | "sign-in/email"
     | "request-password-reset"
     | "reset-password"
     | "send-verification-email"
@@ -103,6 +102,14 @@ export async function callAuth(
   body: Record<string, string>,
 ): Promise<void> {
   await send("POST", `/api/auth/${path}`, body, z.unknown());
+}
+
+const signedIn = z.object({ user: z.object({ id: z.string() }) });
+
+/** Returns the ID of the account the session now belongs to. */
+export async function signIn(input: { email: string; password: string }): Promise<string> {
+  const { user } = await send("POST", "/api/auth/sign-in/email", input, signedIn);
+  return user.id;
 }
 
 /** Works again when repeated, until the link expires. */

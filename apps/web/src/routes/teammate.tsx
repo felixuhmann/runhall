@@ -11,7 +11,7 @@ import { ActionRow, BackLink, Panel } from "@/components/layout";
 import { Button } from "@/components/ui/button";
 import { call } from "@/lib/api";
 import { explain, roleAccess, roleName } from "@/lib/messages";
-import { meQuery, peopleQuery, useChange } from "@/lib/queries";
+import { meQuery, peopleQuery, useChange, workspaceQuery } from "@/lib/queries";
 import { useShell } from "@/routes/shell";
 
 export function Teammate() {
@@ -57,7 +57,9 @@ function MemberDetail({ member }: { member: Member }) {
   const remove = useChange(workspace.id, () => call(endpoints.removeMember, params, null));
   const leave = useMutation({
     mutationFn: () => call(endpoints.removeMember, params, null),
-    onSuccess: () => client.refetchQueries({ queryKey: meQuery.queryKey }),
+    // Also after a failure, since the request may have arrived even if the answer did not.
+    onSettled: () => client.refetchQueries({ queryKey: meQuery.queryKey }),
+    onError: () => client.invalidateQueries({ queryKey: workspaceQuery(workspace.id).queryKey }),
   });
 
   return (

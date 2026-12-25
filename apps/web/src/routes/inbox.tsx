@@ -11,7 +11,7 @@ export function InboxScreen() {
   return (
     <>
       <Heading title="Inbox" workspace={workspace.name} />
-      <p className="mt-3 text-muted">{workspace.name}</p>
+      <p className="mt-3 text-muted wrap-anywhere">{workspace.name}</p>
       <Panel icon={Check} title="You are all caught up">
         Nothing needs your attention right now.
       </Panel>

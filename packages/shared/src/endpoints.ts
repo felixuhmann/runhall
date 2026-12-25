@@ -44,7 +44,10 @@ export const endpoints = {
     output: installation,
   },
 
-  /** The client picks the ID, so repeating the request returns the same workspace. */
+  /**
+   * The client picks the ID, so repeating the request returns the same workspace. Repeating it with
+   * other values answers `already_created`.
+   */
   createWorkspace: {
     method: "PUT",
     path: workspacePath,
@@ -96,6 +99,13 @@ export const endpoints = {
     method: "POST",
     path: `${workspacePath}/invitations`,
     input: inviteInput,
+    output: invitation,
+  },
+  /** Replaces the link and expiry, and keeps the role the invitation has now. */
+  resendInvitation: {
+    method: "POST",
+    path: `${workspacePath}/invitations/:invitationId/resend`,
+    input: nothing,
     output: invitation,
   },
   revokeInvitation: {
