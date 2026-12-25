@@ -1,23 +1,54 @@
-name: Workspace checks
-on: [push, pull_request]
+name: Checks
+on:
+  push:
+    branches: [main]
+  pull_request:
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
-  checks:
-    runs-on: ubuntu-latest
+  verify:
+    name: Lint, types, units and build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version-file: .node-version
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 12.23.0
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm run db:generate
+          persist-credentials: false
+      - uses: ./.github/actions/setup
       - run: pnpm run verify
-      - run: git diff --exit-code -- docs/CATALOG.md docs/PRODUCT.md
+      - name: The generated indexes are committed
+        run: git diff --exit-code -- docs/CATALOG.md docs/PRODUCT.md
+      - run: pnpm run build
+  database:
+    name: Database and API
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
       - run: pnpm run stack
       - run: pnpm run test:db
+  browser:
+    name: Browser journeys
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: pnpm run stack
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm run test:e2e
+      - name: Keep the traces of failed tests
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-traces
+          path: test-results
+          retention-days: 7
