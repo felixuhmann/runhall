@@ -15,7 +15,7 @@ Dashed boxes are new. Solid ones exist and stay the same.
 
 **Change.** A member asks a question and gets an answer from the workspace’s pages, with links to the pages used. A quick question takes seconds. A hard one can read a hundred pages while the person does something else. Search, pages and who can read them stay unchanged.
 
-**Proposed, 25 December 2026. Nothing here is built.** Building waits for the founder’s approval. It covers parts of [MEM-2](../requirements/company-brain.md#mem-2-ask-for-a-reason), [MEM-13](../requirements/company-brain.md#mem-13-ask-the-brain-in-conversation), [MODEL-1](../requirements/providers.md#model-1-bring-an-endpoint) and [MODEL-2](../requirements/providers.md#model-2-account-for-usage). Those stories stay Draft. How a run survives, pauses and handles long work is in [agent runs](agent-runs.md).
+**The founder approved building this on 25 December 2026. Nothing here is built.** It covers parts of [MEM-2](../requirements/company-brain.md#mem-2-ask-for-a-reason), [MEM-13](../requirements/company-brain.md#mem-13-ask-the-brain-in-conversation), [MODEL-1](../requirements/providers.md#model-1-bring-an-endpoint) and [MODEL-2](../requirements/providers.md#model-2-account-for-usage). Those stories stay Draft, because their other criteria are not approved. How a run survives, pauses and handles long work is in [agent runs](agent-runs.md).
 
 ## What the person can do
 
@@ -58,7 +58,7 @@ They see each search and page as it happens. **Sources come from the system prom
 | -------------------------- | --------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1. Connect a model         | The owner adds, tests and picks model connections in Settings.                                | `packages/db/prisma` (migration), `packages/shared/src/{access,contracts,endpoints}.ts`, `apps/api/src/infra/env.ts`, `apps/api/src/services/models.ts` (new), `apps/web/src/routes/settings.tsx`, `apps/web/src/routes/models.tsx` (new), `scripts/stack.mjs`                                                                           |
 | 2. Ask on a durable worker | A member asks, watches the steps, leaves, returns or stops. Killing the worker loses nothing. | `packages/db/prisma` (migration), `apps/api/src/worker.ts` (new), `apps/api/src/services/{runs,ask}.ts` (new), `apps/api/src/repositories/run-records.ts` (new), `apps/api/src/controllers/routes.ts`, `apps/web/src/routes/ask.tsx` (new), `apps/web/src/routes/brain.tsx`, `apps/web/src/app.tsx`, `compose.yaml`, `scripts/stack.mjs` |
-| 3. Long questions          | Messages during a run, summaries, the four guards, Continue and tokens used.                  | `apps/api/src/services/{runs,ask,models}.ts`, `apps/web/src/routes/{ask,models}.tsx`                                                                                                                                                                                                                                                     |
+| 3. Long questions          | Messages during a run, summaries, the four guards, Continue, and money or tokens used.        | `apps/api/src/services/{runs,ask,models}.ts`, `apps/web/src/routes/{ask,models}.tsx`                                                                                                                                                                                                                                                     |
 | 4. Conversations           | Follow-ups, a list of conversations and starting a new one.                                   | `apps/api/src/services/ask.ts`, `apps/web/src/routes/ask.tsx`, `apps/web/src/routes/conversations.tsx` (new), the question set (new)                                                                                                                                                                                                     |
 
 **Reuse.** `searchPages` and `readPage` in `apps/api/src/services/pages.ts` become the two tools. `enter` in `gate.ts` checks membership for each tool call. `components/markdown.tsx` shows answers. The worker is a second entry point of the API package, so it uses the same services and access rules. The Vercel AI SDK makes one `streamText` call per step, and our code saves between steps.
@@ -75,25 +75,26 @@ They see each search and page as it happens. **Sources come from the system prom
 
 Start with a team of two. Both can read “Launch plan”. Only the first can read “Pricing”. A scripted model server gives fixed replies, so these tests cost nothing.
 
-| PR  | Case             | Action                                                             | Expected evidence                                                                        |
-| --- | ---------------- | ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
-| 1   | Connect          | Owner adds two connections and tests both                          | Both work. The key appears in no response or log                                         |
-| 1   | Refused          | An admin, another workspace and a private address try              | Three refusals and no change to the stored connection                                    |
-| 1   | Unsuitable model | Test a model that cannot call tools                                | A clear message. The connection in use keeps working                                     |
-| 2   | Reason           | Ask why the launch moved                                           | An answer with a working link to “Launch plan”                                           |
-| 2   | Access           | Both people ask about pricing                                      | The second person’s model requests contain no word of “Pricing”                          |
-| 2   | Crash            | Kill workers at random moments during 50 runs of 40 steps each     | Every run completes. No finished step is repeated, lost or out of order                  |
-| 2   | Frozen worker    | Pause a worker until another takes its run, then wake it           | Its write is refused and the answer is unchanged                                         |
-| 2   | Leave and return | Close the browser, restart the API and open the conversation again | The same steps in the same order, still going                                            |
-| 2   | Sent twice       | Repeat the same request                                            | One question and one run                                                                 |
-| 2   | Stop             | Press Stop during a model request                                  | The request is cancelled and the text so far is kept                                     |
-| 3   | Change direction | Send a message during step 5                                       | Step 6 contains it. Steps 1 to 5 are not repeated                                        |
-| 3   | Long             | Run 200 steps on a model with a small window                       | It completes after several summaries. The question and later messages are still followed |
-| 3   | Full trace       | Open that run afterwards                                           | All 200 steps with their original tool results, and where each summary took over         |
-| 3   | Guards           | Silent provider, one call repeated, budget used up, 500 steps      | Each pauses with its reason. Continue goes on from there                                 |
-| 4   | Follow-up        | Ask “Who decided that?”                                            | The model receives the earlier messages. A new conversation receives none                |
-| 4   | Someone else     | Open another person’s conversation by its address                  | Not found, also for the workspace owner                                                  |
-| 4   | Unchanged        | Search and edit pages as before                                    | Existing `pages` tests pass without edits                                                |
+| PR  | Case             | Action                                                                   | Expected evidence                                                                        |
+| --- | ---------------- | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
+| 1   | Connect          | Owner adds two connections and tests both                                | Both work. The key appears in no response or log                                         |
+| 1   | Refused          | An admin, another workspace and a private address try                    | Three refusals and no change to the stored connection                                    |
+| 1   | Unsuitable model | Test a model that cannot call tools                                      | A clear message. The connection in use keeps working                                     |
+| 2   | Reason           | Ask why the launch moved                                                 | An answer with a working link to “Launch plan”                                           |
+| 2   | Access           | Both people ask about pricing                                            | The second person’s model requests contain no word of “Pricing”                          |
+| 2   | Crash            | Kill workers at random moments during 50 runs of 40 steps each           | Every run completes. No finished step is repeated, lost or out of order                  |
+| 2   | Frozen worker    | Pause a worker until another takes its run, then wake it                 | Its write is refused and the answer is unchanged                                         |
+| 2   | Leave and return | Close the browser, restart the API and open the conversation again       | The same steps in the same order, still going                                            |
+| 2   | Sent twice       | Repeat the same request                                                  | One question and one run                                                                 |
+| 2   | Stop             | Press Stop during a model request                                        | The request is cancelled and the text so far is kept                                     |
+| 3   | Change direction | Send a message during step 5                                             | Step 6 contains it. Steps 1 to 5 are not repeated                                        |
+| 3   | Long             | Run 200 steps on a model with a small window                             | It completes after several summaries. The question and later messages are still followed |
+| 3   | Full trace       | Open that run afterwards                                                 | All 200 steps with their original tool results, and where each summary took over         |
+| 3   | Guards           | Silent provider, one call repeated, budget used up, 500 steps            | Each pauses with its reason. Continue goes on from there                                 |
+| 3   | Usage            | One endpoint reports a charge, one does not, and a worker is killed once | The exact charge, tokens only, and “at least”                                            |
+| 4   | Follow-up        | Ask “Who decided that?”                                                  | The model receives the earlier messages. A new conversation receives none                |
+| 4   | Someone else     | Open another person’s conversation by its address                        | Not found, also for the workspace owner                                                  |
+| 4   | Unchanged        | Search and edit pages as before                                          | Existing `pages` tests pass without edits                                                |
 
 - [ ] Run `pnpm run verify`, `pnpm run test:db` and `pnpm run test:e2e`.
 - [ ] Drive each new screen with the [verify-runhall](../../.agents/skills/verify-runhall/SKILL.md) skill and attach its evidence.

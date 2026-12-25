@@ -15,7 +15,7 @@ flowchart LR
 
 **Change.** An agent works in a separate worker, for as long as the job needs. The database holds every finished step, so a crash, a deploy or a closed browser never loses the work. [Ask](ask.md) is the first user. Shared threads, schedules and company agents use the same runs later.
 
-**Proposed, 25 December 2026. Nothing here is built.** It replaces the first Ask design, which ran inside an API request with 8 model requests or 2 minutes. Those numbers had no evidence behind them. The [research](../research/agents.md#how-comparable-products-run-agents) shows what others do.
+**Approved for [Ask](ask.md) on 25 December 2026. Nothing here is built.** The [sandbox](agent-runs.md#files-and-code) and the other later parts are proposals. This design replaces the first Ask design, which ran inside an API request with 8 model requests or 2 minutes. Those numbers had no evidence behind them. The [research](../research/agents.md#how-comparable-products-run-agents) shows what others do.
 
 ## One run, with a crash in the middle
 
@@ -67,12 +67,12 @@ Paused always says why and keeps everything done so far.
 
 There is **no time limit**. All values are settings. The defaults come from projects that run agents today.
 
-| Guard                   | Default                                                     | What happens                                               | Taken from                      |
-| ----------------------- | ----------------------------------------------------------- | ---------------------------------------------------------- | ------------------------------- |
-| Workspace token budget  | Off. The owner sets a monthly amount                        | Finish the step, write what is known, then Paused          | Notion, OpenHands               |
-| Model goes silent       | 2 minutes without data, 5 for a private address             | Retry the step with growing waits, then Paused             | OpenClaw                        |
-| Same tool call repeated | Tell the model at the 3rd identical call, pause at the 20th | Paused with the repeated call shown                        | OpenClaw                        |
-| Runaway protection      | 500 steps                                                   | Last step answers without tools, then Paused with Continue | OpenHands, last step as in Onyx |
+| Guard                   | Default                                                                                              | What happens                                               | Taken from                      |
+| ----------------------- | ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- | ------------------------------- |
+| Workspace budget        | Off. The owner sets a monthly amount, in money where the endpoint reports it and in tokens otherwise | Finish the step, write what is known, then Paused          | Notion, OpenHands               |
+| Model goes silent       | 2 minutes without data, 5 for a private address                                                      | Retry the step with growing waits, then Paused             | OpenClaw                        |
+| Same tool call repeated | Tell the model at the 3rd identical call, pause at the 20th                                          | Paused with the repeated call shown                        | OpenClaw                        |
+| Runaway protection      | 500 steps                                                                                            | Last step answers without tools, then Paused with Continue | OpenHands, last step as in Onyx |
 
 ## Long work
 
@@ -93,6 +93,7 @@ erDiagram
         int claim
         timestamp claimed_until
         int tokens
+        decimal cost "empty if not reported"
     }
     EVENT {
         int position
@@ -108,6 +109,20 @@ An event is a message, a finished model step, a tool result, a summary or a chan
 A summary changes what the model sees and never what is stored. Each step records its model, instructions version, tokens, duration and which events and summary it was given. That is enough to rebuild any request without saving the whole conversation again for every step.
 
 The trace has the same readers as its conversation and is deleted with it. Nothing expires by default. An operator can set a retention period.
+
+### Tokens and money
+
+**Show money when the endpoint reports what it charged, otherwise tokens.** Never calculate it from a price list.
+
+| Endpoint                                                            | Reports the charge                                       | Checked                                                                         |
+| ------------------------------------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| [OpenRouter](https://openrouter.ai/docs/use-cases/usage-accounting) | `usage.cost` with every response, streamed ones included | Yes, two real requests through the AI SDK, where it arrives as `usage.raw.cost` |
+| [LiteLLM proxy](https://docs.litellm.ai/docs/completion/usage)      | Same field in streamed responses                         | Documentation only                                                              |
+| Others                                                              | Tokens only, unless they send the same field             | No                                                                              |
+
+Calculating would be wrong. OpenRouter picks a provider for each request, and one of the two test requests cost about ten times what the model’s listed price gives. Its charge is in credits, which are US dollars. With a workspace’s own provider key, `usage.cost` leaves out the provider’s bill, so add `upstream_inference_cost` when `is_byok` is set.
+
+A request cut off by a crash reports nothing. Its run shows “at least” before the amount.
 
 ## Who hands out the work
 
@@ -160,13 +175,12 @@ Prototype before choosing. [microsandbox](https://lizard.build/blog/microsandbox
 
 ## Open
 
-| Question                                                 | Proposed answer                                                                                         | Settled by               |
-| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------ |
-| Does pg-boss survive our crash tests?                    | Yes, otherwise the prototype’s queue                                                                    | PR 2                     |
-| Can every model continue from saved reasoning?           | Save the provider’s whole reply                                                                         | PR 2, with real models   |
-| How large is a model’s window? Many endpoints do not say | The owner enters it when connecting a model. Without it, summarize when the provider refuses the length | PR 1 and 3               |
-| What survives several summaries?                         | Measure 10 early facts                                                                                  | PR 3                     |
-| Does word search find enough?                            | Measure 30 questions before adding search by meaning                                                    | PR 4                     |
-| Tokens or money?                                         | Tokens. Most endpoints do not report prices                                                             | Founder                  |
-| How many runs fit on one server?                         | Unknown                                                                                                 | Load test before release |
-| Which sandbox, and when?                                 | The slice after Ask, chosen by a prototype                                                              | Founder                  |
+| Question                                                              | Proposed answer                                                                                                  | Settled by               |
+| --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ------------------------ |
+| Does pg-boss survive our crash tests?                                 | Yes, otherwise the prototype’s queue                                                                             | PR 2                     |
+| Can every model continue from saved reasoning?                        | Save the provider’s whole reply                                                                                  | PR 2, with real models   |
+| How large is a model’s window? OpenRouter says, many endpoints do not | Read it from the endpoint, or let the owner enter it. Without it, summarize when the provider refuses the length | PR 1 and 3               |
+| What survives several summaries?                                      | Measure 10 early facts                                                                                           | PR 3                     |
+| Does word search find enough?                                         | Measure 30 questions before adding search by meaning                                                             | PR 4                     |
+| How many runs fit on one server?                                      | Unknown                                                                                                          | Load test before release |
+| Which sandbox, and when?                                              | The slice after Ask, chosen by a prototype                                                                       | Founder                  |

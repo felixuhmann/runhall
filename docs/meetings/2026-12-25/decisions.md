@@ -167,3 +167,5 @@ The founder asked for a [design for Ask](../../architecture/ask.md). Building it
 The founder then questioned the limit of 8 model requests or 2 minutes and asked for research into comparable products. The limit had no evidence and is withdrawn, together with running Ask inside an API request. The [research](../../research/agents.md#how-comparable-products-run-agents) led to a proposal for [durable agent runs](../../architecture/agent-runs.md) in a separate worker. Our own loop and prompt-only sources stay. The proposal awaits approval. Whether hosted agents get a sandbox for files and code is open.
 
 The founder wants the full trace of a run kept for visibility and asked about pg-boss. The proposal now keeps every step when older ones are summarized for the model, and uses pg-boss to hand runs to workers instead of our own queue.
+
+**The founder approved the Ask plan**, with durable runs, pg-boss, full traces and Vercel’s compaction code. Usage appears as money where the endpoint reports it and as tokens otherwise. [OpenRouter reports it](../../architecture/agent-runs.md#tokens-and-money). Sandboxes were proposed as the slice after Ask and are not decided.
