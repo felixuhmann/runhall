@@ -18,5 +18,7 @@ export default defineConfig({
     // Answers 401 once both the web server and the API behind it are up.
     url: baseURL + "/api/me",
     reuseExistingServer: !process.env.CI,
+    // The default kill leaves the servers under Turbo running for the next run to find.
+    gracefulShutdown: { signal: "SIGTERM", timeout: 5000 },
   },
 });
