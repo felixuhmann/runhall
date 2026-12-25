@@ -194,7 +194,7 @@ export const pageMatch = z.object({
 });
 
 export const CONNECTION_LIMIT = 10;
-export const MODEL_LIMIT = 10;
+export const MODEL_LIMIT = 20;
 
 const modelAddress = z
   .string()
@@ -213,10 +213,6 @@ const modelName = z
   .min(1, "Enter the name of a model.")
   .max(200, "Use 200 characters or fewer.")
   .regex(printable, UNPRINTABLE);
-const TOKENS = "Enter a whole number of tokens, or leave it empty.";
-const contextWindow = z.int(TOKENS).positive(TOKENS).max(100_000_000, TOKENS).nullable();
-const modelInput = z.object({ name: modelName, contextWindow });
-
 /** Without a `key`, a connection keeps the one it has. A new one then has none. */
 export const saveConnectionInput = z.object({
   name,
@@ -227,18 +223,10 @@ export const saveConnectionInput = z.object({
     .max(4000, "Use 4,000 characters or fewer.")
     .regex(/^[\u0021-\u007e]+$/u, "A key has no spaces or special letters.")
     .nullable(),
-  models: z
-    .array(modelInput)
-    .min(1, "Add a model.")
-    .max(MODEL_LIMIT, `Use ${MODEL_LIMIT} models or fewer.`)
-    .refine(
-      (models) => new Set(models.map((model) => model.name)).size === models.length,
-      "List each model once.",
-    ),
 });
+export const modelInput = z.object({ name: modelName });
 export const askModel = z.object({ connectionId: pickedId, model: modelName });
 
-/** `contextWindow` is null when neither the owner nor the endpoint said how long it is. */
 export const modelConnection = z.object({
   id,
   name: z.string(),
@@ -247,12 +235,13 @@ export const modelConnection = z.object({
   models: z.array(
     z.object({
       name: z.string(),
-      contextWindow: z.int().nullable(),
       /** Whether its endpoint says what a request costs. */
       reportsCost: z.boolean(),
     }),
   ),
 });
+/** A model that an endpoint lists. `title` is what its provider calls it. */
+export const offeredModel = z.object({ name: z.string(), title: z.string().nullable() });
 
 const BUDGET = "Enter an amount above zero, or leave it empty.";
 const amount = z.number(BUDGET).positive(BUDGET);
@@ -273,7 +262,7 @@ export const modelSettings = z.object({
   /** What endpoints reported this month. `usd` leaves out requests without a charge. */
   used: z.object({ usd: z.number(), tokens: z.number() }),
 });
-/** Why a model failed its test. The endpoint's own words can repeat the key, so they stay out. */
+/** Why an endpoint or a model failed its test. The endpoint's own words can repeat the key, so they stay out. */
 export const modelFailureReason = z.enum([
   "address_refused",
   "unreachable",
@@ -285,14 +274,15 @@ export const modelFailureReason = z.enum([
   "endpoint_error",
 ]);
 export const modelFailure = z.object({
-  model: z.string(),
+  /** Absent when the endpoint itself failed. */
+  model: z.string().optional(),
   reason: modelFailureReason,
   /** The HTTP status the endpoint answered with, if that was the failure. */
   status: z.int().optional(),
 });
-export const saveConnectionResult = z.discriminatedUnion("saved", [
+export const connectionResult = z.discriminatedUnion("saved", [
   z.object({ saved: z.literal(true), connection: modelConnection }),
-  z.object({ saved: z.literal(false), failures: z.array(modelFailure) }),
+  z.object({ saved: z.literal(false), failure: modelFailure }),
 ]);
 
 export const QUESTION_LENGTH = 10_000;
@@ -425,8 +415,9 @@ export type AskModel = z.infer<typeof askModel>;
 export type ModelConnection = z.infer<typeof modelConnection>;
 export type Budget = z.infer<typeof budget>;
 export type ModelSettings = z.infer<typeof modelSettings>;
+export type OfferedModel = z.infer<typeof offeredModel>;
 export type ModelFailure = z.infer<typeof modelFailure>;
-export type SaveConnectionResult = z.infer<typeof saveConnectionResult>;
+export type ConnectionResult = z.infer<typeof connectionResult>;
 
 export type PageAccessInput = z.infer<typeof pageAccessInput>;
 export type SetPageAccessInput = z.infer<typeof setPageAccessInput>;
@@ -476,6 +467,7 @@ export const problemCode = z.enum([
   "too_many_emails",
   "key_required",
   "connections_full",
+  "models_full",
   "no_model",
   "budget_used_up",
   "model_failed",

@@ -1,4 +1,4 @@
-import { CONNECTION_LIMIT } from "@company/shared";
+import { CONNECTION_LIMIT, MODEL_LIMIT } from "@company/shared";
 import type {
   Budget,
   Conversation,
@@ -30,6 +30,7 @@ const problems: Record<ProblemCode, string> = {
   too_many_emails: "You sent a lot of emails in the last hour. Wait a while and try again.",
   key_required: "Enter the key again. The stored one works for its earlier address only.",
   connections_full: `This workspace has ${CONNECTION_LIMIT} model connections. Remove one first.`,
+  models_full: `This connection has ${MODEL_LIMIT} models. Remove one first.`,
   no_model: "Ask has no model yet. The owner of the workspace chooses it.",
   budget_used_up:
     "This workspace has used its model budget for this month. Its owner can change it in Models.",
@@ -86,7 +87,7 @@ export function explainModel({ reason, status }: ModelFailure): string {
     case "unreachable":
       return "Nothing answered at this address.";
     case "key_refused":
-      return "The endpoint refused the key.";
+      return "The endpoint refused the API key.";
     case "unknown_model":
       return "The endpoint does not offer this model. Check its name and the address.";
     case "no_tools":

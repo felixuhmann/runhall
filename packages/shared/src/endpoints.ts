@@ -1,5 +1,8 @@
 import { z } from "zod";
 import {
+  connectionResult,
+  modelInput,
+  offeredModel,
   askInput,
   askModel,
   budget,
@@ -29,7 +32,6 @@ import {
   readRole,
   rewriteInput,
   saveConnectionInput,
-  saveConnectionResult,
   savePageInput,
   saveReadRoleInput,
   sayInput,
@@ -297,18 +299,40 @@ export const endpoints = {
     output: modelSettings,
   },
   /**
-   * Tests every model first and saves only if all of them pass. The client picks the ID, so
-   * repeating the request does the same again. Answers `key_required` when the stored key cannot be
-   * kept, because the address is new or the key no longer opens.
+   * Asks the endpoint first, and saves only if it answers. Another address or key also has to pass
+   * the test of every model on the connection. The client picks the ID, so repeating the request
+   * does the same again. Answers `key_required` when the stored key cannot be kept, because the
+   * address is new or the key no longer opens.
    */
   saveConnection: {
     method: "PUT",
     path: connectionPath,
     input: saveConnectionInput,
-    output: saveConnectionResult,
+    output: connectionResult,
   },
   /** Ask has no model afterwards if it used one of this connection. */
   removeConnection: { method: "DELETE", path: connectionPath, input: nothing, output: nothing },
+  /** What the endpoint lists, without models that cannot do the work. Empty when it has no list. */
+  offeredModels: {
+    method: "GET",
+    path: `${connectionPath}/offered`,
+    input: nothing,
+    output: z.array(offeredModel),
+  },
+  /** Tests the model and adds it only if it passes. Adding one that is there changes nothing. */
+  addModel: {
+    method: "POST",
+    path: `${connectionPath}/models`,
+    input: modelInput,
+    output: connectionResult,
+  },
+  /** The name travels in the body, because it can contain slashes. */
+  removeModel: {
+    method: "POST",
+    path: `${connectionPath}/models/remove`,
+    input: modelInput,
+    output: nothing,
+  },
   setAskModel: {
     method: "PUT",
     path: `${workspacePath}/ask-model`,

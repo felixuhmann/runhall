@@ -1,16 +1,17 @@
-import { CONNECTION_LIMIT, modelSettings } from "@company/shared";
+import { CONNECTION_LIMIT, MODEL_LIMIT, modelSettings } from "@company/shared";
 import type {
   AskModel,
   Budget,
+  ConnectionResult,
   ModelConnection,
   ModelSettings,
+  OfferedModel,
   SaveConnectionInput,
-  SaveConnectionResult,
 } from "@company/shared";
 import { openKey, sealKey } from "../domain/sealed-key.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { enter } from "./gate.ts";
-import { languageModel, listContextWindows, testModel } from "./model-endpoint.ts";
+import { languageModel, readEndpoint, testEndpoint } from "./model-endpoint.ts";
 import { Problem } from "./problem.ts";
 import type { Actor, Runtime } from "./runtime.ts";
 
@@ -19,11 +20,13 @@ interface Target {
   connectionId: string;
 }
 
+type Place = Target & { address: string };
 type ConnectionRow = NonNullable<Awaited<ReturnType<WorkspaceRecords["models"]["connection"]>>>;
 
-const toConnection = ({ sealedKey, ...connection }: ConnectionRow): ModelConnection => ({
+const toConnection = ({ sealedKey, models, ...connection }: ConnectionRow): ModelConnection => ({
   ...connection,
   hasKey: sealedKey !== null,
+  models: models.map(({ name, reportsCost }) => ({ name, reportsCost })),
 });
 
 const describe = ({ id, name, address, models }: ConnectionRow) => ({
@@ -99,56 +102,61 @@ export function setBudget(
   );
 }
 
+/** The stored key, opened. It opens only for the address and the connection it was sealed for. */
+function storedKey(secret: string, place: Place, sealed: string | null): string | null {
+  const key = sealed && openKey(secret, place, sealed);
+  if (sealed && !key) {
+    throw new Problem("key_required");
+  }
+  return key;
+}
+
+/** What a test was about. If it differs afterwards, the test says nothing about what is stored. */
+const tested = ({ address, sealedKey, models }: ConnectionRow) =>
+  JSON.stringify([address, sealedKey, models.map(({ name }) => name)]);
+
 export async function saveConnection(
   { database, encryptionSecret, modelFetch }: Runtime,
   actor: Actor,
   { workspaceId, connectionId }: Target,
-  { name, address, key: newKey, models }: SaveConnectionInput,
-): Promise<SaveConnectionResult> {
+  { name, address, key: newKey }: SaveConnectionInput,
+): Promise<ConnectionResult> {
   const place = { workspaceId, connectionId, address };
   const request = { userId: actor.id, workspaceId, action: "models.manage" } as const;
 
   const before = await enter(database, request, ({ records }) =>
     findWithRoom(records, connectionId),
   );
-  const sealed = before?.sealedKey ?? null;
-  // A key opens for the address it was sealed for, so this also refuses to send it to a new one.
-  const key = newKey ?? (sealed && openKey(encryptionSecret, place, sealed));
-  if (sealed && !key) {
-    throw new Problem("key_required");
+  const key = newKey ?? storedKey(encryptionSecret, place, before?.sealedKey ?? null);
+  const isRenamed = newKey === null && before?.address === address;
+  const result = isRenamed
+    ? { models: [] }
+    : await testEndpoint(
+        modelFetch,
+        { address, key },
+        (before?.models ?? []).map((model) => model.name),
+      );
+  if ("failure" in result) {
+    return { saved: false, failure: result.failure };
   }
-
-  const endpoint = { address, key };
-  const results = await Promise.all(
-    models.map((model) => testModel(modelFetch, endpoint, model.name)),
-  );
-  const failures = results.flatMap((result) => ("failure" in result ? [result.failure] : []));
-  if (failures.length > 0) {
-    return { saved: false, failures };
-  }
-  const listed = models.some(({ contextWindow }) => contextWindow === null)
-    ? await listContextWindows(modelFetch, endpoint)
-    : new Map<string, number>();
 
   return enter(database, { ...request, lock: true }, async ({ records }) => {
     const current = await findWithRoom(records, connectionId);
-    const isRemoved = before && !current;
-    if (isRemoved || (newKey === null && (current?.sealedKey ?? null) !== sealed)) {
+    // A new connection that is there already came from the same request, sent twice.
+    const isChanged = before
+      ? !current || tested(current) !== tested(before)
+      : (current?.models.length ?? 0) > 0;
+    if (isChanged) {
       throw new Problem("changed_elsewhere");
     }
     await records.models.save(connectionId, {
       name,
       address,
       sealedKey: key && sealKey(encryptionSecret, place, key),
-      models: models.map((model, index) => {
-        const result = results[index];
-        return {
-          name: model.name,
-          contextWindow: model.contextWindow ?? listed.get(model.name) ?? null,
-          reportsCost: result !== undefined && "reportsCost" in result && result.reportsCost,
-        };
-      }),
     });
+    for (const model of result.models) {
+      await records.models.saveModel(connectionId, model);
+    }
     const connection = await existing(records, connectionId);
     await records.record(actor.id, {
       kind: "models.connection_saved",
@@ -156,6 +164,92 @@ export async function saveConnection(
     });
     return { saved: true, connection: toConnection(connection) };
   });
+}
+
+export async function listOffered(
+  { database, encryptionSecret, modelFetch }: Runtime,
+  actor: Actor,
+  { workspaceId, connectionId }: Target,
+): Promise<Array<OfferedModel>> {
+  const { address, sealedKey } = await enter(
+    database,
+    { userId: actor.id, workspaceId, action: "models.manage" },
+    ({ records }) => existing(records, connectionId),
+  );
+  const key = storedKey(encryptionSecret, { workspaceId, connectionId, address }, sealedKey);
+  const result = await readEndpoint(modelFetch, { address, key });
+  // Someone can still type a name, and its test then says what is wrong.
+  return "failure" in result
+    ? []
+    : result.models
+        .filter(({ isSuitable }) => isSuitable)
+        .map(({ name, title }) => ({ name, title }));
+}
+
+export async function addModel(
+  { database, encryptionSecret, modelFetch }: Runtime,
+  actor: Actor,
+  { workspaceId, connectionId }: Target,
+  model: string,
+): Promise<ConnectionResult> {
+  const request = { userId: actor.id, workspaceId, action: "models.manage" } as const;
+  const findWithPlace = async (records: WorkspaceRecords) => {
+    const connection = await existing(records, connectionId);
+    const isThere = connection.models.some(({ name }) => name === model);
+    if (!isThere && connection.models.length >= MODEL_LIMIT) {
+      throw new Problem("models_full");
+    }
+    return { connection, isThere };
+  };
+
+  const before = await enter(database, request, ({ records }) => findWithPlace(records));
+  if (before.isThere) {
+    return { saved: true, connection: toConnection(before.connection) };
+  }
+  const { address, sealedKey } = before.connection;
+  const key = storedKey(encryptionSecret, { workspaceId, connectionId, address }, sealedKey);
+  const result = await testEndpoint(modelFetch, { address, key }, [model]);
+  if ("failure" in result) {
+    return { saved: false, failure: result.failure };
+  }
+
+  return enter(database, { ...request, lock: true }, async ({ records }) => {
+    const { connection } = await findWithPlace(records);
+    if (connection.address !== address || connection.sealedKey !== sealedKey) {
+      throw new Problem("changed_elsewhere");
+    }
+    for (const each of result.models) {
+      await records.models.saveModel(connectionId, each);
+    }
+    await records.record(actor.id, {
+      kind: "models.model_added",
+      detail: { connectionId, name: connection.name, address, model },
+    });
+    return { saved: true, connection: toConnection(await existing(records, connectionId)) };
+  });
+}
+
+export function removeModel(
+  { database }: Runtime,
+  actor: Actor,
+  { workspaceId, connectionId }: Target,
+  model: string,
+): Promise<null> {
+  return enter(
+    database,
+    { userId: actor.id, workspaceId, action: "models.manage", lock: true },
+    async ({ records }) => {
+      const { name, address } = await existing(records, connectionId);
+      const { count } = await records.models.removeModel(connectionId, model);
+      if (count > 0) {
+        await records.record(actor.id, {
+          kind: "models.model_removed",
+          detail: { connectionId, name, address, model },
+        });
+      }
+      return null;
+    },
+  );
 }
 
 export function removeConnection(

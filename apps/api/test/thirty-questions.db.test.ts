@@ -36,7 +36,7 @@ it.runIf(QUESTIONS_ADDRESS)(
     const connectionId = await connectModels(owner, workspaceId, {
       address: QUESTIONS_ADDRESS ?? "",
       key: QUESTIONS_KEY_FILE ? readFileSync(QUESTIONS_KEY_FILE, "utf8").trim() : null,
-      models: [{ name: QUESTIONS_MODEL, contextWindow: null }],
+      models: [QUESTIONS_MODEL],
     });
     await owner.ask(
       endpoints.setAskModel,

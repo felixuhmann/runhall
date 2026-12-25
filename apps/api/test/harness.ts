@@ -252,22 +252,28 @@ export async function connectModels(
   workspaceId: string,
   {
     connectionId = randomUUID(),
+    models = ["works"],
     ...input
-  }: { connectionId?: string } & Partial<z.input<typeof endpoints.saveConnection.input>> = {},
+  }: { connectionId?: string; models?: Array<string> } & Partial<
+    z.input<typeof endpoints.saveConnection.input>
+  > = {},
 ) {
-  const result = await owner.ask(
-    endpoints.saveConnection,
-    { workspaceId, connectionId },
-    {
+  const target = { workspaceId, connectionId };
+  const results = [
+    await owner.ask(endpoints.saveConnection, target, {
       name: "Scripted",
       address: modelServer.address,
       key: null,
-      models: [{ name: "works", contextWindow: null }],
       ...input,
-    },
-  );
-  if (!result.saved) {
-    throw new Error("The scripted models failed: " + JSON.stringify(result.failures));
+    }),
+  ];
+  for (const name of models) {
+    results.push(await owner.ask(endpoints.addModel, target, { name }));
+  }
+  for (const result of results) {
+    if (!result.saved) {
+      throw new Error("The scripted models failed: " + JSON.stringify(result.failure));
+    }
   }
   return connectionId;
 }
@@ -281,10 +287,14 @@ export async function pickModel(
     contextWindow = 32_000,
   }: { key?: string | null; contextWindow?: number | null } = {},
 ) {
-  const connectionId = await connectModels(owner, workspaceId, {
-    key,
-    models: [{ name: model, contextWindow }],
-  });
+  const connectionId = await connectModels(owner, workspaceId, { key, models: [model] });
+  // As if the endpoint had listed the model with this window.
+  await unrestricted((tx) =>
+    tx.model.updateMany({
+      where: { workspaceId, connectionId, name: model },
+      data: { contextWindow },
+    }),
+  );
   await owner.ask(endpoints.setAskModel, { workspaceId }, { connectionId, model });
 }
 

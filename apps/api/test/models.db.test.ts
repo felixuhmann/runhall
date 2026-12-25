@@ -23,9 +23,7 @@ import {
 import type { Person } from "./harness.ts";
 import { MODEL_KEY, startModelServer } from "./model-server.ts";
 
-const works = [{ name: "works", contextWindow: null }];
 const NO_BUDGET = { budget: null, used: { usd: 0, tokens: 0 } };
-const needsKey = [{ name: "needs-key", contextWindow: null }];
 
 let owner: Person;
 let admin: Person;
@@ -47,23 +45,21 @@ const list = (reader: Person, workspaceId: string) =>
 
 type SaveInput = z.input<typeof endpoints.saveConnection.input>;
 
-const save = (
-  actor: Person,
-  params: { workspaceId: string; connectionId: string },
-  input: Partial<SaveInput> = {},
-) =>
+const save = (actor: Person, params: Target, input: Partial<SaveInput> = {}) =>
   actor.call(endpoints.saveConnection, params, {
     name: "Scripted",
     address: modelServer.address,
     key: null,
-    models: works,
     ...input,
   });
 
-const failed = (...failures: Array<ModelFailure>) => [
-  200,
-  JSON.stringify({ saved: false, failures }),
-];
+type Target = Record<"workspaceId" | "connectionId", string>;
+const add = (actor: Person, params: Target, name: string) =>
+  actor.call(endpoints.addModel, params, { name });
+const remove = (actor: Person, params: Target, name: string) =>
+  actor.ask(endpoints.removeModel, params, { name });
+
+const failed = (failure: ModelFailure) => [200, JSON.stringify({ saved: false, failure })];
 
 async function listening(server: Server) {
   await new Promise<void>((resolve) => {
@@ -94,7 +90,7 @@ describe("connecting models", () => {
       name: "Hosted",
       address: modelServer.address + "/",
       key: MODEL_KEY,
-      models: [...needsKey, { name: "works", contextWindow: 8000 }],
+      models: ["works", "needs-key"],
     });
     const connections = [
       {
@@ -102,7 +98,7 @@ describe("connecting models", () => {
         name: "Local",
         address: modelServer.address,
         hasKey: false,
-        models: [{ name: "works", contextWindow: 32_000, reportsCost: true }],
+        models: [{ name: "works", reportsCost: true }],
       },
       {
         id: keyed,
@@ -110,8 +106,8 @@ describe("connecting models", () => {
         address: modelServer.address,
         hasKey: true,
         models: [
-          { name: "needs-key", contextWindow: 16_000, reportsCost: true },
-          { name: "works", contextWindow: 8000, reportsCost: true },
+          { name: "needs-key", reportsCost: true },
+          { name: "works", reportsCost: true },
         ],
       },
     ];
@@ -129,20 +125,67 @@ describe("connecting models", () => {
   it("asks for a streamed answer that uses the result of a tool", async () => {
     const workspaceId = await found(owner);
     const before = modelServer.requests.length;
-    await connectModels(owner, workspaceId, { models: [{ name: "works", contextWindow: 1 }] });
+    await connectModels(owner, workspaceId);
     expect(modelServer.requests.slice(before)).toMatchObject([
+      { path: "/v1/models" },
+      { path: "/v1/models" },
       { body: { stream: true, stream_options: { include_usage: true }, tool_choice: "auto" } },
       { body: { stream: true, messages: [{}, {}, { role: "tool" }] } },
     ]);
   });
 
+  it("offers the suitable models an endpoint lists, and learns how much they read", async () => {
+    const workspaceId = await found(owner);
+    const connectionId = await connectModels(owner, workspaceId, { models: [] });
+    const offered = await owner.ask(endpoints.offeredModels, { workspaceId, connectionId }, null);
+    expect(offered.slice(0, 2)).toEqual([
+      { name: "works", title: "Scripted: Works" },
+      { name: "needs-key", title: null },
+    ]);
+    expect(offered.map(({ name }) => name)).not.toContain("draws");
+    expect(offered.map(({ name }) => name)).not.toContain("lists-no-tools");
+
+    await connectModels(owner, workspaceId, {
+      connectionId,
+      key: MODEL_KEY,
+      models: ["works", "needs-key"],
+    });
+    expect((await stored(workspaceId)).models).toMatchObject([
+      { name: "needs-key", contextWindow: 16_000 },
+      { name: "works", contextWindow: 32_000 },
+    ]);
+  });
+
   it("does not need the endpoint to list its models", async () => {
     const workspaceId = await found(owner);
-    await connectModels(owner, workspaceId, { address: modelServer.unlisted });
-    const { connections } = await list(owner, workspaceId);
-    expect(connections[0]?.models).toEqual([
-      { name: "works", contextWindow: null, reportsCost: true },
+    const address = modelServer.unlisted;
+    const connectionId = await connectModels(owner, workspaceId, { address });
+    await expect(
+      owner.ask(endpoints.offeredModels, { workspaceId, connectionId }, null),
+    ).resolves.toEqual([]);
+    expect((await stored(workspaceId)).models).toMatchObject([
+      { name: "works", contextWindow: null },
     ]);
+  });
+
+  it("stops at twenty models, and adding one twice changes nothing", async () => {
+    const workspaceId = await found(owner);
+    const connectionId = await connectModels(owner, workspaceId);
+    const params = { workspaceId, connectionId };
+    await unrestricted((tx) =>
+      tx.model.createMany({
+        data: Array.from({ length: 18 }, (_, i) => ({ ...params, name: "m" + i })),
+      }),
+    );
+    // Both see one free place before their tests.
+    const answers = await Promise.all(
+      ["researcher", "writer"].map((name) => outcome(add(owner, params, name))),
+    );
+    expect(answers.filter(([status]) => status !== 200)).toEqual([problem(409, "models_full")]);
+    const before = await stored(workspaceId);
+    expect(before.models).toHaveLength(20);
+    expect((await outcome(add(owner, params, "works")))[0]).toBe(200);
+    await expect(stored(workspaceId)).resolves.toEqual(before);
   });
 
   it("ends in the same state when the request is repeated", async () => {
@@ -195,10 +238,11 @@ describe("changing a connection", () => {
     const ask = { connectionId, model: "works" };
     await owner.ask(endpoints.setAskModel, { workspaceId }, ask);
 
-    const both = [...works, ...needsKey];
-    await connectModels(owner, workspaceId, { connectionId, key: MODEL_KEY, models: both });
+    const input = { connectionId, key: MODEL_KEY, models: ["needs-key"] };
+    await connectModels(owner, workspaceId, input);
+    await remove(owner, { workspaceId, connectionId }, "missing");
     expect((await list(owner, workspaceId)).ask).toEqual(ask);
-    await connectModels(owner, workspaceId, { connectionId, models: needsKey });
+    await remove(owner, { workspaceId, connectionId }, "works");
     expect((await list(owner, workspaceId)).ask).toBeNull();
 
     await owner.ask(endpoints.setAskModel, { workspaceId }, { connectionId, model: "needs-key" });
@@ -226,14 +270,28 @@ describe("changing a connection", () => {
 
   it("keeps the stored key when none is given", async () => {
     const workspaceId = await found(owner);
-    const connectionId = await connectModels(owner, workspaceId, {
-      key: MODEL_KEY,
-      models: needsKey,
-    });
-    await connectModels(owner, workspaceId, { connectionId, name: "Renamed", models: needsKey });
+    const connectionId = await connectModels(owner, workspaceId, { key: MODEL_KEY });
+    const requests = modelServer.requests.length;
+    const rename = { connectionId, name: "Renamed", models: [] };
+    await connectModels(owner, workspaceId, rename);
+    expect(modelServer.requests).toHaveLength(requests);
+    await connectModels(owner, workspaceId, { ...rename, models: ["needs-key"] });
     expect((await list(owner, workspaceId)).connections).toMatchObject([
       { name: "Renamed", hasKey: true },
     ]);
+  });
+
+  it("tests the models again with another key", async () => {
+    const workspaceId = await found(owner);
+    const connectionId = await connectModels(owner, workspaceId, {
+      key: MODEL_KEY,
+      models: ["works", "needs-key"],
+    });
+    const before = await stored(workspaceId);
+    await expect(
+      outcome(save(owner, { workspaceId, connectionId }, { key: "sk-wrong" })),
+    ).resolves.toEqual(failed({ model: "needs-key", reason: "key_refused", status: 401 }));
+    await expect(stored(workspaceId)).resolves.toEqual(before);
   });
 
   it("needs the key again for another address", async () => {
@@ -269,9 +327,6 @@ describe("changing a connection", () => {
       { address: "https://models.example/v1#secret" },
       { address: "ftp://models.example/v1" },
       { key: "two words" },
-      { models: [] },
-      { models: [...works, ...works] },
-      { models: Array.from({ length: 11 }, (_, i) => ({ name: "m" + i, contextWindow: null })) },
     ]) {
       await expect(outcome(save(owner, params, input))).resolves.toEqual(problem(400, "invalid"));
     }
@@ -289,13 +344,12 @@ describe("a model that is not suitable", () => {
     ["hangs-up", { reason: "endpoint_error" }],
   ])("%s gives a reason and leaves the working connection alone", async (model, failure) => {
     const workspaceId = await found(owner);
-    const connectionId = await connectModels(owner, workspaceId, { key: MODEL_KEY });
+    const connectionId = await connectModels(owner, workspaceId, { key: "sk-wrong" });
     await owner.ask(endpoints.setAskModel, { workspaceId }, { connectionId, model: "works" });
     const before = await stored(workspaceId);
-    const models = [...works, { name: model, contextWindow: null }];
-    await expect(
-      outcome(save(owner, { workspaceId, connectionId }, { key: "sk-wrong", models })),
-    ).resolves.toEqual(failed({ model, ...failure }));
+    await expect(outcome(add(owner, { workspaceId, connectionId }, model))).resolves.toEqual(
+      failed({ model, ...failure }),
+    );
     await expect(stored(workspaceId)).resolves.toEqual(before);
   });
 });
@@ -323,7 +377,7 @@ describe("an address", () => {
     ]) {
       await expect(
         outcome(save(owner, { workspaceId, connectionId }, { address })),
-      ).resolves.toEqual(failed({ model: "works", reason: "address_refused" }));
+      ).resolves.toEqual(failed({ reason: "address_refused" }));
     }
     expect(connections).toBe(0);
     await expect(stored(workspaceId)).resolves.toEqual(before);
@@ -341,7 +395,7 @@ describe("an address", () => {
     const params = { workspaceId: await found(visitor), connectionId: randomUUID() };
     for (const address of [origin, "https://models.invalid"]) {
       await expect(outcome(save(visitor, params, { address, key: MODEL_KEY }))).resolves.toEqual(
-        failed({ model: "works", reason: "unreachable" }),
+        failed({ reason: "unreachable" }),
       );
     }
     expect(elsewhere.requests).toEqual([]);
@@ -360,10 +414,11 @@ describe("a key", () => {
     const output = await printed(async () => {
       const input = { key: MODEL_KEY };
       for (const request of [
-        () => save(owner, params, { ...input, models: needsKey }),
-        () => save(owner, params, { ...input, models: [{ name: "fails", contextWindow: null }] }),
-        () =>
-          save(owner, params, { ...input, models: [{ name: "breaks-off", contextWindow: null }] }),
+        () => save(owner, params, input),
+        () => add(owner, params, "needs-key"),
+        () => add(owner, params, "fails"),
+        () => add(owner, params, "breaks-off"),
+        () => owner.call(endpoints.offeredModels, params, null),
         () => save(owner, params, { ...input, address: "https://127.0.0.1" }),
         () => save(owner, params, { address: modelServer.unlisted }),
         () => owner.call(endpoints.modelSettings, { workspaceId }, null),
@@ -377,7 +432,7 @@ describe("a key", () => {
       rows.push(await stored(workspaceId));
     });
     expect(modelServer.requests.slice(requests).map((sent) => sent.authorization)).toEqual(
-      Array.from({ length: 5 }, () => "Bearer " + MODEL_KEY),
+      Array.from({ length: 9 }, () => "Bearer " + MODEL_KEY),
     );
     expect(JSON.stringify([answers, rows, output])).not.toContain(MODEL_KEY);
     const sealedKey = z.string().parse(rows[0]?.connections[0]?.sealedKey);
@@ -386,7 +441,11 @@ describe("a key", () => {
       ["workspace.created", expect.anything()],
       [
         "models.connection_saved",
-        { connectionId, name: "Scripted", address: modelServer.address, models: ["needs-key"] },
+        { connectionId, name: "Scripted", address: modelServer.address, models: [] },
+      ],
+      [
+        "models.model_added",
+        { connectionId, name: "Scripted", address: modelServer.address, model: "needs-key" },
       ],
       [
         "models.ask_model_picked",
@@ -448,7 +507,7 @@ describe("managing models", () => {
     await join(owner, workspaceId, admin, "admin");
     const connectionId = await connectModels(owner, workspaceId, {
       key: MODEL_KEY,
-      models: needsKey,
+      models: ["needs-key"],
     });
     const params = { workspaceId, connectionId };
     const attempts = (actor: Person) =>
@@ -456,11 +515,14 @@ describe("managing models", () => {
         [
           actor.call(endpoints.modelSettings, { workspaceId }, null),
           save(actor, params),
+          add(actor, params, "works"),
+          actor.call(endpoints.offeredModels, params, null),
+          actor.call(endpoints.removeModel, params, { name: "needs-key" }),
           actor.call(endpoints.setAskModel, { workspaceId }, { connectionId, model: "needs-key" }),
           actor.call(endpoints.removeConnection, params, null),
         ].map((request) => outcome(request)),
       );
-    const refused = Array.from({ length: 4 }, () => problem(403, "forbidden"));
+    const refused = Array.from({ length: 7 }, () => problem(403, "forbidden"));
 
     const before = await stored(workspaceId);
     const requests = modelServer.requests.length;
@@ -470,7 +532,7 @@ describe("managing models", () => {
 
     await owner.ask(endpoints.transferOwnership, { workspaceId }, { userId: admin.id });
     await expect(attempts(owner)).resolves.toEqual(refused);
-    await connectModels(admin, workspaceId, { connectionId, models: needsKey });
+    await connectModels(admin, workspaceId, { connectionId, models: ["needs-key"] });
     expect((await list(admin, workspaceId)).connections).toMatchObject([
       { id: connectionId, hasKey: true },
     ]);
@@ -540,12 +602,27 @@ describe("while models are being tested", () => {
       saveDuring((tx, workspaceId) => tx.modelConnection.deleteMany({ where: { workspaceId } })),
     ).resolves.toEqual({ answer: refused, name: undefined });
   });
+
+  it("adds no model to a connection that points elsewhere by then", async () => {
+    const workspaceId = await found(owner);
+    const connectionId = await connectModels(owner, workspaceId);
+    const answer = await unrestricted(async (tx) => {
+      await tx.$queryRaw`SELECT 1 FROM "workspace" WHERE "id" = ${workspaceId}::uuid FOR UPDATE`;
+      const adding = outcome(add(owner, { workspaceId, connectionId }, "writer"));
+      await untilBlocked(tx);
+      await tx.modelConnection.updateMany({
+        where: { workspaceId },
+        data: { address: modelServer.unlisted },
+      });
+      return { adding };
+    });
+    await expect(answer.adding).resolves.toEqual(problem(409, "changed_elsewhere"));
+    expect((await stored(workspaceId)).models.map(({ name }) => name)).toEqual(["works"]);
+  });
 });
 
-const model = (name: string) => [{ name, contextWindow: null }];
-
 const pick = async (workspaceId: string, name: string) => {
-  const connectionId = await connectModels(owner, workspaceId, { models: model(name) });
+  const connectionId = await connectModels(owner, workspaceId, { models: [name] });
   await owner.ask(endpoints.setAskModel, { workspaceId }, { connectionId, model: name });
 };
 
