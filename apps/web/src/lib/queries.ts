@@ -50,6 +50,53 @@ export const peopleQuery = (workspaceId: string) =>
     queryFn: ({ signal }) => call(endpoints.people, { workspaceId }, null, signal),
   });
 
+/** Every page this person can read. */
+export const pagesQuery = (workspaceId: string) =>
+  queryOptions({
+    queryKey: [...workspaceKey(workspaceId), "pages"],
+    queryFn: ({ signal }) => call(endpoints.pages, { workspaceId }, null, signal),
+  });
+
+export const pageQuery = (workspaceId: string, pageId: string) =>
+  queryOptions({
+    queryKey: [...workspaceKey(workspaceId), "page", pageId],
+    queryFn: ({ signal }) => call(endpoints.page, { workspaceId, pageId }, null, signal),
+  });
+
+/** The page as it is when a draft begins. It never loads again underneath the draft. */
+export const draftStartQuery = (workspaceId: string, pageId: string) =>
+  queryOptions({
+    ...pageQuery(workspaceId, pageId),
+    queryKey: [...workspaceKey(workspaceId), "draft", pageId],
+    staleTime: "static",
+    gcTime: 0,
+  });
+
+export const revisionsQuery = (workspaceId: string, pageId: string) =>
+  queryOptions({
+    queryKey: [...workspaceKey(workspaceId), "revisions", pageId],
+    queryFn: ({ signal }) => call(endpoints.pageRevisions, { workspaceId, pageId }, null, signal),
+  });
+
+export const revisionQuery = (workspaceId: string, pageId: string, revision: string) =>
+  queryOptions({
+    queryKey: [...workspaceKey(workspaceId), "revisions", pageId, revision],
+    queryFn: ({ signal }) =>
+      call(endpoints.pageRevision, { workspaceId, pageId, revision }, null, signal),
+  });
+
+export const trashQuery = (workspaceId: string) =>
+  queryOptions({
+    queryKey: [...workspaceKey(workspaceId), "trash"],
+    queryFn: ({ signal }) => call(endpoints.trash, { workspaceId }, null, signal),
+  });
+
+export const searchQuery = (workspaceId: string, query: string) =>
+  queryOptions({
+    queryKey: [...workspaceKey(workspaceId), "search", query],
+    queryFn: ({ signal }) => call(endpoints.searchPages, { workspaceId }, { query }, signal),
+  });
+
 export const joinQuery = (workspaceId: string, token: string) =>
   queryOptions({
     queryKey: ["join", workspaceId, token],

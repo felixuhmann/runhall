@@ -9,8 +9,8 @@ export function BackLink({ to, children }: { to: string; children: string }) {
       to={to}
       className="mb-6 inline-flex items-center gap-2.5 rounded-sm text-nav text-muted hover:text-foreground"
     >
-      <ArrowLeft aria-hidden className="size-4" />
-      {children}
+      <ArrowLeft aria-hidden className="size-4 shrink-0" />
+      <span className="min-w-0 wrap-anywhere">{children}</span>
     </Link>
   );
 }

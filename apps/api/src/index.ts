@@ -4,7 +4,7 @@ import { readEnv } from "./infra/env.ts";
 import { smtpMailer } from "./infra/smtp.ts";
 
 const env = readEnv(process.env);
-const { app, close } = createApp({
+const { app, startJobs, close } = createApp({
   baseUrl: env.BASE_URL,
   databaseUrl: env.DATABASE_URL,
   authSecret: env.AUTH_SECRET,
@@ -15,8 +15,10 @@ const { app, close } = createApp({
 const server = serve({ fetch: app.fetch, port: env.API_PORT, hostname: "127.0.0.1" }, ({ port }) =>
   console.info("API listening on 127.0.0.1:" + port),
 );
+const stopJobs = startJobs();
 
 function stop() {
+  stopJobs();
   server.close(() => void close());
 }
 process.once("SIGINT", stop);

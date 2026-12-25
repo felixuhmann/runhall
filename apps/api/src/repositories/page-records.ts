@@ -1,0 +1,216 @@
+import type { Prisma, Transaction } from "@company/db";
+import { HIT } from "../domain/page.ts";
+
+interface PageRow {
+  id: string;
+  /** Null when the acting person cannot open the parent. */
+  parentId: string | null;
+  storedParentId: string | null;
+  createdBy: string;
+  trashedAt: Date | null;
+  revision: number;
+  title: string;
+  body: string;
+  savedBy: string;
+  savedAt: Date;
+  /** Null when everyone can read the page. */
+  readers: Array<{ userId: string; name: string }> | null;
+}
+
+/** How many characters of a page one snippet is chosen from. */
+const SNIPPET_PART = 10_000;
+
+const revisionFields = {
+  number: true,
+  title: true,
+  createdAt: true,
+  author: { select: { name: true } },
+} satisfies Prisma.PageRevisionSelect;
+
+/**
+ * The pages of one workspace that the acting person can read, inside one transaction. Row-level
+ * security leaves out the rest. A page and its text are read in one statement, because its access can
+ * change between two.
+ */
+export function pageRecords(tx: Transaction, workspaceId: string) {
+  const key = (id: string) => ({ workspaceId_id: { workspaceId, id } });
+  return {
+    /** Holds until the transaction ends, so that saves of one page take turns. */
+    lock: async (id: string) => {
+      await tx.$queryRaw`
+        SELECT 1 FROM "page" WHERE "workspace_id" = ${workspaceId}::uuid AND "id" = ${id}::uuid FOR UPDATE`;
+    },
+
+    /** Also returns a page in Trash. */
+    find: async (id: string) => {
+      const [row] = await tx.$queryRaw<Array<PageRow>>`
+        SELECT p."id", parent."id" AS "parentId", p."parent_id" AS "storedParentId",
+          p."created_by" AS "createdBy", p."trashed_at" AS "trashedAt", p."revision",
+          r."title", r."body", author."name" AS "savedBy", r."created_at" AS "savedAt",
+          CASE p."access" WHEN 'selected' THEN (
+            SELECT coalesce(json_agg(json_build_object('userId', u."id", 'name', u."name") ORDER BY u."name", u."id"), '[]')
+            FROM "page_reader" reader JOIN "user" u ON u."id" = reader."user_id"
+            WHERE reader."workspace_id" = p."workspace_id" AND reader."page_id" = p."id"
+          ) END AS "readers"
+        FROM "page" p
+        JOIN "page_revision" r
+          ON r."workspace_id" = p."workspace_id" AND r."page_id" = p."id" AND r."number" = p."revision"
+        JOIN "user" author ON author."id" = r."author_id"
+        LEFT JOIN "page" parent
+          ON parent."workspace_id" = p."workspace_id" AND parent."id" = p."parent_id" AND parent."trashed_at" IS NULL
+        WHERE p."workspace_id" = ${workspaceId}::uuid AND p."id" = ${id}::uuid`;
+      return row;
+    },
+
+    /** The ID of the page this person created with this key, if they can still read it. */
+    createdWith: async (createdBy: string, creationKey: string) => {
+      const row = await tx.page.findFirst({
+        where: { workspaceId, createdBy, creationKey },
+        select: { id: true },
+      });
+      return row?.id;
+    },
+
+    live: () =>
+      tx.$queryRaw<
+        Array<{ id: string; parentId: string | null; title: string; restricted: boolean }>
+      >`
+        SELECT p."id", parent."id" AS "parentId", r."title", p."access" = 'selected' AS "restricted"
+        FROM "page" p
+        JOIN "page_revision" r
+          ON r."workspace_id" = p."workspace_id" AND r."page_id" = p."id" AND r."number" = p."revision"
+        LEFT JOIN "page" parent
+          ON parent."workspace_id" = p."workspace_id" AND parent."id" = p."parent_id" AND parent."trashed_at" IS NULL
+        WHERE p."workspace_id" = ${workspaceId}::uuid AND p."trashed_at" IS NULL
+        ORDER BY r."title", p."id"`,
+
+    trashed: () =>
+      tx.$queryRaw<Array<{ id: string; title: string; trashedAt: Date }>>`
+        SELECT p."id", r."title", p."trashed_at" AS "trashedAt"
+        FROM "page" p
+        JOIN "page_revision" r
+          ON r."workspace_id" = p."workspace_id" AND r."page_id" = p."id" AND r."number" = p."revision"
+        WHERE p."workspace_id" = ${workspaceId}::uuid AND p."trashed_at" IS NOT NULL
+        ORDER BY p."trashed_at" DESC, p."id"`,
+
+    /** Open to everyone at first. Returns false when its author already used the key. */
+    create: async (
+      authorId: string,
+      {
+        id,
+        creationKey,
+        parentId,
+        ...text
+      }: {
+        id: string;
+        creationKey: string | null;
+        parentId: string | null;
+        title: string;
+        body: string;
+      },
+    ) => {
+      const { count } = await tx.page.createMany({
+        data: {
+          workspaceId,
+          id,
+          creationKey,
+          parentId,
+          access: "everyone",
+          revision: 1,
+          createdBy: authorId,
+        },
+        skipDuplicates: true,
+      });
+      if (count === 1) {
+        await tx.pageRevision.createMany({
+          data: { workspaceId, pageId: id, number: 1, authorId, ...text },
+        });
+      }
+      return count === 1;
+    },
+
+    /** Stamped here because the transaction may have started long before it got the lock. */
+    addRevision: async (
+      authorId: string,
+      { pageId, ...revision }: { pageId: string; number: number; title: string; body: string },
+    ) => {
+      await tx.pageRevision.createMany({
+        data: { workspaceId, pageId, authorId, createdAt: new Date(), ...revision },
+      });
+      await tx.page.update({ where: key(pageId), data: { revision: revision.number } });
+    },
+
+    /** Null opens the page to everyone. The readers must include whoever is acting. */
+    setReaders: async (pageId: string, readerIds: Array<string> | null) => {
+      if (readerIds) {
+        await tx.pageReader.createMany({
+          data: readerIds.map((userId) => ({ workspaceId, pageId, userId })),
+          skipDuplicates: true,
+        });
+      }
+      await tx.page.update({
+        where: key(pageId),
+        data: { access: readerIds ? "selected" : "everyone" },
+      });
+      await tx.pageReader.deleteMany({
+        where: { workspaceId, pageId, userId: { notIn: readerIds ?? [] } },
+      });
+    },
+
+    setTrashedAt: (id: string, trashedAt: Date | null) =>
+      tx.page.update({ where: key(id), data: { trashedAt } }),
+
+    revisions: (pageId: string) =>
+      tx.pageRevision.findMany({
+        where: { workspaceId, pageId },
+        select: revisionFields,
+        orderBy: { number: "desc" },
+      }),
+
+    revision: (pageId: string, number: number) =>
+      tx.pageRevision.findUnique({
+        where: { workspaceId_pageId_number: { workspaceId, pageId, number } },
+        select: { ...revisionFields, body: true },
+      }),
+
+    /**
+     * Matches codes as written or English word forms. A snippet comes from the best part of the page,
+     * because marking hits gets much slower as a text gets longer. It leaves out the Markdown of
+     * links, headings, bold text and code.
+     */
+    search: (query: string, limit: number) =>
+      tx.$queryRaw<Array<{ id: string; title: string; revision: number; snippet: string }>>`
+        WITH wanted AS (
+          SELECT websearch_to_tsquery('simple', ${query}) || websearch_to_tsquery('english', ${query}) AS "query"
+        ), found AS MATERIALIZED (
+          SELECT p."id", p."revision", r."title", r."body", wanted."query", ts_rank(r."search", wanted."query") AS "rank"
+          FROM wanted, "page" p
+          JOIN "page_revision" r
+            ON r."workspace_id" = p."workspace_id" AND r."page_id" = p."id" AND r."number" = p."revision"
+          WHERE p."workspace_id" = ${workspaceId}::uuid AND p."trashed_at" IS NULL
+            AND r."search" @@ wanted."query"
+          ORDER BY "rank" DESC, r."title", p."id"
+          LIMIT ${limit}
+        )
+        SELECT "id", "title", "revision", ts_headline(
+          'english',
+          regexp_replace(
+            regexp_replace(part."text", '!?\\[([^][\\n]*)\\]\\([^()\\s]*\\)', '\\1', 'g'),
+            '^#{1,6} |\\*\\*|\`', '', 'gn'
+          ),
+          "query",
+          ${`StartSel=${HIT.start}, StopSel=${HIT.end}, MinWords=15, MaxWords=35`}
+        ) AS "snippet"
+        FROM found, LATERAL (
+          SELECT substr("body", start, ${SNIPPET_PART}::int) AS "text"
+          FROM generate_series(1, greatest(length("body"), 1), ${SNIPPET_PART}::int) start
+          ORDER BY ts_rank(
+            to_tsvector('simple', substr("body", start, ${SNIPPET_PART}::int))
+              || to_tsvector('english', substr("body", start, ${SNIPPET_PART}::int)),
+            "query"
+          ) DESC, start
+          LIMIT 1
+        ) part
+        ORDER BY "rank" DESC, "title", "id"`,
+  };
+}

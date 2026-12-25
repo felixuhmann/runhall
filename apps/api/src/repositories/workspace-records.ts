@@ -1,5 +1,6 @@
 import type { Prisma, Transaction } from "@company/db";
 import type { WorkspaceEvent } from "../domain/events.ts";
+import { pageRecords } from "./page-records.ts";
 
 export type WorkspaceRecords = ReturnType<typeof workspaceRecords>;
 
@@ -23,9 +24,16 @@ const invitationFields = {
  */
 export function workspaceRecords(tx: Transaction, workspaceId: string) {
   return {
+    pages: pageRecords(tx, workspaceId),
+
     /** Holds until the transaction ends. Queries after it see what the previous holder committed. */
     lock: async () => {
       await tx.$queryRaw`SELECT 1 FROM "workspace" WHERE "id" = ${workspaceId}::uuid FOR UPDATE`;
+    },
+
+    /** Several can hold this at once, but none while someone holds `lock`. */
+    lockShared: async () => {
+      await tx.$queryRaw`SELECT 1 FROM "workspace" WHERE "id" = ${workspaceId}::uuid FOR SHARE`;
     },
 
     workspace: () =>

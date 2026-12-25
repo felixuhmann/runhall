@@ -11,7 +11,7 @@ flowchart LR
   Web -. HTTP boundary .-> API
 ```
 
-Arrows show intended package boundaries. Only the [foundation](README.md#foundation) is implemented. No deployment, worker, scheduler or AI runtime exists.
+Arrows show intended package boundaries. The [foundation](README.md#foundation) and [shared pages](README.md#shared-pages) are implemented. No deployment, worker, scheduler or AI runtime exists.
 
 The frontend uses React Router, TanStack Query, nuqs and Tailwind. React Hook Form, Zod resolvers, TanStack Table and shadcn configuration are prepared for future use. The API has a Hono entry point and Better Auth installed. Prisma 7 is pinned to its migration workflow. Prisma 8 replaced those CLI commands. Strict TypeScript checks the packages separately. Fallow 4 uses the renamed flag `--fail-on-findings`.
 
@@ -35,13 +35,39 @@ The founder approved building this slice on 25 December 2026. It covers sign-in,
 
 **One contract.** `packages/shared` defines each endpoint's method, path, input and output, plus the table of roles and permitted actions. The API and the web client both read it.
 
+## Shared pages
+
+The founder approved building this slice on 25 December 2026. It covers Markdown pages that a workspace can write, restrict, search, delete and restore. The [decision record](../meetings/2026-12-25/decisions.md#shared-pages-slice) lists the choices still open for review.
+
+**A page is an identity. Its words are revisions.** `page` holds the parent, who can read it, when it went to Trash and the number of its current revision. `page_revision` holds a title and a Markdown body with an author and a time, and never changes. Saving adds a revision and moves the number. The current text therefore exists once, and a later citation can name a page and revision that will still say the same thing.
+
+**Every workspace has one home page.** It has the same ID as the workspace. The database refuses to restrict it, delete it or give it a parent.
+
+**The server chooses the ID of every other page.** An ID therefore never returns after its page is deleted, so an old link cannot lead to someone else’s page. The browser sends a creation key instead. It is unique for one person in one workspace, so sending the request again returns the same page, and nobody can use a key to find out about another person’s page.
+
+**The database decides who can read a page.** A page is open to everyone in the workspace or to selected readers. Row-level security applies that rule to pages, revisions and reader lists, so a query that forgets it returns nothing extra. A reader is a membership, so removing a person removes them from every page. The workspace owner can read every page, which means no page can be left without a reader. Admins get no such exception. Earlier versions follow the same rule as the page, so letting someone in also shows them what it said before. The access screen says so.
+
+**A change of access names the access it started from.** If someone changed it in between, the second change is refused, so it cannot let a removed reader back in. Repeating a change that already happened succeeds and records nothing.
+
+**The sidebar follows parents, never links.** A page has at most one parent, chosen when it is created, so the tree cannot loop. A Markdown link to another page has `page:` and the page ID as its address. It survives a rename and tells a reader without access nothing beyond the words its author typed. A page whose parent the reader cannot see appears at the top level.
+
+**A save names the revision it started from.** If someone saved in between, the second save is refused and the writer keeps their text. Repeating a save that already happened changes nothing.
+
+**Writing and leaving take turns.** Saving or creating a page holds a shared lock on the workspace and checks membership under it. Removing a person needs the same lock alone, so nothing they write lands after they are gone. People who write at the same time do not wait for each other.
+
+**Markdown has a budget.** Some short texts take the parser minutes or overflow the stack. A single pass estimates the work before parsing, and text beyond the [limits](../../apps/web/src/lib/markdown-cost.ts) appears as it was written. The estimate covers the slow shapes known today, found by hand and by a random search. An unknown one could still be slow. Any other failure while drawing a screen stays inside that screen.
+
+**Trash lasts 30 days.** A page in Trash leaves the sidebar, search and its own address at once. Restoring brings back the same page under its present access rule. After 30 days no query returns it, and a daily job deletes the rows. Child pages stay where they are.
+
+**Search is PostgreSQL text search over current revisions.** The index column is written with the revision, so a saved page is searchable in the same transaction. PostgreSQL does not use a text index behind row-level security here, so a search reads each page of one workspace.
+
 ## Proposed first build
 
 Start with one question two teammates can answer from shared company memory. This is a proposed sequence for building the first workflow. The [full catalog](../CATALOG.md) retains its scope.
 
 1. **Workspace access.** Use Better Auth, create a company and invite a second person. Give the founder a separate private workspace. Verify membership on every request and keep two tabs in their respective workspaces. Cover [switching](../requirements/team.md#team-9-create-and-switch-workspaces) and [isolation](../requirements/team.md#team-11-keep-workspaces-isolated) before storing company content.
 2. **Shared evidence.** Save a versioned Markdown page explaining why a launch moved from May 4 to May 11. Use the same title with a different date in the private workspace. Apply [page restrictions](../requirements/team.md#team-5-add-finer-read-permissions) before retrieval. Start with PostgreSQL text search and retain source passages and revisions for citations.
-3. **Ask the Brain.** The second person asks [why the launch moved](../requirements/company-brain.md#mem-2-ask-for-a-reason), opens the exact source and [asks a follow-up](../requirements/company-brain.md#mem-13-ask-the-brain-in-conversation). Use a workspace-funded provider and a deterministic test substitute. Test again after editing the page, restricting access and revoking membership. The next answer must use current permitted evidence or state what is missing. Verify no private passage entered the model request, response or citation.
+3. **Ask the Brain.** The [plan](ask.md) is approved and not built. It runs on durable [agent runs](agent-runs.md). The second person asks [why the launch moved](../requirements/company-brain.md#mem-2-ask-for-a-reason), opens the exact source and [asks a follow-up](../requirements/company-brain.md#mem-13-ask-the-brain-in-conversation). Use a workspace-funded provider and a deterministic test substitute. Test again after editing the page, restricting access and revoking membership. The next answer must use current permitted evidence or state what is missing. Verify no private passage entered the model request, response or citation.
 
 Use [NFR-01 and NFR-02](../NON_FUNCTIONAL.md#nfr-01-workspace-isolation) on the implemented surfaces with two browser sessions. Add the agent decision loop once the evidence path works. This workflow needs no personal subscription, desktop release, transcription vendor or workflow engine.
 
@@ -168,7 +194,7 @@ Proposed design — bundle the web client in an isolated renderer. Expose a narr
 ## Decisions deliberately left open
 
 - **Accounts.** Decide who may register on a public installation and how an operator recovers access without email. See the [foundation record](../meetings/2026-12-25/decisions.md#foundation-slice).
-- **Execution.** Decide whether stored-agent authoring or durable shared sessions is the highest-risk assumption. Evaluate Mastra and Pi Durable separately.
+- **Execution.** The hosted worker is [our own loop on the Vercel AI SDK](../meetings/2026-12-25/decisions.md#agent-runtime). The approved [agent runs](agent-runs.md) design keeps every step in PostgreSQL and is not built. How agents that write outside Runhall confirm their effects, and whether hosted agents get a sandbox, is still open.
 - **Search.** Establish a labeled workload before adding a vector extension, graph database or reranker.
 - **Desktop and audio.** Verify minimum macOS and Electron versions, signed packaging, supported browser inputs and transcription service retention before advertising compatibility.
 - **Landing page.** Deferred. No marketing workspace.

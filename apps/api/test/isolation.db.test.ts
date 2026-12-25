@@ -3,6 +3,7 @@ import { endpoints } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import type { z } from "zod";
 import {
+  addPage,
   browser,
   db,
   found,
@@ -37,6 +38,16 @@ const inputs = (memberId: string) =>
     ["transferOwnership", { userId: memberId }],
     ["changeRole", { role: "admin" }],
     ["invite", { email: newEmail(), role: "member" }],
+    [
+      "createPage",
+      { key: randomUUID(), title: "New", body: "", parentId: null, access: { kind: "everyone" } },
+    ],
+    ["savePage", { title: "Taken", body: "Taken", baseRevision: 1 }],
+    [
+      "setPageAccess",
+      { access: { kind: "selected", readerIds: [memberId] }, base: { kind: "everyone" } },
+    ],
+    ["searchPages", { query: "salaries" }],
   ]);
 
 let owner: Person;
@@ -60,16 +71,27 @@ describe.each(inWorkspace)("%s", (name, endpoint) => {
     await join(owner, workspaceId, removed);
     await owner.ask(endpoints.removeMember, { workspaceId, userId: removed.id }, null);
     const { id: invitationId } = await invite(owner, workspaceId, newEmail());
+    const page = await addPage(owner, workspaceId);
 
     const input = endpoint.input.type === "null" ? null : inputs(bystander.id).get(name);
     if (input === undefined) {
       throw new Error("Add a valid input for " + name);
     }
-    const params = { workspaceId, userId: bystander.id, invitationId };
+    const params = {
+      workspaceId,
+      userId: bystander.id,
+      invitationId,
+      pageId: page.id,
+      revision: "1",
+    };
+    // A test that moves the clock forward makes Better Auth delete everyone's older resets.
+    const since = new Date();
     const watch = async () => ({
       stored: await stored(workspaceId),
       mail: (await mailTo(bystander.email)).length,
-      resets: await db.verification.count({ where: { value: bystander.id } }),
+      resets: await db.verification.count({
+        where: { value: bystander.id, createdAt: { gte: since } },
+      }),
     });
     const before = await watch();
 
@@ -99,31 +121,32 @@ describe.each(inWorkspace)("%s", (name, endpoint) => {
   });
 });
 
-describe("signed out", () => {
-  const params = {
-    workspaceId: randomUUID(),
-    userId: randomUUID(),
-    invitationId: randomUUID(),
-  };
+const anyParams = {
+  workspaceId: randomUUID(),
+  userId: randomUUID(),
+  invitationId: randomUUID(),
+  pageId: randomUUID(),
+  revision: "1",
+};
 
+describe("signed out", () => {
   it.each(registry.filter(([name]) => !OPEN.has(name)))(
     "%s asks to sign in",
     async (_, endpoint) => {
-      const response = await browser().call(endpoint, params, null);
+      const response = await browser().call(endpoint, anyParams, null);
       expect([response.status, await response.text()]).toEqual(problem(401, "unauthenticated"));
     },
   );
 });
 
-describe("another site", () => {
-  const params = { workspaceId: randomUUID(), userId: randomUUID(), invitationId: randomUUID() };
-  const path = (endpoint: Endpoint) =>
-    endpoint.path.replaceAll(/:(\w+)/gu, (_, name: keyof typeof params) => params[name]);
+const pathOf = (endpoint: Endpoint) =>
+  endpoint.path.replaceAll(/:(\w+)/gu, (_, name: keyof typeof anyParams) => anyParams[name]);
 
+describe("another site", () => {
   it.each(registry.filter(([name, { method }]) => method !== "GET" && !OPEN.has(name)))(
     "cannot use a visitor's session for %s",
     async (_, endpoint) => {
-      const response = await owner.send(endpoint.method, path(endpoint), null, {
+      const response = await owner.send(endpoint.method, pathOf(endpoint), null, {
         origin: "http://other.runhall.test",
       });
       expect([response.status, await response.text()]).toEqual(problem(403, "forbidden"));

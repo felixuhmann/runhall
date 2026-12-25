@@ -82,6 +82,19 @@ function Failed({ error, retry, busy }: { error: Error; retry: () => void; busy:
   );
 }
 
+/** For a screen whose code failed. */
+export function Broken({ retry }: { retry: () => void }) {
+  return (
+    <div>
+      <Heading title="This screen stopped working" />
+      <p className="mt-3 mb-8 text-muted">
+        What you saved is safe. Try again, or open something else.
+      </p>
+      <Button onClick={retry}>Try again</Button>
+    </div>
+  );
+}
+
 /**
  * Shows the data, or why there is none. Losing access wins over data already on screen. A failed
  * reload does not. `frame` surrounds everything but the data, where no layout exists yet.
@@ -89,15 +102,18 @@ function Failed({ error, retry, busy }: { error: Error; retry: () => void; busy:
 export function Loaded<Data>({
   query,
   frame = (state) => state,
+  workspace,
   children,
 }: {
   query: Pick<UseQueryResult<Data>, "data" | "error" | "isFetching" | "refetch">;
   frame?: (state: ReactNode) => ReactNode;
+  /** Where the person still is when only this item is out of reach. */
+  workspace?: { id: string; name: string };
   children: (data: Data) => ReactNode;
 }) {
   const code = codeOf(query.error);
   if (code === "not_found" || code === "invalid") {
-    return frame(<Unavailable />);
+    return frame(workspace ? <Unavailable workspace={workspace} /> : <Unavailable />);
   }
   if (query.data !== undefined) {
     return children(query.data);

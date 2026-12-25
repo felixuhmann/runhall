@@ -1,0 +1,186 @@
+# Agent runs
+
+```mermaid
+flowchart LR
+    B[Browser] -->|question, message, Stop| A[API]
+    A -->|saves| DB[(Runs and events in PostgreSQL)]
+    DB -->|next run| W[Worker, one or more]:::new
+    W -->|each finished step| DB
+    W <--> M[Model]
+    W <--> T[Tools, as the person who asked]
+    DB -->|live events| A
+    A -->|stream| B
+    classDef new stroke-width:3px,stroke-dasharray:6 4
+```
+
+**Change.** An agent works in a separate worker, for as long as the job needs. The database holds every finished step, so a crash, a deploy or a closed browser never loses the work. [Ask](ask.md) is the first user. Shared threads, schedules and company agents use the same runs later.
+
+**Approved for [Ask](ask.md) on 25 December 2026. Nothing here is built.** The [sandbox](agent-runs.md#files-and-code) and the other later parts are proposals. This design replaces the first Ask design, which ran inside an API request with 8 model requests or 2 minutes. Those numbers had no evidence behind them. The [research](../research/agents.md#how-comparable-products-run-agents) shows what others do.
+
+## One run, with a crash in the middle
+
+```mermaid
+sequenceDiagram
+    actor P as Person
+    participant A as API
+    participant D as Database
+    participant W as Worker 1
+    participant X as Worker 2
+    P->>A: Question
+    A->>D: Save question and run together
+    W->>D: Take the run
+    loop Until the model is finished
+        W->>W: Model request, then its tools
+        W->>D: Save the step and renew the claim
+        D-->>P: Live events through the API
+    end
+    Note over W: Crashes during step 14
+    X->>D: Claim has expired, take the run
+    X->>D: Load steps 1 to 13
+    X->>X: Repeat only step 14
+    P->>A: “Only look at 2026”
+    A->>D: Save message
+    X->>D: Read it before the next step
+    X->>D: Save the answer
+```
+
+A claim carries a number that rises each time a run changes hands. The database refuses a write with an old number, so a frozen worker cannot come back and overwrite the new one. A deploy hands runs over the same way, without waiting for the claim to expire.
+
+## States
+
+```mermaid
+stateDiagram-v2
+    [*] --> Queued
+    Queued --> Running: worker takes it
+    Running --> Queued: worker lost or deployed
+    Running --> Complete: model finished
+    Running --> Stopped: person pressed Stop
+    Running --> Paused: limit, loop or provider down
+    Paused --> Queued: Continue
+    Complete --> [*]
+    Stopped --> [*]
+```
+
+Paused always says why and keeps everything done so far.
+
+## What ends a run
+
+There is **no time limit**. All values are settings. The defaults come from projects that run agents today.
+
+| Guard                   | Default                                                                                              | What happens                                               | Taken from                      |
+| ----------------------- | ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- | ------------------------------- |
+| Workspace budget        | Off. The owner sets a monthly amount, in money where the endpoint reports it and in tokens otherwise | Finish the step, write what is known, then Paused          | Notion, OpenHands               |
+| Model goes silent       | 2 minutes without data, 5 for a private address                                                      | Retry the step with growing waits, then Paused             | OpenClaw                        |
+| Same tool call repeated | Tell the model at the 3rd identical call, pause at the 20th                                          | Paused with the repeated call shown                        | OpenClaw                        |
+| Runaway protection      | 500 steps                                                                                            | Last step answers without tools, then Paused with Continue | OpenHands, last step as in Onyx |
+
+## Long work
+
+- **Context fills up.** At 85% of the model’s window, older steps are replaced by a summary for the model. The trace keeps the originals, and the model can look up an earlier step with a tool. If the provider reports that a request is too long, summarize and retry once. This is Vercel’s code, not ours. The [AI SDK helpers](https://ai-sdk.dev/docs/ai-sdk-core/compaction) measure, split and check the history. The summary prompt is copied with its license from [Vercel’s own agent harness](https://github.com/vercel/ai/blob/main/packages/harness-ai-sdk/src/ai-sdk-compaction.ts), which does not export it. We only connect the two and save the result.
+- **Large results.** Tools return a part and say how to read the next one.
+- **Prompt caching.** Instructions and tools stay the same during a run and history is only added to. Every step sends the whole conversation again, so this decides most of the cost.
+- **Several tools at once.** Tool calls in one step run in parallel.
+
+## What is stored
+
+```mermaid
+erDiagram
+    THREAD ||--o{ RUN : has
+    RUN ||--o{ EVENT : "adds in order"
+    RUN {
+        text status
+        text reason
+        int claim
+        timestamp claimed_until
+        int tokens
+        decimal cost "empty if not reported"
+    }
+    EVENT {
+        int position
+        text kind
+        json content
+    }
+```
+
+An event is a message, a finished model step, a tool result, a summary or a change of status. Events are added and never edited. Live text arrives in small events that are removed once the step is saved. The browser reconnects with the last position it saw.
+
+### The full trace stays
+
+A summary changes what the model sees and never what is stored. Each step records its model, instructions version, tokens, duration and which events and summary it was given. That is enough to rebuild any request without saving the whole conversation again for every step.
+
+The trace has the same readers as its conversation and is deleted with it. Nothing expires by default. An operator can set a retention period.
+
+### Tokens and money
+
+**Show money when the endpoint reports what it charged, otherwise tokens.** Never calculate it from a price list.
+
+| Endpoint                                                            | Reports the charge                                       | Checked                                                                         |
+| ------------------------------------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| [OpenRouter](https://openrouter.ai/docs/use-cases/usage-accounting) | `usage.cost` with every response, streamed ones included | Yes, two real requests through the AI SDK, where it arrives as `usage.raw.cost` |
+| [LiteLLM proxy](https://docs.litellm.ai/docs/completion/usage)      | Same field in streamed responses                         | Documentation only                                                              |
+| Others                                                              | Tokens only, unless they send the same field             | No                                                                              |
+
+Calculating would be wrong. OpenRouter picks a provider for each request, and one of the two test requests cost about seven times what the model’s listed price gives. Its charge is in credits, which are US dollars. With a workspace’s own provider key, `usage.cost` leaves out the provider’s bill, so add `upstream_inference_cost` when `is_byok` is set.
+
+A request cut off by a crash reports nothing. Its run shows “at least” before the amount.
+
+## Who hands out the work
+
+A queue must give each run to one worker, notice a dead worker and try again. **pg-boss does that. Our tables stay the record.** A job holds only the run’s ID, so no page text or conversation leaves our access rules.
+
+| Option                                                                  | For                                                                                                                                                                                                                        | Against here                                                                                                                      |
+| ----------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| **[pg-boss](https://pgboss.io/)** (recommended)                         | A library on the PostgreSQL we already run. Heartbeats, retries, schedules and one active job per conversation. A job can be [saved in the same Prisma transaction](https://pgboss.io/api/adapters#prisma) as the question | Not in our prototype yet. PR 2 proves it with the crash tests                                                                     |
+| Our own queue                                                           | Survived 148 kills in 60 jobs                                                                                                                                                                                              | We would maintain what pg-boss already does. Cursor began with its own workers and later left them                                |
+| [Temporal](https://docs.temporal.io/self-hosted-guide/small-deployment) | Proven at Cursor and Dust                                                                                                                                                                                                  | Another server and two databases for every self-hoster, and upgrades one version at a time                                        |
+| [DBOS](https://docs.dbos.dev/production/workflow-recovery)              | A library on PostgreSQL                                                                                                                                                                                                    | Second copy of the conversation outside our access rules. Recovery on another machine needs its Conductor service or our own code |
+| [Workflow SDK](https://workflow-sdk.dev/worlds/postgres-production)     | Made for the AI SDK                                                                                                                                                                                                        | Second copy too. Its PostgreSQL version calls itself a reference implementation and leaves its queue route without authentication |
+
+pg-boss does not know which steps are finished and cannot stop a frozen worker from writing to our tables. The saved events and the claim number do. A job can run for at most 14 days, so a long run moves to a new job between two steps.
+
+The worker’s one operation is “do the next step of this run from what is saved”. Temporal could call that same operation later without a change to the loop or the data. **Move when** runs get lost or stuck in production, or one installation needs many worker machines.
+
+## Later, on the same runs
+
+| Next                        | How it fits                                                            |
+| --------------------------- | ---------------------------------------------------------------------- |
+| Questions and approvals     | A run waits without a worker until someone answers                     |
+| Schedules and webhooks      | They add a run                                                         |
+| Helpers working in parallel | A run starts child runs and receives their results                     |
+| Outside writes              | Save the intent before sending and check the destination after a crash |
+| Files and code              | The [sandbox](agent-runs.md#files-and-code) below                      |
+| Paired Mac                  | Claude Code and Codex add events to the same thread                    |
+
+## Files and code
+
+```mermaid
+flowchart LR
+    W[Worker] -->|start, read, stop| S[Sandbox service]:::new
+    S --> C[One sandbox per conversation]:::new
+    W <-->|pages and connected tools| T[Tools, as the person who asked]
+    C -->|finished files| F[(Files kept with the conversation)]:::new
+    C -. no keys, no internet by default .-> X[Outside world]
+    classDef new stroke-width:3px,stroke-dasharray:6 4
+```
+
+**Proposed as the slice after Ask. No story exists yet.** Ask reads text pages and needs no sandbox. Agents that work on spreadsheets, write documents or run code do.
+
+- **The loop stays outside.** The worker starts a sandbox only when the agent needs one. Losing the sandbox does not lose the run.
+- **One per conversation.** A folder shared by the whole company would let one person’s restricted page reach another person’s agent.
+- **No keys inside.** Pages and connected tools go through the worker, which checks access. Internet access is an allowlist.
+- **Long commands get an ID.** After a crash the next worker looks the command up instead of starting it again.
+- **Off until isolation is set up.** Plain Docker shares the kernel with the server. Onyx also leaves its [Docker Compose sandboxes off by default](https://docs.onyx.app/deployment/local/docker) and warns that control of the Docker socket is control of the host.
+
+Prototype before choosing. [microsandbox](https://lizard.build/blog/microsandbox) and [E2B](https://github.com/e2b-dev/runtime/blob/main/self-host.md) start small virtual machines and need a server with KVM, which many rented servers lack. [OpenSandbox](https://github.com/opensandbox-group/OpenSandbox) runs on Docker. gVisor is the stronger container option without KVM. Compare start time, isolation, recovery and what a self-hoster must install.
+
+## Open
+
+| Question                                                              | Proposed answer                                                                                                  | Settled by               |
+| --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ------------------------ |
+| Does pg-boss survive our crash tests?                                 | Yes, otherwise the prototype’s queue                                                                             | PR 2                     |
+| Can every model continue from saved reasoning?                        | Save the provider’s whole reply                                                                                  | PR 2, with real models   |
+| How large is a model’s window? OpenRouter says, many endpoints do not | Read it from the endpoint, or let the owner enter it. Without it, summarize when the provider refuses the length | PR 1 and 3               |
+| What survives several summaries?                                      | Measure 10 early facts                                                                                           | PR 3                     |
+| Does word search find enough?                                         | Measure 30 questions before adding search by meaning                                                             | PR 4                     |
+| How many runs fit on one server?                                      | Unknown                                                                                                          | Load test before release |
+| Which sandbox, and when?                                              | The slice after Ask, chosen by a prototype                                                                       | Founder                  |

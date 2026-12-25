@@ -6,6 +6,7 @@ import { bodyLimit } from "hono/body-limit";
 import { createMiddleware } from "hono/factory";
 import { CLIENT_ADDRESS_HEADER } from "../services/auth.ts";
 import { Problem } from "../services/problem.ts";
+import { purgeDaily } from "../services/purge.ts";
 import { createRuntime } from "../services/runtime.ts";
 import type { Actor, RuntimeOptions } from "../services/runtime.ts";
 import { onError } from "./failures.ts";
@@ -21,7 +22,8 @@ export interface AppOptions extends RuntimeOptions {
   clientIpHeader?: string | undefined;
 }
 
-const MAX_BODY = 64 * 1024;
+/** Fits the longest page a browser can send, with three bytes for each character. */
+const MAX_BODY = 512 * 1024;
 
 export function createApp({ clientIpHeader, ...options }: AppOptions) {
   const runtime = createRuntime(options);
@@ -68,5 +70,9 @@ export function createApp({ clientIpHeader, ...options }: AppOptions) {
   });
 
   registerRoutes(app, runtime, { authenticate, limitEmails: options.rateLimit });
-  return { app, close: () => runtime.database.close() };
+  return {
+    app,
+    startJobs: () => purgeDaily(runtime.database),
+    close: () => runtime.database.close(),
+  };
 }

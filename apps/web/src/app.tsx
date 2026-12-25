@@ -6,16 +6,23 @@ import { AccountFrame } from "@/components/account-frame";
 import { Loaded, Unavailable } from "@/components/feedback";
 import { accountPath, safeNext } from "@/lib/next";
 import { dropWorkspaces, followOtherWindows, meQuery } from "@/lib/queries";
+import { Brain, Home } from "@/routes/brain";
 import { InboxScreen, Welcome } from "@/routes/inbox";
 import { InstallationSettings } from "@/routes/installation";
 import { Invite } from "@/routes/invite";
 import { Join } from "@/routes/join";
+import { PageScreen } from "@/routes/page";
+import { AccessScreen } from "@/routes/page-access";
+import { EditPage, NewPage } from "@/routes/page-editor";
+import { History, OldRevision } from "@/routes/page-history";
 import { ForgotPassword, ResetPassword } from "@/routes/reset-password";
+import { Search } from "@/routes/search";
 import { Settings } from "@/routes/settings";
-import { TeamOnly, UnknownScreen, WorkspaceRoute } from "@/routes/shell";
+import { Screen, TeamOnly, UnknownScreen, WorkspaceRoute } from "@/routes/shell";
 import { SignIn, SignUp } from "@/routes/sign-in";
 import { Teammate } from "@/routes/teammate";
 import { Teammates } from "@/routes/teammates";
+import { Trash } from "@/routes/trash";
 import { VerifyEmail } from "@/routes/verify-email";
 import { NewWorkspace, Start, Workspaces } from "@/routes/workspaces";
 
@@ -56,16 +63,32 @@ function Screens({ me }: { me: Me | null }) {
       </Route>
       {me ? (
         <Route path="/w/:workspaceId" element={<WorkspaceRoute me={me} />}>
-          <Route path="welcome" element={<Welcome />} />
-          <Route path="inbox" element={<InboxScreen />} />
-          <Route path="settings" element={<Settings />} />
-          <Route path="teammates" element={<TeamOnly />}>
-            <Route index element={<Teammates />} />
-            <Route path="invite" element={<Invite />} />
-            <Route path=":userId" element={<Teammate />} />
+          <Route element={<Screen />}>
+            <Route path="welcome" element={<Welcome />} />
+            <Route path="inbox" element={<InboxScreen />} />
+            <Route path="settings" element={<Settings />} />
+            <Route path="teammates" element={<TeamOnly />}>
+              <Route index element={<Teammates />} />
+              <Route path="invite" element={<Invite />} />
+              <Route path=":userId" element={<Teammate />} />
+            </Route>
+            <Route index element={<Navigate to="inbox" replace />} />
+            <Route path="*" element={<UnknownScreen />} />
           </Route>
-          <Route index element={<Navigate to="inbox" replace />} />
-          <Route path="*" element={<UnknownScreen />} />
+          <Route path="brain" element={<Brain />}>
+            <Route index element={<Home />} />
+            <Route path="new" element={<NewPage />} />
+            <Route path="search" element={<Search />} />
+            <Route path="trash" element={<Trash />} />
+            <Route path=":pageId">
+              <Route index element={<PageScreen />} />
+              <Route path="edit" element={<EditPage />} />
+              <Route path="access" element={<AccessScreen />} />
+              <Route path="history" element={<History />} />
+              <Route path="history/:revision" element={<OldRevision />} />
+            </Route>
+            <Route path="*" element={<UnknownScreen />} />
+          </Route>
         </Route>
       ) : null}
     </Routes>

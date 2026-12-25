@@ -135,3 +135,37 @@ These are engineering choices made while building. None came from the founder.
 Still open for the founder.
 
 - How long a sign-in lasts and how an operator recovers access when email is down.
+
+## Shared pages slice
+
+The founder approved two things to start next. One is shared pages, which are Markdown pages a workspace can write, restrict and search. The other is a throwaway prototype comparing Mastra and Pi Durable, so the agent runtime is chosen before work on Ask starts. Ask itself is not approved.
+
+This builds parts of [MEM-16](../../requirements/company-brain.md#mem-16-organize-linked-markdown-pages), [MEM-17](../../requirements/company-brain.md#mem-17-recover-a-deleted-page) and [TEAM-5](../../requirements/team.md#team-5-add-finer-read-permissions). The stories stay Draft. Links to Meetings and Issues, project homes, the graph and agent page access wait for the features they point to.
+
+These defaults were chosen while building and need the founder’s review.
+
+- The workspace owner can read every page, including restricted ones, and the access screen says so. Admins cannot.
+- Anyone who can read a page can edit it, move it to Trash and restore it.
+- The page’s creator can change who reads it. So can an owner or admin who can read it.
+- A new page starts with the access rule of its parent.
+- Deleting a page keeps its child pages. They move to the top level until the parent is restored.
+- A page’s parent cannot be changed after creation.
+- Opening a restricted page to more people also opens its earlier versions to them. The access screen says so before saving.
+
+The runtime prototype is finished. Its result is recorded under [Agent runtime](decisions.md#agent-runtime).
+
+## Agent runtime
+
+**The founder chose our own loop** on the Vercel AI SDK, behind Runhall’s thread record. Mastra and Pi Durable are not used. The [comparison](../../research/agents.md#prototype-comparison) has the evidence and its gaps.
+
+The loop runs hosted work on the workspace’s key. Claude Code and Codex on a paired Mac keep their own loops and work behind the same record. The Claude Agent SDK is used only there.
+
+The founder also asked about TanStack AI. It sits at the same level as the Vercel AI SDK and [could do this job](https://tanstack.com/ai/latest/docs/chat/agentic-cycle). The recommendation is to stay with the Vercel AI SDK. Our crash and access tests ran on it. TanStack AI [reached 1.0](https://tanstack.com/blog/tanstack-ai-1-0) on 23 October 2026 and has not been tested here. Changing later means replacing the loop and the conversation screen. The stored records do not depend on either SDK.
+
+The founder asked for a [design for Ask](../../architecture/ask.md). Building it is not approved. The founder wants several model connections in one workspace, each with its own address and key. The existing test key may be used for checks with a real model. The founder rejected a first draft that checked citations in code as needless complexity. Sources come from the system prompt.
+
+The founder then questioned the limit of 8 model requests or 2 minutes and asked for research into comparable products. The limit had no evidence and is withdrawn, together with running Ask inside an API request. The [research](../../research/agents.md#how-comparable-products-run-agents) led to a proposal for [durable agent runs](../../architecture/agent-runs.md) in a separate worker. Our own loop and prompt-only sources stay. The proposal awaits approval. Whether hosted agents get a sandbox for files and code is open.
+
+The founder wants the full trace of a run kept for visibility and asked about pg-boss. The proposal now keeps every step when older ones are summarized for the model, and uses pg-boss to hand runs to workers instead of our own queue.
+
+**The founder approved the Ask plan**, with durable runs, pg-boss, full traces and Vercel’s compaction code. Usage appears as money where the endpoint reports it and as tokens otherwise. [OpenRouter reports it](../../architecture/agent-runs.md#tokens-and-money). Sandboxes were proposed as the slice after Ask and are not decided.

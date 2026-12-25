@@ -48,11 +48,15 @@ export function Field({
   );
 }
 
-const control =
-  "h-13 w-full rounded-lg border border-border bg-background px-4 aria-invalid:border-danger";
+const box = "w-full rounded-lg border border-border bg-background px-4 aria-invalid:border-danger";
+const control = `h-13 ${box}`;
 
 export function Input(props: Omit<ComponentProps<"input">, "className">) {
   return <input {...props} className={`${control} read-only:bg-panel read-only:text-muted`} />;
+}
+
+export function TextArea(props: Omit<ComponentProps<"textarea">, "className">) {
+  return <textarea {...props} className={`block py-3 font-mono text-sm leading-6 ${box}`} />;
 }
 
 export function Select(props: Omit<ComponentProps<"select">, "className">) {

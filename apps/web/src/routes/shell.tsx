@@ -1,12 +1,13 @@
 import type { Me, Workspace, WorkspaceKind } from "@company/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { LucideIcon } from "lucide-react";
-import { ChevronDown, Inbox, Settings2, Users } from "lucide-react";
+import { BookText, ChevronDown, Inbox, Settings2, Users } from "lucide-react";
 import { useEffect } from "react";
 import { Link, NavLink, Outlet, useLocation, useOutletContext, useParams } from "react-router";
 import { AccountFrame, SignOut } from "@/components/account-frame";
+import { Boundary } from "@/components/boundary";
 import { Avatar, WorkspaceTile } from "@/components/brand";
-import { Loaded, Unavailable } from "@/components/feedback";
+import { Broken, Loaded, Unavailable } from "@/components/feedback";
 import { describeAccess } from "@/lib/messages";
 import { dropWorkspaces, workspaceQuery } from "@/lib/queries";
 
@@ -25,6 +26,8 @@ const destinations: Array<{
   group: "work" | "manage";
 }> = [
   { path: "inbox", label: "Inbox", icon: Inbox, kinds: ["team", "private"], group: "work" },
+  { path: "brain", label: "Company brain", icon: BookText, kinds: ["team"], group: "work" },
+  { path: "brain", label: "Brain", icon: BookText, kinds: ["private"], group: "work" },
   { path: "teammates", label: "Teammates", icon: Users, kinds: ["team"], group: "manage" },
   {
     path: "settings",
@@ -60,14 +63,24 @@ function Shell({ me, workspaceId }: { me: Me; workspaceId: string }) {
       {(workspace) => (
         <div className="min-h-dvh md:flex">
           <Sidebar me={me} workspace={workspace} />
-          <main className="min-w-0 grow px-4 py-8 md:px-10 md:py-11 lg:px-27">
-            <div className="max-w-page">
-              <Outlet context={{ me, workspace } satisfies ShellContext} />
-            </div>
-          </main>
+          <Outlet context={{ me, workspace } satisfies ShellContext} />
         </div>
       )}
     </Loaded>
+  );
+}
+
+/** The main column of a screen. If the screen breaks, everything around it stays. */
+export function Screen() {
+  const { pathname } = useLocation();
+  return (
+    <main className="min-w-0 grow px-4 py-8 md:px-10 md:py-11 lg:px-27">
+      <div className="max-w-page">
+        <Boundary resetKey={pathname} fallback={(retry) => <Broken retry={retry} />}>
+          <Outlet context={useShell()} />
+        </Boundary>
+      </div>
+    </main>
   );
 }
 
