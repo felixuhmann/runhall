@@ -17,6 +17,8 @@ database.pathname = "/runhall_test_e2e";
 export default defineConfig({
   testDir: "e2e",
   fullyParallel: true,
+  // The longest journeys take over thirty seconds on the machines of GitHub.
+  timeout: 60_000,
   forbidOnly: Boolean(process.env.CI),
   use: { ...devices["Desktop Chrome"], baseURL, trace: "retain-on-failure" },
   projects: [
