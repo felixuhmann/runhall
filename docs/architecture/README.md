@@ -14,7 +14,22 @@ flowchart LR
 
 Arrows show intended package boundaries. The [foundation](README.md#foundation), [shared pages](README.md#shared-pages) [model connections](README.md#model-connections) and [questions on a worker](README.md#questions-on-a-worker) are implemented. No deployment or scheduler exists.
 
-The frontend uses React Router, TanStack Query, nuqs and Tailwind. React Hook Form, Zod resolvers, TanStack Table and shadcn configuration are prepared for future use. The API has a Hono entry point and Better Auth installed. Prisma 7 is pinned to its migration workflow. Prisma 8 replaced those CLI commands. Strict TypeScript checks the packages separately. Fallow 4 uses the renamed flag `--fail-on-findings`.
+The frontend uses React Router, TanStack Query, nuqs, React Hook Form with Zod resolvers, and [default shadcn components](README.md#screens) on Tailwind. TanStack Table is installed for later use. The API has a Hono entry point and Better Auth installed. Prisma 7 is pinned to its migration workflow. Prisma 8 replaced those CLI commands. Strict TypeScript checks the packages separately. Fallow 4 uses the renamed flag `--fail-on-findings`.
+
+## Screens
+
+Every screen is built from [shadcn](https://ui.shadcn.com) components in their default theme. They sit unchanged in `apps/web/src/components/ui`, so the shadcn command line can update them. The one exception is the toaster, which is fixed to the light theme. Lint refuses restyling them elsewhere.
+
+| What a person needs    | Where it always is                                                                    |
+| ---------------------- | ------------------------------------------------------------------------------------- |
+| Going somewhere        | The sidebar, or Search with Command or Control and K. Settings replaces the sidebar   |
+| Where they are         | The bar at the top, left. A page shows the pages above it                             |
+| The main action        | The bar at the top, right                                                             |
+| Rarer actions          | A `…` menu beside the thing they act on. Destructive ones are red and ask first       |
+| Adding something small | A dialog, such as an invitation or a model connection. A page has a screen of its own |
+| The result             | A toast. An error stays next to what caused it                                        |
+
+`Screen` in `apps/web/src/components/screen.tsx` draws the bar and the content column.
 
 ## Foundation
 

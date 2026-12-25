@@ -144,13 +144,13 @@ This builds parts of [MEM-16](../../requirements/company-brain.md#mem-16-organiz
 
 These defaults were chosen while building and need the founder’s review.
 
-- The workspace owner can read every page, including restricted ones, and the access screen says so. Admins cannot.
+- The workspace owner can read every page, including restricted ones, and Share says so. Admins cannot.
 - Anyone who can read a page can edit it, move it to Trash and restore it.
 - The page’s creator can change who reads it. So can an owner or admin who can read it.
 - A new page starts with the access rule of its parent.
 - Deleting a page keeps its child pages. They move to the top level until the parent is restored.
 - A page’s parent cannot be changed after creation.
-- Opening a restricted page to more people also opens its earlier versions to them. The access screen says so before saving.
+- Opening a restricted page to more people also opens its earlier versions to them. Share says so before saving.
 
 The runtime prototype is finished. Its result is recorded under [Agent runtime](decisions.md#agent-runtime).
 
@@ -169,3 +169,16 @@ The founder then questioned the limit of 8 model requests or 2 minutes and asked
 The founder wants the full trace of a run kept for visibility and asked about pg-boss. The proposal now keeps every step when older ones are summarized for the model, and uses pg-boss to hand runs to workers instead of our own queue.
 
 **The founder approved the Ask plan**, with durable runs, pg-boss, full traces and Vercel’s compaction code. Usage appears as money where the endpoint reports it and as tokens otherwise. [OpenRouter reports it](../../architecture/agent-runs.md#tokens-and-money). Sandboxes were proposed as the slice after Ask and are not decided.
+
+## Screens
+
+**The founder asked to go back to default shadcn** for the app and the wireframes, with consistent standard practices and Linear as the reference for navigation. shadcn had been configured, but every component was hand-made. The screens now use the default components and theme. [Screens](../../architecture/README.md#screens) has the rules.
+
+These choices were made while building and need the founder’s review.
+
+- Teammates is now Members, inside Settings. One person has a menu in the list instead of a screen.
+- Search is a dialog that opens anywhere. A search no longer has an address to share.
+- Changing who reads a page is a dialog named Share.
+- The pages below Home stand beside it in the sidebar.
+- There is no dark theme yet.
+- The “Runhall · User flows” page of the wireframes was redrawn from the running app. The older “Runhall · Workflows” page, which sketches features that are not built, keeps its look.

@@ -1,6 +1,6 @@
 ---
 name: verify-runhall
-description: Launch a throwaway copy of the Runhall web app, drive it in a real browser as one or more people, and keep evidence. Use to prove or review any change to accounts, workspaces, teammates, permissions, models, emails or screens, and when adding a workspace table, endpoint or screen.
+description: Launch a throwaway copy of the Runhall web app, drive it in a real browser as one or more people, and keep evidence. Use to prove or review any change to accounts, workspaces, members, permissions, models, emails or screens, and when adding a workspace table, endpoint or screen.
 ---
 
 # Verify Runhall
@@ -60,7 +60,7 @@ app link mira@forma.example
 
 ## Evidence
 
-`app proof mira teammates/removed` saves an accessibility snapshot and a screenshot under `.local/verify/evidence/teammates/`. Git ignores that folder.
+`app proof mira members/removed` saves an accessibility snapshot and a screenshot under `.local/verify/evidence/members/`. Git ignores that folder.
 
 - Go through the screens a person uses. Requests sent straight to the API are extra evidence for access rules, never a replacement.
 - Capture the action and its result, then confirm the result from a second view, such as another person’s browser or a reload.

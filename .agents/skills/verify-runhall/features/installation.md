@@ -12,8 +12,7 @@ The first person to confirm an email address runs the installation. After that, 
 ## How to get to it (user POV)
 
 - Open `/sign-up` on a new installation.
-- Choose `Installation settings` at the bottom of `Settings` in any workspace.
-- Choose `Installation settings` under the list on `Your workspaces`.
+- Choose `Settings` in the sidebar of any workspace, then `Installation`. Only the admin sees that row.
 
 ## Driving it with verify-app
 
@@ -26,11 +25,11 @@ Preconditions:
 - **First account.** Sign up and create a workspace. Run `sign_up mira "Mira Klein" "$MIRA"`, `app see mira "You will be the owner"`, `create_workspace mira Team "Forma Studio"` and `app see mira "Welcome to Forma Studio"`. `app doctor` now reports `{"signUps":"invited"}`.
 - **No invitation.** Visit as someone else. Run `app as sam open /sign-up`. `app see sam "You need an invitation"` finds the heading, and there is no form.
 - **No link either.** Run `app as sam goto /sign-in`. `app see sam "Open the link in your invitation"` finds the hint in place of `Create an account`.
-- **Settings.** Choose `Installation settings` in Mira’s list. Run `app as mira goto /workspaces` and `app as mira click "getByRole('link', { name: 'Installation settings' })"`. `app see mira "Sign-ups are by invitation"` finds the setting.
-- **Open sign-ups.** Choose it and confirm. Run `app as mira click "getByRole('button', { name: 'Open sign-ups' })"` and `app as mira click "getByRole('dialog').getByRole('button', { name: 'Open sign-ups' })"`. `app see mira "Sign-ups are open"` finds the new state.
+- **Settings.** Run `app as mira click "getByRole('link', { name: 'Settings' })"` and `app as mira click "getByRole('link', { name: 'Installation' })"`. `app see mira "Only people invited to a workspace"` finds the setting.
+- **Open sign-ups.** Turn it on and confirm. Run `app as mira click "getByRole('switch')"` and `confirm mira "Open sign-ups"`. `app see mira "Anyone who can open this address can create an account."` finds the new state.
 - **Second view.** Sam can now sign up. Run `sign_up sam "Sam Stone" "$SAM"`. `app see sam "Create workspace"` finds the first screen after sign-in.
-- **Not the admin.** Run `app as sam goto /installation`. `app see sam "This item is unavailable"` finds the refusal.
-- **Close again.** Run `app as mira click "getByRole('button', { name: 'Require an invitation' })"`. `app see mira "Sign-ups are by invitation"` finds the setting, and `app doctor` reports `{"signUps":"invited"}`.
+- **Not the admin.** Run `create_workspace sam Team "Stone"`, `app see sam "Welcome to Stone"` and `app as sam goto "$(workspace_of sam)/settings/installation"`. `app see sam "This item is unavailable"` finds the refusal.
+- **Close again.** Run `app as mira click "getByRole('switch')"`. `app see mira "Only people invited to a workspace"` finds the setting, and `app doctor` reports `{"signUps":"invited"}`.
 - **Proof.** Run `app proof mira installation/closed` and `app proof sam installation/refused`.
 
 ## Gotchas
