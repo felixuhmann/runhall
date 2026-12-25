@@ -1,6 +1,15 @@
 import type { Conversation } from "@company/shared";
 import { describe, expect, it } from "vite-plus/test";
-import { activityOf, mergeConversation, mergeResponse, pauseOf, turnsOf } from "./ask.ts";
+import {
+  activityOf,
+  interruptionOf,
+  mergeConversation,
+  mergeResponse,
+  messagesOf,
+  pauseOf,
+  summaryOf,
+  turnsOf,
+} from "./ask.ts";
 
 const question = { position: 1, kind: "question" as const, text: "Why?" };
 const search = { kind: "search" as const, query: "launch", found: 1 };
@@ -179,5 +188,67 @@ describe("the activity", () => {
     const empty = { text: "", lookups: [] };
     expect(at(empty, "retrying")).toBe("The model is not answering. Trying again");
     expect(at(empty, "summarizing")).toBe("Summarizing earlier steps");
+  });
+});
+
+const messages = (events: Parameters<typeof conversation>[0], run = {}) =>
+  messagesOf(turnsOf(conversation(events, run)));
+const endingOf = (run: Parameters<typeof conversation>[1]) => {
+  const [turn] = turnsOf(conversation([question, step(2, { lookups: [search] })], run));
+  return turn && interruptionOf(turn);
+};
+
+describe("the messages of a conversation", () => {
+  const before = step(2, { lookups: [search] });
+  const after = step(4, { lookups: [search, search] });
+  const added = { position: 3, kind: "message" as const, text: "Only this year" };
+
+  it("puts what someone adds between the work before and after it", () => {
+    const events = [question, before, added, after, step(5, { text: "Because." })];
+    expect(messages(events, { status: "complete" })).toMatchObject([
+      { role: "user", text: "Why?" },
+      { role: "assistant", work: [before], text: "" },
+      { role: "user", text: "Only this year" },
+      { role: "assistant", work: [after], text: "Because.", ending: { answer: "Because." } },
+    ]);
+  });
+
+  it("says where it paused, also when nothing was added", () => {
+    const continued = {
+      position: 3,
+      kind: "continued" as const,
+      reason: "model_failed" as const,
+      text: null,
+    };
+    expect(messages([question, before, continued])).toMatchObject([
+      { role: "user" },
+      { role: "assistant", work: [before], continued: "model_failed" },
+      { role: "assistant", work: [], text: "" },
+    ]);
+  });
+
+  it("gives every message its own ID, which stays when more happens", () => {
+    const ids = messages([question, before, added]).map(({ id }) => id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(messages([question, before, added, after]).map(({ id }) => id)).toEqual(ids);
+  });
+
+  it("sums the work up", () => {
+    const page = { id: first.id, title: "Launch plan" };
+    const read = { kind: "read" as const, page, isDone: true };
+    expect(summaryOf([before])).toBe("Searched once");
+    expect(
+      summaryOf([step(2, { lookups: [search, read] }), step(3, { lookups: [search, read] })]),
+    ).toBe("Searched 2 times and read 1 page");
+    expect(summaryOf([{ kind: "summary", text: "So far", count: 2 }])).toBe("Worked on this");
+  });
+
+  it("says how a question ended without an answer", () => {
+    expect(endingOf({ status: "complete" })).toBeNull();
+    expect(endingOf({ status: "stopped" })).toEqual({
+      title: "You stopped this",
+      text: "What it found so far stays here.",
+    });
+    expect(endingOf({ status: "paused", reason: "model_failed" })?.title).toBe("Paused");
   });
 });

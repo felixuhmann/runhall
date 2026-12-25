@@ -1,19 +1,18 @@
 import type { Me } from "@company/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { lazy, useEffect } from "react";
 import { Navigate, Outlet, Route, Routes, useLocation, useSearchParams } from "react-router";
 import { AccountFrame } from "@/components/account-frame";
 import { Loaded, Unavailable } from "@/components/feedback";
 import { accountPath, safeNext } from "@/lib/next";
 import { dropWorkspaces, followOtherWindows, meQuery } from "@/lib/queries";
-import { Ask, ConversationScreen } from "@/routes/ask";
 import { InboxScreen, Welcome } from "@/routes/inbox";
 import { InstallationSettings } from "@/routes/installation";
 import { Join } from "@/routes/join";
 import { Models } from "@/routes/models";
 import { Members } from "@/routes/members";
 import { Home, PageScreen } from "@/routes/page";
-import { EditPage, NewPage } from "@/routes/page-editor";
+import { NewPage } from "@/routes/new-page";
 import { History, OldRevision } from "@/routes/page-history";
 import { ForgotPassword, ResetPassword } from "@/routes/reset-password";
 import { GeneralSettings } from "@/routes/settings";
@@ -22,6 +21,11 @@ import { SignIn, SignUp } from "@/routes/sign-in";
 import { Trash } from "@/routes/trash";
 import { VerifyEmail } from "@/routes/verify-email";
 import { NewWorkspace, Start, Workspaces } from "@/routes/workspaces";
+
+const Ask = lazy(async () => ({ default: (await import("@/routes/ask")).Ask }));
+const ConversationScreen = lazy(async () => ({
+  default: (await import("@/routes/ask")).ConversationScreen,
+}));
 
 export function App() {
   const client = useQueryClient();
@@ -77,7 +81,6 @@ function Screens({ me }: { me: Me | null }) {
             <Route path="new" element={<NewPage />} />
             <Route path="trash" element={<Trash />} />
             <Route path=":pageId" element={<PageScreen />} />
-            <Route path=":pageId/edit" element={<EditPage />} />
             <Route path=":pageId/history" element={<History />} />
             <Route path=":pageId/history/:revision" element={<OldRevision />} />
           </Route>

@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vite-plus/test";
 import { Markdown } from "../components/markdown.tsx";
-import { linkedPageId, linkToPage, pagesAbove, pageTree } from "./pages.ts";
+import { addressFrom, linkedPageId, linkToPage, pagesAbove, pageTree } from "./pages.ts";
 import type { PageNode } from "./pages.ts";
 
 const HOME = "00000000-0000-4000-8000-000000000000";
@@ -64,6 +64,22 @@ describe("a link to a page", () => {
     expect(linkedPageId("page:../../settings")).toBeUndefined();
     expect(linkedPageId(`page:${OTHER}/edit`)).toBeUndefined();
   });
+});
+
+it("completes a typed address and knows when there is none", () => {
+  expect(addressFrom(" https://a.test/x ")).toBe("https://a.test/x");
+  expect(addressFrom("a.test/x?y#z")).toBe("https://a.test/x?y#z");
+  expect(addressFrom("mira@forma.example")).toBe("mailto:mira@forma.example");
+  for (const text of [
+    "",
+    "refunds",
+    "two words.test",
+    "javascript:alert(1)",
+    "/settings",
+    "v1.2",
+  ]) {
+    expect(addressFrom(text)).toBeUndefined();
+  }
 });
 
 describe("rendered Markdown", () => {

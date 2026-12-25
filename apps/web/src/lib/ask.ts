@@ -1,5 +1,5 @@
 import { isUnderWay } from "@company/shared";
-import type { Conversation, ConversationEvent, Lookup, Run } from "@company/shared";
+import type { Conversation, ConversationEvent, Lookup, PauseReason, Run } from "@company/shared";
 import { pauseText } from "./messages.ts";
 
 export const askPath = (workspaceId: string) => `/w/${workspaceId}/brain/ask`;
@@ -89,6 +89,75 @@ function turnOf(
   };
 }
 
+export type Work = Extract<Entry, { kind: "step" | "summary" }>;
+export type ChatMessage =
+  | { id: string; role: "user"; text: string }
+  | {
+      id: string;
+      role: "assistant";
+      /** What Ask did since the message above. */
+      work: Array<Work>;
+      text: string;
+      /** Why it paused here, before the person continued. */
+      continued?: PauseReason | undefined;
+      /** Only the last message of a question says how that ended. */
+      ending?: Turn;
+    };
+
+/** The conversation as people read it. What someone adds while Ask works splits its work in two. */
+export const messagesOf = (turns: Array<Turn>): Array<ChatMessage> =>
+  turns.flatMap((turn) => {
+    const { run, question, entries, answer, partial } = turn;
+    const messages: Array<ChatMessage> = [
+      { id: `${run.id}-question`, role: "user", text: question },
+    ];
+    let work: Array<Work> = [];
+    for (const entry of entries) {
+      if (entry.kind === "step" || entry.kind === "summary") {
+        work.push(entry);
+        continue;
+      }
+      const continued = entry.kind === "continued" ? entry.reason : undefined;
+      if (work.length > 0 || continued) {
+        const id = `${run.id}-${entry.position}-work`;
+        messages.push({
+          id,
+          role: "assistant",
+          work,
+          text: "",
+          continued,
+        });
+        work = [];
+      }
+      if (entry.text) {
+        messages.push({ id: `${run.id}-${entry.position}`, role: "user", text: entry.text });
+      }
+    }
+    messages.push({
+      id: run.id,
+      role: "assistant",
+      work,
+      text: answer ?? partial ?? "",
+      ending: turn,
+    });
+    return messages;
+  });
+
+/** What was done, in a few words. */
+export function summaryOf(work: Array<Work>): string {
+  const lookups = work.flatMap((entry) => (entry.kind === "step" ? entry.lookups : []));
+  const searches = lookups.filter(({ kind }) => kind === "search").length;
+  const pages = new Set(
+    lookups.flatMap((lookup) => (lookup.kind === "read" && lookup.page ? [lookup.page.id] : [])),
+  ).size;
+  const parts = [
+    searches > 0 && `searched ${searches === 1 ? "once" : `${searches} times`}`,
+    pages > 0 && `read ${pages === 1 ? "1 page" : `${pages} pages`}`,
+  ].filter((part) => part !== false);
+  const text = parts.join(" and ") || "worked on this";
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 function nameOf(lookup: Lookup): string {
   switch (lookup.kind) {
     case "search":
@@ -106,6 +175,19 @@ export function pauseOf({ run, entries }: Pick<Turn, "run" | "entries">): string
   }
   const last = entries.findLast((entry) => entry.kind === "step");
   return [pauseText[run.reason], ...(last?.lookups ?? []).map((it) => `${nameOf(it)}.`)].join(" ");
+}
+
+/** How a question ended when it did not end with an answer. */
+export function interruptionOf(turn: Turn): { title: string; text: string } | null {
+  const { run, entries, partial } = turn;
+  if (run.status !== "stopped" && !run.reason) {
+    return null;
+  }
+  const kept = entries.length > 0 || partial ? "What it found so far stays here." : null;
+  return {
+    title: run.reason ? "Paused" : "You stopped this",
+    text: [pauseOf(turn), kept].filter(Boolean).join(" "),
+  };
 }
 
 /** What happens right now, in words that change only when it does. */

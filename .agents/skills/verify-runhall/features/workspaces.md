@@ -13,7 +13,7 @@ A person can own or join several team workspaces and keep private ones. Each has
 ## How to get to it (user POV)
 
 - Sign in without a workspace. `Create workspace` opens on its own.
-- Choose the workspace name at the top of the sidebar, then `Create workspace` or another workspace.
+- Choose the workspace’s initials at the top of the sidebar, then `Create workspace` or another workspace.
 - Choose `Settings` in the sidebar. `General` holds the name and the time zone.
 
 ## Driving it with verify-app
@@ -23,7 +23,7 @@ Preconditions:
 - Mira is signed in and owns `Forma Studio`. Sam is signed in and is not in it.
 
 - **Private workspace.** Run `create_workspace mira Private "Personal"`. `app see mira "You are all caught up"` finds the inbox. Then run `PRIVATE=$(workspace_of mira)`.
-- **No people.** Run `app as mira goto "$PRIVATE/settings/members"`. `app see mira "This item is unavailable"` finds the refusal, and the settings have no `Members`.
+- **No people.** Run `app as mira goto "$PRIVATE/settings/members"`. `app see mira "This item is unavailable"` finds the refusal, and the settings have no `Teammates`.
 - **Switch.** Choose the workspace name and pick the team. Run `app as mira goto "$PRIVATE/inbox"` and `choose mira "Personal, menu" "Forma Studio"`. `app see mira "Forma Studio"` finds the team’s name in the sidebar. Then run `TEAM=$(workspace_of mira)`.
 - **Two tabs.** Run `app as mira goto "$TEAM/settings"`, `app as mira tab-new "$PRIVATE/settings"`, `app as mira fill "getByLabel('Name')" "My desk"` and `app as mira click "getByRole('button', { name: 'Save changes' })"`. `app see mira "by Mira Klein"` finds who saved it.
 - **The other tab stays.** Run `app as mira tab-select 0` and `app as mira reload`. `app see mira "Forma Studio"` still finds the team, and `My desk` is nowhere on the page.

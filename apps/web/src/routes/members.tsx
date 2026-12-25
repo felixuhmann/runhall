@@ -52,7 +52,7 @@ export function Members() {
   const isManager = can(workspace, "people.manage");
   return (
     <Screen
-      title="Members"
+      title="Teammates"
       workspace={workspace.name}
       actions={
         isManager ? (

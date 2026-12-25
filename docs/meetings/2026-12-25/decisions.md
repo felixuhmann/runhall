@@ -176,9 +176,22 @@ The founder wants the full trace of a run kept for visibility and asked about pg
 
 These choices were made while building and need the founder’s review.
 
-- Teammates is now Members, inside Settings. One person has a menu in the list instead of a screen.
+- Teammates is inside Settings. One person has a menu in the list instead of a screen.
 - Search is a dialog that opens anywhere. A search no longer has an address to share.
 - Changing who reads a page is a dialog named Share.
-- The pages below Home stand beside it in the sidebar.
+- The pages below Home stand beside it in the list.
 - There is no dark theme yet.
 - The “Runhall · User flows” page of the wireframes was redrawn from the running app. The older “Runhall · Workflows” page, which sketches features that are not built, keeps its look.
+
+**The founder was not satisfied with default shadcn everywhere** and asked for four changes. The sidebar and the chat follow an earlier product of the founder, without its texts or brand. The chat runs on assistant-ui. The page editor brings over the experience of Scribe, the founder’s own open source editor, including its AI help. Pages are listed only inside Company brain, not in the main sidebar. Everything else keeps the default components.
+
+These choices were made while building and need the founder’s review.
+
+- Text is set in Inter, code in JetBrains Mono.
+- The rail shows only areas that are built. Projects, Issues, CRM and the others from the wireframes join it when they are.
+- What Ask did is one line that opens, instead of a list that stays open while it works.
+- A message sent while Ask works stands in the thread, between the work before and after it.
+- A page is open for writing at once and saves by itself. One person’s saves within ten minutes are one version in the history.
+- A new page still waits for `Save page`, because its writer first chooses who can read it.
+- Suggestions while writing are on until someone turns them off in their browser. They send the text near the caret to the model of Ask and use its budget.
+- Underline, text alignment, merged cells and image upload from Scribe are left out, because Markdown cannot store them or nothing here keeps files. Its document chat and plan review can follow on top of the new chat.

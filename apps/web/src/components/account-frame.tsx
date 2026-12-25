@@ -56,16 +56,29 @@ export function SignOutButton({ next }: { next: string }) {
 }
 
 /** Who is signed in. `trigger` is the button to draw it on. */
-export function AccountMenu({ me, trigger }: { me: Me; trigger: ReactElement }) {
+export function AccountMenu({
+  me,
+  trigger,
+  isCompact = false,
+}: {
+  me: Me;
+  trigger: ReactElement;
+  /** Shows only the initials. */
+  isCompact?: boolean;
+}) {
   const signOut = useSignOut();
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger render={trigger}>
+      <DropdownMenuTrigger render={trigger} {...(isCompact && { "aria-label": me.user.name })}>
         <PersonAvatar name={me.user.name} />
-        <span className="min-w-0 flex-1 truncate text-left">{me.user.name}</span>
-        <ChevronsUpDown aria-hidden />
+        {isCompact ? null : (
+          <>
+            <span className="min-w-0 flex-1 truncate text-left">{me.user.name}</span>
+            <ChevronsUpDown aria-hidden />
+          </>
+        )}
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-56">
+      <DropdownMenuContent side={isCompact ? "right" : "bottom"} align="end" className="min-w-56">
         <DropdownMenuGroup>
           <DropdownMenuLabel className="truncate">{me.user.email}</DropdownMenuLabel>
           <DropdownMenuSeparator />

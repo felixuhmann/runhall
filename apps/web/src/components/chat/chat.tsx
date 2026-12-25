@@ -1,0 +1,180 @@
+import {
+  AssistantRuntimeProvider,
+  AuiIf,
+  MessagePrimitive,
+  ThreadPrimitive,
+  useExternalStoreRuntime,
+} from "@assistant-ui/react";
+import type { AppendMessage, ThreadMessageLike } from "@assistant-ui/react";
+import { messageText } from "@company/shared";
+import type { Conversation } from "@company/shared";
+import { ArrowDown } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import type { ReactNode, Ref } from "react";
+import { AssistantMessage } from "@/components/chat/assistant-message";
+import { Composer } from "@/components/chat/composer";
+import { ErrorText } from "@/components/feedback";
+import { Button } from "@/components/ui/button";
+import type { ChatMessage } from "@/lib/ask";
+
+const toThreadMessage = ({ id, role, text }: ChatMessage): ThreadMessageLike => ({
+  id,
+  role,
+  content: text,
+});
+
+const textOf = ({ content }: AppendMessage) =>
+  content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n");
+
+/**
+ * The thread and its composer. `send` can be used while Ask works too. When it fails, the text goes
+ * back to where it was typed.
+ */
+export function Chat({
+  messages,
+  activity,
+  ending,
+  welcome,
+  composer,
+  error,
+  send,
+  stop,
+  resume,
+}: {
+  messages: Array<ChatMessage>;
+  /** What Ask does right now. Absent when it does nothing. */
+  activity: string | undefined;
+  /** How it ended, for people who do not see the screen. */
+  ending?: string | undefined;
+  /** Stands above the composer while there are no messages. */
+  welcome?: ReactNode;
+  composer: { label: string; placeholder: string };
+  error?: ReactNode;
+  send: (text: string) => Promise<Conversation>;
+  stop?: () => Promise<Conversation>;
+  /** Continues a paused run without a message. */
+  resume?: (() => void) | undefined;
+}) {
+  const [sending, setSending] = useState<string>();
+  const [problem, setProblem] = useState<string>();
+  const shown: Array<ChatMessage> =
+    sending === undefined
+      ? messages
+      : [...messages, { id: "sending", role: "user", text: sending }];
+  const onNew = async (message: AppendMessage) => {
+    const text = textOf(message).trim();
+    const refused = messageText.safeParse(text).error?.issues[0]?.message;
+    setProblem(refused);
+    try {
+      if (refused) {
+        throw new Error(refused);
+      }
+      setSending(text);
+      await send(text);
+    } catch {
+      const { composer: box } = runtime.thread;
+      box.setText([text, box.getState().text].filter(Boolean).join("\n"));
+    } finally {
+      setSending(undefined);
+    }
+  };
+  const runtime = useExternalStoreRuntime<ChatMessage>({
+    messages: shown,
+    convertMessage: toThreadMessage,
+    isRunning: activity !== undefined || sending !== undefined,
+    onNew,
+    onCancel: stop && (async () => void (await stop())),
+    // Lets people write while Ask works. The server decides what a message does then.
+    queue: {
+      items: [],
+      steerItems: [],
+      enqueue: (message) => void onNew(message),
+      steer: (message) => void onNew(message),
+      move: () => {},
+      edit: () => {},
+      remove: () => {},
+    },
+  });
+  const isEmpty = shown.length === 0;
+  const latestQuestion = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    latestQuestion.current?.scrollIntoView();
+  }, []);
+  return (
+    <AssistantRuntimeProvider runtime={runtime}>
+      <ThreadPrimitive.Root className="flex h-full min-h-0 flex-col text-[15px] leading-[1.7]">
+        <ThreadPrimitive.Viewport
+          turnAnchor="top"
+          // It opens at the latest question instead.
+          scrollToBottomOnInitialize={false}
+          className="relative flex flex-1 flex-col overflow-y-auto overscroll-contain px-4 md:px-8"
+        >
+          <div
+            className={`mx-auto flex w-full max-w-3xl flex-1 flex-col ${isEmpty ? "justify-center pb-[12vh]" : "pt-6"}`}
+          >
+            {isEmpty ? (
+              welcome
+            ) : (
+              <div className="flex flex-col gap-6 pb-10">
+                <ThreadPrimitive.Messages>
+                  {({ message }) => {
+                    const own = shown.find(({ id }) => id === message.id);
+                    if (own?.role === "user") {
+                      const isLatest = own === shown.findLast(({ role }) => role === "user");
+                      return (
+                        <UserMessage text={own.text} ref={isLatest ? latestQuestion : undefined} />
+                      );
+                    }
+                    return (
+                      <AssistantMessage
+                        message={own}
+                        isLatest={own === undefined || own === messages.at(-1)}
+                        activity={activity}
+                        resume={resume}
+                      />
+                    );
+                  }}
+                </ThreadPrimitive.Messages>
+              </div>
+            )}
+            <ThreadPrimitive.ViewportFooter
+              className={
+                isEmpty
+                  ? "flex flex-col gap-3"
+                  : "sticky bottom-0 mt-auto flex flex-col gap-3 bg-background pb-4 md:pb-6"
+              }
+            >
+              <AuiIf condition={({ thread }) => thread.messages.length > 0}>
+                <ThreadPrimitive.ScrollToBottom asChild>
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    aria-label="Go to the end"
+                    className="absolute -top-12 self-center rounded-full bg-background shadow-sm disabled:invisible"
+                  >
+                    <ArrowDown aria-hidden />
+                  </Button>
+                </ThreadPrimitive.ScrollToBottom>
+              </AuiIf>
+              {problem ? <ErrorText>{problem}</ErrorText> : error}
+              <Composer {...composer} isWorking={activity !== undefined} />
+            </ThreadPrimitive.ViewportFooter>
+          </div>
+        </ThreadPrimitive.Viewport>
+        <p role="status" className="sr-only">
+          {activity ?? ending}
+        </p>
+      </ThreadPrimitive.Root>
+    </AssistantRuntimeProvider>
+  );
+}
+
+function UserMessage({ text, ref }: { text: string; ref: Ref<HTMLDivElement> | undefined }) {
+  return (
+    <MessagePrimitive.Root ref={ref} className="flex scroll-mt-6 justify-end">
+      <div className="max-w-[85%] rounded-[22px] bg-muted px-[18px] py-2.5 leading-relaxed whitespace-pre-wrap wrap-anywhere sm:max-w-[70%]">
+        {text}
+      </div>
+    </MessagePrimitive.Root>
+  );
+}

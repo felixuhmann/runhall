@@ -19,7 +19,7 @@ A person creates an account with an email address and password, confirms the add
 - Open `/sign-in`, then choose `Create an account` when sign-ups are open or the installation is new.
 - Choose `Forgot your password?` on the sign-in screen.
 - Open the link in a confirmation or reset email.
-- Choose your name at the bottom of the sidebar, or at the top of the account screens, then `Sign out`.
+- Choose your initials at the bottom of the sidebar, or at the top of the account screens, then `Sign out`.
 
 ## Driving it with verify-app
 

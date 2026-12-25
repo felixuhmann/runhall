@@ -133,7 +133,7 @@ function LeaveWorkspace() {
         <CardTitle>Leave workspace</CardTitle>
         <CardDescription>
           {isOwner
-            ? "You own this workspace. Transfer ownership to someone in Members before you leave."
+            ? "You own this workspace. Transfer ownership to someone in Teammates before you leave."
             : "You lose access right away, and pending invitations you sent stop working."}
         </CardDescription>
         {isOwner ? null : (

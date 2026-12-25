@@ -99,7 +99,7 @@ function PageItem({
       </CollapsibleTrigger>
       <CollapsibleContent>
         {level < INDENTED_LEVELS ? (
-          <SidebarMenuSub className="mr-0">{below}</SidebarMenuSub>
+          <SidebarMenuSub className="mr-0 gap-0 py-0 pr-0">{below}</SidebarMenuSub>
         ) : (
           <SidebarMenu>{below}</SidebarMenu>
         )}

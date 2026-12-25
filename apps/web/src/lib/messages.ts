@@ -33,6 +33,7 @@ const problems: Record<ProblemCode, string> = {
   no_model: "Ask has no model yet. The owner of the workspace chooses it.",
   budget_used_up:
     "This workspace has used its model budget for this month. Its owner can change it in Models.",
+  model_failed: "The model did not finish its answer. Try again.",
 };
 
 export const pauseText: Record<PauseReason, string> = {

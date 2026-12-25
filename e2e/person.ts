@@ -99,7 +99,7 @@ export async function choose(page: Page, menu: string, item: string) {
   await page.getByRole("menuitem", { name: item, exact: true }).click();
 }
 
-/** Chooses from the menu of one person in Members. */
+/** Chooses from the menu of one person in Teammates. */
 export async function actOn(page: Page, workspace: string, name: string, item: string) {
   await page.goto(workspace + "/settings/members");
   await choose(page, `Actions for ${name}`, item);

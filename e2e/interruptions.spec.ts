@@ -28,7 +28,7 @@ test("a changed second try creates what the form says", async ({ browser }) => {
   await expect(heading(page, "Inbox")).toBeVisible();
   await page.getByRole("link", { name: "Settings" }).click();
   await expect(heading(page, "General")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Members" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Teammates" })).toHaveCount(0);
   await page.goto("/workspaces");
   await expect(page.getByRole("link", { name: /Forma Studio.*Team/u })).toBeVisible();
   await expect(page.getByRole("link", { name: /Personal.*Private/u })).toBeVisible();

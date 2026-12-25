@@ -2,10 +2,13 @@ type Ask = (leave: () => void) => void;
 
 let ask: Ask | null = null;
 
-/** While a draft is unsaved, `next` asks its writer before anything calls `leave`. */
-export function guardLeaving(next: Ask): () => void {
+/**
+ * While a draft is unsaved, `next` asks its writer before anything calls `leave`. A window that closes
+ * asks by itself, unless `canClose` says that nothing gets lost.
+ */
+export function guardLeaving(next: Ask, canClose: () => boolean): () => void {
   const warn = (event: BeforeUnloadEvent) => {
-    if (ask) {
+    if (ask && !canClose()) {
       event.preventDefault();
     }
   };
