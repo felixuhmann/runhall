@@ -1,6 +1,7 @@
-import { CONNECTION_LIMIT } from "@company/shared";
+import { CONNECTION_LIMIT, modelSettings } from "@company/shared";
 import type {
   AskModel,
+  Budget,
   ModelConnection,
   ModelSettings,
   SaveConnectionInput,
@@ -50,6 +51,14 @@ async function findWithRoom(records: WorkspaceRecords, connectionId: string) {
   return connection;
 }
 
+const settingsOf = async ({ models }: WorkspaceRecords): Promise<ModelSettings> =>
+  modelSettings.parse({
+    connections: (await models.connections()).map(toConnection),
+    ask: await models.picked(),
+    budget: await models.budget(),
+    used: await models.used(),
+  });
+
 export function listModels(
   { database }: Runtime,
   actor: Actor,
@@ -58,10 +67,35 @@ export function listModels(
   return enter(
     database,
     { userId: actor.id, workspaceId, action: "models.manage" },
-    async ({ records }) => ({
-      connections: (await records.models.connections()).map(toConnection),
-      ask: await records.models.picked(),
-    }),
+    ({ records }) => settingsOf(records),
+  );
+}
+
+export function setBudget(
+  { database }: Runtime,
+  actor: Actor,
+  workspaceId: string,
+  budget: Budget | null,
+): Promise<ModelSettings> {
+  return enter(
+    database,
+    { userId: actor.id, workspaceId, action: "models.manage", lock: true },
+    async ({ records }) => {
+      const { models } = records;
+      const picked = await models.picked();
+      const connection = picked && (await models.connection(picked.connectionId));
+      const model = connection?.models.find(({ name }) => name === picked?.model);
+      // Another window may have picked a model that is counted the other way.
+      if (budget && budget.unit !== (model?.reportsCost ? "usd" : "tokens")) {
+        throw new Problem("changed_elsewhere");
+      }
+      await models.setBudget(budget);
+      await records.record(actor.id, {
+        kind: "models.budget_changed",
+        detail: { isOn: budget !== null },
+      });
+      return settingsOf(records);
+    },
   );
 }
 
@@ -88,7 +122,7 @@ export async function saveConnection(
   const results = await Promise.all(
     models.map((model) => testModel(modelFetch, endpoint, model.name)),
   );
-  const failures = results.filter((failure) => failure !== null);
+  const failures = results.flatMap((result) => ("failure" in result ? [result.failure] : []));
   if (failures.length > 0) {
     return { saved: false, failures };
   }
@@ -106,10 +140,14 @@ export async function saveConnection(
       name,
       address,
       sealedKey: key && sealKey(encryptionSecret, place, key),
-      models: models.map((model) => ({
-        name: model.name,
-        contextWindow: model.contextWindow ?? listed.get(model.name) ?? null,
-      })),
+      models: models.map((model, index) => {
+        const result = results[index];
+        return {
+          name: model.name,
+          contextWindow: model.contextWindow ?? listed.get(model.name) ?? null,
+          reportsCost: result !== undefined && "reportsCost" in result && result.reportsCost,
+        };
+      }),
     });
     const connection = await existing(records, connectionId);
     await records.record(actor.id, {
@@ -166,7 +204,7 @@ export function pickAskModel(
 }
 
 export async function findAskModel(
-  { database, encryptionSecret, modelFetch }: Runtime,
+  { database, encryptionSecret, modelFetch, modelTimes, privateModelOrigins }: Runtime,
   userId: string,
   workspaceId: string,
 ) {
@@ -185,8 +223,19 @@ export async function findAskModel(
     const { address, sealedKey } = connection;
     const place = { workspaceId, connectionId: picked.connectionId, address };
     const key = sealedKey && openKey(encryptionSecret, place, sealedKey);
-    return sealedKey && !key
-      ? null
-      : { name: picked.model, model: languageModel(modelFetch, { address, key }, picked.model) };
+    if (sealedKey && !key) {
+      return null;
+    }
+    const [budget, used] = [await models.budget(), await models.used()];
+    return {
+      name: picked.model,
+      model: languageModel(modelFetch, { address, key }, picked.model),
+      contextWindow:
+        connection.models.find(({ name }) => name === picked.model)?.contextWindow ?? null,
+      silence: privateModelOrigins.includes(new URL(address).origin)
+        ? modelTimes.privateSilence
+        : modelTimes.silence,
+      isBudgetUsedUp: budget !== null && used[budget.unit] >= budget.amount,
+    };
   });
 }

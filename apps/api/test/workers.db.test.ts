@@ -3,11 +3,13 @@ import {
   addPage,
   askNew,
   found,
+  goOn,
   person,
+  pickModel,
+  say,
   stored,
   unrestricted,
   untilRun,
-  pickModel,
 } from "./harness.ts";
 import type { Person } from "./harness.ts";
 import { MODEL_KEY } from "./model-server.ts";
@@ -64,6 +66,8 @@ describe("a worker process", () => {
       });
       await expect(stored(workspaceId)).resolves.toEqual(before);
       expect(complete.events).toHaveLength(22);
+      // Nobody knows what the request cost that the frozen worker was waiting for.
+      expect(complete.run.used?.isAtLeast).toBe(true);
       const claims = await claimsOf(workspaceId);
       expect(new Set(claims)).toEqual(new Set([1, 2]));
       expect(claims).toEqual(claims.toSorted((one, other) => Number(one) - Number(other)));
@@ -90,9 +94,9 @@ describe("a worker process", () => {
     await addPage(owner, workspaceId, { title: "Zanzibar", body: page });
     const worker = await startWorkerProcess();
 
-    await pickModel(owner, workspaceId, "researcher", MODEL_KEY);
+    await pickModel(owner, workspaceId, "researcher", { key: MODEL_KEY });
     await untilRun(owner, await askNew(owner, workspaceId, question), "complete");
-    await pickModel(owner, workspaceId, "quotes-and-fails", MODEL_KEY);
+    await pickModel(owner, workspaceId, "quotes-and-fails", { key: MODEL_KEY });
     await untilRun(owner, await askNew(owner, workspaceId, question), "paused");
 
     // PostgreSQL quotes the row it refuses.
@@ -100,7 +104,7 @@ describe("a worker process", () => {
       (tx) =>
         tx.$executeRaw`ALTER TABLE event ADD CONSTRAINT quotes CHECK (kind <> 'step') NOT VALID`,
     );
-    await pickModel(owner, workspaceId, "researcher", MODEL_KEY);
+    await pickModel(owner, workspaceId, "researcher", { key: MODEL_KEY });
     const target = await askNew(owner, workspaceId, question);
     // The queue keeps why a try failed only until the next one ends.
     const failed = await vi.waitFor(
@@ -114,12 +118,25 @@ describe("a worker process", () => {
     const { run } = await untilRun(owner, target, "paused", 40_000);
     await unrestricted((tx) => tx.$executeRaw`ALTER TABLE event DROP CONSTRAINT quotes`);
     expect(run.reason).toBe("worker_lost");
+    await goOn(owner, target, { text: "Zanzibar once more" });
+    await untilRun(owner, target, "complete");
+
+    await pickModel(owner, workspaceId, "notes-60-within-3000", {
+      key: MODEL_KEY,
+      contextWindow: 3000,
+    });
+    const long = await askNew(owner, workspaceId, question);
+    await say(owner, long, "And Zanzibar");
+    const { events } = await untilRun(owner, long, "complete");
+    expect(events.map(({ kind }) => kind)).toEqual(expect.arrayContaining(["message", "summary"]));
 
     await worker.end("SIGTERM");
     expect(worker.printed()).toContain("Working on a run failed");
     expect(failed).not.toContain("violates check constraint");
     for (const text of [worker.printed(), failed, JSON.stringify(await jobs())]) {
-      expect(text).not.toMatch(/Zanzibar|Quillfeather|sk-scripted|You answer questions/u);
+      expect(text).not.toMatch(
+        /Zanzibar|Quillfeather|sk-scripted|You answer questions|Took everything/u,
+      );
     }
   });
 });

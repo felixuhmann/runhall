@@ -61,7 +61,10 @@ const inputs = (memberId: string, connectionId: string) =>
       },
     ],
     ["ask", { question: "Who?" }],
+    ["sendMessage", { id: randomUUID(), text: "Only 2026" }],
+    ["continueRun", { id: randomUUID(), text: null }],
     ["setAskModel", { connectionId, model: "works" }],
+    ["setBudget", { budget: { unit: "usd", amount: 20 } }],
   ]);
 
 let owner: Person;

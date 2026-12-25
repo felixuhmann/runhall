@@ -20,6 +20,9 @@ export const readPageTool = {
     more: z.string().optional(),
   }),
 };
+export const readStepTool = {
+  input: z.object({ step: z.int().positive(), from: z.int().min(0).optional() }),
+};
 export const NOT_FOUND = "There is no page with this ID.";
 
 export function partOf(text: string, from = 0) {
@@ -28,7 +31,7 @@ export function partOf(text: string, from = 0) {
     // A cut can halve a character, which PostgreSQL cannot store.
     text: text.slice(from, end).toWellFormed(),
     ...(end < text.length && {
-      more: `The page has ${text.length} characters. Read on with from: ${end}.`,
+      more: `The text has ${text.length} characters. Read on with from: ${end}.`,
     }),
   };
 }
@@ -49,6 +52,10 @@ export function lookupOf(
       }) ??
       null
     );
+  }
+  if (toolName === "read_step") {
+    const { data: call } = readStepTool.input.safeParse(input);
+    return call ? { kind: "step", position: call.step } : null;
   }
   const { data: page } = readPageTool.output.safeParse(output);
   return toolName === "read_page"

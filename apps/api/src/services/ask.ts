@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { conversation as conversationContract, isUnderWay } from "@company/shared";
-import type { AskInput, Conversation } from "@company/shared";
-import { toScreen } from "../domain/run.ts";
+import type { AskInput, ContinueInput, Conversation, MessageInput } from "@company/shared";
+import { toScreen, usedBy } from "../domain/run.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { enter } from "./gate.ts";
 import { findAskModel } from "./models.ts";
@@ -25,12 +25,24 @@ async function describe(
   if (!run) {
     throw new Problem("not_found");
   }
-  const events = await runs.events(conversationId, after);
+  // What a run used is added up once, when it is no longer under way.
+  const isOpen = isUnderWay(run.status);
+  const events = await runs.events(conversationId, isOpen ? after : 0);
+  const own = events.filter(({ runId }) => runId === run.id);
   return conversationContract.parse({
     id: conversationId,
-    events: events.map(({ position, event }) => toScreen(position, event)),
-    run,
+    events: events.filter(({ position }) => position > (after ?? 0)).map(toScreen),
+    run: { ...run, used: isOpen ? null : usedBy(own, run.cutOff) },
   });
+}
+
+/** Why nobody can ask or continue right now. */
+async function refusalOf(runtime: Runtime, userId: string, workspaceId: string) {
+  const ask = await findAskModel(runtime, userId, workspaceId);
+  if (!ask) {
+    return "no_model";
+  }
+  return ask.isBudgetUsedUp ? "budget_used_up" : null;
 }
 
 export async function ask(
@@ -40,12 +52,12 @@ export async function ask(
   { question }: AskInput,
 ): Promise<Conversation> {
   const { database } = runtime;
-  const hasModel = (await findAskModel(runtime, actor.id, workspaceId)) !== null;
+  const refusal = await refusalOf(runtime, actor.id, workspaceId);
   await database.queue.ready();
   return enter(database, { userId: actor.id, workspaceId, lock: "shared" }, async ({ records }) => {
     const { runs } = records;
-    if (!hasModel && !(await runs.latest(conversationId))) {
-      throw new Problem("no_model");
+    if (refusal && !(await runs.latest(conversationId))) {
+      throw new Problem(refusal);
     }
     await runs.ask(actor.id, { conversationId, runId: randomUUID() }, question);
     const conversation = await describe(records, conversationId);
@@ -54,6 +66,72 @@ export async function ask(
       throw new Problem("already_created");
     }
     return conversation;
+  });
+}
+
+/** The latest run, which stays as it is until the transaction ends. */
+type HeldRun = NonNullable<Awaited<ReturnType<WorkspaceRecords["runs"]["hold"]>>>;
+
+/** Adds what the person says once, whatever `add` does with the run. */
+function say(
+  { database }: Runtime,
+  actor: Actor,
+  { workspaceId, conversationId }: Target,
+  { id, text }: ContinueInput,
+  add: (runs: WorkspaceRecords["runs"], run: HeldRun) => Promise<void>,
+): Promise<Conversation> {
+  return enter(database, { userId: actor.id, workspaceId }, async ({ records }) => {
+    const { runs } = records;
+    const run = await runs.hold(conversationId);
+    if (!run) {
+      throw new Problem("not_found");
+    }
+    const said = await runs.said(conversationId, id);
+    if (!said) {
+      await add(runs, run);
+    } else if (!("text" in said.content) || said.content.text !== text) {
+      throw new Problem("already_created");
+    }
+    return describe(records, conversationId);
+  });
+}
+
+const addMessage =
+  (conversationId: string, message: MessageInput) =>
+  (runs: WorkspaceRecords["runs"], { id: runId, status }: HeldRun) => {
+    if (status === "complete" || status === "stopped") {
+      throw new Problem("run_ended");
+    }
+    return runs.addMessage({ conversationId, runId }, message);
+  };
+
+export const sendMessage = (
+  runtime: Runtime,
+  actor: Actor,
+  target: Target,
+  message: MessageInput,
+): Promise<Conversation> =>
+  say(runtime, actor, target, message, addMessage(target.conversationId, message));
+
+export async function continueRun(
+  runtime: Runtime,
+  actor: Actor,
+  target: Target,
+  { id, text }: ContinueInput,
+): Promise<Conversation> {
+  const { conversationId } = target;
+  const refusal = await refusalOf(runtime, actor.id, target.workspaceId);
+  await runtime.database.queue.ready();
+  return say(runtime, actor, target, { id, text }, async (runs, run) => {
+    if (run.status === "paused") {
+      if (refusal) {
+        throw new Problem(refusal);
+      }
+      const { id: runId, claim, reason } = run;
+      await runs.continue(actor.id, { conversationId, runId, claim, reason }, { id, text });
+    } else if (text !== null) {
+      await addMessage(conversationId, { id, text })(runs, run);
+    }
   });
 }
 

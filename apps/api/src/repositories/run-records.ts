@@ -2,7 +2,8 @@ import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
 import { z } from "zod";
 import { readEvent } from "../domain/run.ts";
-import type { Draft, Reason, RunEvent, Step } from "../domain/run.ts";
+import type { Draft, Reason, RunEvent, Step, Summary } from "../domain/run.ts";
+import { modelRecords } from "./model-records.ts";
 import type { Queue } from "./queue.ts";
 
 interface RunKey {
@@ -57,6 +58,24 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
     });
   };
 
+  /** Locks the run, so that nobody adds a message before the transaction ends. */
+  const finishStep = async (claim: Claim) => {
+    const { count } = await tx.run.updateMany({
+      where: held(claim),
+      data: { draft: Prisma.DbNull },
+    });
+    return count === 1;
+  };
+
+  const hasMessageAfter = async ({ conversationId }: Claim, position: number) =>
+    (await tx.event.count({
+      where: { workspaceId, conversationId, kind: "message", position: { gt: position } },
+    })) > 0;
+
+  const addUsage = async ({ cost, tokens: { input, output } }: Pick<Step, "cost" | "tokens">) => {
+    await modelRecords(tx, workspaceId).addUsage(cost ?? 0, (input ?? 0) + (output ?? 0));
+  };
+
   return {
     ask: async (userId: string, { conversationId, runId }: RunKey, question: string) => {
       const { count } = await tx.conversation.createMany({
@@ -68,14 +87,14 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
       }
       await tx.run.createMany({ data: { workspaceId, id: runId, conversationId } });
       await append({ conversationId, runId }, { kind: "question", content: { text: question } });
-      await queue.add(tx, conversationId, { workspaceId, userId, runId });
+      await queue.add(tx, conversationId, { workspaceId, userId, runId, claim: 0 });
       return true;
     },
 
     latest: (conversationId: string) =>
       tx.run.findFirst({
         where: { workspaceId, conversationId },
-        select: { id: true, status: true, reason: true, draft: true },
+        select: { id: true, status: true, reason: true, draft: true, cutOff: true },
         orderBy: { createdAt: "desc" },
       }),
 
@@ -92,53 +111,115 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
       }));
     },
 
+    event: async (conversationId: string, position: number) => {
+      const stored = await tx.event.findUnique({
+        where: { workspaceId_conversationId_position: { workspaceId, conversationId, position } },
+        select: { kind: true, content: true },
+      });
+      return stored && readEvent(stored);
+    },
+
+    /** The latest run. It stays as it is until the transaction ends. */
+    hold: async (conversationId: string) => {
+      await tx.$queryRaw`
+        SELECT 1 FROM "run"
+        WHERE "workspace_id" = ${workspaceId}::uuid AND "conversation_id" = ${conversationId}::uuid
+        FOR UPDATE`;
+      return tx.run.findFirst({
+        where: { workspaceId, conversationId },
+        select: { id: true, status: true, reason: true, claim: true },
+        orderBy: { createdAt: "desc" },
+      });
+    },
+
+    /** The message or Continue that a browser gave this ID. */
+    said: async (conversationId: string, id: string) => {
+      const stored = await tx.event.findFirst({
+        where: { workspaceId, conversationId, content: { path: ["id"], equals: id } },
+        select: { kind: true, content: true },
+      });
+      return stored && readEvent(stored);
+    },
+
+    /** Needs `hold`. */
+    addMessage: (run: RunKey, message: { id: string; text: string }) =>
+      append(run, { kind: "message", content: message }),
+
+    /** Needs `hold`, and a paused run. */
+    continue: async (
+      userId: string,
+      { conversationId, runId, claim, reason }: Claim & { reason: string | null },
+      said: { id: string; text: string | null },
+    ) => {
+      await tx.run.updateMany({
+        where: { workspaceId, id: runId },
+        data: { status: "queued", reason: null, draft: Prisma.DbNull },
+      });
+      const content = { ...said, reason, claim };
+      await append({ conversationId, runId }, readEvent({ kind: "continued", content }));
+      await queue.add(tx, conversationId, { workspaceId, userId, runId, claim });
+    },
+
     /**
      * Makes the caller the only one who may write. Null when there is nothing left to do, or when a
      * later attempt already has the run, because a frozen worker can get its job late.
      */
     take: async (runId: string, attempt: number): Promise<Claim | null> => {
-      const [run] = await tx.run.updateManyAndReturn({
-        where: {
-          workspaceId,
-          id: runId,
-          status: { in: ["queued", "running"] },
-          claim: { lt: attempt },
-        },
-        data: { claim: attempt, status: "running", draft: Prisma.DbNull },
-        select: { conversationId: true, claim: true },
-      });
-      return run ? { ...run, runId } : null;
+      // A run that is still marked as running lost its worker, perhaps during a model request.
+      const [run] = await tx.$queryRaw<Array<{ conversationId: string }>>`
+        UPDATE "run"
+        SET "claim" = ${attempt}, "status" = 'running', "draft" = NULL,
+            "cut_off" = "cut_off" OR "status" = 'running'
+        WHERE "workspace_id" = ${workspaceId}::uuid AND "id" = ${runId}::uuid
+          AND "status" IN ('queued', 'running') AND "claim" < ${attempt}
+        RETURNING "conversation_id" AS "conversationId"`;
+      return run ? { ...run, runId, claim: attempt } : null;
     },
 
     holds: async (claim: Claim) => (await tx.run.count({ where: held(claim) })) === 1,
 
     /** Returns false when the run was stopped or taken by another worker, and changes nothing. */
-    saveDraft: async (claim: Claim, draft: Draft) => {
+    saveDraft: async (claim: Claim, draft: Draft, isCutOff = false) => {
       const { count } = await tx.run.updateMany({
         where: held(claim),
-        data: { draft: storable(draft) },
+        data: { draft: storable(draft), ...(isCutOff && { cutOff: true }) },
       });
       return count === 1;
     },
 
+    /** An answer completes the run unless the person said something it did not see. */
     saveStep: async (claim: Claim, step: Step, isAnswer: boolean) => {
-      const { count } = await tx.run.updateMany({
-        where: held(claim),
-        data: { draft: Prisma.DbNull, ...(isAnswer && { status: "complete" }) },
-      });
-      if (count === 1) {
-        await append(claim, { kind: "step", content: step });
+      if (!(await finishStep(claim))) {
+        return "lost";
       }
-      return count === 1;
+      const isComplete = isAnswer && !(await hasMessageAfter(claim, step.seen));
+      if (isComplete) {
+        await tx.run.updateMany({ where: held(claim), data: { status: "complete" } });
+      }
+      await append(claim, { kind: "step", content: step });
+      await addUsage(step);
+      return isComplete ? "complete" : "open";
+    },
+
+    saveSummary: async (claim: Claim, summary: Summary) => {
+      const isHeld = await finishStep(claim);
+      if (isHeld) {
+        await append(claim, { kind: "summary", content: summary });
+        await addUsage(summary);
+      }
+      return isHeld;
     },
 
     /** Keeps the draft, which shows how far the step came. */
-    pause: (claim: Claim, reason: Reason) =>
-      tx.run.updateMany({ where: held(claim), data: { status: "paused", reason } }),
+    pause: (claim: Claim, reason: Reason, isCutOff: boolean) =>
+      tx.run.updateMany({
+        where: held(claim),
+        data: { status: "paused", reason, ...(isCutOff && { cutOff: true }) },
+      }),
 
     stop: async (conversationId: string) => {
-      const [run] = await tx.$queryRaw<Array<{ id: string; text: string | null }>>`
-        SELECT "id", "draft"->>'text' AS "text" FROM "run"
+      const [run] = await tx.$queryRaw<Array<{ id: string; status: string; text: string | null }>>`
+        SELECT "id", "status"::text, "draft"->>'text' AS "text" FROM "run"
         WHERE "workspace_id" = ${workspaceId}::uuid AND "conversation_id" = ${conversationId}::uuid
           AND "status" IN ('queued', 'running')
         FOR UPDATE`;
@@ -147,7 +228,11 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
       }
       await tx.run.updateMany({
         where: { workspaceId, id: run.id },
-        data: { status: "stopped", draft: Prisma.DbNull },
+        data: {
+          status: "stopped",
+          draft: Prisma.DbNull,
+          ...(run.status === "running" && { cutOff: true }),
+        },
       });
       if (run.text) {
         await append(

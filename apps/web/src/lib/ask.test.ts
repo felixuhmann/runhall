@@ -17,7 +17,7 @@ const conversation = (
 ): Conversation => ({
   id: "4d1c5a4e-6f0c-4d0e-9d3b-0a4a3c1f7e11",
   events,
-  run: { status: "running", reason: null, draft: null, ...run },
+  run: { status: "running", reason: null, draft: null, used: null, ...run },
 });
 
 describe("merging an update", () => {
@@ -48,7 +48,7 @@ describe("a thread", () => {
   });
 
   it("shows text without a tool call as an answer in progress", () => {
-    const run = { draft: { text: "Bec", lookups: [] } };
+    const run = { draft: { text: "Bec", lookups: [], doing: null } };
     expect(threadOf(conversation([question, looked], run))).toMatchObject({
       steps: [looked],
       partial: "Bec",
@@ -56,7 +56,7 @@ describe("a thread", () => {
   });
 
   it("shows a step in progress below the finished ones", () => {
-    const draft = { text: "Let me look.", lookups: [{ ...search, found: null }] };
+    const draft = { text: "Let me look.", lookups: [{ ...search, found: null }], doing: null };
     const thread = threadOf(conversation([question, looked], { draft }));
     expect(thread.steps).toEqual([looked, draft]);
     expect(thread.partial).toBeUndefined();
@@ -70,7 +70,8 @@ describe("a thread", () => {
   });
 });
 
-const at = (draft: Reply | null) => activityOf(conversation([], { draft }).run);
+const at = (draft: Reply | null) =>
+  activityOf(conversation([], { draft: draft && { ...draft, doing: null } }).run);
 
 describe("the activity", () => {
   it("names what happens now and stays the same while text arrives", () => {

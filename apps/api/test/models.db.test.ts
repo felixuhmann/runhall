@@ -24,6 +24,7 @@ import type { Person } from "./harness.ts";
 import { MODEL_KEY, startModelServer } from "./model-server.ts";
 
 const works = [{ name: "works", contextWindow: null }];
+const NO_BUDGET = { budget: null, used: { usd: 0, tokens: 0 } };
 const needsKey = [{ name: "needs-key", contextWindow: null }];
 
 let owner: Person;
@@ -101,7 +102,7 @@ describe("connecting models", () => {
         name: "Local",
         address: modelServer.address,
         hasKey: false,
-        models: [{ name: "works", contextWindow: 32_000 }],
+        models: [{ name: "works", contextWindow: 32_000, reportsCost: true }],
       },
       {
         id: keyed,
@@ -109,16 +110,20 @@ describe("connecting models", () => {
         address: modelServer.address,
         hasKey: true,
         models: [
-          { name: "needs-key", contextWindow: 16_000 },
-          { name: "works", contextWindow: 8000 },
+          { name: "needs-key", contextWindow: 16_000, reportsCost: true },
+          { name: "works", contextWindow: 8000, reportsCost: true },
         ],
       },
     ];
-    await expect(list(owner, workspaceId)).resolves.toEqual({ connections, ask: null });
+    await expect(list(owner, workspaceId)).resolves.toEqual({
+      connections,
+      ask: null,
+      ...NO_BUDGET,
+    });
 
     const ask = { connectionId: keyed, model: "needs-key" };
     await owner.ask(endpoints.setAskModel, { workspaceId }, ask);
-    await expect(list(owner, workspaceId)).resolves.toEqual({ connections, ask });
+    await expect(list(owner, workspaceId)).resolves.toEqual({ connections, ask, ...NO_BUDGET });
   });
 
   it("works in a private workspace", async () => {
@@ -141,7 +146,9 @@ describe("connecting models", () => {
     const workspaceId = await found(owner);
     await connectModels(owner, workspaceId, { address: modelServer.unlisted });
     const { connections } = await list(owner, workspaceId);
-    expect(connections[0]?.models).toEqual([{ name: "works", contextWindow: null }]);
+    expect(connections[0]?.models).toEqual([
+      { name: "works", contextWindow: null, reportsCost: true },
+    ]);
   });
 
   it("ends in the same state when the request is repeated", async () => {
@@ -202,7 +209,11 @@ describe("changing a connection", () => {
 
     await owner.ask(endpoints.setAskModel, { workspaceId }, { connectionId, model: "needs-key" });
     await owner.ask(endpoints.removeConnection, { workspaceId, connectionId }, null);
-    await expect(list(owner, workspaceId)).resolves.toEqual({ connections: [], ask: null });
+    await expect(list(owner, workspaceId)).resolves.toEqual({
+      connections: [],
+      ask: null,
+      ...NO_BUDGET,
+    });
   });
 
   it("picks only a model of this workspace", async () => {
@@ -534,5 +545,52 @@ describe("while models are being tested", () => {
     await expect(
       saveDuring((tx, workspaceId) => tx.modelConnection.deleteMany({ where: { workspaceId } })),
     ).resolves.toEqual({ answer: refused, name: undefined });
+  });
+});
+
+const model = (name: string) => [{ name, contextWindow: null }];
+
+const pick = async (workspaceId: string, name: string) => {
+  const connectionId = await connectModels(owner, workspaceId, { models: model(name) });
+  await owner.ask(endpoints.setAskModel, { workspaceId }, { connectionId, model: name });
+};
+
+describe("the budget", () => {
+  it("is set by the owner only, and leaves its amount out of the history", async () => {
+    const workspaceId = await found(owner);
+    await join(owner, workspaceId, admin, "admin");
+    await pick(workspaceId, "works");
+    const budget = { unit: "usd" as const, amount: 12.5 };
+    await expect(
+      outcome(admin.call(endpoints.setBudget, { workspaceId }, { budget })),
+    ).resolves.toEqual(problem(403, "forbidden"));
+    expect((await stored(workspaceId)).budget).toBeNull();
+
+    await owner.ask(endpoints.setBudget, { workspaceId }, { budget });
+    await expect(list(owner, workspaceId)).resolves.toMatchObject({ budget });
+    const { events } = await stored(workspaceId);
+    expect(events.at(-1)).toMatchObject({ kind: "models.budget_changed", detail: { isOn: true } });
+    expect(JSON.stringify(events)).not.toContain("12.5");
+    await owner.ask(endpoints.setBudget, { workspaceId }, { budget: null });
+    await expect(list(owner, workspaceId)).resolves.toMatchObject({ budget: null });
+  });
+
+  it("counts dollars when the endpoint reports charges, and tokens otherwise", async () => {
+    const workspaceId = await found(owner);
+    const set = (unit: "usd" | "tokens", amount: number) =>
+      outcome(owner.call(endpoints.setBudget, { workspaceId }, { budget: { unit, amount } }));
+    await pick(workspaceId, "steps-1-unpriced");
+    await expect(set("usd", 5)).resolves.toEqual(problem(409, "changed_elsewhere"));
+    expect((await set("tokens", 5000))[0]).toBe(200);
+    await pick(workspaceId, "works");
+    await expect(set("tokens", 5000)).resolves.toEqual(problem(409, "changed_elsewhere"));
+    expect((await set("usd", 5))[0]).toBe(200);
+    for (const [unit, amount] of [
+      ["usd", 0],
+      ["usd", -1],
+      ["tokens", 1.5],
+    ] as const) {
+      await expect(set(unit, amount)).resolves.toEqual(problem(400, "invalid"));
+    }
   });
 });

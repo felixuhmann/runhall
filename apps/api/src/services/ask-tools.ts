@@ -1,13 +1,26 @@
 import { searchPagesInput } from "@company/shared";
 import { tool } from "ai";
 import { z } from "zod";
-import { NOT_FOUND, partOf, readPageTool, searchPagesTool } from "../domain/lookup.ts";
+import { transcript } from "../domain/compaction.ts";
+import {
+  NOT_FOUND,
+  partOf,
+  readPageTool,
+  readStepTool,
+  searchPagesTool,
+} from "../domain/lookup.ts";
+import { enter } from "./gate.ts";
 import { readPage, searchPages } from "./pages.ts";
 import { isProblem } from "./problem.ts";
 import type { Runtime } from "./runtime.ts";
+import type { Job } from "../repositories/queue.ts";
 
 /** Reads as this person, with the access they have at the moment of each call. */
-export const pageTools = (runtime: Runtime, userId: string, workspaceId: string) => ({
+export const askTools = (
+  runtime: Runtime,
+  { userId, workspaceId }: Job,
+  conversationId: string,
+) => ({
   search_pages: tool({
     description:
       "Finds pages whose title or text contains the words, best match first. It matches words and their English forms, not meaning.",
@@ -42,6 +55,22 @@ export const pageTools = (runtime: Runtime, userId: string, workspaceId: string)
         }
         throw error;
       }
+    },
+  }),
+  read_step: tool({
+    description:
+      "Returns an earlier step of this conversation as it was, by its number. Use it when a summary has replaced the step and you need its exact words.",
+    inputSchema: readStepTool.input,
+    execute: async ({ step, from }) => {
+      const event = await enter(runtime.database, { userId, workspaceId }, ({ records }) =>
+        records.runs.event(conversationId, step),
+      );
+      return event?.kind === "step"
+        ? partOf(
+            transcript(event.content.messages.map((message) => ({ ...message, position: step }))),
+            from,
+          )
+        : "There is no step with this number.";
     },
   }),
 });

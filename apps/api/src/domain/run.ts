@@ -1,75 +1,248 @@
-import type { ConversationEvent, PauseReason, Reply } from "@company/shared";
-import { modelMessageSchema } from "ai";
+import { pauseReason } from "@company/shared";
+import type { Conversation, ConversationEvent, PauseReason, Reply } from "@company/shared";
+import { modelMessageSchema, tokenUsage } from "ai";
 import type { AssistantModelMessage, ModelMessage, ToolModelMessage } from "ai";
 import { z } from "zod";
+import { estimateTokens, summaryMessage } from "./compaction.ts";
+import type { Placed } from "./compaction.ts";
+import { CLAIM_LIMIT, REPEATS, STEP_LIMIT } from "./limits.ts";
 import { lookupOf } from "./lookup.ts";
 
-export const STEP_LIMIT = 500;
-/** How often a run may change hands without a new step before it counts as the cause. */
-export const CLAIM_LIMIT = 5;
-
 const text = z.object({ text: z.string() });
+const claim = z.int();
+/** What one finished model request reported. */
+const request = z.object({
+  model: z.string(),
+  tokens: z.object({ input: z.number().nullable(), output: z.number().nullable() }),
+  /** In US dollars. */
+  cost: z.number().nullable(),
+  milliseconds: z.number(),
+  claim,
+});
 
 const runEvent = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("question"), content: text }),
+  z.object({ kind: z.literal("message"), content: text.extend({ id: z.string() }) }),
   z.object({
     kind: z.literal("step"),
-    content: z.object({
+    content: request.extend({
       /** The whole reply with its reasoning and tool results, because some providers need it back. */
       messages: z.array(modelMessageSchema),
-      model: z.string(),
       instructions: z.int(),
-      tokens: z.object({ input: z.number().nullable(), output: z.number().nullable() }),
-      cost: z.number().nullable(),
-      milliseconds: z.number(),
-      claim: z.int(),
+      /** The position of the newest event when it began. Steps from before messages have none. */
+      seen: z.int().default(Number.MAX_SAFE_INTEGER),
     }),
   }),
+  /** Stands for everything up to and with the step at `upTo`, apart from what the person said. */
+  z.object({
+    kind: z.literal("summary"),
+    content: request.extend({ text: z.string(), upTo: z.int() }),
+  }),
   z.object({ kind: z.literal("stopped"), content: text }),
+  z.object({
+    kind: z.literal("continued"),
+    content: z.object({
+      id: z.string(),
+      text: z.string().nullable(),
+      /** Why it had been paused. */
+      reason: pauseReason,
+      claim,
+    }),
+  }),
 ]);
-export type Draft = Reply;
+export type Draft = NonNullable<Conversation["run"]["draft"]>;
 export type Reason = PauseReason;
 export type RunEvent = z.infer<typeof runEvent>;
-export type Step = Extract<RunEvent, { kind: "step" }>["content"];
+type ContentOf<Kind extends RunEvent["kind"]> = Extract<RunEvent, { kind: Kind }>["content"];
+export type Step = ContentOf<"step">;
+export type Summary = ContentOf<"summary">;
+export interface Saved {
+  position: number;
+  event: RunEvent;
+}
 
 export const readEvent = (stored: { kind: string; content: unknown }): RunEvent =>
   runEvent.parse(stored);
 
-/** Why a run must not continue, given its own events and the number of the claim that has it. */
-export function reasonToPause(ownEvents: Array<RunEvent>, claim: number): PauseReason | null {
-  const steps = ownEvents.filter((event) => event.kind === "step");
-  if (steps.length >= STEP_LIMIT) {
-    return "too_many_steps";
-  }
-  return claim - (steps.at(-1)?.content.claim ?? 0) > CLAIM_LIMIT ? "worker_lost" : null;
-}
-
-export const toMessages = (events: Array<RunEvent>): Array<ModelMessage> =>
-  events.flatMap(({ kind, content }): Array<ModelMessage> => {
-    if (kind === "step") {
-      return content.messages;
+/** In the order the model learned it. What the person said during a step comes after that step. */
+function asLearned(saved: Array<Saved>): Array<Saved> {
+  const ordered: Array<Saved> = [];
+  let unseen: Array<Saved> = [];
+  for (const row of saved) {
+    if (row.event.kind === "step") {
+      const { seen } = row.event.content;
+      ordered.push(...unseen.filter(({ position }) => position <= seen), row);
+      unseen = unseen.filter(({ position }) => position > seen);
+    } else if (row.event.kind !== "summary") {
+      unseen.push(row);
     }
-    return [{ role: kind === "question" ? "user" : "assistant", content: content.text }];
-  });
+  }
+  return [...ordered, ...unseen];
+}
 
 type Part = Exclude<(AssistantModelMessage | ToolModelMessage)["content"], string>[number];
 
-export function toScreen(position: number, { kind, content }: RunEvent): ConversationEvent {
-  if (kind !== "step") {
-    return { position, kind, text: content.text };
-  }
-  const parts = content.messages.flatMap((message): Array<Part> => {
+const partsOf = (messages: Array<ModelMessage>) =>
+  messages.flatMap((message): Array<Part> => {
     if (typeof message.content === "string") {
       return [{ type: "text", text: message.content }];
     }
     return message.role === "assistant" || message.role === "tool" ? message.content : [];
   });
+
+function callsOf({ event }: Saved): string | null {
+  const calls =
+    event.kind === "step"
+      ? partsOf(event.content.messages).flatMap((part) =>
+          part.type === "tool-call" ? [[part.toolName, part.input]] : [],
+        )
+      : [];
+  return calls.length > 0 ? JSON.stringify(calls) : null;
+}
+
+/** How many steps in a row, up to the last of these events, made the same tool calls. */
+function repeatsOf(ordered: Array<Saved>): number {
+  const last = ordered.at(-1);
+  const calls = last ? callsOf(last) : null;
+  return calls === null
+    ? 0
+    : ordered.length - 1 - ordered.findLastIndex((row) => callsOf(row) !== calls);
+}
+
+export const stepsSinceContinue = (own: Array<Saved>) =>
+  own
+    .slice(own.findLastIndex(({ event }) => event.kind === "continued") + 1)
+    .filter(({ event }) => event.kind === "step").length;
+
+/** Why a run must not go on, given its own events and the number of the claim that has it. */
+export function reasonToPause(own: Array<Saved>, current: number): PauseReason | null {
+  if (stepsSinceContinue(own) >= STEP_LIMIT) {
+    return "too_many_steps";
+  }
+  if (repeatsOf(asLearned(own)) >= REPEATS.pause) {
+    return "repeated_call";
+  }
+  const before = own.flatMap(({ event: { content } }) =>
+    "claim" in content ? [content.claim] : [],
+  );
+  return current - (before.at(-1) ?? 0) > CLAIM_LIMIT ? "worker_lost" : null;
+}
+
+const NOTE = "Note from Runhall, not from the person: ";
+const REPEATED = `${NOTE}You made the same tool call with the same input ${REPEATS.tell} times in a row. Its result will not change. Try something else, or answer from what you have.`;
+export const LAST_STEP = `${NOTE}This is the last step for now, and it has no tools. Answer from what you have, and say what is still open.`;
+
+const user = (content: string, position: number): Placed => ({ role: "user", content, position });
+
+/** What the person said, word for word. */
+const wordsOf = ({ position, event }: Saved): Array<Placed> =>
+  "text" in event.content && event.content.text !== null && event.kind !== "stopped"
+    ? [user(event.content.text, position)]
+    : [];
+
+function messagesOf(row: Saved, index: number, ordered: Array<Saved>): Array<Placed> {
+  const { position, event } = row;
+  if (event.kind === "step") {
+    return [
+      ...event.content.messages.map((message) => ({ ...message, position })),
+      ...(repeatsOf(ordered.slice(0, index + 1)) === REPEATS.tell
+        ? [user(REPEATED, position)]
+        : []),
+    ];
+  }
+  if (event.kind === "stopped") {
+    return [{ role: "assistant", content: event.content.text, position }];
+  }
+  return event.kind === "continued" && event.content.text === null
+    ? [user("Continue.", position)]
+    : wordsOf(row);
+}
+
+const isSummary = ({ event }: Saved) => event.kind === "summary";
+const isStep = ({ event }: Saved) => event.kind === "step";
+
+/** Everything before a request, as the model gets it. Later requests only add to the end, until a summary. */
+export function toMessages(saved: Array<Saved>): Array<Placed> {
+  const ordered = asLearned(saved);
+  const latest = saved.findLast(isSummary);
+  if (latest?.event.kind !== "summary") {
+    return ordered.flatMap(messagesOf);
+  }
+  const { position } = latest;
+  const { text: summary, upTo } = latest.event.content;
+  const end = ordered.findIndex((row) => row.position === upTo);
+  return [
+    ...ordered.slice(0, end).flatMap(wordsOf),
+    { ...summaryMessage(summary), position },
+    ...ordered.flatMap((row, index) => (index > end ? messagesOf(row, index, ordered) : [])),
+  ];
+}
+
+const usageOf = (saved: Array<Saved>) =>
+  tokenUsage({
+    snapshot: {
+      records: saved.flatMap(({ event }) => {
+        if (event.kind !== "step" && event.kind !== "summary") {
+          return [];
+        }
+        const { input, output } = event.content.tokens;
+        const [inputTokens, outputTokens] = [input ?? 0, output ?? 0];
+        return [{ inputTokens, outputTokens, totalTokens: inputTokens + outputTokens }];
+      }),
+    },
+  });
+
+/** Whether there is a summary that no step has used yet. */
+export const hasNewSummary = (saved: Array<Saved>) =>
+  saved.findLastIndex(isSummary) > saved.findLastIndex(isStep);
+
+/** Tokens in the next request. The endpoint counted all but what came after the last reply. */
+export function contextSize(saved: Array<Saved>, messages: Array<Placed>): number {
+  const counted = usageOf(saved.slice(saved.findLastIndex(isSummary) + 1)).last?.totalTokens;
+  const since = messages.findLastIndex(({ role }) => role === "assistant") + 1;
+  return counted ? counted + estimateTokens(messages.slice(since)) : estimateTokens(messages);
+}
+
+/** What a run used. `isCutOff` says that one of its requests ended without a report. */
+export function usedBy(own: Array<Saved>, isCutOff: boolean): Conversation["run"]["used"] {
+  const requests = own.flatMap(({ event }) =>
+    event.kind === "step" || event.kind === "summary" ? [event.content] : [],
+  );
+  const costs = requests.flatMap(({ cost }) => cost ?? []);
+  return {
+    usd:
+      costs.length > 0 && costs.length === requests.length
+        ? costs.reduce((sum, cost) => sum + cost, 0)
+        : null,
+    tokens: usageOf(own).totals.totalTokens,
+    isAtLeast:
+      isCutOff ||
+      requests.some(
+        ({ cost, tokens }) => cost === null && tokens.input === null && tokens.output === null,
+      ),
+  };
+}
+
+export function toScreen({ position, event }: Saved): ConversationEvent {
+  const { kind, content } = event;
+  switch (kind) {
+    case "step":
+      return { position, kind, ...replyOf(content.messages) };
+    case "summary":
+      return { position, kind, text: content.text, upTo: content.upTo };
+    case "continued":
+      return { position, kind, text: content.text, reason: content.reason };
+    default:
+      return { position, kind, text: content.text };
+  }
+}
+
+function replyOf(messages: Array<ModelMessage>): Reply {
+  const parts = partsOf(messages);
   const results = new Map(
     parts.flatMap((part) => (part.type === "tool-result" ? [[part.toolCallId, part.output]] : [])),
   );
   return {
-    position,
-    kind,
     text: parts.map((part) => (part.type === "text" ? part.text : "")).join(""),
     lookups: parts.flatMap((part) => {
       if (part.type !== "tool-call") {

@@ -1,7 +1,17 @@
 import { randomInt } from "node:crypto";
 import { beforeAll, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
-import { askNew, found, modelServer, person, stored, pickModel } from "./harness.ts";
+import {
+  askNew,
+  found,
+  goOn,
+  modelServer,
+  person,
+  pickModel,
+  say,
+  setBudget,
+  stored,
+} from "./harness.ts";
 import type { Person } from "./harness.ts";
 import { startWorkerProcess } from "./worker-process.ts";
 
@@ -44,7 +54,7 @@ it(
     const workers = await Promise.all(Array.from({ length: WORKERS }, startWorkerProcess));
     const before = modelServer.requests.length;
     const startedAt = Date.now();
-    await Promise.all(
+    const targets = await Promise.all(
       Array.from({ length: RUNS }, (_, index) => askNew(owner, workspaceId, `Question ${index}.`)),
     );
     const isOpen = async () =>
@@ -52,8 +62,24 @@ it(
         ({ status }) => status === "queued" || status === "running",
       );
 
+    const untilClosed = () =>
+      vi.waitFor(async () => expect(await isOpen()).toBe(false), {
+        timeout: 240_000,
+        interval: 500,
+      });
+    const interrupt = async () => {
+      await Promise.all(targets.map((target) => say(owner, target, "Hurry")));
+      await setBudget(owner, workspaceId, { unit: "usd", amount: 0.0001 });
+      await untilClosed();
+      await setBudget(owner, workspaceId, null);
+      await Promise.all(targets.map((target) => goOn(owner, target)));
+    };
+
     let kills = 0;
     while (kills < MAX_KILLS && (await isOpen())) {
+      if (kills === 2) {
+        await interrupt();
+      }
       await new Promise((resolve) => {
         setTimeout(resolve, randomInt(100, 1500));
       });
@@ -62,12 +88,9 @@ it(
       kills += 1;
       workers.push(await startWorkerProcess());
     }
-    await vi.waitFor(async () => expect(await isOpen()).toBe(false), {
-      timeout: 240_000,
-      interval: 500,
-    });
+    await untilClosed();
 
-    const { runs, log } = await stored(workspaceId);
+    const { runs, log, usage } = await stored(workspaceId);
     const requests = modelServer.requests.slice(before).map(({ body }) => {
       const { messages } = request.parse(body);
       return {
@@ -78,7 +101,8 @@ it(
     const [lost, repeated, disordered] = [new Set(), new Set(), new Set()];
     for (const { id, conversationId } of runs) {
       const events = log.filter((event) => event.conversationId === conversationId);
-      const [question, ...steps] = events;
+      const [question] = events;
+      const steps = events.filter(({ kind }) => kind === "step");
       const calls = steps.flatMap(({ content }) =>
         savedStep
           .parse(content)
@@ -96,7 +120,7 @@ it(
         disordered.add(id);
       }
       const text = z.object({ text: z.string() }).parse(question?.content).text;
-      const saved = calls.map(({ toolCallId }) => toolCallId);
+      const callIds = calls.map(({ toolCallId }) => toolCallId);
       let furthest = 0;
       for (const { calls: known } of requests.filter((sent) => sent.question === text)) {
         // A request with fewer steps than an earlier one repeats a finished step.
@@ -104,17 +128,21 @@ it(
           repeated.add(id);
         }
         furthest = Math.max(furthest, known.length);
-        if (known.some((callId, index) => callId !== saved[index])) {
+        if (known.some((callId, index) => callId !== callIds[index])) {
           disordered.add(id);
         }
       }
     }
-    const takeovers = runs.reduce((sum, { claim }) => sum + claim - 1, 0);
+    const countOf = (wanted: string) => log.filter(({ kind }) => kind === wanted).length;
+    const [saved, continued] = [countOf("step"), countOf("continued")];
+    // Each Continue makes one more claim than the workers that were lost.
+    const takeovers = runs.reduce((sum, { claim }) => sum + claim - 1, 0) - continued;
     console.info(
       JSON.stringify({
         runs: runs.length,
         complete: runs.filter(({ status }) => status === "complete").length,
-        steps: log.filter(({ kind }) => kind === "step").length,
+        steps: saved,
+        continued,
         kills,
         takeovers,
         requests: requests.length,
@@ -126,7 +154,8 @@ it(
     );
     expect(takeovers).toBeGreaterThan(0);
     expect(runs.filter(({ status }) => status !== "complete")).toEqual([]);
-    expect(log.filter(({ kind }) => kind === "step")).toHaveLength(RUNS * STEPS);
+    expect([saved, countOf("message"), continued]).toEqual([RUNS * STEPS, RUNS, RUNS]);
+    expect(usage).toMatchObject([{ tokens: saved * 25 }]);
     expect([lost, repeated, disordered]).toEqual([new Set(), new Set(), new Set()]);
   },
 );

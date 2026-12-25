@@ -2,7 +2,9 @@ import { z } from "zod";
 import {
   askInput,
   askModel,
+  budget,
   changeRoleInput,
+  continueInput,
   conversation,
   createPageInput,
   createWorkspaceInput,
@@ -15,6 +17,7 @@ import {
   joinPreview,
   me,
   member,
+  messageInput,
   modelSettings,
   page,
   pageListItem,
@@ -200,7 +203,8 @@ export const endpoints = {
 
   /**
    * The client picks the ID, so repeating the request returns the same conversation. Repeating it
-   * with another question answers `already_created`. Answers `no_model` when the owner picked none.
+   * with another question answers `already_created`. Answers `no_model` when the owner picked none
+   * and `budget_used_up` when the workspace has used what the owner allows in a month.
    */
   ask: { method: "PUT", path: conversationPath, input: askInput, output: conversation },
   conversation: { method: "GET", path: conversationPath, input: nothing, output: conversation },
@@ -213,6 +217,26 @@ export const endpoints = {
     method: "GET",
     path: `${conversationPath}/stream`,
     input: nothing,
+    output: conversation,
+  },
+  /**
+   * The next step gets the message. Repeating the request adds it once. Repeating it with another
+   * text answers `already_created`. Answers `run_ended` once the run is complete or stopped.
+   */
+  sendMessage: {
+    method: "POST",
+    path: `${conversationPath}/messages`,
+    input: messageInput,
+    output: conversation,
+  },
+  /**
+   * Goes on after the last finished step of a paused run. Repeating the request, or sending it
+   * while the run is under way, continues once and still adds the message. Refuses like `ask`.
+   */
+  continueRun: {
+    method: "POST",
+    path: `${conversationPath}/continue`,
+    input: continueInput,
     output: conversation,
   },
   /** Keeps the text so far. Stopping a run that has ended changes nothing. */
@@ -247,6 +271,13 @@ export const endpoints = {
     path: `${workspacePath}/ask-model`,
     input: askModel,
     output: askModel,
+  },
+  /** Null means no limit. */
+  setBudget: {
+    method: "PUT",
+    path: `${workspacePath}/budget`,
+    input: z.object({ budget: budget.nullable() }),
+    output: modelSettings,
   },
 
   /** Works signed out. The token travels in the body to stay out of server logs. */

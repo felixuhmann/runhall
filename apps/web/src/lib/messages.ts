@@ -1,5 +1,7 @@
 import { CONNECTION_LIMIT } from "@company/shared";
 import type {
+  Budget,
+  Conversation,
   ModelFailure,
   Page,
   PauseReason,
@@ -29,13 +31,20 @@ const problems: Record<ProblemCode, string> = {
   key_required: "Enter the key again. The stored one works for its earlier address only.",
   connections_full: `This workspace has ${CONNECTION_LIMIT} model connections. Remove one first.`,
   no_model: "Ask has no model yet. The owner of the workspace chooses it.",
+  budget_used_up:
+    "This workspace has used its model budget for this month. Its owner can change it in Models.",
+  run_ended: "This has already ended. Ask another question instead.",
 };
 
 export const pauseText: Record<PauseReason, string> = {
   model_failed: "The model did not finish its answer.",
   no_model: "Ask has no model anymore.",
-  too_many_steps: "This took too many steps without an answer.",
+  too_many_steps: "This took 500 steps. The answer covers what it found until then.",
   worker_lost: "This failed several times at the same step.",
+  repeated_call: "Ask did the same thing 20 times in a row.",
+  budget_used_up:
+    "This workspace has used its model budget for this month. Its owner can change it in Models.",
+  too_long: "This got too long for the model, even with a summary.",
 };
 
 const reasons = new Map<string, string>([
@@ -71,6 +80,11 @@ export function explainPage(error: unknown): string {
       return explain(error);
   }
 }
+
+export const explainSay = (error: unknown) =>
+  codeOf(error) === "already_created"
+    ? "An earlier try already sent a different message. Sending now adds this one too."
+    : explain(error);
 
 export function explainModel({ reason, status }: ModelFailure): string {
   switch (reason) {
@@ -111,6 +125,27 @@ const when = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "sh
 
 export function formatInstant(instant: string): string {
   return when.format(new Date(instant));
+}
+
+const dollars = new Intl.NumberFormat("en", {
+  style: "currency",
+  currency: "USD",
+  maximumFractionDigits: 6,
+});
+
+export const formatAmount = (unit: Budget["unit"], amount: number) =>
+  unit === "usd" ? dollars.format(amount) : `${amount.toLocaleString("en")} tokens`;
+
+export function describeUsed({
+  usd,
+  tokens,
+  isAtLeast,
+}: NonNullable<Conversation["run"]["used"]>): string | null {
+  if (tokens === 0 && !usd) {
+    return isAtLeast ? "The model did not report what this used." : null;
+  }
+  const amount = usd === null ? formatAmount("tokens", tokens) : formatAmount("usd", usd);
+  return `Used ${isAtLeast ? "at least " : ""}${amount}.`;
 }
 
 const names = new Intl.ListFormat("en");

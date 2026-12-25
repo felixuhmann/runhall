@@ -2,7 +2,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { askInput, endpoints, isUnderWay } from "@company/shared";
 import type { AskInput, Conversation, Lookup, Reply } from "@company/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowUp, ChevronRight, CirclePause, FileText, Search, Square } from "lucide-react";
+import { ArrowUp, ChevronRight, CirclePause, FileText, History, Search, Square } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { Link, useNavigate, useParams } from "react-router";
@@ -292,6 +292,16 @@ function LookupRow({ lookup }: { lookup: Lookup }) {
           Searched for “{query}”
           {found === null ? null : ` · ${found === 1 ? "1 page" : `${found || "no"} pages`}`}
         </MarkerContent>
+      </Marker>
+    );
+  }
+  if (lookup.kind === "step") {
+    return (
+      <Marker>
+        <MarkerIcon>
+          <History />
+        </MarkerIcon>
+        <MarkerContent>Read an earlier step again</MarkerContent>
       </Marker>
     );
   }

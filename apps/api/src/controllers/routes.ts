@@ -3,11 +3,24 @@ import type { Context, Hono, MiddlewareHandler } from "hono";
 import { streamSSE } from "hono/streaming";
 import { rateLimiter } from "hono-rate-limiter";
 import { z } from "zod";
-import { ask, followConversation, readConversation, stopRun } from "../services/ask.ts";
+import {
+  ask,
+  continueRun,
+  followConversation,
+  readConversation,
+  sendMessage,
+  stopRun,
+} from "../services/ask.ts";
 import { logFailure } from "../services/failure-log.ts";
 import { editInstallation, signUpsOn } from "../services/installation.ts";
 import { acceptInvitation, previewInvitation, signUpInvited } from "../services/joining.ts";
-import { listModels, pickAskModel, removeConnection, saveConnection } from "../services/models.ts";
+import {
+  listModels,
+  pickAskModel,
+  removeConnection,
+  saveConnection,
+  setBudget,
+} from "../services/models.ts";
 import {
   createPage,
   listPages,
@@ -270,6 +283,12 @@ export function registerRoutes(
   signedIn(endpoints.conversation, (actor, { param }) =>
     readConversation(runtime, actor, conversationIn(param)),
   );
+  signedIn(endpoints.sendMessage, (actor, { input, param }) =>
+    sendMessage(runtime, actor, conversationIn(param), input),
+  );
+  signedIn(endpoints.continueRun, (actor, { input, param }) =>
+    continueRun(runtime, actor, conversationIn(param), input),
+  );
   signedIn(endpoints.stopRun, (actor, { param }) => stopRun(runtime, actor, conversationIn(param)));
   const { conversationStream } = endpoints;
   app.on(conversationStream.method, conversationStream.path, authenticate, async (c) => {
@@ -317,6 +336,9 @@ export function registerRoutes(
   );
   signedIn(endpoints.setAskModel, (actor, { input, param }) =>
     pickAskModel(runtime, actor, param("workspaceId"), input),
+  );
+  signedIn(endpoints.setBudget, (actor, { input, param }) =>
+    setBudget(runtime, actor, param("workspaceId"), input.budget),
   );
 
   open(endpoints.previewInvitation, ({ input }) => previewInvitation(runtime, input));
