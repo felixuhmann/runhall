@@ -15,6 +15,7 @@ const problems: Record<ProblemCode, string> = {
   already_registered: "This address already has an account. Sign in instead.",
   already_created:
     "An earlier try already created a workspace. You find it under Your workspaces. Create workspace now adds this one too.",
+  changed_elsewhere: "Someone else saved a newer version.",
   too_many_emails: "You sent a lot of emails in the last hour. Wait a while and try again.",
 };
 

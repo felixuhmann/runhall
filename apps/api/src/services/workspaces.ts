@@ -1,5 +1,6 @@
 import type { Me, Role, Workspace, WorkspaceKind, WorkspaceSummary } from "@company/shared";
 import { roleOf } from "../domain/access.ts";
+import { HOME_PAGE } from "../domain/page.ts";
 import { enter } from "./gate.ts";
 import type { Entry } from "./gate.ts";
 import { Problem } from "./problem.ts";
@@ -46,6 +47,7 @@ export function createWorkspace(
   return database.inWorkspace({ userId: actor.id, workspaceId }, async (records) => {
     if (await records.create(actor.id, input)) {
       await records.addMember(actor.id, "admin");
+      await records.pages.create(actor.id, { id: workspaceId, parentId: null, ...HOME_PAGE });
       await records.record(actor.id, { kind: "workspace.created", detail: input });
     }
     const workspace = await records.workspace();

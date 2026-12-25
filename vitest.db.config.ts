@@ -5,5 +5,7 @@ export default defineConfig({
   test: {
     include: ["apps/**/*.db.test.ts", "packages/**/*.db.test.ts"],
     globalSetup: "scripts/db-tests.setup.mjs",
+    // Tests that repeat a race pass five seconds on a busy computer.
+    testTimeout: 20_000,
   },
 });

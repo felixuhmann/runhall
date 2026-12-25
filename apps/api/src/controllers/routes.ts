@@ -5,6 +5,19 @@ import { z } from "zod";
 import { editInstallation, signUpsOn } from "../services/installation.ts";
 import { acceptInvitation, previewInvitation, signUpInvited } from "../services/joining.ts";
 import {
+  createPage,
+  listPages,
+  listRevisions,
+  listTrash,
+  readPage,
+  readRevision,
+  restorePage,
+  savePage,
+  searchPages,
+  setPageAccess,
+  trashPage,
+} from "../services/pages.ts";
+import {
   changeRole,
   invite,
   listPeople,
@@ -34,10 +47,22 @@ type ParamName<Path extends string> = Path extends `${string}:${infer Name}/${in
 
 interface Call<Path extends string, Input extends z.ZodType> {
   input: z.output<Input>;
+  /** An ID in the path. */
   param: (name: ParamName<Path>) => string;
+  /** A counting number in the path. */
+  number: (name: ParamName<Path>) => number;
 }
 
 const id = z.uuid().toLowerCase();
+const countingNumber = z
+  .string()
+  .regex(/^[1-9]\d{0,8}$/u)
+  .transform(Number);
+
+const pageIn = (param: (name: "workspaceId" | "pageId") => string) => ({
+  workspaceId: param("workspaceId"),
+  pageId: param("pageId"),
+});
 
 function parse<S extends z.ZodType>(schema: S, value: unknown): z.output<S> {
   const { data, error } = schema.safeParse(value);
@@ -64,15 +89,17 @@ async function readCall<Path extends string, Input extends z.ZodType>(
   c: Context<AppEnv>,
   schema: Input,
 ): Promise<Call<Path, Input>> {
+  const read = <Value extends z.ZodType>(name: string, value: Value): z.output<Value> => {
+    const { data, error } = value.safeParse(c.req.param(name));
+    if (error) {
+      throw new Problem("not_found");
+    }
+    return data;
+  };
   return {
     input: schema.type === "null" ? parse(schema, null) : await readBody(c, schema),
-    param: (name) => {
-      const value = id.safeParse(c.req.param(name));
-      if (!value.success) {
-        throw new Problem("not_found");
-      }
-      return value.data;
-    },
+    param: (name) => read(name, id),
+    number: (name) => read(name, countingNumber),
   };
 }
 
@@ -194,6 +221,30 @@ export function registerRoutes(
   );
   signedIn(endpoints.revokeInvitation, (actor, { param }) =>
     revokeInvitation(runtime, actor, param("workspaceId"), param("invitationId")),
+  );
+
+  signedIn(endpoints.pages, (actor, { param }) => listPages(runtime, actor, param("workspaceId")));
+  signedIn(endpoints.createPage, (actor, { input, param }) =>
+    createPage(runtime, actor, pageIn(param), input),
+  );
+  signedIn(endpoints.page, (actor, { param }) => readPage(runtime, actor, pageIn(param)));
+  signedIn(endpoints.savePage, (actor, { input, param }) =>
+    savePage(runtime, actor, pageIn(param), input),
+  );
+  signedIn(endpoints.setPageAccess, (actor, { input, param }) =>
+    setPageAccess(runtime, actor, pageIn(param), input),
+  );
+  signedIn(endpoints.trashPage, (actor, { param }) => trashPage(runtime, actor, pageIn(param)));
+  signedIn(endpoints.restorePage, (actor, { param }) => restorePage(runtime, actor, pageIn(param)));
+  signedIn(endpoints.trash, (actor, { param }) => listTrash(runtime, actor, param("workspaceId")));
+  signedIn(endpoints.pageRevisions, (actor, { param }) =>
+    listRevisions(runtime, actor, pageIn(param)),
+  );
+  signedIn(endpoints.pageRevision, (actor, { number, param }) =>
+    readRevision(runtime, actor, pageIn(param), number("revision")),
+  );
+  signedIn(endpoints.searchPages, (actor, { input, param }) =>
+    searchPages(runtime, actor, param("workspaceId"), input.query),
   );
 
   open(endpoints.previewInvitation, ({ input }) => previewInvitation(runtime, input));

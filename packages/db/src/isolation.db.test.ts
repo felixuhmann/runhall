@@ -359,6 +359,17 @@ describe("a page", () => {
     await expect(visible(ana, secret)).resolves.toEqual({ pages: 1, revisions: 1, readers: 0 });
   });
 
+  it("does not count readers of the same ID in another workspace", async () => {
+    const id = await page(inForma(mira), { readers: [mira, ana] });
+    await inScope(db, { userId: jay, workspaceId: juniper }, (tx) =>
+      tx.membership.createMany({ data: { workspaceId: juniper, userId: ana, role: "member" } }),
+    );
+    await page({ userId: jay, workspaceId: juniper }, { id, readers: [jay] });
+    await expect(
+      inScope(db, { userId: ana, workspaceId: juniper }, (tx) => tx.page.count({ where: { id } })),
+    ).resolves.toBe(0);
+  });
+
   it("has a parent and readers from its own workspace only", async () => {
     const elsewhere = await page({ userId: jay, workspaceId: juniper });
     await expect(page(inForma(mira), { parentId: elsewhere })).rejects.toThrow(/[Ff]oreign key/u);

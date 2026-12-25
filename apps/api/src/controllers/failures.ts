@@ -17,6 +17,7 @@ const statuses = {
   invite_only: 403,
   already_registered: 409,
   already_created: 409,
+  changed_elsewhere: 409,
   too_many_emails: 429,
 } as const satisfies Record<ProblemCode, number>;
 

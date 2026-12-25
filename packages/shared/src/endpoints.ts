@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   changeRoleInput,
+  createPageInput,
   createWorkspaceInput,
   editWorkspaceInput,
   installation,
@@ -11,9 +12,18 @@ import {
   joinPreview,
   me,
   member,
+  page,
+  pageAccessInput,
+  pageListItem,
+  pageMatch,
+  pageRevision,
+  pageRevisionSummary,
   people,
+  savePageInput,
+  searchPagesInput,
   signUpPolicy,
   transferInput,
+  trashedPage,
   workspace,
   workspaceSummary,
 } from "./contracts.ts";
@@ -27,6 +37,7 @@ interface Endpoint {
 
 const nothing = z.null();
 const workspacePath = "/api/workspaces/:workspaceId";
+const pagePath = `${workspacePath}/pages/:pageId` as const;
 
 /**
  * The browser API. The server registers these and the client calls them, so neither spells a path or
@@ -113,6 +124,61 @@ export const endpoints = {
     path: `${workspacePath}/invitations/:invitationId`,
     input: nothing,
     output: nothing,
+  },
+
+  /** Every page the caller can read, without those in Trash. */
+  pages: {
+    method: "GET",
+    path: `${workspacePath}/pages`,
+    input: nothing,
+    output: z.array(pageListItem),
+  },
+  /**
+   * The client picks the ID, so repeating the request returns the same page. Repeating it with other
+   * values answers `already_created`.
+   */
+  createPage: { method: "PUT", path: pagePath, input: createPageInput, output: page },
+  /** The home page has the ID of its workspace. */
+  page: { method: "GET", path: pagePath, input: nothing, output: page },
+  /**
+   * Answers `changed_elsewhere` when someone saved after `baseRevision`. Saving what the page
+   * already says changes nothing.
+   */
+  savePage: { method: "PATCH", path: pagePath, input: savePageInput, output: page },
+  setPageAccess: {
+    method: "PUT",
+    path: `${pagePath}/access`,
+    input: pageAccessInput,
+    output: page,
+  },
+  /** Moves the page to Trash. */
+  trashPage: { method: "DELETE", path: pagePath, input: nothing, output: nothing },
+  restorePage: { method: "POST", path: `${pagePath}/restore`, input: nothing, output: page },
+  trash: {
+    method: "GET",
+    path: `${workspacePath}/trash`,
+    input: nothing,
+    output: z.array(trashedPage),
+  },
+  /** Newest first, so the first one is current. */
+  pageRevisions: {
+    method: "GET",
+    path: `${pagePath}/revisions`,
+    input: nothing,
+    output: z.array(pageRevisionSummary),
+  },
+  pageRevision: {
+    method: "GET",
+    path: `${pagePath}/revisions/:revision`,
+    input: nothing,
+    output: pageRevision,
+  },
+  /** Best match first. A POST keeps what people search for out of server logs. */
+  searchPages: {
+    method: "POST",
+    path: `${workspacePath}/search`,
+    input: searchPagesInput,
+    output: z.array(pageMatch),
   },
 
   /** Works signed out. The token travels in the body to stay out of server logs. */

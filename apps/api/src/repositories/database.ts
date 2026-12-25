@@ -28,6 +28,11 @@ export function openDatabase(url: string) {
       work: (records: WorkspaceRecords) => Promise<T>,
     ) => inScope(db, scope, (tx) => work(workspaceRecords(tx, scope.workspaceId))),
 
+    /** Deletes what has been in Trash for more than 30 days, in every workspace. */
+    purgeExpiredPages: async () => {
+      await db.$executeRaw`SELECT purge_expired_pages()`;
+    },
+
     /** A reset link stores the user ID as its value. No other verification in use does. */
     forgetResetLinks: (userId: string) => db.verification.deleteMany({ where: { value: userId } }),
 

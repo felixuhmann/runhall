@@ -1,7 +1,8 @@
 import { randomInt, randomUUID } from "node:crypto";
-import { connect, inScope } from "@company/db";
+import { connect } from "@company/db";
+import type { Transaction } from "@company/db";
 import { endpoints } from "@company/shared";
-import type { MemberRole, ProblemCode } from "@company/shared";
+import type { MemberRole, PageAccessInput, ProblemCode } from "@company/shared";
 import { afterAll, vi } from "vite-plus/test";
 import { z } from "zod";
 import { createApp } from "../src/controllers/app.ts";
@@ -215,15 +216,63 @@ export async function join(
   await newcomer.ask(endpoints.acceptInvitation, {}, { workspaceId, token });
 }
 
-/** Everything stored for a workspace. */
+/** Adds a page and returns it. It is open to everyone unless `access` says otherwise. */
+export const addPage = (
+  author: Person,
+  workspaceId: string,
+  {
+    pageId = randomUUID(),
+    ...input
+  }: {
+    pageId?: string;
+    title?: string;
+    body?: string;
+    parentId?: string | null;
+    access?: PageAccessInput;
+  } = {},
+) =>
+  author.ask(
+    endpoints.createPage,
+    { workspaceId, pageId },
+    { title: "Pay", body: "Salaries", parentId: null, access: { kind: "everyone" }, ...input },
+  );
+
+/** Runs as the role that owns the tables, past every policy. */
+export const unrestricted = <T>(work: (tx: Transaction) => Promise<T>) =>
+  db.$transaction(async (tx) => {
+    await tx.$executeRaw`SET LOCAL ROLE NONE`;
+    return work(tx);
+  });
+
+export const DAY = 24 * 60 * 60 * 1000;
+
+/** Moves the moment a page went to Trash into the past. The database keeps its own clock. */
+export const trashedDaysAgo = (id: string, days: number) =>
+  unrestricted((tx) =>
+    tx.page.updateMany({
+      where: { id },
+      data: { trashedAt: new Date(Date.now() - days * DAY) },
+    }),
+  );
+
+/** Everything stored for a workspace, whoever can read it. */
 export function stored(workspaceId: string) {
-  return inScope(db, { workspaceId }, async (tx) => ({
+  return unrestricted(async (tx) => ({
     workspace: await tx.workspace.findUnique({ where: { id: workspaceId } }),
     members: await tx.membership.findMany({ where: { workspaceId }, orderBy: { userId: "asc" } }),
     invitations: await tx.invitation.findMany({ where: { workspaceId }, orderBy: { id: "asc" } }),
     events: await tx.workspaceEvent.findMany({
       where: { workspaceId },
       orderBy: { createdAt: "asc" },
+    }),
+    pages: await tx.page.findMany({ where: { workspaceId }, orderBy: { id: "asc" } }),
+    revisions: await tx.pageRevision.findMany({
+      where: { workspaceId },
+      orderBy: [{ pageId: "asc" }, { number: "asc" }],
+    }),
+    readers: await tx.pageReader.findMany({
+      where: { workspaceId },
+      orderBy: [{ pageId: "asc" }, { userId: "asc" }],
     }),
   }));
 }
