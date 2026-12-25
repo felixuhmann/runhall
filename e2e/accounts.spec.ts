@@ -63,6 +63,7 @@ test("a member who opens someone else's invitation learns whose it is", async ({
   await mira.page.goto(link);
   await expect(mira.page.getByText("This invitation is for " + ana.email)).toBeVisible();
   await mira.page.getByRole("main").getByRole("button", { name: "Sign out" }).click();
+  await expect(mira.page.getByLabel("Name")).toBeVisible();
   await joinAsNewAccount({ ...ana, page: mira.page }, link);
 
   // The used link still leads Ana to the workspace.
