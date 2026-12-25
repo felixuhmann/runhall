@@ -70,6 +70,17 @@ export function Settings() {
           New workspace
         </Link>
       </div>
+      {can(workspace, "models.manage") ? (
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-border pt-6">
+          <p className="text-muted">Models that answer questions in this workspace.</p>
+          <Link
+            to={`/w/${workspace.id}/settings/models`}
+            className={buttonVariants({ variant: "outline" })}
+          >
+            Models
+          </Link>
+        </div>
+      ) : null}
       {me.installation ? (
         <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-border pt-6">
           <p className="text-muted">You are the admin of this installation.</p>

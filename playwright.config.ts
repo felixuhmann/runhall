@@ -4,11 +4,12 @@ import { defineConfig, devices } from "@playwright/test";
 if (existsSync(".env")) {
   process.loadEnvFile(".env");
 }
-const { DATABASE_URL, E2E_API_PORT, E2E_WEB_PORT } = process.env;
-if (!DATABASE_URL || !E2E_API_PORT || !E2E_WEB_PORT) {
+const { DATABASE_URL, E2E_API_PORT, E2E_MODEL_PORT, E2E_WEB_PORT } = process.env;
+if (!DATABASE_URL || !E2E_API_PORT || !E2E_MODEL_PORT || !E2E_WEB_PORT) {
   throw new Error("Run pnpm run stack first.");
 }
 const baseURL = "http://127.0.0.1:" + E2E_WEB_PORT;
+const modelOrigin = "http://127.0.0.1:" + E2E_MODEL_PORT;
 const database = new URL(DATABASE_URL);
 database.pathname = "/runhall_test_e2e";
 
@@ -22,17 +23,24 @@ export default defineConfig({
     { name: "claim", testMatch: "installation.spec.ts" },
     { name: "journeys", testIgnore: "installation.spec.ts", dependencies: ["claim"] },
   ],
-  webServer: {
-    command: "node scripts/fresh-database.mjs && pnpm run dev",
-    env: {
-      DATABASE_URL: database.href,
-      API_PORT: E2E_API_PORT,
-      WEB_PORT: E2E_WEB_PORT,
-      BASE_URL: baseURL,
+  webServer: [
+    {
+      command: "node scripts/fresh-database.mjs && pnpm run dev",
+      env: {
+        DATABASE_URL: database.href,
+        API_PORT: E2E_API_PORT,
+        WEB_PORT: E2E_WEB_PORT,
+        BASE_URL: baseURL,
+        PRIVATE_MODEL_ORIGINS: modelOrigin,
+      },
+      // Answers 401 once both the web server and the API behind it are up.
+      url: baseURL + "/api/me",
+      // The default kill leaves the servers under Turbo running.
+      gracefulShutdown: { signal: "SIGTERM", timeout: 5000 },
     },
-    // Answers 401 once both the web server and the API behind it are up.
-    url: baseURL + "/api/me",
-    // The default kill leaves the servers under Turbo running.
-    gracefulShutdown: { signal: "SIGTERM", timeout: 5000 },
-  },
+    {
+      command: "node apps/api/test/model-server.ts " + E2E_MODEL_PORT,
+      url: modelOrigin + "/v1/models",
+    },
+  ],
 });

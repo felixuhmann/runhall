@@ -1,6 +1,6 @@
 ---
 name: verify-runhall
-description: Launch a throwaway copy of the Runhall web app, drive it in a real browser as one or more people, and keep evidence. Use to prove or review any change to accounts, workspaces, teammates, permissions, emails or screens, and when adding a workspace table, endpoint or screen.
+description: Launch a throwaway copy of the Runhall web app, drive it in a real browser as one or more people, and keep evidence. Use to prove or review any change to accounts, workspaces, teammates, permissions, models, emails or screens, and when adding a workspace table, endpoint or screen.
 ---
 
 # Verify Runhall
@@ -30,11 +30,13 @@ app() { node scripts/verify-app.mjs "$@"; }
 app up
 ```
 
-`up` returns once the app answers. It prints the address and the evidence folder. The app has its own ports and a new database that nobody has claimed, so it never touches the data behind `pnpm run dev`. It serves the working tree and reloads on edits. It can run beside `pnpm run dev` and `pnpm run test:e2e`. One throwaway copy runs per checkout, so use another worktree to run a second one.
+`up` returns once the app answers. It prints the address, the scripted models and the evidence folder. The app has its own ports and a new database that nobody has claimed, so it never touches the data behind `pnpm run dev`. It serves the working tree and reloads on edits. It can run beside `pnpm run dev` and `pnpm run test:e2e`. One throwaway copy runs per checkout, so use another worktree to run a second one.
+
+The [scripted models](../../../apps/api/test/model-server.ts) are an endpoint in the OpenAI chat format with fixed replies, so nothing here needs a provider or a real key. This copy of the app may use them although they are on a private address. `pnpm run test:db` and `pnpm run test:e2e` start their own.
 
 ## Doctor
 
-`app doctor` changes nothing. It fails unless both ports belong to this run and the API, its database and the test inbox answer. `Sign-ups` shows `first` on an unclaimed installation, then `invited` or `open`. Run it whenever something looks off, and read `.local/verify/app.log`.
+`app doctor` changes nothing. It fails unless both ports belong to this run and the API, its database, the test inbox and the scripted models answer. `Sign-ups` shows `first` on an unclaimed installation, then `invited` or `open`. Run it whenever something looks off, and read `.local/verify/app.log`.
 
 ## Drive
 
@@ -66,7 +68,7 @@ app link mira@forma.example
 
 ## Clean up
 
-`app down` closes these browsers, stops the servers and drops the database. The evidence stays. Emails stay in the test inbox, so use a new address for each run.
+`app down` closes these browsers, stops the servers and the scripted models and drops the database. The evidence stays. Emails stay in the test inbox, so use a new address for each run.
 
 ## Adding to the app
 

@@ -49,6 +49,10 @@
         "patterns": ["apps/api/src/infra/**"]
       },
       {
+        "name": "scripted-models",
+        "patterns": ["apps/api/test/model-server.ts"]
+      },
+      {
         "name": "api-tests",
         "patterns": ["apps/api/test/**"]
       },
@@ -100,11 +104,11 @@
       },
       {
         "from": "api-tests",
-        "allow": ["api-tests", "controllers", "infra", "shared", "db"]
+        "allow": ["api-tests", "scripted-models", "controllers", "infra", "shared", "db"]
       },
       {
         "from": "verification",
-        "allow": ["verification", "shared"]
+        "allow": ["verification", "scripted-models", "shared"]
       }
     ]
   }

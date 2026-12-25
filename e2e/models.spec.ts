@@ -1,0 +1,107 @@
+import { expect, test } from "@playwright/test";
+import { MODEL_KEY } from "../apps/api/test/model-server.ts";
+import { linkFor } from "./mail.ts";
+import {
+  createWorkspace,
+  heading,
+  invite,
+  joinAsNewAccount,
+  newPerson,
+  openTeammate,
+  signUp,
+} from "./person.ts";
+
+const MODELS = "http://127.0.0.1:" + process.env.E2E_MODEL_PORT;
+
+test("the owner connects, picks, changes and removes a model", async ({ browser }) => {
+  const mira = await newPerson(browser, "Mira Klein");
+  const { page } = mira;
+  await signUp(mira);
+  const workspace = await createWorkspace(page, "Team", "Forma Studio");
+  await page.goto(workspace + "/settings");
+  await page.getByRole("link", { name: "Models" }).click();
+  await expect(page.getByText("No models are connected.")).toBeVisible();
+
+  await page.getByRole("button", { name: "Add connection" }).click();
+  await expect(page.getByText(/includes restricted pages/u)).toBeVisible();
+  await page.getByRole("button", { name: "Test and save" }).click();
+  await expect(page.getByLabel("Name", { exact: true })).toHaveAccessibleDescription(
+    "Enter a name.",
+  );
+  await page.getByLabel("Name", { exact: true }).fill("Hosted");
+  await page.getByLabel("Address").fill(MODELS + "/v1/");
+  await page.getByLabel("Key").fill(MODEL_KEY);
+  await page.getByLabel("Model 1", { exact: true }).fill("needs-key");
+  await page.getByRole("button", { name: "Add another model" }).click();
+  await page.getByLabel("Model 2", { exact: true }).fill("ignores-tools");
+  await page.getByLabel("Context window 2").fill("8000");
+  await page.getByRole("button", { name: "Test and save" }).click();
+
+  // One unsuitable model keeps everything unsaved, and the draft stays.
+  await expect(page.getByRole("alert")).toContainText("Nothing was saved");
+  await expect(page.getByLabel("Model 2", { exact: true })).toHaveAccessibleDescription(
+    /did not use the tool/u,
+  );
+  await expect(page.getByLabel("Model 1", { exact: true })).toHaveAccessibleDescription(
+    "Its name at the endpoint.",
+  );
+  await expect(page.getByLabel("Key")).toHaveValue(MODEL_KEY);
+  await page.getByLabel("Model 2", { exact: true }).fill("works");
+  await page.getByRole("button", { name: "Test and save" }).click();
+  await expect(page.getByText("Hosted passed its test and is saved.")).toBeVisible();
+  await expect(page.getByText(MODELS + "/v1 · Key stored")).toBeVisible();
+  await expect(page.getByText("16,000 tokens")).toBeVisible();
+  await expect(page.getByText("8,000 tokens")).toBeVisible();
+
+  await page.getByRole("button", { name: "Use needs-key from Hosted for Ask" }).click();
+  await expect(page.getByText("Ask now uses needs-key from Hosted.")).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("Used by Ask")).toBeVisible();
+
+  await page.getByRole("button", { name: "Edit Hosted" }).click();
+  await expect(page.getByLabel("Key")).toHaveValue("");
+  await page.getByLabel("Address").fill(MODELS + "/moved");
+  await page.getByRole("button", { name: "Test and save" }).click();
+  await expect(page.getByLabel("Key")).toHaveAccessibleDescription(/Enter the key again/u);
+  await page.getByLabel("Address").fill(MODELS + "/v1");
+  await page.getByLabel("Name", { exact: true }).fill("Studio models");
+  await page.getByRole("button", { name: "Remove model 2" }).click();
+  await page.getByRole("button", { name: "Test and save" }).click();
+  await expect(page.getByText("Studio models passed its test and is saved.")).toBeVisible();
+  await expect(page.getByText("Used by Ask")).toBeVisible();
+
+  await page.getByRole("button", { name: "Remove" }).click();
+  await expect(page.getByRole("dialog")).toContainText("Ask uses needs-key");
+  await page.getByRole("button", { name: "Remove connection" }).click();
+  await expect(page.getByText("Studio models was removed.")).toBeVisible();
+  await expect(page.getByText("No models are connected.")).toBeVisible();
+});
+
+test("an admin sees no models until the workspace is theirs", async ({ browser }) => {
+  const mira = await newPerson(browser, "Mira Klein");
+  const ana = await newPerson(browser, "Ana Rivera");
+  await signUp(mira);
+  const workspace = await createWorkspace(mira.page, "Team", "Forma Studio");
+  await invite(mira.page, workspace, ana.email);
+  await joinAsNewAccount(ana, await linkFor(ana.email));
+  await openTeammate(mira.page, workspace, ana.name);
+  await mira.page.getByRole("button", { name: "Make admin" }).click();
+  await expect(mira.page.getByText("Ana Rivera is now an admin.")).toBeVisible();
+
+  await ana.page.goto(workspace + "/settings");
+  await expect(ana.page.getByRole("button", { name: "Edit workspace" })).toBeVisible();
+  await expect(ana.page.getByRole("link", { name: "Models" })).toHaveCount(0);
+  await ana.page.goto(workspace + "/settings/models");
+  await expect(heading(ana.page, "This item is unavailable")).toBeVisible();
+
+  await mira.page.getByRole("button", { name: "Transfer ownership" }).click();
+  await mira.page
+    .getByRole("dialog", { name: /Transfer ownership/u })
+    .getByRole("button", { name: "Transfer ownership" })
+    .click();
+  await expect(mira.page.getByText(/Ana Rivera now owns/u)).toBeVisible();
+  await ana.page.reload();
+  await expect(heading(ana.page, "Models")).toBeVisible();
+  await mira.page.goto(workspace + "/settings/models");
+  await expect(heading(mira.page, "This item is unavailable")).toBeVisible();
+});

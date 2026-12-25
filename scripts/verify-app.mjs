@@ -1,5 +1,5 @@
 // Runs one throwaway copy of the app for a person or an agent to drive by hand. It has its own
-// ports, a new unclaimed database and its own browser settings. How to use it is in the verify-runhall skill.
+// ports, a new unclaimed database, scripted models and its own browser settings. How to use it is in the verify-runhall skill.
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -54,10 +54,15 @@ async function up() {
     throw new Error("Already running at " + running.baseUrl + ". Use it, or run down first.");
   }
   mkdirSync(evidence, { recursive: true });
-  const [webPort, apiPort] = [await freePort(), await freePort()];
+  const [webPort, apiPort, modelPort] = [await freePort(), await freePort(), await freePort()];
   const baseUrl = "http://127.0.0.1:" + webPort;
   freshDatabase(databaseUrl(DATABASE));
   const output = openSync(log, "w");
+  const models = spawn("node", ["apps/api/test/model-server.ts", modelPort], {
+    detached: true,
+    stdio: ["ignore", output, output],
+  });
+  models.unref();
   const app = spawn("pnpm", ["run", "dev"], {
     detached: true,
     env: {
@@ -66,11 +71,16 @@ async function up() {
       WEB_PORT: webPort,
       API_PORT: apiPort,
       BASE_URL: baseUrl,
+      PRIVATE_MODEL_ORIGINS: "http://127.0.0.1:" + modelPort,
     },
     stdio: ["ignore", output, output],
   });
   app.unref();
-  writeFileSync(stateFile, JSON.stringify({ pid: app.pid, baseUrl, webPort, apiPort }));
+  const modelUrl = "http://127.0.0.1:" + modelPort + "/v1";
+  writeFileSync(
+    stateFile,
+    JSON.stringify({ pid: app.pid, modelPid: models.pid, baseUrl, webPort, apiPort, modelUrl }),
+  );
   writeFileSync(
     browserConfig,
     JSON.stringify({
@@ -81,7 +91,7 @@ async function up() {
   // Answers 401 once both the web server and the API behind it are up.
   for (let tries = 0; tries < 120; tries += 1) {
     if ((await status(baseUrl + "/api/me")).code === 401) {
-      say("App       " + baseUrl + "\nEvidence  " + evidence);
+      say("App       " + baseUrl + "\nModels    " + modelUrl + "\nEvidence  " + evidence);
       return;
     }
     if (!isAlive(app.pid)) {
@@ -94,7 +104,7 @@ async function up() {
 }
 
 async function doctor() {
-  const { pid: root, baseUrl, webPort, apiPort } = requireInstance();
+  const { pid: root, baseUrl, webPort, apiPort, modelUrl } = requireInstance();
   const tree = processTree(root);
   const ownsPort = (port) =>
     lines(quiet("lsof", ["-nP", "-t", "-iTCP:" + port, "-sTCP:LISTEN"])).some((pid) =>
@@ -110,11 +120,12 @@ async function doctor() {
       "the test inbox answers",
       (await status(process.env.MAILPIT_URL + "/api/v1/info")).code === 200,
     ],
+    ["the scripted models answer", (await status(modelUrl + "/models")).code === 200],
   ];
   for (const [name, isGood] of checks) {
     say((isGood ? "ok    " : "FAIL  ") + name);
   }
-  say("App       " + baseUrl + "\nSign-ups  " + policy.body);
+  say("App       " + baseUrl + "\nModels    " + modelUrl + "\nSign-ups  " + policy.body);
   if (checks.some(([, isGood]) => !isGood)) {
     process.exitCode = 1;
   }
@@ -215,9 +226,10 @@ async function down() {
   if (instance) {
     closeBrowsers(instance);
   }
-  const tree = instance ? processTree(instance.pid) : [];
-  if (tree.length > 0) {
-    process.kill(instance.pid, "SIGTERM");
+  const roots = instance ? [instance.pid, instance.modelPid].filter(isAlive) : [];
+  const tree = roots.flatMap(processTree);
+  for (const pid of roots) {
+    process.kill(pid, "SIGTERM");
   }
   for (let tries = 0; tries < 20 && tree.some(isAlive); tries += 1) {
     await sleep(250);
