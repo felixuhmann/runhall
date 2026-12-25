@@ -329,6 +329,7 @@ describe("a key", () => {
     const params = { workspaceId, connectionId };
     const requests = modelServer.requests.length;
     const answers: Array<unknown> = [];
+    const rows: Array<Awaited<ReturnType<typeof stored>>> = [];
     const output = await printed(async () => {
       const input = { key: MODEL_KEY };
       for (const request of [
@@ -344,17 +345,18 @@ describe("a key", () => {
       ]) {
         answers.push(await outcome(request()));
       }
-      answers.push(
-        await stored(workspaceId),
-        await outcome(owner.call(endpoints.removeConnection, params, null)),
-        await stored(workspaceId),
-      );
+      rows.push(await stored(workspaceId));
+      answers.push(await outcome(owner.call(endpoints.removeConnection, params, null)));
+      rows.push(await stored(workspaceId));
     });
     // The endpoint did receive it, and repeated it in its errors.
     expect(modelServer.requests.slice(requests).map((sent) => sent.authorization)).toEqual(
       Array.from({ length: 5 }, () => "Bearer " + MODEL_KEY),
     );
-    expect(JSON.stringify([answers, output])).not.toContain(MODEL_KEY);
+    expect(JSON.stringify([answers, rows, output])).not.toContain(MODEL_KEY);
+    // The sealed key stays in its row.
+    const sealedKey = z.string().parse(rows[0]?.connections[0]?.sealedKey);
+    expect(JSON.stringify([answers, output])).not.toContain(sealedKey);
     expect((await stored(workspaceId)).events.map(({ kind, detail }) => [kind, detail])).toEqual([
       ["workspace.created", expect.anything()],
       [
@@ -436,8 +438,10 @@ describe("managing models", () => {
     const refused = Array.from({ length: 4 }, () => problem(403, "forbidden"));
 
     const before = await stored(workspaceId);
+    const requests = modelServer.requests.length;
     await expect(attempts(admin)).resolves.toEqual(refused);
     await expect(stored(workspaceId)).resolves.toEqual(before);
+    expect(modelServer.requests).toHaveLength(requests);
 
     await owner.ask(endpoints.transferOwnership, { workspaceId }, { userId: admin.id });
     await expect(attempts(owner)).resolves.toEqual(refused);
