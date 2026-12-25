@@ -72,9 +72,10 @@ export const endpoints = {
     input: nothing,
     output: nothing,
   },
-  sendSignInLink: {
+  /** Emails the member a link to choose a new password. The caller never sees it. */
+  sendPasswordReset: {
     method: "POST",
-    path: `${workspacePath}/members/:userId/sign-in-link`,
+    path: `${workspacePath}/members/:userId/password-reset`,
     input: nothing,
     output: nothing,
   },

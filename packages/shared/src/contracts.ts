@@ -20,7 +20,16 @@ const timeZone = z.string().refine((value) => {
   }
 }, "Choose a time zone from the list.");
 
-export const signInInput = z.object({ email });
+/** Better Auth serves these at /api/auth. It enforces the same password length. */
+export const PASSWORD_LENGTH = { min: 8, max: 128 };
+const newPassword = z
+  .string()
+  .min(PASSWORD_LENGTH.min, `Use at least ${PASSWORD_LENGTH.min} characters.`)
+  .max(PASSWORD_LENGTH.max, `Use ${PASSWORD_LENGTH.max} characters or fewer.`);
+export const signUpInput = z.object({ name, email, password: newPassword });
+export const signInInput = z.object({ email, password: z.string().min(1, "Enter your password.") });
+export const requestResetInput = z.object({ email });
+export const resetPasswordInput = z.object({ newPassword });
 export const personName = z.object({ name });
 export const createWorkspaceInput = z.object({ name, kind: workspaceKind, timeZone });
 export const editWorkspaceInput = z.object({ name, timeZone });

@@ -15,7 +15,7 @@ pnpm run stack
 pnpm run dev
 ```
 
-`stack` starts PostgreSQL and a local mail catcher, applies migrations, writes `.env` and prints two addresses. Open the first to use the app. Sign-in links and invitations arrive at the second, and nothing leaves your machine. Every checkout gets its own ports, database and password, so several worktrees can run at once. Stop it with `node scripts/stack.mjs down`. The data stays until you remove the Docker volume.
+`stack` starts PostgreSQL and a local mail catcher, applies migrations, writes `.env` and prints two addresses. Open the first to use the app. Invitations and password resets arrive at the second, and nothing leaves your machine. Every checkout gets its own ports, database and password, so several worktrees can run at once. Stop it with `node scripts/stack.mjs down`. The data stays until you remove the Docker volume.
 
 | Check              | Command             | Needs the stack |
 | ------------------ | ------------------- | --------------- |

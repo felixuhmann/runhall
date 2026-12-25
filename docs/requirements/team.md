@@ -81,7 +81,7 @@ Draft · First · [Source](../meetings/2026-12-25/decisions.md#team)
 As an administrator, I want to see who can enter the company and adjust their roles.
 
 1. Show each teammate’s name, email and role or invitation status. Filter the same people table by role or invitation status. Keep agents and their ownership in the agent roster. A replacement link invalidates the earlier one and a revoked link cannot create membership.
-2. I can review role permissions, promote or demote a teammate and send a sign-in link only to their verified address.
+2. I can review role permissions, promote or demote a teammate and send a password reset link only to their account address.
 3. An owner may transfer ownership to another member. The company retains an owner throughout the change.
 
 ## TEAM-8 Remove a teammate and reassign work
