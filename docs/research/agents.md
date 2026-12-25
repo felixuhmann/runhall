@@ -1,0 +1,57 @@
+# TypeScript agents, user-created bots and shared runs
+
+Research snapshot, 24 December 2026. No runtime is selected or installed. “PyDurable” most likely refers to [Pi Durable](https://pi.dev/durable). Its first-party documentation specifically covers multiplayer agents running in JavaScript.
+
+## Recommendation for discussion
+
+Try **Mastra first for generating and running editable agent definitions**. Put **Pi Durable first in a separate test of shared, interruptible sessions**. Use one runtime in the first product. Duplicating memory, orchestration, event streams and retries would make it hard to know which system owns a job.
+
+Keep company knowledge and the portable description of an agent under the application’s control. A model conversation is only one source of company history. A bot is a channel identity attached to an agent, so a change of channel need not create a second brain or agent.
+
+## What each candidate buys us
+
+### Mastra
+
+[Stored agents](https://mastra.ai/reference/client-js/agents) can be created, updated and deleted at runtime. They refer to registered tools, workflows and scorers by key. [The editor](https://mastra.ai/reference/editor/mastra-editor) supports database-backed overrides and [versioning](https://mastra.ai/reference/editor/versioning). [Workflows can suspend and resume](https://mastra.ai/docs/workflows/suspend-and-resume), and [MCP support](https://mastra.ai/docs/mcp/overview) fits the connector direction. [Server deployment](https://mastra.ai/docs/deployment/mastra-server) is compatible with a self-hosted direction.
+
+This is the most direct route from plain-language job description to an editable, stored definition. We still own the end-user editing experience, the identity that acts, ordered events for concurrent viewers and correct behavior after an ambiguous provider response. Verify how much can be embedded behind Hono without operating another public server. [Mastra’s license split](https://github.com/mastra-ai/mastra#license) places core under Apache-2.0 and directories named ee under commercial terms. Keep the community distribution independent of those modules. Do not assume the hosted Agent Builder is freely redistributable.
+
+### Pi Durable
+
+The [harness](https://docs.earendil.com/pi/latest/durable) checkpoints conversations, model turns and tool tasks. The [announcement](https://earendil.com/posts/pi-durable) describes memory, SQLite and JSONL stores, a storage contract, a single owning process per store and extensions. The [multiplayer sample](https://github.com/earendil-works/pi-durable-cloudflare) shows several clients joining one session. The [package manifest](https://github.com/earendil-works/pi/blob/main/packages/durable/package.json) lists MIT and Node 22.19 or later.
+
+This is the strongest candidate if live shared control and surviving process interruption dominate. Its docs explicitly call the API experimental. A Node self-host can avoid a Cloudflare dependency. Test storage ownership, backup and failover before assuming a horizontally scaled PostgreSQL deployment. Budget for our own declarative agent registry, builder, scheduling and access model. A persisted tool task does not by itself deduplicate an external email.
+
+### Other credible choices
+
+- [Vercel AI SDK](https://ai-sdk.dev/docs/agents/building-agents) offers ToolLoopAgent and [OpenAI-compatible providers](https://ai-sdk.dev/providers/openai-compatible-providers/custom-providers). It is a useful minimal baseline if the main need is tool selection and streaming. We would own recovery, shared runs, versions, schedules and the builder.
+- [LangGraph JS](https://docs.langchain.com/oss/javascript/langgraph/durable-execution) offers checkpointing and replay for explicit graphs. A good fit when branching workflows and resumability dominate. Side effects still need deliberate boundaries and idempotency. Freeform creation needs a translation from a job description into supported graph primitives.
+- [OpenAI Agents SDK for JS](https://openai.github.io/openai-agents-js/) offers tools, handoffs and tracing. Evaluate custom-provider behavior and disable or configure external traces for independent hosting. It does not confer subscription rights.
+- [Cloudflare Agents](https://developers.cloudflare.com/agents/agent-class/) provides stateful instances and [client synchronization](https://developers.cloudflare.com/agents/examples/manage-and-sync-state/). Interesting for a managed option, less attractive as a required runtime for arbitrary self-hosted servers.
+- [Temporal](https://docs.temporal.io/develop/typescript) is a workflow engine to consider if long-running business processes outgrow the chosen framework. It adds a service to operate and does not provide the agent authoring experience.
+
+## What users would configure
+
+“Every morning, read new transcripts shared in this workspace, record decisions and create tasks for our teammates.” The generated draft should expose a name, owner, objective, schedule and timezone, source account, eligible meetings, tools, model, skills, output types, completion conditions and optional exceptions. A user can edit those fields, inspect an example result and activate the draft. The meeting task owner still chooses whether an execution agent takes over.
+
+Keep provider credentials separate from the definition. A shared definition refers to a named capability. Activation binds it to a particular company connection. Version the instructions and bindings that influenced each run. Keep receipts, costs and resulting facts linked to their originating evidence.
+
+## Same evaluation for every contender
+
+After requirements approval, compare the same jobs on one self-hosted machine and the same model. Use two browsers and one known transcript. Measure setup steps, retained state, cost, recovery time and which functionality required custom code.
+
+1. Create a meeting agent without redeploying. Change its schedule while the old version runs. Check which version wrote each result.
+2. Join one session from two clients. Send near-simultaneous steering messages, disconnect and resume. Check one ordered history with no missing or duplicate events.
+3. Interrupt a tool after the destination accepted a write. Reopen the session. Verify one effect or an explicit uncertain state.
+4. Replace the model endpoint and repeat with a server missing structured outputs. Verify an actionable failure or a documented fallback.
+5. Export the agent and restore on an independent server. Check that the company can continue without an account at the framework vendor.
+
+Choose based on the most important failures and operating burden. The public documentation alone cannot establish reliability.
+
+## Failure modes to compare before choosing
+
+[Mastra server adapters](https://mastra.ai/docs/server/server-adapters) and [PostgreSQL storage](https://mastra.ai/reference/storage/postgresql) warrant testing with the existing Hono boundary. [Durable agents](https://mastra.ai/docs/harness/durable-agents) require persistent state and crash recovery configuration. [PubSub](https://mastra.ai/docs/server/pubsub) can support reconnection and replay of retained events. Keep a durable, actor-attributed session history for viewers who return after the stream retention period. Test simultaneous instructions and membership loss during a reconnect.
+
+[Scheduled workflow delivery](https://mastra.ai/docs/workflows/scheduled-workflows) is best effort. A worker can claim an occurrence before the start event is published, and later occurrences may run even if one is missed. Record the expected occurrence in its original time zone. Compare expected starts with actual runs and provider receipts before retrying. Reconcile a timed-out send with the destination using its original reference.
+
+If durable scheduling dominates, compare [DBOS workflows](https://docs.dbos.dev/typescript/tutorials/workflow-tutorial) and [scheduled workflows](https://docs.dbos.dev/typescript/tutorials/scheduled-workflows). Stable workflow IDs can collapse repeated starts. A step can run more than once, so an external write still needs a stable identifier and a way to check the outcome. Evaluate the extra operational cost before adopting a second execution layer. None of these candidates has been installed or benchmarked.

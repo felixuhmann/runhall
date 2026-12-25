@@ -1,0 +1,95 @@
+{
+  "$schema": "./node_modules/fallow/schema.json",
+  "ignorePatterns": ["**/generated/**"],
+  "boundaries": {
+    "coverage": {
+      "requireAllFiles": true
+    },
+    "zones": [
+      {
+        "name": "web",
+        "patterns": ["apps/web/**"]
+      },
+      {
+        "name": "shared",
+        "patterns": ["packages/shared/**"],
+        "publicFiles": ["packages/shared/src/index.ts"]
+      },
+      {
+        "name": "db",
+        "patterns": ["packages/db/**"],
+        "publicFiles": ["packages/db/src/index.ts"]
+      },
+      {
+        "name": "http",
+        "patterns": ["apps/api/src/index.ts"]
+      },
+      {
+        "name": "controllers",
+        "patterns": ["apps/api/src/controllers/**"]
+      },
+      {
+        "name": "services",
+        "patterns": ["apps/api/src/services/**"]
+      },
+      {
+        "name": "repositories",
+        "patterns": ["apps/api/src/repositories/**"]
+      },
+      {
+        "name": "domain",
+        "patterns": ["apps/api/src/domain/**"]
+      },
+      {
+        "name": "infra",
+        "patterns": ["apps/api/src/infra/**"]
+      },
+      {
+        "name": "verification",
+        "patterns": ["e2e/**", "scripts/**", "*.ts"]
+      }
+    ],
+    "rules": [
+      {
+        "from": "web",
+        "allow": ["web", "shared"]
+      },
+      {
+        "from": "db",
+        "allow": ["db"]
+      },
+      {
+        "from": "shared",
+        "allow": ["shared"]
+      },
+      {
+        "from": "http",
+        "allow": ["http", "controllers"]
+      },
+      {
+        "from": "controllers",
+        "allow": ["controllers", "shared", "services"]
+      },
+      {
+        "from": "services",
+        "allow": ["services", "shared", "domain", "repositories"]
+      },
+      {
+        "from": "repositories",
+        "allow": ["repositories", "domain", "db"]
+      },
+      {
+        "from": "domain",
+        "allow": ["domain", "shared"]
+      },
+      {
+        "from": "infra",
+        "allow": ["infra", "services", "shared"]
+      },
+      {
+        "from": "verification",
+        "allow": ["verification", "shared"]
+      }
+    ]
+  }
+}

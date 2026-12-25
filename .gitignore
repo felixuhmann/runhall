@@ -1,0 +1,14 @@
+node_modules/
+.env*
+!.env.example
+dist/
+.turbo/
+*.tsbuildinfo
+.DS_Store
+test-results/
+playwright-report/
+*.log
+packages/db/src/generated/
+.local/
+
+.fallow/

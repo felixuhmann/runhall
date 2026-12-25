@@ -1,0 +1,135 @@
+# Projects, issues and calendar
+
+```mermaid
+flowchart LR
+  A[New work or meeting commitment] --> B[Issue in company brain]
+  C[Board or list] -->|Open| B
+  D[Search or agent citation] -->|Open| B
+  B --> E[Discussion, status and evidence]
+  S[Workspace sidebar] --> P[Projects]
+  S --> I[Issues] --> C
+  P -->|Project issues| B
+  P --> Q[Project home in the brain]
+  Q --> R[Linked pages, meetings and customers]
+  E -->|Update the same issue| B
+  B -->|Mention an agent| T[Agent thread]
+  T -->|Needs input| F[All thread owners]
+```
+
+## WORK-1 Track real work
+
+Draft · First · [Source](../meetings/2026-12-25/decisions.md#work)
+
+As a teammate, I want to switch between a board and a list of the same issues so I can see what is moving and open the work directly.
+
+1. Both views show the same issue IDs, human or agent assignees and statuses. Default to To do, In progress, Waiting and Done. Group by primary project to see each issue’s status within its project.
+2. Opening a card or row goes straight to the issue. Deferring an inbox decision leaves issue status unchanged, and moving an issue never resolves a separate decision.
+3. Keyboard and pointer changes appear in the board, list, company brain and originating meeting action. A concurrent edit shows the current value before allowing an overwrite.
+4. Open Issues directly from the workspace sidebar. An issue without a project stays visible on the board and in the list.
+
+## WORK-2 Plan time
+
+Draft · Next · [Source](../meetings/2026-12-24/decisions.md#work)
+
+As an operator, I want tasks, meetings and recurring runs in one calendar so I can spot conflicts.
+
+1. Filter by person, agent, function or project and restore the view from its URL.
+2. Moving a scheduled occurrence preserves the series unless explicitly changed.
+3. Show a meeting in the viewer’s timezone and preserve the original instant.
+
+## WORK-3 Track objectives
+
+Draft · Next · [Source](../meetings/2026-12-24/decisions.md#work)
+
+As a founder, I want the outcome behind every task so I can redirect effort.
+
+1. A project shows its outcome, lead, target date, related jobs and current progress. Access goals through the project.
+2. A completed job with an unmet target leaves the goal open.
+3. Changing direction updates affected briefs and records the rationale.
+
+## WORK-4 Open and discuss a company issue
+
+Draft · First · [Source](../meetings/2026-12-25/decisions.md#work)
+
+As a teammate, I want a permanent page for each issue so people and agents can discuss it, follow dependencies and see what changed.
+
+1. Creating an issue gives it a stable ID and link. Its page shows a title, description, status, assignee, priority, project, due date and labels. Renaming or moving it preserves the link.
+2. Show comments, status changes and results in time order with author and time. A meeting commitment links to its source and stays with the person who made it until they delegate.
+3. Follow a blocking relationship in either direction and distinguish it from a related issue. A linked GitHub issue has its own identifier and can be inspected as evidence.
+4. Show issue properties beside the description and discussion. A priority change appears in activity. The project property opens that project. Previous and next controls navigate issues without returning to the board.
+
+## WORK-5 Delegate with an agent mention
+
+Draft · First · [Source](../meetings/2026-12-25/decisions.md#work)
+
+As an issue participant, I want to mention a company agent in a comment so I can send it to work without leaving the issue.
+
+1. The comment editor offers workspace agents. Only posting an explicit agent mention with instructions starts a session. Drafts, plain comments, quoted text and extracted meeting commitments start none.
+2. A posted mention links the comment and issue to the new session. Retries reuse it. The original owner remains accountable. Follow the session and return to the same issue.
+3. Use only evidence available to both the caller and the agent. Activity shows who requested the work, progress, the result or a failure. No private provider credentials appear in the issue.
+
+## WORK-6 Bring project work together
+
+Draft · First · [Source](../meetings/2026-12-25/decisions.md#work)
+
+As a project lead, I want to see the customer, context and work in one place so my team can move between them without copying records.
+
+1. Open Projects directly from the workspace sidebar. The same project opens from a linked customer or issue. A project can exist before its first issue.
+2. Show the lead, status, intended outcome, linked pages, meetings and issues. A customer project can include a contact and deal. An internal project needs no customer.
+3. Resources includes the project home and links to original records. Removing a link leaves the original record intact. A private page cannot leak through a project title, preview, link or count.
+4. Each project opens on Overview with health, lead, recent update, milestones and target date. Open Resources, Updates or the project’s Issues tab without losing the project. Its filtered board and the main Issues view open the same issue IDs.
+
+## WORK-7 Create a project with a Brain home
+
+Draft · First · [Source](../meetings/2026-12-25/decisions.md#work)
+
+As a project lead, I want a shared place for project knowledge as soon as I create a project.
+
+1. Create Mobile launch with a name, lead and optional target date or customer. Cancel creates neither a project nor a page.
+2. Successful creation creates one project and one editable Markdown home in this workspace. The overview and Brain both open that same page. A retry of the same submission cannot create a second pair.
+3. Link the existing Finance handbook from the home. Editing the handbook updates what both paths open. Removing the link leaves the handbook and other projects intact.
+4. Renaming the project preserves its home ID and incoming links. Neither a link nor a project membership changes the page’s audience.
+
+## WORK-8 Review progress across projects
+
+Draft · First · [Source](../meetings/2026-12-25/decisions.md#work)
+
+As a founder, I want to compare work across customers and internal projects so I can spot a project that needs attention.
+
+1. All projects shows each visible project once with lead, health, milestone progress and target date. Missing dates stay unset.
+2. My projects filters by lead. At risk filters by project health. A user who leads no projects sees an empty result and can return to All projects.
+3. Opening Billing v2 shows the latest update, its author and date. Updates opens the history. Completing one of three milestones changes progress to one of three without closing the project.
+4. Project issue counts and the project’s issue list use the same accessible issue IDs. A linked issue is counted at most once in that project.
+
+## WORK-9 Organize issues across projects
+
+Draft · First · [Source](../meetings/2026-12-25/decisions.md#work)
+
+As a teammate, I want one issue to contribute to several projects without copying its discussion or status.
+
+1. Create an issue without a project, assign one primary project, or clear that assignment later. An issue has at most one primary project.
+2. Link BIL-42 to Northstar while Billing v2 remains primary. Both project issue lists open the same issue. Linking it twice produces a single association.
+3. The proposed grouping rule displays the issue once under its primary project or No project. Filtering to a project includes primary and linked issues, each once.
+4. Changing or removing a link preserves the issue ID, history, agent sessions and meeting evidence. Reject links across workspaces.
+
+## WORK-10 Filter and group the issue view
+
+Draft · First · [Source](../meetings/2026-12-25/decisions.md#work)
+
+As a teammate, I want to compare work by status or project without losing my selection when I change layouts.
+
+1. From Issues, select Group by → Project. The board uses project columns and the list uses project sections. Switching back to Status restores status groups.
+2. Filter by a project, High priority or Assigned to me. Switching layouts preserves the filter, grouping and exact set of issue IDs. Clearing a filter keeps the grouping.
+3. Open the board from a project’s Issues tab with that project selected. A filter with no matches shows an empty state and a way to clear it.
+4. F opens the filter menu and the layout shortcut switches views outside editable fields. Pointer controls provide the same actions.
+
+## WORK-11 Update an issue in context
+
+Draft · First · [Source](../meetings/2026-12-25/decisions.md#work)
+
+As an issue owner, I want to change priority or status while reading the discussion so my teammates can see what changed.
+
+1. Set BIL-42 from High to Medium. Activity records the actor, previous priority, new priority and time. Reopening from the list shows the new value.
+2. Moving BIL-42 to Waiting changes its board column and the answer to a current status question. It leaves the linked release issue unchanged.
+3. Previous and next follow the active result order. Closing returns to the same view and filter. Editing a comment never triggers issue navigation.
+4. When two people update the same version, show the newer state before applying a conflicting edit. A retry cannot duplicate activity.

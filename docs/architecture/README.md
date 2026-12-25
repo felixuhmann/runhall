@@ -1,0 +1,160 @@
+# Architecture for review
+
+## Present scaffold
+
+```mermaid
+flowchart LR
+  Web[React and Vite+] --> Shared[Shared contracts]
+  API[Hono] --> Shared
+  API --> DB[Database package]
+  DB --> PG[(PostgreSQL)]
+  Web -. HTTP boundary .-> API
+```
+
+Arrows show intended package boundaries. The client renders no screen and the API defines no endpoints. The database schema has no product models. No deployment, identity flow, worker, scheduler or AI runtime is implemented.
+
+The frontend uses React Router, TanStack Query, nuqs and Tailwind. React Hook Form, Zod resolvers, TanStack Table and shadcn configuration are prepared for future use. The API has a Hono entry point and Better Auth installed. Prisma 7 is pinned to its migration workflow. Prisma 8 replaced those CLI commands. Strict TypeScript checks the packages separately. Fallow 4 uses the renamed flag `--fail-on-findings`.
+
+## Proposed first build
+
+Start with one question two teammates can answer from shared company memory. This is a proposed sequence for building the first workflow. The [full catalog](../CATALOG.md) retains its scope.
+
+1. **Workspace access.** Use Better Auth, create a company and invite a second person. Give the founder a separate private workspace. Verify membership on every request and keep two tabs in their respective workspaces. Cover [switching](../requirements/team.md#team-9-create-and-switch-workspaces) and [isolation](../requirements/team.md#team-11-keep-workspaces-isolated) before storing company content.
+2. **Shared evidence.** Save a versioned Markdown page explaining why a launch moved from May 4 to May 11. Use the same title with a different date in the private workspace. Apply [page restrictions](../requirements/team.md#team-5-add-finer-read-permissions) before retrieval. Start with PostgreSQL text search and retain source passages and revisions for citations.
+3. **Ask the Brain.** The second person asks [why the launch moved](../requirements/company-brain.md#mem-2-ask-for-a-reason), opens the exact source and [asks a follow-up](../requirements/company-brain.md#mem-13-ask-the-brain-in-conversation). Use a workspace-funded provider and a deterministic test substitute. Test again after editing the page, restricting access and revoking membership. The next answer must use current permitted evidence or state what is missing. Verify no private passage entered the model request, response or citation.
+
+Use [NFR-01 and NFR-02](../NON_FUNCTIONAL.md#nfr-01-workspace-isolation) on the implemented surfaces with two browser sessions. Add the agent decision loop once the evidence path works. This workflow needs no personal subscription, desktop release, transcription vendor or workflow engine.
+
+## Candidate deployment
+
+```mermaid
+flowchart TD
+  User[Account and workspace URL] --> Gate[Check membership and action]
+  Gate --> Server[API scoped to one workspace]
+  Server --> Brain[Workspace memory and evidence]
+  Server --> Roster[Agent definitions and schedules]
+  Roster --> Runner[Worker and shared sessions]
+  Runner --> Brain
+  Runner --> Models[Workspace inference endpoint]
+  Runner --> Tools[Workspace MCP gateway]
+  Harness[Codex, Claude Code or Gemini] -->|Workspace grant| Tools
+  Harness -->|Direct personal sign-in| Personal[Eligible personal provider]
+  Tools -->|App actions| Gate
+  Tools --> Grants[Resolve authorized account for thread mode]
+  Grants --> Providers[Gmail, Calendar, GitHub and configured tools]
+  Runner --> Inbox[Attention and decisions]
+  Inbox --> User
+  Brain --> Store[(Workspace-scoped PostgreSQL)]
+  Roster --> Store
+  Runner --> Store
+```
+
+One installation serves multiple tenants. The workspace is the tenant for both private and team work. Self-hosted and managed installations use the same release and enforce the same boundaries. Begin by evaluating one API, an independently restartable worker and PostgreSQL. No secret store, search extension or queue product is selected.
+
+## Workspace isolation
+
+These are proposed controls to verify before enabling shared hosting. No isolation mechanism is implemented in the scaffold.
+
+| Boundary                | Proposed behavior                                                                                                                                                                                                                                                                                                                  |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Account and membership  | The installation stores identity and account recovery. A membership binds one account, workspace and role. A private workspace has one owner. Team owners administer only their own team. Only the account holder can list their memberships.                                                                                      |
+| Requests and tabs       | Address a workspace explicitly in every URL and request. Verify the actor’s current membership and permission for that action server-side. Reject missing or inconsistent scope. Each tab keeps its own context. Discard stale responses and disconnect old subscriptions on switch.                                               |
+| Records and files       | Scope all tenant records by immutable workspace ID, including relationships, uniqueness checks and deduplication. Use composite foreign keys to prevent cross-workspace references. Evaluate PostgreSQL row-level security with transaction-local scope and a non-bypassing application role. Authorize file downloads separately. |
+| Brain and model calls   | Restrict keyword and vector retrieval before ranking. Scope caches, conversations, derived summaries, embeddings, recommendations and learned skills to workspace and audience. Recheck access on citations. Never combine context across memberships.                                                                             |
+| Agents and integrations | Bind every job, schedule, live stream, recording, webhook and retry to its originating workspace and principal. Validate grants again on execution. Resolve credentials, MCP tools, usage and receipts there. Switching cannot redirect a run. Revoke active access when membership ends.                                          |
+| Operations              | Partition audit events, notifications, exports and erasure. Restore to a new isolated workspace with fresh identifiers, disabled jobs and disconnected secrets. Keep operator backups inaccessible to workspace owners.                                                                                                            |
+
+Use the [isolation test plan](../requirements/team.md#team-11-keep-workspaces-isolated) with two teams and a private workspace. Repeat it with different roles, colliding IDs, warm caches, concurrent tabs and a queued job after revocation. Test negative reads and writes at the API, database, worker and retrieval boundaries. An empty screen alone proves nothing about authorization.
+
+The current proposal isolates customers from each other within a trusted installation. A server operator with infrastructure access may still be able to read data. Whether private work must also be protected from the operator is an open threat-model decision. Keep separate databases or deployments available for stronger operational boundaries.
+
+Keep workspace events separate from credentials and private tool responses. An authenticated connector does not initiate a backfill. The memory API accepts evidence only for explicit workspace work. Keep versioned sources distinct from derived claims, runs, tasks, decisions and external receipts. Record one identity for who owns the task and another for who acted.
+
+## Execution environments
+
+The initial release includes a web app and a local companion. Each workspace owns its agent definitions, shared issues, thread history and run receipts. A member can use a company agent privately on their own paired device where eligible. Shared threads require workspace inference even when created from a desktop or local harness. The environment determines the payer. Check the actor, trigger and provider eligibility before dispatch. See the [product comparison and provider rules](../research/providers.md).
+
+| Environment                              | What runs there                                                                             | Credentials                                                                                             |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Workspace worker, self-hosted or managed | Shared threads, team schedules, webhooks, background indexing and workspace-funded requests | Workspace API credentials                                                                               |
+| Optional personal companion              | The signed-in person’s own eligible work and expressly authorized personal schedules        | Provider-supported sign-in on the user’s device. Runhall’s server receives no personal provider tokens. |
+
+1. **Pair per workspace.** The companion initiates an outbound connection, registers capabilities and reports availability. Bind the device to a user and explicit workspace grant. A laptop used across teams has separate local files, sessions, caches and tool permissions for each workspace. The personal client accepts only the owner’s authorized work.
+2. **Choose before dispatch.** Show environment, provider, payer and audience. Validate the trigger and current membership. Pin the workspace, actor, agent version, billing identity, permissions and destination to the run. A local subscription cannot service a team queue. Workspace policy also determines whether material may be sent to a personal device or provider.
+3. **Keep one active executor.** Give the selected worker a renewable lease. Record ordered progress and operation IDs. A device going offline leaves its job pending or interrupted. Before resuming, reconcile any uncertain side effects. Prevent a late device from writing after another worker has taken ownership.
+4. **Change payer explicitly.** If the owner elects to continue on workspace credits, start a linked run with approved context and remaining work. Carry over completed receipts. Exclude private history and provider credentials. Never silently rerun a send or change billing because a subscription ran out.
+5. **Publish a copy after stop.** A member may publish permitted content to the workspace. A shared thread never runs on a personal subscription. Company agents continue while personal devices are offline.
+
+Before shipping, test a laptop disconnect immediately after a customer email was accepted, an exhausted personal allowance, a teammate replying mid-run, an attempted cross-workspace tool call and a revoked device reconnecting. Verify one delivery, no unexpected charges and no private data in the shared event stream.
+
+## Shared thread state and MCP access
+
+Anyone with read access can see live shared work without following the thread. Viewing leaves ownership unchanged. Store a set of owners on each thread. Initialize it from the human starter or the designated owner of a recurring automation. Store each question once and derive inbox entries from current ownership. Self-assignment adds a member. Transfer replaces one owner, moves open and deferred requests and leaves other owners in place. Serialize changes with responses and run starts. Recheck access and ownership when committing a response. Only the first answer to an open revision closes it, cancels timers and publishes one resolution. A distinct informational event can appear without creating a wait. See [shared requests](../requirements/inbox.md#dec-4-resolve-once-across-teammates).
+
+A workspace-funded shared run keeps its worker, tool identity and payer during transfer. An Only me thread has one human owner throughout its lifetime. No other user can join it, see its live events or trigger a charge. See [provider constraints](../research/thread-sharing.md).
+
+Persist organization on the workspace thread. Snooze and settle apply to every participant. Maintain run status independently. Use a thread revision to invalidate superseded wake timers and publish each transition once to all authorized subscribers. Keep private thread events out of shared feeds.
+
+Resolve the audience first. Filter execution choices by eligibility before applying a request override, thread preference, agent default or workspace default. Reject conflicting explicit choices and stale clients. An empty draft can change mode after revalidating its host, billing and connections. A private history never becomes shared through a settings update.
+
+The [central workspace MCP gateway](../research/mcp-gateway.md) exposes the same workspace actions and connector bindings to outside harnesses, local sessions and hosted workers. The desktop companion manages discovery, activation and removal of Codex, Claude Code and Gemini. The web app owns workspace connections and skills. A client grant and a device pairing are separate capabilities. The gateway authenticates the caller and uses the same workspace services as the web app.
+
+The gateway is a workspace interface in the API. The web client uses ordinary HTTP endpoints and the harnesses use MCP. Both invoke the same authorized application services. A hosted worker can use the same gateway logic in process. Model requests go directly from the selected executor to its inference provider. Connecting a harness exposes workspace tools to it without making the harness available for remote execution.
+
+### Codex on the paired Mac
+
+Use [Codex App Server](../research/t3-codex.md) for private Codex sessions. Keep the selected workspace, member, device, provider profile and native thread bound together locally. The companion drives the child process over JSON-RPC on standard input and output. Configure the workspace MCP grant per thread. Map progress, questions, results and interruptions to the same Runhall events as Claude Code.
+
+Prioritize Sign in with ChatGPT for eligible local open-source use. Require explicit plan consent and keep credentials under the user’s control on the device. Access to the workspace and consent to spend a model allowance are independent. Never use built-in app-server authentication for a hosted or commercial service. Check the [provider conditions](../research/providers.md#openai) before enabling subscriptions in each distribution. Shared jobs always use workspace API credentials.
+
+Route a blocking question back to its live request. An asynchronous question may remain open while work continues. On answer, check the question revision, actor, current turn and payer before steering the active turn or starting a continuation. A cancelled or superseded question cannot restart work. Reconnecting to an existing session must never replay the last prompt or tool write.
+
+### Claude Code on the paired Mac
+
+Use the [T3 Code adapter pattern](../research/t3-claude.md) for eligible **Only me** sessions. The owner stays in Runhall chat. A process on the paired Mac drives the installed, unmodified Claude Code executable through Anthropic’s TypeScript Agent SDK. Claude handles login locally. Verify the effective profile and billing method before dispatch. Confirm provider eligibility for this distribution before enabling plan usage.
+
+The adapter sends the selected agent’s instructions, an input stream and one session-scoped Runhall MCP connection. Translate SDK events into ordered private thread updates. Map a pending Claude question to one owner-only inbox request. Return the first valid answer to the live callback. Keep native session identifiers local. Revalidate the profile, working directory and gateway grant before resuming on the same host. An interrupted callback requires reconciliation even if the native transcript survives.
+
+An independently opened Claude Code client can also [use the gateway](../research/providers.md#using-claude-code-directly). Starting shared work creates a separate workspace job. Neither path supplies the server with a Claude login.
+
+### Tool identity
+
+Route every connector through the workspace MCP gateway. Keep the authenticated runner, tool account and inference payer separate. A dedicated Gmail connection has no effect on access to personal model subscriptions.
+
+1. Load the authorized workspace, agent version, thread mode and connector from trusted state. Check the caller’s ability to perform the operation. Store connection references and keep tokens out of prompts and client configuration.
+2. **Shared** permits only company connections. Use the agent’s dedicated connection when configured. Inherit the workspace default only when there is no override. A disconnected override fails the operation. No personal grant, private cached result or individual model subscription can satisfy a shared request, including scheduled or MCP-triggered work.
+3. **Only me** may use the owner’s session grant. An eligible dedicated account can be used where explicitly authorized. Keep grants and tool results separate across modes, tenants and accounts.
+4. Bind the sender and connection revision to the prepared action. On submission recheck account, grants and operation. A changed responder or thread owner leaves the sender intact. A changed account invalidates the old send. Retain the original receipt and reconcile uncertain writes before retry. [Examples](../research/mcp-gateway.md#whose-account-does-the-tool-use)
+
+### Share after a private run
+
+Proposed design for [MODEL-11](../requirements/providers.md#model-11-share-a-finished-private-conversation). Treat the original session, published messages and new shared execution as separate records. Verify that outstanding provider activity has stopped, including queued continuations. A missing heartbeat alone proves nothing. Recheck ownership, source permissions, audience and the reviewed revision when publishing. Reject a concurrent restart or a changed preview.
+
+Create the shared thread and its immutable history together under a unique publication request ID. Import permitted messages as historical text with attribution. Never replay a command, pending approval or external action. Exclude private identifiers, credentials, tool state and inaccessible sources. Where no supported transcript path exists, use a user-supplied summary. No automatic synchronization or provider sign-in transfer occurs. A subsequent reply starts a fresh workspace run. See the [T3 Code and provider review](../research/thread-sharing.md).
+
+## Web and macOS clients
+
+The first desktop app uses Electron on macOS and shares the full web interface, contracts, routing and server state. Keep the workspace server authoritative on both managed and self-hosted installations. Pairing for personal execution is optional. Windows desktop is a later candidate. See the [T3 Code comparison](../research/integrations.md#macos-desktop-and-t3-code).
+
+Proposed design — bundle the web client in an isolated renderer. Expose a narrow, typed preload bridge for native capture, device pairing and local harness configuration. Validate the calling window, origin and arguments in the main process. Do not expose general IPC, filesystem access or tokens to web content. Check each capability independently. A signed-in user can record on the Mac and still run an agent on the company server.
+
+## Meeting transcription and analysis
+
+1. **Capture.** Bind the meeting to its workspace, audience, initiating member and optional issue. Combine timestamped microphone and optional computer audio on a common timeline. Keep display video out of the pipeline. Continue under the original meeting ID across pause, reconnection and input changes.
+2. **Transcribe.** Stream provisional text to authorized viewers. Finalize the transcript with speaker labels, timestamps and explicit gaps. Imported text joins at this boundary. Save the revision once and make it independently readable.
+3. **Delete audio.** Delete temporary audio on successful transcription without waiting for analysis. On retryable failure, enforce one fixed expiry. Proposed clock origin is recording stop or upload completion, with last received chunk as the fallback for an abandoned stream. Exclude audio from ordinary backups, logs, exports and page Trash. Require a compatible provider policy. [Deletion tests](../NON_FUNCTIONAL.md#nfr-17-temporary-audio-deletion)
+4. **Analyze.** Dispatch the meeting transcription agent with a reference to the saved revision. Recheck access before reading and writing. Deduplicate deliveries by workspace, meeting and revision. Reconcile corrections with earlier outcomes. A failed analysis retries from text. Keep the exact prompts and action representation open. Executing a commitment requires separate delegation. [Meeting agent](../requirements/meetings.md#meet-14-process-a-transcript-with-the-meeting-agent)
+
+## Decisions deliberately left open
+
+- **Authentication.** Better Auth is a dependency. Determine invite flow, installation owner recovery and credential isolation before adding auth tables.
+- **Execution.** Decide whether stored-agent authoring or durable shared sessions is the highest-risk assumption. Evaluate Mastra and Pi Durable separately.
+- **Search.** Establish a labeled workload before adding a vector extension, graph database or reranker.
+- **Desktop and audio.** Verify minimum macOS and Electron versions, signed packaging, supported browser inputs and transcription service retention before advertising compatibility.
+- **Landing page.** Deferred. No marketing workspace.
+
+## What the prototype asks of the architecture
+
+The [story map](../PROTOTYPE.md) demonstrates proposed behavior only. Separate company membership from connection ownership and agent identity. Treat a shared session as an ordered history with a durable cursor, a versioned job and receipts for its effects. A viewer who reconnects needs to know what happened before the interruption and whether an external action is still uncertain.
+
+Compare the [agent runtime candidates](../research/agents.md) on the same handoff and crash scenario. Test [workspace isolation](../research/workspace.md), [portable restore](../research/operations.md) and [provider billing](../research/providers.md) separately. The prototype cannot answer those engineering questions.

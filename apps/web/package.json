@@ -1,0 +1,36 @@
+{
+  "name": "@company/web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "vp build",
+    "dev": "vp dev"
+  },
+  "dependencies": {
+    "@company/shared": "workspace:*",
+    "@hookform/resolvers": "7.0.26",
+    "@tailwindcss/vite": "4.3.5",
+    "@tanstack/react-query": "5.108.9",
+    "@tanstack/react-table": "9.3.7",
+    "class-variance-authority": "0.7.1",
+    "clsx": "2.1.1",
+    "lucide-react": "1.96.0",
+    "nuqs": "2.10.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-hook-form": "7.94.0",
+    "react-router": "8.5.5",
+    "tailwind-merge": "3.7.3",
+    "tailwindcss": "4.3.5",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.4.0",
+    "typescript": "~7.0.0",
+    "vite": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}

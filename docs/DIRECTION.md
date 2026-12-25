@@ -1,0 +1,107 @@
+# An operating system for a small team running a company of agents
+
+**Company OS is a working title.** An open-source, self-hostable web app for AI-native companies of roughly 1–20 people per team. The first design examples focus on startups and agencies of five to ten people adopting their first shared tools. Both self-hosted and managed installations support multiple independent workspaces.
+
+## One account, separate workspaces
+
+A person can own a company, join another team and keep a private workspace on the same installation. The workspace is the tenant. Each has a separate brain, inbox, board, recordings, agents, tools, schedules and billing. The account switcher is personal. A company cannot see which other workspaces its people belong to.
+
+Select the workspace name above the sidebar to switch or create another. In the proposed private workspace, only the owner can enter and invitations are disabled. An **Only me** thread inside a company remains tied to that company. The private workspace has its own agents and credentials.
+
+Switching changes the current view. An agent already running for one company continues there, with its original tools and destination. Nothing follows the user into the next workspace. See the [isolation requirements](requirements/team.md#team-11-keep-workspaces-isolated) and [architecture proposal](architecture/README.md#workspace-isolation).
+
+Tool connections go through the [MCP gateway](requirements/integrations.md#link-9-keep-personal-connections-private). In **Shared**, use the agent’s dedicated company connection or inherit the [workspace default](requirements/integrations.md#link-11-set-default-connections-for-shared-work) when no override is set. Cleo sends from the sales mailbox whether Mira starts a draft or Jay answers it. A disconnected account fails the step. Personal accounts are available only in **Only me**. Connecting an account imports nothing. Company memory consists of workspace work and deliberate contributions.
+
+The brain is the first capability to get right. The inbox is the first screen people see. Agents use the same history to carry out delegated work and recurring jobs.
+
+## Choose where agents run
+
+The initial desktop client is the [full web app in Electron for macOS](requirements/providers.md#model-10-use-the-full-workspace-on-macos). Windows desktop can follow later. A member can choose a paired computer for their own private request to a company agent, subject to provider eligibility. A paired computer uses its owner’s eligible subscription. The company server and Runhall Cloud use the workspace API. Company schedules and team activity run independently on workspace infrastructure. See [execution environments](architecture/README.md#execution-environments).
+
+On a paired Mac, Runhall chat drives [Codex App Server](research/t3-codex.md) or [Claude Code through its TypeScript Agent SDK](research/t3-claude.md). Both use the same workspace gateway and private inbox. Connecting an external harness alone does not pair the device for execution.
+
+A thread can inherit its agent’s execution environment or choose another. Snoozing a shared thread affects every participant while the agent continues working. The desktop app manages Codex, Claude Code and Gemini integrations. The [gateway proposal](research/mcp-gateway.md) gives them one way to reach workspace tools and operate the app.
+
+## Company brain and projects
+
+The brain opens on a Markdown home page. Meetings and Issues are the first links. Edit a page to organize the sidebar, ask a question or explore the graph. Page and agent restrictions are available from day one. A new project automatically receives an editable home page that can link to existing pages. Deleted pages stay in Trash for 30 days.
+
+Projects and Issues are separate sidebar destinations. Open Projects to compare leads, health, milestones and target dates. A project has an overview, its own issue list, resources and recent updates. Customer records and meetings link to the original records. Internal projects work without a customer.
+
+## Issues belong to the company brain
+
+An issue may have no project, one primary project and optional links to other projects. In Issues, group work by status or primary project. The board and list keep the same grouping and filter when you switch layouts. Open an issue from a board card, a list row or a citation and you land on the same page. Its status tells you where the work stands. Its discussion, dependencies and linked sources explain why. For example, an agent can cite the comment on BIL-42 explaining that staging passed and production verification is still pending. A separate inbox choice about the release date can remain open even after the fix ships.
+
+Use the graph to follow relationships between issues, projects, people and meetings. To delegate from an issue, post an explicit agent mention. Its session stays linked in the discussion.
+
+## Record a discussion where the work lives
+
+New meeting starts recording in Notetaker and matches an issue after saving. Starting from an issue keeps that link. Follow the live transcript, pause capture when needed and save the discussion back to the issue. A teammate can later ask what was agreed and open the words behind the answer. For a remote meeting, add computer audio in a supported browser or the macOS app. [Capture research](research/integrations.md#can-a-website-hear-a-remote-meeting) explains the browser picker and fallback.
+
+Delete raw audio after successful transcription. Retryable failures may retain audio for up to 24 hours. The meeting transcription agent analyzes the saved transcript independently. Internal commitments stay with the participant until they choose to delegate. The exact action format remains open.
+
+## Work together in the agent’s thread
+
+An agent belongs to the company. Its main thread defaults to **Shared** with workspace billing and company tools. An agent restriction can narrow the audience. A member can start an **Only me** thread for private work. Personal subscriptions always require this mode. Private conversations stay out of shared activity and search.
+
+After the run stops, the proposed [Share with workspace](requirements/providers.md#model-11-share-a-finished-private-conversation) action publishes a reviewed copy. Teammates can continue with company resources. The original conversation, later private messages and provider session stay private. [Research on sharing and host transfers](research/thread-sharing.md) explains why.
+
+CRM and Sales open directly to record tables. The workflow editor lives under Automations, alongside templates and run history. Connections sits next to Settings. See the [design research](research/automation-design.md) and [prototype routes](PROTOTYPE.md).
+
+## The inbox follows thread ownership
+
+A person who starts a thread owns it initially. A recurring automation starts threads for its designated owner. In a shared thread, teammates can assign themselves as co-owners. Each sees the same questions in their inbox. The first valid answer in chat or the inbox clears the question for everyone. Agents can also flag a result worth reading without asking for input.
+
+All open and future requests follow [thread ownership](requirements/agents.md#agent-10-transfer-responsibility-for-a-thread). Reassign a shared thread even during a cloud run. Private threads cannot be reassigned. The run’s payer, provider session, agent configuration and tool accounts stay separate.
+
+## A cross-feature example
+
+Focus on the oldest unanswered decision, with the remaining queue collapsed. The prepared action, source thread, edit suggestion and keyboard shortcuts are available together. Choose a model beside the device in chat. Start a meeting from Notetaker, configure skills under Connections and manage people in Teammates.
+
+A week after a launch discussion, someone asks an agent, “Why are we waiting, and what can I take off Mira’s plate?”
+
+The answer should connect a customer’s email shared with the project, a release decision and an open GitHub issue. It should distinguish an old target from the current date, link to the sentence where Mira took responsibility and identify who can change the plan. If the rationale was never recorded, the agent should say so.
+
+Mira already has the task. She can keep it or send her agent. Once delegated, the agent works independently, records what happened and updates the same company history. If the project now needs a choice between delaying the launch and cutting scope, that choice appears on the homepage with the supporting evidence and work prepared.
+
+That single example tests the whole idea. Does a new teammate or agent understand the position without asking someone to retell the story? Can it act without creating extra work?
+
+## How autonomy works
+
+| Event                                               | Default behavior                                                     | What reaches a person                        |
+| --------------------------------------------------- | -------------------------------------------------------------------- | -------------------------------------------- |
+| A participant makes a promise                       | Create one internal task for that person                             | Their action list and an option to delegate  |
+| A configured meeting agent runs                     | Retrieve linked workspace notes, update memory and create tasks once | Gaps and unresolved ownership                |
+| An owner delegates a task                           | Let the agent use its connected tools and follow the outcome         | A request in the thread when input is needed |
+| A scheduled sales agent finds an eligible follow-up | Carry out its configured job, including sending                      | A receipt and any question for thread owners |
+| Two commitments conflict                            | Explain the conflict and prepare alternatives                        | One decision for the right person            |
+| A company enables a review rule                     | Pause only the matching action                                       | A clearly labeled review                     |
+
+## Requirements review
+
+The [catalog](CATALOG.md) covers the entire prototype. Use the [story map](PROTOTYPE.md) to compare examples with acceptance criteria and [non-functional requirements](NON_FUNCTIONAL.md) to assess quality. The [review record](meetings/2026-12-25/decisions.md#requirements-review) separates confirmed decisions from proposals. No pilot subset is selected.
+
+## Proposed answers for review
+
+Use the [interactive prototype and story map](PROTOTYPE.md) to challenge these proposals. Runhall is a working name. The shared worker runtime, benchmark targets and detailed release scope remain open.
+
+1. **Workspace evidence.** Share one selected excerpt by default. Following future replies is a distinct, revocable action on that thread. Confirm how quoted text and attachments are handled in a pilot. [Workspace boundaries](research/workspace.md)
+2. **Agent context.** Start each job with a short, cited brief and let the agent retrieve more. Test 1,000, 2,000 and 4,000 tokens against query-only retrieval on identical work. [Memory evaluation](research/memory.md)
+3. **Attention.** Route questions from agent threads to their owners. Group updates by request and measure missed important events as well as interruptions. [Inbox research](research/attention.md)
+4. **Procedures.** Name an owner and effective source for each rule. Agents can propose changes and test skills on held-out examples. A one-off exception remains an example. Test whether automatic promotion improves future work. [Skills](research/skills.md)
+5. **Task ownership.** Each commitment records the responsible person, due date and intended outcome. GitHub supplies issue and merge state. A delivery promise can also require evidence of deployment and a customer response. [Integration boundaries](research/workspace.md)
+6. **Portability.** Export permitted evidence, references, decisions, receipts, versioned skills and agents. Reconnect credentials on the new installation. Verify a clean restore and expiry enforcement before promising migration. [Operations](research/operations.md)
+7. **Proof of value.** Ask pilot teams for ten questions and a cross-person handoff. Compare correct cited answers, time, interruptions, cost and mistakes against their current tools. Use the prototype to test comprehension first. [Pilot design](research/validation.md)
+
+## Discovery material
+
+[Research brief and index](research/README.md)
+
+- [Reference products, adjacent competitors and small-team needs](research/market.md)
+- [Memory design and retrieval evaluation](research/memory.md)
+- [TypeScript agents, bots and durable sessions](research/agents.md)
+- [Provider subscriptions and operating costs](research/providers.md)
+- [Meeting ingestion, transcription and connectors](research/integrations.md)
+- [Name shortlist and domain checks](research/naming.md)
+- [Technical direction and boundaries](architecture/README.md)
+- [Founder decisions and change history](meetings/2026-12-24/decisions.md)

@@ -1,0 +1,22 @@
+{
+  "name": "@company/api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit",
+    "dev": "tsx watch src/index.ts"
+  },
+  "dependencies": {
+    "@company/db": "workspace:*",
+    "@company/shared": "workspace:*",
+    "@hono/node-server": "2.1.13",
+    "better-auth": "1.7.31",
+    "hono": "5.0.5"
+  },
+  "devDependencies": {
+    "tsx": "4.23.16",
+    "typescript": "~7.0.0",
+    "vite-plus": "catalog:"
+  }
+}

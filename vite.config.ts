@@ -1,0 +1,59 @@
+import cloudflare from "@cloudflare/oxlint-config/vite-plus";
+import { defineConfig } from "vite-plus";
+export default defineConfig({
+  fmt: {
+    ignorePatterns: [
+      "**/dist/**",
+      "**/generated/**",
+      "pnpm-lock.yaml",
+      "docs/CATALOG.md",
+      "docs/PRODUCT.md",
+      "design/Runhall.html",
+    ],
+  },
+  lint: {
+    ...cloudflare,
+    options: { typeAware: true },
+    ignorePatterns: [...cloudflare.ignorePatterns, "**/generated/**", "**/dist/**"],
+    jsPlugins: [
+      ...(cloudflare.jsPlugins ?? []),
+      "eslint-plugin-playwright",
+      "oxlint-plugin-react-doctor",
+      "@shadcn/lint",
+    ],
+    overrides: [
+      ...(cloudflare.overrides ?? []),
+      {
+        files: ["**/*.test.ts"],
+        rules: {
+          "vitest/no-disabled-tests": "error",
+          "vitest/expect-expect": "error",
+          "vitest/no-conditional-expect": "error",
+          "vitest/valid-expect": "error",
+        },
+      },
+      {
+        files: ["e2e/**/*.ts"],
+        rules: {
+          "playwright/missing-playwright-await": "error",
+          "playwright/expect-expect": "error",
+          "playwright/no-wait-for-timeout": "error",
+          "playwright/no-skipped-test": "error",
+          "playwright/no-force-option": "error",
+          "playwright/no-conditional-in-test": "error",
+        },
+      },
+      {
+        files: ["apps/web/**/*.tsx"],
+        rules: {
+          "jsx-a11y/click-events-have-key-events": "error",
+          "jsx-a11y/label-has-associated-control": "error",
+          "react-doctor/effect-needs-cleanup": "error",
+          "shadcn/no-arbitrary-values": "error",
+          "shadcn/no-restyle": "error",
+        },
+      },
+    ],
+  },
+  test: { include: ["apps/**/*.test.ts", "packages/**/*.test.ts", "scripts/**/*.test.mjs"] },
+});

@@ -1,0 +1,145 @@
+# Create agents and bots in plain language
+
+```mermaid
+flowchart LR
+  A[Describe job] --> B[Generate editable draft]
+  B --> C[Choose tools, context and triggers]
+  C --> D[Activate version]
+  D --> E[Company main thread]
+  E --> F[Inspect or steer]
+  F --> G{Thread mode}
+  G -->|Shared| H[Workspace API and company connections]
+  G -->|Only me| I[Private session]
+  H --> J[Thread owners]
+  I --> L[Creator only]
+  J -->|Agent needs input| K[Each owner’s inbox]
+  I -->|After stop and explicit review| M[Create shared copy of permitted content]
+  M --> H
+```
+
+## AGENT-1 Describe a job
+
+Draft · First · [Source](../meetings/2026-12-24/decisions.md#agent)
+
+As a nontechnical teammate, I want to create an agent in my own words so I can automate a recurring responsibility.
+
+1. “Every morning review yesterday’s transcripts shared in this workspace and capture each teammate’s commitments” produces an editable draft with purpose, schedule, tools, memory sources and output.
+2. A draft can use workspace transcripts alone. If I choose an external tool, the draft names the missing capability and lets me attach a server without losing my edits.
+3. Draft creation makes no provider writes or scheduled runs until the creator activates it.
+
+## AGENT-2 Edit and activate
+
+Draft · First · [Source](../meetings/2026-12-24/decisions.md#agent)
+
+As an agent owner, I want to inspect and revise the generated definition so I control what I delegate.
+
+1. Change model, instructions, skill selection, schedule and destination without editing code.
+2. A missing mandatory field shows an actionable error, and a valid definition can be activated.
+3. The next run records the published version and edits leave previous runs reproducible.
+
+## AGENT-3 Create a bot identity
+
+Draft · Next · [Source](../meetings/2026-12-24/decisions.md#agent)
+
+As a team lead, I want to expose an agent as a named bot so people can reach it from their tools.
+
+1. Choose an existing agent, display name and channel binding.
+2. A mention resumes the matching shared thread and a repeated event does not create another reply.
+3. Disconnecting a channel stops that binding without deleting the agent or its history.
+
+## AGENT-4 Share a session
+
+Draft · First · [Source](../meetings/2026-12-24/decisions.md#agent)
+
+As a colleague, I want to join an agent’s work so two people can steer a single result.
+
+1. All authorized participants can follow the same ordered tool events and messages in the company thread.
+2. Concurrent instructions are attributed and ordered, and reconnecting from a cursor fills gaps once.
+3. An interrupted run exposes its last completed step and any uncertain external effects.
+4. A shared thread always uses workspace inference and company connections. Reject personal subscriptions and personal tool identities even for its first message or a single remaining participant.
+
+## AGENT-5 Maintain a roster
+
+Draft · Next · [Source](../meetings/2026-12-24/decisions.md#agent)
+
+As an operator, I want an overview of humans, agents and bots so I can change who owns what.
+
+1. See each agent’s owner, active version, jobs, available tools and recent cost. Show the effective account for my own runs.
+2. Pausing an agent prevents new dispatches and reports what happens to current work.
+3. Reassigning ownership keeps history and flags connections requiring reauthorization.
+
+## AGENT-6 Talk to a company agent
+
+Draft · First · [Source](../meetings/2026-12-25/decisions.md#agent)
+
+As a teammate, I want to open an agent’s conversation and steer its work in context.
+
+1. The same chat layout is used across personal and company workspaces. The roster and sidebar open the selected agent’s thread, identifying its role and who can read the thread.
+2. The composer shows the model alongside the device. I can override the default for my next message without changing anyone else’s settings. A follow-up retains the working context and identifies evidence or the related draft, decision or task.
+3. Teammates can follow an active run directly in the main thread and continue it without opening a separate panel.
+
+## AGENT-7 Configure an existing agent from chat
+
+Draft · First · [Source](../meetings/2026-12-25/decisions.md#agent)
+
+As an agent owner, I want the three-dot menu in chat to open that agent’s current configuration.
+
+1. The menu opens from both the original conversation and its follow-up. It offers configuration, current work and the full roster. Opening and closing it preserves the sidebar, selected thread, audience and environment.
+2. The configuration identifies the agent and version, instructions, model, trigger, context, tools and optional review setting. For each shared connector show the [workspace default or dedicated agent account](integrations.md#link-10-choose-a-connection-for-each-agent-tool) and any missing authorization.
+3. Cancel preserves the published definition. Saving an edit produces a new version for subsequent runs and lets me return to the same agent.
+
+## AGENT-8 Start a company or private thread
+
+Draft · First · [Source](../meetings/2026-12-25/decisions.md#agent)
+
+As a teammate, I want to explore one topic with an agent in a separate thread without interrupting its main conversation.
+
+1. Creating an agent gives it a company-visible main thread by default. Members can follow active work, prior steps and participant names and reply without an invitation unless the agent has an explicit restriction.
+2. Start a thread from a permitted message with a generated title. Show **Shared** or **Only me** explicitly. Shared is the default on workspace infrastructure. Selecting a personal plan requires Only me. A shared draft cannot start on that plan. Never expose a private source through a link.
+3. A private thread is visible only to its creator and the responding agent. Its title, existence, messages, tool results and derived facts stay out of teammates’ views, company search and later shared runs. The creator can reopen it from the agent’s thread list.
+
+## AGENT-9 Organize shared threads
+
+Draft · First · [Source](../meetings/2026-12-25/decisions.md#agent)
+
+As a teammate, I want to snooze, wake, settle and reopen a shared conversation for all its participants so we see the same work queue.
+
+1. Working and Idle describe activity. Snoozed and Settled describe how the team has organized the conversation. Show who changed it and when it will wake.
+2. Snoozing changes the shared thread for every participant, including members reconnecting later. It does not stop active work. Anyone in the conversation can wake it for everyone. Only the owner can see or change a private thread.
+3. A wake deadline, new human message, new question for a person or run failure brings the conversation back for everyone. Routine progress does not wake it. A settled conversation stays searchable and reopens on reply.
+4. The web app and MCP gateway use the same thread state. An old timer cannot undo a later snooze. Repeated requests apply once.
+5. Settle is available only in the thread sidebar. Use the checkmark on the intended row. Reopening restores the same conversation, audience and environment.
+
+## AGENT-10 Transfer responsibility for a thread
+
+Draft · First · [Source](../meetings/2026-12-25/decisions.md#agent)
+
+As a thread owner, I want to transfer an eligible conversation to a teammate so requests reach the person responsible for the work.
+
+1. Start with the human creator or, for a recurring automation, its designated owner. Show thread owners separately from the agent maintainer, issue assignee and device owner.
+2. A current owner can transfer their place to a teammate with thread and agent access while a workspace-funded server or cloud run continues. Preserve other co-owners. Recheck eligibility when saving. Private threads stay private.
+3. Move every unanswered request, including deferred requests, to the resulting owners and route future requests there. Preserve request IDs, revisions and wake times. Remove the former owner’s pending entries. Keep resolved history and record who changed ownership and when.
+4. Ownership changes are available only on shared threads. A private session stays with its creator. Once stopped, its owner can [share a reviewed copy](providers.md#model-11-share-a-finished-private-conversation) without transferring the original provider session.
+5. Reassignment preserves the company sender, worker and payer. A rejected change leaves owners and requests intact. See [provider terms](../research/providers.md#thread-ownership-and-personal-subscriptions).
+
+## AGENT-11 Limit access to an agent
+
+Draft · First · [Source](../meetings/2026-12-25/decisions.md#agent)
+
+As an agent owner, I want to choose who can use an agent and which pages it can read so I can delegate sensitive work within a workspace.
+
+1. New company agents default to the whole workspace. From day one an authorized owner can restrict an individual agent to selected members.
+2. An excluded member cannot discover the restricted agent or its threads in the roster, search, mentions, inbox, tool discovery or direct links. Removing access invalidates open subscriptions.
+3. Separately, select all permitted pages or a narrower set. Before answering, apply page permissions and thread audience. A member permitted to use the agent gains no new page permissions.
+4. Changing a restriction cannot make a private spinoff public. The owner can inspect the effective audience before saving.
+
+## AGENT-12 Join a shared thread as a co-owner
+
+Draft · First · [Source](../meetings/2026-12-25/decisions.md#agent)
+
+As a teammate, I want to assign myself alongside an existing owner so I can cover their work when they are away.
+
+1. From an eligible shared thread, choose Assign myself. Keep the existing owners, show the updated list to participants and record the change. Repeating the action adds no duplicate. Reading, mentioning or replying alone never assigns me.
+2. Show all unanswered requests and future requests to each owner. Two owners can see the same card, and the [first valid answer](inbox.md#dec-4-resolve-once-across-teammates) clears it for both.
+3. Check current membership, thread audience and agent access. Losing access removes pending entries and prevents stale submissions. No one can join another person’s private thread.
+4. Personal subscription sessions never have co-owners. Self-assignment is available on an eligible shared copy. It gives no access to the original private thread.

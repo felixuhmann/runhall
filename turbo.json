@@ -1,0 +1,32 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "tasks": {
+    "build": {
+      "dependsOn": ["^build"],
+      "outputs": []
+    },
+    "@company/web#build": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist/**"]
+    },
+    "//#catalog": {
+      "inputs": ["docs/requirements/**", "scripts/catalog.mjs", "docs/meetings/**"],
+      "outputs": ["docs/CATALOG.md", "docs/PRODUCT.md"]
+    },
+    "@company/shared#build": {
+      "dependsOn": ["^build", "//#catalog"],
+      "outputs": []
+    },
+    "typecheck": {
+      "dependsOn": ["^typecheck"]
+    },
+    "dev": {
+      "persistent": true,
+      "cache": false
+    },
+    "verify": {
+      "cache": false
+    }
+  },
+  "globalPassThroughEnv": ["API_PORT", "WEB_PORT", "DATABASE_URL"]
+}
