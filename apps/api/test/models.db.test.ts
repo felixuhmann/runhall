@@ -152,6 +152,16 @@ describe("connecting models", () => {
     await expect(list(owner, workspaceId)).resolves.toEqual(before);
   });
 
+  it("answers the same twice when a new connection is sent twice at once", async () => {
+    const params = { workspaceId: await found(owner), connectionId: randomUUID() };
+    const [first, second] = await Promise.all([
+      outcome(save(owner, params)),
+      outcome(save(owner, params)),
+    ]);
+    expect(first[0]).toBe(200);
+    expect(second).toEqual(first);
+  });
+
   it("stops at ten connections, and still changes the ones there are", async () => {
     const workspaceId = await found(owner);
     const ids = Array.from({ length: 10 }, () => randomUUID());
@@ -271,6 +281,7 @@ describe("a model that is not suitable", () => {
     ["missing", { reason: "unknown_model", status: 404 }],
     ["fails", { reason: "endpoint_error", status: 500 }],
     ["breaks-off", { reason: "endpoint_error" }],
+    ["hangs-up", { reason: "endpoint_error" }],
   ])("%s gives a reason and leaves the working connection alone", async (model, failure) => {
     const workspaceId = await found(owner);
     const connectionId = await connectModels(owner, workspaceId, { key: MODEL_KEY });

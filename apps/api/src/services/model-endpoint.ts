@@ -93,16 +93,21 @@ export async function testModel(
     // By default the SDK prints errors, which hold the request.
     onError: () => undefined,
   });
-  for await (const part of stream) {
-    if (part.type === "abort") {
-      return { model, reason: "timed_out" };
+  try {
+    for await (const part of stream) {
+      if (part.type === "abort") {
+        return { model, reason: "timed_out" };
+      }
+      if (part.type === "error") {
+        return { model, ...explainFailure(part.error) };
+      }
+      if (part.type === "text-delta") {
+        text += part.text;
+      }
     }
-    if (part.type === "error") {
-      return { model, ...explainFailure(part.error) };
-    }
-    if (part.type === "text-delta") {
-      text += part.text;
-    }
+  } catch {
+    // The SDK throws, instead of sending an error part, when the connection drops during an answer.
+    return { model, reason: "endpoint_error" };
   }
   if (!isToolUsed) {
     return { model, reason: "no_tools" };

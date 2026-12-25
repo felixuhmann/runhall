@@ -21,7 +21,7 @@ The workspace owner connects model endpoints with their own keys, tests them and
 Preconditions:
 
 - Mira owns `Forma Pages` and Ana is a member, as [Pages](pages.md) leaves them. `$BRAIN` holds its path.
-- `up` and `doctor` print the address of the scripted models. Put it in `MODELS`, such as `MODELS=http://127.0.0.1:59025/v1`. Put `MODEL_KEY` from [the scripted models](../../../../apps/api/test/model-server.ts) in `KEY`. That file also says what each model does.
+- `up` and `doctor` print the address of the scripted models. Put it in `MODELS`, such as `MODELS=http://127.0.0.1:59025/v1`. Put `MODEL_KEY` from [the scripted models](../../../../apps/api/test/model-server.ts) in `KEY`.
 
 - **Open.** Run `app as mira goto "$BRAIN/settings"` and `app as mira click "getByRole('link', { name: 'Models' })"`. `app see mira "No models are connected"` finds the empty list.
 - **Private address.** Run `app as mira click "getByRole('button', { name: 'Add connection' })"`, `app as mira fill "getByLabel('Name', { exact: true })" "Hosted"`, `app as mira fill "getByLabel('Address')" "https://10.0.0.1/v1"`, `app as mira fill "getByLabel('Key')" "$KEY"`, `app as mira fill "getByLabel('Model 1', { exact: true })" "needs-key"` and `app as mira click "getByRole('button', { name: 'Test and save' })"`. `app see mira "Runhall does not connect to this address"` finds the refusal, and the form keeps what was typed.

@@ -99,7 +99,7 @@ export async function saveConnection(
   return enter(database, { ...request, lock: true }, async ({ records }) => {
     const current = await findWithRoom(records, connectionId);
     const isRemoved = before && !current;
-    if (isRemoved || (newKey === null && current?.sealedKey !== before?.sealedKey)) {
+    if (isRemoved || (newKey === null && (current?.sealedKey ?? null) !== sealed)) {
       throw new Problem("changed_elsewhere");
     }
     await records.models.save(connectionId, {

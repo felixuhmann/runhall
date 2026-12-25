@@ -12,6 +12,7 @@ const models = [
   { id: "forgets-result" },
   { id: "fails" },
   { id: "breaks-off" },
+  { id: "hangs-up" },
 ];
 
 const chatRequest = z.object({
@@ -23,6 +24,7 @@ const chatRequest = z.object({
 interface Reply {
   status?: number;
   body: unknown;
+  isCut?: boolean;
 }
 
 const failure = (status: number, message: string): Reply => ({
@@ -84,6 +86,8 @@ function answer(input: unknown, authorization = ""): Reply {
       return {
         body: [chunk({ content: "The" }), failure(500, "Failed for " + authorization).body],
       };
+    case "hangs-up":
+      return { body: null, isCut: true };
     default:
       return failure(404, "The model does not exist");
   }
@@ -106,8 +110,11 @@ export async function startModelServer(port = 0) {
   }
 
   const server = createServer((request, response) => {
-    void reply(request).then(({ status = 200, body }) => {
-      if (Array.isArray(body)) {
+    void reply(request).then(({ status = 200, body, isCut }) => {
+      if (isCut) {
+        response.writeHead(status, { "content-type": "text/event-stream" });
+        response.write("data: {", () => response.destroy());
+      } else if (Array.isArray(body)) {
         response.writeHead(status, { "content-type": "text/event-stream" });
         const events = [...body.map((event) => JSON.stringify(event)), "[DONE]"];
         response.end(events.map((event) => "data: " + event + "\n\n").join(""));
