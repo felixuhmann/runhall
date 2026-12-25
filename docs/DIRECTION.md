@@ -83,7 +83,7 @@ The [catalog](CATALOG.md) covers the entire prototype. Use the [story map](PROTO
 
 ## Proposed answers for review
 
-Use the [interactive prototype and story map](PROTOTYPE.md) to challenge these proposals. Runhall is a working name. The shared worker runtime, benchmark targets and detailed release scope remain open.
+Use the [interactive prototype and story map](PROTOTYPE.md) to challenge these proposals. Runhall is a working name. The shared worker runs [our own loop](meetings/2026-12-25/decisions.md#agent-runtime). Benchmark targets and detailed release scope remain open.
 
 1. **Workspace evidence.** Share one selected excerpt by default. Following future replies is a distinct, revocable action on that thread. Confirm how quoted text and attachments are handled in a pilot. [Workspace boundaries](research/workspace.md)
 2. **Agent context.** Start each job with a short, cited brief and let the agent retrieve more. Test 1,000, 2,000 and 4,000 tokens against query-only retrieval on identical work. [Memory evaluation](research/memory.md)

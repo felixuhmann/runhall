@@ -1,8 +1,10 @@
 # TypeScript agents, user-created bots and shared runs
 
-Research snapshot, 24 December 2026, with a [prototype comparison](agents.md#prototype-comparison) from the next day. No runtime is selected or installed in the product. “PyDurable” most likely refers to [Pi Durable](https://pi.dev/durable). Its first-party documentation specifically covers multiplayer agents running in JavaScript.
+Research snapshot, 24 December 2026, with a [prototype comparison](agents.md#prototype-comparison) from the next day. The founder then chose [our own loop](../meetings/2026-12-25/decisions.md#agent-runtime) over both runtimes. Nothing is installed in the product yet. “PyDurable” most likely refers to [Pi Durable](https://pi.dev/durable). Its first-party documentation specifically covers multiplayer agents running in JavaScript.
 
 ## Recommendation for discussion
+
+Superseded on 25 December 2026 by [our own loop](../meetings/2026-12-25/decisions.md#agent-runtime). Kept as the reasoning before the prototype.
 
 Try **Mastra first for generating and running editable agent definitions**. Put **Pi Durable first in a separate test of shared, interruptible sessions**. Use one runtime in the first product. Duplicating memory, orchestration, event streams and retries would make it hard to know which system owns a job.
 
@@ -58,7 +60,7 @@ If durable scheduling dominates, compare [DBOS workflows](https://docs.dbos.dev/
 
 ## Prototype comparison
 
-25 December 2026. A throwaway prototype ran Mastra, Pi Durable and a small loop of our own on the Vercel AI SDK through the same job. **It recommends the small loop. The founder has not decided yet.** The prototype code is not in this repository.
+25 December 2026. A throwaway prototype ran Mastra, Pi Durable and a small loop of our own on the Vercel AI SDK through the same job. **It recommended the small loop, and the founder [chose it](../meetings/2026-12-25/decisions.md#agent-runtime).** The prototype code is not in this repository.
 
 **The question it answers.** Runhall owns the thread, its owners, questions, agent versions, the tool gateway and receipts. Claude Code and Codex on a paired Mac bring their own agent loop and work behind that same record. A runtime could only fill the third place, the hosted worker that runs shared threads, schedules and Ask on the workspace’s key.
 

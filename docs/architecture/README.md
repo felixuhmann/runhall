@@ -59,7 +59,7 @@ Start with one question two teammates can answer from shared company memory. Thi
 
 1. **Workspace access.** Use Better Auth, create a company and invite a second person. Give the founder a separate private workspace. Verify membership on every request and keep two tabs in their respective workspaces. Cover [switching](../requirements/team.md#team-9-create-and-switch-workspaces) and [isolation](../requirements/team.md#team-11-keep-workspaces-isolated) before storing company content.
 2. **Shared evidence.** Save a versioned Markdown page explaining why a launch moved from May 4 to May 11. Use the same title with a different date in the private workspace. Apply [page restrictions](../requirements/team.md#team-5-add-finer-read-permissions) before retrieval. Start with PostgreSQL text search and retain source passages and revisions for citations.
-3. **Ask the Brain.** The second person asks [why the launch moved](../requirements/company-brain.md#mem-2-ask-for-a-reason), opens the exact source and [asks a follow-up](../requirements/company-brain.md#mem-13-ask-the-brain-in-conversation). Use a workspace-funded provider and a deterministic test substitute. Test again after editing the page, restricting access and revoking membership. The next answer must use current permitted evidence or state what is missing. Verify no private passage entered the model request, response or citation.
+3. **Ask the Brain.** The [proposed design](ask.md) awaits approval. The second person asks [why the launch moved](../requirements/company-brain.md#mem-2-ask-for-a-reason), opens the exact source and [asks a follow-up](../requirements/company-brain.md#mem-13-ask-the-brain-in-conversation). Use a workspace-funded provider and a deterministic test substitute. Test again after editing the page, restricting access and revoking membership. The next answer must use current permitted evidence or state what is missing. Verify no private passage entered the model request, response or citation.
 
 Use [NFR-01 and NFR-02](../NON_FUNCTIONAL.md#nfr-01-workspace-isolation) on the implemented surfaces with two browser sessions. Add the agent decision loop once the evidence path works. This workflow needs no personal subscription, desktop release, transcription vendor or workflow engine.
 
@@ -186,7 +186,7 @@ Proposed design — bundle the web client in an isolated renderer. Expose a narr
 ## Decisions deliberately left open
 
 - **Accounts.** Decide who may register on a public installation and how an operator recovers access without email. See the [foundation record](../meetings/2026-12-25/decisions.md#foundation-slice).
-- **Execution.** Decide whether stored-agent authoring or durable shared sessions is the highest-risk assumption. Evaluate Mastra and Pi Durable separately.
+- **Execution.** The hosted worker is [our own loop on the Vercel AI SDK](../meetings/2026-12-25/decisions.md#agent-runtime). How agents that write save their steps is still open.
 - **Search.** Establish a labeled workload before adding a vector extension, graph database or reranker.
 - **Desktop and audio.** Verify minimum macOS and Electron versions, signed packaging, supported browser inputs and transcription service retention before advertising compatibility.
 - **Landing page.** Deferred. No marketing workspace.

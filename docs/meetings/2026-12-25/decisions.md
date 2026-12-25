@@ -151,4 +151,14 @@ These defaults were chosen while building and need the founder’s review.
 - Deleting a page keeps its child pages. They move to the top level until the parent is restored.
 - A page’s parent cannot be changed after creation.
 
-The runtime prototype is finished. It recommends neither runtime, and a small loop of our own on the Vercel AI SDK behind Runhall’s thread record. The [comparison](../../research/agents.md#prototype-comparison) has the evidence and its gaps. **The founder still has to choose.**
+The runtime prototype is finished. Its result is recorded under [Agent runtime](decisions.md#agent-runtime).
+
+## Agent runtime
+
+**The founder chose our own loop** on the Vercel AI SDK, behind Runhall’s thread record. Mastra and Pi Durable are not used. The [comparison](../../research/agents.md#prototype-comparison) has the evidence and its gaps.
+
+The loop runs hosted work on the workspace’s key. Claude Code and Codex on a paired Mac keep their own loops and work behind the same record. The Claude Agent SDK is used only there.
+
+The founder also asked about TanStack AI. It sits at the same level as the Vercel AI SDK and [could do this job](https://tanstack.com/ai/latest/docs/chat/agentic-cycle). The recommendation is to stay with the Vercel AI SDK. Our crash and access tests ran on it. TanStack AI [reached 1.0](https://tanstack.com/blog/tanstack-ai-1-0) on 23 October 2026 and has not been tested here. Its main additions concern the browser side of a chat, which Ask does not use. Only the loop’s own module may import the SDK, so changing later stays a small job.
+
+The founder asked for a [design for Ask](../../architecture/ask.md). Building it is not approved.
