@@ -76,7 +76,7 @@ There is **no time limit**. All values are settings. The defaults come from proj
 
 ## Long work
 
-- **Context fills up.** At 85% of the model’s window, older steps are replaced by a summary for the model. The trace keeps the originals, and the model can look up an earlier step with a tool. If the provider reports that a request is too long, summarize and retry once. The [AI SDK helpers](https://ai-sdk.dev/docs/ai-sdk-core/compaction) split, shorten and check the history. The summary prompt and the moment are ours.
+- **Context fills up.** At 85% of the model’s window, older steps are replaced by a summary for the model. The trace keeps the originals, and the model can look up an earlier step with a tool. If the provider reports that a request is too long, summarize and retry once. This is Vercel’s code, not ours. The [AI SDK helpers](https://ai-sdk.dev/docs/ai-sdk-core/compaction) measure, split and check the history. The summary prompt is copied with its license from [Vercel’s own agent harness](https://github.com/vercel/ai/blob/main/packages/harness-ai-sdk/src/ai-sdk-compaction.ts), which does not export it. We only connect the two and save the result.
 - **Large results.** Tools return a part and say how to read the next one.
 - **Prompt caching.** Instructions and tools stay the same during a run and history is only added to. Every step sends the whole conversation again, so this decides most of the cost.
 - **Several tools at once.** Tool calls in one step run in parallel.

@@ -98,6 +98,7 @@ Start with a team of two. Both can read “Launch plan”. Only the first can re
 - [ ] Run `pnpm run verify`, `pnpm run test:db` and `pnpm run test:e2e`.
 - [ ] Drive each new screen with the [verify-runhall](../../.agents/skills/verify-runhall/SKILL.md) skill and attach its evidence.
 - [ ] In PR 2 and 3, ask a few short and long questions on the real model with the existing test key and invented pages only.
+- [ ] In PR 3, state 10 facts and instructions early in a long run on the real model, let it summarize three times and ask for them. Report how many survive.
 - [ ] In PR 4, ask 20 questions the invented pages answer and 10 they do not. Read every reply. Report correct answers, correct page links and honest “not in the pages” replies.
 
 ## Final step of every PR · Update and verify documentation
