@@ -1,0 +1,85 @@
+import type { Me } from "@company/shared";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
+import { Navigate, Outlet, Route, Routes, useLocation, useSearchParams } from "react-router";
+import { AccountFrame } from "@/components/account-frame";
+import { Loaded, Unavailable } from "@/components/feedback";
+import { accountPath, safeNext } from "@/lib/next";
+import { forgetAccount, meQuery, onSignOut } from "@/lib/queries";
+import { InboxScreen, Welcome } from "@/routes/inbox";
+import { Invite } from "@/routes/invite";
+import { Join } from "@/routes/join";
+import { ForgotPassword, ResetPassword } from "@/routes/reset-password";
+import { Settings } from "@/routes/settings";
+import { TeamOnly, UnknownScreen, WorkspaceRoute } from "@/routes/shell";
+import { SignIn, SignUp } from "@/routes/sign-in";
+import { Teammate } from "@/routes/teammate";
+import { Teammates } from "@/routes/teammates";
+import { NewWorkspace, Start, Workspaces } from "@/routes/workspaces";
+
+export function App() {
+  const client = useQueryClient();
+  const query = useQuery(meQuery);
+  useEffect(() => onSignOut(() => void forgetAccount(client)), [client]);
+  return (
+    <Loaded query={query} frame={(state) => <AccountFrame me={null}>{state}</AccountFrame>}>
+      {(me) => <Screens key={me?.user.id} me={me} />}
+    </Loaded>
+  );
+}
+
+function Screens({ me }: { me: Me | null }) {
+  return (
+    <Routes>
+      <Route
+        element={
+          <AccountFrame me={me}>
+            <Outlet />
+          </AccountFrame>
+        }
+      >
+        <Route path="/join/:workspaceId/:token" element={<Join me={me} />} />
+        <Route path="/forgot-password" element={<ForgotPassword />} />
+        <Route path="/reset-password" element={<ResetPassword />} />
+        <Route element={me ? <Continue /> : <Outlet />}>
+          <Route path="/sign-in" element={<SignIn />} />
+          <Route path="/sign-up" element={<SignUp />} />
+        </Route>
+        {me ? (
+          <>
+            <Route path="/" element={<Start me={me} />} />
+            <Route path="/workspaces" element={<Workspaces me={me} />} />
+            <Route path="/workspaces/new" element={<NewWorkspace me={me} />} />
+            <Route path="*" element={<Unavailable />} />
+          </>
+        ) : (
+          <Route path="*" element={<SignInFirst />} />
+        )}
+      </Route>
+      {me ? (
+        <Route path="/w/:workspaceId" element={<WorkspaceRoute me={me} />}>
+          <Route path="welcome" element={<Welcome />} />
+          <Route path="inbox" element={<InboxScreen />} />
+          <Route path="settings" element={<Settings />} />
+          <Route path="teammates" element={<TeamOnly />}>
+            <Route index element={<Teammates />} />
+            <Route path="invite" element={<Invite />} />
+            <Route path=":userId" element={<Teammate />} />
+          </Route>
+          <Route index element={<Navigate to="inbox" replace />} />
+          <Route path="*" element={<UnknownScreen />} />
+        </Route>
+      ) : null}
+    </Routes>
+  );
+}
+
+function Continue() {
+  const [search] = useSearchParams();
+  return <Navigate to={safeNext(search.get("next"))} replace />;
+}
+
+function SignInFirst() {
+  const { pathname, search } = useLocation();
+  return <Navigate to={accountPath("/sign-in", pathname + search)} replace />;
+}
