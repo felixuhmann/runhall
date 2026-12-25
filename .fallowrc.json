@@ -37,6 +37,10 @@
         "patterns": ["apps/api/src/repositories/**"]
       },
       {
+        "name": "emails",
+        "patterns": ["apps/api/src/emails/**"]
+      },
+      {
         "name": "domain",
         "patterns": ["apps/api/src/domain/**"]
       },
@@ -76,11 +80,15 @@
       },
       {
         "from": "services",
-        "allow": ["services", "shared", "domain", "repositories"]
+        "allow": ["services", "shared", "domain", "repositories", "emails"]
       },
       {
         "from": "repositories",
         "allow": ["repositories", "domain", "db"]
+      },
+      {
+        "from": "emails",
+        "allow": ["emails", "shared"]
       },
       {
         "from": "domain",

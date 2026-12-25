@@ -1,8 +1,11 @@
+import { render, toPlainText } from "react-email";
+import type { Email } from "../emails/emails.tsx";
 import { Problem } from "./problem.ts";
 
 export interface Message {
   to: string;
   subject: string;
+  html: string;
   text: string;
 }
 
@@ -17,9 +20,10 @@ export interface Mailer {
 export const plain = (value: string) =>
   value.replaceAll(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, " ").replaceAll(/[.:/@](?=\S)/gu, "$& ");
 
-export async function deliver(mailer: Mailer, message: Message): Promise<void> {
+export async function deliver(mailer: Mailer, to: string, { subject, body }: Email): Promise<void> {
+  const html = await render(body);
   try {
-    await mailer.send(message);
+    await mailer.send({ to, subject, html, text: toPlainText(html) });
   } catch (error) {
     throw new Problem("mail_failed", { cause: error });
   }

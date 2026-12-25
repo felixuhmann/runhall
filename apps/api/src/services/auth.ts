@@ -2,6 +2,7 @@ import { PASSWORD_LENGTH, personName } from "@company/shared";
 import { betterAuth } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { newToken } from "../domain/token.ts";
+import { confirmEmail, existingAccount, resetPassword } from "../emails/emails.tsx";
 import type { Database } from "../repositories/database.ts";
 import { logFailure } from "./failure-log.ts";
 import { admit, signUpsOn } from "./installation.ts";
@@ -42,42 +43,18 @@ export function createAuth(options: {
   secret: string;
   rateLimit: boolean;
 }) {
+  const { baseUrl, mailer } = options;
   const mailResetLink = (email: string, token: string) =>
-    deliver(options.mailer, {
-      to: email,
-      subject: "Reset your Runhall password",
-      text:
-        "Open this link to choose a new password for Runhall.\n\n" +
-        options.baseUrl +
-        "/reset-password?token=" +
-        token +
-        "\n\nIt works once and expires in an hour. Choosing a new password signs you out everywhere.\n" +
-        "If you did not expect this, ignore this email.\n",
-    });
+    deliver(mailer, email, resetPassword({ url: baseUrl + "/reset-password?token=" + token }));
 
-  const mailConfirmation = (email: string, token: string, next: string | null) =>
-    deliver(options.mailer, {
-      to: email,
-      subject: "Confirm your email for Runhall",
-      text:
-        "Open this link to confirm your email address, then sign in.\n\n" +
-        options.baseUrl +
-        "/verify-email?" +
-        new URLSearchParams({ token, ...(next && next !== "/" ? { next } : null) }).toString() +
-        "\n\nIt expires in an hour.\n" +
-        "If you did not create a Runhall account, ignore this email.\n",
-    });
+  const mailConfirmation = (email: string, token: string, next: string | null) => {
+    const search = new URLSearchParams({ token, ...(next && next !== "/" ? { next } : null) });
+    const url = baseUrl + "/verify-email?" + search.toString();
+    return deliver(mailer, email, confirmEmail({ url }));
+  };
 
   const mailExistingAccount = (email: string) =>
-    deliver(options.mailer, {
-      to: email,
-      subject: "You already have a Runhall account",
-      text:
-        "Someone tried to create a Runhall account with this address, and it already has one.\n\n" +
-        "If it was you, sign in or choose a new password here.\n\n" +
-        options.baseUrl +
-        "/sign-in\n\nIf it was not you, ignore this email. Nothing has changed.\n",
-    });
+    deliver(mailer, email, existingAccount({ url: baseUrl + "/sign-in" }));
 
   const auth = betterAuth({
     baseURL: options.baseUrl,

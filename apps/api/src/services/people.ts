@@ -3,6 +3,7 @@ import type { Invitation, Member, MemberRole, People, Workspace } from "@company
 import { roleOf } from "../domain/access.ts";
 import { INVITATION_DAYS, invitationExpiry, isLive } from "../domain/invitation.ts";
 import { hashToken, newToken } from "../domain/token.ts";
+import { invitationEmail } from "../emails/emails.tsx";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { enter } from "./gate.ts";
 import { deliver, plain } from "./mail.ts";
@@ -209,22 +210,18 @@ export async function invite(
       return { invitation: saved, workspace: entry.workspace };
     },
   );
-  const name = plain(workspace.name);
-  await deliver(mailer, {
-    to: invitation.email,
-    subject: "Join " + name + " on Runhall",
-    text:
-      plain(actor.name || actor.email) +
-      " invited you to join " +
-      name +
-      " on Runhall.\n\n" +
-      [baseUrl, "join", workspace.id, token].join("/") +
-      "\n\nThis link expires in " +
-      INVITATION_DAYS +
-      " days. Accept it with an account for " +
-      invitation.email +
-      ".\n",
-  });
+  await deliver(
+    mailer,
+    invitation.email,
+    invitationEmail({
+      inviter: plain(actor.name),
+      workspace: plain(workspace.name),
+      role: invitation.role,
+      email: invitation.email,
+      days: INVITATION_DAYS,
+      url: [baseUrl, "join", workspace.id, token].join("/"),
+    }),
+  );
   return toInvitation(invitation);
 }
 

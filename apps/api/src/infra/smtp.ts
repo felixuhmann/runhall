@@ -11,11 +11,12 @@ export function smtpMailer(options: { url: string; from: string }): Mailer {
     socketTimeout: TIMEOUT,
   });
   return {
-    send: async ({ to, subject, text }) => {
+    send: async ({ to, subject, html, text }) => {
       await transport.sendMail({
         from: options.from,
         to: { name: "", address: to },
         subject,
+        html,
         text,
       });
     },
