@@ -125,7 +125,7 @@ describe.concurrent("asking", () => {
     expect(log.at(-1)?.content).toEqual({
       messages: [{ role: "assistant", content: [expect.objectContaining({ type: "text" })] }],
       model: "researcher",
-      instructions: 2,
+      instructions: 3,
       seen: 3,
       tokens: { input: 20, output: 5 },
       cost: 0.000125,
