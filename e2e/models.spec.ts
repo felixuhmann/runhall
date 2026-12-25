@@ -10,6 +10,7 @@ import {
   invite,
   joinAsNewAccount,
   newPerson,
+  setBudget,
   signUp,
 } from "./person.ts";
 
@@ -58,6 +59,20 @@ test("the owner connects, picks, changes and removes a model", async ({ browser 
   await page.reload();
   const forAsk = page.getByRole("combobox", { name: "Model for Ask" });
   await expect(forAsk).toContainText("needs-key · Hosted");
+
+  await setBudget(page, "0");
+  const amount = page.getByLabel("Monthly budget in US dollars");
+  await expect(amount).toHaveAccessibleDescription(
+    "Enter an amount above zero, or leave it empty.",
+  );
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await setBudget(page, "12.5");
+  await expect(page.getByText("The budget is saved.")).toBeVisible();
+  await expect(page.getByText("of $12.50.")).toBeVisible();
+  await page.reload();
+  await page.getByRole("button", { name: "Set budget" }).click();
+  await expect(amount).toHaveValue("12.5");
+  await page.getByRole("button", { name: "Cancel" }).click();
 
   await choose(page, "Actions for Hosted", "Edit");
   await expect(page.getByLabel("Key")).toHaveValue("");

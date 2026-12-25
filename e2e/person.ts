@@ -108,3 +108,10 @@ export async function actOn(page: Page, workspace: string, name: string, item: s
 /** Goes ahead with what a dialog asks about. */
 export const confirm = (page: Page, action: string) =>
   page.getByRole("alertdialog").getByRole("button", { name: action, exact: true }).click();
+
+/** Saves a monthly budget in US dollars on the Models screen. An empty one removes the limit. */
+export async function setBudget(page: Page, amount: string) {
+  await page.getByRole("button", { name: "Set budget" }).click();
+  await page.getByLabel("Monthly budget in US dollars").fill(amount);
+  await page.getByRole("button", { name: "Save budget" }).click();
+}

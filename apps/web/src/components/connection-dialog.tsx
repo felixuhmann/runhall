@@ -23,13 +23,12 @@ import { FieldDescription, FieldGroup, FieldLegend, FieldSet } from "@/component
 import { Input } from "@/components/ui/input";
 import { call } from "@/lib/api";
 import { explain, explainModel } from "@/lib/messages";
+import { numberOrNull } from "@/lib/numbers";
 import { useChange } from "@/lib/queries";
 import { useShell } from "@/routes/shell";
 
 const newModel = { name: "", contextWindow: null };
 const textOrNull = (value: string | null) => value?.trim() || null;
-const numberOrNull = (value: string | number | null) =>
-  value === null || value === "" ? null : Number(value);
 
 /** Adds a connection, or edits the `stored` one. A click beside it does not lose what was typed. */
 export function ConnectionDialog({
