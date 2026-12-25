@@ -191,6 +191,8 @@ model Page {
   access      PageAccess
   revision    Int
   createdBy   String     @map("created_by") @db.Uuid
+  /// Chosen by whoever created the page, so that repeating the request finds it. Null for the home page.
+  creationKey String?    @map("creation_key") @db.Uuid
   createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
   trashedAt   DateTime?  @map("trashed_at") @db.Timestamptz(3)
 
@@ -205,6 +207,7 @@ model Page {
 
   @@id([workspaceId, id])
   @@unique([workspaceId, id, revision])
+  @@unique([workspaceId, createdBy, creationKey])
   @@map("page")
 }
 

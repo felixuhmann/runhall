@@ -31,6 +31,11 @@ export function workspaceRecords(tx: Transaction, workspaceId: string) {
       await tx.$queryRaw`SELECT 1 FROM "workspace" WHERE "id" = ${workspaceId}::uuid FOR UPDATE`;
     },
 
+    /** Several can hold this at once, but none while someone holds `lock`. */
+    lockShared: async () => {
+      await tx.$queryRaw`SELECT 1 FROM "workspace" WHERE "id" = ${workspaceId}::uuid FOR SHARE`;
+    },
+
     workspace: () =>
       tx.workspace.findUnique({
         where: { id: workspaceId },

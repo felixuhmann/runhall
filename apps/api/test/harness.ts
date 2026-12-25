@@ -221,10 +221,10 @@ export const addPage = (
   author: Person,
   workspaceId: string,
   {
-    pageId = randomUUID(),
+    key = randomUUID(),
     ...input
   }: {
-    pageId?: string;
+    key?: string;
     title?: string;
     body?: string;
     parentId?: string | null;
@@ -233,9 +233,20 @@ export const addPage = (
 ) =>
   author.ask(
     endpoints.createPage,
-    { workspaceId, pageId },
-    { title: "Pay", body: "Salaries", parentId: null, access: { kind: "everyone" }, ...input },
+    { workspaceId },
+    { key, title: "Pay", body: "Salaries", parentId: null, access: { kind: "everyone" }, ...input },
   );
+
+/** Who can read a page now, in the form a request names it. */
+export async function storedAccess(workspaceId: string, pageId: string): Promise<PageAccessInput> {
+  const { pages, readers } = await stored(workspaceId);
+  return pages.find(({ id }) => id === pageId)?.access === "selected"
+    ? {
+        kind: "selected",
+        readerIds: readers.filter((row) => row.pageId === pageId).map(({ userId }) => userId),
+      }
+    : { kind: "everyone" };
+}
 
 /** Runs as the role that owns the tables, past every policy. */
 export const unrestricted = <T>(work: (tx: Transaction) => Promise<T>) =>

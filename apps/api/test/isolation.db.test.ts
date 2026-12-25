@@ -38,9 +38,15 @@ const inputs = (memberId: string) =>
     ["transferOwnership", { userId: memberId }],
     ["changeRole", { role: "admin" }],
     ["invite", { email: newEmail(), role: "member" }],
-    ["createPage", { title: "New", body: "", parentId: null, access: { kind: "everyone" } }],
+    [
+      "createPage",
+      { key: randomUUID(), title: "New", body: "", parentId: null, access: { kind: "everyone" } },
+    ],
     ["savePage", { title: "Taken", body: "Taken", baseRevision: 1 }],
-    ["setPageAccess", { kind: "selected", readerIds: [memberId] }],
+    [
+      "setPageAccess",
+      { access: { kind: "selected", readerIds: [memberId] }, base: { kind: "everyone" } },
+    ],
     ["searchPages", { query: "salaries" }],
   ]);
 
@@ -75,7 +81,7 @@ describe.each(inWorkspace)("%s", (name, endpoint) => {
       workspaceId,
       userId: bystander.id,
       invitationId,
-      pageId: name === "createPage" ? randomUUID() : page.id,
+      pageId: page.id,
       revision: "1",
     };
     // A test that moves the clock forward makes Better Auth delete everyone's older resets.

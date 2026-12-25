@@ -129,6 +129,33 @@ test("restricting a page hides it from others, and opening it brings it back onc
   await expect(link(ana, "Salaries")).toHaveCount(1);
 });
 
+test("choosing readers after someone else did shows their choice first", async ({ browser }) => {
+  const { mira, ana, workspace } = await teamOfTwo(browser);
+  await ana.goto(workspace + "/brain");
+  const salaries = await addPage(ana, "Salaries", "Everyone earns the same.");
+  await mira.goto(salaries + "/access");
+  await mira.getByRole("radio", { name: "Selected people" }).check();
+  await mira.getByRole("checkbox", { name: /Ana Rivera/u }).check();
+  const widening = mira.getByText(/New readers can also open every earlier version/u);
+  await expect(widening).toHaveCount(0);
+
+  await restrict(ana, salaries);
+  await expect(ana.getByText(/^Only Ana Rivera and Mira Klein/u)).toBeVisible();
+  await button(mira, "Save access").click();
+  const alert = mira.getByRole("alert");
+  await expect(alert).toContainText("Someone else changed who can read this page");
+  await expect(alert).toContainText("Only Ana Rivera and Mira Klein");
+  await alert.getByRole("button", { name: "Start again from the current access" }).click();
+  await expect(alert).toHaveCount(0);
+  await expect(mira.getByRole("radio", { name: "Selected people" })).toBeChecked();
+  await expect(widening).toHaveCount(0);
+
+  await mira.getByRole("radio", { name: "Everyone at Forma Studio" }).check();
+  await expect(widening).toBeVisible();
+  await button(mira, "Save access").click();
+  await expect(mira.getByText(/^Everyone at Forma Studio · Edited by/u)).toBeVisible();
+});
+
 test("text that would break the browser shows as written and can be repaired", async ({
   browser,
 }) => {
@@ -359,7 +386,7 @@ test("a lost answer never saves a page twice", async ({ browser }) => {
   await page.goto((await createWorkspace(page, "Private", "Personal")) + "/brain");
   await pageList(page).getByRole("link", { name: "New page" }).click();
   await page.getByLabel("Title").fill("Ideas");
-  await loseAnswer(page, "**/api/workspaces/*/pages/*");
+  await loseAnswer(page, "**/api/workspaces/*/pages");
   await button(page, "Save page").click();
   await expect(page.getByRole("alert")).toBeVisible();
   await button(page, "Save page").click();

@@ -225,7 +225,7 @@ export function registerRoutes(
 
   signedIn(endpoints.pages, (actor, { param }) => listPages(runtime, actor, param("workspaceId")));
   signedIn(endpoints.createPage, (actor, { input, param }) =>
-    createPage(runtime, actor, pageIn(param), input),
+    createPage(runtime, actor, param("workspaceId"), input),
   );
   signedIn(endpoints.page, (actor, { param }) => readPage(runtime, actor, pageIn(param)));
   signedIn(endpoints.savePage, (actor, { input, param }) =>

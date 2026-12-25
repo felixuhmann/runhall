@@ -9,6 +9,7 @@ CREATE TABLE "page" (
     "access" "page_access" NOT NULL,
     "revision" INTEGER NOT NULL,
     "created_by" UUID NOT NULL,
+    "creation_key" UUID,
     "created_at" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "trashed_at" TIMESTAMPTZ(3),
 
@@ -44,6 +45,9 @@ CREATE TABLE "page_reader" (
 
 -- CreateIndex
 CREATE UNIQUE INDEX "page_workspace_id_id_revision_key" ON "page"("workspace_id", "id", "revision");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "page_workspace_id_created_by_creation_key_key" ON "page"("workspace_id", "created_by", "creation_key");
 
 -- AddForeignKey
 ALTER TABLE "page" ADD CONSTRAINT "page_workspace_id_fkey" FOREIGN KEY ("workspace_id") REFERENCES "workspace"("id") ON DELETE CASCADE ON UPDATE CASCADE;

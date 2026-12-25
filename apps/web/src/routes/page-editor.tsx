@@ -39,25 +39,26 @@ export function NewPage() {
 function NewPageForm({ parent, members }: { parent: Page; members: Array<Member> }) {
   const { workspace } = useShell();
   const client = useQueryClient();
-  const [pageId, setPageId] = useState(() => crypto.randomUUID());
+  const [key, setKey] = useState(() => crypto.randomUUID());
   const [access, setAccess] = useState(() => draftOf(parent.access));
   const form = usePageForm({ title: "", body: "" });
   const create = useChange(workspace.id, async (text: PageTextInput) => {
     const created = await call(
       endpoints.createPage,
-      { workspaceId: workspace.id, pageId },
-      { ...text, parentId: parent.id, access: accessInput(access, members) },
+      { workspaceId: workspace.id },
+      { ...text, key, parentId: parent.id, access: accessInput(access, members) },
     );
-    client.setQueryData(pageQuery(workspace.id, pageId).queryKey, created);
     const { id, title, parentId, access: saved } = created;
+    client.setQueryData(pageQuery(workspace.id, id).queryKey, created);
     client.setQueryData(pagesQuery(workspace.id).queryKey, (pages) =>
       pages
         ?.filter((listed) => listed.id !== id)
         .concat({ id, title, parentId, restricted: saved.kind === "selected" }),
     );
+    return id;
   });
   if (create.isSuccess) {
-    return <Navigate to={pagePath(workspace.id, pageId)} replace />;
+    return <Navigate to={pagePath(workspace.id, create.data)} replace />;
   }
   return (
     <>
@@ -71,7 +72,7 @@ function NewPageForm({ parent, members }: { parent: Page; members: Array<Member>
           create.mutate(text, {
             onError: (error) => {
               if (codeOf(error) === "already_created") {
-                setPageId(crypto.randomUUID());
+                setKey(crypto.randomUUID());
               }
             },
           });

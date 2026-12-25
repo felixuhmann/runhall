@@ -12,8 +12,11 @@ interface Request {
   workspaceId: string;
   /** Checked against the caller's current role. Without it, membership is enough. */
   action?: Action;
-  /** Set for changes to people, invitations or ownership, so that two never interleave. */
-  lock?: boolean;
+  /**
+   * `true` for changes to people, invitations, ownership or page access, so that two never
+   * interleave. `"shared"` for writing pages, so that nobody is removed halfway through.
+   */
+  lock?: true | "shared";
 }
 
 export interface Entry {
@@ -30,7 +33,7 @@ export function enter<T>(
 ): Promise<T> {
   return database.inWorkspace({ userId, workspaceId }, async (records) => {
     if (lock) {
-      await records.lock();
+      await (lock === "shared" ? records.lockShared() : records.lock());
     }
     const workspace = await records.workspace();
     const membership = await records.member(userId);

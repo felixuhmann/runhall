@@ -43,11 +43,17 @@ The founder approved building this slice on 25 December 2026. It covers Markdown
 
 **Every workspace has one home page.** It has the same ID as the workspace. The database refuses to restrict it, delete it or give it a parent.
 
-**The database decides who can read a page.** A page is open to everyone in the workspace or to selected readers. Row-level security applies that rule to pages, revisions and reader lists, so a query that forgets it returns nothing extra. A reader is a membership, so removing a person removes them from every page. The workspace owner can read every page, which means no page can be left without a reader. Admins get no such exception.
+**The server chooses the ID of every other page.** An ID therefore never returns after its page is deleted, so an old link cannot lead to someone else’s page. The browser sends a creation key instead. It is unique for one person in one workspace, so sending the request again returns the same page, and nobody can use a key to find out about another person’s page.
+
+**The database decides who can read a page.** A page is open to everyone in the workspace or to selected readers. Row-level security applies that rule to pages, revisions and reader lists, so a query that forgets it returns nothing extra. A reader is a membership, so removing a person removes them from every page. The workspace owner can read every page, which means no page can be left without a reader. Admins get no such exception. Earlier versions follow the same rule as the page, so letting someone in also shows them what it said before. The access screen says so.
+
+**A change of access names the access it started from.** If someone changed it in between, the second change is refused, so it cannot let a removed reader back in. Repeating a change that already happened succeeds and records nothing.
 
 **The sidebar follows parents, never links.** A page has at most one parent, chosen when it is created, so the tree cannot loop. A Markdown link to another page has `page:` and the page ID as its address. It survives a rename and tells a reader without access nothing beyond the words its author typed. A page whose parent the reader cannot see appears at the top level.
 
 **A save names the revision it started from.** If someone saved in between, the second save is refused and the writer keeps their text. Repeating a save that already happened changes nothing.
+
+**Writing and leaving take turns.** Saving or creating a page holds a shared lock on the workspace and checks membership under it. Removing a person needs the same lock alone, so nothing they write lands after they are gone. People who write at the same time do not wait for each other.
 
 **Markdown has a budget.** Some short texts take the parser minutes or overflow the stack. A single pass estimates the work before parsing, and text beyond the [limits](../../apps/web/src/lib/markdown-cost.ts) appears as it was written. The estimate covers the slow shapes known today, found by hand and by a random search. An unknown one could still be slow. Any other failure while drawing a screen stays inside that screen.
 

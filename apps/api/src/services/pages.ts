@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { SEARCH_LIMIT } from "@company/shared";
 import type {
   CreatePageInput,
@@ -8,6 +9,7 @@ import type {
   PageRevision,
   PageRevisionSummary,
   SavePageInput,
+  SetPageAccessInput,
   TrashedPage,
 } from "@company/shared";
 import { canManageAccess } from "../domain/access.ts";
@@ -59,7 +61,7 @@ const sameReaders = (row: PageRow, readerIds: Array<string> | null) =>
   row.readers?.length === readerIds?.length &&
   (row.readers ?? []).every(({ userId }) => readerIds?.includes(userId));
 
-/** Needs the workspace lock, so that nobody chosen here can leave in between. */
+/** Needs either workspace lock, so that nobody chosen here can leave in between. */
 async function restrict({ records, workspace }: Entry, pageId: string, readerIds: Array<string>) {
   if (workspace.kind !== "team") {
     throw new Problem("forbidden");
@@ -92,40 +94,40 @@ export function readPage(
 export function createPage(
   { database }: Runtime,
   actor: Actor,
-  { workspaceId, pageId }: Target,
-  { access, ...input }: CreatePageInput,
+  workspaceId: string,
+  { key, access, ...input }: CreatePageInput,
 ): Promise<Page> {
-  return enter(
-    database,
-    { userId: actor.id, workspaceId, lock: access.kind === "selected" },
-    async (entry) => {
-      const { pages } = entry.records;
-      const readerIds = wantedReaders(access, actor);
-      if (!(await pages.find(pageId))) {
-        if (input.parentId) {
-          await livePage(entry, input.parentId);
-        }
-        if (await pages.create(actor.id, { id: pageId, ...input })) {
-          if (readerIds) {
-            await restrict(entry, pageId, readerIds);
-          }
-          return describePage(entry, actor, pageId);
-        }
+  return enter(database, { userId: actor.id, workspaceId, lock: "shared" }, async (entry) => {
+    const { pages } = entry.records;
+    const readerIds = wantedReaders(access, actor);
+    if (!(await pages.createdWith(actor.id, key))) {
+      if (input.parentId) {
+        await livePage(entry, input.parentId);
       }
-      const row = await livePage(entry, pageId);
-      const first = await pages.revision(pageId, 1);
-      if (
-        row.createdBy !== actor.id ||
-        row.storedParentId !== input.parentId ||
-        first?.title !== input.title ||
-        first.body !== input.body ||
-        !sameReaders(row, readerIds)
-      ) {
-        throw new Problem("already_created");
+      const id = randomUUID();
+      if (await pages.create(actor.id, { id, creationKey: key, ...input })) {
+        if (readerIds) {
+          await restrict(entry, id, readerIds);
+        }
+        return describePage(entry, actor, id);
       }
-      return toPage(row, entry, actor);
-    },
-  );
+    }
+    const pageId = await pages.createdWith(actor.id, key);
+    if (!pageId) {
+      throw new Problem("not_found");
+    }
+    const row = await livePage(entry, pageId);
+    const first = await pages.revision(pageId, 1);
+    if (
+      row.storedParentId !== input.parentId ||
+      first?.title !== input.title ||
+      first.body !== input.body ||
+      !sameReaders(row, readerIds)
+    ) {
+      throw new Problem("already_created");
+    }
+    return toPage(row, entry, actor);
+  });
 }
 
 export function savePage(
@@ -134,7 +136,7 @@ export function savePage(
   { workspaceId, pageId }: Target,
   { title, body, baseRevision }: SavePageInput,
 ): Promise<Page> {
-  return enter(database, { userId: actor.id, workspaceId }, async (entry) => {
+  return enter(database, { userId: actor.id, workspaceId, lock: "shared" }, async (entry) => {
     const { pages } = entry.records;
     await pages.lock(pageId);
     const row = await livePage(entry, pageId);
@@ -153,7 +155,7 @@ export function setPageAccess(
   { database }: Runtime,
   actor: Actor,
   { workspaceId, pageId }: Target,
-  access: PageAccessInput,
+  { access, base }: SetPageAccessInput,
 ): Promise<Page> {
   return enter(database, { userId: actor.id, workspaceId, lock: true }, async (entry) => {
     const { records } = entry;
@@ -164,6 +166,9 @@ export function setPageAccess(
     const readerIds = wantedReaders(access, actor);
     if (sameReaders(row, readerIds)) {
       return toPage(row, entry, actor);
+    }
+    if (!sameReaders(row, base.kind === "selected" ? base.readerIds : null)) {
+      throw new Problem("changed_elsewhere");
     }
     await (readerIds ? restrict(entry, pageId, readerIds) : records.pages.setReaders(pageId, null));
     await records.record(actor.id, { kind: "page.access_changed", detail: { pageId, readerIds } });

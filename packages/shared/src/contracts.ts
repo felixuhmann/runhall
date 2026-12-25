@@ -117,12 +117,16 @@ export const pageAccessInput = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("selected"), readerIds: z.array(pickedId).max(SEAT_LIMIT) }),
 ]);
 export const pageTextInput = z.object({ title: pageTitle, body: pageBody });
+/** `key` is new for each page someone creates, and stays the same when they send the request again. */
 export const createPageInput = pageTextInput.extend({
+  key: pickedId,
   parentId: pickedId.nullable(),
   access: pageAccessInput,
 });
 /** `baseRevision` is the revision the writer started from. */
 export const savePageInput = pageTextInput.extend({ baseRevision: z.int().positive() });
+/** `base` is the access the person saw when they made their choice. */
+export const setPageAccessInput = z.object({ access: pageAccessInput, base: pageAccessInput });
 export const searchPagesInput = z.object({
   query: z.string().trim().min(1).max(200).regex(printable, UNPRINTABLE),
 });
@@ -167,6 +171,7 @@ export const pageMatch = z.object({
 });
 
 export type PageAccessInput = z.infer<typeof pageAccessInput>;
+export type SetPageAccessInput = z.infer<typeof setPageAccessInput>;
 export type PageTextInput = z.infer<typeof pageTextInput>;
 export type CreatePageInput = z.infer<typeof createPageInput>;
 export type SavePageInput = z.infer<typeof savePageInput>;

@@ -150,6 +150,7 @@ These defaults were chosen while building and need the founder’s review.
 - A new page starts with the access rule of its parent.
 - Deleting a page keeps its child pages. They move to the top level until the parent is restored.
 - A page’s parent cannot be changed after creation.
+- Opening a restricted page to more people also opens its earlier versions to them. The access screen says so before saving.
 
 The runtime prototype is finished. Its result is recorded under [Agent runtime](decisions.md#agent-runtime).
 

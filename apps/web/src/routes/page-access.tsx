@@ -6,10 +6,10 @@ import { Link, Navigate } from "react-router";
 import { ErrorText, Loaded } from "@/components/feedback";
 import { Heading } from "@/components/heading";
 import { BackLink } from "@/components/layout";
-import { AccessFields, accessInput, draftOf } from "@/components/page-access";
+import { AccessFields, accessInput, draftOf, inputOf, letsMoreIn } from "@/components/page-access";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { call } from "@/lib/api";
-import { explainPage } from "@/lib/messages";
+import { call, codeOf } from "@/lib/api";
+import { describeReaders, explainPage } from "@/lib/messages";
 import { pagePath } from "@/lib/pages";
 import { pageQuery, peopleQuery, useChange } from "@/lib/queries";
 import { usePage } from "@/routes/page";
@@ -43,19 +43,23 @@ export function AccessScreen() {
 function AccessForm({ page, members }: { page: Page; members: Array<Member> }) {
   const { workspace } = useShell();
   const client = useQueryClient();
-  const [draft, setDraft] = useState(() => draftOf(page.access));
+  /** What the choice below started from. The page itself may load again underneath it. */
+  const [base, setBase] = useState(page.access);
+  const [draft, setDraft] = useState(() => draftOf(base));
   const path = pagePath(workspace.id, page.id);
+  const access = accessInput(draft, members);
   const change = useChange(workspace.id, async () => {
     const saved = await call(
       endpoints.setPageAccess,
       { workspaceId: workspace.id, pageId: page.id },
-      accessInput(draft, members),
+      { access, base: inputOf(base) },
     );
     client.setQueryData(pageQuery(workspace.id, page.id).queryKey, saved);
   });
   if (change.isSuccess) {
     return <Navigate to={path} replace />;
   }
+  const isConflict = codeOf(change.error) === "changed_elsewhere";
   return (
     <form
       className="mt-10"
@@ -65,7 +69,39 @@ function AccessForm({ page, members }: { page: Page; members: Array<Member> }) {
       }}
     >
       <AccessFields draft={draft} onChange={setDraft} members={members} />
-      {change.error ? <ErrorText>{explainPage(change.error)}</ErrorText> : null}
+      {letsMoreIn(base, access) ? (
+        <p role="status" className="mt-6 rounded-lg bg-accent-faint px-4 py-3 text-nav">
+          New readers can also open every earlier version of this page. Check its history for
+          anything they should not see.
+        </p>
+      ) : null}
+      {isConflict ? (
+        <section role="alert" className="mt-6 rounded-lg bg-danger-soft px-4 py-4 text-nav">
+          <h2 className="text-heading text-danger">Someone else changed who can read this page</h2>
+          <p className="mt-1 wrap-anywhere">
+            Your choice was not saved.
+            {/* The same object until the page has loaded again with another access. */}
+            {page.access === base
+              ? null
+              : ` Who can read it now: ${describeReaders(page.access, workspace)}.`}
+          </p>
+          {page.access === base ? null : (
+            <div className="mt-4">
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setBase(page.access);
+                  setDraft(draftOf(page.access));
+                  change.reset();
+                }}
+              >
+                Start again from the current access
+              </Button>
+            </div>
+          )}
+        </section>
+      ) : null}
+      {change.error && !isConflict ? <ErrorText>{explainPage(change.error)}</ErrorText> : null}
       <div className="mt-10 flex flex-wrap gap-3">
         <Button type="submit" pending={change.isPending}>
           Save access

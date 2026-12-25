@@ -14,6 +14,11 @@ export const draftOf = (access: Page["access"]): AccessDraft => ({
   readerIds: access.kind === "selected" ? access.readers.map(({ userId }) => userId) : [],
 });
 
+export const inputOf = (access: Page["access"]): PageAccessInput =>
+  access.kind === "selected"
+    ? { kind: "selected", readerIds: access.readers.map(({ userId }) => userId) }
+    : { kind: "everyone" };
+
 /** Leaves out people who left the workspace since they were chosen. They are not on screen. */
 export function accessInput(draft: AccessDraft, members: Array<Member>): PageAccessInput {
   return draft.kind === "everyone"
@@ -23,6 +28,12 @@ export function accessInput(draft: AccessDraft, members: Array<Member>): PageAcc
         readerIds: draft.readerIds.filter((id) => members.some(({ userId }) => userId === id)),
       };
 }
+
+/** Whether this choice lets in someone who could not read the page before. */
+export const letsMoreIn = (from: Page["access"], to: PageAccessInput) =>
+  from.kind === "selected" &&
+  (to.kind === "everyone" ||
+    to.readerIds.some((id) => !from.readers.some(({ userId }) => userId === id)));
 
 export function AccessFields({
   draft,

@@ -62,6 +62,15 @@ export function pageRecords(tx: Transaction, workspaceId: string) {
       return row;
     },
 
+    /** The ID of the page this person created with this key, if they can still read it. */
+    createdWith: async (createdBy: string, creationKey: string) => {
+      const row = await tx.page.findFirst({
+        where: { workspaceId, createdBy, creationKey },
+        select: { id: true },
+      });
+      return row?.id;
+    },
+
     live: () =>
       tx.$queryRaw<
         Array<{ id: string; parentId: string | null; title: string; restricted: boolean }>
@@ -84,17 +93,32 @@ export function pageRecords(tx: Transaction, workspaceId: string) {
         WHERE p."workspace_id" = ${workspaceId}::uuid AND p."trashed_at" IS NOT NULL
         ORDER BY p."trashed_at" DESC, p."id"`,
 
-    /** Open to everyone at first. Returns false when the ID is taken. */
+    /** Open to everyone at first. Returns false when its author already used the key. */
     create: async (
       authorId: string,
       {
         id,
+        creationKey,
         parentId,
         ...text
-      }: { id: string; parentId: string | null; title: string; body: string },
+      }: {
+        id: string;
+        creationKey: string | null;
+        parentId: string | null;
+        title: string;
+        body: string;
+      },
     ) => {
       const { count } = await tx.page.createMany({
-        data: { workspaceId, id, parentId, access: "everyone", revision: 1, createdBy: authorId },
+        data: {
+          workspaceId,
+          id,
+          creationKey,
+          parentId,
+          access: "everyone",
+          revision: 1,
+          createdBy: authorId,
+        },
         skipDuplicates: true,
       });
       if (count === 1) {

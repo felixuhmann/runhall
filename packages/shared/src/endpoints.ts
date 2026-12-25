@@ -13,7 +13,6 @@ import {
   me,
   member,
   page,
-  pageAccessInput,
   pageListItem,
   pageMatch,
   pageRevision,
@@ -21,6 +20,7 @@ import {
   people,
   savePageInput,
   searchPagesInput,
+  setPageAccessInput,
   signUpPolicy,
   transferInput,
   trashedPage,
@@ -134,10 +134,15 @@ export const endpoints = {
     output: z.array(pageListItem),
   },
   /**
-   * The client picks the ID, so repeating the request returns the same page. Repeating it with other
-   * values answers `already_created`.
+   * Repeating the request with the same key returns the same page. Repeating it with other values
+   * answers `already_created`. Two people can use the same key without noticing.
    */
-  createPage: { method: "PUT", path: pagePath, input: createPageInput, output: page },
+  createPage: {
+    method: "POST",
+    path: `${workspacePath}/pages`,
+    input: createPageInput,
+    output: page,
+  },
   /** The home page has the ID of its workspace. */
   page: { method: "GET", path: pagePath, input: nothing, output: page },
   /**
@@ -145,10 +150,14 @@ export const endpoints = {
    * already says changes nothing.
    */
   savePage: { method: "PATCH", path: pagePath, input: savePageInput, output: page },
+  /**
+   * Answers `changed_elsewhere` when the access is no longer `base`. Choosing what already applies
+   * changes nothing.
+   */
   setPageAccess: {
     method: "PUT",
     path: `${pagePath}/access`,
-    input: pageAccessInput,
+    input: setPageAccessInput,
     output: page,
   },
   /** Moves the page to Trash. */

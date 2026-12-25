@@ -11,8 +11,8 @@ import {
   person,
   problem,
   stored,
+  storedAccess,
   trashedDaysAgo,
-  unrestricted,
 } from "./harness.ts";
 import type { Person } from "./harness.ts";
 
@@ -60,12 +60,19 @@ const save = (
     { workspaceId, pageId: id },
     { title, body, baseRevision: revision, ...change },
   );
-const setAccess = (
+/** Starts from the access the page has now, unless `base` says otherwise. */
+const setAccess = async (
   actor: Person,
   workspaceId: string,
   { id }: { id: string },
   access: PageAccessInput,
-) => actor.call(endpoints.setPageAccess, { workspaceId, pageId: id }, access);
+  base?: PageAccessInput,
+) =>
+  actor.call(
+    endpoints.setPageAccess,
+    { workspaceId, pageId: id },
+    { access, base: base ?? (await storedAccess(workspaceId, id)) },
+  );
 const trash = (actor: Person, workspaceId: string, { id }: { id: string }) =>
   actor.call(endpoints.trashPage, { workspaceId, pageId: id }, null);
 const restore = (actor: Person, workspaceId: string, { id }: { id: string }) =>
@@ -96,12 +103,11 @@ interface Endpoint {
 const pageEndpoints = Object.entries<Endpoint>(endpoints).filter(([, { path }]) =>
   path.includes(":pageId"),
 );
-/** The page this creates already exists, so its input must match what `addPage` sends. */
-const inputs = new Map<string, unknown>([
-  ["createPage", { title: "Pay", body: "Salaries", parentId: null, access: everyone }],
-  ["savePage", { title: "Taken", body: "Taken", baseRevision: 1 }],
-  ["setPageAccess", everyone],
-]);
+const inputFor = (name: string) =>
+  new Map<string, unknown>([
+    ["savePage", { title: "Taken", body: "Taken", baseRevision: 1 }],
+    ["setPageAccess", { access: everyone, base: only(ana) }],
+  ]).get(name) ?? null;
 
 describe("a new workspace", () => {
   it.each(["team", "private"] as const)("has a home page when it is %s", async (kind) => {
@@ -133,8 +139,9 @@ describe("a page", () => {
   it("is created once however often the request repeats", async () => {
     const workspaceId = await team();
     const parent = await addPage(owner, workspaceId);
-    const params = { workspaceId, pageId: randomUUID() };
+    const params = { workspaceId };
     const input = {
+      key: randomUUID(),
       title: " Refunds ",
       body: "One\r\nTwo\ttabs\rThree",
       parentId: parent.id,
@@ -142,7 +149,6 @@ describe("a page", () => {
     };
     const first = await ana.ask(endpoints.createPage, params, input);
     expect(first).toMatchObject({
-      id: params.pageId,
       parentId: parent.id,
       title: "Refunds",
       body: "One\nTwo\ttabs\nThree",
@@ -165,14 +171,54 @@ describe("a page", () => {
         outcome(ana.call(endpoints.createPage, params, { ...input, ...change })),
       ).resolves.toEqual(taken);
     }
-    await expect(outcome(kim.call(endpoints.createPage, params, input))).resolves.toEqual(taken);
-
     // The first request succeeded, so repeating it still does after a later save.
     expect((await save(kim, workspaceId, first, { body: "Newer" })).status).toBe(200);
     await expect(ana.ask(endpoints.createPage, params, input)).resolves.toMatchObject({
       body: "Newer",
     });
     expect((await stored(workspaceId)).pages).toHaveLength(3);
+  });
+
+  it("belongs to whoever created it, even when someone else uses the same key", async () => {
+    const workspaceId = await team();
+    const key = randomUUID();
+    const hidden = await addPage(ana, workspaceId, { key, access: only() });
+    const before = await everythingFor(kim, workspaceId);
+    const own = await addPage(kim, workspaceId, { key, access: only() });
+    expect(own.id).not.toBe(hidden.id);
+    expect(own.access).toEqual({ kind: "selected", readers: [{ userId: kim.id, name: "Kim" }] });
+    await expect(addPage(kim, workspaceId, { key, access: only() })).resolves.toEqual(own);
+    await expect(addPage(ana, workspaceId, { key, access: only() })).resolves.toEqual(hidden);
+    await trash(kim, workspaceId, own);
+    await trashedDaysAgo(own.id, 30.01);
+    await expect(everythingFor(kim, workspaceId)).resolves.toBe(before);
+
+    const shared = randomUUID();
+    const open = await addPage(ana, workspaceId, { key: shared });
+    const other = await addPage(kim, workspaceId, { key: shared });
+    expect(other.id).not.toBe(open.id);
+    await expect(addPage(kim, workspaceId, { key: shared })).resolves.toEqual(other);
+
+    // The same person can use the key again in another workspace.
+    const elsewhere = await addPage(ana, await found(ana), { key });
+    expect(elsewhere.id).not.toBe(hidden.id);
+  });
+
+  it("gets an ID nobody can choose", async () => {
+    const workspaceId = await team();
+    const [chosen, key] = [randomUUID(), randomUUID()];
+    const input = { key, title: "Mine", body: "", parentId: null, access: everyone };
+    const answer = await kim.send("POST", `/api/workspaces/${workspaceId}/pages`, {
+      ...input,
+      id: chosen,
+    });
+    expect(answer.status).toBe(200);
+    const put = await kim.send("PUT", `/api/workspaces/${workspaceId}/pages/${chosen}`, input);
+    expect(put.status).toBe(404);
+    const ids = (await list(kim, workspaceId)).map(({ id }) => id);
+    expect(ids).toHaveLength(2);
+    expect(ids).not.toContain(chosen);
+    expect(ids).not.toContain(key);
   });
 
   it("refuses text it could not store or show", async () => {
@@ -182,8 +228,8 @@ describe("a page", () => {
       outcome(
         owner.call(
           endpoints.createPage,
-          { workspaceId, pageId: randomUUID() },
-          { title: "Pay", body: "", parentId: null, access: everyone, ...input },
+          { workspaceId },
+          { key: randomUUID(), title: "Pay", body: "", parentId: null, access: everyone, ...input },
         ),
       );
     for (const input of [
@@ -302,14 +348,12 @@ describe("a restricted page", () => {
     await trash(ana, workspaceId, trashed);
     const before = await stored(workspaceId);
 
-    const input = endpoint.input.type === "null" ? null : inputs.get(name);
+    const input = inputFor(name);
     const ask = (actor: Person, pageId: string) =>
       outcome(actor.call(endpoint, { workspaceId, pageId, revision: "1" }, input));
-    const nowhere = [randomUUID(), elsewhere.id, "not-an-id"].map((id) => [owner, id] as const);
     const attempts = [
       [admin, hidden.id] as const,
-      // Creating a page at an unused ID is what this endpoint is for.
-      ...(name === "createPage" ? [] : nowhere),
+      ...[randomUUID(), elsewhere.id, "not-an-id"].map((id) => [owner, id] as const),
       // Readers can restore a page from Trash, and moving it there again changes nothing.
       ...(["trashPage", "restorePage"].includes(name) ? [] : [[ana, trashed.id] as const]),
     ];
@@ -317,19 +361,17 @@ describe("a restricted page", () => {
       await expect(ask(actor, pageId)).resolves.toEqual(missing);
     }
     await expect(stored(workspaceId)).resolves.toEqual(before);
-    expect((await ask(ana, hidden.id))[0]).toBe(name === "createPage" ? 409 : 200);
+    expect((await ask(ana, hidden.id))[0]).toBe(200);
   });
 
-  // Another test may purge an expired page at any moment, and then its ID is free to use.
-  it.each(pageEndpoints.filter(([name]) => name !== "createPage"))(
+  it.each(pageEndpoints)(
     "answers %s like a missing one after 30 days in Trash",
     async (name, endpoint) => {
       const workspaceId = await found(owner);
       const page = await addPage(owner, workspaceId);
       await trashedDaysAgo(page.id, 30.01);
-      const input = endpoint.input.type === "null" ? null : inputs.get(name);
       const params = { workspaceId, pageId: page.id, revision: "1" };
-      await expect(outcome(owner.call(endpoint, params, input))).resolves.toEqual(missing);
+      await expect(outcome(owner.call(endpoint, params, inputFor(name)))).resolves.toEqual(missing);
     },
   );
 
@@ -347,8 +389,8 @@ describe("a restricted page", () => {
     for (const parentId of parents) {
       const create = admin.call(
         endpoints.createPage,
-        { workspaceId, pageId: randomUUID() },
-        { title: "Child", body: "", parentId, access: everyone },
+        { workspaceId },
+        { key: randomUUID(), title: "Child", body: "", parentId, access: everyone },
       );
       await expect(outcome(create)).resolves.toEqual(missing);
     }
@@ -391,7 +433,7 @@ describe("page access", () => {
     const answer = await ana.ask(
       endpoints.setPageAccess,
       { workspaceId, pageId: page.id },
-      only(admin),
+      { access: only(admin), base: only(ana, kim) },
     );
     expect(answer.access).toEqual({
       kind: "selected",
@@ -403,6 +445,34 @@ describe("page access", () => {
     await expect(
       outcome(kim.call(endpoints.page, { workspaceId, pageId: page.id }, null)),
     ).resolves.toEqual(missing);
+  });
+
+  it("is not overwritten by a choice that started from an older one", async () => {
+    const workspaceId = await team();
+    const page = await addPage(ana, workspaceId, { access: only(admin, kim) });
+    const before = only(ana, admin, kim);
+    const removal = () => setAccess(ana, workspaceId, page, only(admin), before);
+    const once = await outcome(removal());
+    expect(once[0]).toBe(200);
+    const settled = await stored(workspaceId);
+    for (const access of [only(kim), only(ana, kim), only(), everyone]) {
+      await expect(outcome(setAccess(admin, workspaceId, page, access, before))).resolves.toEqual(
+        problem(409, "changed_elsewhere"),
+      );
+      await expect(outcome(setAccess(admin, workspaceId, page, access, everyone))).resolves.toEqual(
+        problem(409, "changed_elsewhere"),
+      );
+    }
+    // What already applies can be asked for again, by whoever started from the older access.
+    await expect(outcome(removal())).resolves.toEqual(once);
+    expect((await setAccess(admin, workspaceId, page, only(ana), before)).status).toBe(200);
+    await expect(stored(workspaceId)).resolves.toEqual(settled);
+
+    const now = only(ana, admin);
+    expect((await setAccess(admin, workspaceId, page, everyone, now)).status).toBe(200);
+    await expect(outcome(setAccess(ana, workspaceId, page, only(), now))).resolves.toEqual(
+      problem(409, "changed_elsewhere"),
+    );
   });
 
   it("gives a page back without making a second one", async () => {
@@ -427,8 +497,8 @@ describe("page access", () => {
       );
       const create = ana.call(
         endpoints.createPage,
-        { workspaceId, pageId: randomUUID() },
-        { title: "New", body: "", parentId: null, access: only(reader) },
+        { workspaceId },
+        { key: randomUUID(), title: "New", body: "", parentId: null, access: only(reader) },
       );
       await expect(outcome(create)).resolves.toEqual(problem(400, "invalid"));
     }
@@ -440,8 +510,8 @@ describe("page access", () => {
     await expect(outcome(setAccess(owner, personal, own, only()))).resolves.toEqual(forbidden);
     const create = owner.call(
       endpoints.createPage,
-      { workspaceId: personal, pageId: randomUUID() },
-      { title: "New", body: "", parentId: null, access: only() },
+      { workspaceId: personal },
+      { key: randomUUID(), title: "New", body: "", parentId: null, access: only() },
     );
     await expect(outcome(create)).resolves.toEqual(forbidden);
     expect((await stored(personal)).pages).toHaveLength(2);
@@ -611,16 +681,4 @@ describe("search", () => {
     }
     await expect(search(owner, workspaceId, "salaries")).resolves.toHaveLength(20);
   });
-});
-
-it("lets two workspaces use the same page ID without noticing", async () => {
-  const [first, second] = [await found(owner), await found(ana)];
-  const page = await addPage(owner, first, { title: "Mine" });
-  await expect(addPage(ana, second, { pageId: page.id, title: "Hers" })).resolves.toMatchObject({
-    id: page.id,
-    title: "Hers",
-  });
-  await trash(ana, second, page);
-  await expect(read(owner, first, page)).resolves.toEqual(page);
-  await expect(unrestricted((tx) => tx.page.count({ where: { id: page.id } }))).resolves.toBe(2);
 });
