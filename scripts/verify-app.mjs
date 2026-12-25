@@ -226,6 +226,10 @@ async function down() {
     process.kill(pid, "SIGKILL");
   }
   dropDatabase(databaseUrl(DATABASE));
+  if (instance) {
+    // vite.config.ts gives every port its own cache, and this port was only for this run.
+    rmSync("apps/web/node_modules/.vite/" + instance.webPort, { recursive: true, force: true });
+  }
   rmSync(stateFile, { force: true });
   say("Stopped. Evidence stays in " + evidence);
 }

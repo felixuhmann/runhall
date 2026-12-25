@@ -15,11 +15,12 @@ database.pathname = "/runhall_test_e2e";
 // Runs its own servers on a new, unclaimed installation, beside the one you develop against.
 export default defineConfig({
   testDir: "e2e",
+  fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   use: { ...devices["Desktop Chrome"], baseURL, trace: "retain-on-failure" },
   projects: [
     { name: "claim", testMatch: "installation.spec.ts" },
-    { name: "journeys", testMatch: "foundation.spec.ts", dependencies: ["claim"] },
+    { name: "journeys", testIgnore: "installation.spec.ts", dependencies: ["claim"] },
   ],
   webServer: {
     command: "node scripts/fresh-database.mjs && pnpm run dev",
