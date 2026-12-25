@@ -40,6 +40,11 @@ choose() { # person, name of the menu, what to choose from it
 confirm() { # person, the button that goes ahead
   app as "$1" click "getByRole('alertdialog').getByRole('button', { name: '$2' })"
 }
+set_budget() { # person on the Models screen, US dollars, or "" for no limit
+  app as "$1" click "getByRole('button', { name: 'Set budget' })"
+  app as "$1" fill "getByLabel('Monthly budget in US dollars')" "$2"
+  app as "$1" click "getByRole('button', { name: 'Save budget' })"
+}
 invite() { # person, path of the workspace, address
   app as "$1" goto "$2/settings/members?invite=true"
   app as "$1" fill "getByLabel('Email')" "$3"
@@ -82,5 +87,5 @@ An H1 and one paragraph on what a person can do, then exactly these sections: `S
 3. [Workspaces](workspaces.md) covers creating, switching and editing them, and keeping them apart.
 4. [Members](members.md) covers invitations, joining, roles, ownership, leaving and removal.
 5. [Pages](pages.md) covers writing, linking, restricting, searching, deleting and restoring pages, and two people editing one.
-6. [Models](models.md) covers connecting, testing, picking and removing the models that answer questions.
-7. [Ask](ask.md) covers asking a question, leaving and returning, stopping, and who can see it.
+6. [Models](models.md) covers connecting, testing, picking and removing the models that answer questions, and a monthly budget.
+7. [Ask](ask.md) covers asking a question, leaving and returning, adding a message, stopping, continuing, what it used, and who can see it.

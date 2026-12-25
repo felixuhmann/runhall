@@ -1,14 +1,16 @@
 import { can, endpoints } from "@company/shared";
-import type { ModelConnection, ModelSettings } from "@company/shared";
+import type { Budget, ModelConnection, ModelSettings } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { Cpu, MoreHorizontal } from "lucide-react";
+import { Cpu, MoreHorizontal, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { BudgetDialog } from "@/components/budget-dialog";
 import { Confirm } from "@/components/confirm";
 import { ConnectionDialog } from "@/components/connection-dialog";
 import { Loaded } from "@/components/feedback";
 import { FormField } from "@/components/form-field";
 import { Screen } from "@/components/screen";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -47,7 +49,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { call } from "@/lib/api";
-import { explain } from "@/lib/messages";
+import { explain, formatAmount } from "@/lib/messages";
 import { modelsQuery, useChange } from "@/lib/queries";
 import { UnknownScreen, useShell } from "@/routes/shell";
 
@@ -80,6 +82,7 @@ function ManageModels() {
           settings.connections.length > 0 ? (
             <>
               <AskModelCard settings={settings} />
+              <BudgetCard settings={settings} />
               {settings.connections.map((connection) => (
                 <ConnectionCard
                   key={connection.id}
@@ -173,6 +176,57 @@ function AskModelCard({ settings: { connections, ask } }: { settings: ModelSetti
       </CardContent>
     </Card>
   );
+}
+
+function BudgetCard({ settings: { connections, ask, budget, used } }: { settings: ModelSettings }) {
+  const [isSetting, setIsSetting] = useState(false);
+  const asked = connections
+    .find(({ id }) => id === ask?.connectionId)
+    ?.models.find(({ name }) => name === ask?.model);
+  if (!asked) {
+    return null;
+  }
+  const unit = asked.reportsCost ? "usd" : "tokens";
+  const limit = budget?.unit === unit ? ` of ${formatAmount(unit, budget.amount)}` : "";
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Monthly budget</CardTitle>
+        <CardDescription>
+          Used this month: {formatAmount(unit, used[unit])}
+          {limit}.{budget ? null : " There is no limit."}
+        </CardDescription>
+        <CardAction>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setIsSetting(true);
+            }}
+          >
+            Set budget
+          </Button>
+        </CardAction>
+      </CardHeader>
+      {budget && budget.unit !== unit ? (
+        <CardContent>
+          <Alert role="note">
+            <TriangleAlert />
+            <AlertDescription>{explainOtherUnit(budget)}</AlertDescription>
+          </Alert>
+        </CardContent>
+      ) : null}
+      <BudgetDialog isOpen={isSetting} onOpenChange={setIsSetting} unit={unit} budget={budget} />
+    </Card>
+  );
+}
+
+/** What a budget means for a model that is measured in the other unit. */
+function explainOtherUnit({ unit, amount }: Budget): string {
+  const budget = `The budget of ${formatAmount(unit, amount)}`;
+  return unit === "tokens"
+    ? `${budget} still applies. Setting one in US dollars replaces it.`
+    : `${budget} does not count this model, because its endpoint does not report charges. Set one in tokens.`;
 }
 
 function ConnectionCard({

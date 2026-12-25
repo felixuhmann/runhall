@@ -15,7 +15,7 @@ Dashed boxes are new. Solid ones exist and stay the same.
 
 **Change.** A member asks a question and gets an answer from the workspace’s pages, with links to the pages used. A quick question takes seconds. A hard one can read a hundred pages while the person does something else. Search, pages and who can read them stay unchanged.
 
-**The founder approved building this on 25 December 2026. PR 1 and 2 are built and described in [model connections](README.md#model-connections) and [questions on a worker](README.md#questions-on-a-worker). The rest is not.** It covers parts of [MEM-2](../requirements/company-brain.md#mem-2-ask-for-a-reason), [MEM-13](../requirements/company-brain.md#mem-13-ask-the-brain-in-conversation), [MODEL-1](../requirements/providers.md#model-1-bring-an-endpoint) and [MODEL-2](../requirements/providers.md#model-2-account-for-usage). Those stories stay Draft, because their other criteria are not approved. How a run survives, pauses and handles long work is in [agent runs](agent-runs.md).
+**The founder approved building this on 25 December 2026. PR 1 to 3 are built and described in [model connections](README.md#model-connections), [questions on a worker](README.md#questions-on-a-worker) and [long questions](README.md#long-questions). PR 4 is not.** It covers parts of [MEM-2](../requirements/company-brain.md#mem-2-ask-for-a-reason), [MEM-13](../requirements/company-brain.md#mem-13-ask-the-brain-in-conversation), [MODEL-1](../requirements/providers.md#model-1-bring-an-endpoint) and [MODEL-2](../requirements/providers.md#model-2-account-for-usage). Those stories stay Draft, because their other criteria are not approved. How a run survives, pauses and handles long work is in [agent runs](agent-runs.md).
 
 ## What the person can do
 

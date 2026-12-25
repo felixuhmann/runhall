@@ -61,7 +61,10 @@ const inputs = (memberId: string, connectionId: string) =>
       },
     ],
     ["ask", { question: "Who?" }],
+    ["sendMessage", { id: randomUUID(), text: "Only 2026" }],
+    ["continueRun", { id: randomUUID(), text: null }],
     ["setAskModel", { connectionId, model: "works" }],
+    ["setBudget", { budget: { unit: "usd", amount: 20 } }],
   ]);
 
 let owner: Person;
@@ -103,6 +106,7 @@ describe.each(inWorkspace)("%s", (name, endpoint) => {
       revision: "1",
       connectionId,
       conversationId,
+      position: "1",
     };
     // A test that moves the clock forward makes Better Auth delete everyone's older resets.
     const since = new Date();
@@ -152,6 +156,7 @@ const anyParams = {
   revision: "1",
   connectionId: randomUUID(),
   conversationId: randomUUID(),
+  position: "1",
 };
 
 describe("signed out", () => {

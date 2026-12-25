@@ -13,10 +13,13 @@ export interface Job {
   runId: string;
 }
 
-/** A job as a worker gets it. Each worker that gets the same job has a higher attempt. */
+/** A job as a worker gets it. Each worker that gets the same run has a higher attempt. */
 export interface Delivery extends Job {
   attempt: number;
 }
+
+/** `claim` is the last one the run had, because a new job counts its own attempts from zero. */
+type StoredJob = Job & { claim?: number };
 
 export type Queue = ReturnType<typeof openQueue>;
 
@@ -55,7 +58,7 @@ export function openQueue(connectionString: string, onError: (error: Error) => v
     ready: () => (sender ??= startSender()),
 
     /** Saved and rolled back with everything else in the transaction. */
-    add: async (tx: Transaction, conversationId: string, job: Job) => {
+    add: async (tx: Transaction, conversationId: string, job: StoredJob) => {
       const boss = await (sender ??= startSender());
       const id = await boss.send(QUEUE, job, {
         db: fromPrisma(tx),
@@ -83,7 +86,7 @@ export function openQueue(connectionString: string, onError: (error: Error) => v
       });
       await boss.start();
       const active = new Set<Promise<void>>();
-      await boss.work<Job>(
+      await boss.work<StoredJob>(
         QUEUE,
         {
           localConcurrency: concurrency,
@@ -92,7 +95,8 @@ export function openQueue(connectionString: string, onError: (error: Error) => v
         },
         async ([job]) => {
           if (job) {
-            const working = work({ ...job.data, attempt: job.retryCount + 1 }, job.signal);
+            const { claim = 0, ...data } = job.data;
+            const working = work({ ...data, attempt: claim + job.retryCount + 1 }, job.signal);
             active.add(working);
             await working.finally(() => active.delete(working));
           }

@@ -1,7 +1,15 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { linkFor } from "./mail.ts";
-import { createWorkspace, heading, invite, joinAsNewAccount, newPerson, signUp } from "./person.ts";
+import {
+  createWorkspace,
+  heading,
+  invite,
+  joinAsNewAccount,
+  newPerson,
+  setBudget,
+  signUp,
+} from "./person.ts";
 
 const MODELS = "http://127.0.0.1:" + process.env.E2E_MODEL_PORT;
 
@@ -70,6 +78,10 @@ test("a member asks, leaves, returns to the answer and opens the page it names",
   const returned = await ana.page.context().newPage();
   await returned.goto(address);
   await expect(returned.getByText("Searched for “launch” · 1 page")).toBeVisible();
+  await returned.getByRole("button", { name: "What it got" }).last().click();
+  await expect(
+    returned.getByRole("listitem").getByText("The launch moved because of the supplier."),
+  ).toBeVisible();
   const answer = returned.getByRole("region", { name: "Answer" });
   await expect(answer).toContainText("The launch moved because of the supplier.", {
     timeout: 20_000,
@@ -94,4 +106,94 @@ test("Stop keeps the text so far", async ({ browser }) => {
   await expect(page.getByText("You stopped this.")).toBeVisible();
   await expect(page.getByText(/Thought 3\./u)).toBeVisible();
   await expect(page.getByText("The pages do not say.")).toHaveCount(0);
+});
+
+test("a person adds messages, continues a paused question and sees what it cost", async ({
+  browser,
+}) => {
+  const mira = await newPerson(browser, "Mira Klein");
+  const { page } = mira;
+  await signUp(mira);
+  const workspace = await createWorkspace(page, "Private", "Mira’s notes");
+  await connect(page, workspace, "steps-4-every-1500");
+  const models = await page.context().newPage();
+  await models.goto(workspace + "/settings/models");
+  await page.goto(workspace + "/brain");
+  await ask(page, "What is long?");
+  await expect(page.getByText("Searched for “step 1”")).toBeVisible();
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(page.getByLabel("Add a message")).toHaveAccessibleDescription("Enter a message.");
+  await page.getByLabel("Add a message").fill("Only this year");
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(page.getByRole("listitem").filter({ hasText: "Only this year" })).toBeVisible();
+  await expect(page.getByLabel("Add a message")).toHaveValue("");
+
+  await setBudget(models, "0.0001");
+  await expect(models.getByText("The budget is saved.")).toBeVisible();
+  await expect(page.getByRole("status")).toContainText("has used its model budget");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("alert")).toContainText("has used its model budget");
+  await setBudget(models, "");
+  await expect(models.getByText("Ask has no monthly budget.")).toBeVisible();
+  await page.getByLabel("Message (optional)").fill("Be brief");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("region", { name: "Answer" })).toHaveText("Done after 4 steps.", {
+    timeout: 20_000,
+  });
+  await expect(page.getByText("Used $0.000625.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Continue" })).toHaveCount(0);
+
+  await page.reload();
+  await page.getByText("What Ask looked at").click();
+  await expect(page.getByText(/^Searched for/u)).toHaveCount(4);
+  await expect(page.getByText("Only this year")).toBeVisible();
+  await expect(page.getByText(/You continued\./u)).toBeVisible();
+  await expect(page.getByText("Be brief")).toBeVisible();
+});
+
+test("a long question shows every step and where a summary took over", async ({ browser }) => {
+  const mira = await newPerson(browser, "Mira Klein");
+  const { page } = mira;
+  await signUp(mira);
+  const workspace = await createWorkspace(page, "Private", "Mira’s notes");
+  await connect(page, workspace, "notes-40-within-1200");
+  await page.goto(workspace + "/brain");
+  await ask(page, "What do the notes say?");
+  await expect(page.getByRole("region", { name: "Answer" })).toHaveText("Done after 40 notes.", {
+    timeout: 20_000,
+  });
+  await page.getByText("What Ask looked at").click();
+  await expect(page.getByText(/^Searched for/u)).toHaveCount(40);
+  await page
+    .getByText(/worked with a summary of the first/u)
+    .first()
+    .click();
+  await expect(page.getByText(/Took everything up to note/u).first()).toBeVisible();
+});
+
+test("a late response does not hide what happens now", async ({ browser }) => {
+  const mira = await newPerson(browser, "Mira Klein");
+  await signUp(mira);
+  const { page } = mira;
+  const workspace = await createWorkspace(page, "Team", "Forma Studio");
+  await connect(page, workspace, "refuses-429-for-60");
+  // The screen loads the question again when it opens. That gets what the API said at first, late.
+  let body = "";
+  await page.route(/\/conversations\/[^/]+$/u, async (route) => {
+    if (route.request().method() === "PUT") {
+      const response = await route.fetch();
+      body = await response.text();
+      await route.fulfill({ response, body });
+      return;
+    }
+    await expect(page.getByRole("status")).toContainText("Trying again");
+    await route.fulfill({
+      contentType: "application/json",
+      body: body.replace("Will it answer?", "This came late."),
+    });
+  });
+  await page.goto(workspace + "/brain");
+  await ask(page, "Will it answer?");
+  await expect(page.getByText("This came late.")).toBeVisible();
+  await expect(page.getByRole("status")).toContainText("Trying again");
 });

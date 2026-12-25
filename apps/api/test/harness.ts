@@ -1,7 +1,8 @@
 import { randomInt, randomUUID } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
 import { connect } from "@company/db";
 import type { Transaction } from "@company/db";
-import { endpoints } from "@company/shared";
+import { endpoints, isUnderWay } from "@company/shared";
 import type {
   Conversation,
   MemberRole,
@@ -275,10 +276,18 @@ export async function connectModels(
   return connectionId;
 }
 
-export async function pickModel(owner: Person, workspaceId: string, model: string, key?: string) {
+export async function pickModel(
+  owner: Person,
+  workspaceId: string,
+  model: string,
+  {
+    key = null,
+    contextWindow = 32_000,
+  }: { key?: string | null; contextWindow?: number | null } = {},
+) {
   const connectionId = await connectModels(owner, workspaceId, {
-    key: key ?? null,
-    models: [{ name: model, contextWindow: 32_000 }],
+    key,
+    models: [{ name: model, contextWindow }],
   });
   await owner.ask(endpoints.setAskModel, { workspaceId }, { connectionId, model });
 }
@@ -289,22 +298,55 @@ export async function askNew(asker: Person, workspaceId: string, question: strin
   return target;
 }
 
-export function untilRun(
+export const setBudget = (
+  owner: Person,
+  workspaceId: string,
+  budget: z.input<typeof endpoints.setBudget.input>["budget"],
+) => owner.ask(endpoints.setBudget, { workspaceId }, { budget });
+
+export const say = (asker: Person, target: Target, text: string, id: string = randomUUID()) =>
+  asker.ask(endpoints.sendMessage, target, { id, text });
+
+export const goOn = (
   asker: Person,
-  target: { workspaceId: string; conversationId: string },
+  target: Target,
+  { id = randomUUID(), text = null }: { id?: string; text?: string | null } = {},
+) => asker.ask(endpoints.continueRun, target, { id, text });
+
+export type Target = Awaited<ReturnType<typeof askNew>>;
+
+export const requestsAbout = (question: string) =>
+  modelServer.requests.filter(({ body }) => (JSON.stringify(body) ?? "").includes(question));
+
+export const read = (asker: Person, target: Target) =>
+  asker.ask(endpoints.conversation, target, null);
+
+/** The jobs of one conversation in the queue. */
+export const jobsOf = ({ conversationId }: Target) =>
+  unrestricted(
+    (tx) => tx.$queryRaw<Array<{ data: unknown; state: string }>>`
+      SELECT data, state::text FROM pgboss.job WHERE singleton_key LIKE ${"%" + conversationId}`,
+  );
+
+/** Fails at once when the run ends or pauses in another way. */
+export async function untilRun(
+  asker: Person,
+  target: Target,
   status: RunStatus,
   timeout = 15_000,
 ): Promise<Conversation> {
-  return vi.waitFor(
-    async () => {
-      const conversation = await asker.ask(endpoints.conversation, target, null);
-      if (conversation.run.status !== status) {
-        throw new Error("The run is " + conversation.run.status + ", not " + status);
-      }
+  const deadline = Date.now() + timeout;
+  for (;;) {
+    const conversation = await read(asker, target);
+    const { run } = conversation;
+    if (run.status === status) {
       return conversation;
-    },
-    { timeout, interval: 50 },
-  );
+    }
+    if (!isUnderWay(run.status) || Date.now() > deadline) {
+      throw new Error(`The run is ${run.status} (${run.reason}), not ${status}`);
+    }
+    await sleep(50);
+  }
 }
 
 /** Who can read a page now, in the form a request names it. */
@@ -378,6 +420,8 @@ export function stored(workspaceId: string) {
       orderBy: [{ connectionId: "asc" }, { name: "asc" }],
     }),
     askModel: await tx.askModel.findUnique({ where: { workspaceId } }),
+    budget: await tx.budget.findUnique({ where: { workspaceId } }),
+    usage: await tx.modelUsage.findMany({ where: { workspaceId } }),
     conversations: await tx.conversation.findMany({ where: { workspaceId } }),
     runs: await tx.run.findMany({ where: { workspaceId }, orderBy: { createdAt: "asc" } }),
     log: await tx.event.findMany({

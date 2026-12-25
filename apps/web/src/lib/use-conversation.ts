@@ -1,8 +1,9 @@
 import { endpoints, isUnderWay } from "@company/shared";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import type { ContinueInput, Conversation } from "@company/shared";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { fillPath } from "./api.ts";
-import { mergeConversation } from "./ask.ts";
+import { call, codeOf, fillPath } from "./api.ts";
+import { mergeConversation, mergeResponse } from "./ask.ts";
 import { conversationQuery } from "./queries.ts";
 
 const RETRY_MS = 2000;
@@ -41,4 +42,32 @@ export function useConversation(workspaceId: string, conversationId: string) {
   }, [client, workspaceId, conversationId, isOpen, attempt]);
 
   return query;
+}
+
+/** Adds a message to a run, or continues it when it is paused. */
+export function useSay(
+  workspaceId: string,
+  { id: conversationId, run }: Pick<Conversation, "id" | "run">,
+) {
+  const client = useQueryClient();
+  // The same for every try, so that sending again adds it once.
+  const [id, setId] = useState(() => crypto.randomUUID());
+  return useMutation({
+    mutationFn: ({ text }: Pick<ContinueInput, "text">) => {
+      const target = { workspaceId, conversationId };
+      return run.status === "paused" || text === null
+        ? call(endpoints.continueRun, target, { id, text })
+        : call(endpoints.sendMessage, target, { id, text });
+    },
+    onSuccess: (update) => {
+      setId(crypto.randomUUID());
+      const { queryKey } = conversationQuery(workspaceId, conversationId);
+      client.setQueryData(queryKey, (saved) => mergeResponse(saved, update));
+    },
+    onError: (error) => {
+      if (codeOf(error) === "already_created") {
+        setId(crypto.randomUUID());
+      }
+    },
+  });
 }

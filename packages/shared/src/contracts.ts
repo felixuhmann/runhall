@@ -221,11 +221,34 @@ export const modelConnection = z.object({
   name: z.string(),
   address: z.string(),
   hasKey: z.boolean(),
-  models: z.array(z.object({ name: z.string(), contextWindow: z.int().nullable() })),
+  models: z.array(
+    z.object({
+      name: z.string(),
+      contextWindow: z.int().nullable(),
+      /** Whether its endpoint says what a request costs. */
+      reportsCost: z.boolean(),
+    }),
+  ),
 });
+
+const BUDGET = "Enter an amount above zero, or leave it empty.";
+const amount = z.number(BUDGET).positive(BUDGET);
+/** What a workspace may use in a calendar month, in UTC. */
+export const budget = z.discriminatedUnion("unit", [
+  z.object({ unit: z.literal("usd"), amount: amount.max(1_000_000, "Use 1,000,000 or less.") }),
+  z.object({
+    unit: z.literal("tokens"),
+    amount: amount
+      .int("Enter a whole number of tokens.")
+      .max(1_000_000_000_000, "Use 1,000,000,000,000 or less."),
+  }),
+]);
 export const modelSettings = z.object({
   connections: z.array(modelConnection),
   ask: askModel.nullable(),
+  budget: budget.nullable(),
+  /** What endpoints reported this month. `usd` leaves out requests without a charge. */
+  used: z.object({ usd: z.number(), tokens: z.number() }),
 });
 /** Why a model failed its test. The endpoint's own words can repeat the key, so they stay out. */
 export const modelFailureReason = z.enum([
@@ -250,15 +273,18 @@ export const saveConnectionResult = z.discriminatedUnion("saved", [
 ]);
 
 export const QUESTION_LENGTH = 10_000;
-export const askInput = z.object({
-  question: z
+const words = (missing: string) =>
+  z
     .string()
     .trim()
     .overwrite((text) => text.replaceAll(/\r\n?/gu, "\n"))
-    .min(1, "Enter a question.")
+    .min(1, missing)
     .max(QUESTION_LENGTH, `Use ${QUESTION_LENGTH.toLocaleString("en")} characters or fewer.`)
-    .regex(printableLines, UNPRINTABLE),
-});
+    .regex(printableLines, UNPRINTABLE);
+export const askInput = z.object({ question: words("Enter a question.") });
+/** `id` is new for each message, and stays the same when someone sends the request again. */
+export const messageInput = z.object({ id: pickedId, text: words("Enter a message.") });
+export const continueInput = messageInput.extend({ text: messageInput.shape.text.nullable() });
 
 /** What Ask looked at. `found` is null until it is known. A page is null until it opens. */
 export const lookup = z.discriminatedUnion("kind", [
@@ -268,20 +294,40 @@ export const lookup = z.discriminatedUnion("kind", [
     page: z.object({ id, title: z.string() }).nullable(),
     isDone: z.boolean(),
   }),
+  z.object({ kind: z.literal("step"), position: z.int() }),
 ]);
 const reply = z.object({ text: z.string(), lookups: z.array(lookup) });
 const position = z.int();
+export const pauseReason = z.enum([
+  "model_failed",
+  "no_model",
+  "too_many_steps",
+  "worker_lost",
+  "repeated_call",
+  "budget_used_up",
+  "too_long",
+]);
 /** The part of an event that its asker sees, in the order it happened. */
 export const conversationEvent = z.discriminatedUnion("kind", [
   z.object({ position, kind: z.literal("question"), text: z.string() }),
-  /** The last step of a complete run has no lookups. Its text is the answer. */
+  /** Something the person added while the run was going on. */
+  z.object({ position, kind: z.literal("message"), text: z.string() }),
+  /** A step without lookups is an answer. Another one can follow after a message or Continue. */
   reply.extend({ position, kind: z.literal("step") }),
+  /** From here on, the model works with this text instead of the steps up to and with `upTo`. */
+  z.object({ position, kind: z.literal("summary"), text: z.string(), upTo: position }),
+  /** The person chose Continue after the run had paused for this reason. */
+  z.object({
+    position,
+    kind: z.literal("continued"),
+    text: z.string().nullable(),
+    reason: pauseReason,
+  }),
   z.object({ position, kind: z.literal("stopped"), text: z.string() }),
 ]);
 export const runStatus = z.enum(["queued", "running", "complete", "stopped", "paused"]);
 export const isUnderWay = (status: z.infer<typeof runStatus>) =>
   status === "queued" || status === "running";
-export const pauseReason = z.enum(["model_failed", "no_model", "too_many_steps", "worker_lost"]);
 export const conversation = z.object({
   id,
   events: z.array(conversationEvent),
@@ -290,21 +336,37 @@ export const conversation = z.object({
     /** Null unless the run is paused. */
     reason: pauseReason.nullable(),
     /** The step in progress, or the one that was cut off when the run paused. */
-    draft: reply.nullable(),
+    draft: reply
+      .extend({ doing: z.enum(["retrying", "summarizing"]).nullable().default(null) })
+      .nullable(),
+    /**
+     * What it used, or null while it is under way. `usd` is null unless every request reported its
+     * charge. `isAtLeast` says that a request ended without reporting.
+     */
+    used: z
+      .object({ usd: z.number().nullable(), tokens: z.number(), isAtLeast: z.boolean() })
+      .nullable(),
   }),
 });
 
+/** What each lookup of one step gave the model, as Markdown, in the order of the lookups. */
+export const stepResults = z.object({ results: z.array(z.string()) });
+
 export type AskInput = z.infer<typeof askInput>;
+export type MessageInput = z.infer<typeof messageInput>;
+export type ContinueInput = z.infer<typeof continueInput>;
 export type Lookup = z.infer<typeof lookup>;
 export type Reply = z.infer<typeof reply>;
 export type ConversationEvent = z.infer<typeof conversationEvent>;
 export type RunStatus = z.infer<typeof runStatus>;
 export type PauseReason = z.infer<typeof pauseReason>;
 export type Conversation = z.infer<typeof conversation>;
+export type StepResults = z.infer<typeof stepResults>;
 
 export type SaveConnectionInput = z.infer<typeof saveConnectionInput>;
 export type AskModel = z.infer<typeof askModel>;
 export type ModelConnection = z.infer<typeof modelConnection>;
+export type Budget = z.infer<typeof budget>;
 export type ModelSettings = z.infer<typeof modelSettings>;
 export type ModelFailure = z.infer<typeof modelFailure>;
 export type SaveConnectionResult = z.infer<typeof saveConnectionResult>;
@@ -352,6 +414,8 @@ export const problemCode = z.enum([
   "key_required",
   "connections_full",
   "no_model",
+  "budget_used_up",
+  "run_ended",
 ]);
 export type ProblemCode = z.infer<typeof problemCode>;
 export const problem = z.object({ error: problemCode });

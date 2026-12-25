@@ -75,11 +75,12 @@ export async function testModel(
   modelFetch: ModelFetch,
   endpoint: ModelEndpoint,
   model: string,
-): Promise<ModelFailure | null> {
+): Promise<{ failure: ModelFailure } | { reportsCost: boolean }> {
+  const fail = (failure: Omit<ModelFailure, "model">) => ({ failure: { model, ...failure } });
   const codeWord = randomUUID().slice(0, 8);
   let isToolUsed = false;
   let text = "";
-  const { stream } = streamText({
+  const reply = streamText({
     model: languageModel(modelFetch, endpoint, model),
     prompt: "Call the code_word tool. Then answer with the code word it returned.",
     tools: {
@@ -100,12 +101,12 @@ export async function testModel(
     onError: () => undefined,
   });
   try {
-    for await (const part of stream) {
+    for await (const part of reply.stream) {
       if (part.type === "abort") {
-        return { model, reason: "timed_out" };
+        return fail({ reason: "timed_out" });
       }
       if (part.type === "error") {
-        return { model, ...explainFailure(part.error) };
+        return fail(explainFailure(part.error));
       }
       if (part.type === "text-delta") {
         text += part.text;
@@ -113,12 +114,33 @@ export async function testModel(
     }
   } catch {
     // The SDK throws, instead of sending an error part, when the connection drops during an answer.
-    return { model, reason: "endpoint_error" };
+    return fail({ reason: "endpoint_error" });
   }
   if (!isToolUsed) {
-    return { model, reason: "no_tools" };
+    return fail({ reason: "no_tools" });
   }
-  return text.toLowerCase().includes(codeWord) ? null : { model, reason: "no_answer" };
+  if (!text.toLowerCase().includes(codeWord)) {
+    return fail({ reason: "no_answer" });
+  }
+  const { usage: used } = await reply.finalStep;
+  return { reportsCost: reportedCost(used.raw) !== null };
+}
+
+const usage = z.object({
+  cost: z.number(),
+  is_byok: z.boolean().nullish(),
+  cost_details: z.object({ upstream_inference_cost: z.number().nullish() }).nullish(),
+});
+
+/** What an endpoint says it charged, in US dollars. Null when it does not say, or only in part. */
+export function reportedCost(raw: unknown): number | null {
+  const { data } = usage.safeParse(raw);
+  if (!data) {
+    return null;
+  }
+  // With the workspace's own provider key, `cost` leaves out what the provider charges.
+  const upstream = data.is_byok ? data.cost_details?.upstream_inference_cost : 0;
+  return typeof upstream === "number" ? data.cost + upstream : null;
 }
 
 const tokens = z.int().positive().max(100_000_000).optional().catch(undefined);

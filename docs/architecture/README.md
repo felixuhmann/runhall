@@ -107,9 +107,27 @@ This is the second part of [Ask](ask.md). A member asks a question on the brain 
 
 **The browser follows a stream.** The API looks for news every 300 milliseconds and checks membership each time. It also checks the session before it sends anything. After a lost connection, the browser continues from the last event it saw.
 
-**A run that cannot continue pauses and says why.** The reasons are a model that did not finish its answer, no chosen model, 500 steps, or a step that lost its worker more than five times. A model did not finish when it failed, sent nothing for two minutes, ran out of room or wrote more than 500,000 characters in one reply. Continuing a paused run is not built yet.
+**A run that cannot continue pauses and says why.** The reasons are no chosen model, a model that did not finish its answer, a conversation too long for the model, a used-up budget, a repeated tool call, 500 steps, or a step that lost its worker more than five times. [Long questions](README.md#long-questions) explains the limits.
 
 The crash test runs 50 questions of 40 steps each while killing workers at random. Run it with `pnpm run test:crashes`.
+
+## Long questions
+
+This is the third part of [Ask](ask.md). A question can take hundreds of steps. The person can steer it, the model keeps an overview, and nothing runs or costs without end.
+
+**A message joins the next step.** The person can write while Ask works. The message is saved as an event, the step in progress finishes, and the next one reads it. The browser gives each message an ID, so sending it again adds it once. A message that arrives while the model finishes its answer keeps the run going.
+
+**A summary replaces older steps for the model only.** Before a request would fill 85% of the model’s window, the model sums up the older steps. Everything the person said stays word for word, and so do the newest steps. The model can read an earlier step again with `read_step`. The screen shows every original step and where each summary took over. A finished step opens to show what the model got from it at the time. The window comes from the endpoint or the owner. If neither gives one, a summary is made when the endpoint says that a request is too long.
+
+**A failed request is tried again.** Waits grow from 2 seconds to a minute, or last as long as the endpoint asks, up to 5 minutes. After five failures the run pauses. A model that sends nothing for 2 minutes counts as failed, or 5 minutes at a private address. If a failed reply still reports its charge, the budget counts it. A wrong key or address pauses at once.
+
+**A loop ends.** After the same tool call three times in a row, the model is told that the result will not change. After 20 the run pauses. Step 500 answers without tools and then the run pauses too.
+
+**The owner can set a monthly budget.** It covers all questions in the workspace in a calendar month, in UTC. It counts US dollars when the test of the picked model showed that its endpoint reports the charge, and tokens otherwise. No price list is used. A budget in dollars does not stop a model that reports no charge, so the Models screen warns the owner to set one in tokens. The budget is checked before each request, so requests already on their way can go slightly over it.
+
+**Continue goes on from the last finished step.** Every pause says why and keeps the work. Continue can carry a message, and it starts the counts of steps and repeated calls again.
+
+**A finished question shows what it used.** The amount says “at least” when a request ended without a report, for example because its worker died.
 
 ## Proposed first build
 
@@ -117,7 +135,7 @@ Start with one question two teammates can answer from shared company memory. Thi
 
 1. **Workspace access.** Use Better Auth, create a company and invite a second person. Give the founder a separate private workspace. Verify membership on every request and keep two tabs in their respective workspaces. Cover [switching](../requirements/team.md#team-9-create-and-switch-workspaces) and [isolation](../requirements/team.md#team-11-keep-workspaces-isolated) before storing company content.
 2. **Shared evidence.** Save a versioned Markdown page explaining why a launch moved from May 4 to May 11. Use the same title with a different date in the private workspace. Apply [page restrictions](../requirements/team.md#team-5-add-finer-read-permissions) before retrieval. Start with PostgreSQL text search and retain source passages and revisions for citations.
-3. **Ask the Brain.** The [plan](ask.md) is approved. Its first two parts, [model connections](README.md#model-connections) and [questions on a worker](README.md#questions-on-a-worker), are built. It runs on durable [agent runs](agent-runs.md). The second person asks [why the launch moved](../requirements/company-brain.md#mem-2-ask-for-a-reason), opens the exact source and [asks a follow-up](../requirements/company-brain.md#mem-13-ask-the-brain-in-conversation). Use a workspace-funded provider and a deterministic test substitute. Test again after editing the page, restricting access and revoking membership. The next answer must use current permitted evidence or state what is missing. Verify no private passage entered the model request, response or citation.
+3. **Ask the Brain.** The [plan](ask.md) is approved. Its first three parts, [model connections](README.md#model-connections), [questions on a worker](README.md#questions-on-a-worker) and [long questions](README.md#long-questions), are built. It runs on durable [agent runs](agent-runs.md). The second person asks [why the launch moved](../requirements/company-brain.md#mem-2-ask-for-a-reason), opens the exact source and [asks a follow-up](../requirements/company-brain.md#mem-13-ask-the-brain-in-conversation). Use a workspace-funded provider and a deterministic test substitute. Test again after editing the page, restricting access and revoking membership. The next answer must use current permitted evidence or state what is missing. Verify no private passage entered the model request, response or citation.
 
 Use [NFR-01 and NFR-02](../NON_FUNCTIONAL.md#nfr-01-workspace-isolation) on the implemented surfaces with two browser sessions. Add the agent decision loop once the evidence path works. This workflow needs no personal subscription, desktop release, transcription vendor or workflow engine.
 
@@ -244,7 +262,7 @@ Proposed design — bundle the web client in an isolated renderer. Expose a narr
 ## Decisions deliberately left open
 
 - **Accounts.** Decide who may register on a public installation and how an operator recovers access without email. See the [foundation record](../meetings/2026-12-25/decisions.md#foundation-slice).
-- **Execution.** The hosted worker is [our own loop on the Vercel AI SDK](../meetings/2026-12-25/decisions.md#agent-runtime). The approved [agent runs](agent-runs.md) design keeps every step in PostgreSQL and is not built. How agents that write outside Runhall confirm their effects, and whether hosted agents get a sandbox, is still open.
+- **Execution.** The hosted worker is [our own loop on the Vercel AI SDK](../meetings/2026-12-25/decisions.md#agent-runtime). The approved [agent runs](agent-runs.md) design keeps every step in PostgreSQL and is built for Ask. How agents that write outside Runhall confirm their effects, and whether hosted agents get a sandbox, is still open.
 - **Search.** Establish a labeled workload before adding a vector extension, graph database or reranker.
 - **Desktop and audio.** Verify minimum macOS and Electron versions, signed packaging, supported browser inputs and transcription service retention before advertising compatibility.
 - **Landing page.** Deferred. No marketing workspace.

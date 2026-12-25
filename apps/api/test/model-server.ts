@@ -24,17 +24,21 @@ const models = [
   { id: "never-ends" },
   { id: "says-nothing" },
   { id: "sends-nul" },
+  { id: "repeats" },
+  { id: "repeats-until-told" },
+  { id: "rereads" },
+  { id: "outgrows" },
 ];
 
 const chatRequest = z.object({
   model: z.string(),
-  messages: z.array(z.object({ role: z.string(), content: z.unknown() })),
+  messages: z.array(z.looseObject({ role: z.string(), content: z.unknown() })),
   tools: z.array(z.object({ function: z.object({ name: z.string() }) })).default([]),
 });
 type ChatRequest = z.output<typeof chatRequest>;
 
 type Reply =
-  | { kind: "json"; status: number; body: unknown }
+  | { kind: "json"; status: number; body: unknown; headers?: Record<string, string> }
   | {
       kind: "stream";
       chunks: Array<object>;
@@ -55,12 +59,13 @@ const chunk = (delta: object, finish: string | null = null) => ({
   model: "scripted",
   choices: [{ index: 0, delta, finish_reason: finish }],
 });
-const usage = {
-  ...chunk({}),
-  choices: [],
-  usage: { prompt_tokens: 20, completion_tokens: 5, total_tokens: 25, cost: 0.000125 },
-};
-
+const report = (usage: object) => ({ ...chunk({}), choices: [], usage });
+const usage = report({
+  prompt_tokens: 20,
+  completion_tokens: 5,
+  total_tokens: 25,
+  cost: 0.000125,
+});
 const say = (...texts: Array<string>) => ({
   kind: "stream" as const,
   chunks: [
@@ -68,6 +73,13 @@ const say = (...texts: Array<string>) => ({
     chunk({}, "stop"),
     usage,
   ],
+});
+
+const UNPRICED = { prompt_tokens: 20, completion_tokens: 5 };
+/** Replaces what a reply says it used. */
+const using = (reply: ReturnType<typeof say>, used: object) => ({
+  ...reply,
+  chunks: reply.chunks.map((part) => (part === usage ? report(used) : part)),
 });
 
 let calls = 0;
@@ -122,18 +134,112 @@ const slowly = (text: string): Reply => ({
   wait: { next: 200 },
 });
 
-function work({ model, messages }: ChatRequest, authorization: string): Reply | null {
-  const [, steps, wait = "0"] = /^steps-(\d+)(?:-every-(\d+))?$/u.exec(model) ?? [];
+const isSummarizing = ({ messages }: ChatRequest) =>
+  String(messages[0]?.content).startsWith("You are a context summarization assistant");
+
+/** Takes this many notes, and refuses requests above this many tokens, as a small model does. */
+function takeNotes(request: ChatRequest, notes: number, limit: number): Reply {
+  const sent = JSON.stringify(request.messages);
+  const tokens = Math.ceil(sent.length / 4);
+  if (tokens > limit) {
+    return failure(400, `This model's maximum context length is ${limit} tokens.`);
+  }
+  const taken = Math.max(0, ...[...sent.matchAll(/note (\d+)/gu)].map(([, note]) => Number(note)));
+  const reply = isSummarizing(request)
+    ? say(`Took everything up to note ${taken}.`)
+    : taken < notes
+      ? callTool("search_pages", { query: `note ${taken + 1}` })
+      : say(`Done after ${notes} notes.`);
+  return using(reply, { prompt_tokens: tokens, completion_tokens: 10, cost: 0.001 });
+}
+
+const failures = new Map<string, number>();
+/** Fails the first two times it gets a question. */
+function recover(cause: string, question: string): Reply {
+  const count = (failures.get(question) ?? 0) + 1;
+  failures.set(question, count);
+  if (count > 2) {
+    return say("Recovered.");
+  }
+  switch (cause) {
+    case "silence":
+      return { kind: "stream", chunks: [chunk({ content: "Let me" })], end: "stuck" };
+    case "cut":
+      return { kind: "stream", chunks: [chunk({ content: "Let me" })], end: "cut" };
+    case "error":
+      return { kind: "stream", chunks: [chunk({ content: "Let me" }), failure(502, "Lost").body] };
+    default:
+      return failure(Number(cause), "Try later");
+  }
+}
+
+function work(request: ChatRequest, authorization: string): Reply | null {
+  const { model, messages, tools } = request;
+  const last = messages.at(-1);
+  if (last?.role === "assistant") {
+    return failure(400, "The last message must not be from the assistant");
+  }
+  const [, steps, wait = "0", isUnpriced] =
+    /^steps-(\d+)(?:-every-(\d+))?(-unpriced)?$/u.exec(model) ?? [];
   if (steps) {
     const done = messages.filter(({ role }) => role === "assistant").length;
+    const reply =
+      done >= Number(steps)
+        ? say(`Done after ${steps} steps.`)
+        : tools.length > 0
+          ? callTool("search_pages", { query: `step ${done + 1}` })
+          : say(`Stopped after ${done} steps.`);
+    return { ...(isUnpriced ? using(reply, UNPRICED) : reply), wait: { first: Number(wait) } };
+  }
+  const [, notes, limit] = /^notes-(\d+)-within-(\d+)$/u.exec(model) ?? [];
+  if (notes) {
+    return takeNotes(request, Number(notes), Number(limit));
+  }
+  const [, cause] = /^recovers-from-(\w+)$/u.exec(model) ?? [];
+  if (cause) {
+    return recover(cause, String(messages[1]?.content));
+  }
+  const [, status, seconds] = /^refuses-(\d+)(?:-for-(\d+))?$/u.exec(model) ?? [];
+  if (status) {
     return {
-      ...(done < Number(steps)
-        ? callTool("search_pages", { query: `step ${done + 1}` })
-        : say(`Done after ${steps} steps.`)),
-      wait: { first: Number(wait) },
+      ...failure(Number(status), "Not now"),
+      ...(seconds && { headers: { "retry-after": seconds } }),
     };
   }
   switch (model) {
+    case "byok":
+      return using(say("Paid twice."), {
+        prompt_tokens: 20,
+        completion_tokens: 5,
+        cost: 0.0001,
+        is_byok: true,
+        cost_details: { upstream_inference_cost: 0.002 },
+      });
+    case "repeats":
+      return callTool("search_pages", { query: "again" });
+    case "repeats-until-told":
+      return last?.role === "user" && String(last.content).startsWith("Note from Runhall")
+        ? say("I was told.")
+        : callTool("search_pages", { query: "again" });
+    case "rereads": {
+      const results = messages.filter(({ role }) => role === "tool");
+      return (
+        [
+          callTool("search_pages", { query: "launch" }),
+          callTool("read_step", { step: 2 }),
+          callTool("read_step", { step: 99 }),
+        ][results.length] ?? say(results.map(({ content }) => String(content)).join(" | "))
+      );
+    }
+    case "outgrows": {
+      const done = messages.filter(({ role }) => role === "tool").length;
+      const isLater = JSON.stringify(messages).includes("Summary of it");
+      return isSummarizing(request)
+        ? say("Summary of it.")
+        : isLater || done >= 8
+          ? failure(400, "prompt is too long")
+          : callTool("search_pages", { query: `step ${done + 1}` });
+    }
     case "researcher":
       return research(messages, say);
     case "slow-researcher":
@@ -180,9 +286,11 @@ function answer(input: unknown, authorization = ""): Reply {
   const worked = work(request, authorization);
   if (worked) {
     // Every one of them passes the test that comes before a connection is saved.
-    return tool?.function.name === "code_word"
-      ? withTool((result) => "The answer is " + result)
-      : worked;
+    if (tool?.function.name !== "code_word") {
+      return worked;
+    }
+    const passed = withTool((result) => "The answer is " + result);
+    return request.model.endsWith("-unpriced") ? using(passed, UNPRICED) : passed;
   }
   switch (request.model) {
     case "works":
@@ -211,7 +319,7 @@ function answer(input: unknown, authorization = ""): Reply {
 
 async function send(reply: Reply, response: ServerResponse) {
   if (reply.kind === "json") {
-    response.writeHead(reply.status, { "content-type": "application/json" });
+    response.writeHead(reply.status, { "content-type": "application/json", ...reply.headers });
     response.end(JSON.stringify(reply.body));
     return;
   }
@@ -239,6 +347,8 @@ interface ReceivedRequest {
   authorization: string | undefined;
   body: unknown;
   isCancelled: boolean;
+  status: number | undefined;
+  at: number;
 }
 
 export async function startModelServer(port = 0) {
@@ -248,9 +358,17 @@ export async function startModelServer(port = 0) {
     const { method, url: path = "" } = request;
     const { authorization } = request.headers;
     const body = method === "POST" ? await json(request) : null;
-    const received = { path, authorization, body, isCancelled: false };
+    const received: ReceivedRequest = {
+      path,
+      authorization,
+      body,
+      isCancelled: false,
+      status: undefined,
+      at: Date.now(),
+    };
     requests.push(received);
     response.once("close", () => {
+      received.status = response.headersSent ? response.statusCode : undefined;
       received.isCancelled = !response.writableEnded;
     });
     if (path.endsWith("/chat/completions")) {

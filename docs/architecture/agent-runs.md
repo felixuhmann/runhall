@@ -15,7 +15,7 @@ flowchart LR
 
 **Change.** An agent works in a separate worker, for as long as the job needs. The database holds every finished step, so a crash, a deploy or a closed browser never loses the work. [Ask](ask.md) is the first user. Shared threads, schedules and company agents use the same runs later.
 
-**Approved for [Ask](ask.md) on 25 December 2026. Runs, claims, the queue and Stop are built** and described in [questions on a worker](README.md#questions-on-a-worker). Messages during a run, Continue, the budget, retries, the check for repeated calls, summaries and showing money are not. The [sandbox](agent-runs.md#files-and-code) and the other later parts are proposals. This design replaces the first Ask design, which ran inside an API request with 8 model requests or 2 minutes. Those numbers had no evidence behind them. The [research](../research/agents.md#how-comparable-products-run-agents) shows what others do.
+**Approved for [Ask](ask.md) on 25 December 2026 and built.** [Questions on a worker](README.md#questions-on-a-worker) and [long questions](README.md#long-questions) describe how it works. The [sandbox](agent-runs.md#files-and-code) and the other later parts are proposals. This design replaces the first Ask design, which ran inside an API request with 8 model requests or 2 minutes. Those numbers had no evidence behind them. The [research](../research/agents.md#how-comparable-products-run-agents) shows what others do.
 
 ## One run, with a crash in the middle
 
@@ -65,18 +65,18 @@ Paused always says why and keeps everything done so far.
 
 ## What ends a run
 
-There is **no time limit**. All values are settings. The defaults come from projects that run agents today.
+There is **no time limit**. The owner sets the budget. The other values are in [limits.ts](../../apps/api/src/domain/limits.ts) and come from projects that run agents today.
 
 | Guard                   | Default                                                                                              | What happens                                               | Taken from                      |
 | ----------------------- | ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- | ------------------------------- |
-| Workspace budget        | Off. The owner sets a monthly amount, in money where the endpoint reports it and in tokens otherwise | Finish the step, write what is known, then Paused          | Notion, OpenHands               |
+| Workspace budget        | Off. The owner sets a monthly amount, in money where the endpoint reports it and in tokens otherwise | Finish the step, then Paused                               | Notion, OpenHands               |
 | Model goes silent       | 2 minutes without data, 5 for a private address                                                      | Retry the step with growing waits, then Paused             | OpenClaw                        |
 | Same tool call repeated | Tell the model at the 3rd identical call, pause at the 20th                                          | Paused with the repeated call shown                        | OpenClaw                        |
 | Runaway protection      | 500 steps                                                                                            | Last step answers without tools, then Paused with Continue | OpenHands, last step as in Onyx |
 
 ## Long work
 
-- **Context fills up.** At 85% of the model’s window, older steps are replaced by a summary for the model. The trace keeps the originals, and the model can look up an earlier step with a tool. If the provider reports that a request is too long, summarize and retry once. This is Vercel’s code, not ours. The [AI SDK helpers](https://ai-sdk.dev/docs/ai-sdk-core/compaction) measure, split and check the history. The summary prompt is copied with its license from [Vercel’s own agent harness](https://github.com/vercel/ai/blob/main/packages/harness-ai-sdk/src/ai-sdk-compaction.ts), which does not export it. We only connect the two and save the result.
+- **Context fills up.** At 85% of the model’s window, older steps are replaced by a summary for the model. The trace keeps the originals, and the model can look up an earlier step with a tool. If the provider reports that a request is too long, summarize and try once more. This is Vercel’s code, not ours. The [AI SDK helpers](https://ai-sdk.dev/docs/ai-sdk-core/compaction) measure, split and check the history. The summary prompt is copied with its license from [Vercel’s own agent harness](https://github.com/vercel/ai/blob/main/packages/harness-ai-sdk/src/ai-sdk-compaction.ts), which does not export it. We only connect the two and save the result.
 - **Large results.** Tools return a part and say how to read the next one.
 - **Prompt caching.** Instructions and tools stay the same during a run and history is only added to. Every step sends the whole conversation again, so this decides most of the cost.
 - **Several tools at once.** Tool calls in one step run in parallel.
@@ -104,7 +104,7 @@ An event is a message, a finished model step, a tool result, a summary or a chan
 
 ### The full trace stays
 
-A summary changes what the model sees and never what is stored. Each step records its model, instructions version, tokens, reported cost, duration and claim. With summaries, it will also record which one it was given. That is enough to rebuild any request without saving the whole conversation again for every step.
+A summary changes what the model sees and never what is stored. Each step records its model, instructions version, tokens, reported cost, duration and claim. A summary is an event too, so its place in the order shows which steps were given it. That is enough to rebuild any request without saving the whole conversation again for every step.
 
 The trace has the same readers as its conversation and is deleted with it. Nothing expires by default. An operator can set a retention period.
 
@@ -177,7 +177,7 @@ Prototype before choosing. [microsandbox](https://lizard.build/blog/microsandbox
 | --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
 | Can every model continue from saved reasoning?                        | Save the provider’s whole reply                                                                                  | Yes on one real model in PR 2. Others untested |
 | How large is a model’s window? OpenRouter says, many endpoints do not | Read it from the endpoint, or let the owner enter it. Without it, summarize when the provider refuses the length | PR 1 and 3                                     |
-| What survives several summaries?                                      | Measure 10 early facts                                                                                           | PR 3                                           |
+| What survives several summaries?                                      | All 10 early facts and the instructions, in three runs with 21 or 22 summaries each on one real model            | Measured in PR 3. Other models untested        |
 | Does word search find enough?                                         | Measure 30 questions before adding search by meaning                                                             | PR 4                                           |
 | How many runs fit on one server?                                      | Unknown                                                                                                          | Load test before release                       |
 | Which sandbox, and when?                                              | The slice after Ask, chosen by a prototype                                                                       | Founder                                        |

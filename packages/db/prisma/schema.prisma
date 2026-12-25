@@ -119,6 +119,8 @@ model Workspace {
   events      WorkspaceEvent[]
   pages       Page[]
   connections ModelConnection[]
+  budget      Budget?
+  usage       ModelUsage[]
 
   @@unique([id, ownerId])
   @@map("workspace")
@@ -263,10 +265,12 @@ model ModelConnection {
 }
 
 model Model {
-  workspaceId   String @map("workspace_id") @db.Uuid
-  connectionId  String @map("connection_id") @db.Uuid
+  workspaceId   String  @map("workspace_id") @db.Uuid
+  connectionId  String  @map("connection_id") @db.Uuid
   name          String
-  contextWindow Int?   @map("context_window")
+  contextWindow Int?    @map("context_window")
+  /// Whether its test came back with a charge.
+  reportsCost   Boolean @default(false) @map("reports_cost")
 
   connection ModelConnection @relation(fields: [workspaceId, connectionId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
   askedBy    AskModel[]
@@ -283,6 +287,38 @@ model AskModel {
   picked Model @relation(fields: [workspaceId, connectionId, model], references: [workspaceId, connectionId, name], onDelete: Cascade, onUpdate: NoAction)
 
   @@map("ask_model")
+}
+
+enum BudgetUnit {
+  usd
+  tokens
+
+  @@map("budget_unit")
+}
+
+/// What a workspace may use in a month. Without a row there is no limit.
+model Budget {
+  workspaceId String     @id @map("workspace_id") @db.Uuid
+  unit        BudgetUnit
+  amount      Float
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@map("budget")
+}
+
+/// What endpoints reported for a workspace in one month, in UTC. It outlives the conversations.
+model ModelUsage {
+  workspaceId String   @map("workspace_id") @db.Uuid
+  month       DateTime @db.Date
+  /// In US dollars.
+  cost        Float
+  tokens      Float
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@id([workspaceId, month])
+  @@map("model_usage")
 }
 
 /// Belongs to one person and ends with their membership. Nobody else can see it, nor its runs and events.
@@ -323,6 +359,8 @@ model Run {
   claim          Int       @default(0)
   /// The step in progress, as far as it can be shown.
   draft          Json?
+  /// Whether a model request ended without saying what it used.
+  cutOff         Boolean   @default(false) @map("cut_off")
   createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   conversation Conversation @relation(fields: [workspaceId, conversationId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)

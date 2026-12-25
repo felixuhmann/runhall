@@ -64,7 +64,10 @@ async function connection(tx: Transaction, workspaceId: string) {
   });
   await tx.model.create({ data: { workspaceId, connectionId: id, name: model } });
   await tx.askModel.create({ data: { workspaceId, connectionId: id, model } });
+  await tx.budget.create({ data: { workspaceId, unit: "usd", amount: 20 } });
 }
+
+const usage = (workspaceId: string) => ({ workspaceId, month: new Date(0), cost: 1, tokens: 1 });
 
 /** Runs as the role that owns the tables, past every policy. */
 const unrestricted = <T>(work: (tx: Transaction) => Promise<T>) =>
@@ -105,7 +108,10 @@ beforeAll(async () => {
   });
   await page({ userId: jay, workspaceId: juniper });
   secret = await page({ userId: jay, workspaceId: juniper }, { readers: [jay] });
-  await inScope(db, { userId: jay, workspaceId: juniper }, (tx) => connection(tx, juniper));
+  await inScope(db, { userId: jay, workspaceId: juniper }, async (tx) => {
+    await connection(tx, juniper);
+    await tx.modelUsage.create({ data: usage(juniper) });
+  });
 });
 afterAll(() => db.$disconnect());
 
@@ -154,6 +160,8 @@ describe("without a scope", () => {
     await expect(db.modelConnection.count()).resolves.toBe(0);
     await expect(db.model.count()).resolves.toBe(0);
     await expect(db.askModel.count()).resolves.toBe(0);
+    await expect(db.budget.count()).resolves.toBe(0);
+    await expect(db.modelUsage.count()).resolves.toBe(0);
     await expect(db.conversation.count()).resolves.toBe(0);
     await expect(db.run.count()).resolves.toBe(0);
     await expect(db.event.count()).resolves.toBe(0);
@@ -447,9 +455,10 @@ const connectionCounts = (scope: { userId: string; workspaceId: string }) =>
     await tx.modelConnection.count(),
     await tx.model.count(),
     await tx.askModel.count(),
+    await tx.budget.count(),
   ]);
 
-describe("model connections", () => {
+describe("model connections and the budget", () => {
   let nia: string;
   let leo: string;
   let atlas: string;
@@ -470,16 +479,16 @@ describe("model connections", () => {
 
   it("show themselves to the owner of their workspace only", async () => {
     await expect(connectionCounts({ userId: mira, workspaceId: atlas })).resolves.toEqual([
-      1, 1, 1,
+      1, 1, 1, 1,
     ]);
     for (const userId of [nia, leo, jay]) {
-      await expect(connectionCounts({ userId, workspaceId: atlas })).resolves.toEqual([0, 0, 0]);
+      await expect(connectionCounts({ userId, workspaceId: atlas })).resolves.toEqual([0, 0, 0, 0]);
     }
     await expect(connectionCounts({ userId: mira, workspaceId: forma })).resolves.toEqual([
-      0, 0, 0,
+      0, 0, 0, 0,
     ]);
     await expect(connectionCounts({ userId: jay, workspaceId: juniper })).resolves.toEqual([
-      1, 1, 1,
+      1, 1, 1, 1,
     ]);
   });
 
@@ -501,6 +510,8 @@ describe("model connections", () => {
         tx.model.createMany({ data: { workspaceId: atlas, connectionId, name: "mine" } }),
       (tx: Transaction) =>
         tx.askModel.createMany({ data: { workspaceId: atlas, connectionId, model: "works" } }),
+      (tx: Transaction) =>
+        tx.budget.createMany({ data: { workspaceId: atlas, unit: "tokens", amount: 1 } }),
     ];
     for (const scope of [
       { userId: nia, workspaceId: atlas },
@@ -515,10 +526,12 @@ describe("model connections", () => {
         await tx.modelConnection.updateMany({ where, data: { address: "https://x.example" } }),
         await tx.model.updateMany({ where, data: { contextWindow: 1 } }),
         await tx.askModel.updateMany({ where, data: { model: "works" } }),
+        await tx.budget.updateMany({ where, data: { amount: 1 } }),
+        await tx.budget.deleteMany({ where }),
         await tx.model.deleteMany({ where }),
         await tx.modelConnection.deleteMany({ where }),
       ]);
-      expect(changed).toEqual(Array.from({ length: 5 }, () => ({ count: 0 })));
+      expect(changed).toEqual(Array.from({ length: 7 }, () => ({ count: 0 })));
     }
   });
 
@@ -526,10 +539,31 @@ describe("model connections", () => {
     await inScope(db, { userId: mira, workspaceId: atlas }, (tx) =>
       tx.workspace.updateMany({ where: { id: atlas }, data: { ownerId: nia } }),
     );
-    await expect(connectionCounts({ userId: nia, workspaceId: atlas })).resolves.toEqual([1, 1, 1]);
-    await expect(connectionCounts({ userId: mira, workspaceId: atlas })).resolves.toEqual([
-      0, 0, 0,
+    await expect(connectionCounts({ userId: nia, workspaceId: atlas })).resolves.toEqual([
+      1, 1, 1, 1,
     ]);
+    await expect(connectionCounts({ userId: mira, workspaceId: atlas })).resolves.toEqual([
+      0, 0, 0, 0,
+    ]);
+  });
+});
+
+describe("what a workspace used", () => {
+  it("is hidden from other workspaces and cannot be written from there", async () => {
+    const scope = { userId: mira, workspaceId: forma };
+    const change = { where: { workspaceId: juniper }, data: { tokens: 0 } };
+    await expect(
+      inScope(db, scope, async (tx) => [
+        await tx.modelUsage.count(),
+        (await tx.modelUsage.updateMany(change)).count,
+      ]),
+    ).resolves.toEqual([0, 0]);
+    await expect(
+      inScope(db, scope, (tx) => tx.modelUsage.createMany({ data: usage(juniper) })),
+    ).rejects.toThrow(/row-level security/u);
+    await expect(
+      inScope(db, { userId: jay, workspaceId: juniper }, (tx) => tx.modelUsage.deleteMany()),
+    ).rejects.toThrow(/permission denied/u);
   });
 });
 

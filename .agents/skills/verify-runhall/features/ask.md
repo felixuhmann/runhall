@@ -8,7 +8,11 @@ A member asks a question and watches Ask search and read the pages they can open
 - `answer` shows each search and page while it happens, then the answer with links.
 - `leave` goes on without a browser. The same address shows the same steps again.
 - `stop` ends the work and keeps the text so far.
-- `paused` says why it could not go on, and keeps what it found.
+- `paused` says why it could not go on, and keeps what it found. `Continue` goes on from there, with a message or without.
+- `message` adds something while Ask works. The next step takes it into account.
+- `long` summarizes earlier steps for the model. Every step stays on the screen, with where each summary took over.
+- `retrying` says that the model is not answering and tries again.
+- `used` shows what the question cost, or its tokens when the endpoint reports no charge.
 - `access` never finds a page that the person who asks cannot read.
 - `own` hides a question from everyone else, the workspace owner included.
 - `worker` finishes the answer after the process that worked on it was replaced.
@@ -47,19 +51,25 @@ address_of() { app as "$1" --raw eval "location.pathname" | tr -d '"'; }
 ```
 
 - **No model.** Run `ask ana "Why did the launch move?"`. `app see ana "owns this workspace and can choose one"` finds the reason, and the question is still there. Run `ask mira "Why?"`. `app see mira "Choose one in Models"` finds the link.
-- **Answer.** Run `use_model researcher` and `ask ana "Why did the launch move?"`. `app see ana "What Ask looked at"` and `app see ana "The launch moved"` find the steps and the answer. Run `app as ana click "getByText('What Ask looked at')"`. `app see ana "Searched for “launch” · 1 page"` finds the search. Run `app as ana click "getByRole('region', { name: 'Answer' }).getByRole('link', { name: 'Launch plan' })"`. `app see ana "Edited by"` finds the page.
+- **Answer.** Run `use_model researcher` and `ask ana "Why did the launch move?"`. `app see ana "What Ask looked at"` and `app see ana "The launch moved"` find the steps and the answer. Run `app as ana click "getByText('What Ask looked at')"`. `app see ana "Searched for “launch” · 1 page"` finds the search. Run `app as ana click "getByRole('button', { name: 'What it got' }).first()"`. A list with the page and a few of its words opens below. Run `app as ana click "getByRole('region', { name: 'Answer' }).getByRole('link', { name: 'Launch plan' })"`. `app see ana "Edited by"` finds the page.
 - **Access.** Run `ask ana "What does consulting cost?"`. `app see ana "The pages do not say"` finds the answer. After `ask mira "What does consulting cost?"`, `app see mira "Consulting costs"` finds the text of the restricted page.
 - **Leave and return.** Run `use_model slow-researcher`, `ask ana "Why did the launch move?"`, `app see ana "Thought 3."`, `HERE=$(address_of ana)` and `app as ana close`. Wait ten seconds and run `app as ana open "$HERE"`. `app see ana "Email"` finds the sign-in screen, because closing the browser forgets the session. Sign in with `sign_in ana "$ANA"`. `app see ana "The launch moved"` finds the finished answer.
 - **Only hers.** Run `app as mira goto "$HERE"`. `app see mira "This item is unavailable"` finds the refusal.
 - **Stop.** Run `ask ana "Why did the launch move?"`, `app see ana "Thought 3."` and `app as ana click "getByRole('button', { name: 'Stop' })"`. `app see ana "You stopped this"` finds the result. After `app as ana reload`, the text so far and the same words are there.
 - **Replaced worker.** Run `ask ana "Why did the launch move?"`, `app see ana "Thought 3."` and `touch apps/api/src/worker.ts`, which restarts the worker. `grep -c "Worker ready" .local/verify/app.log` counts one more. Run `app see ana "The launch moved"` after fifteen seconds. It finds the answer. `pnpm run test:crashes` kills workers without a warning.
 - **Paused.** Run `use_model quotes-and-fails` and `ask ana "Why did the launch move?"`. `app see ana "The model did not finish"` finds the reason.
-- **Nothing in the log.** `grep -iE "consulting|did the launch" .local/verify/app.log` finds nothing.
-- **Proof.** Run `app proof ana ask/answer` after the answer, `app proof ana ask/working` while text arrives, `app proof ana ask/stopped`, `app proof ana ask/paused` and `app proof mira ask/refused`.
+- **Message.** Run `use_model steps-4-every-2000`, `ask ana "What is long?"` and `app see ana "Searched for “step 1”"`. Run `app as ana fill "getByLabel('Add a message')" "Only this year"` and `app as ana click "getByRole('button', { name: 'Send' })"`. The message shows between two steps. `app see ana "Done after 4 steps"` finds the answer and `app see ana "Used $0.000625"` what it cost.
+- **Continue.** Run `use_model repeats` and `ask ana "What is long?"`. `app see ana "Ask did the same thing 20 times"` finds the reason with the search it repeated. Run `use_model steps-2-unpriced` and `app as ana click "getByRole('button', { name: 'Continue' })"`. `app see ana "You continued"` and `app see ana "Done after 2 steps"` find the rest. [Models](models.md) has the budget.
+- **Long.** Run `use_model notes-40-within-1200`, `ask ana "What do the notes say?"` and `app see ana "Done after 40 notes"`. Open `What Ask looked at`. It lists 40 searches and `worked with a summary of the first` between them. Choose that line to read the summary.
+- **Retrying.** Run `use_model refuses-429-for-60` and `ask ana "Will it answer?"`. `app see ana "Trying again"` finds the reason. Stop ends the wait.
+- **Nothing in the log.** `grep -iE "consulting|did the launch|only this year" .local/verify/app.log` finds nothing.
+- **Proof.** Run `app proof ana ask/answer` after the answer, `app proof ana ask/working` while text arrives, `app proof ana ask/stopped`, `app proof ana ask/paused`, `app proof ana ask/continued`, `app proof ana ask/summary`, `app proof ana ask/retrying` and `app proof mira ask/refused`.
 
 ## Gotchas
 
 - The scripted models search for the longest word of a question. A real model chooses its own words.
 - `slow-researcher` writes for about eight seconds after it has read a page.
 - A worker that is told to stop hands its work over at once. After one is killed, another notices within about fifteen seconds. Only `touch` starts a new one here.
-- Steps fold up when the work ends. Choose `What Ask looked at` to open them.
+- `steps-N`, `notes-N-within-W` and `refuses-S` take any numbers. `steps-N` counts its earlier replies, so it goes on where a run paused.
+- `use_model` finds two options when a connection with that model exists. Remove it first.
+- Steps fold up when the work ends, but not when it pauses. Choose `What Ask looked at` to open them.

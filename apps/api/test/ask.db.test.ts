@@ -8,11 +8,13 @@ import {
   browser,
   found,
   join,
-  modelServer,
+  jobsOf,
   outcome,
   PASSWORD,
   person,
   problem,
+  read,
+  requestsAbout,
   startApp,
   stored,
   unrestricted,
@@ -21,20 +23,19 @@ import {
   pickModel,
   work,
 } from "./harness.ts";
-import type { Person } from "./harness.ts";
+import type { Person, Target } from "./harness.ts";
 
 vi.hoisted(() => {
   process.env.DATABASE_URL = process.env.ASK_DATABASE_URL;
 });
-
-type Target = Awaited<ReturnType<typeof askNew>>;
 
 let owner: Person;
 let member: Person;
 
 beforeAll(async () => {
   [owner, member] = await Promise.all([person("Owner"), person("Member")]);
-  await work({ modelSilence: 1500 });
+  // The scripted models are on a private address, so the other limit must not apply.
+  await work({ modelTimes: { silence: 60_000, privateSilence: 1500, retries: [100, 200] } });
 });
 
 async function team(model: string) {
@@ -44,11 +45,6 @@ async function team(model: string) {
   return workspaceId;
 }
 
-const requestsAbout = (question: string) =>
-  modelServer.requests.filter(({ body }) => (JSON.stringify(body) ?? "").includes(question));
-
-const read = (asker: Person, target: Target) => asker.ask(endpoints.conversation, target, null);
-
 const untilDraft = (asker: Person, target: Target, text: string) =>
   vi.waitFor(
     async () => {
@@ -56,12 +52,6 @@ const untilDraft = (asker: Person, target: Target, text: string) =>
       expect(run.draft?.text).toContain(text);
     },
     { timeout: 10_000, interval: 50 },
-  );
-
-const jobsOf = ({ conversationId }: Target) =>
-  unrestricted(
-    (tx) => tx.$queryRaw<Array<{ data: unknown; state: string }>>`
-      SELECT data, state::text FROM pgboss.job WHERE singleton_key LIKE ${"%" + conversationId}`,
   );
 
 async function* follow(asker: Person, target: Target, lastEventId?: string) {
@@ -118,14 +108,20 @@ describe.concurrent("asking", () => {
           lookups: [],
         },
       ],
-      run: { status: "complete", reason: null, draft: null },
+      run: {
+        status: "complete",
+        reason: null,
+        draft: null,
+        used: { usd: 0.000375, tokens: 75, isAtLeast: false },
+      },
     });
 
     const { log } = await stored(workspaceId);
     expect(log.at(-1)?.content).toEqual({
       messages: [{ role: "assistant", content: [expect.objectContaining({ type: "text" })] }],
       model: "researcher",
-      instructions: 1,
+      instructions: 2,
+      seen: 3,
       tokens: { input: 20, output: 5 },
       cost: 0.000125,
       milliseconds: expect.any(Number),
@@ -170,7 +166,7 @@ describe.concurrent("asking", () => {
     const { id } = await addPage(owner, workspaceId, { body: "x".repeat(19_999) + "🙂end" });
     await untilRun(owner, await askNew(owner, workspaceId, `Open ${id}`), "complete");
     const sent = JSON.stringify(requestsAbout(id).at(-1)?.body);
-    expect(sent).toContain("The page has 20004 characters. Read on with from: 20000.");
+    expect(sent).toContain("The text has 20004 characters. Read on with from: 20000.");
     expect(sent).not.toContain("end");
   });
 
@@ -192,7 +188,10 @@ describe.concurrent("asking", () => {
     expect([conversations.length, runs.length]).toEqual([1, 1]);
     expect(log.filter(({ kind }) => kind === "question")).toHaveLength(1);
     await expect(jobsOf(target)).resolves.toEqual([
-      { data: { workspaceId, userId: member.id, runId: runs[0]?.id }, state: expect.any(String) },
+      {
+        data: { workspaceId, userId: member.id, runId: runs[0]?.id, claim: 0 },
+        state: expect.any(String),
+      },
     ]);
   });
 
@@ -399,7 +398,12 @@ describe.concurrent("stopping", () => {
     await untilDraft(member, target, "Thought 2.");
 
     const stopped = await member.ask(endpoints.stopRun, target, null);
-    expect(stopped.run).toEqual({ status: "stopped", reason: null, draft: null });
+    expect(stopped.run).toMatchObject({
+      status: "stopped",
+      reason: null,
+      draft: null,
+      used: { isAtLeast: true },
+    });
     expect(stopped.events.at(-1)).toMatchObject({
       kind: "stopped",
       text: expect.stringMatching(/^Thought 1\. Thought 2\./u),
@@ -489,13 +493,5 @@ describe.concurrent("a run that cannot go on", () => {
     expect(run.reason).toBe("model_failed");
     // The model would have sent 2.4 million characters.
     expect(run.draft?.text.length).toBeLessThan(600_000);
-  });
-
-  it("pauses after 500 steps", { timeout: 60_000 }, async () => {
-    const workspaceId = await team("steps-501");
-    const target = await askNew(member, workspaceId, "How far?");
-    const { events, run } = await untilRun(member, target, "paused", 55_000);
-    expect(run.reason).toBe("too_many_steps");
-    expect(events).toHaveLength(501);
   });
 });

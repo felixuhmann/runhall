@@ -28,4 +28,6 @@ export type WorkspaceEvent =
   | {
       kind: "models.ask_model_picked";
       detail: { connectionId: string; name: string; address: string; model: string };
-    };
+    }
+  /** Without the amount, which is for the owner only. */
+  | { kind: "models.budget_changed"; detail: { isOn: boolean } };
