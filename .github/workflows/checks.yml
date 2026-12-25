@@ -17,3 +17,7 @@ jobs:
       - run: pnpm run db:generate
       - run: pnpm run verify
       - run: git diff --exit-code -- docs/CATALOG.md docs/PRODUCT.md
+      - run: pnpm run stack
+      - run: pnpm run test:db
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm run test:e2e
