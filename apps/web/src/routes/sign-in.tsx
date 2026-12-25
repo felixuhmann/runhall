@@ -2,14 +2,15 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { PASSWORD_LENGTH, signInInput, signUpInput } from "@company/shared";
 import type { SignUps } from "@company/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ReactNode } from "react";
 import { useForm } from "react-hook-form";
 import { Link, useSearchParams } from "react-router";
 import type { z } from "zod";
+import { AccountCard } from "@/components/account-frame";
+import { PendingButton } from "@/components/buttons";
 import { ErrorText, Loaded, Notice } from "@/components/feedback";
-import { Heading } from "@/components/heading";
-import { Button } from "@/components/ui/button";
-import { Field, Input } from "@/components/ui/field";
+import { FormField } from "@/components/form-field";
+import { FieldGroup } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
 import { callAuth, reasonOf } from "@/lib/api";
 import { explain } from "@/lib/messages";
 import { accountPath, safeNext } from "@/lib/next";
@@ -20,12 +21,6 @@ function useAccountSearch() {
   const [search] = useSearchParams();
   return { next: safeNext(search.get("next")), email: search.get("email") };
 }
-
-function Aside({ children }: { children: ReactNode }) {
-  return <p className="mt-6 text-nav text-muted">{children}</p>;
-}
-
-const textLink = "rounded-sm text-accent underline-offset-4 hover:underline";
 
 export function SignIn() {
   const { next, email } = useAccountSearch();
@@ -48,65 +43,69 @@ export function SignIn() {
     return <NeedInvitation next={next} />;
   }
   return (
-    <>
-      <Heading title="Sign in" />
+    <AccountCard
+      title="Sign in"
+      footer={
+        isInviteOnly ? (
+          "New here? Open the link in your invitation to create an account."
+        ) : (
+          <>
+            New here? <Link to={accountPath("/sign-up", next, email)}>Create an account</Link>
+          </>
+        )
+      }
+    >
       {search.get("reset") === "done" ? (
         <Notice>Your password is changed. Sign in with the new one.</Notice>
       ) : null}
       <form
         noValidate
-        className="mt-8 grid gap-6"
         onSubmit={(event) =>
           void form.handleSubmit((input) => {
             signIn.mutate(input);
           })(event)
         }
       >
-        <Field label="Email" error={errors.email?.message}>
-          {(control) => (
-            <Input
-              {...control}
-              {...form.register("email")}
-              type="email"
-              autoComplete="email"
-              readOnly={email !== null}
-            />
-          )}
-        </Field>
-        <Field label="Password" error={errors.password?.message}>
-          {(control) => (
-            <Input
-              {...control}
-              {...form.register("password")}
-              type="password"
-              autoComplete="current-password"
-            />
-          )}
-        </Field>
-        {signIn.error ? <ErrorText>{explain(signIn.error)}</ErrorText> : null}
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <Button type="submit" pending={signIn.isPending}>
+        <FieldGroup>
+          <FormField label="Email" error={errors.email?.message}>
+            {(control) => (
+              <Input
+                {...control}
+                {...form.register("email")}
+                type="email"
+                autoComplete="email"
+                readOnly={email !== null}
+              />
+            )}
+          </FormField>
+          <FormField label="Password" error={errors.password?.message}>
+            {(control) => (
+              <Input
+                {...control}
+                {...form.register("password")}
+                type="password"
+                autoComplete="current-password"
+              />
+            )}
+          </FormField>
+          {signIn.error ? <ErrorText>{explain(signIn.error)}</ErrorText> : null}
+          <PendingButton type="submit" pending={signIn.isPending}>
             Sign in
-          </Button>
-          <Link to={accountPath("/forgot-password", next, email)} className={textLink}>
-            Forgot your password?
-          </Link>
-        </div>
+          </PendingButton>
+        </FieldGroup>
       </form>
       {signIn.variables && isUnconfirmed ? (
         <SendConfirmation email={signIn.variables.email} next={next} />
       ) : null}
-      {isInviteOnly ? (
-        <Aside>New here? Open the link in your invitation to create an account.</Aside>
-      ) : (
-        <Aside>
-          New here?{" "}
-          <Link to={accountPath("/sign-up", next, email)} className={textLink}>
-            Create an account
-          </Link>
-        </Aside>
-      )}
-    </>
+      <p className="text-center text-sm text-muted-foreground">
+        <Link
+          to={accountPath("/forgot-password", next, email)}
+          className="underline-offset-4 hover:underline"
+        >
+          Forgot your password?
+        </Link>
+      </p>
+    </AccountCard>
   );
 }
 
@@ -135,73 +134,71 @@ function SignUpForm({ signUps }: { signUps: Exclude<SignUps, "invited"> }) {
   const { errors } = form.formState;
   if (signUp.isSuccess) {
     return (
-      <>
-        <Heading title="Confirm your email" />
-        <p className="mt-3 text-muted wrap-anywhere">
-          We sent a link to {signUp.variables.email}. Open it, then sign in.
-        </p>
+      <AccountCard
+        title="Confirm your email"
+        description={`We sent a link to ${signUp.variables.email}. Open it, then sign in.`}
+      >
         <SendConfirmation email={signUp.variables.email} next={next} />
-      </>
+      </AccountCard>
     );
   }
   return (
-    <>
-      <Heading title="Create your account" />
-      {signUps === "first" ? (
-        <p className="mt-3 text-muted">
-          Nobody runs this installation yet. Confirm your email first and you become its admin.
-        </p>
-      ) : null}
+    <AccountCard
+      title="Create your account"
+      description={
+        signUps === "first"
+          ? "Nobody runs this installation yet. Confirm your email first and you become its admin."
+          : null
+      }
+      footer={
+        <>
+          Already have an account? <Link to={accountPath("/sign-in", next, email)}>Sign in</Link>
+        </>
+      }
+    >
       <form
         noValidate
-        className="mt-8 grid gap-6"
         onSubmit={(event) =>
           void form.handleSubmit((input) => {
             signUp.mutate(input);
           })(event)
         }
       >
-        <Field label="Name" hint="Teammates see this name." error={errors.name?.message}>
-          {(control) => <Input {...control} {...form.register("name")} autoComplete="name" />}
-        </Field>
-        <Field label="Email" error={errors.email?.message}>
-          {(control) => (
-            <Input
-              {...control}
-              {...form.register("email")}
-              type="email"
-              autoComplete="email"
-              readOnly={email !== null}
-            />
-          )}
-        </Field>
-        <Field
-          label="Password"
-          hint={`At least ${PASSWORD_LENGTH.min} characters.`}
-          error={errors.password?.message}
-        >
-          {(control) => (
-            <Input
-              {...control}
-              {...form.register("password")}
-              type="password"
-              autoComplete="new-password"
-            />
-          )}
-        </Field>
-        {signUp.error ? <ErrorText>{explain(signUp.error)}</ErrorText> : null}
-        <div>
-          <Button type="submit" pending={signUp.isPending}>
+        <FieldGroup>
+          <FormField label="Name" hint="Teammates see this name." error={errors.name?.message}>
+            {(control) => <Input {...control} {...form.register("name")} autoComplete="name" />}
+          </FormField>
+          <FormField label="Email" error={errors.email?.message}>
+            {(control) => (
+              <Input
+                {...control}
+                {...form.register("email")}
+                type="email"
+                autoComplete="email"
+                readOnly={email !== null}
+              />
+            )}
+          </FormField>
+          <FormField
+            label="Password"
+            hint={`At least ${PASSWORD_LENGTH.min} characters.`}
+            error={errors.password?.message}
+          >
+            {(control) => (
+              <Input
+                {...control}
+                {...form.register("password")}
+                type="password"
+                autoComplete="new-password"
+              />
+            )}
+          </FormField>
+          {signUp.error ? <ErrorText>{explain(signUp.error)}</ErrorText> : null}
+          <PendingButton type="submit" pending={signUp.isPending}>
             Create account
-          </Button>
-        </div>
+          </PendingButton>
+        </FieldGroup>
       </form>
-      <Aside>
-        Already have an account?{" "}
-        <Link to={accountPath("/sign-in", next, email)} className={textLink}>
-          Sign in
-        </Link>
-      </Aside>
-    </>
+    </AccountCard>
   );
 }

@@ -1,151 +1,163 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { can, editWorkspaceInput, endpoints } from "@company/shared";
-import { useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { useForm } from "react-hook-form";
-import { Link } from "react-router";
+import { Controller, useForm } from "react-hook-form";
+import { useNavigate } from "react-router";
+import { toast } from "sonner";
 import type { z } from "zod";
+import { PendingButton } from "@/components/buttons";
+import { Confirm } from "@/components/confirm";
 import { ErrorText } from "@/components/feedback";
-import { Heading } from "@/components/heading";
-import { TimeZoneSelect } from "@/components/time-zone";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { Field, Input } from "@/components/ui/field";
+import { FormField } from "@/components/form-field";
+import { Screen } from "@/components/screen";
+import { TimeZonePicker } from "@/components/time-zone";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { FieldGroup, FieldSet } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
 import { call } from "@/lib/api";
 import { explain, formatInstant } from "@/lib/messages";
-import { useChange, workspaceQuery } from "@/lib/queries";
+import { meQuery, useChange, workspaceQuery } from "@/lib/queries";
 import { useShell } from "@/routes/shell";
 
-export function Settings() {
-  const { me, workspace } = useShell();
-  const [isEditing, setIsEditing] = useState(false);
-  if (isEditing) {
-    return (
-      <EditWorkspace
-        onClose={() => {
-          setIsEditing(false);
-        }}
-      />
-    );
-  }
-  const details = [
-    ["Display name", workspace.name],
-    ["Time zone", workspace.timeZone],
-    ["Owner", workspace.owner.name],
-    [
-      "Last saved",
-      workspace.lastEdit
-        ? `${formatInstant(workspace.lastEdit.at)} by ${workspace.lastEdit.by}`
-        : "No changes yet",
-    ],
-  ] as const;
+export function GeneralSettings() {
+  const { workspace } = useShell();
   return (
-    <>
-      <Heading title="Settings" workspace={workspace.name} />
-      <p className="mt-3 text-muted">Workspace details and regional preferences.</p>
-      <dl className="mt-10 border-t border-border">
-        {details.map(([term, value]) => (
-          <div
-            key={term}
-            className="grid gap-x-4 gap-y-1 border-b border-border py-6 md:grid-cols-10 md:py-8"
-          >
-            <dt className="md:col-span-3">{term}</dt>
-            <dd className="text-muted wrap-anywhere md:col-span-7">{value}</dd>
-          </div>
-        ))}
-      </dl>
-      {can(workspace, "workspace.edit") ? (
-        <div className="mt-10">
-          <Button
-            onClick={() => {
-              setIsEditing(true);
-            }}
-          >
-            Edit workspace
-          </Button>
-        </div>
-      ) : null}
-      <div className="mt-16 flex flex-wrap items-center justify-between gap-4 border-t border-border pt-6">
-        <p className="text-muted">Need a separate workspace?</p>
-        <Link to="/workspaces/new" className={buttonVariants({ variant: "outline" })}>
-          New workspace
-        </Link>
-      </div>
-      {can(workspace, "models.manage") ? (
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-border pt-6">
-          <p className="text-muted">Models that answer questions in this workspace.</p>
-          <Link
-            to={`/w/${workspace.id}/settings/models`}
-            className={buttonVariants({ variant: "outline" })}
-          >
-            Models
-          </Link>
-        </div>
-      ) : null}
-      {me.installation ? (
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-border pt-6">
-          <p className="text-muted">You are the admin of this installation.</p>
-          <Link to="/installation" className={buttonVariants({ variant: "outline" })}>
-            Installation settings
-          </Link>
-        </div>
-      ) : null}
-    </>
+    <Screen title="General" workspace={workspace.name}>
+      <WorkspaceDetails />
+      {workspace.kind === "team" ? <LeaveWorkspace /> : null}
+    </Screen>
   );
 }
 
-function EditWorkspace({ onClose }: { onClose: () => void }) {
+function WorkspaceDetails() {
   const { workspace } = useShell();
   const client = useQueryClient();
+  const isEditor = can(workspace, "workspace.edit");
   const edit = useChange(workspace.id, (input: z.infer<typeof editWorkspaceInput>) =>
     call(endpoints.editWorkspace, { workspaceId: workspace.id }, input),
   );
+  const { name, timeZone, owner, lastEdit } = workspace;
   const form = useForm({
     resolver: zodResolver(editWorkspaceInput),
-    defaultValues: { name: workspace.name, timeZone: workspace.timeZone },
+    values: { name, timeZone },
+    resetOptions: { keepDirtyValues: true },
   });
   const { errors } = form.formState;
   return (
-    <>
-      <Heading title="Edit workspace" workspace={workspace.name} />
-      <p className="mt-3 text-muted">Changes apply to this workspace only.</p>
-      <form
-        noValidate
-        className="mt-10 border-t border-border pt-8"
-        onSubmit={(event) =>
-          void form.handleSubmit((input) => {
-            edit.mutate(input, {
-              onSuccess: (saved) => {
-                client.setQueryData(workspaceQuery(workspace.id).queryKey, saved);
-                onClose();
-              },
-            });
-          })(event)
-        }
-      >
-        <div className="grid gap-8">
-          <Field label="Display name" error={errors.name?.message} beside>
-            {(control) => <Input {...control} {...form.register("name")} autoComplete="off" />}
-          </Field>
-          <Field label="Time zone" error={errors.timeZone?.message} beside>
-            {(control) => (
-              <TimeZoneSelect
-                {...control}
-                {...form.register("timeZone")}
-                current={workspace.timeZone}
-              />
-            )}
-          </Field>
-        </div>
-        {edit.error ? <ErrorText>{explain(edit.error)}</ErrorText> : null}
-        <div className="mt-10 flex flex-wrap gap-3">
-          <Button type="submit" pending={edit.isPending}>
-            Save changes
-          </Button>
-          <Button variant="outline" onClick={onClose}>
-            Cancel
-          </Button>
-        </div>
-      </form>
-    </>
+    <form
+      noValidate
+      onSubmit={(event) =>
+        void form.handleSubmit((input) => {
+          edit.mutate(input, {
+            onSuccess: (saved) => {
+              client.setQueryData(workspaceQuery(workspace.id).queryKey, saved);
+              form.reset({ name: saved.name, timeZone: saved.timeZone });
+              toast.success("Changes saved.");
+            },
+          });
+        })(event)
+      }
+    >
+      <Card>
+        <CardHeader>
+          <CardTitle>Workspace</CardTitle>
+          <CardDescription className="wrap-anywhere">
+            Owned by {owner.name}.{" "}
+            {lastEdit ? `Last saved ${formatInstant(lastEdit.at)} by ${lastEdit.by}.` : null}
+            {isEditor ? null : " Only the owner and admins can change this."}
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <FieldSet disabled={!isEditor}>
+            <FieldGroup>
+              <FormField label="Name" error={errors.name?.message}>
+                {(control) => <Input {...control} {...form.register("name")} autoComplete="off" />}
+              </FormField>
+              <FormField
+                label="Time zone"
+                hint="Runhall uses it for everyone in this workspace."
+                error={errors.timeZone?.message}
+              >
+                {(control) => (
+                  <Controller
+                    control={form.control}
+                    name="timeZone"
+                    render={({ field: { value, onChange } }) => (
+                      <TimeZonePicker {...control} value={value} onChange={onChange} />
+                    )}
+                  />
+                )}
+              </FormField>
+            </FieldGroup>
+          </FieldSet>
+          {edit.error ? <ErrorText>{explain(edit.error)}</ErrorText> : null}
+        </CardContent>
+        {isEditor ? (
+          <CardFooter className="justify-end">
+            <PendingButton type="submit" pending={edit.isPending}>
+              Save changes
+            </PendingButton>
+          </CardFooter>
+        ) : null}
+      </Card>
+    </form>
+  );
+}
+
+function LeaveWorkspace() {
+  const { me, workspace } = useShell();
+  const client = useQueryClient();
+  const navigate = useNavigate();
+  const [isAsking, setIsAsking] = useState(false);
+  const isOwner = workspace.role === "owner";
+  const leave = useMutation({
+    mutationFn: () =>
+      call(endpoints.removeMember, { workspaceId: workspace.id, userId: me.user.id }, null),
+    // Also after a failure, since the request may have arrived even if the answer did not.
+    onSettled: () => client.refetchQueries({ queryKey: meQuery.queryKey }),
+    onError: () => client.invalidateQueries({ queryKey: workspaceQuery(workspace.id).queryKey }),
+  });
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Leave workspace</CardTitle>
+        <CardDescription>
+          {isOwner
+            ? "You own this workspace. Transfer ownership to someone in Members before you leave."
+            : "You lose access right away, and pending invitations you sent stop working."}
+        </CardDescription>
+        {isOwner ? null : (
+          <CardAction>
+            <Button
+              variant="destructive"
+              onClick={() => {
+                setIsAsking(true);
+              }}
+            >
+              Leave workspace
+            </Button>
+          </CardAction>
+        )}
+      </CardHeader>
+      <Confirm
+        isOpen={isAsking}
+        onOpenChange={setIsAsking}
+        title={`Leave ${workspace.name}?`}
+        body="You lose access right away, and what you asked is deleted. You need a new invitation to return."
+        action="Leave workspace"
+        mutation={leave}
+        onDone={() => void navigate("/", { replace: true })}
+      />
+    </Card>
   );
 }

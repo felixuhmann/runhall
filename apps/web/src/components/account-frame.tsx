@@ -1,84 +1,154 @@
 import type { Me } from "@company/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { LogOut } from "lucide-react";
-import type { ReactNode } from "react";
+import { ChevronsUpDown, LogOut } from "lucide-react";
+import type { ReactElement, ReactNode } from "react";
 import { Link } from "react-router";
-import { Avatar, Logo } from "@/components/brand";
-import { ErrorText } from "@/components/feedback";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { toast } from "sonner";
+import { LinkButton, PendingButton } from "@/components/buttons";
+import { Heading } from "@/components/heading";
+import { Logo, PersonAvatar } from "@/components/names";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { callAuth } from "@/lib/api";
 import { askToLeave, stopAsking } from "@/lib/leaving";
 import { explain } from "@/lib/messages";
 import { signedOutHere } from "@/lib/queries";
 
-/** Ends the session and loads the next page anew. With `next` it is a full button, not an icon. */
-export function SignOut({ next }: { next?: string }) {
+/** Ends the session and loads the next page anew. */
+function useSignOut(next = "/sign-in") {
   const client = useQueryClient();
   const signOut = useMutation({
     mutationFn: () => callAuth("sign-out", {}),
     onSuccess: async () => {
       stopAsking();
       await signedOutHere(client);
-      window.location.replace(next ?? "/sign-in");
+      window.location.replace(next);
     },
+    onError: (error) => toast.error(explain(error)),
   });
+  return {
+    isPending: signOut.isPending,
+    start: () => {
+      askToLeave(() => {
+        signOut.mutate();
+      });
+    },
+  };
+}
+
+/** `next` is where to go after signing out. */
+export function SignOutButton({ next }: { next: string }) {
+  const signOut = useSignOut(next);
   return (
-    <>
-      <Button
-        variant={next ? "primary" : "icon"}
-        aria-label="Sign out"
-        title="Sign out"
-        pending={signOut.isPending}
-        onClick={() => {
-          askToLeave(() => {
-            signOut.mutate();
-          });
-        }}
-      >
-        {next ? "Sign out" : <LogOut aria-hidden className="size-4" />}
-      </Button>
-      {signOut.error ? <ErrorText>{explain(signOut.error)}</ErrorText> : null}
-    </>
+    <PendingButton pending={signOut.isPending} onClick={signOut.start}>
+      Sign out
+    </PendingButton>
   );
 }
 
-/**
- * For a link that may concern another account than the one signed in here. `next` is where to go
- * after signing out.
- */
-export function StillSignedIn({ me, next }: { me: Me; next: string }) {
+/** Who is signed in. `trigger` is the button to draw it on. */
+export function AccountMenu({ me, trigger }: { me: Me; trigger: ReactElement }) {
+  const signOut = useSignOut();
   return (
-    <>
-      <p className="mt-3 mb-8 text-muted wrap-anywhere">
-        You are signed in as {me.user.email}. To use another account, sign out first.
-      </p>
-      <div className="flex flex-wrap gap-3">
-        <Link to="/" className={buttonVariants({ variant: "outline" })}>
-          Continue as {me.user.name}
-        </Link>
-        <SignOut next={next} />
-      </div>
-    </>
+    <DropdownMenu>
+      <DropdownMenuTrigger render={trigger}>
+        <PersonAvatar name={me.user.name} />
+        <span className="min-w-0 flex-1 truncate text-left">{me.user.name}</span>
+        <ChevronsUpDown aria-hidden />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="min-w-56">
+        <DropdownMenuGroup>
+          <DropdownMenuLabel className="truncate">{me.user.email}</DropdownMenuLabel>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onClick={signOut.start}>
+            <LogOut />
+            Sign out
+          </DropdownMenuItem>
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
 /** The frame around every screen that is not inside a workspace. */
 export function AccountFrame({ me, children }: { me: Me | null; children: ReactNode }) {
   return (
-    <>
-      <header className="flex min-h-18 flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-border px-4 py-3 md:min-h-24 md:px-11">
-        <Link to="/" className="rounded-sm">
+    <div className="flex min-h-svh flex-col bg-muted">
+      <header className="flex h-12 items-center justify-between gap-4 px-4">
+        <Link to="/">
           <Logo />
         </Link>
         {me ? (
-          <div className="flex flex-wrap items-center gap-3 text-nav">
-            <Avatar name={me.user.name} self />
-            <span className="wrap-anywhere">{me.user.name}</span>
-            <SignOut />
-          </div>
+          <AccountMenu me={me} trigger={<Button variant="ghost" className="min-w-0 shrink" />} />
         ) : null}
       </header>
-      <main className="mx-auto w-full max-w-form px-4 py-10 md:py-16">{children}</main>
+      <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-6 p-4 pb-16">
+        {children}
+      </main>
+    </div>
+  );
+}
+
+/** One step outside the workspaces, such as signing in. `footer` leads somewhere else. */
+export function AccountCard({
+  title,
+  description,
+  footer,
+  children,
+}: {
+  title: string;
+  description?: ReactNode;
+  footer?: ReactNode;
+  children?: ReactNode;
+}) {
+  return (
+    <>
+      <Card>
+        <CardHeader>
+          <CardTitle className="min-w-0">
+            <Heading title={title} />
+          </CardTitle>
+          {description ? (
+            <CardDescription className="min-w-0 wrap-anywhere">{description}</CardDescription>
+          ) : null}
+        </CardHeader>
+        {children ? (
+          <CardContent>
+            <div className="grid gap-4">{children}</div>
+          </CardContent>
+        ) : null}
+      </Card>
+      {footer ? (
+        <p className="text-center text-sm text-muted-foreground [&_a]:underline [&_a]:underline-offset-4">
+          {footer}
+        </p>
+      ) : null}
     </>
+  );
+}
+
+/** For a link that may concern another account than the one signed in here. */
+export function StillSignedIn({ title, me, next }: { title: string; me: Me; next: string }) {
+  return (
+    <AccountCard
+      title={title}
+      description={`You are signed in as ${me.user.email}. To use another account, sign out first.`}
+    >
+      <div className="flex flex-wrap gap-2">
+        <SignOutButton next={next} />
+        <LinkButton to="/" variant="outline">
+          Continue as {me.user.name}
+        </LinkButton>
+      </div>
+    </AccountCard>
   );
 }

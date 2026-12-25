@@ -2,12 +2,14 @@ import { expect, test } from "@playwright/test";
 import type { Browser } from "@playwright/test";
 import { linkFor } from "./mail.ts";
 import {
+  actOn,
+  choose,
+  confirm,
   createWorkspace,
   heading,
   invite,
   joinAsNewAccount,
   newPerson,
-  openTeammate,
   register,
   signIn,
   signUp,
@@ -28,22 +30,23 @@ async function teamOfTwo(browser: Browser) {
 test("an invited person joins and sees only what a member may do", async ({ browser }) => {
   const { mira, ana, workspace, link } = await teamOfTwo(browser);
 
-  await ana.page.goto(workspace + "/teammates");
+  await ana.page.goto(workspace + "/settings/members");
   await expect(ana.page.getByRole("row", { name: /Mira Klein.*Owner/u })).toBeVisible();
   await expect(ana.page.getByRole("row", { name: /Ana Rivera.*Member/u })).toBeVisible();
-  await expect(ana.page.getByRole("link", { name: "Invite teammate" })).toHaveCount(0);
+  await expect(ana.page.getByRole("button", { name: "Invite" })).toHaveCount(0);
   await ana.page.goto(workspace + "/settings");
-  await expect(heading(ana.page, "Settings")).toBeVisible();
-  await expect(ana.page.getByRole("button", { name: "Edit workspace" })).toHaveCount(0);
+  await expect(heading(ana.page, "General")).toBeVisible();
+  await expect(ana.page.getByLabel("Name")).toBeDisabled();
+  await expect(ana.page.getByRole("button", { name: "Save changes" })).toHaveCount(0);
 
-  await openTeammate(mira.page, workspace, ana.name);
-  await mira.page.getByRole("button", { name: "Make admin" }).click();
+  await actOn(mira.page, workspace, ana.name, "Make admin");
   await expect(mira.page.getByText("Ana Rivera is now an admin.")).toBeVisible();
   await ana.page.reload();
-  await ana.page.getByRole("button", { name: "Edit workspace" }).click();
-  await ana.page.getByLabel("Display name").fill("Forma Labs");
+  await ana.page.getByLabel("Name").fill("Forma Labs");
   await ana.page.getByRole("button", { name: "Save changes" }).click();
-  await expect(ana.page.getByText(/ by Ana Rivera$/u)).toBeVisible();
+  await expect(
+    ana.page.getByText(/^Owned by Mira Klein. Last saved .* by Ana Rivera/u),
+  ).toBeVisible();
 
   const stranger = await newPerson(browser, "Sam Stone");
   await stranger.page.goto(link);
@@ -59,15 +62,16 @@ test("two tabs keep separate workspaces, and a private one has no people", async
 
   await mira.page.goto(team + "/settings");
   await secondTab.goto(personal + "/settings");
-  await secondTab.getByRole("button", { name: "Edit workspace" }).click();
-  await secondTab.getByLabel("Display name").fill("My desk");
+  await secondTab.getByLabel("Name").fill("My desk");
   await secondTab.getByRole("button", { name: "Save changes" }).click();
-  await expect(secondTab.getByRole("definition").first()).toHaveText("My desk");
+  await expect(secondTab.getByText("Changes saved.")).toBeVisible();
+  await secondTab.reload();
+  await expect(secondTab.getByLabel("Name")).toHaveValue("My desk");
   await mira.page.reload();
-  await expect(mira.page.getByRole("definition").first()).toHaveText("Forma Studio");
+  await expect(mira.page.getByLabel("Name")).toHaveValue("Forma Studio");
 
-  await expect(secondTab.getByRole("link", { name: "Teammates" })).toHaveCount(0);
-  await secondTab.goto(personal + "/teammates/invite");
+  await expect(secondTab.getByRole("link", { name: "Members" })).toHaveCount(0);
+  await secondTab.goto(personal + "/settings/members");
   await expect(heading(secondTab, "This item is unavailable")).toBeVisible();
 });
 
@@ -85,11 +89,10 @@ test("outsiders and removed teammates get the same answer as a missing workspace
   await expect(outsider.page.getByRole("main")).toHaveText(foreign, { useInnerText: true });
   expect(foreign).not.toContain("Forma Studio");
 
-  await openTeammate(mira.page, workspace, ana.name);
-  await mira.page.getByRole("button", { name: "Remove" }).click();
-  await mira.page.getByRole("button", { name: "Remove teammate" }).click();
-  await expect(heading(mira.page, "Teammates")).toBeVisible();
-  await expect(mira.page.getByRole("link", { name: ana.name })).toHaveCount(0);
+  await actOn(mira.page, workspace, ana.name, "Remove");
+  await confirm(mira.page, "Remove member");
+  await expect(mira.page.getByText("Ana Rivera was removed.")).toBeVisible();
+  await expect(mira.page.getByRole("row", { name: ana.name })).toHaveCount(0);
 
   await ana.page.getByRole("link", { name: "Settings" }).click();
   await expect(heading(ana.page, "This item is unavailable")).toBeVisible();
@@ -100,18 +103,17 @@ test("ownership moves to one teammate and the former owner stays as an admin", a
   browser,
 }) => {
   const { mira, ana, workspace } = await teamOfTwo(browser);
-  await openTeammate(mira.page, workspace, ana.name);
-  await mira.page.getByRole("button", { name: "Transfer ownership" }).click();
-  await mira.page.getByRole("dialog").getByRole("button", { name: "Transfer ownership" }).click();
+  await actOn(mira.page, workspace, ana.name, "Transfer ownership");
+  await confirm(mira.page, "Transfer ownership");
   await expect(
     mira.page.getByText("Ana Rivera now owns Forma Studio. You are an admin."),
   ).toBeVisible();
 
-  await ana.page.goto(workspace + "/teammates");
+  await ana.page.goto(workspace + "/settings/members");
   await expect(ana.page.getByRole("row", { name: /Mira Klein.*Admin/u })).toBeVisible();
   await expect(ana.page.getByRole("row", { name: /Ana Rivera.*Owner/u })).toBeVisible();
-  await ana.page.getByRole("link", { name: ana.name }).click();
-  await expect(ana.page.getByText(/Transfer ownership to a teammate before/u)).toBeVisible();
+  await ana.page.getByRole("link", { name: "General" }).click();
+  await expect(ana.page.getByText(/Transfer ownership to someone in Members/u)).toBeVisible();
 });
 
 test("an unconfirmed account cannot sign in, and can ask for a new link", async ({ browser }) => {
@@ -166,8 +168,8 @@ test("signing out in one tab signs out the others", async ({ browser }) => {
   const workspace = await createWorkspace(mira.page, "Team", "Forma Studio");
   const secondTab = await mira.page.context().newPage();
   await secondTab.goto(workspace + "/settings");
-  await expect(heading(secondTab, "Settings")).toBeVisible();
-  await mira.page.getByRole("button", { name: "Sign out" }).click();
+  await expect(heading(secondTab, "General")).toBeVisible();
+  await choose(mira.page, mira.name, "Sign out");
   await expect(heading(mira.page, "Sign in")).toBeVisible();
   await expect(heading(secondTab, "Sign in")).toBeVisible();
 });
@@ -194,12 +196,15 @@ test("the keyboard alone creates an account and a workspace", async ({ page }) =
   await keyboard.press("Enter");
   await expect(heading(page, "Create workspace")).toBeVisible();
 
-  await page.getByRole("radio", { name: "Team" }).focus();
-  await keyboard.press("ArrowRight");
+  await page.getByLabel("Name").focus();
+  await keyboard.type("Personal");
+  await keyboard.press("Tab");
+  await expect(page.getByRole("radio", { name: "Team" })).toBeFocused();
+  await keyboard.press("ArrowDown");
   await expect(page.getByRole("radio", { name: "Private" })).toBeChecked();
   await keyboard.press("Tab");
-  await expect(page.getByLabel("Workspace name")).toBeFocused();
-  await keyboard.type("Personal");
+  await expect(page.getByLabel("Time zone")).toBeFocused();
+  await page.getByRole("button", { name: "Create workspace" }).focus();
   await keyboard.press("Enter");
   await expect(heading(page, "Inbox")).toBeVisible();
 });

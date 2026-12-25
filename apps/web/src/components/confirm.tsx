@@ -1,67 +1,71 @@
 import type { UseMutationResult } from "@tanstack/react-query";
-import { useRef } from "react";
-import { Dialog } from "@/components/dialog";
-import { Button } from "@/components/ui/button";
+import { PendingButton } from "@/components/buttons";
 import { ErrorText } from "@/components/feedback";
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { explain } from "@/lib/messages";
 
-/** A button that asks before it acts. Focus starts on Cancel, so a held Enter key cannot confirm. */
-export function Confirm({
-  trigger,
-  title,
-  body,
-  action,
-  mutation,
-  onDone,
-}: {
-  trigger: string;
+export interface Question {
   title: string;
   body: string;
+  /** What the button that goes ahead says. */
   action: string;
   mutation: Pick<
     UseMutationResult<unknown, Error, void>,
     "mutate" | "reset" | "isPending" | "error"
   >;
   onDone: () => void;
-}) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const cancel = useRef<HTMLButtonElement>(null);
-  const close = () => dialog.current?.close();
+}
+
+/** Asks before something that is hard to undo. Focus starts on Cancel, so a held Enter key is safe. */
+export function Confirm({
+  isOpen,
+  onOpenChange,
+  title,
+  body,
+  action,
+  mutation,
+  onDone,
+}: Question & { isOpen: boolean; onOpenChange: (isOpen: boolean) => void }) {
   return (
-    <>
-      <Button
-        variant="link"
-        aria-haspopup="dialog"
-        onClick={() => {
-          mutation.reset();
-          dialog.current?.showModal();
-          cancel.current?.focus();
-        }}
-      >
-        {trigger}
-      </Button>
-      <Dialog ref={dialog} title={title} body={body}>
+    <AlertDialog
+      open={isOpen}
+      onOpenChange={(next) => {
+        mutation.reset();
+        onOpenChange(next);
+      }}
+    >
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{title}</AlertDialogTitle>
+          <AlertDialogDescription>{body}</AlertDialogDescription>
+        </AlertDialogHeader>
         {mutation.error ? <ErrorText>{explain(mutation.error)}</ErrorText> : null}
-        <div className="mt-6 flex flex-wrap gap-3">
-          <Button
-            variant="danger"
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <PendingButton
+            variant="destructive"
             pending={mutation.isPending}
             onClick={() => {
               mutation.mutate(undefined, {
                 onSuccess: () => {
-                  close();
+                  onOpenChange(false);
                   onDone();
                 },
               });
             }}
           >
             {action}
-          </Button>
-          <Button ref={cancel} variant="outline" onClick={close}>
-            Cancel
-          </Button>
-        </div>
-      </Dialog>
-    </>
+          </PendingButton>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }

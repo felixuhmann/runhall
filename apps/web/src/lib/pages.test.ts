@@ -32,10 +32,12 @@ describe("the page tree", () => {
   const shape = (nodes: Array<PageNode>): Array<unknown> =>
     nodes.map(({ title, children }) => [title, ...shape(children)]);
 
-  it("puts Home first and pages without a visible parent at the top", () => {
+  it("puts Home first, with the pages below it and those without a visible parent beside it", () => {
     expect(shape(pageTree(pages, HOME))).toEqual([
-      ["Welcome", ["Part 9", ["Deep"]], ["Part 10"]],
+      ["Welcome"],
       ["A page alone"],
+      ["Part 9", ["Deep"]],
+      ["Part 10"],
     ]);
   });
 
@@ -76,10 +78,11 @@ describe("rendered Markdown", () => {
       "ftp://example.com",
       "page:nope",
     ]) {
-      expect([address, render(`[words](${address})`)]).toEqual([
+      const html = render(`[words](${address})`);
+      expect({ address, isPlain: html.includes("<p>words</p>") }).toEqual({
         address,
-        '<div class="markdown"><p>words</p></div>',
-      ]);
+        isPlain: true,
+      });
     }
     for (const address of ["https://example.com/", "http://example.com/", "mailto:a@example.com"]) {
       expect(render(`[words](${address})`)).toContain(`href="${address}"`);

@@ -1,403 +1,260 @@
-import { zodResolver } from "@hookform/resolvers/zod";
-import { can, endpoints, MODEL_LIMIT, saveConnectionInput } from "@company/shared";
-import type { AskModel, ModelConnection, ModelSettings } from "@company/shared";
+import { can, endpoints } from "@company/shared";
+import type { ModelConnection, ModelSettings } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { Send } from "lucide-react";
+import { Cpu, MoreHorizontal } from "lucide-react";
 import { useState } from "react";
-import { useFieldArray, useForm } from "react-hook-form";
-import type { z } from "zod";
+import { toast } from "sonner";
 import { Confirm } from "@/components/confirm";
-import { ErrorText, Loaded, Notice, Unavailable } from "@/components/feedback";
-import { Heading } from "@/components/heading";
-import { BackLink, Panel } from "@/components/layout";
+import { ConnectionDialog } from "@/components/connection-dialog";
+import { Loaded } from "@/components/feedback";
+import { FormField } from "@/components/form-field";
+import { Screen } from "@/components/screen";
 import { Button } from "@/components/ui/button";
-import { Field, Input } from "@/components/ui/field";
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { call } from "@/lib/api";
-import { explain, explainModel } from "@/lib/messages";
+import { explain } from "@/lib/messages";
 import { modelsQuery, useChange } from "@/lib/queries";
-import { useShell } from "@/routes/shell";
+import { UnknownScreen, useShell } from "@/routes/shell";
 
 export function Models() {
   const { workspace } = useShell();
-  return can(workspace, "models.manage") ? <ManageModels /> : <Unavailable workspace={workspace} />;
-}
-
-interface Draft {
-  id: string;
-  stored?: ModelConnection;
+  return can(workspace, "models.manage") ? <ManageModels /> : <UnknownScreen />;
 }
 
 function ManageModels() {
   const { workspace } = useShell();
   const query = useQuery(modelsQuery(workspace.id));
-  const [draft, setDraft] = useState<Draft>();
-  const [notice, setNotice] = useState("");
-  if (draft) {
-    return (
-      <ConnectionForm
-        draft={draft}
-        onCancel={() => {
-          setDraft(undefined);
-        }}
-        onSaved={(name) => {
-          setDraft(undefined);
-          setNotice(`${name} passed its test and is saved.`);
-        }}
-      />
-    );
-  }
+  const [draft, setDraft] = useState<{ id: string; stored?: ModelConnection }>();
   return (
-    <>
-      <BackLink to={`/w/${workspace.id}/settings`}>Settings</BackLink>
-      <Loaded query={query}>
-        {(settings) => (
-          <ConnectionList
-            settings={settings}
-            notice={notice}
-            onNotice={setNotice}
-            onEdit={(next) => {
-              setNotice("");
-              setDraft(next);
-            }}
-          />
-        )}
-      </Loaded>
-    </>
-  );
-}
-
-function ConnectionList({
-  settings: { connections, ask },
-  notice,
-  onNotice,
-  onEdit,
-}: {
-  settings: ModelSettings;
-  notice: string;
-  onNotice: (notice: string) => void;
-  onEdit: (draft: Draft) => void;
-}) {
-  const { workspace } = useShell();
-  return (
-    <>
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
-          <Heading title="Models" workspace={workspace.name} />
-          <p className="mt-3 text-muted">
-            Connect the models you want to use and choose the one that answers questions in Ask.
-          </p>
-        </div>
+    <Screen
+      title="Models"
+      workspace={workspace.name}
+      actions={
         <Button
+          size="sm"
           onClick={() => {
-            onEdit({ id: crypto.randomUUID() });
+            setDraft({ id: crypto.randomUUID() });
           }}
         >
           Add connection
         </Button>
-      </div>
-      {notice ? <Notice>{notice}</Notice> : null}
-      {connections.length > 0 ? (
-        <>
-          {ask ? null : (
-            <p className="mt-6 text-nav text-warning">Ask has no model yet. Choose one below.</p>
-          )}
-          <ul className="mt-10 border-t border-border">
-            {connections.map((connection) => (
-              <ConnectionItem
-                key={connection.id}
-                connection={connection}
-                asked={ask?.connectionId === connection.id ? ask.model : null}
-                onEdit={() => {
-                  onEdit({ id: connection.id, stored: connection });
-                }}
-                onNotice={onNotice}
-              />
-            ))}
-          </ul>
-        </>
-      ) : (
-        <p className="mt-10 border-t border-border pt-10 text-muted">No models are connected.</p>
-      )}
-    </>
+      }
+    >
+      <Loaded query={query}>
+        {(settings) =>
+          settings.connections.length > 0 ? (
+            <>
+              <AskModelCard settings={settings} />
+              {settings.connections.map((connection) => (
+                <ConnectionCard
+                  key={connection.id}
+                  connection={connection}
+                  asked={settings.ask?.connectionId === connection.id ? settings.ask.model : null}
+                  onEdit={() => {
+                    setDraft({ id: connection.id, stored: connection });
+                  }}
+                />
+              ))}
+            </>
+          ) : (
+            <Empty>
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <Cpu aria-hidden />
+                </EmptyMedia>
+                <EmptyTitle>No models are connected</EmptyTitle>
+                <EmptyDescription>
+                  Add a connection to choose the model that answers questions in Ask.
+                </EmptyDescription>
+              </EmptyHeader>
+            </Empty>
+          )
+        }
+      </Loaded>
+      {draft ? (
+        <ConnectionDialog
+          connectionId={draft.id}
+          stored={draft.stored}
+          onClose={() => {
+            setDraft(undefined);
+          }}
+        />
+      ) : null}
+    </Screen>
   );
 }
 
-function ConnectionItem({
+function AskModelCard({ settings: { connections, ask } }: { settings: ModelSettings }) {
+  const { workspace } = useShell();
+  const pick = useChange(workspace.id, (input: NonNullable<ModelSettings["ask"]>) =>
+    call(endpoints.setAskModel, { workspaceId: workspace.id }, input),
+  );
+  const options = connections.flatMap(({ id, name, models }) =>
+    models.map((model) => ({
+      value: `${id}/${model.name}`,
+      label: `${model.name} · ${name}`,
+      pick: { connectionId: id, model: model.name },
+    })),
+  );
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Ask</CardTitle>
+        <CardDescription>Every question in this workspace goes to this model.</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <FormField
+          label="Model for Ask"
+          hint={ask ? undefined : "Ask has no model yet, so nobody can ask questions."}
+        >
+          {(control) => (
+            <Select
+              items={options}
+              value={ask ? `${ask.connectionId}/${ask.model}` : null}
+              disabled={pick.isPending}
+              onValueChange={(value) => {
+                const option = options.find((each) => each.value === value);
+                if (option) {
+                  pick.mutate(option.pick, {
+                    onSuccess: () => toast.success(`Ask now uses ${option.label}.`),
+                    onError: (error) => toast.error(explain(error)),
+                  });
+                }
+              }}
+            >
+              <SelectTrigger {...control} className="w-full min-w-0">
+                <SelectValue placeholder="Choose a model" />
+              </SelectTrigger>
+              <SelectContent alignItemWithTrigger={false}>
+                {options.map(({ value, label }) => (
+                  <SelectItem key={value} value={value}>
+                    {label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+        </FormField>
+      </CardContent>
+    </Card>
+  );
+}
+
+function ConnectionCard({
   connection: { id: connectionId, name, address, hasKey, models },
   asked,
   onEdit,
-  onNotice,
 }: {
   connection: ModelConnection;
+  /** The model of this connection that Ask uses. */
   asked: string | null;
   onEdit: () => void;
-  onNotice: (notice: string) => void;
 }) {
   const { workspace } = useShell();
-  const workspaceId = workspace.id;
-  const pick = useChange(workspaceId, (input: AskModel) =>
-    call(endpoints.setAskModel, { workspaceId }, input),
-  );
-  const remove = useChange(workspaceId, () =>
-    call(endpoints.removeConnection, { workspaceId, connectionId }, null),
+  const [isRemoving, setIsRemoving] = useState(false);
+  const remove = useChange(workspace.id, () =>
+    call(endpoints.removeConnection, { workspaceId: workspace.id, connectionId }, null),
   );
   return (
-    <li className="border-b border-border py-6">
-      <div className="flex flex-wrap items-start justify-between gap-x-8 gap-y-2">
-        <div className="min-w-0">
-          <h2 className="text-heading wrap-anywhere">{name}</h2>
-          <p className="mt-0.5 text-sm text-muted wrap-anywhere">
-            {address} · {hasKey ? "Key stored" : "No key"}
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-x-5">
-          <Button variant="link" aria-label={`Edit ${name}`} onClick={onEdit}>
-            Edit
-          </Button>
-          <Confirm
-            trigger="Remove"
-            title={`Remove ${name}?`}
-            body={
-              asked === null
-                ? "Its models and its stored key are deleted."
-                : `Ask uses ${asked} from this connection and stops answering until you choose another model. Its stored key is deleted.`
-            }
-            action="Remove connection"
-            mutation={remove}
-            onDone={() => {
-              onNotice(`${name} was removed.`);
-            }}
-          />
-        </div>
-      </div>
-      <ul className="mt-4 grid gap-2">
-        {models.map(({ name: model, contextWindow }) => (
-          <li key={model} className="flex flex-wrap items-center justify-between gap-x-8 gap-y-1">
-            <span className="min-w-0 text-nav wrap-anywhere">
-              {model}
-              <span className="ml-3 text-sm text-muted">
-                {contextWindow === null
-                  ? "Context window unknown"
-                  : `${contextWindow.toLocaleString("en")} tokens`}
-              </span>
-            </span>
-            {model === asked ? (
-              <span className="flex min-h-8 items-center text-nav font-semibold">Used by Ask</span>
-            ) : (
-              <Button
-                variant="link"
-                aria-label={`Use ${model} from ${name} for Ask`}
-                pending={pick.isPending}
+    <Card>
+      <CardHeader>
+        <CardTitle className="min-w-0 wrap-anywhere">
+          <h2>{name}</h2>
+        </CardTitle>
+        <CardDescription className="min-w-0 wrap-anywhere">
+          {address} · {hasKey ? "Key stored" : "No key"}
+        </CardDescription>
+        <CardAction>
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={<Button variant="ghost" size="icon-sm" aria-label={`Actions for ${name}`} />}
+            >
+              <MoreHorizontal aria-hidden />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onClick={onEdit}>Edit</DropdownMenuItem>
+              <DropdownMenuItem
+                variant="destructive"
                 onClick={() => {
-                  pick.mutate(
-                    { connectionId, model },
-                    {
-                      onSuccess: () => {
-                        onNotice(`Ask now uses ${model} from ${name}.`);
-                      },
-                    },
-                  );
+                  setIsRemoving(true);
                 }}
               >
-                Use for Ask
-              </Button>
-            )}
-          </li>
-        ))}
-      </ul>
-      {pick.error ? <ErrorText>{explain(pick.error)}</ErrorText> : null}
-    </li>
-  );
-}
-
-const newModel = { name: "", contextWindow: null };
-const textOrNull = (value: string | null) => value?.trim() || null;
-const numberOrNull = (value: string | number | null) =>
-  value === null || value === "" ? null : Number(value);
-
-function ConnectionForm({
-  draft: { id: connectionId, stored },
-  onCancel,
-  onSaved,
-}: {
-  draft: Draft;
-  onCancel: () => void;
-  onSaved: (name: string) => void;
-}) {
-  const { workspace } = useShell();
-  const save = useChange(workspace.id, (input: z.infer<typeof saveConnectionInput>) =>
-    call(endpoints.saveConnection, { workspaceId: workspace.id, connectionId }, input),
-  );
-  const form = useForm({
-    resolver: zodResolver(
-      saveConnectionInput.refine(
-        ({ address, key }) => !stored?.hasKey || key !== null || address === stored.address,
-        { path: ["key"], error: "Enter the key again, because the address changed." },
-      ),
-    ),
-    defaultValues: {
-      name: stored?.name ?? "",
-      address: stored?.address ?? "",
-      key: null,
-      models: stored?.models ?? [newModel],
-    },
-  });
-  const models = useFieldArray({ control: form.control, name: "models" });
-  const { errors } = form.formState;
-  const title = stored ? "Edit connection" : "Add connection";
-  return (
-    <>
-      <Heading title={title} workspace={workspace.name} />
-      <p className="mt-3 text-muted">
-        Any endpoint in the OpenAI chat format works. Its models must be able to use tools.
-      </p>
-      <Panel icon={Send} title="This endpoint receives what Ask reads">
-        Every question goes to it, along with the pages Ask reads for the person asking. That
-        includes restricted pages.
-      </Panel>
-      <form
-        noValidate
-        className="mt-10"
-        onSubmit={(event) =>
-          void form.handleSubmit((input) => {
-            save.mutate(input, {
-              onSuccess: (result) => {
-                if (result.saved) {
-                  onSaved(result.connection.name);
-                  return;
-                }
-                for (const failure of result.failures) {
-                  const index = input.models.findIndex(({ name }) => name === failure.model);
-                  form.setError(`models.${index}.name`, { message: explainModel(failure) });
-                }
-              },
-            });
-          })(event)
-        }
-      >
-        <div className="grid gap-8">
-          <Field label="Name" error={errors.name?.message} beside>
-            {(control) => <Input {...control} {...form.register("name")} autoComplete="off" />}
-          </Field>
-          <Field
-            label="Address"
-            hint="Such as https://api.example.com/v1"
-            error={errors.address?.message}
-            beside
-          >
-            {(control) => (
-              <Input
-                {...control}
-                {...form.register("address")}
-                type="url"
-                inputMode="url"
-                autoComplete="off"
-              />
-            )}
-          </Field>
-          <Field
-            label="Key"
-            hint={
-              stored?.hasKey
-                ? "Leave empty to keep the stored key."
-                : "Leave empty if the endpoint needs none."
-            }
-            error={errors.key?.message}
-            beside
-          >
-            {(control) => (
-              <Input
-                {...control}
-                {...form.register("key", { setValueAs: textOrNull })}
-                type="password"
-                autoComplete="off"
-              />
-            )}
-          </Field>
-        </div>
-        <fieldset className="mt-10 border-t border-border pt-8">
-          <legend className="sr-only">Models</legend>
-          <ul className="grid gap-8">
-            {models.fields.map((field, index) => (
-              <li key={field.id} className="grid gap-4">
-                <Field
-                  label={`Model ${index + 1}`}
-                  hint="Its name at the endpoint."
-                  error={errors.models?.[index]?.name?.message}
-                  beside
-                >
-                  {(control) => (
-                    <Input
-                      {...control}
-                      {...form.register(`models.${index}.name`)}
-                      autoComplete="off"
-                    />
-                  )}
-                </Field>
-                <Field
-                  label={`Context window ${index + 1}`}
-                  hint="In tokens. Leave empty to use what the endpoint says."
-                  error={errors.models?.[index]?.contextWindow?.message}
-                  beside
-                >
-                  {(control) => (
-                    <Input
-                      {...control}
-                      {...form.register(`models.${index}.contextWindow`, {
-                        setValueAs: numberOrNull,
-                      })}
-                      inputMode="numeric"
-                      autoComplete="off"
-                    />
-                  )}
-                </Field>
-                {models.fields.length > 1 ? (
-                  <div>
-                    <Button
-                      variant="link"
-                      onClick={() => {
-                        models.remove(index);
-                      }}
-                    >
-                      Remove model {index + 1}
-                    </Button>
-                  </div>
-                ) : null}
-              </li>
+                Remove
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </CardAction>
+      </CardHeader>
+      <CardContent>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Model</TableHead>
+              <TableHead className="text-right">Context window</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {models.map(({ name: model, contextWindow }) => (
+              <TableRow key={model}>
+                <TableCell>{model}</TableCell>
+                <TableCell className="text-right">
+                  {contextWindow === null
+                    ? "Unknown"
+                    : `${contextWindow.toLocaleString("en")} tokens`}
+                </TableCell>
+              </TableRow>
             ))}
-          </ul>
-          {errors.models?.root ? <ErrorText>{errors.models.root.message}</ErrorText> : null}
-          {models.fields.length < MODEL_LIMIT ? (
-            <div className="mt-6">
-              <Button
-                variant="outline"
-                onClick={() => {
-                  models.append(newModel);
-                }}
-              >
-                Add another model
-              </Button>
-            </div>
-          ) : null}
-        </fieldset>
-        {save.error ? <ErrorText>{explain(save.error)}</ErrorText> : null}
-        {save.data?.saved === false ? (
-          <ErrorText>
-            Nothing was saved, because a model did not pass its test. The reason is next to it.
-          </ErrorText>
-        ) : null}
-        <div className="mt-10 flex flex-wrap items-center gap-3">
-          <Button type="submit" pending={save.isPending}>
-            Test and save
-          </Button>
-          <Button variant="outline" onClick={onCancel}>
-            Cancel
-          </Button>
-          <p role="status" className="text-nav text-muted">
-            {save.isPending ? "Testing each model. This can take a minute." : null}
-          </p>
-        </div>
-      </form>
-    </>
+          </TableBody>
+        </Table>
+      </CardContent>
+      <Confirm
+        isOpen={isRemoving}
+        onOpenChange={setIsRemoving}
+        title={`Remove ${name}?`}
+        body={
+          asked === null
+            ? "Its models and its stored key are deleted."
+            : `Ask uses ${asked} from this connection and stops answering until you choose another model. Its stored key is deleted.`
+        }
+        action="Remove connection"
+        mutation={remove}
+        onDone={() => toast.success(`${name} was removed.`)}
+      />
+    </Card>
   );
 }

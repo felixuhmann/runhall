@@ -2,15 +2,14 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { PASSWORD_LENGTH, endpoints, inviteeInput } from "@company/shared";
 import type { Me, WorkspaceSummary } from "@company/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Mail } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { Link, Navigate, useParams } from "react-router";
-import { SignOut } from "@/components/account-frame";
-import { ErrorText, Loaded, Unavailable } from "@/components/feedback";
-import { Heading } from "@/components/heading";
-import { ActionRow, Panel } from "@/components/layout";
-import { Button } from "@/components/ui/button";
-import { Field, Input } from "@/components/ui/field";
+import { AccountCard, SignOutButton } from "@/components/account-frame";
+import { PendingButton } from "@/components/buttons";
+import { ErrorText, Loaded } from "@/components/feedback";
+import { FormField } from "@/components/form-field";
+import { FieldGroup } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
 import { call, codeOf, reasonOf } from "@/lib/api";
 import { explain, roleAccess, roleName } from "@/lib/messages";
 import { accountPath } from "@/lib/next";
@@ -27,34 +26,35 @@ export function Join({ me }: { me: Me | null }) {
   }
   if (!me && isUsedUp) {
     return (
-      <>
-        <Unavailable />
-        <p className="mt-8 text-muted">
-          If you already joined,{" "}
-          <Link to={accountPath("/sign-in", here)} className="rounded-sm text-accent underline">
-            sign in
-          </Link>{" "}
-          to open the workspace.
-        </p>
-      </>
+      <AccountCard
+        title="This item is unavailable"
+        description="The link may have expired, or you may not have access."
+        footer={
+          <>
+            If you already joined, <Link to={accountPath("/sign-in", here)}>sign in</Link> to open
+            the workspace.
+          </>
+        }
+      />
     );
   }
   return (
     <Loaded query={query}>
-      {(preview) => (
-        <>
-          <Heading title={`Join ${preview.workspaceName}`} />
-          <p className="mt-3 text-muted wrap-anywhere">For {preview.email}</p>
-          <Panel icon={Mail} title={preview.workspaceName}>
-            You are invited as {preview.role === "admin" ? "an admin" : "a member"}.
-          </Panel>
-          <div className="mt-4">
-            <ActionRow title={roleName[preview.role]} text={roleAccess[preview.role]} />
-          </div>
-          <div className="mt-10">
-            <NextStep me={me} email={preview.email} link={{ workspaceId, token }} here={here} />
-          </div>
-        </>
+      {({ workspaceName, email, role }) => (
+        <AccountCard
+          title={`Join ${workspaceName}`}
+          description={`${email} is invited as ${role === "admin" ? "an admin" : "a member"}. ${roleName[role]}: ${roleAccess[role]}`}
+          footer={
+            me ? null : (
+              <>
+                Already have an account?{" "}
+                <Link to={accountPath("/sign-in", here, email)}>Sign in</Link>
+              </>
+            )
+          }
+        >
+          <NextStep me={me} email={email} link={{ workspaceId, token }} here={here} />
+        </AccountCard>
       )}
     </Loaded>
   );
@@ -80,15 +80,7 @@ function useJoin<Input>(mutationFn: (input: Input) => Promise<WorkspaceSummary>)
 const accountInput = inviteeInput.pick({ name: true, password: true });
 
 /** Creates the invited account, signs in and joins in one step. */
-function JoinAsNewAccount({
-  email,
-  link,
-  here,
-}: {
-  email: string;
-  link: InvitationLink;
-  here: string;
-}) {
+function JoinAsNewAccount({ email, link }: { email: string; link: InvitationLink }) {
   const join = useJoin(async (input: { name: string; password: string }) => {
     // An earlier try may have been cut off after this step. The same password then signs in.
     const taken = await call(endpoints.signUpInvited, {}, { ...link, ...input }).catch(
@@ -110,25 +102,24 @@ function JoinAsNewAccount({
   });
   const { errors } = form.formState;
   return (
-    <>
-      <form
-        noValidate
-        className="grid gap-6"
-        onSubmit={(event) =>
-          void form.handleSubmit((input) => {
-            join.mutate(input);
-          })(event)
-        }
-      >
-        <Field label="Name" hint="Teammates see this name." error={errors.name?.message}>
+    <form
+      noValidate
+      onSubmit={(event) =>
+        void form.handleSubmit((input) => {
+          join.mutate(input);
+        })(event)
+      }
+    >
+      <FieldGroup>
+        <FormField label="Name" hint="Teammates see this name." error={errors.name?.message}>
           {(control) => <Input {...control} {...form.register("name")} autoComplete="name" />}
-        </Field>
-        <Field label="Email">
+        </FormField>
+        <FormField label="Email">
           {(control) => (
             <Input {...control} type="email" autoComplete="username" value={email} readOnly />
           )}
-        </Field>
-        <Field
+        </FormField>
+        <FormField
           label="Password"
           hint={`At least ${PASSWORD_LENGTH.min} characters.`}
           error={errors.password?.message}
@@ -141,24 +132,13 @@ function JoinAsNewAccount({
               autoComplete="new-password"
             />
           )}
-        </Field>
+        </FormField>
         {join.error ? <ErrorText>{explain(join.error)}</ErrorText> : null}
-        <div>
-          <Button type="submit" pending={join.isPending}>
-            Create account and join
-          </Button>
-        </div>
-      </form>
-      <p className="mt-6 text-nav text-muted">
-        Already have an account?{" "}
-        <Link
-          to={accountPath("/sign-in", here, email)}
-          className="rounded-sm text-accent underline-offset-4 hover:underline"
-        >
-          Sign in
-        </Link>
-      </p>
-    </>
+        <PendingButton type="submit" pending={join.isPending}>
+          Create account and join
+        </PendingButton>
+      </FieldGroup>
+    </form>
   );
 }
 
@@ -175,29 +155,29 @@ function NextStep({
 }) {
   const accept = useJoin(() => call(endpoints.acceptInvitation, {}, link));
   if (!me) {
-    return <JoinAsNewAccount email={email} link={link} here={here} />;
+    return <JoinAsNewAccount email={email} link={link} />;
   }
   if (me.user.email.toLowerCase() !== email.toLowerCase()) {
     return (
       <>
-        <p className="mb-6 wrap-anywhere">
+        <p className="wrap-anywhere">
           This invitation is for {email}. You are signed in as {me.user.email}. Sign out, then
           continue with {email}.
         </p>
-        <SignOut next={here} />
+        <SignOutButton next={here} />
       </>
     );
   }
   return (
     <>
-      <Button
+      <PendingButton
         pending={accept.isPending}
         onClick={() => {
           accept.mutate(undefined);
         }}
       >
         Accept invitation
-      </Button>
+      </PendingButton>
       {accept.error ? <ErrorText>{explain(accept.error)}</ErrorText> : null}
     </>
   );

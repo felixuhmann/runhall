@@ -4,6 +4,8 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { createBrowserRouter, RouterProvider } from "react-router";
 import { App } from "@/app";
+import { Toaster } from "@/components/ui/sonner";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { createClient } from "@/lib/queries";
 import "./index.css";
 
@@ -19,7 +21,10 @@ const router = createBrowserRouter([
     element: (
       <NuqsAdapter>
         <QueryClientProvider client={client}>
-          <App />
+          <TooltipProvider>
+            <App />
+          </TooltipProvider>
+          <Toaster />
         </QueryClientProvider>
       </NuqsAdapter>
     ),

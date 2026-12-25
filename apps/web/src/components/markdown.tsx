@@ -5,6 +5,7 @@ import type { Components } from "react-markdown";
 import { Link } from "react-router";
 import remarkGfm from "remark-gfm";
 import { Boundary } from "@/components/boundary";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { isQuickToRender } from "@/lib/markdown-cost";
 import { linkedPageId, pagePath } from "@/lib/pages";
 
@@ -58,7 +59,7 @@ const componentsFor = (workspaceId: string): Components => ({
   h4: "h5",
   h5: "h6",
   table: ({ children }) => (
-    <div className="overflow-x-auto">
+    <div className="typeset-scroll wrap-normal">
       <table>{children}</table>
     </div>
   ),
@@ -76,7 +77,7 @@ export function Markdown({ workspaceId, text }: { workspaceId: string; text: str
   }
   return (
     <Boundary resetKey={text} fallback={() => <AsWritten text={text} />}>
-      <div className="markdown">
+      <div className="typeset min-w-0 wrap-anywhere">
         <ReactMarkdown
           remarkPlugins={[remarkGfm]}
           rehypePlugins={[limitDepth]}
@@ -95,9 +96,11 @@ export function Markdown({ workspaceId, text }: { workspaceId: string; text: str
 function AsWritten({ text }: { text: string }) {
   return (
     <>
-      <p className="mb-8 rounded-lg bg-accent-faint px-4 py-3 text-nav">
-        The formatting of this text is too complex to show, so it appears as it was written.
-      </p>
+      <Alert role="note">
+        <AlertDescription>
+          The formatting of this text is too complex to show, so it appears as it was written.
+        </AlertDescription>
+      </Alert>
       <p className="whitespace-pre-wrap wrap-anywhere">{text}</p>
     </>
   );
