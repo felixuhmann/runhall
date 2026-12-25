@@ -3,9 +3,9 @@
 import { execFileSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
 import { basename } from "node:path";
 import { parseEnv } from "node:util";
+import { freePort } from "./free-port.mjs";
 
 const root = process.cwd();
 const project =
@@ -25,18 +25,6 @@ const compose = (...args) =>
     stdio: ["ignore", "pipe", "inherit"],
   }).trim();
 const published = (service, port) => compose("port", service, String(port)).split(":").at(-1);
-
-async function freePort() {
-  const server = createServer();
-  await new Promise((resolve) => {
-    server.listen(0, "127.0.0.1", resolve);
-  });
-  const { port } = server.address();
-  await new Promise((resolve) => {
-    server.close(resolve);
-  });
-  return port;
-}
 
 if (process.argv[2] === "down") {
   compose("down");

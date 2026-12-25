@@ -1,0 +1,65 @@
+# Runhall verification map
+
+This folder is the maintained source for checking what people can do in Runhall. Read this page, then follow the file for the feature.
+
+## Baseline
+
+Run these in one shell, from the repository root, after `app up` and a clean `app doctor`.
+
+```sh
+app() { node scripts/verify-app.mjs "$@"; }
+RUN=$(date +%s)
+MIRA=mira.$RUN@forma.example ANA=ana.$RUN@forma.example SAM=sam.$RUN@forma.example
+PASSWORD="a long enough password"
+
+sign_up() { # person, full name, address
+  app as "$1" open /sign-up
+  app as "$1" fill "getByLabel('Name')" "$2"
+  app as "$1" fill "getByLabel('Email')" "$3"
+  app as "$1" fill "getByLabel('Password')" "$PASSWORD"
+  app as "$1" click "getByRole('button', { name: 'Create account' })"
+  app as "$1" goto "$(app link "$3")"
+  app as "$1" click "getByRole('link', { name: 'Sign in' })"
+  sign_in "$1" "$3"
+}
+sign_in() { # person, address, on the sign-in screen
+  app as "$1" fill "getByLabel('Email')" "$2"
+  app as "$1" fill "getByLabel('Password')" "$PASSWORD"
+  app as "$1" click "getByRole('button', { name: 'Sign in' })"
+}
+create_workspace() { # person, Team or Private, name
+  app as "$1" goto /workspaces/new
+  app as "$1" check "getByRole('radio', { name: '$2' })"
+  app as "$1" fill "getByLabel('Workspace name')" "$3"
+  app as "$1" click "getByRole('button', { name: 'Create workspace' })"
+}
+workspace_of() { # person, prints /w/<id> for the open workspace
+  app as "$1" --raw eval "location.pathname.split('/').slice(0, 3).join('/')" | tr -d '"'
+}
+```
+
+Mira is always the first person, so she is the admin of the installation. Every other new account needs an invitation or [open sign-ups](installation.md).
+
+## Conventions
+
+- Run the features in the order below. Each one starts where the last ended.
+- Commands are literal. Keep the quotes.
+- After a command that changes something, wait for its result with `app see` before the next one.
+- Every person needs their own browser. Two tabs of one person share a sign-in.
+
+## Proof and skips
+
+- Save proof under the feature’s name, such as `app proof ana teammates/joined`.
+- A change needs proof from a second view, such as another person’s browser or a reload.
+- If you could not reach a path, report the command you tried and what was missing. Never report it as checked through another path.
+
+## Shape of a feature file
+
+An H1 and one paragraph on what a person can do, then exactly these sections: `Sub-features`, `How to get to it (user POV)`, `Driving it with verify-app` and `Gotchas`. Describe what people see and do, not how the code works.
+
+## Features
+
+1. [Installation](installation.md) covers the first admin, invitation-only sign-ups and opening them.
+2. [Accounts](accounts.md) covers signing up, confirming an address, signing in and out, and password resets.
+3. [Workspaces](workspaces.md) covers creating, switching and editing them, and keeping them apart.
+4. [Teammates](teammates.md) covers invitations, joining, roles, ownership, leaving and removal.

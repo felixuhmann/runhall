@@ -19,12 +19,16 @@ const prisma = (url, args, input) =>
 
 export const runSql = (url, sql) => prisma(url, ["db", "execute", "--stdin"], sql);
 
-export function freshDatabase(url) {
+export function dropDatabase(url) {
   const name = new URL(url).pathname.slice(1);
   if (!/^\w+$/u.test(name) || !name.startsWith(TEST_PREFIX)) {
-    throw new Error("Refusing to recreate " + name + ". Test databases start with " + TEST_PREFIX);
+    throw new Error("Refusing to drop " + name + ". Test databases start with " + TEST_PREFIX);
   }
   runSql(databaseUrl("postgres"), 'DROP DATABASE IF EXISTS "' + name + '" WITH (FORCE)');
+}
+
+export function freshDatabase(url) {
+  dropDatabase(url);
   prisma(url, ["migrate", "deploy"]);
 }
 
