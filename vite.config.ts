@@ -63,6 +63,14 @@ export default defineConfig({
           "shadcn/no-restyle": ["error", { allow: ["layout", "truncate"] }],
         },
       },
+      {
+        // The frame, the chat and the editor have a look of their own.
+        files: [
+          "apps/web/src/components/{shell,chat,editor}/**/*.tsx",
+          "apps/web/src/routes/shell.tsx",
+        ],
+        rules: { "shadcn/no-arbitrary-values": "off", "shadcn/no-restyle": "off" },
+      },
     ],
   },
   test: {

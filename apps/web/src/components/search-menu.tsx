@@ -1,14 +1,6 @@
 import { searchPagesInput } from "@company/shared";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import {
-  FileText,
-  Inbox,
-  MessageCircleQuestion,
-  Plus,
-  Search,
-  Settings,
-  Trash2,
-} from "lucide-react";
+import { FileText, Inbox, MessageCircleQuestion, Plus, Settings, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import {
@@ -20,54 +12,47 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
-import { Kbd } from "@/components/ui/kbd";
-import { SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
 import { askPath } from "@/lib/ask";
 import { explain } from "@/lib/messages";
 import { newPagePath, pagePath } from "@/lib/pages";
 import { searchQuery } from "@/lib/queries";
 
 /** Opens with a click or with Command or Control and K. */
-export function SearchMenu({ workspaceId }: { workspaceId: string }) {
-  const [isOpen, setIsOpen] = useState(false);
+export function SearchMenu({
+  workspaceId,
+  isOpen,
+  onOpenChange,
+}: {
+  workspaceId: string;
+  isOpen: boolean;
+  onOpenChange: (isOpen: boolean) => void;
+}) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "k" && (event.metaKey || event.ctrlKey)) {
         event.preventDefault();
-        setIsOpen((wasOpen) => !wasOpen);
+        onOpenChange(!isOpen);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("keydown", onKey);
     };
-  }, []);
+  }, [isOpen, onOpenChange]);
   return (
-    <SidebarMenuItem>
-      <SidebarMenuButton
-        aria-label="Search"
-        onClick={() => {
-          setIsOpen(true);
+    <CommandDialog
+      open={isOpen}
+      onOpenChange={onOpenChange}
+      title="Search"
+      description="Find a page by its words, or go to a screen."
+    >
+      <SearchPanel
+        workspaceId={workspaceId}
+        onDone={() => {
+          onOpenChange(false);
         }}
-      >
-        <Search aria-hidden />
-        <span className="flex-1">Search</span>
-        <Kbd aria-hidden>⌘K</Kbd>
-      </SidebarMenuButton>
-      <CommandDialog
-        open={isOpen}
-        onOpenChange={setIsOpen}
-        title="Search"
-        description="Find a page by its words, or go to a screen."
-      >
-        <SearchPanel
-          workspaceId={workspaceId}
-          onDone={() => {
-            setIsOpen(false);
-          }}
-        />
-      </CommandDialog>
-    </SidebarMenuItem>
+      />
+    </CommandDialog>
   );
 }
 
