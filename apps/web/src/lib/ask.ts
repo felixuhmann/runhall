@@ -169,7 +169,7 @@ function nameOf(lookup: Lookup): string {
   }
 }
 
-export function pauseOf({ run, entries }: Pick<Turn, "run" | "entries">): string | null {
+function pauseOf({ run, entries }: Pick<Turn, "run" | "entries">): string | null {
   if (run.reason !== "repeated_call") {
     return run.reason && pauseText[run.reason];
   }
