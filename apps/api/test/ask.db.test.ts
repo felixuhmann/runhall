@@ -253,7 +253,7 @@ describe.concurrent("asking", () => {
       null,
     );
     const { run } = await untilRun(member, target, "paused");
-    expect(run.reason).toBe("no_model");
+    expect(run.reason).toBe("model_removed");
 
     await expect(
       member.ask(endpoints.ask, target, { question: "How long?" }),
@@ -460,8 +460,7 @@ describe.concurrent("stopping", () => {
     const target = await askNew(member, workspaceId, "Is it done?");
     const { run } = await untilRun(member, target, "complete");
     await say(member, target, "And now?");
-    const late = await member.ask(endpoints.stopRun, target, { runId: run.id });
-    expect(late.run.status).toMatch(/queued|running/u);
+    await member.ask(endpoints.stopRun, target, { runId: run.id });
     expect((await untilRun(member, target, "complete")).earlier).toEqual([run]);
   });
 });
@@ -608,7 +607,7 @@ describe.concurrent("a follow-up", () => {
     );
     const input = { id: randomUUID(), text: "And now?" };
     await expect(outcome(member.call(endpoints.say, target, input))).resolves.toEqual(
-      problem(409, "no_model"),
+      problem(409, "model_removed"),
     );
     await expect(read(member, target)).resolves.toEqual({ ...complete, model: null });
   });

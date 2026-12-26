@@ -33,10 +33,13 @@ export function ModelName({ model }: { model: string }) {
 export function ModelPicker({
   choices,
   value,
+  onOpen,
   onChange,
 }: {
   choices: ModelChoices;
   value: AskModel | null;
+  /** Reads the choices again. The owner may have changed them since. */
+  onOpen: () => void;
   onChange: (model: AskModel) => void;
 }) {
   const [isOpen, setIsOpen] = useState(false);
@@ -51,7 +54,15 @@ export function ModelPicker({
     return <ModelName model={only.model} />;
   }
   return (
-    <Popover open={isOpen} onOpenChange={setIsOpen}>
+    <Popover
+      open={isOpen}
+      onOpenChange={(next) => {
+        setIsOpen(next);
+        if (next) {
+          onOpen();
+        }
+      }}
+    >
       <PopoverTrigger
         render={
           <Button

@@ -335,7 +335,7 @@ const reply = z.object({ text: z.string(), lookups: z.array(lookup) });
 const position = z.int();
 export const pauseReason = z.enum([
   "model_failed",
-  "no_model",
+  "model_removed",
   "too_many_steps",
   "worker_lost",
   "repeated_call",
@@ -488,6 +488,7 @@ export const problemCode = z.enum([
   "connections_full",
   "models_full",
   "no_model",
+  "model_removed",
   "budget_used_up",
   "model_failed",
 ]);

@@ -135,7 +135,7 @@ describe.concurrent("picking a model", () => {
       const target = { workspaceId, conversationId: randomUUID() };
       await expect(
         outcome(alex.call(endpoints.ask, target, { question: "Here?", model })),
-      ).resolves.toEqual(problem(409, "no_model"));
+      ).resolves.toEqual(problem(409, "model_removed"));
     }
     await expect(
       outcome(owner.call(endpoints.modelChoices, { workspaceId: randomUUID() }, null)),
@@ -153,7 +153,7 @@ describe.concurrent("picking a model", () => {
       await untilBlocked(tx);
       await tx.model.deleteMany({ where: { workspaceId } });
     });
-    await expect(asking).resolves.toEqual(problem(409, "no_model"));
+    await expect(asking).resolves.toEqual(problem(409, "model_removed"));
     expect((await stored(workspaceId)).conversations).toEqual([]);
   });
 });
@@ -169,7 +169,7 @@ describe.concurrent("a thread whose model was removed", () => {
 
     const followUp = { id: randomUUID(), text: "And now?" };
     await expect(outcome(alex.call(endpoints.say, target, followUp))).resolves.toEqual(
-      problem(409, "no_model"),
+      problem(409, "model_removed"),
     );
     const other = await second(workspaceId);
     await alex.ask(endpoints.say, target, { ...followUp, model: other });
@@ -208,12 +208,12 @@ describe.concurrent("a thread whose model was removed", () => {
     await removeModel(workspaceId, first);
     await expect(untilRun(alex, target, "paused")).resolves.toMatchObject({
       model: null,
-      run: { reason: "no_model" },
+      run: { reason: "model_removed" },
     });
 
     await expect(
       outcome(alex.call(endpoints.say, target, { id: randomUUID(), text: null })),
-    ).resolves.toEqual(problem(409, "no_model"));
+    ).resolves.toEqual(problem(409, "model_removed"));
     const other = await second(workspaceId, ["steps-2"]);
     await alex.ask(endpoints.say, target, { id: randomUUID(), text: null, model: other });
     await expect(untilRun(alex, target, "complete")).resolves.toMatchObject({ model: other });

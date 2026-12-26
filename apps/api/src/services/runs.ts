@@ -92,11 +92,12 @@ async function nextRequest(work: Work): Promise<boolean> {
     return pause(work, reason);
   }
 
-  const messages = toMessages(withoutOldReasoning(saved, { runId, model: ask.name }));
+  const kept = withoutOldReasoning(saved, { runId, model: ask.name });
+  const messages = toMessages(kept);
   const { contextWindow } = ask;
   const older = hasNewSummary(saved) ? null : findOlder(messages);
   const isFull =
-    contextWindow !== null && contextSize(saved, messages) >= contextWindow * CONTEXT_SHARE;
+    contextWindow !== null && contextSize(saved, kept, messages) >= contextWindow * CONTEXT_SHARE;
   const toSummarize = work.isTooLong || isFull ? older : null;
   const isLast = stepsSinceContinue(own) === runtime.limits.steps - 1;
 

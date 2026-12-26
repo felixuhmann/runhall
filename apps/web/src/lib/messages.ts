@@ -13,7 +13,7 @@ import { codeOf, reasonOf } from "./api.ts";
 
 export const pauseText: Record<PauseReason, string> = {
   model_failed: "The model did not finish its answer.",
-  no_model: "The model of this thread is no longer available.",
+  model_removed: "The model of this thread was removed. Pick another one to go on.",
   too_many_steps: "This took 500 steps. The answer covers what it found until then.",
   worker_lost: "This failed several times at the same step.",
   repeated_call: "Ask did the same thing 20 times in a row.",
@@ -44,6 +44,7 @@ const problems: Record<ProblemCode, string> = {
   connections_full: `This workspace has ${CONNECTION_LIMIT} model connections. Remove one first.`,
   models_full: `This connection has ${MODEL_LIMIT} models. Remove one first.`,
   no_model: "Ask has no model yet. The owner of the workspace chooses it.",
+  model_removed: "This model was removed. Pick another one.",
   budget_used_up: pauseText.budget_used_up,
   model_failed: "The model did not finish its answer. Try again.",
 };

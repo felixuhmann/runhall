@@ -231,12 +231,36 @@ export const tokensOf = ({ tokens: { input, output } }: Pick<Step, "tokens">) =>
 export const hasNewSummary = (saved: Array<Saved>) =>
   saved.findLastIndex(isSummary) > saved.findLastIndex(isStep);
 
-/** Tokens in the next request. The endpoint counted all but what came after the last reply. */
-export function contextSize(saved: Array<Saved>, messages: Array<Placed>): number {
-  const last = requestsIn(saved.slice(saved.findLastIndex(isSummary) + 1)).at(-1);
-  const counted = last && tokensOf(last);
+type OfRun = Saved & { runId: string };
+
+const stepMessages = (rows: Array<Saved>) =>
+  rows.flatMap(({ event }) => (event.kind === "step" ? event.content.messages : []));
+
+/**
+ * Tokens in the next request. The endpoint counted all but what came after the last reply. When
+ * that reply ended an answer, it also counted the reasoning of that answer, which `kept` no longer
+ * has.
+ */
+export function contextSize(
+  saved: Array<OfRun>,
+  kept: Array<OfRun>,
+  messages: Array<Placed>,
+): number {
+  const start = saved.findLastIndex(isSummary) + 1;
+  const counted = saved.slice(start).findLast(({ event }) => event.kind === "step");
+  const tokens = counted?.event.kind === "step" ? tokensOf(counted.event.content) : 0;
+  if (!counted || !tokens) {
+    return estimateTokens(messages);
+  }
+  const isLeftOut = !kept.includes(counted);
+  const ofAnswer = (rows: Array<OfRun>) =>
+    isLeftOut ? stepMessages(rows.slice(start).filter(({ runId }) => runId === counted.runId)) : [];
   const since = messages.findLastIndex(({ role }) => role === "assistant") + 1;
-  return counted ? counted + estimateTokens(messages.slice(since)) : estimateTokens(messages);
+  return (
+    tokens -
+    (estimateTokens(ofAnswer(saved)) - estimateTokens(ofAnswer(kept))) +
+    estimateTokens(messages.slice(since))
+  );
 }
 
 /** What a run used. `isCutOff` says that one of its requests ended without a report. */

@@ -111,7 +111,7 @@ The founder approved this as the first part of [Ask](ask.md) on 25 December 2026
 
 **Each thread keeps its own model.** A new thread starts on the owner’s default, and anyone who asks can pick another model of any connection. Members see connection names and model names, never an address or a key. The thread stores its model, so a new default leaves existing threads where they are. Writing help on pages always uses the default.
 
-**A removed model is never replaced silently.** Removing a model or its connection clears it from every thread that used it. The thread then says so, a run that needs it pauses for want of a model, and the next follow-up or Continue has to name a newly picked model. The workspace lock keeps a removal and a question from passing each other.
+**A removed model is never replaced silently.** Removing a model or its connection clears it from every thread that used it. The thread then says so, a run that needs it pauses for that reason, and the next follow-up or Continue has to name a newly picked model. The workspace lock keeps a removal and a question from passing each other.
 
 ## Questions on a worker
 

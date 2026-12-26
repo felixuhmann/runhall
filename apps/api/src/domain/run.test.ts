@@ -1,10 +1,10 @@
 import type { ModelMessage } from "ai";
 import { describe, expect, it } from "vite-plus/test";
 import { contextSize, reasonToPause, toMessages, usedBy, withoutOldReasoning } from "./run.ts";
-import type { RunEvent, Saved, Step } from "./run.ts";
+import type { RunEvent, Step } from "./run.ts";
 
-const saved = (...events: Array<RunEvent>): Array<Saved> =>
-  events.map((event, index) => ({ position: index + 1, event }));
+const saved = (...events: Array<RunEvent>) =>
+  events.map((event, index) => ({ position: index + 1, event, runId: "run" }));
 
 const question = (text = "Why?"): RunEvent => ({ kind: "question", content: { text } });
 const message = (text: string): RunEvent => ({ kind: "message", content: { id: "m", text } });
@@ -188,8 +188,15 @@ describe("what the model gets", () => {
   });
 });
 
-const sizeOf = (...events: Array<RunEvent>) =>
-  contextSize(saved(...events), toMessages(saved(...events)));
+const thoughtFor = (length: number) =>
+  step([{ role: "assistant", content: [{ type: "reasoning", text: "x".repeat(length) }] }]);
+
+/** The size of the next request, when it is for run `runId`. */
+const sizeFor = (runId: string, ...events: Array<RunEvent>) => {
+  const kept = withoutOldReasoning(saved(...events), { runId, model: "scripted" });
+  return contextSize(saved(...events), kept, toMessages(kept));
+};
+const sizeOf = (...events: Array<RunEvent>) => sizeFor("run", ...events);
 
 describe("reasoning", () => {
   const thought: ModelMessage = {
@@ -257,6 +264,19 @@ describe("the size of the next request", () => {
       );
     };
     expect(sizeWith("x".repeat(401)) - sizeWith("x")).toBe(100);
+  });
+
+  it("leaves out the reasoning that the endpoint counted and the next question does not get", () => {
+    const tokens = { input: 1000, output: 200 };
+    const sizes = (runId: string) =>
+      [400, 800].map((length) =>
+        sizeFor(runId, question(), thoughtFor(length), answer("Yes.", { tokens })),
+      );
+    const [short = 0, long = 0] = sizes("next");
+    expect(short).toBeLessThan(1100);
+    expect(short - long).toBe(100);
+    // While the answer is under way, the model gets it all again.
+    expect(sizes("run")).toEqual([1200, 1200]);
   });
 
   it("is an estimate of everything when the endpoint counts nothing", () => {

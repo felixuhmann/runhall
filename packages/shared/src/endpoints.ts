@@ -276,8 +276,9 @@ export const endpoints = {
   },
   /**
    * The client picks the ID, so repeating the request returns the same conversation. Repeating it
-   * with another question answers `already_created`. Answers `no_model` when the model is gone or
-   * the owner picked no default, and `budget_used_up` when the workspace has used what the owner
+   * with another question answers `already_created`. Answers `no_model` when it names
+   * none and the owner picked no default, `model_removed` when the one it names is gone, and
+   * `budget_used_up` when the workspace has used what the owner
    * allows in a month.
    */
   ask: { method: "PUT", path: conversationPath, input: askInput, output: conversation },
@@ -303,8 +304,8 @@ export const endpoints = {
   /**
    * Adds to a run that is under way, continues one that is paused, and asks a follow-up when the
    * last one has ended. Repeating the request does it once. Repeating it with another text answers
-   * `already_created`. Continuing and following up refuse like `ask`, and need a model when the
-   * thread's was removed. A model other than the thread's answers `changed_elsewhere`.
+   * `already_created`. Continuing and following up refuse like `ask`, and with `model_removed` as
+   * long as the thread has no model. A model other than the thread's answers `changed_elsewhere`.
    */
   say: {
     method: "POST",

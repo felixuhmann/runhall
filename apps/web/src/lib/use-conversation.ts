@@ -66,8 +66,13 @@ export function useSay(workspaceId: string, conversationId: string, model: AskMo
       if (codeOf(error) === "already_created") {
         setId(crypto.randomUUID());
       }
-      if (codeOf(error) === "no_model") {
-        await client.invalidateQueries({ queryKey: modelChoicesQuery(workspaceId).queryKey });
+      if (codeOf(error) === "model_removed") {
+        // The thread shows that it has no model now, and the picker shows what is left.
+        await Promise.all(
+          [conversationQuery(workspaceId, conversationId), modelChoicesQuery(workspaceId)].map(
+            ({ queryKey }) => client.invalidateQueries({ queryKey }),
+          ),
+        );
       }
     },
   });

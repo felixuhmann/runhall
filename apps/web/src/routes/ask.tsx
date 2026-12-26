@@ -20,7 +20,7 @@ import {
   messagesOf,
   turnsOf,
 } from "@/lib/ask";
-import { explain } from "@/lib/messages";
+import { explain, pauseText } from "@/lib/messages";
 import { conversationQuery, conversationsQuery, modelChoicesQuery } from "@/lib/queries";
 import { useConversation, useSay } from "@/lib/use-conversation";
 import { LoadedScreen, useShell } from "@/routes/shell";
@@ -45,7 +45,7 @@ export function Ask() {
       if (codeOf(error) === "already_created") {
         setConversationId(crypto.randomUUID());
       }
-      if (codeOf(error) === "no_model") {
+      if (codeOf(error) === "model_removed") {
         setPicked(null);
         await client.invalidateQueries({ queryKey: modelChoicesQuery(workspace.id).queryKey });
       }
@@ -70,31 +70,27 @@ export function Ask() {
           label: "Question",
           placeholder: "Ask about anything in your pages",
           model: choices.data ? (
-            <ModelPicker choices={choices.data} value={model} onChange={setPicked} />
+            <ModelPicker
+              choices={choices.data}
+              value={model}
+              onOpen={() => void choices.refetch()}
+              onChange={setPicked}
+            />
           ) : null,
         }}
-        error={
-          ask.error ? (
-            <AskFailed error={ask.error} wasPicked={ask.variables?.model !== undefined} />
-          ) : null
-        }
+        error={ask.error ? <AskFailed error={ask.error} /> : null}
         send={(question) => ask.mutateAsync({ question, ...(model && { model }) })}
       />
     </Screen>
   );
 }
 
-/** `wasPicked` says that the request named a model. */
-function AskFailed({ error, wasPicked }: { error: Error; wasPicked: boolean }) {
+function AskFailed({ error }: { error: Error }) {
   const { workspace } = useShell();
   const choices = useQuery({ ...modelChoicesQuery(workspace.id), enabled: false });
   const code = codeOf(error);
   if (code === "no_model" && choices.data?.endpoints.some(({ models }) => models.length > 0)) {
-    return (
-      <ErrorText>
-        {wasPicked ? "This model is no longer available. Pick another one." : "Pick a model first."}
-      </ErrorText>
-    );
+    return <ErrorText>Pick a model first.</ErrorText>;
   }
   if (code === "no_model") {
     return (
@@ -185,19 +181,22 @@ function Thread({ conversation }: { conversation: Conversation }) {
           model: conversation.model ? (
             <ModelName model={conversation.model.model} />
           ) : choices.data ? (
-            <ModelPicker choices={choices.data} value={picked} onChange={setPicked} />
+            <ModelPicker
+              choices={choices.data}
+              value={picked}
+              onOpen={() => void choices.refetch()}
+              onChange={setPicked}
+            />
           ) : null,
         }}
         error={
-          conversation.model === null && !picked ? (
+          conversation.model === null && !picked && run.reason !== "model_removed" ? (
             <Alert>
               <TriangleAlert />
-              <AlertDescription>
-                The model of this thread was removed. Pick another one to go on.
-              </AlertDescription>
+              <AlertDescription>{pauseText.model_removed}</AlertDescription>
             </Alert>
           ) : say.error ? (
-            <AskFailed error={say.error} wasPicked={picked !== null} />
+            <AskFailed error={say.error} />
           ) : stop.error ? (
             <ErrorText>{explain(stop.error)}</ErrorText>
           ) : null

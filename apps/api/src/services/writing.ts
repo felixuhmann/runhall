@@ -1,7 +1,7 @@
 import type { CompleteInput, RewriteInput, WrittenText } from "@company/shared";
 import { enter } from "./gate.ts";
 import { requestModel } from "./model-request.ts";
-import { findModel } from "./models.ts";
+import { findDefaultModel } from "./models.ts";
 import { readPage } from "./pages.ts";
 import { Problem } from "./problem.ts";
 import type { Actor, Runtime } from "./runtime.ts";
@@ -58,11 +58,13 @@ async function write(
   actor: Actor,
   place: Place,
   { instructions, prompt }: { instructions: string; prompt: string },
-): Promise<WrittenText | { refusal: "no_model" | "budget_used_up" | "model_failed" }> {
+): Promise<
+  WrittenText | { refusal: "no_model" | "model_removed" | "budget_used_up" | "model_failed" }
+> {
   const { workspaceId, signal } = place;
   // Everyone who can read a page can write in it.
   await readPage(runtime, actor, place);
-  const found = await findModel(runtime, actor.id, workspaceId, "default");
+  const found = await findDefaultModel(runtime, actor.id, workspaceId);
   if ("refusal" in found) {
     return found;
   }

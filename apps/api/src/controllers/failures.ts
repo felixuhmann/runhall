@@ -25,6 +25,7 @@ const statuses = {
   connections_full: 409,
   models_full: 409,
   no_model: 409,
+  model_removed: 409,
   budget_used_up: 409,
   model_failed: 502,
 } as const satisfies Record<ProblemCode, number>;

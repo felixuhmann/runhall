@@ -14,7 +14,7 @@ import type {
 import { resultsIn, toScreen, usedBy } from "../domain/run.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { enter } from "./gate.ts";
-import { findModel } from "./models.ts";
+import { findDefaultModel, findModel } from "./models.ts";
 import { Problem } from "./problem.ts";
 import type { Actor, Runtime } from "./runtime.ts";
 
@@ -72,7 +72,9 @@ export async function ask(
   { question, model }: AskInput,
 ): Promise<Conversation> {
   const { database } = runtime;
-  const found = await findModel(runtime, actor.id, workspaceId, model ?? "default");
+  const found = await (model
+    ? findModel(runtime, actor.id, workspaceId, model)
+    : findDefaultModel(runtime, actor.id, workspaceId));
   await database.queue.ready();
   return enter(database, { userId: actor.id, workspaceId, lock: "shared" }, async ({ records }) => {
     const { runs } = records;
@@ -83,7 +85,7 @@ export async function ask(
     } else if (
       !(await runs.ask(actor.id, { conversationId, runId: randomUUID() }, question, found.picked))
     ) {
-      throw new Problem("no_model");
+      throw new Problem("model_removed");
     }
     const conversation = await describe(records, conversationId);
     const [first] = conversation.events;
@@ -117,7 +119,7 @@ export async function say(
         throw new Problem("changed_elsewhere");
       }
       if (!current && !(model && (await runs.pickModel(conversationId, model)))) {
-        throw new Problem("no_model");
+        throw new Problem("model_removed");
       }
     };
     const run = await runs.hold(conversationId);
@@ -221,9 +223,9 @@ export async function* followConversation(
   let shown = "";
   while (!signal.aborted) {
     const conversation = await readConversation(runtime, actor, target, position);
-    const { events, run } = conversation;
+    const { events, run, model } = conversation;
     position = events.at(-1)?.position ?? position;
-    const state = JSON.stringify(run);
+    const state = JSON.stringify([run, model]);
     if (events.length > 0 || state !== shown) {
       shown = state;
       yield { position, conversation };

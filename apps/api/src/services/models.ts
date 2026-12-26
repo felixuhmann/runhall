@@ -332,44 +332,61 @@ export interface ModelInUse {
   silence: number;
 }
 
-/**
- * The picked model, or the owner's default, or why nobody can use it right now. Null stands for a
- * thread whose model was removed.
- */
-export function findModel(
+type Found<Refusal> = { ask: ModelInUse; picked: AskModel } | { refusal: Refusal };
+type Unusable = "model_removed" | "model_failed" | "budget_used_up";
+
+async function openModel(
+  { encryptionSecret, modelFetch, limits, privateModelOrigins }: Runtime,
+  models: WorkspaceRecords["models"],
+  workspaceId: string,
+  picked: AskModel,
+): Promise<Found<Unusable>> {
+  const connection = await models.connection(picked.connectionId);
+  const found = connection?.models.find(({ name }) => name === picked.model);
+  if (!connection || !found) {
+    return { refusal: "model_removed" };
+  }
+  const { address, sealedKey } = connection;
+  const place = { workspaceId, connectionId: picked.connectionId, address };
+  const key = sealedKey && openKey(encryptionSecret, place, sealedKey);
+  if (sealedKey && !key) {
+    return { refusal: "model_failed" };
+  }
+  const [budget, used] = [await models.budget(), await models.used()];
+  if (budget && used[budget.unit] >= budget.amount) {
+    return { refusal: "budget_used_up" };
+  }
+  return {
+    picked,
+    ask: {
+      name: picked.model,
+      model: languageModel(modelFetch, { address, key }, picked.model),
+      contextWindow: found.contextWindow,
+      silence: privateModelOrigins.includes(new URL(address).origin)
+        ? limits.privateSilence
+        : limits.silence,
+    },
+  };
+}
+
+/** A model that someone picked, or why nobody can use it right now. */
+export const findModel = (
   runtime: Runtime,
   userId: string,
   workspaceId: string,
-  pick: AskModel | "default" | null,
-): Promise<{ ask: ModelInUse; picked: AskModel } | { refusal: "no_model" | "budget_used_up" }> {
-  const { encryptionSecret, modelFetch, limits, privateModelOrigins } = runtime;
-  return asOwner(runtime, userId, workspaceId, async (models) => {
-    const picked = pick === "default" ? await models.picked() : pick;
-    const connection = picked && (await models.connection(picked.connectionId));
-    const found = connection?.models.find(({ name }) => name === picked?.model);
-    if (!picked || !connection || !found) {
-      return { refusal: "no_model" };
-    }
-    const { address, sealedKey } = connection;
-    const place = { workspaceId, connectionId: picked.connectionId, address };
-    const key = sealedKey && openKey(encryptionSecret, place, sealedKey);
-    if (sealedKey && !key) {
-      return { refusal: "no_model" };
-    }
-    const [budget, used] = [await models.budget(), await models.used()];
-    if (budget && used[budget.unit] >= budget.amount) {
-      return { refusal: "budget_used_up" };
-    }
-    return {
-      picked,
-      ask: {
-        name: picked.model,
-        model: languageModel(modelFetch, { address, key }, picked.model),
-        contextWindow: found.contextWindow,
-        silence: privateModelOrigins.includes(new URL(address).origin)
-          ? limits.privateSilence
-          : limits.silence,
-      },
-    };
+  picked: AskModel | null,
+): Promise<Found<Unusable>> =>
+  asOwner(runtime, userId, workspaceId, async (models) =>
+    picked ? openModel(runtime, models, workspaceId, picked) : { refusal: "model_removed" },
+  );
+
+/** The model that the owner picked for everyone. */
+export const findDefaultModel = (
+  runtime: Runtime,
+  userId: string,
+  workspaceId: string,
+): Promise<Found<Unusable | "no_model">> =>
+  asOwner(runtime, userId, workspaceId, async (models) => {
+    const picked = await models.picked();
+    return picked ? openModel(runtime, models, workspaceId, picked) : { refusal: "no_model" };
   });
-}
