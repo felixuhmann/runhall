@@ -33,6 +33,7 @@ test("an invited person joins and sees only what a member may do", async ({ brow
 
   await ana.page.goto(workspace + "/settings/members");
   await expect(ana.page.getByRole("row", { name: /Mira Klein.*Owner/u })).toBeVisible();
+  await expect(ana.page).toHaveTitle("Teammates · Forma Studio · Runhall");
   await expect(ana.page.getByRole("row", { name: /Ana Rivera.*Member/u })).toBeVisible();
   await expect(ana.page.getByRole("button", { name: "Invite" })).toHaveCount(0);
   await ana.page.goto(workspace + "/settings");

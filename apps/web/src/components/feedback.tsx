@@ -2,7 +2,7 @@ import type { UseQueryResult } from "@tanstack/react-query";
 import { CircleAlert, CircleCheck, FileQuestion, Inbox, LayoutGrid, RotateCcw } from "lucide-react";
 import type { ReactNode } from "react";
 import { LinkButton, PendingButton } from "@/components/buttons";
-import { Heading, useDocumentTitle } from "@/components/heading";
+import { Heading } from "@/components/heading";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   Empty,
@@ -36,7 +36,6 @@ export function Notice({ children }: { children: string }) {
 }
 
 export function Loading() {
-  useDocumentTitle("Loading");
   return (
     <Empty>
       <Spinner />
