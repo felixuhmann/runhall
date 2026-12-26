@@ -83,8 +83,13 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
     });
   };
 
-  /** Locks the run, so that nobody adds a message before the transaction ends. */
+  /**
+   * Locks the run, so that nobody adds a message before the transaction ends. The workspace comes
+   * first, as for everyone who removes runs. Counting the usage needs it too, and taking it after
+   * the run would deadlock with them.
+   */
   const finishStep = async (claim: Claim) => {
+    await tx.$queryRaw`SELECT 1 FROM "workspace" WHERE "id" = ${workspaceId}::uuid FOR KEY SHARE`;
     const { count } = await tx.run.updateMany({
       where: held(claim),
       data: { draft: Prisma.DbNull },

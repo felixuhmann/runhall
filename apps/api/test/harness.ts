@@ -401,15 +401,18 @@ export const unrestricted = <T>(work: (tx: Transaction) => Promise<T>) =>
   });
 
 /**
- * Waits until a request needs a row that this transaction has locked. Reads `pg_locks`, because
- * `pg_stat_activity` does not change during a transaction.
+ * Waits until this many requests need a row that this transaction has locked, or one that such a
+ * request holds. Reads `pg_locks`, because `pg_stat_activity` does not change during a transaction.
  */
-export const untilBlocked = (tx: Transaction) =>
+export const untilBlocked = (tx: Transaction, requests = 1) =>
   vi.waitFor(
     async () => {
-      const blocked =
-        await tx.$queryRaw`SELECT count(*)::int AS n FROM pg_locks WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid))`;
-      expect(blocked).not.toEqual([{ n: 0 }]);
+      const [blocked] = await tx.$queryRaw<[{ n: number }]>`
+        WITH waiting AS (SELECT DISTINCT pid, pg_blocking_pids(pid) AS behind FROM pg_locks WHERE NOT granted),
+          direct AS (SELECT pid FROM waiting WHERE pg_backend_pid() = ANY(behind))
+        SELECT count(*)::int AS n FROM waiting
+        WHERE pid IN (SELECT pid FROM direct) OR behind && ARRAY(SELECT pid FROM direct)`;
+      expect(blocked.n).toBeGreaterThanOrEqual(requests);
     },
     { timeout: 3000 },
   );
