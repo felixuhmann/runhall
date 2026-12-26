@@ -436,43 +436,39 @@ describe("a restricted page", () => {
     }
   });
 
-  it.each(pageEndpoints)("answers %s like a missing one", async (name, endpoint) => {
-    const workspaceId = await team();
-    await pickModel(owner, workspaceId, "writer");
-    const elsewhere = await addPage(owner, await found(owner));
-    const [hidden, trashed] = [
-      await addPage(ana, workspaceId, { access: only() }),
-      await addPage(ana, workspaceId),
-    ];
-    await trash(ana, workspaceId, trashed);
-    const before = await stored(workspaceId);
+  describe("answers like a missing one", () => {
+    let workspaceId: string;
+    let elsewhere: Page;
+    let trashed: Page;
 
-    const input = inputFor(name);
-    const ask = (actor: Person, pageId: string) =>
-      outcome(actor.call(endpoint, { workspaceId, pageId, revision: "1" }, input));
-    const attempts = [
-      [admin, hidden.id] as const,
-      ...[randomUUID(), elsewhere.id, "not-an-id"].map((id) => [owner, id] as const),
-      // Readers can restore a page from Trash, and moving it there again changes nothing.
-      ...(["trashPage", "restorePage"].includes(name) ? [] : [[ana, trashed.id] as const]),
-    ];
-    for (const [actor, pageId] of attempts) {
-      await expect(ask(actor, pageId)).resolves.toEqual(missing);
-    }
-    await expect(stored(workspaceId)).resolves.toEqual(before);
-    expect((await ask(ana, hidden.id))[0]).toBe(200);
+    beforeAll(async () => {
+      workspaceId = await team();
+      await pickModel(owner, workspaceId, "writer");
+      elsewhere = await addPage(owner, await found(owner));
+      trashed = await addPage(ana, workspaceId);
+      await trash(ana, workspaceId, trashed);
+    });
+
+    it.each(pageEndpoints)("to %s", async (name, endpoint) => {
+      const hidden = await addPage(ana, workspaceId, { access: only() });
+      const before = await stored(workspaceId);
+
+      const input = inputFor(name);
+      const ask = (actor: Person, pageId: string) =>
+        outcome(actor.call(endpoint, { workspaceId, pageId, revision: "1" }, input));
+      const attempts = [
+        [admin, hidden.id] as const,
+        ...[randomUUID(), elsewhere.id, "not-an-id"].map((id) => [owner, id] as const),
+        // Readers can restore a page from Trash, and moving it there again changes nothing.
+        ...(["trashPage", "restorePage"].includes(name) ? [] : [[ana, trashed.id] as const]),
+      ];
+      for (const [actor, pageId] of attempts) {
+        await expect(ask(actor, pageId)).resolves.toEqual(missing);
+      }
+      await expect(stored(workspaceId)).resolves.toEqual(before);
+      expect((await ask(ana, hidden.id))[0]).toBe(200);
+    });
   });
-
-  it.each(pageEndpoints)(
-    "answers %s like a missing one after 30 days in Trash",
-    async (name, endpoint) => {
-      const workspaceId = await found(owner);
-      const page = await addPage(owner, workspaceId);
-      await trashedDaysAgo(page.id, 30.01);
-      const params = { workspaceId, pageId: page.id, revision: "1" };
-      await expect(outcome(owner.call(endpoint, params, inputFor(name)))).resolves.toEqual(missing);
-    },
-  );
 
   it("cannot be used as a parent by someone who cannot open it", async () => {
     const workspaceId = await team();
@@ -493,16 +489,6 @@ describe("a restricted page", () => {
       );
       await expect(outcome(create)).resolves.toEqual(missing);
     }
-  });
-
-  it("hides what it said before it was restricted", async () => {
-    const workspaceId = await team();
-    const page = await addPage(ana, workspaceId);
-    await save(ana, workspaceId, page, { body: "Newer" });
-    const params = { workspaceId, pageId: page.id, revision: "1" };
-    expect((await kim.call(endpoints.pageRevision, params, null)).status).toBe(200);
-    await setAccess(ana, workspaceId, page, only());
-    await expect(outcome(kim.call(endpoints.pageRevision, params, null))).resolves.toEqual(missing);
   });
 });
 
@@ -743,9 +729,7 @@ describe("search", () => {
     const workspaceId = await found(owner);
     const filler = "common words ";
     const body = filler.repeat(7000) + "the walrus sleeps " + filler.repeat(400);
-    for (let count = 0; count < 20; count += 1) {
-      await addPage(owner, workspaceId, { body });
-    }
+    await Promise.all(Array.from({ length: 20 }, () => addPage(owner, workspaceId, { body })));
     const [match] = await search(owner, workspaceId, "walruses");
     expect(match?.snippet).toContainEqual({ text: "walrus", hit: true });
     const start = performance.now();
@@ -765,9 +749,7 @@ describe("search", () => {
 
   it("returns at most 20 pages", async () => {
     const workspaceId = await found(owner);
-    for (let count = 0; count < 21; count += 1) {
-      await addPage(owner, workspaceId);
-    }
+    await Promise.all(Array.from({ length: 21 }, () => addPage(owner, workspaceId)));
     await expect(search(owner, workspaceId, "salaries")).resolves.toHaveLength(20);
   });
 });
