@@ -450,6 +450,17 @@ describe("a page", () => {
     ).resolves.toBe(0);
   });
 
+  it("goes with its workspace, which only the owner can delete", async () => {
+    await expect(
+      inScope(db, inForma(ana), (tx) => tx.workspace.deleteMany({ where: { id: forma } })),
+    ).resolves.toEqual({ count: 0 });
+    await expect(
+      inScope(db, { userId: mira, workspaceId: juniper }, (tx) =>
+        tx.workspace.deleteMany({ where: { id: { in: [forma, juniper] } } }),
+      ),
+    ).resolves.toEqual({ count: 0 });
+  });
+
   it("needs a current revision that exists", async () => {
     const id = await page(inForma(mira));
     await expect(

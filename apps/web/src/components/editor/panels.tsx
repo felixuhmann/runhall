@@ -2,7 +2,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import type { Editor } from "@tiptap/core";
 import { useEditorState } from "@tiptap/react";
 import { cn } from "cn";
-import { ListTree } from "lucide-react";
+import { ImagePlus, ListTree } from "lucide-react";
 import { useState } from "react";
 import type { KeyboardEvent } from "react";
 import { useForm } from "react-hook-form";
@@ -220,7 +220,10 @@ export function ImageDialog({ session: { editor }, onClose }: PanelProps) {
               <Button type="button" variant="outline" onClick={onClose}>
                 Cancel
               </Button>
-              <Button type="submit">Add image</Button>
+              <Button type="submit">
+                <ImagePlus aria-hidden data-icon="inline-start" />
+                Add image
+              </Button>
             </DialogFooter>
           </FieldGroup>
         </form>

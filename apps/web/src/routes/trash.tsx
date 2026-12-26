@@ -1,7 +1,7 @@
 import { endpoints, TRASH_DAYS } from "@company/shared";
 import type { TrashedPage } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { Trash2 } from "lucide-react";
+import { Trash2, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { PendingButton } from "@/components/buttons";
 import { Loaded } from "@/components/feedback";
@@ -82,6 +82,7 @@ function TrashRow({ page: { id: pageId, title, daysLeft } }: { page: TrashedPage
       <TableCell>{daysLeft === 1 ? "1 day" : `${daysLeft} days`} left</TableCell>
       <TableCell className="text-right">
         <PendingButton
+          icon={Undo2}
           variant="outline"
           size="sm"
           aria-label={`Restore ${title}`}

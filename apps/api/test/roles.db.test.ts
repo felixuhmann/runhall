@@ -59,6 +59,8 @@ const actions = {
     actor.call(endpoints.sendPasswordReset, { workspaceId, userId: other.id }, null),
   transfer: (actor: Person, workspaceId: string) =>
     actor.call(endpoints.transferOwnership, { workspaceId }, { userId: other.id }),
+  delete: (actor: Person, workspaceId: string) =>
+    actor.call(endpoints.deleteWorkspace, { workspaceId }, null),
 };
 type ActionName = keyof typeof actions;
 
@@ -71,10 +73,11 @@ const every: Array<ActionName> = [
   "remove",
   "sendReset",
   "transfer",
+  "delete",
 ];
 const permitted: Record<keyof typeof people, Array<ActionName>> = {
   owner: every,
-  admin: every.filter((name) => name !== "transfer"),
+  admin: every.filter((name) => !["transfer", "delete"].includes(name)),
   member: [],
 };
 

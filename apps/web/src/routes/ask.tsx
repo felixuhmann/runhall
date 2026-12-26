@@ -1,6 +1,7 @@
 import { endpoints, isUnderWay } from "@company/shared";
 import type { AskInput, Conversation } from "@company/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { SquarePen } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { LinkButton } from "@/components/buttons";
@@ -128,7 +129,7 @@ function Thread({ conversation }: { conversation: Conversation }) {
       isFilled
       actions={
         <div className="md:hidden">
-          <LinkButton to={askPath(workspace.id)} variant="outline" size="sm">
+          <LinkButton icon={SquarePen} to={askPath(workspace.id)} variant="outline" size="sm">
             New question
           </LinkButton>
         </div>

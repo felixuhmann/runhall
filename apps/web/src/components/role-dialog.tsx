@@ -1,6 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { endpoints, saveReadRoleInput } from "@company/shared";
 import type { Member, ReadRole, SaveReadRoleInput } from "@company/shared";
+import { Check } from "lucide-react";
 import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { PendingButton } from "@/components/buttons";
@@ -67,8 +68,6 @@ function RoleForm({ role, members, onSaved }: Props) {
       noValidate
       className="grid min-w-0 gap-4"
       onSubmit={(event) => {
-        // The dialog can stand in front of another form.
-        event.stopPropagation();
         void form.handleSubmit((input) => {
           save.mutate(input, { onSuccess: onSaved });
         })(event);
@@ -97,7 +96,7 @@ function RoleForm({ role, members, onSaved }: Props) {
       {save.error ? <ErrorText>{explain(save.error)}</ErrorText> : null}
       <DialogFooter>
         <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
-        <PendingButton type="submit" pending={save.isPending}>
+        <PendingButton icon={Check} type="submit" pending={save.isPending}>
           {role ? "Save" : "Create role"}
         </PendingButton>
       </DialogFooter>

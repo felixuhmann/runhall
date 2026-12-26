@@ -1,7 +1,7 @@
 import { can, endpoints } from "@company/shared";
 import type { Member, ReadRole } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { MoreHorizontal, Tag } from "lucide-react";
+import { MoreHorizontal, Pencil, Plus, Tag, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Confirm } from "@/components/confirm";
@@ -54,6 +54,7 @@ export function Roles() {
               setIsAdding(true);
             }}
           >
+            <Plus aria-hidden data-icon="inline-start" />
             New role
           </Button>
         ) : null
@@ -156,6 +157,7 @@ function RoleMenu({ role, members }: { role: ReadRole; members: Array<Member> })
               setOpen("edit");
             }}
           >
+            <Pencil />
             Edit
           </DropdownMenuItem>
           <DropdownMenuItem
@@ -164,6 +166,7 @@ function RoleMenu({ role, members }: { role: ReadRole; members: Array<Member> })
               setOpen("delete");
             }}
           >
+            <Trash2 />
             Delete
           </DropdownMenuItem>
         </DropdownMenuContent>
@@ -181,6 +184,7 @@ function RoleMenu({ role, members }: { role: ReadRole; members: Array<Member> })
       <Confirm
         isOpen={open === "delete"}
         onOpenChange={close}
+        icon={Trash2}
         title={`Delete ${role.name}?`}
         body="Its people stay in the workspace. They lose the pages they could read only through this role."
         action="Delete role"

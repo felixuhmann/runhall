@@ -92,6 +92,8 @@ export const endpoints = {
     input: editWorkspaceInput,
     output: workspace,
   },
+  /** Deletes everything in it for good. */
+  deleteWorkspace: { method: "DELETE", path: workspacePath, input: nothing, output: nothing },
   transferOwnership: {
     method: "PUT",
     path: `${workspacePath}/owner`,

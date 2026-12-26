@@ -2,7 +2,16 @@ import { endpoints } from "@company/shared";
 import { useMutation } from "@tanstack/react-query";
 import type { EditorEvents } from "@tiptap/core";
 import { cn } from "cn";
-import { ArrowLeft, Check, Languages, Minimize2, Sparkles, Wand2, X } from "lucide-react";
+import {
+  ArrowLeft,
+  Check,
+  Languages,
+  Minimize2,
+  RotateCcw,
+  Sparkles,
+  Wand2,
+  X,
+} from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import { PendingButton } from "@/components/buttons";
@@ -137,6 +146,7 @@ export function AskAi({
         <div className="flex items-center justify-between gap-2">
           <Heading>AI proposal</Heading>
           <Button variant="link" size="sm" className="h-7 text-muted-foreground" onClick={reset}>
+            <RotateCcw aria-hidden data-icon="inline-start" />
             Try again
           </Button>
         </div>
@@ -248,6 +258,7 @@ export function AskAi({
           {keyText("Mod-Enter")} to preview · Esc to cancel
         </p>
         <PendingButton
+          icon={Sparkles}
           size="sm"
           pending={isPending}
           onClick={() => {

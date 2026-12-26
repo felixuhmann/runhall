@@ -1,7 +1,17 @@
 import { can, endpoints } from "@company/shared";
 import type { Invitation, Member, MemberRole, ReadRole } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { MoreHorizontal } from "lucide-react";
+import {
+  Crown,
+  KeyRound,
+  MailX,
+  MoreHorizontal,
+  Send,
+  ShieldCheck,
+  UserMinus,
+  UserPlus,
+  UserRound,
+} from "lucide-react";
 import { parseAsBoolean, parseAsStringLiteral, useQueryState } from "nuqs";
 import { useState } from "react";
 import type { ReactNode } from "react";
@@ -57,6 +67,7 @@ export function Members() {
       actions={
         isManager ? (
           <Button size="sm" onClick={() => void setIsInviting(true)}>
+            <UserPlus aria-hidden data-icon="inline-start" />
             Invite
           </Button>
         ) : null
@@ -213,6 +224,7 @@ function MemberMenu({ member, isSelf }: { member: Member; isSelf: boolean }) {
 
   const questions = {
     stepDown: {
+      icon: UserRound,
       title: "Give up admin access?",
       body: "You will no longer manage people or settings, and your pending invitations stop working. An admin or the owner can restore your access.",
       action: "Become a member",
@@ -220,6 +232,7 @@ function MemberMenu({ member, isSelf }: { member: Member; isSelf: boolean }) {
       onDone: () => toast.success("You are now a member."),
     },
     transfer: {
+      icon: Crown,
       title: `Transfer ownership to ${name}?`,
       body: `${name} will own ${workspace.name}. You will remain an admin. Only ${name} can transfer it back.`,
       action: "Transfer ownership",
@@ -227,6 +240,7 @@ function MemberMenu({ member, isSelf }: { member: Member; isSelf: boolean }) {
       onDone: () => toast.success(`${name} now owns ${workspace.name}. You are an admin.`),
     },
     remove: {
+      icon: UserMinus,
       title: `Remove ${name}?`,
       body: `${name} loses access to ${workspace.name} right away, and what they asked is deleted. You can invite them again later.`,
       action: "Remove member",
@@ -260,6 +274,7 @@ function MemberMenu({ member, isSelf }: { member: Member; isSelf: boolean }) {
               });
             }}
           >
+            {otherRole === "admin" ? <ShieldCheck /> : <UserRound />}
             Make {otherRole}
           </DropdownMenuItem>
         )}
@@ -272,6 +287,7 @@ function MemberMenu({ member, isSelf }: { member: Member; isSelf: boolean }) {
               });
             }}
           >
+            <KeyRound />
             Send password reset
           </DropdownMenuItem>
         )}
@@ -281,6 +297,7 @@ function MemberMenu({ member, isSelf }: { member: Member; isSelf: boolean }) {
               ask("transfer");
             }}
           >
+            <Crown />
             Transfer ownership
           </DropdownMenuItem>
         ) : null}
@@ -291,6 +308,7 @@ function MemberMenu({ member, isSelf }: { member: Member; isSelf: boolean }) {
               ask("remove");
             }}
           >
+            <UserMinus />
             Remove
           </DropdownMenuItem>
         )}
@@ -336,6 +354,7 @@ function InvitationMenu({ invitation: { id: invitationId, email } }: { invitatio
             });
           }}
         >
+          <Send />
           Send again
         </DropdownMenuItem>
         <DropdownMenuItem
@@ -344,12 +363,14 @@ function InvitationMenu({ invitation: { id: invitationId, email } }: { invitatio
             setIsRevoking(true);
           }}
         >
+          <MailX />
           Revoke
         </DropdownMenuItem>
       </RowMenu>
       <Confirm
         isOpen={isRevoking}
         onOpenChange={setIsRevoking}
+        icon={MailX}
         title="Revoke this invitation?"
         body={`The link sent to ${email} will stop working.`}
         action="Revoke invitation"

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import type { Browser, Page, Route } from "@playwright/test";
 import { z } from "zod";
 import { linkFor } from "./mail.ts";
@@ -14,6 +14,7 @@ import {
   loseAnswer,
   newPerson,
   signUp,
+  test,
 } from "./person.ts";
 
 /** Mira owns a workspace. Ana joined it as a member. */
@@ -96,13 +97,13 @@ async function findsNothing(page: Page, query: string) {
 
 const more = (page: Page, item: string) => choose(page, "More actions", item);
 
-/** Opens Share and chooses who can read the page. */
+/** Opens Visibility and chooses who can read the page. */
 async function share(page: Page, kind: "Everyone at Forma Studio" | "Selected roles and people") {
   const readers = page.getByRole("combobox", { name: "Who can read this page" });
   // The editor replaces the bar when it has loaded, which would close the list of choices.
   await expect(page.getByLabel("Title")).toBeVisible();
   if (!(await readers.isVisible())) {
-    await button(page, "Share").click();
+    await button(page, "Visibility").click();
   }
   await readers.click();
   await page.getByRole("option", { name: kind }).click();
@@ -203,7 +204,7 @@ test("choosing readers after someone else did shows their choice first", async (
   await ana.goto(workspace + "/brain");
   const salaries = await seedPage(ana, "Salaries", "Everyone earns the same.");
   await mira.goto(salaries);
-  await button(mira, "Share").click();
+  await button(mira, "Visibility").click();
   await restrict(ana, salaries);
   await expect(ana.getByText(/^Only Ana Rivera and Mira Klein/u)).toBeVisible();
 
@@ -219,21 +220,24 @@ test("a role opens a page to its people until they leave it", async ({ browser }
   const { mira, ana, workspace } = await teamOfTwo(browser);
   await mira.goto(workspace + "/brain");
   const salaries = await seedPage(mira, "Salaries", "Everyone earns the same.");
-  await restrict(mira, salaries);
-  await mira.getByRole("option", { name: "New role…" }).click();
+  await mira.goto(workspace + "/settings/roles");
+  await button(mira, "New role").click();
   const dialog = (name: string) => mira.getByRole("dialog", { name });
   await dialog("New role").getByLabel("Name").fill("Finance");
   await dialog("New role")
     .getByRole("option", { name: /Ana Rivera/u })
     .click();
   await button(mira, "Create role").click();
+  await expect(mira.getByText("Finance is ready to use.")).toBeVisible();
+  await restrict(mira, salaries);
+  await mira.getByRole("option", { name: /^Finance/u }).click();
   await expect(mira.getByText(/^Only Finance and Mira Klein · Edited by/u)).toBeVisible();
   await expect(mira.getByRole("option", { name: /^Finance/u, checked: true })).toBeVisible();
   await expect(mira.getByRole("option", { name: /Ana Rivera/u, checked: false })).toBeVisible();
 
   await ana.goto(salaries);
   await expect(textOf(ana)).toHaveText("Everyone earns the same.");
-  await expect(button(ana, "Share")).toHaveCount(0);
+  await expect(button(ana, "Visibility")).toHaveCount(0);
   await ana.goto(workspace + "/settings/members");
   await expect(ana.getByRole("row", { name: /Ana Rivera/u })).toContainText("Member, Finance");
   await ana.getByRole("link", { name: "Roles" }).click();
@@ -290,7 +294,11 @@ test("a person formats a page with the keyboard and finds it the same after a re
   await keyboard.press("ArrowLeft");
   await keyboard.press("ArrowUp");
   await keyboard.press("Enter");
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  // The editor gets the caret back a moment after the dialog has closed.
+  const inFirstCell = () =>
+    page.evaluate(() => getSelection()?.anchorNode?.parentElement?.closest("th") !== null);
+  await expect(textOf(page)).toBeFocused();
+  await expect.poll(inFirstCell).toBe(true);
   for (const words of ["Step", "Days", "Letters", "2"]) {
     await keyboard.type(words);
     await keyboard.press("Tab");
@@ -376,7 +384,8 @@ test("text that would break the browser stays Markdown and can be repaired", asy
   for (const [index, { writer, body }] of texts.entries()) {
     await send(writer, "PATCH", home, { title: "Home", body, baseRevision: index + 1 });
     await mira.goto(workspace + "/brain");
-    await expect(mira.getByText(asWritten)).toBeVisible();
+    // Finding out that the third is too deep takes the machines of GitHub some seconds.
+    await expect(mira.getByText(asWritten)).toBeVisible({ timeout: 20_000 });
     await expect(textOf(mira)).toHaveValue(body);
     await expect(mira.getByRole("link", { name: "Inbox" })).toBeVisible();
   }
@@ -588,6 +597,7 @@ test("search finds codes and word forms from the keyboard", async ({ browser }) 
   await expect(mira.getByRole("option")).toHaveCount(0);
 
   await mira.keyboard.press("ControlOrMeta+k");
+  await expect(mira.getByPlaceholder("Search pages or go to…")).toBeFocused();
   await mira.keyboard.type("launching");
   await expect(mira.locator("mark")).toHaveText("launched");
   await mira.keyboard.press("Enter");

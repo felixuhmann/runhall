@@ -48,7 +48,13 @@ import {
 import { isProblem, Problem } from "../services/problem.ts";
 import { deleteReadRole, saveReadRole } from "../services/read-roles.ts";
 import type { Actor, Runtime } from "../services/runtime.ts";
-import { createWorkspace, editWorkspace, me, readWorkspace } from "../services/workspaces.ts";
+import {
+  createWorkspace,
+  deleteWorkspace,
+  editWorkspace,
+  me,
+  readWorkspace,
+} from "../services/workspaces.ts";
 import { complete, rewrite } from "../services/writing.ts";
 import type { AppEnv } from "./app.ts";
 
@@ -210,6 +216,9 @@ export function registerRoutes(
   );
   signedIn(endpoints.editWorkspace, (actor, { input, param }) =>
     editWorkspace(runtime, actor, param("workspaceId"), input),
+  );
+  signedIn(endpoints.deleteWorkspace, (actor, { param }) =>
+    deleteWorkspace(runtime, actor, param("workspaceId")),
   );
   signedIn(endpoints.transferOwnership, (actor, { input, param }) =>
     transferOwnership(runtime, actor, {

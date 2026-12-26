@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import type { Browser } from "@playwright/test";
 import { linkFor } from "./mail.ts";
 import {
@@ -13,6 +13,7 @@ import {
   register,
   signIn,
   signUp,
+  test,
 } from "./person.ts";
 
 /** Mira owns a workspace that Ana joined as a member through the emailed link. */

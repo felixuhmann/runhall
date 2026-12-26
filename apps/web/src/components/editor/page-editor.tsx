@@ -2,6 +2,7 @@ import { endpoints } from "@company/shared";
 import type { Page, SavePageInput } from "@company/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { cn } from "cn";
+import { Save, Undo2 } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
 import { ErrorText } from "@/components/feedback";
@@ -192,6 +193,7 @@ function Conflict({
                   onDiscard(newer);
                 }}
               >
+                <Undo2 aria-hidden data-icon="inline-start" />
                 Discard my changes
               </Button>
               <Button
@@ -201,6 +203,7 @@ function Conflict({
                   onOverwrite(newer.revision);
                 }}
               >
+                <Save aria-hidden data-icon="inline-start" />
                 Save over version {newer.revision}
               </Button>
             </>

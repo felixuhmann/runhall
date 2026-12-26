@@ -10,7 +10,7 @@ import { Boundary } from "@/components/boundary";
 import { Confirm } from "@/components/confirm";
 import { Markdown } from "@/components/markdown";
 import { Screen } from "@/components/screen";
-import { ShareMenu } from "@/components/share-menu";
+import { VisibilityMenu } from "@/components/visibility-menu";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -64,7 +64,7 @@ export function PageScreen() {
 }
 
 /** What someone has opened around the text. */
-type Open = "menu" | "share" | "trash" | null;
+type Open = "menu" | "visibility" | "trash" | null;
 
 /** Whoever can read a page can write in it. It shows as text until the editor has loaded. */
 function PageView({ page, onDraft }: { page: Page; onDraft: (isUnsaved: boolean) => void }) {
@@ -82,11 +82,11 @@ function PageView({ page, onDraft }: { page: Page; onDraft: (isUnsaved: boolean)
   const actions = (items?: ReactNode) => (
     <>
       {page.canManageAccess ? (
-        <ShareMenu
+        <VisibilityMenu
           page={page}
-          isOpen={open === "share"}
+          isOpen={open === "visibility"}
           onOpenChange={(isOpen) => {
-            setOpen(isOpen ? "share" : null);
+            setOpen(isOpen ? "visibility" : null);
           }}
         />
       ) : null}
@@ -160,6 +160,7 @@ function PageView({ page, onDraft }: { page: Page; onDraft: (isUnsaved: boolean)
         onOpenChange={(isOpen) => {
           setOpen(isOpen ? "trash" : null);
         }}
+        icon={Trash2}
         title={`Move ${page.title} to Trash?`}
         body="It leaves the page list and search right away. You can restore it for 30 days. Pages below it stay."
         action="Move to Trash"
@@ -203,7 +204,7 @@ function PageMenu({
           <DropdownMenuItem
             closeOnClick={false}
             onClick={() => {
-              onOpen("share");
+              onOpen("visibility");
             }}
           >
             <Eye />

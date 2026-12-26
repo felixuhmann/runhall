@@ -9,22 +9,26 @@ import {
   askNew,
   browser,
   found,
-  join,
+  invite,
+  inviteToken,
   jobsOf,
+  join,
+  newEmail,
   outcome,
   PASSWORD,
   person,
+  pickModel,
   problem,
   read,
   requestsAbout,
   say,
-  stop,
+  setBudget,
   startApp,
+  stop,
   stored,
   unrestricted,
   untilBlocked,
   untilRun,
-  pickModel,
   work,
 } from "./harness.ts";
 import type { Person, Target } from "./harness.ts";
@@ -729,4 +733,46 @@ describe.concurrent("a run that cannot go on", () => {
     // The model would have sent 2.4 million characters.
     expect(run.draft?.text.length).toBeLessThan(600_000);
   });
+});
+
+it("deletes a workspace with everything in it, and nothing of another one", async () => {
+  const [workspaceId, other] = [await found(owner), await found(owner, "Other")];
+  await join(owner, workspaceId, member);
+  await invite(owner, workspaceId, newEmail());
+  const token = await inviteToken(owner, workspaceId, newEmail());
+  const parent = await addPage(member, workspaceId);
+  const roleId = randomUUID();
+  await owner.ask(
+    endpoints.saveReadRole,
+    { workspaceId, roleId },
+    { name: "Finance", memberIds: [member.id] },
+  );
+  await addPage(owner, workspaceId, {
+    parentId: parent.id,
+    access: { kind: "selected", readerIds: [member.id], roleIds: [roleId] },
+  });
+  await pickModel(owner, workspaceId, "works");
+  await setBudget(owner, workspaceId, { unit: "usd", amount: 5 });
+  await untilRun(member, await askNew(member, workspaceId, "Who?"), "complete");
+  await addPage(owner, other);
+  const untouched = await stored(other);
+  const before = Object.entries(await stored(workspaceId));
+  expect(before.filter(([, rows]) => !rows || (Array.isArray(rows) && !rows.length))).toEqual([]);
+
+  await owner.ask(endpoints.deleteWorkspace, { workspaceId }, null);
+  const after = Object.entries(await stored(workspaceId));
+  expect(after.filter(([, rows]) => rows && !(Array.isArray(rows) && !rows.length))).toEqual([]);
+  await expect(stored(other)).resolves.toEqual(untouched);
+
+  const gone = problem(404, "not_found");
+  await expect(outcome(member.call(endpoints.workspace, { workspaceId }, null))).resolves.toEqual(
+    gone,
+  );
+  await expect(
+    outcome(member.call(endpoints.previewInvitation, {}, { workspaceId, token })),
+  ).resolves.toEqual(gone);
+  // Repeating it after a lost answer changes nothing.
+  await expect(
+    outcome(owner.call(endpoints.deleteWorkspace, { workspaceId }, null)),
+  ).resolves.toEqual(gone);
 });

@@ -1,13 +1,11 @@
-import { can, endpoints } from "@company/shared";
+import { endpoints } from "@company/shared";
 import type { Member, Page, PageAccessInput, People } from "@company/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Globe, Lock, Plus, Tag } from "lucide-react";
-import { useState } from "react";
+import { Eye, Globe, Lock, Tag } from "lucide-react";
 import { Checklist, ChecklistItem, PeopleGroup, toggled } from "@/components/checklist";
 import { ErrorText, Loaded } from "@/components/feedback";
-import { RoleDialog } from "@/components/role-dialog";
 import { Button } from "@/components/ui/button";
-import { CommandGroup, CommandItem } from "@/components/ui/command";
+import { CommandGroup } from "@/components/ui/command";
 import {
   Popover,
   PopoverContent,
@@ -33,7 +31,7 @@ import { useShell } from "@/routes/shell";
 type Selected = Extract<PageAccessInput, { kind: "selected" }>;
 
 /** Sets who can read a page. Each choice applies at once. */
-export function ShareMenu({
+export function VisibilityMenu({
   page,
   isOpen,
   onOpenChange,
@@ -46,7 +44,10 @@ export function ShareMenu({
   const people = useQuery(peopleQuery(workspace.id));
   return (
     <Popover open={isOpen} onOpenChange={onOpenChange}>
-      <PopoverTrigger render={<Button variant="outline" size="sm" />}>Share</PopoverTrigger>
+      <PopoverTrigger render={<Button variant="outline" size="sm" />}>
+        <Eye aria-hidden data-icon="inline-start" />
+        Visibility
+      </PopoverTrigger>
       <PopoverContent align="end" className="w-80 max-w-(--available-width)">
         <Loaded query={people}>{(loaded) => <Readers page={page} people={loaded} />}</Loaded>
       </PopoverContent>
@@ -57,7 +58,6 @@ export function ShareMenu({
 function Readers({ page, people: { members, readRoles } }: { page: Page; people: People }) {
   const { me, workspace } = useShell();
   const client = useQueryClient();
-  const [isAddingRole, setIsAddingRole] = useState(false);
   const { queryKey } = pageQuery(workspace.id, page.id);
   // Quick clicks run one after another, and each starts from the answer to the one before.
   const change = useChange(
@@ -81,11 +81,7 @@ function Readers({ page, people: { members, readRoles } }: { page: Page; people:
       return { ...selected, ...next(selected) };
     });
   };
-  const toggleRole = (id: string) => {
-    select(({ roleIds }) => ({ roleIds: toggled(roleIds, id) }));
-  };
   const access = accessInput(page.access);
-  const canAddRole = can(workspace.role, "roles.manage");
   const kinds = [
     { value: "everyone", label: `Everyone at ${workspace.name}`, icon: Globe },
     { value: "selected", label: "Selected roles and people", icon: Lock },
@@ -133,7 +129,7 @@ function Readers({ page, people: { members, readRoles } }: { page: Page; people:
       </Select>
       {access.kind === "selected" ? (
         <Checklist label="Roles and people" placeholder="Find roles and people…">
-          {readRoles.length > 0 || canAddRole ? (
+          {readRoles.length > 0 ? (
             <CommandGroup heading="Roles">
               {readRoles.map(({ id, name, memberIds }) => (
                 <ChecklistItem
@@ -141,7 +137,9 @@ function Readers({ page, people: { members, readRoles } }: { page: Page; people:
                   value={id}
                   keywords={[name]}
                   isChecked={access.roleIds.includes(id)}
-                  onSelect={toggleRole}
+                  onSelect={() => {
+                    select(({ roleIds }) => ({ roleIds: toggled(roleIds, id) }));
+                  }}
                 >
                   <Tag aria-hidden />
                   <span className="truncate">{name}</span>
@@ -150,18 +148,6 @@ function Readers({ page, people: { members, readRoles } }: { page: Page; people:
                   </span>
                 </ChecklistItem>
               ))}
-              {canAddRole ? (
-                <CommandItem
-                  value="new"
-                  keywords={["New role"]}
-                  onSelect={() => {
-                    setIsAddingRole(true);
-                  }}
-                >
-                  <Plus aria-hidden />
-                  New role…
-                </CommandItem>
-              ) : null}
             </CommandGroup>
           ) : null}
           <PeopleGroup
@@ -181,15 +167,6 @@ function Readers({ page, people: { members, readRoles } }: { page: Page; people:
             : explain(change.error)}
         </ErrorText>
       ) : null}
-      <RoleDialog
-        isOpen={isAddingRole}
-        onOpenChange={setIsAddingRole}
-        members={members}
-        onSaved={({ id }) => {
-          setIsAddingRole(false);
-          toggleRole(id);
-        }}
-      />
     </>
   );
 }

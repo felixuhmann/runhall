@@ -1,5 +1,6 @@
 import { budget as budgetContract, endpoints } from "@company/shared";
 import type { Budget } from "@company/shared";
+import { Check } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { PendingButton } from "@/components/buttons";
@@ -100,7 +101,7 @@ function BudgetForm({ unit, budget, onSaved }: BudgetProps & { onSaved: () => vo
       {save.error ? <ErrorText>{explain(save.error)}</ErrorText> : null}
       <DialogFooter>
         <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
-        <PendingButton type="submit" pending={save.isPending}>
+        <PendingButton icon={Check} type="submit" pending={save.isPending}>
           Save budget
         </PendingButton>
       </DialogFooter>

@@ -1,18 +1,30 @@
 import { cn } from "cn";
+import type { LucideIcon } from "lucide-react";
 import type { ComponentProps } from "react";
 import { Link } from "react-router";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 
+interface Labelled {
+  /** Every button that does something important shows one beside its words. */
+  icon: LucideIcon;
+}
+
 /** While `pending` it ignores clicks but keeps keyboard focus. */
 export function PendingButton({
+  icon: Icon,
   pending,
+  disabled = false,
   children,
   ...props
-}: ComponentProps<typeof Button> & { pending: boolean }) {
+}: ComponentProps<typeof Button> & Labelled & { pending: boolean }) {
   return (
-    <Button {...props} disabled={pending} focusableWhenDisabled>
-      {pending ? <Spinner aria-hidden data-icon="inline-start" /> : null}
+    <Button {...props} disabled={pending || disabled} focusableWhenDisabled>
+      {pending ? (
+        <Spinner aria-hidden data-icon="inline-start" />
+      ) : (
+        <Icon aria-hidden data-icon="inline-start" />
+      )}
       {children}
     </Button>
   );
@@ -20,10 +32,18 @@ export function PendingButton({
 
 /** A link that looks like a button. */
 export function LinkButton({
+  icon: Icon,
   variant,
   size,
+  children,
   ...props
 }: Omit<ComponentProps<typeof Link>, "className"> &
+  Labelled &
   Pick<ComponentProps<typeof Button>, "variant" | "size">) {
-  return <Link {...props} className={cn(buttonVariants({ variant, size }))} />;
+  return (
+    <Link {...props} className={cn(buttonVariants({ variant, size }))}>
+      <Icon aria-hidden data-icon="inline-start" />
+      {children}
+    </Link>
+  );
 }

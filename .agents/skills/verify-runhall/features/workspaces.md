@@ -7,13 +7,14 @@ A person can own or join several workspaces. Each has its own people and setting
 - `create` makes a workspace, owned by its creator.
 - `switch` moves between workspaces, and two tabs can stay in two of them.
 - `edit` changes the name and time zone and records who saved last.
+- `delete` removes a workspace and everything in it, for everyone.
 - `isolation` gives outsiders the same answer as a workspace that does not exist.
 
 ## How to get to it (user POV)
 
 - Sign in without a workspace. `Create workspace` opens on its own.
 - Choose the workspace’s initials at the top of the sidebar, then `Create workspace` or another workspace.
-- Choose `Settings` in the sidebar. `General` holds the name and the time zone.
+- Choose `Settings` in the sidebar. `General` holds the name, the time zone and the danger zone.
 
 ## Driving it with verify-app
 
@@ -28,6 +29,7 @@ Preconditions:
 - **Outsider.** Run `app as sam goto "$FORMA/inbox"`. `app see sam "This item is unavailable"` finds the refusal, without the workspace’s name.
 - **Same answer.** Run `app as sam --raw eval "document.querySelector('main').innerText"` there and again after `app as sam goto /w/00000000-0000-4000-8000-000000000000/inbox`. Both print the same text.
 - **Proof.** Run `app proof sam workspaces/outsider` and `app proof mira workspaces/two-tabs`.
+- **Delete.** Run `app as mira goto "$JUNIPER/settings"` and `app as mira click "getByRole('button', { name: 'Delete workspace' })"`. `Delete workspace` in the dialog stays disabled until `app as mira fill "getByRole('alertdialog').getByRole('textbox')" "My desk"`. Then run `confirm mira "Delete workspace"` and `app as mira goto "$JUNIPER/inbox"`. `app see mira "This item is unavailable"` finds the refusal.
 
 ## Gotchas
 

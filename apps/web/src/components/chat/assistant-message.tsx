@@ -6,7 +6,7 @@ import {
   useSmooth,
 } from "@assistant-ui/react";
 import { isUnderWay } from "@company/shared";
-import { Check, CirclePause, Copy } from "lucide-react";
+import { Check, CirclePause, Copy, Play } from "lucide-react";
 import type { ReactNode } from "react";
 import { WorkDone } from "@/components/chat/work-done";
 import { Markdown } from "@/components/markdown";
@@ -131,6 +131,7 @@ function Interruption({
       </div>
       {resume ? (
         <Button size="sm" variant="outline" onClick={resume}>
+          <Play aria-hidden data-icon="inline-start" />
           Continue
         </Button>
       ) : null}

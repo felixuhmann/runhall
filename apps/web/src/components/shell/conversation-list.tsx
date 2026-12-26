@@ -1,7 +1,7 @@
 import { isUnderWay } from "@company/shared";
 import type { ConversationList as List } from "@company/shared";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { ChevronRight, CirclePause } from "lucide-react";
+import { ChevronDown, ChevronRight, CirclePause } from "lucide-react";
 import { Link, useMatch } from "react-router";
 import { PendingButton } from "@/components/buttons";
 import { ErrorText } from "@/components/feedback";
@@ -49,6 +49,7 @@ export function ConversationList({ workspaceId }: { workspaceId: string }) {
           </SidebarMenu>
           {hasNextPage ? (
             <PendingButton
+              icon={ChevronDown}
               variant="ghost"
               size="sm"
               pending={isFetchingNextPage}

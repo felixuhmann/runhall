@@ -1,3 +1,4 @@
+import { LogOut } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useBlocker } from "react-router";
 import {
@@ -84,6 +85,7 @@ export function LeaveGuard({ draft }: { draft: Draft }) {
               leave.current?.();
             }}
           >
+            <LogOut aria-hidden data-icon="inline-start" />
             Leave without saving
           </Button>
         </AlertDialogFooter>

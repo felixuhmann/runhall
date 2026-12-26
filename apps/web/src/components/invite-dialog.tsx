@@ -1,5 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { endpoints, inviteInput, memberRole } from "@company/shared";
+import { Send } from "lucide-react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import type { z } from "zod";
@@ -122,7 +123,7 @@ function InviteForm({ onSent }: { onSent: () => void }) {
       {invite.error ? <ErrorText>{explainInvite(invite.error)}</ErrorText> : null}
       <DialogFooter>
         <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
-        <PendingButton type="submit" pending={invite.isPending}>
+        <PendingButton icon={Send} type="submit" pending={invite.isPending}>
           Send invitation
         </PendingButton>
       </DialogFooter>

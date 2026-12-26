@@ -58,7 +58,7 @@ As a workspace owner, I want to limit a page to selected roles, people and agent
 1. A restricted passage is absent from unauthorized answers, titles, counts, exports and agent context.
 2. An existing summary inherits the restriction or is regenerated without those facts.
 3. Restoring company access makes the item searchable again without duplicate records.
-4. Open Share on a document, or Visibility in its menu, to choose everyone or selected roles and people. The owner creates roles, such as Finance, and chooses who is in them. A role decides what its people can read, never what they can change. An agent’s page selection can narrow its access. It cannot grant access to restricted material or reveal content to an unauthorized recipient.
+4. Open Visibility on a document to choose everyone or selected roles and people. The owner creates roles, such as Finance, and chooses who is in them. A role decides what its people can read, never what they can change. An agent’s page selection can narrow its access. It cannot grant access to restricted material or reveal content to an unauthorized recipient.
 
 ## TEAM-6 Manage company settings
 
@@ -68,7 +68,7 @@ As a company owner, I want one place to manage workspace identity, defaults and 
 
 1. The company profile identifies the workspace, owner, language and time zone. Saving a change shows who saved it.
 2. Changing the default time zone affects new schedules and preserves the zone of existing jobs.
-3. Settings opens on General and links to Models and usage and Execution environments. Change a role from that person’s entry in Teammates. First-run setup stays outside Settings.
+3. Settings opens on General and links to Models and usage and Execution environments. Change a role from that person’s entry in Teammates. Leaving and deleting the workspace share a danger zone in General. Only the owner deletes it, after typing its name. First-run setup stays outside Settings.
 4. Under [shared connections](integrations.md#link-11-set-default-connections-for-shared-work), set company defaults per connector. Manage the model provider separately. A member can see the effective account on their action without seeing its credentials.
 
 ## TEAM-7 Manage teammates and invitations
