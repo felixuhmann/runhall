@@ -560,6 +560,15 @@ describe.concurrent("what a run used", () => {
     expect((await stored(workspaceId)).usage).toMatchObject([{ cost: COST, tokens: 25 }]);
   });
 
+  it("includes a summary that has no words", async () => {
+    const workspaceId = await team("outgrows-without-summary");
+    const target = await askNew(member, workspaceId, "What was all that?");
+    const { events, run } = await untilRun(member, target, "paused");
+    expect(run.reason).toBe("model_failed");
+    expect(events.filter(({ kind }) => kind === "step")).toHaveLength(8);
+    expect((await stored(workspaceId)).usage).toMatchObject([{ tokens: 9 * 25 }]);
+  });
+
   it("does not count against the budget of the next month", async () => {
     const workspaceId = await team("steps-2");
     await setBudget(owner, workspaceId, { unit: "usd", amount: COST });

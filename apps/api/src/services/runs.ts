@@ -165,9 +165,6 @@ async function nextRequest(work: Work): Promise<boolean> {
   work.tries = 0;
   const { text, spent, isAnswer } = outcome;
   if (toSummarize) {
-    if (!text.trim()) {
-      return pause(work, "model_failed", true);
-    }
     const { upTo } = toSummarize;
     return saveSummary(work, saved, { ...spent, text, upTo, claim: claim.claim });
   }

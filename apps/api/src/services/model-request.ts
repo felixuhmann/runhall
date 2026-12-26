@@ -174,14 +174,14 @@ export async function requestModel({
       cost: reportedCost(usage.raw),
       milliseconds: Date.now() - startedAt,
     };
-    if (finishReason === "error" || rawFinishReason === "error") {
+    if (rawFinishReason === "error") {
       return { kind: "retry", after: 0, spent };
     }
     const isAnswer = toolCalls.length === 0;
     if (
       CUT_SHORT.has(finishReason) ||
       CUT_SHORT.has(rawFinishReason ?? "") ||
-      (isAnswer && !text.trim())
+      ((isAnswer || !tools) && !text.trim())
     ) {
       return { kind: "failed", isCutOff: true, spent };
     }

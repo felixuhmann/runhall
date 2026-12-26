@@ -252,11 +252,14 @@ function work(request: ChatRequest, authorization: string): Reply | null {
         ][results.length] ?? say(results.map(({ content }) => String(content)).join(" | "))
       );
     }
-    case "outgrows": {
+    case "outgrows":
+    case "outgrows-without-summary": {
       const done = messages.filter(({ role }) => role === "tool").length;
       const isLater = JSON.stringify(messages).includes("Summary of it");
       return isSummarizing(request)
-        ? say("Summary of it.")
+        ? model === "outgrows"
+          ? say("Summary of it.")
+          : callTool("search_pages", { query: "more" })
         : isLater || done >= 8
           ? failure(400, "prompt is too long")
           : callTool("search_pages", { query: `step ${done + 1}` });
