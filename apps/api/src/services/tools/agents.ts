@@ -96,7 +96,10 @@ export async function handOver(
       `Handed over task ${taskId} to ${agent.name}.${reason ? " Paused for a person." : ""}`,
     );
   }
-  return receipts.join("\n") + "\nAny results will come to you. Nothing is finished yet.";
+  return (
+    receipts.join("\n") +
+    "\nRunhall will bring you the results. Do not send these tasks again. End your answer now."
+  );
 }
 
 export const tasks = {

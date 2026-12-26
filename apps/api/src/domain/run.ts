@@ -253,7 +253,7 @@ const wordsOf = ({ position, event }: Saved, names: Names, shared: boolean): Arr
   if ("delegateTo" in content && content.delegateTo) {
     return [
       user(
-        `${names?.get(content.by)} chose "${names?.get(content.delegateTo)}" (agent ID ${content.delegateTo}). Your first action must be to call delegate with this agentId and the request below, even for a simple task. Use its result for your answer.\n${content.text}`,
+        `${names?.get(content.by)} chose "${names?.get(content.delegateTo)}" (agent ID ${content.delegateTo}). First call delegate exactly once with this agentId and the request below, even for a simple task. Once you have a task ID, end your answer. Use the report when it arrives.\n${content.text}`,
         position,
       ),
     ];
