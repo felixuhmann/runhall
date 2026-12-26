@@ -1,7 +1,7 @@
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
 import { z } from "zod";
-import { readEvent } from "../domain/run.ts";
+import { readEvent, tokensOf } from "../domain/run.ts";
 import type { Draft, Reason, RunEvent, Step, Summary } from "../domain/run.ts";
 import { modelRecords } from "./model-records.ts";
 import type { Queue } from "./queue.ts";
@@ -108,8 +108,8 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
       where: { workspaceId, conversationId, kind, position: { gt: position } },
     })) > 0;
 
-  const addUsage = async ({ cost, tokens: { input, output } }: Pick<Step, "cost" | "tokens">) => {
-    await modelRecords(tx, workspaceId).addUsage(cost ?? 0, (input ?? 0) + (output ?? 0));
+  const addUsage = async (request: Pick<Step, "cost" | "tokens">) => {
+    await modelRecords(tx, workspaceId).addUsage(request.cost ?? 0, tokensOf(request));
   };
 
   return {

@@ -1,6 +1,6 @@
 import { pauseReason } from "@company/shared";
 import type { ConversationEvent, PauseReason, Reply, Run } from "@company/shared";
-import { modelMessageSchema, tokenUsage } from "ai";
+import { modelMessageSchema } from "ai";
 import type { AssistantModelMessage, ModelMessage, ToolModelMessage } from "ai";
 import { z } from "zod";
 import { estimateTokens, summaryMessage } from "./compaction.ts";
@@ -183,19 +183,15 @@ export function toMessages(saved: Array<Saved>): Array<Placed> {
   ];
 }
 
-const usageOf = (saved: Array<Saved>) =>
-  tokenUsage({
-    snapshot: {
-      records: saved.flatMap(({ event }) => {
-        if (event.kind !== "step" && event.kind !== "summary") {
-          return [];
-        }
-        const { input, output } = event.content.tokens;
-        const [inputTokens, outputTokens] = [input ?? 0, output ?? 0];
-        return [{ inputTokens, outputTokens, totalTokens: inputTokens + outputTokens }];
-      }),
-    },
-  });
+/** The model requests that finished, for a step or a summary. */
+const requestsIn = (saved: Array<Saved>) =>
+  saved.flatMap(({ event }) =>
+    event.kind === "step" || event.kind === "summary" ? [event.content] : [],
+  );
+
+/** What a request used. An endpoint that reports nothing counts as none. */
+export const tokensOf = ({ tokens: { input, output } }: Pick<Step, "tokens">) =>
+  (input ?? 0) + (output ?? 0);
 
 /** Whether there is a summary that no step has used yet. */
 export const hasNewSummary = (saved: Array<Saved>) =>
@@ -203,23 +199,22 @@ export const hasNewSummary = (saved: Array<Saved>) =>
 
 /** Tokens in the next request. The endpoint counted all but what came after the last reply. */
 export function contextSize(saved: Array<Saved>, messages: Array<Placed>): number {
-  const counted = usageOf(saved.slice(saved.findLastIndex(isSummary) + 1)).last?.totalTokens;
+  const last = requestsIn(saved.slice(saved.findLastIndex(isSummary) + 1)).at(-1);
+  const counted = last && tokensOf(last);
   const since = messages.findLastIndex(({ role }) => role === "assistant") + 1;
   return counted ? counted + estimateTokens(messages.slice(since)) : estimateTokens(messages);
 }
 
 /** What a run used. `isCutOff` says that one of its requests ended without a report. */
 export function usedBy(own: Array<Saved>, isCutOff: boolean): Run["used"] {
-  const requests = own.flatMap(({ event }) =>
-    event.kind === "step" || event.kind === "summary" ? [event.content] : [],
-  );
+  const requests = requestsIn(own);
   const costs = requests.flatMap(({ cost }) => cost ?? []);
   return {
     usd:
       costs.length > 0 && costs.length === requests.length
         ? costs.reduce((sum, cost) => sum + cost, 0)
         : null,
-    tokens: usageOf(own).totals.totalTokens,
+    tokens: requests.reduce((sum, request) => sum + tokensOf(request), 0),
     isAtLeast:
       isCutOff ||
       requests.some(
