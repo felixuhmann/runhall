@@ -244,11 +244,12 @@ it("finishes every simultaneous change to one page", async () => {
   const params = { workspaceId, pageId: page.id };
   for (const round of ROUNDS) {
     const readerIds = round % 2 === 0 ? [admin.id] : [];
+    const base = await accessOf(owner, workspaceId, page.id);
     const results = await statuses(
       owner.call(endpoints.trashPage, params, null),
       owner.call(endpoints.setPageAccess, params, {
         access: { kind: "selected", readerIds, roleIds: [] },
-        base: await accessOf(owner, workspaceId, page.id),
+        base,
       }),
       owner.call(endpoints.savePage, params, { title: "Pay", body: "" + round, baseRevision: 1 }),
       owner.call(endpoints.restorePage, params, null),
