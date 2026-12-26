@@ -654,6 +654,7 @@ test("pages are ordered and nested by dragging, or from their menu", async ({ br
   await expect(mira.getByRole("option", { name: "Alpha" })).toHaveCount(0);
   await mira.getByPlaceholder("Move below…").fill("gam");
   await mira.keyboard.press("Enter");
+  await expect(mira.getByText("Alpha is below Gamma now.")).toBeVisible();
   await expect(below(mira, "Gamma", "Alpha")).toBeVisible();
   await expect(mira.getByRole("navigation", { name: "Breadcrumb" })).toHaveText("BetaGammaAlpha");
 
