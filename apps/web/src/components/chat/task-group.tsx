@@ -49,7 +49,7 @@ export function TaskGroup({ work }: { work: Array<Work> }) {
   );
 }
 
-function labelOf({ state, reason, activity }: Task) {
+function labelOf({ state, reason, activity, agent, waitingOn }: Task) {
   if (reason === "deleted") {
     return "Agent deleted";
   }
@@ -60,7 +60,9 @@ function labelOf({ state, reason, activity }: Task) {
     return "Stopped";
   }
   if (reason) {
-    return "Paused. " + pauseText[reason];
+    // A task also waits when an agent it handed on to is paused, any number of levels below.
+    const who = waitingOn && waitingOn.id !== agent.id ? `${waitingOn.name} is paused` : "Paused";
+    return `${who}. ${pauseText[reason]}`;
   }
   if (!activity) {
     return "Working";
@@ -110,30 +112,21 @@ function TaskRow({ caller, task, open }: { caller: string; task: Task; open: () 
   } = useShell();
   const { conversationId, title, agent, state, reason } = task;
   const change = useMutation({
-    mutationFn: (action: "stop" | "continue") =>
-      action === "continue" && conversationId
-        ? call(
-            endpoints.say,
-            { workspaceId, conversationId },
-            { id: crypto.randomUUID(), text: null },
-          )
-        : call(endpoints.stopTask, { workspaceId, conversationId: caller, taskId: task.id }, null),
+    // Both go through the thread that handed the task over, so they work for everyone who can
+    // write there, also for those who cannot open the thread of the task.
+    mutationFn: (action: "stopTask" | "continueTask") =>
+      call(endpoints[action], { workspaceId, conversationId: caller, taskId: task.id }, null),
     onSuccess: (update) => {
-      client.setQueryData(conversationQuery(workspaceId, update.id).queryKey, (saved) =>
+      client.setQueryData(conversationQuery(workspaceId, caller).queryKey, (saved) =>
         mergeResponse(saved, update),
       );
-      if (update.id !== caller) {
-        void client.invalidateQueries({
-          queryKey: conversationQuery(workspaceId, caller).queryKey,
-        });
-      }
     },
   });
   return (
     <li className="flex flex-wrap items-center gap-1 p-2">
       <button
         type="button"
-        className="flex min-w-0 flex-1 items-center gap-3 rounded-lg p-2 text-left hover:bg-muted focus-visible:ring-2 disabled:pointer-events-none"
+        className="flex min-w-[60%] flex-1 items-center gap-3 rounded-lg p-2 text-left hover:bg-muted focus-visible:ring-2 disabled:pointer-events-none"
         disabled={!conversationId}
         onClick={open}
       >
@@ -142,38 +135,40 @@ function TaskRow({ caller, task, open }: { caller: string; task: Task; open: () 
           <span className="font-medium">{agent.name}</span> · {title}
           <span className="block text-xs text-muted-foreground">
             {labelOf(task)} · <TimeTaken {...task} />
+            {conversationId || reason === "deleted" ? null : " · You cannot open it"}
           </span>
         </span>
         {conversationId ? (
           <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
         ) : null}
       </button>
-      {conversationId && state === "waiting" ? (
-        <Button
-          size="icon-sm"
-          variant="outline"
-          aria-label={`Continue ${title}`}
-          disabled={change.isPending}
-          onClick={
-            task.waitingOn?.id !== agent.id || reason === "model_removed"
-              ? open
-              : () => change.mutate("continue")
-          }
-        >
-          <Play aria-hidden />
-        </Button>
-      ) : null}
-      {state === "working" || state === "waiting" ? (
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          aria-label={`Stop ${title}`}
-          disabled={change.isPending}
-          onClick={() => change.mutate("stop")}
-        >
-          <Square aria-hidden className="size-3 fill-current" />
-        </Button>
-      ) : null}
+      <span className="ml-auto flex gap-1">
+        {state === "waiting" && reason !== "deleted" ? (
+          <Button
+            size="sm"
+            variant="outline"
+            aria-label={`Continue ${title}`}
+            disabled={change.isPending}
+            // Someone has to pick another model in that thread.
+            onClick={reason === "model_removed" ? open : () => change.mutate("continueTask")}
+          >
+            <Play aria-hidden data-icon="inline-start" />
+            Continue
+          </Button>
+        ) : null}
+        {state === "working" || state === "waiting" ? (
+          <Button
+            size="sm"
+            variant="ghost"
+            aria-label={`Stop ${title}`}
+            disabled={change.isPending}
+            onClick={() => change.mutate("stopTask")}
+          >
+            <Square aria-hidden data-icon="inline-start" className="fill-current" />
+            Stop
+          </Button>
+        ) : null}
+      </span>
       {change.error ? <ErrorText>{explain(change.error)}</ErrorText> : null}
     </li>
   );

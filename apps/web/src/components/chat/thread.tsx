@@ -17,7 +17,7 @@ import {
 import { TaskContext } from "@/components/chat/task-group";
 import { ErrorText, Loaded } from "@/components/feedback";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { call } from "@/lib/api";
+import { call, codeOf } from "@/lib/api";
 import { activityOf, interruptionOf, mergeResponse, messagesOf, turnsOf } from "@/lib/ask";
 import { explain, pauseText } from "@/lib/messages";
 import { conversationQuery, conversationsQuery, modelChoicesQuery } from "@/lib/queries";
@@ -139,7 +139,7 @@ export function Thread({
         }}
       >
         {task?.conversationId ? (
-          <SheetContent className="data-[side=right]:w-full data-[side=right]:sm:max-w-xl">
+          <SheetContent className="bg-background data-[side=right]:w-full data-[side=right]:sm:max-w-xl">
             <SheetHeader className="border-b pr-12 wrap-anywhere">
               <SheetTitle>
                 {task.agent.name} · {task.title}
@@ -157,6 +157,15 @@ export function Thread({
 function TaskThread({ id }: { id: string }) {
   const { workspace } = useShell();
   const query = useConversation(workspace.id, id);
+  // Its agent reads with roles that this person does not have.
+  if (codeOf(query.error) === "not_found") {
+    return (
+      <p className="p-4 text-sm text-muted-foreground">
+        You cannot open this task. Its agent reads pages that you cannot read. Stop and Continue on
+        its row still work.
+      </p>
+    );
+  }
   return (
     <Loaded query={query}>
       {(conversation) => <Thread conversation={conversation} isPublic />}

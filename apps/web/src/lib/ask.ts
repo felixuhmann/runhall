@@ -109,7 +109,6 @@ function turnOf(
     if (
       event.kind === "question" ||
       event.kind === "task" ||
-      event.kind === "results" ||
       event.kind === "result" ||
       event.kind === "stopped" ||
       event === answer ||
@@ -151,6 +150,8 @@ export type ChatMessage =
       by?: string | undefined;
       /** The teammates it is for. Then it started nothing. */
       to?: Array<string> | undefined;
+      /** The tasks whose results came back here, instead of words. The agent goes on with them. */
+      results?: Extract<ConversationEvent, { kind: "results" }> | undefined;
     }
   | {
       id: string;
@@ -194,7 +195,10 @@ export const messagesOf = (turns: Array<Turn>): Array<ChatMessage> =>
         });
         work = [];
       }
-      if (entry.text) {
+      if (entry.kind === "results") {
+        const id = `${run.id}-${entry.position}-results`;
+        messages.push({ id, role: "user", text: "", results: entry });
+      } else if (entry.text) {
         messages.push(said(run, entry));
       }
     }
@@ -276,7 +280,10 @@ export function interruptionOf(turn: Turn): { title: string; text: string } | nu
   if (run.status !== "stopped" && !run.reason) {
     return null;
   }
-  const kept = entries.length > 0 || partial ? "What it found so far stays here." : null;
+  const kept =
+    entries.some(({ kind }) => kind !== "results") || partial
+      ? "What it found so far stays here."
+      : null;
   return {
     title: run.reason ? "Paused" : "Stopped",
     text: [pauseOf(turn), kept].filter(Boolean).join(" "),

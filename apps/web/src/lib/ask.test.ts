@@ -369,20 +369,33 @@ describe("the messages of a conversation", () => {
   });
 });
 
-it("shows work and one combined answer, with no invented question for results", () => {
+it("shows which tasks came back where the agent speaks again, also in the middle of its work", () => {
+  const taskId = "cccccccc-6f0c-4d0e-9d3b-0a4a3c1f7e11";
+  const back = { kind: "results" as const, done: [{ taskId, state: "complete" as const }] };
   const thread = conversation(
     [
       question,
       step(2, {}),
       { kind: "result", position: 3 },
       step(4, { text: "Asked." }),
-      { kind: "results", runId: second.id, position: 5 },
-      step(6, { text: "Together." }),
+      { ...back, runId: second.id, position: 5, waiting: [] },
+      step(6, { lookups: [search] }),
+      { ...back, runId: second.id, position: 7, waiting: [taskId] },
+      step(8, { text: "Together." }),
     ],
     { ...second, status: "complete" },
   );
   thread.earlier = [{ ...first, status: "complete" }];
-  expect(messagesOf(turnsOf(thread)).map((it) => it.text)).toEqual(["Why?", "Asked.", "Together."]);
+  const messages = messagesOf(turnsOf(thread));
+  expect(messages.map((it) => it.text)).toEqual(["Why?", "Asked.", "", "", "", "Together."]);
+  expect(messages.map((it) => (it.role === "user" ? it.results?.position : undefined))).toEqual([
+    undefined,
+    undefined,
+    5,
+    undefined,
+    7,
+    undefined,
+  ]);
 });
 
 it("accepts Stop on a finished caller with open tasks", () => {
