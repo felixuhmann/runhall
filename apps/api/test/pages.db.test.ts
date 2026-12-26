@@ -4,17 +4,17 @@ import type { Page, PageAccessInput } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import type { z } from "zod";
 import {
+  accessOf,
   addPage,
   found,
   join,
+  later,
   outcome,
   person,
   pickModel,
   problem,
   stored,
-  storedAccess,
   trashedDaysAgo,
-  unrestricted,
 } from "./harness.ts";
 import type { Person } from "./harness.ts";
 
@@ -74,7 +74,7 @@ const setAccess = async (
   actor.call(
     endpoints.setPageAccess,
     { workspaceId, pageId: id },
-    { access, base: base ?? (await storedAccess(workspaceId, id)) },
+    { access, base: base ?? (await accessOf(owner, workspaceId, id)) },
   );
 const trash = (actor: Person, workspaceId: string, { id }: { id: string }) =>
   actor.call(endpoints.trashPage, { workspaceId, pageId: id }, null);
@@ -84,6 +84,11 @@ const list = (reader: Person, workspaceId: string) =>
   reader.ask(endpoints.pages, { workspaceId }, null);
 const search = (reader: Person, workspaceId: string, query: string) =>
   reader.ask(endpoints.searchPages, { workspaceId }, { query });
+/** The kept versions of a page, newest first. */
+const history = async (reader: Person, workspaceId: string, { id }: { id: string }) =>
+  (await reader.ask(endpoints.pageRevisions, { workspaceId, pageId: id }, null)).map(
+    ({ number, title }) => [number, title],
+  );
 const titles = (pages: Array<{ title: string }>) => pages.map(({ title }) => title);
 
 /** Everything the workspace shows a person without naming a page. */
@@ -247,52 +252,42 @@ describe("a save", () => {
   it("that repeats changes nothing, and one from an old revision is refused", async () => {
     const workspaceId = await team();
     const page = await addPage(owner, workspaceId);
-    const once = await outcome(save(ana, workspaceId, page, { body: "Ana" }));
+    const once = await outcome(save(ana, workspaceId, page, { title: "Ana" }));
     expect(once[0]).toBe(200);
-    await expect(outcome(save(ana, workspaceId, page, { body: "Ana" }))).resolves.toEqual(once);
-    await expect(outcome(save(kim, workspaceId, page, { body: "Kim" }))).resolves.toEqual(
+    await expect(outcome(save(ana, workspaceId, page, { title: "Ana" }))).resolves.toEqual(once);
+    await expect(outcome(save(kim, workspaceId, page, { title: "Kim" }))).resolves.toEqual(
       problem(409, "changed_elsewhere"),
     );
     await expect(
-      outcome(save(kim, workspaceId, { ...page, revision: 9 }, { body: "Kim" })),
+      outcome(save(kim, workspaceId, { ...page, revision: 9 }, { title: "Kim" })),
     ).resolves.toEqual(problem(409, "changed_elsewhere"));
-    const { revisions } = await stored(workspaceId);
-    expect(revisions.filter(({ pageId }) => pageId === page.id).map(({ body }) => body)).toEqual([
-      "Salaries",
-      "Ana",
+    await expect(history(kim, workspaceId, page)).resolves.toEqual([
+      [2, "Ana"],
+      [1, "Pay"],
     ]);
   });
 
   it("within ten minutes of one's own takes its place, but not that of the first or of someone else", async () => {
     const workspaceId = await team();
     const page = await addPage(owner, workspaceId);
-    const write = async (writer: Person, revision: number, body: string) =>
-      expect((await save(writer, workspaceId, { ...page, revision }, { body })).status).toBe(200);
-    const history = async () =>
-      (await stored(workspaceId)).revisions
-        .filter(({ pageId }) => pageId === page.id)
-        .map(({ number, body }) => [number, body]);
+    const write = async (writer: Person, revision: number, title: string) =>
+      expect((await save(writer, workspaceId, { ...page, revision }, { title })).status).toBe(200);
 
     await write(owner, 1, "One");
     await write(owner, 2, "Two");
     await write(ana, 3, "Ana");
     await write(owner, 4, "Three");
     await write(owner, 5, "Four");
-    await expect(history()).resolves.toEqual([
-      [1, "Salaries"],
-      [3, "Two"],
-      [4, "Ana"],
+    const kept = [
       [6, "Four"],
-    ]);
+      [4, "Ana"],
+      [3, "Two"],
+      [1, "Pay"],
+    ];
+    await expect(history(kim, workspaceId, page)).resolves.toEqual(kept);
 
-    await unrestricted((tx) =>
-      tx.pageRevision.updateMany({
-        where: { pageId: page.id },
-        data: { startedAt: new Date(Date.now() - 11 * 60 * 1000) },
-      }),
-    );
-    await write(owner, 6, "Later");
-    await expect(history()).resolves.toHaveLength(5);
+    await later(11 * 60_000, () => write(owner, 6, "Later"));
+    await expect(history(kim, workspaceId, page)).resolves.toEqual([[7, "Later"], ...kept]);
     await expect(outcome(save(owner, workspaceId, { ...page, revision: 3 }, {}))).resolves.toEqual(
       problem(409, "changed_elsewhere"),
     );

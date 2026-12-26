@@ -3,6 +3,7 @@ import { inScope } from "@company/db";
 import { endpoints } from "@company/shared";
 import { beforeAll, expect, it } from "vite-plus/test";
 import {
+  accessOf,
   addPage,
   db,
   found,
@@ -13,7 +14,6 @@ import {
   person,
   problem,
   stored,
-  storedAccess,
   untilBlocked,
 } from "./harness.ts";
 import type { Person } from "./harness.ts";
@@ -248,7 +248,7 @@ it("finishes every simultaneous change to one page", async () => {
       owner.call(endpoints.trashPage, params, null),
       owner.call(endpoints.setPageAccess, params, {
         access: { kind: "selected", readerIds, roleIds: [] },
-        base: await storedAccess(workspaceId, page.id),
+        base: await accessOf(owner, workspaceId, page.id),
       }),
       owner.call(endpoints.savePage, params, { title: "Pay", body: "" + round, baseRevision: 1 }),
       owner.call(endpoints.restorePage, params, null),

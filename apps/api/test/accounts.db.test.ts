@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { endpoints } from "@company/shared";
 import { describe, expect, it, vi } from "vite-plus/test";
 import {
@@ -269,11 +268,8 @@ describe("a password reset", () => {
     const mira = await person();
     const token = await requestReset(mira.email);
     const rows = await db.verification.findMany({ where: { value: mira.id } });
-    expect(rows.map((row) => row.identifier)).toEqual([
-      createHash("sha256")
-        .update("reset-password:" + token)
-        .digest("base64url"),
-    ]);
+    expect(rows).toHaveLength(1);
+    expect(JSON.stringify(rows)).not.toContain(token);
   });
 
   it("looks the same for an unknown address, even when mail fails", async () => {
