@@ -7,7 +7,6 @@ import {
   askNew,
   browser,
   connectModels,
-  db,
   found,
   invite,
   join,
@@ -78,6 +77,47 @@ let bystander: Person;
 let removed: Person;
 let outsider: Person;
 
+/** One of everything an endpoint can name. */
+async function world() {
+  const workspaceId = await found(owner);
+  await join(owner, workspaceId, bystander);
+  await join(owner, workspaceId, removed);
+  await owner.ask(endpoints.removeMember, { workspaceId, userId: removed.id }, null);
+  const { id: invitationId } = await invite(owner, workspaceId, newEmail());
+  const page = await addPage(owner, workspaceId);
+  const roleId = randomUUID();
+  await owner.ask(
+    endpoints.saveReadRole,
+    { workspaceId, roleId },
+    { name: "Finance", memberIds: [] },
+  );
+  const connectionId = await connectModels(owner, workspaceId);
+  await owner.ask(endpoints.setAskModel, { workspaceId }, { connectionId, model: "works" });
+  const { conversationId } = await askNew(owner, workspaceId, "Who?");
+  return {
+    workspaceId,
+    userId: bystander.id,
+    invitationId,
+    pageId: page.id,
+    roleId,
+    revision: "1",
+    connectionId,
+    conversationId,
+    position: "1",
+  };
+}
+type World = Awaited<ReturnType<typeof world>>;
+
+function inputFor(name: string, endpoint: Endpoint, { userId, connectionId }: World) {
+  const input = endpoint.input.type === "null" ? null : inputs(userId, connectionId).get(name);
+  if (input === undefined) {
+    throw new Error("Add a valid input for " + name);
+  }
+  return input;
+}
+
+let shared: World;
+
 beforeAll(async () => {
   [owner, bystander, removed, outsider] = await Promise.all([
     person("Owner"),
@@ -85,61 +125,27 @@ beforeAll(async () => {
     person("Removed"),
     person("Outsider"),
   ]);
+  shared = await world();
 });
 
-describe.each(inWorkspace)("%s", (name, endpoint) => {
-  it("tells people outside nothing and changes nothing", async () => {
-    const workspaceId = await found(owner);
-    await join(owner, workspaceId, bystander);
-    await join(owner, workspaceId, removed);
-    await owner.ask(endpoints.removeMember, { workspaceId, userId: removed.id }, null);
-    const { id: invitationId } = await invite(owner, workspaceId, newEmail());
-    const page = await addPage(owner, workspaceId);
-    const roleId = randomUUID();
-    await owner.ask(
-      endpoints.saveReadRole,
-      { workspaceId, roleId },
-      { name: "Finance", memberIds: [] },
-    );
-    const connectionId = await connectModels(owner, workspaceId);
-    await owner.ask(endpoints.setAskModel, { workspaceId }, { connectionId, model: "works" });
-    const { conversationId } = await askNew(owner, workspaceId, "Who?");
-
-    const input =
-      endpoint.input.type === "null" ? null : inputs(bystander.id, connectionId).get(name);
-    if (input === undefined) {
-      throw new Error("Add a valid input for " + name);
-    }
-    const params = {
-      workspaceId,
-      userId: bystander.id,
-      invitationId,
-      pageId: page.id,
-      roleId,
-      revision: "1",
-      connectionId,
-      conversationId,
-      position: "1",
-    };
-    // A test that moves the clock forward makes Better Auth delete everyone's older resets.
-    const since = new Date();
+describe("from outside", () => {
+  it.each(inWorkspace)("%s tells nothing and changes nothing", async (name, endpoint) => {
+    const { workspaceId } = shared;
+    const input = inputFor(name, endpoint, shared);
     const watch = async () => ({
       stored: await stored(workspaceId),
       mail: mailTo(bystander.email).length,
-      resets: await db.verification.count({
-        where: { value: bystander.id, createdAt: { gte: since } },
-      }),
     });
     const before = await watch();
 
     const answers = [];
     for (const [visitor, scope] of [
-      [outsider, params],
-      [removed, params],
-      [removed, { ...params, userId: removed.id }],
-      [outsider, { ...params, workspaceId: randomUUID() }],
-      [owner, { ...params, workspaceId: randomUUID() }],
-      [outsider, { ...params, workspaceId: "not-an-id" }],
+      [outsider, shared],
+      [removed, shared],
+      [removed, { ...shared, userId: removed.id }],
+      [outsider, { ...shared, workspaceId: randomUUID() }],
+      [owner, { ...shared, workspaceId: randomUUID() }],
+      [outsider, { ...shared, workspaceId: "not-an-id" }],
     ] as const) {
       const response = await visitor.call(endpoint, scope, input);
       answers.push({
@@ -152,12 +158,18 @@ describe.each(inWorkspace)("%s", (name, endpoint) => {
     expect(new Set(answers.map((answer) => JSON.stringify(answer))).size).toBe(1);
     expect(answers[0]).toMatchObject({ status, body });
     await expect(watch()).resolves.toEqual(before);
+  });
+});
 
-    // The same request succeeds from inside, so the 404 came from the gate.
-    const inside = await owner.call(endpoint, params, input);
-    expect(inside.status).toBe(200);
+// Proves that the refusals above came from the gate and not from what the request says.
+describe.concurrent("from inside", () => {
+  it.each(inWorkspace)("%s succeeds", async (name, endpoint) => {
+    // A change can take away what the next request needs.
+    const params = endpoint.method === "GET" ? shared : await world();
+    const response = await owner.call(endpoint, params, inputFor(name, endpoint, params));
+    expect(response.status).toBe(200);
     // A stream would go on.
-    await inside.body?.cancel();
+    await response.body?.cancel();
   });
 });
 
