@@ -797,6 +797,28 @@ test("a lost answer never saves a change twice", async ({ browser }) => {
   await saveNow(page);
   await expect(page.getByRole("alert")).toHaveCount(0);
   expect(await stored(page)).toMatchObject({ body: "One", revision: 2 });
+
+  // The editor goes away while an answer is on its way and newer text waits behind it.
+  const sent: Array<string | null> = [];
+  const answers: Array<() => Promise<void>> = [];
+  await page.route("**/api/workspaces/*/pages/*", async (route) => {
+    sent.push(route.request().postData());
+    const response = await route.fetch();
+    answers.push(() => route.fulfill({ response }));
+  });
+  await textOf(page).fill("Two");
+  await page.keyboard.press("ControlOrMeta+s");
+  await expect.poll(() => answers.length).toBe(1);
+  await textOf(page).fill("Three");
+  const secondWindow = await page.context().newPage();
+  await secondWindow.goto("/workspaces");
+  await choose(secondWindow, mira.name, "Sign out");
+  await expect(heading(page, "Sign in")).toBeVisible();
+  const answered = page.waitForEvent("requestfinished");
+  await answers[0]?.();
+  await answered;
+  await page.reload();
+  expect(sent).toHaveLength(1);
 });
 
 test("AI goes on with a sentence and changes a selection once someone accepts it", async ({

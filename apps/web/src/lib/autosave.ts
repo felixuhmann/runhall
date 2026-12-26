@@ -26,7 +26,7 @@ export type SaveState =
 export class Autosave {
   state: SaveState = { kind: "saved", at: null };
   readonly #listeners = new Set<() => void>();
-  readonly #read: () => PageTextInput;
+  readonly #read: () => PageTextInput | undefined;
   readonly #send: (input: SavePageInput, isLast: boolean) => Promise<Page>;
   #page: Page;
   #isUnsaved = false;
@@ -38,7 +38,8 @@ export class Autosave {
 
   constructor(
     page: Page,
-    read: () => PageTextInput,
+    /** Undefined once the editor is gone. A save on its way is then the last one. */
+    read: () => PageTextInput | undefined,
     send: (input: SavePageInput, isLast: boolean) => Promise<Page>,
   ) {
     this.#page = page;
