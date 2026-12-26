@@ -12,7 +12,7 @@ flowchart LR
   Web -. HTTP boundary .-> API
 ```
 
-Arrows show intended package boundaries. The [foundation](README.md#foundation), [shared pages](README.md#shared-pages) [model connections](README.md#model-connections) and [questions on a worker](README.md#questions-on-a-worker) are implemented. No deployment or scheduler exists.
+Arrows show intended package boundaries. The [foundation](README.md#foundation), [shared pages](README.md#shared-pages) [model connections](README.md#model-connections), [questions on a worker](README.md#questions-on-a-worker) and [private agents](README.md#private-agents) are implemented. No deployment or scheduler exists.
 
 The frontend uses React Router, TanStack Query, nuqs, React Hook Form with Zod resolvers, and [default shadcn components](README.md#screens) on Tailwind. The API has a Hono entry point and Better Auth installed. Prisma 7 is pinned to its migration workflow. Prisma 8 replaced those CLI commands. Strict TypeScript checks the packages separately. Fallow 4 uses the renamed flag `--fail-on-findings`.
 
@@ -20,7 +20,7 @@ The frontend uses React Router, TanStack Query, nuqs, React Hook Form with Zod r
 
 Every screen is built from [shadcn](https://ui.shadcn.com) components in their default theme. They sit unchanged in `apps/web/src/components/ui`, so the shadcn command line can update them. The one exception is the toaster, which is fixed to the light theme. Lint refuses restyling them elsewhere, except in the three parts below. Text is set in Inter and code in JetBrains Mono.
 
-- **The sidebar** in `components/shell` is a rail with one icon for each area, and a panel with what the open area holds. The panel lists pages only in Company brain and conversations only in Ask. It can be resized and closed.
+- **The sidebar** in `components/shell` is a rail with one icon for each area, and a panel with what the open area holds. The panel lists pages only in Company brain and conversations only in Ask. In Agents it lists the agents, or the threads of the one that is open. It can be resized and closed.
 - **The chat** in `components/chat` runs on [assistant-ui](https://www.assistant-ui.com), which handles scrolling, the composer, Stop and Copy. The conversation from our API stays the only record. `messagesOf` in `lib/ask.ts` turns it into messages.
 - **The page editor** in `components/editor` runs on [Tiptap](https://tiptap.dev) and is ported from [Scribe](https://github.com/felixuhmann/scribe). A page opens in it straight away and stays Markdown in the database. Blocks nobody touched keep their exact text. Command or Control, Shift and P lists every command.
 
@@ -117,7 +117,7 @@ The founder approved this as the first part of [Ask](ask.md) on 25 December 2026
 
 This is the second part of [Ask](ask.md). A member asks a question on the brain page and a separate worker answers it from the pages that member can read. [Agent runs](agent-runs.md) explains the design and what comes later.
 
-**Our tables are the record.** `conversation` names who asked. `run` holds the status, the claim and the reply being written. `event` holds the question and every finished step in order, and is never edited. The question, its run and its job are saved in one transaction. The browser chooses the conversation’s ID, so sending the same question again asks once.
+**Our tables are the record.** `conversation` names who asked and which [agent](README.md#private-agents), if it is not Ask. `run` holds the status, the claim and the reply being written. `event` holds the question and every finished step in order, and is never edited. The question, its run and its job are saved in one transaction. The browser chooses the conversation’s ID, so sending the same question again asks once.
 
 **pg-boss only decides which worker tries.** A job holds the workspace, the person and the run, never what was asked. If a worker dies, another one gets the job after 10 to 15 seconds and continues after the last finished step.
 
@@ -162,6 +162,24 @@ This is the last part of [Ask](ask.md). A person can follow up on an answer, fin
 **Earlier conversations are on the Ask screen.** Each has the name of its first question. The latest activity comes first, 20 at a time, with a mark on those that are still working or paused. The order comes from the last event of each conversation, so no date has to be kept up to date.
 
 **Thirty questions measure the answers.** An [invented company](../../apps/api/test/questions.ts) of 20 pages answers 20 of them and says nothing about 10. A person reads the report. On 25 December 2026 one real model answered all 20 with the right page linked, and said for all 10 that the pages do not contain it. Word search was enough at this size, because the model joins several words with `or`. A large workspace is not measured. To run it, set `QUESTIONS_ADDRESS`, `QUESTIONS_MODEL`, `QUESTIONS_KEY_FILE` and `QUESTIONS_REPORT` and run `pnpm run test:db thirty-questions.db`. It costs about two cents.
+
+## Private agents
+
+This is the second step of the [plan for agents](agents.md). A member makes an agent with a name, a face, instructions and a default model, talks to it and shares it with teammates. Ask is the same conversation without an agent.
+
+**An actor is a person or an agent.** `actor` has one row for each member and each agent of a workspace. Pages, revisions and events name an actor instead of a user. An actor outlives its membership or its agent, so work keeps its author. The name of a person is read from their account, and the name and face of an agent are kept on its actor. The migration gave every existing author an actor, also those who had left.
+
+**A private agent has no access of its own.** Its run works in the scope of the person who wrote to it, with the same checks as Ask. Two people who use one agent can get different answers from the same instructions, and neither sees the threads of the other.
+
+**Instructions and the default model make a version.** Versions are only added. The maker always uses the newest one. `agent_share` holds the version of each teammate until they choose **Update**. A run records its version when it begins and keeps it over a lost worker, a pause and Continue. The next message takes the newest version its person has. A name or face is not part of a version and changes for everyone at once.
+
+**Saving names what the person saw.** If the version, the name or the face changed since, the answer is `changed_elsewhere` and the text stays on the screen. Saving or restoring what the agent already says adds nothing, so a request can be repeated.
+
+**The maker and admins can edit it. Using it is separate.** The owner and admins can change, share or delete an agent that they cannot use, and nobody can share one with themselves. The policies on `agent`, `agent_version`, `agent_share` and `conversation` enforce both rules.
+
+**Stop sharing ends the work first.** One transaction locks the workspace, stops what the agent does for that teammate and removes their share. Their threads stay stored but nobody can read them until the agent is shared again. Removing a member deletes theirs. Deleting an agent deletes its threads, runs, versions and shares, and leaves its actor. A worker that saves a step locks the workspace before the run, in the same order, so a removal and a working run never wait for each other.
+
+**An agent without a model says so.** Removing a model clears it from every version. A new thread then has to name one, because another price or quality should never come unnoticed.
 
 ## Proposed first build
 

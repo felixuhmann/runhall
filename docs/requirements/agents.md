@@ -19,23 +19,24 @@ flowchart LR
 
 ## AGENT-1 Describe a job
 
-Draft · First · [Source](../meetings/2026-12-24/decisions.md#agent)
+Draft · First · [Source](../meetings/2026-12-26/decisions.md#agent)
 
 As a nontechnical teammate, I want to create an agent in my own words so I can automate a recurring responsibility.
 
-1. “Every morning review yesterday’s transcripts shared in this workspace and capture each teammate’s commitments” produces an editable draft with purpose, schedule, tools, memory sources and output.
-2. A draft can use workspace transcripts alone. If I choose an external tool, the draft names the missing capability and lets me attach a server without losing my edits.
-3. Draft creation makes no provider writes or scheduled runs until the creator activates it.
+1. I create an agent with a name, a face, instructions and a default model. Drafts written from a description and schedules are [left out for now](../meetings/2026-12-26/decisions.md#agent).
+2. Only I see a new private agent until I share it. It reads only the pages that the person using it can read.
+3. Closing the form or leaving the screen asks before it drops what I wrote. If the answer gets lost, creating again does not make a second agent.
 
 ## AGENT-2 Edit and activate
 
-Draft · First · [Source](../meetings/2026-12-24/decisions.md#agent)
+Draft · First · [Source](../meetings/2026-12-26/decisions.md#agent)
 
-As an agent owner, I want to inspect and revise the generated definition so I control what I delegate.
+As the maker of an agent or an admin, I want to inspect and revise its definition so I control what I delegate.
 
-1. Change model, instructions, skill selection, schedule and destination without editing code.
-2. A missing mandatory field shows an actionable error, and a valid definition can be activated.
-3. The next run records the published version and edits leave previous runs reproducible.
+1. Change name, face, instructions and default model without editing code. Skills and tools follow with their own parts.
+2. A missing field shows what to enter. If someone else saved in the meantime, my text stays and I choose which one counts.
+3. New instructions or another model save a version. Each run records the version it uses and keeps it to the end. An old version can be restored.
+4. If the default model is removed, the agent says so and the person picks another one. Nothing replaces it silently.
 
 ## AGENT-3 Create a bot identity
 
@@ -49,14 +50,15 @@ As a team lead, I want to expose an agent as a named bot so people can reach it 
 
 ## AGENT-4 Share a session
 
-Draft · First · [Source](../meetings/2026-12-24/decisions.md#agent)
+Draft · First · [Source](../meetings/2026-12-26/decisions.md#agent)
 
 As a colleague, I want to join an agent’s work so two people can steer a single result.
 
-1. All authorized participants can follow the same ordered tool events and messages in the company thread.
-2. Concurrent instructions are attributed and ordered, and reconnecting from a cursor fills gaps once.
-3. An interrupted run exposes its last completed step and any uncertain external effects.
-4. A shared thread always uses workspace inference and company connections. Reject personal subscriptions and personal tool identities even for its first message or a single remaining participant.
+1. I can share a [private agent](../meetings/2026-12-26/decisions.md#agent) with teammates. Each uses it with their own access, in threads only they see, and moves to a newer version when they want. When I stop sharing, its work for them ends and it disappears for them.
+2. In a shared thread of a public agent, all authorized participants can follow the same ordered tool events and messages in the company thread.
+3. Concurrent instructions are attributed and ordered, and reconnecting from a cursor fills gaps once.
+4. An interrupted run exposes its last completed step and any uncertain external effects.
+5. A shared thread always uses workspace inference and company connections. Reject personal subscriptions and personal tool identities even for its first message or a single remaining participant.
 
 ## AGENT-5 Maintain a roster
 

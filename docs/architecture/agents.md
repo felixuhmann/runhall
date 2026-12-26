@@ -21,6 +21,8 @@ Dashed boxes are new. Solid ones exist and stay the same.
 
 **The founder approved building all of it on 26 December 2026.** It follows the [decisions of 26 December](../meetings/2026-12-26/decisions.md) and uses what the [code of similar products](../research/agent-products.md) taught us. It covers parts of [AGENT-1, 2, 4 and 6 to 12](../requirements/agents.md), [WORK-5](../requirements/work.md#work-5-delegate-with-an-agent-mention), [DEC-1, 4, 5, 7 and 8](../requirements/inbox.md), [LINK-4, 5, 9, 10 and 11](../requirements/integrations.md) and [SKILL-1, 2 and 3](../requirements/skills.md).
 
+**Built so far.** Threads that [keep their own model](README.md#model-connections), and [private agents](README.md#private-agents).
+
 ## Private and public
 
 |                 | Public, the default                 | Private                               |
