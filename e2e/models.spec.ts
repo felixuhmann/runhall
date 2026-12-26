@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { MODEL_KEY } from "../apps/api/test/model-server.ts";
 import { linkFor } from "./mail.ts";
 import {
@@ -12,6 +12,7 @@ import {
   newPerson,
   setBudget,
   signUp,
+  test,
 } from "./person.ts";
 
 const MODELS = "http://127.0.0.1:" + process.env.E2E_MODEL_PORT;
@@ -60,7 +61,9 @@ test("the owner connects, picks, changes and removes a model", async ({ browser 
   await expect(add.getByRole("option", { name: "needs-key", exact: true })).toBeDisabled();
   await search.fill("steps-1-unpriced");
   await add.getByRole("option", { name: "Add “steps-1-unpriced”" }).click();
-  await expect(page.getByRole("listitem").getByText("steps-1-unpriced")).toBeVisible();
+  await expect(
+    page.getByRole("listitem").getByText("steps-1-unpriced", { exact: true }),
+  ).toBeVisible();
 
   await page.getByRole("combobox", { name: "Model for Ask" }).click();
   await page.getByRole("option", { name: "needs-key · Hosted" }).click();

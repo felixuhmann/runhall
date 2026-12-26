@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { linkFor } from "./mail.ts";
 import {
   confirm,
@@ -9,6 +9,7 @@ import {
   loseAnswer,
   newPerson,
   signUp,
+  test,
 } from "./person.ts";
 
 test("a changed second try creates what the form says", async ({ browser }) => {
