@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
 import { z } from "zod";
@@ -112,29 +113,25 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
   const start = async (
     { userId, version }: Work,
     { conversationId, runId }: RunKey,
-    question: { id?: string; text: string },
+    first: RunEvent,
+    {
+      requestId,
+      handOffs,
+      group,
+      reason,
+    }: { requestId: string; handOffs: number; group?: string; reason?: Reason },
   ) => {
+    const status = first.kind === "note" ? "complete" : reason ? "paused" : "queued";
+    const jobId = status === "queued" ? randomUUID() : null;
     await tx.$executeRaw`
-      INSERT INTO "run" ("workspace_id", "id", "conversation_id", "for_id", "agent_version", "created_at")
-      VALUES (${workspaceId}::uuid, ${runId}::uuid, ${conversationId}::uuid, ${userId}::uuid, ${version}::int, clock_timestamp())`;
-    const content = { ...question, by: userId };
-    await append({ conversationId, runId }, { kind: "question", content });
-    await queue.add(tx, { workspaceId, conversationId, runId, claim: 0 });
-  };
-
-  /**
-   * A thread that opens with words for a teammate. Every event belongs to a run, so this one is
-   * complete from the start: it has no question, no job and no work.
-   */
-  const startWithNote = async (
-    { userId, version }: Work,
-    { conversationId, runId }: RunKey,
-    note: Omit<Note, "by">,
-  ) => {
-    await tx.$executeRaw`
-      INSERT INTO "run" ("workspace_id", "id", "conversation_id", "for_id", "agent_version", "status", "created_at")
-      VALUES (${workspaceId}::uuid, ${runId}::uuid, ${conversationId}::uuid, ${userId}::uuid, ${version}::int, 'complete', clock_timestamp())`;
-    await append({ conversationId, runId }, { kind: "note", content: { ...note, by: userId } });
+      INSERT INTO "run" ("workspace_id", "id", "conversation_id", "for_id", "agent_version", "created_at",
+        "request_id", "hand_offs", "status", "reason", "job_id")
+      VALUES (${workspaceId}::uuid, ${runId}::uuid, ${conversationId}::uuid, ${userId}::uuid, ${version}::int, clock_timestamp(),
+        ${requestId}::uuid, ${handOffs}::int, ${status}::run_status, ${reason ?? null}, ${jobId}::uuid)`;
+    await append({ conversationId, runId }, first);
+    if (jobId) {
+      await queue.add(tx, { workspaceId, conversationId, runId, claim: 0 }, jobId, group);
+    }
   };
 
   const lockRun = async (conversationId: string, which: "first" | "latest") => {
@@ -199,9 +196,13 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
       );
       if (created?.count === 1) {
         const run = { conversationId, runId };
-        await (note
-          ? startWithNote(work, run, { ...note, text: question })
-          : start(work, run, { text: question }));
+        const content = { text: question, by: work.userId };
+        await start(
+          work,
+          run,
+          note ? { kind: "note", content: { ...content, ...note } } : { kind: "question", content },
+          { requestId: runId, handOffs: 0 },
+        );
       }
       return created !== null;
     },
@@ -278,7 +279,13 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
       )) !== null,
 
     /** Needs `hold`, and a run that has ended. */
-    followUp: start,
+    followUp: (work: Work, key: RunKey, question: { id: string; text: string }) =>
+      start(
+        work,
+        key,
+        { kind: "question", content: { ...question, by: work.userId } },
+        { requestId: key.runId, handOffs: 0 },
+      ),
 
     /** The names of people and agents, also of those who left or were deleted. */
     names: async (ids: Array<string>) => {
@@ -394,27 +401,28 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
       { conversationId, runId, claim, reason }: Claim & { reason: string | null },
       said: { id: string; text: string | null; by: string },
     ) => {
+      const jobId = randomUUID();
       await tx.run.updateMany({
         where: { workspaceId, id: runId },
-        data: { status: "queued", reason: null, draft: Prisma.DbNull },
+        data: { jobId, handOffs: 0, status: "queued", reason: null, draft: Prisma.DbNull },
       });
       const content = { ...said, reason, claim };
       await append({ conversationId, runId }, readEvent({ kind: "continued", content }));
-      await queue.add(tx, { workspaceId, conversationId, runId, claim });
+      await queue.add(tx, { workspaceId, conversationId, runId, claim }, jobId);
     },
 
     /**
      * Makes the caller the only one who may write. Null when there is nothing left to do, or when a
      * later attempt already has the run, because a frozen worker can get its job late.
      */
-    take: async (runId: string, attempt: number): Promise<Claim | null> => {
+    take: async (runId: string, jobId: string, attempt: number): Promise<Claim | null> => {
       // A run that is still marked as running lost its worker, perhaps during a model request.
       const [run] = await tx.$queryRaw<Array<{ conversationId: string }>>`
         UPDATE "run"
         SET "claim" = ${attempt}, "status" = 'running', "draft" = NULL,
             "cut_off" = "cut_off" OR "status" = 'running'
         WHERE "workspace_id" = ${workspaceId}::uuid AND "id" = ${runId}::uuid
-          AND "status" IN ('queued', 'running') AND "claim" < ${attempt}
+          AND "job_id" = ${jobId}::uuid AND "status" IN ('queued', 'running') AND "claim" < ${attempt}
         RETURNING "conversation_id" AS "conversationId"`;
       return run ? { ...run, runId, claim: attempt } : null;
     },

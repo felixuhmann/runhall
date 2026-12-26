@@ -2,6 +2,8 @@ import type { Transaction } from "@company/db";
 import { fromPrisma, PgBoss } from "pg-boss";
 import type { ConstructorOptions } from "pg-boss";
 
+import { TASKS_AT_ONCE } from "../domain/limits.ts";
+
 const QUEUE = "ask";
 /** Seconds until a job that another worker lost or gave back is noticed. */
 const POLL_SECONDS = 2;
@@ -19,6 +21,7 @@ export interface Job {
 /** A job as a worker gets it. Each worker that gets the same run has a higher attempt. */
 export interface Delivery extends Job {
   attempt: number;
+  jobId: string;
 }
 
 /** `claim` is the last one the run had, because a new job counts its own attempts from zero. */
@@ -61,10 +64,12 @@ export function openQueue(connectionString: string, onError: (error: Error) => v
     ready: () => (sender ??= startSender()),
 
     /** Saved and rolled back with everything else in the transaction. */
-    add: async (tx: Transaction, job: StoredJob) => {
+    add: async (tx: Transaction, job: StoredJob, jobId: string, group?: string) => {
       const boss = await (sender ??= startSender());
       const id = await boss.send(QUEUE, job, {
         db: fromPrisma(tx),
+        id: jobId,
+        ...(group && { group: { id: job.workspaceId + " " + group } }),
         singletonKey: job.workspaceId + " " + job.conversationId,
       });
       if (id === null) {
@@ -93,13 +98,17 @@ export function openQueue(connectionString: string, onError: (error: Error) => v
         QUEUE,
         {
           localConcurrency: concurrency,
+          groupConcurrency: TASKS_AT_ONCE,
           pollingIntervalSeconds: POLL_SECONDS,
           notifyPollingIntervalSeconds: POLL_SECONDS,
         },
         async ([job]) => {
           if (job) {
             const { claim, ...data } = job.data;
-            const working = work({ ...data, attempt: claim + job.retryCount + 1 }, job.signal);
+            const working = work(
+              { ...data, jobId: job.id, attempt: claim + job.retryCount + 1 },
+              job.signal,
+            );
             active.add(working);
             await working.finally(() => active.delete(working));
           }

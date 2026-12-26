@@ -205,7 +205,9 @@ async function workOnRun(runtime: Runtime, job: Delivery, signal: AbortSignal) {
     const reader = await runtime.database.threadReader(job.workspaceId, job.conversationId);
     const claim =
       reader &&
-      (await asReader({ runtime, job, reader })((runs) => runs.take(job.runId, job.attempt)));
+      (await asReader({ runtime, job, reader })((runs) =>
+        runs.take(job.runId, job.jobId, job.attempt),
+      ));
     if (claim) {
       const work: Work = { runtime, job, reader, claim, signal, tries: 0, isTooLong: false };
       let isOpen = true;

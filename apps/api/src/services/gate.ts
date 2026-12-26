@@ -12,6 +12,7 @@ interface Request {
   workspaceId: string;
   /** Checked against the caller's current role. Without it, membership is enough. */
   action?: Action;
+  signsAs?: string;
   /**
    * `true` for changes to people, invitations, ownership or page access, so that two never
    * interleave. `"shared"` for writing pages, so that nobody is removed halfway through.
@@ -28,24 +29,27 @@ export interface Entry {
 /** The only way into a workspace for its members. `work` runs in the transaction that checked. */
 export function enter<T>(
   database: Database,
-  { userId, workspaceId, action, lock }: Request,
+  { userId, workspaceId, action, lock, signsAs }: Request,
   work: (entry: Entry) => Promise<T>,
 ): Promise<T> {
-  return database.inWorkspace({ userId, workspaceId }, async (records) => {
-    if (lock) {
-      await (lock === "shared" ? records.lockShared() : records.lock());
-    }
-    const workspace = await records.workspace();
-    const membership = await records.member(userId);
-    if (!workspace || !membership) {
-      throw new Problem("not_found");
-    }
-    const role = roleOf(workspace, membership);
-    if (action && !can(role, action)) {
-      throw new Problem("forbidden");
-    }
-    return work({ records, workspace, role });
-  });
+  return database.inWorkspace(
+    { userId, workspaceId, ...(signsAs && { actorId: signsAs }) },
+    async (records) => {
+      if (lock) {
+        await (lock === "shared" ? records.lockShared() : records.lock());
+      }
+      const workspace = await records.workspace();
+      const membership = await records.member(userId);
+      if (!workspace || !membership) {
+        throw new Problem("not_found");
+      }
+      const role = roleOf(workspace, membership);
+      if (action && !can(role, action)) {
+        throw new Problem("forbidden");
+      }
+      return work({ records, workspace, role });
+    },
+  );
 }
 
 /**
@@ -57,11 +61,13 @@ export function enterAs<T>(
   workspaceId: string,
   reader: Reader,
   work: (entry: Pick<Entry, "records" | "workspace">) => Promise<T>,
+  lock: true | "shared" = "shared",
 ): Promise<T> {
   if ("userId" in reader) {
-    return enter(database, { userId: reader.userId, workspaceId }, work);
+    return enter(database, { ...reader, workspaceId, lock }, work);
   }
   return database.inWorkspace({ ...reader, workspaceId }, async (records) => {
+    await (lock === "shared" ? records.lockShared() : records.lock());
     const workspace = await records.workspace();
     if (!workspace || !(await records.agents.exists(reader.agentId))) {
       throw new Problem("not_found");

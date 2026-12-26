@@ -1,6 +1,7 @@
 import { connect, inScope } from "@company/db";
 import type { Scope } from "@company/db";
 import { prismaAdapter } from "better-auth/adapters/prisma";
+import { threadReader } from "./thread-reader.ts";
 import { openQueue } from "./queue.ts";
 import { workspaceRecords } from "./workspace-records.ts";
 import type { WorkspaceRecords } from "./workspace-records.ts";
@@ -8,7 +9,9 @@ import type { WorkspaceRecords } from "./workspace-records.ts";
 export type Database = ReturnType<typeof openDatabase>;
 
 /** Whose access a thread works with: its person's, or its public agent's own. */
-export type Reader = { userId: string } | { agentId: string; privateTo: string | null };
+export type Reader =
+  | { userId: string; signsAs?: string }
+  | { agentId: string; privateTo: string | null };
 
 export function openDatabase(url: string, onQueueError: (error: Error) => void) {
   const db = connect(url);
@@ -40,19 +43,7 @@ export function openDatabase(url: string, onQueueError: (error: Error) => void) 
      * the thread, so the worker asks this before it enters as anyone.
      */
     threadReader: (workspaceId: string, conversationId: string): Promise<Reader | null> =>
-      inScope(db, { workspaceId }, async (tx) => {
-        const [thread] = await tx.$queryRaw<
-          Array<{ agentId: string | null; agentKind: string | null; privateTo: string | null }>
-        >`SELECT * FROM thread_reader(${conversationId}::uuid)`;
-        if (!thread) {
-          return null;
-        }
-        const { agentId, agentKind, privateTo } = thread;
-        if (agentId && agentKind === "public") {
-          return { agentId, privateTo };
-        }
-        return privateTo ? { userId: privateTo } : null;
-      }),
+      inScope(db, { workspaceId }, (tx) => threadReader(tx, conversationId)),
 
     /** Deletes what has been in Trash for more than 30 days, in every workspace. */
     purgeExpiredPages: async () => {

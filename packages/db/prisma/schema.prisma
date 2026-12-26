@@ -171,6 +171,7 @@ model Actor {
   created     Agent[]          @relation("creator")
   versions    AgentVersion[]
   started     Conversation[]
+  tasks       Task[]
   runs        Run[]
 
   @@id([workspaceId, id])
@@ -528,6 +529,7 @@ model Conversation {
   /// The migration sets only `connectionId` and `model` to null.
   picked  Model?      @relation(fields: [workspaceId, connectionId, model], references: [workspaceId, connectionId, name], onDelete: SetNull, onUpdate: NoAction)
   runs    Run[]
+  task    Task?
 
   @@id([workspaceId, id])
   @@index([workspaceId, privateTo])
@@ -554,6 +556,11 @@ model Run {
   forId          String    @map("for_id") @db.Uuid
   /// The version of the agent it began with and keeps. Null for Ask.
   agentVersion   Int?      @map("agent_version")
+  /// The first run of the request, shared by every task it starts.
+  requestId      String    @map("request_id") @db.Uuid
+  handOffs       Int       @default(0) @map("hand_offs")
+  /// A new job on Continue makes any attempt of the old one stale.
+  jobId          String?   @map("job_id") @db.Uuid
   status         RunStatus @default(queued)
   /// Why it is paused. Null otherwise.
   reason         String?
@@ -568,6 +575,7 @@ model Run {
   conversation Conversation @relation(fields: [workspaceId, conversationId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
   person       Actor        @relation(fields: [workspaceId, forId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
   events       Event[]
+  tasks        Task[]
 
   @@id([workspaceId, id])
   @@unique([workspaceId, conversationId, id])
@@ -589,4 +597,43 @@ model Event {
 
   @@id([workspaceId, conversationId, position])
   @@map("event")
+}
+
+enum TaskState {
+  working
+  waiting
+  complete
+  stopped
+
+  @@map("task_state")
+}
+
+/// A task follows one thread over as many runs as it needs. Its answer stays in that thread.
+model Task {
+  workspaceId          String    @map("workspace_id") @db.Uuid
+  id                   String    @db.Uuid
+  callerConversationId String    @map("caller_conversation_id") @db.Uuid
+  callerRunId          String    @map("caller_run_id") @db.Uuid
+  step                 Int
+  originId             String    @map("origin_id") @db.Uuid
+  conversationId       String?   @map("conversation_id") @db.Uuid
+  agentId              String    @map("agent_id") @db.Uuid
+  title                String
+  state                TaskState @default(working)
+  waitingFor           String?   @map("waiting_for")
+  handOffs             Int       @map("hand_offs")
+  resultPosition       Int?      @map("result_position")
+  reportedAt           DateTime? @map("reported_at") @db.Timestamptz(3)
+  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  endedAt              DateTime? @map("ended_at") @db.Timestamptz(3)
+
+  caller Run           @relation(fields: [workspaceId, callerConversationId, callerRunId], references: [workspaceId, conversationId, id], onDelete: Cascade, onUpdate: NoAction)
+  /// The migration sets only `conversationId` to null.
+  thread Conversation? @relation(fields: [workspaceId, conversationId], references: [workspaceId, id], onDelete: SetNull, onUpdate: NoAction)
+  agent  Actor         @relation(fields: [workspaceId, agentId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([workspaceId, id])
+  @@unique([workspaceId, conversationId])
+  @@index([workspaceId, callerConversationId, reportedAt])
+  @@map("task")
 }
