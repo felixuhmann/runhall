@@ -26,6 +26,7 @@ import {
   readStepResults,
   say,
   stopRun,
+  continueTask,
   stopTask,
 } from "../services/ask.ts";
 import { logFailure } from "../services/failure-log.ts";
@@ -321,6 +322,7 @@ export function registerRoutes(
   );
   signedIn(endpoints.say, (actor, { input, params }) => say(runtime, actor, params, input));
   signedIn(endpoints.stopTask, (actor, { params }) => stopTask(runtime, actor, params));
+  signedIn(endpoints.continueTask, (actor, { params }) => continueTask(runtime, actor, params));
   signedIn(endpoints.stopRun, (actor, { input, params }) => stopRun(runtime, actor, params, input));
   const { conversationStream } = endpoints;
   app.on(conversationStream.method, conversationStream.path, authenticate, async (c) => {

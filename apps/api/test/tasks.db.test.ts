@@ -133,6 +133,37 @@ it("delivers a waiting sibling by name, then its result after Continue", async (
   expect(done.events.at(-1)).toMatchObject({ text: expect.stringContaining("Continued.") });
 });
 
+it("continues what is paused two levels down from the row in the thread that handed over", async () => {
+  const { ask, create } = await team();
+  const middle = await create("Middle");
+  const legal = await create("Legal");
+  const nested = calls(delegate(task("Pause here", legal)));
+  const target = await ask(calls(delegate(task(nested, middle))));
+  const paused = await vi.waitFor(
+    async () => {
+      const [row] = (await read(jay, target)).tasks;
+      expect(row).toMatchObject({
+        state: "waiting",
+        reason: "model_failed",
+        waitingOn: { id: legal },
+      });
+      return row;
+    },
+    { timeout: 15_000, interval: 100 },
+  );
+  const row = { ...target, taskId: paused?.id ?? "" };
+  await expect(jay.ask(endpoints.continueTask, row, null)).resolves.toMatchObject({
+    id: target.conversationId,
+  });
+  const done = await received(target);
+  expect(done.events.at(-1)).toMatchObject({ text: expect.stringContaining("Continued.") });
+  expect(done.events.find(({ kind }) => kind === "results")).toMatchObject({
+    done: [{ taskId: row.taskId, state: "complete" }],
+    waiting: [],
+  });
+  expect(done.tasks).toMatchObject([{ state: "complete", reason: null, waitingOn: null }]);
+});
+
 it("takes messages and results that arrived during the last answer in the same run", async () => {
   const { ask } = await team();
   const entered = Promise.withResolvers<void>();

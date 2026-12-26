@@ -463,7 +463,14 @@ export const pauseReason = z.enum([
  */
 export const conversationEvent = z.discriminatedUnion("kind", [
   z.object({ position, kind: z.literal("task"), text: z.string(), by: id, for: id }),
-  z.object({ position, kind: z.literal("results"), runId: id }),
+  /** The tasks of the run `runId` whose results came back here, and those that still wait. */
+  z.object({
+    position,
+    kind: z.literal("results"),
+    runId: id,
+    done: z.array(z.object({ taskId: id, state: z.enum(["complete", "stopped"]) })),
+    waiting: z.array(id),
+  }),
   z.object({ position, kind: z.literal("result") }),
   z.object({
     position,

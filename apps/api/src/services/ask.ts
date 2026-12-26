@@ -403,6 +403,56 @@ export function stopTask(
   });
 }
 
+/**
+ * Goes on with what waits for a person in a task or below it, for whoever can continue the thread
+ * that handed the task over. They may not be able to open the thread that is paused, so each one
+ * is continued as its own reader. A thread whose model was removed stays paused, because someone
+ * has to pick another model there.
+ */
+export async function continueTask(
+  { database }: Runtime,
+  actor: Actor,
+  { workspaceId, conversationId, taskId }: Target & { taskId: string },
+) {
+  await database.queue.ready();
+  return enter(database, { userId: actor.id, workspaceId, lock: "shared" }, async ({ records }) => {
+    const { runs, tasks } = records;
+    if (!(await runs.thread(conversationId))) {
+      throw new Problem("not_found");
+    }
+    const edge = await tasks.find(taskId);
+    const threads =
+      edge?.callerConversationId === conversationId && edge.conversationId && !edge.endedAt
+        ? [edge.conversationId]
+        : [];
+    for (const id of threads) {
+      await records.stopAsReader(id, async () => {
+        const run = await runs.hold(id);
+        if (run?.status !== "paused") {
+          const below = await tasks.from(id, true);
+          threads.push(
+            ...below.flatMap((it) =>
+              it.state === "waiting" && it.conversationId ? [it.conversationId] : [],
+            ),
+          );
+          return;
+        }
+        if (!(await runs.thread(id))?.model) {
+          return;
+        }
+        const own = await tasks.of(id);
+        await runs.continue(
+          { conversationId: id, runId: run.id, claim: run.claim, reason: run.reason },
+          { id: randomUUID(), text: null, delegateTo: null, by: actor.id },
+          own && !own.endedAt ? run.requestId : undefined,
+        );
+        await settleTask(records, id);
+      });
+    }
+    return describe(records, conversationId);
+  });
+}
+
 export function stopRun(
   { database }: Runtime,
   actor: Actor,

@@ -428,7 +428,13 @@ export function toScreen({ position, event, runId }: OfRun): ConversationEvent {
     case "result":
       return { position, kind };
     case "results":
-      return { position, kind, runId };
+      return {
+        position,
+        kind,
+        runId,
+        done: content.done.map(({ taskId, state }) => ({ taskId, state })),
+        waiting: content.waiting.map(({ taskId }) => taskId),
+      };
     case "task":
       return { position, kind, text: content.text, by: content.by, for: content.for };
     case "step":
