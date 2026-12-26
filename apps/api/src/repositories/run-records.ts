@@ -121,11 +121,9 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
         data: { workspaceId, id: conversationId, userId },
         skipDuplicates: true,
       });
-      if (count === 0) {
-        return false;
+      if (count === 1) {
+        await start(userId, { conversationId, runId }, { text: question });
       }
-      await start(userId, { conversationId, runId }, { text: question });
-      return true;
     },
 
     /** Needs `hold`, and a run that has ended. */
@@ -243,10 +241,13 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
       return count === 1;
     },
 
-    /** An answer completes the run unless the person said something it did not see. */
+    /**
+     * An answer completes the run unless the person said something it did not see. Returns whether
+     * there is more to do.
+     */
     saveStep: async (claim: Claim, step: Step, isAnswer: boolean) => {
       if (!(await finishStep(claim))) {
-        return "lost";
+        return false;
       }
       const isComplete = isAnswer && !(await hasAfter("message", claim, step.seen));
       if (isComplete) {
@@ -254,7 +255,7 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
       }
       await append(claim, { kind: "step", content: step });
       await addUsage(step);
-      return isComplete ? "complete" : "open";
+      return !isComplete;
     },
 
     saveSummary: async (claim: Claim, summary: Summary) => {

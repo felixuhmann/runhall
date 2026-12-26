@@ -1,5 +1,4 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import type { Reply } from "@company/shared";
 import { findOlder, SUMMARY_INSTRUCTIONS, summaryPrompt } from "../domain/compaction.ts";
 import { CONTEXT_SHARE, LONGEST_WAIT_MS } from "../domain/limits.ts";
 import {
@@ -48,7 +47,7 @@ async function pause({ runtime, job, claim }: Work, reason: Reason, isCutOff = f
 }
 
 /** Waits longer after each try. Returns false when there is nothing to come back to. */
-async function waitToRetry(work: Work, draft: Reply, after: number): Promise<boolean> {
+async function waitToRetry(work: Work, draft: Draft, after: number): Promise<boolean> {
   const { runtime, job, claim, signal } = work;
   const run = asAsker(runtime, job);
   const wait = Math.max(runtime.limits.retries[work.tries] ?? Infinity, after);
@@ -100,18 +99,16 @@ async function nextRequest(work: Work): Promise<boolean> {
   const isLast = stepsSinceContinue(own) === runtime.limits.steps - 1;
 
   const lost = new AbortController();
-  let draft: Reply = { text: "", lookups: [] };
-  const doing = (): Draft["doing"] => {
-    const isEmpty = !draft.text && draft.lookups.length === 0;
-    return work.tries > 0 && isEmpty ? "retrying" : null;
-  };
+  let draft: Draft = { text: "", lookups: [], doing: null };
   const outcome = await requestModel({
     ask,
     signal: AbortSignal.any([signal, lost.signal]),
     onProgress: async (reply) => {
-      draft = toSummarize ? draft : reply;
-      const shown = { ...draft, doing: toSummarize ? ("summarizing" as const) : doing() };
-      if (!(await run((runs) => runs.saveDraft(claim, shown)))) {
+      const isEmpty = !reply.text && reply.lookups.length === 0;
+      draft = toSummarize
+        ? { text: "", lookups: [], doing: "summarizing" }
+        : { ...reply, doing: work.tries > 0 && isEmpty ? "retrying" : null };
+      if (!(await run((runs) => runs.saveDraft(claim, draft)))) {
         lost.abort();
       }
     },
@@ -161,8 +158,7 @@ async function nextRequest(work: Work): Promise<boolean> {
     seen: saved.at(-1)?.position ?? 0,
     claim: claim.claim,
   };
-  const result = await run((runs) => runs.saveStep(claim, step, isAnswer && !isLast));
-  return result === "open";
+  return run((runs) => runs.saveStep(claim, step, isAnswer && !isLast));
 }
 
 /** Returns false when another worker has to try again. */
