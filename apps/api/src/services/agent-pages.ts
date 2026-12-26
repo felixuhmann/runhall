@@ -40,11 +40,8 @@ const refuse = (why: string): Written => ({ text: `${why} Nothing was saved.`, p
 const quoted = new Intl.ListFormat("en", { type: "conjunction" });
 const listed = (names: Array<string>) => quoted.format(names.map((name) => `"${name}"`));
 
-const problemOf = (text: PageTextInput) =>
-  pageTextInput
-    .safeParse(text)
-    .error?.issues.map(({ message }) => message)
-    .join(" ");
+const problemsIn = ({ issues }: { issues: Array<{ message: string }> }) =>
+  issues.map(({ message }) => message).join(" ");
 
 /**
  * Null means everyone. The person a private agent works for stays a reader, like someone who
@@ -76,9 +73,9 @@ async function chooseReaders(
   const { roleIds: held, isUnrestricted } = await readRoles.held();
   if (!isUnrestricted && !roleIds.some((id) => held.includes(id))) {
     const own = roles.filter(({ id }) => held.includes(id)).map(({ name }) => name);
-    return `You could not open this page yourself, because you read with none of its roles. ${
-      own.length > 0 ? `You read with ${listed(own)}.` : "You have no role, so choose everyone."
-    }`;
+    return own.length > 0
+      ? `You could not open this page yourself, because you read with none of its roles. You read with ${listed(own)}.`
+      : "You have no role, so you could not open this page yourself. Ask the person who wants it how to go on.";
   }
   return { readerIds: [], roleIds };
 }
@@ -88,9 +85,9 @@ export async function writePage(
   writer: Writer,
   { readers, parentId, ...input }: NewPage,
 ): Promise<Written> {
-  const problem = problemOf(input);
-  if (problem !== undefined) {
-    return refuse(problem);
+  const checked = pageTextInput.safeParse(input);
+  if (!checked.success) {
+    return refuse(problemsIn(checked.error));
   }
   const parent = parentId === null ? null : await records.pages.find(parentId);
   if (parentId !== null && (!parent || parent.trashedAt)) {
@@ -101,7 +98,7 @@ export async function writePage(
     return refuse(selected);
   }
   const id = randomUUID();
-  const text = pageTextInput.parse(input);
+  const text = checked.data;
   await records.pages.create(
     { id: writer.agentId, runId: writer.runId },
     { id, parentId, ...text },
@@ -132,11 +129,11 @@ export async function editPage(
     const why = explainRefusal(edited.refusal, "page");
     return refuse(edited.refusal.reason === "missing" ? `${why} Read the page again.` : why);
   }
-  const problem = problemOf({ title, body: edited.text });
-  if (problem !== undefined) {
-    return refuse(problem);
+  const checked = pageTextInput.safeParse({ title, body: edited.text });
+  if (!checked.success) {
+    return refuse(problemsIn(checked.error));
   }
-  const { body } = pageTextInput.parse({ title, body: edited.text });
+  const { body } = checked.data;
   if (body === row.body) {
     return {
       text: "The page already says this, so nothing changed.",

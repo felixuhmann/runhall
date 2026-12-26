@@ -38,15 +38,13 @@ export function noteRecords(tx: Transaction, workspaceId: string) {
       }),
 
     /** Needs `lock`. An empty text leaves nothing of what the note said before. */
-    save: async (authorId: string, key: NoteKey, revision: number, text: string) => {
-      await tx.personNote.createMany({
-        data: { workspaceId, ...key, revision, text, authorId, createdAt: new Date() },
-      });
+    save: async (authorId: string, key: NoteKey, text: string) => {
       if (text === "") {
-        await tx.personNote.deleteMany({
-          where: { workspaceId, ...key, revision: { lt: revision } },
-        });
+        await tx.personNote.deleteMany({ where: { workspaceId, ...key } });
       }
+      await tx.personNote.createMany({
+        data: { workspaceId, ...key, text, authorId, createdAt: new Date() },
+      });
     },
   };
 }

@@ -5,11 +5,14 @@ ALTER TABLE "page_revision" ADD CONSTRAINT "page_revision_workspace_id_run_id_fk
 
 ALTER TABLE "run" ADD COLUMN "note_revision" INTEGER;
 
+-- A step says which note its request had. No run had one so far.
+UPDATE "event" SET "content" = "content" || '{"note": null}' WHERE "kind" = 'step';
+
 CREATE TABLE "person_note" (
     "workspace_id" UUID NOT NULL,
     "agent_id" UUID NOT NULL,
     "user_id" UUID NOT NULL,
-    "revision" INTEGER NOT NULL,
+    "revision" INTEGER GENERATED ALWAYS AS IDENTITY,
     "text" TEXT NOT NULL,
     "author_id" UUID NOT NULL,
     "created_at" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,

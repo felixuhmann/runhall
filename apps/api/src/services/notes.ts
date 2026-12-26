@@ -52,7 +52,7 @@ export function saveNote(
     if (baseRevision !== current.revision) {
       throw new Problem("changed_elsewhere");
     }
-    await notes.save(actor.id, key, current.revision + 1, text);
+    await notes.save(actor.id, key, text);
     return toNote(await notes.newest(key));
   });
 }
@@ -73,12 +73,19 @@ export interface Remembered {
  * rest of its work.
  */
 export async function editNote(
-  { notes }: Pick<WorkspaceRecords, "notes">,
+  { notes, member }: Pick<WorkspaceRecords, "notes" | "member">,
   key: NoteKey,
   edits: ReadonlyArray<Edit>,
 ): Promise<Remembered> {
+  // A shared run goes on without the person who began it. The lock keeps them here until the end.
+  if (!(await member(key.userId))) {
+    return {
+      isSaved: false,
+      text: "The person this note is about has left the workspace. Nothing was saved.",
+    };
+  }
   await notes.lock(key);
-  const { text, revision } = toNote(await notes.newest(key));
+  const { text } = toNote(await notes.newest(key));
   const refuse = (why: string): Remembered => ({
     isSaved: false,
     text: `${why} Nothing was saved. The note has ${counted(text.length)}${text ? ` and says:\n\n${text}` : "."}`,
@@ -96,7 +103,7 @@ export async function editNote(
     );
   }
   if (checked.data !== text) {
-    await notes.save(key.agentId, key, revision + 1, checked.data);
+    await notes.save(key.agentId, key, checked.data);
   }
   return { isSaved: true, text: `Saved. The note has ${counted(checked.data.length)}.` };
 }

@@ -56,6 +56,8 @@ const runEvent = z.discriminatedUnion("kind", [
       /** The whole reply with its reasoning and tool results, because some providers need it back. */
       messages: z.array(modelMessageSchema),
       instructions: z.int(),
+      /** The revision of the note about the person that its request had. */
+      note: z.int().nullable(),
       /** The position of the newest event when it began. */
       seen: z.int(),
     }),
@@ -289,18 +291,19 @@ function withoutReasoning(message: ModelMessage): ModelMessage {
 
 /**
  * A model gets back what it thought only until its answer is done. Newer models refuse their old
- * reasoning once anything before it changed, and another model cannot read it. Null for a run whose
- * own reasoning is out of date.
+ * reasoning once anything before it changed, and another model cannot read it. So a step keeps it only
+ * while its note is the one of the next request: a cleared note must not come back in a thought.
  */
 export function withoutOldReasoning<Row extends Saved & { runId: string }>(
   saved: Array<Row>,
-  current: { runId: string | null; model: AskModel },
+  current: { runId: string; model: AskModel; note: number | null },
 ): Array<Row> {
   return saved.map((row) => {
     const { event, runId } = row;
     if (
       event.kind !== "step" ||
       (runId === current.runId &&
+        event.content.note === current.note &&
         event.content.connectionId === current.model.connectionId &&
         event.content.model === current.model.model)
     ) {

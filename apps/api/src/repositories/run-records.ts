@@ -318,18 +318,17 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
     },
 
     /**
-     * What its agent knew about the person whose words began the run, when the run began. Its text is
-     * null when they cleared the note since. Undefined without one.
+     * What its agent knew about the person whose words began the run, when the run began. Undefined
+     * without a note, and when they cleared it since.
      */
     noteOf: async (runId: string) => {
-      const [found] = await tx.$queryRaw<Array<{ text: string | null }>>`
-        SELECT n."text" FROM "run" r
+      const [found] = await tx.$queryRaw<Array<{ revision: number; text: string }>>`
+        SELECT n."revision", n."text" FROM "run" r
         JOIN "conversation" c ON c."workspace_id" = r."workspace_id" AND c."id" = r."conversation_id"
-        LEFT JOIN "person_note" n
+        JOIN "person_note" n
           ON n."workspace_id" = r."workspace_id" AND n."agent_id" = c."agent_id"
           AND n."user_id" = r."for_id" AND n."revision" = r."note_revision"
-        WHERE r."workspace_id" = ${workspaceId}::uuid AND r."id" = ${runId}::uuid
-          AND r."note_revision" IS NOT NULL`;
+        WHERE r."workspace_id" = ${workspaceId}::uuid AND r."id" = ${runId}::uuid`;
       return found;
     },
 

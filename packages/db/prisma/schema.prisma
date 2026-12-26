@@ -658,7 +658,8 @@ model PersonNote {
   workspaceId String   @map("workspace_id") @db.Uuid
   agentId     String   @map("agent_id") @db.Uuid
   userId      String   @map("user_id") @db.Uuid
-  revision    Int
+  /// Never used again, not even after the person left and came back.
+  revision    Int      @default(autoincrement())
   text        String
   authorId    String   @map("author_id") @db.Uuid
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)

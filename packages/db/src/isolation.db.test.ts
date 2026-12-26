@@ -165,7 +165,6 @@ const note = (workspaceId: string, agentId: string, userId: string, authorId = u
   workspaceId,
   agentId,
   userId,
-  revision: 1,
   text: "Likes short answers",
   authorId,
 });
@@ -1585,10 +1584,21 @@ describe("a public agent", () => {
     await expect(
       inScope(db, inTeam(ana), (tx) => tx.personNote.updateMany({ data: { text: "Other" } })),
     ).rejects.toThrow(/permission denied/u);
+    const [last] = await inScope(db, inTeam(ana), (tx) =>
+      tx.personNote.findMany({ where: { agentId: helpdesk } }),
+    );
     await inScope(db, inTeam(mira), (tx) =>
       tx.membership.deleteMany({ where: { workspaceId: team, userId: ana } }),
     );
     await expect(sees(asAgent(helpdesk))).resolves.toBe(0);
+
+    // The first note of someone who comes back is no version of the one that is gone.
+    await inScope(db, inTeam(mira), (tx) =>
+      tx.membership.createMany({ data: { workspaceId: team, userId: ana, role: "member" } }),
+    );
+    await add(inTeam(ana), note(team, helpdesk, ana));
+    const [first] = await inScope(db, inTeam(ana), (tx) => tx.personNote.findMany());
+    expect(first?.revision).toBeGreaterThan(last?.revision ?? Infinity);
   });
 
   it("leaves what it wrote on a page when its thread is deleted, and goes with the workspace", async () => {

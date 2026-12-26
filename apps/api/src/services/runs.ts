@@ -140,14 +140,13 @@ async function nextRequest(work: Work): Promise<boolean> {
     return pause(work, reason);
   }
 
-  // A note that was cleared since changes what the model has read, like another model would.
-  const thinking = note?.text === null ? null : runId;
-  const kept = withoutOldReasoning(saved, { runId: thinking, model: ask.picked });
+  const revision = note?.revision ?? null;
+  const kept = withoutOldReasoning(saved, { runId, model: ask.picked, note: revision });
   const history = toMessages(kept, last.names, thread?.shared ?? false);
   const older = hasNewSummary(saved) ? null : findOlder(history);
   const [first] = own;
   const messages =
-    agent && first && note?.text
+    agent && first && note
       ? withNote(history, first.position, { person: agent.person, text: note.text })
       : history;
   const { contextWindow } = ask;
@@ -218,6 +217,7 @@ async function nextRequest(work: Work): Promise<boolean> {
     ...spent,
     messages: outcome.messages,
     instructions: instructions.version,
+    note: revision,
     seen: saved.at(-1)?.position ?? 0,
     claim: claim.claim,
   };

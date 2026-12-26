@@ -189,15 +189,18 @@ describe.concurrent("the note about a person", () => {
 
   it("stays the same for a whole run, unless they clear it", async () => {
     const { agent } = await team(PUBLIC, { model: "steps-6-every-400" });
-    await jay.ask(endpoints.saveNote, agent, { text: "Quokka", baseRevision: 0 });
+    const first = await jay.ask(endpoints.saveNote, agent, { text: "Quokka", baseRevision: 0 });
     const question = `Long ${randomUUID()}`;
     const target = await start(jay, agent, question);
     await untilRequests(question, 1);
-    await jay.ask(endpoints.saveNote, agent, { text: "Wombat", baseRevision: 1 });
+    const second = await jay.ask(endpoints.saveNote, agent, {
+      text: "Wombat",
+      baseRevision: first.revision,
+    });
     await untilRequests(question, 3);
     expect(JSON.stringify(sentAbout(question).slice(0, 3))).not.toContain("Wombat");
     expect(sentAbout(question)[2]?.join(" ")).toContain("Quokka");
-    await jay.ask(endpoints.saveNote, agent, { text: "", baseRevision: 2 });
+    await jay.ask(endpoints.saveNote, agent, { text: "", baseRevision: second.revision });
     const before = requestsAbout(question).length;
     await untilRun(jay, target, "complete");
     // The one that went out while the note was being cleared may still have it.
@@ -210,11 +213,14 @@ describe.concurrent("the note about a person", () => {
 describe.concurrent("a run that pauses", () => {
   it("goes on with the note it began with", async () => {
     const { owner, agent } = await team(PUBLIC, { model: "quotes-and-fails" });
-    await jay.ask(endpoints.saveNote, agent, { text: "Quokka", baseRevision: 0 });
+    const { revision } = await jay.ask(endpoints.saveNote, agent, {
+      text: "Quokka",
+      baseRevision: 0,
+    });
     const question = `Pause ${randomUUID()}`;
     const target = await start(jay, agent, question);
     await untilRun(jay, target, "paused");
-    await jay.ask(endpoints.saveNote, agent, { text: "Wombat", baseRevision: 1 });
+    await jay.ask(endpoints.saveNote, agent, { text: "Wombat", baseRevision: revision });
     const before = requestsAbout(question).length;
     const model = await replaceModel(owner, jay, target, "researcher");
     await say(jay, target, null, randomUUID(), model);
@@ -223,6 +229,49 @@ describe.concurrent("a run that pauses", () => {
     expect(after.length).toBeGreaterThan(0);
     expect(after.every((texts) => texts.join(" ").includes("Quokka"))).toBe(true);
     expect(JSON.stringify(after)).not.toContain("Wombat");
+  });
+
+  it("gets back what the model thought after they cleared the note", async () => {
+    const { owner, agent } = await team(PUBLIC, { model: "quotes-and-fails" });
+    const { revision } = await jay.ask(endpoints.saveNote, agent, {
+      text: "Quokka",
+      baseRevision: 0,
+    });
+    const question = `Think ${randomUUID()}`;
+    const target = await start(jay, agent, question);
+    await untilRun(jay, target, "paused");
+    await jay.ask(endpoints.saveNote, agent, { text: "", baseRevision: revision });
+    const model = await replaceModel(owner, jay, target, "thinks");
+    await say(jay, target, null, randomUUID(), model);
+    await untilRun(jay, target, "complete");
+    const last = JSON.stringify(requestsAbout(question).at(-1));
+    expect(last).toContain("Thought about searching.");
+    expect(last).toMatch(/signed-\d+/u);
+    expect(last).not.toContain("Quokka");
+  });
+
+  it("never gets a note of someone who left and came back", async () => {
+    const { owner, agent } = await team(PUBLIC, { model: "quotes-and-fails" });
+    const old = await jay.ask(endpoints.saveNote, agent, { text: "Quokka", baseRevision: 0 });
+    const question = `Leave ${randomUUID()}`;
+    const target = await start(jay, agent, question, true);
+    await untilRun(jay, target, "paused");
+    const { workspaceId } = agent;
+    await owner.ask(endpoints.removeMember, { workspaceId, userId: jay.id }, null);
+    await join(owner, workspaceId, jay);
+    await jay.ask(endpoints.saveNote, agent, { text: "Wombat", baseRevision: 0 });
+
+    const before = requestsAbout(question).length;
+    const model = await replaceModel(owner, mira, target, "researcher");
+    await say(mira, target, null, randomUUID(), model);
+    await untilRun(mira, target, "complete");
+    const after = sentAbout(question).slice(before);
+    expect(after.length).toBeGreaterThan(0);
+    expect(JSON.stringify(after)).not.toMatch(/Quokka|Wombat|your note/u);
+    // A window from before cannot save over the new one either.
+    await expect(outcome(saveNote(jay, agent, "Old window", old.revision))).resolves.toEqual(
+      problem(409, "changed_elsewhere"),
+    );
   });
 });
 
@@ -239,7 +288,7 @@ describe.concurrent("saving a note", () => {
       baseRevision: 0,
     });
     expect(saved).toMatchObject({
-      revision: 1,
+      revision: expect.any(Number),
       text: "Short answers\nIn German",
       lastEdit: { by: { name: "Jay", face: null } },
     });
@@ -250,18 +299,23 @@ describe.concurrent("saving a note", () => {
     await expect(outcome(saveNote(jay, agent, "Long answers", 0))).resolves.toEqual(refused);
     await expect(outcome(saveNote(jay, agent, "", 0))).resolves.toEqual(refused);
     for (const text of ["x".repeat(NOTE_LENGTH + 1), "Bell\u0007"]) {
-      await expect(outcome(saveNote(jay, agent, text, 1))).resolves.toEqual(
+      await expect(outcome(saveNote(jay, agent, text, saved.revision))).resolves.toEqual(
         problem(400, "invalid"),
       );
     }
-    await expect(
-      jay.ask(endpoints.saveNote, agent, { text: "", baseRevision: 1 }),
-    ).resolves.toEqual({ ...empty, revision: 2 });
+    const cleared = await jay.ask(endpoints.saveNote, agent, {
+      text: "",
+      baseRevision: saved.revision,
+    });
+    expect(cleared).toEqual({ ...empty, revision: cleared.revision });
+    expect(cleared.revision).toBeGreaterThan(saved.revision);
     await expect(rowsOf(agent)).resolves.toEqual([
-      { userId: jay.id, revision: 2, text: "", authorId: jay.id },
+      { userId: jay.id, revision: cleared.revision, text: "", authorId: jay.id },
     ]);
     // A window that still shows the old note cannot bring it back unseen.
-    await expect(outcome(saveNote(jay, agent, "In French", 1))).resolves.toEqual(refused);
+    await expect(outcome(saveNote(jay, agent, "In French", saved.revision))).resolves.toEqual(
+      refused,
+    );
   });
 
   it("needs an agent they can use, and ends with their membership", async () => {
@@ -299,8 +353,8 @@ describe.concurrent("an agent that changes its note", () => {
         other.remember({ old: "", new: "Works in Finance" }),
       ]);
       expect(results.map(({ isSaved }) => isSaved)).toEqual([true, true]);
+      await expect(rowsOf(agent)).resolves.toHaveLength(3);
       await expect(noteOf(jay, agent)).resolves.toMatchObject({
-        revision: 3,
         text: "Likes short tables\nWorks in Finance",
         lastEdit: { by: { name: "Desk", face: "🧾" } },
       });
@@ -313,7 +367,7 @@ describe.concurrent("an agent that changes its note", () => {
     const desk = await agentIn(await threadFor(jay, agent));
     await expect(desk.remember({ old: "Tables", new: "Lists" })).resolves.toEqual({
       isSaved: false,
-      text: "The old text of edit 1 is not in the note, which may have changed since you read it. Nothing was saved. The note has 0 of 2,000 characters.",
+      text: "The old text of edit 1 is not in the note, which may have changed since you read it. An old text has to be exact, with its quotes, dashes and spaces. Nothing was saved. The note has 0 of 2,000 characters.",
     });
     const text = `Tables. ${"x".repeat(1990)}`;
     await jay.ask(endpoints.saveNote, agent, { text, baseRevision: 0 });
@@ -326,8 +380,24 @@ describe.concurrent("an agent that changes its note", () => {
       desk.remember({ old: "", new: "Works in Finance" }, { old: "x".repeat(1990), new: "" }),
     ).resolves.toMatchObject({ isSaved: true });
     await expect(noteOf(jay, agent)).resolves.toMatchObject({
-      revision: 2,
       text: "Tables. \nWorks in Finance",
     });
+  });
+
+  it("is told when the person has left, and nothing else is lost", async () => {
+    const { owner, agent } = await team();
+    const target = await start(jay, agent, "Remember this", true);
+    await untilRun(jay, target, "complete");
+    const desk = await agentIn(target);
+    await owner.ask(
+      endpoints.removeMember,
+      { workspaceId: agent.workspaceId, userId: jay.id },
+      null,
+    );
+    await expect(desk.remember({ old: "", new: "Likes tables" })).resolves.toEqual({
+      isSaved: false,
+      text: "The person this note is about has left the workspace. Nothing was saved.",
+    });
+    await expect(rowsOf(agent)).resolves.toEqual([]);
   });
 });

@@ -17,17 +17,6 @@ interface Range {
   text: string;
 }
 
-/**
- * Models copy these marks in their plain form. One character stands for one, so that a place in the
- * folded text is the same place in the text.
- */
-const fold = (text: string) =>
-  text
-    .replaceAll(/[\u2018\u2019\u201A\u201B]/gu, "'")
-    .replaceAll(/[\u201C\u201D\u201E\u201F]/gu, '"')
-    .replaceAll(/[\u2010-\u2015\u2212]/gu, "-")
-    .replaceAll(/[\u00A0\u2000-\u200A\u202F\u205F\u3000]/gu, " ");
-
 /** Matches that overlap count each: "00" occurs twice in "1000", and either could be meant. */
 function placesOf(text: string, wanted: string): Array<number> {
   const places: Array<number> = [];
@@ -49,7 +38,8 @@ function withLineBreak(text: string, start: number, end: number) {
 
 /**
  * Makes all edits or none. Each `old` has to occur exactly once in the text as it is before any of
- * them, so their order changes nothing but the order of added lines.
+ * them, so their order changes nothing but the order of added lines. A passage that only looks the
+ * same, with other quotes or dashes, may be another one.
  */
 export function applyEdits(
   text: string,
@@ -66,8 +56,7 @@ export function applyEdits(
       added.push(next);
       continue;
     }
-    const exact = placesOf(text, old);
-    const places = exact.length > 0 ? exact : placesOf(fold(text), fold(old));
+    const places = placesOf(text, old);
     const [start] = places;
     if (start === undefined) {
       return { refusal: { reason: "missing", edit } };
@@ -103,7 +92,7 @@ export function explainRefusal(refusal: EditRefusal, place: "page" | "note"): st
   const { edit } = refusal;
   switch (refusal.reason) {
     case "missing":
-      return `The old text of edit ${edit} is not in the ${place}, which may have changed since you read it.`;
+      return `The old text of edit ${edit} is not in the ${place}, which may have changed since you read it. An old text has to be exact, with its quotes, dashes and spaces.`;
     case "empty":
       return `Edit ${edit} has neither an old nor a new text.`;
     case "repeated":

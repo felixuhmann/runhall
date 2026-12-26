@@ -215,7 +215,7 @@ describe.concurrent("an agent that writes", () => {
       page: null,
     });
     await expect(front.write({ readers: { roles: ["Finance"] } })).resolves.toEqual({
-      text: "You could not open this page yourself, because you read with none of its roles. You have no role, so choose everyone. Nothing was saved.",
+      text: "You have no role, so you could not open this page yourself. Ask the person who wants it how to go on. Nothing was saved.",
       page: null,
     });
     const desk = await agentIn(
@@ -269,7 +269,7 @@ describe.concurrent("an agent that writes", () => {
       [desk.edit(pageId, { old: "Two", new: "2" }), "occurs 2 times"],
       [
         desk.edit(pageId, { old: "One", new: "1" }, { old: "Three", new: "3" }),
-        "edit 2 is not in the page, which may have changed since you read it. Read the page again.",
+        "edit 2 is not in the page, which may have changed since you read it. An old text has to be exact, with its quotes, dashes and spaces. Read the page again.",
       ],
       [desk.edit(pageId, { old: "", new: long }), "100,000 characters or fewer"],
     ] as const) {

@@ -55,13 +55,20 @@ describe("editing a text by its passages", () => {
     });
   });
 
-  it("finds a passage that was copied with plain quotes, dashes and spaces", () => {
-    const text = "Jay’s “trial” – 3\u00A0months";
-    expect(applyEdits(text, [{ old: 'Jay\'s "trial" - 3 months', new: "None" }])).toEqual({
-      text: "None",
+  it("never takes a passage that only looks like the one that is gone", () => {
+    const edit = { old: "10-20", new: "21-30" };
+    expect(applyEdits("Sales: 10–20\nFinance: 10-20", [edit])).toEqual({
+      text: "Sales: 10–20\nFinance: 21-30",
     });
-    // What was copied exactly is never mistaken for its plain form elsewhere.
-    expect(applyEdits("it's it’s", [{ old: "it’s", new: "is" }])).toEqual({ text: "it's is" });
+    const refusal = { reason: "missing", edit: 1 };
+    expect(applyEdits("Sales: 10–20\nFinance: 13-27", [edit])).toEqual({ refusal });
+    for (const [text, old] of [
+      ["Jay’s", "Jay's"],
+      ["“trial”", '"trial"'],
+      ["3\u00A0months", "3 months"],
+    ] as const) {
+      expect(applyEdits(text, [{ old, new: "None" }])).toEqual({ refusal });
+    }
   });
 
   it("takes a new text word for word", () => {
@@ -105,7 +112,7 @@ it("tells the model which edit was refused and why", () => {
     explainRefusal({ reason: "empty", edit: 1 }, "page"),
   ];
   expect(told).toEqual([
-    "The old text of edit 2 is not in the note, which may have changed since you read it.",
+    "The old text of edit 2 is not in the note, which may have changed since you read it. An old text has to be exact, with its quotes, dashes and spaces.",
     "The old text of edit 1 occurs 3 times in the page. Take a longer passage that occurs once.",
     "Edits 1 and 2 change the same passage. Make them one edit.",
     "Edit 1 has neither an old nor a new text.",
