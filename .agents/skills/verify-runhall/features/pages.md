@@ -1,6 +1,6 @@
 # Pages
 
-Every workspace has a home page and Markdown pages below it. Members write them, link them, choose who reads them, search them and bring them back from Trash. A private workspace has pages without the choice of readers.
+Every workspace has a home page and Markdown pages below it. Members write them, link them, choose who reads them, search them and bring them back from Trash.
 
 ## Sub-features
 
@@ -28,7 +28,7 @@ Preconditions:
 
 - Mira and Ana are signed in, as [Members](members.md) leaves them.
 
-- **A team for two.** Run `create_workspace mira Team "Forma Pages"`, `BRAIN=$(workspace_of mira)`, `invite mira "$BRAIN" "$ANA"`, `app as ana goto "$(app link "$ANA" 3)"` and `app as ana click "getByRole('button', { name: 'Accept invitation' })"`. `app see ana "You are all caught up"` finds the inbox.
+- **A team for two.** Run `create_workspace mira "Forma Pages"`, `BRAIN=$(workspace_of mira)`, `invite mira "$BRAIN" "$ANA"`, `app as ana goto "$(app link "$ANA" 3)"` and `app as ana click "getByRole('button', { name: 'Accept invitation' })"`. `app see ana "You are all caught up"` finds the inbox.
 - **Write.** Run `app as mira goto "$BRAIN/brain"` and `app see mira "Start here"`. Then run `app as mira click "getByRole('link', { name: 'New page' })"`, `app as mira fill "getByLabel('Title')" "Salaries"`, `app as mira fill "getByLabel('Text')" "Tracked as BIL-42. We launched **equal pay**."` and `app as mira click "getByRole('button', { name: 'Save page' })"`. `app see mira "Everyone at Forma Pages"` finds who can read it. Then run `PAGE=$(app as mira --raw eval "location.pathname" | tr -d '"')`.
 - **Link.** Run `app as mira goto "$BRAIN/brain"`, `app as mira fill "getByRole('textbox', { name: 'Text', exact: true })" "Start with "`, `app as mira press ControlOrMeta+Shift+k`, `app as mira fill "getByPlaceholder('Find a page, or enter a web address…')" "Salaries"`, `app as mira press Enter` and `app as mira press ControlOrMeta+s`. Then run `app as ana goto "$BRAIN/brain"` and `app as ana click "getByRole('textbox', { name: 'Text', exact: true }).getByRole('link', { name: 'Salaries' })"`. `app see ana "equal pay"` finds the page.
 - **Restrict.** Run `app as mira goto "$PAGE"`, `app as mira click "getByRole('button', { name: 'Share' })"`, `app as mira check "getByRole('radio', { name: 'Selected people' })"` and `app as mira click "getByRole('button', { name: 'Save', exact: true })"`. `app see mira "Only Mira Klein"` finds the new readers.

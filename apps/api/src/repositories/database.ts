@@ -20,7 +20,7 @@ export function openDatabase(url: string, onQueueError: (error: Error) => void) 
           select: {
             userId: true,
             role: true,
-            workspace: { select: { id: true, name: true, kind: true, ownerId: true } },
+            workspace: { select: { id: true, name: true, ownerId: true } },
           },
           orderBy: { joinedAt: "asc" },
         }),

@@ -1,4 +1,4 @@
-import type { MemberRole, WorkspaceKind } from "@company/shared";
+import type { MemberRole } from "@company/shared";
 
 type Connection = {
   connectionId: string;
@@ -9,7 +9,7 @@ type Connection = {
 
 /** The access history of a workspace. Details never hold a token, a key or what a page says. */
 export type WorkspaceEvent =
-  | { kind: "workspace.created"; detail: { kind: WorkspaceKind; name: string; timeZone: string } }
+  | { kind: "workspace.created"; detail: { name: string; timeZone: string } }
   | { kind: "workspace.edited"; detail: { name: string; timeZone: string } }
   | { kind: "ownership.transferred"; detail: { from: string; to: string } }
   | {

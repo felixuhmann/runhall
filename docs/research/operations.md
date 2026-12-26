@@ -4,9 +4,9 @@
 
 ## Identity and continuity
 
-An account can create a private workspace or a team workspace and accept invitations to other teams. [Better Auth’s organization plugin](https://www.better-auth.com/docs/plugins/organization) supplies memberships, roles and invitations. Evaluate the plugin alongside the [workspace isolation proposal](../architecture/README.md#workspace-isolation). Treat joining a company, connecting an external service and exposing a tool to an agent as separate actions. Require the invited identity, enforce expiry, reject reuse and never silently merge accounts on a matching display name.
+An account can create workspaces and accept invitations to others. [Better Auth’s organization plugin](https://www.better-auth.com/docs/plugins/organization) supplies memberships, roles and invitations. Evaluate the plugin alongside the [workspace isolation proposal](../architecture/README.md#workspace-isolation). Treat joining a company, connecting an external service and exposing a tool to an agent as separate actions. Require the invited identity, enforce expiry, reject reuse and never silently merge accounts on a matching display name.
 
-Allow a second owner for team workspaces. Private workspaces stay single-owner. Offer offline recovery codes using [two-factor recovery](https://www.better-auth.com/docs/plugins/2fa). Do not remove the last team owner until ownership transfers. Recovering a team role cannot transfer control of the owner’s account, other teams or private workspace. Installation disaster recovery is a separate operator responsibility.
+Allow a second owner. Offer offline recovery codes using [two-factor recovery](https://www.better-auth.com/docs/plugins/2fa). Do not remove the last owner until ownership transfers. Recovering a role cannot transfer control of the owner’s account or other workspaces. Installation disaster recovery is a separate operator responsibility.
 
 [Session revocation and cookie caching](https://www.better-auth.com/docs/concepts/session-management) are separate concerns. Check current membership at sensitive reads and dispatch, including queued jobs and incoming MCP requests. A revoked user’s open browser must lose access. A job using a departed member’s grant should pause for reassignment. Company-owned automations continue under their own identity.
 

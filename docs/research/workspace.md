@@ -4,7 +4,7 @@ Updated 25 December 2026 · Research recommendation. The founder established tha
 
 ## Where a workspace ends
 
-One account may have several independent memberships. Read “company” throughout this note as the current team workspace. A private workspace has its own brain, agents, tools and cost ledger. A company agent cannot use another workspace’s memory or credentials, even when the person asking belongs to both. See the [isolation proposal](../architecture/README.md#workspace-isolation).
+One account may have several independent memberships. Read “company” throughout this note as the current workspace. Each has its own brain, agents, tools and cost ledger. A company agent cannot use another workspace’s memory or credentials, even when the person asking belongs to both. See the [isolation proposal](../architecture/README.md#workspace-isolation).
 
 ## Who can see a running agent?
 

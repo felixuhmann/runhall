@@ -27,10 +27,9 @@ sign_in() { # person, address, on the sign-in screen
   app as "$1" fill "getByLabel('Password')" "$PASSWORD"
   app as "$1" click "getByRole('button', { name: 'Sign in' })"
 }
-create_workspace() { # person, Team or Private, name
+create_workspace() { # person, name
   app as "$1" goto /workspaces/new
-  app as "$1" check "getByRole('radio', { name: '$2' })"
-  app as "$1" fill "getByLabel('Name')" "$3"
+  app as "$1" fill "getByLabel('Name')" "$2"
   app as "$1" click "getByRole('button', { name: 'Create workspace' })"
 }
 choose() { # person, name of the menu, what to choose from it

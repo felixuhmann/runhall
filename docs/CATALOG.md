@@ -2,7 +2,7 @@
 
 [Product direction](DIRECTION.md) · [Review decisions](meetings/2026-12-25/decisions.md#requirements-review) · [Non-functional requirements](NON_FUNCTIONAL.md) · [Approved stories](PRODUCT.md) · [Find stories by prototype area](PROTOTYPE.md#find-requirements-by-prototype-area)
 
-The 122 stories cover the full prototype, grouped by feature. Open a story for its acceptance criteria and decision source. Choose Frames to see examples and known coverage limits.
+The 121 stories cover the full prototype, grouped by feature. Open a story for its acceptance criteria and decision source. Choose Frames to see examples and known coverage limits.
 
 ## Company memory for people and agents
 
@@ -46,7 +46,6 @@ The 122 stories cover the full prototype, grouped by feature. Open a story for i
 - [TEAM-7 Manage teammates and invitations](requirements/team.md#team-7-manage-teammates-and-invitations) · Draft · [Frames](PROTOTYPE.md#team-7-manage-teammates-and-invitations)
 - [TEAM-8 Remove a teammate and reassign work](requirements/team.md#team-8-remove-a-teammate-and-reassign-work) · Draft · [Frames](PROTOTYPE.md#team-8-remove-a-teammate-and-reassign-work)
 - [TEAM-9 Create and switch workspaces](requirements/team.md#team-9-create-and-switch-workspaces) · Draft · [Frames](PROTOTYPE.md#team-9-create-and-switch-workspaces)
-- [TEAM-10 Create a private workspace](requirements/team.md#team-10-create-a-private-workspace) · Draft · [Frames](PROTOTYPE.md#team-10-create-a-private-workspace)
 - [TEAM-11 Keep workspaces isolated](requirements/team.md#team-11-keep-workspaces-isolated) · Draft · [Frames](PROTOTYPE.md#team-11-keep-workspaces-isolated)
 - [TEAM-12 Complete first-run setup](requirements/team.md#team-12-complete-first-run-setup) · Draft · [Frames](PROTOTYPE.md#team-12-complete-first-run-setup)
 

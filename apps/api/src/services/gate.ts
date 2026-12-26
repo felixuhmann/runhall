@@ -41,7 +41,7 @@ export function enter<T>(
       throw new Problem("not_found");
     }
     const role = roleOf(workspace, membership);
-    if (action && !can({ role, kind: workspace.kind }, action)) {
+    if (action && !can(role, action)) {
       throw new Problem("forbidden");
     }
     return work({ records, workspace, role });

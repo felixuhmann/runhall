@@ -159,11 +159,11 @@ export async function person(name = "Person", target = app) {
 }
 export type Person = Awaited<ReturnType<typeof person>>;
 
-export async function found(owner: Person, kind: "team" | "private" = "team", name = "Forma") {
+export async function found(owner: Person, name = "Forma") {
   const { id } = await owner.ask(
     endpoints.createWorkspace,
     { workspaceId: randomUUID() },
-    { name, kind, timeZone: "UTC" },
+    { name, timeZone: "UTC" },
   );
   return id;
 }

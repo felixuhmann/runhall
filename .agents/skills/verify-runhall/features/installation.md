@@ -22,13 +22,13 @@ Preconditions:
 - The helpers in the [baseline](README.md#baseline) are defined.
 
 - **First visit.** Open the sign-up screen. Run `app as mira open /sign-up`. `app see mira "you become its admin"` finds the notice.
-- **First account.** Sign up and create a workspace. Run `sign_up mira "Mira Klein" "$MIRA"`, `app see mira "You will be the owner"`, `create_workspace mira Team "Forma Studio"` and `app see mira "Welcome to Forma Studio"`. `app doctor` now reports `{"signUps":"invited"}`.
+- **First account.** Sign up and create a workspace. Run `sign_up mira "Mira Klein" "$MIRA"`, `app see mira "You will be the owner"`, `create_workspace mira "Forma Studio"` and `app see mira "Welcome to Forma Studio"`. `app doctor` now reports `{"signUps":"invited"}`.
 - **No invitation.** Visit as someone else. Run `app as sam open /sign-up`. `app see sam "You need an invitation"` finds the heading, and there is no form.
 - **No link either.** Run `app as sam goto /sign-in`. `app see sam "Open the link in your invitation"` finds the hint in place of `Create an account`.
 - **Settings.** Run `app as mira click "getByRole('link', { name: 'Settings' })"` and `app as mira click "getByRole('link', { name: 'Installation' })"`. `app see mira "Only people invited to a workspace"` finds the setting.
 - **Open sign-ups.** Turn it on and confirm. Run `app as mira click "getByRole('switch')"` and `confirm mira "Open sign-ups"`. `app see mira "Anyone who can open this address can create an account."` finds the new state.
 - **Second view.** Sam can now sign up. Run `sign_up sam "Sam Stone" "$SAM"`. `app see sam "Create workspace"` finds the first screen after sign-in.
-- **Not the admin.** Run `create_workspace sam Team "Stone"`, `app see sam "Welcome to Stone"` and `app as sam goto "$(workspace_of sam)/settings/installation"`. `app see sam "This item is unavailable"` finds the refusal.
+- **Not the admin.** Run `create_workspace sam "Stone"`, `app see sam "Welcome to Stone"` and `app as sam goto "$(workspace_of sam)/settings/installation"`. `app see sam "This item is unavailable"` finds the refusal.
 - **Close again.** Run `app as mira click "getByRole('switch')"`. `app see mira "Only people invited to a workspace"` finds the setting, and `app doctor` reports `{"signUps":"invited"}`.
 - **Proof.** Run `app proof mira installation/closed` and `app proof sam installation/refused`.
 

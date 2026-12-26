@@ -126,12 +126,6 @@ describe("connecting models", () => {
     await expect(list(owner, workspaceId)).resolves.toEqual({ connections, ask, ...NO_BUDGET });
   });
 
-  it("works in a private workspace", async () => {
-    const workspaceId = await found(owner, "private");
-    await connectModels(owner, workspaceId);
-    expect((await list(owner, workspaceId)).connections).toHaveLength(1);
-  });
-
   it("asks for a streamed answer that uses the result of a tool", async () => {
     const workspaceId = await found(owner);
     const before = modelServer.requests.length;

@@ -4,7 +4,7 @@
 
 ## How to measure
 
-- **Workspaces.** Use two companies with 20 members each and one private workspace. One member belongs to all three. Reuse an issue number, person name and document title, with a different unique passage in each. Include a revoked member, a restricted document and a private thread. Use synthetic data.
+- **Workspaces.** Use two companies with 20 members each and one workspace with a single member, who belongs to all three. Reuse an issue number, person name and document title, with a different unique passage in each. Include a revoked member, a restricted document and a private thread. Use synthetic data.
 - **Server.** Use a self-hosted application, worker and database sharing 4 vCPU and 8 GiB of RAM on SSD storage. Seed 100,000 searchable passages in the active company. Record versions, index size, model, region and hardware. Report managed hosting separately.
 - **Client.** Use a 4-core laptop with 8 GiB of RAM, current stable desktop Chromium at 1440 × 900, 40 ms round-trip time, 20 Mbps downstream and 5 Mbps upstream. Record the OS and browser build. Also run the keyboard checks in current desktop Safari and Firefox.
 - **Timing.** For interactive tests run 20 signed-in clients in the active company. Warm the index with 20 requests. Measure at least 100 attempts per operation unless a requirement specifies another count. Sort durations and take the observation at rank ceil(0.95 × attempts). Count failures and timeouts as infinite durations. Report cold starts separately.

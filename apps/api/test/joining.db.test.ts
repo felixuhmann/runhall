@@ -46,7 +46,7 @@ describe("a valid link", () => {
     const joined = await accept(jay, workspaceId, token);
     expect(joined).toEqual([
       200,
-      JSON.stringify({ id: workspaceId, name: "Forma", kind: "team", role: "admin" }),
+      JSON.stringify({ id: workspaceId, name: "Forma", role: "admin" }),
     ]);
     await expect(accept(jay, workspaceId, token)).resolves.toEqual(joined);
     await expect(preview(workspaceId, token)).resolves.toEqual(gone);

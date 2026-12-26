@@ -15,12 +15,12 @@ import {
   signUp,
 } from "./person.ts";
 
-/** Mira owns a team workspace that Ana joined as a member through the emailed link. */
+/** Mira owns a workspace that Ana joined as a member through the emailed link. */
 async function teamOfTwo(browser: Browser) {
   const mira = await newPerson(browser, "Mira Klein");
   const ana = await newPerson(browser, "Ana Rivera");
   await signUp(mira);
-  const workspace = await createWorkspace(mira.page, "Team", "Forma Studio");
+  const workspace = await createWorkspace(mira.page, "Forma Studio");
   await invite(mira.page, workspace, ana.email);
   const link = await linkFor(ana.email);
   await joinAsNewAccount(ana, link);
@@ -53,15 +53,15 @@ test("an invited person joins and sees only what a member may do", async ({ brow
   await expect(heading(stranger.page, "This item is unavailable")).toBeVisible();
 });
 
-test("two tabs keep separate workspaces, and a private one has no people", async ({ browser }) => {
+test("two tabs keep separate workspaces", async ({ browser }) => {
   const mira = await newPerson(browser, "Mira Klein");
   await signUp(mira);
-  const team = await createWorkspace(mira.page, "Team", "Forma Studio");
+  const forma = await createWorkspace(mira.page, "Forma Studio");
   const secondTab = await mira.page.context().newPage();
-  const personal = await createWorkspace(secondTab, "Private", "Personal");
+  const juniper = await createWorkspace(secondTab, "Juniper");
 
-  await mira.page.goto(team + "/settings");
-  await secondTab.goto(personal + "/settings");
+  await mira.page.goto(forma + "/settings");
+  await secondTab.goto(juniper + "/settings");
   await secondTab.getByLabel("Name").fill("My desk");
   await secondTab.getByRole("button", { name: "Save changes" }).click();
   await expect(secondTab.getByText("Changes saved.")).toBeVisible();
@@ -69,10 +69,6 @@ test("two tabs keep separate workspaces, and a private one has no people", async
   await expect(secondTab.getByLabel("Name")).toHaveValue("My desk");
   await mira.page.reload();
   await expect(mira.page.getByLabel("Name")).toHaveValue("Forma Studio");
-
-  await expect(secondTab.getByRole("link", { name: "Teammates" })).toHaveCount(0);
-  await secondTab.goto(personal + "/settings/members");
-  await expect(heading(secondTab, "This item is unavailable")).toBeVisible();
 });
 
 test("outsiders and removed teammates get the same answer as a missing workspace", async ({
@@ -165,7 +161,7 @@ test("a password reset works once and ends every other session", async ({ browse
 test("signing out in one tab signs out the others", async ({ browser }) => {
   const mira = await newPerson(browser, "Mira Klein");
   await signUp(mira);
-  const workspace = await createWorkspace(mira.page, "Team", "Forma Studio");
+  const workspace = await createWorkspace(mira.page, "Forma Studio");
   const secondTab = await mira.page.context().newPage();
   await secondTab.goto(workspace + "/settings");
   await expect(heading(secondTab, "General")).toBeVisible();
@@ -197,14 +193,10 @@ test("the keyboard alone creates an account and a workspace", async ({ page }) =
   await expect(heading(page, "Create workspace")).toBeVisible();
 
   await page.getByLabel("Name").focus();
-  await keyboard.type("Personal");
-  await keyboard.press("Tab");
-  await expect(page.getByRole("radio", { name: "Team" })).toBeFocused();
-  await keyboard.press("ArrowDown");
-  await expect(page.getByRole("radio", { name: "Private" })).toBeChecked();
+  await keyboard.type("Forma Studio");
   await keyboard.press("Tab");
   await expect(page.getByLabel("Time zone")).toBeFocused();
   await page.getByRole("button", { name: "Create workspace" }).focus();
   await keyboard.press("Enter");
-  await expect(heading(page, "Inbox")).toBeVisible();
+  await expect(heading(page, "Welcome to Forma Studio")).toBeVisible();
 });

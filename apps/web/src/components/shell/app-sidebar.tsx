@@ -120,9 +120,7 @@ export function AppSidebar({
               },
             ]}
             bottom={[
-              ...(workspace.kind === "team"
-                ? [{ to: members, label: "Teammates", icon: Users, isActive: pathname === members }]
-                : []),
+              { to: members, label: "Teammates", icon: Users, isActive: pathname === members },
               {
                 to: `${base}/settings`,
                 label: "Settings",
@@ -204,10 +202,8 @@ function SettingsPanel({ me, workspace }: Props) {
     <SidebarContent>
       <NavGroup label="Workspace">
         <NavItem to={base} end icon={SlidersHorizontal} label="General" />
-        {workspace.kind === "team" ? (
-          <NavItem to={`${base}/members`} icon={Users} label="Teammates" />
-        ) : null}
-        {can(workspace, "models.manage") ? (
+        <NavItem to={`${base}/members`} icon={Users} label="Teammates" />
+        {can(workspace.role, "models.manage") ? (
           <NavItem to={`${base}/models`} icon={Cpu} label="Models" />
         ) : null}
       </NavGroup>
@@ -265,14 +261,14 @@ function WorkspaceMenu({ me, workspace }: Props) {
         title={workspace.name}
         className={railButtonClass}
       >
-        <WorkspaceMark name={workspace.name} kind={workspace.kind} />
+        <WorkspaceMark name={workspace.name} />
       </DropdownMenuTrigger>
       <DropdownMenuContent side="right" align="start" className="min-w-56">
         <DropdownMenuGroup>
           <DropdownMenuLabel>Workspaces</DropdownMenuLabel>
-          {me.workspaces.map(({ id, name, kind }) => (
+          {me.workspaces.map(({ id, name }) => (
             <DropdownMenuItem key={id} render={<Link to={`/w/${id}/inbox`} />}>
-              <WorkspaceMark name={name} kind={kind} />
+              <WorkspaceMark name={name} />
               <span className="min-w-0 flex-1 truncate">{name}</span>
               {id === workspace.id ? <Check aria-label="Current" /> : null}
             </DropdownMenuItem>
@@ -284,7 +280,7 @@ function WorkspaceMenu({ me, workspace }: Props) {
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
-          {can(workspace, "people.manage") ? (
+          {can(workspace.role, "people.manage") ? (
             <DropdownMenuItem
               render={<Link to={`/w/${workspace.id}/settings/members?invite=true`} />}
             >

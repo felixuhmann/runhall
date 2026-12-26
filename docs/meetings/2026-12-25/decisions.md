@@ -104,7 +104,7 @@ The founder asked for the whole [prototype](../../PROTOTYPE.md) to be represente
 
 ## Foundation slice
 
-The founder asked to start building with the foundation proposed at the end of the discovery thread. That approves building [TEAM-1](../../requirements/team.md#team-1-start-a-company), [TEAM-6](../../requirements/team.md#team-6-manage-company-settings), [TEAM-7](../../requirements/team.md#team-7-manage-teammates-and-invitations), [TEAM-8](../../requirements/team.md#team-8-remove-a-teammate-and-reassign-work), [TEAM-9](../../requirements/team.md#team-9-create-and-switch-workspaces), [TEAM-10](../../requirements/team.md#team-10-create-a-private-workspace), [TEAM-11](../../requirements/team.md#team-11-keep-workspaces-isolated) and [TEAM-12](../../requirements/team.md#team-12-complete-first-run-setup) as far as they concern people and workspaces. The stories stay drafts until the founder accepts their criteria. Later slices still need approval.
+The founder asked to start building with the foundation proposed at the end of the discovery thread. That approves building [TEAM-1](../../requirements/team.md#team-1-start-a-company), [TEAM-6](../../requirements/team.md#team-6-manage-company-settings), [TEAM-7](../../requirements/team.md#team-7-manage-teammates-and-invitations), [TEAM-8](../../requirements/team.md#team-8-remove-a-teammate-and-reassign-work), [TEAM-9](../../requirements/team.md#team-9-create-and-switch-workspaces), TEAM-10, [TEAM-11](../../requirements/team.md#team-11-keep-workspaces-isolated) and [TEAM-12](../../requirements/team.md#team-12-complete-first-run-setup) as far as they concern people and workspaces. The stories stay drafts until the founder accepts their criteria. Later slices still need approval.
 
 The founder chose email and password sign-in for now. This replaces an earlier plan to sign in with emailed links and changes the sign-in help in [TEAM-7](../../requirements/team.md#team-7-manage-teammates-and-invitations) to a password reset. The founder then asked for email verification, so nobody can sign in before confirming their address.
 
@@ -195,3 +195,7 @@ These choices were made while building and need the founder’s review.
 - A new page still waits for `Save page`, because its writer first chooses who can read it.
 - Suggestions while writing are on until someone turns them off in their browser. They send the text near the caret to the model of Ask and use its budget.
 - Underline, text alignment, merged cells and image upload from Scribe are left out, because Markdown cannot store them or nothing here keeps files. Its document chat and plan review can follow on top of the new chat.
+
+## One kind of workspace
+
+**The founder removed private workspaces.** Every workspace works the same way. Someone who wants to be alone does not invite anyone. This supersedes the proposal of 24 December and withdraws TEAM-10, whose ID is not used again. Existing private workspaces keep their content and can now invite people. **Only me** threads, personal connections and restricted pages stay.

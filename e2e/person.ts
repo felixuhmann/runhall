@@ -56,12 +56,11 @@ export async function signIn({ page, email, password }: Person) {
 }
 
 /** Returns the path of the new workspace, such as /w/<id>. */
-export async function createWorkspace(page: Page, kind: "Team" | "Private", name: string) {
+export async function createWorkspace(page: Page, name: string) {
   await page.goto("/workspaces/new");
-  await page.getByRole("radio", { name: kind }).check();
   await page.getByLabel("Name").fill(name);
   await page.getByRole("button", { name: "Create workspace" }).click();
-  await page.waitForURL(/\/w\/[^/]+\/(?:welcome|inbox)$/u);
+  await page.waitForURL(/\/w\/[^/]+\/welcome$/u);
   return new URL(page.url()).pathname.replace(/\/[^/]+$/u, "");
 }
 

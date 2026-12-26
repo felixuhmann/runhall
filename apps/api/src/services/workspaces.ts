@@ -1,4 +1,4 @@
-import type { Me, Role, Workspace, WorkspaceKind, WorkspaceSummary } from "@company/shared";
+import type { Me, Role, Workspace, WorkspaceSummary } from "@company/shared";
 import { roleOf } from "../domain/access.ts";
 import { HOME_PAGE } from "../domain/page.ts";
 import { enter } from "./gate.ts";
@@ -6,11 +6,8 @@ import type { Entry } from "./gate.ts";
 import { Problem } from "./problem.ts";
 import type { Actor, Runtime } from "./runtime.ts";
 
-export function summarize(
-  workspace: { id: string; name: string; kind: WorkspaceKind },
-  role: Role,
-): WorkspaceSummary {
-  return { id: workspace.id, name: workspace.name, kind: workspace.kind, role };
+export function summarize(workspace: { id: string; name: string }, role: Role): WorkspaceSummary {
+  return { id: workspace.id, name: workspace.name, role };
 }
 
 export async function describe({ records, workspace, role }: Entry): Promise<Workspace> {
@@ -42,7 +39,7 @@ export function createWorkspace(
   { database }: Runtime,
   actor: Actor,
   workspaceId: string,
-  input: { name: string; kind: WorkspaceKind; timeZone: string },
+  input: { name: string; timeZone: string },
 ): Promise<Workspace> {
   return database.inWorkspace({ userId: actor.id, workspaceId }, async (records) => {
     if (await records.create(actor.id, input)) {
@@ -59,8 +56,8 @@ export function createWorkspace(
     if (workspace?.ownerId !== actor.id) {
       throw new Problem("not_found");
     }
-    const { name, kind, timeZone } = workspace;
-    if (name !== input.name || kind !== input.kind || timeZone !== input.timeZone) {
+    const { name, timeZone } = workspace;
+    if (name !== input.name || timeZone !== input.timeZone) {
       throw new Problem("already_created");
     }
     return describe({ records, workspace, role: "owner" });

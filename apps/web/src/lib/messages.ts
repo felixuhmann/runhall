@@ -8,7 +8,6 @@ import type {
   ProblemCode,
   Role,
   Workspace,
-  WorkspaceKind,
 } from "@company/shared";
 import { codeOf, reasonOf } from "./api.ts";
 
@@ -112,10 +111,6 @@ export const roleAccess: Record<Role, string> = {
   member: "Works in this workspace. Cannot change people or settings.",
 };
 
-export function describeAccess(workspace: { kind: WorkspaceKind; role: Role }): string {
-  return workspace.kind === "private" ? "Only you" : roleName[workspace.role];
-}
-
 const when = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short" });
 
 export function formatInstant(instant: string): string {
@@ -166,11 +161,8 @@ const names = new Intl.ListFormat("en");
 /** Who can read a page. The workspace owner always can, whether or not they were chosen. */
 export function describeReaders(
   access: Page["access"],
-  { kind, name, owner }: Pick<Workspace, "kind" | "name" | "owner">,
+  { name, owner }: Pick<Workspace, "name" | "owner">,
 ): string {
-  if (kind === "private") {
-    return "Only you";
-  }
   if (access.kind === "everyone") {
     return `Everyone at ${name}`;
   }

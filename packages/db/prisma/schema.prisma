@@ -88,13 +88,6 @@ model Verification {
   @@map("verification")
 }
 
-enum WorkspaceKind {
-  team
-  private
-
-  @@map("workspace_kind")
-}
-
 /// A membership is never "owner". Ownership is Workspace.ownerId, so exactly one owner always exists.
 enum MemberRole {
   admin
@@ -106,7 +99,6 @@ enum MemberRole {
 /// The tenant. Row-level security applies to this model and to everything below it.
 model Workspace {
   id        String        @id @db.Uuid
-  kind      WorkspaceKind
   name      String
   timeZone  String        @map("time_zone")
   ownerId   String        @map("owner_id") @db.Uuid

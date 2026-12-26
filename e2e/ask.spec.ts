@@ -58,7 +58,7 @@ test("a member asks, leaves, returns to the answer and opens the page it names",
   const mira = await newPerson(browser, "Mira Klein");
   const ana = await newPerson(browser, "Ana Rivera");
   await signUp(mira);
-  const workspace = await createWorkspace(mira.page, "Team", "Forma Studio");
+  const workspace = await createWorkspace(mira.page, "Forma Studio");
   await invite(mira.page, workspace, ana.email);
   await joinAsNewAccount(ana, await linkFor(ana.email));
   await addPage(mira.page, workspace, "Launch plan", "The launch moved because of the supplier.");
@@ -108,7 +108,7 @@ test("Stop keeps the text so far", async ({ browser }) => {
   const mira = await newPerson(browser, "Mira Klein");
   const { page } = mira;
   await signUp(mira);
-  const workspace = await createWorkspace(page, "Private", "Mira’s notes");
+  const workspace = await createWorkspace(page, "Mira’s notes");
   await connect(page, workspace, "slow-researcher");
   await page.goto(workspace + "/brain");
   await ask(page, "What is slow?");
@@ -127,7 +127,7 @@ test("a person adds messages, continues a paused question and sees what it cost"
   const mira = await newPerson(browser, "Mira Klein");
   const { page } = mira;
   await signUp(mira);
-  const workspace = await createWorkspace(page, "Private", "Mira’s notes");
+  const workspace = await createWorkspace(page, "Mira’s notes");
   await connect(page, workspace, "steps-4-every-1500");
   const models = await page.context().newPage();
   await models.goto(workspace + "/settings/models");
@@ -167,7 +167,7 @@ test("a long question shows every step and where a summary took over", async ({ 
   const mira = await newPerson(browser, "Mira Klein");
   const { page } = mira;
   await signUp(mira);
-  const workspace = await createWorkspace(page, "Private", "Mira’s notes");
+  const workspace = await createWorkspace(page, "Mira’s notes");
   await connect(page, workspace, "notes-40-within-1200");
   await page.goto(workspace + "/brain");
   await ask(page, "What do the notes say?");
@@ -187,7 +187,7 @@ test("a person asks a follow-up, and finds the conversation again", async ({ bro
   const mira = await newPerson(browser, "Mira Klein");
   const ana = await newPerson(browser, "Ana Rivera");
   await signUp(mira);
-  const workspace = await createWorkspace(mira.page, "Team", "Forma Studio");
+  const workspace = await createWorkspace(mira.page, "Forma Studio");
   await invite(mira.page, workspace, ana.email);
   await joinAsNewAccount(ana, await linkFor(ana.email));
   const text = "The launch moved because of the supplier. Noor decided. ";
@@ -235,7 +235,7 @@ test("text typed while Ask works is a follow-up once the answer is there", async
   const mira = await newPerson(browser, "Mira Klein");
   const { page } = mira;
   await signUp(mira);
-  const workspace = await createWorkspace(page, "Private", "Mira’s notes");
+  const workspace = await createWorkspace(page, "Mira’s notes");
   await connect(page, workspace, "steps-1-every-1500");
   // The browser does not hear that the answer is there.
   await page.route(/\/conversations\/[^/]+\/stream$/u, (route) => route.abort());
@@ -270,7 +270,7 @@ test("the list marks what goes on, shows more and fits a narrow screen", async (
   const mira = await newPerson(browser, "Mira Klein");
   const { page } = mira;
   await signUp(mira);
-  const workspace = await createWorkspace(page, "Private", "Mira’s notes");
+  const workspace = await createWorkspace(page, "Mira’s notes");
   await connect(page, workspace, "steps-0");
   const conversations = `/api${workspace.replace("/w/", "/workspaces/")}/conversations`;
   const headers = { origin: new URL(page.url()).origin };
@@ -315,7 +315,7 @@ test("a late response does not hide what happens now", async ({ browser }) => {
   const mira = await newPerson(browser, "Mira Klein");
   await signUp(mira);
   const { page } = mira;
-  const workspace = await createWorkspace(page, "Team", "Forma Studio");
+  const workspace = await createWorkspace(page, "Forma Studio");
   await connect(page, workspace, "refuses-429-for-60");
   // The screen loads the question again when it opens. That gets what the API said at first, late.
   let body = "";
