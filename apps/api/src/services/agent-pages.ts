@@ -1,0 +1,151 @@
+import { randomUUID } from "node:crypto";
+import { pageTextInput } from "@company/shared";
+import type { PageTextInput } from "@company/shared";
+import { applyEdits, explainRefusal } from "../domain/edits.ts";
+import type { Edit } from "../domain/edits.ts";
+import { NOT_FOUND } from "../domain/lookup.ts";
+import type { Reader } from "../repositories/database.ts";
+import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
+import { restrict, saveText } from "./pages.ts";
+import type { Selected } from "./pages.ts";
+
+/**
+ * Pages that an agent writes under its own name. These run inside the transaction of the caller,
+ * which entered as whoever reads in the thread and holds the shared workspace lock. They refuse
+ * instead of throwing, so that the caller can save the answer with the rest of its work.
+ */
+type Records = Pick<WorkspaceRecords, "pages" | "readRoles" | "members">;
+
+/** The agent, the run it works in and whose access it has there. */
+export interface Writer {
+  reader: Reader;
+  agentId: string;
+  runId: string;
+}
+
+/** What the model gets back, and the page as it is now. Null when nothing was saved. */
+export interface Written {
+  text: string;
+  page: { id: string; title: string; revision: number } | null;
+}
+
+interface NewPage extends PageTextInput {
+  parentId: string | null;
+  /** Everyone, or the people in the roles with these names. */
+  readers: "everyone" | { roles: Array<string> };
+}
+
+const refuse = (why: string): Written => ({ text: `${why} Nothing was saved.`, page: null });
+
+const quoted = new Intl.ListFormat("en", { type: "conjunction" });
+const listed = (names: Array<string>) => quoted.format(names.map((name) => `"${name}"`));
+
+const problemOf = (text: PageTextInput) =>
+  pageTextInput
+    .safeParse(text)
+    .error?.issues.map(({ message }) => message)
+    .join(" ");
+
+/**
+ * Null means everyone. The person a private agent works for stays a reader, like someone who
+ * restricts a page of their own. A public agent has no such place, so it has to hold one of the
+ * roles, or it could not open its own page.
+ */
+async function chooseReaders(
+  { readRoles }: Records,
+  { reader }: Writer,
+  { roles: names }: { roles: Array<string> },
+): Promise<Selected | string> {
+  const roles = await readRoles.all();
+  const chosen = names.map((name) => ({
+    name,
+    role: roles.find((role) => role.name.toLowerCase() === name.trim().toLowerCase()),
+  }));
+  const unknown = chosen.flatMap(({ name, role }) => (role ? [] : [name]));
+  if (unknown.length > 0) {
+    return `There is no role ${listed(unknown)}. ${
+      roles.length > 0
+        ? `The roles are ${listed(roles.map(({ name }) => name))}.`
+        : "There are none."
+    }`;
+  }
+  const roleIds = [...new Set(chosen.flatMap(({ role }) => role?.id ?? []))];
+  if ("userId" in reader) {
+    return { readerIds: [reader.userId], roleIds };
+  }
+  const { roleIds: held, isUnrestricted } = await readRoles.held();
+  if (!isUnrestricted && !roleIds.some((id) => held.includes(id))) {
+    const own = roles.filter(({ id }) => held.includes(id)).map(({ name }) => name);
+    return `You could not open this page yourself, because you read with none of its roles. ${
+      own.length > 0 ? `You read with ${listed(own)}.` : "You have no role, so choose everyone."
+    }`;
+  }
+  return { readerIds: [], roleIds };
+}
+
+export async function writePage(
+  records: Records,
+  writer: Writer,
+  { readers, parentId, ...input }: NewPage,
+): Promise<Written> {
+  const problem = problemOf(input);
+  if (problem !== undefined) {
+    return refuse(problem);
+  }
+  const parent = parentId === null ? null : await records.pages.find(parentId);
+  if (parentId !== null && (!parent || parent.trashedAt)) {
+    return refuse("There is no page with the ID in parentId.");
+  }
+  const selected = readers === "everyone" ? null : await chooseReaders(records, writer, readers);
+  if (typeof selected === "string") {
+    return refuse(selected);
+  }
+  const id = randomUUID();
+  const text = pageTextInput.parse(input);
+  await records.pages.create(
+    { id: writer.agentId, runId: writer.runId },
+    { id, parentId, ...text },
+  );
+  if (selected) {
+    await restrict(records, id, selected);
+  }
+  return {
+    text: `Created the page [${text.title}](page:${id}).`,
+    page: { id, title: text.title, revision: 1 },
+  };
+}
+
+/** The passages are looked for in the text as it is now, whatever the agent has read. */
+export async function editPage(
+  records: Records,
+  writer: Writer,
+  { pageId, edits }: { pageId: string; edits: ReadonlyArray<Edit> },
+): Promise<Written> {
+  await records.pages.lock(pageId);
+  const row = await records.pages.find(pageId);
+  if (!row || row.trashedAt) {
+    return refuse(NOT_FOUND);
+  }
+  const { title } = row;
+  const edited = applyEdits(row.body, edits);
+  if ("refusal" in edited) {
+    const why = explainRefusal(edited.refusal, "page");
+    return refuse(edited.refusal.reason === "missing" ? `${why} Read the page again.` : why);
+  }
+  const problem = problemOf({ title, body: edited.text });
+  if (problem !== undefined) {
+    return refuse(problem);
+  }
+  const { body } = pageTextInput.parse({ title, body: edited.text });
+  if (body === row.body) {
+    return {
+      text: "The page already says this, so nothing changed.",
+      page: { id: pageId, title, revision: row.revision },
+    };
+  }
+  await saveText(records, { id: writer.agentId, runId: writer.runId }, row, { title, body });
+  return {
+    text: `Saved the page [${title}](page:${pageId}).`,
+    page: { id: pageId, title, revision: row.revision + 1 },
+  };
+}

@@ -314,6 +314,11 @@ describe("reasoning", () => {
     ).toEqual([4]);
   });
 
+  it("stays with no step once the note that the model had read was cleared", () => {
+    const kept = withoutOldReasoning(rows, { runId: null, model: SCRIPTED });
+    expect(JSON.stringify(toMessages(kept))).not.toContain("Hidden");
+  });
+
   it("leaves out thought signatures, and keeps the text and the tool calls", () => {
     expect(sent[0]).toMatchObject({
       content: [

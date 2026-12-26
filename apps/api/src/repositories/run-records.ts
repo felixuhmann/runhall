@@ -317,6 +317,22 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
       return found;
     },
 
+    /**
+     * What its agent knew about the person whose words began the run, when the run began. Its text is
+     * null when they cleared the note since. Undefined without one.
+     */
+    noteOf: async (runId: string) => {
+      const [found] = await tx.$queryRaw<Array<{ text: string | null }>>`
+        SELECT n."text" FROM "run" r
+        JOIN "conversation" c ON c."workspace_id" = r."workspace_id" AND c."id" = r."conversation_id"
+        LEFT JOIN "person_note" n
+          ON n."workspace_id" = r."workspace_id" AND n."agent_id" = c."agent_id"
+          AND n."user_id" = r."for_id" AND n."revision" = r."note_revision"
+        WHERE r."workspace_id" = ${workspaceId}::uuid AND r."id" = ${runId}::uuid
+          AND r."note_revision" IS NOT NULL`;
+      return found;
+    },
+
     /** Also includes finished callers whose tasks are still open. */
     openWith: async (agentId: string): Promise<Array<RunKey>> => {
       const runs = await tx.run.findMany({
@@ -480,15 +496,27 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
     },
 
     /**
-     * Makes the caller the only one who may write. Null when there is nothing left to do, or when a
-     * later attempt already has the run, because a frozen worker can get its job late.
+     * Makes the caller the only one who may write. The first one also fixes the note about the person
+     * that the whole run gets, because whoever began the run may not see it. Null when there is
+     * nothing left to do, or when a later attempt already has the run, because a frozen worker can get
+     * its job late.
      */
     take: async (runId: string, jobId: string, attempt: number): Promise<Claim | null> => {
       // A run that is still marked as running lost its worker, perhaps during a model request.
       const [run] = await tx.$queryRaw<Array<{ conversationId: string }>>`
         UPDATE "run"
         SET "claim" = ${attempt}, "status" = 'running', "draft" = NULL,
-            "cut_off" = "cut_off" OR "status" = 'running'
+            "cut_off" = "cut_off" OR "status" = 'running',
+            "note_revision" = CASE WHEN "claim" > 0 THEN "note_revision" ELSE (
+              SELECT newest."revision" FROM (
+                SELECT n."revision", n."text" FROM "person_note" n
+                JOIN "conversation" c ON c."workspace_id" = n."workspace_id" AND c."agent_id" = n."agent_id"
+                WHERE c."workspace_id" = "run"."workspace_id" AND c."id" = "run"."conversation_id"
+                  AND n."user_id" = "run"."for_id"
+                ORDER BY n."revision" DESC LIMIT 1
+              ) newest
+              WHERE newest."text" <> ''
+            ) END
         WHERE "workspace_id" = ${workspaceId}::uuid AND "id" = ${runId}::uuid
           AND "job_id" = ${jobId}::uuid AND "status" IN ('queued', 'running') AND "claim" < ${attempt}
         RETURNING "conversation_id" AS "conversationId"`;

@@ -12,9 +12,13 @@ export function roleOf(
  * everyone.
  */
 export function canManageAccess(
-  page: { id: string; createdBy: string },
+  /** `canEditCreator` is about the agent that created it. False for a page of a person. */
+  page: { id: string; createdBy: string; canEditCreator: boolean },
   workspace: { id: string },
   person: { userId: string; role: Role },
 ): boolean {
-  return page.id !== workspace.id && (page.createdBy === person.userId || person.role !== "member");
+  return (
+    page.id !== workspace.id &&
+    (page.createdBy === person.userId || page.canEditCreator || person.role !== "member")
+  );
 }

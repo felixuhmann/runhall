@@ -81,6 +81,8 @@ const inputs = (memberId: string, connectionId: string) =>
     ["shareAgent", { userIds: [memberId] }],
     ["setAgentRoles", { reads: [], edits: [], base: { reads: [], edits: [] } }],
     ["updateAgent", { version: 1 }],
+    ["saveNote", { text: "Taken", baseRevision: 0 }],
+    ["restoreRevision", { baseRevision: 1 }],
     ["ask", { agentId: null, shared: false, question: "Who?" }],
     ["say", { id: randomUUID(), text: "Only 2026" }],
     ["stopRun", { runId: randomUUID() }],

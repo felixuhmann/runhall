@@ -103,7 +103,16 @@
       },
       {
         "from": "api-tests",
-        "allow": ["api-tests", "scripted-models", "controllers", "infra", "shared", "db"]
+        "allow": [
+          "api-tests",
+          "scripted-models",
+          "controllers",
+          "infra",
+          "services",
+          "domain",
+          "shared",
+          "db"
+        ]
       },
       {
         "from": "verification",

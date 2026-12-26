@@ -479,6 +479,7 @@ export function stored(workspaceId: string) {
       },
       orderBy: { id: "asc" },
     }),
+    notes: await tx.personNote.findMany({ where: { workspaceId }, orderBy: { revision: "asc" } }),
     askModel: await tx.askModel.findUnique({ where: { workspaceId } }),
     budget: await tx.budget.findUnique({ where: { workspaceId } }),
     usage: await tx.modelUsage.findMany({ where: { workspaceId } }),

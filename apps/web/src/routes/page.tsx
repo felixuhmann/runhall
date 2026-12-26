@@ -6,6 +6,7 @@ import { Suspense, lazy, useState } from "react";
 import type { ReactNode } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
+import { Edit } from "@/components/author";
 import { Boundary } from "@/components/boundary";
 import { Confirm } from "@/components/confirm";
 import { Markdown } from "@/components/markdown";
@@ -23,7 +24,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { call } from "@/lib/api";
-import { describeReaders, formatInstant } from "@/lib/messages";
+import { describeReaders } from "@/lib/messages";
 import { pagePath, pagesAbove } from "@/lib/pages";
 import { pageQuery, pagesQuery, useChange } from "@/lib/queries";
 import { LoadedScreen, useShell } from "@/routes/shell";
@@ -80,7 +81,11 @@ function PageView({ page, onDraft }: { page: Page; onDraft: (isUnsaved: boolean)
     call(endpoints.trashPage, { workspaceId: workspace.id, pageId: page.id }, null),
   );
   const trail = useTrail(page.parentId);
-  const description = `${describeReaders(page.access, workspace)} · Edited by ${page.lastEdit.by}, ${formatInstant(page.lastEdit.at)}`;
+  const description = (
+    <>
+      {describeReaders(page.access, workspace)} · Edited by <Edit edit={page.lastEdit} />
+    </>
+  );
   const actions = (items?: ReactNode) => (
     <>
       {page.canManageAccess ? (

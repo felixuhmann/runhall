@@ -27,6 +27,14 @@ export function readRoleRecords(tx: Transaction, workspaceId: string) {
       }));
     },
 
+    /** Those of whoever reads, and whether they read every page. */
+    held: async () => {
+      const [held] = await tx.$queryRaw<
+        [{ roleIds: Array<string>; isUnrestricted: boolean }]
+      >`SELECT ARRAY(SELECT scope_roles()) AS "roleIds", is_scope_unrestricted() AS "isUnrestricted"`;
+      return held;
+    },
+
     save: async ({ id: roleId, name, unrestricted, memberIds }: ReadRoleRow) => {
       await tx.readRole.upsert({
         where: { workspaceId_id: { workspaceId, id: roleId } },

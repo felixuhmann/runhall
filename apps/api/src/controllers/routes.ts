@@ -52,6 +52,7 @@ import {
   readPage,
   readRevision,
   restorePage,
+  restoreRevision,
   savePage,
   searchPages,
   setPageAccess,
@@ -67,6 +68,7 @@ import {
   sendPasswordReset,
   transferOwnership,
 } from "../services/people.ts";
+import { readNote, saveNote } from "../services/notes.ts";
 import { isProblem, Problem } from "../services/problem.ts";
 import { deleteReadRole, saveReadRole } from "../services/read-roles.ts";
 import type { Actor, Runtime } from "../services/runtime.ts";
@@ -270,6 +272,9 @@ export function registerRoutes(
   signedIn(endpoints.pageRevision, (actor, { params }) =>
     readRevision(runtime, actor, params, Number(params.revision)),
   );
+  signedIn(endpoints.restoreRevision, (actor, { input, params }) =>
+    restoreRevision(runtime, actor, params, Number(params.revision), input.baseRevision),
+  );
   signedIn(endpoints.completeText, (actor, { input, params, signal }) =>
     complete(runtime, actor, { ...params, signal: AbortSignal.any([closing, signal]) }, input),
   );
@@ -306,6 +311,10 @@ export function registerRoutes(
   );
   signedIn(endpoints.updateAgent, (actor, { input, params }) =>
     updateAgent(runtime, actor, params, input.version),
+  );
+  signedIn(endpoints.note, (actor, { params }) => readNote(runtime, actor, params));
+  signedIn(endpoints.saveNote, (actor, { input, params }) =>
+    saveNote(runtime, actor, params, input),
   );
 
   signedIn(endpoints.conversations, (actor, { input, params }) =>

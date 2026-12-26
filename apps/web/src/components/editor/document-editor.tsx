@@ -47,7 +47,7 @@ export function DocumentEditor({
   start: PageTextInput;
   caret: Caret | null;
   trail: Array<{ label: string; to: string }>;
-  description: string;
+  description: ReactNode;
   actions: (controls: Controls) => ReactNode;
   /** Why the last try was not saved. */
   notice: ReactNode;

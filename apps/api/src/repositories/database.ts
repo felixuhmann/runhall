@@ -8,7 +8,10 @@ import type { WorkspaceRecords } from "./workspace-records.ts";
 
 export type Database = ReturnType<typeof openDatabase>;
 
-/** Whose access a thread works with: its person's, or its public agent's own. */
+/**
+ * Whose access a thread works with: its person's, or its public agent's own. `signsAs` is the
+ * private agent that works for the person. A public agent signs as itself.
+ */
 export type Reader =
   | { userId: string; signsAs?: string }
   | { agentId: string; privateTo: string | null };

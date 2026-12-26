@@ -1,6 +1,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { findOlder, SUMMARY_INSTRUCTIONS, summaryPrompt } from "../domain/compaction.ts";
 import { CONTEXT_SHARE, LONGEST_WAIT_MS } from "../domain/limits.ts";
+import { withNote } from "../domain/note.ts";
 import {
   namedIn,
   contextSize,
@@ -121,6 +122,7 @@ async function nextRequest(work: Work): Promise<boolean> {
     return {
       picked: (await runs.thread(claim.conversationId))?.model,
       saved,
+      note: await runs.noteOf(runId),
       // Where several people write, the model has to know who said what.
       names: agent ? await runs.names(namedIn(saved)) : undefined,
     };
@@ -128,7 +130,7 @@ async function nextRequest(work: Work): Promise<boolean> {
   if (!last) {
     return false;
   }
-  const { saved } = last;
+  const { saved, note } = last;
   if (!last.picked || !isSame(last.picked, ask.picked)) {
     return true;
   }
@@ -138,10 +140,17 @@ async function nextRequest(work: Work): Promise<boolean> {
     return pause(work, reason);
   }
 
-  const kept = withoutOldReasoning(saved, { runId, model: ask.picked });
-  const messages = toMessages(kept, last.names, thread?.shared ?? false);
+  // A note that was cleared since changes what the model has read, like another model would.
+  const thinking = note?.text === null ? null : runId;
+  const kept = withoutOldReasoning(saved, { runId: thinking, model: ask.picked });
+  const history = toMessages(kept, last.names, thread?.shared ?? false);
+  const older = hasNewSummary(saved) ? null : findOlder(history);
+  const [first] = own;
+  const messages =
+    agent && first && note?.text
+      ? withNote(history, first.position, { person: agent.person, text: note.text })
+      : history;
   const { contextWindow } = ask;
-  const older = hasNewSummary(saved) ? null : findOlder(messages);
   const isFull =
     contextWindow !== null && contextSize(saved, kept, messages) >= contextWindow * CONTEXT_SHARE;
   const toSummarize = work.isTooLong || isFull ? older : null;

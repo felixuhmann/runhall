@@ -150,6 +150,8 @@ export const movePageInput = z.object({
 });
 /** `baseRevision` is the revision the writer started from. */
 export const savePageInput = pageTextInput.extend({ baseRevision: z.int().positive() });
+/** `baseRevision` is the newest revision the person saw. */
+export const restoreRevisionInput = savePageInput.pick({ baseRevision: true });
 /** How much of a page around the caret a suggestion is made from. */
 export const NEARBY_LENGTH = { before: 6000, after: 800 };
 export const completeInput = z.object({
@@ -183,23 +185,28 @@ export const pageListItem = z.object({
   title: z.string(),
   restricted: z.boolean(),
 });
+/** Who saved something, and when. */
+const lastEdit = z.object({
+  /** `face` is the emoji of an agent, and null for a person. */
+  by: z.object({ name: z.string(), face: z.string().nullable() }),
+  at: instant,
+});
+/** The thread in which an agent saved a page. Null unless the caller can open it. */
+const pageEdit = lastEdit.extend({
+  thread: z.object({ agentId: id, conversationId: id }).nullable(),
+});
 export const page = z.object({
   id,
   parentId: id.nullable(),
   title: z.string(),
   body: z.string(),
   revision: z.int(),
-  lastEdit: z.object({ by: z.string(), at: instant }),
+  lastEdit: pageEdit,
   access: pageAccess,
   canManageAccess: z.boolean(),
 });
 export const trashedPage = z.object({ id, title: z.string(), daysLeft: z.int() });
-export const pageRevisionSummary = z.object({
-  number: z.int(),
-  title: z.string(),
-  by: z.string(),
-  at: instant,
-});
+export const pageRevisionSummary = pageEdit.extend({ number: z.int(), title: z.string() });
 export const pageRevision = pageRevisionSummary.extend({ body: z.string() });
 export const pageMatch = z.object({
   id,
@@ -365,6 +372,23 @@ export const restoreAgentInput = z.object({ base: versionNumber });
 export const shareAgentInput = z.object({ userIds: z.array(id).min(1).max(SEAT_LIMIT) });
 /** The newest version the person saw. */
 export const updateAgentInput = z.object({ version: versionNumber });
+
+export const NOTE_LENGTH = 2000;
+const noteText = z
+  .string()
+  .overwrite((text) => text.replaceAll(/\r\n?/gu, "\n"))
+  .trim()
+  .max(NOTE_LENGTH, `Use ${NOTE_LENGTH.toLocaleString("en")} characters or fewer.`)
+  .regex(printableLines, UNPRINTABLE);
+/** `baseRevision` is the revision the writer started from. An empty text clears the note. */
+export const saveNoteInput = z.object({ text: noteText, baseRevision: z.int().min(0) });
+/** What an agent knows about the caller. The revision is 0 before the first note. */
+export const personNote = z.object({
+  revision: z.int(),
+  text: z.string(),
+  /** Null while the note is empty. */
+  lastEdit: lastEdit.nullable(),
+});
 
 /** What names an agent on a thread. */
 const namedAgent = z.object({ id, name: z.string(), face: z.string() });
@@ -643,6 +667,10 @@ export type TrashedPage = z.infer<typeof trashedPage>;
 export type PageRevisionSummary = z.infer<typeof pageRevisionSummary>;
 export type PageRevision = z.infer<typeof pageRevision>;
 export type PageMatch = z.infer<typeof pageMatch>;
+
+export type PageEdit = z.infer<typeof pageEdit>;
+export type PersonNote = z.infer<typeof personNote>;
+export type SaveNoteInput = z.infer<typeof saveNoteInput>;
 
 export type Me = z.infer<typeof me>;
 export type WorkspaceSummary = z.infer<typeof workspaceSummary>;

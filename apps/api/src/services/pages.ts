@@ -9,14 +9,16 @@ import type {
   PageMatch,
   PageRevision,
   PageRevisionSummary,
+  PageTextInput,
   SavePageInput,
   SetPageAccessInput,
   TrashedPage,
 } from "@company/shared";
 import { canManageAccess } from "../domain/access.ts";
 import { daysLeft, isSameSitting, snippetSegments } from "../domain/page.ts";
-import { nameOf } from "../repositories/actor-records.ts";
+import { authorOf } from "../repositories/actor-records.ts";
 import type { Reader as ThreadReader } from "../repositories/database.ts";
+import type { PageAuthor } from "../repositories/page-records.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { enter, enterAs } from "./gate.ts";
 import type { Entry } from "./gate.ts";
@@ -29,7 +31,7 @@ interface Target {
 }
 
 type Reader = Pick<Actor, "id">;
-type PageRow = NonNullable<Awaited<ReturnType<WorkspaceRecords["pages"]["find"]>>>;
+export type PageRow = NonNullable<Awaited<ReturnType<WorkspaceRecords["pages"]["find"]>>>;
 
 const isManager = (row: PageRow, { workspace, role }: Entry, actor: Reader) =>
   canManageAccess(row, workspace, { userId: actor.id, role });
@@ -40,7 +42,11 @@ const toPage = (row: PageRow, entry: Entry, actor: Reader): Page => ({
   title: row.title,
   body: row.body,
   revision: row.revision,
-  lastEdit: { by: row.savedBy, at: row.savedAt.toISOString() },
+  lastEdit: {
+    by: { name: row.savedBy, face: row.savedByFace },
+    at: row.savedAt.toISOString(),
+    thread: row.thread,
+  },
   access: row.selected ? { kind: "selected", ...row.selected } : { kind: "everyone" },
   canManageAccess: isManager(row, entry, actor),
 });
@@ -57,7 +63,7 @@ async function livePage({ records }: Entry, pageId: string): Promise<PageRow> {
 const describePage = async (entry: Entry, actor: Reader, pageId: string) =>
   toPage(await livePage(entry, pageId), entry, actor);
 
-interface Selected {
+export interface Selected {
   readerIds: Array<string>;
   roleIds: Array<string>;
 }
@@ -87,7 +93,11 @@ const isOpenTo = ({ selected }: PageRow, access: Selected | null) =>
     : !selected && !access;
 
 /** Needs either workspace lock, so that nobody and no role chosen here can go in between. */
-async function restrict({ records }: Entry, pageId: string, access: Selected) {
+export async function restrict(
+  records: Pick<WorkspaceRecords, "pages" | "readRoles" | "members">,
+  pageId: string,
+  access: Selected,
+) {
   const members = new Set((await records.members()).map(({ userId }) => userId));
   const roles = new Set((await records.readRoles.all()).map(({ id }) => id));
   if (
@@ -164,10 +174,10 @@ export function createPage(
       await livePage(entry, input.parentId);
     }
     const id = randomUUID();
-    await entry.records.pages.create(actor.id, { id, ...input });
+    await entry.records.pages.create(byPerson(actor), { id, ...input });
     const selected = wanted(access, actor);
     if (selected) {
-      await restrict(entry, id, selected);
+      await restrict(entry.records, id, selected);
     }
     return describePage(entry, actor, id);
   });
@@ -209,6 +219,24 @@ export function movePage(
   });
 }
 
+const byPerson = ({ id }: Reader): PageAuthor => ({ id, runId: null });
+
+/** Needs the lock on the page, and the row as it is under it. */
+export async function saveText(
+  { pages }: Pick<WorkspaceRecords, "pages">,
+  author: PageAuthor,
+  row: PageRow,
+  text: PageTextInput,
+) {
+  const next = { pageId: row.id, number: row.revision + 1, ...text };
+  if (isSameSitting(row, author)) {
+    await pages.addRevision(author, { ...next, startedAt: row.startedAt });
+    await pages.deleteRevision(row.id, row.revision);
+  } else {
+    await pages.addRevision(author, next);
+  }
+}
+
 export function savePage(
   { database }: Runtime,
   actor: Actor,
@@ -225,13 +253,35 @@ export function savePage(
     if (row.revision !== baseRevision) {
       throw new Problem("changed_elsewhere");
     }
-    const next = { pageId, number: row.revision + 1, title, body };
-    if (isSameSitting(row, actor.id)) {
-      await pages.addRevision(actor.id, { ...next, startedAt: row.startedAt });
-      await pages.deleteRevision(pageId, row.revision);
-    } else {
-      await pages.addRevision(actor.id, next);
+    await saveText(entry.records, byPerson(actor), row, { title, body });
+    return describePage(entry, actor, pageId);
+  });
+}
+
+/** Always begins a new version, so that what the page says now stays in its history. */
+export function restoreRevision(
+  { database }: Runtime,
+  actor: Actor,
+  { workspaceId, pageId }: Target,
+  number: number,
+  baseRevision: number,
+): Promise<Page> {
+  return enter(database, { userId: actor.id, workspaceId, lock: "shared" }, async (entry) => {
+    const { pages } = entry.records;
+    await pages.lock(pageId);
+    const row = await livePage(entry, pageId);
+    const old = await pages.revision(pageId, number);
+    if (!old) {
+      throw new Problem("not_found");
     }
+    const { title, body } = old;
+    if (row.title === title && row.body === body) {
+      return toPage(row, entry, actor);
+    }
+    if (row.revision !== baseRevision) {
+      throw new Problem("changed_elsewhere");
+    }
+    await pages.addRevision(byPerson(actor), { pageId, number: row.revision + 1, title, body });
     return describePage(entry, actor, pageId);
   });
 }
@@ -255,7 +305,7 @@ export function setPageAccess(
     if (!isOpenTo(row, base.kind === "selected" ? base : null)) {
       throw new Problem("changed_elsewhere");
     }
-    await (selected ? restrict(entry, pageId, selected) : records.pages.setReaders(pageId, null));
+    await (selected ? restrict(records, pageId, selected) : records.pages.setReaders(pageId, null));
     await records.record(actor.id, {
       kind: "page.access_changed",
       detail: {
@@ -331,11 +381,15 @@ export function listTrash(
 
 type RevisionRow = Awaited<ReturnType<WorkspaceRecords["pages"]["revisions"]>>[number];
 
+const threadOf = (thread: { id: string; agentId: string | null } | undefined) =>
+  thread?.agentId ? { agentId: thread.agentId, conversationId: thread.id } : null;
+
 const toRevision = (row: RevisionRow): PageRevisionSummary => ({
   number: row.number,
   title: row.title,
-  by: nameOf(row.author),
+  by: authorOf(row.author),
   at: row.createdAt.toISOString(),
+  thread: threadOf(row.run?.conversation),
 });
 
 export function listRevisions(

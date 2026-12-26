@@ -208,7 +208,7 @@ export function reasonToPause(
   return current - (before.at(-1) ?? 0) > CLAIM_LIMIT ? "worker_lost" : null;
 }
 
-const NOTE = "Note from Runhall, not from the person: ";
+export const NOTE = "Note from Runhall, not from the person: ";
 const REPEATED = `${NOTE}You made the same tool call with the same input ${REPEATS.tell} times in a row. Its result will not change. Try something else, or answer from what you have.`;
 export const LAST_STEP = `${NOTE}This is the last step for now, and it has no tools. Answer from what you have, and say what is still open.`;
 
@@ -289,11 +289,12 @@ function withoutReasoning(message: ModelMessage): ModelMessage {
 
 /**
  * A model gets back what it thought only until its answer is done. Newer models refuse their old
- * reasoning once anything before it changed, and another model cannot read it.
+ * reasoning once anything before it changed, and another model cannot read it. Null for a run whose
+ * own reasoning is out of date.
  */
 export function withoutOldReasoning<Row extends Saved & { runId: string }>(
   saved: Array<Row>,
-  current: { runId: string; model: AskModel },
+  current: { runId: string | null; model: AskModel },
 ): Array<Row> {
   return saved.map((row) => {
     const { event, runId } = row;
