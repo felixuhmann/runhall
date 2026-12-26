@@ -8,34 +8,28 @@ const probes = [
   "export {connect} from '@company/db'",
   "export const probe = import('@company/db')",
 ];
-for (const dir of [
-  "apps/api/src/repositories",
-  "apps/api/src/controllers",
-  "apps/api/src/services",
-  "apps/web/src",
-]) {
-  const files = [];
-  try {
-    for (const [index, code] of probes.entries()) {
-      const file = dir + "/" + index + "-" + id;
-      writeFileSync(file, code, { flag: "wx" });
-      files.push(file);
-    }
-    const result = spawnSync("fallow", ["architecture", "--fail-on-findings"], {
-      encoding: "utf8",
-    });
-    const output = result.stdout + result.stderr;
-    const allowed = dir.endsWith("repositories");
-    if (
-      allowed
-        ? result.status !== 0
-        : result.status === 0 || files.some((file) => !output.includes(file))
-    ) {
-      throw new Error("Unexpected database boundary in " + dir + "\n" + output);
-    }
-  } finally {
-    for (const file of files) {
-      unlinkSync(file);
-    }
+const probesIn = (dir) => probes.map((code, index) => ({ file: `${dir}/${index}-${id}`, code }));
+const allowed = probesIn("apps/api/src/repositories");
+const forbidden = ["apps/api/src/controllers", "apps/api/src/services", "apps/web/src"].flatMap(
+  probesIn,
+);
+const written = [];
+try {
+  for (const { file, code } of [...allowed, ...forbidden]) {
+    writeFileSync(file, code, { flag: "wx" });
+    written.push(file);
+  }
+  // The other formats leave out all but the first ten.
+  const { stdout, stderr } = spawnSync("fallow", ["architecture", "--format", "json"], {
+    encoding: "utf8",
+  });
+  const missed = forbidden.filter(({ file }) => !stdout.includes(file));
+  const refused = allowed.filter(({ file }) => stdout.includes(file));
+  if (missed.length > 0 || refused.length > 0) {
+    throw new Error(JSON.stringify({ missed, refused }, null, 2) + stdout + stderr);
+  }
+} finally {
+  for (const file of written) {
+    unlinkSync(file);
   }
 }
