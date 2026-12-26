@@ -266,6 +266,55 @@ test("text about an agent that is no longer shared stays on screen to copy", asy
   await expect(heading(ana, "Inbox")).toBeVisible();
 });
 
+for (const [form, open] of [
+  [
+    "a note",
+    async (page: Page, workspace: string, agentId: string) => {
+      await page.goto(`${workspace}/agents/${agentId}/note`);
+      await note(page).fill("An unfinished draft");
+      return () => button(page, "Save").click();
+    },
+  ],
+  [
+    "a page",
+    async (page: Page, workspace: string) => {
+      await page.goto(`${workspace}/brain/${workspaceIn(workspace)}`);
+      await textOf(page).fill("An unfinished draft");
+      return () => comeBack(page);
+    },
+  ],
+  [
+    "a new agent",
+    async (page: Page, workspace: string) => {
+      await page.goto(`${workspace}/agents`);
+      await button(page, "New agent").click();
+      await page.getByLabel("Name", { exact: true }).fill("Helper");
+      await page.getByLabel("Instructions").fill("An unfinished draft");
+      return () => button(page, "Create agent").click();
+    },
+  ],
+] as const) {
+  test(`what someone writes in ${form} stays to copy when they lose the workspace`, async ({
+    team: { mira, ana, workspace },
+  }) => {
+    const { workspaceId, agentId } = await withDesk(mira, workspace);
+    const save = await open(ana, workspace, agentId);
+    const userId = await callApi(ana, endpoints.me, {}, null).then(({ user }) => user?.id ?? "");
+    await callApi(mira, endpoints.removeMember, { workspaceId, userId }, null);
+    await save();
+    await expect(ana.getByText("This item is unavailable")).toBeVisible();
+    const kept = ana.getByLabel("Your text");
+    await expect(kept).toHaveValue(/An unfinished draft$/u);
+    await expect(kept).not.toBeEditable();
+    // Nothing else of the workspace is left.
+    await expect(ana.getByText("Finance desk")).toHaveCount(0);
+    await ana.getByRole("link", { name: "Your workspaces" }).click();
+    await expect(ana.getByRole("alertdialog")).toContainText("Leave without saving?");
+    await button(ana, "Leave without saving").click();
+    await expect(kept).toHaveCount(0);
+  });
+}
+
 test("restoring a version asks again when someone saved a newer one meanwhile", async ({
   team: { mira, ana, workspace },
 }) => {

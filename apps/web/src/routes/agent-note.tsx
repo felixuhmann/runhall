@@ -100,9 +100,9 @@ function NoteForm({
   const isBehind = edit !== null && !isSame(edit.on.text, note.text);
   const [draft] = useState(formDraft);
   useEffect(() => {
-    draft.set(isUnsaved);
+    draft.set(isUnsaved, text);
     onDraft(isUnsaved);
-  }, [draft, isUnsaved, onDraft]);
+  }, [draft, isUnsaved, text, onDraft]);
   const [problem, setProblem] = useState<string>();
   /** The note as it was when someone chose to clear it. */
   const [toClear, setToClear] = useState<PersonNote | null>(null);

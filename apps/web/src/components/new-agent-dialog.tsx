@@ -29,6 +29,7 @@ import {
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { call, codeOf } from "@/lib/api";
 import { someFace } from "@/lib/faces";
+import { writtenIn } from "@/lib/agents";
 import { askToLeave, formDraft } from "@/lib/leaving";
 import { explain } from "@/lib/messages";
 import { modelChoicesQuery, peopleQuery, useChange } from "@/lib/queries";
@@ -99,8 +100,8 @@ function NewAgentForm({ from, onCreated }: Props) {
     picked !== (copied?.model ?? null) ||
     roles !== NO_ROLES;
   useEffect(() => {
-    draft.set(isUnsaved);
-  }, [draft, isUnsaved]);
+    draft.set(isUnsaved, writtenIn(written));
+  }, [draft, isUnsaved, written]);
   const create = useChange(workspace.id, (input: CreateAgentInput) =>
     call(endpoints.createAgent, { workspaceId: workspace.id, agentId }, input),
   );

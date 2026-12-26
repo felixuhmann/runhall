@@ -58,6 +58,7 @@ import {
   isSameInput,
   isSameRoles,
   isSameWork,
+  writtenIn,
 } from "@/lib/agents";
 import { call, codeOf } from "@/lib/api";
 import { formDraft } from "@/lib/leaving";
@@ -82,15 +83,17 @@ interface TabProps {
 }
 
 /** Tells the guard and the screen around a form whether something in it is not saved. */
-function useDraft(isUnsaved: boolean, onDraft: TabProps["onDraft"]) {
+function useDraft(isUnsaved: boolean, onDraft: TabProps["onDraft"], text = "") {
   const [draft] = useState(formDraft);
   useEffect(() => {
-    draft.set(isUnsaved);
+    draft.set(isUnsaved, text);
+  }, [draft, isUnsaved, text]);
+  useEffect(() => {
     onDraft(isUnsaved);
     return () => {
       onDraft(false);
     };
-  }, [draft, isUnsaved, onDraft]);
+  }, [isUnsaved, onDraft]);
   return draft;
 }
 
@@ -184,7 +187,7 @@ function General({ agent, isGone, onDraft }: TabProps) {
   const isUnsaved = edit !== null;
   /** Someone else changed what is on screen. A restore of the same text is no conflict. */
   const isBehind = edit !== null && !isSameInput(inputOf(agent), inputOf(edit.on));
-  const draft = useDraft(isUnsaved, onDraft);
+  const draft = useDraft(isUnsaved, onDraft, writtenIn(values));
   const change = useChange(workspace.id, async (input: SaveAgentInput) => {
     try {
       return await call(

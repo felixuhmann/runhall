@@ -22,6 +22,10 @@ export const inputOf = ({ name, face, newest: { instructions, model } }: Agent):
   model,
 });
 
+/** The words in it, as text to copy. */
+export const writtenIn = ({ name, instructions }: Pick<AgentInput, "name" | "instructions">) =>
+  `${name}\n\n${instructions}`;
+
 export const baseOf = ({ name, face, newest }: Agent) => ({ version: newest.number, name, face });
 
 export const isSameModel = (one: AskModel | null, other: AskModel | null) =>

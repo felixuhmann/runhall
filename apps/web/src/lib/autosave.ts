@@ -62,6 +62,11 @@ export class Autosave {
 
   isUnsaved = () => this.#isUnsaved || this.#running !== null;
 
+  unsavedText = () => {
+    const text = this.isUnsaved() ? this.#read() : undefined;
+    return text ? `${text.title}\n\n${text.body}` : "";
+  };
+
   /** Tells it that the text changed. */
   touch = () => {
     this.#isUnsaved = true;
