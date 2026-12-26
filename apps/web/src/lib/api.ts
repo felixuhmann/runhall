@@ -42,14 +42,7 @@ export function fillPath<Path extends string>(
   path: Path,
   params: Record<PathParam<Path>, string>,
 ): string {
-  const values = new Map<string, string>(Object.entries(params));
-  return path.replaceAll(/:(\w+)/g, (_, name: string) => {
-    const value = values.get(name);
-    if (!value) {
-      throw new Error(`Missing ${name} for ${path}`);
-    }
-    return encodeURIComponent(value);
-  });
+  return path.replaceAll(/:(\w+)/g, (_, name: PathParam<Path>) => encodeURIComponent(params[name]));
 }
 
 function reasonIn(body: string): string | undefined {
