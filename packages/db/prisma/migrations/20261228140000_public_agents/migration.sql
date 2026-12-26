@@ -147,15 +147,16 @@ CREATE POLICY add ON "agent_role" FOR INSERT WITH CHECK (
 CREATE POLICY remove ON "agent_role" FOR DELETE
   USING (workspace_id = scope_workspace() AND can_edit_agent(agent_id));
 
--- Shared: everyone who can use the agent. Only me: its person while they can use the agent, and the
--- agent itself while it works there. A public agent never sees a thread with Ask or with a private
--- agent, which holds the access of a person.
+-- Shared: everyone who can use the agent. Only me: its person while they can use the agent, and an
+-- agent that works in an Only me thread of that person, for every public agent it can use. So it
+-- hands work to another agent in a thread that stays with the same person. A public agent never
+-- sees a thread with Ask or with a private agent, which holds the access of a person.
 DROP POLICY visible ON "conversation";
 CREATE POLICY visible ON "conversation" USING (
   workspace_id = scope_workspace() AND CASE
     WHEN private_to IS NULL THEN can_use_agent(agent_id)
     WHEN scope_agent() IS NULL THEN private_to = scope_user() AND (agent_id IS NULL OR can_use_agent(agent_id))
-    ELSE private_to = scope_private_to() AND agent_id = scope_agent() AND agent_kind = 'public'
+    ELSE private_to = scope_private_to() AND agent_kind = 'public' AND can_use_agent(agent_id)
   END
 );
 

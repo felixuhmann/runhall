@@ -1371,14 +1371,44 @@ describe("a public agent", () => {
     await expect(ids(asAgent(helpdesk, ana))).resolves.toEqual(new Set([shared, alone]));
     await expect(ids(asAgent(helpdesk, mira))).resolves.toEqual(new Set([shared]));
 
+    // An agent that works alone with Ana sees her other Only me threads, with agents it can use.
     const open = await publicAgent(inTeam(kim));
-    await expect(ids(asAgent(open, ana))).resolves.toEqual(new Set());
+    const withOpen = await publicThread(inTeam(ana), open, false);
+    await publicThread(inTeam(mira), open, false);
+    const everyone = new Set([shared, alone, withOpen]);
+    await expect(ids(asAgent(helpdesk, ana))).resolves.toEqual(everyone);
+    await expect(ids(asAgent(open, ana))).resolves.toEqual(new Set([withOpen]));
+    await expect(ids(asAgent(open))).resolves.toEqual(new Set());
 
     await inScope(db, inTeam(mira), (tx) =>
       tx.readRoleMember.deleteMany({ where: { roleId: finance, userId: ana } }),
     );
-    await expect(ids(inTeam(ana))).resolves.toEqual(new Set());
-    await expect(ids(asAgent(helpdesk, ana))).resolves.toEqual(new Set([shared, alone]));
+    await expect(ids(inTeam(ana))).resolves.toEqual(new Set([withOpen]));
+    await expect(ids(asAgent(helpdesk, ana))).resolves.toEqual(everyone);
+  });
+
+  it("opens an Only me thread of its person with another agent, if it can use that one", async () => {
+    const open = await publicAgent(inTeam(kim));
+    // The agent that hands over the work starts the thread, and signs it.
+    const task = (scope: ReturnType<typeof asAgent>, agentId: string, privateTo: string) =>
+      inScope(db, scope, (tx) =>
+        tx.conversation.createMany({
+          data: { ...thread(team, scope.agentId, agentId, "public"), privateTo },
+        }),
+      );
+    await task(asAgent(helpdesk, ana), open, ana);
+    // The helpdesk reads with Finance, and the open agent has no role.
+    await expect(task(asAgent(open, ana), helpdesk, ana)).rejects.toThrow(/row-level security/u);
+    await expect(task(asAgent(helpdesk, ana), open, mira)).rejects.toThrow(/row-level security/u);
+    await expect(task(asAgent(helpdesk), open, ana)).rejects.toThrow(/row-level security/u);
+    const mine = await agent(inTeam(ana));
+    await expect(
+      inScope(db, asAgent(helpdesk, ana), (tx) =>
+        tx.conversation.createMany({
+          data: { ...thread(team, helpdesk, mine, "private"), privateTo: ana },
+        }),
+      ),
+    ).rejects.toThrow(/row-level security/u);
   });
 
   it("never sees a thread with Ask or with a private agent", async () => {
