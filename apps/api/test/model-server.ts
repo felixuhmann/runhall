@@ -141,7 +141,7 @@ function research(messages: ChatRequest["messages"], answerWith: (text: string) 
 
 const slowly = (text: string): Reply => ({
   ...say(...Array.from({ length: 40 }, (_, index) => `Thought ${index + 1}. `), text),
-  wait: { next: 200 },
+  wait: { next: 100 },
 });
 
 /** Goes on with a text, or takes every "very" out of a passage. */

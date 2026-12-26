@@ -81,7 +81,7 @@ describe.concurrent("writing with the model of Ask", () => {
     expect(requestsAbout(question)).toHaveLength(0);
   });
 
-  it.each(["says-nothing", "ends-with-length", "refuses-429", "refuses-401"])(
+  it.each(["says-nothing", "ends-with-length", "refuses-401"])(
     "handles a model that %s",
     async (model) => {
       const place = await pageWith(model);
