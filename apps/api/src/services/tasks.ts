@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { run as runContract } from "@company/shared";
+import { pauseReason, run as runContract } from "@company/shared";
 import { replyOf } from "../domain/run.ts";
-import { stateOf, waitingFor } from "../domain/task.ts";
+import { stateOf } from "../domain/task.ts";
 import type { Reports } from "../domain/task.ts";
 import type { ThreadJob } from "../repositories/queue.ts";
 import { OPEN } from "../repositories/run-records.ts";
@@ -26,6 +26,7 @@ export async function visibleTasks({ tasks }: WorkspaceRecords, conversationId: 
       agent: { id: agentId, name: agent.name, face: agent.face },
       conversationId: thread?.id ?? null,
       reason: task.conversationId ? task.waitingFor : "deleted",
+      waitingOn: task.waitingOn,
       open: !reportedAt,
       since: createdAt.toISOString(),
       endedAt: endedAt?.toISOString() ?? null,
@@ -53,8 +54,12 @@ export async function settleTask({ tasks, runs }: WorkspaceRecords, conversation
     return;
   }
   const { run } = latest;
-  const next = stateOf(run, await tasks.from(conversationId, true));
-  if (edge.state === next.state && edge.waitingFor === next.waitingFor) {
+  const next = stateOf(run, edge.agentId, await tasks.from(conversationId, true));
+  if (
+    edge.state === next.state &&
+    edge.waitingFor === next.waitingFor &&
+    edge.waitingAgentId === next.waitingAgentId
+  ) {
     return;
   }
   const ended = next.state === "complete" || next.state === "stopped";
@@ -96,7 +101,7 @@ async function wake(
   for (const task of group) {
     const named = { taskId: task.id, title: task.title, agent: task.agentId };
     if (task.state === "waiting") {
-      content.waiting.push({ ...named, reason: waitingFor.parse(task.waitingFor) });
+      content.waiting.push({ ...named, reason: pauseReason.parse(task.waitingFor) });
     } else {
       const state = task.conversationId && task.state === "complete" ? "complete" : "stopped";
       content.done.push({ ...named, state, text: await resultOfTask(records, task) });
@@ -137,31 +142,25 @@ export async function deliver({ database }: Runtime, { workspaceId, conversation
   if (!reader) {
     return;
   }
-  await enterAs(
-    database,
-    workspaceId,
-    reader,
-    async ({ records }) => {
-      const { runs, tasks } = records;
-      const run = await runs.hold(conversationId);
-      if (!run) {
-        return;
+  await enterAs(database, workspaceId, reader, async ({ records }) => {
+    const { runs, tasks } = records;
+    const run = await runs.hold(conversationId);
+    if (!run) {
+      return;
+    }
+    const groups = Map.groupBy(await tasks.from(conversationId, true), (it) => it.callerRunId);
+    for (const [caller, group] of groups) {
+      // The next call in the same step may still add a sibling. The last receipt retries delivery.
+      if (caller === run.id && run.status === "running" && (await runs.pending(run.id)).length) {
+        continue;
       }
-      const groups = Map.groupBy(await tasks.from(conversationId, true), (it) => it.callerRunId);
-      for (const [caller, group] of groups) {
-        // The next call in the same step may still add a sibling. The last receipt retries delivery.
-        if (caller === run.id && run.status === "running" && (await runs.pending(run.id)).length) {
-          continue;
-        }
-        const latest = await runs.hold(conversationId);
-        if (latest) {
-          await wake(records, conversationId, latest, group);
-        }
+      const latest = await runs.hold(conversationId);
+      if (latest) {
+        await wake(records, conversationId, latest, group);
       }
-      await settleTask(records, conversationId);
-    },
-    true,
-  );
+    }
+    await settleTask(records, conversationId);
+  });
 }
 
 /** Needs the exclusive workspace lock. No descendant can start a task or wake while we walk down. */

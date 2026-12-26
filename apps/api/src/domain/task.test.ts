@@ -3,9 +3,11 @@ import { resultsMessage, stateOf } from "./task.ts";
 
 it("keeps a task open until it has used every report, even one this instant committed", () => {
   const run = { status: "complete", reason: null } as const;
-  expect(stateOf(run, [{ state: "waiting" }, { state: "complete" }]).state).toBe("working");
-  expect(stateOf(run, [{ state: "waiting" }])).toEqual({ state: "waiting", waitingFor: "subtask" });
-  expect(stateOf(run, []).state).toBe("complete");
+  const waiting = { state: "waiting", waitingFor: "model_failed", waitingAgentId: "last" };
+  const done = { state: "complete", waitingFor: null, waitingAgentId: null };
+  expect(stateOf(run, "middle", [waiting, done]).state).toBe("working");
+  expect(stateOf(run, "middle", [waiting])).toEqual(waiting);
+  expect(stateOf(run, "middle", [])).toEqual(done);
 });
 
 it("leaves short reports intact and shares the remaining space between long ones", () => {

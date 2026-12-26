@@ -97,7 +97,8 @@ async function nextRequest(work: Work): Promise<boolean> {
     thread: await runs.thread(claim.conversationId),
     agent: await runs.agentOf(runId),
   }));
-  if (agent && !(await settleCalls(work, await run((runs) => runs.pending(runId))))) {
+  const context = { ...work, agentId: thread?.agent?.id ?? null };
+  if (agent && !(await settleCalls(context, await run((runs) => runs.pending(runId))))) {
     return false;
   }
   const found = await findModel(runtime, reader, workspaceId, thread?.model ?? null);
@@ -169,7 +170,7 @@ async function nextRequest(work: Work): Promise<boolean> {
           instructions: instructions.text,
           ...(isLast
             ? { messages: [...messages, { role: "user", content: LAST_STEP }] }
-            : { messages, tools: toolsFor(work, Boolean(agent)) }),
+            : { messages, tools: toolsFor(context) }),
         }),
   });
 

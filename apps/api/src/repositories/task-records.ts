@@ -32,6 +32,7 @@ export function taskRecords(tx: Transaction, workspaceId: string, queue: Queue) 
         where: { workspaceId, callerConversationId },
         orderBy: [{ step: "asc" }, { createdAt: "asc" }],
         include: {
+          waitingOn: { select: { id: true, name: true, face: true } },
           agent: { select: { name: true, face: true } },
           thread: {
             select: {
@@ -58,7 +59,10 @@ export function taskRecords(tx: Transaction, workspaceId: string, queue: Queue) 
 
     update: (
       id: string,
-      data: Pick<Task, "state" | "waitingFor" | "handOffs" | "endedAt" | "resultPosition">,
+      data: Pick<
+        Task,
+        "state" | "waitingFor" | "waitingAgentId" | "handOffs" | "endedAt" | "resultPosition"
+      >,
     ) => tx.task.updateMany({ where: { workspaceId, id, endedAt: null }, data }),
 
     report: (ids: Array<string>) =>
@@ -70,7 +74,13 @@ export function taskRecords(tx: Transaction, workspaceId: string, queue: Queue) 
     stop: (callerConversationId: string) =>
       tx.task.updateManyAndReturn({
         where: { workspaceId, callerConversationId, reportedAt: null, endedAt: null },
-        data: { state: "stopped", waitingFor: null, endedAt: new Date(), reportedAt: new Date() },
+        data: {
+          state: "stopped",
+          waitingFor: null,
+          waitingAgentId: null,
+          endedAt: new Date(),
+          reportedAt: new Date(),
+        },
         select: { conversationId: true },
       }),
 

@@ -1,14 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { ModelMessage } from "ai";
 import { describe, expect, it } from "vite-plus/test";
-import {
-  contextSize,
-  noteTo,
-  reasonToPause,
-  toMessages,
-  usedBy,
-  withoutOldReasoning,
-} from "./run.ts";
+import { contextSize, reasonToPause, toMessages, usedBy, withoutOldReasoning } from "./run.ts";
 import type { RunEvent, Step } from "./run.ts";
 
 /** The model that wrote every step, unless one says otherwise. */
@@ -21,11 +14,11 @@ const JAY = "00000000-0000-4000-8000-000000000001";
 const MIRA = "00000000-0000-4000-8000-000000000002";
 const question = (text = "Why?", by = JAY): RunEvent => ({
   kind: "question",
-  content: { text, by },
+  content: { text, by, delegateTo: null },
 });
 const message = (text: string, by = JAY): RunEvent => ({
   kind: "message",
-  content: { id: "m", text, by },
+  content: { id: "m", text, by, delegateTo: null },
 });
 const note = (text: string, by: string, to: Array<string>): RunEvent => ({
   kind: "note",
@@ -33,7 +26,7 @@ const note = (text: string, by: string, to: Array<string>): RunEvent => ({
 });
 const continued = (text: string | null = null, claim = 1): RunEvent => ({
   kind: "continued",
-  content: { id: "c", text, reason: "worker_lost", claim, by: JAY },
+  content: { id: "c", text, delegateTo: null, reason: "worker_lost", claim, by: JAY },
 });
 /** Began after everything before it, unless `seen` says otherwise. */
 const step = (messages: Array<ModelMessage>, reported: Partial<Step> = {}): RunEvent => ({
@@ -266,42 +259,6 @@ describe("what the model gets in a shared thread", () => {
 });
 
 describe("words for a teammate", () => {
-  const [jay, mira, ana, other] = [
-    { id: JAY, name: "Jay Patel" },
-    { id: MIRA, name: "Mira Klein" },
-    { id: "ana", name: "Ana" },
-    { id: "other", name: "Jay Park" },
-  ];
-  const people = [jay, mira, ana];
-
-  it.each([
-    ["@Jay can you check?", [JAY]],
-    ["@jay patel, look", [JAY]],
-    ["@Mira Klein: yes", [MIRA]],
-    ["@Ana", ["ana"]],
-    ["@Jay\nthanks", [JAY]],
-    // No Jay Miller works here, so this is for the Jay who does.
-    ["@Jay Miller look", [JAY]],
-  ])("begin with @ and their name: %s", (said, to) => {
-    expect(noteTo(people, said)).toEqual(to);
-  });
-
-  it.each(["Jay can you check?", "@Jayne can you check?", "@Finance what now?", " @Jay", "@"])(
-    "are nothing else: %s",
-    (said) => {
-      expect(noteTo(people, said)).toEqual([]);
-    },
-  );
-
-  it("are for everyone of a first name that several people have", () => {
-    expect(noteTo([...people, other], "@Jay please look")).toEqual([JAY, "other"]);
-    expect(noteTo([...people, other], "@Jay Park please look")).toEqual(["other"]);
-    expect(noteTo([jay, { id: "twin", name: "jay patel" }], "@Jay Patel look")).toEqual([
-      JAY,
-      "twin",
-    ]);
-  });
-
   it("name everyone they are for when the model reads them", () => {
     const names = new Map([
       [JAY, "Jay Patel"],

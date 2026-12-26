@@ -470,10 +470,16 @@ export const conversationEvent = z.discriminatedUnion("kind", [
     kind: z.literal("question"),
     text: z.string(),
     by: id,
-    delegateTo: id.optional(),
+    delegateTo: id.nullable(),
   }),
   /** Something a person added while the run was going on. */
-  z.object({ position, kind: z.literal("message"), text: z.string(), by: id }),
+  z.object({
+    position,
+    kind: z.literal("message"),
+    text: z.string(),
+    by: id,
+    delegateTo: id.nullable(),
+  }),
   /** Words for the teammates in `to`, which begin with @ and their name. They start nothing. */
   z.object({ position, kind: z.literal("note"), text: z.string(), by: id, to: z.array(id) }),
   /** A step without lookups is an answer. Another one can follow after a message or Continue. */
@@ -484,6 +490,7 @@ export const conversationEvent = z.discriminatedUnion("kind", [
   z.object({
     position,
     kind: z.literal("continued"),
+    delegateTo: id.nullable(),
     text: z.string().nullable(),
     reason: pauseReason,
     by: id,
@@ -516,7 +523,8 @@ export const task = z.object({
   agent: namedAgent,
   conversationId: id.nullable(),
   state: z.enum(["working", "waiting", "complete", "stopped"]),
-  reason: z.union([pauseReason, z.literal("subtask"), z.literal("deleted")]).nullable(),
+  reason: z.union([pauseReason, z.literal("deleted")]).nullable(),
+  waitingOn: namedAgent.nullable(),
   since: instant,
   endedAt: instant.nullable(),
   /** Still part of the caller's work, even between finishing and delivery. */

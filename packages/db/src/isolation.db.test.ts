@@ -223,7 +223,6 @@ beforeAll(async () => {
         id: randomUUID(),
         callerConversationId: caller,
         callerRunId: caller,
-        originId: caller,
         step: 2,
         conversationId: child,
         agentId: shared,

@@ -23,14 +23,14 @@ interface Work {
 
 /** What someone says, under the ID their browser gave it. */
 interface Said {
-  delegateTo?: string;
+  delegateTo: string | null;
   id: string;
   text: string;
   by: string;
 }
 
 /** Words for the teammates in `to`. */
-interface Note extends Said {
+interface Note extends Omit<Said, "delegateTo"> {
   to: Array<string>;
 }
 
@@ -229,7 +229,7 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
         agent: { id: string; kind: "private" | "public" } | null;
         isShared: boolean;
         question: string;
-        delegateTo?: string;
+        delegateTo: string | null;
         /** The ID of the words and whom they are for, when they open the thread as a note. */
         note: Pick<Note, "id" | "to"> | null;
         picked: PickedModel;
@@ -250,11 +250,13 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
       );
       if (created?.count === 1) {
         const run = { conversationId, runId };
-        const content = { text: question, by: work.userId, ...(delegateTo && { delegateTo }) };
+        const content = { text: question, by: work.userId };
         await start(
           work,
           run,
-          note ? { kind: "note", content: { ...content, ...note } } : { kind: "question", content },
+          note
+            ? { kind: "note", content: { ...content, ...note } }
+            : { kind: "question", content: { ...content, delegateTo } },
           { requestId: runId, handOffs: 0 },
         );
       }
@@ -361,7 +363,6 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
         Array<{
           id: string;
           question: string;
-          delegateTo?: string;
           shared: boolean;
           starter: string;
           isYours: boolean;
@@ -460,7 +461,7 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
     /** Needs `hold`, and a paused run. */
     continue: async (
       { conversationId, runId, claim, reason }: Claim & { reason: string | null },
-      said: { id: string; text: string | null; by: string; delegateTo?: string },
+      said: { id: string; text: string | null; by: string; delegateTo: string | null },
       group?: string,
     ) => {
       const jobId = randomUUID();

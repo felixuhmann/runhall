@@ -12,7 +12,7 @@ import { lookupOf, resultOf } from "./lookup.ts";
 const text = z.object({ text: z.string() });
 /** What a person said, and the actor who said it. */
 const words = text.extend({ by: z.uuid() });
-const addressed = words.extend({ delegateTo: z.uuid().optional() });
+const addressed = words.extend({ delegateTo: z.uuid().nullable() });
 const claim = z.int();
 /** What one finished model request reported. */
 const request = z.object({
@@ -71,7 +71,7 @@ const runEvent = z.discriminatedUnion("kind", [
     content: z.object({
       id: z.string(),
       text: z.string().nullable(),
-      delegateTo: z.uuid().optional(),
+      delegateTo: z.uuid().nullable(),
       /** Why it had been paused. */
       reason: pauseReason,
       claim,
@@ -92,28 +92,6 @@ export interface Saved {
 
 export const readEvent = (stored: { kind: string; content: unknown }): RunEvent =>
   runEvent.parse(stored);
-
-/**
- * The teammates that words in a shared thread are for, and not the agent: they begin with @ and the
- * whole name or the first name of people in the workspace. The longest name that fits counts, and
- * everyone of that name is meant, also whoever wrote it. So a name that several people have never
- * wakes the agent and never picks one of them.
- */
-export function noteTo(people: Array<{ id: string; name: string }>, said: string): Array<string> {
-  if (!said.startsWith("@")) {
-    return [];
-  }
-  const rest = said.slice(1).toLowerCase();
-  const called = people.map(({ id, name }) => {
-    const whole = name.trim().toLowerCase();
-    const fitting = [whole, whole.split(/\s+/u)[0] ?? ""].filter(
-      (it) => it !== "" && rest.startsWith(it) && !/[\p{L}\p{N}]/u.test(rest.charAt(it.length)),
-    );
-    return { id, length: Math.max(0, ...fitting.map((it) => it.length)) };
-  });
-  const longest = Math.max(0, ...called.map(({ length }) => length));
-  return called.flatMap(({ id, length }) => (longest > 0 && length === longest ? [id] : []));
-}
 
 /** Whoever said something in these events, or was told something. */
 export const namedIn = (saved: Array<Saved>): Array<string> => [
@@ -439,12 +417,13 @@ export function toScreen({ position, event, runId }: OfRun): ConversationEvent {
   const { kind, content } = event;
   switch (kind) {
     case "question":
+    case "message":
       return {
         position,
         kind,
         text: content.text,
         by: content.by,
-        ...(content.delegateTo && { delegateTo: content.delegateTo }),
+        delegateTo: content.delegateTo,
       };
     case "result":
       return { position, kind };
@@ -457,13 +436,18 @@ export function toScreen({ position, event, runId }: OfRun): ConversationEvent {
     case "summary":
       return { position, kind, text: content.text, upTo: content.upTo };
     case "continued":
-      return { position, kind, text: content.text, reason: content.reason, by: content.by };
+      return {
+        position,
+        kind,
+        text: content.text,
+        reason: content.reason,
+        by: content.by,
+        delegateTo: content.delegateTo,
+      };
     case "stopped":
       return { position, kind, text: content.text };
     case "note":
       return { position, kind, text: content.text, by: content.by, to: content.to };
-    default:
-      return { position, kind, text: content.text, by: content.by };
   }
 }
 

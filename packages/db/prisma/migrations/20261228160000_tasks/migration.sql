@@ -1,3 +1,6 @@
+UPDATE "event" SET content = content || '{"delegateTo":null}'::jsonb
+WHERE kind IN ('question', 'message', 'continued');
+
 ALTER TABLE "run" ADD COLUMN "request_id" UUID, ADD COLUMN "job_id" UUID,
   ADD COLUMN "hand_offs" INTEGER NOT NULL DEFAULT 0;
 UPDATE "run" SET request_id = id;
@@ -14,12 +17,12 @@ CREATE TABLE "task" (
     "caller_conversation_id" UUID NOT NULL,
     "caller_run_id" UUID NOT NULL,
     "step" INTEGER NOT NULL,
-    "origin_id" UUID NOT NULL,
     "conversation_id" UUID,
     "agent_id" UUID NOT NULL,
     "title" TEXT NOT NULL,
     "state" "task_state" NOT NULL DEFAULT 'working',
     "waiting_for" TEXT,
+    "waiting_agent_id" UUID,
     "hand_offs" INTEGER NOT NULL,
     "result_position" INTEGER,
     "reported_at" TIMESTAMPTZ(3),
@@ -27,6 +30,7 @@ CREATE TABLE "task" (
     "ended_at" TIMESTAMPTZ(3),
 
     CONSTRAINT "task_pkey" PRIMARY KEY ("workspace_id","id"),
+    CHECK ((waiting_for IS NULL) = (waiting_agent_id IS NULL)),
     CHECK ((state = 'waiting') = (waiting_for IS NOT NULL)),
     CHECK ((state IN ('complete', 'stopped')) = (ended_at IS NOT NULL)),
     CHECK (state <> 'complete' OR result_position IS NOT NULL),
@@ -37,8 +41,9 @@ CREATE INDEX "task_workspace_id_caller_conversation_id_reported_at_idx" ON "task
 ALTER TABLE "task" ADD CONSTRAINT "task_workspace_id_caller_conversation_id_caller_run_id_fkey" FOREIGN KEY ("workspace_id", "caller_conversation_id", "caller_run_id") REFERENCES "run"("workspace_id", "conversation_id", "id") ON DELETE CASCADE ON UPDATE NO ACTION;
 ALTER TABLE "task" ADD CONSTRAINT "task_workspace_id_conversation_id_fkey" FOREIGN KEY ("workspace_id", "conversation_id") REFERENCES "conversation"("workspace_id", "id") ON DELETE SET NULL ("conversation_id") ON UPDATE NO ACTION;
 ALTER TABLE "task" ADD CONSTRAINT "task_workspace_id_agent_id_fkey" FOREIGN KEY ("workspace_id", "agent_id") REFERENCES "actor"("workspace_id", "id") ON DELETE NO ACTION ON UPDATE NO ACTION DEFERRABLE INITIALLY DEFERRED;
+ALTER TABLE "task" ADD CONSTRAINT "task_workspace_id_waiting_agent_id_fkey" FOREIGN KEY ("workspace_id", "waiting_agent_id") REFERENCES "actor"("workspace_id", "id") ON DELETE NO ACTION ON UPDATE NO ACTION DEFERRABLE INITIALLY DEFERRED;
 
-GRANT SELECT, INSERT, UPDATE ("state", "waiting_for", "hand_offs", "result_position", "reported_at", "ended_at") ON "task" TO company_app;
+GRANT SELECT, INSERT, UPDATE ("state", "waiting_for", "waiting_agent_id", "hand_offs", "result_position", "reported_at", "ended_at") ON "task" TO company_app;
 ALTER TABLE "task" ENABLE ROW LEVEL SECURITY;
 -- Either side sees the hand-off. Reading its answer still needs access to the task thread.
 CREATE POLICY visible ON "task" USING (workspace_id = scope_workspace() AND EXISTS (

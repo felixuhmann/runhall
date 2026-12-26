@@ -14,7 +14,13 @@ import {
 
 const mira = "aaaaaaaa-6f0c-4d0e-9d3b-0a4a3c1f7e11";
 const jay = "bbbbbbbb-6f0c-4d0e-9d3b-0a4a3c1f7e11";
-const question = { position: 1, kind: "question" as const, text: "Why?", by: mira };
+const question = {
+  position: 1,
+  kind: "question" as const,
+  delegateTo: null,
+  text: "Why?",
+  by: mira,
+};
 const search = { kind: "search" as const, query: "launch", found: 1 };
 type Draft = NonNullable<Conversation["run"]["draft"]>;
 const step = (position: number, reply: Partial<Omit<Draft, "doing">>) => ({
@@ -132,10 +138,10 @@ describe("a thread", () => {
       question,
       looked,
       step(3, { text: "Because." }),
-      { position: 4, kind: "question" as const, text: "Who decided?", by: mira },
+      { position: 4, kind: "question" as const, delegateTo: null, text: "Who decided?", by: mira },
       step(5, { lookups: [search] }),
       { position: 6, kind: "stopped" as const, text: "It was" },
-      { position: 7, kind: "question" as const, text: "Well?", by: mira },
+      { position: 7, kind: "question" as const, delegateTo: null, text: "Well?", by: mira },
     ];
     const complete = { ...first, status: "complete" as const };
     const stopped = { ...second, status: "stopped" as const };
@@ -158,7 +164,13 @@ describe("a thread", () => {
 });
 
 describe("a long thread", () => {
-  const message = { position: 3, kind: "message" as const, text: "Only this year", by: mira };
+  const message = {
+    position: 3,
+    kind: "message" as const,
+    delegateTo: null,
+    text: "Only this year",
+    by: mira,
+  };
   const summary = { position: 5, kind: "summary" as const, text: "So far", upTo: 4 };
   const steps = [2, 4, 6].map((position) => step(position, { lookups: [search] }));
   const [one, two, three] = steps;
@@ -220,7 +232,13 @@ const endingOf = (run: Parameters<typeof conversation>[1]) => {
 describe("the messages of a conversation", () => {
   const before = step(2, { lookups: [search] });
   const after = step(4, { lookups: [search, search] });
-  const added = { position: 3, kind: "message" as const, text: "Only this year", by: mira };
+  const added = {
+    position: 3,
+    kind: "message" as const,
+    delegateTo: null,
+    text: "Only this year",
+    by: mira,
+  };
 
   it("puts what someone adds between the work before and after it", () => {
     const events = [question, before, added, after, step(5, { text: "Because." })];
@@ -280,6 +298,7 @@ describe("the messages of a conversation", () => {
     const continued = {
       position: 3,
       kind: "continued" as const,
+      delegateTo: null,
       by: mira,
       reason: "model_failed" as const,
       text: null,

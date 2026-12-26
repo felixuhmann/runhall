@@ -13,7 +13,7 @@ import type {
   StopInput,
 } from "@company/shared";
 import { jobOf } from "../domain/agent.ts";
-import { namedIn, noteTo, resultsIn, toScreen, usedBy } from "../domain/run.ts";
+import { namedIn, resultsIn, toScreen, usedBy } from "../domain/run.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { agentFor } from "./agents.ts";
 import { enter } from "./gate.ts";
@@ -123,50 +123,36 @@ async function addressed(
   text: string | null,
   mention: Mention | undefined,
 ) {
-  if (mention && (!text?.startsWith("@") || !agentId)) {
-    throw new Problem("invalid");
-  }
-  if (!agentId || !text?.startsWith("@")) {
+  if (!mention) {
     return [];
   }
-  if (mention?.kind === "agent") {
+  if (!text?.startsWith("@") || !agentId) {
+    throw new Problem("invalid");
+  }
+  if (mention.kind === "agent") {
     if (!(await targets(records, agentId)).some(({ id }) => id === mention.id)) {
       throw new Problem("not_found");
     }
     return [];
   }
   if (!shared) {
-    if (mention) {
-      throw new Problem("invalid");
-    }
-    return [];
+    throw new Problem("invalid");
   }
-  const members = (await records.members()).map(({ userId, user }) => ({
-    id: userId,
-    name: user.name,
-  }));
-  if (mention && !members.some(({ id }) => id === mention.id)) {
+  const member = (await records.members()).find(({ userId }) => userId === mention.id);
+  if (!member) {
     throw new Problem("not_found");
   }
-  const to = mention ? [mention.id] : noteTo(members, text);
-  const people = [];
-  for (const { id, name } of members.filter((member) => to.includes(member.id))) {
-    const isReader = await records.actingAs(
-      id,
-      async () => (await records.agents.find(agentId))?.canUse,
-    );
-    if (!isReader) {
-      people.push(name);
-    }
+  const isReader = await records.actingAs(
+    mention.id,
+    async () => (await records.agents.find(agentId))?.canUse,
+  );
+  if (!isReader) {
+    throw new Problem("not_a_reader", { people: [member.user.name] });
   }
-  if (people.length > 0) {
-    throw new Problem("not_a_reader", { people });
-  }
-  return to;
+  return [mention.id];
 }
 
-const handOff = (mention: Mention | undefined) =>
-  mention?.kind === "agent" ? { delegateTo: mention.id } : {};
+const handOff = (mention: Mention | undefined) => (mention?.kind === "agent" ? mention.id : null);
 
 export async function ask(
   runtime: Runtime,
@@ -181,12 +167,6 @@ export async function ask(
         agentFor(entry, actor, agentId),
       )
     : null;
-  const to =
-    shared && agentId && question.startsWith("@")
-      ? await enter(database, { ...request, lock: "shared" }, ({ records }) =>
-          addressed(records, agentId, shared, question, mention),
-        )
-      : [];
   // An agent without a model says so. It never works on the default of Ask instead.
   const found = await (model || agent
     ? findModel(
@@ -194,7 +174,7 @@ export async function ask(
         { userId: actor.id },
         workspaceId,
         model ?? agent?.model ?? null,
-        to.length > 0,
+        mention?.kind === "person",
       )
     : findDefaultModel(runtime, { userId: actor.id }, workspaceId));
   await database.queue.ready();
@@ -206,9 +186,6 @@ export async function ask(
       throw new Problem("invalid");
     }
     const recipients = await addressed(records, agentId, shared, question, mention);
-    if (to.length && !recipients.length) {
-      throw new Problem("changed_elsewhere");
-    }
     // The model has to come from the version that the run gets.
     const isMoved = !model && current?.number !== agent?.number;
     if ("refusal" in found || isMoved) {
@@ -223,7 +200,7 @@ export async function ask(
           agent: current && agentId ? { id: agentId, kind: current.kind } : null,
           isShared: shared,
           question,
-          ...handOff(mention),
+          delegateTo: handOff(mention),
           note: recipients.length > 0 ? { id: randomUUID(), to: recipients } : null,
           picked: found.ask.picked,
         },
@@ -236,7 +213,8 @@ export async function ask(
     const [first] = conversation.events;
     if (
       (first?.kind !== "question" && first?.kind !== "note") ||
-      (first.kind === "question" && first.delegateTo !== handOff(mention).delegateTo) ||
+      (first.kind === "note") !== (mention?.kind === "person") ||
+      (first.kind === "question" && first.delegateTo !== handOff(mention)) ||
       (mention?.kind === "person" && (first.kind !== "note" || !first.to.includes(mention.id))) ||
       first.text !== question ||
       first.by !== actor.id ||
@@ -292,8 +270,8 @@ export async function say(
       (!("by" in said.content) ||
         said.content.by !== actor.id ||
         said.content.text !== text ||
-        ("delegateTo" in said.content ? said.content.delegateTo : undefined) !==
-          handOff(mention).delegateTo ||
+        (said.kind === "note") !== (mention?.kind === "person") ||
+        ("delegateTo" in said.content ? said.content.delegateTo : null) !== handOff(mention) ||
         (mention?.kind === "person" &&
           (said.kind !== "note" || !said.content.to.includes(mention.id))))
     ) {
@@ -321,7 +299,9 @@ export async function say(
         !(await runs.hasContinuedAfter({ conversationId, runId }, said.position)));
     if (status === "paused" && isContinue) {
       await checkAllowed();
-      const words = said ? { id: randomUUID(), text: null } : { id, text, ...handOff(mention) };
+      const words = said
+        ? { id: randomUUID(), text: null, delegateTo: null }
+        : { id, text, delegateTo: handOff(mention) };
       const edge = await records.tasks.of(conversationId);
       await runs.continue(
         { conversationId, runId, claim, reason },
@@ -337,7 +317,7 @@ export async function say(
         await runs.setHandOffs(runId, 0);
         await runs.addMessage(
           { conversationId, runId },
-          { id, text, by: actor.id, ...handOff(mention) },
+          { id, text, by: actor.id, delegateTo: handOff(mention) },
         );
       } else {
         await checkAllowed();
@@ -347,7 +327,7 @@ export async function say(
         await runs.followUp(
           { userId: actor.id, version },
           { conversationId, runId: randomUUID() },
-          { id, text, ...handOff(mention) },
+          { id, text, delegateTo: handOff(mention) },
           edge && !edge.endedAt ? run.requestId : undefined,
         );
         await settleTask(records, conversationId);

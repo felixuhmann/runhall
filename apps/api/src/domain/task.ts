@@ -14,10 +14,9 @@ export const assignment = z.object({
 });
 
 const task = z.object({ taskId: z.uuid(), agent: z.uuid(), title: z.string() });
-export const waitingFor = z.union([pauseReason, z.literal("subtask")]);
 export const reports = z.object({
   done: z.array(task.extend({ state: z.enum(["complete", "stopped"]), text: z.string() })),
-  waiting: z.array(task.extend({ reason: waitingFor })),
+  waiting: z.array(task.extend({ reason: pauseReason })),
 });
 export type Reports = z.infer<typeof reports>;
 
@@ -65,17 +64,30 @@ export function resultsMessage({ done, waiting }: Reports, names: Names) {
 /** Even a finished child keeps its caller busy until the caller has taken its report. */
 export function stateOf(
   run: { status: RunStatus; reason: string | null },
-  open: Array<{ state: string }>,
+  agentId: string,
+  open: Array<{ state: string; waitingFor: string | null; waitingAgentId: string | null }>,
 ) {
   if (
     run.status === "running" ||
     run.status === "queued" ||
     open.some(({ state }) => state !== "waiting")
   ) {
-    return { state: "working", waitingFor: null } as const;
+    return { state: "working", waitingFor: null, waitingAgentId: null } as const;
   }
-  if (run.status === "paused" || open.length > 0) {
-    return { state: "waiting", waitingFor: run.reason ?? "subtask" } as const;
+  if (run.status === "paused") {
+    return {
+      state: "waiting",
+      waitingFor: pauseReason.parse(run.reason),
+      waitingAgentId: agentId,
+    } as const;
   }
-  return { state: run.status, waitingFor: null } as const;
+  const [child] = open;
+  if (child) {
+    return {
+      state: "waiting",
+      waitingFor: child.waitingFor,
+      waitingAgentId: child.waitingAgentId,
+    } as const;
+  }
+  return { state: run.status, waitingFor: null, waitingAgentId: null } as const;
 }

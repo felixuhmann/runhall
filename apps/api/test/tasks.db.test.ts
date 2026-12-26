@@ -8,6 +8,7 @@ import {
   holdDeliveries,
   releaseDeliveries,
   unrestricted,
+  untilBlocked,
   join,
   modelServer,
   person,
@@ -118,7 +119,10 @@ it("delivers a waiting sibling by name, then its result after Continue", async (
   const target = await ask(calls(delegate(task("Pause here", legal), task())));
   const thread = await received(target);
   const waiting = thread.tasks.find((it) => it.state === "waiting");
-  expect(waiting?.reason).toBe("model_failed");
+  expect(waiting).toMatchObject({
+    reason: "model_failed",
+    waitingOn: { id: legal, name: "Legal", face: "📊" },
+  });
   expect(thread.events.at(-1)).toMatchObject({
     text: expect.stringContaining("Legal · Pause here (model failed)"),
   });
@@ -214,6 +218,18 @@ it(
       { timeout: 15_000, interval: 100 },
     );
     expect((await read(owner, paused)).agent?.name).toBe("Research");
+    await vi.waitFor(
+      async () => {
+        expect((await read(owner, target)).tasks).toMatchObject([
+          {
+            state: "waiting",
+            reason: "too_many_hand_offs",
+            waitingOn: { id: agentId, name: "Research", face: "📊" },
+          },
+        ]);
+      },
+      { timeout: 15_000 },
+    );
     await say(owner, paused, null);
     await received(target);
     const { tasks, log } = await stored(workspaceId);
@@ -420,3 +436,57 @@ it("stops a private agent's task before taking away its share", async () => {
   const thread = await received(target, 1, jay);
   expect(thread.tasks).toMatchObject([{ state: "stopped", conversationId: null }]);
 });
+
+it.each(["call", "delivery"])(
+  "Stop waits for the middle agent's %s and leaves no job that can start work",
+  async (during) => {
+    const { ask, workspaceId } = await team();
+    // Hold a hand-off or wake inside its transaction, before the next job is enqueued.
+    await unrestricted(async (tx) => {
+      await tx.$executeRaw`CREATE FUNCTION checkpoint() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN PERFORM pg_advisory_xact_lock(4900); RETURN NEW; END $$`;
+      if (during === "call") {
+        await tx.$executeRaw`CREATE TRIGGER checkpoint BEFORE INSERT ON task FOR EACH ROW
+        WHEN (NEW.title = 'Leaf') EXECUTE FUNCTION checkpoint()`;
+      } else {
+        await tx.$executeRaw`CREATE TRIGGER checkpoint BEFORE INSERT ON event FOR EACH ROW
+        WHEN (NEW.kind = 'results') EXECUTE FUNCTION checkpoint()`;
+      }
+    });
+    try {
+      const [target, stopping] = await unrestricted(async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(4900)`;
+        const target = await ask(calls(delegate(task(calls(delegate(task("Leaf")))))));
+        const { run } = await untilRun(owner, target, "complete");
+        await untilBlocked(tx);
+        // A shared reader still gets in. Stop, on the other hand, must wait for the worker.
+        await unrestricted(
+          (other) =>
+            other.$queryRaw`SELECT id FROM workspace WHERE id = ${workspaceId}::uuid FOR SHARE NOWAIT`,
+        );
+        const stopping = owner.ask(endpoints.stopRun, target, { runId: run.id });
+        await untilBlocked(tx, 2);
+        return [target, stopping] as const;
+      });
+      expect((await stopping).run.status).toBe("stopped");
+      const { runs, tasks } = await stored(workspaceId);
+      expect(tasks).toHaveLength(2);
+      expect(tasks.every((it) => it.reportedAt)).toBe(true);
+      expect(runs.filter((it) => it.status === "stopped")).toHaveLength(during === "call" ? 3 : 2);
+      await vi.waitFor(
+        async () => {
+          const active = await unrestricted(
+            (tx) => tx.$queryRaw`
+        SELECT id FROM pgboss.job WHERE data->>'workspaceId' = ${workspaceId} AND state <= 'active'`,
+          );
+          expect(active).toEqual([]);
+        },
+        { timeout: 15_000 },
+      );
+      expect((await stored(workspaceId)).runs).toEqual(runs);
+      expect((await read(owner, target)).events.some((it) => it.kind === "results")).toBe(false);
+    } finally {
+      await unrestricted((tx) => tx.$executeRaw`DROP FUNCTION checkpoint() CASCADE`);
+    }
+  },
+);

@@ -59,9 +59,6 @@ function labelOf({ state, reason, activity }: Task) {
   if (state === "stopped") {
     return "Stopped";
   }
-  if (reason === "subtask") {
-    return "Waiting on another task";
-  }
   if (reason) {
     return "Paused. " + pauseText[reason];
   }
@@ -158,7 +155,7 @@ function TaskRow({ caller, task, open }: { caller: string; task: Task; open: () 
           aria-label={`Continue ${title}`}
           disabled={change.isPending}
           onClick={
-            reason === "subtask" || reason === "model_removed"
+            task.waitingOn?.id !== agent.id || reason === "model_removed"
               ? open
               : () => change.mutate("continue")
           }

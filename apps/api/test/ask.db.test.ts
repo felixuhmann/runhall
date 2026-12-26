@@ -97,7 +97,13 @@ describe.concurrent("asking", () => {
       names: { [member.id]: "Member" },
       model: { connectionId: expect.any(String), model: "researcher" },
       events: [
-        { position: 1, kind: "question", text: "Why did the launch move?", by: member.id },
+        {
+          position: 1,
+          kind: "question",
+          delegateTo: null,
+          text: "Why did the launch move?",
+          by: member.id,
+        },
         {
           position: 2,
           kind: "step",
@@ -500,7 +506,13 @@ describe.concurrent("a follow-up", () => {
     expect(asked).toMatchObject({ earlier: [run], run: { status: "queued", used: null } });
     expect(asked.events).toEqual([
       ...events,
-      { position: events.length + 1, kind: "question", text: second, by: member.id },
+      {
+        position: events.length + 1,
+        kind: "question",
+        delegateTo: null,
+        text: second,
+        by: member.id,
+      },
     ]);
     const complete = await untilRun(member, target, "complete");
     expect(complete.events.slice(0, events.length)).toEqual(events);
