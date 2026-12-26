@@ -216,6 +216,7 @@ test("a person asks a follow-up, and finds the conversation again", async ({ bro
 
   await page.getByRole("link", { name: "New question" }).click();
   await expect(page.getByLabel("Question")).toBeFocused();
+  await expect(page.getByRole("link", { name: "Why did the launch move?" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Who decided that?" })).toHaveCount(0);
   await page.getByRole("link", { name: "Why did the launch move?" }).click();
   await expect(page).toHaveURL(address);

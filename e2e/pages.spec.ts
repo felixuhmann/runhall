@@ -204,7 +204,8 @@ test("losing access empties the screen and the page list without a reload", asyn
   await restrict(mira, pay);
   await expect(mira.getByText(/^Only Mira Klein · Edited by/u)).toBeVisible();
   await findsNothing(ana, "spring");
-  await ana.getByRole("link", { name: "Inbox" }).click();
+  await inList(ana, "Home").click();
+  await expect(heading(ana, "Home")).toBeVisible();
   await expect(inList(ana, "Pay rises")).toHaveCount(0);
 });
 
