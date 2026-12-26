@@ -54,6 +54,6 @@ The offline walkthrough keeps one section per view and a template per example. F
 
 ## Working on requirements
 
-Edit the feature files under [docs/requirements](docs/requirements/). Each story has a stable ID, role, goal, acceptance criteria and source link. Phase hints in the source files are provisional. The full catalog is organized by feature and carries no release sequencing. Keep a Mermaid flow with each feature. Record changes in dated notes. Regenerate both indexes with `pnpm run catalog`. The workspace build also includes catalog generation. Do not edit the indexes manually.
+Edit the feature files under [docs/requirements](docs/requirements/). Each story has a stable ID, role, goal, acceptance criteria and source link. Phase hints in the source files are provisional. The full catalog is organized by feature and carries no release sequencing. Keep a Mermaid flow with each feature. Record changes in dated notes. Regenerate both indexes with `pnpm run catalog`. Do not edit the indexes manually.
 
 [Engineering playbook](https://felixuhmann.com/blog/agentic-engineering) · [Contributor instructions](AGENTS.md) · [License](LICENSE)
