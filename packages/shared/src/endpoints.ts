@@ -55,6 +55,13 @@ interface Endpoint {
   output: z.ZodType;
 }
 
+/** The names in a path, such as `pageId` in `/pages/:pageId`. */
+export type PathParam<Path extends string> = Path extends `${string}:${infer Name}/${infer Rest}`
+  ? Name | PathParam<Rest>
+  : Path extends `${string}:${infer Name}`
+    ? Name
+    : never;
+
 const nothing = z.null();
 const workspacePath = "/api/workspaces/:workspaceId";
 const pagePath = `${workspacePath}/pages/:pageId` as const;

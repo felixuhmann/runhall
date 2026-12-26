@@ -1,4 +1,5 @@
 import { endpoints } from "@company/shared";
+import type { PathParam } from "@company/shared";
 import type { Context, Hono, MiddlewareHandler } from "hono";
 import { streamSSE } from "hono/streaming";
 import { rateLimiter } from "hono-rate-limiter";
@@ -69,42 +70,18 @@ interface Endpoint<Path extends string, Input extends z.ZodType, Output extends 
   output: Output;
 }
 
-type ParamName<Path extends string> = Path extends `${string}:${infer Name}/${infer Rest}`
-  ? Name | ParamName<Rest>
-  : Path extends `${string}:${infer Name}`
-    ? Name
-    : never;
-
 interface Call<Path extends string, Input extends z.ZodType> {
   input: z.output<Input>;
-  /** An ID in the path. */
-  param: (name: ParamName<Path>) => string;
-  /** A counting number in the path. */
-  number: (name: ParamName<Path>) => number;
+  /** What the names in the path stand for, already checked. */
+  params: Record<PathParam<Path>, string>;
   /** Aborts when the caller hangs up. */
   signal: AbortSignal;
 }
 
 const id = z.uuid().toLowerCase();
-const countingNumber = z
-  .string()
-  .regex(/^[1-9]\d{0,8}$/u)
-  .transform(Number);
-
-const pageIn = (param: (name: "workspaceId" | "pageId") => string) => ({
-  workspaceId: param("workspaceId"),
-  pageId: param("pageId"),
-});
-
-const conversationIn = (param: (name: "workspaceId" | "conversationId") => string) => ({
-  workspaceId: param("workspaceId"),
-  conversationId: param("conversationId"),
-});
-
-const connectionIn = (param: (name: "workspaceId" | "connectionId") => string) => ({
-  workspaceId: param("workspaceId"),
-  connectionId: param("connectionId"),
-});
+const countingNumber = z.string().regex(/^[1-9]\d{0,8}$/u);
+/** The names in a path that stand for a counting number. All others stand for an ID. */
+const numbers = new Set(["revision", "position"]);
 
 function parse<S extends z.ZodType>(schema: S, value: unknown): z.output<S> {
   const { data, error } = schema.safeParse(value);
@@ -131,19 +108,17 @@ async function readCall<Path extends string, Input extends z.ZodType>(
   c: Context<AppEnv>,
   schema: Input,
 ): Promise<Call<Path, Input>> {
-  const read = <Value extends z.ZodType>(name: string, value: Value): z.output<Value> => {
-    const { data, error } = value.safeParse(c.req.param(name));
-    if (error) {
-      throw new Problem("not_found");
-    }
-    return data;
-  };
-  return {
-    input: schema.type === "null" ? parse(schema, null) : await readBody(c, schema),
-    param: (name) => read(name, id),
-    number: (name) => read(name, countingNumber),
-    signal: c.req.raw.signal,
-  };
+  const input = schema.type === "null" ? parse(schema, null) : await readBody(c, schema);
+  const params: Record<string, string> = Object.fromEntries(
+    Object.entries(c.req.param()).map(([name, value]) => {
+      const { data, error } = (numbers.has(name) ? countingNumber : id).safeParse(value);
+      if (error) {
+        throw new Problem("not_found");
+      }
+      return [name, data];
+    }),
+  );
+  return { input, params, signal: c.req.raw.signal };
 }
 
 interface Guards {
@@ -212,151 +187,102 @@ export function registerRoutes(
     editInstallation(runtime, actor, input),
   );
 
-  signedIn(endpoints.createWorkspace, (actor, { input, param }) =>
-    createWorkspace(runtime, actor, param("workspaceId"), input),
+  signedIn(endpoints.createWorkspace, (actor, { input, params }) =>
+    createWorkspace(runtime, actor, params.workspaceId, input),
   );
-  signedIn(endpoints.workspace, (actor, { param }) =>
-    readWorkspace(runtime, actor, param("workspaceId")),
+  signedIn(endpoints.workspace, (actor, { params }) =>
+    readWorkspace(runtime, actor, params.workspaceId),
   );
-  signedIn(endpoints.editWorkspace, (actor, { input, param }) =>
-    editWorkspace(runtime, actor, param("workspaceId"), input),
+  signedIn(endpoints.editWorkspace, (actor, { input, params }) =>
+    editWorkspace(runtime, actor, params.workspaceId, input),
   );
-  signedIn(endpoints.deleteWorkspace, (actor, { param }) =>
-    deleteWorkspace(runtime, actor, param("workspaceId")),
+  signedIn(endpoints.deleteWorkspace, (actor, { params }) =>
+    deleteWorkspace(runtime, actor, params.workspaceId),
   );
-  signedIn(endpoints.transferOwnership, (actor, { input, param }) =>
-    transferOwnership(runtime, actor, {
-      workspaceId: param("workspaceId"),
-      userId: input.userId,
-    }),
+  signedIn(endpoints.transferOwnership, (actor, { input, params }) =>
+    transferOwnership(runtime, actor, { ...params, userId: input.userId }),
   );
 
-  signedIn(endpoints.people, (actor, { param }) =>
-    listPeople(runtime, actor, param("workspaceId")),
+  signedIn(endpoints.people, (actor, { params }) => listPeople(runtime, actor, params.workspaceId));
+  signedIn(endpoints.changeRole, (actor, { input, params }) =>
+    changeRole(runtime, actor, params, input.role),
   );
-  signedIn(endpoints.changeRole, (actor, { input, param }) =>
-    changeRole(
-      runtime,
-      actor,
-      { workspaceId: param("workspaceId"), userId: param("userId") },
-      input.role,
-    ),
-  );
-  signedIn(endpoints.removeMember, (actor, { param }) =>
-    removeMember(runtime, actor, {
-      workspaceId: param("workspaceId"),
-      userId: param("userId"),
-    }),
-  );
+  signedIn(endpoints.removeMember, (actor, { params }) => removeMember(runtime, actor, params));
   emailing(
     endpoints.sendPasswordReset,
-    ({ param }) => param("userId"),
-    (actor, { param }) =>
-      sendPasswordReset(runtime, actor, {
-        workspaceId: param("workspaceId"),
-        userId: param("userId"),
-      }),
+    ({ params }) => params.userId,
+    (actor, { params }) => sendPasswordReset(runtime, actor, params),
   );
   emailing(
     endpoints.invite,
     ({ input }) => input.email,
-    (actor, { input, param }) => invite(runtime, actor, param("workspaceId"), input),
+    (actor, { input, params }) => invite(runtime, actor, params.workspaceId, input),
   );
   emailing(
     endpoints.resendInvitation,
-    ({ param }) => param("invitationId"),
-    (actor, { param }) =>
-      resendInvitation(runtime, actor, param("workspaceId"), param("invitationId")),
+    ({ params }) => params.invitationId,
+    (actor, { params }) =>
+      resendInvitation(runtime, actor, params.workspaceId, params.invitationId),
   );
-  signedIn(endpoints.revokeInvitation, (actor, { param }) =>
-    revokeInvitation(runtime, actor, param("workspaceId"), param("invitationId")),
-  );
-
-  signedIn(endpoints.saveReadRole, (actor, { input, param }) =>
-    saveReadRole(
-      runtime,
-      actor,
-      { workspaceId: param("workspaceId"), roleId: param("roleId") },
-      input,
-    ),
-  );
-  signedIn(endpoints.deleteReadRole, (actor, { param }) =>
-    deleteReadRole(runtime, actor, {
-      workspaceId: param("workspaceId"),
-      roleId: param("roleId"),
-    }),
+  signedIn(endpoints.revokeInvitation, (actor, { params }) =>
+    revokeInvitation(runtime, actor, params.workspaceId, params.invitationId),
   );
 
-  signedIn(endpoints.pages, (actor, { param }) => listPages(runtime, actor, param("workspaceId")));
-  signedIn(endpoints.createPage, (actor, { input, param }) =>
-    createPage(runtime, actor, param("workspaceId"), input),
+  signedIn(endpoints.saveReadRole, (actor, { input, params }) =>
+    saveReadRole(runtime, actor, params, input),
   );
-  signedIn(endpoints.page, (actor, { param }) => readPage(runtime, actor, pageIn(param)));
-  signedIn(endpoints.movePage, (actor, { input, param }) =>
-    movePage(runtime, actor, pageIn(param), input),
+  signedIn(endpoints.deleteReadRole, (actor, { params }) => deleteReadRole(runtime, actor, params));
+
+  signedIn(endpoints.pages, (actor, { params }) => listPages(runtime, actor, params.workspaceId));
+  signedIn(endpoints.createPage, (actor, { input, params }) =>
+    createPage(runtime, actor, params.workspaceId, input),
   );
-  signedIn(endpoints.savePage, (actor, { input, param }) =>
-    savePage(runtime, actor, pageIn(param), input),
+  signedIn(endpoints.page, (actor, { params }) => readPage(runtime, actor, params));
+  signedIn(endpoints.movePage, (actor, { input, params }) =>
+    movePage(runtime, actor, params, input),
   );
-  signedIn(endpoints.setPageAccess, (actor, { input, param }) =>
-    setPageAccess(runtime, actor, pageIn(param), input),
+  signedIn(endpoints.savePage, (actor, { input, params }) =>
+    savePage(runtime, actor, params, input),
   );
-  signedIn(endpoints.trashPage, (actor, { param }) => trashPage(runtime, actor, pageIn(param)));
-  signedIn(endpoints.restorePage, (actor, { param }) => restorePage(runtime, actor, pageIn(param)));
-  signedIn(endpoints.trash, (actor, { param }) => listTrash(runtime, actor, param("workspaceId")));
-  signedIn(endpoints.pageRevisions, (actor, { param }) =>
-    listRevisions(runtime, actor, pageIn(param)),
+  signedIn(endpoints.setPageAccess, (actor, { input, params }) =>
+    setPageAccess(runtime, actor, params, input),
   );
-  signedIn(endpoints.pageRevision, (actor, { number, param }) =>
-    readRevision(runtime, actor, pageIn(param), number("revision")),
+  signedIn(endpoints.trashPage, (actor, { params }) => trashPage(runtime, actor, params));
+  signedIn(endpoints.restorePage, (actor, { params }) => restorePage(runtime, actor, params));
+  signedIn(endpoints.trash, (actor, { params }) => listTrash(runtime, actor, params.workspaceId));
+  signedIn(endpoints.pageRevisions, (actor, { params }) => listRevisions(runtime, actor, params));
+  signedIn(endpoints.pageRevision, (actor, { params }) =>
+    readRevision(runtime, actor, params, Number(params.revision)),
   );
-  signedIn(endpoints.completeText, (actor, { input, param, signal }) =>
-    complete(
-      runtime,
-      actor,
-      { ...pageIn(param), signal: AbortSignal.any([closing, signal]) },
-      input,
-    ),
+  signedIn(endpoints.completeText, (actor, { input, params, signal }) =>
+    complete(runtime, actor, { ...params, signal: AbortSignal.any([closing, signal]) }, input),
   );
-  signedIn(endpoints.rewriteText, (actor, { input, param, signal }) =>
-    rewrite(
-      runtime,
-      actor,
-      { ...pageIn(param), signal: AbortSignal.any([closing, signal]) },
-      input,
-    ),
+  signedIn(endpoints.rewriteText, (actor, { input, params, signal }) =>
+    rewrite(runtime, actor, { ...params, signal: AbortSignal.any([closing, signal]) }, input),
   );
-  signedIn(endpoints.searchPages, (actor, { input, param }) =>
-    searchPages(runtime, actor, param("workspaceId"), input.query),
+  signedIn(endpoints.searchPages, (actor, { input, params }) =>
+    searchPages(runtime, actor, params.workspaceId, input.query),
   );
 
-  signedIn(endpoints.conversations, (actor, { input, param }) =>
-    listConversations(runtime, actor, param("workspaceId"), input),
+  signedIn(endpoints.conversations, (actor, { input, params }) =>
+    listConversations(runtime, actor, params.workspaceId, input),
   );
-  signedIn(endpoints.ask, (actor, { input, param }) =>
-    ask(runtime, actor, conversationIn(param), input),
+  signedIn(endpoints.ask, (actor, { input, params }) => ask(runtime, actor, params, input));
+  signedIn(endpoints.conversation, (actor, { params }) => readConversation(runtime, actor, params));
+  signedIn(endpoints.stepResults, (actor, { params }) =>
+    readStepResults(runtime, actor, params, Number(params.position)),
   );
-  signedIn(endpoints.conversation, (actor, { param }) =>
-    readConversation(runtime, actor, conversationIn(param)),
-  );
-  signedIn(endpoints.stepResults, (actor, { number, param }) =>
-    readStepResults(runtime, actor, conversationIn(param), number("position")),
-  );
-  signedIn(endpoints.say, (actor, { input, param }) =>
-    say(runtime, actor, conversationIn(param), input),
-  );
-  signedIn(endpoints.stopRun, (actor, { input, param }) =>
-    stopRun(runtime, actor, conversationIn(param), input),
-  );
+  signedIn(endpoints.say, (actor, { input, params }) => say(runtime, actor, params, input));
+  signedIn(endpoints.stopRun, (actor, { input, params }) => stopRun(runtime, actor, params, input));
   const { conversationStream } = endpoints;
   app.on(conversationStream.method, conversationStream.path, authenticate, async (c) => {
-    const { param } = await readCall<typeof conversationStream.path, z.ZodNull>(
+    const { params } = await readCall<typeof conversationStream.path, z.ZodNull>(
       c,
       conversationStream.input,
     );
     const gone = new AbortController();
-    const updates = followConversation(runtime, c.get("actor"), conversationIn(param), {
-      after: countingNumber.safeParse(c.req.header("last-event-id")).data ?? 0,
+    const updates = followConversation(runtime, c.get("actor"), params, {
+      after: Number(countingNumber.safeParse(c.req.header("last-event-id")).data ?? 0),
       signal: AbortSignal.any([closing, gone.signal]),
     });
     // The first look decides whether there is a stream or a normal failure.
@@ -383,29 +309,27 @@ export function registerRoutes(
     });
   });
 
-  signedIn(endpoints.modelSettings, (actor, { param }) =>
-    listModels(runtime, actor, param("workspaceId")),
+  signedIn(endpoints.modelSettings, (actor, { params }) =>
+    listModels(runtime, actor, params.workspaceId),
   );
-  signedIn(endpoints.saveConnection, (actor, { input, param }) =>
-    saveConnection(runtime, actor, connectionIn(param), input),
+  signedIn(endpoints.saveConnection, (actor, { input, params }) =>
+    saveConnection(runtime, actor, params, input),
   );
-  signedIn(endpoints.removeConnection, (actor, { param }) =>
-    removeConnection(runtime, actor, connectionIn(param)),
+  signedIn(endpoints.removeConnection, (actor, { params }) =>
+    removeConnection(runtime, actor, params),
   );
-  signedIn(endpoints.offeredModels, (actor, { param }) =>
-    listOffered(runtime, actor, connectionIn(param)),
+  signedIn(endpoints.offeredModels, (actor, { params }) => listOffered(runtime, actor, params));
+  signedIn(endpoints.addModel, (actor, { input, params }) =>
+    addModel(runtime, actor, params, input.name),
   );
-  signedIn(endpoints.addModel, (actor, { input, param }) =>
-    addModel(runtime, actor, connectionIn(param), input.name),
+  signedIn(endpoints.removeModel, (actor, { input, params }) =>
+    removeModel(runtime, actor, params, input.name),
   );
-  signedIn(endpoints.removeModel, (actor, { input, param }) =>
-    removeModel(runtime, actor, connectionIn(param), input.name),
+  signedIn(endpoints.setAskModel, (actor, { input, params }) =>
+    pickAskModel(runtime, actor, params.workspaceId, input),
   );
-  signedIn(endpoints.setAskModel, (actor, { input, param }) =>
-    pickAskModel(runtime, actor, param("workspaceId"), input),
-  );
-  signedIn(endpoints.setBudget, (actor, { input, param }) =>
-    setBudget(runtime, actor, param("workspaceId"), input.budget),
+  signedIn(endpoints.setBudget, (actor, { input, params }) =>
+    setBudget(runtime, actor, params.workspaceId, input.budget),
   );
 
   open(endpoints.previewInvitation, ({ input }) => previewInvitation(runtime, input));

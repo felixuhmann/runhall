@@ -1,12 +1,6 @@
 import { problem } from "@company/shared";
-import type { ProblemCode } from "@company/shared";
+import type { PathParam, ProblemCode } from "@company/shared";
 import { z } from "zod";
-
-type PathParam<Path extends string> = Path extends `${string}:${infer Name}/${infer Rest}`
-  ? Name | PathParam<Rest>
-  : Path extends `${string}:${infer Name}`
-    ? Name
-    : never;
 
 interface Endpoint<Path extends string, Input extends z.ZodType, Output extends z.ZodType> {
   method: string;
