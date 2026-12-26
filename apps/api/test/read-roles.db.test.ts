@@ -89,15 +89,6 @@ describe("a role", () => {
     });
   });
 
-  it("ends with a membership and does not return with a new one", async () => {
-    const workspaceId = await team();
-    const finance = await addRole(workspaceId, "Finance", [kim]);
-    const page = await addPage(owner, workspaceId, { access: forRoles(finance) });
-    await owner.ask(endpoints.removeMember, { workspaceId, userId: kim.id }, null);
-    await join(owner, workspaceId, kim);
-    await expect(canRead(kim, workspaceId, page.id)).resolves.toBe(false);
-  });
-
   it("is seen by everyone and changed by the owner only", async () => {
     const workspaceId = await team();
     const finance = await addRole(workspaceId, "Finance", [kim]);

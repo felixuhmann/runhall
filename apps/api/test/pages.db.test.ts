@@ -593,7 +593,11 @@ describe("page access", () => {
 
   it("ends with a membership and does not return with a new one", async () => {
     const workspaceId = await team();
-    const page = await addPage(ana, workspaceId, { access: only(kim) });
+    const roleId = randomUUID();
+    const role = { name: "Finance", memberIds: [kim.id] };
+    await owner.ask(endpoints.saveReadRole, { workspaceId, roleId }, role);
+    const access = { kind: "selected" as const, readerIds: [kim.id], roleIds: [roleId] };
+    const page = await addPage(ana, workspaceId, { access });
     await expect(read(kim, workspaceId, page)).resolves.toMatchObject({ title: "Pay" });
     for (const reader of [kim, ana]) {
       await owner.ask(endpoints.removeMember, { workspaceId, userId: reader.id }, null);
@@ -604,7 +608,7 @@ describe("page access", () => {
     }
     // Nobody but the owner is left, so the page is not lost.
     await expect(read(owner, workspaceId, page)).resolves.toMatchObject({
-      access: { kind: "selected", readers: [], roles: [] },
+      access: { kind: "selected", readers: [], roles: [{ id: roleId, name: "Finance" }] },
     });
   });
 

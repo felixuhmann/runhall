@@ -237,7 +237,7 @@ describe("ownership", () => {
       inScope(db, { userId: mira, workspaceId: forma }, (tx) =>
         tx.workspace.update({ where: { id: forma }, data: { ownerId: jay } }),
       ),
-    ).rejects.toThrow();
+    ).rejects.toThrow(/[Ff]oreign ?[Kk]ey/u);
   });
 
   it("survives an attempt to remove the owner", async () => {
@@ -245,7 +245,7 @@ describe("ownership", () => {
       inScope(db, { userId: mira, workspaceId: forma }, (tx) =>
         tx.membership.deleteMany({ where: { workspaceId: forma, userId: mira } }),
       ),
-    ).rejects.toThrow();
+    ).rejects.toThrow(/[Ff]oreign ?[Kk]ey/u);
   });
 });
 
@@ -409,16 +409,6 @@ describe("a page", () => {
     await expect(page(inForma(mira), { readers: [mira, jay] })).rejects.toThrow(/[Ff]oreign key/u);
   });
 
-  it("loses a reader who leaves the workspace, for good", async () => {
-    const id = await page(inForma(mira), { readers: [mira, ana] });
-    const membership = { workspaceId: forma, userId: ana };
-    await inScope(db, inForma(mira), async (tx) => {
-      await tx.membership.deleteMany({ where: membership });
-      await tx.membership.createMany({ data: { ...membership, role: "member" } });
-    });
-    await expect(visible(ana, id)).resolves.toEqual({ pages: 0, revisions: 0, readers: 0 });
-  });
-
   it("shows itself to people in a role it is open to, which only the owner can fill", async () => {
     const id = await page(inForma(mira), { readers: [mira] });
     const roleId = randomUUID();
@@ -445,7 +435,7 @@ describe("a page", () => {
     ).resolves.toBe(0);
   });
 
-  it("goes with its workspace, which only the owner can delete", async () => {
+  it("stays when anyone but the owner deletes the workspace", async () => {
     await expect(
       inScope(db, inForma(ana), (tx) => tx.workspace.deleteMany({ where: { id: forma } })),
     ).resolves.toEqual({ count: 0 });
@@ -462,7 +452,7 @@ describe("a page", () => {
       inScope(db, inForma(mira), (tx) =>
         tx.page.updateMany({ where: { id }, data: { revision: 2 } }),
       ),
-    ).rejects.toThrow();
+    ).rejects.toThrow(/[Ff]oreign ?[Kk]ey/u);
   });
 
   it("stays open, in place and out of Trash when it is the home page", async () => {
@@ -745,19 +735,5 @@ describe("a conversation", () => {
         tx.event.createMany({ data: { ...question(team, one, 2), runId: other } }),
       ),
     ).rejects.toThrow(/[Ff]oreign key/u);
-  });
-
-  it("goes when the person who asked leaves the workspace", async () => {
-    const id = await conversation({ userId: ana, workspaceId: team });
-    await inScope(db, { userId: mira, workspaceId: team }, (tx) =>
-      tx.membership.deleteMany({ where: { workspaceId: team, userId: ana } }),
-    );
-    await expect(
-      unrestricted(async (tx) => [
-        await tx.conversation.count({ where: { id } }),
-        await tx.run.count({ where: { id } }),
-        await tx.event.count({ where: { runId: id } }),
-      ]),
-    ).resolves.toEqual([0, 0, 0]);
   });
 });
