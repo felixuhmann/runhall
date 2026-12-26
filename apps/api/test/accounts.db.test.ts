@@ -139,8 +139,8 @@ describe("confirming an address", () => {
     const invited = signUpFrom("/join/a/b");
     expect((await invited.sent).status).toBe(200);
     await tokenFor(invited.email, VERIFY_PATH);
-    const [mail] = await mailTo(invited.email);
-    expect(mail?.Text).toContain("&next=%2Fjoin%2Fa%2Fb");
+    const [mail] = mailTo(invited.email);
+    expect(mail?.text).toContain("&next=%2Fjoin%2Fa%2Fb");
     expect((await signUpFrom("https://elsewhere.example/").sent).status).toBe(403);
   });
 
@@ -162,7 +162,7 @@ describe("signing up with a taken address", () => {
       );
     }
     await vi.waitFor(async () => {
-      const subjects = (await mailTo(mira.email)).map(({ Subject }) => Subject);
+      const subjects = mailTo(mira.email).map(({ subject }) => subject);
       expect(subjects).toContain("You already have a Runhall account");
     });
     expect((await signIn(mira, mira.email, PASSWORD)).status).toBe(200);
@@ -179,8 +179,8 @@ describe("signing up again before confirming", () => {
       password: NEW_PASSWORD,
     });
     const token = await tokenFor(email, RESET_PATH);
-    const [mail] = await mailTo(email);
-    expect(mail?.Subject).toBe("Finish creating your Runhall account");
+    const [mail] = mailTo(email);
+    expect(mail?.subject).toBe("Finish creating your Runhall account");
     expect((await signIn(browser(), email, NEW_PASSWORD)).status).toBe(401);
 
     expect((await reset(token, "a third long password")).status).toBe(200);
@@ -246,7 +246,7 @@ describe("a password reset", () => {
     const mira = await person();
     const older = await requestReset(mira.email);
     await browser().send("POST", "/api/auth/request-password-reset", { email: mira.email });
-    await vi.waitFor(async () => expect(await mailTo(mira.email)).toHaveLength(3));
+    await vi.waitFor(() => expect(mailTo(mira.email)).toHaveLength(3));
     const newer = await tokenFor(mira.email, RESET_PATH);
     expect(newer).not.toBe(older);
     expect((await reset(newer)).status).toBe(200);
@@ -287,7 +287,7 @@ describe("a password reset", () => {
     const expected = await ask(unknown);
     await expect(ask(mira.email)).resolves.toEqual(expected);
     await expect(ask(mira.email, broken)).resolves.toEqual(expected);
-    await expect(mailTo(unknown)).resolves.toEqual([]);
+    expect(mailTo(unknown)).toEqual([]);
 
     await vi.waitFor(() => expect(logged).toHaveBeenCalledOnce());
     const line = JSON.stringify(logged.mock.calls);

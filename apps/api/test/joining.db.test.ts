@@ -8,7 +8,6 @@ import {
   inviteToken,
   join,
   later,
-  mailTo,
   newEmail,
   outcome,
   PASSWORD,
@@ -111,7 +110,6 @@ describe("a dead link", () => {
       id: invitationId,
       role: "member",
     });
-    await vi.waitFor(async () => expect(await mailTo(jay.email)).toHaveLength(4));
     const last = await tokenFor(jay.email, "/join/" + workspaceId + "/");
     await expect(preview(workspaceId, first)).resolves.toEqual(gone);
     await accept(jay, workspaceId, last);

@@ -14,10 +14,6 @@ import type { Person } from "./harness.ts";
 import { MODEL_KEY } from "./model-server.ts";
 import { startWorkerProcess } from "./worker-process.ts";
 
-vi.hoisted(() => {
-  process.env.DATABASE_URL = process.env.WORKERS_DATABASE_URL;
-});
-
 let owner: Person;
 
 beforeAll(async () => {

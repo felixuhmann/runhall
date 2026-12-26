@@ -1,9 +1,9 @@
-import { connect } from "@company/db";
 import { endpoints } from "@company/shared";
-import { afterAll, beforeEach, describe, expect, it } from "vite-plus/test";
+import { beforeEach, describe, expect, it } from "vite-plus/test";
 import { z } from "zod";
 import {
   browser,
+  db,
   found,
   inviteToken,
   newEmail,
@@ -13,16 +13,9 @@ import {
   problem,
   RESET_PATH,
   signUp,
-  startApp,
   tokenFor,
-  UNCLAIMED_DATABASE_URL,
   VERIFY_PATH,
 } from "./harness.ts";
-
-const db = connect(UNCLAIMED_DATABASE_URL);
-afterAll(() => db.$disconnect());
-const app = startApp({ databaseUrl: UNCLAIMED_DATABASE_URL });
-const visitor = () => browser(app);
 
 // The API cannot release an installation, so this steps out of its role.
 beforeEach(() =>
@@ -32,12 +25,12 @@ beforeEach(() =>
   ]),
 );
 
-const policy = async () => (await visitor().ask(endpoints.signUpPolicy, {}, null)).signUps;
+const policy = async () => (await browser().ask(endpoints.signUpPolicy, {}, null)).signUps;
 const signIn = (email: string, password = PASSWORD) =>
-  visitor().send("POST", "/api/auth/sign-in/email", { email, password });
+  browser().send("POST", "/api/auth/sign-in/email", { email, password });
 const confirm = async (email: string) => {
   const token = await tokenFor(email, VERIFY_PATH);
-  return visitor().send("GET", "/api/auth/verify-email?token=" + token);
+  return browser().send("GET", "/api/auth/verify-email?token=" + token);
 };
 const errorOf = async (request: Promise<Response>) => {
   const response = await request;
@@ -48,12 +41,12 @@ const errorOf = async (request: Promise<Response>) => {
 /** Signs up without confirming. */
 async function applicant() {
   const email = newEmail();
-  expect((await signUp(visitor(), email)).status).toBe(200);
+  expect((await signUp(browser(), email)).status).toBe(200);
   return email;
 }
 
 const accept = async (email: string, link: { workspaceId: string; token: string }) => {
-  const invitee = visitor();
+  const invitee = browser();
   await invitee.send("POST", "/api/auth/sign-in/email", { email, password: "chosen by jay" });
   return invitee.ask(endpoints.acceptInvitation, {}, link);
 };
@@ -62,20 +55,20 @@ const details = { name: "Jay", password: "chosen by jay" };
 describe("a new installation", () => {
   it("makes the first person its admin, then takes only invited people", async () => {
     await expect(policy()).resolves.toBe("first");
-    const admin = await person("Admin", app);
+    const admin = await person("Admin");
     await expect(admin.ask(endpoints.me, {}, null)).resolves.toMatchObject({
       installation: { openSignUps: false },
     });
     await expect(policy()).resolves.toBe("invited");
     const refused = [403, "invite_only"];
-    await expect(errorOf(signUp(visitor(), newEmail()))).resolves.toEqual(refused);
-    await expect(errorOf(signUp(visitor(), admin.email))).resolves.toEqual(refused);
+    await expect(errorOf(signUp(browser(), newEmail()))).resolves.toEqual(refused);
+    await expect(errorOf(signUp(browser(), admin.email))).resolves.toEqual(refused);
   });
 
   it("belongs to the first confirmed address, not the first one typed", async () => {
     const mistyped = await applicant();
     await expect(policy()).resolves.toBe("first");
-    const admin = await person("Admin", app);
+    const admin = await person("Admin");
     expect((await admin.ask(endpoints.me, {}, null)).installation).not.toBeNull();
 
     await expect(errorOf(confirm(mistyped))).resolves.toEqual([403, "invite_only"]);
@@ -92,22 +85,22 @@ describe("a new installation", () => {
 
   it("does not let a password reset around the rule", async () => {
     const early = await applicant();
-    await person("Admin", app);
-    await visitor().send("POST", "/api/auth/request-password-reset", { email: early });
+    await person("Admin");
+    await browser().send("POST", "/api/auth/request-password-reset", { email: early });
     const token = await tokenFor(early, RESET_PATH);
     const body = { token, newPassword: PASSWORD };
-    expect((await visitor().send("POST", "/api/auth/reset-password", body)).status).toBe(200);
+    expect((await browser().send("POST", "/api/auth/reset-password", body)).status).toBe(200);
     expect((await signIn(early)).status).toBe(403);
   });
 });
 
 describe("sign-ups", () => {
   it("open and close by the admin's choice alone", async () => {
-    const admin = await person("Admin", app);
+    const admin = await person("Admin");
     await admin.ask(endpoints.editInstallation, {}, { openSignUps: true });
     await expect(policy()).resolves.toBe("open");
     const late = await applicant();
-    const other = await person("Other", app);
+    const other = await person("Other");
     expect((await other.ask(endpoints.me, {}, null)).installation).toBeNull();
     await expect(
       outcome(other.call(endpoints.editInstallation, {}, { openSignUps: false })),
@@ -121,24 +114,24 @@ describe("sign-ups", () => {
 
 describe("an invitation", () => {
   it("creates a confirmed account while sign-ups are closed", async () => {
-    const admin = await person("Admin", app);
+    const admin = await person("Admin");
     const workspaceId = await found(admin);
     const email = newEmail();
     const link = { workspaceId, token: await inviteToken(admin, workspaceId, email) };
-    await visitor().ask(endpoints.signUpInvited, {}, { ...link, ...details });
+    await browser().ask(endpoints.signUpInvited, {}, { ...link, ...details });
     await expect(accept(email, link)).resolves.toMatchObject({ id: workspaceId });
   });
 
   it("replaces an unconfirmed account and leaves a confirmed one alone", async () => {
     const email = await applicant();
-    const admin = await person("Admin", app);
+    const admin = await person("Admin");
     const workspaceId = await found(admin);
     const link = { workspaceId, token: await inviteToken(admin, workspaceId, email) };
-    await visitor().ask(endpoints.signUpInvited, {}, { ...link, ...details });
+    await browser().ask(endpoints.signUpInvited, {}, { ...link, ...details });
     expect((await signIn(email)).status).toBe(401);
     await expect(
       outcome(
-        visitor().call(
+        browser().call(
           endpoints.signUpInvited,
           {},
           { ...link, ...details, password: "someone else" },
@@ -149,7 +142,7 @@ describe("an invitation", () => {
   });
 
   it("keeps one of two passwords chosen at the same moment", async () => {
-    const admin = await person("Admin", app);
+    const admin = await person("Admin");
     const workspaceId = await found(admin);
     for (let round = 0; round < 8; round += 1) {
       const email = newEmail();
@@ -157,7 +150,7 @@ describe("an invitation", () => {
       const passwords = ["the first password", "the second password"];
       const answers = await Promise.all(
         passwords.map((password) =>
-          visitor().call(endpoints.signUpInvited, {}, { ...link, name: "Jay", password }),
+          browser().call(endpoints.signUpInvited, {}, { ...link, name: "Jay", password }),
         ),
       );
       const statuses = answers.map(({ status }) => status);
@@ -170,11 +163,11 @@ describe("an invitation", () => {
   });
 
   it("is needed for real", async () => {
-    const admin = await person("Admin", app);
+    const admin = await person("Admin");
     const workspaceId = await found(admin);
     const link = { workspaceId, token: "guess" };
     await expect(
-      outcome(visitor().call(endpoints.signUpInvited, {}, { ...link, ...details })),
+      outcome(browser().call(endpoints.signUpInvited, {}, { ...link, ...details })),
     ).resolves.toEqual(problem(404, "not_found"));
   });
 });

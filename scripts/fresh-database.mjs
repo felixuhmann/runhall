@@ -1,8 +1,14 @@
 // Recreates the test database that DATABASE_URL names, with every migration applied. Tests need an
 // installation nobody has claimed, and must never claim the one you develop against.
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import pg from "pg";
 
 const TEST_PREFIX = "runhall_test";
+const TEMPLATE_PREFIX = TEST_PREFIX + "_template_";
+const MIGRATIONS = resolve(import.meta.dirname, "../packages/db/prisma/migrations");
 
 export function databaseUrl(name) {
   const url = new URL(process.env.DATABASE_URL);
@@ -10,28 +16,74 @@ export function databaseUrl(name) {
   return url.href;
 }
 
-const prisma = (url, args, input) =>
-  execFileSync("pnpm", ["--filter", "@company/db", "exec", "prisma", ...args], {
-    env: { ...process.env, DATABASE_URL: url },
-    input,
-    stdio: ["pipe", "ignore", "inherit"],
-  });
+export async function runSql(url, ...statements) {
+  const client = new pg.Client({ connectionString: url });
+  await client.connect();
+  try {
+    let result;
+    for (const statement of statements) {
+      result = await client.query(statement);
+    }
+    return result.rows;
+  } finally {
+    await client.end();
+  }
+}
 
-export const runSql = (url, sql) => prisma(url, ["db", "execute", "--stdin"], sql);
+const drop = (name) => `DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`;
 
-export function dropDatabase(url) {
+function testName(url) {
   const name = new URL(url).pathname.slice(1);
   if (!/^\w+$/u.test(name) || !name.startsWith(TEST_PREFIX)) {
     throw new Error("Refusing to drop " + name + ". Test databases start with " + TEST_PREFIX);
   }
-  runSql(databaseUrl("postgres"), 'DROP DATABASE IF EXISTS "' + name + '" WITH (FORCE)');
+  return name;
 }
 
-export function freshDatabase(url) {
-  dropDatabase(url);
-  prisma(url, ["migrate", "deploy"]);
+export const dropDatabase = (url) => runSql(databaseUrl("postgres"), drop(testName(url)));
+
+/** Applies the migrations once for each version of them. Every test database is a copy. */
+export async function migrateTemplate() {
+  const hash = createHash("sha256");
+  for (const file of readdirSync(MIGRATIONS, { recursive: true }).toSorted()) {
+    if (file.endsWith(".sql")) {
+      hash.update(file).update(readFileSync(resolve(MIGRATIONS, file)));
+    }
+  }
+  const template = TEMPLATE_PREFIX + hash.digest("hex").slice(0, 12);
+  const postgres = databaseUrl("postgres");
+  const found = await runSql(
+    postgres,
+    `SELECT datname FROM pg_database WHERE starts_with(datname, '${TEMPLATE_PREFIX}')`,
+  );
+  if (!found.some(({ datname }) => datname === template)) {
+    // Named last, so that a template is never half migrated.
+    const unfinished = template + "_" + process.pid;
+    execFileSync("pnpm", ["--filter", "@company/db", "exec", "prisma", "migrate", "deploy"], {
+      env: { ...process.env, DATABASE_URL: databaseUrl(unfinished) },
+      stdio: ["ignore", "ignore", "inherit"],
+    });
+    await runSql(
+      postgres,
+      ...found.map(({ datname }) => drop(datname)),
+      `ALTER DATABASE "${unfinished}" RENAME TO "${template}"`,
+    );
+  }
+  return template;
+}
+
+export async function freshDatabase(url) {
+  const name = testName(url);
+  const template = await migrateTemplate();
+  await runSql(
+    databaseUrl("postgres"),
+    drop(name),
+    `CREATE DATABASE "${name}" TEMPLATE "${template}"`,
+    // Only a crash of PostgreSQL could lose a commit, and no test crashes it.
+    `ALTER DATABASE "${name}" SET synchronous_commit = off`,
+  );
 }
 
 if (process.argv[1] === import.meta.filename) {
-  freshDatabase(process.env.DATABASE_URL);
+  await freshDatabase(process.env.DATABASE_URL);
 }

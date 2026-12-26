@@ -125,7 +125,7 @@ describe.each(inWorkspace)("%s", (name, endpoint) => {
     const since = new Date();
     const watch = async () => ({
       stored: await stored(workspaceId),
-      mail: (await mailTo(bystander.email)).length,
+      mail: mailTo(bystander.email).length,
       resets: await db.verification.count({
         where: { value: bystander.id, createdAt: { gte: since } },
       }),

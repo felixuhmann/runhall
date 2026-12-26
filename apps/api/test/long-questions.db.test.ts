@@ -25,10 +25,6 @@ import {
 } from "./harness.ts";
 import type { Person, Target } from "./harness.ts";
 
-vi.hoisted(() => {
-  process.env.DATABASE_URL = process.env.LONG_DATABASE_URL;
-});
-
 /** What a scripted step costs. */
 const COST = 0.000125;
 

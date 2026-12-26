@@ -1,18 +1,21 @@
 import { randomUUID } from "node:crypto";
 import { endpoints, PASSWORD_LENGTH } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
+import { z } from "zod";
+import { runtimeOptions } from "../src/infra/options.ts";
 import {
   browser,
   env,
   found,
   invite,
   join,
-  mailTo,
   newEmail,
   outcome,
+  PASSWORD,
   person,
   problem,
   RESET_PATH,
+  startApp,
   stored,
   tokenFor,
 } from "./harness.ts";
@@ -228,14 +231,31 @@ describe("a workspace", () => {
   });
 });
 
+async function mailpit<S extends z.ZodType>(path: string, schema: S): Promise<z.output<S>> {
+  return schema.parse(await (await fetch(process.env.MAILPIT_URL + "/api/v1/" + path)).json());
+}
+
 describe("an invitation email", () => {
   it("turns names into text on one line, without links", async () => {
     const workspaceId = await found(owner, "Forma\r\nBcc: https://evil.test/a");
     const email = newEmail();
-    await invite(owner, workspaceId, email);
-    const [mail] = await mailTo(email);
-    expect(mail?.Subject).toBe("Join Forma Bcc: https: / / evil. test/ a on Runhall");
-    expect(mail?.Text).toContain(env.BASE_URL + "/join/" + workspaceId + "/");
-    expect(mail?.Text).not.toContain("evil.test");
+    // Through the real mail server, which would act on a line break in a header.
+    const sender = browser(startApp({ mailer: runtimeOptions(env).mailer }));
+    await sender.send("POST", "/api/auth/sign-in/email", {
+      email: owner.email,
+      password: PASSWORD,
+    });
+    await sender.ask(endpoints.invite, { workspaceId }, { email, role: "member" });
+    const { messages } = await mailpit(
+      "search?query=" + encodeURIComponent(`to:"${email}"`),
+      z.object({ messages: z.tuple([z.object({ ID: z.string() })]) }),
+    );
+    const mail = await mailpit(
+      "message/" + messages[0].ID,
+      z.object({ Subject: z.string(), Text: z.string() }),
+    );
+    expect(mail.Subject).toBe("Join Forma Bcc: https: / / evil. test/ a on Runhall");
+    expect(mail.Text).toContain(env.BASE_URL + "/join/" + workspaceId + "/");
+    expect(mail.Text).not.toContain("evil.test");
   });
 });

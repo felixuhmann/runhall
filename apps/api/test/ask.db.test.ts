@@ -33,10 +33,6 @@ import {
 } from "./harness.ts";
 import type { Person, Target } from "./harness.ts";
 
-vi.hoisted(() => {
-  process.env.DATABASE_URL = process.env.ASK_DATABASE_URL;
-});
-
 let owner: Person;
 let member: Person;
 
