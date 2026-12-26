@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vite-plus/test";
-import { connect, inScope } from "./index.ts";
+import { connect, inScope, Prisma } from "./index.ts";
 import type { Transaction } from "./index.ts";
 
 const url = process.env.DATABASE_URL;
@@ -111,7 +111,12 @@ beforeAll(async () => {
   await inScope(db, { userId: jay, workspaceId: juniper }, async (tx) => {
     await connection(tx, juniper);
     await tx.modelUsage.create({ data: usage(juniper) });
+    const role = { workspaceId: juniper, roleId: randomUUID() };
+    await tx.readRole.create({ data: { workspaceId: juniper, id: role.roleId, name: "Finance" } });
+    await tx.readRoleMember.createMany({ data: { ...role, userId: jay } });
+    await tx.pageReadRole.createMany({ data: { ...role, pageId: secret } });
   });
+  await conversation({ userId: jay, workspaceId: juniper });
 });
 afterAll(() => db.$disconnect());
 
@@ -149,48 +154,37 @@ describe("a function that reads past the policies", () => {
   });
 });
 
-describe("without a scope", () => {
-  it("returns no tenant rows", async () => {
-    await expect(db.workspace.count()).resolves.toBe(0);
-    await expect(db.membership.count()).resolves.toBe(0);
-    await expect(db.invitation.count()).resolves.toBe(0);
-    await expect(db.workspaceEvent.count()).resolves.toBe(0);
-    await expect(db.page.count()).resolves.toBe(0);
-    await expect(db.pageRevision.count()).resolves.toBe(0);
-    await expect(db.pageReader.count()).resolves.toBe(0);
-    await expect(db.modelConnection.count()).resolves.toBe(0);
-    await expect(db.model.count()).resolves.toBe(0);
-    await expect(db.askModel.count()).resolves.toBe(0);
-    await expect(db.budget.count()).resolves.toBe(0);
-    await expect(db.modelUsage.count()).resolves.toBe(0);
-    await expect(db.conversation.count()).resolves.toBe(0);
-    await expect(db.run.count()).resolves.toBe(0);
-    await expect(db.event.count()).resolves.toBe(0);
+describe("what belongs to a workspace", () => {
+  it("is not found without a scope or from another workspace", async () => {
+    const tables = await unrestricted(
+      (tx) => tx.$queryRaw<Array<{ name: string; key: string }>>`
+        SELECT table_name::text AS name, column_name::text AS key FROM information_schema.columns
+        WHERE table_schema = 'public' AND (column_name = 'workspace_id' OR (table_name = 'workspace' AND column_name = 'id'))
+        ORDER BY name`,
+    );
+    const count = async (tx: Transaction) => {
+      const rows = new Map<string, number>();
+      for (const { name, key } of tables) {
+        const [row] = await tx.$queryRaw<[{ count: number }]>`
+          SELECT count(*)::int AS count FROM ${Prisma.raw(`"${name}"`)}
+          WHERE ${Prisma.raw(`"${key}"`)} = ${juniper}::uuid`;
+        rows.set(name, row.count);
+      }
+      return rows;
+    };
+    const nothing = new Map(tables.map(({ name }) => [name, 0]));
+
+    // A table without a row here would pass whatever its policy says.
+    const unseeded = [...(await unrestricted(count))].filter(([, rows]) => rows === 0);
+    expect(unseeded).toEqual([]);
+    await expect(db.$transaction(count)).resolves.toEqual(nothing);
+    await expect(inScope(db, { userId: mira, workspaceId: forma }, count)).resolves.toEqual(
+      nothing,
+    );
   });
 });
 
 describe("scoped to one workspace", () => {
-  it("hides every other workspace, even when asked for by ID", async () => {
-    const seen = await inScope(db, { userId: mira, workspaceId: forma }, async (tx) => ({
-      workspace: await tx.workspace.findUnique({ where: { id: juniper } }),
-      members: await tx.membership.count({ where: { workspaceId: juniper } }),
-      invitations: await tx.invitation.count(),
-      events: await tx.workspaceEvent.count(),
-      pages: await tx.page.count(),
-      revisions: await tx.pageRevision.count(),
-      readers: await tx.pageReader.count(),
-    }));
-    expect(seen).toEqual({
-      workspace: null,
-      members: 0,
-      invitations: 0,
-      events: 0,
-      pages: 0,
-      revisions: 0,
-      readers: 0,
-    });
-  });
-
   it("cannot write into another workspace", async () => {
     const scope = { userId: mira, workspaceId: forma };
     await expect(
