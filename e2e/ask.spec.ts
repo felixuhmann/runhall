@@ -1,19 +1,13 @@
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { endpoints } from "../packages/shared/src/index.ts";
-import { linkFor } from "./mail.ts";
 import {
   MODELS,
   addPage,
   callApi,
-  createWorkspace,
   heading,
-  invite,
-  joinAsNewAccount,
-  newPerson,
   pickModel,
   setBudget,
-  signUp,
   test,
   workspaceIn,
 } from "./person.ts";
@@ -38,50 +32,44 @@ async function openSteps(page: Page) {
 }
 
 test("a member asks, leaves, returns to the answer and opens the page it names", async ({
-  browser,
+  team: { mira, ana, workspace },
 }) => {
-  const mira = await newPerson(browser, "Mira Klein");
-  const ana = await newPerson(browser, "Ana Rivera");
-  await signUp(mira);
-  const workspace = await createWorkspace(mira.page, "Forma Studio");
-  await invite(mira.page, workspace, ana.email);
-  await joinAsNewAccount(ana, await linkFor(ana.email));
-  await mira.page.goto(workspace + "/brain");
-  await addPage(mira.page, "Launch plan", "The launch moved because of the supplier.");
+  await mira.goto(workspace + "/brain");
+  await addPage(mira, "Launch plan", "The launch moved because of the supplier.");
 
-  await ana.page.goto(workspace + "/brain");
-  await ana.page.getByRole("link", { name: "Ask", exact: true }).click();
-  await ana.page.getByLabel("Question").fill("Why did the launch move?");
-  await ana.page.getByRole("button", { name: "Send" }).click();
-  await expect(ana.page.getByRole("alert")).toContainText("Mira Klein owns this workspace");
-  await mira.page.goto(workspace + "/brain/ask");
-  await mira.page.getByLabel("Question").fill("Why?");
-  await mira.page.getByRole("button", { name: "Send" }).click();
-  await mira.page.getByRole("link", { name: "Choose one in Models" }).click();
-  await expect(heading(mira.page, "Models")).toBeVisible();
-  await mira.page.getByRole("button", { name: "Add connection" }).click();
-  await mira.page.getByLabel("Name", { exact: true }).fill("Scripted");
-  await mira.page.getByLabel("Endpoint").fill(MODELS + "/v1");
-  await mira.page.getByRole("dialog").getByRole("button", { name: "Add connection" }).click();
-  await mira.page.getByRole("combobox", { name: "Models" }).fill("slow-researcher");
-  await mira.page.getByRole("option", { name: "slow-researcher" }).first().click();
-  await mira.page.getByRole("combobox", { name: "Model for Ask" }).click();
-  await mira.page.getByRole("option", { name: "slow-researcher · Scripted" }).click();
-  await expect(mira.page.getByText("Ask now uses slow-researcher · Scripted.")).toBeVisible();
+  await ana.goto(workspace + "/brain");
+  await ana.getByRole("link", { name: "Ask", exact: true }).click();
+  await ana.getByLabel("Question").fill("Why did the launch move?");
+  await ana.getByRole("button", { name: "Send" }).click();
+  await expect(ana.getByRole("alert")).toContainText("Mira Klein owns this workspace");
+  await mira.goto(workspace + "/brain/ask");
+  await mira.getByLabel("Question").fill("Why?");
+  await mira.getByRole("button", { name: "Send" }).click();
+  await mira.getByRole("link", { name: "Choose one in Models" }).click();
+  await expect(heading(mira, "Models")).toBeVisible();
+  await mira.getByRole("button", { name: "Add connection" }).click();
+  await mira.getByLabel("Name", { exact: true }).fill("Scripted");
+  await mira.getByLabel("Endpoint").fill(MODELS + "/v1");
+  await mira.getByRole("dialog").getByRole("button", { name: "Add connection" }).click();
+  await mira.getByRole("combobox", { name: "Models" }).fill("slow-researcher");
+  await mira.getByRole("option", { name: "slow-researcher" }).first().click();
+  await mira.getByRole("combobox", { name: "Model for Ask" }).click();
+  await mira.getByRole("option", { name: "slow-researcher · Scripted" }).click();
+  await expect(mira.getByText("Ask now uses slow-researcher · Scripted.")).toBeVisible();
 
-  await ana.page.getByRole("button", { name: "Send" }).click();
-  await openSteps(ana.page);
-  await expect(ana.page.getByText("Searched for “launch” · 1 page")).toBeVisible();
-  await expect(ana.page.getByText("Thought 2.")).toBeVisible();
-  await expect(ana.page.getByRole("status")).toHaveText("Writing the answer");
-  const address = ana.page.url();
-  await ana.page.close();
+  await ana.getByRole("button", { name: "Send" }).click();
+  await openSteps(ana);
+  await expect(ana.getByText("Searched for “launch” · 1 page")).toBeVisible();
+  await expect(ana.getByText("Thought 2.")).toBeVisible();
+  await expect(ana.getByRole("status")).toHaveText("Writing the answer");
+  const address = ana.url();
+  await ana.close();
 
   // Mira owns the workspace and still cannot open it.
-  await mira.page.goto(address);
-  await expect(heading(mira.page, "This item is unavailable")).toBeVisible();
+  await mira.goto(address);
+  await expect(heading(mira, "This item is unavailable")).toBeVisible();
 
-  const returned = await ana.page.context().newPage();
+  const returned = await ana.context().newPage();
   await returned.goto(address);
   await openSteps(returned);
   await expect(returned.getByText("Searched for “launch” · 1 page")).toBeVisible();
@@ -98,11 +86,7 @@ test("a member asks, leaves, returns to the answer and opens the page it names",
   await expect(heading(returned, "Launch plan")).toBeVisible();
 });
 
-test("Stop keeps the text so far", async ({ browser }) => {
-  const mira = await newPerson(browser, "Mira Klein");
-  const { page } = mira;
-  await signUp(mira);
-  const workspace = await createWorkspace(page, "Mira’s notes");
+test("Stop keeps the text so far", async ({ solo: { page, workspace } }) => {
   await pickModel(page, workspace, "slow-researcher");
   await page.goto(workspace + "/brain");
   await ask(page, "What is slow?");
@@ -116,12 +100,8 @@ test("Stop keeps the text so far", async ({ browser }) => {
 });
 
 test("a person adds messages, continues a paused question and sees what it cost", async ({
-  browser,
+  solo: { page, workspace },
 }) => {
-  const mira = await newPerson(browser, "Mira Klein");
-  const { page } = mira;
-  await signUp(mira);
-  const workspace = await createWorkspace(page, "Mira’s notes");
   await pickModel(page, workspace, "steps-4-every-1500");
   const models = await page.context().newPage();
   await models.goto(workspace + "/settings/models");
@@ -157,11 +137,9 @@ test("a person adds messages, continues a paused question and sees what it cost"
   await expect(page.getByText("Be brief")).toBeVisible();
 });
 
-test("a long question shows every step and where a summary took over", async ({ browser }) => {
-  const mira = await newPerson(browser, "Mira Klein");
-  const { page } = mira;
-  await signUp(mira);
-  const workspace = await createWorkspace(page, "Mira’s notes");
+test("a long question shows every step and where a summary took over", async ({
+  solo: { page, workspace },
+}) => {
   await pickModel(page, workspace, "notes-20-within-1200");
   await page.goto(workspace + "/brain");
   await ask(page, "What do the notes say?");
@@ -177,19 +155,15 @@ test("a long question shows every step and where a summary took over", async ({ 
   await expect(page.getByText(/Took everything up to note/u).first()).toBeVisible();
 });
 
-test("a person asks a follow-up, and finds the conversation again", async ({ browser }) => {
-  const mira = await newPerson(browser, "Mira Klein");
-  const ana = await newPerson(browser, "Ana Rivera");
-  await signUp(mira);
-  const workspace = await createWorkspace(mira.page, "Forma Studio");
-  await invite(mira.page, workspace, ana.email);
-  await joinAsNewAccount(ana, await linkFor(ana.email));
+test("a person asks a follow-up, and finds the conversation again", async ({
+  team: { mira, ana, workspace },
+}) => {
   const text = "The launch moved because of the supplier. Noor decided. ";
-  await mira.page.goto(workspace + "/brain");
-  await addPage(mira.page, "Launch plan", (text + "\n\n").repeat(12));
-  await pickModel(mira.page, workspace, "researcher");
+  await mira.goto(workspace + "/brain");
+  await addPage(mira, "Launch plan", (text + "\n\n").repeat(12));
+  await pickModel(mira, workspace, "researcher");
 
-  const { page } = ana;
+  const page = ana;
   await page.goto(workspace + "/brain");
   await ask(page, "Why did the launch move?");
   const answers = page.getByRole("region", { name: "Answer" });
@@ -220,11 +194,9 @@ test("a person asks a follow-up, and finds the conversation again", async ({ bro
   await expect(page).toHaveURL(address);
 });
 
-test("the list marks what goes on, shows more and fits a narrow screen", async ({ browser }) => {
-  const mira = await newPerson(browser, "Mira Klein");
-  const { page } = mira;
-  await signUp(mira);
-  const workspace = await createWorkspace(page, "Mira’s notes");
+test("the list marks what goes on, shows more and fits a narrow screen", async ({
+  solo: { page, workspace },
+}) => {
   await pickModel(page, workspace, "steps-0");
   const askNew = async (question: string) => {
     const target = { workspaceId: workspaceIn(workspace), conversationId: crypto.randomUUID() };
@@ -263,11 +235,7 @@ test("the list marks what goes on, shows more and fits a narrow screen", async (
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });
 
-test("a late response does not hide what happens now", async ({ browser }) => {
-  const mira = await newPerson(browser, "Mira Klein");
-  await signUp(mira);
-  const { page } = mira;
-  const workspace = await createWorkspace(page, "Forma Studio");
+test("a late response does not hide what happens now", async ({ solo: { page, workspace } }) => {
   await pickModel(page, workspace, "refuses-429-for-60");
   // The screen loads the question again when it opens. That gets what the API said at first, late.
   let body = "";

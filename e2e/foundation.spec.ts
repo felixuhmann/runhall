@@ -1,5 +1,4 @@
 import { expect } from "@playwright/test";
-import type { Browser } from "@playwright/test";
 import { linkFor } from "./mail.ts";
 import {
   actOn,
@@ -15,8 +14,7 @@ import {
   test,
 } from "./person.ts";
 
-/** Mira owns a workspace that Ana joined as a member through the emailed link. */
-async function teamOfTwo(browser: Browser) {
+test("an invited person joins and sees only what a member may do", async ({ browser }) => {
   const mira = await newPerson(browser, "Mira Klein");
   const ana = await newPerson(browser, "Ana Rivera");
   await signUp(mira);
@@ -24,11 +22,6 @@ async function teamOfTwo(browser: Browser) {
   await invite(mira.page, workspace, ana.email);
   const link = await linkFor(ana.email);
   await joinAsNewAccount(ana, link);
-  return { mira, ana, workspace, link };
-}
-
-test("an invited person joins and sees only what a member may do", async ({ browser }) => {
-  const { mira, ana, workspace, link } = await teamOfTwo(browser);
 
   await ana.page.goto(workspace + "/settings/members");
   await expect(ana.page.getByRole("row", { name: /Mira Klein.*Owner/u })).toBeVisible();
@@ -53,28 +46,25 @@ test("an invited person joins and sees only what a member may do", async ({ brow
   await expect(heading(stranger.page, "This item is unavailable")).toBeVisible();
 });
 
-test("two tabs keep separate workspaces", async ({ browser }) => {
-  const mira = await newPerson(browser, "Mira Klein");
-  await signUp(mira);
-  const forma = await createWorkspace(mira.page, "Forma Studio");
-  const secondTab = await mira.page.context().newPage();
+test("two tabs keep separate workspaces", async ({ solo: { page, workspace } }) => {
+  const secondTab = await page.context().newPage();
   const juniper = await createWorkspace(secondTab, "Juniper");
 
-  await mira.page.goto(forma + "/settings");
+  await page.goto(workspace + "/settings");
   await secondTab.goto(juniper + "/settings");
   await secondTab.getByLabel("Name").fill("My desk");
   await secondTab.getByRole("button", { name: "Save changes" }).click();
   await expect(secondTab.getByText("Changes saved.")).toBeVisible();
   await secondTab.reload();
   await expect(secondTab.getByLabel("Name")).toHaveValue("My desk");
-  await mira.page.reload();
-  await expect(mira.page.getByLabel("Name")).toHaveValue("Forma Studio");
+  await page.reload();
+  await expect(page.getByLabel("Name")).toHaveValue("Forma Studio");
 });
 
 test("outsiders and removed teammates get the same answer as a missing workspace", async ({
   browser,
+  team: { mira, ana, workspace },
 }) => {
-  const { mira, ana, workspace } = await teamOfTwo(browser);
   const outsider = await newPerson(browser, "Sam Stone");
   await signUp(outsider);
   await outsider.page.goto(workspace + "/inbox");
@@ -85,14 +75,16 @@ test("outsiders and removed teammates get the same answer as a missing workspace
   await expect(outsider.page.getByRole("main")).toHaveText(foreign, { useInnerText: true });
   expect(foreign).not.toContain("Forma Studio");
 
-  await actOn(mira.page, workspace, ana.name, "Remove");
-  await confirm(mira.page, "Remove member");
-  await expect(mira.page.getByText("Ana Rivera was removed.")).toBeVisible();
-  await expect(mira.page.getByRole("row", { name: ana.name })).toHaveCount(0);
+  await ana.goto(workspace + "/inbox");
+  await expect(heading(ana, "Inbox")).toBeVisible();
+  await actOn(mira, workspace, "Ana Rivera", "Remove");
+  await confirm(mira, "Remove member");
+  await expect(mira.getByText("Ana Rivera was removed.")).toBeVisible();
+  await expect(mira.getByRole("row", { name: "Ana Rivera" })).toHaveCount(0);
 
-  await ana.page.getByRole("link", { name: "Settings" }).click();
-  await expect(heading(ana.page, "This item is unavailable")).toBeVisible();
-  await expect(ana.page.getByText("Forma Studio")).toHaveCount(0);
+  await ana.getByRole("link", { name: "Settings" }).click();
+  await expect(heading(ana, "This item is unavailable")).toBeVisible();
+  await expect(ana.getByText("Forma Studio")).toHaveCount(0);
 });
 
 test("an unconfirmed account cannot sign in, and can ask for a new link", async ({ browser }) => {

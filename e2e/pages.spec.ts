@@ -1,7 +1,6 @@
 import { expect } from "@playwright/test";
-import type { Browser, Page, Route } from "@playwright/test";
+import type { Page, Route } from "@playwright/test";
 import { endpoints } from "../packages/shared/src/index.ts";
-import { linkFor } from "./mail.ts";
 import {
   addPage,
   callApi,
@@ -9,8 +8,6 @@ import {
   confirm,
   createWorkspace,
   heading,
-  invite,
-  joinAsNewAccount,
   loseAnswer,
   newPerson,
   pickModel,
@@ -18,17 +15,6 @@ import {
   test,
   workspaceIn,
 } from "./person.ts";
-
-/** Mira owns a workspace. Ana joined it as a member. */
-async function teamOfTwo(browser: Browser) {
-  const mira = await newPerson(browser, "Mira Klein");
-  const ana = await newPerson(browser, "Ana Rivera");
-  await signUp(mira);
-  const workspace = await createWorkspace(mira.page, "Forma Studio");
-  await invite(mira.page, workspace, ana.email);
-  await joinAsNewAccount(ana, await linkFor(ana.email));
-  return { mira: mira.page, ana: ana.page, workspace };
-}
 
 const pageList = (page: Page) => page.getByRole("navigation", { name: "Pages" });
 const inList = (page: Page, title: string) => pageList(page).getByRole("link", { name: title });
@@ -110,8 +96,10 @@ async function restrict(page: Page, address: string) {
   await share(page, "Selected roles and people");
 }
 
-test("a person writes a page, links to it and follows the link", async ({ browser }) => {
-  const { mira, ana, workspace } = await teamOfTwo(browser);
+test("a person writes a page, links to it and follows the link", async ({
+  team: { mira, ana, workspace },
+}) => {
+  await mira.goto(workspace + "/inbox");
   await mira.getByRole("link", { name: "Company brain" }).click();
   await expect(heading(mira, "Home")).toBeVisible();
   await addPage(mira, "Refunds [2026]", "Confirm the payment first.");
@@ -131,9 +119,8 @@ test("a person writes a page, links to it and follows the link", async ({ browse
 });
 
 test("restricting a page hides it from others, and opening it brings it back once", async ({
-  browser,
+  team: { mira, ana, workspace },
 }) => {
-  const { mira, ana, workspace } = await teamOfTwo(browser);
   await mira.goto(workspace + "/brain");
   const salaries = await seedPage(mira, "Salaries", "Everyone earns the same.");
   await ana.goto(salaries);
@@ -163,8 +150,9 @@ test("restricting a page hides it from others, and opening it brings it back onc
   await expect(inList(ana, "Salaries")).toHaveCount(1);
 });
 
-test("losing access empties the screen and the page list without a reload", async ({ browser }) => {
-  const { mira, ana, workspace } = await teamOfTwo(browser);
+test("losing access empties the screen and the page list without a reload", async ({
+  team: { mira, ana, workspace },
+}) => {
   await mira.goto(workspace + "/brain");
   const salaries = await seedPage(mira, "Salaries", "Everyone earns the same.");
   const pay = await addPage(mira, "Pay rises", "In spring.");
@@ -192,8 +180,9 @@ test("losing access empties the screen and the page list without a reload", asyn
   await expect(inList(ana, "Pay rises")).toHaveCount(0);
 });
 
-test("choosing readers after someone else did shows their choice first", async ({ browser }) => {
-  const { mira, ana, workspace } = await teamOfTwo(browser);
+test("choosing readers after someone else did shows their choice first", async ({
+  team: { mira, ana, workspace },
+}) => {
   await ana.goto(workspace + "/brain");
   const salaries = await seedPage(ana, "Salaries", "Everyone earns the same.");
   await mira.goto(salaries);
@@ -209,8 +198,9 @@ test("choosing readers after someone else did shows their choice first", async (
   await expect(mira.getByRole("alert")).toHaveCount(0);
 });
 
-test("a role opens a page to its people until they leave it", async ({ browser }) => {
-  const { mira, ana, workspace } = await teamOfTwo(browser);
+test("a role opens a page to its people until they leave it", async ({
+  team: { mira, ana, workspace },
+}) => {
   await mira.goto(workspace + "/brain");
   const salaries = await seedPage(mira, "Salaries", "Everyone earns the same.");
   await mira.goto(workspace + "/settings/roles");
@@ -263,12 +253,9 @@ test("a role opens a page to its people until they leave it", async ({ browser }
 });
 
 test("a person formats a page with the keyboard and finds it the same after a reload", async ({
-  browser,
+  solo: { page, workspace },
 }) => {
-  const mira = await newPerson(browser, "Mira Klein");
-  const { page } = mira;
-  await signUp(mira);
-  await page.goto((await createWorkspace(page, "Forma Studio")) + "/brain");
+  await page.goto(workspace + "/brain");
   await addPage(page, "Plan", "");
   const { keyboard } = page;
   await textOf(page).click();
@@ -322,12 +309,9 @@ test("a person formats a page with the keyboard and finds it the same after a re
 });
 
 test("writing saves by itself, and a selection can be found, replaced and formatted", async ({
-  browser,
+  solo: { page, workspace },
 }) => {
-  const mira = await newPerson(browser, "Mira Klein");
-  const { page } = mira;
-  await signUp(mira);
-  await page.goto((await createWorkspace(page, "Forma Studio")) + "/brain");
+  await page.goto(workspace + "/brain");
   await seedPage(page, "Notes", "Ana checks the import.");
   await write(page, " Ana writes it down.");
   await expect(page.getByTitle("Saved", { exact: true })).toBeVisible();
@@ -359,9 +343,8 @@ test("writing saves by itself, and a selection can be found, replaced and format
 });
 
 test("text that would break the browser stays Markdown and can be repaired", async ({
-  browser,
+  team: { mira, ana, workspace },
 }) => {
-  const { mira, ana, workspace } = await teamOfTwo(browser);
   await mira.goto(workspace + "/brain");
   await expect(heading(mira, "Home")).toBeVisible();
   const asWritten = "The formatting of this text is too complex to show";
@@ -384,10 +367,8 @@ test("text that would break the browser stays Markdown and can be repaired", asy
   await expect(textOf(mira).getByRole("strong")).toHaveText("back");
 });
 
-test("a screen that fails leaves everything around it", async ({ browser }) => {
-  const { page, ...mira } = await newPerson(browser, "Mira Klein");
-  await signUp({ page, ...mira });
-  await page.goto((await createWorkspace(page, "Forma Studio")) + "/brain");
+test("a screen that fails leaves everything around it", async ({ solo: { page, workspace } }) => {
+  await page.goto(workspace + "/brain");
   await expect(heading(page, "Home")).toBeVisible();
   const breakDates = (isBroken: boolean) =>
     page.evaluate((broken) => {
@@ -427,9 +408,8 @@ test("a screen that fails leaves everything around it", async ({ browser }) => {
 });
 
 test("a save that meets a newer version keeps the draft until its writer decides", async ({
-  browser,
+  team: { mira, ana, workspace },
 }) => {
-  const { mira, ana, workspace } = await teamOfTwo(browser);
   await mira.goto(workspace + "/brain");
   const plan = await seedPage(mira, "Plan", "We launch on May 4.");
   await ana.goto(plan);
@@ -514,11 +494,10 @@ test("leaving a page saves it first, and asks only when that fails", async ({ br
   await expect(heading(page, "Sign in")).toBeVisible();
 });
 
-test("a new page is there at once and waits for its title", async ({ browser }) => {
-  const mira = await newPerson(browser, "Mira Klein");
-  const { page } = mira;
-  await signUp(mira);
-  await page.goto((await createWorkspace(page, "Forma Studio")) + "/brain");
+test("a new page is there at once and waits for its title", async ({
+  solo: { page, workspace },
+}) => {
+  await page.goto(workspace + "/brain");
   await search(page, "new page");
   await page.keyboard.press("Enter");
   await expect(page.getByLabel("Title", { exact: true })).toHaveValue("Untitled");
@@ -535,8 +514,9 @@ test("a new page is there at once and waits for its title", async ({ browser }) 
   await expect(inList(page, "Untitled")).toHaveCount(0);
 });
 
-test("a page added with / links to itself by its current title", async ({ browser }) => {
-  const { mira, ana, workspace } = await teamOfTwo(browser);
+test("a page added with / links to itself by its current title", async ({
+  team: { mira, ana, workspace },
+}) => {
   await mira.goto(workspace + "/brain");
   const handbook = await addPage(mira, "Handbook", "Read this first:");
   await write(mira, " /page");
@@ -577,8 +557,9 @@ test("a page added with / links to itself by its current title", async ({ browse
   await expect(relations(ana, "Related pages")).toHaveCount(0);
 });
 
-test("pages are ordered and nested by dragging, or from their menu", async ({ browser }) => {
-  const { mira, ana, workspace } = await teamOfTwo(browser);
+test("pages are ordered and nested by dragging, or from their menu", async ({
+  team: { mira, ana, workspace },
+}) => {
   await mira.goto(workspace + "/brain");
   for (const title of ["Alpha", "Beta", "Gamma"]) {
     await addPage(mira, title, "");
@@ -624,8 +605,9 @@ test("pages are ordered and nested by dragging, or from their menu", async ({ br
   await expect(below(ana, "Gamma", "Alpha")).toBeVisible();
 });
 
-test("a page comes back from Trash with its links and the page below it", async ({ browser }) => {
-  const { mira, ana, workspace } = await teamOfTwo(browser);
+test("a page comes back from Trash with its links and the page below it", async ({
+  team: { mira, ana, workspace },
+}) => {
   await mira.goto(workspace + "/brain");
   const handbook = await addPage(mira, "Finance handbook", "Payment terms");
   await addPage(mira, "Invoicing", "Send a purchase order number.", "Finance handbook");
@@ -655,11 +637,7 @@ test("a page comes back from Trash with its links and the page below it", async 
   await expect(mira.getByRole("menuitem", { name: "Move to Trash" })).toHaveCount(0);
 });
 
-test("search opens a page from the keyboard", async ({ browser }) => {
-  const person = await newPerson(browser, "Mira Klein");
-  const { page: mira } = person;
-  await signUp(person);
-  const workspace = await createWorkspace(mira, "Forma Studio");
+test("search opens a page from the keyboard", async ({ solo: { page: mira, workspace } }) => {
   await mira.goto(workspace + "/brain");
   await seedPage(mira, "Checkout retries", "We **launched** a fix.");
   await inList(mira, "Home").click();
@@ -672,11 +650,9 @@ test("search opens a page from the keyboard", async ({ browser }) => {
   await expect(heading(mira, "Checkout retries")).toBeVisible();
 });
 
-test("search keeps the keyboard when the editor loads behind it", async ({ browser }) => {
-  const person = await newPerson(browser, "Mira Klein");
-  const { page } = person;
-  await signUp(person);
-  const workspace = await createWorkspace(page, "Forma Studio");
+test("search keeps the keyboard when the editor loads behind it", async ({
+  solo: { page, workspace },
+}) => {
   const held: Array<Route> = [];
   await page.route(/page-editor/u, (route) => {
     held.push(route);
@@ -693,11 +669,8 @@ test("search keeps the keyboard when the editor loads behind it", async ({ brows
   await expect(box).toHaveValue("home");
 });
 
-test("a page asks no other site for anything", async ({ browser }) => {
-  const mira = await newPerson(browser, "Mira Klein");
-  const { page } = mira;
-  await signUp(mira);
-  await page.goto((await createWorkspace(page, "Forma Studio")) + "/brain");
+test("a page asks no other site for anything", async ({ solo: { page, workspace } }) => {
+  await page.goto(workspace + "/brain");
   const hosts = new Set<string>();
   page.on("request", (request) => hosts.add(new URL(request.url()).host));
   await seedPage(
@@ -718,11 +691,8 @@ test("a page asks no other site for anything", async ({ browser }) => {
   expect([...hosts]).toEqual([new URL(page.url()).host]);
 });
 
-test("a lost answer never saves a change twice", async ({ browser }) => {
-  const mira = await newPerson(browser, "Mira Klein");
-  const { page } = mira;
-  await signUp(mira);
-  await page.goto((await createWorkspace(page, "Forma Studio")) + "/brain");
+test("a lost answer never saves a change twice", async ({ solo: { page, workspace } }) => {
+  await page.goto(workspace + "/brain");
   await seedPage(page, "Ideas", "");
   await loseAnswer(page, "**/api/workspaces/*/pages/*");
   await textOf(page).fill("One");
@@ -734,9 +704,8 @@ test("a lost answer never saves a change twice", async ({ browser }) => {
 });
 
 test("AI goes on with a sentence and changes a selection once someone accepts it", async ({
-  browser,
+  team: { mira, ana, workspace },
 }) => {
-  const { mira, ana, workspace } = await teamOfTwo(browser);
   await mira.goto(workspace + "/brain");
   await seedPage(mira, "Launch", "A very late **very** big launch.");
   await ana.goto(mira.url());
