@@ -46,7 +46,6 @@ export function createWorkspace(
       await records.addMember(actor.id, "admin");
       await records.pages.create(actor.id, {
         id: workspaceId,
-        creationKey: null,
         parentId: null,
         ...HOME_PAGE,
       });

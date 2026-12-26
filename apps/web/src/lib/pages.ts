@@ -1,13 +1,21 @@
-import type { PageListItem } from "@company/shared";
-
-const brainPath = (workspaceId: string) => `/w/${workspaceId}/brain`;
+import type { Page, PageAccessInput, PageListItem } from "@company/shared";
 
 /** The home page has the ID of its workspace. */
 export const pagePath = (workspaceId: string, pageId: string) =>
-  `${brainPath(workspaceId)}/${pageId}`;
+  `/w/${workspaceId}/brain/${pageId}`;
 
-export const newPagePath = (workspaceId: string, parentId: string) =>
-  `${brainPath(workspaceId)}/new?parent=${parentId}`;
+/** What a page is called until someone names it. */
+export const NEW_PAGE_TITLE = "Untitled";
+
+/** Who can read a page, the way a request says it. */
+export const accessInput = (access: Page["access"]): PageAccessInput =>
+  access.kind === "selected"
+    ? {
+        kind: "selected",
+        readerIds: access.readers.map(({ userId }) => userId),
+        roleIds: access.roles.map(({ id }) => id),
+      }
+    : access;
 
 export interface PageNode extends PageListItem {
   children: Array<PageNode>;

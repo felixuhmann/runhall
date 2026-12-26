@@ -38,7 +38,7 @@ const toPage = (row: PageRow, entry: Entry, actor: Reader): Page => ({
   body: row.body,
   revision: row.revision,
   lastEdit: { by: row.savedBy, at: row.savedAt.toISOString() },
-  access: row.readers ? { kind: "selected", readers: row.readers } : { kind: "everyone" },
+  access: row.selected ? { kind: "selected", ...row.selected } : { kind: "everyone" },
   canManageAccess: isManager(row, entry, actor),
 });
 
@@ -54,21 +54,46 @@ async function livePage({ records }: Entry, pageId: string): Promise<PageRow> {
 const describePage = async (entry: Entry, actor: Reader, pageId: string) =>
   toPage(await livePage(entry, pageId), entry, actor);
 
+interface Selected {
+  readerIds: Array<string>;
+  roleIds: Array<string>;
+}
+
 /** Null means everyone. Whoever chooses the readers stays one of them. */
-const wantedReaders = (access: PageAccessInput, actor: Actor) =>
-  access.kind === "selected" ? [...new Set([actor.id, ...access.readerIds])] : null;
+const wanted = (access: PageAccessInput, actor: Actor): Selected | null =>
+  access.kind === "selected"
+    ? {
+        readerIds: [...new Set([actor.id, ...access.readerIds])],
+        roleIds: [...new Set(access.roleIds)],
+      }
+    : null;
 
-const sameReaders = (row: PageRow, readerIds: Array<string> | null) =>
-  row.readers?.length === readerIds?.length &&
-  (row.readers ?? []).every(({ userId }) => readerIds?.includes(userId));
+const sameIds = (some: Array<string>, others: Array<string>) =>
+  some.length === others.length && some.every((id) => others.includes(id));
 
-/** Needs either workspace lock, so that nobody chosen here can leave in between. */
-async function restrict({ records }: Entry, pageId: string, readerIds: Array<string>) {
+const isOpenTo = ({ selected }: PageRow, access: Selected | null) =>
+  selected && access
+    ? sameIds(
+        selected.readers.map(({ userId }) => userId),
+        access.readerIds,
+      ) &&
+      sameIds(
+        selected.roles.map(({ id }) => id),
+        access.roleIds,
+      )
+    : !selected && !access;
+
+/** Needs either workspace lock, so that nobody and no role chosen here can go in between. */
+async function restrict({ records }: Entry, pageId: string, access: Selected) {
   const members = new Set((await records.members()).map(({ userId }) => userId));
-  if (!readerIds.every((userId) => members.has(userId))) {
+  const roles = new Set((await records.readRoles.all()).map(({ id }) => id));
+  if (
+    !access.readerIds.every((userId) => members.has(userId)) ||
+    !access.roleIds.every((id) => roles.has(id))
+  ) {
     throw new Problem("invalid");
   }
-  await records.pages.setReaders(pageId, readerIds);
+  await records.pages.setReaders(pageId, access);
 }
 
 export function listPages(
@@ -93,38 +118,19 @@ export function createPage(
   { database }: Runtime,
   actor: Actor,
   workspaceId: string,
-  { key, access, ...input }: CreatePageInput,
+  { access, ...input }: CreatePageInput,
 ): Promise<Page> {
   return enter(database, { userId: actor.id, workspaceId, lock: "shared" }, async (entry) => {
-    const { pages } = entry.records;
-    const readerIds = wantedReaders(access, actor);
-    if (!(await pages.createdWith(actor.id, key))) {
-      if (input.parentId) {
-        await livePage(entry, input.parentId);
-      }
-      const id = randomUUID();
-      if (await pages.create(actor.id, { id, creationKey: key, ...input })) {
-        if (readerIds) {
-          await restrict(entry, id, readerIds);
-        }
-        return describePage(entry, actor, id);
-      }
+    if (input.parentId) {
+      await livePage(entry, input.parentId);
     }
-    const pageId = await pages.createdWith(actor.id, key);
-    if (!pageId) {
-      throw new Problem("not_found");
+    const id = randomUUID();
+    await entry.records.pages.create(actor.id, { id, ...input });
+    const selected = wanted(access, actor);
+    if (selected) {
+      await restrict(entry, id, selected);
     }
-    const row = await livePage(entry, pageId);
-    const first = await pages.revision(pageId, 1);
-    if (
-      row.storedParentId !== input.parentId ||
-      first?.title !== input.title ||
-      first.body !== input.body ||
-      !sameReaders(row, readerIds)
-    ) {
-      throw new Problem("already_created");
-    }
-    return toPage(row, entry, actor);
+    return describePage(entry, actor, id);
   });
 }
 
@@ -167,15 +173,22 @@ export function setPageAccess(
     if (!isManager(row, entry, actor)) {
       throw new Problem("forbidden");
     }
-    const readerIds = wantedReaders(access, actor);
-    if (sameReaders(row, readerIds)) {
+    const selected = wanted(access, actor);
+    if (isOpenTo(row, selected)) {
       return toPage(row, entry, actor);
     }
-    if (!sameReaders(row, base.kind === "selected" ? base.readerIds : null)) {
+    if (!isOpenTo(row, base.kind === "selected" ? base : null)) {
       throw new Problem("changed_elsewhere");
     }
-    await (readerIds ? restrict(entry, pageId, readerIds) : records.pages.setReaders(pageId, null));
-    await records.record(actor.id, { kind: "page.access_changed", detail: { pageId, readerIds } });
+    await (selected ? restrict(entry, pageId, selected) : records.pages.setReaders(pageId, null));
+    await records.record(actor.id, {
+      kind: "page.access_changed",
+      detail: {
+        pageId,
+        readerIds: selected?.readerIds ?? null,
+        roleIds: selected?.roleIds ?? null,
+      },
+    });
     return describePage(entry, actor, pageId);
   });
 }

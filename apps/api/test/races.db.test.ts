@@ -145,11 +145,12 @@ it("lets exactly one of several simultaneous saves win", async () => {
 });
 
 const newPage = (readerIds?: Array<string>) => ({
-  key: randomUUID(),
   title: "New",
   body: "",
   parentId: null,
-  access: readerIds ? { kind: "selected" as const, readerIds } : { kind: "everyone" as const },
+  access: readerIds
+    ? { kind: "selected" as const, readerIds, roleIds: [] }
+    : { kind: "everyone" as const },
 });
 
 it.each(["save", "create", "create for selected people"])(
@@ -212,7 +213,7 @@ it("finishes writing, removals and access changes that arrive together", async (
       owner.call(endpoints.createPage, { workspaceId }, newPage([target.id])),
       target.call(endpoints.createPage, { workspaceId }, newPage([owner.id])),
       owner.call(endpoints.setPageAccess, params, {
-        access: { kind: "selected", readerIds: [target.id] },
+        access: { kind: "selected", readerIds: [target.id], roleIds: [] },
         base: { kind: "everyone" },
       }),
       owner.call(endpoints.removeMember, { workspaceId, userId: target.id }, null),
@@ -229,23 +230,6 @@ it("finishes writing, removals and access changes that arrive together", async (
   }
 });
 
-it("creates one page from simultaneous identical requests", async () => {
-  const workspaceId = await found(owner);
-  await join(owner, workspaceId, admin);
-  for (const round of ROUNDS) {
-    const page = {
-      key: randomUUID(),
-      access:
-        round % 2 === 0
-          ? { kind: "everyone" as const }
-          : { kind: "selected" as const, readerIds: [admin.id] },
-    };
-    const create = () => addPage(owner, workspaceId, page);
-    const [first, second, third] = await Promise.all([create(), create(), create()]);
-    expect([second, third]).toEqual([first, first]);
-  }
-});
-
 it("never leaves a removed person among the readers", async () => {
   for (const _ of ROUNDS) {
     const workspaceId = await found(owner);
@@ -255,7 +239,10 @@ it("never leaves a removed person among the readers", async () => {
       owner.call(
         endpoints.setPageAccess,
         { workspaceId, pageId: page.id },
-        { access: { kind: "selected", readerIds: [target.id] }, base: { kind: "everyone" } },
+        {
+          access: { kind: "selected", readerIds: [target.id], roleIds: [] },
+          base: { kind: "everyone" },
+        },
       ),
       owner.call(endpoints.removeMember, { workspaceId, userId: target.id }, null),
     );
@@ -276,7 +263,7 @@ it("finishes every simultaneous change to one page", async () => {
     const results = await statuses(
       owner.call(endpoints.trashPage, params, null),
       owner.call(endpoints.setPageAccess, params, {
-        access: { kind: "selected", readerIds },
+        access: { kind: "selected", readerIds, roleIds: [] },
         base: await storedAccess(workspaceId, page.id),
       }),
       owner.call(endpoints.savePage, params, { title: "Pay", body: "" + round, baseRevision: 1 }),

@@ -20,18 +20,11 @@ interface Draft {
   saveLast: () => boolean;
 }
 
-/** For a draft that only its writer can save. */
-const byHand: Draft = {
-  isUnsaved: () => true,
-  flush: () => Promise.resolve(false),
-  saveLast: () => false,
-};
-
 /**
  * Keeps an unsaved draft from getting lost on links, Back, signing out and closing the window. It
- * saves the draft first when it can, and asks when that fails.
+ * saves the draft first, and asks when that fails.
  */
-export function LeaveGuard({ draft = byHand }: { draft?: Draft }) {
+export function LeaveGuard({ draft }: { draft: Draft }) {
   const [isAsked, setIsAsked] = useState(false);
   const leave = useRef<() => void>(null);
   const { state, proceed, reset } = useBlocker(

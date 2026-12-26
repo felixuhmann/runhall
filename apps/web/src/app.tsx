@@ -12,9 +12,9 @@ import { Join } from "@/routes/join";
 import { Models } from "@/routes/models";
 import { Members } from "@/routes/members";
 import { Home, PageScreen } from "@/routes/page";
-import { NewPage } from "@/routes/new-page";
 import { History, OldRevision } from "@/routes/page-history";
 import { ForgotPassword, ResetPassword } from "@/routes/reset-password";
+import { Roles } from "@/routes/roles";
 import { GeneralSettings } from "@/routes/settings";
 import { UnknownScreen, WorkspaceRoute } from "@/routes/shell";
 import { SignIn, SignUp } from "@/routes/sign-in";
@@ -69,6 +69,7 @@ function Screens({ me }: { me: Me | null }) {
           <Route path="settings">
             <Route index element={<GeneralSettings />} />
             <Route path="members" element={<Members />} />
+            <Route path="roles" element={<Roles />} />
             <Route path="models" element={<Models />} />
             <Route path="installation" element={<InstallationSettings />} />
           </Route>
@@ -76,7 +77,6 @@ function Screens({ me }: { me: Me | null }) {
             <Route index element={<Home />} />
             <Route path="ask" element={<Ask />} />
             <Route path="ask/:conversationId" element={<ConversationScreen />} />
-            <Route path="new" element={<NewPage />} />
             <Route path="trash" element={<Trash />} />
             <Route path=":pageId" element={<PageScreen />} />
             <Route path=":pageId/history" element={<History />} />

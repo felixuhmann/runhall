@@ -424,6 +424,32 @@ describe("a page", () => {
     await expect(visible(ana, id)).resolves.toEqual({ pages: 0, revisions: 0, readers: 0 });
   });
 
+  it("shows itself to people in a role it is open to, which only the owner can fill", async () => {
+    const id = await page(inForma(mira), { readers: [mira] });
+    const roleId = randomUUID();
+    const seat = (userId: string) => ({ data: { workspaceId: forma, roleId, userId } });
+    await inScope(db, inForma(mira), async (tx) => {
+      await tx.readRole.create({ data: { workspaceId: forma, id: roleId, name: "Finance" } });
+      await tx.readRoleMember.createMany(seat(kim));
+      await tx.pageReadRole.createMany({ data: { workspaceId: forma, pageId: id, roleId } });
+    });
+    await expect(visible(kim, id)).resolves.toEqual({ pages: 1, revisions: 1, readers: 1 });
+    await expect(visible(ana, id)).resolves.toEqual({ pages: 0, revisions: 0, readers: 0 });
+    for (const actor of [ana, kim]) {
+      await expect(
+        inScope(db, inForma(actor), (tx) => tx.readRoleMember.createMany(seat(ana))),
+      ).rejects.toThrow(/row-level security/u);
+      await expect(
+        inScope(db, inForma(actor), (tx) => tx.readRole.deleteMany({ where: { id: roleId } })),
+      ).resolves.toEqual({ count: 0 });
+    }
+    await expect(
+      inScope(db, { userId: jay, workspaceId: juniper }, (tx) =>
+        tx.readRole.count({ where: { id: roleId } }),
+      ),
+    ).resolves.toBe(0);
+  });
+
   it("needs a current revision that exists", async () => {
     const id = await page(inForma(mira));
     await expect(

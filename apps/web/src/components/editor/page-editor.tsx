@@ -11,13 +11,17 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { call, codeOf } from "@/lib/api";
 import { Autosave } from "@/lib/autosave";
 import { explainPage, formatInstant } from "@/lib/messages";
-import { pagePath } from "@/lib/pages";
+import { NEW_PAGE_TITLE, pagePath } from "@/lib/pages";
 import { pageQuery, pagesQuery, revisionsQuery } from "@/lib/queries";
 import { useShell } from "@/routes/shell";
 import { DocumentEditor } from "./document-editor.tsx";
 import type { Caret, DocumentHandle } from "./document-editor.tsx";
 import { EditorItems } from "./menu.tsx";
 import { SaveStatus } from "./save-status.tsx";
+
+/** Nobody has written in it yet, so whoever opens it names it first. */
+const isNew = ({ title, body, revision }: Page) =>
+  title === NEW_PAGE_TITLE && body === "" && revision === 1;
 
 /** A page that saves itself while someone writes it. */
 export default function PageEditor({
@@ -44,7 +48,10 @@ export default function PageEditor({
   // oxlint-disable-next-line react/refs
   const [autosave] = useState(() => new Autosave(page, () => handle.current?.read() ?? page, send));
   const state = useSyncExternalStore(autosave.subscribe, autosave.getState);
-  const [start, setStart] = useState<{ page: Page; caret: Caret | null }>({ page, caret: null });
+  const [start, setStart] = useState<{ page: Page; caret: Caret | null }>({
+    page,
+    caret: isNew(page) ? "title" : null,
+  });
 
   useEffect(() => {
     if (autosave.adopt(page)) {

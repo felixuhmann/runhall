@@ -19,6 +19,7 @@ const problems: Record<ProblemCode, string> = {
   already_member: "This person is already in the workspace.",
   owner_must_stay: "The owner cannot leave or be removed. Transfer ownership first.",
   seats_full: "Every seat is taken. Remove a teammate or revoke an invitation first.",
+  role_exists: "Another role already has this name.",
   wrong_account: "This invitation is for a different email address.",
   mail_failed: "The email was not sent. Try again.",
   invite_only: "Only invited people can create an account here. Ask for an invitation.",
@@ -70,11 +71,9 @@ export function explainInvite(error: unknown): string {
 export function explainPage(error: unknown): string {
   switch (codeOf(error)) {
     case "not_found":
-      return "This page, or the one above it, is no longer available to you. Copy your text before you leave.";
-    case "already_created":
-      return "An earlier try already saved this page. You find it in the page list. Save page now adds this one too.";
+      return "This page is no longer available to you. Copy your text before you leave.";
     case "invalid":
-      return "This was not saved. The text has characters that cannot be stored, or someone you chose has left the workspace.";
+      return "This was not saved. The text has characters that cannot be stored.";
     default:
       return explain(error);
   }
@@ -156,7 +155,8 @@ export function describeUsed({
   return `Used ${isAtLeast ? "at least " : ""}${amount}.`;
 }
 
-const names = new Intl.ListFormat("en");
+const list = new Intl.ListFormat("en");
+export const formatNames = (names: Iterable<string>) => list.format(names);
 
 /** Who can read a page. The workspace owner always can, whether or not they were chosen. */
 export function describeReaders(
@@ -167,5 +167,5 @@ export function describeReaders(
     return `Everyone at ${name}`;
   }
   const readers = new Map([...access.readers, owner].map((reader) => [reader.userId, reader.name]));
-  return `Only ${names.format(readers.values())}`;
+  return `Only ${formatNames([...access.roles.map((role) => role.name), ...readers.values()])}`;
 }

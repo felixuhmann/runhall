@@ -3,6 +3,7 @@ const seen = new Set();
 const stories = [];
 const priority = ["company-brain.md", "inbox.md", "team.md", "agents.md", "meetings.md"];
 const files = readdirSync("docs/requirements").sort();
+const prototype = readFileSync("docs/PROTOTYPE.md", "utf8");
 for (const file of new Set([...priority, ...files])) {
   if (!file.endsWith(".md")) {
     continue;
@@ -52,7 +53,7 @@ for (const approved of [false, true]) {
         "",
         "The " +
           rows.length +
-          " stories cover the full prototype, grouped by feature. Open a story for its acceptance criteria and decision source. Choose Frames to see examples and known coverage limits.",
+          " stories are grouped by feature. Open a story for its acceptance criteria and decision source. Choose Frames to see examples in the prototype and known coverage limits.",
       ];
   if (!rows.length) {
     lines.push("", "No stories have passed acceptance review yet.");
@@ -74,7 +75,9 @@ for (const approved of [false, true]) {
           item.slug +
           ") · " +
           item.status +
-          (approved ? "" : " · [Frames](PROTOTYPE.md#" + item.slug + ")"),
+          (approved || !prototype.includes("### " + item.id + " ")
+            ? ""
+            : " · [Frames](PROTOTYPE.md#" + item.slug + ")"),
       );
     }
   }

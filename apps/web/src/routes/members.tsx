@@ -1,5 +1,5 @@
 import { can, endpoints } from "@company/shared";
-import type { Invitation, Member, MemberRole } from "@company/shared";
+import type { Invitation, Member, MemberRole, ReadRole } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { MoreHorizontal } from "lucide-react";
 import { parseAsBoolean, parseAsStringLiteral, useQueryState } from "nuqs";
@@ -102,7 +102,7 @@ export function Members() {
                 </TableHeader>
                 <TableBody>
                   {members.map((member) => (
-                    <MemberRow key={member.userId} member={member} />
+                    <MemberRow key={member.userId} member={member} readRoles={people.readRoles} />
                   ))}
                   {invitations.map((invitation) => (
                     <InvitationRow key={invitation.id} invitation={invitation} />
@@ -167,22 +167,25 @@ function PersonRow({
         </span>
       </TableCell>
       <TableCell className="max-w-64 truncate">{email}</TableCell>
-      <TableCell>{role}</TableCell>
+      <TableCell className="max-w-64 truncate" title={role}>
+        {role}
+      </TableCell>
       <TableCell className="text-right">{menu}</TableCell>
     </TableRow>
   );
 }
 
-function MemberRow({ member }: { member: Member }) {
+function MemberRow({ member, readRoles }: { member: Member; readRoles: Array<ReadRole> }) {
   const { me, workspace } = useShell();
   const { name, email, role, userId } = member;
   const isSelf = userId === me.user.id;
+  const readable = readRoles.filter(({ memberIds }) => memberIds.includes(userId));
   return (
     <PersonRow
       name={name}
       {...(isSelf ? { note: "You" } : {})}
       email={email}
-      role={roleName[role]}
+      role={[roleName[role], ...readable.map((readRole) => readRole.name)].join(", ")}
       menu={
         can(workspace.role, "people.manage") && !(isSelf && role === "owner") ? (
           <MemberMenu member={member} isSelf={isSelf} />

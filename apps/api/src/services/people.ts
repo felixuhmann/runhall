@@ -38,9 +38,11 @@ export function listPeople(
   return enter(database, { userId: actor.id, workspaceId }, async ({ records, workspace }) => {
     const members = await records.members();
     const invitations = await records.invitations();
+    const readRoles = await records.readRoles.all();
     return {
       seats: { used: members.length + invitations.filter(isLive).length, limit: SEAT_LIMIT },
       members: members.map((row) => toMember(workspace, row)),
+      readRoles,
       invitations: invitations.map(toInvitation),
     };
   });

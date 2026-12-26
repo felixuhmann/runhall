@@ -10,8 +10,7 @@ import type { Controls } from "./commands.ts";
 import { keyText } from "./keys.tsx";
 
 const panels = [COMMANDS.find, COMMANDS.outline, COMMANDS.shortcuts];
-const settings = [COMMANDS.toolbar, COMMANDS.focusMode, COMMANDS.typewriter, COMMANDS.completion];
-const sizes = [COMMANDS.zoomIn, COMMANDS.zoomOut, COMMANDS.zoomReset];
+const settings = [COMMANDS.toolbar, COMMANDS.completion];
 
 /** What the menu of a page offers for writing in it. */
 export function EditorItems({ controls }: { controls: Controls }) {
@@ -50,18 +49,6 @@ export function EditorItems({ controls }: { controls: Controls }) {
           <Icon />
           {label}
         </DropdownMenuCheckboxItem>
-      ))}
-      {sizes.map(({ id, label, icon: Icon, run }) => (
-        <DropdownMenuItem
-          key={id}
-          closeOnClick={false}
-          onClick={() => {
-            run(controls);
-          }}
-        >
-          <Icon />
-          {label}
-        </DropdownMenuItem>
       ))}
       <DropdownMenuSeparator />
     </>

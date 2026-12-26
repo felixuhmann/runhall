@@ -75,9 +75,12 @@ export const invitation = z.object({
   status: z.enum(["pending", "expired"]),
   expiresAt: instant,
 });
+/** People grouped by what they may read. What they may change is `role`. */
+export const readRole = z.object({ id, name: z.string(), memberIds: z.array(id) });
 export const people = z.object({
   seats: z.object({ used: z.int(), limit: z.int() }),
   members: z.array(member),
+  readRoles: z.array(readRole),
   invitations: z.array(invitation),
 });
 /** What someone holding a valid invitation link may see before joining. */
@@ -111,15 +114,22 @@ const pageBody = z
   .max(PAGE_BODY_LENGTH, `Use ${PAGE_BODY_LENGTH.toLocaleString("en")} characters or fewer.`)
   .regex(printableLines, UNPRINTABLE);
 
+export const saveReadRoleInput = z.object({
+  name: name.max(40, "Use 40 characters or fewer."),
+  memberIds: z.array(pickedId).max(SEAT_LIMIT),
+});
+
 /** Whoever sends this always stays a reader, and so does the workspace owner. */
 export const pageAccessInput = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("everyone") }),
-  z.object({ kind: z.literal("selected"), readerIds: z.array(pickedId).max(SEAT_LIMIT) }),
+  z.object({
+    kind: z.literal("selected"),
+    readerIds: z.array(pickedId).max(SEAT_LIMIT),
+    roleIds: z.array(pickedId).max(100),
+  }),
 ]);
 export const pageTextInput = z.object({ title: pageTitle, body: pageBody });
-/** `key` is new for each page someone creates, and stays the same when they send the request again. */
 export const createPageInput = pageTextInput.extend({
-  key: pickedId,
   parentId: pickedId.nullable(),
   access: pageAccessInput,
 });
@@ -148,6 +158,7 @@ export const pageAccess = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("selected"),
     readers: z.array(z.object({ userId: id, name: z.string() })),
+    roles: z.array(z.object({ id, name: z.string() })),
   }),
 ]);
 /** `parentId` is null when the reader cannot open the parent. */
@@ -438,6 +449,8 @@ export type WorkspaceSummary = z.infer<typeof workspaceSummary>;
 export type Workspace = z.infer<typeof workspace>;
 export type Member = z.infer<typeof member>;
 export type Invitation = z.infer<typeof invitation>;
+export type ReadRole = z.infer<typeof readRole>;
+export type SaveReadRoleInput = z.infer<typeof saveReadRoleInput>;
 export type People = z.infer<typeof people>;
 export type JoinPreview = z.infer<typeof joinPreview>;
 
@@ -453,6 +466,7 @@ export const problemCode = z.enum([
   "already_member",
   "owner_must_stay",
   "seats_full",
+  "role_exists",
   "wrong_account",
   "mail_failed",
   "invite_only",

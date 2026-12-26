@@ -93,7 +93,7 @@ describe.concurrent("writing with the model of Ask", () => {
   it("is closed to people who cannot open the page", async () => {
     const place = await pageWith("writer");
     await owner.ask(endpoints.setPageAccess, place, {
-      access: { kind: "selected", readerIds: [owner.id] },
+      access: { kind: "selected", readerIds: [owner.id], roleIds: [] },
       base: { kind: "everyone" },
     });
     const question = "Late " + randomUUID();

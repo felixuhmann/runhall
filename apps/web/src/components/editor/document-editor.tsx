@@ -5,6 +5,7 @@ import type { ReactNode, Ref } from "react";
 import { FormField } from "@/components/form-field";
 import { Screen } from "@/components/screen";
 import { Textarea } from "@/components/ui/textarea";
+import { NEW_PAGE_TITLE } from "@/lib/pages";
 import { useShell } from "@/routes/shell";
 import type { Controls, Panel } from "./commands.ts";
 import { readMarkdown } from "./markdown.ts";
@@ -46,15 +47,14 @@ export function DocumentEditor({
   start: PageTextInput;
   caret: Caret | null;
   trail: Array<{ label: string; to: string }>;
-  description?: string;
+  description: string;
   actions: (controls: Controls) => ReactNode;
   /** Why the last try was not saved. */
   notice: ReactNode;
-  /** Absent while the page does not exist. */
-  pageId?: string;
+  pageId: string;
   onEdit: () => void;
   onSave: () => void;
-  children?: ReactNode;
+  children: ReactNode;
 }) {
   const { workspace } = useShell();
   const { view, change } = useView();
@@ -75,6 +75,9 @@ export function DocumentEditor({
   useEffect(() => {
     if (caret === "title") {
       titleBox.current?.focus();
+      if (start.title === NEW_PAGE_TITLE) {
+        titleBox.current?.select();
+      }
     } else if (caret !== null) {
       text.current?.focus(caret);
     }
@@ -95,9 +98,7 @@ export function DocumentEditor({
           }}
           onDone={() => text.current?.focus(1)}
         />
-        {description ? (
-          <p className="text-sm text-muted-foreground wrap-anywhere">{description}</p>
-        ) : null}
+        <p className="text-sm text-muted-foreground wrap-anywhere">{description}</p>
       </div>
       {notice}
       {canFormat ? (
@@ -145,13 +146,13 @@ function TitleBox({
   return (
     <div className="grid text-3xl font-semibold tracking-tight wrap-anywhere">
       <span aria-hidden className="invisible col-start-1 row-start-1 whitespace-pre-wrap">
-        {value || "Untitled"}{" "}
+        {value || NEW_PAGE_TITLE}{" "}
       </span>
       <textarea
         ref={ref}
         rows={1}
         aria-label="Title"
-        placeholder="Untitled"
+        placeholder={NEW_PAGE_TITLE}
         value={value}
         className="col-start-1 row-start-1 resize-none overflow-hidden bg-transparent outline-none placeholder:text-muted-foreground/50"
         onFocus={() => {

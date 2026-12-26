@@ -46,8 +46,7 @@ export function AskAi({
   onClose,
 }: {
   session: Session;
-  /** Absent while the page does not exist. */
-  pageId: string | undefined;
+  pageId: string;
   /** The key of the menu this stands in. */
   menu: string;
   onClose: () => void;
@@ -61,7 +60,7 @@ export function AskAi({
 
   const { mutate, data, error, isPending, reset } = useMutation({
     mutationFn: async (wanted: string) => {
-      if (!passage || !pageId) {
+      if (!passage) {
         return null;
       }
       request.current = new AbortController();
@@ -204,69 +203,61 @@ export function AskAi({
         </Button>
         <Heading>Ask AI</Heading>
       </div>
-      {pageId ? (
-        <>
-          <div className="flex flex-wrap gap-1">
-            {presets.map(({ label, instruction: wanted, icon: Icon }) => (
-              <Button
-                key={label}
-                variant="outline"
-                size="xs"
-                className="rounded-full"
-                disabled={isPending}
-                onClick={() => {
-                  setInstruction(wanted);
-                  if (wanted === TRANSLATE) {
-                    box.current?.focus();
-                  } else {
-                    run(wanted);
-                  }
-                }}
-              >
-                <Icon data-icon="inline-start" aria-hidden />
-                {label}
-              </Button>
-            ))}
-          </div>
-          <Textarea
-            ref={box}
-            aria-label="Instruction"
-            placeholder="Describe how to change the selection…"
-            value={instruction}
-            readOnly={isPending}
-            maxLength={2000}
-            rows={3}
-            onChange={({ target }) => {
-              setInstruction(target.value);
-            }}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-                event.preventDefault();
-                run(instruction);
+      <div className="flex flex-wrap gap-1">
+        {presets.map(({ label, instruction: wanted, icon: Icon }) => (
+          <Button
+            key={label}
+            variant="outline"
+            size="xs"
+            className="rounded-full"
+            disabled={isPending}
+            onClick={() => {
+              setInstruction(wanted);
+              if (wanted === TRANSLATE) {
+                box.current?.focus();
+              } else {
+                run(wanted);
               }
             }}
-          />
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-xs text-muted-foreground">
-              {keyText("Mod-Enter")} to preview · Esc to cancel
-            </p>
-            <PendingButton
-              size="sm"
-              pending={isPending}
-              onClick={() => {
-                run(instruction);
-              }}
-            >
-              {isPending ? "Thinking…" : "Preview"}
-            </PendingButton>
-          </div>
-          {error ? <ErrorText>{explain(error)}</ErrorText> : null}
-        </>
-      ) : (
-        <p className="px-2 pb-1 text-sm text-muted-foreground">
-          Save the page first. Then AI can change its words.
+          >
+            <Icon data-icon="inline-start" aria-hidden />
+            {label}
+          </Button>
+        ))}
+      </div>
+      <Textarea
+        ref={box}
+        aria-label="Instruction"
+        placeholder="Describe how to change the selection…"
+        value={instruction}
+        readOnly={isPending}
+        maxLength={2000}
+        rows={3}
+        onChange={({ target }) => {
+          setInstruction(target.value);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+            event.preventDefault();
+            run(instruction);
+          }
+        }}
+      />
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-xs text-muted-foreground">
+          {keyText("Mod-Enter")} to preview · Esc to cancel
         </p>
-      )}
+        <PendingButton
+          size="sm"
+          pending={isPending}
+          onClick={() => {
+            run(instruction);
+          }}
+        >
+          {isPending ? "Thinking…" : "Preview"}
+        </PendingButton>
+      </div>
+      {error ? <ErrorText>{explain(error)}</ErrorText> : null}
     </div>
   );
 }

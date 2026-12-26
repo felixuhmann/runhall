@@ -92,6 +92,18 @@ export const loseAnswer = (page: Page, url: string) =>
     { times: 1 },
   );
 
+/** Adds a page below the one that is open, or below Home, and returns its address. */
+export async function addPage(page: Page, title: string, text: string) {
+  await page.getByRole("button", { name: "New page" }).click();
+  await expect(page.getByLabel("Title")).toHaveValue("Untitled");
+  await page.getByLabel("Title").fill(title);
+  await page.getByRole("textbox", { name: "Text", exact: true }).fill(text);
+  await page.keyboard.press("ControlOrMeta+s");
+  await expect(heading(page, title)).toBeVisible();
+  await expect(page.getByTitle("Saved", { exact: true })).toBeVisible();
+  return new URL(page.url()).pathname;
+}
+
 /** Opens a menu and chooses from it. */
 export async function choose(page: Page, menu: string, item: string) {
   await page.getByRole("button", { name: menu, exact: true }).click();

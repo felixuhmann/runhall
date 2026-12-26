@@ -7,13 +7,20 @@ export type MemberRole = z.infer<typeof memberRole>;
 export const role = z.enum(["owner", ...memberRole.options]);
 export type Role = z.infer<typeof role>;
 
-export type Action = "workspace.edit" | "workspace.transfer" | "people.manage" | "models.manage";
+export type Action =
+  | "workspace.edit"
+  | "workspace.transfer"
+  | "people.manage"
+  | "roles.manage"
+  | "models.manage";
 
 /** What a person may do in a workspace. Reading needs membership and no listed action. */
 const allowed: Record<Action, Array<Role>> = {
   "workspace.edit": ["owner", "admin"],
   "workspace.transfer": ["owner"],
   "people.manage": ["owner", "admin"],
+  // Whoever fills a role decides who reads its pages, and admins cannot read every page.
+  "roles.manage": ["owner"],
   "models.manage": ["owner"],
 };
 

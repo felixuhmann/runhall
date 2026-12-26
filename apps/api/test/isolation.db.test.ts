@@ -41,14 +41,15 @@ const inputs = (memberId: string, connectionId: string) =>
     ["transferOwnership", { userId: memberId }],
     ["changeRole", { role: "admin" }],
     ["invite", { email: newEmail(), role: "member" }],
-    [
-      "createPage",
-      { key: randomUUID(), title: "New", body: "", parentId: null, access: { kind: "everyone" } },
-    ],
+    ["createPage", { title: "New", body: "", parentId: null, access: { kind: "everyone" } }],
+    ["saveReadRole", { name: "Taken", memberIds: [memberId] }],
     ["savePage", { title: "Taken", body: "Taken", baseRevision: 1 }],
     [
       "setPageAccess",
-      { access: { kind: "selected", readerIds: [memberId] }, base: { kind: "everyone" } },
+      {
+        access: { kind: "selected", readerIds: [memberId], roleIds: [] },
+        base: { kind: "everyone" },
+      },
     ],
     ["completeText", { before: "Salaries are", after: "" }],
     ["rewriteText", { text: "Taken", instruction: "Make it shorter" }],
@@ -92,6 +93,12 @@ describe.each(inWorkspace)("%s", (name, endpoint) => {
     await owner.ask(endpoints.removeMember, { workspaceId, userId: removed.id }, null);
     const { id: invitationId } = await invite(owner, workspaceId, newEmail());
     const page = await addPage(owner, workspaceId);
+    const roleId = randomUUID();
+    await owner.ask(
+      endpoints.saveReadRole,
+      { workspaceId, roleId },
+      { name: "Finance", memberIds: [] },
+    );
     const connectionId = await connectModels(owner, workspaceId);
     await owner.ask(endpoints.setAskModel, { workspaceId }, { connectionId, model: "works" });
     const { conversationId } = await askNew(owner, workspaceId, "Who?");
@@ -106,6 +113,7 @@ describe.each(inWorkspace)("%s", (name, endpoint) => {
       userId: bystander.id,
       invitationId,
       pageId: page.id,
+      roleId,
       revision: "1",
       connectionId,
       conversationId,
@@ -156,6 +164,7 @@ const anyParams = {
   userId: randomUUID(),
   invitationId: randomUUID(),
   pageId: randomUUID(),
+  roleId: randomUUID(),
   revision: "1",
   connectionId: randomUUID(),
   conversationId: randomUUID(),

@@ -1,0 +1,37 @@
+import { endpoints } from "@company/shared";
+import { useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "react-router";
+import { toast } from "sonner";
+import { call } from "./api.ts";
+import { explain } from "./messages.ts";
+import { NEW_PAGE_TITLE, accessInput, pagePath } from "./pages.ts";
+import { pageQuery, pagesQuery, useChange } from "./queries.ts";
+
+/** Creates an empty page and opens it. It starts with the readers of the page above it. */
+export function useNewPage(workspaceId: string) {
+  const client = useQueryClient();
+  const navigate = useNavigate();
+  const { mutate, isPending } = useChange(workspaceId, async (parentId: string) => {
+    const parent = await client.fetchQuery(pageQuery(workspaceId, parentId));
+    const created = await call(
+      endpoints.createPage,
+      { workspaceId },
+      { title: NEW_PAGE_TITLE, body: "", parentId, access: accessInput(parent.access) },
+    );
+    const { id, title, access } = created;
+    client.setQueryData(pageQuery(workspaceId, id).queryKey, created);
+    client.setQueryData(pagesQuery(workspaceId).queryKey, (pages) =>
+      pages?.concat({ id, title, parentId, restricted: access.kind === "selected" }),
+    );
+    return id;
+  });
+  return {
+    isPending,
+    create: (parentId: string) => {
+      mutate(parentId, {
+        onSuccess: (id) => void navigate(pagePath(workspaceId, id)),
+        onError: (error) => toast.error(explain(error)),
+      });
+    },
+  };
+}

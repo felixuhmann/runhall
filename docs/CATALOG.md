@@ -2,7 +2,7 @@
 
 [Product direction](DIRECTION.md) · [Review decisions](meetings/2026-12-25/decisions.md#requirements-review) · [Non-functional requirements](NON_FUNCTIONAL.md) · [Approved stories](PRODUCT.md) · [Find stories by prototype area](PROTOTYPE.md#find-requirements-by-prototype-area)
 
-The 121 stories cover the full prototype, grouped by feature. Open a story for its acceptance criteria and decision source. Choose Frames to see examples and known coverage limits.
+The 121 stories are grouped by feature. Open a story for its acceptance criteria and decision source. Choose Frames to see examples in the prototype and known coverage limits.
 
 ## Company memory for people and agents
 
