@@ -43,19 +43,18 @@ export function Agents() {
         {(agents) => {
           const usable = agents.filter(({ canUse }) => canUse);
           const others = agents.filter(({ canUse }) => !canUse);
-          return (
+          return agents.length === 0 ? (
+            <EmptyState
+              icon={Bot}
+              title="No agents yet"
+              body="An agent does one kind of work the way you want it, such as payroll questions or weekly reports. Tell it once how, then talk to it or share it with teammates."
+            />
+          ) : (
             <>
-              {usable.length > 0 ? (
-                <AgentList agents={usable} />
-              ) : (
-                <EmptyState
-                  icon={Bot}
-                  title="No agents yet"
-                  body="An agent does one kind of work the way you want it, such as payroll questions or weekly reports. Tell it once how, then talk to it or share it with teammates."
-                />
-              )}
+              {usable.length > 0 ? <AgentList agents={usable} /> : null}
               {others.length > 0 ? (
-                <section className="grid gap-3">
+                // Without a column of its own width, one long word would widen the whole list.
+                <section className="grid grid-cols-1 gap-3">
                   <div className="grid gap-1">
                     <h2 className="font-medium">Agents of teammates</h2>
                     <p className="text-sm text-muted-foreground">
@@ -100,6 +99,7 @@ function AgentItem({
   return (
     <Item
       variant="outline"
+      size="xs"
       render={
         <Link to={canUse ? agentPath(workspace.id, id) : agentSettingsPath(workspace.id, id)} />
       }
@@ -112,11 +112,13 @@ function AgentItem({
           <span className="truncate">{name}</span>
           {isNewer ? <Badge variant="secondary">New version</Badge> : null}
         </ItemTitle>
-        <ItemDescription>{job}</ItemDescription>
         <ItemDescription>
-          {creator.userId === me.user.id ? "Made by you" : `Made by ${creator.name}`}
+          <span className="block truncate">{job}</span>
         </ItemDescription>
       </ItemContent>
+      <span className="max-w-32 truncate text-xs text-muted-foreground sm:max-w-48">
+        {creator.userId === me.user.id ? "Made by you" : `Made by ${creator.name}`}
+      </span>
     </Item>
   );
 }

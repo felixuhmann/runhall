@@ -2,7 +2,6 @@ import { can } from "@company/shared";
 import type { Me, Workspace } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import {
-  ArrowLeft,
   BookOpen,
   Bot,
   Check,
@@ -66,8 +65,8 @@ interface Props {
 const areas = [
   { id: "inbox", title: "Inbox", icon: Inbox, path: "inbox" },
   { id: "brain", title: "Company brain", icon: BookOpen, path: "brain" },
-  { id: "ask", title: "Ask", icon: MessagesSquare, path: "brain/ask" },
   { id: "agents", title: "Agents", icon: Bot, path: "agents" },
+  { id: "ask", title: "Ask", icon: MessagesSquare, path: "brain/ask" },
   { id: "settings", title: "Settings", icon: Settings, path: "settings" },
 ] as const;
 
@@ -189,19 +188,29 @@ function AskPanel({ workspace }: { workspace: Workspace }) {
   );
 }
 
-/** Every agent this person can use, or the threads of the one that is open. */
+/** The overview lists the agents itself. While one is open, the panel leads to the others. */
 function AgentsPanel({ workspace }: { workspace: Workspace }) {
   const agents = useQuery(agentsQuery(workspace.id));
   const usable = agents.data?.filter(({ canUse }) => canUse) ?? [];
   const agentId = useMatch("/w/:workspaceId/agents/:agentId/*")?.params.agentId;
-  if (agentId === undefined) {
-    return (
-      <SidebarContent>
+  const isUsable = agentId !== undefined && usable.some(({ id }) => id === agentId);
+  return (
+    <SidebarContent>
+      <SidebarGroup className="py-1">
+        <SidebarMenu>
+          <NavItem
+            to={agentsPath(workspace.id)}
+            end
+            icon={<Bot aria-hidden />}
+            label="All agents"
+          />
+        </SidebarMenu>
+      </SidebarGroup>
+      {agentId !== undefined && usable.length > 0 ? (
         <SidebarGroup className="py-1">
-          <SidebarMenu>
-            {agents.data && usable.length === 0 ? (
-              <li className="px-2 py-1 text-sm text-sidebar-foreground/60">No agents yet</li>
-            ) : null}
+          <SidebarGroupLabel>Your agents</SidebarGroupLabel>
+          {/* Many agents scroll here, so that the threads below stay in reach. */}
+          <SidebarMenu ref={showCurrent} className="max-h-68 overflow-y-auto">
             {usable.map(({ id, name, face, isNewer }) => (
               <NavItem
                 key={id}
@@ -213,35 +222,28 @@ function AgentsPanel({ workspace }: { workspace: Workspace }) {
             ))}
           </SidebarMenu>
         </SidebarGroup>
-      </SidebarContent>
-    );
-  }
-  return (
-    <SidebarContent>
-      <SidebarGroup className="py-1">
-        <SidebarMenu>
-          <NavItem
-            to={agentsPath(workspace.id)}
-            end
-            icon={<ArrowLeft aria-hidden />}
-            label="All agents"
-          />
-          {usable.some(({ id }) => id === agentId) ? (
-            <NavItem
-              to={agentPath(workspace.id, agentId)}
-              end
-              icon={<SquarePen aria-hidden />}
-              label="New message"
-            />
-          ) : null}
-        </SidebarMenu>
-      </SidebarGroup>
-      {usable.some(({ id }) => id === agentId) ? (
-        <ConversationList key={agentId} workspaceId={workspace.id} agentId={agentId} />
+      ) : null}
+      {isUsable ? (
+        <>
+          <SidebarGroup className="py-1">
+            <SidebarMenu>
+              <NavItem
+                to={agentPath(workspace.id, agentId)}
+                end
+                icon={<SquarePen aria-hidden />}
+                label="New message"
+              />
+            </SidebarMenu>
+          </SidebarGroup>
+          <ConversationList key={agentId} workspaceId={workspace.id} agentId={agentId} />
+        </>
       ) : null}
     </SidebarContent>
   );
 }
+
+const showCurrent = (list: HTMLElement | null) =>
+  list?.querySelector("[aria-current=page]")?.scrollIntoView({ block: "nearest" });
 
 function SettingsPanel({ me, workspace }: Props) {
   const base = `/w/${workspace.id}/settings`;

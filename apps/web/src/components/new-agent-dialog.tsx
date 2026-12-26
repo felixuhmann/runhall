@@ -49,7 +49,7 @@ export function NewAgentDialog({
           <DialogTitle>New agent</DialogTitle>
           <DialogDescription>
             It knows how you want one kind of work done, and reads only the pages you can read. Only
-            you see it until you share it.
+            you can use it until you share it. The owner and admins can see and change it.
           </DialogDescription>
         </DialogHeader>
         <NewAgentForm onCreated={onCreated} />
@@ -68,7 +68,11 @@ function NewAgentForm({ onCreated }: { onCreated: (agent: Agent) => void }) {
   const [picked, setPicked] = useState<AskModel | null>(null);
   const values: AgentInput = { ...written, model: picked ?? startingModel(choices.data) };
   const [draft] = useState(formDraft);
-  const isUnsaved = written !== start || picked !== null;
+  const isUnsaved =
+    written.name !== "" ||
+    written.instructions !== "" ||
+    written.face !== start.face ||
+    picked !== null;
   useEffect(() => {
     draft.set(isUnsaved);
   }, [draft, isUnsaved]);
@@ -78,6 +82,7 @@ function NewAgentForm({ onCreated }: { onCreated: (agent: Agent) => void }) {
   return (
     <AgentForm
       values={values}
+      isLocked={create.isPending}
       onChange={({ model, ...change }) => {
         if (model) {
           setPicked(model);

@@ -1,5 +1,5 @@
 import { endpoints } from "@company/shared";
-import type { Agent, AgentVersion, SaveAgentInput } from "@company/shared";
+import type { Agent, AgentInput, AgentVersion, SaveAgentInput } from "@company/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { cn } from "cn";
 import {
@@ -14,6 +14,7 @@ import {
   UserMinus,
 } from "lucide-react";
 import { useEffect, useState } from "react";
+import type { ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
 import { AgentForm } from "@/components/agent-form";
@@ -45,6 +46,7 @@ import {
   baseOf,
   inputOf,
   isSameInput,
+  isSameWork,
 } from "@/lib/agents";
 import { call, codeOf } from "@/lib/api";
 import { formDraft } from "@/lib/leaving";
@@ -53,7 +55,7 @@ import { agentQuery, agentVersionsQuery, peopleQuery, useChange } from "@/lib/qu
 import { LoadedScreen, UnknownScreen, useShell } from "@/routes/shell";
 
 const tabs = [
-  { path: "", label: "Job", Content: Job },
+  { path: "", label: "General", Content: General },
   { path: "sharing", label: "Sharing", Content: Sharing },
   { path: "versions", label: "Versions", Content: Versions },
 ];
@@ -127,37 +129,48 @@ export function AgentSettings() {
   );
 }
 
-function Job({ agent }: { agent: Agent }) {
+function General({ agent }: { agent: Agent }) {
   const { workspace } = useShell();
   const client = useQueryClient();
-  /** The agent as it was when these edits began. */
-  const [start, setStart] = useState(agent);
-  const [values, setValues] = useState(() => inputOf(agent));
-  const isUnsaved = !isSameInput(values, inputOf(start));
-  const isBehind = !isSameInput(inputOf(agent), inputOf(start));
-  if (isBehind && !isUnsaved) {
-    setStart(agent);
-    setValues(inputOf(agent));
-  }
+  /** What someone writes, and the agent as it was when they began. */
+  const [written, setWritten] = useState<{ on: Agent; values: AgentInput } | null>(null);
+  const edit =
+    written && ![written.on, agent].some((known) => isSameInput(written.values, inputOf(known)))
+      ? written
+      : null;
+  const values = edit?.values ?? inputOf(agent);
+  const isUnsaved = edit !== null;
+  /** Someone else changed what is on screen. A restore of the same text is no conflict. */
+  const isBehind = edit !== null && !isSameInput(inputOf(agent), inputOf(edit.on));
   const [draft] = useState(formDraft);
   useEffect(() => {
     draft.set(isUnsaved);
   }, [draft, isUnsaved]);
-  const save = useChange(workspace.id, (input: SaveAgentInput) =>
-    call(endpoints.saveAgent, { workspaceId: workspace.id, agentId: agent.id }, input),
-  );
-  /** `on` is what the person saw before saving. */
-  const saveOn = (on: Agent) => {
-    save.mutate(
-      { ...values, base: baseOf(on) },
+  const change = useChange(workspace.id, async (input: SaveAgentInput) => {
+    try {
+      return await call(
+        endpoints.saveAgent,
+        { workspaceId: workspace.id, agentId: agent.id },
+        input,
+      );
+    } catch (error) {
+      if (codeOf(error) === "changed_elsewhere") {
+        // The next Save goes on top of the newer one, so it waits until that is here.
+        await client.refetchQueries(agentQuery(workspace.id, agent.id));
+      }
+      throw error;
+    }
+  });
+  const save = () => {
+    change.mutate(
+      { ...values, base: baseOf(agent) },
       {
         onSuccess: (saved) => {
           client.setQueryData(agentQuery(workspace.id, agent.id).queryKey, saved);
-          setStart(saved);
           // Something written while it was being saved stays.
-          setValues((now) => (now === values ? inputOf(saved) : now));
+          setWritten((now) => (now && now.values !== values ? { ...now, on: saved } : null));
           toast.success(
-            saved.shares.length > 0 && saved.newest.number > on.newest.number
+            saved.shares.length > 0 && saved.newest.number > agent.newest.number
               ? "Changes saved. Teammates get them when they choose Update."
               : "Changes saved.",
           );
@@ -168,39 +181,40 @@ function Job({ agent }: { agent: Agent }) {
   return (
     <div className="grid grid-cols-1 gap-8">
       <LeaveGuard draft={draft} />
+      {isBehind ? (
+        <Conflict
+          agent={agent}
+          onDiscard={() => {
+            change.reset();
+            setWritten(null);
+          }}
+          onOverwrite={save}
+        />
+      ) : null}
       <AgentForm
         values={values}
-        onChange={(change) => {
-          setValues({ ...values, ...change });
+        onChange={(part) => {
+          setWritten({ on: edit?.on ?? agent, values: { ...values, ...part } });
         }}
         onSubmit={() => {
-          saveOn(start);
+          // Enter must not save over what someone else wrote.
+          if (!isBehind) {
+            save();
+          }
         }}
       >
-        {isBehind && isUnsaved ? (
-          <Conflict
-            agent={agent}
-            onDiscard={() => {
-              save.reset();
-              setStart(agent);
-              setValues(inputOf(agent));
-            }}
-            onOverwrite={() => {
-              saveOn(agent);
-            }}
-          />
-        ) : (
-          <>
-            {save.error ? <ErrorText>{explain(save.error)}</ErrorText> : null}
-            <div className="flex items-center justify-end gap-3">
-              {isUnsaved ? (
-                <span className="text-sm text-muted-foreground">Unsaved changes</span>
-              ) : null}
-              <PendingButton icon={Check} type="submit" pending={save.isPending}>
-                Save changes
-              </PendingButton>
-            </div>
-          </>
+        {change.error && !(isBehind && codeOf(change.error) === "changed_elsewhere") ? (
+          <ErrorText>{explain(change.error)}</ErrorText>
+        ) : null}
+        {isBehind ? null : (
+          <div className="flex items-center justify-end gap-3">
+            {isUnsaved ? (
+              <span className="text-sm text-muted-foreground">Unsaved changes</span>
+            ) : null}
+            <PendingButton icon={Check} type="submit" pending={change.isPending}>
+              Save changes
+            </PendingButton>
+          </div>
         )}
       </AgentForm>
       <DeleteAgent
@@ -212,6 +226,9 @@ function Job({ agent }: { agent: Agent }) {
     </div>
   );
 }
+
+/** Save is below the form and the conflict above it, so the screen moves to it once. */
+const bringIntoView = (alert: HTMLElement | null) => alert?.scrollIntoView({ block: "center" });
 
 /** Saving over a newer version names what is on screen, so a later one is never lost unseen. */
 function Conflict({
@@ -225,7 +242,7 @@ function Conflict({
 }) {
   const { workspace } = useShell();
   return (
-    <Alert variant="destructive">
+    <Alert ref={bringIntoView} variant="destructive">
       <AlertTitle>Someone else changed this agent</AlertTitle>
       <AlertDescription>
         <p>
@@ -265,7 +282,7 @@ function DeleteAgent({ agent, onDeleted }: { agent: Agent; onDeleted: () => void
   const others = agent.shares.length;
   return (
     <Item variant="outline">
-      <ItemContent>
+      <ItemContent className="basis-full sm:basis-0">
         <ItemTitle>Delete agent</ItemTitle>
         <ItemDescription>
           Deletes its instructions, its versions and every thread with it. Nobody can undo it.
@@ -336,32 +353,19 @@ function Sharing({ agent }: { agent: Agent }) {
               </Button>
             </div>
             <ItemGroup>
-              <Item variant="outline" role="listitem">
-                <ItemMedia>
-                  <PersonAvatar name={creator.name} />
-                </ItemMedia>
-                <ItemContent className="min-w-0">
-                  <ItemTitle className="wrap-anywhere">{creator.name}</ItemTitle>
-                  <ItemDescription>Made it</ItemDescription>
-                </ItemContent>
-              </Item>
+              <Person name={creator.name} note="Made it" />
               {shares.map((share) => (
-                <Item key={share.userId} variant="outline" role="listitem">
-                  <ItemMedia>
-                    <PersonAvatar name={share.name} />
-                  </ItemMedia>
-                  <ItemContent className="min-w-0">
-                    <ItemTitle className="wrap-anywhere">{share.name}</ItemTitle>
-                    <ItemDescription>
-                      {share.version === newest.number
-                        ? "Uses the newest version"
-                        : `Uses version ${share.version}. The newest is ${newest.number}.`}
-                    </ItemDescription>
-                  </ItemContent>
-                  <ItemActions>
-                    <StopSharing agent={agent} share={share} />
-                  </ItemActions>
-                </Item>
+                <Person
+                  key={share.userId}
+                  name={share.name}
+                  note={
+                    share.version === newest.number
+                      ? "Uses the newest version"
+                      : `Uses version ${share.version}. The newest is ${newest.number}.`
+                  }
+                >
+                  <StopSharing agent={agent} share={share} />
+                </Person>
               ))}
             </ItemGroup>
             {left.length === 0 ? (
@@ -385,6 +389,21 @@ function Sharing({ agent }: { agent: Agent }) {
         );
       }}
     </Loaded>
+  );
+}
+
+function Person({ name, note, children }: { name: string; note: string; children?: ReactNode }) {
+  return (
+    <Item variant="outline" role="listitem">
+      <ItemMedia>
+        <PersonAvatar name={name} />
+      </ItemMedia>
+      <ItemContent className="min-w-0">
+        <ItemTitle className="wrap-anywhere">{name}</ItemTitle>
+        <ItemDescription>{note}</ItemDescription>
+      </ItemContent>
+      <ItemActions>{children}</ItemActions>
+    </Item>
   );
 }
 
@@ -416,7 +435,7 @@ function StopSharing({ agent, share }: { agent: Agent; share: Agent["shares"][nu
         onOpenChange={setIsAsking}
         icon={UserMinus}
         title={`Stop sharing with ${share.name}?`}
-        body={`${agent.name} stops what it is doing for ${share.name}. The agent and their threads with it are hidden from them until you share it again.`}
+        body={`${agent.name} stops what it is doing for ${share.name}. They lose access to their threads with it until you share it again.`}
         action="Stop sharing"
         mutation={stop}
         onDone={() => toast.success(`${share.name} can no longer use ${agent.name}.`)}
@@ -438,7 +457,14 @@ function Versions({ agent }: { agent: Agent }) {
         {(versions) => (
           <ItemGroup>
             {versions.map((version) => (
-              <VersionItem key={version.number} agent={agent} version={version} />
+              <VersionItem
+                key={version.number}
+                agent={agent}
+                version={version}
+                same={versions.find(
+                  (older) => older.number < version.number && isSameWork(older, version),
+                )}
+              />
             ))}
           </ItemGroup>
         )}
@@ -450,9 +476,12 @@ function Versions({ agent }: { agent: Agent }) {
 function VersionItem({
   agent,
   version: { number, instructions, model, by, at },
+  same,
 }: {
   agent: Agent;
   version: AgentVersion;
+  /** The latest older one that says the same, usually because this one restored it. */
+  same: AgentVersion | undefined;
 }) {
   const { workspace } = useShell();
   const restore = useChange(workspace.id, () =>
@@ -465,13 +494,14 @@ function VersionItem({
   const isCurrent = number === agent.newest.number;
   return (
     <Collapsible render={<Item variant="outline" role="listitem" />}>
-      <ItemContent className="min-w-0">
+      <ItemContent className="min-w-0 basis-full sm:basis-0">
         <ItemTitle>
           Version {number}
           {isCurrent ? <Badge variant="secondary">Current</Badge> : null}
         </ItemTitle>
         <ItemDescription className="wrap-anywhere">
           {by}, {formatInstant(at)} · {model?.model ?? "No model"}
+          {same ? ` · Same as version ${same.number}` : null}
         </ItemDescription>
       </ItemContent>
       <ItemActions>

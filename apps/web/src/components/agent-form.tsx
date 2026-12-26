@@ -18,11 +18,14 @@ export function AgentForm({
   values,
   onChange,
   onSubmit,
+  isLocked = false,
   children,
 }: {
   values: AgentInput;
   onChange: (change: Partial<AgentInput>) => void;
   onSubmit: () => void;
+  /** Nothing can be written meanwhile. The buttons stay as they are. */
+  isLocked?: boolean;
   children: ReactNode;
 }) {
   const { workspace } = useShell();
@@ -47,78 +50,80 @@ export function AgentForm({
         }
       }}
     >
-      <div className="flex items-start gap-3">
-        <FormField label="Name" error={problemOf("name")}>
-          {(control) => (
-            <Input
-              {...control}
-              name="name"
-              value={values.name}
-              autoComplete="off"
-              placeholder="Finance"
-              onChange={({ target }) => {
-                onChange({ name: target.value });
-              }}
-            />
-          )}
-        </FormField>
-        <div className="shrink-0">
-          <FormField label="Face" error={problemOf("face")}>
-            {({ id }) => (
-              <FacePicker
-                id={id}
-                value={values.face}
-                onChange={(face) => {
-                  onChange({ face });
+      <fieldset disabled={isLocked} className="contents">
+        <div className="flex items-start gap-3">
+          <FormField label="Name" error={problemOf("name")}>
+            {(control) => (
+              <Input
+                {...control}
+                name="name"
+                value={values.name}
+                autoComplete="off"
+                placeholder="Finance"
+                onChange={({ target }) => {
+                  onChange({ name: target.value });
                 }}
               />
             )}
           </FormField>
+          <div className="shrink-0">
+            <FormField label="Face" error={problemOf("face")}>
+              {({ id }) => (
+                <FacePicker
+                  id={id}
+                  value={values.face}
+                  onChange={(face) => {
+                    onChange({ face });
+                  }}
+                />
+              )}
+            </FormField>
+          </div>
         </div>
-      </div>
-      <FormField
-        label="Instructions"
-        hint="Say what it should do and how you want it done. The first line describes it in lists."
-        error={problemOf("instructions")}
-      >
-        {(control) => (
-          <Textarea
-            {...control}
-            name="instructions"
-            className="max-h-96 min-h-40"
-            value={values.instructions}
-            placeholder="Answer questions about invoices and payroll."
-            onChange={({ target }) => {
-              onChange({ instructions: target.value });
-            }}
-          />
-        )}
-      </FormField>
-      <Field>
-        <FieldTitle>Default model</FieldTitle>
-        {choices.data && offeredBy(choices.data).length > 0 ? (
-          <div>
-            <ModelPicker
-              isField
-              choices={choices.data}
-              value={values.model}
-              onOpen={() => void choices.refetch()}
-              onChange={(model) => {
-                onChange({ model });
+        <FormField
+          label="Instructions"
+          hint="Say what it should do and how you want it done. The first line describes it in lists."
+          error={problemOf("instructions")}
+        >
+          {(control) => (
+            <Textarea
+              {...control}
+              name="instructions"
+              className="max-h-96 min-h-40"
+              value={values.instructions}
+              placeholder="Answer questions about invoices and payroll."
+              onChange={({ target }) => {
+                onChange({ instructions: target.value });
               }}
             />
-          </div>
-        ) : null}
-        <FieldDescription>
-          {choices.data && offeredBy(choices.data).length === 0 ? (
-            <NoModels />
-          ) : choices.data && !values.model ? (
-            "It has none, so whoever starts a thread has to pick one."
-          ) : (
-            "New threads start with it. Whoever starts one can pick another."
           )}
-        </FieldDescription>
-      </Field>
+        </FormField>
+        <Field>
+          <FieldTitle>Default model</FieldTitle>
+          {choices.data && offeredBy(choices.data).length > 0 ? (
+            <div>
+              <ModelPicker
+                isField
+                choices={choices.data}
+                value={values.model}
+                onOpen={() => void choices.refetch()}
+                onChange={(model) => {
+                  onChange({ model });
+                }}
+              />
+            </div>
+          ) : null}
+          <FieldDescription>
+            {choices.data && offeredBy(choices.data).length === 0 ? (
+              <NoModels />
+            ) : choices.data && !values.model ? (
+              "It has none, so whoever starts a thread has to pick one."
+            ) : (
+              "New threads start with it. Whoever starts one can pick another."
+            )}
+          </FieldDescription>
+        </Field>
+      </fieldset>
       {children}
     </form>
   );

@@ -1,22 +1,19 @@
-import { endpoints } from "@company/shared";
 import type { Agent } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { RefreshCw, Settings2, SquarePen } from "lucide-react";
+import { Settings2, SquarePen } from "lucide-react";
 import type { ReactNode } from "react";
 import { Navigate, useParams } from "react-router";
-import { toast } from "sonner";
-import { LinkButton, PendingButton } from "@/components/buttons";
+import { LinkButton } from "@/components/buttons";
 import { NewThread } from "@/components/chat/new-thread";
 import { Thread } from "@/components/chat/thread";
 import { Loaded } from "@/components/feedback";
 import { AgentFace } from "@/components/names";
+import { NewerVersion } from "@/components/newer-version";
 import { Screen } from "@/components/screen";
-import { Alert, AlertAction, AlertDescription } from "@/components/ui/alert";
 import { agentPath, agentSettingsPath, agentsPath } from "@/lib/agents";
-import { call, codeOf } from "@/lib/api";
+import { codeOf } from "@/lib/api";
 import { conversationPath } from "@/lib/ask";
-import { explain } from "@/lib/messages";
-import { agentQuery, useChange } from "@/lib/queries";
+import { agentQuery } from "@/lib/queries";
 import { useConversation } from "@/lib/use-conversation";
 import { LoadedScreen, UnknownScreen, useShell } from "@/routes/shell";
 
@@ -112,9 +109,7 @@ function AgentFrame({
                 ) : null}
               </>
             }
-            tools={
-              agent.yours.number < agent.newest.number ? <NewerVersion agent={agent} /> : undefined
-            }
+            tools={agent.isNewer ? <NewerVersion agent={agent} yours={agent.yours} /> : undefined}
           >
             {children(agent)}
           </Screen>
@@ -124,44 +119,6 @@ function AgentFrame({
         )
       }
     </LoadedScreen>
-  );
-}
-
-function NewerVersion({ agent }: { agent: Agent }) {
-  const { workspace } = useShell();
-  const update = useChange(workspace.id, () =>
-    call(
-      endpoints.updateAgent,
-      { workspaceId: workspace.id, agentId: agent.id },
-      { version: agent.newest.number },
-    ),
-  );
-  return (
-    <div className="px-4 pb-2">
-      <Alert role="status">
-        <RefreshCw />
-        <AlertDescription>
-          {agent.newest.by} changed this agent. You use the version from before.
-        </AlertDescription>
-        <AlertAction>
-          <PendingButton
-            icon={RefreshCw}
-            size="xs"
-            variant="outline"
-            pending={update.isPending}
-            onClick={() => {
-              update.mutate(undefined, {
-                onSuccess: () =>
-                  toast.success(`Your next message to ${agent.name} uses the newest version.`),
-                onError: (error) => toast.error(explain(error)),
-              });
-            }}
-          >
-            Update
-          </PendingButton>
-        </AlertAction>
-      </Alert>
-    </div>
   );
 }
 
