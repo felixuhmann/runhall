@@ -23,6 +23,7 @@ import {
   me,
   member,
   modelSettings,
+  movePageInput,
   page,
   pageListItem,
   pageMatch,
@@ -175,6 +176,17 @@ export const endpoints = {
   },
   /** The home page has the ID of its workspace. */
   page: { method: "GET", path: pagePath, input: nothing, output: page },
+  /**
+   * Puts the page below another one or at the top level, behind the page `afterId` as the acting
+   * person sees them. Who can read it stays the same. Answers `changed_elsewhere` when that page is
+   * no longer there, and gives the list of pages otherwise.
+   */
+  movePage: {
+    method: "PUT",
+    path: `${pagePath}/place`,
+    input: movePageInput,
+    output: z.array(pageListItem),
+  },
   /**
    * Answers `changed_elsewhere` when someone saved after `baseRevision`. Saving what the page
    * already says changes nothing.

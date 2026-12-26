@@ -30,6 +30,13 @@ async function teamOfTwo(browser: Browser) {
 
 const pageList = (page: Page) => page.getByRole("navigation", { name: "Pages" });
 const inList = (page: Page, title: string) => pageList(page).getByRole("link", { name: title });
+const row = (page: Page, title: string) =>
+  pageList(page)
+    .getByRole("listitem")
+    .filter({ has: page.getByRole("link", { name: title }) });
+/** A page in the list inside the row of another one. */
+const below = (page: Page, parent: string, title: string) =>
+  row(page, parent).getByRole("listitem").getByRole("link", { name: title });
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const link = (page: Page, name: string) =>
   page.getByRole("main").getByRole("link", { name, exact: true });
@@ -55,13 +62,13 @@ async function stored(page: Page) {
     .parse(await answer.json());
 }
 
-/** Adds a page below Home from Markdown, as an agent would. Opens it and returns its address. */
+/** Adds a page from Markdown, as an agent would. Opens it and returns its address. */
 async function seedPage(page: Page, title: string, body: string) {
   const home = new URL(page.url()).pathname.split("/")[2];
   const { id } = await send(page, "POST", pagesApi(page), {
     title,
     body,
-    parentId: home,
+    parentId: null,
     access: { kind: "everyone" },
   });
   await page.goto(`/w/${home}/brain/${id}`);
@@ -101,7 +108,7 @@ const more = (page: Page, item: string) => choose(page, "More actions", item);
 async function share(page: Page, kind: "Everyone at Forma Studio" | "Selected roles and people") {
   const readers = page.getByRole("combobox", { name: "Who can read this page" });
   // The editor replaces the bar when it has loaded, which would close the list of choices.
-  await expect(page.getByLabel("Title")).toBeVisible();
+  await expect(page.getByLabel("Title", { exact: true })).toBeVisible();
   if (!(await readers.isVisible())) {
     await button(page, "Visibility").click();
   }
@@ -121,7 +128,6 @@ test("a person writes a page, links to it and follows the link", async ({ browse
   await addPage(mira, "Refunds [2026]", "Confirm the payment first.");
 
   await inList(mira, "Home").click();
-  await expect(link(mira, "Refunds [2026]")).toBeVisible();
   await write(mira, " Start with ");
   await mira.keyboard.press("ControlOrMeta+Shift+k");
   await mira.getByPlaceholder("Find a page, or enter a web address…").fill("refunds");
@@ -160,7 +166,7 @@ test("restricting a page hides it from others, and opening it brings it back onc
 
   // A new page below it starts with the same readers.
   await mira.keyboard.press("Escape");
-  await addPage(mira, "Bonuses", "Once a year.");
+  await addPage(mira, "Bonuses", "Once a year.", "Salaries");
   await expect(mira.getByText(/^Only Mira Klein · Edited by/u)).toBeVisible();
 
   await mira.goto(salaries);
@@ -356,7 +362,7 @@ test("writing saves by itself, and a selection can be found, replaced and format
     .getByRole("toolbar", { name: "Selection" })
     .getByRole("button", { name: "Bold" })
     .click();
-  await page.getByLabel("Title").fill("Renamed");
+  await page.getByLabel("Title", { exact: true }).fill("Renamed");
   await saveNow(page);
   expect(await stored(page)).toMatchObject({
     title: "Renamed",
@@ -535,8 +541,8 @@ test("a new page is there at once and waits for its title", async ({ browser }) 
   await page.goto((await createWorkspace(page, "Forma Studio")) + "/brain");
   await search(page, "new page");
   await page.keyboard.press("Enter");
-  await expect(page.getByLabel("Title")).toHaveValue("Untitled");
-  await expect(page.getByLabel("Title")).toBeFocused();
+  await expect(page.getByLabel("Title", { exact: true })).toHaveValue("Untitled");
+  await expect(page.getByLabel("Title", { exact: true })).toBeFocused();
   await expect(inList(page, "Untitled")).toBeVisible();
   await page.keyboard.type("Ideas");
   await page.keyboard.press("Enter");
@@ -544,18 +550,98 @@ test("a new page is there at once and waits for its title", async ({ browser }) 
   await page.getByRole("link", { name: "Inbox" }).click();
   await expect(heading(page, "Inbox")).toBeVisible();
   await page.goBack();
-  await expect(page.getByLabel("Title")).toHaveValue("Ideas");
+  await expect(page.getByLabel("Title", { exact: true })).toHaveValue("Ideas");
   await expect(textOf(page).getByRole("strong")).toHaveText("umbrellas");
   await expect(inList(page, "Untitled")).toHaveCount(0);
+});
+
+test("a page added with / links to itself by its current title", async ({ browser }) => {
+  const { mira, ana, workspace } = await teamOfTwo(browser);
+  await mira.goto(workspace + "/brain");
+  const handbook = await addPage(mira, "Handbook", "Read this first:");
+  await write(mira, " /page");
+  await mira.keyboard.press("Enter");
+  await expect(mira.getByLabel("Title", { exact: true })).toHaveValue("Untitled");
+  await mira.getByLabel("Title", { exact: true }).fill("Refunds");
+  await saveNow(mira);
+  await expect(below(mira, "Handbook", "Refunds")).toBeVisible();
+
+  const { pathname } = new URL(mira.url());
+  await inList(mira, "Handbook").click();
+  await expect(heading(mira, "Handbook")).toBeVisible();
+  await expect(textOf(mira)).toHaveText(/^Read this first: Refunds/u);
+  const id = pathname.split("/").at(-1);
+  expect((await stored(mira)).body.trim()).toBe(`Read this first: <page:${id}>`);
+
+  await ana.goto(workspace + "/brain");
+  await inList(ana, "Refunds").click();
+  await ana.getByLabel("Title", { exact: true }).fill("Refunds and credit");
+  await saveNow(ana);
+  await ana.goto(handbook);
+  await textOf(ana).getByText("Read this first").click();
+  await textOf(ana).getByRole("link", { name: "Refunds and credit" }).click();
+  await expect(heading(ana, "Refunds and credit")).toBeVisible();
+
+  await restrict(mira, pathname);
+  await expect(mira.getByText(/^Only Mira Klein · Edited by/u)).toBeVisible();
+  await ana.goto(handbook);
+  await expect(link(ana, "A page you cannot open")).toBeVisible();
+});
+
+test("pages are ordered and nested by dragging, or from their menu", async ({ browser }) => {
+  const { mira, ana, workspace } = await teamOfTwo(browser);
+  await mira.goto(workspace + "/brain");
+  for (const title of ["Alpha", "Beta", "Gamma"]) {
+    await addPage(mira, title, "");
+  }
+  const titles = pageList(mira).getByRole("link");
+  await expect(titles).toHaveText(["Home", "Alpha", "Beta", "Gamma"]);
+  /** Drops one row on another, `at` this part of its height. */
+  const drop = async (title: string, target: string, at: number) => {
+    const { height = 0 } = (await inList(mira, target).boundingBox()) ?? {};
+    const moved = mira.waitForResponse((answer) => answer.url().endsWith("/place"));
+    await inList(mira, title).dragTo(inList(mira, target), {
+      targetPosition: { x: 40, y: height * at },
+    });
+    expect((await moved).status()).toBe(200);
+  };
+
+  await drop("Gamma", "Alpha", 0.1);
+  await expect(titles).toHaveText(["Home", "Gamma", "Alpha", "Beta"]);
+  await drop("Alpha", "Beta", 0.5);
+  await expect(titles).toHaveText(["Home", "Gamma", "Beta", "Alpha"]);
+  await expect(below(mira, "Beta", "Alpha")).toBeVisible();
+  await drop("Gamma", "Beta", 0.9);
+  await expect(below(mira, "Beta", "Gamma")).toBeVisible();
+  await expect(titles).toHaveText(["Home", "Beta", "Gamma", "Alpha"]);
+
+  await inList(mira, "Alpha").click();
+  await expect(heading(mira, "Alpha")).toBeVisible();
+  await more(mira, "Move to…");
+  await expect(mira.getByRole("option", { name: "Alpha" })).toHaveCount(0);
+  await mira.getByPlaceholder("Move below…").fill("gam");
+  await mira.keyboard.press("Enter");
+  await expect(below(mira, "Gamma", "Alpha")).toBeVisible();
+  await expect(mira.getByRole("navigation", { name: "Breadcrumb" })).toHaveText("BetaGammaAlpha");
+
+  // Dropped into the text, a page becomes a link that follows its title.
+  await inList(mira, "Beta").dragTo(textOf(mira));
+  await expect(textOf(mira).getByRole("link", { name: "Beta" })).toBeVisible();
+  await saveNow(mira);
+  expect((await stored(mira)).body).toMatch(/^<page:[^>]+>/u);
+
+  await ana.goto(workspace + "/brain");
+  await expect(pageList(ana).getByRole("link")).toHaveText(["Home", "Beta", "Gamma", "Alpha"]);
+  await expect(below(ana, "Gamma", "Alpha")).toBeVisible();
 });
 
 test("a page comes back from Trash with its links and the page below it", async ({ browser }) => {
   const { mira, ana, workspace } = await teamOfTwo(browser);
   await mira.goto(workspace + "/brain");
   const handbook = await addPage(mira, "Finance handbook", "Payment terms");
-  await addPage(mira, "Invoicing", "Send a purchase order number.");
+  await addPage(mira, "Invoicing", "Send a purchase order number.", "Finance handbook");
   await expect(mira.getByRole("navigation", { name: "Breadcrumb" })).toHaveText(
-    "HomeFinance handbookInvoicing",
+    "Finance handbookInvoicing",
   );
 
   await ana.goto(handbook);
@@ -573,7 +659,7 @@ test("a page comes back from Trash with its links and the page below it", async 
   await expect(ana.getByText("Finance handbook is back in the page list.")).toBeVisible();
   await expect(ana.getByText("Trash is empty")).toBeVisible();
   await mira.goto(handbook);
-  await expect(link(mira, "Invoicing")).toBeVisible();
+  await expect(below(mira, "Finance handbook", "Invoicing")).toBeVisible();
   await mira.goto(workspace + "/brain");
   await expect(heading(mira, "Home")).toBeVisible();
   await button(mira, "More actions").click();
@@ -620,7 +706,7 @@ test("search keeps the keyboard when the editor loads behind it", async ({ brows
   await expect(box).toBeFocused();
   await expect.poll(() => held.length).toBeGreaterThan(0);
   await Promise.all(held.map((route) => route.continue()));
-  await expect(page.getByLabel("Title")).toBeAttached();
+  await expect(page.getByLabel("Title", { exact: true })).toBeAttached();
   await page.keyboard.type("home");
   await expect(box).toHaveValue("home");
 });

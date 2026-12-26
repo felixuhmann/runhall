@@ -21,23 +21,13 @@ export interface PageNode extends PageListItem {
   children: Array<PageNode>;
 }
 
-/**
- * Home first, then by title. The pages below Home stand beside it at the top level, and so does a
- * page whose parent is not listed.
- */
-export function pageTree(pages: Array<PageListItem>, homeId: string): Array<PageNode> {
-  const nodes = pages
-    .toSorted(
-      (a, b) =>
-        Number(b.id === homeId) - Number(a.id === homeId) ||
-        a.title.localeCompare(b.title, undefined, { numeric: true }),
-    )
-    .map((page): PageNode => ({ ...page, children: [] }));
+/** Keeps the order of the list. A page whose parent is not in it stands at the top level. */
+export function pageTree(pages: Array<PageListItem>): Array<PageNode> {
+  const nodes = pages.map((page): PageNode => ({ ...page, children: [] }));
   const byId = new Map(nodes.map((node) => [node.id, node]));
   const top: Array<PageNode> = [];
   for (const node of nodes) {
-    const parent = node.parentId === homeId ? undefined : byId.get(node.parentId ?? "");
-    (parent?.children ?? top).push(node);
+    (byId.get(node.parentId ?? "")?.children ?? top).push(node);
   }
   return top;
 }
@@ -52,6 +42,69 @@ export function pagesAbove(pages: Array<PageListItem>, parentId: string | null) 
     next = pages.find(({ id }) => id === upper);
   }
   return above;
+}
+
+/** Whether a page is another one or somewhere below it. */
+export const isWithin = (pages: Array<PageListItem>, pageId: string, topId: string) =>
+  pagesAbove(pages, pageId).some(({ id }) => id === topId);
+
+/** Where a page goes: below `parentId`, behind `afterId` or in front of the others there. */
+export interface PageMove {
+  pageId: string;
+  parentId: string | null;
+  afterId: string | null;
+}
+
+/** Where a page is dropped on the row of another. `first` puts it in front of the pages inside. */
+export type Side = "before" | "inside" | "first" | "after";
+
+/** The pages with this parent. Home stays first whatever happens, so nothing is placed by it. */
+const beside = (
+  pages: Array<PageListItem>,
+  homeId: string,
+  parentId: string | null,
+  except: string,
+) => pages.filter((page) => page.parentId === parentId && page.id !== except && page.id !== homeId);
+
+/** The last page below another one, or at the top level. */
+export const lastBelow = (
+  pages: Array<PageListItem>,
+  homeId: string,
+  parentId: string | null,
+  except: string,
+) => beside(pages, homeId, parentId, except).at(-1)?.id ?? null;
+
+export function moveTo(
+  pages: Array<PageListItem>,
+  homeId: string,
+  pageId: string,
+  { targetId, side }: { targetId: string; side: Side },
+): PageMove {
+  if (side === "inside" || side === "first") {
+    const afterId = side === "first" ? null : lastBelow(pages, homeId, targetId, pageId);
+    return { pageId, parentId: targetId, afterId };
+  }
+  const parentId = pages.find(({ id }) => id === targetId)?.parentId ?? null;
+  const row = beside(pages, homeId, parentId, pageId).map(({ id }) => id);
+  const index = row.indexOf(targetId) - (side === "before" ? 1 : 0);
+  return { pageId, parentId, afterId: row[index] ?? null };
+}
+
+/** The list as it will be after a move. */
+export function withMoved(
+  pages: Array<PageListItem>,
+  homeId: string,
+  { pageId, parentId, afterId }: PageMove,
+): Array<PageListItem> {
+  const page = pages.find(({ id }) => id === pageId);
+  if (!page) {
+    return pages;
+  }
+  const others = pages.filter(({ id }) => id !== pageId);
+  const next = afterId ?? beside(others, homeId, parentId, pageId)[0]?.id;
+  const index = others.findIndex(({ id }) => id === next);
+  const at = index === -1 ? others.length : index + (afterId ? 1 : 0);
+  return others.toSpliced(at, 0, { ...page, parentId });
 }
 
 const pageLink = /^page:([\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12})$/iu;

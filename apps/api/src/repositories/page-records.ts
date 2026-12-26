@@ -78,18 +78,48 @@ export function pageRecords(tx: Transaction, workspaceId: string) {
       return row;
     },
 
+    /** Home first, then in the order people gave them. */
     live: () =>
       tx.$queryRaw<
-        Array<{ id: string; parentId: string | null; title: string; restricted: boolean }>
+        Array<{
+          id: string;
+          parentId: string | null;
+          title: string;
+          restricted: boolean;
+          position: string;
+        }>
       >`
-        SELECT p."id", parent."id" AS "parentId", r."title", p."access" = 'selected' AS "restricted"
+        SELECT p."id", parent."id" AS "parentId", r."title",
+          p."access" = 'selected' AS "restricted", p."position"::text AS "position"
         FROM "page" p
         JOIN "page_revision" r
           ON r."workspace_id" = p."workspace_id" AND r."page_id" = p."id" AND r."number" = p."revision"
         LEFT JOIN "page" parent
           ON parent."workspace_id" = p."workspace_id" AND parent."id" = p."parent_id" AND parent."trashed_at" IS NULL
         WHERE p."workspace_id" = ${workspaceId}::uuid AND p."trashed_at" IS NULL
-        ORDER BY r."title", p."id"`,
+        ORDER BY p."id" = p."workspace_id" DESC, p."position", p."id"`,
+
+    /** Whether a page is `topId` or below it, also through pages the acting person cannot open. */
+    isWithin: async (id: string, topId: string) => {
+      const [row] = await tx.$queryRaw<Array<{ isWithin: boolean }>>`
+        SELECT is_page_within(${id}::uuid, ${topId}::uuid) AS "isWithin"`;
+      return row?.isWithin === true;
+    },
+
+    /** Puts a page between two positions. Null means that nothing is on that side. */
+    place: async (
+      id: string,
+      { parentId, after, before }: Record<"parentId" | "after" | "before", string | null>,
+    ) => {
+      await tx.$executeRaw`
+        UPDATE "page" SET "parent_id" = ${parentId}::uuid, "position" = coalesce(
+          (${after}::numeric + ${before}::numeric) * 0.5,
+          ${after}::numeric + 1,
+          ${before}::numeric - 1,
+          "position"
+        )
+        WHERE "workspace_id" = ${workspaceId}::uuid AND "id" = ${id}::uuid`;
+    },
 
     trashed: () =>
       tx.$queryRaw<Array<{ id: string; title: string; trashedAt: Date }>>`
@@ -217,7 +247,7 @@ export function pageRecords(tx: Transaction, workspaceId: string) {
           'english',
           regexp_replace(
             regexp_replace(part."text", '!?\\[([^][\\n]*)\\]\\([^()\\s]*\\)', '\\1', 'g'),
-            '^#{1,6} |\\*\\*|\`', '', 'gn'
+            '^#{1,6} |\\*\\*|\`|<page:[^>\\n]*>', '', 'gn'
           ),
           "query",
           ${`StartSel=${HIT.start}, StopSel=${HIT.end}, MinWords=15, MaxWords=35`}

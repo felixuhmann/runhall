@@ -5,7 +5,7 @@ const DAY = 24 * 60 * 60 * 1000;
 /** What a new workspace finds on its home page. */
 export const HOME_PAGE = {
   title: "Home",
-  body: "Start here. Edit this page to introduce your workspace, then add pages below it.",
+  body: "Start here. Edit this page to introduce your workspace, and type / to add a page below it.",
 };
 
 const SITTING = 10 * 60 * 1000;

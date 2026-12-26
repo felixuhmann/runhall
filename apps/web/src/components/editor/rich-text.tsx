@@ -1,15 +1,15 @@
 import type { Editor } from "@tiptap/core";
 import { Placeholder, Selection } from "@tiptap/extensions";
 import { keydownHandler } from "@tiptap/pm/keymap";
-import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
+import { EditorContent, ReactNodeViewRenderer, useEditor, useEditorState } from "@tiptap/react";
 import { cn } from "cn";
 import { Command as CommandIcon, Sparkles } from "lucide-react";
 import { useEffect, useEffectEvent, useRef } from "react";
-import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router";
 import { Button } from "@/components/ui/button";
 import { Toggle } from "@/components/ui/toggle";
+import { useNewPage } from "@/lib/new-page";
 import { isOutside, linkedPageId, pagePath } from "@/lib/pages";
 import { useShell } from "@/routes/shell";
 import { SelectionMenu, TableMenu } from "./bubble.tsx";
@@ -29,7 +29,8 @@ import {
   TableDialog,
 } from "./panels.tsx";
 import { Paste } from "./paste.ts";
-import { schemaExtensions } from "./schema.ts";
+import { PageLinkView } from "./page-link.tsx";
+import { PageLink, pageLink, schemaExtensions } from "./schema.ts";
 import { Search } from "./search.ts";
 import { SlashMenu } from "./slash.tsx";
 import { Tables } from "./tables.ts";
@@ -37,7 +38,15 @@ import { Toolbar } from "./toolbar.tsx";
 import { elementAt, useScrollMemory } from "./view.ts";
 
 const extensions = [
-  ...schemaExtensions,
+  ...schemaExtensions.map((extension) =>
+    extension === PageLink
+      ? PageLink.extend({
+          // Its clicks go to the handlers of the text, like those on any other link.
+          addNodeView: () =>
+            ReactNodeViewRenderer(PageLinkView, { as: "span", stopEvent: () => false }),
+        })
+      : extension,
+  ),
   Tables,
   Search,
   Paste,
@@ -82,22 +91,20 @@ export function RichText({
   panel,
   onEdit,
   onReady,
-  children,
 }: {
   /** The Markdown to begin with, which `readMarkdown` accepts. */
   start: string;
-  session: Omit<Session, "editor">;
+  session: Omit<Session, "editor" | "addPage">;
   panel: Panel | null;
   pageId: string;
   /** Where the toolbar and the search in the text stand. */
   tools: HTMLElement | null;
   onEdit: () => void;
   onReady: (text: TextHandle) => void;
-  /** Stands between the text and the footer. */
-  children: ReactNode;
 }) {
   const { workspace } = useShell();
   const navigate = useNavigate();
+  const { create } = useNewPage(workspace.id);
   const wasReading = useRef(false);
   const toolbar = useRef<HTMLDivElement>(null);
   const source = useRef<ReturnType<typeof readMarkdown>>(null);
@@ -127,8 +134,11 @@ export function RichText({
       handleDOMEvents: {
         // Someone who reads follows a link with a click. Someone who writes puts the caret there.
         mousedown: (view, event) => {
-          const isLink = Boolean(elementAt(event.target)?.closest("a"));
-          wasReading.current = isLink && (!view.hasFocus() || event.metaKey || event.ctrlKey);
+          const anchor = elementAt(event.target)?.closest("a");
+          // Its words cannot be edited, so there is nowhere to put the caret.
+          const isWhole = anchor?.dataset.page !== undefined;
+          wasReading.current =
+            Boolean(anchor) && (isWhole || !view.hasFocus() || event.metaKey || event.ctrlKey);
           if (wasReading.current) {
             event.preventDefault();
           }
@@ -148,7 +158,15 @@ export function RichText({
     },
     onUpdate: onEdit,
   });
-  const session: Session = { ...outer, editor };
+  const addPage = () => {
+    create(pageId, (id) => {
+      // They may have gone on to another page by now.
+      if (!editor.isDestroyed) {
+        editor.chain().focus().insertContent(pageLink(id)).run();
+      }
+    });
+  };
+  const session: Session = { ...outer, editor, addPage };
   const { open, view } = session;
   useScrollMemory(editor, pageId);
   useCompletion(editor, { isOn: view.isCompleting, workspaceId: workspace.id, pageId });
@@ -283,7 +301,6 @@ export function RichText({
         <SlashMenu session={session} />
         <LinkCard session={session} onOpen={openLink} />
       </div>
-      {children}
       <footer className="sticky bottom-0 z-10 mt-auto -mb-16 flex h-9 items-center justify-between gap-4 bg-background text-xs text-muted-foreground tabular-nums">
         <span>
           {words(all)}

@@ -30,6 +30,7 @@ import {
   listPages,
   listRevisions,
   listTrash,
+  movePage,
   readPage,
   readRevision,
   restorePage,
@@ -291,6 +292,9 @@ export function registerRoutes(
     createPage(runtime, actor, param("workspaceId"), input),
   );
   signedIn(endpoints.page, (actor, { param }) => readPage(runtime, actor, pageIn(param)));
+  signedIn(endpoints.movePage, (actor, { input, param }) =>
+    movePage(runtime, actor, pageIn(param), input),
+  );
   signedIn(endpoints.savePage, (actor, { input, param }) =>
     savePage(runtime, actor, pageIn(param), input),
   );

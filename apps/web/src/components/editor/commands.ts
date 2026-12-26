@@ -13,6 +13,7 @@ import {
   Code,
   Code2,
   Eraser,
+  FilePlus,
   Heading1,
   Heading2,
   Heading3,
@@ -67,6 +68,8 @@ export interface Controls {
 export interface Session extends Controls {
   editor: Editor;
   save: () => void;
+  /** Adds a page below this one, links to it at the caret and opens it. */
+  addPage: () => void;
 }
 
 export interface EditorCommand {
@@ -215,6 +218,17 @@ export const COMMANDS = {
         editor.isActive(name),
       ),
     run: ({ editor }) => editor.chain().focus().clearNodes().run(),
+  },
+  page: {
+    id: "page",
+    label: "Page",
+    hint: "A new page below this one",
+    group: "Insert",
+    icon: FilePlus,
+    keywords: "subpage nested child new",
+    run: ({ addPage }) => {
+      addPage();
+    },
   },
   bulletList: {
     id: "bullet-list",
@@ -456,5 +470,5 @@ export function fitOf(typed: string, { label, group, hint, keywords }: EditorCom
 }
 
 export const blockCommands = allCommands.filter(
-  ({ group, id }) => (group === "Blocks" || group === "Insert") && id !== "link",
+  ({ group }) => group === "Blocks" || group === "Insert",
 );

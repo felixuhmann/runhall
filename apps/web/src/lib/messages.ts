@@ -20,6 +20,7 @@ const problems: Record<ProblemCode, string> = {
   owner_must_stay: "The owner cannot leave or be removed. Transfer ownership first.",
   seats_full: "Every seat is taken. Remove a teammate or revoke an invitation first.",
   role_exists: "Another role already has this name.",
+  page_loop: "A page cannot go below itself.",
   wrong_account: "This invitation is for a different email address.",
   mail_failed: "The email was not sent. Try again.",
   invite_only: "Only invited people can create an account here. Ask for an invitation.",

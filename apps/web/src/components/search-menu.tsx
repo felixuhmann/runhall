@@ -52,7 +52,7 @@ export function SearchMenu({
       <SearchPanel
         workspaceId={workspaceId}
         onNewPage={() => {
-          create(workspaceId);
+          create(null);
         }}
         onDone={() => {
           onOpenChange(false);

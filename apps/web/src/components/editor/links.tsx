@@ -19,20 +19,19 @@ import { addressFrom, isOutside, linkedPageId, pagePath } from "@/lib/pages";
 import { pagesQuery } from "@/lib/queries";
 import { useShell } from "@/routes/shell";
 import type { Session } from "./commands.ts";
-import { attributesOf } from "./schema.ts";
+import { attributesOf, pageLink } from "./schema.ts";
 import { elementAt } from "./view.ts";
 
 /** Links the selection, or the whole link at the caret. Without either it adds the words itself. */
-function setLink(editor: Editor, href: string, words: string) {
+function setLink(editor: Editor, href: string) {
   const chain = editor.chain().focus().extendMarkRange("link");
   if (editor.state.selection.empty && !editor.isActive("link")) {
-    const mark = { type: "link", attrs: { href } };
-    chain
-      .insertContent([
-        { type: "text", text: words, marks: [mark] },
-        { type: "text", text: " " },
-      ])
-      .run();
+    const pageId = linkedPageId(href);
+    const address = [
+      { type: "text", text: href, marks: [{ type: "link", attrs: { href } }] },
+      { type: "text", text: " " },
+    ];
+    chain.insertContent(pageId ? pageLink(pageId) : address).run();
   } else {
     chain.setLink({ href }).run();
   }
@@ -58,9 +57,9 @@ export function LinkDialog({
   const matches = pages.filter(
     ({ id, title }) => id !== except && title.toLowerCase().includes(text.trim().toLowerCase()),
   );
-  const link = (href: string, words: string) => {
+  const link = (href: string) => {
     onClose();
-    setLink(editor, href, words);
+    setLink(editor, href);
   };
   return (
     <CommandDialog
@@ -82,7 +81,7 @@ export function LinkDialog({
               <CommandItem
                 value="address"
                 onSelect={() => {
-                  link(address, text.trim());
+                  link(address);
                 }}
               >
                 <Globe aria-hidden />
@@ -97,7 +96,7 @@ export function LinkDialog({
                   key={id}
                   value={id}
                   onSelect={() => {
-                    link(`page:${id}`, title);
+                    link(`page:${id}`);
                   }}
                 >
                   <FileText aria-hidden />

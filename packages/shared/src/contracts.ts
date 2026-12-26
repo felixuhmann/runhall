@@ -133,6 +133,11 @@ export const createPageInput = pageTextInput.extend({
   parentId: pickedId.nullable(),
   access: pageAccessInput,
 });
+/** Null puts the page at the top level, and in front of those beside it. */
+export const movePageInput = z.object({
+  parentId: pickedId.nullable(),
+  afterId: pickedId.nullable(),
+});
 /** `baseRevision` is the revision the writer started from. */
 export const savePageInput = pageTextInput.extend({ baseRevision: z.int().positive() });
 /** How much of a page around the caret a suggestion is made from. */
@@ -423,6 +428,7 @@ export type PageAccessInput = z.infer<typeof pageAccessInput>;
 export type SetPageAccessInput = z.infer<typeof setPageAccessInput>;
 export type PageTextInput = z.infer<typeof pageTextInput>;
 export type CreatePageInput = z.infer<typeof createPageInput>;
+export type MovePageInput = z.infer<typeof movePageInput>;
 export type SavePageInput = z.infer<typeof savePageInput>;
 export type CompleteInput = z.infer<typeof completeInput>;
 export type RewriteInput = z.infer<typeof rewriteInput>;
@@ -458,6 +464,7 @@ export const problemCode = z.enum([
   "owner_must_stay",
   "seats_full",
   "role_exists",
+  "page_loop",
   "wrong_account",
   "mail_failed",
   "invite_only",

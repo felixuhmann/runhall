@@ -109,6 +109,7 @@ const pageEndpoints = Object.entries<Endpoint>(endpoints).filter(([, { path }]) 
 const inputFor = (name: string) =>
   new Map<string, unknown>([
     ["savePage", { title: "Taken", body: "Taken", baseRevision: 1 }],
+    ["movePage", { parentId: null, afterId: null }],
     ["setPageAccess", { access: everyone, base: only(ana) }],
     ["completeText", { before: "Pay", after: "" }],
     ["rewriteText", { text: "Pay", instruction: "Shorter" }],
@@ -295,6 +296,112 @@ describe("a save", () => {
     await expect(outcome(save(owner, workspaceId, { ...page, revision: 3 }, {}))).resolves.toEqual(
       problem(409, "changed_elsewhere"),
     );
+  });
+});
+
+/** The list as an outline, with one more dash for each level. */
+async function outline(reader: Person, workspaceId: string) {
+  const pages = await list(reader, workspaceId);
+  const below = (parentId: string | null, dashes: string): Array<string> =>
+    pages
+      .filter((page) => page.parentId === parentId)
+      .flatMap(({ id, title }) => [dashes + title, ...below(id, dashes + "-")]);
+  return below(null, "");
+}
+
+const move = (
+  mover: Person,
+  workspaceId: string,
+  pageId: string,
+  parentId: string | null,
+  afterId: string | null = null,
+) => outcome(mover.call(endpoints.movePage, { workspaceId, pageId }, { parentId, afterId }));
+
+/** Home, then these pages at the top level in this order. */
+async function pagesIn(workspaceId: string, ...titles: Array<string>) {
+  const pages = [];
+  for (const title of titles) {
+    pages.push(await addPage(ana, workspaceId, { title }));
+  }
+  return pages.map(({ id }) => id);
+}
+
+describe("moving a page", () => {
+  it("orders pages and puts them below each other", async () => {
+    const workspaceId = await team();
+    const [a = "", b = "", c = ""] = await pagesIn(workspaceId, "B", "A", "C");
+    await expect(outline(kim, workspaceId)).resolves.toEqual(["Home", "B", "A", "C"]);
+    await move(kim, workspaceId, c, null);
+    await expect(outline(ana, workspaceId)).resolves.toEqual(["Home", "C", "B", "A"]);
+    await move(kim, workspaceId, c, null, a);
+    const once = await outline(ana, workspaceId);
+    expect(once).toEqual(["Home", "B", "C", "A"]);
+    expect((await move(kim, workspaceId, c, null, a))[0]).toBe(200);
+    await expect(outline(ana, workspaceId)).resolves.toEqual(once);
+
+    await move(kim, workspaceId, a, c);
+    await move(kim, workspaceId, b, c, a);
+    await expect(outline(ana, workspaceId)).resolves.toEqual(["Home", "C", "-B", "-A"]);
+    await move(kim, workspaceId, c, workspaceId);
+    await expect(outline(ana, workspaceId)).resolves.toEqual(["Home", "-C", "--B", "--A"]);
+    await addPage(ana, workspaceId, { title: "Last", parentId: c });
+    await expect(outline(ana, workspaceId)).resolves.toContain("--Last");
+  });
+
+  it("finds room between two pages however often", async () => {
+    const workspaceId = await team();
+    const [first = "", one = "", two = ""] = await pagesIn(workspaceId, "First", "One", "Two");
+    for (let turn = 0; turn < 40; turn += 1) {
+      await move(ana, workspaceId, turn % 2 ? one : two, null, first);
+    }
+    await expect(outline(ana, workspaceId)).resolves.toEqual(["Home", "First", "One", "Two"]);
+  });
+
+  it("never puts a page below itself, not even through a page the mover cannot see", async () => {
+    const workspaceId = await team();
+    const [top = ""] = await pagesIn(workspaceId, "Top");
+    const hidden = await addPage(ana, workspaceId, { parentId: top, access: only() });
+    const deep = await addPage(ana, workspaceId, { title: "Deep", parentId: hidden.id });
+    const loop = problem(409, "page_loop");
+    await expect(move(ana, workspaceId, top, top)).resolves.toEqual(loop);
+    await expect(move(ana, workspaceId, top, hidden.id)).resolves.toEqual(loop);
+    await expect(move(kim, workspaceId, top, deep.id)).resolves.toEqual(loop);
+
+    const [one = "", two = ""] = await pagesIn(workspaceId, "One", "Two");
+    const answers = await Promise.all([
+      move(ana, workspaceId, one, two),
+      move(kim, workspaceId, two, one),
+    ]);
+    expect(answers.filter(([status]) => status === 200)).toHaveLength(1);
+    expect(answers).toContainEqual(loop);
+  });
+
+  it("keeps a page below one its mover cannot open, and keeps its readers", async () => {
+    const workspaceId = await team();
+    const hidden = await addPage(ana, workspaceId, { access: only() });
+    const open = await addPage(ana, workspaceId, { title: "Open", parentId: hidden.id });
+    const other = await addPage(ana, workspaceId, { title: "Other", access: only(kim) });
+    await move(kim, workspaceId, open.id, null, other.id);
+    await expect(outline(kim, workspaceId)).resolves.toEqual(["Home", "Other", "Open"]);
+    await expect(read(ana, workspaceId, open)).resolves.toMatchObject({ parentId: hidden.id });
+    await move(kim, workspaceId, other.id, open.id);
+    await expect(read(kim, workspaceId, other)).resolves.toMatchObject({
+      parentId: open.id,
+      access: other.access,
+    });
+  });
+
+  it("is refused for Home, and beside or below what is not there", async () => {
+    const workspaceId = await team();
+    const [one = "", two = ""] = await pagesIn(workspaceId, "One", "Two");
+    const hidden = await addPage(ana, workspaceId, { access: only() });
+    await expect(move(owner, workspaceId, workspaceId, one)).resolves.toEqual(forbidden);
+    await expect(move(kim, workspaceId, one, hidden.id)).resolves.toEqual(missing);
+    await expect(move(kim, workspaceId, hidden.id, one)).resolves.toEqual(missing);
+    const gone = problem(409, "changed_elsewhere");
+    await expect(move(kim, workspaceId, one, null, hidden.id)).resolves.toEqual(gone);
+    await expect(move(kim, workspaceId, one, two, two)).resolves.toEqual(gone);
+    await expect(outline(kim, workspaceId)).resolves.toEqual(["Home", "One", "Two"]);
   });
 });
 
@@ -535,8 +642,8 @@ describe("Trash", () => {
     expect((await trash(kim, workspaceId, page)).status).toBe(200);
 
     await expect(list(ana, workspaceId)).resolves.toMatchObject([
-      { title: "Child", parentId: null },
       { title: "Home" },
+      { title: "Child", parentId: null },
     ]);
     await expect(read(ana, workspaceId, child)).resolves.toMatchObject({ parentId: null });
     await expect(search(ana, workspaceId, "salaries")).resolves.toEqual([]);
@@ -618,7 +725,7 @@ describe("search", () => {
   it("marks hits in plain text and names the revision it read", async () => {
     const workspaceId = await found(owner);
     const page = await addPage(owner, workspaceId, {
-      body: "# Terms\n\nPay <b>invoices</b> on [time](https://example.test), **an** `invoice` a day.",
+      body: "# Terms\n\nPay <b>invoices</b> on [time](https://example.test), **an** `invoice` a day. <page:0192f0a0-0000-7000-8000-000000000000>",
     });
     const [match] = await search(owner, workspaceId, "invoices");
     expect(match).toMatchObject({ id: page.id, title: "Pay", revision: 1 });
@@ -629,6 +736,7 @@ describe("search", () => {
     const text = match?.snippet.map((segment) => segment.text).join("");
     expect(text).toContain("time, an invoice a day.");
     expect(text).not.toContain("\u0001");
+    expect(text).not.toContain("page:");
   });
 
   it("shows the hit from deep inside a long page, without delay", async () => {

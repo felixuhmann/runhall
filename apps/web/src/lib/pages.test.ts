@@ -3,8 +3,17 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vite-plus/test";
 import { Markdown } from "../components/markdown.tsx";
-import { addressFrom, linkedPageId, linkToPage, pagesAbove, pageTree } from "./pages.ts";
-import type { PageNode } from "./pages.ts";
+import {
+  addressFrom,
+  isWithin,
+  linkedPageId,
+  linkToPage,
+  moveTo,
+  pagesAbove,
+  pageTree,
+  withMoved,
+} from "./pages.ts";
+import type { PageNode, Side } from "./pages.ts";
 
 const HOME = "00000000-0000-4000-8000-000000000000";
 const OTHER = "11111111-1111-4111-8111-111111111111";
@@ -23,27 +32,42 @@ const page = (id: string, title: string, parentId: string | null = null) => ({
 
 describe("the page tree", () => {
   const pages = [
-    page("b", "Part 10", HOME),
-    page("a", "Part 9", HOME),
-    page("orphan", "A page alone", "hidden"),
-    page("deep", "Deep", "a"),
-    page(HOME, "Welcome"),
+    page(HOME, "Home"),
+    page("a", "A"),
+    page("b", "B"),
+    page("b1", "B1", "b"),
+    page("b2", "B2", "b"),
+    page("orphan", "Below a hidden page", "hidden"),
   ];
   const shape = (nodes: Array<PageNode>): Array<unknown> =>
-    nodes.map(({ title, children }) => [title, ...shape(children)]);
+    nodes.map(({ id, children }) => (children.length > 0 ? [id, ...shape(children)] : id));
 
-  it("puts Home first, with the pages below it and those without a visible parent beside it", () => {
-    expect(shape(pageTree(pages, HOME))).toEqual([
-      ["Welcome"],
-      ["A page alone"],
-      ["Part 9", ["Deep"]],
-      ["Part 10"],
-    ]);
+  it("keeps the order, and shows a page without a visible parent at the top level", () => {
+    expect(shape(pageTree(pages))).toEqual([HOME, "a", ["b", "b1", "b2"], "orphan"]);
   });
 
   it("names the pages above another", () => {
-    expect(pagesAbove(pages, "a").map(({ title }) => title)).toEqual(["Welcome", "Part 9"]);
+    expect(pagesAbove(pages, "b1").map(({ id }) => id)).toEqual(["b", "b1"]);
     expect(pagesAbove(pages, "hidden")).toEqual([]);
+    expect([isWithin(pages, "b1", "b"), isWithin(pages, "b", "b1")]).toEqual([true, false]);
+  });
+
+  it.each<[string, string, Side, Array<unknown>]>([
+    ["a", "b", "inside", [HOME, ["b", "b1", "b2", "a"]]],
+    ["a", "b", "first", [HOME, ["b", "a", "b1", "b2"]]],
+    ["a", "b", "after", [HOME, ["b", "b1", "b2"], "a"]],
+    ["a", "b2", "before", [HOME, ["b", "b1", "a", "b2"]]],
+    ["b", "a", "before", [HOME, ["b", "b1", "b2"], "a"]],
+    ["b2", "b1", "before", [HOME, "a", ["b", "b2", "b1"]]],
+    ["b1", "b2", "after", [HOME, "a", ["b", "b2", "b1"]]],
+    ["b1", "a", "inside", [HOME, ["a", "b1"], ["b", "b2"]]],
+    ["b1", HOME, "before", [HOME, "b1", "a", ["b", "b2"]]],
+    ["b1", HOME, "after", [HOME, "b1", "a", ["b", "b2"]]],
+    ["b1", HOME, "inside", [[HOME, "b1"], "a", ["b", "b2"]]],
+  ])("drops %s on %s, %s", (dropped, targetId, side, expected) => {
+    const listed = pages.filter(({ id }) => id !== "orphan");
+    const move = moveTo(listed, HOME, dropped, { targetId, side });
+    expect(shape(pageTree(withMoved(listed, HOME, move)))).toEqual(expected);
   });
 });
 

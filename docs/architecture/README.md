@@ -69,7 +69,7 @@ The founder approved building this slice on 25 December 2026. It covers Markdown
 
 **Every workspace has one home page.** It has the same ID as the workspace. The database refuses to restrict it, delete it or give it a parent.
 
-**The server chooses the ID of every other page.** An ID therefore never returns after its page is deleted, so an old link cannot lead to someone else’s page. A new page exists as soon as someone asks for one. It starts empty, with the readers of the page above it, and saves like any other. If the answer gets lost, an empty page stays in the list.
+**The server chooses the ID of every other page.** An ID therefore never returns after its page is deleted, so an old link cannot lead to someone else’s page. A new page exists as soon as someone asks for one. It starts empty and saves like any other. A page added below another one starts with its readers, and a page at the top level is open to everyone. If the answer gets lost, an empty page stays in the list.
 
 **The database decides who can read a page.** A page is open to everyone in the workspace, or to selected roles and people. Row-level security applies that rule to pages, revisions and reader lists, so a query that forgets it returns nothing extra. A reader is a membership, and so is everyone in a role, so removing a person removes them from every page and role. The workspace owner can read every page, which means no page can be left without a reader. Admins get no such exception. Earlier versions follow the same rule as the page, so letting someone in also shows them what it said before. The Visibility menu says so.
 
@@ -77,7 +77,9 @@ The founder approved building this slice on 25 December 2026. It covers Markdown
 
 **A change of access names the access it started from.** If someone changed it in between, the second change is refused, so it cannot let a removed reader back in. Repeating a change that already happened succeeds and records nothing.
 
-**The sidebar follows parents, never links.** A page has at most one parent, chosen when it is created, so the tree cannot loop. A Markdown link to another page has `page:` and the page ID as its address. It survives a rename and tells a reader without access nothing beyond the words its author typed. A page whose parent the reader cannot see appears at the top level.
+**The sidebar follows parents, never links.** A page has at most one parent, and an order among the pages beside it. Anyone who can read a page can move it, by dragging it in the sidebar or with `Move to…` in its menu. Moving changes neither its text nor its readers. Home stays first. Two moves cannot run at once, and the server refuses to put a page below itself, also when a page in between is hidden from the person who moves it. A page whose parent the reader cannot see appears at the top level.
+
+**A link to a page can follow its title.** `/page` in the text adds a page below the open one, links to it and opens it. Dropping a page from the sidebar into the text links to it too. That link is stored as `<page:ID>` and shows the title the page has now. A reader without access sees `A page you cannot open` instead. A link with words of its own has `page:` and the page ID as its address. It survives a rename and tells a reader without access nothing beyond the words its author typed.
 
 **A save names the revision it started from.** If someone saved in between, the second save is refused and the writer keeps their text. Repeating a save that already happened changes nothing.
 

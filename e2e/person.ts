@@ -103,11 +103,13 @@ export const loseAnswer = (page: Page, url: string) =>
     { times: 1 },
   );
 
-/** Adds a page below the one that is open, or below Home, and returns its address. */
-export async function addPage(page: Page, title: string, text: string) {
-  await page.getByRole("button", { name: "New page" }).click();
-  await expect(page.getByLabel("Title")).toHaveValue("Untitled");
-  await page.getByLabel("Title").fill(title);
+/** Adds a page at the top level, or below another one, and returns its address. */
+export async function addPage(page: Page, title: string, text: string, parent?: string) {
+  await page
+    .getByRole("button", { name: parent ? `Add a page below ${parent}` : "New page", exact: true })
+    .click();
+  await expect(page.getByLabel("Title", { exact: true })).toHaveValue("Untitled");
+  await page.getByLabel("Title", { exact: true }).fill(title);
   await page.getByRole("textbox", { name: "Text", exact: true }).fill(text);
   await page.keyboard.press("ControlOrMeta+s");
   await expect(heading(page, title)).toBeVisible();
