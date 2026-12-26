@@ -145,7 +145,7 @@ export const endpoints = {
   removeServer: {
     method: "DELETE",
     path: serverPath,
-    input: z.object({ revision: z.uuid() }),
+    input: nothing,
     output: nothing,
   },
   connectAccount: {

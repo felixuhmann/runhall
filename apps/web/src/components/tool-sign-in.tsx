@@ -1,7 +1,8 @@
-import { endpoints } from "@company/shared";
+import { endpoints, serverHeaders } from "@company/shared";
 import type { ToolAccount, ToolOwner, ToolServer } from "@company/shared";
-import { ArrowUpRight, Plug, Plus } from "lucide-react";
+import { ArrowUpRight, Plug, Plus, X } from "lucide-react";
 import { useEffect, useState } from "react";
+import { useParams, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { LeaveGuard } from "@/components/leave-guard";
 import { formDraft } from "@/lib/leaving";
@@ -18,17 +19,53 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { call } from "@/lib/api";
 import { explain } from "@/lib/messages";
 import { useChange } from "@/lib/queries";
 import { useShell } from "@/routes/shell";
+
+export function useSignInNotice() {
+  const [params, change] = useSearchParams();
+  useEffect(() => {
+    const status = params.get("sign-in");
+    if (!status) {
+      return;
+    }
+    if (status === "connected") {
+      toast.success("Account connected.");
+    } else {
+      toast.error("Sign-in did not finish. Your account has not changed.");
+    }
+    const next = new URLSearchParams(params);
+    next.delete("sign-in");
+    void change(next, { replace: true });
+  }, [params, change]);
+}
+
+function field(
+  label: string,
+  value: string,
+  change: (value: string) => void,
+  {
+    hint,
+    ...input
+  }: { hint?: string; type?: string; maxLength?: number; placeholder?: string } = {},
+) {
+  return (
+    <FormField label={label} hint={hint}>
+      {(control) => (
+        <Input
+          {...control}
+          {...input}
+          required
+          value={value}
+          autoComplete={input.type === "password" ? "new-password" : undefined}
+          onChange={(event) => change(event.target.value)}
+        />
+      )}
+    </FormField>
+  );
+}
 
 export type Setup =
   | { kind: "server" }
@@ -44,15 +81,27 @@ export function ToolSignIn({ setup, close }: { setup: Setup; close: () => void }
   const { workspace } = useShell();
   const workspaceId = workspace.id;
   const [id] = useState(() => crypto.randomUUID());
-  const [name, setName] = useState(setup.kind === "account" ? (setup.account?.label ?? "") : "");
+  const original = setup.kind === "account" ? (setup.account?.label ?? "") : "";
+  const [name, setName] = useState(original);
   const [address, setAddress] = useState("");
-  const [method, setMethod] = useState("oauth");
+  const { agentId } = useParams();
+  const [headers, setHeaders] = useState<Array<{ id: string; name: string; value: string }>>([]);
+  const [prompt, setPrompt] = useState<"key" | "client">();
   const [key, setKey] = useState("");
   const [client, setClient] = useState("");
   const [discard, setDiscard] = useState(false);
+  const fields = Object.fromEntries(
+    headers.map((item) => [item.name.trim().toLowerCase(), item.value]),
+  );
+  const invalid =
+    Object.keys(fields).length !== headers.length || !serverHeaders.safeParse(fields).success;
   const save = useChange(workspaceId, async () => {
     if (setup.kind === "server") {
-      return call(endpoints.addServer, { workspaceId, serverId: id }, { name, address });
+      return call(
+        endpoints.addServer,
+        { workspaceId, serverId: id },
+        { name, address, headers: fields },
+      );
     }
     const { server, account, owner } = setup;
     return call(
@@ -61,26 +110,19 @@ export function ToolSignIn({ setup, close }: { setup: Setup; close: () => void }
       {
         requestId: id,
         owner,
-        serverRevision: server.revision,
+        fromAgentId: agentId ?? null,
         revision: account?.revision ?? null,
         label: name,
         method:
-          method === "oauth"
-            ? { kind: "oauth", clientId: client.trim() || null }
-            : method === "key"
-              ? { kind: "key", key }
-              : { kind: "none" },
+          prompt === "key"
+            ? { kind: "key", key }
+            : { kind: "discover", clientId: client.trim() || null },
       },
     );
   });
   const [draft] = useState(formDraft);
-  const dirty = Boolean(
-    key ||
-    client ||
-    address ||
-    name !== (setup.kind === "account" ? (setup.account?.label ?? "") : ""),
-  );
-  useEffect(() => draft.set(dirty && !save.data), [dirty, draft, save.data]);
+  const dirty = Boolean(key || client || address || headers.length || name !== original);
+  useEffect(() => draft.set(dirty && save.data?.kind !== "authorize"), [dirty, draft, save.data]);
   const cancel = () => {
     if (save.isPending) {
       return;
@@ -100,7 +142,7 @@ export function ToolSignIn({ setup, close }: { setup: Setup; close: () => void }
           <DialogTitle>{setup.kind === "server" ? "Add server" : setup.title}</DialogTitle>
           <DialogDescription className="wrap-anywhere">
             {setup.kind === "server"
-              ? "Use the public HTTPS address of an MCP server that accepts Streamable HTTP."
+              ? "Enter the address your tool provider gave you."
               : setup.server.name + " · " + setup.server.address}
           </DialogDescription>
         </DialogHeader>
@@ -118,12 +160,7 @@ export function ToolSignIn({ setup, close }: { setup: Setup; close: () => void }
           </>
         ) : authorization ? (
           <>
-            <p className="text-sm wrap-anywhere">
-              Sign in at {new URL(authorization.url).host}.
-              {authorization.scopes.length
-                ? " Requested access: " + authorization.scopes.join(", ")
-                : ""}
-            </p>
+            <p className="text-sm wrap-anywhere">Sign in at {new URL(authorization.url).host}.</p>
             <DialogFooter>
               <Button variant="outline" onClick={close}>
                 Cancel
@@ -142,9 +179,15 @@ export function ToolSignIn({ setup, close }: { setup: Setup; close: () => void }
             className="grid gap-4"
             onSubmit={(event) => {
               event.preventDefault();
+              if (invalid || save.isPending) {
+                return;
+              }
               save.mutate(undefined, {
                 onSuccess: (result) => {
-                  if (result?.kind === "authorize") {
+                  if (result && result.kind !== "connected") {
+                    if (result.kind !== "authorize") {
+                      setPrompt(result.kind);
+                    }
                     return;
                   }
                   toast.success(result ? "Account connected." : "Server added.");
@@ -154,94 +197,70 @@ export function ToolSignIn({ setup, close }: { setup: Setup; close: () => void }
             }}
           >
             <fieldset className="grid min-w-0 gap-4" disabled={save.isPending}>
-              <FormField
-                label={setup.kind === "server" ? "Server name" : "Account label"}
-                hint={
-                  setup.kind === "account"
-                    ? "Choose a label you recognize. The server does not verify it."
-                    : undefined
-                }
-              >
-                {(control) => (
-                  <Input
-                    {...control}
-                    required
-                    maxLength={80}
-                    value={name}
-                    onChange={(event) => setName(event.target.value)}
-                  />
-                )}
-              </FormField>
               {setup.kind === "server" ? (
-                <FormField label="Server address">
-                  {(control) => (
-                    <Input
-                      {...control}
-                      type="url"
-                      required
-                      placeholder="https://mail.example/mcp"
-                      value={address}
-                      onChange={(event) => setAddress(event.target.value)}
-                    />
-                  )}
-                </FormField>
+                <>
+                  {field("Server name", name, setName, { maxLength: 80 })}
+                  {field("Server address", address, setAddress, {
+                    type: "url",
+                    maxLength: 2048,
+                    placeholder: "https://mail.example/mcp",
+                  })}
+                  {headers.map((item, index) => {
+                    const update = (patch: Partial<typeof item>) =>
+                      setHeaders(headers.map((row) => (row === item ? { ...row, ...patch } : row)));
+                    return (
+                      <div key={item.id} className="flex items-end gap-2">
+                        {field("Header name", item.name, (name) => update({ name }), {
+                          placeholder: "X-API-Key",
+                        })}
+                        {field("Value", item.value, (value) => update({ value }), {
+                          type: "password",
+                        })}
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          aria-label={"Remove header " + (item.name || String(index + 1))}
+                          onClick={() => setHeaders(headers.filter((row) => row !== item))}
+                        >
+                          <X />
+                        </Button>
+                      </div>
+                    );
+                  })}
+                  {invalid && headers.every((row) => row.name && row.value) ? (
+                    <ErrorText>
+                      Check for duplicate or reserved header names and invalid values.
+                    </ErrorText>
+                  ) : null}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={headers.length >= 8}
+                    onClick={() =>
+                      setHeaders([...headers, { id: crypto.randomUUID(), name: "", value: "" }])
+                    }
+                  >
+                    <Plus data-icon="inline-start" />
+                    Add header
+                  </Button>
+                </>
               ) : (
                 <>
-                  <FormField label="Sign-in method">
-                    {(control) => (
-                      <Select
-                        value={method}
-                        items={{ oauth: "OAuth", key: "API key", none: "No sign-in required" }}
-                        onValueChange={(value) => {
-                          if (value) {
-                            setMethod(value);
-                          }
-                        }}
-                        disabled={save.isPending}
-                      >
-                        <SelectTrigger {...control}>
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="oauth">OAuth</SelectItem>
-                          <SelectItem value="key">API key</SelectItem>
-                          <SelectItem value="none">No sign-in required</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    )}
-                  </FormField>
-                  {method === "key" ? (
-                    <FormField label="API key">
-                      {(control) => (
-                        <Input
-                          {...control}
-                          type="password"
-                          autoComplete="new-password"
-                          required
-                          value={key}
-                          onChange={(event) => setKey(event.target.value)}
-                        />
-                      )}
-                    </FormField>
-                  ) : null}
-                  {method === "oauth" ? (
-                    <FormField
-                      label="Client ID (optional)"
-                      hint={
-                        "For a registered client, use this callback address: " +
-                        window.location.origin +
-                        "/api/tool-oauth/callback"
-                      }
-                    >
-                      {(control) => (
-                        <Input
-                          {...control}
-                          value={client}
-                          onChange={(event) => setClient(event.target.value)}
-                        />
-                      )}
-                    </FormField>
-                  ) : null}
+                  {field("Account name", name, setName, {
+                    maxLength: 80,
+                    hint: "Choose a name you recognize. The provider does not verify it.",
+                  })}
+                  {prompt === "key"
+                    ? field("Key", key, setKey, { type: "password" })
+                    : prompt === "client"
+                      ? field("Client ID", client, setClient, {
+                          hint:
+                            "Register the callback address " +
+                            window.location.origin +
+                            "/api/tool-oauth/callback with your provider.",
+                        })
+                      : null}
                 </>
               )}
             </fieldset>
@@ -254,12 +273,9 @@ export function ToolSignIn({ setup, close }: { setup: Setup; close: () => void }
                 type="submit"
                 icon={setup.kind === "server" ? Plus : Plug}
                 pending={save.isPending}
+                disabled={invalid}
               >
-                {setup.kind === "server"
-                  ? "Add server"
-                  : method === "oauth"
-                    ? "Sign in"
-                    : "Connect"}
+                {setup.kind === "server" ? "Add server" : prompt === "key" ? "Connect" : "Continue"}
               </PendingButton>
             </DialogFooter>
           </form>

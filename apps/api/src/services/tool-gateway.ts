@@ -1,34 +1,43 @@
 import { createHash } from "node:crypto";
-import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import { Client, ProtocolError, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import type { Tool, CallToolResult } from "@modelcontextprotocol/client";
 import { AjvJsonSchemaValidator } from "@modelcontextprotocol/client/validators/ajv";
+import { serverHeaders, toolSummary } from "@company/shared";
 import { z } from "zod";
+import { openKey } from "../domain/sealed-key.ts";
+import type { Server } from "../repositories/connection-records.ts";
 import { Problem, isProblem } from "./problem.ts";
 import type { Runtime } from "./runtime.ts";
-import { scopesOf } from "./tool-oauth.ts";
 
 const MAX_BYTES = 10 * 1024 * 1024;
-export const catalog = z.array(
-  z.object({
-    name: z.string().min(1).max(256),
-    description: z.string(),
-    readOnly: z.boolean(),
-    fingerprint: z.string().length(64),
-  }),
-);
-export type ToolInput = Record<string, z.infer<ReturnType<typeof z.json>>>;
+const schema = z
+  .record(z.string(), z.json())
+  .refine((value) => Buffer.byteLength(JSON.stringify(value)) <= 65_536);
+export const catalog = z.array(toolSummary.extend({ inputSchema: schema }));
+export type ToolInput = z.infer<typeof schema>;
 
-class Refused extends Error {
-  override readonly name = "Refused";
-  scopes: Array<string>;
-  constructor(scopes: Array<string>) {
-    super("Reconnect this account.");
-    this.scopes = scopes;
-  }
-}
+export const headerPlace = ({
+  workspaceId,
+  id,
+  address,
+}: Pick<Server, "workspaceId" | "id" | "address">) => ({
+  workspaceId,
+  connectionId: id,
+  address: "headers:" + address,
+});
 
 export const isRefused = (error: unknown): error is Refused =>
   error instanceof Error && error.name === "Refused";
+class Refused extends Error {
+  override readonly name = "Refused";
+  constructor(
+    readonly status: number,
+    readonly challenge: string,
+    readonly answer: Outcome | null,
+  ) {
+    super("Sign in again.");
+  }
+}
 
 function describe(tool: Tool) {
   const definition = JSON.stringify(tool, (_key, value: unknown) =>
@@ -38,7 +47,8 @@ function describe(tool: Tool) {
   );
   return {
     name: tool.name,
-    description: tool.description ?? "",
+    description: (tool.description ?? "").slice(0, 1000),
+    inputSchema: tool.inputSchema,
     readOnly: tool.annotations?.readOnlyHint === true,
     fingerprint: createHash("sha256").update(definition).digest("hex"),
   };
@@ -50,10 +60,10 @@ export type Outcome =
 
 export const unknownOutcome: Outcome = {
   kind: "unknown",
-  text: "This call was sent, but no answer came back. It may have worked. Do not send it again. Look for its effect or tell the person.",
+  text: "This call was sent, but no answer came back. It may have worked. Runhall does not send it again. Look for its effect, or tell the person.",
 };
 
-function output(result: CallToolResult, token: string | null): Outcome {
+function output(result: CallToolResult, redact: (text: string) => string): Outcome {
   const parts = result.content.map((block) => {
     if (block.type === "text") {
       return block.text;
@@ -69,8 +79,7 @@ function output(result: CallToolResult, token: string | null): Outcome {
   if (result.structuredContent !== undefined) {
     parts.unshift(JSON.stringify(result.structuredContent));
   }
-  const raw = parts.join("\n");
-  const text = token ? raw.replaceAll(token, "[redacted]") : raw;
+  const text = redact(parts.join("\n"));
   const truncated = Buffer.byteLength(text) > 1024 * 1024;
   const body = truncated
     ? Buffer.from(text)
@@ -82,6 +91,36 @@ function output(result: CallToolResult, token: string | null): Outcome {
     : { kind: "success", text: body, truncated };
 }
 
+async function errorText(response: Response) {
+  const chunks = [];
+  let length = 0;
+  if (!response.body) {
+    return "";
+  }
+  for await (const chunk of response.body) {
+    chunks.push(chunk);
+    length += chunk.byteLength;
+    if (length >= 16_384) {
+      break;
+    }
+  }
+  const text = Buffer.concat(chunks).toString().trim();
+  try {
+    const { message, error, error_description } = z
+      .object({
+        message: z.string().optional(),
+        error: z.union([z.string(), z.object({ message: z.string() })]).optional(),
+        error_description: z.string().optional(),
+      })
+      .parse(JSON.parse(text));
+    return (
+      message ?? error_description ?? (typeof error === "string" ? error : error?.message) ?? text
+    );
+  } catch {
+    return text;
+  }
+}
+
 interface Call {
   name: string;
   fingerprint: string;
@@ -90,13 +129,35 @@ interface Call {
   progress?: (value: number) => void;
 }
 
-async function withServer(
+type Session = [runtime: Runtime, server: Server, token: string | null, signal: AbortSignal];
+
+export function requestTools(...session: Session): Promise<z.infer<typeof catalog>>;
+export function requestTools(...request: [...Session, call: Call]): Promise<Outcome>;
+export async function requestTools(
   runtime: Runtime,
-  address: string,
+  server: Server,
   token: string | null,
   stop: AbortSignal,
   call?: Call,
 ) {
+  const { address } = server;
+  const opened = openKey(runtime.encryptionSecret, headerPlace(server), server.headers);
+  if (!opened) {
+    throw new Problem("sign_in_failed");
+  }
+  const custom = serverHeaders.parse(JSON.parse(opened));
+  const secrets = Object.values(custom);
+  if (token) {
+    secrets.push(token);
+  }
+  const encoded = secrets.map((secret) => JSON.stringify(secret).slice(1, -1));
+  const sensitive = [...new Set([...encoded, ...secrets])];
+  const redact = (value: string) =>
+    sensitive.reduce((text, secret) => text.replaceAll(secret, "[redacted]"), value);
+  const failure = (text: string): Outcome => ({
+    kind: "failed",
+    text: redact(text).slice(0, 4096),
+  });
   const client = new Client(
     { name: "Runhall", version: "1" },
     { versionNegotiation: { mode: "auto" }, inputRequired: { autoFulfill: false } },
@@ -107,12 +168,16 @@ async function withServer(
   let sent = false;
   let bytes = 0;
   let refused: Refused | undefined;
+  let answer: Outcome | undefined;
   const transport = new StreamableHTTPClientTransport(new URL(address), {
     fetch: async (url, init) => {
       if (new URL(url).href !== address) {
         throw new Problem("server_unavailable");
       }
       const headers = new Headers(init?.headers);
+      for (const [name, value] of Object.entries(custom)) {
+        headers.set(name, value);
+      }
       if (token) {
         headers.set("Authorization", "Bearer " + token);
       }
@@ -120,7 +185,8 @@ async function withServer(
         typeof init?.body === "string"
           ? z.object({ method: z.string().optional() }).parse(JSON.parse(init.body)).method
           : null;
-      if (method === "tools/call") {
+      const sending = method === "tools/call";
+      if (sending) {
         if (!call || sent || !(await call.beforeSend())) {
           throw new Problem("changed_elsewhere");
         }
@@ -133,13 +199,27 @@ async function withServer(
         headers,
         signal: AbortSignal.any([signal, ...(init?.signal ? [init.signal] : [])]),
       });
-      if ([401, 403].includes(response.status)) {
-        const scopes = /\bscope="([^"]+)"/iu.exec(
-          response.headers.get("www-authenticate") ?? "",
-        )?.[1];
-        refused = new Refused(token && scopes?.includes(token) ? [] : scopesOf(scopes ?? null));
-        await response.body?.cancel();
+      const { status } = response;
+      if (sending && status >= 400 && status < 500) {
+        answer = failure("HTTP " + status);
+        const reason = await errorText(response).catch(() => "");
+        if (reason) {
+          answer = failure(reason);
+        }
+      }
+      // A legacy session can also open a side stream. Only the matching POST decides the call.
+      if (
+        (sending || (!sent && method && !method.startsWith("notifications/"))) &&
+        (status === 401 || status === 403)
+      ) {
+        const challenge = response.headers.get("www-authenticate") ?? "";
+        refused = new Refused(status, redact(challenge).slice(0, 8192), answer ?? null);
+        await response.body?.cancel().catch(() => undefined);
         throw refused;
+      }
+      if (sending && status >= 400) {
+        await response.body?.cancel().catch(() => undefined);
+        throw new Problem("server_unavailable");
       }
       if (!response.body) {
         return response;
@@ -173,10 +253,11 @@ async function withServer(
         { signal },
       );
       for (const tool of page.tools) {
+        const definition = JSON.stringify(tool);
         if (
           tools.size >= 16_384 ||
           tools.has(tool.name) ||
-          (token && JSON.stringify(tool).includes(token))
+          encoded.some((secret) => definition.includes(secret))
         ) {
           throw new Problem("server_unavailable");
         }
@@ -185,17 +266,19 @@ async function withServer(
       cursor = page.nextCursor;
     } while (cursor !== undefined);
     if (!call) {
-      return { tools: catalog.parse([...tools.values()].map(describe)) };
+      return catalog.parse([...tools.values()].map(describe));
     }
     const tool = tools.get(call.name);
     if (!tool || describe(tool).fingerprint !== call.fingerprint) {
-      throw new Problem("changed_elsewhere");
+      return { kind: "blocked", text: "Not sent. This tool changed or is no longer available." };
     }
-    const validator = new AjvJsonSchemaValidator().getValidator(
-      z.record(z.string(), z.json()).parse(tool.inputSchema),
-    );
-    if (!validator(call.input).valid) {
-      throw new Problem("invalid");
+    const validator = new AjvJsonSchemaValidator().getValidator(schema.parse(tool.inputSchema));
+    const check = validator(call.input);
+    if (!check.valid) {
+      return {
+        kind: "blocked",
+        text: "Not sent. Invalid arguments. " + redact(check.errorMessage ?? "").slice(0, 1000),
+      };
     }
     clearTimeout(timeout);
     timeout = setTimeout(() => cancel.abort(), runtime.limits.toolTotal);
@@ -217,16 +300,19 @@ async function withServer(
           },
         },
       );
-      return { outcome: output(result, token) };
+      return output(result, redact);
     } finally {
       clearTimeout(silence);
     }
   } catch (error) {
+    if (sent) {
+      if (refused?.answer) {
+        throw refused;
+      }
+      return answer ?? (ProtocolError.isInstance(error) ? failure(error.message) : unknownOutcome);
+    }
     if (refused) {
       throw refused;
-    }
-    if (sent) {
-      return { outcome: unknownOutcome };
     }
     if (isProblem(error)) {
       throw error;
@@ -237,27 +323,4 @@ async function withServer(
     cancel.abort();
     await client.close().catch(() => undefined);
   }
-}
-
-export async function discoverTools(
-  runtime: Runtime,
-  address: string,
-  token: string | null,
-  signal: AbortSignal,
-) {
-  const result = await withServer(runtime, address, token, signal);
-  if (!result.tools) {
-    throw new Problem("server_unavailable");
-  }
-  return result.tools;
-}
-export async function sendTool(
-  runtime: Runtime,
-  address: string,
-  token: string | null,
-  signal: AbortSignal,
-  call: Call,
-): Promise<Outcome> {
-  const result = await withServer(runtime, address, token, signal, call);
-  return result.outcome ?? unknownOutcome;
 }

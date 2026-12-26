@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { accountTarget, can, uuid } from "@company/shared";
+import { can, uuid, toolSummary, toolSignInInput } from "@company/shared";
 import type {
   AccountTarget,
   SignInInput,
@@ -16,7 +16,7 @@ import { enter } from "./gate.ts";
 import type { Entry } from "./gate.ts";
 import { Problem } from "./problem.ts";
 import type { Runtime } from "./runtime.ts";
-import { catalog, discoverTools, isRefused } from "./tool-gateway.ts";
+import { headerPlace, isRefused, requestTools } from "./tool-gateway.ts";
 import {
   authorize,
   callbackPath,
@@ -53,7 +53,7 @@ export const place = (server: Server, row: Place) => ({
   address: JSON.stringify([
     "mcp",
     server.id,
-    server.revision,
+    server.headers,
     server.address,
     row.agentId,
     row.userId,
@@ -66,21 +66,33 @@ export function openGrant(runtime: Runtime, server: Server, row: Grant) {
   return value ? stored.parse(JSON.parse(value)) : null;
 }
 
-function view(runtime: Runtime, server: WithAccounts): ToolServer {
-  const { id, revision, address, name } = server;
+export function resolveConnection(server: WithAccounts, owner: ToolOwner) {
+  return (
+    accountOf(server, owner) ??
+    (owner.kind === "agent" ? accountOf(server, { kind: "workspace" }) : undefined)
+  );
+}
+
+function view(runtime: Runtime, server: WithAccounts, owner?: ToolOwner): ToolServer {
+  const { id, address, name } = server;
+  const chosen = owner && resolveConnection(server, owner);
+  const fallback = chosen?.agentId && accountOf(server, { kind: "workspace" });
+  const summary = (row: Grant) => ({
+    revision: row.revision,
+    label: row.label,
+    status: openGrant(runtime, server, row) ? ("ready" as const) : ("reconnect" as const),
+  });
+  const accounts = owner ? (chosen ? [chosen] : []) : server.connections;
   return {
     id,
-    revision,
     address,
     name,
-    accounts: server.connections.map((row): ToolAccount => ({
-      revision: row.revision,
-      label: row.label,
+    fallback: fallback ? summary(fallback) : null,
+    accounts: accounts.map((row): ToolAccount => ({
+      ...summary(row),
       owner: ownerOf(row),
-      scopes: row.scopes,
       checkedAt: row.checkedAt.toISOString(),
-      status: openGrant(runtime, server, row) ? "ready" : "reconnect",
-      tools: catalog.parse(row.catalog),
+      tools: z.array(toolSummary).parse(row.catalog),
     })),
   };
 }
@@ -98,12 +110,7 @@ export async function agentServers(runtime: Runtime, records: WorkspaceRecords, 
       ? await records.connections.forPublicAgent(agentId)
       : await records.connections.servers();
   return servers.map((server) =>
-    view(runtime, {
-      ...server,
-      connections: server.connections.filter((row) =>
-        agent.kind === "private" ? row.userId !== null : row.userId === null,
-      ),
-    }),
+    view(runtime, server, agent.kind === "public" ? { kind: "agent", agentId } : { kind: "me" }),
   );
 }
 
@@ -125,7 +132,7 @@ export async function addServer(
   runtime: Runtime,
   userId: string,
   { workspaceId, serverId }: Target,
-  input: Pick<Server, "name" | "address">,
+  input: { name: string; address: string; headers: Record<string, string> },
 ) {
   const request = { workspaceId, userId, action: "servers.manage" as const };
   await enter(runtime.database, request, async () => undefined);
@@ -136,35 +143,29 @@ export async function addServer(
   ).href;
   return enter(runtime.database, { ...request, lock: true }, async ({ records }) => {
     const server = await records.connections.server(serverId);
+    const data = { workspaceId, id: serverId, name: input.name, address };
+    const headers = JSON.stringify(input.headers);
     if (!server) {
       await records.connections.addServer({
-        workspaceId,
-        id: serverId,
-        revision: randomUUID(),
-        name: input.name,
-        address,
+        ...data,
+        headers: sealKey(runtime.encryptionSecret, headerPlace(data), headers),
       });
-    } else if (server.name !== input.name || server.address !== address) {
+    } else if (
+      server.name !== input.name ||
+      server.address !== address ||
+      openKey(runtime.encryptionSecret, headerPlace(server), server.headers) !== headers
+    ) {
       throw new Problem("already_created");
     }
     return null;
   });
 }
-export function removeServer(
-  runtime: Runtime,
-  userId: string,
-  { workspaceId, serverId }: Target,
-  revision: string,
-) {
+export function removeServer(runtime: Runtime, userId: string, { workspaceId, serverId }: Target) {
   return enter(
     runtime.database,
     { workspaceId, userId, action: "servers.manage", lock: true },
     async ({ records }) => {
-      const server = await records.connections.server(serverId);
-      if (server && server.revision !== revision) {
-        throw new Problem("changed_elsewhere");
-      }
-      await records.connections.removeServer(serverId, revision);
+      await records.connections.removeServer(serverId);
       return null;
     },
   );
@@ -173,7 +174,7 @@ export function removeServer(
 export async function checked(
   { records, role }: Entry,
   serverId: string,
-  { owner, serverRevision, revision }: AccountTarget,
+  { owner, revision }: AccountTarget,
   request?: { runtime: Runtime; requestId: string },
 ) {
   if (owner.kind === "workspace" && !can(role, "servers.manage")) {
@@ -195,14 +196,14 @@ export async function checked(
     request &&
     openGrant(request.runtime, server, row)?.requestId === request.requestId
   );
-  if (server.revision !== serverRevision || (!repeated && (row?.revision ?? null) !== revision)) {
+  if (!repeated && (row?.revision ?? null) !== revision) {
     throw new Problem("changed_elsewhere");
   }
   return { server, row, repeated };
 }
 
-const attempt = accountTarget.extend({ label: z.string(), requestId: z.uuid(), exchange });
-type Details = AccountTarget & { label: string; requestId: string };
+const attempt = toolSignInInput.omit({ method: true }).extend({ exchange });
+type Details = Omit<SignInInput, "method">;
 const attemptPlace = (workspaceId: string, id: string) => ({
   workspaceId,
   connectionId: id,
@@ -223,11 +224,7 @@ async function publish(
   scopes: Array<string>,
   signal: AbortSignal,
 ) {
-  const tools = await discoverTools(runtime, server.address, grant.token, signal).catch(
-    (error: unknown) => {
-      throw isRefused(error) ? new Problem("sign_in_failed") : new Problem("server_unavailable");
-    },
-  );
+  const tools = await requestTools(runtime, server, grant.token, signal);
   const { workspaceId, serverId } = target;
   return enter(runtime.database, { workspaceId, userId, lock: true }, async (entry) => {
     const { row, repeated } = await checked(entry, serverId, input, {
@@ -276,12 +273,13 @@ export async function beginSignIn(
   }
   const { workspaceId, serverId } = target;
   const { method, ...details } = input;
-  if (method.kind !== "oauth") {
+  let challenge: string;
+  try {
     await publish(
       runtime,
       userId,
       target,
-      input,
+      details,
       server,
       {
         token: method.kind === "key" ? method.key : null,
@@ -293,6 +291,14 @@ export async function beginSignIn(
       signal,
     );
     return { kind: "connected" };
+  } catch (error) {
+    if (!isRefused(error)) {
+      throw error;
+    }
+    if (method.kind === "key") {
+      throw new Problem("sign_in_failed");
+    }
+    challenge = error.challenge;
   }
   const signIn = await authorize(
     runtime,
@@ -300,9 +306,13 @@ export async function beginSignIn(
     workspaceId,
     method.clientId,
     row?.scopes ?? [],
+    challenge,
   ).catch(() => {
     throw new Problem("sign_in_failed");
   });
+  if (signIn.kind !== "authorize") {
+    return signIn;
+  }
   const id = digest(sessionId + ":" + signIn.state);
   const sealed = sealKey(
     runtime.encryptionSecret,
@@ -321,7 +331,7 @@ export async function beginSignIn(
       expiresAt: new Date(Date.now() + 600_000),
     });
   });
-  return { kind: "authorize", url: signIn.url, scopes: signIn.exchange.scopes };
+  return { kind: "authorize", url: signIn.url };
 }
 
 export async function finishSignIn(
@@ -336,8 +346,8 @@ export async function finishSignIn(
   if (!workspaceId || !state) {
     return "/workspaces";
   }
-  const path = "/w/" + workspaceId + "/connections/servers";
-  const failure = path + "?sign-in=failed";
+  let path = "/w/" + workspaceId + "/connections/servers";
+  const failure = () => path + "?sign-in=failed";
   try {
     const id = digest(sessionId + ":" + state);
     const saved = await enter(
@@ -345,28 +355,32 @@ export async function finishSignIn(
       { workspaceId, userId, lock: true },
       ({ records }) => records.connections.consume(id),
     );
-    if (!saved || [...query.keys()].some((key) => query.getAll(key).length !== 1)) {
-      return failure;
+    if (!saved) {
+      return failure();
     }
     const data = openKey(runtime.encryptionSecret, attemptPlace(workspaceId, id), saved.sealed);
     if (!data) {
-      return failure;
+      return failure();
     }
     const details = attempt.parse(JSON.parse(data));
+    if (details.fromAgentId) {
+      path = "/w/" + workspaceId + "/agents/" + details.fromAgentId + "/settings/tools";
+    }
     const { registration, verifier, redirect, requireIssuer, scopes } = details.exchange;
     const code = query.get("code");
     if (
+      [...query.keys()].some((key) => query.getAll(key).length !== 1) ||
       !code ||
       query.has("error") ||
       redirect !== runtime.baseUrl + callbackPath ||
       ((requireIssuer || query.has("iss")) && query.get("iss") !== registration.issuer)
     ) {
-      return failure;
+      return failure();
     }
     const target = { workspaceId, serverId: saved.serverId };
     const { server } = await checkRequest(runtime, userId, target, details);
     if (server.address !== registration.resource) {
-      return failure;
+      return failure();
     }
     const result = await issue(
       runtime,
@@ -386,6 +400,6 @@ export async function finishSignIn(
     );
     return path + "?sign-in=connected";
   } catch {
-    return failure;
+    return failure();
   }
 }

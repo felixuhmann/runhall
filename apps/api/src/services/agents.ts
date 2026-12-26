@@ -1,5 +1,5 @@
 import { AGENT_SKILL_LIMIT } from "@company/shared";
-import { chosenTools, effectiveAccount } from "@company/shared";
+import { chosenTools } from "@company/shared";
 import type {
   Agent,
   AgentAccess,
@@ -524,18 +524,12 @@ export function setAgentTools(
       const seen = new Set<string>();
       for (const tool of tools) {
         const key = tool.serverId + tool.name;
-        const server = servers.find(
-          (item) => item.id === tool.serverId && item.revision === tool.serverRevision,
-        );
-        const account = server && effectiveAccount(server);
+        const account = servers.find((item) => item.id === tool.serverId)?.accounts[0];
         if (
           seen.has(key) ||
           account?.status !== "ready" ||
           !account.tools.some(
-            (item) =>
-              item.name === tool.name &&
-              item.fingerprint === tool.fingerprint &&
-              item.readOnly === tool.readOnly,
+            (item) => item.name === tool.name && item.fingerprint === tool.fingerprint,
           )
         ) {
           throw new Problem("changed_elsewhere");

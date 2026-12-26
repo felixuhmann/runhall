@@ -1,4 +1,4 @@
-import { endpoints, effectiveAccount } from "@company/shared";
+import { endpoints } from "@company/shared";
 import type { Agent, ChosenTools, ToolAccount, ToolServer } from "@company/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plug, Save, Server, X } from "lucide-react";
@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { LinkButton, PendingButton } from "@/components/buttons";
 import { EmptyState, ErrorText, Loaded } from "@/components/feedback";
 import { LeaveGuard } from "@/components/leave-guard";
-import { ToolSignIn } from "@/components/tool-sign-in";
+import { ToolSignIn, useSignInNotice } from "@/components/tool-sign-in";
 import type { Setup } from "@/components/tool-sign-in";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -30,6 +30,7 @@ import { useShell } from "@/routes/shell";
 import { Account } from "@/routes/tool-servers";
 
 export function AgentTools({ agent }: { agent: Agent }) {
+  useSignInNotice();
   const { workspace } = useShell();
   const workspaceId = workspace.id;
   const client = useQueryClient();
@@ -58,22 +59,7 @@ export function AgentTools({ agent }: { agent: Agent }) {
       </p>
       <Loaded query={query}>
         {(servers) => {
-          const available = servers.map((server) => ({
-            server,
-            account: effectiveAccount(server),
-          }));
-          const missing = tools.filter(
-            (tool) =>
-              !available.some(
-                ({ server, account }) =>
-                  server.id === tool.serverId &&
-                  server.revision === tool.serverRevision &&
-                  account?.status === "ready" &&
-                  account.tools.some(
-                    (item) => item.name === tool.name && item.fingerprint === tool.fingerprint,
-                  ),
-              ),
-          );
+          const accounts = new Map(servers.map((server) => [server.id, server.accounts[0]]));
           return (
             <>
               {servers.length ? (
@@ -90,24 +76,39 @@ export function AgentTools({ agent }: { agent: Agent }) {
                   body="Add a tool server in Connections."
                 />
               )}
-              {missing.map((tool) => (
-                <div
-                  key={tool.serverId + tool.name}
-                  className="flex items-center justify-between gap-2 text-sm wrap-anywhere"
-                >
-                  {tool.name} · Changed or unavailable
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={save.isPending}
-                    onClick={() => remove(tool.serverId, tool.name)}
+              {tools.map((tool) => {
+                const account = accounts.get(tool.serverId);
+                if (
+                  account?.status === "ready" &&
+                  account.tools.some(
+                    (item) => item.name === tool.name && item.fingerprint === tool.fingerprint,
+                  )
+                ) {
+                  return null;
+                }
+                return (
+                  <div
+                    key={tool.serverId + tool.name}
+                    className="flex items-center justify-between gap-2 text-sm wrap-anywhere"
                   >
-                    <X data-icon="inline-start" />
-                    Remove
-                  </Button>
-                </div>
-              ))}
-              {available.map(({ server, account }) => {
+                    {account?.status === "reconnect"
+                      ? "Reconnect " + account.label + " to use " + tool.name
+                      : tool.name + " · Changed or unavailable"}
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={save.isPending}
+                      aria-label={"Remove " + tool.name}
+                      onClick={() => remove(tool.serverId, tool.name)}
+                    >
+                      <X data-icon="inline-start" />
+                      Remove
+                    </Button>
+                  </div>
+                );
+              })}
+              {servers.map((server) => {
+                const [account] = server.accounts;
                 const list =
                   account?.tools.filter((tool) =>
                     (tool.name + " " + tool.description)
@@ -223,7 +224,7 @@ function ToolList({
   }
   const selected = new Map(
     tools
-      .filter((tool) => tool.serverId === server.id && tool.serverRevision === server.revision)
+      .filter((tool) => tool.serverId === server.id)
       .map((tool) => [tool.name, tool.fingerprint]),
   );
   return (
@@ -232,13 +233,7 @@ function ToolList({
         const choose = (on: boolean) => {
           const rest = tools.filter((tool) => tool.serverId !== server.id || tool.name !== name);
           if (on) {
-            rest.push({
-              serverId: server.id,
-              serverRevision: server.revision,
-              name,
-              fingerprint,
-              readOnly,
-            });
+            rest.push({ serverId: server.id, name, fingerprint });
           }
           change(rest);
         };

@@ -2,10 +2,19 @@ import { spawn } from "node:child_process";
 import { resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 import { endpoints } from "@company/shared";
-import type { ToolOwner } from "@company/shared";
+import type { ToolOwner, AccountAction } from "@company/shared";
 import { afterAll, beforeAll, beforeEach, expect, it, vi, onTestFinished } from "vite-plus/test";
-import { openToolCaller } from "../src/controllers/tool-calls.ts";
-import { env, found, join, modelServer, options, person, unrestricted } from "./harness.ts";
+import { openToolCaller } from "./tool-calls.ts";
+import {
+  browser,
+  env,
+  found,
+  join,
+  modelServer,
+  options,
+  person,
+  unrestricted,
+} from "./harness.ts";
 import type { Person } from "./harness.ts";
 
 const caller = openToolCaller(options);
@@ -34,7 +43,7 @@ async function binding(scope: ToolOwner, visitor = owner) {
   const saved = await server(visitor);
   return {
     owner: scope,
-    serverRevision: saved.revision,
+    fromAgentId: scope.kind === "agent" ? scope.agentId : null,
     revision: saved.accounts.find((item) => item.owner.kind === scope.kind)?.revision ?? null,
   };
 }
@@ -46,39 +55,51 @@ async function connect(scope: ToolOwner, key: string, visitor = owner) {
     method: { kind: "key", key },
   });
 }
+async function change(action: AccountAction["action"]) {
+  const grant = await binding(agent);
+  if (!grant.revision) {
+    throw new Error("Missing account");
+  }
+  return owner.ask(endpoints.changeAccount, target(), {
+    ...grant,
+    revision: grant.revision,
+    action,
+  });
+}
 async function choose(id: string, names: Array<string>) {
   const [saved] = await owner.ask(endpoints.agentServers, { workspaceId, agentId: id }, null);
-  if (!saved) {
-    throw new Error("Missing server");
-  }
-  const source = saved.accounts.find((row) => row.owner.kind !== "workspace") ?? saved.accounts[0];
+  const source = saved?.accounts[0];
   if (!source) {
     throw new Error("Missing account");
   }
   const tools = source.tools
     .filter((tool) => names.includes(tool.name))
-    .map((tool) => ({ ...tool, serverId, serverRevision: saved.revision }));
+    .map((tool) => ({ ...tool, serverId }));
   return owner.ask(endpoints.setAgentTools, { workspaceId, agentId: id }, { base: 1, tools });
 }
-const work = (id: string, user = owner.id, privateTo: string | null = null): AgentWork => ({
+const work = (id = agentId, user = owner.id, privateTo: string | null = null): AgentWork => ({
   ...target(),
   agentId: id,
   version: 2,
   reader: id === agentId ? { agentId, privateTo } : { userId: user },
 });
 const prepare = (run: AgentWork, name = "send") => caller.prepare(run, name);
-async function call(run: AgentWork, name = "send") {
+async function proposal(run: AgentWork) {
+  const ready = await prepare(run);
+  if (ready.kind !== "ready") {
+    throw new Error("Tool unavailable");
+  }
+  return ready;
+}
+const hello = { subject: "Hello" };
+const commit = async () => true;
+const signal = () => new AbortController().signal;
+async function call(run = work(), name = "send") {
   const request = await prepare(run, name);
   if (request.kind === "blocked") {
     return request;
   }
-  return caller.call(
-    run,
-    request,
-    { subject: "Hello" },
-    new AbortController().signal,
-    async () => true,
-  );
+  return caller.call(run, request, hello, signal(), commit);
 }
 
 beforeAll(async () => {
@@ -87,21 +108,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  Object.assign(fixture, {
-    calls: [],
-    refreshes: 0,
-    exchanges: 0,
-    registrations: 0,
-    blocked: 0,
-    discovery: "modern",
-    answer: "ok",
-    count: 2,
-    description: "Send a letter.",
-    loop: false,
-    refresh: "ok",
-    issuer: "",
-    headers: true,
-  });
+  fixture.reset();
   workspaceId = await found(owner);
   await join(owner, workspaceId, alex);
   for (const id of [privateId, agentId]) {
@@ -122,34 +129,17 @@ beforeEach(async () => {
     { workspaceId, agentId: privateId },
     { userIds: [alex.id] },
   );
-  await owner.ask(endpoints.addServer, target(), { name: "Mail", address });
+  await owner.ask(endpoints.addServer, target(), { name: "Mail", address, headers: {} });
   await connect(workspace, "team-key");
   await choose(agentId, ["read", "send"]);
 });
 
-it("checks membership and management before visiting addresses, and isolates private origins", async () => {
+it("checks management before validating a private address", async () => {
   const params = { workspaceId, serverId: randomUUID() };
-  expect((await alex.call(endpoints.addServer, params, { name: "Other", address })).status).toBe(
-    403,
-  );
-  expect(
-    (
-      await owner.call(endpoints.addServer, params, {
-        name: "Other",
-        address: "https://127.0.0.1/mail",
-      })
-    ).status,
-  ).toBe(502);
-  expect(
-    (
-      await alex.call(endpoints.connectAccount, target(), {
-        ...(await binding(agent)),
-        label: "Agent",
-        requestId: randomUUID(),
-        method: { kind: "key", key: "x" },
-      })
-    ).status,
-  ).toBe(403);
+  const input = { name: "Other", address: "https://127.0.0.1/mail", headers: {} };
+  expect((await alex.call(endpoints.addServer, params, input)).status).toBe(403);
+  expect((await owner.call(endpoints.addServer, params, input)).status).toBe(502);
+  await expect(connect(agent, "agent-key", alex)).rejects.toThrow("forbidden");
 });
 
 it("discovers per account, versions tools, and sends as the acting reader in both thread modes", async () => {
@@ -166,11 +156,11 @@ it("discovers per account, versions tools, and sends as the acting reader in bot
   await choose(privateId, ["read", "send", "mail_199"]);
   await alex.ask(endpoints.updateAgent, { workspaceId, agentId: privateId }, { version: 2 });
   expect(await prepare(work(privateId), "read")).toMatchObject({ rule: "on" });
-  expect(await prepare(work(agentId))).toMatchObject({ rule: "ask" });
+  expect(await prepare(work())).toMatchObject({ rule: "ask" });
   expect(await call(work(privateId), "mail_199")).toMatchObject({ kind: "success" });
   expect(await call(work(privateId, alex.id))).toMatchObject({ kind: "blocked" });
   expect(await call(work(privateId, alex.id), "read")).toMatchObject({ kind: "success" });
-  expect(await call(work(agentId))).toMatchObject({ kind: "success" });
+  expect(await call()).toMatchObject({ kind: "success" });
   fixture.count = 2;
   await connect(agent, "agent-key");
   expect(await call(work(agentId, alex.id, alex.id))).toMatchObject({ kind: "success" });
@@ -184,55 +174,40 @@ it("discovers per account, versions tools, and sends as the acting reader in bot
 });
 
 it("refuses stale grants, changed definitions and revoked overrides until explicit inheritance", async () => {
-  const run = work(agentId);
+  const run = work();
   await connect(agent, "original-key");
-  const old = await prepare(run);
-  if (old.kind !== "ready") {
-    throw new Error("No tool");
-  }
-  const before = fixture.calls.length;
+  const old = await proposal(run);
   await connect(agent, "new-key");
-  expect(
-    await caller.call(
-      run,
-      old,
-      { subject: "Hello" },
-      new AbortController().signal,
-      async () => true,
-    ),
-  ).toMatchObject({ kind: "blocked" });
-  fixture.description = "Changed";
-  expect(await call(run)).toMatchObject({ kind: "blocked" });
-  fixture.description = "Send a letter.";
+  expect(await caller.call(run, old, hello, signal(), commit)).toMatchObject({ kind: "blocked" });
   fixture.count = 1;
   expect(await call(run)).toMatchObject({ kind: "blocked" });
   fixture.count = 2;
-  await owner.ask(endpoints.changeAccount, target(), {
-    ...(await binding(agent)),
-    revision: (await binding(agent)).revision ?? "",
-    action: { kind: "revoke" },
-  });
+  await change({ kind: "revoke" });
   expect(await call(run)).toMatchObject({
     kind: "blocked",
     text: expect.stringContaining("agent mailbox"),
   });
-  expect(fixture.calls).toHaveLength(before);
-  await owner.ask(endpoints.changeAccount, target(), {
-    ...(await binding(agent)),
-    revision: (await binding(agent)).revision ?? "",
-    action: { kind: "inherit", workspaceRevision: (await binding(workspace)).revision },
-  });
+  expect(fixture.calls).toHaveLength(0);
+  await change({ kind: "inherit", workspaceRevision: (await binding(workspace)).revision });
   expect(await call(run)).toMatchObject({ kind: "success" });
   expect(fixture.calls.at(-1)?.account).toBe("team-key");
 });
 
-async function start() {
-  const answer = await owner.ask(endpoints.connectAccount, target(), {
-    ...(await binding(agent)),
+async function discover(
+  scope: ToolOwner = agent,
+  clientId: string | null = null,
+  fromAgentId: string | null = agentId,
+) {
+  return owner.ask(endpoints.connectAccount, target(), {
+    ...(await binding(scope)),
     requestId: randomUUID(),
     label: "OAuth",
-    method: { kind: "oauth", clientId: null },
+    fromAgentId,
+    method: { kind: "discover", clientId },
   });
+}
+async function start() {
+  const answer = await discover();
   if (answer.kind !== "authorize") {
     throw new Error("No redirect");
   }
@@ -297,11 +272,10 @@ it("binds single-use PKCE to the initiating session, then rotates an expired tok
 });
 
 it("requires reconnect after a lost refresh reply and never sends as the default", async () => {
-  const callback = await start();
-  expect((await owner.send("GET", callback)).headers.get("location")).toContain("connected");
+  await signedIn(0);
   fixture.refresh = "lost";
-  expect(await call(work(agentId))).toMatchObject({ kind: "blocked" });
-  expect(await call(work(agentId))).toMatchObject({
+  expect(await call()).toMatchObject({ kind: "blocked" });
+  expect(await call()).toMatchObject({
     kind: "blocked",
     text: expect.stringContaining("OAuth"),
   });
@@ -310,8 +284,7 @@ it("requires reconnect after a lost refresh reply and never sends as the default
 });
 
 it("will not spend a rotating token again after the worker dies", async () => {
-  const callback = await start();
-  expect((await owner.send("GET", callback)).headers.get("location")).toContain("connected");
+  await signedIn(0);
   fixture.refresh = "hang";
   const worker = spender();
   await vi.waitFor(() => expect(fixture.refreshes).toBe(1), { timeout: 15_000 });
@@ -320,7 +293,7 @@ it("will not spend a rotating token again after the worker dies", async () => {
   await unrestricted((tx) =>
     tx.connection.updateMany({ where: { workspaceId, agentId }, data: { startedAt: new Date(0) } }),
   );
-  expect(await call(work(agentId))).toMatchObject({ kind: "blocked" });
+  expect(await call()).toMatchObject({ kind: "blocked" });
   expect(fixture.refreshes).toBe(1);
   expect((await server()).accounts.find((item) => item.owner.kind === "agent")?.status).toBe(
     "reconnect",
@@ -338,43 +311,40 @@ it("keeps the previous grant on failed sign-in, and blocks changed grants, redir
   await expect(start()).rejects.toThrow("sign_in_failed");
   fixture.issuer = "";
   fixture.answer = "deny";
-  expect(await call(work(agentId))).toMatchObject({ kind: "failed" });
+  expect(await call()).toMatchObject({ kind: "failed" });
   expect(fixture.calls).toEqual([{ name: "send", account: "replacement-key" }]);
   const row = (await server()).accounts.find((item) => item.owner.kind === "agent");
-  expect(row).toMatchObject({ status: "reconnect", scopes: ["mail.send"] });
+  expect(row).toMatchObject({ status: "reconnect" });
   const registrations = fixture.registrations;
-  const retry = await owner.ask(endpoints.connectAccount, target(), {
-    ...(await binding(agent)),
-    requestId: randomUUID(),
-    label: "OAuth",
-    method: { kind: "oauth", clientId: "runhall" },
-  });
-  expect(retry).toMatchObject({ kind: "authorize", scopes: ["mail.read", "mail.send"] });
+  const retry = await discover(agent, "runhall");
+  expect(retry.kind === "authorize" && new URL(retry.url).searchParams.get("scope")).toBe(
+    "mail.read mail.send",
+  );
   expect(fixture.registrations).toBe(registrations);
   const redirect = { workspaceId, serverId: randomUUID() };
   await owner.ask(endpoints.addServer, redirect, {
     name: "Redirect",
+    headers: {},
     address: modelServer.origin + "/redirect",
   });
-  const all = await owner.ask(endpoints.toolServers, { workspaceId }, null);
-  const serverRevision = all.find((item) => item.id === redirect.serverId)?.revision ?? "";
   await expect(
     owner.ask(endpoints.connectAccount, redirect, {
-      serverRevision,
+      fromAgentId: null,
       owner: me,
       revision: null,
       label: "Me",
       requestId: randomUUID(),
-      method: { kind: "oauth", clientId: null },
+      method: { kind: "discover", clientId: null },
     }),
-  ).rejects.toThrow("sign_in_failed");
+  ).rejects.toThrow("server_unavailable");
+  fixture.issuer = modelServer.origin + "/redirect";
+  await expect(start()).rejects.toThrow("sign_in_failed");
   expect(fixture.blocked).toBe(0);
 });
 
 it("does not repeat a dispatch, limits replies, propagates progress and stops", async () => {
   await connect(agent, "new-token");
-  const run = work(agentId);
-  const before = fixture.calls.length;
+  const run = work();
   for (const answer of ["drop", "redirect", "huge"]) {
     fixture.answer = answer;
     expect(await call(run)).toMatchObject({ kind: "unknown" });
@@ -388,27 +358,17 @@ it("does not repeat a dispatch, limits replies, propagates progress and stops", 
   const progress: Array<number> = [];
   const brief = openToolCaller({ ...options, limits: { toolSilence: 300 } });
   onTestFinished(brief.close);
-  const ready = await prepare(run);
-  if (ready.kind !== "ready") {
-    throw new Error("Missing tool");
-  }
+  const ready = await proposal(run);
   const controller = new AbortController();
-  const send = (target: typeof caller, signal = new AbortController().signal) =>
-    target.call(
-      run,
-      ready,
-      { subject: "Hello" },
-      signal,
-      async () => true,
-      (n) => progress.push(n),
-    );
+  const send = (target: typeof caller, stop = signal()) =>
+    target.call(run, ready, hello, stop, commit, (n) => progress.push(n));
   expect(await send(brief)).toMatchObject({ kind: "success" });
   expect(progress).toContain(5);
   fixture.answer = "silent";
   expect(await send(brief)).toMatchObject({ kind: "unknown" });
-  expect(fixture.calls).toHaveLength(before + 7);
+  expect(fixture.calls).toHaveLength(7);
   const stopped = send(caller, controller.signal);
-  await vi.waitFor(() => expect(fixture.calls).toHaveLength(before + 8));
+  await vi.waitFor(() => expect(fixture.calls).toHaveLength(8));
   controller.abort();
   expect(await stopped).toMatchObject({ kind: "unknown" });
   fixture.answer = "progress";
@@ -420,7 +380,7 @@ it("does not repeat a dispatch, limits replies, propagates progress and stops", 
 it("uses the legacy session, refuses incomplete lists, and deletes grants with their owners", async () => {
   fixture.discovery = "legacy";
   await connect(agent, "legacy-key");
-  expect(await call(work(agentId))).toMatchObject({ kind: "success" });
+  expect(await call()).toMatchObject({ kind: "success" });
   expect(fixture.headers).toBe(true);
   fixture.loop = true;
   await expect(connect(agent, "loop-key")).rejects.toThrow("server_unavailable");
@@ -433,7 +393,7 @@ it("uses the legacy session, refuses incomplete lists, and deletes grants with t
   expect(
     await unrestricted((tx) => tx.connection.count({ where: { workspaceId, userId: alex.id } })),
   ).toBe(0);
-  await owner.ask(endpoints.removeServer, target(), { revision: (await server()).revision });
+  await owner.ask(endpoints.removeServer, target(), null);
   expect(await unrestricted((tx) => tx.connection.count({ where: { workspaceId } }))).toBe(0);
 });
 
@@ -476,11 +436,8 @@ it("keeps selected tools through edits and restores them as part of a version", 
 });
 
 it("requires valid arguments and a committed send decision", async () => {
-  const run = work(agentId);
-  const ready = await prepare(run);
-  if (ready.kind !== "ready") {
-    throw new Error("Missing tool");
-  }
+  const run = work();
+  const ready = await proposal(run);
   let claims = 0;
   const stop = new AbortController();
   const decide = async () => {
@@ -489,55 +446,260 @@ it("requires valid arguments and a committed send decision", async () => {
   };
   expect(await caller.call(run, ready, {}, stop.signal, decide)).toMatchObject({
     kind: "blocked",
+    text: expect.stringContaining("subject"),
   });
   expect(claims).toBe(0);
-  expect(await caller.call(run, ready, { subject: "Hello" }, stop.signal, decide)).toMatchObject({
+  expect(await caller.call(run, ready, hello, stop.signal, decide)).toMatchObject({
     kind: "blocked",
   });
   expect(claims).toBe(1);
   expect(fixture.calls).toEqual([]);
 });
 
-it("recognizes a repeated sign-in, refreshes the catalog and pins the original server", async () => {
+it("recognizes a repeated sign-in, refreshes the catalog and blocks a removed server", async () => {
+  fixture.guest = true;
   const input = {
     ...(await binding(agent)),
     requestId: randomUUID(),
     label: "Public",
-    method: { kind: "none" } as const,
+    method: { kind: "discover", clientId: null } as const,
   };
   await owner.ask(endpoints.connectAccount, target(), input);
   const lists = fixture.lists;
   await owner.ask(endpoints.connectAccount, target(), input);
   expect(fixture.lists).toBe(lists);
-  const run = work(agentId);
+  const run = work();
   expect(await call(run)).toMatchObject({ kind: "success" });
   expect(fixture.calls).toEqual([{ name: "send", account: "guest" }]);
-  const grant = await binding(agent);
   fixture.count = 1;
-  await owner.ask(endpoints.changeAccount, target(), {
-    ...grant,
-    revision: grant.revision ?? "",
-    action: { kind: "refresh" },
-  });
+  await change({ kind: "refresh" });
   expect(await prepare(run)).toMatchObject({ kind: "blocked" });
-  fixture.count = 2;
-  await owner.ask(endpoints.removeServer, target(), { revision: grant.serverRevision });
-  await owner.ask(endpoints.addServer, target(), { name: "Mail", address });
-  await connect(workspace, "team-key");
+  await owner.ask(endpoints.removeServer, target(), null);
   await expect(prepare(run)).rejects.toThrow("changed_elsewhere");
-  await expect(
-    owner.ask(endpoints.removeServer, target(), { revision: grant.serverRevision }),
-  ).rejects.toThrow("changed_elsewhere");
   expect(fixture.calls).toHaveLength(1);
 });
 
 it("never displays a bearer key echoed in a denial or tool description", async () => {
   await connect(agent, "account-token");
   fixture.answer = "echo";
-  const result = await call(work(agentId));
+  const result = await call();
   expect(result.kind).toBe("failed");
   expect(JSON.stringify([result, await server()])).not.toContain("account-token");
   fixture.description = "For another-key";
   await expect(connect(agent, "another-key")).rejects.toThrow("server_unavailable");
   expect(JSON.stringify(await server())).not.toContain("another-key");
+});
+
+it.each([
+  ["rpc", "failed", "subject too long [redacted]"],
+  ["slow", "failed", "Rejected [redacted]"],
+  ["unauthorized", "failed", "Rejected [redacted]"],
+  ["down", "unknown", "Runhall does not send it again"],
+])("reports the actual %s answer exactly once", async (answer, kind, message) => {
+  fixture.answer = answer;
+  expect(await call()).toMatchObject({ kind, text: expect.stringContaining(message) });
+  expect(fixture.calls).toHaveLength(1);
+});
+
+it("keeps the default usable when one operation is forbidden", async () => {
+  fixture.answer = "forbidden";
+  expect(await call()).toEqual({ kind: "failed", text: "Rejected [redacted]" });
+  fixture.answer = "ok";
+  expect(await call(work(), "read")).toMatchObject({ kind: "success" });
+});
+
+it("requires reconnect without saving an oversized scope", async () => {
+  fixture.answer = "overscope";
+  expect(await call()).toMatchObject({ kind: "failed" });
+  expect((await server()).accounts[0]?.status).toBe("reconnect");
+});
+
+it("ignores an unrelated stream refusal when a call reply is lost", async () => {
+  Object.assign(fixture, { side: true, discovery: "legacy", answer: "drop" });
+  expect(await call()).toMatchObject({ kind: "unknown" });
+  expect(fixture.calls).toHaveLength(1);
+  expect((await server()).accounts[0]?.status).toBe("ready");
+});
+
+async function signedIn(expires: number) {
+  fixture.expires = expires;
+  expect((await owner.send("GET", await start())).headers.get("location")).toContain("connected");
+}
+it.each([45, 3600])("renews once before sending with %i seconds left", async (seconds) => {
+  await signedIn(seconds);
+  fixture.reject = seconds === 45 ? "" : "expired-token";
+  expect(await call()).toMatchObject({ kind: "success" });
+  expect(fixture.refreshes).toBe(1);
+  expect(fixture.calls.map((item) => item.account)).toEqual(["new-token"]);
+});
+
+it("never replays a 401 from the call itself, even with a refresh token", async () => {
+  await signedIn(3600);
+  fixture.answer = "unauthorized";
+  expect(await call()).toMatchObject({ kind: "failed", text: "Rejected [redacted]" });
+  expect(fixture.calls).toHaveLength(1);
+  expect(fixture.refreshes).toBe(0);
+});
+
+it("renews once while refreshing tools", async () => {
+  await signedIn(3600);
+  fixture.reject = "expired-token";
+  await change({ kind: "refresh" });
+  expect(fixture.refreshes).toBe(1);
+  expect(fixture.calls).toHaveLength(0);
+});
+
+it("keeps a sign-in through a temporary outage", async () => {
+  await signedIn(0);
+  fixture.refresh = "down";
+  expect(await call()).toMatchObject({
+    kind: "blocked",
+    text: expect.stringMatching(/try again later/iu),
+  });
+  fixture.refresh = "ok";
+  expect(await call()).toMatchObject({ kind: "success" });
+});
+
+it("ends a sign-in on invalid_grant", async () => {
+  await signedIn(0);
+  fixture.refresh = "invalid";
+  expect(await call()).toMatchObject({
+    kind: "blocked",
+    text: expect.stringMatching(/reconnect/iu),
+  });
+  expect((await server()).accounts.find((a) => a.owner.kind === "agent")?.status).toBe("reconnect");
+});
+
+it("bounds descriptions and stores a bounded input schema", async () => {
+  fixture.description = "a".repeat(1500);
+  await connect(agent, "test-key");
+  const row = await unrestricted((tx) =>
+    tx.connection.findFirstOrThrow({ where: { workspaceId, agentId } }),
+  );
+  expect(row.catalog).toMatchObject([
+    {},
+    { description: "a".repeat(1000), inputSchema: { required: ["subject"] } },
+  ]);
+  fixture.schema = "a".repeat(70_000);
+  await expect(connect(agent, "test-key")).rejects.toThrow("server_unavailable");
+});
+
+it("returns a signed-out callback to sign-in", async () => {
+  expect((await browser().send("GET", await start())).headers.get("location")).toContain(
+    "/sign-in",
+  );
+});
+
+it("distinguishes a changed definition, an outage and a stop before dispatch", async () => {
+  const run = work();
+  const ready = await proposal(run);
+  const stop = new AbortController();
+  fixture.description = "different";
+  expect
+    .soft(await call(run))
+    .toMatchObject({ kind: "blocked", text: expect.stringMatching(/changed/iu) });
+  fixture.answer = "offline";
+  expect
+    .soft(await call(run))
+    .toMatchObject({ kind: "blocked", text: expect.stringMatching(/try again later/iu) });
+  fixture.answer = "ok";
+  fixture.description = "Send a letter.";
+  expect(
+    await caller.call(run, ready, hello, stop.signal, async () => {
+      stop.abort();
+      return true;
+    }),
+  ).toMatchObject({ kind: "blocked", text: expect.stringMatching(/not sent/iu) });
+  expect(fixture.calls).toHaveLength(0);
+});
+
+it("does not block a send behind an unrelated shared workspace lock", async () => {
+  await unrestricted(async (tx) => {
+    await tx.$queryRaw`SELECT 1 FROM workspace WHERE id = ${workspaceId}::uuid FOR SHARE`;
+    const outcome = call();
+    await vi.waitFor(() => expect(fixture.calls).toHaveLength(1), { timeout: 2000 });
+    await outcome;
+  });
+});
+
+it("seals custom headers and redacts replies", async () => {
+  await owner.ask(endpoints.removeServer, target(), null);
+  await owner.ask(endpoints.addServer, target(), {
+    name: "Mail",
+    address: address + "/header",
+    headers: { "x-api-key": "invisible-header", "x-region": 'west"bay' },
+  });
+  await connect(workspace, "team-key");
+  const row = await unrestricted((tx) =>
+    tx.toolServer.findFirstOrThrow({ where: { workspaceId, id: serverId } }),
+  );
+  expect(JSON.stringify([row, await server()])).not.toContain("invisible-header");
+  fixture.description = 'Use west"bay';
+  await expect(connect(agent, "account-key")).rejects.toThrow("server_unavailable");
+  fixture.description = "Send a letter.";
+  fixture.answer = "header";
+  expect(await call()).toMatchObject({
+    kind: "success",
+    text: '{"region":"[redacted]"}\nOK [redacted]',
+  });
+});
+
+it("checks private account isolation before the tool list reaches settings", async () => {
+  const [privateServer] = await owner.ask(
+    endpoints.agentServers,
+    { workspaceId, agentId: privateId },
+    null,
+  );
+  expect(privateServer?.accounts).toEqual([]);
+});
+
+it.each(["expired", "issuer", "duplicate"])("rejects a callback with %s state", async (reason) => {
+  const url = new URL(await start(), modelServer.origin);
+  if (reason === "expired") {
+    await unrestricted((tx) =>
+      tx.oAuthAttempt.updateMany({ where: { workspaceId }, data: { expiresAt: new Date(0) } }),
+    );
+  }
+  if (reason === "issuer") {
+    url.searchParams.set("iss", "https://other.example");
+  }
+  if (reason === "duplicate") {
+    url.searchParams.append("code", "second");
+  }
+  expect((await owner.send("GET", url.pathname + url.search)).headers.get("location")).toContain(
+    "failed",
+  );
+  expect(fixture.exchanges).toBe(0);
+});
+
+it("rejects duplicate tool choices", async () => {
+  const params = { workspaceId, agentId };
+  const {
+    newest: { tools },
+  } = await owner.ask(endpoints.agent, params, null);
+  await expect(
+    owner.ask(endpoints.setAgentTools, params, { base: 2, tools: [...tools, ...tools] }),
+  ).rejects.toThrow("changed_elsewhere");
+});
+
+it.each(["key", "client", "connected"])("discovers when to offer %s", async (kind) => {
+  fixture.keyOnly = kind === "key";
+  fixture.manual = kind === "client";
+  fixture.guest = kind === "connected";
+  expect(await discover(me, null, null)).toEqual({ kind });
+});
+
+it("returns a cancelled sign-in to private agent settings", async () => {
+  const result = await discover(me, null, privateId);
+  if (result.kind !== "authorize") {
+    throw new Error("Missing redirect");
+  }
+  const url = new URL(result.url);
+  const response = await owner.send(
+    "GET",
+    "/api/tool-oauth/callback?error=denied&state=" + url.searchParams.get("state"),
+  );
+  expect(response.headers.get("location")).toBe(
+    "/w/" + workspaceId + "/agents/" + privateId + "/settings/tools?sign-in=failed",
+  );
 });

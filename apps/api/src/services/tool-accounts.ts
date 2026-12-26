@@ -6,96 +6,97 @@ import { sealKey } from "../domain/sealed-key.ts";
 import type { Grant } from "../repositories/connection-records.ts";
 import type { Reader } from "../repositories/database.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
-import { accountOf, checked, openGrant, place } from "./connections.ts";
+import { accountOf, checked, openGrant, place, resolveConnection } from "./connections.ts";
 import type { Target, WithAccounts } from "./connections.ts";
 import { enter, enterAs } from "./gate.ts";
-import { Problem } from "./problem.ts";
+import { Problem, isProblem } from "./problem.ts";
 import type { Runtime } from "./runtime.ts";
-import { catalog, discoverTools, isRefused, sendTool } from "./tool-gateway.ts";
+import { catalog, isRefused, requestTools } from "./tool-gateway.ts";
 import type { Outcome, ToolInput } from "./tool-gateway.ts";
-import { issue } from "./tool-oauth.ts";
+import { issue, requestedScopes } from "./tool-oauth.ts";
 
 interface Access extends Target {
   reader: Reader;
   owner: ToolOwner;
 }
 
-export function resolveConnection(server: WithAccounts, owner: ToolOwner) {
-  const row = accountOf(server, owner);
-  return owner.kind === "agent" && !row ? accountOf(server, { kind: "workspace" }) : row;
-}
+type Expected = Pick<Grant, "id" | "revision">;
 
 const disconnected = (scopes: Array<string>) => ({
   revision: randomUUID(),
   sealed: null,
   catalog: [],
   scopes,
-  refreshing: null,
   startedAt: null,
 });
-
-async function current(records: WorkspaceRecords, target: Access, expected: Grant) {
-  const server = await records.connections.server(target.serverId);
-  const row = server && resolveConnection(server, target.owner);
-  if (!server || !row || row.id !== expected.id || row.revision !== expected.revision) {
-    throw new Problem("changed_elsewhere");
-  }
-  return { server, row };
-}
 
 function locked<T>(
   runtime: Runtime,
   target: Access,
-  expected: Grant,
-  work: (records: WorkspaceRecords, server: WithAccounts, row: Grant) => Promise<T>,
+  expected: Expected,
+  work: (records: WorkspaceRecords, server: WithAccounts, row: Grant, now: Date) => Promise<T>,
 ) {
   return enterAs(runtime.database, target.workspaceId, target.reader, async ({ records }) => {
-    await records.lock();
-    const { server, row } = await current(records, target, expected);
-    return work(records, server, row);
+    await records.lockShared();
+    const now = await records.connections.lock(expected.id);
+    const server = await records.connections.server(target.serverId);
+    const row = server && resolveConnection(server, target.owner);
+    if (!now || !server || !row || row.id !== expected.id || row.revision !== expected.revision) {
+      throw new Problem("changed_elsewhere");
+    }
+    return work(records, server, row, now);
   });
 }
 
 const CLAIM_MS = 20_000;
 
-/** Commit the claim before spending a rotating token. Nobody retries a stranded claim. */
-async function accessToken(runtime: Runtime, target: Access, expected: Grant, signal: AbortSignal) {
-  const deadline = Date.now() + CLAIM_MS;
+/** The claim commits before the exchange. A lost reply can mean the token was already spent. */
+async function accessToken(
+  runtime: Runtime,
+  target: Access,
+  expected: Expected,
+  signal: AbortSignal,
+  rejected?: string | null,
+) {
+  const deadline = performance.now() + CLAIM_MS;
   for (;;) {
     signal.throwIfAborted();
-    const result = await locked(runtime, target, expected, async (records, server, row) => {
-      const grant = openGrant(runtime, server, row);
-      if (!grant) {
-        return { kind: "reconnect" } as const;
-      }
-      if (grant.expires === null || grant.expires > Date.now()) {
-        return { kind: "ready", token: grant.token } as const;
-      }
-      if (row.startedAt && Date.now() - row.startedAt.getTime() < CLAIM_MS) {
-        return { kind: "wait" } as const;
-      }
-      if (row.refreshing || !grant.refresh || !grant.registration) {
-        await records.connections.update(row, disconnected(row.scopes));
-        return { kind: "reconnect" } as const;
-      }
-      const refreshing = randomUUID();
-      await records.connections.update(row, { refreshing, startedAt: new Date() });
-      return {
-        kind: "refresh",
-        refreshing,
-        provider: grant.registration,
-        refresh: grant.refresh,
-        requestId: grant.requestId,
-      } as const;
-    });
+    const result = await locked(
+      runtime,
+      target,
+      expected,
+      async ({ connections }, server, row, now) => {
+        const grant = openGrant(runtime, server, row);
+        if (!grant) {
+          throw new Problem("sign_in_failed");
+        }
+        if (row.startedAt && now.getTime() - row.startedAt.getTime() < CLAIM_MS) {
+          return { kind: "wait" } as const;
+        }
+        const { token, expires, registration, refresh, requestId } = grant;
+        if (
+          !row.startedAt &&
+          token !== rejected &&
+          (expires === null || expires > now.getTime() + (refresh ? 60_000 : 0))
+        ) {
+          return { kind: "ready", server, token, refreshable: !!refresh } as const;
+        }
+        if (row.startedAt || !refresh || !registration) {
+          await connections.update(row, disconnected(row.scopes));
+          return { kind: "reconnect" } as const;
+        }
+        await connections.update(row, { startedAt: now });
+        return { kind: "refresh", now, registration, refresh, requestId, row, server } as const;
+      },
+    );
     if (result.kind === "ready") {
-      return result.token;
+      return result;
     }
     if (result.kind === "reconnect") {
       throw new Problem("sign_in_failed");
     }
     if (result.kind === "wait") {
-      if (Date.now() > deadline) {
+      if (performance.now() > deadline) {
         throw new Problem("server_unavailable");
       }
       await wait(100, undefined, { signal });
@@ -103,50 +104,85 @@ async function accessToken(runtime: Runtime, target: Access, expected: Grant, si
     }
     const renewed = await issue(
       runtime,
-      result.provider,
+      result.registration,
       { grant_type: "refresh_token", refresh_token: result.refresh },
-      expected.scopes,
-    ).catch(() => null);
-    const usable = await locked(runtime, target, expected, async (records, server, row) => {
-      if (row.refreshing !== result.refreshing) {
+      result.row.scopes,
+    ).catch((error: unknown) =>
+      isProblem(error) && error.code === "server_unavailable" ? ("outage" as const) : null,
+    );
+    await locked(runtime, target, expected, async ({ connections }, server, row) => {
+      if (row.startedAt?.getTime() !== result.now.getTime()) {
         throw new Problem("changed_elsewhere");
       }
-      if (!renewed || row.scopes.some((scope) => !renewed.scopes.includes(scope))) {
-        await records.connections.update(row, disconnected(row.scopes));
-        return false;
+      if (renewed === "outage") {
+        return connections.update(row, { startedAt: null });
+      }
+      if (!renewed) {
+        return connections.update(row, disconnected(row.scopes));
       }
       const sealed = sealKey(
         runtime.encryptionSecret,
         place(server, row),
         JSON.stringify({ ...renewed.credentials, requestId: result.requestId }),
       );
-      await records.connections.update(row, {
-        sealed,
-        refreshing: null,
-        startedAt: null,
-        scopes: renewed.scopes,
-      });
-      return true;
+      return connections.update(row, { sealed, startedAt: null, scopes: renewed.scopes });
     });
-    if (!usable || !renewed) {
+    if (renewed === "outage") {
+      throw new Problem("server_unavailable");
+    }
+    if (!renewed) {
       throw new Problem("sign_in_failed");
     }
-    return renewed.credentials.token;
+    return { server: result.server, token: renewed.credentials.token, refreshable: true };
   }
 }
 
-async function refused(
+/** Only discovery may start over. The call's own answer always wins, even if the account changed. */
+async function withAccount<T>(
   runtime: Runtime,
   target: Access,
-  row: Grant,
-  error: { scopes: Array<string> },
+  expected: Expected,
+  signal: AbortSignal,
+  request: (server: WithAccounts, token: string | null) => Promise<T>,
 ) {
-  await locked(runtime, target, row, async (records, _server, latest) => {
-    await records.connections.update(
-      latest,
-      disconnected([...new Set([...latest.scopes, ...error.scopes])]),
+  let rejected: string | null | undefined;
+  for (;;) {
+    const { server, token, refreshable } = await accessToken(
+      runtime,
+      target,
+      expected,
+      signal,
+      rejected,
     );
-  });
+    try {
+      return await request(server, token);
+    } catch (error) {
+      if (!isRefused(error)) {
+        throw error;
+      }
+      if (error.status === 401 && refreshable && !error.answer && rejected === undefined) {
+        rejected = token;
+        continue;
+      }
+      const needsScope =
+        error.status === 403 && /\berror="?insufficient_scope\b/iu.test(error.challenge);
+      if (needsScope || (error.status === 401 && !refreshable)) {
+        await locked(runtime, target, expected, ({ connections }, _server, row) => {
+          const extra = requestedScopes(error.challenge) ?? [];
+          return connections.update(
+            row,
+            disconnected([...new Set([...row.scopes, ...extra])].slice(0, 64)),
+          );
+        }).catch((error_: unknown) => {
+          throw error.answer ? error : error_;
+        });
+      }
+      if (error.answer) {
+        throw error;
+      }
+      throw new Problem(needsScope || error.status === 401 ? "sign_in_failed" : "forbidden");
+    }
+  }
 }
 
 export async function changeAccount(
@@ -160,9 +196,9 @@ export async function changeAccount(
   const { owner, action } = input;
   const initial = await enter(
     runtime.database,
-    { workspaceId, userId, lock: true },
+    { workspaceId, userId, lock: action.kind === "refresh" ? "shared" : true },
     async (entry) => {
-      const { server, row } = await checked(entry, serverId, input);
+      const { row } = await checked(entry, serverId, input);
       if (!row) {
         throw new Problem("not_found");
       }
@@ -185,31 +221,22 @@ export async function changeAccount(
       } else if (action.kind === "revoke") {
         await connections.update(row, disconnected([]));
       } else {
-        return { server, row };
+        return row;
       }
       return null;
     },
   );
   if (initial) {
-    const { server, row } = initial;
     const access = { ...target, reader: { userId }, owner };
-    const token = await accessToken(runtime, access, row, signal);
-    try {
-      const tools = await discoverTools(runtime, server.address, token, signal);
-      await enter(runtime.database, { workspaceId, userId, lock: true }, async (entry) => {
-        const { row: latest } = await checked(entry, serverId, input);
-        if (!latest || latest.checkedAt.getTime() !== row.checkedAt.getTime()) {
-          throw new Problem("changed_elsewhere");
-        }
-        await entry.records.connections.update(latest, { catalog: tools, checkedAt: new Date() });
-      });
-    } catch (error) {
-      if (!isRefused(error)) {
-        throw error;
+    const tools = await withAccount(runtime, access, initial, signal, (server, token) =>
+      requestTools(runtime, server, token, signal),
+    );
+    await locked(runtime, access, initial, async ({ connections }, _server, row, now) => {
+      if (row.checkedAt.getTime() !== initial.checkedAt.getTime()) {
+        throw new Problem("changed_elsewhere");
       }
-      await refused(runtime, access, row, error);
-      throw new Problem("sign_in_failed");
-    }
+      await connections.update(row, { catalog: tools, checkedAt: now });
+    });
   }
   return null;
 }
@@ -241,7 +268,7 @@ export async function prepareCall(records: WorkspaceRecords, work: AgentWork, na
   const tools: ChosenTools = chosenTools.parse(saved.tools);
   const selected = tools.find((tool) => tool.serverId === serverId && tool.name === name);
   const server = await records.connections.server(serverId);
-  if (!server || !selected || server.revision !== selected.serverRevision) {
+  if (!server || !selected) {
     throw new Problem("changed_elsewhere");
   }
   const row = resolveConnection(server, asAgent(work).owner);
@@ -250,6 +277,7 @@ export async function prepareCall(records: WorkspaceRecords, work: AgentWork, na
     return {
       kind: "blocked",
       text:
+        "Not sent. " +
         server.name +
         " · " +
         (row?.label ?? "No account") +
@@ -269,7 +297,7 @@ export async function prepareCall(records: WorkspaceRecords, work: AgentWork, na
 }
 type Prepared = Extract<Awaited<ReturnType<typeof prepareCall>>, { kind: "ready" }>;
 
-/** The caller supplies its durable send decision. A lost reply never enters a retry path. */
+/** Blocked means no dispatch, even if Stop arrived just after markSent committed. */
 export async function callTool(
   runtime: Runtime,
   work: AgentWork,
@@ -280,65 +308,41 @@ export async function callTool(
   progress?: (value: number) => void,
 ): Promise<Outcome> {
   const target = asAgent(work);
-  const blocked: Outcome = {
-    kind: "blocked",
-    text:
-      proposal.server +
-      " · " +
-      proposal.label +
-      ". Check this account and tool before trying again.",
-  };
+  const expected = { id: proposal.connectionId, revision: proposal.revision };
   try {
-    const { server, row } = await enterAs(
-      runtime.database,
-      work.workspaceId,
-      work.reader,
-      async ({ records }) => {
-        await records.lockShared();
-        const server = await records.connections.server(work.serverId);
-        const row = server && resolveConnection(server, target.owner);
-        if (
-          !server ||
-          !row ||
-          row.id !== proposal.connectionId ||
-          row.revision !== proposal.revision
-        ) {
-          throw new Problem("changed_elsewhere");
-        }
-        return { server, row };
-      },
-    );
-    const token = await accessToken(runtime, target, row, signal);
-    try {
-      return await sendTool(runtime, server.address, token, signal, {
+    return await withAccount(runtime, target, expected, signal, (server, token) =>
+      requestTools(runtime, server, token, signal, {
         name: proposal.name,
         fingerprint: proposal.fingerprint,
         input,
         ...(progress ? { progress } : null),
         beforeSend: () =>
-          locked(runtime, target, row, async (records) => {
+          locked(runtime, target, expected, async (records) => {
             const fresh = await prepareCall(records, work, proposal.name);
-            if (
-              fresh.kind !== "ready" ||
-              fresh.fingerprint !== proposal.fingerprint ||
-              signal.aborted
-            ) {
-              return false;
-            }
-            return markSent(records);
+            return (
+              fresh.kind === "ready" &&
+              fresh.fingerprint === proposal.fingerprint &&
+              !signal.aborted &&
+              markSent(records)
+            );
           }),
-      });
-    } catch (error) {
-      if (isRefused(error)) {
-        await refused(runtime, target, row, error);
-        return {
-          kind: "failed",
-          text: proposal.server + " refused " + proposal.label + ". Reconnect this account.",
-        };
-      }
-      return blocked;
+      }),
+    );
+  } catch (error) {
+    if (isRefused(error) && error.answer) {
+      return error.answer;
     }
-  } catch {
-    return blocked;
+    const message =
+      isProblem(error) && error.code === "sign_in_failed"
+        ? "Reconnect this account."
+        : isProblem(error) && error.code === "changed_elsewhere"
+          ? "The account or tool changed."
+          : signal.aborted
+            ? "Stopped."
+            : "Server unavailable. Try again later.";
+    return {
+      kind: "blocked",
+      text: "Not sent. " + proposal.server + " · " + proposal.label + ". " + message,
+    };
   }
 }

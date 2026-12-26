@@ -4,8 +4,8 @@ Owners and admins add tool servers. Everyone can connect their own accounts. Age
 
 ## Sub-features
 
-- `servers` adds a public MCP address and removes a server with its accounts.
-- `sign-in` connects with OAuth, an API key or no sign-in. Refresh the list of tools, revoke access or reconnect.
+- `servers` adds a public MCP address with optional headers and removes a server with its accounts.
+- `sign-in` finds out whether a server needs sign-in, a key or neither. Refresh the list of tools, revoke access or reconnect.
 - `agent-tools` chooses tools in a version and shows the account a private or public agent uses.
 
 ## How to get to it (user POV)
@@ -15,10 +15,11 @@ Choose **Connections → Tool servers**. In an agent’s chat choose **Settings 
 ## Driving it with verify-app
 
 1. As Mira, open `$TEAM/connections/servers` and choose **Add server**. Name it Mail. Replace the final `/v1` of the scripted model address with `/mail` and enter that address.
-2. Connect **Workspace default**, enter a label, choose **Sign in**, check the host, then **Continue to sign in**. Reload to check the account and two tools.
-3. As a member, check that only **Your account** appears. Connect with **API key** and an invented key. A second member must see neither that label nor its tools.
-4. Open a public agent’s **Tools**. Check the inherited label, choose **send**, save and reload. Connect an agent account. Revoke it and check **Reconnect needed**. Reconnect, then choose **Use workspace default** and check the label before confirming.
-5. Save proof with `app proof mira connections/tools`. Repeat at phone width and in dark mode.
+2. Connect **Workspace default**, enter an account name and choose **Continue**. Check the host, then **Continue to sign in**. Reload to check the account and two tools.
+3. As a member, check that only **Your account** appears. Add another server as Mira with the path `/mail/key`. Connect as the member, choose **Continue**, then enter an invented **Key**. A second member must see neither that name nor its tools.
+4. Open a public agent’s **Tools**. Check the inherited name, choose **send**, save and reload. Connect an agent account and check you return to **Tools**. Revoke it and check **Reconnect** names the account and the tool. Reconnect, then choose **Use workspace default** and check the name before confirming.
+5. For a server with headers, use `/mail/header`, choose **Add header** and enter `X-API-Key` with the scripted value `invisible-header`. After **Continue**, it connects without another prompt. The value stays hidden. Use `/mail/guest` to check a server that needs nothing.
+6. Save proof with `app proof mira connections/tools`. Repeat at phone width and in dark mode.
 
 ## Gotchas
 

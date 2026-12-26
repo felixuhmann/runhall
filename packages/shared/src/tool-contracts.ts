@@ -2,12 +2,8 @@ import { z } from "zod";
 
 const id = z.uuid().toLowerCase();
 const label = z.string().trim().min(1).max(80);
-const tool = z.object({
-  name: z.string().min(1).max(256),
-  fingerprint: z.string().length(64),
-  readOnly: z.boolean(),
-});
-export const chosenTools = z.array(tool.extend({ serverId: id, serverRevision: id }));
+const tool = z.object({ name: z.string().min(1).max(256), fingerprint: z.string().length(64) });
+export const chosenTools = z.array(tool.extend({ serverId: id }));
 export type ChosenTools = z.infer<typeof chosenTools>;
 
 export const toolOwner = z.discriminatedUnion("kind", [
@@ -17,15 +13,32 @@ export const toolOwner = z.discriminatedUnion("kind", [
 ]);
 export type ToolOwner = z.infer<typeof toolOwner>;
 
-export const serverInput = z.object({ name: label, address: z.url().max(2048) });
-export const accountTarget = z.object({
-  owner: toolOwner,
-  serverRevision: id,
-  revision: id.nullable(),
-});
+const server = z.object({ name: label, address: z.url().max(2048) });
+const header = z
+  .string()
+  .toLowerCase()
+  .regex(/^[a-z][a-z0-9-]{0,63}$/u)
+  .refine(
+    (name) =>
+      !/^(?:authorization|host|cookie|connection|content-.*|transfer-encoding|accept|origin|proxy-.*|mcp-.*)$/u.test(
+        name,
+      ),
+  );
+export const serverHeaders = z
+  .record(
+    header,
+    z
+      .string()
+      .trim()
+      .regex(/^[ -~]{1,4096}$/u),
+  )
+  .refine((headers) => Object.keys(headers).length <= 8);
+export const serverInput = server.extend({ headers: serverHeaders });
+export const accountTarget = z.object({ owner: toolOwner, revision: id.nullable() });
 export const toolSignInInput = accountTarget.extend({
   label,
   requestId: id,
+  fromAgentId: id.nullable(),
   method: z.discriminatedUnion("kind", [
     z.object({
       kind: z.literal("key"),
@@ -34,8 +47,10 @@ export const toolSignInInput = accountTarget.extend({
         .trim()
         .regex(/^[!-~]{1,8192}$/u),
     }),
-    z.object({ kind: z.literal("oauth"), clientId: z.string().trim().min(1).max(512).nullable() }),
-    z.object({ kind: z.literal("none") }),
+    z.object({
+      kind: z.literal("discover"),
+      clientId: z.string().trim().min(1).max(512).nullable(),
+    }),
   ]),
 });
 export const accountAction = accountTarget.extend({
@@ -46,19 +61,28 @@ export const accountAction = accountTarget.extend({
     z.object({ kind: z.literal("inherit"), workspaceRevision: id.nullable() }),
   ]),
 });
-export const toolAccount = z.object({
+export const toolSummary = tool.extend({
+  description: z.string().max(1000),
+  readOnly: z.boolean(),
+});
+const toolAccount = z.object({
   owner: toolOwner,
   revision: id,
   label,
-  scopes: z.array(z.string()),
   checkedAt: z.iso.datetime(),
   status: z.enum(["ready", "reconnect"]),
-  tools: z.array(tool.extend({ description: z.string() })),
+  tools: z.array(toolSummary),
 });
-export const toolServer = serverInput.extend({ id, revision: id, accounts: z.array(toolAccount) });
+export const toolServer = server.extend({
+  id,
+  accounts: z.array(toolAccount),
+  fallback: toolAccount.pick({ label: true, revision: true, status: true }).nullable(),
+});
 export const signInResult = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("connected") }),
-  z.object({ kind: z.literal("authorize"), url: z.url(), scopes: z.array(z.string()) }),
+  z.object({ kind: z.literal("authorize"), url: z.url().max(16_384) }),
+  z.object({ kind: z.literal("key") }),
+  z.object({ kind: z.literal("client") }),
 ]);
 export const setToolsInput = z.object({ base: z.int().positive(), tools: chosenTools });
 export type AccountTarget = z.infer<typeof accountTarget>;
@@ -67,11 +91,3 @@ export type AccountAction = z.infer<typeof accountAction>;
 export type ToolServer = z.infer<typeof toolServer>;
 export type ToolAccount = z.infer<typeof toolAccount>;
 export type SignInResult = z.infer<typeof signInResult>;
-
-/** In agent settings the server has either the person's account, or the agent's and its default. */
-export function effectiveAccount(server: ToolServer) {
-  return (
-    server.accounts.find((item) => item.owner.kind !== "workspace") ??
-    server.accounts.find((item) => item.owner.kind === "workspace")
-  );
-}

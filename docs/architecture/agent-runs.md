@@ -226,7 +226,7 @@ The worker’s one operation is “do the next step of this run from what is sav
 
 ## Later, on the same runs
 
-[Connected tools](README.md#tool-identity) have a separate dispatch service. Before the one outbound call it asks the caller to record the send in the transaction that checks the account, selected tool and agent. The run loop still needs to supply that write and record the result. Losing the reply or crashing after the mark means the effect is unknown. A crash before the network request can mean nothing was sent. Never repeat the call on recovery.
+[Connected tools](README.md#tool-identity) have a separate dispatch service. Before the one outbound call it asks the caller to record the send in the transaction that checks the account, selected tool and agent. The run loop still needs to supply that write and record the result. The call’s own result, protocol error or HTTP 4xx decides the outcome. A lost reply, HTTP 5xx or crash after the mark leaves the effect unknown. A blocked result means nothing was sent, even when Stop arrived just after the mark. Never repeat the call on recovery.
 
 | Next                        | How it fits                                                            |
 | --------------------------- | ---------------------------------------------------------------------- |

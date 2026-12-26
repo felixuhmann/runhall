@@ -1,10 +1,10 @@
-import { enterAs } from "../services/gate.ts";
-import { closeRuntime, createRuntime } from "../services/runtime.ts";
-import type { RuntimeOptions } from "../services/runtime.ts";
-import { callTool, prepareCall } from "../services/tool-accounts.ts";
-import type { AgentWork } from "../services/tool-accounts.ts";
+import { enterAs } from "../src/services/gate.ts";
+import { closeRuntime, createRuntime } from "../src/services/runtime.ts";
+import type { RuntimeOptions } from "../src/services/runtime.ts";
+import { callTool, prepareCall } from "../src/services/tool-accounts.ts";
+import type { AgentWork } from "../src/services/tool-accounts.ts";
 
-/** Internal worker entry point. The browser never supplies a reader or a send decision. */
+/** Stands in for the worker until calls have a run and a send transaction. */
 export function openToolCaller(options: RuntimeOptions) {
   const runtime = createRuntime(options);
   return {

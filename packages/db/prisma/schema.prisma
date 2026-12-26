@@ -1010,9 +1010,9 @@ model RunSkill {
 model ToolServer {
   workspaceId String         @map("workspace_id") @db.Uuid
   id          String         @db.Uuid
-  revision    String         @db.Uuid
   name        String
   address     String
+  headers     String
   workspace   Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   connections Connection[]
   attempts    OAuthAttempt[]
@@ -1035,7 +1035,6 @@ model Connection {
   scopes      String[]
   catalog     Json
   checkedAt   DateTime    @map("checked_at") @db.Timestamptz(3)
-  refreshing  String?     @db.Uuid
   startedAt   DateTime?   @map("started_at") @db.Timestamptz(3)
   server      ToolServer  @relation(fields: [workspaceId, serverId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
   agent       Agent?      @relation(fields: [workspaceId, agentId, agentKind], references: [workspaceId, id, kind], onDelete: Cascade, onUpdate: NoAction)

@@ -306,7 +306,7 @@ beforeAll(async () => {
       data: {
         workspaceId: juniper,
         id: serverId,
-        revision: randomUUID(),
+        headers: "sealed",
         name: "Mail",
         address: "https://mail.example",
       },
@@ -2429,7 +2429,7 @@ describe("tool accounts", () => {
         data: {
           workspaceId,
           id: serverId,
-          revision: randomUUID(),
+          headers: "sealed",
           name: "Mail",
           address: "https://mail.example",
         },

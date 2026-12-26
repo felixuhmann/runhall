@@ -4,24 +4,33 @@ import { json, text } from "node:stream/consumers";
 import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
 
+const defaults = () => ({
+  calls: [] as Array<{ name: string; account: string }>,
+  refreshes: 0,
+  exchanges: 0,
+  challenge: "",
+  discovery: "modern",
+  answer: "ok",
+  count: 2,
+  lists: 0,
+  registrations: 0,
+  description: "Send a letter.",
+  loop: false,
+  refresh: "ok",
+  expires: 0,
+  reject: "",
+  side: false,
+  schema: "",
+  manual: false,
+  guest: false,
+  keyOnly: false,
+  issuer: "",
+  blocked: 0,
+  headers: true,
+});
+
 export function mailServer() {
-  const state = {
-    calls: [] as Array<{ name: string; account: string }>,
-    refreshes: 0,
-    exchanges: 0,
-    challenge: "",
-    discovery: "modern",
-    answer: "ok",
-    count: 2,
-    lists: 0,
-    registrations: 0,
-    description: "Send a letter.",
-    loop: false,
-    refresh: "ok",
-    issuer: "",
-    blocked: 0,
-    headers: true,
-  };
+  const state = { ...defaults(), reset: () => Object.assign(state, defaults()) };
   async function handle(request: IncomingMessage, response: ServerResponse) {
     const origin = "http://" + request.headers.host;
     const url = new URL(request.url ?? "/", origin);
@@ -36,12 +45,17 @@ export function mailServer() {
           origin +
           '/.well-known/oauth-protected-resource/mail", scope="' +
           scope +
-          '"',
+          '"' +
+          (status === 403 ? ', error="insufficient_scope"' : ""),
       );
       send(status, { error: "refused" });
     };
     switch (url.pathname) {
       case "/.well-known/oauth-protected-resource/mail":
+        if (state.keyOnly) {
+          send(404, {});
+          return;
+        }
         send(200, { resource: origin + "/mail", authorization_servers: [state.issuer || origin] });
         return;
       case "/.well-known/oauth-authorization-server":
@@ -56,7 +70,7 @@ export function mailServer() {
         return;
       case "/register":
         state.registrations++;
-        send(201, { client_id: "runhall" });
+        send(state.manual ? 403 : 201, { client_id: "runhall" });
         return;
       case "/authorize": {
         const target = new URL(url.searchParams.get("redirect_uri") ?? origin);
@@ -78,6 +92,10 @@ export function mailServer() {
         }
         if (fields.get("grant_type") === "refresh_token") {
           state.refreshes++;
+          if (state.refresh === "down" || state.refresh === "invalid") {
+            send(state.refresh === "down" ? 503 : 400, { error: "invalid_grant" });
+            return;
+          }
           if (state.refresh === "hang") {
             return;
           }
@@ -107,7 +125,7 @@ export function mailServer() {
           access_token: "expired-token",
           refresh_token: "single-use",
           token_type: "Bearer",
-          expires_in: 0,
+          expires_in: state.expires,
         });
         return;
       }
@@ -115,13 +133,23 @@ export function mailServer() {
         state.blocked++;
         send(500, {});
         return;
+      case "/.well-known/oauth-authorization-server/redirect":
       case "/redirect":
         response.writeHead(307, { location: origin + "/blocked" });
         response.end();
         return;
     }
+    if (url.pathname.startsWith("/.well-known/")) {
+      send(404, {});
+      return;
+    }
+    if ((state.keyOnly || url.pathname === "/mail/key") && !request.headers.authorization) {
+      response.setHeader("WWW-Authenticate", "Bearer");
+      send(401, {});
+      return;
+    }
     if (request.headers["mcp-session-id"] && request.method === "GET") {
-      send(405, {});
+      send(state.side ? 403 : 405, {});
       return;
     }
     if (request.method !== "POST") {
@@ -129,7 +157,15 @@ export function mailServer() {
       return;
     }
     const account = request.headers.authorization?.slice(7) ?? "guest";
-    if (account === "invalid") {
+    if (url.pathname === "/mail/header" && request.headers["x-api-key"] !== "invisible-header") {
+      send(401, {});
+      return;
+    }
+    if (
+      (account === "guest" && !state.guest && url.pathname === "/mail") ||
+      account === "invalid" ||
+      account === state.reject
+    ) {
       challenge(401);
       return;
     }
@@ -190,6 +226,10 @@ export function mailServer() {
       state.headers = false;
     }
     if (method === "tools/list") {
+      if (state.answer === "offline") {
+        send(503, {});
+        return;
+      }
       state.lists++;
       const offset = Number(params?.cursor ?? 0);
       const count = account === "reader-key" ? 1 : state.count;
@@ -202,7 +242,10 @@ export function mailServer() {
           inputSchema: {
             type: "object",
             properties: {
-              subject: { type: "string", description: "The subject of the email to the customer." },
+              subject: {
+                type: "string",
+                description: state.schema || "The subject of the email to the customer.",
+              },
             },
             required: ["subject"],
           },
@@ -226,11 +269,35 @@ export function mailServer() {
     state.calls.push({ name: params?.name ?? "", account });
     const result = { content: [{ type: "text", text: "Delivered" }] };
     switch (state.answer) {
+      case "rpc":
+        send(200, {
+          jsonrpc: "2.0",
+          id,
+          error: { code: -32_602, message: "subject too long " + account },
+        });
+        return;
+      case "forbidden":
+      case "slow":
+      case "down":
+      case "unauthorized":
+        send({ forbidden: 403, slow: 429, down: 503, unauthorized: 401 }[state.answer], {
+          message: "Rejected " + account,
+        });
+        return;
+      case "header":
+        reply({
+          structuredContent: { region: request.headers["x-region"] },
+          content: [{ type: "text", text: "OK " + request.headers["x-api-key"] }],
+        });
+        return;
       case "drop":
         response.destroy();
         return;
       case "echo":
         challenge(403, account);
+        return;
+      case "overscope":
+        challenge(403, "x".repeat(300));
         return;
       case "deny":
         challenge(403);

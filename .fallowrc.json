@@ -25,7 +25,7 @@
       },
       {
         "name": "controllers",
-        "patterns": ["apps/api/src/controllers/**"]
+        "patterns": ["apps/api/src/controllers/**", "apps/api/test/tool-calls.ts"]
       },
       {
         "name": "services",

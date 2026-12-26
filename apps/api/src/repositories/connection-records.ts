@@ -27,8 +27,14 @@ export function connectionRecords(tx: Transaction, scope: Scope & { workspaceId:
     server: (id: string) =>
       tx.toolServer.findUnique({ where: key(id), include: { connections: true } }),
     addServer: (data: Server) => tx.toolServer.create({ data }),
-    removeServer: (id: string, revision: string) =>
-      tx.toolServer.deleteMany({ where: { workspaceId, id, revision } }),
+    removeServer: (id: string) => tx.toolServer.deleteMany({ where: { workspaceId, id } }),
+    lock: async (id: string) => {
+      const [row] = await tx.$queryRaw<
+        Array<{ now: Date }>
+      >`SELECT clock_timestamp() AS now FROM connection
+        WHERE workspace_id = ${workspaceId}::uuid AND id = ${id}::uuid FOR UPDATE`;
+      return row?.now;
+    },
     save: (
       data: Prisma.ConnectionUncheckedCreateInput & { sealed: string; scopes: Array<string> },
     ) =>
@@ -42,13 +48,12 @@ export function connectionRecords(tx: Transaction, scope: Scope & { workspaceId:
           scopes: data.scopes,
           catalog: data.catalog,
           checkedAt: data.checkedAt,
-          refreshing: null,
           startedAt: null,
         },
       }),
     remove: (id: string) => tx.connection.deleteMany({ where: { workspaceId, id } }),
-    update: ({ id, revision, refreshing }: Grant, data: Prisma.ConnectionUpdateManyMutationInput) =>
-      tx.connection.updateMany({ where: { workspaceId, id, revision, refreshing }, data }),
+    update: ({ id, revision, startedAt }: Grant, data: Prisma.ConnectionUpdateManyMutationInput) =>
+      tx.connection.updateMany({ where: { workspaceId, id, revision, startedAt }, data }),
     remember: async (data: Prisma.OAuthAttemptUncheckedCreateInput) => {
       await tx.oAuthAttempt.deleteMany({ where: { workspaceId, expiresAt: { lte: new Date() } } });
       await tx.oAuthAttempt.create({ data });

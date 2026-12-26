@@ -1,9 +1,10 @@
 import { createHash, randomBytes } from "node:crypto";
-import { assertUrlIsSafeToFetch, readBodyAsJson } from "guarded-fetch";
+import { assertUrlIsSafeToFetch, readBodyAsJson, isGuardedFetchError } from "guarded-fetch";
 import { z } from "zod";
 import { Problem } from "./problem.ts";
 import type { Runtime } from "./runtime.ts";
 
+const down = () => new Problem("server_unavailable");
 const missing = () => new Problem("sign_in_failed");
 const value = z.string().min(1).max(8192);
 const scope = z.string().regex(/^[!-~]{1,256}$/u);
@@ -13,7 +14,7 @@ export const exchange = z.object({
   verifier: value,
   redirect: value,
   requireIssuer: z.boolean(),
-  scopes: z.array(scope),
+  scopes: z.array(scope).max(64),
 });
 export const credentials = z.object({
   token: value.nullable(),
@@ -37,11 +38,38 @@ export async function safeAddress(runtime: Runtime, address: string) {
 }
 
 async function request(runtime: Runtime, address: string, init: RequestInit = {}) {
-  const url = await safeAddress(runtime, address);
-  return runtime.toolFetch(url, {
-    ...init,
-    signal: AbortSignal.timeout(init.body ? 15_000 : 10_000),
+  const url = await safeAddress(runtime, address).catch(() => {
+    throw down();
   });
+  try {
+    const response = await runtime.toolFetch(url, {
+      ...init,
+      signal: AbortSignal.timeout(init.body ? 15_000 : 10_000),
+    });
+    if (response.status >= 500 || response.status === 429 || response.status === 408) {
+      await response.body?.cancel();
+      throw down();
+    }
+    return response;
+  } catch (error) {
+    const cause = error instanceof TypeError ? error.cause : error;
+    if (
+      isGuardedFetchError(cause) ||
+      (cause instanceof Error &&
+        "code" in cause &&
+        [
+          "ENOTFOUND",
+          "EAI_AGAIN",
+          "ECONNREFUSED",
+          "ENETUNREACH",
+          "EHOSTUNREACH",
+          "UND_ERR_CONNECT_TIMEOUT",
+        ].includes(String(cause.code)))
+    ) {
+      throw down();
+    }
+    throw error;
+  }
 }
 
 async function json(response: Response) {
@@ -60,11 +88,13 @@ async function metadata(runtime: Runtime, urls: Array<string>) {
     }
     await response.body?.cancel();
   }
-  throw missing();
+  return null;
 }
 
-export function scopesOf(text: string | null) {
-  return z.array(scope).parse(text?.split(" ").filter(Boolean) ?? []);
+const scopeList = z.array(scope).max(64);
+export function requestedScopes(challenge: string) {
+  const request = /\bscope="([^"]+)"/iu.exec(challenge)?.[1];
+  return scopeList.safeParse(request?.split(" ").filter(Boolean)).data;
 }
 
 export const callbackPath = "/api/tool-oauth/callback";
@@ -75,20 +105,22 @@ export async function authorize(
   workspaceId: string,
   client: string | null,
   extra: Array<string>,
+  challenge: string,
 ) {
   const endpoint = new URL(address);
-  const probe = await request(runtime, address, { headers: { accept: "text/event-stream" } });
-  await probe.body?.cancel();
-  const challenge = probe.headers.get("www-authenticate") ?? "";
   const hint = /\bresource_metadata="([^"]+)"/iu.exec(challenge)?.[1];
   const base = endpoint.origin + "/.well-known/oauth-protected-resource";
+  const resource = await metadata(runtime, hint ? [hint] : [base + endpoint.pathname, base]);
+  if (!resource) {
+    return { kind: "key" } as const;
+  }
   const info = z
     .object({
       resource: value,
       authorization_servers: z.array(value).min(1),
-      scopes_supported: z.array(scope).optional(),
+      scopes_supported: z.array(scope).max(64).optional(),
     })
-    .parse(await metadata(runtime, hint ? [hint] : [base + endpoint.pathname, base]));
+    .parse(resource);
   if (new URL(info.resource).href !== endpoint.href) {
     throw missing();
   }
@@ -123,7 +155,7 @@ export async function authorize(
   let clientId = client;
   if (!clientId) {
     if (!provider.registration_endpoint) {
-      throw missing();
+      return { kind: "client" } as const;
     }
     const response = await request(runtime, provider.registration_endpoint, {
       method: "POST",
@@ -137,15 +169,18 @@ export async function authorize(
         token_endpoint_auth_method: "none",
       }),
     });
+    if (response.status >= 400 && response.status < 500) {
+      await response.body?.cancel();
+      return { kind: "client" } as const;
+    }
     clientId = z
       .object({ client_id: value, token_endpoint_auth_method: z.literal("none").optional() })
       .parse(await json(response)).client_id;
   }
   const state = workspaceId + "." + random();
   const verifier = random();
-  const requested = /\bscope="([^"]+)"/iu.exec(challenge)?.[1];
   const scopes = [
-    ...new Set([...(requested ? scopesOf(requested) : (info.scopes_supported ?? [])), ...extra]),
+    ...new Set([...(requestedScopes(challenge) ?? info.scopes_supported ?? []), ...extra]),
   ];
   destination.search = new URLSearchParams({
     response_type: "code",
@@ -157,7 +192,11 @@ export async function authorize(
     code_challenge_method: "S256",
     ...(scopes.length ? { scope: scopes.join(" ") } : null),
   }).toString();
+  if (scopes.length > 64 || destination.href.length > 16_384) {
+    throw missing();
+  }
   return {
+    kind: "authorize" as const,
     state,
     url: destination.href,
     exchange: {
@@ -204,6 +243,9 @@ export async function issue(
       expires: result.expires_in === undefined ? null : Date.now() + result.expires_in * 1000,
       registration: provider,
     },
-    scopes: result.scope === undefined ? scopes : scopesOf(result.scope),
+    scopes:
+      result.scope === undefined
+        ? scopes
+        : scopeList.parse(result.scope.split(" ").filter(Boolean)),
   };
 }

@@ -3,13 +3,12 @@ import type { ToolAccount, ToolOwner, ToolServer } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Plug, Plus, RefreshCw, Server, Trash2, Unplug, Users } from "lucide-react";
 import { useState } from "react";
-import { useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { PendingButton } from "@/components/buttons";
 import { Confirm } from "@/components/confirm";
-import { EmptyState, ErrorText, Loaded, Notice } from "@/components/feedback";
+import { EmptyState, ErrorText, Loaded } from "@/components/feedback";
 import { Screen } from "@/components/screen";
-import { ToolSignIn } from "@/components/tool-sign-in";
+import { ToolSignIn, useSignInNotice } from "@/components/tool-sign-in";
 import type { Setup } from "@/components/tool-sign-in";
 import { Button } from "@/components/ui/button";
 import {
@@ -29,7 +28,7 @@ export function ToolServers() {
   const { workspace } = useShell();
   const query = useQuery(serversQuery(workspace.id));
   const [setup, setSetup] = useState<Setup>();
-  const [params] = useSearchParams();
+  useSignInNotice();
   const manage = can(workspace.role, "servers.manage");
   return (
     <Screen
@@ -44,17 +43,13 @@ export function ToolServers() {
         ) : null
       }
     >
-      {params.get("sign-in") === "failed" ? (
-        <ErrorText>Sign-in did not finish. Your account has not changed.</ErrorText>
-      ) : null}
-      {params.get("sign-in") === "connected" ? <Notice>Account connected.</Notice> : null}
       <Loaded query={query}>
         {(servers) =>
           servers.length ? (
             <>
               <p className="text-sm text-muted-foreground">
                 Private agents use your account. Choose tools and connect a public agent’s account
-                in its settings. Connecting imports nothing.
+                in its settings.
               </p>
               {servers.map((server) => (
                 <Card key={server.id}>
@@ -110,11 +105,7 @@ function RemoveServer({ server }: { server: ToolServer }) {
   const { workspace } = useShell();
   const [open, setOpen] = useState(false);
   const remove = useChange(workspace.id, () =>
-    call(
-      endpoints.removeServer,
-      { workspaceId: workspace.id, serverId: server.id },
-      { revision: server.revision },
-    ),
+    call(endpoints.removeServer, { workspaceId: workspace.id, serverId: server.id }, null),
   );
   return (
     <>
@@ -153,16 +144,16 @@ export function Account({
 }) {
   const { workspace } = useShell();
   const account = server.accounts.find((item) => item.owner.kind === owner.kind);
-  const inherited = server.accounts.find((item) => item.owner.kind === "workspace");
+  const inherited = server.fallback;
   const target = { workspaceId: workspace.id, serverId: server.id };
-  const options = { serverRevision: server.revision, revision: account?.revision ?? "", owner };
+  const options = { revision: account?.revision ?? "", owner };
   const refresh = useChange(workspace.id, () =>
     call(endpoints.changeAccount, target, { ...options, action: { kind: "refresh" } }),
   );
   const [confirmation, setConfirmation] = useState<{
     account: ToolAccount;
     inherit: boolean;
-    fallback: ToolAccount | undefined;
+    fallback: ToolServer["fallback"];
   }>();
   const change = useChange(workspace.id, async () => {
     if (!confirmation) {
@@ -183,11 +174,10 @@ export function Account({
       <h3 className="font-medium wrap-anywhere">{title}</h3>
       {account ? (
         <p className="text-sm wrap-anywhere text-muted-foreground">
-          Label: {account.label} ·{" "}
+          {account.label} ·{" "}
           {ready
             ? account.tools.length + " tools · Checked " + formatInstant(account.checkedAt)
             : "Reconnect needed"}
-          {account.scopes.length ? " · " + account.scopes.join(", ") : ""}
         </p>
       ) : null}
       <div className="flex flex-wrap gap-2">
@@ -246,7 +236,9 @@ export function Account({
                 confirmation.account.label +
                 ". " +
                 (confirmation.fallback
-                  ? "The agent will use " + confirmation.fallback.label + "."
+                  ? confirmation.fallback.status === "ready"
+                    ? "The agent will use " + confirmation.fallback.label + "."
+                    : "The workspace account needs to be reconnected."
                   : "No workspace account is connected yet.")
               : "Runhall will forget the credentials for " +
                 confirmation.account.label +
