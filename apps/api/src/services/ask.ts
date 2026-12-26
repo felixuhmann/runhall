@@ -73,7 +73,9 @@ export async function ask(
   const { database } = runtime;
   const request = { userId: actor.id, workspaceId };
   const agent = agentId
-    ? await enter(database, request, (entry) => agentFor(entry, actor, agentId))
+    ? await enter(database, { ...request, lock: "shared" }, (entry) =>
+        agentFor(entry, actor, agentId),
+      )
     : null;
   // An agent without a model says so. It never works on the default of Ask instead.
   const found = await (model || agent
@@ -83,14 +85,16 @@ export async function ask(
   return enter(database, { ...request, lock: "shared" }, async (entry) => {
     const { records } = entry;
     const { runs } = records;
-    if ("refusal" in found) {
+    const current = agentId ? await agentFor(entry, actor, agentId) : null;
+    // The model has to come from the version that the run gets.
+    const isMoved = !model && current?.number !== agent?.number;
+    if ("refusal" in found || isMoved) {
       if ((await runs.list(conversationId)).length === 0) {
-        throw new Problem(found.refusal);
+        throw new Problem("refusal" in found ? found.refusal : "changed_elsewhere");
       }
     } else {
-      const version = agentId ? (await agentFor(entry, actor, agentId)).number : null;
       const isAsked = await runs.ask(
-        { userId: actor.id, version },
+        { userId: actor.id, version: current?.number ?? null },
         { conversationId, runId: randomUUID() },
         { agentId, question, picked: found.ask.picked },
       );

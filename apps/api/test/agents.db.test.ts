@@ -285,10 +285,35 @@ describe.concurrent("a run", () => {
     expect(told).toHaveLength(5);
     expect(new Set(told).size).toBe(1);
     expect(told[0]).toContain("Version one.");
+
+    // The text around those of an agent has a number that Ask never used for its own.
+    const steps = (await stored(workspaceId)).log.filter(({ kind }) => kind === "step");
+    expect(steps[0]?.content).toMatchObject({ instructions: 4 });
   });
 });
 
 describe.concurrent("losing an agent", () => {
+  it("ends a paused run too, so nothing goes on when it is shared again", async () => {
+    const { workspaceId, owner, model } = await team("quotes-and-fails");
+    const target = await create(mira, workspaceId, model);
+    await share(mira, target, alex);
+    const his = await askNew(alex, workspaceId, "His?", target.agentId);
+    const hers = await askNew(mira, workspaceId, "Hers?", target.agentId);
+    await untilRun(alex, his, "paused");
+    await untilRun(mira, hers, "paused");
+    await expect(unshare(mira, target, alex)).resolves.toMatchObject({ status: 200 });
+    await share(mira, target, alex);
+    await expect(read(alex, his)).resolves.toMatchObject({
+      run: { status: "stopped", reason: null },
+    });
+    await expect(say(alex, his, null)).resolves.toMatchObject({ run: { status: "stopped" } });
+    await expect(read(mira, hers)).resolves.toMatchObject({ run: { status: "paused" } });
+
+    await owner.ask(endpoints.removeMember, { workspaceId, userId: mira.id }, null);
+    const { runs } = await stored(workspaceId);
+    expect(runs.map(({ conversationId }) => conversationId)).toEqual([his.conversationId]);
+  });
+
   it("stops the teammate’s work and hides the agent and its threads, until it is shared again", async () => {
     const { workspaceId, model } = await team("steps-40-every-200");
     const target = await create(mira, workspaceId, model);

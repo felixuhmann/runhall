@@ -7,7 +7,9 @@ import type {
 } from "@company/shared";
 import { canEditAgent, jobOf } from "../domain/agent.ts";
 import { nameOf } from "../repositories/actor-records.ts";
+import type { Told } from "../repositories/agent-records.ts";
 import { pickedModel } from "../repositories/picked-model.ts";
+import { OPEN } from "../repositories/run-records.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { enter } from "./gate.ts";
 import type { Entry } from "./gate.ts";
@@ -36,38 +38,29 @@ const versionOf = (row: AgentRow, actor: Pick<Actor, "id">): VersionRow | undefi
     ? row.newest
     : row.shares.find(({ userId }) => userId === actor.id)?.taken;
 
-function describe(row: AgentRow, { role }: Entry, actor: Actor) {
+function toSummary(row: AgentRow, { role }: Entry, actor: Actor): AgentSummary {
   const { id, actor: named, creator, createdBy, newest } = row;
   const yours = versionOf(row, actor);
   return {
-    yours,
-    described: {
-      id,
-      name: named.name ?? "",
-      face: named.face ?? "",
-      job: jobOf((yours ?? newest).instructions),
-      creator: { userId: createdBy, name: nameOf(creator) },
-      canEdit: canEditAgent(row, { userId: actor.id, role }),
-    },
-  };
-}
-
-function toSummary(row: AgentRow, entry: Entry, actor: Actor): AgentSummary {
-  const { yours, described } = describe(row, entry, actor);
-  return {
-    ...described,
+    id,
+    name: named.name ?? "",
+    face: named.face ?? "",
+    job: jobOf((yours ?? newest).instructions),
+    creator: { userId: createdBy, name: nameOf(creator) },
+    canEdit: canEditAgent(row, { userId: actor.id, role }),
     canUse: yours !== undefined,
-    isNewer: yours !== undefined && yours.number < row.newest.number,
+    isNewer: yours !== undefined && yours.number < newest.number,
   };
 }
 
 function toAgent(row: AgentRow, entry: Entry, actor: Actor): Agent {
-  const { yours, described } = describe(row, entry, actor);
+  const summary = toSummary(row, entry, actor);
+  const yours = versionOf(row, actor);
   return {
-    ...described,
+    ...summary,
     newest: toVersion(row.newest),
     yours: yours ? toVersion(yours) : null,
-    shares: described.canEdit
+    shares: summary.canEdit
       ? row.shares
           .map(({ userId, member, taken }) => ({
             userId,
@@ -79,6 +72,7 @@ function toAgent(row: AgentRow, entry: Entry, actor: Actor): Agent {
   };
 }
 
+/** Needs a lock, because this takes several queries and access could end between them. */
 async function existing({ records }: Entry, agentId: string): Promise<AgentRow> {
   const row = await records.agents.find(agentId);
   if (!row) {
@@ -106,14 +100,12 @@ export async function agentFor(entry: Entry, actor: Actor, agentId: string): Pro
   return toVersion(yours);
 }
 
-type Told = Pick<AgentInput, "instructions" | "model">;
-
 const isSameWork = (row: VersionRow, { instructions, model }: Told) =>
   row.instructions === instructions &&
   row.connectionId === (model?.connectionId ?? null) &&
   row.model === (model?.model ?? null);
 
-const isNamed = (row: AgentRow, { name, face }: Pick<AgentInput, "name" | "face">) =>
+const hasSameName = (row: AgentRow, { name, face }: Pick<AgentInput, "name" | "face">) =>
   row.actor.name === name && row.actor.face === face;
 
 export function listAgents(
@@ -121,7 +113,7 @@ export function listAgents(
   actor: Actor,
   workspaceId: string,
 ): Promise<Array<AgentSummary>> {
-  return enter(database, { userId: actor.id, workspaceId }, async (entry) =>
+  return enter(database, { userId: actor.id, workspaceId, lock: "shared" }, async (entry) =>
     (await entry.records.agents.all())
       .map((row) => toSummary(row, entry, actor))
       .toSorted((one, other) => one.name.localeCompare(other.name)),
@@ -133,7 +125,7 @@ export function readAgent(
   actor: Actor,
   { workspaceId, agentId }: Target,
 ): Promise<Agent> {
-  return enter(database, { userId: actor.id, workspaceId }, async (entry) =>
+  return enter(database, { userId: actor.id, workspaceId, lock: "shared" }, async (entry) =>
     toAgent(await existing(entry, agentId), entry, actor),
   );
 }
@@ -156,7 +148,7 @@ export function createAgent(
       });
     }
     const row = await agents.find(agentId);
-    if (row?.createdBy !== actor.id || !isNamed(row, input) || !isSameWork(row.newest, input)) {
+    if (row?.createdBy !== actor.id || !hasSameName(row, input) || !isSameWork(row.newest, input)) {
       throw new Problem("already_created");
     }
     return toAgent(row, entry, actor);
@@ -181,8 +173,8 @@ export function saveAgent(
 ): Promise<Agent> {
   return enter(database, { userId: actor.id, workspaceId, lock: "shared" }, async (entry) => {
     const row = await editable(entry, actor, agentId);
-    if (!isNamed(row, input) || !isSameWork(row.newest, input)) {
-      if (row.newest.number !== base.version || !isNamed(row, base)) {
+    if (!hasSameName(row, input) || !isSameWork(row.newest, input)) {
+      if (row.newest.number !== base.version || !hasSameName(row, base)) {
         throw new Problem("changed_elsewhere");
       }
       await entry.records.agents.rename(agentId, input);
@@ -201,7 +193,7 @@ export function listAgentVersions(
   actor: Actor,
   { workspaceId, agentId }: Target,
 ): Promise<Array<AgentVersion>> {
-  return enter(database, { userId: actor.id, workspaceId }, async (entry) => {
+  return enter(database, { userId: actor.id, workspaceId, lock: "shared" }, async (entry) => {
     await existing(entry, agentId);
     return (await entry.records.agents.versions(agentId)).map(toVersion);
   });
@@ -216,7 +208,7 @@ export function restoreAgent(
 ): Promise<Agent> {
   return enter(database, { userId: actor.id, workspaceId, lock: "shared" }, async (entry) => {
     const row = await editable(entry, actor, agentId);
-    const old = (await entry.records.agents.versions(agentId)).find((it) => it.number === number);
+    const old = await entry.records.agents.version(agentId, number);
     if (!old) {
       throw new Problem("not_found");
     }
@@ -276,8 +268,8 @@ export function stopSharingAgent(
     const row = await editable(entry, actor, agentId);
     if (row.shares.some((share) => share.userId === userId)) {
       await records.actingAs(userId, async () => {
-        for (const run of await records.runs.underWayWith(agentId)) {
-          await records.runs.stop(run);
+        for (const run of await records.runs.openWith(agentId)) {
+          await records.runs.stop(run, OPEN);
         }
       });
       await records.agents.unshare(agentId, userId);

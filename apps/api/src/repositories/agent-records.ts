@@ -1,6 +1,5 @@
 import type { Prisma, Transaction } from "@company/db";
 import { actorFields } from "./actor-records.ts";
-
 import { unlessModelRemoved } from "./picked-model.ts";
 import type { PickedModel } from "./picked-model.ts";
 
@@ -32,7 +31,7 @@ interface Named {
   name: string;
   face: string;
 }
-interface Told {
+export interface Told {
   instructions: string;
   model: PickedModel | null;
 }
@@ -99,6 +98,12 @@ export function agentRecords(tx: Transaction, workspaceId: string) {
         where: { workspaceId, agentId },
         select: versionFields,
         orderBy: { number: "desc" },
+      }),
+
+    version: (agentId: string, number: number) =>
+      tx.agentVersion.findUnique({
+        where: { workspaceId_agentId_number: { workspaceId, agentId, number } },
+        select: versionFields,
       }),
 
     /** Leaves out those who have it already, so they keep the version they use. */

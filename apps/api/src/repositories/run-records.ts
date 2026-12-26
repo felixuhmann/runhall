@@ -49,6 +49,9 @@ const storable = (content: object) =>
   );
 
 /** One person's conversations inside one transaction. Row-level security leaves out all others. */
+/** What goes on, or could be continued. */
+export const OPEN: Array<RunStatus> = ["queued", "running", "paused"];
+
 export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
   const held = ({ runId, claim }: Claim) =>
     ({ workspaceId, id: runId, claim, status: "running" }) satisfies Prisma.RunWhereInput;
@@ -158,22 +161,25 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
       return created !== null;
     },
 
-    /** `model` is null once it was removed, and `agent` for a thread with Ask. */
+    /**
+     * `model` is null once it was removed, and `agent` for a thread with Ask. One query, because
+     * access that ends between two would make a thread with an agent look like one with Ask.
+     */
     thread: async (conversationId: string) => {
-      const found = await tx.conversation.findUnique({
-        where: { workspaceId_id: { workspaceId, id: conversationId } },
-        select: {
-          connectionId: true,
-          model: true,
-          agent: { select: { id: true, actor: { select: { name: true, face: true } } } },
-        },
-      });
-      return (
-        found && {
-          model: pickedModel(found),
-          agent: found.agent && { id: found.agent.id, ...found.agent.actor },
-        }
-      );
+      const [found] = await tx.$queryRaw<
+        Array<{
+          connectionId: string | null;
+          model: string | null;
+          agent: { id: string; name: string; face: string } | null;
+        }>
+      >`
+        SELECT c."connection_id" AS "connectionId", c."model",
+          CASE WHEN a."id" IS NOT NULL
+            THEN json_build_object('id', a."id", 'name', a."name", 'face', a."face") END AS "agent"
+        FROM "conversation" c
+        LEFT JOIN "actor" a ON a."workspace_id" = c."workspace_id" AND a."id" = c."agent_id"
+        WHERE c."workspace_id" = ${workspaceId}::uuid AND c."id" = ${conversationId}::uuid`;
+      return found ? { model: pickedModel(found), agent: found.agent } : null;
     },
 
     /** Who a run works as and for whom, on the version it began with. Undefined for Ask. */
@@ -193,10 +199,14 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
       return found;
     },
 
-    /** The acting person's runs with an agent that are not over. */
-    underWayWith: async (agentId: string): Promise<Array<RunKey>> => {
+    /** The acting person's runs with an agent that are `OPEN`. */
+    openWith: async (agentId: string): Promise<Array<RunKey>> => {
       const runs = await tx.run.findMany({
-        where: { workspaceId, status: { in: ["queued", "running"] }, conversation: { agentId } },
+        where: {
+          workspaceId,
+          status: { in: OPEN },
+          conversation: { agentId },
+        },
         select: { id: true, conversationId: true },
       });
       return runs.map(({ id, conversationId }) => ({ runId: id, conversationId }));
@@ -364,11 +374,15 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
         data: { status: "paused", reason, ...(isCutOff && { cutOff: true }) },
       }),
 
-    stop: async ({ conversationId, runId }: RunKey) => {
+    /** A paused run stays, because someone can still continue it, unless `from` names it too. */
+    stop: async (
+      { conversationId, runId }: RunKey,
+      from: ReadonlyArray<RunStatus> = ["queued", "running"],
+    ) => {
       const [run] = await tx.$queryRaw<Array<{ status: string; text: string | null }>>`
         SELECT "status"::text, "draft"->>'text' AS "text" FROM "run"
         WHERE "workspace_id" = ${workspaceId}::uuid AND "conversation_id" = ${conversationId}::uuid
-          AND "id" = ${runId}::uuid AND "status" IN ('queued', 'running')
+          AND "id" = ${runId}::uuid AND "status"::text = ANY(${from})
         FOR UPDATE`;
       if (!run) {
         return;
@@ -377,6 +391,7 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
         where: { workspaceId, id: runId },
         data: {
           status: "stopped",
+          reason: null,
           draft: Prisma.DbNull,
           ...(run.status === "running" && { cutOff: true }),
         },

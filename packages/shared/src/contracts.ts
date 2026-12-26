@@ -341,13 +341,11 @@ export const updateAgentInput = z.object({ version: versionNumber });
 
 /** What names an agent on a thread. */
 const namedAgent = z.object({ id, name: z.string(), face: z.string() });
-const describedAgent = namedAgent.extend({
+export const agentSummary = namedAgent.extend({
   /** The first line of the instructions that the caller's version has. */
   job: z.string(),
   creator: z.object({ userId: id, name: z.string() }),
   canEdit: z.boolean(),
-});
-export const agentSummary = describedAgent.extend({
   /** False for an owner or admin who can only edit it. */
   canUse: z.boolean(),
   /** Whether a version waits that is newer than the one the caller uses. */
@@ -361,7 +359,7 @@ export const agentVersion = z.object({
   by: z.string(),
   at: instant,
 });
-export const agent = describedAgent.extend({
+export const agent = agentSummary.extend({
   newest: agentVersion,
   /** The version the caller uses. Null for an owner or admin who can only edit it. */
   yours: agentVersion.nullable(),
