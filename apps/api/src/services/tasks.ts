@@ -44,7 +44,20 @@ export async function visibleTasks({ tasks }: WorkspaceRecords, conversationId: 
 }
 
 /** Under the run lock. A task's last change and the job to tell its caller commit together. */
-export async function settleTask({ tasks, runs }: WorkspaceRecords, conversationId: string) {
+export async function transition<T>(
+  records: WorkspaceRecords,
+  conversationId: string,
+  change: () => Promise<T>,
+  changed?: (result: T) => boolean,
+): Promise<T> {
+  const result = await change();
+  if (!changed || changed(result)) {
+    await settleTask(records, conversationId);
+  }
+  return result;
+}
+
+async function settleTask({ tasks, runs }: WorkspaceRecords, conversationId: string) {
   const edge = await tasks.of(conversationId);
   if (!edge || edge.endedAt) {
     return;
@@ -54,7 +67,7 @@ export async function settleTask({ tasks, runs }: WorkspaceRecords, conversation
     return;
   }
   const { run } = latest;
-  const next = stateOf(run, edge.agentId, await tasks.from(conversationId, true));
+  const next = stateOf(run, edge.agentId, await tasks.open(conversationId));
   if (
     edge.state === next.state &&
     edge.waitingFor === next.waitingFor &&
@@ -156,19 +169,20 @@ export async function deliver({ database }: Runtime, { workspaceId, conversation
     if (!run) {
       return;
     }
-    const groups = Map.groupBy(await tasks.from(conversationId, true), (it) => it.callerRunId);
-    let latest = run;
-    for (const [caller, group] of groups) {
-      // The next call in the same step may still add a sibling. The last receipt retries delivery.
-      if (caller === run.id && run.status === "running" && (await runs.pending(run.id)).length) {
-        continue;
+    await transition(records, conversationId, async () => {
+      const groups = Map.groupBy(await tasks.open(conversationId), (it) => it.callerRunId);
+      let latest = run;
+      for (const [caller, group] of groups) {
+        // The next call in the same step may still add a sibling. The last receipt retries delivery.
+        if (caller === run.id && run.status === "running" && (await runs.pending(run.id)).length) {
+          continue;
+        }
+        await wake(records, conversationId, latest, caller, group);
+        if (groups.size > 1) {
+          latest = (await runs.hold(conversationId)) ?? latest;
+        }
       }
-      await wake(records, conversationId, latest, caller, group);
-      if (groups.size > 1) {
-        latest = (await runs.hold(conversationId)) ?? latest;
-      }
-    }
-    await settleTask(records, conversationId);
+    });
   });
 }
 
@@ -185,18 +199,19 @@ export async function stopTree(
       return [];
     }
     const children = await tasks.stop(id);
-    const finished = await tasks.from(id, true);
+    const finished = await tasks.open(id);
     await tasks.report(finished.map((it) => it.id));
-    await runs.stop(
-      { conversationId: id, runId: run.id },
-      children.length || finished.length ? [...OPEN, "complete"] : OPEN,
+    await transition(records, id, () =>
+      runs.stop(
+        { conversationId: id, runId: run.id },
+        children.length || finished.length ? [...OPEN, "complete"] : OPEN,
+      ),
     );
-    await settleTask(records, id);
     return children.flatMap((it) => it.conversationId ?? []);
   };
   const threads = expected ? await stop(conversationId, expected) : [conversationId];
   for (const child of threads) {
-    await records.stopAsReader(child, async () => {
+    await records.asThreadReader(child, async () => {
       threads.push(...(await stop(child)));
     });
   }

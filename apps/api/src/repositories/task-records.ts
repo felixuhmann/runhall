@@ -4,6 +4,12 @@ import type { Queue } from "./queue.ts";
 type Task = Prisma.TaskModel;
 
 export function taskRecords(tx: Transaction, workspaceId: string, queue: Queue) {
+  const from = (callerConversationId: string, filter: Prisma.TaskWhereInput) =>
+    tx.task.findMany({
+      where: { workspaceId, callerConversationId, ...filter },
+      orderBy: [{ step: "asc" }, { createdAt: "asc" }],
+    });
+
   return {
     /** Both the edge and the thread are new, and are committed with the caller's receipt. */
     create: async (
@@ -21,11 +27,8 @@ export function taskRecords(tx: Transaction, workspaceId: string, queue: Queue) 
 
     find: (id: string) => tx.task.findUnique({ where: { workspaceId_id: { workspaceId, id } } }),
 
-    from: (callerConversationId: string, onlyOpen = false) =>
-      tx.task.findMany({
-        where: { workspaceId, callerConversationId, ...(onlyOpen && { reportedAt: null }) },
-        orderBy: [{ step: "asc" }, { createdAt: "asc" }],
-      }),
+    from: (callerConversationId: string) => from(callerConversationId, {}),
+    open: (callerConversationId: string) => from(callerConversationId, { reportedAt: null }),
 
     visible: (callerConversationId: string) =>
       tx.task.findMany({
@@ -87,7 +90,7 @@ export function taskRecords(tx: Transaction, workspaceId: string, queue: Queue) 
     notify: (conversationId: string) =>
       queue.addThreadJob(tx, { kind: "deliver", workspaceId, conversationId }),
 
-    withAgent: (id: string) =>
+    openThreadsOf: (id: string) =>
       tx.$queryRaw<Array<{ id: string }>>`SELECT task_threads_of(${id}::uuid) AS id`,
   };
 }

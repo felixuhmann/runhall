@@ -36,9 +36,6 @@ const delegate = writes({
   input: z.object({ tasks: z.array(assignment).min(1).max(10) }),
   run: async ({ records, job, reader, run, step, agentId: by }, input) => {
     const { conversationId: caller, runId } = job;
-    if (!by) {
-      return "Only an agent can hand work over.";
-    }
     const privateTo = "userId" in reader ? reader.userId : reader.privateTo;
     const { tasks, runs } = records;
     const agents = await records.agents.usable();
@@ -110,11 +107,15 @@ const tasks = writes({
   exclusive: ({ action }) => action === "stop",
   description:
     "List tasks you handed over in this thread, read a result that was cut, or stop a task that is no longer needed. Use taskId to read or stop. A task you stop will not report back. Do not use this to wait.",
-  input: z.object({
-    action: z.enum(["list", "read", "stop"]),
-    taskId: z.uuid().optional(),
-    from: z.int().nonnegative().optional(),
-  }),
+  input: z.discriminatedUnion("action", [
+    z.object({ action: z.literal("list") }),
+    z.object({
+      action: z.literal("read"),
+      taskId: z.uuid(),
+      from: z.int().nonnegative().optional(),
+    }),
+    z.object({ action: z.literal("stop"), taskId: z.uuid() }),
+  ]),
   run: async ({ records, job }, input) => {
     const own = await records.tasks.from(job.conversationId);
     if (input.action === "list") {

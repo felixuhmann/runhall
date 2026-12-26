@@ -403,7 +403,7 @@ export function deleteAgent(
 ): Promise<null> {
   return enter(database, { userId: actor.id, workspaceId, lock: true }, async (entry) => {
     const row = await editable(entry, agentId);
-    for (const { id } of await entry.records.tasks.withAgent(agentId)) {
+    for (const { id } of await entry.records.tasks.openThreadsOf(agentId)) {
       await stopTree(entry.records, id);
     }
     await entry.records.agents.remove(agentId);

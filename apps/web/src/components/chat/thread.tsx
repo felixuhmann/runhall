@@ -35,7 +35,7 @@ export function Thread({
   const { me, workspace } = useShell();
   const client = useQueryClient();
   const { id: conversationId, agent, run } = conversation;
-  const [task, setTask] = useState<Task>();
+  const [task, setTask] = useState<Task & { from: string }>();
   const authors =
     conversation.shared || conversation.events[0]?.kind === "task"
       ? { me: me.user.id, names: { [me.user.id]: me.user.name, ...conversation.names } }
@@ -65,7 +65,7 @@ export function Thread({
   const latest = turns.at(-1);
   const interruption = latest && interruptionOf(latest);
   return (
-    <TaskContext value={{ conversation, open: setTask }}>
+    <TaskContext value={{ conversation, open: (row, from) => setTask({ ...row, from }) }}>
       <Chat
         messages={messagesOf(turns)}
         activity={isWorking ? activityOf(run) : hasTasks ? "Waiting for tasks" : undefined}
@@ -144,7 +144,7 @@ export function Thread({
               <SheetTitle>
                 {task.agent.name} · {task.title}
               </SheetTitle>
-              <SheetDescription>Task from {agent?.name}</SheetDescription>
+              <SheetDescription>Task from {task.from}</SheetDescription>
             </SheetHeader>
             <TaskThread key={task.id} id={task.conversationId} />
           </SheetContent>
@@ -161,8 +161,8 @@ function TaskThread({ id }: { id: string }) {
   if (codeOf(query.error) === "not_found") {
     return (
       <p className="p-4 text-sm text-muted-foreground">
-        You cannot open this task. Its agent reads pages that you cannot read. Stop and Continue on
-        its row still work.
+        You cannot open this task. Its agent reads pages that you cannot read. Ask someone who can
+        open it to pick a model if it needs one.
       </p>
     );
   }

@@ -266,7 +266,7 @@ function Results({
               <Icon aria-hidden className="mt-1 size-3.5 shrink-0" />
               <span>
                 {task ? `${task.agent.name} · ${task.title}` : "A task"}
-                {state === "stopped" ? " · stopped" : state === "waiting" ? " · still paused" : ""}
+                {state === "stopped" ? " · stopped" : state === "waiting" ? " · Paused" : ""}
               </span>
             </li>
           );

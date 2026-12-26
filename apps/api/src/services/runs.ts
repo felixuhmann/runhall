@@ -17,7 +17,7 @@ import type { Delivery } from "../repositories/queue.ts";
 import type { Claim } from "../repositories/run-records.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { settleCalls } from "./calls.ts";
-import { deliver, settleTask } from "./tasks.ts";
+import { deliver, transition } from "./tasks.ts";
 import { toolsFor } from "./tools/registry.ts";
 import { logFailure } from "./failure-log.ts";
 import { enterAs } from "./gate.ts";
@@ -59,10 +59,12 @@ interface Work {
 
 async function pause(work: Work, reason: Reason, isCutOff = false) {
   await enterAs(work.runtime.database, work.job.workspaceId, work.reader, async ({ records }) => {
-    const { count } = await records.runs.pause(work.claim, reason, isCutOff);
-    if (count) {
-      await settleTask(records, work.job.conversationId);
-    }
+    await transition(
+      records,
+      work.job.conversationId,
+      () => records.runs.pause(work.claim, reason, isCutOff),
+      ({ count }) => count > 0,
+    );
   });
   return false;
 }
@@ -97,8 +99,11 @@ async function nextRequest(work: Work): Promise<boolean> {
     thread: await runs.thread(claim.conversationId),
     agent: await runs.agentOf(runId),
   }));
-  const context = { ...work, agentId: thread?.agent?.id ?? null };
-  if (agent && !(await settleCalls(context, await run((runs) => runs.pending(runId))))) {
+  const agentId = thread?.agent?.id ?? null;
+  if (
+    agentId &&
+    !(await settleCalls({ ...work, agentId }, await run((runs) => runs.pending(runId))))
+  ) {
     return false;
   }
   const found = await findModel(runtime, reader, workspaceId, thread?.model ?? null);
@@ -170,7 +175,7 @@ async function nextRequest(work: Work): Promise<boolean> {
           instructions: instructions.text,
           ...(isLast
             ? { messages: [...messages, { role: "user", content: LAST_STEP }] }
-            : { messages, tools: toolsFor(context) }),
+            : { messages, tools: toolsFor({ ...work, agentId }) }),
         }),
   });
 
@@ -208,10 +213,12 @@ async function nextRequest(work: Work): Promise<boolean> {
     claim: claim.claim,
   };
   return enterAs(runtime.database, workspaceId, reader, async ({ records }) => {
-    const more = await records.runs.saveStep(claim, step, isAnswer && !isLast);
-    if (agent && more === false) {
-      await settleTask(records, job.conversationId);
-    }
+    const more = await transition(
+      records,
+      job.conversationId,
+      () => records.runs.saveStep(claim, step, isAnswer && !isLast),
+      (next) => !!agent && next === false,
+    );
     // Writers in the same workspace share one usage row. Take it last.
     if (more !== null) {
       await records.runs.addUsage(step);

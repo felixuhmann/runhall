@@ -3,19 +3,21 @@ import type { Conversation, Task } from "@company/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, Play, Square } from "lucide-react";
 import { createContext, use, useEffect, useState } from "react";
-import { ErrorText } from "@/components/feedback";
+import { SendFailed } from "@/components/chat/send-failed";
 import { AgentFace } from "@/components/names";
 import { Button } from "@/components/ui/button";
-import { call } from "@/lib/api";
+import { call, codeOf } from "@/lib/api";
 import { mergeResponse, nameOf } from "@/lib/ask";
 import type { Work } from "@/lib/ask";
-import { explain, pauseText } from "@/lib/messages";
+import { pauseText } from "@/lib/messages";
 import { conversationQuery } from "@/lib/queries";
 import { useShell } from "@/routes/shell";
 
+type Open = (task: Task, from: string) => void;
+
 export const TaskContext = createContext<{
   conversation: Conversation;
-  open: (task: Task) => void;
+  open: Open;
 } | null>(null);
 
 export function TaskGroup({ work }: { work: Array<Work> }) {
@@ -33,15 +35,15 @@ export function TaskGroup({ work }: { work: Array<Work> }) {
   return (
     <section className="flex flex-col gap-1">
       <h3 className="text-sm font-medium">
-        {active ? "Working" : "Worked"} with {count === 1 ? "1 agent" : `${count} agents`}
+        {active ? "Working" : "Worked"} on {count === 1 ? "1 task" : `${count} tasks`}
       </h3>
       <ul className="divide-y rounded-xl border">
         {tasks.map((task) => (
           <TaskRow
-            key={task.id}
+            key={task.id + task.state + task.reason}
             task={task}
-            caller={thread.conversation.id}
-            open={() => thread.open(task)}
+            caller={thread.conversation}
+            open={thread.open}
           />
         ))}
       </ul>
@@ -105,7 +107,7 @@ function TimeTaken({ since, endedAt }: Task) {
   );
 }
 
-function TaskRow({ caller, task, open }: { caller: string; task: Task; open: () => void }) {
+function TaskRow({ caller, task, open }: { caller: Conversation; task: Task; open: Open }) {
   const client = useQueryClient();
   const {
     workspace: { id: workspaceId },
@@ -115,20 +117,44 @@ function TaskRow({ caller, task, open }: { caller: string; task: Task; open: () 
     // Both go through the thread that handed the task over, so they work for everyone who can
     // write there, also for those who cannot open the thread of the task.
     mutationFn: (action: "stopTask" | "continueTask") =>
-      call(endpoints[action], { workspaceId, conversationId: caller, taskId: task.id }, null),
+      call(endpoints[action], { workspaceId, conversationId: caller.id, taskId: task.id }, null),
     onSuccess: (update) => {
-      client.setQueryData(conversationQuery(workspaceId, caller).queryKey, (saved) =>
+      client.setQueryData(conversationQuery(workspaceId, caller.id).queryKey, (saved) =>
         mergeResponse(saved, update),
       );
     },
   });
+  const needsModel = reason === "model_removed" || codeOf(change.error) === "model_removed";
+  const pick = useMutation({
+    // Follow the visible rows. Copies of the same agent can occupy several levels.
+    mutationFn: async () => {
+      let parent = caller;
+      let next: Task | undefined = task;
+      while (next?.conversationId) {
+        const child: Conversation = await client.fetchQuery(
+          conversationQuery(workspaceId, next.conversationId),
+        );
+        if (child.run.status === "paused" && !child.model) {
+          open(next, parent.agent?.name ?? "");
+          return true;
+        }
+        parent = child;
+        next = child.tasks.find(
+          (it) => it.state === "waiting" && it.waitingOn?.id === task.waitingOn?.id,
+        );
+      }
+      return false;
+    },
+  });
+  const needsHelp =
+    needsModel && (!conversationId || pick.data === false || codeOf(pick.error) === "not_found");
   return (
     <li className="flex flex-wrap items-center gap-1 p-2">
       <button
         type="button"
         className="flex min-w-[60%] flex-1 items-center gap-3 rounded-lg p-2 text-left hover:bg-muted focus-visible:ring-2 disabled:pointer-events-none"
         disabled={!conversationId}
-        onClick={open}
+        onClick={() => open(task, caller.agent?.name ?? "")}
       >
         <AgentFace face={agent.face} />
         <span className="min-w-0 flex-1 text-sm wrap-anywhere">
@@ -143,14 +169,13 @@ function TaskRow({ caller, task, open }: { caller: string; task: Task; open: () 
         ) : null}
       </button>
       <span className="ml-auto flex gap-1">
-        {state === "waiting" && reason !== "deleted" ? (
+        {state === "waiting" && reason !== "deleted" && !needsHelp ? (
           <Button
             size="sm"
             variant="outline"
             aria-label={`Continue ${title}`}
-            disabled={change.isPending}
-            // Someone has to pick another model in that thread.
-            onClick={reason === "model_removed" ? open : () => change.mutate("continueTask")}
+            disabled={change.isPending || pick.isPending}
+            onClick={needsModel ? () => pick.mutate() : () => change.mutate("continueTask")}
           >
             <Play aria-hidden data-icon="inline-start" />
             Continue
@@ -169,7 +194,16 @@ function TaskRow({ caller, task, open }: { caller: string; task: Task; open: () 
           </Button>
         ) : null}
       </span>
-      {change.error ? <ErrorText>{explain(change.error)}</ErrorText> : null}
+      {needsHelp ? (
+        <p className="text-sm text-muted-foreground">
+          Ask someone who can open the thread with {task.waitingOn?.name ?? agent.name} to pick a
+          model.
+        </p>
+      ) : pick.error ? (
+        <SendFailed error={pick.error} />
+      ) : change.error ? (
+        <SendFailed error={change.error} />
+      ) : null}
     </li>
   );
 }

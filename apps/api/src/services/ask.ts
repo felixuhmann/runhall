@@ -3,6 +3,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { conversation as conversationContract, isUnderWay } from "@company/shared";
 import type {
   AskInput,
+  AskModel,
   Conversation,
   ConversationList,
   ConversationsInput,
@@ -17,9 +18,10 @@ import { namedIn, resultsIn, toScreen, usedBy } from "../domain/run.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { agentFor } from "./agents.ts";
 import { enter } from "./gate.ts";
-import { findDefaultModel, findModel, isSame } from "./models.ts";
+import type { Entry } from "./gate.ts";
+import { findDefaultModel, findModel, isSame, openModel } from "./models.ts";
 import { Problem } from "./problem.ts";
-import { settleTask, stopTree, visibleTasks } from "./tasks.ts";
+import { stopTree, transition, visibleTasks } from "./tasks.ts";
 import type { Actor, Runtime } from "./runtime.ts";
 
 interface Target {
@@ -229,6 +231,53 @@ export async function ask(
   });
 }
 
+/** Under the thread lock, check the owner's model and budget without leaving this transaction. */
+async function checkAllowed(
+  runtime: Runtime,
+  { records, workspace }: Entry,
+  conversationId: string,
+  model?: AskModel,
+) {
+  const { runs } = records;
+  const current = (await runs.thread(conversationId))?.model;
+  const picked = model ?? current;
+  if (!picked) {
+    throw new Problem("model_removed");
+  }
+  const found = await records.actingAs(workspace.ownerId, () =>
+    openModel(runtime, records.models, workspace.id, picked),
+  );
+  if ("refusal" in found) {
+    throw new Problem(found.refusal);
+  }
+  if (current && !isSame(current, picked)) {
+    throw new Problem("changed_elsewhere");
+  }
+  if (!current && !(await runs.pickModel(conversationId, picked))) {
+    throw new Problem("model_removed");
+  }
+}
+
+async function continuePaused(
+  runtime: Runtime,
+  entry: Entry,
+  conversationId: string,
+  run: NonNullable<Awaited<ReturnType<WorkspaceRecords["runs"]["hold"]>>>,
+  words: Parameters<WorkspaceRecords["runs"]["continue"]>[1],
+  model?: AskModel,
+) {
+  await checkAllowed(runtime, entry, conversationId, model);
+  const { records } = entry;
+  const edge = await records.tasks.of(conversationId);
+  await transition(records, conversationId, () =>
+    records.runs.continue(
+      { conversationId, runId: run.id, claim: run.claim, reason: run.reason },
+      words,
+      edge && !edge.endedAt ? run.requestId : undefined,
+    ),
+  );
+}
+
 export async function say(
   runtime: Runtime,
   actor: Actor,
@@ -237,35 +286,15 @@ export async function say(
 ): Promise<Conversation> {
   const { database } = runtime;
   const request = { userId: actor.id, workspaceId };
-  const kept = await enter(database, request, ({ records }) => records.runs.thread(conversationId));
-  const found = await findModel(
-    runtime,
-    { userId: actor.id },
-    workspaceId,
-    model ?? kept?.model ?? null,
-  );
   await database.queue.ready();
   return enter(database, { ...request, lock: "shared" }, async (entry) => {
     const { records } = entry;
     const { runs } = records;
-    /** The thread keeps its model. Only one that was removed is replaced, and never by itself. */
-    const checkAllowed = async () => {
-      if ("refusal" in found) {
-        throw new Problem(found.refusal);
-      }
-      const current = (await runs.thread(conversationId))?.model;
-      if (current && !isSame(current, found.ask.picked)) {
-        throw new Problem("changed_elsewhere");
-      }
-      if (!current && !(model && (await runs.pickModel(conversationId, model)))) {
-        throw new Problem("model_removed");
-      }
-    };
     const run = await runs.hold(conversationId);
     if (!run) {
       throw new Problem("not_found");
     }
-    const { id: runId, status, claim, reason } = run;
+    const { id: runId, status } = run;
     const said = await runs.said(conversationId, id);
     if (
       said &&
@@ -300,21 +329,14 @@ export async function say(
         said.runId === runId &&
         !(await runs.hasContinuedAfter({ conversationId, runId }, said.position)));
     if (status === "paused" && isContinue) {
-      await checkAllowed();
       const words = said
         ? { id: randomUUID(), text: null, delegateTo: null }
         : { id, text, delegateTo: handOff(mention) };
-      const edge = await records.tasks.of(conversationId);
-      await runs.continue(
-        { conversationId, runId, claim, reason },
-        { ...words, by: actor.id },
-        edge && !edge.endedAt ? run.requestId : undefined,
-      );
-      await settleTask(records, conversationId);
+      await continuePaused(runtime, entry, conversationId, run, { ...words, by: actor.id }, model);
     } else if (!said && text !== null) {
       if (isUnderWay(status)) {
         if (model) {
-          await checkAllowed();
+          await checkAllowed(runtime, entry, conversationId, model);
         }
         await runs.setHandOffs(runId, 0);
         await runs.addMessage(
@@ -322,17 +344,18 @@ export async function say(
           { id, text, by: actor.id, delegateTo: handOff(mention) },
         );
       } else {
-        await checkAllowed();
+        await checkAllowed(runtime, entry, conversationId, model);
         const agent = thread?.agent;
         const version = agent ? (await agentFor(entry, agent.id)).number : null;
         const edge = await records.tasks.of(conversationId);
-        await runs.followUp(
-          { userId: actor.id, version },
-          { conversationId, runId: randomUUID() },
-          { id, text, delegateTo: handOff(mention) },
-          edge && !edge.endedAt ? run.requestId : undefined,
+        await transition(records, conversationId, () =>
+          runs.followUp(
+            { userId: actor.id, version },
+            { conversationId, runId: randomUUID() },
+            { id, text, delegateTo: handOff(mention) },
+            edge && !edge.endedAt ? run.requestId : undefined,
+          ),
         );
-        await settleTask(records, conversationId);
       }
     }
     return describe(records, conversationId);
@@ -410,12 +433,14 @@ export function stopTask(
  * has to pick another model there.
  */
 export async function continueTask(
-  { database }: Runtime,
+  runtime: Runtime,
   actor: Actor,
   { workspaceId, conversationId, taskId }: Target & { taskId: string },
 ) {
+  const { database } = runtime;
   await database.queue.ready();
-  return enter(database, { userId: actor.id, workspaceId, lock: "shared" }, async ({ records }) => {
+  return enter(database, { userId: actor.id, workspaceId, lock: "shared" }, async (entry) => {
+    const { records } = entry;
     const { runs, tasks } = records;
     if (!(await runs.thread(conversationId))) {
       throw new Problem("not_found");
@@ -426,10 +451,10 @@ export async function continueTask(
         ? [edge.conversationId]
         : [];
     for (const id of threads) {
-      await records.stopAsReader(id, async () => {
+      await records.asThreadReader(id, async () => {
         const run = await runs.hold(id);
         if (run?.status !== "paused") {
-          const below = await tasks.from(id, true);
+          const below = await tasks.open(id);
           threads.push(
             ...below.flatMap((it) =>
               it.state === "waiting" && it.conversationId ? [it.conversationId] : [],
@@ -437,16 +462,12 @@ export async function continueTask(
           );
           return;
         }
-        if (!(await runs.thread(id))?.model) {
-          return;
-        }
-        const own = await tasks.of(id);
-        await runs.continue(
-          { conversationId: id, runId: run.id, claim: run.claim, reason: run.reason },
-          { id: randomUUID(), text: null, delegateTo: null, by: actor.id },
-          own && !own.endedAt ? run.requestId : undefined,
-        );
-        await settleTask(records, id);
+        await continuePaused(runtime, entry, id, run, {
+          id: randomUUID(),
+          text: null,
+          delegateTo: null,
+          by: actor.id,
+        });
       });
     }
     return describe(records, conversationId);

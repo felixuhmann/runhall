@@ -37,57 +37,58 @@ export function workspaceRecords(
   queue: Queue,
 ) {
   const { workspaceId } = scope;
+  let current = scope;
+  // A thread reader can briefly need the owner's scope to check the model before Continue.
+  const as = async <T>(next: typeof scope, work: () => Promise<T>): Promise<T> => {
+    const previous = current;
+    await enterScope(tx, next);
+    current = next;
+    try {
+      return await work();
+    } finally {
+      current = previous;
+      await enterScope(tx, previous);
+    }
+  };
   return {
     pages: pageRecords(tx, workspaceId),
     readRoles: readRoleRecords(tx, workspaceId),
     models: modelRecords(tx, workspaceId),
     runs: runRecords(tx, workspaceId, queue),
     tasks: taskRecords(tx, workspaceId, queue),
-    /** Stop follows only task edges. Each child may have a different reader. */
-    stopAsReader: async (conversationId: string, work: () => Promise<void>) => {
+    /** Stop and Continue follow task edges. Each child may have a different reader. */
+    asThreadReader: async (conversationId: string, work: () => Promise<void>) => {
       const reader = await threadReader(tx, conversationId);
       if (!reader) {
         return;
       }
-      await enterScope(
-        tx,
+      await as(
         "userId" in reader
           ? { workspaceId, userId: reader.userId, actorId: reader.signsAs ?? reader.userId }
           : { workspaceId, ...reader },
+        work,
       );
-      try {
-        await work();
-      } finally {
-        await enterScope(tx, scope);
-      }
     },
     agents: agentRecords(tx, workspaceId),
 
-    /**
-     * Runs `work` with the access of someone else, whose threads the acting person cannot see. Only
-     * for ending what they no longer may do, and for asking what they can open.
-     */
-    actingAs: async <T>(who: string | { agentId: string }, work: () => Promise<T>): Promise<T> => {
-      await enterScope(
-        tx,
+    /** Check access, read the owner's model settings, or end work a person can no longer do. */
+    actingAs: <T>(who: string | { agentId: string }, work: () => Promise<T>) =>
+      as(
         typeof who === "string"
           ? { userId: who, workspaceId }
           : { workspaceId, agentId: who.agentId, privateTo: null },
-      );
-      try {
-        return await work();
-      } finally {
-        await enterScope(tx, scope);
-      }
-    },
+        work,
+      ),
 
-    /** Holds until the transaction ends. Queries after it see what the previous holder committed. */
+    // Queue before taking the row lock. Otherwise new readers can pass a waiting Stop forever.
+    // Keep the row lock for writers and foreign keys that meet us on the workspace itself.
     lock: async () => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${workspaceId}::uuid::text, 0))`;
       await tx.$queryRaw`SELECT 1 FROM "workspace" WHERE "id" = ${workspaceId}::uuid FOR UPDATE`;
     },
 
-    /** Several can hold this at once, but none while someone holds `lock`. */
     lockShared: async () => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(hashtextextended(${workspaceId}::uuid::text, 0))`;
       await tx.$queryRaw`SELECT 1 FROM "workspace" WHERE "id" = ${workspaceId}::uuid FOR SHARE`;
     },
 

@@ -7,6 +7,12 @@ Implementation notes for [agents working together](../../architecture/README.md#
 - Stop takes the workspace lock before any run and follows open tasks in their own scopes in one transaction. This gives the person a definite answer when Stop returns. Its cost grows with the number of open descendants. Delivery stays on its own queue so the last commit always has a chance to see its siblings.
 - One worker can lose its claim after saving a step. Each write and its receipt commit together. The next worker reads only unsettled calls. A replacement job on Continue has its own ID so an older job cannot take a newer claim.
 
+## Stop and Continue on a row
+
+A stream of hand-offs could take shared row locks ahead of a waiting Stop until its transaction timed out. A transaction advisory lock now queues work by workspace before the row lock. We kept the row lock because a direct update or foreign key check still needs to wait. Both locks last through the run change and its task update.
+
+Continue on a row checks the same model and budget as Continue in the paused thread. The check runs inside the existing transaction. A second transaction could get stuck behind a waiting Stop that needs the first one to finish. Picking a replacement model requires access to the paused thread.
+
 ## Returning to the request
 
 Eight hand-offs can run. The ninth waits for Continue before making a model request. When answers start a new run, it keeps the person and request that handed over the work, even if a different person has since asked another question. An agent stopping its own task hears about it once in the tool receipt. A person stopping a task still sends the caller a report. Deleting the caller stops all its open work.

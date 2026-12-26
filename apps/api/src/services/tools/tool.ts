@@ -14,6 +14,7 @@ export interface RunContext {
 }
 
 export interface Call extends RunContext {
+  agentId: string;
   records: WorkspaceRecords;
   run: NonNullable<Awaited<ReturnType<WorkspaceRecords["runs"]["hold"]>>>;
   step: number;

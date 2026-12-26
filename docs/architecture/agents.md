@@ -106,12 +106,13 @@ sequenceDiagram
 - **The called agent acts as itself**, with its own access, tools and computer. A private agent reads as its person and signs as itself.
 - **An agent can ask whoever a person with its access could ask.** A public agent reaches agents whose roles it holds. A private agent reaches those its person can use. Public agents do not call private ones.
 - **Reading follows the same rule.** A public agent finds shared threads of agents it can ask. A private agent finds what its person can open. A task from an **Only me** thread is **Only me** too.
-- **People see it all.** The message shows “Working with 2 agents” with a row for each: name, current step, time, **Stop**. A click opens the thread beside the chat, where people can write too. Tasks stay out of the thread list. Step 5 adds search.
+- **People see it all.** The message shows “Working on 2 tasks” with a row for each: name, current step, time, **Stop**. A click opens the thread beside the chat if you have access. **Results came back** lists the tasks that returned, including those stopped, and marks waiting siblings **Paused**. Tasks stay out of the thread list. Step 5 adds search.
+- **Continue on a row** resumes the paused work below it. Anyone who can write to the caller can do this. The same model and budget checks apply as in the paused thread. If a model is missing, Continue opens the thread that needs one. If you cannot reach it, the row tells you whom to ask.
 - **A question from a task appears where the person asked.** It is one saved request, shown in both threads. The calling agent may answer a question. Only a person decides an approval.
-- **Stop ends the tasks below it too.** The server follows the open tasks under one workspace lock. A row stops only that branch. Deleting the caller also stops all the work it handed over. Threads from `start_thread` go on.
+- **Stop ends the tasks below it too.** The server follows the open tasks under one exclusive workspace lock. A transaction advisory lock queues new readers behind a waiting Stop before they reach the workspace row. A row stops only that branch. Deleting the caller also stops all the work it handed over. Threads from `start_thread` go on.
 - **Limits.** Five tasks of one request run at once and the rest wait. Eight hand-offs in a row can run without a person. The ninth pauses before it starts, names the next agent and offers **Continue**. The workspace budget covers everything.
 
-Step 4 is built. [Agent runs](agent-runs.md#handing-over-work) describes the registry, calls, delivery jobs and limits. A task stores the answer position so a caller that lost its role cannot read it. The composer sends a person or agent ID. A row stops through `POST /conversations/:conversationId/tasks/:taskId/stop` in its workspace.
+Step 4 is built. [Agent runs](agent-runs.md#handing-over-work) describes the registry, calls, delivery jobs and limits. A task stores the answer position so a caller that lost its role cannot read it. The composer sends a person or agent ID. A row uses `POST /conversations/:conversationId/tasks/:taskId/stop` or `/continue` in its workspace.
 
 ## Owners, snooze and settle
 

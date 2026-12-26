@@ -13,7 +13,10 @@ import {
   join,
   jobsOf,
   modelServer,
+  outcome,
   person,
+  problem,
+  setBudget,
   pickModel,
   read,
   say,
@@ -132,6 +135,107 @@ it("delivers a waiting sibling by name, then its result after Continue", async (
   const done = await received(target, 2);
   expect(done.events.at(-1)).toMatchObject({ text: expect.stringContaining("Continued.") });
 });
+
+it("queues later readers behind Stop while a shared workspace lock is held", async () => {
+  const { ask, workspaceId } = await team();
+  const target = await ask(calls(delegate(task("Wait 30000"))));
+  const { run } = await untilRun(owner, target, "complete");
+  const [stopping, later] = await unrestricted(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM workspace WHERE id = ${workspaceId}::uuid FOR SHARE`;
+    const stopping = owner.ask(endpoints.stopRun, target, { runId: run.id });
+    await untilBlocked(tx);
+    // Without a queue, this reader can join the existing holder ahead of Stop.
+    const later = read(jay, target);
+    await untilBlocked(tx, 2);
+    return [stopping, later] as const;
+  });
+  expect((await stopping).run.status).toBe("stopped");
+  expect((await later).tasks).toMatchObject([{ state: "stopped", open: false }]);
+});
+
+it("stops a thread and a row and deletes an agent while circles hand work on", async () => {
+  const { ask, create, workspaceId, agentId } = await team();
+  const reviewer = await create("Reviewer");
+  const third = await create("Third");
+  const [root, branch, removed] = await Promise.all([
+    ask(`Circle ${reviewer} ${agentId}`),
+    ask(`Circle ${reviewer} ${agentId}`),
+    ask(`Circle ${third} ${reviewer}`),
+  ]);
+  const taskId = await vi.waitFor(
+    async () => {
+      const { tasks } = await stored(workspaceId);
+      const callers = new Set(tasks.map((it) => it.callerConversationId));
+      for (const target of [root, branch, removed]) {
+        expect(callers.has(target.conversationId)).toBe(true);
+      }
+      return tasks.find((it) => it.callerConversationId === branch.conversationId)?.id ?? "";
+    },
+    { timeout: 15_000 },
+  );
+  await Promise.all([
+    stop(owner, root),
+    owner.ask(endpoints.stopTask, { ...branch, taskId }, null),
+    owner.ask(endpoints.deleteAgent, { workspaceId, agentId: third }, null),
+  ]);
+  expect((await read(owner, root)).tasks).toMatchObject([{ state: "stopped", open: false }]);
+  expect((await received(branch)).tasks).toMatchObject([{ state: "stopped", open: false }]);
+  expect((await received(removed)).tasks).toMatchObject([{ reason: "deleted", open: false }]);
+  const { runs, tasks, log } = await stored(workspaceId);
+  expect(runs.every((it) => it.status === "complete" || it.status === "stopped")).toBe(true);
+  expect(tasks.every((it) => it.reportedAt)).toBe(true);
+  expect(log.filter((it) => it.kind === "results")).toHaveLength(2);
+});
+
+async function pausedTask() {
+  const { ask, workspaceId } = await team();
+  const target = await ask(calls(delegate(task("Pause here"))));
+  const row = await vi.waitFor(
+    async () => {
+      const [row] = (await read(owner, target)).tasks;
+      expect(row?.state).toBe("waiting");
+      return row;
+    },
+    { timeout: 15_000 },
+  );
+  return {
+    key: { ...target, taskId: row?.id ?? "" },
+    leaf: { workspaceId, conversationId: row?.conversationId ?? "" },
+  };
+}
+
+it("continues once when two people press Continue on a row together", async () => {
+  const { key, leaf } = await pausedTask();
+  await Promise.all([owner, jay].map((actor) => actor.ask(endpoints.continueTask, key, null)));
+  await untilRun(owner, leaf, "complete");
+  const { log } = await stored(key.workspaceId);
+  expect(log.filter((it) => it.kind === "continued")).toHaveLength(1);
+});
+
+it.each(["budget_used_up", "model_removed"] as const)(
+  "refuses Continue on the row exactly as in the thread for %s",
+  async (reason) => {
+    const { key, leaf } = await pausedTask();
+    const { workspaceId } = key;
+    if (reason === "budget_used_up") {
+      await setBudget(owner, workspaceId, { unit: "usd", amount: 0.0001 });
+    } else {
+      const { model } = await read(owner, leaf);
+      await owner.ask(
+        endpoints.removeConnection,
+        { workspaceId, connectionId: model?.connectionId ?? "" },
+        null,
+      );
+    }
+    const before = await jobsOf(leaf);
+    const inThread = await outcome(jay.call(endpoints.say, leaf, { id: randomUUID(), text: null }));
+    expect(inThread).toEqual(problem(409, reason));
+    expect(await outcome(jay.call(endpoints.continueTask, key, null))).toEqual(inThread);
+    expect(await jobsOf(leaf)).toHaveLength(before.length);
+    const { log } = await stored(workspaceId);
+    expect(log.filter((it) => it.kind === "continued")).toEqual([]);
+  },
+);
 
 it("continues what is paused two levels down from the row in the thread that handed over", async () => {
   const { ask, create } = await team();
@@ -802,6 +906,22 @@ it("explains refusals, pauses and accepted work without promising a result for a
   }
   expect(result.tasks).toHaveLength(2);
   await stop(owner, mixed);
+});
+
+it("requires a task ID for read and stop", async () => {
+  const { ask } = await team();
+  const target = await ask(
+    "Missing IDs. " +
+      calls(
+        { name: "tasks", input: { action: "read" } },
+        { name: "tasks", input: { action: "stop" } },
+      ),
+  );
+  await untilRun(owner, target, "complete");
+  expect(pairsIn("Missing IDs.")).toMatchObject([
+    { content: expect.stringContaining("taskId") },
+    { content: expect.stringContaining("taskId") },
+  ]);
 });
 
 it("rejects all eleven tasks in one call and leaves no unpaired call", async () => {

@@ -7,7 +7,7 @@ import type { RunContext } from "./tools/tool.ts";
 
 /** Each effect commits with its result under the claim. After a crash only missing calls remain. */
 export async function settleCalls(
-  context: RunContext & { claim: Claim; signal: AbortSignal },
+  context: RunContext & { agentId: string; claim: Claim; signal: AbortSignal },
   calls: Awaited<ReturnType<WorkspaceRecords["runs"]["pending"]>>,
 ) {
   const { runtime, job, reader, claim, signal } = context;
@@ -36,7 +36,7 @@ export async function settleCalls(
         });
         if (
           call === calls.at(-1) &&
-          (await tasks.from(job.conversationId, true)).some((task) => task.endedAt)
+          (await tasks.open(job.conversationId)).some((task) => task.endedAt)
         ) {
           await tasks.notify(job.conversationId);
         }
