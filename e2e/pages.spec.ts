@@ -79,8 +79,10 @@ async function write(page: Page, words: string) {
   await page.keyboard.type(words);
 }
 
+const pressSave = (page: Page) => page.keyboard.press("ControlOrMeta+s");
+
 async function saveNow(page: Page) {
-  await page.keyboard.press("ControlOrMeta+s");
+  await pressSave(page);
   await expect(page.getByTitle("Saved", { exact: true })).toBeVisible();
 }
 
@@ -431,10 +433,12 @@ test("a save that meets a newer version keeps the draft until its writer decides
   await mira.goto(workspace + "/brain");
   const plan = await seedPage(mira, "Plan", "We launch on May 4.");
   await ana.goto(plan);
-  await textOf(ana).fill("We launch on May 11.");
+  await expect(textOf(ana)).toHaveText("We launch on May 4.");
 
   await textOf(mira).fill("We launch in June.");
   await saveNow(mira);
+  await textOf(ana).fill("We launch on May 11.");
+  await pressSave(ana);
 
   const alert = ana.getByRole("alert");
   await expect(alert).toContainText("Mira Klein saved version 2");
@@ -459,6 +463,7 @@ test("a save that meets a newer version keeps the draft until its writer decides
   await write(ana, " Maybe.");
   await saveNow(ana);
   await textOf(mira).fill("We never launch.");
+  await pressSave(mira);
   await expect(mira.getByRole("alert")).toContainText("Ana Rivera saved version");
   await button(mira, "Discard my changes").click();
   await expect(textOf(mira)).toHaveText("We launch on May 11. Or 12. Maybe.");
@@ -721,6 +726,7 @@ test("a lost answer never saves a change twice", async ({ browser }) => {
   await seedPage(page, "Ideas", "");
   await loseAnswer(page, "**/api/workspaces/*/pages/*");
   await textOf(page).fill("One");
+  await pressSave(page);
   await expect(page.getByRole("alert")).toBeVisible();
   await saveNow(page);
   await expect(page.getByRole("alert")).toHaveCount(0);
