@@ -74,10 +74,14 @@ export function DocumentEditor({
   }));
   useEffect(() => {
     if (caret === "title") {
-      titleBox.current?.focus();
-      if (start.title === NEW_PAGE_TITLE) {
-        titleBox.current?.select();
-      }
+      // If the panel of Search goes away in this very moment, it has already queued giving the focus
+      // back to its button. This must come after that.
+      queueMicrotask(() => {
+        titleBox.current?.focus();
+        if (start.title === NEW_PAGE_TITLE) {
+          titleBox.current?.select();
+        }
+      });
     } else if (caret !== null) {
       text.current?.focus(caret);
     }

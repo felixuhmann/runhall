@@ -556,6 +556,27 @@ test("a new page is there at once and waits for its title", async ({ browser }) 
   await expect(page.getByLabel("Title", { exact: true })).toHaveValue("Ideas");
   await expect(textOf(page).getByRole("strong")).toHaveText("umbrellas");
   await expect(inList(page, "Untitled")).toHaveCount(0);
+
+  await search(page, "new page");
+  // This time the panel has faded out in the very moment in which the page opens.
+  await page.evaluate(() => {
+    const push = history.pushState.bind(history);
+    const opened = new Promise<void>((resolve) => {
+      history.pushState = (...entry) => {
+        push(...entry);
+        resolve();
+      };
+    });
+    const { getAnimations } = Element.prototype;
+    Element.prototype.getAnimations = function untilOpened() {
+      return getAnimations
+        .call(this)
+        .map((animation) => Object.defineProperty(animation, "finished", { value: opened }));
+    };
+  });
+  await page.keyboard.press("Enter");
+  await expect(page.getByLabel("Title", { exact: true })).toHaveValue("Untitled");
+  await expect(page.getByLabel("Title", { exact: true })).toBeFocused();
 });
 
 test("a page added with / links to itself by its current title", async ({ browser }) => {
