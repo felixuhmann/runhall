@@ -60,6 +60,8 @@ const actions = {
     actor.call(endpoints.removeMember, { workspaceId, userId: other.id }, null),
   sendReset: (actor: Person, workspaceId: string) =>
     actor.call(endpoints.sendPasswordReset, { workspaceId, userId: other.id }, null),
+  setBudget: (actor: Person, workspaceId: string) =>
+    actor.call(endpoints.setBudget, { workspaceId }, { budget: { unit: "tokens", amount: 20 } }),
   transfer: (actor: Person, workspaceId: string) =>
     actor.call(endpoints.transferOwnership, { workspaceId }, { userId: other.id }),
   delete: (actor: Person, workspaceId: string) =>
@@ -75,12 +77,13 @@ const every: Array<ActionName> = [
   "changeRole",
   "remove",
   "sendReset",
+  "setBudget",
   "transfer",
   "delete",
 ];
 const permitted: Record<keyof typeof people, Array<ActionName>> = {
   owner: every,
-  admin: every.filter((name) => !["transfer", "delete"].includes(name)),
+  admin: every.filter((name) => !["setBudget", "transfer", "delete"].includes(name)),
   member: [],
 };
 
