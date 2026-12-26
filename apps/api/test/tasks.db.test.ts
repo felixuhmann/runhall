@@ -9,6 +9,7 @@ import {
   releaseDeliveries,
   unrestricted,
   join,
+  modelServer,
   person,
   pickModel,
   read,
@@ -128,9 +129,27 @@ it("delivers a waiting sibling by name, then its result after Continue", async (
 
 it("takes messages and results that arrived during the last answer in the same run", async () => {
   const { ask } = await team();
-  const target = await ask("Slow answer. " + calls(delegate(task("Wait 700"))));
-  await vi.waitFor(async () => expect((await read(owner, target)).tasks).toHaveLength(1));
-  await say(jay, target, "Please include June.");
+  const entered = Promise.withResolvers<void>();
+  const released = Promise.withResolvers<void>();
+  modelServer.holdNext(
+    ({ messages }) => messages.at(-1)?.role === "tool",
+    () => {
+      entered.resolve();
+      return released.promise;
+    },
+  );
+  const target = await ask(calls(delegate(task("Wait 700"))));
+  try {
+    await entered.promise;
+    await say(jay, target, "Please include June.");
+    await vi.waitFor(
+      async () =>
+        expect((await read(owner, target)).events.some((it) => it.kind === "results")).toBe(true),
+      { timeout: 15_000 },
+    );
+  } finally {
+    released.resolve();
+  }
   const done = await received(target);
   expect(done.earlier).toHaveLength(0);
   expect(done.events.filter(({ kind }) => kind === "step")).toHaveLength(3);

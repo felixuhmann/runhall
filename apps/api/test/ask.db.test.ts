@@ -93,6 +93,7 @@ describe.concurrent("asking", () => {
       id: target.conversationId,
       agent: null,
       shared: false,
+      tasks: [],
       names: { [member.id]: "Member" },
       model: { connectionId: expect.any(String), model: "researcher" },
       events: [
@@ -788,7 +789,7 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
     parentId: parent.id,
     access: { kind: "selected", readerIds: [member.id], roleIds: [roleId] },
   });
-  const model = await pickModel(owner, workspaceId, "works");
+  const model = await pickModel(owner, workspaceId, "teammate");
   await setBudget(owner, workspaceId, { unit: "usd", amount: 5 });
   const agentId = randomUUID();
   await owner.ask(
@@ -803,7 +804,9 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
     },
   );
   await owner.ask(endpoints.shareAgent, { workspaceId, agentId }, { userIds: [member.id] });
-  await untilRun(member, await askNew(member, workspaceId, "Who?", agentId), "complete");
+  const question =
+    'Calls: [{"name":"delegate","input":{"tasks":[{"title":"Check","task":"Check."}]}}]';
+  await untilRun(member, await askNew(member, workspaceId, question, agentId), "complete");
   await addPage(owner, other);
   const untouched = await stored(other);
   const before = Object.entries(await stored(workspaceId));

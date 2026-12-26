@@ -122,21 +122,20 @@ function teammate({ messages }: ChatRequest): Reply {
     return say(
       first.includes("Calls:") || first.includes("Circle")
         ? "I used the reports. " + text
-        : "I used the reports to prepare the May figures. The outline was stopped.",
+        : text.includes("· stopped")
+          ? "I used the reports to prepare the May figures. One task was stopped."
+          : "I used the reports to prepare the May figures and outline.",
     );
   }
   if (last?.role === "tool") {
-    return {
-      ...say(
-        first.includes("Show tools") || first.startsWith("Task ")
-          ? messages
-              .filter((it) => it.role === "tool")
-              .map((it) => String(it.content))
-              .join("\n")
-          : "I handed over the work.",
-      ),
-      wait: { first: first.includes("Slow answer") ? 2000 : 0 },
-    };
+    return say(
+      first.includes("Show tools") || first.startsWith("Task ")
+        ? messages
+            .filter((it) => it.role === "tool")
+            .map((it) => String(it.content))
+            .join("\n")
+        : "I handed over the work.",
+    );
   }
   if (text.includes("Continue.")) {
     return say("Continued.");
@@ -489,6 +488,7 @@ interface ReceivedRequest {
 
 export async function startModelServer(port = 0) {
   const requests: Array<ReceivedRequest> = [];
+  let hold: ((request: ChatRequest) => Promise<void> | undefined) | undefined;
 
   async function handle(request: IncomingMessage, response: ServerResponse) {
     const { method, url: path = "" } = request;
@@ -508,6 +508,9 @@ export async function startModelServer(port = 0) {
       received.isCancelled = !response.writableEnded;
     });
     if (path.endsWith("/chat/completions")) {
+      if (hold) {
+        await hold(chatRequest.parse(body));
+      }
       await send(answer(body, authorization), response);
     } else {
       const list = { kind: "json", status: 200, body: { object: "list", data: models } } as const;
@@ -528,6 +531,15 @@ export async function startModelServer(port = 0) {
     address: origin + "/v1",
     unlisted: origin + "/unlisted",
     requests,
+    holdNext: (matches: (request: ChatRequest) => boolean, untilReleased: () => Promise<void>) => {
+      hold = (request) => {
+        if (!matches(request)) {
+          return;
+        }
+        hold = undefined;
+        return untilReleased();
+      };
+    },
     close: () => {
       server.closeAllConnections();
       server.close();
