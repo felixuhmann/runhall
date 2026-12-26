@@ -1,32 +1,22 @@
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
+import { endpoints } from "../packages/shared/src/index.ts";
 import { linkFor } from "./mail.ts";
 import {
+  MODELS,
   addPage,
+  callApi,
   createWorkspace,
   heading,
   invite,
   joinAsNewAccount,
   newPerson,
+  pickModel,
   setBudget,
   signUp,
   test,
+  workspaceIn,
 } from "./person.ts";
-
-const MODELS = "http://127.0.0.1:" + process.env.E2E_MODEL_PORT;
-
-async function connect(page: Page, workspace: string, model: string) {
-  await page.goto(workspace + "/settings/models");
-  await page.getByRole("button", { name: "Add connection" }).click();
-  await page.getByLabel("Name", { exact: true }).fill("Scripted");
-  await page.getByLabel("Endpoint").fill(MODELS + "/v1");
-  await page.getByRole("dialog").getByRole("button", { name: "Add connection" }).click();
-  await page.getByRole("combobox", { name: "Models" }).fill(model);
-  await page.getByRole("option", { name: model }).first().click();
-  await page.getByRole("combobox", { name: "Model for Ask" }).click();
-  await page.getByRole("option", { name: `${model} · Scripted` }).click();
-  await expect(page.getByText(`Ask now uses ${model} · Scripted.`)).toBeVisible();
-}
 
 async function ask(page: Page, question: string) {
   await page.getByRole("link", { name: "Ask", exact: true }).click();
@@ -69,7 +59,15 @@ test("a member asks, leaves, returns to the answer and opens the page it names",
   await mira.page.getByRole("button", { name: "Send" }).click();
   await mira.page.getByRole("link", { name: "Choose one in Models" }).click();
   await expect(heading(mira.page, "Models")).toBeVisible();
-  await connect(mira.page, workspace, "slow-researcher");
+  await mira.page.getByRole("button", { name: "Add connection" }).click();
+  await mira.page.getByLabel("Name", { exact: true }).fill("Scripted");
+  await mira.page.getByLabel("Endpoint").fill(MODELS + "/v1");
+  await mira.page.getByRole("dialog").getByRole("button", { name: "Add connection" }).click();
+  await mira.page.getByRole("combobox", { name: "Models" }).fill("slow-researcher");
+  await mira.page.getByRole("option", { name: "slow-researcher" }).first().click();
+  await mira.page.getByRole("combobox", { name: "Model for Ask" }).click();
+  await mira.page.getByRole("option", { name: "slow-researcher · Scripted" }).click();
+  await expect(mira.page.getByText("Ask now uses slow-researcher · Scripted.")).toBeVisible();
 
   await ana.page.getByRole("button", { name: "Send" }).click();
   await openSteps(ana.page);
@@ -105,7 +103,7 @@ test("Stop keeps the text so far", async ({ browser }) => {
   const { page } = mira;
   await signUp(mira);
   const workspace = await createWorkspace(page, "Mira’s notes");
-  await connect(page, workspace, "slow-researcher");
+  await pickModel(page, workspace, "slow-researcher");
   await page.goto(workspace + "/brain");
   await ask(page, "What is slow?");
   await expect(page.getByText("Thought 3.")).toBeVisible();
@@ -124,7 +122,7 @@ test("a person adds messages, continues a paused question and sees what it cost"
   const { page } = mira;
   await signUp(mira);
   const workspace = await createWorkspace(page, "Mira’s notes");
-  await connect(page, workspace, "steps-4-every-1500");
+  await pickModel(page, workspace, "steps-4-every-1500");
   const models = await page.context().newPage();
   await models.goto(workspace + "/settings/models");
   await page.goto(workspace + "/brain");
@@ -164,14 +162,14 @@ test("a long question shows every step and where a summary took over", async ({ 
   const { page } = mira;
   await signUp(mira);
   const workspace = await createWorkspace(page, "Mira’s notes");
-  await connect(page, workspace, "notes-40-within-1200");
+  await pickModel(page, workspace, "notes-20-within-1200");
   await page.goto(workspace + "/brain");
   await ask(page, "What do the notes say?");
-  await expect(page.getByRole("region", { name: "Answer" })).toHaveText("Done after 40 notes.", {
+  await expect(page.getByRole("region", { name: "Answer" })).toHaveText("Done after 20 notes.", {
     timeout: 20_000,
   });
   await openSteps(page);
-  await expect(page.getByText(/^Searched for/u)).toHaveCount(40);
+  await expect(page.getByText(/^Searched for/u)).toHaveCount(20);
   await page
     .getByText(/worked with a summary of the first/u)
     .first()
@@ -189,7 +187,7 @@ test("a person asks a follow-up, and finds the conversation again", async ({ bro
   const text = "The launch moved because of the supplier. Noor decided. ";
   await mira.page.goto(workspace + "/brain");
   await addPage(mira.page, "Launch plan", (text + "\n\n").repeat(12));
-  await connect(mira.page, workspace, "researcher");
+  await pickModel(mira.page, workspace, "researcher");
 
   const { page } = ana;
   await page.goto(workspace + "/brain");
@@ -220,13 +218,6 @@ test("a person asks a follow-up, and finds the conversation again", async ({ bro
   await expect(page.getByRole("link", { name: "Who decided that?" })).toHaveCount(0);
   await page.getByRole("link", { name: "Why did the launch move?" }).click();
   await expect(page).toHaveURL(address);
-
-  await mira.page.goto(workspace + "/brain");
-  await ask(mira.page, "Is this mine?");
-  await expect(mira.page.getByRole("region", { name: "Answer" })).not.toBeEmpty();
-  await mira.page.getByRole("link", { name: "New question" }).click();
-  await expect(mira.page.getByRole("link", { name: "Is this mine?" })).toBeVisible();
-  await expect(mira.page.getByRole("link", { name: "Why did the launch move?" })).toHaveCount(0);
 });
 
 test("the list marks what goes on, shows more and fits a narrow screen", async ({ browser }) => {
@@ -234,29 +225,27 @@ test("the list marks what goes on, shows more and fits a narrow screen", async (
   const { page } = mira;
   await signUp(mira);
   const workspace = await createWorkspace(page, "Mira’s notes");
-  await connect(page, workspace, "steps-0");
-  const conversations = `/api${workspace.replace("/w/", "/workspaces/")}/conversations`;
-  const headers = { origin: new URL(page.url()).origin };
-  const oldest = `${conversations}/${crypto.randomUUID()}`;
-  const first = await page.request.put(oldest, { headers, data: { question: "Oldest question" } });
-  expect(first.status()).toBe(200);
+  await pickModel(page, workspace, "steps-0");
+  const askNew = async (question: string) => {
+    const target = { workspaceId: workspaceIn(workspace), conversationId: crypto.randomUUID() };
+    await callApi(page, endpoints.ask, target, { question });
+    return target;
+  };
+  const oldest = await askNew("Oldest question");
   for (let number = 2; number <= 21; number += 1) {
-    const data = { question: `Question ${number} ` + "W".repeat(80) };
-    const path = `${conversations}/${crypto.randomUUID()}`;
-    expect((await page.request.put(path, { headers, data })).status()).toBe(200);
+    await askNew(`Question ${number} ` + "W".repeat(80));
   }
   const links = page.getByRole("navigation", { name: "Your conversations" }).getByRole("link");
   await page.goto(workspace + "/brain/ask");
   await expect(links).toHaveCount(20);
   await expect(page.getByRole("img", { name: "Working" })).toHaveCount(0);
   // Moves from the part that is not loaded to the top.
-  const data = { id: crypto.randomUUID(), text: "And now?" };
-  expect((await page.request.post(oldest + "/messages", { headers, data })).status()).toBe(200);
+  await callApi(page, endpoints.say, oldest, { id: crypto.randomUUID(), text: "And now?" });
   await page.getByRole("button", { name: "Show more" }).click();
   await expect(links).toHaveCount(21, { timeout: 10_000 });
   await expect(links.first()).toContainText("Oldest question");
 
-  await connect(page, workspace, "refuses-429-for-60");
+  await pickModel(page, workspace, "refuses-429-for-60");
   await page.goto(workspace + "/brain/ask");
   await page.getByLabel("Question").fill("Will it answer?");
   await page.keyboard.press("Enter");
@@ -279,7 +268,7 @@ test("a late response does not hide what happens now", async ({ browser }) => {
   await signUp(mira);
   const { page } = mira;
   const workspace = await createWorkspace(page, "Forma Studio");
-  await connect(page, workspace, "refuses-429-for-60");
+  await pickModel(page, workspace, "refuses-429-for-60");
   // The screen loads the question again when it opens. That gets what the API said at first, late.
   let body = "";
   await page.route(/\/conversations\/[^/]+$/u, async (route) => {

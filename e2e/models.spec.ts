@@ -2,6 +2,7 @@ import { expect } from "@playwright/test";
 import { MODEL_KEY } from "../apps/api/test/model-server.ts";
 import { linkFor } from "./mail.ts";
 import {
+  MODELS,
   actOn,
   choose,
   confirm,
@@ -14,8 +15,6 @@ import {
   signUp,
   test,
 } from "./person.ts";
-
-const MODELS = "http://127.0.0.1:" + process.env.E2E_MODEL_PORT;
 
 test("the owner connects, picks, changes and removes a model", async ({ browser }) => {
   const mira = await newPerson(browser, "Mira Klein");

@@ -1,7 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { expect, test as base } from "@playwright/test";
-import type { Browser, Page } from "@playwright/test";
+import type { APIRequestContext, Browser, Page } from "@playwright/test";
+import type { z } from "zod";
+import { endpoints } from "../packages/shared/src/index.ts";
 import { linkFor } from "./mail.ts";
+
+const ORIGIN = "http://127.0.0.1:" + process.env.E2E_WEB_PORT;
+export const MODELS = "http://127.0.0.1:" + process.env.E2E_MODEL_PORT;
 
 export interface Person {
   name: string;
@@ -90,6 +95,38 @@ export async function joinAsNewAccount({ page, name, password }: Person, link: s
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Create account and join" }).click();
   await expect(heading(page, "Inbox")).toBeVisible();
+}
+
+/** Calls the API with the session of a window, for what a test needs and does not prove. */
+export async function callApi<Input extends z.ZodType, Output extends z.ZodType>(
+  { request }: { request: APIRequestContext },
+  endpoint: { method: string; path: string; input: Input; output: Output },
+  params: Record<string, string>,
+  input: z.input<Input>,
+): Promise<z.output<Output>> {
+  const path = endpoint.path.replaceAll(/:(\w+)/gu, (_, name: string) => params[name] ?? "");
+  const answer = await request.fetch(path, {
+    method: endpoint.method,
+    headers: { origin: ORIGIN },
+    data: input,
+  });
+  expect(answer.status(), path).toBe(200);
+  return endpoint.output.parse(await answer.json());
+}
+
+/** The ID in the address of a workspace or of anything in it. */
+export const workspaceIn = (path: string) => path.split("/")[2] ?? "";
+
+/** Connects the scripted models and lets Ask use this one. The window belongs to the owner. */
+export async function pickModel(page: Page, workspace: string, model: string) {
+  const target = { workspaceId: workspaceIn(workspace), connectionId: randomUUID() };
+  const connection = { name: "Scripted", address: MODELS + "/v1", key: null };
+  const connected = await callApi(page, endpoints.saveConnection, target, connection);
+  expect(connected.saved).toBe(true);
+  const added = await callApi(page, endpoints.addModel, target, { name: model });
+  expect(added.saved).toBe(true);
+  const choice = { connectionId: target.connectionId, model };
+  await callApi(page, endpoints.setAskModel, target, choice);
 }
 
 /** Lets the next request to this address reach the server and drops the answer. */

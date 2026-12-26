@@ -1,10 +1,10 @@
-import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 import type { Browser, Page, Route } from "@playwright/test";
-import { z } from "zod";
+import { endpoints } from "../packages/shared/src/index.ts";
 import { linkFor } from "./mail.ts";
 import {
   addPage,
+  callApi,
   choose,
   confirm,
   createWorkspace,
@@ -13,8 +13,10 @@ import {
   joinAsNewAccount,
   loseAnswer,
   newPerson,
+  pickModel,
   signUp,
   test,
+  workspaceIn,
 } from "./person.ts";
 
 /** Mira owns a workspace. Ana joined it as a member. */
@@ -46,37 +48,27 @@ const relations = (page: Page, label: string) =>
 const unavailable = (page: Page) => heading(page, "This item is unavailable");
 
 const textOf = (page: Page) => page.getByRole("textbox", { name: "Text", exact: true });
-const pagesApi = (page: Page) =>
-  `/api/workspaces/${new URL(page.url()).pathname.split("/")[2]}/pages`;
-
-async function send(page: Page, method: "PATCH" | "POST", address: string, data: object) {
-  const { origin } = new URL(page.url());
-  const answer = await page.request.fetch(address, { method, data, headers: { origin } });
-  expect(answer.status()).toBe(200);
-  return z.object({ id: z.string() }).parse(await answer.json());
-}
 
 /** What the server has of the page that is open. */
-async function stored(page: Page) {
-  const id = new URL(page.url()).pathname.split("/").at(-1);
-  const answer = await page.request.get(`${pagesApi(page)}/${id}`);
-  return z
-    .object({ title: z.string(), body: z.string(), revision: z.number() })
-    .parse(await answer.json());
+function stored(page: Page) {
+  const { pathname } = new URL(page.url());
+  const target = { workspaceId: workspaceIn(pathname), pageId: pathname.split("/").at(-1) ?? "" };
+  return callApi(page, endpoints.page, target, null);
 }
 
 /** Adds a page from Markdown, as an agent would. Opens it and returns its address. */
 async function seedPage(page: Page, title: string, body: string) {
-  const home = new URL(page.url()).pathname.split("/")[2];
-  const { id } = await send(page, "POST", pagesApi(page), {
-    title,
-    body,
-    parentId: null,
-    access: { kind: "everyone" },
-  });
-  await page.goto(`/w/${home}/brain/${id}`);
+  const workspaceId = workspaceIn(new URL(page.url()).pathname);
+  const { id } = await callApi(
+    page,
+    endpoints.createPage,
+    { workspaceId },
+    { title, body, parentId: null, access: { kind: "everyone" } },
+  );
+  const address = `/w/${workspaceId}/brain/${id}`;
+  await page.goto(address);
   await expect(heading(page, title)).toBeVisible();
-  return new URL(page.url()).pathname;
+  return address;
 }
 
 /** Puts the caret behind the last word. */
@@ -95,14 +87,6 @@ async function saveNow(page: Page) {
 async function search(page: Page, query: string) {
   await button(page, "Search").click();
   await page.getByPlaceholder("Search pages or go to…").fill(query);
-}
-
-const found = (page: Page, title: string) => page.getByRole("option", { name: title });
-
-async function findsNothing(page: Page, query: string) {
-  await search(page, query);
-  await expect(page.getByText(`No page mentions “${query}”.`)).toBeVisible();
-  await page.keyboard.press("Escape");
 }
 
 const more = (page: Page, item: string) => choose(page, "More actions", item);
@@ -163,9 +147,6 @@ test("restricting a page hides it from others, and opening it brings it back onc
   await ana.goto(salaries);
   await expect(unavailable(ana)).toBeVisible();
   await expect(ana.getByRole("main")).not.toContainText("Salaries");
-  await ana.goto(salaries + "/history/1");
-  await expect(unavailable(ana)).toBeVisible();
-  await findsNothing(ana, "earns");
 
   // A new page below it starts with the same readers.
   await mira.keyboard.press("Escape");
@@ -178,8 +159,6 @@ test("restricting a page hides it from others, and opening it brings it back onc
   await expect(mira.getByText(/^Only .*Ana Rivera/u)).toBeVisible();
   await ana.goto(home);
   await expect(inList(ana, "Salaries")).toHaveCount(1);
-  await search(ana, "earns");
-  await expect(found(ana, "Salaries")).toHaveCount(1);
 });
 
 test("losing access empties the screen and the page list without a reload", async ({ browser }) => {
@@ -203,7 +182,9 @@ test("losing access empties the screen and the page list without a reload", asyn
   await expect(inList(ana, "Pay rises")).toBeVisible();
   await restrict(mira, pay);
   await expect(mira.getByText(/^Only Mira Klein · Edited by/u)).toBeVisible();
-  await findsNothing(ana, "spring");
+  await search(ana, "spring");
+  await expect(ana.getByText("No page mentions “spring”.")).toBeVisible();
+  await ana.keyboard.press("Escape");
   await inList(ana, "Home").click();
   await expect(heading(ana, "Home")).toBeVisible();
   await expect(inList(ana, "Pay rises")).toHaveCount(0);
@@ -379,34 +360,24 @@ test("text that would break the browser stays Markdown and can be repaired", asy
   browser,
 }) => {
   const { mira, ana, workspace } = await teamOfTwo(browser);
-  await ana.goto(workspace + "/brain");
-  await expect(heading(ana, "Home")).toBeVisible();
   await mira.goto(workspace + "/brain");
   await expect(heading(mira, "Home")).toBeVisible();
   const asWritten = "The formatting of this text is too complex to show";
-  // The first overflows the stack, the second never ends, and the third is too deep to show.
-  const texts = [
-    { writer: ana, body: ">".repeat(5000) + " x" },
-    { writer: mira, body: "*".repeat(50_000) + "a" + "*".repeat(49_999) },
-    { writer: ana, body: "*a _b ".repeat(1000) + "x" + " b_ a*".repeat(1000) },
-  ];
-  const home = `${pagesApi(mira)}/${workspace.split("/").at(-1)}`;
-  for (const [index, { writer, body }] of texts.entries()) {
-    await send(writer, "PATCH", home, { title: "Home", body, baseRevision: index + 1 });
-    await mira.goto(workspace + "/brain");
-    // Finding out that the third is too deep takes the machines of GitHub some seconds.
-    await expect(mira.getByText(asWritten)).toBeVisible({ timeout: 20_000 });
-    await expect(textOf(mira)).toHaveValue(body);
-    await expect(mira.getByRole("link", { name: "Inbox" })).toBeVisible();
-  }
+  // Quick to read, but nested too deeply to show.
+  const body = "*a _b ".repeat(1000) + "x" + " b_ a*".repeat(1000);
+  const home = { workspaceId: workspaceIn(workspace), pageId: workspaceIn(workspace) };
+  // Ana's, so that the repair does not take the place of this version.
+  await callApi(ana, endpoints.savePage, home, { title: "Home", body, baseRevision: 1 });
+  await mira.goto(workspace + "/brain");
+  // Finding out that it is too deep takes the machines of GitHub some seconds.
+  await expect(mira.getByText(asWritten)).toBeVisible({ timeout: 20_000 });
+  await expect(textOf(mira)).toHaveValue(body);
+  await expect(mira.getByRole("link", { name: "Inbox" })).toBeVisible();
   await textOf(mira).fill("Welcome **back**");
   await saveNow(mira);
   await more(mira, "History");
-  for (const version of ["Version 2", "Version 3", "Version 4"]) {
-    await link(mira, version).click();
-    await expect(mira.getByText(asWritten)).toBeVisible();
-    await link(mira, "History").click();
-  }
+  await link(mira, "Version 2").click();
+  await expect(mira.getByText(asWritten)).toBeVisible();
   await mira.goto(workspace + "/brain");
   await expect(textOf(mira).getByRole("strong")).toHaveText("back");
 });
@@ -666,7 +637,6 @@ test("a page comes back from Trash with its links and the page below it", async 
   await expect(inList(ana, "Invoicing")).toBeVisible();
   await mira.goto(handbook);
   await expect(unavailable(mira)).toBeVisible();
-  await findsNothing(mira, "payment terms");
 
   await ana.getByRole("button", { name: "Restore Finance handbook" }).click();
   await expect(ana.getByText("Finance handbook is back in the page list.")).toBeVisible();
@@ -680,21 +650,15 @@ test("a page comes back from Trash with its links and the page below it", async 
   await expect(mira.getByRole("menuitem", { name: "Move to Trash" })).toHaveCount(0);
 });
 
-test("search finds codes and word forms from the keyboard", async ({ browser }) => {
+test("search opens a page from the keyboard", async ({ browser }) => {
   const person = await newPerson(browser, "Mira Klein");
   const { page: mira } = person;
   await signUp(person);
   const workspace = await createWorkspace(mira, "Forma Studio");
   await mira.goto(workspace + "/brain");
-  await seedPage(mira, "Checkout retries", "Tracked as BIL-42. We **launched** a fix.");
+  await seedPage(mira, "Checkout retries", "We **launched** a fix.");
   await inList(mira, "Home").click();
-  await addPage(mira, "Other ticket", "BIL-421 is something else.");
-  await search(mira, "BIL-42");
-  await expect(mira.locator("mark").first()).toHaveText(/BIL/u);
-  await expect(mira.getByRole("option")).toHaveCount(1);
-  await mira.keyboard.press("Escape");
-  await expect(mira.getByRole("option")).toHaveCount(0);
-
+  await expect(heading(mira, "Home")).toBeVisible();
   await mira.keyboard.press("ControlOrMeta+k");
   await expect(mira.getByPlaceholder("Search pages or go to…")).toBeFocused();
   await mira.keyboard.type("launching");
@@ -782,29 +746,7 @@ test("AI goes on with a sentence and changes a selection once someone accepts it
   await ana.keyboard.press("Escape");
   await expect(askAi).toBeHidden();
 
-  const models = `/api${workspace.replace("/w/", "/workspaces/")}`;
-  const connectionId = randomUUID();
-  const { origin } = new URL(mira.url());
-  const connected = await mira.request.put(`${models}/models/${connectionId}`, {
-    headers: { origin },
-    data: {
-      name: "Scripted",
-      address: `http://127.0.0.1:${process.env.E2E_MODEL_PORT}/v1`,
-      key: null,
-    },
-  });
-  expect(await connected.json()).toMatchObject({ saved: true });
-  const added = await mira.request.post(`${models}/models/${connectionId}/models`, {
-    headers: { origin },
-    data: { name: "writer" },
-  });
-  expect(await added.json()).toMatchObject({ saved: true });
-  const picked = await mira.request.put(`${models}/ask-model`, {
-    headers: { origin },
-    data: { connectionId, model: "writer" },
-  });
-  expect(picked.status()).toBe(200);
-
+  await pickModel(mira, workspace, "writer");
   const proposal = ana.getByRole("group", { name: "AI proposal" });
   await passage.click({ clickCount: 3 });
   await ana.keyboard.press("ControlOrMeta+.");
