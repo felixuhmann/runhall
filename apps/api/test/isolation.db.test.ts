@@ -79,7 +79,7 @@ const inputs = (memberId: string, connectionId: string) =>
     ],
     ["restoreAgent", { base: 1 }],
     ["shareAgent", { userIds: [memberId] }],
-    ["setAgentRoles", { reads: [], edits: [] }],
+    ["setAgentRoles", { reads: [], edits: [], base: { reads: [], edits: [] } }],
     ["updateAgent", { version: 1 }],
     ["ask", { agentId: null, shared: false, question: "Who?" }],
     ["say", { id: randomUUID(), text: "Only 2026" }],

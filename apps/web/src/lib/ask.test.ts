@@ -235,14 +235,41 @@ describe("the messages of a conversation", () => {
       kind: "note" as const,
       text: "@Mira see this",
       by: jay,
+      to: [mira],
     });
     const events = [question, before, note(3), step(4, { text: "Because." }), note(5)];
     expect(messages(events, { status: "complete" })).toMatchObject([
       { role: "user", text: "Why?", by: mira },
       { role: "assistant", work: [before], text: "" },
-      { role: "user", text: "@Mira see this", by: jay, isNote: true },
+      { role: "user", text: "@Mira see this", by: jay, to: [mira] },
       { role: "assistant", text: "Because." },
-      { role: "user", text: "@Mira see this", by: jay, isNote: true },
+      { role: "user", text: "@Mira see this", by: jay, to: [mira] },
+    ]);
+  });
+
+  it("shows a thread that opens with words for a teammate, and the question after them", () => {
+    const note = (position: number) => ({
+      position,
+      kind: "note" as const,
+      text: "@Mira see this",
+      by: jay,
+      to: [mira],
+    });
+    const opening = { id: "opening", status: "complete" as const };
+    expect(messages([note(1), note(2)], opening)).toEqual([
+      { id: "opening-1", role: "user", text: "@Mira see this", by: jay, to: [mira] },
+      { id: "opening-2", role: "user", text: "@Mira see this", by: jay, to: [mira] },
+    ]);
+    const events = [note(1), note(2), { ...question, position: 3 }, step(4, { text: "Because." })];
+    const asked = {
+      ...conversation(events, { status: "complete" }),
+      earlier: [{ ...first, ...opening }],
+    };
+    expect(messagesOf(turnsOf(asked))).toMatchObject([
+      { id: "opening-1" },
+      { id: "opening-2" },
+      { role: "user", text: "Why?", by: mira },
+      { role: "assistant", text: "Because." },
     ]);
   });
 

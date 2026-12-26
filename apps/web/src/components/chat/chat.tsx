@@ -16,6 +16,7 @@ import { Composer } from "@/components/chat/composer";
 import { ErrorText } from "@/components/feedback";
 import { Button } from "@/components/ui/button";
 import type { ChatMessage } from "@/lib/ask";
+import { formatNames } from "@/lib/messages";
 
 /** Who wrote in a thread that several people share. Absent where only one person writes. */
 export interface Authors {
@@ -183,7 +184,7 @@ export function Chat({
 
 /** In a shared thread, the name of its author stands above it, and a teammate's is on the left. */
 function UserMessage({
-  message: { text, by, isNote },
+  message: { text, by, to },
   authors,
   ref,
 }: {
@@ -193,6 +194,8 @@ function UserMessage({
 }) {
   const isMine = !authors || by === undefined || by === authors.me;
   const name = authors && (by === undefined ? authors.names[authors.me] : authors.names[by]);
+  const isNote = to !== undefined;
+  const readers = formatNames((to ?? []).flatMap((id) => authors?.names[id] ?? []));
   return (
     <MessagePrimitive.Root
       ref={ref}
@@ -200,7 +203,7 @@ function UserMessage({
     >
       {name || isNote ? (
         <p className="px-2 text-xs text-muted-foreground wrap-anywhere">
-          {[name, isNote ? "to a teammate, no answer" : null].filter(Boolean).join(" · ")}
+          {isNote ? `${name ?? "You"} to ${readers || "a teammate"} · not for the agent` : name}
         </p>
       ) : null}
       <div

@@ -10,7 +10,7 @@ import type {
   StepResults,
   StopInput,
 } from "@company/shared";
-import { authorsOf, isNoteTo, resultsIn, toScreen, usedBy } from "../domain/run.ts";
+import { namedIn, noteTo, resultsIn, toScreen, usedBy } from "../domain/run.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { agentFor } from "./agents.ts";
 import { enter } from "./gate.ts";
@@ -61,12 +61,19 @@ async function describe(
   return conversationContract.parse({
     id: conversationId,
     ...thread,
-    names: Object.fromEntries(await runs.names(authorsOf(shown))),
+    names: Object.fromEntries(await runs.names(namedIn(shown))),
     events: shown.map(toScreen),
     earlier: earlier.toReversed(),
     run,
   });
 }
+
+/** The teammates that words in a shared thread are for. Nobody when they are for the agent. */
+const teammatesIn = async (records: WorkspaceRecords, said: string) =>
+  noteTo(
+    (await records.members()).map(({ userId, user }) => ({ id: userId, name: user.name })),
+    said,
+  );
 
 export async function ask(
   runtime: Runtime,
@@ -100,6 +107,7 @@ export async function ask(
         throw new Problem("refusal" in found ? found.refusal : "changed_elsewhere");
       }
     } else {
+      const to = shared ? await teammatesIn(records, question) : [];
       const isAsked = await runs.ask(
         { userId: actor.id, version: current?.number ?? null },
         { conversationId, runId: randomUUID() },
@@ -107,6 +115,7 @@ export async function ask(
           agent: current && agentId ? { id: agentId, kind: current.kind } : null,
           isShared: shared,
           question,
+          note: to.length > 0 ? { id: randomUUID(), to } : null,
           picked: found.ask.picked,
         },
       );
@@ -117,7 +126,7 @@ export async function ask(
     const conversation = await describe(records, conversationId);
     const [first] = conversation.events;
     if (
-      first?.kind !== "question" ||
+      (first?.kind !== "question" && first?.kind !== "note") ||
       first.text !== question ||
       first.by !== actor.id ||
       conversation.shared !== shared ||
@@ -174,14 +183,12 @@ export async function say(
       throw new Problem("already_created");
     }
     const thread = await runs.thread(conversationId);
-    if (text !== null && thread?.shared) {
-      const names = (await records.members()).map(({ user }) => user.name);
-      if (isNoteTo(names, text)) {
-        if (!said) {
-          await runs.addNote({ conversationId, runId }, { id, text, by: actor.id });
-        }
-        return describe(records, conversationId);
+    const to = text !== null && thread?.shared ? await teammatesIn(records, text) : [];
+    if (text !== null && to.length > 0) {
+      if (!said) {
+        await runs.addNote({ conversationId, runId }, { id, text, by: actor.id, to });
       }
+      return describe(records, conversationId);
     }
     // The browser may not know that its message arrived before the pause, and wants to continue.
     const isContinue =
@@ -275,29 +282,47 @@ export function stopRun(
 
 /**
  * Every look checks access again, so the stream ends for someone who lost a role or left. A shared
- * thread is followed while nothing runs too.
+ * thread is followed while nothing runs too, with a look at its last position and status only.
+ * A look that finds nothing new yields null, so that whoever sends can check the session as well.
  */
 export async function* followConversation(
   runtime: Runtime,
   actor: Actor,
   target: Target,
   { after, signal }: { after: number; signal: AbortSignal },
-): AsyncGenerator<{ position: number; conversation: Conversation }> {
+): AsyncGenerator<{ position: number; conversation: Conversation } | null> {
+  const request = { userId: actor.id, workspaceId: target.workspaceId, lock: "shared" } as const;
   let position = after;
   let shown = "";
+  let quiet: Conversation["run"]["status"] | null = null;
   while (!signal.aborted) {
-    const conversation = await readConversation(runtime, actor, target, position);
-    const { events, run } = conversation;
-    position = events.at(-1)?.position ?? position;
-    const state = JSON.stringify(run);
-    if (events.length > 0 || state !== shown) {
-      shown = state;
-      yield { position, conversation };
+    const conversation = await enter(runtime.database, request, async ({ records }) => {
+      if (quiet) {
+        const latest = await records.runs.latest(target.conversationId);
+        if (!latest) {
+          throw new Problem("not_found");
+        }
+        if (latest.position === position && latest.run.status === quiet) {
+          return null;
+        }
+      }
+      return describe(records, target.conversationId, position);
+    });
+    if (conversation) {
+      const { events, run } = conversation;
+      position = events.at(-1)?.position ?? position;
+      const state = JSON.stringify(run);
+      if (events.length > 0 || state !== shown) {
+        shown = state;
+        yield { position, conversation };
+      }
+      if (!isUnderWay(run.status) && !conversation.shared) {
+        return;
+      }
+      quiet = isUnderWay(run.status) ? null : run.status;
+    } else {
+      yield null;
     }
-    if (!isUnderWay(run.status) && !conversation.shared) {
-      return;
-    }
-    const wait = isUnderWay(run.status) ? POLL_MS : IDLE_POLL_MS;
-    await sleep(wait, undefined, { signal }).catch(() => undefined);
+    await sleep(quiet ? IDLE_POLL_MS : POLL_MS, undefined, { signal }).catch(() => undefined);
   }
 }

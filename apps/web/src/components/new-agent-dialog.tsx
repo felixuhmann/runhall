@@ -28,7 +28,6 @@ import {
 } from "@/components/ui/field";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { call, codeOf } from "@/lib/api";
-import { inputOf } from "@/lib/agents";
 import { someFace } from "@/lib/faces";
 import { askToLeave, formDraft } from "@/lib/leaving";
 import { explain } from "@/lib/messages";
@@ -36,7 +35,7 @@ import { modelChoicesQuery, peopleQuery, useChange } from "@/lib/queries";
 import { useShell } from "@/routes/shell";
 
 interface Props {
-  /** A private agent to copy as a public one. It stays as it is. */
+  /** A private agent to copy as a public one, in the version this person has. It stays as it is. */
   from?: Agent | undefined;
   onCreated: (agent: Agent) => void;
 }
@@ -80,14 +79,13 @@ function NewAgentForm({ from, onCreated }: Props) {
   const readRoles = people.data?.readRoles ?? [];
   // Sending it again after a lost answer must not add a second one.
   const [agentId, setAgentId] = useState(() => crypto.randomUUID());
+  const copied = from && (from.yours ?? from.newest);
   const [start] = useState(() => {
-    const { name, face, instructions } = from
-      ? inputOf(from)
-      : { name: "", face: someFace(), instructions: "" };
-    return { name, face, instructions };
+    const { name, face } = from ?? { name: "", face: someFace() };
+    return { name, face, instructions: copied?.instructions ?? "" };
   });
   const [written, setWritten] = useState(start);
-  const [picked, setPicked] = useState<AskModel | null>(from?.newest.model ?? null);
+  const [picked, setPicked] = useState<AskModel | null>(copied?.model ?? null);
   const [kind, setKind] = useState<"public" | "private">("public");
   const [roles, setRoles] = useState(NO_ROLES);
   const { missing, canEdit } = useAccessWith(roles, readRoles);
@@ -98,7 +96,7 @@ function NewAgentForm({ from, onCreated }: Props) {
     written.name !== start.name ||
     written.instructions !== start.instructions ||
     written.face !== start.face ||
-    picked !== (from?.newest.model ?? null) ||
+    picked !== (copied?.model ?? null) ||
     roles !== NO_ROLES;
   useEffect(() => {
     draft.set(isUnsaved);

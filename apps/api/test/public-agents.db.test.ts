@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
 import { conversation as conversationContract, endpoints } from "@company/shared";
-import type { AgentRoles, AskModel } from "@company/shared";
+import type { AgentRoles, AskModel, CreateAgentInput } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
 import {
@@ -69,6 +70,10 @@ async function addRole(
   await saveRole(owner, workspaceId, roleId, name, members, unrestricted);
   return roleId;
 }
+
+const byNumber = (one: unknown, other: unknown) => Number(one) - Number(other);
+
+const NO_ROLES: AgentRoles = { reads: [], edits: [] };
 
 const helpdesk = (model: AskModel | null, roles: Partial<AgentRoles>, name = "Helpdesk") => ({
   name,
@@ -347,7 +352,7 @@ describe.concurrent("a public agent", () => {
       await expect(say(owner, thread, note, id)).resolves.toMatchObject({
         run: { status: "complete" },
         events: expect.arrayContaining([
-          expect.objectContaining({ kind: "note", text: note, by: owner.id }),
+          expect.objectContaining({ kind: "note", text: note, by: owner.id, to: [jay.id] }),
         ]),
       });
     }
@@ -362,7 +367,7 @@ describe.concurrent("a public agent", () => {
       .at(-1)
       ?.filter(({ role }) => role === "user")
       .map(({ text }) => text);
-    expect(users).toEqual([`Jay: First ${tag}`, `Mira: ${note}`, `Jay: @nobody and ${tag}`]);
+    expect(users).toEqual([`Jay: First ${tag}`, `Mira to Jay: ${note}`, `Jay: @nobody and ${tag}`]);
 
     const alone = await start(jay, target, `Alone ${tag}`, false);
     await untilRun(jay, alone, "complete");
@@ -371,6 +376,95 @@ describe.concurrent("a public agent", () => {
       events: expect.arrayContaining([
         expect.objectContaining({ kind: "question", text: "@Mira is not here" }),
       ]),
+    });
+  });
+
+  it("takes a name that two people have as words for both, and never as a question", async () => {
+    const { workspaceId, owner, model } = await team();
+    const [park, lee] = await Promise.all([person("Jay Park"), person("Jay Lee")]);
+    await join(owner, workspaceId, park);
+    await join(owner, workspaceId, lee);
+    const target = await create(owner, workspaceId, model);
+    const tag = workspaceId.slice(0, 6);
+    const thread = await start(owner, target, `First ${tag}`, true);
+    await untilRun(owner, thread, "complete");
+    const before = sentAbout(tag).length;
+    // Jay, Jay Park and Jay Lee are all called Jay. The author's own name counts like any other.
+    const { names } = await say(park, thread, `@Jay please look ${tag}`);
+    await say(park, thread, `@Jay Park myself ${tag}`);
+    await say(lee, thread, `@jay lee, and me ${tag}`);
+    const { events, run } = await read(owner, thread);
+    expect(run.status).toBe("complete");
+    expect(
+      events.flatMap((event) => (event.kind === "note" ? [[event.by, event.to.toSorted()]] : [])),
+    ).toEqual([
+      [park.id, [jay.id, park.id, lee.id].toSorted()],
+      [park.id, [park.id]],
+      [lee.id, [lee.id]],
+    ]);
+    expect(names).toMatchObject({ [jay.id]: "Jay", [park.id]: "Jay Park", [lee.id]: "Jay Lee" });
+    await expect(jobsOf(thread)).resolves.toHaveLength(1);
+    expect(sentAbout(tag)).toHaveLength(before);
+
+    await say(owner, thread, `And now ${tag}?`);
+    await untilRun(owner, thread, "complete");
+    const told = sentAbout(tag)
+      .at(-1)
+      ?.flatMap(({ role, text }) => (role === "user" ? [text] : []));
+    expect(told?.slice(1, 4).map((text) => text.split(":")[0])).toEqual([
+      expect.stringMatching(/^Jay Park to (?:Jay(?: Park| Lee)?(?:, | and |, and )?){3}$/u),
+      "Jay Park to Jay Park",
+      "Jay Lee to Jay Lee",
+    ]);
+  });
+
+  it("opens with words for a teammate, without work, and answers the first question after", async () => {
+    const { workspaceId, owner, finance, model } = await team();
+    const target = await create(owner, workspaceId, model, { reads: [finance] });
+    const tag = workspaceId.slice(0, 6);
+    const thread = { workspaceId, conversationId: randomUUID() };
+    const note = `@Jay about ${tag}`;
+    const input = { agentId: target.agentId, shared: true, question: note };
+    for (const _ of [1, 2]) {
+      await expect(owner.ask(endpoints.ask, thread, input)).resolves.toMatchObject({
+        shared: true,
+        run: { status: "complete", used: { usd: null, tokens: 0 } },
+        earlier: [],
+        events: [{ position: 1, kind: "note", text: note, by: owner.id, to: [jay.id] }],
+      });
+    }
+    await expect(
+      outcome(owner.call(endpoints.ask, thread, { ...input, question: `Bonuses ${tag}?` })),
+    ).resolves.toEqual(problem(409, "already_created"));
+    await expect(jobsOf(thread)).resolves.toEqual([]);
+    expect(requestsAbout(tag)).toEqual([]);
+    await expect(threadsWith(jay, target)).resolves.toMatchObject([
+      { id: thread.conversationId, question: note, status: "complete", starter: "Mira" },
+    ]);
+    // More words for a teammate join the same run, which stays what it is.
+    await say(jay, thread, `@Mira yes ${tag}`);
+    await expect(read(jay, thread)).resolves.toMatchObject({ run: { status: "complete" } });
+    await expect(jobsOf(thread)).resolves.toEqual([]);
+
+    await say(jay, thread, `Bonuses ${tag}?`);
+    const { earlier, events } = await untilRun(jay, thread, "complete");
+    expect(earlier).toHaveLength(1);
+    expect(events.map(({ kind }) => kind).slice(0, 3)).toEqual(["note", "note", "question"]);
+    await expect(jobsOf(thread)).resolves.toHaveLength(1);
+    const users = sentAbout(tag)
+      .at(-1)
+      ?.flatMap(({ role, text }) => (role === "user" ? [text] : []));
+    expect(users).toEqual([
+      `Mira to Jay: ${note}`,
+      `Jay to Mira: @Mira yes ${tag}`,
+      `Jay: Bonuses ${tag}?`,
+    ]);
+
+    // Alone, and with Ask, nobody else reads it, so it is a question.
+    const alone = { workspaceId, conversationId: randomUUID() };
+    await jay.ask(endpoints.ask, alone, { ...input, shared: false });
+    await expect(untilRun(jay, alone, "complete")).resolves.toMatchObject({
+      events: expect.arrayContaining([expect.objectContaining({ kind: "question", text: note })]),
     });
   });
 
@@ -464,7 +558,10 @@ describe.concurrent("a run of a public agent", () => {
       { timeout: 10_000, interval: 5 },
     );
     // Kim is an admin without Finance, and gives the agent no role at all.
-    await kim.ask(endpoints.setAgentRoles, target, { reads: [], edits: [] });
+    await kim.ask(endpoints.setAgentRoles, target, {
+      ...NO_ROLES,
+      base: { reads: [finance], edits: [] },
+    });
     await untilRun(jay, thread, "complete");
     const results = sentAbout(question)
       .at(-1)
@@ -492,6 +589,37 @@ describe.concurrent("a run of a public agent", () => {
     }
     expect(seen.length).toBeGreaterThan(1);
   });
+
+  it("ends a quiet stream soon after its reader signed out", async () => {
+    const { workspaceId, owner, model } = await team();
+    const target = await create(owner, workspaceId, model);
+    const thread = await start(owner, target, "Anything?", true);
+    await untilRun(owner, thread, "complete");
+    let signedOut = 0;
+    for await (const _ of follow(owner, thread)) {
+      await owner.send("POST", "/api/auth/sign-out", {});
+      signedOut = Date.now();
+    }
+    expect(Date.now() - signedOut).toBeLessThan(5000);
+  });
+
+  it("follows a quiet thread, and sends only what is new after some looks at nothing", async () => {
+    const { workspaceId, owner, model } = await team();
+    const target = await create(owner, workspaceId, model);
+    const thread = await start(owner, target, "Anything?", true);
+    await untilRun(owner, thread, "complete");
+    const stream = follow(jay, thread);
+    const first = await stream.next();
+    // Two looks find nothing before the next words arrive.
+    await sleep(4500);
+    await say(owner, thread, "@Jay look");
+    const second = await stream.next();
+    await stream.return(undefined);
+    expect([first.value?.events.length, second.value?.events]).toEqual([
+      3,
+      [expect.objectContaining({ position: 4, kind: "note" })],
+    ]);
+  });
 });
 
 describe.concurrent("the roles of a public agent", () => {
@@ -518,7 +646,7 @@ describe.concurrent("the roles of a public agent", () => {
       });
     for (const refused of [
       saved(alex, "Mine."),
-      alex.call(endpoints.setAgentRoles, target, { reads: [], edits: [] }),
+      alex.call(endpoints.setAgentRoles, target, { ...NO_ROLES, base: NO_ROLES }),
       alex.call(endpoints.restoreAgent, { ...target, number: "1" }, { base: newest.number }),
       alex.call(endpoints.deleteAgent, target, null),
       alex.call(endpoints.shareAgent, target, { userIds: [kim.id] }),
@@ -529,14 +657,21 @@ describe.concurrent("the roles of a public agent", () => {
     // Editors give any role, also one they are not in. Jay edits it afterwards and cannot ask it.
     const legal = await addRole(owner, workspaceId, "Legal", []);
     await expect(
-      jay.ask(endpoints.setAgentRoles, target, { reads: [legal, finance], edits: [editors] }),
+      jay.ask(endpoints.setAgentRoles, target, {
+        reads: [legal, finance],
+        edits: [editors],
+        base: { reads: [], edits: [editors] },
+      }),
     ).resolves.toMatchObject({ canEdit: true, canUse: false, yours: null });
     await expect(usable(alex, workspaceId)).resolves.toEqual([]);
     await expect(outcome(alex.call(endpoints.agent, target, null))).resolves.toEqual(
       problem(404, "not_found"),
     );
     await expect(
-      kim.ask(endpoints.setAgentRoles, target, { reads: [], edits: [] }),
+      kim.ask(endpoints.setAgentRoles, target, {
+        ...NO_ROLES,
+        base: { reads: [legal, finance], edits: [editors] },
+      }),
     ).resolves.toMatchObject({ canEdit: true, canUse: true });
     await expect(outcome(saved(jay, "Version three."))).resolves.toEqual(problem(403, "forbidden"));
     await expect(
@@ -551,6 +686,45 @@ describe.concurrent("the roles of a public agent", () => {
       { actorId: jay.id, detail: { agentId: target.agentId, reads: [legal, finance] } },
       { actorId: kim.id, detail: { agentId: target.agentId, reads: [], edits: [] } },
     ]);
+  });
+
+  it("are saved by one of two editors who chose at once, and the other hears of it", async () => {
+    const { workspaceId, owner, finance, model } = await team();
+    const legal = await addRole(owner, workspaceId, "Legal", []);
+    const target = await create(owner, workspaceId, model);
+    const save = (editor: Person, reads: Array<string>, base = NO_ROLES) =>
+      outcome(editor.call(endpoints.setAgentRoles, target, { reads, edits: [], base }));
+    const answers = await Promise.all([save(owner, [finance]), save(kim, [legal])]);
+    expect(answers.map(([status]) => status).toSorted(byNumber)).toEqual([200, 409]);
+    expect(answers.find(([status]) => status === 409)).toEqual(problem(409, "changed_elsewhere"));
+    const { access } = await owner.ask(endpoints.agent, target, null);
+    expect(access).toMatchObject({ edits: [] });
+    const [kept] = access.kind === "public" ? access.reads : [];
+    // Saving the same again is no conflict, and naming what is there now saves over it.
+    expect((await save(kim, [kept ?? ""]))[0]).toBe(200);
+    expect((await save(kim, [finance, legal], { reads: [kept ?? ""], edits: [] }))[0]).toBe(200);
+    const { events } = await stored(workspaceId);
+    expect(events.filter(({ kind }) => kind === "agent.roles_changed")).toHaveLength(2);
+  });
+
+  it("are part of what a repeated creation has to say again", async () => {
+    const { workspaceId, owner, finance, model } = await team();
+    const target = { workspaceId, agentId: randomUUID() };
+    const said = helpdesk(model, { reads: [finance, finance] });
+    const make = (input: CreateAgentInput) =>
+      outcome(owner.call(endpoints.createAgent, target, input));
+    expect((await make(said))[0]).toBe(200);
+    expect((await make(said))[0]).toBe(200);
+    for (const other of [
+      helpdesk(model, {}),
+      helpdesk(model, { reads: [finance], edits: [finance] }),
+      { ...said, access: { kind: "private" as const } },
+    ]) {
+      await expect(make(other)).resolves.toEqual(problem(409, "already_created"));
+    }
+    await expect(owner.ask(endpoints.agent, target, null)).resolves.toMatchObject({
+      access: { kind: "public", reads: [finance], edits: [] },
+    });
   });
 
   it("let an admin without them edit the agent, and the next run uses what they saved", async () => {
@@ -617,9 +791,10 @@ describe.concurrent("the roles of a public agent", () => {
       { reads: [elsewhere], edits: [editors] },
       { reads: [], edits: [randomUUID()] },
     ]) {
-      await expect(outcome(alex.call(endpoints.setAgentRoles, target, roles))).resolves.toEqual(
-        problem(400, "invalid"),
-      );
+      const base = { reads: [finance], edits: [editors] };
+      await expect(
+        outcome(alex.call(endpoints.setAgentRoles, target, { ...roles, base })),
+      ).resolves.toEqual(problem(400, "invalid"));
     }
     await expect(alex.ask(endpoints.agent, target, null)).resolves.toMatchObject({
       access: { reads: [finance], edits: [editors] },
@@ -630,7 +805,7 @@ describe.concurrent("the roles of a public agent", () => {
       access: { kind: "private" },
     });
     await expect(
-      outcome(alex.call(endpoints.setAgentRoles, mine, { reads: [], edits: [] })),
+      outcome(alex.call(endpoints.setAgentRoles, mine, { ...NO_ROLES, base: NO_ROLES })),
     ).resolves.toEqual(problem(400, "invalid"));
   });
 
@@ -651,7 +826,10 @@ describe.concurrent("the roles of a public agent", () => {
       409,
       JSON.stringify({ error: "role_held", agents: ["Front desk"] }),
     ]);
-    await owner.ask(endpoints.setAgentRoles, edited, { reads: [], edits: [] });
+    await owner.ask(endpoints.setAgentRoles, edited, {
+      ...NO_ROLES,
+      base: { reads: [], edits: [editors, finance] },
+    });
     await owner.ask(endpoints.deleteAgent, reading, null);
     expect((await remove(finance)).status).toBe(200);
     expect((await remove(editors)).status).toBe(200);

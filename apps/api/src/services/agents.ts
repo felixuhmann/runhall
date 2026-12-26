@@ -7,6 +7,7 @@ import type {
   AgentVersion,
   CreateAgentInput,
   SaveAgentInput,
+  SetAgentRolesInput,
 } from "@company/shared";
 import { jobOf } from "../domain/agent.ts";
 import { nameOf } from "../repositories/actor-records.ts";
@@ -136,6 +137,14 @@ async function checkRoles({ records }: Entry, { reads, edits }: AgentRoles) {
 const sameIds = (some: Array<string>, others: Array<string>) =>
   some.length === others.length && some.every((id) => others.includes(id));
 
+const sameRoles = (some: AgentRoles, others: AgentRoles) =>
+  sameIds(some.reads, others.reads) && sameIds(some.edits, others.edits);
+
+const distinct = ({ reads, edits }: AgentRoles): AgentRoles => ({
+  reads: [...new Set(reads)],
+  edits: [...new Set(edits)],
+});
+
 const isSameWork = (row: VersionRow, { instructions, model }: Told) =>
   row.instructions === instructions &&
   row.connectionId === (model?.connectionId ?? null) &&
@@ -198,6 +207,7 @@ export function createAgent(
     if (
       row?.createdBy !== actor.id ||
       row.kind !== access.kind ||
+      (access.kind === "public" && !sameRoles(rolesOf(row), distinct(access))) ||
       !hasSameName(row, input) ||
       !isSameWork(row.newest, input)
     ) {
@@ -338,13 +348,14 @@ export function stopSharingAgent(
 /**
  * Takes the lock alone, because a new role ends the access of people who lack it, and nobody
  * begins a thread in between. Whoever may edit a public agent gives it any role. They cannot give up
- * every way to see it, as when creating one.
+ * every way to see it, as when creating one. Saving names the roles the person saw, so that the
+ * choice of another editor is never replaced unseen.
  */
 export function setAgentRoles(
   { database }: Runtime,
   actor: Actor,
   { workspaceId, agentId }: Target,
-  roles: AgentRoles,
+  { base, ...roles }: SetAgentRolesInput,
 ): Promise<Agent> {
   return enter(database, { userId: actor.id, workspaceId, lock: true }, async (entry) => {
     const { records } = entry;
@@ -352,10 +363,13 @@ export function setAgentRoles(
     if (row.kind !== "public") {
       throw new Problem("invalid");
     }
-    const wanted = { reads: [...new Set(roles.reads)], edits: [...new Set(roles.edits)] };
+    const wanted = distinct(roles);
     const held = rolesOf(row);
-    if (sameIds(held.reads, wanted.reads) && sameIds(held.edits, wanted.edits)) {
+    if (sameRoles(held, wanted)) {
       return toAgent(row, actor);
+    }
+    if (!sameRoles(held, distinct(base))) {
+      throw new Problem("changed_elsewhere");
     }
     await checkRoles(entry, wanted);
     await records.agents.setRoles(agentId, wanted);

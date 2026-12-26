@@ -344,6 +344,8 @@ const roleIds = z.array(id).max(100);
  * role in `reads` can use it, so everyone can when there is none.
  */
 export const agentRoles = z.object({ reads: roleIds, edits: roleIds });
+/** `base` is what the person saw, so that the choice of someone else is never lost unseen. */
+export const setAgentRolesInput = agentRoles.extend({ base: agentRoles });
 /**
  * A private agent works with the access of whoever talks to it. A public one works with its own
  * roles. The kind never changes.
@@ -440,14 +442,14 @@ export const pauseReason = z.enum([
 ]);
 /**
  * The part of an event that people in the thread see, in the order it happened. `by` is whoever
- * said it, and `names` of the conversation has their name.
+ * said it, `to` whoever a note is for, and `names` of the conversation has their names.
  */
 export const conversationEvent = z.discriminatedUnion("kind", [
   z.object({ position, kind: z.literal("question"), text: z.string(), by: id }),
   /** Something a person added while the run was going on. */
   z.object({ position, kind: z.literal("message"), text: z.string(), by: id }),
-  /** Words for a teammate, which begin with @ and their name. They start nothing. */
-  z.object({ position, kind: z.literal("note"), text: z.string(), by: id }),
+  /** Words for the teammates in `to`, which begin with @ and their name. They start nothing. */
+  z.object({ position, kind: z.literal("note"), text: z.string(), by: id, to: z.array(id) }),
   /** A step without lookups is an answer. Another one can follow after a message or Continue. */
   reply.extend({ position, kind: z.literal("step") }),
   /** From here on, the model works with this text instead of the steps up to and with `upTo`. */
@@ -529,6 +531,7 @@ export const stepResults = z.object({ results: z.array(z.string()) });
 
 export type AgentInput = z.infer<typeof agentInput>;
 export type AgentRoles = z.infer<typeof agentRoles>;
+export type SetAgentRolesInput = z.infer<typeof setAgentRolesInput>;
 export type AgentAccess = z.infer<typeof agentAccess>;
 export type CreateAgentInput = z.infer<typeof createAgentInput>;
 export type SaveAgentInput = z.infer<typeof saveAgentInput>;

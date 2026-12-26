@@ -23,13 +23,15 @@ import {
 } from "@/components/ui/item";
 import { call } from "@/lib/api";
 import { formatNames } from "@/lib/messages";
-import { peopleQuery, useChange } from "@/lib/queries";
+import { agentsQuery, peopleQuery, useChange } from "@/lib/queries";
 import { useShell } from "@/routes/shell";
 
 /** Groups of people by what they may read. */
 export function Roles() {
   const { workspace } = useShell();
   const query = useQuery(peopleQuery(workspace.id));
+  // Only the agents this person can see, so the list tells nobody of one that is not for them.
+  const agents = useQuery(agentsQuery(workspace.id)).data ?? [];
   const [isAdding, setIsAdding] = useState(false);
   const isManager = can(workspace.role, "roles.manage");
   return (
@@ -62,7 +64,18 @@ export function Roles() {
             {readRoles.length > 0 ? (
               <ItemGroup>
                 {readRoles.map((role) => (
-                  <RoleItem key={role.id} role={role} members={members} isManager={isManager} />
+                  <RoleItem
+                    key={role.id}
+                    role={role}
+                    members={members}
+                    agents={agents.flatMap(({ name, access }) =>
+                      access.kind === "public" &&
+                      [...access.reads, ...access.edits].includes(role.id)
+                        ? [name]
+                        : [],
+                    )}
+                    isManager={isManager}
+                  />
                 ))}
               </ItemGroup>
             ) : (
@@ -91,10 +104,13 @@ export function Roles() {
 function RoleItem({
   role,
   members,
+  agents,
   isManager,
 }: {
   role: ReadRole;
   members: Array<Member>;
+  /** The names of the agents that read with this role or are edited by it. */
+  agents: Array<string>;
   isManager: boolean;
 }) {
   const people = members.filter(({ userId }) => role.memberIds.includes(userId));
@@ -111,6 +127,9 @@ function RoleItem({
         <ItemDescription>
           {people.length > 0 ? formatNames(people.map(({ name }) => name)) : "Nobody yet"}
         </ItemDescription>
+        {agents.length > 0 ? (
+          <ItemDescription>Used by {formatNames(agents)}</ItemDescription>
+        ) : null}
       </ItemContent>
       {isManager ? (
         <ItemActions>

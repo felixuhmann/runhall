@@ -63,9 +63,14 @@ export const mergeResponse = (saved: Conversation | undefined, response: Convers
 export type Turn = ReturnType<typeof turnsOf>[number];
 type Entry = Turn["entries"][number];
 
-/** Each question with what followed it, oldest first. */
+/**
+ * Each question with what followed it, oldest first. A shared thread can open with words for a
+ * teammate, which then stand where a question would.
+ */
 export function turnsOf({ events, earlier, run }: Conversation) {
-  const starts = events.flatMap(({ kind }, index) => (kind === "question" ? [index] : []));
+  const starts = events.flatMap(({ kind, position }, index) =>
+    kind === "question" || (kind === "note" && position === 1) ? [index] : [],
+  );
   return [...earlier, run].map((it, index) => {
     const own = events.slice(starts[index], starts[index + 1]);
     return { run: it, ...turnOf(own, it, events) };
@@ -104,7 +109,8 @@ function turnOf(
   });
   const isDraftWork = draft !== null && draft.lookups.length > 0;
   return {
-    question: asked?.text ?? "",
+    /** Absent when the thread opened with words for a teammate, and nothing was asked yet. */
+    question: asked?.text,
     by: asked?.by,
     /** What teammates wrote to each other once the work had ended. */
     after: own.flatMap((event) => (event.kind === "note" && isAfter(event) ? [event] : [])),
@@ -122,8 +128,8 @@ export type ChatMessage =
       text: string;
       /** Who wrote it. Absent while it is being sent. */
       by?: string | undefined;
-      /** Whether it is for a teammate and started nothing. */
-      isNote?: boolean;
+      /** The teammates it is for. Then it started nothing. */
+      to?: Array<string> | undefined;
     }
   | {
       id: string;
@@ -141,6 +147,9 @@ export type ChatMessage =
 export const messagesOf = (turns: Array<Turn>): Array<ChatMessage> =>
   turns.flatMap((turn) => {
     const { run, question, by, after, entries, answer, partial } = turn;
+    if (question === undefined) {
+      return entries.flatMap((entry) => (entry.kind === "note" ? [said(run, entry)] : []));
+    }
     const messages: Array<ChatMessage> = [
       { id: `${run.id}-question`, role: "user", text: question, by },
     ];
@@ -178,13 +187,13 @@ export const messagesOf = (turns: Array<Turn>): Array<ChatMessage> =>
 
 const said = (
   run: Run,
-  { position, kind, text, by }: Extract<Entry, { kind: "message" | "note" | "continued" }>,
+  entry: Extract<Entry, { kind: "message" | "note" | "continued" }>,
 ): ChatMessage => ({
-  id: `${run.id}-${position}`,
+  id: `${run.id}-${entry.position}`,
   role: "user",
-  text: text ?? "",
-  by,
-  isNote: kind === "note",
+  text: entry.text ?? "",
+  by: entry.by,
+  to: entry.kind === "note" ? entry.to : undefined,
 });
 
 /** What was done, in a few words. */

@@ -1,15 +1,19 @@
 import type { Agent } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { Settings2, SquarePen } from "lucide-react";
+import { Copy, Settings2, SquarePen } from "lucide-react";
+import { useState } from "react";
 import type { ReactNode } from "react";
 import { Navigate, useParams } from "react-router";
 import { LinkButton } from "@/components/buttons";
 import { NewThread } from "@/components/chat/new-thread";
+import { CopyAgentDialog } from "@/components/copy-agent-dialog";
 import { Thread } from "@/components/chat/thread";
 import { Loaded } from "@/components/feedback";
 import { AgentFace } from "@/components/names";
 import { NewerVersion } from "@/components/newer-version";
+import { RowMenu } from "@/components/row-menu";
 import { Screen } from "@/components/screen";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { agentPath, agentSettingsPath, agentsPath } from "@/lib/agents";
 import { codeOf } from "@/lib/api";
 import { conversationPath } from "@/lib/ask";
@@ -111,6 +115,7 @@ function AgentFrame({
                     Settings
                   </LinkButton>
                 ) : null}
+                {agent.access.kind === "private" ? <AgentMenu agent={agent} /> : null}
               </>
             }
             tools={agent.isNewer ? <NewerVersion agent={agent} yours={agent.yours} /> : undefined}
@@ -123,6 +128,33 @@ function AgentFrame({
         )
       }
     </LoadedScreen>
+  );
+}
+
+/** What everyone who uses a private agent can do with it, also without its settings. */
+function AgentMenu({ agent }: { agent: Agent }) {
+  const [isCopying, setIsCopying] = useState(false);
+  return (
+    <>
+      <RowMenu name={agent.name}>
+        <DropdownMenuItem
+          onClick={() => {
+            setIsCopying(true);
+          }}
+        >
+          <Copy />
+          Copy as public agent
+        </DropdownMenuItem>
+      </RowMenu>
+      {isCopying ? (
+        <CopyAgentDialog
+          agent={agent}
+          onClose={() => {
+            setIsCopying(false);
+          }}
+        />
+      ) : null}
+    </>
   );
 }
 

@@ -2,7 +2,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { findOlder, SUMMARY_INSTRUCTIONS, summaryPrompt } from "../domain/compaction.ts";
 import { CONTEXT_SHARE, LONGEST_WAIT_MS } from "../domain/limits.ts";
 import {
-  authorsOf,
+  namedIn,
   contextSize,
   hasNewSummary,
   LAST_STEP,
@@ -106,7 +106,7 @@ async function nextRequest(work: Work): Promise<boolean> {
       picked: (await runs.thread(claim.conversationId))?.model,
       saved,
       // Where several people write, the model has to know who said what.
-      names: thread?.shared ? await runs.names(authorsOf(saved)) : undefined,
+      names: thread?.shared ? await runs.names(namedIn(saved)) : undefined,
     };
   });
   if (!last) {

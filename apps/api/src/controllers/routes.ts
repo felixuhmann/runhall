@@ -342,8 +342,10 @@ export function registerRoutes(
           if (!(await isSignedIn(c))) {
             return;
           }
-          const { position, conversation } = update.value;
-          await stream.writeSSE({ id: String(position), data: JSON.stringify(conversation) });
+          if (update.value) {
+            const { position, conversation } = update.value;
+            await stream.writeSSE({ id: String(position), data: JSON.stringify(conversation) });
+          }
         }
       } catch (error) {
         if (!isProblem(error)) {

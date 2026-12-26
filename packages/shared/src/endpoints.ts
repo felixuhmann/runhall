@@ -1,11 +1,11 @@
 import { z } from "zod";
 import {
   agent,
-  agentRoles,
   agentSummary,
   agentVersion,
   connectionResult,
   createAgentInput,
+  setAgentRolesInput,
   modelInput,
   offeredModel,
   askInput,
@@ -325,12 +325,13 @@ export const endpoints = {
   },
   /**
    * Replaces the roles a public agent reads with and those that may edit it. It applies at once,
-   * also to runs under way. Answers `invalid` for a private agent or a role that does not exist.
+   * also to runs under way. Answers `invalid` for a private agent or a role that does not exist,
+   * and `changed_elsewhere` when the roles are no longer those of `base`.
    */
   setAgentRoles: {
     method: "PUT",
     path: `${agentPath}/roles`,
-    input: agentRoles,
+    input: setAgentRolesInput,
     output: agent,
   },
   /** Moves the caller to this version, never back to an older one. Its creator always has the newest. */

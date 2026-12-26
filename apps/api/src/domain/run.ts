@@ -29,8 +29,11 @@ const runEvent = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("question"), content: words.extend({ id: z.string().optional() }) }),
   /** Joins the run under way, which then goes on after its answer. */
   z.object({ kind: z.literal("message"), content: words.extend({ id: z.string() }) }),
-  /** Words for a teammate in a shared thread. They start nothing and keep no run open. */
-  z.object({ kind: z.literal("note"), content: words.extend({ id: z.string() }) }),
+  /** Words for the teammates in `to`, in a shared thread. They start nothing and keep no run open. */
+  z.object({
+    kind: z.literal("note"),
+    content: words.extend({ id: z.string(), to: z.array(z.uuid()).min(1) }),
+  }),
   z.object({
     kind: z.literal("step"),
     content: request.extend({
@@ -74,26 +77,35 @@ export const readEvent = (stored: { kind: string; content: unknown }): RunEvent 
   runEvent.parse(stored);
 
 /**
- * Whether words in a shared thread are for a teammate and not for the agent: they begin with @ and
- * the whole name or the first name of someone in the workspace.
+ * The teammates that words in a shared thread are for, and not the agent: they begin with @ and the
+ * whole name or the first name of people in the workspace. The longest name that fits counts, and
+ * everyone of that name is meant, also whoever wrote it. So a name that several people have never
+ * wakes the agent and never picks one of them.
  */
-export function isNoteTo(names: Array<string>, said: string): boolean {
+export function noteTo(people: Array<{ id: string; name: string }>, said: string): Array<string> {
   if (!said.startsWith("@")) {
-    return false;
+    return [];
   }
   const rest = said.slice(1).toLowerCase();
-  return names
-    .flatMap((name) => [name, name.split(/\s+/u)[0] ?? name])
-    .map((name) => name.trim().toLowerCase())
-    .some(
-      (name) =>
-        name !== "" && rest.startsWith(name) && !/[\p{L}\p{N}]/u.test(rest.charAt(name.length)),
+  const called = people.map(({ id, name }) => {
+    const whole = name.trim().toLowerCase();
+    const fitting = [whole, whole.split(/\s+/u)[0] ?? ""].filter(
+      (it) => it !== "" && rest.startsWith(it) && !/[\p{L}\p{N}]/u.test(rest.charAt(it.length)),
     );
+    return { id, length: Math.max(0, ...fitting.map((it) => it.length)) };
+  });
+  const longest = Math.max(0, ...called.map(({ length }) => length));
+  return called.flatMap(({ id, length }) => (longest > 0 && length === longest ? [id] : []));
 }
 
-/** Whoever said something in these events. */
-export const authorsOf = (saved: Array<Saved>): Array<string> => [
-  ...new Set(saved.flatMap(({ event: { content } }) => ("by" in content ? [content.by] : []))),
+/** Whoever said something in these events, or was told something. */
+export const namedIn = (saved: Array<Saved>): Array<string> => [
+  ...new Set(
+    saved.flatMap(({ event: { content } }) => [
+      ...("by" in content ? [content.by] : []),
+      ...("to" in content ? content.to : []),
+    ]),
+  ),
 ];
 
 /** In the order the model learned it. What the person said during a step comes after that step. */
@@ -173,14 +185,21 @@ const user = (content: string, position: number): Placed => ({ role: "user", con
 /** The names of the people in a shared thread, by their ID. Undefined where only one person writes. */
 type Names = ReadonlyMap<string, string> | undefined;
 
-/** What a person said, word for word. In a shared thread their name stands before it. */
+const listed = new Intl.ListFormat("en", { type: "conjunction" });
+
+/**
+ * What a person said, word for word. In a shared thread their name stands before it, and before a
+ * note also the names of those it is for.
+ */
 const wordsOf = ({ position, event }: Saved, names: Names): Array<Placed> => {
   const { content } = event;
   if (!("by" in content) || content.text === null) {
     return [];
   }
   const name = names?.get(content.by);
-  return [user(name ? `${name}: ${content.text}` : content.text, position)];
+  const to = "to" in content ? content.to.flatMap((id) => names?.get(id) ?? []) : [];
+  const from = name && to.length > 0 ? `${name} to ${listed.format(to)}` : name;
+  return [user(from ? `${from}: ${content.text}` : content.text, position)];
 };
 
 function messagesOf(row: Saved, index: number, ordered: Array<Saved>, names: Names): Array<Placed> {
@@ -332,6 +351,8 @@ export function toScreen({ position, event }: Saved): ConversationEvent {
       return { position, kind, text: content.text, reason: content.reason, by: content.by };
     case "stopped":
       return { position, kind, text: content.text };
+    case "note":
+      return { position, kind, text: content.text, by: content.by, to: content.to };
     default:
       return { position, kind, text: content.text, by: content.by };
   }

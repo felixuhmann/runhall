@@ -27,6 +27,11 @@ interface Said {
   by: string;
 }
 
+/** Words for the teammates in `to`. */
+interface Note extends Said {
+  to: Array<string>;
+}
+
 /** The right to write a run, until another worker takes it. */
 export interface Claim extends RunKey {
   claim: number;
@@ -117,6 +122,21 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
     await queue.add(tx, { workspaceId, conversationId, runId, claim: 0 });
   };
 
+  /**
+   * A thread that opens with words for a teammate. Every event belongs to a run, so this one is
+   * complete from the start: it has no question, no job and no work.
+   */
+  const startWithNote = async (
+    { userId, version }: Work,
+    { conversationId, runId }: RunKey,
+    note: Omit<Note, "by">,
+  ) => {
+    await tx.$executeRaw`
+      INSERT INTO "run" ("workspace_id", "id", "conversation_id", "for_id", "agent_version", "status", "created_at")
+      VALUES (${workspaceId}::uuid, ${runId}::uuid, ${conversationId}::uuid, ${userId}::uuid, ${version}::int, 'complete', clock_timestamp())`;
+    await append({ conversationId, runId }, { kind: "note", content: { ...note, by: userId } });
+  };
+
   const lockRun = async (conversationId: string, which: "first" | "latest") => {
     const [run] = await tx.$queryRaw<
       Array<{ id: string; status: RunStatus; reason: string | null; claim: number }>
@@ -153,11 +173,14 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
         agent,
         isShared,
         question,
+        note,
         picked,
       }: {
         agent: { id: string; kind: "private" | "public" } | null;
         isShared: boolean;
         question: string;
+        /** The ID of the words and whom they are for, when they open the thread as a note. */
+        note: Pick<Note, "id" | "to"> | null;
         picked: PickedModel;
       },
     ) => {
@@ -175,7 +198,10 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
         }),
       );
       if (created?.count === 1) {
-        await start(work, { conversationId, runId }, { text: question });
+        const run = { conversationId, runId };
+        await (note
+          ? startWithNote(work, run, { ...note, text: question })
+          : start(work, run, { text: question }));
       }
       return created !== null;
     },
@@ -310,6 +336,14 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
         orderBy: { createdAt: "asc" },
       }),
 
+    /** Where a thread stands, without what it says. Null when it is not there for the reader. */
+    latest: (conversationId: string) =>
+      tx.event.findFirst({
+        where: { workspaceId, conversationId },
+        orderBy: { position: "desc" },
+        select: { position: true, run: { select: { status: true } } },
+      }),
+
     events: async (conversationId: string, after = 0) => {
       const rows = await tx.event.findMany({
         where: { workspaceId, conversationId, position: { gt: after } },
@@ -353,7 +387,7 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
     addMessage: (run: RunKey, message: Said) => append(run, { kind: "message", content: message }),
 
     /** Needs `hold`. The run stays as it is, whatever its state. */
-    addNote: (run: RunKey, note: Said) => append(run, { kind: "note", content: note }),
+    addNote: (run: RunKey, note: Note) => append(run, { kind: "note", content: note }),
 
     /** Needs `hold`, and a paused run. */
     continue: async (

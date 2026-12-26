@@ -256,11 +256,7 @@ test("a public agent reads with its role, for everyone in it, in shared threads 
   await dialog.getByLabel("Name", { exact: true }).fill("Payroll desk");
   await dialog.getByLabel("Instructions").fill("Answer questions about payroll.");
   await expect(dialog).toContainText("Everyone in Forma Studio can use it");
-  // The first list is what it reads with, the second who can edit it.
-  await dialog
-    .getByRole("option", { name: /^Finance/u })
-    .first()
-    .click();
+  await dialog.getByRole("switch", { name: "Reads with Finance" }).click();
   await expect(dialog).toContainText(
     "It reads the pages that are open to everyone and those open to Finance. People in Finance can use it and read its shared threads.",
   );
@@ -289,7 +285,9 @@ test("a public agent reads with its role, for everyone in it, in shared threads 
   await expect(mira.getByRole("main").getByText("Bonuses again?")).toBeVisible();
   await ana.getByLabel("Message").fill("@Mira thank you");
   await ana.getByRole("button", { name: "Send" }).click();
-  await expect(mira.getByRole("main").getByText("to a teammate, no answer")).toBeVisible();
+  await expect(
+    mira.getByRole("main").getByText("Ana Rivera to Mira Klein · not for the agent"),
+  ).toBeVisible();
   await expect(mira.getByRole("region", { name: "Answer" })).toHaveCount(2);
 
   await ana.getByRole("link", { name: "New message" }).first().click();
@@ -311,4 +309,82 @@ test("a public agent reads with its role, for everyone in it, in shared threads 
   await expect(ana.getByRole("main")).toContainText("This item is unavailable");
   await ana.goto(workspace + "/agents");
   await expect(ana.getByRole("main").getByText("No agents yet")).toBeVisible();
+});
+
+test("a thread opens with words for a teammate, roles survive another editor, and a teammate copies an agent", async ({
+  team: { mira, ana, workspace },
+}) => {
+  const workspaceId = workspaceIn(workspace);
+  await pickModel(mira, workspace, "obeys");
+  const { default: model } = await callApi(mira, endpoints.modelChoices, { workspaceId }, null);
+  const { user } = await callApi(ana, endpoints.me, {}, null);
+  const [finance, legal] = [crypto.randomUUID(), crypto.randomUUID()];
+  for (const [roleId, name, memberIds] of [
+    [finance, "Finance", [user.id]],
+    [legal, "Legal", []],
+  ] as const) {
+    await callApi(
+      mira,
+      endpoints.saveReadRole,
+      { workspaceId, roleId },
+      { name, unrestricted: false, memberIds: [...memberIds] },
+    );
+  }
+  const desk = { workspaceId, agentId: crypto.randomUUID() };
+  const helper = { workspaceId, agentId: crypto.randomUUID() };
+  const told = { face: "🛟", instructions: "Say “Here.”", model };
+  await callApi(mira, endpoints.createAgent, desk, {
+    ...told,
+    name: "Desk",
+    access: { kind: "public", reads: [], edits: [finance] },
+  });
+  await callApi(mira, endpoints.createAgent, helper, {
+    ...told,
+    name: "Helper",
+    access: { kind: "private" },
+  });
+  await callApi(mira, endpoints.shareAgent, helper, { userIds: [user.id] });
+
+  await mira.goto(`${workspace}/agents/${desk.agentId}`);
+  await say(mira, "@Ana look at this");
+  await expect(
+    mira.getByRole("main").getByText("Mira Klein to Ana Rivera · not for the agent"),
+  ).toBeVisible();
+  await expect(mira.getByRole("region", { name: "Answer" })).toHaveCount(0);
+  await mira.getByLabel("Message").fill("And now you");
+  await mira.getByRole("button", { name: "Send" }).click();
+  await expect(answer(mira)).toHaveText("Here.");
+  await expect(mira.getByRole("region", { name: "Answer" })).toHaveCount(1);
+
+  await ana.goto(`${workspace}/agents/${desk.agentId}/settings/roles`);
+  await ana.getByRole("switch", { name: "Reads with Finance" }).click();
+  await callApi(mira, endpoints.setAgentRoles, desk, {
+    reads: [],
+    edits: [finance, legal],
+    base: { reads: [], edits: [finance] },
+  });
+  await ana.getByRole("button", { name: "Save roles" }).click();
+  await expect(ana.getByText("Someone else changed these roles")).toBeVisible();
+  await expect(ana.getByText("Finance and Legal can edit it")).toBeVisible();
+  await expect(ana.getByRole("switch", { name: "Reads with Finance" })).toBeChecked();
+  await expect(ana.getByRole("switch", { name: "Legal can edit" })).not.toBeChecked();
+  await ana.getByRole("button", { name: "Save over it" }).click();
+  await expect(ana.getByText("Roles saved.")).toBeVisible();
+  await expect(ana.getByRole("switch", { name: "Legal can edit" })).not.toBeChecked();
+
+  await ana.goto(`${workspace}/agents/${helper.agentId}`);
+  await expect(ana.getByRole("main").getByRole("link", { name: "Settings" })).toHaveCount(0);
+  await ana.getByRole("button", { name: "Actions for Helper" }).click();
+  await ana.getByRole("menuitem", { name: "Copy as public agent" }).click();
+  const dialog = ana.getByRole("dialog");
+  await expect(dialog.getByLabel("Name", { exact: true })).toHaveValue("Helper");
+  await expect(dialog.getByLabel("Instructions")).toHaveValue("Say “Here.”");
+  await dialog.getByRole("button", { name: "Let Finance edit it" }).click();
+  await dialog.getByRole("button", { name: "Create agent" }).click();
+  await expect(ana.getByText("Helper is now also a public agent.")).toBeVisible();
+
+  await mira.goto(workspace + "/settings/roles");
+  await expect(mira.getByRole("listitem").filter({ hasText: "Finance" })).toContainText(
+    "Used by Desk and Helper",
+  );
 });
