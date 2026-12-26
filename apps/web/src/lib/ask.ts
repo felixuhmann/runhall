@@ -29,6 +29,7 @@ function merge(
   const run = earlier.pop() ?? update.run;
   return {
     id: update.id,
+    agent: update.agent,
     model: update.model,
     events: [...events.values()].toSorted((a, b) => a.position - b.position),
     earlier,

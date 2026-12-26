@@ -106,7 +106,7 @@ export const conversationsQuery = (workspaceId: string) =>
   infiniteQueryOptions({
     queryKey: [...workspaceKey(workspaceId), "conversations"],
     queryFn: ({ pageParam: after, signal }) =>
-      call(endpoints.conversations, { workspaceId }, { after }, signal),
+      call(endpoints.conversations, { workspaceId }, { agentId: null, after }, signal),
     initialPageParam: null as ConversationsInput["after"],
     getNextPageParam: ({ next }) => next,
     // Rows move to the top as things happen, so the parts already loaded go out of date.

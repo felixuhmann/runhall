@@ -17,11 +17,23 @@ async function person() {
   return id;
 }
 
+async function addMembers(
+  tx: Transaction,
+  workspaceId: string,
+  members: Array<{ userId: string; role: "admin" | "member" }>,
+) {
+  await tx.actor.createMany({
+    data: members.map(({ userId }) => ({ workspaceId, id: userId, kind: "person", userId })),
+    skipDuplicates: true,
+  });
+  await tx.membership.createMany({ data: members.map((it) => ({ workspaceId, ...it })) });
+}
+
 async function workspace(ownerId: string) {
   const id = randomUUID();
   await inScope(db, { userId: ownerId, workspaceId: id }, async (tx) => {
     await tx.workspace.create({ data: { id, name: "Same name", timeZone: "UTC", ownerId } });
-    await tx.membership.create({ data: { workspaceId: id, userId: ownerId, role: "admin" } });
+    await addMembers(tx, id, [{ userId: ownerId, role: "admin" }]);
   });
   return id;
 }
@@ -76,6 +88,31 @@ const unrestricted = <T>(work: (tx: Transaction) => Promise<T>) =>
     return work(tx);
   });
 
+const agentVersion = (
+  { userId, workspaceId }: { userId: string; workspaceId: string },
+  agentId: string,
+  number: number,
+) => ({ workspaceId, agentId, number, instructions: "Prepare payroll", createdBy: userId });
+
+/** Adds a private agent the way the API does. */
+async function agent(scope: { userId: string; workspaceId: string }) {
+  const { userId, workspaceId } = scope;
+  const id = randomUUID();
+  await inScope(db, scope, async (tx) => {
+    await tx.actor.createMany({
+      data: { workspaceId, id, kind: "agent", name: "Payroll", face: "🧮" },
+    });
+    await tx.agent.createMany({
+      data: { workspaceId, id, kind: "private", createdBy: userId, version: 1 },
+    });
+    await tx.agentVersion.createMany({ data: agentVersion(scope, id, 1) });
+  });
+  return id;
+}
+
+const share = (tx: Transaction, workspaceId: string, agentId: string, userId: string) =>
+  tx.agentShare.createMany({ data: { workspaceId, agentId, userId, version: 1 } });
+
 const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000);
 
 const invitation = (workspaceId: string, invitedBy: string) => ({
@@ -116,7 +153,13 @@ beforeAll(async () => {
     await tx.readRoleMember.createMany({ data: { ...role, userId: jay } });
     await tx.pageReadRole.createMany({ data: { ...role, pageId: secret } });
   });
-  await conversation({ userId: jay, workspaceId: juniper });
+  const shared = await agent({ userId: jay, workspaceId: juniper });
+  const nia = await person();
+  await inScope(db, { userId: jay, workspaceId: juniper }, async (tx) => {
+    await addMembers(tx, juniper, [{ userId: nia, role: "member" }]);
+    await share(tx, juniper, shared, nia);
+  });
+  await conversation({ userId: jay, workspaceId: juniper }, shared);
 });
 afterAll(() => db.$disconnect());
 
@@ -147,6 +190,8 @@ describe("a function that reads past the policies", () => {
       FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
       WHERE n.nspname = 'public' AND p.prosecdef ORDER BY name`;
     expect(functions).toEqual([
+      { name: "can_edit_agent", callers: ["company_app"] },
+      { name: "can_use_agent", callers: ["company_app"] },
       { name: "is_page_reader", callers: ["company_app"] },
       { name: "is_page_within", callers: ["company_app"] },
       { name: "purge_expired_pages", callers: ["company_app"] },
@@ -275,6 +320,9 @@ const visible = (userId: string, id: string) =>
     readers: await tx.pageReader.count({ where: { pageId: id } }),
   }));
 
+const visibleIn = (workspaceId: string, userId: string, id: string) =>
+  inScope(db, { userId, workspaceId }, (tx) => tx.page.count({ where: { id } }));
+
 const trashed = (id: string, days: number) =>
   unrestricted((tx) => tx.page.updateMany({ where: { id }, data: { trashedAt: daysAgo(days) } }));
 
@@ -292,12 +340,10 @@ describe("a page", () => {
   beforeAll(async () => {
     [ana, kim] = [await person(), await person()];
     await inScope(db, inForma(mira), (tx) =>
-      tx.membership.createMany({
-        data: [
-          { workspaceId: forma, userId: ana, role: "member" },
-          { workspaceId: forma, userId: kim, role: "admin" },
-        ],
-      }),
+      addMembers(tx, forma, [
+        { userId: ana, role: "member" },
+        { userId: kim, role: "admin" },
+      ]),
     );
     restricted = await page(inForma(ana), { readers: [ana] });
   });
@@ -395,7 +441,7 @@ describe("a page", () => {
   it("does not count readers of the same ID in another workspace", async () => {
     const id = await page(inForma(mira), { readers: [mira, ana] });
     await inScope(db, { userId: jay, workspaceId: juniper }, (tx) =>
-      tx.membership.createMany({ data: { workspaceId: juniper, userId: ana, role: "member" } }),
+      addMembers(tx, juniper, [{ userId: ana, role: "member" }]),
     );
     await page({ userId: jay, workspaceId: juniper }, { id, readers: [jay] });
     await expect(
@@ -486,12 +532,10 @@ describe("model connections and the budget", () => {
     [nia, leo] = [await person(), await person()];
     atlas = await workspace(mira);
     await inScope(db, { userId: mira, workspaceId: atlas }, async (tx) => {
-      await tx.membership.createMany({
-        data: [
-          { workspaceId: atlas, userId: nia, role: "admin" },
-          { workspaceId: atlas, userId: leo, role: "member" },
-        ],
-      });
+      await addMembers(tx, atlas, [
+        { userId: nia, role: "admin" },
+        { userId: leo, role: "member" },
+      ]);
       await connection(tx, atlas);
     });
   });
@@ -622,14 +666,25 @@ describe("a page in Trash", () => {
   });
 });
 
-const addConversation = (tx: Transaction, workspaceId: string, userId: string, id = randomUUID()) =>
-  tx.conversation.createMany({ data: { workspaceId, id, userId } });
+const thread = (workspaceId: string, userId: string, agentId: string | null = null) => ({
+  workspaceId,
+  id: randomUUID(),
+  privateTo: userId,
+  startedBy: userId,
+  agentId,
+  agentKind: agentId === null ? null : ("private" as const),
+});
 
-async function conversation(scope: { userId: string; workspaceId: string }, id = randomUUID()) {
+async function conversation(
+  scope: { userId: string; workspaceId: string },
+  agentId: string | null = null,
+) {
   const { workspaceId, userId } = scope;
+  const data = thread(workspaceId, userId, agentId);
+  const { id } = data;
   await inScope(db, scope, async (tx) => {
-    await addConversation(tx, workspaceId, userId, id);
-    await tx.run.createMany({ data: { workspaceId, id, conversationId: id } });
+    await tx.conversation.createMany({ data });
+    await tx.run.createMany({ data: { workspaceId, id, conversationId: id, forId: userId } });
     await tx.event.createMany({ data: question(workspaceId, id, 1) });
   });
   return id;
@@ -663,12 +718,10 @@ describe("a conversation", () => {
   beforeEach(async () => {
     team = await workspace(mira);
     await inScope(db, { userId: mira, workspaceId: team }, (tx) =>
-      tx.membership.createMany({
-        data: [
-          { workspaceId: team, userId: ana, role: "member" },
-          { workspaceId: team, userId: kim, role: "admin" },
-        ],
-      }),
+      addMembers(tx, team, [
+        { userId: ana, role: "member" },
+        { userId: kim, role: "admin" },
+      ]),
     );
   });
 
@@ -695,9 +748,11 @@ describe("a conversation", () => {
       { userId: jay, workspaceId: juniper },
     ]) {
       for (const write of [
-        (tx: Transaction) => addConversation(tx, team, ana),
+        (tx: Transaction) => tx.conversation.createMany({ data: thread(team, ana) }),
         (tx: Transaction) =>
-          tx.run.createMany({ data: { workspaceId: team, id: randomUUID(), conversationId: id } }),
+          tx.run.createMany({
+            data: { workspaceId: team, id: randomUUID(), conversationId: id, forId: ana },
+          }),
         (tx: Transaction) => tx.event.createMany({ data: question(team, id, 2) }),
       ]) {
         await expect(inScope(db, scope, write)).rejects.toThrow(/row-level security/u);
@@ -735,5 +790,221 @@ describe("a conversation", () => {
         tx.event.createMany({ data: { ...question(team, one, 2), runId: other } }),
       ),
     ).rejects.toThrow(/[Ff]oreign key/u);
+  });
+});
+
+const agentCounts = (scope: { userId: string; workspaceId: string }) =>
+  inScope(db, scope, async (tx) => [
+    await tx.agent.count(),
+    await tx.agentVersion.count(),
+    await tx.agentShare.count(),
+  ]);
+
+describe("an agent", () => {
+  let ana: string;
+  let kim: string;
+  let leo: string;
+  let team: string;
+  let payroll: string;
+  const inTeam = (userId: string) => ({ userId, workspaceId: team });
+  const take = (userId: string, version: number) =>
+    inScope(db, inTeam(userId), (tx) => tx.agentShare.updateMany({ data: { version } }));
+
+  beforeEach(async () => {
+    [ana, kim, leo] = [await person(), await person(), await person()];
+    team = await workspace(mira);
+    await inScope(db, inTeam(mira), (tx) =>
+      addMembers(tx, team, [
+        { userId: ana, role: "member" },
+        { userId: kim, role: "admin" },
+        { userId: leo, role: "member" },
+      ]),
+    );
+    payroll = await agent(inTeam(ana));
+  });
+
+  const shareWith = (userId: string) =>
+    inScope(db, inTeam(ana), (tx) => share(tx, team, payroll, userId));
+
+  it("shows itself to its maker, those it is shared with, the owner and admins", async () => {
+    await shareWith(leo);
+    for (const userId of [ana, leo, kim, mira]) {
+      await expect(agentCounts(inTeam(userId))).resolves.toEqual([1, 1, 1]);
+    }
+    await inScope(db, inTeam(ana), (tx) => tx.agentShare.deleteMany({ where: { userId: leo } }));
+    for (const scope of [inTeam(leo), inTeam(jay), inForma(ana)]) {
+      await expect(agentCounts(scope)).resolves.toEqual([0, 0, 0]);
+    }
+  });
+
+  it("shows a teammate their own share only", async () => {
+    const nia = await person();
+    await inScope(db, inTeam(mira), (tx) =>
+      addMembers(tx, team, [{ userId: nia, role: "member" }]),
+    );
+    await shareWith(leo);
+    await shareWith(nia);
+    await expect(agentCounts(inTeam(leo))).resolves.toEqual([1, 1, 1]);
+    await expect(agentCounts(inTeam(ana))).resolves.toEqual([1, 1, 2]);
+  });
+
+  it("is changed by its maker, the owner and admins only", async () => {
+    await shareWith(leo);
+    const change = (userId: string) =>
+      inScope(db, inTeam(userId), async (tx) => [
+        (await tx.agent.updateMany({ data: { version: 1 } })).count,
+        (await tx.actor.updateMany({ where: { id: payroll }, data: { name: "Renamed" } })).count,
+      ]);
+    for (const userId of [ana, kim, mira]) {
+      await expect(change(userId)).resolves.toEqual([1, 1]);
+    }
+    await expect(change(leo)).resolves.toEqual([0, 0]);
+    for (const write of [
+      (tx: Transaction) =>
+        tx.agentVersion.createMany({ data: agentVersion(inTeam(leo), payroll, 2) }),
+      (tx: Transaction) => share(tx, team, payroll, kim),
+    ]) {
+      await expect(inScope(db, inTeam(leo), write)).rejects.toThrow(/row-level security/u);
+    }
+    await expect(
+      inScope(db, inTeam(leo), (tx) => tx.agent.deleteMany({ where: { id: payroll } })),
+    ).resolves.toEqual({ count: 0 });
+  });
+
+  it("cannot be taken by someone it is not shared with, not even an admin", async () => {
+    for (const userId of [leo, kim, mira]) {
+      await expect(
+        inScope(db, inTeam(userId), (tx) => share(tx, team, payroll, userId)),
+      ).rejects.toThrow(/row-level security/u);
+      await expect(
+        inScope(db, inTeam(userId), (tx) =>
+          tx.conversation.createMany({ data: thread(team, userId, payroll) }),
+        ),
+      ).rejects.toThrow(/row-level security/u);
+    }
+  });
+
+  it("is updated by a teammate for themselves only, to a version that exists", async () => {
+    await shareWith(leo);
+    await expect(take(ana, 1)).resolves.toEqual({ count: 0 });
+    await expect(take(leo, 1)).resolves.toEqual({ count: 1 });
+    await expect(take(leo, 2)).rejects.toThrow(/[Ff]oreign ?[Kk]ey/u);
+  });
+
+  it("keeps what each version said and who saved it", async () => {
+    for (const work of [
+      (tx: Transaction) => tx.agentVersion.updateMany({ data: { instructions: "Rewritten" } }),
+      (tx: Transaction) => tx.agentVersion.deleteMany(),
+      (tx: Transaction) => tx.agent.updateMany({ data: { createdBy: kim } }),
+      (tx: Transaction) => tx.agentShare.updateMany({ data: { userId: kim } }),
+    ]) {
+      await expect(inScope(db, inTeam(ana), work)).rejects.toThrow(/permission denied/u);
+    }
+    await expect(
+      inScope(db, inTeam(kim), (tx) =>
+        tx.agentVersion.createMany({ data: agentVersion(inTeam(ana), payroll, 2) }),
+      ),
+    ).rejects.toThrow(/row-level security/u);
+  });
+
+  it("belongs to whoever adds it", async () => {
+    const id = randomUUID();
+    await expect(
+      inScope(db, inTeam(leo), async (tx) => {
+        await tx.actor.createMany({
+          data: { workspaceId: team, id, kind: "agent", name: "A", face: "🧮" },
+        });
+        await tx.agent.createMany({
+          data: { workspaceId: team, id, kind: "private", createdBy: ana, version: 1 },
+        });
+      }),
+    ).rejects.toThrow(/row-level security/u);
+  });
+
+  it("has threads that nobody sees but the person in them, while they have the agent", async () => {
+    await shareWith(leo);
+    await conversation(inTeam(leo), payroll);
+    await conversation(inTeam(ana), payroll);
+    await expect(conversationCounts(inTeam(leo))).resolves.toEqual([1, 1, 1]);
+    await expect(conversationCounts(inTeam(ana))).resolves.toEqual([1, 1, 1]);
+    for (const userId of [mira, kim]) {
+      await expect(conversationCounts(inTeam(userId))).resolves.toEqual([0, 0, 0]);
+    }
+    await inScope(db, inTeam(ana), (tx) => tx.agentShare.deleteMany({ where: { userId: leo } }));
+    await expect(conversationCounts(inTeam(leo))).resolves.toEqual([0, 0, 0]);
+  });
+
+  it("signs what it writes for someone, who still decides what it can read", async () => {
+    const hidden = await page(inTeam(mira), { readers: [mira] });
+    const signed = { ...inTeam(ana), actorId: payroll };
+    const id = randomUUID();
+    const write = (createdBy: string) =>
+      inScope(db, signed, async (tx) => {
+        await tx.page.createMany({
+          data: { workspaceId: team, id, access: "everyone", revision: 1, createdBy },
+        });
+        await tx.pageRevision.createMany({
+          data: { ...revision(inTeam(ana), id, 1), authorId: createdBy },
+        });
+      });
+    await expect(write(ana)).rejects.toThrow(/row-level security/u);
+    await write(payroll);
+    await expect(
+      inScope(db, signed, (tx) => tx.page.findMany({ select: { id: true } })),
+    ).resolves.toEqual([{ id }]);
+    await expect(visibleIn(team, mira, hidden)).resolves.toBe(1);
+  });
+
+  it("takes its versions, shares and threads with it, and leaves its name", async () => {
+    await shareWith(leo);
+    await conversation(inTeam(leo), payroll);
+    await inScope(db, inTeam(ana), (tx) => tx.agent.deleteMany({ where: { id: payroll } }));
+    const rows = await unrestricted(async (tx) => [
+      await tx.agent.count({ where: { workspaceId: team } }),
+      await tx.agentVersion.count({ where: { workspaceId: team } }),
+      await tx.agentShare.count({ where: { workspaceId: team } }),
+      await tx.conversation.count({ where: { workspaceId: team } }),
+      await tx.event.count({ where: { workspaceId: team } }),
+    ]);
+    expect(rows).toEqual([0, 0, 0, 0, 0]);
+    await expect(
+      inScope(db, inTeam(leo), (tx) => tx.actor.count({ where: { id: payroll, name: "Payroll" } })),
+    ).resolves.toBe(1);
+  });
+
+  it("goes with its workspace, in one statement", async () => {
+    await shareWith(leo);
+    await conversation(inTeam(leo), payroll);
+    await page({ userId: ana, workspaceId: team });
+    await expect(
+      inScope(db, inTeam(mira), (tx) => tx.workspace.deleteMany({ where: { id: team } })),
+    ).resolves.toEqual({ count: 1 });
+    await expect(
+      unrestricted((tx) => tx.actor.count({ where: { workspaceId: team } })),
+    ).resolves.toBe(0);
+  });
+});
+
+describe("a thread", () => {
+  it("is private unless it is with a public agent", async () => {
+    const data = { ...thread(forma, mira), privateTo: null };
+    for (const agentKind of [null, "private" as const]) {
+      const agentId = agentKind && (await agent(inForma(mira)));
+      await expect(
+        unrestricted((tx) => tx.conversation.createMany({ data: { ...data, agentId, agentKind } })),
+      ).rejects.toThrow(/conversation_shared_is_public/u);
+    }
+  });
+
+  it("names whoever started it", async () => {
+    const ana = await person();
+    await inScope(db, inForma(mira), (tx) =>
+      addMembers(tx, forma, [{ userId: ana, role: "member" }]),
+    );
+    await expect(
+      inScope(db, inForma(ana), (tx) =>
+        tx.conversation.createMany({ data: { ...thread(forma, ana), startedBy: mira } }),
+      ),
+    ).rejects.toThrow(/row-level security/u);
   });
 });

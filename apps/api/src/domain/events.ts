@@ -29,6 +29,11 @@ export type WorkspaceEvent =
     }
   | { kind: "page.trashed"; detail: { pageId: string } }
   | { kind: "page.restored"; detail: { pageId: string } }
+  | {
+      kind: "agent.created" | "agent.changed" | "agent.deleted";
+      detail: { agentId: string; name: string };
+    }
+  | { kind: "agent.shared" | "agent.unshared"; detail: { agentId: string; userIds: Array<string> } }
   | { kind: "models.connection_saved"; detail: Connection }
   | { kind: "models.connection_removed"; detail: Connection }
   | {

@@ -17,7 +17,7 @@ import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { askTools } from "./ask-tools.ts";
 import { logFailure } from "./failure-log.ts";
 import { enter } from "./gate.ts";
-import { INSTRUCTIONS, requestModel, TICK_MS } from "./model-request.ts";
+import { agentInstructions, ASK_INSTRUCTIONS, requestModel, TICK_MS } from "./model-request.ts";
 import { findModel, isSame } from "./models.ts";
 import { isProblem } from "./problem.ts";
 import type { Runtime } from "./runtime.ts";
@@ -73,8 +73,11 @@ async function nextRequest(work: Work): Promise<boolean> {
   const { userId, workspaceId, runId } = job;
   const run = asAsker(runtime, job);
 
-  const picked = await run((runs) => runs.model(claim.conversationId));
-  const found = await findModel(runtime, userId, workspaceId, picked);
+  const { thread, agent } = await run(async (runs) => ({
+    thread: await runs.thread(claim.conversationId),
+    agent: await runs.agentOf(runId),
+  }));
+  const found = await findModel(runtime, userId, workspaceId, thread?.model ?? null);
   if ("refusal" in found) {
     return pause(work, found.refusal);
   }
@@ -84,7 +87,7 @@ async function nextRequest(work: Work): Promise<boolean> {
   const last = await run(async (runs) =>
     (await runs.holds(claim))
       ? {
-          picked: await runs.model(claim.conversationId),
+          picked: (await runs.thread(claim.conversationId))?.model,
           saved: await runs.events(claim.conversationId),
         }
       : null,
@@ -111,6 +114,7 @@ async function nextRequest(work: Work): Promise<boolean> {
   const toSummarize = work.isTooLong || isFull ? older : null;
   const isLast = stepsSinceContinue(own) === runtime.limits.steps - 1;
 
+  const instructions = agent ? agentInstructions(agent) : ASK_INSTRUCTIONS;
   const lost = new AbortController();
   let draft: Draft = { text: "", lookups: [], doing: null };
   const outcome = await requestModel({
@@ -131,7 +135,7 @@ async function nextRequest(work: Work): Promise<boolean> {
           messages: [{ role: "user", content: summaryPrompt(toSummarize.older, contextWindow) }],
         }
       : {
-          instructions: INSTRUCTIONS.text,
+          instructions: instructions.text,
           ...(isLast
             ? { messages: [...messages, { role: "user", content: LAST_STEP }] }
             : { messages, tools: askTools(runtime, job, claim.conversationId) }),
@@ -167,7 +171,7 @@ async function nextRequest(work: Work): Promise<boolean> {
   const step = {
     ...spent,
     messages: outcome.messages,
-    instructions: INSTRUCTIONS.version,
+    instructions: instructions.version,
     seen: saved.at(-1)?.position ?? 0,
     claim: claim.claim,
   };

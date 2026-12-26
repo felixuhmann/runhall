@@ -15,6 +15,7 @@ import type {
 } from "@company/shared";
 import { canManageAccess } from "../domain/access.ts";
 import { daysLeft, isSameSitting, snippetSegments } from "../domain/page.ts";
+import { nameOf } from "../repositories/actor-records.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { enter } from "./gate.ts";
 import type { Entry } from "./gate.ts";
@@ -319,7 +320,7 @@ type RevisionRow = Awaited<ReturnType<WorkspaceRecords["pages"]["revisions"]>>[n
 const toRevision = (row: RevisionRow): PageRevisionSummary => ({
   number: row.number,
   title: row.title,
-  by: row.author.name,
+  by: nameOf(row.author),
   at: row.createdAt.toISOString(),
 });
 

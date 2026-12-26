@@ -12,6 +12,7 @@ import type {
 } from "@company/shared";
 import { resultsIn, toScreen, usedBy } from "../domain/run.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
+import { agentFor } from "./agents.ts";
 import { enter } from "./gate.ts";
 import { findDefaultModel, findModel, isSame } from "./models.ts";
 import { Problem } from "./problem.ts";
@@ -34,7 +35,8 @@ async function describe(
 ): Promise<Conversation> {
   const all = await runs.list(conversationId);
   const latest = all.at(-1);
-  if (!latest) {
+  const thread = await runs.thread(conversationId);
+  if (!latest || !thread) {
     throw new Problem("not_found");
   }
   const news = await runs.events(conversationId, after);
@@ -55,7 +57,7 @@ async function describe(
   const known = new Set(all.map(({ id }) => id));
   return conversationContract.parse({
     id: conversationId,
-    model: await runs.model(conversationId),
+    ...thread,
     events: news.filter(({ runId }) => known.has(runId)).map(toScreen),
     earlier: earlier.toReversed(),
     run,
@@ -66,32 +68,43 @@ export async function ask(
   runtime: Runtime,
   actor: Actor,
   { workspaceId, conversationId }: Target,
-  { question, model }: AskInput,
+  { agentId, question, model }: AskInput,
 ): Promise<Conversation> {
   const { database } = runtime;
-  const found = await (model
-    ? findModel(runtime, actor.id, workspaceId, model)
+  const request = { userId: actor.id, workspaceId };
+  const agent = agentId
+    ? await enter(database, request, (entry) => agentFor(entry, actor, agentId))
+    : null;
+  // An agent without a model says so. It never works on the default of Ask instead.
+  const found = await (model || agent
+    ? findModel(runtime, actor.id, workspaceId, model ?? agent?.model ?? null)
     : findDefaultModel(runtime, actor.id, workspaceId));
   await database.queue.ready();
-  return enter(database, { userId: actor.id, workspaceId, lock: "shared" }, async ({ records }) => {
+  return enter(database, { ...request, lock: "shared" }, async (entry) => {
+    const { records } = entry;
     const { runs } = records;
     if ("refusal" in found) {
       if ((await runs.list(conversationId)).length === 0) {
         throw new Problem(found.refusal);
       }
-    } else if (
-      !(await runs.ask(
-        actor.id,
+    } else {
+      const version = agentId ? (await agentFor(entry, actor, agentId)).number : null;
+      const isAsked = await runs.ask(
+        { userId: actor.id, version },
         { conversationId, runId: randomUUID() },
-        question,
-        found.ask.picked,
-      ))
-    ) {
-      throw new Problem("model_removed");
+        { agentId, question, picked: found.ask.picked },
+      );
+      if (!isAsked) {
+        throw new Problem("model_removed");
+      }
     }
     const conversation = await describe(records, conversationId);
     const [first] = conversation.events;
-    if (first?.kind !== "question" || first.text !== question) {
+    if (
+      first?.kind !== "question" ||
+      first.text !== question ||
+      (conversation.agent?.id ?? null) !== agentId
+    ) {
       throw new Problem("already_created");
     }
     return conversation;
@@ -106,17 +119,18 @@ export async function say(
 ): Promise<Conversation> {
   const { database } = runtime;
   const request = { userId: actor.id, workspaceId };
-  const kept = await enter(database, request, ({ records }) => records.runs.model(conversationId));
-  const found = await findModel(runtime, actor.id, workspaceId, model ?? kept);
+  const kept = await enter(database, request, ({ records }) => records.runs.thread(conversationId));
+  const found = await findModel(runtime, actor.id, workspaceId, model ?? kept?.model ?? null);
   await database.queue.ready();
-  return enter(database, { ...request, lock: "shared" }, async ({ records }) => {
+  return enter(database, { ...request, lock: "shared" }, async (entry) => {
+    const { records } = entry;
     const { runs } = records;
     /** The thread keeps its model. Only one that was removed is replaced, and never by itself. */
     const checkAllowed = async () => {
       if ("refusal" in found) {
         throw new Problem(found.refusal);
       }
-      const current = await runs.model(conversationId);
+      const current = (await runs.thread(conversationId))?.model;
       if (current && !isSame(current, found.ask.picked)) {
         throw new Problem("changed_elsewhere");
       }
@@ -151,7 +165,13 @@ export async function say(
         await runs.addMessage({ conversationId, runId }, { id, text });
       } else {
         await checkAllowed();
-        await runs.followUp(actor.id, { conversationId, runId: randomUUID() }, { id, text });
+        const agent = (await runs.thread(conversationId))?.agent;
+        const version = agent ? (await agentFor(entry, actor, agent.id)).number : null;
+        await runs.followUp(
+          { userId: actor.id, version },
+          { conversationId, runId: randomUUID() },
+          { id, text },
+        );
       }
     }
     return describe(records, conversationId);
@@ -163,10 +183,10 @@ export function listConversations(
   { database }: Runtime,
   actor: Actor,
   workspaceId: string,
-  { after }: ConversationsInput,
+  { agentId, after }: ConversationsInput,
 ): Promise<ConversationList> {
   return enter(database, { userId: actor.id, workspaceId }, async ({ records }) => {
-    const found = await records.runs.conversations(after, LIST_LENGTH + 1);
+    const found = await records.runs.conversations(agentId, after, LIST_LENGTH + 1);
     const conversations = found
       .slice(0, LIST_LENGTH)
       .map(({ at, ...rest }) => ({ ...rest, at: at.toISOString() }));

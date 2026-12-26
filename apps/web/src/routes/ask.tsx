@@ -81,7 +81,7 @@ export function Ask() {
           ) : null,
         }}
         error={ask.error ? <AskFailed error={ask.error} /> : null}
-        send={(question) => ask.mutateAsync({ question, ...(model && { model }) })}
+        send={(question) => ask.mutateAsync({ agentId: null, question, ...(model && { model }) })}
       />
     </Screen>
   );

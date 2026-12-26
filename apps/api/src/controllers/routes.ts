@@ -5,6 +5,18 @@ import { streamSSE } from "hono/streaming";
 import { rateLimiter } from "hono-rate-limiter";
 import { z } from "zod";
 import {
+  createAgent,
+  deleteAgent,
+  listAgents,
+  listAgentVersions,
+  readAgent,
+  restoreAgent,
+  saveAgent,
+  shareAgent,
+  stopSharingAgent,
+  updateAgent,
+} from "../services/agents.ts";
+import {
   ask,
   followConversation,
   listConversations,
@@ -81,7 +93,7 @@ interface Call<Path extends string, Input extends z.ZodType> {
 
 const countingNumber = z.string().regex(/^[1-9]\d{0,8}$/u);
 /** The names in a path that stand for a counting number. All others stand for an ID. */
-const numbers = new Set(["revision", "position"]);
+const numbers = new Set(["revision", "position", "number"]);
 
 function parse<S extends z.ZodType>(schema: S, value: unknown): z.output<S> {
   const { data, error } = schema.safeParse(value);
@@ -262,6 +274,31 @@ export function registerRoutes(
   );
   signedIn(endpoints.searchPages, (actor, { input, params }) =>
     searchPages(runtime, actor, params.workspaceId, input.query),
+  );
+
+  signedIn(endpoints.agents, (actor, { params }) => listAgents(runtime, actor, params.workspaceId));
+  signedIn(endpoints.createAgent, (actor, { input, params }) =>
+    createAgent(runtime, actor, params, input),
+  );
+  signedIn(endpoints.agent, (actor, { params }) => readAgent(runtime, actor, params));
+  signedIn(endpoints.saveAgent, (actor, { input, params }) =>
+    saveAgent(runtime, actor, params, input),
+  );
+  signedIn(endpoints.deleteAgent, (actor, { params }) => deleteAgent(runtime, actor, params));
+  signedIn(endpoints.agentVersions, (actor, { params }) =>
+    listAgentVersions(runtime, actor, params),
+  );
+  signedIn(endpoints.restoreAgent, (actor, { input, params }) =>
+    restoreAgent(runtime, actor, params, Number(params.number), input.base),
+  );
+  signedIn(endpoints.shareAgent, (actor, { input, params }) =>
+    shareAgent(runtime, actor, params, input.userIds),
+  );
+  signedIn(endpoints.stopSharingAgent, (actor, { params }) =>
+    stopSharingAgent(runtime, actor, params, params.userId),
+  );
+  signedIn(endpoints.updateAgent, (actor, { input, params }) =>
+    updateAgent(runtime, actor, params, input.version),
   );
 
   signedIn(endpoints.conversations, (actor, { input, params }) =>

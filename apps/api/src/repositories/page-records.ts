@@ -1,5 +1,6 @@
 import type { Prisma, Transaction } from "@company/db";
 import { HIT } from "../domain/page.ts";
+import { actorFields } from "./actor-records.ts";
 
 interface PageRow {
   id: string;
@@ -30,7 +31,7 @@ const revisionFields = {
   number: true,
   title: true,
   createdAt: true,
-  author: { select: { name: true } },
+  author: { select: actorFields },
 } satisfies Prisma.PageRevisionSelect;
 
 /**
@@ -52,7 +53,7 @@ export function pageRecords(tx: Transaction, workspaceId: string) {
       const [row] = await tx.$queryRaw<Array<PageRow>>`
         SELECT p."id", parent."id" AS "parentId", p."parent_id" AS "storedParentId",
           p."created_by" AS "createdBy", p."trashed_at" AS "trashedAt", p."revision",
-          r."title", r."body", author."name" AS "savedBy",
+          r."title", r."body", coalesce(account."name", author."name") AS "savedBy",
           r."author_id" AS "savedById", r."created_at" AS "savedAt",
           r."started_at" AS "startedAt",
           CASE p."access" WHEN 'selected' THEN json_build_object(
@@ -71,7 +72,8 @@ export function pageRecords(tx: Transaction, workspaceId: string) {
         FROM "page" p
         JOIN "page_revision" r
           ON r."workspace_id" = p."workspace_id" AND r."page_id" = p."id" AND r."number" = p."revision"
-        JOIN "user" author ON author."id" = r."author_id"
+        JOIN "actor" author ON author."workspace_id" = r."workspace_id" AND author."id" = r."author_id"
+        LEFT JOIN "user" account ON account."id" = author."user_id"
         LEFT JOIN "page" parent
           ON parent."workspace_id" = p."workspace_id" AND parent."id" = p."parent_id" AND parent."trashed_at" IS NULL
         WHERE p."workspace_id" = ${workspaceId}::uuid AND p."id" = ${id}::uuid`;

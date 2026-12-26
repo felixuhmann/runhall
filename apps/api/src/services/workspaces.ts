@@ -1,6 +1,7 @@
 import type { Me, Role, Workspace, WorkspaceSummary } from "@company/shared";
 import { roleOf } from "../domain/access.ts";
 import { HOME_PAGE } from "../domain/page.ts";
+import { nameOf } from "../repositories/actor-records.ts";
 import { enter } from "./gate.ts";
 import type { Entry } from "./gate.ts";
 import { Problem } from "./problem.ts";
@@ -16,7 +17,7 @@ export async function describe({ records, workspace, role }: Entry): Promise<Wor
     ...summarize(workspace, role),
     timeZone: workspace.timeZone,
     owner: { userId: workspace.ownerId, name: workspace.owner.user.name },
-    lastEdit: edit && { by: edit.actor.name, at: edit.createdAt.toISOString() },
+    lastEdit: edit && { by: nameOf(edit.actor), at: edit.createdAt.toISOString() },
   };
 }
 

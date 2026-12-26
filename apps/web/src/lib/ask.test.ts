@@ -33,6 +33,7 @@ const conversation = (
   run: Partial<Conversation["run"]> = {},
 ): Conversation => ({
   id: "4d1c5a4e-6f0c-4d0e-9d3b-0a4a3c1f7e11",
+  agent: null,
   model: null,
   events,
   earlier: [],

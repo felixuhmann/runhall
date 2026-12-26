@@ -303,6 +303,9 @@ function work(request: ChatRequest, authorization: string): Reply | null {
       return writeFor(messages);
     case "slow-writer":
       return { ...writeFor(messages), wait: { first: 3000 } };
+    case "obeys":
+      // Its answer shows which instructions it was given.
+      return say(/Say “(.+?)”/u.exec(String(messages[0]?.content))?.[1] ?? "Nothing to say.");
     case "researcher":
       return research(messages, say);
     case "slow-researcher":

@@ -306,8 +306,75 @@ const words = (missing: string) =>
     .min(1, missing)
     .max(QUESTION_LENGTH, `Use ${QUESTION_LENGTH.toLocaleString("en")} characters or fewer.`)
     .regex(printableLines, UNPRINTABLE);
-/** Without a model, the thread starts on the owner's default. */
+
+export const INSTRUCTIONS_LENGTH = 20_000;
+/** The constructor, because the compiler targets a version without the flag. */
+const oneEmoji = new RegExp(String.raw`^\p{RGI_Emoji}$`, "v");
+const agentFace = z.string().regex(oneEmoji, "Choose one emoji.");
+const agentName = name.max(40, "Use 40 characters or fewer.").regex(printable, UNPRINTABLE);
+/** `model` is what new threads start on. Null when there is none to pick. */
+export const agentInput = z.object({
+  name: agentName,
+  face: agentFace,
+  instructions: z
+    .string()
+    .trim()
+    .overwrite((text) => text.replaceAll(/\r\n?/gu, "\n"))
+    .min(1, "Write what the agent should do.")
+    .max(
+      INSTRUCTIONS_LENGTH,
+      `Use ${INSTRUCTIONS_LENGTH.toLocaleString("en")} characters or fewer.`,
+    )
+    .regex(printableLines, UNPRINTABLE),
+  model: askModel.nullable(),
+});
+const versionNumber = z.int().positive();
+/** `base` is what the person saw when they began to edit. */
+export const saveAgentInput = agentInput.extend({
+  base: z.object({ version: versionNumber, name: z.string(), face: z.string() }),
+});
+/** `base` is the newest version the person saw. */
+export const restoreAgentInput = z.object({ base: versionNumber });
+export const shareAgentInput = z.object({ userIds: z.array(id).min(1).max(SEAT_LIMIT) });
+/** The newest version the person saw. */
+export const updateAgentInput = z.object({ version: versionNumber });
+
+/** What names an agent on a thread. */
+const namedAgent = z.object({ id, name: z.string(), face: z.string() });
+const describedAgent = namedAgent.extend({
+  /** The first line of the instructions that the caller's version has. */
+  job: z.string(),
+  creator: z.object({ userId: id, name: z.string() }),
+  canEdit: z.boolean(),
+});
+export const agentSummary = describedAgent.extend({
+  /** False for an owner or admin who can only edit it. */
+  canUse: z.boolean(),
+  /** Whether a version waits that is newer than the one the caller uses. */
+  isNewer: z.boolean(),
+});
+export const agentVersion = z.object({
+  number: versionNumber,
+  instructions: z.string(),
+  /** Null when it has none, also because that model was removed. */
+  model: askModel.nullable(),
+  by: z.string(),
+  at: instant,
+});
+export const agent = describedAgent.extend({
+  newest: agentVersion,
+  /** The version the caller uses. Null for an owner or admin who can only edit it. */
+  yours: agentVersion.nullable(),
+  /** Who else uses it, and on which version. Empty for whoever cannot edit it. */
+  shares: z.array(z.object({ userId: id, name: z.string(), version: versionNumber })),
+});
+
+/**
+ * Null asks Ask. Without a model, the thread starts on the agent's, or on the owner's default for
+ * Ask.
+ */
 export const askInput = z.object({
+  agentId: id.nullable(),
   question: words("Enter a question."),
   model: askModel.optional(),
 });
@@ -381,6 +448,8 @@ export const run = z.object({
 });
 export const conversation = z.object({
   id,
+  /** Null for a thread with Ask. */
+  agent: namedAgent.nullable(),
   /** Null once its model was removed. The next follow-up or Continue then needs another one. */
   model: askModel.nullable(),
   /** Each `question` begins the events of the next run. */
@@ -392,8 +461,11 @@ export const conversation = z.object({
 });
 
 const place = z.object({ at: instant, id });
-/** `after` is the `next` of the page before, or null for the first page. */
-export const conversationsInput = z.object({ after: place.nullable() });
+/**
+ * `agentId` is null for the threads with Ask. `after` is the `next` of the page before, or null for
+ * the first page.
+ */
+export const conversationsInput = z.object({ agentId: id.nullable(), after: place.nullable() });
 export const conversationList = z.object({
   conversations: z.array(
     z.object({
@@ -412,6 +484,11 @@ export const conversationList = z.object({
 /** What each lookup of one step gave the model, as Markdown, in the order of the lookups. */
 export const stepResults = z.object({ results: z.array(z.string()) });
 
+export type AgentInput = z.infer<typeof agentInput>;
+export type SaveAgentInput = z.infer<typeof saveAgentInput>;
+export type AgentSummary = z.infer<typeof agentSummary>;
+export type AgentVersion = z.infer<typeof agentVersion>;
+export type Agent = z.infer<typeof agent>;
 export type AskInput = z.infer<typeof askInput>;
 export type SayInput = z.infer<typeof sayInput>;
 export type StopInput = z.infer<typeof stopInput>;
