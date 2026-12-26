@@ -310,7 +310,7 @@ test("changes can be saved after someone else changed the agent and put it back"
   await callApi(mira, endpoints.restoreAgent, { ...target, number: "1" }, { base: 2 });
 
   await mira.getByRole("button", { name: "Save changes" }).click();
-  await expect(mira.getByText("Someone else saved a newer version.")).toBeVisible();
+  await expect(mira.getByText("This changed in another tab or by someone else.")).toBeVisible();
   await mira.getByRole("button", { name: "Save changes" }).click();
   await expect(mira.getByText("Changes saved.")).toBeVisible();
   await mira.reload();

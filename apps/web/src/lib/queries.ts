@@ -390,10 +390,11 @@ export function useChange<Output, Input = void>(
   return useMutation({
     mutationFn,
     ...(queue ? { scope: { id: queue } } : null),
-    onSettled: () => {
-      void client.invalidateQueries({ queryKey: workspaceKey(workspaceId) });
-      void client.invalidateQueries({ queryKey: meKey });
-    },
+    onSettled: () =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: workspaceKey(workspaceId) }),
+        client.invalidateQueries({ queryKey: meKey }),
+      ]),
   });
 }
 
