@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { expect } from "@playwright/test";
+import { expect, test as base } from "@playwright/test";
 import type { Browser, Page } from "@playwright/test";
 import { linkFor } from "./mail.ts";
 
@@ -9,6 +9,17 @@ export interface Person {
   password: string;
   page: Page;
 }
+
+/** Closes the windows of a test when it ends. They would go on working and slow down the next ones. */
+export const test = base.extend<{ closesWindows: undefined }>({
+  closesWindows: [
+    async ({ browser }, use) => {
+      await use(undefined);
+      await Promise.all(browser.contexts().map((context) => context.close()));
+    },
+    { auto: true },
+  ],
+});
 
 /** A person with their own browser profile and an address no other test uses. */
 export async function newPerson(browser: Browser, name: string): Promise<Person> {
