@@ -209,7 +209,7 @@ model Page {
   @@map("page")
 }
 
-/// What a page said after one save. The application role can insert and read, and cannot change a row.
+/// What a page said after one save. The application role can insert, read and delete, and cannot change a row.
 model PageRevision {
   workspaceId String                   @map("workspace_id") @db.Uuid
   pageId      String                   @map("page_id") @db.Uuid

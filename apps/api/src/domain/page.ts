@@ -13,7 +13,7 @@ const SITTING = 10 * 60 * 1000;
 /**
  * The editor saves as someone writes. For ten minutes from where they began, their saves are one
  * version, so a new one takes the place of the last. After that the history keeps what was there. The
- * first version always stays, because creating a page compares with it.
+ * first version always stays.
  */
 export const isSameSitting = (
   last: { revision: number; savedById: string; startedAt: Date },
