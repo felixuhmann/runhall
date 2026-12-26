@@ -10,6 +10,7 @@ import type {
 } from "@company/shared";
 import type { LanguageModel } from "ai";
 import { openKey, sealKey } from "../domain/sealed-key.ts";
+import type { KeyPlace } from "../domain/sealed-key.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { enter } from "./gate.ts";
 import { languageModel, readEndpoint, testEndpoint } from "./model-endpoint.ts";
@@ -21,7 +22,6 @@ interface Target {
   connectionId: string;
 }
 
-type Place = Target & { address: string };
 type ConnectionRow = NonNullable<Awaited<ReturnType<WorkspaceRecords["models"]["connection"]>>>;
 
 const toConnection = ({ sealedKey, models, ...connection }: ConnectionRow): ModelConnection => ({
@@ -104,7 +104,7 @@ export function setBudget(
 }
 
 /** The stored key, opened. It opens only for the address and the connection it was sealed for. */
-function storedKey(secret: string, place: Place, sealed: string | null): string | null {
+function storedKey(secret: string, place: KeyPlace, sealed: string | null): string | null {
   const key = sealed && openKey(secret, place, sealed);
   if (sealed && !key) {
     throw new Problem("key_required");
