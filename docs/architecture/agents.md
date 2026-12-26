@@ -23,7 +23,7 @@ Dashed boxes are new. Solid ones exist and stay the same.
 
 **Built so far.** Threads that [keep their own model](README.md#model-connections), [private agents](README.md#private-agents) and [public agents](README.md#public-agents).
 
-**What turned out different in step 3.** An Only me thread of someone who leaves is deleted with them, and only shared threads outlive their starter. Copy as public agent copies nothing on the server: it opens the form for a new public agent, filled in, and the person chooses the roles. A role cannot be deleted while an agent reads with it or is edited by it. `@` and a teammate’s name is matched on the server against the full or first names of members, and only in shared threads.
+**What turned out different in step 3.** An Only me thread of someone who leaves is deleted with them, and only shared threads outlive their starter. Copy as public agent copies nothing on the server: it opens the form for a new public agent, filled in, and the person chooses the roles. A role cannot be deleted while an agent reads with it or is edited by it. `@` and a teammate’s name is matched on the server against the full or first names of members, and only in shared threads. A name that several people have makes a note for all of them. A first message can be such a note, and then starts no work.
 
 ## Private and public
 

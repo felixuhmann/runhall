@@ -56,7 +56,7 @@ As a colleague, I want to join an agent’s work so two people can steer a singl
 
 1. I can share a [private agent](../meetings/2026-12-26/decisions.md#agent) with teammates. Each uses it with their own access, in threads only they see, sees what a newer version changes, and moves to it when they want. When I stop sharing, its work for them ends and it disappears for them.
 2. In a shared thread of a public agent, everyone who holds the agent’s roles follows the same ordered steps and messages and can write in it without an invitation. Each message shows its author’s name, and the model is told who wrote what.
-3. Messages written at the same time join one run in one order for everyone, and reconnecting from a cursor fills gaps once. A message that starts with `@` and a teammate’s name is for that teammate: it starts no run, and the agent reads it with the next message.
+3. Messages written at the same time join one run in one order for everyone, and reconnecting from a cursor fills gaps once. A message that starts with `@` and a teammate’s whole or first name is for that teammate, also as the first message of a thread: it starts no run, shows whom it is for, and the agent reads it with the next message. A name that several teammates have means all of them.
 4. An interrupted run exposes its last completed step and any uncertain external effects.
 5. A shared thread always uses workspace inference and company connections. Reject personal subscriptions and personal tool identities even for its first message or a single remaining participant.
 

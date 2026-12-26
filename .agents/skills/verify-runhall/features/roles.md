@@ -29,7 +29,7 @@ Preconditions:
 - **Edit.** Run `app as mira goto "$BRAIN/settings/roles"`, `choose mira "Actions for Finance" "Edit"`, `app as mira click "getByRole('dialog').getByRole('option', { name: /Ana Rivera/ })"` and `app as mira click "getByRole('button', { name: 'Save' })"`. `app see mira "Nobody yet"` finds the empty role. After `app as ana goto "$PAGE"`, `app see ana "This item is unavailable"` finds the refusal.
 - **Delete.** Run `choose mira "Actions for Finance" "Delete"` and `confirm mira "Delete role"`. `app see mira "No roles yet"` finds the empty screen. After `app as mira goto "$PAGE"`, `app see mira "Only Mira Klein"` finds that the page did not open to everyone.
 - **Reads every page.** In `New role` or `Edit`, run `app as mira click "getByRole('switch', { name: 'Reads every page' })"` and save. A page that is open to nobody else now opens for Ana.
-- **Held by an agent.** Give a [public agent](agents.md) the role and choose `Delete`. The refusal names the agent, and the role stays.
+- **Held by an agent.** Give a [public agent](agents.md) the role and choose `Delete`. The refusal names the agent, and the role stays. The list says `Used by` and the agent’s name under the role, for the agents the person can see.
 - **Proof.** Run `app proof mira roles/deleted` and `app proof ana roles/unavailable`.
 
 ## Gotchas
