@@ -419,6 +419,9 @@ function toBlock(node: DocNode): Block {
 
 const isList = (node?: DocNode) => node?.type.name.endsWith("List") === true;
 
+/** Writes a document as if nobody had written it before. */
+export const toMarkdown = (doc: DocNode) => stringify(blocksOf(doc));
+
 /** Saves a document. Blocks nobody touched keep the exact text they were read from. */
 export function writeMarkdown({ text, doc: read, blocks: known }: Source, doc: DocNode): string {
   if (doc.eq(read)) {
