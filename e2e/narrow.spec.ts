@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
-import { addPage, createWorkspace, heading, invite, newPerson, signUp } from "./person.ts";
+import { expect } from "@playwright/test";
+import { addPage, createWorkspace, heading, invite, newPerson, signUp, test } from "./person.ts";
 
 const LONG = "W".repeat(80);
 

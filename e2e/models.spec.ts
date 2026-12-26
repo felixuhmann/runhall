@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { MODEL_KEY } from "../apps/api/test/model-server.ts";
 import { linkFor } from "./mail.ts";
 import {
@@ -12,6 +12,7 @@ import {
   newPerson,
   setBudget,
   signUp,
+  test,
 } from "./person.ts";
 
 const MODELS = "http://127.0.0.1:" + process.env.E2E_MODEL_PORT;

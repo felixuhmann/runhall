@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { linkFor } from "./mail.ts";
 import {
   choose,
@@ -10,6 +10,7 @@ import {
   register,
   signIn,
   signUp,
+  test,
 } from "./person.ts";
 
 test("every window follows the account that signs in", async ({ browser }) => {
