@@ -13,7 +13,7 @@ import { codeOf, reasonOf } from "./api.ts";
 
 export const pauseText: Record<PauseReason, string> = {
   model_failed: "The model did not finish its answer.",
-  no_model: "Ask has no model anymore.",
+  no_model: "The model of this thread is no longer available.",
   too_many_steps: "This took 500 steps. The answer covers what it found until then.",
   worker_lost: "This failed several times at the same step.",
   repeated_call: "Ask did the same thing 20 times in a row.",

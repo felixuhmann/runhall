@@ -1,16 +1,22 @@
 import { AuiIf, ComposerPrimitive } from "@assistant-ui/react";
 import { ArrowUp, Square } from "lucide-react";
 import { useEffect, useRef } from "react";
+import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 
-/** Enter sends and Shift + Enter starts a line. While Ask works, Stop stands next to Send. */
+/**
+ * Enter sends and Shift + Enter starts a line. While Ask works, Stop stands next to Send. `model`
+ * stands on the other side.
+ */
 export function Composer({
   label,
   placeholder,
+  model,
   isWorking,
 }: {
   label: string;
   placeholder: string;
+  model?: ReactNode;
   isWorking: boolean;
 }) {
   const input = useRef<HTMLTextAreaElement>(null);
@@ -31,7 +37,8 @@ export function Composer({
         cancelOnEscape={false}
         className="min-h-[52px] w-full resize-none bg-transparent px-5 pt-3.5 pb-1 text-base leading-6 outline-none placeholder:text-muted-foreground md:text-[15px]"
       />
-      <div className="flex justify-end gap-1.5 px-2 pt-1 pb-2">
+      <div className="flex items-center gap-1.5 px-2 pt-1 pb-2">
+        <div className="mr-auto flex min-w-0">{model}</div>
         {isWorking ? (
           <ComposerPrimitive.Cancel asChild>
             <Button variant="secondary" size="icon-lg" aria-label="Stop" className="rounded-full">

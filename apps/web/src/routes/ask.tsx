@@ -1,13 +1,15 @@
 import { can, endpoints, isUnderWay } from "@company/shared";
-import type { AskInput, Conversation } from "@company/shared";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { SquarePen } from "lucide-react";
+import type { AskInput, AskModel, Conversation } from "@company/shared";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { SquarePen, TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { LinkButton } from "@/components/buttons";
 import { Chat } from "@/components/chat/chat";
+import { ModelName, ModelPicker } from "@/components/chat/model-picker";
 import { ErrorText } from "@/components/feedback";
 import { Screen } from "@/components/screen";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { call, codeOf } from "@/lib/api";
 import {
   activityOf,
@@ -19,7 +21,7 @@ import {
   turnsOf,
 } from "@/lib/ask";
 import { explain } from "@/lib/messages";
-import { conversationQuery, conversationsQuery } from "@/lib/queries";
+import { conversationQuery, conversationsQuery, modelChoicesQuery } from "@/lib/queries";
 import { useConversation, useSay } from "@/lib/use-conversation";
 import { LoadedScreen, useShell } from "@/routes/shell";
 
@@ -29,6 +31,9 @@ export function Ask() {
   const navigate = useNavigate();
   // The same for every try, so that sending again asks once.
   const [conversationId, setConversationId] = useState(() => crypto.randomUUID());
+  const choices = useQuery(modelChoicesQuery(workspace.id));
+  const [picked, setPicked] = useState<AskModel | null>(null);
+  const model = picked ?? choices.data?.default ?? null;
   const ask = useMutation({
     mutationFn: (input: AskInput) =>
       call(endpoints.ask, { workspaceId: workspace.id, conversationId }, input),
@@ -36,9 +41,13 @@ export function Ask() {
       client.setQueryData(conversationQuery(workspace.id, conversationId).queryKey, conversation);
       await navigate(conversationPath(workspace.id, conversationId));
     },
-    onError: (error) => {
+    onError: async (error) => {
       if (codeOf(error) === "already_created") {
         setConversationId(crypto.randomUUID());
+      }
+      if (codeOf(error) === "no_model") {
+        setPicked(null);
+        await client.invalidateQueries({ queryKey: modelChoicesQuery(workspace.id).queryKey });
       }
     },
   });
@@ -57,17 +66,36 @@ export function Ask() {
             </p>
           </div>
         }
-        composer={{ label: "Question", placeholder: "Ask about anything in your pages" }}
-        error={ask.error ? <AskFailed error={ask.error} /> : null}
-        send={(question) => ask.mutateAsync({ question })}
+        composer={{
+          label: "Question",
+          placeholder: "Ask about anything in your pages",
+          model: choices.data ? (
+            <ModelPicker choices={choices.data} value={model} onChange={setPicked} />
+          ) : null,
+        }}
+        error={
+          ask.error ? (
+            <AskFailed error={ask.error} wasPicked={ask.variables?.model !== undefined} />
+          ) : null
+        }
+        send={(question) => ask.mutateAsync({ question, ...(model && { model }) })}
       />
     </Screen>
   );
 }
 
-function AskFailed({ error }: { error: Error }) {
+/** `wasPicked` says that the request named a model. */
+function AskFailed({ error, wasPicked }: { error: Error; wasPicked: boolean }) {
   const { workspace } = useShell();
+  const choices = useQuery({ ...modelChoicesQuery(workspace.id), enabled: false });
   const code = codeOf(error);
+  if (code === "no_model" && choices.data?.endpoints.some(({ models }) => models.length > 0)) {
+    return (
+      <ErrorText>
+        {wasPicked ? "This model is no longer available. Pick another one." : "Pick a model first."}
+      </ErrorText>
+    );
+  }
   if (code === "no_model") {
     return (
       <ErrorText>
@@ -105,7 +133,13 @@ function Thread({ conversation }: { conversation: Conversation }) {
   const { workspace } = useShell();
   const client = useQueryClient();
   const { id: conversationId, run } = conversation;
-  const say = useSay(workspace.id, conversationId);
+  // Only a thread whose model was removed can pick another.
+  const choices = useQuery({
+    ...modelChoicesQuery(workspace.id),
+    enabled: conversation.model === null,
+  });
+  const [picked, setPicked] = useState<AskModel | null>(null);
+  const say = useSay(workspace.id, conversationId, conversation.model ? null : picked);
   // The list in the sidebar says at once that this one started, paused or ended.
   useEffect(() => {
     void client.invalidateQueries({ queryKey: conversationsQuery(workspace.id).queryKey });
@@ -148,10 +182,22 @@ function Thread({ conversation }: { conversation: Conversation }) {
             : run.status === "paused"
               ? "Add a message to continue with"
               : "Ask a follow-up",
+          model: conversation.model ? (
+            <ModelName model={conversation.model.model} />
+          ) : choices.data ? (
+            <ModelPicker choices={choices.data} value={picked} onChange={setPicked} />
+          ) : null,
         }}
         error={
-          say.error ? (
-            <AskFailed error={say.error} />
+          conversation.model === null && !picked ? (
+            <Alert>
+              <TriangleAlert />
+              <AlertDescription>
+                The model of this thread was removed. Pick another one to go on.
+              </AlertDescription>
+            </Alert>
+          ) : say.error ? (
+            <AskFailed error={say.error} wasPicked={picked !== null} />
           ) : stop.error ? (
             <ErrorText>{explain(stop.error)}</ErrorText>
           ) : null

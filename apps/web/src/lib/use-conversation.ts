@@ -1,9 +1,10 @@
 import { endpoints, isUnderWay } from "@company/shared";
+import type { AskModel } from "@company/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { call, codeOf, fillPath } from "./api.ts";
 import { mergeConversation, mergeResponse } from "./ask.ts";
-import { conversationQuery } from "./queries.ts";
+import { conversationQuery, modelChoicesQuery } from "./queries.ts";
 
 const RETRY_MS = 2000;
 
@@ -45,22 +46,28 @@ export function useConversation(workspaceId: string, conversationId: string) {
   return query;
 }
 
-/** Adds to a question that is under way, continues a paused one, or asks the next one. */
-export function useSay(workspaceId: string, conversationId: string) {
+/**
+ * Adds to a question that is under way, continues a paused one, or asks the next one. `model` goes
+ * along when the thread's own was removed.
+ */
+export function useSay(workspaceId: string, conversationId: string, model: AskModel | null) {
   const client = useQueryClient();
   // The same for every try, so that sending again says it once.
   const [id, setId] = useState(() => crypto.randomUUID());
   return useMutation({
     mutationFn: (text: string | null) =>
-      call(endpoints.say, { workspaceId, conversationId }, { id, text }),
+      call(endpoints.say, { workspaceId, conversationId }, { id, text, ...(model && { model }) }),
     onSuccess: (update) => {
       setId(crypto.randomUUID());
       const { queryKey } = conversationQuery(workspaceId, conversationId);
       client.setQueryData(queryKey, (saved) => mergeResponse(saved, update));
     },
-    onError: (error) => {
+    onError: async (error) => {
       if (codeOf(error) === "already_created") {
         setId(crypto.randomUUID());
+      }
+      if (codeOf(error) === "no_model") {
+        await client.invalidateQueries({ queryKey: modelChoicesQuery(workspaceId).queryKey });
       }
     },
   });

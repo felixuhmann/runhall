@@ -48,11 +48,11 @@ test("the owner connects, picks, changes and removes a model", async ({
     page.getByRole("listitem").getByText("steps-1-unpriced", { exact: true }),
   ).toBeVisible();
 
-  await page.getByRole("combobox", { name: "Model for Ask" }).click();
+  await page.getByRole("combobox", { name: "Default model" }).click();
   await page.getByRole("option", { name: "needs-key · Hosted" }).click();
-  await expect(page.getByText("Ask now uses needs-key · Hosted.")).toBeVisible();
+  await expect(page.getByText("New threads now start on needs-key · Hosted.")).toBeVisible();
   await page.reload();
-  const forAsk = page.getByRole("combobox", { name: "Model for Ask" });
+  const forAsk = page.getByRole("combobox", { name: "Default model" });
   await expect(forAsk).toContainText("needs-key · Hosted");
 
   await setBudget(page, "0");
@@ -64,6 +64,9 @@ test("the owner connects, picks, changes and removes a model", async ({
   await setBudget(page, "12.5");
   await expect(page.getByText("The budget is saved.")).toBeVisible();
   await expect(page.getByText("of $12.50.")).toBeVisible();
+  await expect(page.getByRole("note")).toHaveText(
+    "Dollars here leave out steps-1-unpriced, because its endpoint does not report charges.",
+  );
   await page.reload();
   await page.getByRole("button", { name: "Set budget" }).click();
   await expect(amount).toHaveValue("12.5");
@@ -91,11 +94,11 @@ test("the owner connects, picks, changes and removes a model", async ({
   await confirm(page, "Remove model");
   await expect(page.getByText("steps-1-unpriced was removed.")).toBeVisible();
   await page.getByRole("button", { name: "Remove needs-key" }).click();
-  await expect(page.getByRole("alertdialog")).toContainText("Ask uses this model");
+  await expect(page.getByRole("alertdialog")).toContainText("New threads start on this model");
   await page.getByRole("button", { name: "Cancel" }).click();
 
   await choose(page, "Actions for Studio models", "Remove");
-  await expect(page.getByRole("alertdialog")).toContainText("Ask uses needs-key");
+  await expect(page.getByRole("alertdialog")).toContainText("New threads start on needs-key");
   await confirm(page, "Remove connection");
   await expect(page.getByText("Studio models was removed.")).toBeVisible();
   await expect(page.getByText("No models are connected")).toBeVisible();
