@@ -31,7 +31,7 @@ const outbox: Array<Parameters<AppOptions["mailer"]["send"]>[0]> = [];
 export const modelServer = await startModelServer();
 afterAll(modelServer.close);
 
-const options = {
+export const options = {
   ...runtimeOptions(env),
   mailer: {
     send: (message: (typeof outbox)[number]) => {
