@@ -43,13 +43,7 @@ export function LeaveGuard({ draft }: { draft: Draft }) {
   useEffect(
     () =>
       guardLeaving(
-        (next) => {
-          if (draft.isUnsaved()) {
-            void saveOrAsk(next);
-          } else {
-            next();
-          }
-        },
+        (next) => void saveOrAsk(next),
         () => draft.saveLast(),
       ),
     [draft],
