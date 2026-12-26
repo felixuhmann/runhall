@@ -33,7 +33,7 @@ let member: Person;
 
 beforeAll(async () => {
   [owner, member] = await Promise.all([person("Owner"), person("Member")]);
-  await work({ limits: { privateSilence: 1500, retries: [300, 600] } });
+  await work({ limits: { steps: 30, privateSilence: 1500, retries: [300, 600] } });
 });
 
 async function team(model: string, contextWindow?: number | null) {
@@ -243,65 +243,61 @@ describe("Continue", () => {
 
 describe.concurrent("a long run", () => {
   it.each([
-    ["the window is known", 3000],
+    ["the window is known", 1200],
     ["only the endpoint knows the window", null],
-  ])(
-    "takes 200 steps in a small window and keeps every one when %s",
-    { timeout: 90_000 },
-    async (_, contextWindow) => {
-      const workspaceId = await team("notes-199-within-3000", contextWindow);
-      const numbers = Array.from({ length: 199 }, (_step, index) => index + 1);
-      await addPage(owner, workspaceId, { title: "All the notes", body: numbers.join(" ") });
-      const question = "List them. Always answer in French. " + workspaceId;
-      const target = await askNew(member, workspaceId, question);
-      await untilSteps(target, 5);
-      await say(member, target, "Leave out drafts");
-      const { events, run } = await untilRun(member, target, "complete", 80_000);
+  ])("takes 29 steps in a small window and keeps every one when %s", async (_, contextWindow) => {
+    const workspaceId = await team("notes-28-within-1200", contextWindow);
+    const numbers = Array.from({ length: 28 }, (_step, index) => index + 1);
+    await addPage(owner, workspaceId, { title: "All the notes", body: numbers.join(" ") });
+    const question = "List them. Always answer in French. " + workspaceId;
+    const target = await askNew(member, workspaceId, question);
+    await untilSteps(target, 1);
+    await say(member, target, "Leave out drafts");
+    const { events, run } = await untilRun(member, target, "complete");
 
-      const summaries = events.filter(({ kind }) => kind === "summary");
-      expect(summaries.length).toBeGreaterThan(3);
-      const { log, usage } = await stored(workspaceId);
-      const steps = log.filter(({ kind }) => kind === "step");
-      expect(steps).toHaveLength(200);
-      expect(events.flatMap((event) => (event.kind === "step" ? event.lookups : []))).toEqual(
-        numbers.map((note) => ({ kind: "search", query: `note ${note}`, found: 1 })),
-      );
-      const withResult = steps.filter(({ content }) =>
-        JSON.stringify(content).includes("All the notes"),
-      );
-      expect(withResult).toHaveLength(199);
+    const summaries = events.filter(({ kind }) => kind === "summary");
+    expect(summaries.length).toBeGreaterThan(1);
+    const { log, usage } = await stored(workspaceId);
+    const steps = log.filter(({ kind }) => kind === "step");
+    expect(steps).toHaveLength(29);
+    expect(events.flatMap((event) => (event.kind === "step" ? event.lookups : []))).toEqual(
+      numbers.map((note) => ({ kind: "search", query: `note ${note}`, found: 1 })),
+    );
+    const withResult = steps.filter(({ content }) =>
+      JSON.stringify(content).includes("All the notes"),
+    );
+    expect(withResult).toHaveLength(28);
 
-      const sent = sentTo(question);
-      const refused = sent.filter(({ status }) => status === 400);
-      expect(refused).toHaveLength(contextWindow === null ? summaries.length : 0);
-      expect(sent).toHaveLength(200 + summaries.length + refused.length);
-      expect(JSON.stringify(sent)).not.toContain('"position"');
+    const sent = sentTo(question);
+    const refused = sent.filter(({ status }) => status === 400);
+    expect(refused).toHaveLength(contextWindow === null ? summaries.length : 0);
+    expect(sent).toHaveLength(29 + summaries.length + refused.length);
+    expect(JSON.stringify(sent)).not.toContain('"position"');
 
-      const asked = sent.filter(({ hasTools }) => hasTools);
-      expect(asked.filter(({ messages: [first] }) => first && says(question)(first))).toHaveLength(
-        asked.length,
-      );
-      const since = asked.slice(
-        asked.findIndex(({ messages }) => messages.some(says("Leave out drafts"))),
-      );
-      expect(since.length).toBeGreaterThan(180);
-      expect(
-        since.filter(({ messages }) => messages.filter(says("Leave out drafts")).length !== 1),
-      ).toEqual([]);
-      expect(asked.at(-1)?.messages[2]?.content).toContain("Took everything up to note");
+    const asked = sent.filter(({ hasTools }) => hasTools);
+    expect(asked.filter(({ messages: [first] }) => first && says(question)(first))).toHaveLength(
+      asked.length,
+    );
+    const since = asked.slice(
+      asked.findIndex(({ messages }) => messages.some(says("Leave out drafts"))),
+    );
+    expect(since.length).toBeGreaterThan(10);
+    expect(
+      since.filter(({ messages }) => messages.filter(says("Leave out drafts")).length !== 1),
+    ).toEqual([]);
+    expect(asked.at(-1)?.messages[2]?.content).toContain("Took everything up to note");
 
-      // Providers can only cache what stays the same, so only a summary changes the beginning.
-      const changed = asked.slice(1).filter(({ messages }, index) => {
-        const before = asked[index]?.messages ?? [];
-        return JSON.stringify(messages.slice(0, before.length)) !== JSON.stringify(before);
-      });
-      expect(changed).toHaveLength(summaries.length);
+    // Providers can only cache what stays the same, so only a summary changes the beginning.
+    const changed = asked.slice(1).filter(({ messages }, index) => {
+      const before = asked[index]?.messages ?? [];
+      return JSON.stringify(messages.slice(0, before.length)) !== JSON.stringify(before);
+    });
+    expect(changed).toHaveLength(summaries.length);
 
-      expect(run.used?.isAtLeast).toBe(false);
-      expect(run.used?.usd).toBeCloseTo((200 + summaries.length) * 0.001, 9);
-      expect(usage).toMatchObject([{ tokens: run.used?.tokens }]);
-    },
-  );
+    expect(run.used?.isAtLeast).toBe(false);
+    expect(run.used?.usd).toBeCloseTo((29 + summaries.length) * 0.001, 9);
+    expect(usage).toMatchObject([{ tokens: run.used?.tokens }]);
+  });
 
   it("shows what each step got, as it was then, and only to its asker", async () => {
     const workspaceId = await team("researcher");
@@ -367,55 +363,52 @@ describe.concurrent("a long run", () => {
     expect(missing).toContain("There is no step with this number.");
   });
 
-  it("answers with the 500th step, pauses and goes on", { timeout: 120_000 }, async () => {
-    const workspaceId = await team("steps-501");
+  it("answers with the last step it may take, pauses and goes on", async () => {
+    const workspaceId = await team("steps-31");
     const question = "How far in " + workspaceId;
     const target = await askNew(member, workspaceId, question);
-    const { events, run } = await untilRun(member, target, "paused", 110_000);
+    const { events, run } = await untilRun(member, target, "paused");
     expect(run.reason).toBe("too_many_steps");
-    expect(events).toHaveLength(501);
-    expect(events.at(-1)).toMatchObject({ text: "Stopped after 499 steps.", lookups: [] });
+    expect(events).toHaveLength(31);
+    expect(events.at(-1)).toMatchObject({ text: "Stopped after 29 steps.", lookups: [] });
     const last = sentTo(question).at(-1);
     expect(last?.hasTools).toBe(false);
     expect(last?.messages.at(-1)?.content).toContain("This is the last step for now");
 
     await say(member, target, null);
     const complete = await untilRun(member, target, "complete");
-    expect(kindsOf(complete).slice(501)).toEqual(["continued", "step", "step"]);
+    expect(kindsOf(complete).slice(31)).toEqual(["continued", "step", "step"]);
   });
 });
 
 describe.concurrent("a follow-up", () => {
-  it(
-    "still gets every question, and the summary in place of older steps",
-    { timeout: 90_000 },
-    async () => {
-      const workspaceId = await team("notes-40-within-1200", 1200);
-      const [first, second] = ["List the notes of " + workspaceId, "And the later ones?"];
-      const target = await askNew(member, workspaceId, first);
-      const { run } = await untilRun(member, target, "complete", 40_000);
-      const before = sentTo(first).length;
+  it("still gets every question, and the summary in place of older steps", async () => {
+    const workspaceId = await team("notes-20-within-1200", 1200);
+    const [first, second] = ["List the notes of " + workspaceId, "And the later ones?"];
+    const target = await askNew(member, workspaceId, first);
+    const { run } = await untilRun(member, target, "complete");
+    const before = sentTo(first).length;
 
-      await pickModel(owner, workspaceId, "notes-80-within-1200", { contextWindow: 1200 });
-      await say(member, target, second);
-      const complete = await untilRun(member, target, "complete", 40_000);
-      expect(complete.events.at(-1)).toMatchObject({ text: "Done after 80 notes." });
-      expect(complete.earlier).toEqual([run]);
+    // More steps than one question may take, but not more for each of the two.
+    await pickModel(owner, workspaceId, "notes-40-within-1200", { contextWindow: 1200 });
+    await say(member, target, second);
+    const complete = await untilRun(member, target, "complete");
+    expect(complete.events.at(-1)).toMatchObject({ text: "Done after 40 notes." });
+    expect(complete.earlier).toEqual([run]);
 
-      const sent = sentTo(first)
-        .slice(before)
-        .filter(({ hasTools }) => hasTools);
-      const [next, last] = [sent[0]?.messages ?? [], sent.at(-1)?.messages ?? []];
-      expect(next.slice(0, 2)).toMatchObject([
-        { content: first },
-        { content: expect.stringContaining("Took everything up to note") },
-      ]);
-      expect(next.at(-1)).toMatchObject({ role: "user", content: second });
-      // Newer summaries have replaced the end of the first run by now.
-      expect(last.slice(0, 2).map(({ content }) => content)).toEqual([first, second]);
-      expect(JSON.stringify(last)).not.toContain("Done after 40 notes.");
-    },
-  );
+    const sent = sentTo(first)
+      .slice(before)
+      .filter(({ hasTools }) => hasTools);
+    const [next, last] = [sent[0]?.messages ?? [], sent.at(-1)?.messages ?? []];
+    expect(next.slice(0, 2)).toMatchObject([
+      { content: first },
+      { content: expect.stringContaining("Took everything up to note") },
+    ]);
+    expect(next.at(-1)).toMatchObject({ role: "user", content: second });
+    // Newer summaries have replaced the end of the first run by now.
+    expect(last.slice(0, 2).map(({ content }) => content)).toEqual([first, second]);
+    expect(JSON.stringify(last)).not.toContain("Done after 20 notes.");
+  });
 });
 
 describe.concurrent("a model that fails for a while", () => {
