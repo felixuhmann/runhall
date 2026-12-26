@@ -95,7 +95,7 @@ The founder approved building this slice on 25 December 2026. It covers Markdown
 
 ## Model connections
 
-The founder approved this as the first part of [Ask](ask.md) on 25 December 2026. The workspace owner connects model endpoints with their own keys and picks the one Ask uses.
+The founder approved this as the first part of [Ask](ask.md) on 25 December 2026. The workspace owner connects model endpoints with their own keys and picks the default model.
 
 **A connection comes first, then its models.** A connection is a name, an endpoint and an API key. The endpoint is asked for its models before the connection is saved, which finds a wrong address and often a wrong key. The owner then chooses from that list, without the models that cannot use tools or write text. An endpoint without a list works too, because any name can be typed.
 
@@ -108,6 +108,10 @@ The founder approved this as the first part of [Ask](ask.md) on 25 December 2026
 **Requests go to public HTTPS addresses.** The check applies to the address the server really connects to, and redirects are refused. An operator can allow exact private origins with `PRIVATE_MODEL_ORIGINS`, such as a local Ollama. Every workspace owner on the installation can then use them.
 
 **Failures come in our own words.** An endpoint’s reply can repeat the key, so the owner sees a reason and the HTTP status, and the reply is dropped.
+
+**Each thread keeps its own model.** A new thread starts on the owner’s default, and anyone who asks can pick another model of any connection. Members see connection names and model names, never an address or a key. The thread stores its model, so a new default leaves existing threads where they are. Writing help on pages always uses the default.
+
+**A removed model is never replaced silently.** Removing a model or its connection clears it from every thread that used it. The thread then says so, a run that needs it pauses for want of a model, and the next follow-up or Continue has to name a newly picked model. The workspace lock keeps a removal and a question from passing each other.
 
 ## Questions on a worker
 
@@ -125,7 +129,7 @@ This is the second part of [Ask](ask.md). A member asks a question on the brain 
 
 **The browser follows a stream.** The API looks for news every 300 milliseconds and checks membership each time. It also checks the session before it sends anything. After a lost connection, the browser continues from the last event it saw.
 
-**A run that cannot continue pauses and says why.** The reasons are no chosen model, a model that did not finish its answer, a conversation too long for the model, a used-up budget, a repeated tool call, 500 steps, or a step that lost its worker more than five times. [Long questions](README.md#long-questions) explains the limits.
+**A run that cannot continue pauses and says why.** The reasons are no model, or one that was removed, a model that did not finish its answer, a conversation too long for the model, a used-up budget, a repeated tool call, 500 steps, or a step that lost its worker more than five times. [Long questions](README.md#long-questions) explains the limits.
 
 The crash test runs 50 questions of 40 steps each while killing workers at random. Run it with `pnpm run test:crashes`.
 
@@ -141,7 +145,7 @@ This is the third part of [Ask](ask.md). A question can take hundreds of steps. 
 
 **A loop ends.** After the same tool call three times in a row, the model is told that the result will not change. After 20 the run pauses. Step 500 answers without tools and then the run pauses too.
 
-**The owner can set a monthly budget.** It covers all questions and all help with writing in the workspace in a calendar month, in UTC. It counts US dollars when the test of the picked model showed that its endpoint reports the charge, and tokens otherwise. No price list is used. A budget in dollars does not stop a model that reports no charge, so the Models screen warns the owner to set one in tokens. The budget is checked before each request, so requests already on their way can go slightly over it.
+**The owner can set a monthly budget.** It covers all questions and all help with writing in the workspace in a calendar month, in UTC. It counts US dollars when the test of the default model showed that its endpoint reports the charge, and tokens otherwise. No price list is used. A budget in dollars does not count a model that reports no charge, so the Models screen names those models, and it warns the owner to set a budget in tokens when the default is one of them. The budget is checked before each request, so requests already on their way can go slightly over it.
 
 **Continue goes on from the last finished step.** Every pause says why and keeps the work. Continue can carry a message, and it starts the counts of steps and repeated calls again.
 
@@ -153,7 +157,7 @@ This is the last part of [Ask](ask.md). A person can follow up on an answer, fin
 
 **One box takes everything a person says.** The server decides what it is. It adds the text to a question that is under way, continues a paused one, or asks a follow-up when the last question has ended. Nothing typed is lost because an answer finished a moment earlier. The browser gives each text an ID, so sending it again after a lost connection says it once.
 
-**A follow-up is a new run in the same conversation.** The model gets everything before it, with summaries where they took over. Steps, repeated calls and lost workers are counted for each question on its own. One question runs at a time. A new conversation gets nothing from another.
+**A follow-up is a new run in the same conversation.** The model gets everything before it, with summaries where they took over. Reasoning and its signatures stay only within the run and the model that wrote them. Earlier answers are sent as their text and tool calls, so another model or endpoint can carry on. Steps, repeated calls and lost workers are counted for each question on its own. One question runs at a time. A new conversation gets nothing from another.
 
 **Earlier conversations are on the Ask screen.** Each has the name of its first question. The latest activity comes first, 20 at a time, with a mark on those that are still working or paused. The order comes from the last event of each conversation, so no date has to be kept up to date.
 

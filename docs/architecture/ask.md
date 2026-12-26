@@ -3,7 +3,7 @@
 ```mermaid
 flowchart LR
     Q[Ask on the brain page]:::new --> R[A run in the worker]:::new
-    R <--> M[Model the owner picked]:::new
+    R <--> M[Model of the thread]:::new
     R <--> T[Search and read tools]:::new
     T --> P[(Pages the asker can read)]
     R --> A[Steps and answer stream in and are saved]:::new
@@ -33,16 +33,16 @@ They see each search and page as it happens. **Sources come from the system prom
 
 ## Rules
 
-| Rule                | Behavior                                                                                                              |
-| ------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| Who sees a thread   | Only its owner. It is deleted when they leave the workspace, and a run in progress ends.                              |
-| Page access         | Every tool call reads as the person who asked, with the access they have at that moment.                              |
-| Old answers         | Keep their words when a page changes, is restricted or is deleted. Only the person who already read them sees them.   |
-| Several connections | Each has its own name, endpoint, API key and models. The owner picks the one Ask uses. A failure never switches keys. |
-| Who manages them    | Only the workspace owner. The endpoint receives restricted page text that admins cannot read.                         |
-| Keys                | Encrypted, never returned to a browser. Changing the address requires entering the key again.                         |
-| Addresses           | Public HTTPS in the OpenAI chat format. The operator can allow a private one, such as a local Ollama.                 |
-| Logs                | Never contain keys, questions, answers or page text.                                                                  |
+| Rule                | Behavior                                                                                                                                                                                     |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Who sees a thread   | Only its owner. It is deleted when they leave the workspace, and a run in progress ends.                                                                                                     |
+| Page access         | Every tool call reads as the person who asked, with the access they have at that moment.                                                                                                     |
+| Old answers         | Keep their words when a page changes, is restricted or is deleted. Only the person who already read them sees them.                                                                          |
+| Several connections | Each has its own name, endpoint, API key and models. The owner picks the default. Each thread keeps the model it started on, which anyone can pick. A failure never switches keys or models. |
+| Who manages them    | Only the workspace owner. The endpoint receives restricted page text that admins cannot read.                                                                                                |
+| Keys                | Encrypted, never returned to a browser. Changing the address requires entering the key again.                                                                                                |
+| Addresses           | Public HTTPS in the OpenAI chat format. The operator can allow a private one, such as a local Ollama.                                                                                        |
+| Logs                | Never contain keys, questions, answers or page text.                                                                                                                                         |
 
 ## Scope
 
@@ -67,7 +67,7 @@ They see each search and page as it happens. **Sources come from the system prom
 
 - **The queue crosses workspaces.** A job holds only the workspace and run IDs. Everything after that runs inside the workspace’s policies. The API can add jobs but the browser never reaches the queue.
 - **pg-boss is new here.** If it fails the crash cases in PR 2, use the queue from the prototype.
-- **Some providers need their reasoning sent back.** Save the provider’s whole reply with each step. The prototype did not test this.
+- **Some providers need their reasoning sent back.** Save the provider’s whole reply with each step. It goes back only within the run and the model that wrote it, because another model or endpoint cannot check its signatures.
 - **A model request can take minutes.** Open a database transaction for each tool call and close it before calling the model.
 - **Search matches words, not meaning.** The prompt tells the model to try other words. PR 4 measures how often that fails.
 

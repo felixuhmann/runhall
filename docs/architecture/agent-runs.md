@@ -104,7 +104,7 @@ An event is a message, a finished model step, a tool result, a summary or a chan
 
 ### The full trace stays
 
-A summary changes what the model sees and never what is stored. Each step records its model, instructions version, tokens, reported cost, duration and claim. A summary is an event too, so its place in the order shows which steps were given it. That is enough to rebuild any request without saving the whole conversation again for every step.
+A summary changes what the model sees and never what is stored. Reasoning does too: a step’s reasoning and signatures go back only to the run and model that wrote them. Each step records its model, instructions version, tokens, reported cost, duration and claim. A summary is an event too, so its place in the order shows which steps were given it. That is enough to rebuild any request without saving the whole conversation again for every step.
 
 The trace has the same readers as its conversation and is deleted with it. Nothing expires by default. An operator can set a retention period.
 
@@ -175,7 +175,7 @@ Prototype before choosing. [microsandbox](https://lizard.build/blog/microsandbox
 
 | Question                                                              | Proposed answer                                                                                                  | Settled by                                     |
 | --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
-| Can every model continue from saved reasoning?                        | Save the provider’s whole reply                                                                                  | Yes on one real model in PR 2. Others untested |
+| Can every model continue from saved reasoning?                        | Save the provider’s whole reply, and send reasoning back only within its own run and model                       | Yes on one real model in PR 2. Others untested |
 | How large is a model’s window? OpenRouter says, many endpoints do not | Read it from the endpoint, or let the owner enter it. Without it, summarize when the provider refuses the length | PR 1 and 3                                     |
 | What survives several summaries?                                      | All 10 early facts and the instructions, in three runs with 21 or 22 summaries each on one real model            | Measured in PR 3. Other models untested        |
 | Does word search find enough?                                         | Yes for 30 questions on 20 invented pages. Measure again with a large workspace before adding search by meaning  | Measured in PR 4                               |
