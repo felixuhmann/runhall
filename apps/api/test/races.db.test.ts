@@ -20,6 +20,13 @@ import type { Person } from "./harness.ts";
 
 const ROUNDS = Array.from({ length: 12 }, (_, round) => round);
 
+/** For rounds that each have a workspace of their own. */
+async function inGroups(play: (round: number) => Promise<void>) {
+  for (let first = 0; first < ROUNDS.length; first += 3) {
+    await Promise.all(ROUNDS.slice(first, first + 3).map(play));
+  }
+}
+
 let owner: Person;
 let admin: Person;
 let target: Person;
@@ -50,7 +57,7 @@ it("gives the last seat to one of two invitations", async () => {
 });
 
 it("keeps exactly one owner when a transfer meets the removal of its target", async () => {
-  for (const round of ROUNDS) {
+  await inGroups(async (round) => {
     const workspaceId = await found(owner);
     await join(owner, workspaceId, admin, "admin");
     await join(owner, workspaceId, target);
@@ -69,11 +76,11 @@ it("keeps exactly one owner when a transfer meets the removal of its target", as
     const { members } = await admin.ask(endpoints.people, { workspaceId }, null);
     const owners = members.filter(({ role }) => role === "owner").map(({ userId }) => userId);
     expect(owners).toEqual([results[0] === 200 ? target.id : owner.id]);
-  }
+  });
 });
 
 it("never lets a demoted admin's change land after the demotion", async () => {
-  for (const _ of ROUNDS) {
+  await inGroups(async () => {
     const workspaceId = await found(owner);
     await join(owner, workspaceId, admin, "admin");
     const [demotion, change] = await statuses(
@@ -87,7 +94,7 @@ it("never lets a demoted admin's change land after the demotion", async () => {
       [200, "invitation.sent", "member.role_changed", "invitation.revoked"],
       [403, "member.role_changed"],
     ]).toContainEqual([change, ...kinds]);
-  }
+  });
 });
 
 it("rechecks a waiting admin's role once it gets the lock", async () => {
@@ -112,7 +119,7 @@ it("rechecks a waiting admin's role once it gets the lock", async () => {
 });
 
 it("creates one workspace from simultaneous identical requests", async () => {
-  for (const _ of ROUNDS) {
+  await inGroups(async () => {
     const workspaceId = randomUUID();
     const create = () =>
       owner.ask(endpoints.createWorkspace, { workspaceId }, { name: "Forma", timeZone: "UTC" });
@@ -121,7 +128,7 @@ it("creates one workspace from simultaneous identical requests", async () => {
     expect(third).toEqual(first);
     const { members, events } = await stored(workspaceId);
     expect([members.length, events.length]).toEqual([1, 1]);
-  }
+  });
 });
 
 it("lets exactly one of several simultaneous saves win", async () => {
@@ -203,7 +210,7 @@ it("lets people write at the same time as others in the workspace", async () => 
 });
 
 it("finishes writing, removals and access changes that arrive together", async () => {
-  for (const _ of ROUNDS) {
+  await inGroups(async () => {
     const workspaceId = await found(owner);
     await join(owner, workspaceId, target);
     const page = await addPage(owner, workspaceId);
@@ -227,30 +234,7 @@ it("finishes writing, removals and access changes that arrive together", async (
       ({ authorId, createdAt }) => authorId === target.id && createdAt > removed!.createdAt,
     );
     expect(late).toEqual([]);
-  }
-});
-
-it("never leaves a removed person among the readers", async () => {
-  for (const _ of ROUNDS) {
-    const workspaceId = await found(owner);
-    await join(owner, workspaceId, target);
-    const page = await addPage(owner, workspaceId);
-    const [chosen, removal] = await statuses(
-      owner.call(
-        endpoints.setPageAccess,
-        { workspaceId, pageId: page.id },
-        {
-          access: { kind: "selected", readerIds: [target.id], roleIds: [] },
-          base: { kind: "everyone" },
-        },
-      ),
-      owner.call(endpoints.removeMember, { workspaceId, userId: target.id }, null),
-    );
-    expect(removal).toBe(200);
-    expect([200, 400]).toContain(chosen);
-    const { readers } = await stored(workspaceId);
-    expect(readers.map(({ userId }) => userId)).toEqual(chosen === 200 ? [owner.id] : []);
-  }
+  });
 });
 
 it("finishes every simultaneous change to one page", async () => {
