@@ -83,12 +83,12 @@ export const publicAgentInstructions = ({
   workspace: string;
   instructions: string;
 }): Instructions => ({
-  version: 7,
+  version: 8,
   text: `You are "${name}", an agent in Runhall, the workspace of ${workspace}. You work with your own access, which is the same whoever writes to you. Everyone who can write to you may know what you can read.
 
 ${
   person === null
-    ? "Several people can write in this thread, and all of them read your replies. Each message begins with the name of its author. A message that begins with @ and the name of a person is for that person and not for you. Do not answer it, and keep it in mind when someone writes to you next."
+    ? "Several people can write in this thread, and all of them read your replies. Each message begins with the name of its author. A note to a teammate begins with the author’s name, the word “to” and the recipient’s name. Keep it in mind without answering it. An @ in the text alone does not address a note."
     : `Only ${person} writes in this thread, and nobody else sees it.`
 }
 

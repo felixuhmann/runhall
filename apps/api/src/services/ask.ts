@@ -78,11 +78,11 @@ async function describe(
 
 /** The sender and the agent handing over the work must both be able to use the target. */
 async function targets(records: WorkspaceRecords, agentId: string) {
-  const agent = await records.agents.find(agentId);
-  if (!agent?.canUse) {
+  const mine = await records.agents.usable();
+  const agent = mine.find((it) => it.id === agentId);
+  if (!agent) {
     throw new Problem("not_found");
   }
-  const mine = await records.agents.usable();
   if (agent.kind === "private") {
     return mine;
   }
@@ -97,7 +97,14 @@ export function listMentions(
 ): Promise<Array<MentionChoice>> {
   return enter(database, { workspaceId, userId: actor.id, lock: "shared" }, async ({ records }) => {
     const agents = await targets(records, agentId);
-    const members = await records.members();
+    const members = [];
+    if (agents.some((it) => it.id === agentId && it.kind === "public")) {
+      for (const member of await records.members()) {
+        if (await records.actingAs(member.userId, () => records.agents.canUse(agentId))) {
+          members.push(member);
+        }
+      }
+    }
     return [
       ...agents.map(({ id, name, face, instructions }) => ({
         kind: "agent" as const,
@@ -142,10 +149,7 @@ async function addressed(
   if (!member) {
     throw new Problem("not_found");
   }
-  const isReader = await records.actingAs(
-    mention.id,
-    async () => (await records.agents.find(agentId))?.canUse,
-  );
+  const isReader = await records.actingAs(mention.id, () => records.agents.canUse(agentId));
   if (!isReader) {
     throw new Problem("not_a_reader", { people: [member.user.name] });
   }
@@ -163,9 +167,7 @@ export async function ask(
   const { database } = runtime;
   const request = { userId: actor.id, workspaceId };
   const agent = agentId
-    ? await enter(database, { ...request, lock: "shared" }, (entry) =>
-        agentFor(entry, actor, agentId),
-      )
+    ? await enter(database, { ...request, lock: "shared" }, (entry) => agentFor(entry, agentId))
     : null;
   // An agent without a model says so. It never works on the default of Ask instead.
   const found = await (model || agent
@@ -181,7 +183,7 @@ export async function ask(
   return enter(database, { ...request, lock: "shared" }, async (entry) => {
     const { records } = entry;
     const { runs } = records;
-    const current = agentId ? await agentFor(entry, actor, agentId) : null;
+    const current = agentId ? await agentFor(entry, agentId) : null;
     if (shared && current?.kind !== "public") {
       throw new Problem("invalid");
     }
@@ -322,7 +324,7 @@ export async function say(
       } else {
         await checkAllowed();
         const agent = thread?.agent;
-        const version = agent ? (await agentFor(entry, actor, agent.id)).number : null;
+        const version = agent ? (await agentFor(entry, agent.id)).number : null;
         const edge = await records.tasks.of(conversationId);
         await runs.followUp(
           { userId: actor.id, version },

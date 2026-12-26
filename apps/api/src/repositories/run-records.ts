@@ -168,6 +168,11 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
     addUsage,
     start,
     append,
+    requestOf: (runId: string) =>
+      tx.run.findUniqueOrThrow({
+        where: { workspaceId_id: { workspaceId, id: runId } },
+        select: { requestId: true, forId: true, handOffs: true },
+      }),
     setHandOffs: (id: string, handOffs: number) =>
       tx.run.updateMany({ where: { workspaceId, id }, data: { handOffs } }),
 
@@ -514,7 +519,6 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
         await tx.run.updateMany({ where: held(claim), data: { status: "complete" } });
       }
       await append(claim, { kind: "step", content: step });
-      await addUsage(step);
       return !isComplete;
     },
 

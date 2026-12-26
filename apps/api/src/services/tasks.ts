@@ -90,6 +90,7 @@ async function wake(
   records: WorkspaceRecords,
   conversationId: string,
   run: Latest,
+  caller: string,
   group: Array<Task>,
 ) {
   const { tasks, runs } = records;
@@ -101,14 +102,21 @@ async function wake(
   for (const task of group) {
     const named = { taskId: task.id, title: task.title, agent: task.agentId };
     if (task.state === "waiting") {
-      content.waiting.push({ ...named, reason: pauseReason.parse(task.waitingFor) });
+      content.waiting.push({
+        ...named,
+        agent: task.waitingAgentId ?? task.agentId,
+        reason: pauseReason.parse(task.waitingFor),
+      });
     } else {
       const state = task.conversationId && task.state === "complete" ? "complete" : "stopped";
       content.done.push({ ...named, state, text: await resultOfTask(records, task) });
     }
   }
   await tasks.report(done.map(({ id }) => id));
-  const handOffs = Math.max(run.handOffs, ...done.map((it) => it.handOffs));
+  // A new question can finish before this group arrives. Its request has its own five places.
+  const source =
+    run.id === caller || OPEN.includes(run.status) ? run : await runs.requestOf(caller);
+  const handOffs = Math.max(source.handOffs, ...done.map((it) => it.handOffs));
   const event = { kind: "results" as const, content };
   if (OPEN.includes(run.status)) {
     await runs.setHandOffs(run.id, handOffs);
@@ -116,19 +124,19 @@ async function wake(
     return;
   }
   const thread = await runs.thread(conversationId);
-  const agent = (await records.agents.usable()).find((it) => it.id === thread?.agent?.id);
+  const [agent] = thread?.agent ? await records.agents.usable(thread.agent.id) : [];
   if (!agent) {
     throw new Problem("not_found");
   }
   const parent = await tasks.of(conversationId);
   await runs.start(
-    { userId: run.forId, version: agent.number },
+    { userId: source.forId, version: agent.number },
     { conversationId, runId: randomUUID() },
     event,
     {
-      requestId: run.requestId,
+      requestId: source.requestId,
       handOffs,
-      ...(parent && !parent.endedAt && { group: run.requestId }),
+      ...(parent && !parent.endedAt && { group: source.requestId }),
     },
   );
 }
@@ -149,14 +157,15 @@ export async function deliver({ database }: Runtime, { workspaceId, conversation
       return;
     }
     const groups = Map.groupBy(await tasks.from(conversationId, true), (it) => it.callerRunId);
+    let latest = run;
     for (const [caller, group] of groups) {
       // The next call in the same step may still add a sibling. The last receipt retries delivery.
       if (caller === run.id && run.status === "running" && (await runs.pending(run.id)).length) {
         continue;
       }
-      const latest = await runs.hold(conversationId);
-      if (latest) {
-        await wake(records, conversationId, latest, group);
+      await wake(records, conversationId, latest, caller, group);
+      if (groups.size > 1) {
+        latest = (await runs.hold(conversationId)) ?? latest;
       }
     }
     await settleTask(records, conversationId);

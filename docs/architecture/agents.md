@@ -101,15 +101,15 @@ sequenceDiagram
 | `organize_thread` | Renames, assigns, snoozes, wakes or settles a thread                                                             |
 
 - **An agent never waits or polls.** It ends its run, and the results start a new one. If it is still running, it gets them in its next step. Trinity counted [$246 spent on polling](../research/agent-products.md#agents-working-together) before it changed this.
-- **Results come back together**, once the last task is done. If one of them waits for a person, the others are delivered without it. A failed or stopped task reports too.
+- **Results come back together**, once the last task is done. If one of them waits for a person, the others are delivered without it. A failed task or one a person stopped reports too. When an agent stops its own task, the tool confirms it and the other tasks still report.
 - **A task gets its text, not the conversation.** The server adds who asked, for whom and from which thread. A message from an agent is a request and never an approval.
 - **The called agent acts as itself**, with its own access, tools and computer. A private agent reads as its person and signs as itself.
 - **An agent can ask whoever a person with its access could ask.** A public agent reaches agents whose roles it holds. A private agent reaches those its person can use. Public agents do not call private ones.
 - **Reading follows the same rule.** A public agent finds shared threads of agents it can ask. A private agent finds what its person can open. A task from an **Only me** thread is **Only me** too.
 - **People see it all.** The message shows “Working with 2 agents” with a row for each: name, current step, time, **Stop**. A click opens the thread beside the chat, where people can write too. Tasks stay out of the thread list. Step 5 adds search.
 - **A question from a task appears where the person asked.** It is one saved request, shown in both threads. The calling agent may answer a question. Only a person decides an approval.
-- **Stop ends the tasks below it too.** The server follows the open tasks under one workspace lock. A row stops only that branch. Threads from `start_thread` go on.
-- **Limits.** Five tasks of one request run at once and the rest wait. After 8 hand-offs in a row without a person, the thread pauses, says who was next and offers **Continue**. The workspace budget covers everything.
+- **Stop ends the tasks below it too.** The server follows the open tasks under one workspace lock. A row stops only that branch. Deleting the caller also stops all the work it handed over. Threads from `start_thread` go on.
+- **Limits.** Five tasks of one request run at once and the rest wait. Eight hand-offs in a row can run without a person. The ninth pauses before it starts, names the next agent and offers **Continue**. The workspace budget covers everything.
 
 Step 4 is built. [Agent runs](agent-runs.md#handing-over-work) describes the registry, calls, delivery jobs and limits. A task stores the answer position so a caller that lost its role cannot read it. The composer sends a person or agent ID. A row stops through `POST /conversations/:conversationId/tasks/:taskId/stop` in its workspace.
 

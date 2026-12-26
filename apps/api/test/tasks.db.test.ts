@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { endpoints } from "@company/shared";
 import type { AskModel, CreateAgentInput } from "@company/shared";
 import { beforeAll, expect, it, vi } from "vite-plus/test";
+import { z } from "zod";
 import {
   addPage,
   found,
@@ -10,6 +11,7 @@ import {
   unrestricted,
   untilBlocked,
   join,
+  jobsOf,
   modelServer,
   person,
   pickModel,
@@ -202,7 +204,7 @@ it("stops a row and its nested work, then reports it with the other row", async 
 });
 
 it(
-  "stops after eight hand-offs, then continues and unwinds each level once",
+  "runs eight hand-offs and pauses the ninth, then continues and unwinds each level once",
   { timeout: 45_000 },
   async () => {
     const { ask, workspaceId, agentId, create } = await team();
@@ -212,29 +214,37 @@ it(
       async () => {
         const { runs } = await stored(workspaceId);
         const run = runs.find((it) => it.status === "paused");
-        expect(run).toMatchObject({ reason: "too_many_hand_offs", handOffs: 8 });
+        expect(run).toMatchObject({ reason: "too_many_hand_offs", handOffs: 9 });
         return { workspaceId, conversationId: run?.conversationId ?? "" };
       },
       { timeout: 15_000, interval: 100 },
     );
-    expect((await read(owner, paused)).agent?.name).toBe("Research");
+    expect((await read(owner, paused)).agent?.name).toBe("Reviewer");
     await vi.waitFor(
       async () => {
         expect((await read(owner, target)).tasks).toMatchObject([
           {
             state: "waiting",
             reason: "too_many_hand_offs",
-            waitingOn: { id: agentId, name: "Research", face: "📊" },
+            waitingOn: { id: reviewer, name: "Reviewer", face: "📊" },
           },
         ]);
       },
       { timeout: 15_000 },
     );
+    const before = await stored(workspaceId);
+    expect(before.tasks).toHaveLength(9);
+    expect(
+      before.log.filter((it) => it.kind === "step" && it.conversationId === paused.conversationId),
+    ).toHaveLength(0);
+    expect(JSON.stringify(before.log.filter((it) => it.kind === "result"))).toContain(
+      "eight hand-offs",
+    );
     await say(owner, paused, null);
     await received(target);
     const { tasks, log } = await stored(workspaceId);
-    expect(tasks).toHaveLength(8);
-    expect(log.filter((it) => it.kind === "results")).toHaveLength(8);
+    expect(tasks).toHaveLength(9);
+    expect(log.filter((it) => it.kind === "results")).toHaveLength(9);
   },
 );
 
@@ -341,8 +351,9 @@ it("lists, stops and reads only this thread's tasks, including from a later run"
     text: expect.stringContaining("no task"),
   });
   await say(owner, target, calls(tool("list"), tool("stop")));
-  const done = await received(target);
-  expect(done.tasks[0]?.state).toBe("stopped");
+  const done = await untilRun(owner, target, "complete");
+  expect(done.tasks).toMatchObject([{ state: "stopped", open: false }]);
+  expect(done.events.some((it) => it.kind === "results")).toBe(false);
   const { run } = await say(owner, target, calls(tool("read")));
   const readBack = await untilRun(owner, target, "complete");
   expect(readBack.run.id).toBe(run.id);
@@ -490,3 +501,390 @@ it.each(["call", "delivery"])(
     }
   },
 );
+
+it("keeps the original request, answer and hand-off count across follow-ups before delivery", async () => {
+  const { ask, workspaceId } = await team();
+  await holdDeliveries();
+  let target: Target;
+  try {
+    target = await ask(
+      calls(delegate(task("First"), task("Second"), task("Third"), task("Fourth"))),
+    );
+    await untilRun(owner, target, "complete");
+    const child = await vi.waitFor(
+      async () => {
+        const { tasks } = await stored(workspaceId);
+        expect(tasks.filter((it) => it.state === "complete")).toHaveLength(4);
+        return { workspaceId, conversationId: tasks[0]?.conversationId ?? "" };
+      },
+      { timeout: 10_000 },
+    );
+    await say(jay, target, "Another question");
+    await untilRun(jay, target, "complete");
+    await say(jay, child, "Add a later answer");
+    await untilRun(jay, child, "complete");
+  } finally {
+    await releaseDeliveries();
+  }
+  const done = await received(target);
+  const { runs, log } = await stored(workspaceId);
+  const root = runs.filter((it) => it.conversationId === target.conversationId);
+  expect(root).toHaveLength(3);
+  const first = root.find((it) => it.id === done.earlier[0]?.id);
+  expect(root.find((it) => it.id === done.earlier[1]?.id)?.requestId).not.toBe(first?.requestId);
+  expect(root.find((it) => it.id === done.run.id)).toMatchObject({
+    requestId: first?.requestId,
+    forId: owner.id,
+    handOffs: 1,
+  });
+  expect(log.filter((it) => it.kind === "results")).toMatchObject([
+    {
+      content: { done: Array.from({ length: 4 }, () => ({ text: "The task is done." })) },
+    },
+  ]);
+});
+
+it("never delivers the middle agent's receipt in place of its answer", async () => {
+  const { ask, workspaceId } = await team();
+  const entered = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  modelServer.holdNext(
+    ({ messages }) =>
+      String(messages[1]?.content).startsWith("Task ") && messages.at(-1)?.role === "tool",
+    () => {
+      entered.resolve();
+      return release.promise;
+    },
+  );
+  await holdDeliveries();
+  let target: Target;
+  try {
+    target = await ask(calls(delegate(task(calls(delegate(task("Wait 0")))))));
+    await entered.promise;
+    await vi.waitFor(
+      async () =>
+        expect((await stored(workspaceId)).tasks.filter((it) => it.endedAt)).toHaveLength(1),
+      { timeout: 10_000 },
+    );
+    release.resolve();
+    const [middle] = (await read(owner, target)).tasks;
+    await untilRun(
+      owner,
+      { workspaceId, conversationId: middle?.conversationId ?? "" },
+      "complete",
+    );
+    const saved = await stored(workspaceId);
+    expect(saved.tasks.find((it) => it.id === middle?.id)).toMatchObject({
+      state: "working",
+      endedAt: null,
+    });
+    expect(saved.log.filter((it) => it.kind === "results")).toEqual([]);
+  } finally {
+    release.resolve();
+    await releaseDeliveries();
+  }
+  const done = await received(target);
+  expect(done.events.at(-1)).toMatchObject({
+    text: expect.stringContaining("I used the reports. Note from Runhall"),
+  });
+  const { log, runs } = await stored(workspaceId);
+  expect(log.filter((it) => it.kind === "results")).toHaveLength(2);
+  expect(runs.find((it) => it.id === done.run.id)?.handOffs).toBe(2);
+});
+
+it("Stop reaches a middle agent before its call even with deliveries held", async () => {
+  const { ask, workspaceId } = await team();
+  const entered = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  modelServer.holdNext(
+    ({ messages }) => String(messages[1]?.content).startsWith("Task "),
+    () => {
+      entered.resolve();
+      return release.promise;
+    },
+  );
+  await holdDeliveries();
+  let target: Target;
+  try {
+    target = await ask(calls(delegate(task(calls(delegate(task("Leaf")))))));
+    await entered.promise;
+    await untilRun(owner, target, "complete");
+    await stop(owner, target);
+    const { tasks, runs } = await stored(workspaceId);
+    expect(tasks).toMatchObject([{ state: "stopped" }]);
+    expect(runs.map((it) => it.status)).toEqual(["stopped", "stopped"]);
+  } finally {
+    release.resolve();
+    await releaseDeliveries();
+  }
+  await vi.waitFor(
+    async () => {
+      const active = await unrestricted(
+        (tx) =>
+          tx.$queryRaw`SELECT id FROM pgboss.job WHERE data->>'workspaceId'=${workspaceId} AND state <= 'active'`,
+      );
+      expect(active).toEqual([]);
+    },
+    { timeout: 10_000 },
+  );
+  expect((await stored(workspaceId)).tasks).toHaveLength(1);
+  expect((await read(owner, target)).events.some((it) => it.kind === "results")).toBe(false);
+});
+
+it("reports stopped when Stop is pressed inside a finished caller with open children", async () => {
+  const { ask, workspaceId } = await team();
+  const target = await ask(calls(delegate(task(calls(delegate(task("Wait 30000")))))));
+  const [middle] = (await untilRun(owner, target, "complete")).tasks;
+  const child = { workspaceId, conversationId: middle?.conversationId ?? "" };
+  await untilRun(owner, child, "complete");
+  await stop(owner, child);
+  const done = await received(target);
+  expect(done.tasks).toMatchObject([{ state: "stopped", open: false }]);
+  expect((await stored(workspaceId)).tasks.map((it) => it.state)).toEqual(["stopped", "stopped"]);
+});
+
+it("delivers the finished sibling when the agent drops its last working task", async () => {
+  const { ask, workspaceId } = await team();
+  const target = await ask(calls(delegate(task("Finished"), task("Wait 30000"))));
+  const working = await vi.waitFor(
+    async () => {
+      const { tasks } = await stored(workspaceId);
+      expect(tasks.filter((it) => it.endedAt)).toHaveLength(1);
+      return tasks.find((it) => !it.endedAt);
+    },
+    { timeout: 10_000 },
+  );
+  const before = await untilRun(owner, target, "complete");
+  expect(before.events.some((it) => it.kind === "results")).toBe(false);
+  await say(
+    owner,
+    target,
+    calls({ name: "tasks", input: { action: "stop", taskId: working?.id } }),
+  );
+  const done = await received(target);
+  expect(done.tasks.every((it) => !it.open)).toBe(true);
+  expect((await stored(workspaceId)).log.filter((it) => it.kind === "results")).toMatchObject([
+    { content: { done: [{ title: "Finished" }] } },
+  ]);
+});
+
+async function untilDelivered(target: Target) {
+  await vi.waitFor(
+    async () => {
+      const jobs = await unrestricted(
+        (tx) =>
+          tx.$queryRaw`SELECT id FROM pgboss.job WHERE data->>'conversationId'=${target.conversationId} AND name='threads' AND state='completed'`,
+      );
+      expect(jobs).toHaveLength(1);
+    },
+    { timeout: 10_000 },
+  );
+}
+
+it.each(["step", "result"])(
+  "does not execute saved calls after a different worker has taken the claim at %s",
+  async (at) => {
+    const { ask, workspaceId } = await team();
+    // Give the run its next claim exactly when its step or first receipt commits.
+    await unrestricted(async (tx) => {
+      await tx.$executeRaw`CREATE FUNCTION takeover() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN UPDATE run SET claim=claim+1 WHERE workspace_id=NEW.workspace_id AND id=NEW.run_id; RETURN NEW; END $$`;
+      if (at === "step") {
+        await tx.$executeRaw`CREATE TRIGGER takeover AFTER INSERT ON event FOR EACH ROW WHEN (NEW.kind='step') EXECUTE FUNCTION takeover()`;
+      } else {
+        await tx.$executeRaw`CREATE TRIGGER takeover AFTER INSERT ON event FOR EACH ROW WHEN (NEW.kind='result') EXECUTE FUNCTION takeover()`;
+      }
+    });
+    try {
+      const target = await ask(calls(delegate(task("Wait 0")), delegate(task("Never started"))));
+      await vi.waitFor(
+        async () => expect(await jobsOf(target)).toMatchObject([{ state: "completed" }]),
+        { timeout: 10_000 },
+      );
+      if (at === "result") {
+        // The first task has finished, but delivery must leave it for the missing sibling.
+        await untilDelivered(target);
+      }
+      const { runs, log, tasks } = await stored(workspaceId);
+      expect(tasks).toHaveLength(at === "step" ? 0 : 1);
+      expect(tasks.every((it) => it.reportedAt === null)).toBe(true);
+      expect(runs.find((it) => it.conversationId === target.conversationId)).toMatchObject({
+        claim: 2,
+        status: "running",
+      });
+      expect(
+        log.filter((it) => it.conversationId === target.conversationId).map((it) => it.kind),
+      ).toEqual(at === "step" ? ["question", "step"] : ["question", "step", "result"]);
+      await stop(owner, target);
+    } finally {
+      await unrestricted((tx) => tx.$executeRaw`DROP FUNCTION takeover() CASCADE`);
+    }
+  },
+);
+
+it("waits for the last working sibling even after the first delivery job has run", async () => {
+  const { ask, workspaceId } = await team();
+  const slow = Promise.withResolvers<void>();
+  modelServer.holdNext(
+    ({ messages }) => String(messages[1]?.content).startsWith('Task "Slow"'),
+    () => slow.promise,
+  );
+  const target = await ask(calls(delegate(task("Wait 0"), task("Slow"))));
+  try {
+    await untilDelivered(target);
+    const { log, tasks } = await stored(workspaceId);
+    expect(log.some((it) => it.kind === "results")).toBe(false);
+    expect(tasks.every((it) => !it.reportedAt)).toBe(true);
+  } finally {
+    slow.resolve();
+  }
+  const done = await received(target);
+  expect(done.tasks.every((it) => it.state === "complete" && !it.open)).toBe(true);
+});
+
+it("explains refusals, pauses and accepted work without promising a result for a refusal", async () => {
+  const { ask, create } = await team();
+  const missing = randomUUID();
+  const withoutModel = await create("Planner", { kind: "public", reads: [], edits: [] }, null);
+  const declined = await ask("Show tools. " + calls(delegate(task("Figures", missing))));
+  const refusal = await untilRun(owner, declined, "complete");
+  expect(refusal.tasks).toEqual([]);
+  expect(refusal.events.at(-1)).toMatchObject({
+    text: expect.stringContaining("Nothing was handed over"),
+  });
+  expect(JSON.stringify(refusal.events)).not.toContain("Runhall will bring");
+  const mixed = await ask(
+    "Show tools. " +
+      calls(delegate(task("Figures", missing), task("Outline", withoutModel), task("Wait 30000"))),
+  );
+  const result = await untilRun(owner, mixed, "complete");
+  for (const phrase of [
+    missing,
+    "Figures",
+    "Planner",
+    "no model",
+    "Outline",
+    "Research",
+    "Runhall will bring",
+  ]) {
+    expect(result.events.at(-1)).toMatchObject({ text: expect.stringContaining(phrase) });
+  }
+  expect(result.tasks).toHaveLength(2);
+  await stop(owner, mixed);
+});
+
+it("rejects all eleven tasks in one call and leaves no unpaired call", async () => {
+  const { ask } = await team();
+  const target = await ask(
+    "Show tools. " + calls(delegate(...Array.from({ length: 11 }, () => task("Too many")))),
+  );
+  const done = await untilRun(owner, target, "complete");
+  expect(done.tasks).toEqual([]);
+  expect(pairsIn("Too many")).toHaveLength(1);
+});
+
+it("each use of the same provider call ID has its own effect and receipt", async () => {
+  const { ask, workspaceId } = await team();
+  let target: Target;
+  await holdDeliveries();
+  try {
+    target = await ask("Reuse IDs. " + calls(delegate(task("First"))));
+    const first = await untilRun(owner, target, "complete");
+    expect(first.tasks.map((it) => it.title)).toEqual(["First", "Second"]);
+  } finally {
+    await releaseDeliveries();
+  }
+  await received(target);
+  await say(owner, target, "Reuse IDs. " + calls(delegate(task("Third"))));
+  await received(target, 2);
+  const { log, tasks } = await stored(workspaceId);
+  expect(tasks.map((it) => it.title)).toEqual(["First", "Second", "Third"]);
+  expect(pairsIn("Reuse IDs.")).toMatchObject(
+    tasks.map(({ id }) => ({ content: expect.stringContaining(id) })),
+  );
+  expect(log.filter((it) => it.kind === "result")).toMatchObject(
+    tasks.map(({ step, id }) => ({
+      content: { step, toolCallId: "reused", output: expect.stringContaining(id) },
+    })),
+  );
+});
+
+it("offers only people who can read the agent's shared threads", async () => {
+  const { workspaceId, create } = await team();
+  const roleId = randomUUID();
+  await owner.ask(
+    endpoints.saveReadRole,
+    { workspaceId, roleId },
+    { name: "Finance", memberIds: [], unrestricted: false },
+  );
+  const agentId = await create("Finance", { kind: "public", reads: [roleId], edits: [] });
+  const people = async (id: string) =>
+    (await owner.ask(endpoints.mentions, { workspaceId, agentId: id }, null))
+      .filter((it) => it.kind === "person")
+      .map((it) => it.id);
+  expect(await people(agentId)).not.toContain(jay.id);
+  await owner.ask(
+    endpoints.saveReadRole,
+    { workspaceId, roleId },
+    { name: "Finance", memberIds: [jay.id], unrestricted: false },
+  );
+  expect(await people(agentId)).toContain(jay.id);
+  expect(await people(await create("Private", { kind: "private" }))).toEqual([]);
+});
+
+/** What the endpoint saw, including results the SDK supplied itself. */
+function pairsIn(text: string) {
+  const request = z.object({
+    messages: z.array(
+      z.object({
+        role: z.string(),
+        tool_calls: z.array(z.object({ id: z.string() })).optional(),
+        tool_call_id: z.string().optional(),
+        content: z.unknown(),
+      }),
+    ),
+  });
+  const { messages } = request.parse(requestsAbout(text).at(-1)?.body);
+  const calls = messages.flatMap((it) => it.tool_calls?.map((call) => call.id) ?? []);
+  const replies = messages.filter((it) => it.role === "tool");
+  expect(replies.map((it) => it.tool_call_id)).toEqual(calls);
+  return replies;
+}
+
+it("pairs a cancelled second call with its step when someone writes after Stop", async () => {
+  const { ask, workspaceId } = await team();
+  const [target, stopping] = await unrestricted(async (tx) => {
+    await tx.$executeRaw`LOCK TABLE task IN SHARE MODE`;
+    const target = await ask(calls(delegate(task("Wait 30000")), delegate(task("Never started"))));
+    await untilBlocked(tx);
+    const stopping = stop(owner, target);
+    await untilBlocked(tx, 2);
+    return [target, stopping] as const;
+  });
+  await stopping;
+  const { tasks, log } = await stored(workspaceId);
+  expect(tasks).toMatchObject([{ state: "stopped" }]);
+  expect(log.filter((it) => it.kind === "result")).toHaveLength(1);
+  await say(owner, target, "What happened after Stop?");
+  await untilRun(owner, target, "complete");
+  expect(pairsIn("What happened after Stop?")).toMatchObject([
+    { content: expect.stringContaining("Handed over") },
+    { content: expect.stringContaining("Stopped before this ran") },
+  ]);
+});
+
+it("keeps a valid history when a summary replaces the first hand-off", async () => {
+  const { ask, workspaceId, create } = await team();
+  const model = await pickModel(owner, workspaceId, "teammate", { contextWindow: 2000 });
+  const agentId = await create("Small", { kind: "public", reads: [], edits: [] }, model);
+  const target = await ask(calls(delegate(task("First brief"))), true, agentId);
+  await received(target);
+  await say(
+    owner,
+    target,
+    "Extra context. " + "X".repeat(9000) + " " + calls(delegate(task("Second brief"))),
+  );
+  const result = await received(target, 2);
+  expect(result.events.some((it) => it.kind === "summary")).toBe(true);
+  expect(pairsIn("Extra context.")).toHaveLength(1);
+});

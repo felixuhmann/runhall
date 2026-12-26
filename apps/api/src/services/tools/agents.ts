@@ -43,17 +43,20 @@ const delegate = writes({
     const { tasks, runs } = records;
     const agents = await records.agents.usable();
     const receipts = [];
+    let accepted = 0;
     const handOffs = run.handOffs + 1;
     for (const { agentId = by, title, task } of input.tasks) {
       const agent = agents.find((it) => it.id === agentId);
       if (!agent) {
-        receipts.push(`Could not hand over "${title}". You cannot use that agent.`);
+        receipts.push(
+          `Could not hand over "${title}" to agent ${agentId}. You cannot use that agent.`,
+        );
         continue;
       }
       const taskId = randomUUID();
       const conversationId = randomUUID();
       const reason =
-        handOffs >= HAND_OFFS ? "too_many_hand_offs" : !agent.model ? "model_removed" : null;
+        handOffs > HAND_OFFS ? "too_many_hand_offs" : !agent.model ? "model_removed" : null;
       await tasks.create(
         {
           id: taskId,
@@ -86,14 +89,19 @@ const delegate = writes({
         },
         { requestId, handOffs, group: requestId, ...(reason && { reason }) },
       );
-      receipts.push(
-        `Handed over task ${taskId} to ${agent.name}.${reason ? " Paused for a person." : ""}`,
-      );
+      accepted += 1;
+      const pause =
+        reason === "too_many_hand_offs"
+          ? " Paused before starting because eight hand-offs have already run. A person can choose Continue."
+          : reason === "model_removed"
+            ? " Paused before starting because this agent has no model. A person needs to choose one."
+            : "";
+      receipts.push(`Handed over "${title}" to ${agent.name} (task ${taskId}).${pause}`);
     }
-    return (
-      receipts.join("\n") +
-      "\nRunhall will bring you the results. Do not send these tasks again. End your answer now."
-    );
+    const next = accepted
+      ? "Runhall will bring you the results. Do not send these tasks again. Say what you handed over and end your answer."
+      : "Nothing was handed over. Do what you can yourself and explain what you could not do.";
+    return [...receipts, next].join("\n");
   },
 });
 
@@ -101,7 +109,7 @@ const tasks = writes({
   offered,
   exclusive: ({ action }) => action === "stop",
   description:
-    "List tasks you handed over in this thread, read a result that was cut, or stop a task that is no longer needed. Use taskId to read or stop. Do not use this to wait.",
+    "List tasks you handed over in this thread, read a result that was cut, or stop a task that is no longer needed. Use taskId to read or stop. A task you stop will not report back. Do not use this to wait.",
   input: z.object({
     action: z.enum(["list", "read", "stop"]),
     taskId: z.uuid().optional(),
@@ -130,7 +138,8 @@ const tasks = writes({
       return "This task already ended.";
     }
     await stopTree(records, task.conversationId);
-    return "Stopped.";
+    await records.tasks.report([task.id]);
+    return "Stopped. This task will not report back.";
   },
 });
 

@@ -462,6 +462,23 @@ describe("tool results saved after a step", () => {
       { toolCallId: "tasks", output: { value: expect.stringContaining("Stopped") } },
     ]);
   });
+  it("pairs a reused provider ID with its own step, never a later or missing answer", () => {
+    const second: RunEvent = {
+      kind: "result",
+      content: { ...result.content, step: 4, output: "Second." },
+    };
+    const history = toMessages(saved(question(), mixed, result, mixed, second, mixed));
+    const received = history.flatMap((it) =>
+      it.role === "tool"
+        ? it.content.filter((part) => part.type === "tool-result" && part.toolCallId === "delegate")
+        : [],
+    );
+    expect(received).toMatchObject([
+      { output: { value: "Handed over." } },
+      { output: { value: "Second." } },
+      { output: { value: expect.stringContaining("Stopped") } },
+    ]);
+  });
   it("keeps a call and its late receipt together on both sides of a summary", () => {
     const before = toMessages(saved(question(), mixed, result, report, summary("Earlier", 2)));
     expect(JSON.stringify(before)).not.toContain("toolCallId");

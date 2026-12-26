@@ -1,5 +1,6 @@
 import { endpoints } from "@company/shared";
 import { randomInt, randomUUID } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
 import { beforeAll, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
 import {
@@ -17,6 +18,7 @@ import {
   stored,
 } from "./harness.ts";
 import type { Person } from "./harness.ts";
+import { handOffs } from "./hand-offs.ts";
 import { noticeLostWorkersAfter, startWorkerProcess } from "./worker-process.ts";
 
 const isFull = Boolean(process.env.FULL_CRASH_TEST);
@@ -264,5 +266,31 @@ it(
       },
       { timeout: 15_000, interval: 200 },
     );
+  },
+);
+
+it(
+  "delivers both calls of each step together across random worker deaths",
+  { timeout: 300_000 },
+  async () => {
+    const count = isFull ? 48 : 6;
+    const batch = await handOffs(owner, count);
+    if (!isFull) {
+      await noticeLostWorkersAfter(3);
+    }
+    const workers = await Promise.all(Array.from({ length: 3 }, startWorkerProcess));
+    await batch.start();
+    let kills = 0;
+    while (kills < (isFull ? 6 : 2) && !(await batch.finished())) {
+      await sleep(randomInt(100, 600));
+      await workers.shift()?.end("SIGKILL");
+      kills += 1;
+      workers.push(await startWorkerProcess());
+    }
+    await batch.untilFinished();
+    const runs = await batch.check();
+    const takeovers = runs.filter((it) => it.claim > 1).length;
+    expect(takeovers).toBeGreaterThan(0);
+    console.info(JSON.stringify({ requests: count, tasks: 2 * count, kills, takeovers }));
   },
 );

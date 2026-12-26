@@ -113,17 +113,12 @@ async function editable(entry: Entry, agentId: string): Promise<AgentRow> {
 }
 
 /** The version that a new run of this person gets, and the kind of the agent. */
-export async function agentFor(
-  entry: Entry,
-  actor: Actor,
-  agentId: string,
-): Promise<AgentVersion & Pick<AgentRow, "kind">> {
-  const row = await existing(entry, agentId);
-  const yours = versionOf(row, actor);
-  if (!yours) {
+export async function agentFor({ records }: Entry, agentId: string) {
+  const [agent] = await records.agents.usable(agentId);
+  if (!agent) {
     throw new Problem("not_found");
   }
-  return { ...toVersion(yours), kind: row.kind };
+  return { number: agent.number, kind: agent.kind, model: pickedModel(agent) };
 }
 
 /** Needs either workspace lock, so that no role chosen here is deleted in between. */

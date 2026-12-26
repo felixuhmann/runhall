@@ -95,14 +95,14 @@ const using = (reply: ReturnType<typeof say>, used: object) => ({
 });
 
 let calls = 0;
-const callTools = (tools: Array<{ name: string; input: object }>) => ({
+const callTools = (tools: Array<{ name: string; input: object }>, reuse = false) => ({
   kind: "stream" as const,
   chunks: [
     chunk({
       role: "assistant",
       tool_calls: tools.map(({ name, input }, index) => ({
         index,
-        id: "call_" + ++calls,
+        id: reuse ? "reused" : "call_" + ++calls,
         type: "function",
         function: { name, arguments: JSON.stringify(input) },
       })),
@@ -128,6 +128,12 @@ function teammate({ messages }: ChatRequest): Reply {
     );
   }
   if (last?.role === "tool") {
+    if (first.includes("Reuse IDs.") && messages.filter((it) => it.role === "tool").length === 1) {
+      return callTools(
+        [{ name: "delegate", input: { tasks: [{ title: "Second", task: "Second" }] } }],
+        true,
+      );
+    }
     return say(
       first.includes("Show tools") || first.startsWith("Task ")
         ? messages
@@ -146,6 +152,7 @@ function teammate({ messages }: ChatRequest): Reply {
       z
         .array(z.object({ name: z.string(), input: z.record(z.string(), z.unknown()) }))
         .parse(JSON.parse(script)),
+      text.includes("Reuse IDs."),
     );
   }
   if (text.includes("Circle")) {
@@ -325,7 +332,7 @@ function work(request: ChatRequest, authorization: string): Reply | null {
   }
   switch (model) {
     case "teammate":
-      return teammate(request);
+      return isSummarizing(request) ? say("Kept the earlier work.") : teammate(request);
     case "byok":
       return using(say("Paid twice."), {
         prompt_tokens: 20,

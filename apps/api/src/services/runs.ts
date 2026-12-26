@@ -212,6 +212,10 @@ async function nextRequest(work: Work): Promise<boolean> {
     if (agent && more === false) {
       await settleTask(records, job.conversationId);
     }
+    // Writers in the same workspace share one usage row. Take it last.
+    if (more !== null) {
+      await records.runs.addUsage(step);
+    }
     return more ?? false;
   });
 }

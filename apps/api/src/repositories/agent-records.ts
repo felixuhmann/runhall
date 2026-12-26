@@ -91,7 +91,7 @@ export function agentRecords(tx: Transaction, workspaceId: string) {
 
   return {
     /** The versions this reader may use, including a teammate's pinned versions. */
-    usable: () => tx.$queryRaw<
+    usable: (id?: string) => tx.$queryRaw<
       Array<{
         id: string;
         kind: "private" | "public";
@@ -110,8 +110,15 @@ export function agentRecords(tx: Transaction, workspaceId: string) {
       LEFT JOIN agent_share s ON s.workspace_id = a.workspace_id AND s.agent_id = a.id AND s.user_id = scope_user()
       JOIN agent_version v ON v.workspace_id = a.workspace_id AND v.agent_id = a.id
         AND v.number = coalesce(s.version, a.version)
-      WHERE a.workspace_id = ${workspaceId}::uuid AND can_use_agent(a.id)
+      WHERE a.workspace_id = ${workspaceId}::uuid AND (${id ?? null}::uuid IS NULL OR a.id = ${id ?? null}::uuid) AND can_use_agent(a.id)
       ORDER BY n.name`,
+
+    canUse: async (id: string) => {
+      const [row] = await tx.$queryRaw<
+        Array<{ allowed: boolean }>
+      >`SELECT can_use_agent(${id}::uuid) AS allowed`;
+      return row?.allowed === true;
+    },
 
     all: async () =>
       withAccess(await tx.agent.findMany({ where: { workspaceId }, select: agentFields })),
