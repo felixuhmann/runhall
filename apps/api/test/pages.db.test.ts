@@ -120,7 +120,7 @@ const inputFor = (name: string) =>
     ["rewriteText", { text: "Pay", instruction: "Shorter" }],
   ]).get(name) ?? null;
 
-describe("a new workspace", () => {
+describe.concurrent("a new workspace", () => {
   it("has a home page", async () => {
     const workspaceId = await found(owner);
     const home = await read(owner, workspaceId, { id: workspaceId });
@@ -146,7 +146,7 @@ describe("a new workspace", () => {
   });
 });
 
-describe("a page", () => {
+describe.concurrent("a page", () => {
   it("is created below its parent, for the people its writer chose", async () => {
     const workspaceId = await team();
     const parent = await addPage(owner, workspaceId);
@@ -248,6 +248,7 @@ describe("a page", () => {
   });
 });
 
+// Never concurrent, because the clock belongs to every test.
 describe("a save", () => {
   it("that repeats changes nothing, and one from an old revision is refused", async () => {
     const workspaceId = await team();
@@ -321,7 +322,7 @@ async function pagesIn(workspaceId: string, ...titles: Array<string>) {
   return pages.map(({ id }) => id);
 }
 
-describe("moving a page", () => {
+describe.concurrent("moving a page", () => {
   it("orders pages and puts them below each other", async () => {
     const workspaceId = await team();
     const [a = "", b = "", c = ""] = await pagesIn(workspaceId, "B", "A", "C");
@@ -400,7 +401,7 @@ describe("moving a page", () => {
   });
 });
 
-describe("a restricted page", () => {
+describe.concurrent("a restricted page", () => {
   it("leaves no trace for people who are not its readers", async () => {
     const workspaceId = await team();
     const before = await everythingFor(admin, workspaceId);
@@ -431,40 +432,6 @@ describe("a restricted page", () => {
     }
   });
 
-  describe("answers like a missing one", () => {
-    let workspaceId: string;
-    let elsewhere: Page;
-    let trashed: Page;
-
-    beforeAll(async () => {
-      workspaceId = await team();
-      await pickModel(owner, workspaceId, "writer");
-      elsewhere = await addPage(owner, await found(owner));
-      trashed = await addPage(ana, workspaceId);
-      await trash(ana, workspaceId, trashed);
-    });
-
-    it.each(pageEndpoints)("to %s", async (name, endpoint) => {
-      const hidden = await addPage(ana, workspaceId, { access: only() });
-      const before = await stored(workspaceId);
-
-      const input = inputFor(name);
-      const ask = (actor: Person, pageId: string) =>
-        outcome(actor.call(endpoint, { workspaceId, pageId, revision: "1" }, input));
-      const attempts = [
-        [admin, hidden.id] as const,
-        ...[randomUUID(), elsewhere.id, "not-an-id"].map((id) => [owner, id] as const),
-        // Readers can restore a page from Trash, and moving it there again changes nothing.
-        ...(["trashPage", "restorePage"].includes(name) ? [] : [[ana, trashed.id] as const]),
-      ];
-      for (const [actor, pageId] of attempts) {
-        await expect(ask(actor, pageId)).resolves.toEqual(missing);
-      }
-      await expect(stored(workspaceId)).resolves.toEqual(before);
-      expect((await ask(ana, hidden.id))[0]).toBe(200);
-    });
-  });
-
   it("cannot be used as a parent by someone who cannot open it", async () => {
     const workspaceId = await team();
     const [hidden, trashed, expired] = [
@@ -487,7 +454,41 @@ describe("a restricted page", () => {
   });
 });
 
-describe("page access", () => {
+describe("a page someone cannot open", () => {
+  let workspaceId: string;
+  let elsewhere: Page;
+  let trashed: Page;
+
+  beforeAll(async () => {
+    workspaceId = await team();
+    await pickModel(owner, workspaceId, "writer");
+    elsewhere = await addPage(owner, await found(owner));
+    trashed = await addPage(ana, workspaceId);
+    await trash(ana, workspaceId, trashed);
+  });
+
+  it.each(pageEndpoints)("answers %s like a missing one", async (name, endpoint) => {
+    const hidden = await addPage(ana, workspaceId, { access: only() });
+    const before = await stored(workspaceId);
+
+    const input = inputFor(name);
+    const ask = (actor: Person, pageId: string) =>
+      outcome(actor.call(endpoint, { workspaceId, pageId, revision: "1" }, input));
+    const attempts = [
+      [admin, hidden.id] as const,
+      ...[randomUUID(), elsewhere.id, "not-an-id"].map((id) => [owner, id] as const),
+      // Readers can restore a page from Trash, and moving it there again changes nothing.
+      ...(["trashPage", "restorePage"].includes(name) ? [] : [[ana, trashed.id] as const]),
+    ];
+    for (const [actor, pageId] of attempts) {
+      await expect(ask(actor, pageId)).resolves.toEqual(missing);
+    }
+    await expect(stored(workspaceId)).resolves.toEqual(before);
+    expect((await ask(ana, hidden.id))[0]).toBe(200);
+  });
+});
+
+describe.concurrent("page access", () => {
   it("is managed by the creator, and by an owner or admin who can read the page", async () => {
     const workspaceId = await team();
     const page = await addPage(ana, workspaceId);
@@ -618,7 +619,7 @@ describe("page access", () => {
   });
 });
 
-describe("Trash", () => {
+describe.concurrent("Trash", () => {
   it("takes a page away everywhere and gives the same one back", async () => {
     const workspaceId = await team();
     const page = await addPage(ana, workspaceId, { access: only(kim) });
@@ -658,7 +659,7 @@ describe("Trash", () => {
   });
 });
 
-describe("history", () => {
+describe.concurrent("history", () => {
   it("records access and Trash by ID, once for each change", async () => {
     const workspaceId = await team();
     const page = await addPage(ana, workspaceId, { title: "Confidential" });
@@ -688,7 +689,7 @@ describe("history", () => {
   });
 });
 
-describe("search", () => {
+describe.concurrent("search", () => {
   it("finds codes as written and word forms, best match first", async () => {
     const workspaceId = await found(owner);
     const add = (title: string, body: string) => addPage(owner, workspaceId, { title, body });
@@ -724,18 +725,6 @@ describe("search", () => {
     expect(text).not.toContain("page:");
   });
 
-  it("shows the hit from deep inside a long page, without delay", async () => {
-    const workspaceId = await found(owner);
-    const filler = "common words ";
-    const body = filler.repeat(7000) + "the walrus sleeps " + filler.repeat(400);
-    await Promise.all(Array.from({ length: 20 }, () => addPage(owner, workspaceId, { body })));
-    const [match] = await search(owner, workspaceId, "walruses");
-    expect(match?.snippet).toContainEqual({ text: "walrus", hit: true });
-    const start = performance.now();
-    await search(owner, workspaceId, "common words common words");
-    expect(performance.now() - start).toBeLessThan(4000);
-  });
-
   it("reads only what a page says now", async () => {
     const workspaceId = await found(owner);
     const page = await addPage(owner, workspaceId, { body: "Draft walrus" });
@@ -750,5 +739,20 @@ describe("search", () => {
     const workspaceId = await found(owner);
     await Promise.all(Array.from({ length: 21 }, () => addPage(owner, workspaceId)));
     await expect(search(owner, workspaceId, "salaries")).resolves.toHaveLength(20);
+  });
+});
+
+// Never concurrent, because it measures time.
+describe("a search through long pages", () => {
+  it("shows the hit from deep inside a long page, without delay", async () => {
+    const workspaceId = await found(owner);
+    const filler = "common words ";
+    const body = filler.repeat(7000) + "the walrus sleeps " + filler.repeat(400);
+    await Promise.all(Array.from({ length: 20 }, () => addPage(owner, workspaceId, { body })));
+    const [match] = await search(owner, workspaceId, "walruses");
+    expect(match?.snippet).toContainEqual({ text: "walrus", hit: true });
+    const start = performance.now();
+    await search(owner, workspaceId, "common words common words");
+    expect(performance.now() - start).toBeLessThan(4000);
   });
 });

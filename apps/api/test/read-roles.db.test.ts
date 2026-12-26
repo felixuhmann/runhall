@@ -61,7 +61,7 @@ const canRead = async (reader: Person, workspaceId: string, pageId: string) => {
   return status === 200;
 };
 
-describe("a role", () => {
+describe.concurrent("a role", () => {
   it("opens a page to the people in it, for as long as they are", async () => {
     const workspaceId = await team();
     const finance = await addRole(workspaceId, "Finance", [kim]);

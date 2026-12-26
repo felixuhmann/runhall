@@ -41,7 +41,7 @@ const preview = (workspaceId: string, token: string) =>
 const accept = (newcomer: Person, workspaceId: string, token: string) =>
   outcome(newcomer.call(endpoints.acceptInvitation, {}, { workspaceId, token }));
 
-describe("a valid link", () => {
+describe.concurrent("a valid link", () => {
   it("previews signed out and joins once", async () => {
     const workspaceId = await found(owner);
     const token = await inviteToken(owner, workspaceId, jay.email, "admin");
@@ -92,7 +92,7 @@ describe("a valid link", () => {
   });
 });
 
-describe("a dead link", () => {
+describe.concurrent("a dead link", () => {
   it("fails after the invitation is sent again", async () => {
     const workspaceId = await found(owner);
     const first = await inviteToken(owner, workspaceId, jay.email);
@@ -167,28 +167,9 @@ describe("a dead link", () => {
     const { invitations } = await stored(workspaceId);
     expect(invitations.map((row) => row.id)).toEqual([id]);
   });
-
-  it("fails after seven days and frees its seat", async () => {
-    const workspaceId = await found(owner);
-    const token = await inviteToken(owner, workspaceId, jay.email);
-    await later(WEEK - 60_000, async () => {
-      expect((await preview(workspaceId, token))[0]).toBe(200);
-    });
-    await later(WEEK + 60_000, async () => {
-      // Sessions last a week too, so both sign in again.
-      for (const { send, email } of [owner, jay]) {
-        await send("POST", "/api/auth/sign-in/email", { email, password: PASSWORD });
-      }
-      await expect(preview(workspaceId, token)).resolves.toEqual(gone);
-      await expect(accept(jay, workspaceId, token)).resolves.toEqual(gone);
-      const { invitations, seats } = await owner.ask(endpoints.people, { workspaceId }, null);
-      expect(invitations).toMatchObject([{ email: jay.email, status: "expired" }]);
-      expect(seats).toEqual({ used: 1, limit: 20 });
-    });
-  });
 });
 
-describe("inviting", () => {
+describe.concurrent("inviting", () => {
   it("refuses an address that already belongs to a member", async () => {
     const workspaceId = await found(owner);
     await expect(
@@ -210,6 +191,28 @@ describe("inviting", () => {
     await invite(owner, workspaceId, emails[0]!);
     const { seats } = await owner.ask(endpoints.people, { workspaceId }, null);
     expect(seats).toEqual({ used: 20, limit: 20 });
+  });
+});
+
+// Never concurrent, because the clock and the console belong to every test.
+describe("an invitation", () => {
+  it("fails after seven days and frees its seat", async () => {
+    const workspaceId = await found(owner);
+    const token = await inviteToken(owner, workspaceId, jay.email);
+    await later(WEEK - 60_000, async () => {
+      expect((await preview(workspaceId, token))[0]).toBe(200);
+    });
+    await later(WEEK + 60_000, async () => {
+      // Sessions last a week too, so both sign in again.
+      for (const { send, email } of [owner, jay]) {
+        await send("POST", "/api/auth/sign-in/email", { email, password: PASSWORD });
+      }
+      await expect(preview(workspaceId, token)).resolves.toEqual(gone);
+      await expect(accept(jay, workspaceId, token)).resolves.toEqual(gone);
+      const { invitations, seats } = await owner.ask(endpoints.people, { workspaceId }, null);
+      expect(invitations).toMatchObject([{ email: jay.email, status: "expired" }]);
+      expect(seats).toEqual({ used: 1, limit: 20 });
+    });
   });
 
   it("keeps the invitation when the email fails, and never logs or returns its token", async () => {

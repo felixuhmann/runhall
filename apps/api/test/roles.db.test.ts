@@ -91,7 +91,7 @@ const cells = (["owner", "admin", "member"] as const).flatMap((role) =>
   every.map((name) => ({ role, name, allowed: permitted[role].includes(name) })),
 );
 
-describe("the permission table", () => {
+describe.concurrent("the permission table", () => {
   it.each(cells.filter(({ allowed }) => allowed))("lets $role $name", async ({ role, name }) => {
     const workspaceId = await team();
     const invitation = await invite(owner, workspaceId, newEmail());
@@ -101,29 +101,29 @@ describe("the permission table", () => {
     const unchanged = JSON.stringify(await stored(workspaceId)) === JSON.stringify(before);
     expect(unchanged).toBe(name === "sendReset");
   });
-
-  describe("without permission", () => {
-    let workspaceId: string;
-    let invitationId: string;
-
-    beforeAll(async () => {
-      workspaceId = await team();
-      invitationId = (await invite(owner, workspaceId, newEmail())).id;
-    });
-
-    it.each(cells.filter(({ allowed }) => !allowed))(
-      "refuses $role $name",
-      async ({ role, name }) => {
-        const before = await stored(workspaceId);
-        const response = await actions[name](people[role], workspaceId, invitationId);
-        expect(response.status).toBe(403);
-        await expect(stored(workspaceId)).resolves.toEqual(before);
-      },
-    );
-  });
 });
 
-describe("the owner", () => {
+describe("without permission", () => {
+  let workspaceId: string;
+  let invitationId: string;
+
+  beforeAll(async () => {
+    workspaceId = await team();
+    invitationId = (await invite(owner, workspaceId, newEmail())).id;
+  });
+
+  it.each(cells.filter(({ allowed }) => !allowed))(
+    "refuses $role $name",
+    async ({ role, name }) => {
+      const before = await stored(workspaceId);
+      const response = await actions[name](people[role], workspaceId, invitationId);
+      expect(response.status).toBe(403);
+      await expect(stored(workspaceId)).resolves.toEqual(before);
+    },
+  );
+});
+
+describe.concurrent("the owner", () => {
   it("stays until ownership moves", async () => {
     const workspaceId = await team();
     const target = { workspaceId, userId: owner.id };
@@ -167,7 +167,7 @@ describe("the owner", () => {
   });
 });
 
-describe("a member", () => {
+describe.concurrent("a member", () => {
   it("can leave and then loses access", async () => {
     const workspaceId = await team();
     await member.ask(endpoints.removeMember, { workspaceId, userId: member.id }, null);
@@ -196,7 +196,7 @@ describe("a member", () => {
   });
 });
 
-describe("a workspace", () => {
+describe.concurrent("a workspace", () => {
   it("is created once however often the request repeats", async () => {
     const workspaceId = randomUUID();
     const input = { name: " Forma ", timeZone: "Europe/Vienna" } as const;
@@ -261,7 +261,7 @@ async function mailpit<S extends z.ZodType>(path: string, schema: S): Promise<z.
   return schema.parse(await (await fetch(process.env.MAILPIT_URL + "/api/v1/" + path)).json());
 }
 
-describe("an invitation email", () => {
+describe.concurrent("an invitation email", () => {
   it("turns names into text on one line, without links", async () => {
     const workspaceId = await found(owner, "Forma\r\nBcc: https://evil.test/a");
     const email = newEmail();
