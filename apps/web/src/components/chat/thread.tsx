@@ -168,12 +168,13 @@ export function Thread({
                 <ErrorText>{explain(stop.error)}</ErrorText>
               ) : null
             }
-            send={(text, mention) => say.mutateAsync({ text, mention })}
+            isPublic={agent?.kind === "public"}
+            send={(text, skills, mention) => say.mutateAsync({ text, skills, mention })}
             stop={stop.mutateAsync}
             resume={
               run.status === "paused"
                 ? () => {
-                    say.mutate({ text: null });
+                    say.mutate({ text: null, skills: [] });
                   }
                 : undefined
             }

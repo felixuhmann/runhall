@@ -1,0 +1,465 @@
+import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { devices, expect } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { endpoints } from "../packages/shared/src/index.ts";
+import type { AskModel } from "../packages/shared/src/index.ts";
+import { callApi, confirm, heading, loseAnswer, pickModel, test, workspaceIn } from "./person.ts";
+
+const GITHUB = "http://127.0.0.1:" + process.env.E2E_GITHUB_PORT;
+
+const markdown = (name: string, body: string) =>
+  `---\nname: ${name}\ndescription: Writes the ${name}\n---\n${body}`;
+
+const repositoryWith = (body: string) => ({
+  "reports/SKILL.md": markdown("reports", body),
+  "reports/scripts/run.sh*": body,
+  "broken/SKILL.md": "Nothing",
+});
+
+/** Moves a branch of the stand-in for GitHub and returns the new commit. */
+async function push(page: Page, repository: string, files: Record<string, string>) {
+  const answer = await page.request.put(`${GITHUB}/${repository}/main`, { data: files });
+  return (await answer.text()).trim();
+}
+
+async function addAgent(
+  page: Page,
+  workspace: string,
+  name: string,
+  model: AskModel | null,
+  skillIds: Array<string> = [],
+) {
+  const target = { workspaceId: workspaceIn(workspace), agentId: randomUUID() };
+  await callApi(page, endpoints.createAgent, target, {
+    name,
+    face: "🛟",
+    instructions: "Help.",
+    model,
+    skillIds,
+    access: { kind: "private" },
+  });
+  return `${workspace}/agents/${target.agentId}`;
+}
+
+async function addSkill(
+  page: Page,
+  workspace: string,
+  name: string,
+  body: string,
+  isMine = false,
+  files: Array<{ path: string; content: string; isExecutable: boolean }> = [],
+) {
+  const target = { workspaceId: workspaceIn(workspace), skillId: randomUUID() };
+  const input = { name, description: `Writes the ${name}`, body, isMine, files };
+  await callApi(page, endpoints.createSkill, target, input);
+  return { target, path: `${workspace}/connections/skills/${target.skillId}` };
+}
+
+/** What the page shows is asked for again, as when someone comes back to the tab. */
+const comeBack = (page: Page) =>
+  page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+
+const linkTo = (skillId: string) => new RegExp(skillId + "$", "u");
+
+const message = (page: Page) => page.getByRole("textbox", { name: /^(?:Message|Question)/u });
+
+test("writes a skill, switches it on, starts it with /, edits it and restores it", async ({
+  solo: { page, workspace },
+}) => {
+  await addAgent(page, workspace, "Helper", await pickModel(page, workspace, "skilled"));
+
+  await page.goto(workspace + "/inbox");
+  await page.getByRole("link", { name: "Connections" }).click();
+  await expect(heading(page, "Skills")).toBeVisible();
+  await page.getByRole("link", { name: "Add skill" }).click();
+  await page.getByRole("tab", { name: "Write" }).click();
+  await page.getByRole("button", { name: "Add skill" }).click();
+  await expect(page.getByLabel("Name", { exact: true })).toBeFocused();
+  await page.getByLabel("Name", { exact: true }).fill("weekly-report");
+  await page.getByLabel("Description").fill("Writes the weekly report");
+  await page.getByLabel("Instructions").fill("Say “First draft”.");
+  await page.getByLabel("Name of a new file").fill("references/guide.md");
+  await page.keyboard.press("Enter");
+  await page.getByLabel("Text of references/guide.md").fill("Keep it short.");
+  await page.getByRole("button", { name: "Close" }).first().click();
+  // Leaving asks, and staying keeps everything.
+  await page.getByRole("tab", { name: "Upload" }).click();
+  await page.getByRole("button", { name: "Keep editing" }).click();
+  await loseAnswer(page, "**/skills/*");
+  await page.getByRole("button", { name: "Add skill" }).click();
+  await expect(page.getByText("Check your connection and try again.")).toBeVisible();
+  // That one was added, so something else must not look saved.
+  await page.getByLabel("Instructions").fill("Say “Another draft”.");
+  await page.getByRole("button", { name: "Add skill" }).click();
+  await expect(page.getByText("An earlier try already added a skill")).toBeVisible();
+  await expect(page.getByLabel("Instructions")).toHaveValue("Say “Another draft”.");
+  await page.goto(workspace + "/connections/skills");
+  await page.getByRole("link", { name: "weekly-report" }).click();
+  await expect(heading(page, "weekly-report")).toBeVisible();
+  const path = new URL(page.url()).pathname;
+
+  await page.getByRole("link", { name: "Choose agents" }).click();
+  await page.getByRole("switch", { name: "Helper" }).click();
+  await expect(page.getByRole("switch", { name: "Helper" })).toBeChecked();
+  await page.goto(workspace + "/agents");
+  await page
+    .getByRole("link", { name: /^Helper|Helper/u })
+    .first()
+    .click();
+
+  await message(page).pressSequentially("/week");
+  await expect(page.getByRole("option", { name: /weekly-report/u })).toBeVisible();
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("for June");
+  await expect(message(page)).toHaveValue("/weekly-report for June");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("First draft", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Started weekly-report, version 1" })).toBeVisible();
+  const thread = page.url();
+
+  await page.goto(path);
+  await page.getByLabel("Instructions").fill("Say “Second draft”.");
+  await page.getByLabel("What changed").fill("Shorter");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText("Saved as version 2.")).toBeVisible();
+
+  await page.goto(thread);
+  await message(page).fill("load weekly-report now");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Second draft", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Used 1 skill" }).click();
+  await expect(page.getByRole("button", { name: "Used weekly-report, version 2" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Started weekly-report, version 1" })).toBeVisible();
+
+  await page.goto(path + "/versions");
+  await expect(page.getByText(/Shorter/u)).toBeVisible();
+  await page.getByRole("button", { name: "Restore version 1" }).click();
+  await expect(page.getByText("Version 1 is back as version 3.")).toBeVisible();
+  await page.getByRole("tab", { name: "Skill", exact: true }).click();
+  await expect(page.getByLabel("Instructions")).toHaveValue("Say “First draft”.");
+});
+
+test("downloads a zip and uploads it, and archives a skill and brings it back", async ({
+  solo: { page, workspace },
+}) => {
+  const first = await addSkill(page, workspace, "invoices", "Check each one.", false, [
+    { path: "scripts/check.sh", content: btoa("echo check"), isExecutable: true },
+  ]);
+  await page.goto(first.path);
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download" }).click();
+  const zip = await (await download).path();
+  await callApi(page, endpoints.archiveSkill, first.target, null);
+
+  await page.goto(workspace + "/connections/skills/new/upload");
+  await page.getByLabel("Choose a file").setInputFiles({
+    name: "invoices.zip",
+    mimeType: "application/zip",
+    buffer: await readFile(zip),
+  });
+  const offer = page.getByRole("group", { name: "invoices" });
+  await expect(offer.getByText("Check each one.")).toBeVisible();
+  await expect(offer.getByRole("listitem")).toHaveText(/scripts\/check\.sh.*Script/u);
+  await page.getByRole("button", { name: "Install skill" }).click();
+  await expect(heading(page, "invoices")).toBeVisible();
+  await page.getByRole("button", { name: "Archive skill" }).click();
+  await confirm(page, "Archive skill");
+  await expect(page.getByText("Nobody can use this skill while it is archived.")).toBeVisible();
+  const back = page.url();
+  await page.goto(workspace + "/connections/skills");
+  const archived = page.getByRole("region", { name: "Archived" });
+  await expect(archived.getByRole("link", { name: "invoices" })).toHaveCount(2);
+  await page.goto(back);
+  await page.getByRole("button", { name: "Bring back" }).click();
+  await expect(page.getByRole("textbox", { name: "Instructions" })).toHaveValue("Check each one.");
+});
+
+test("installs from GitHub what it showed, and updates only when someone applies it", async ({
+  solo: { page, workspace },
+}) => {
+  const repository = "acme/skills-" + randomUUID().slice(0, 8);
+  await push(page, repository, repositoryWith("First"));
+  await page.goto(workspace + "/connections/skills/new");
+  await page.getByLabel("Link").fill("https://github.com/acme/missing");
+  await page.getByRole("button", { name: "Show skills" }).click();
+  await expect(page.getByText("There is no public repository or branch")).toBeVisible();
+  await page.getByLabel("Link").fill("https://github.com/" + repository);
+  await page.getByRole("button", { name: "Show skills" }).click();
+  await expect(page.getByRole("group", { name: "broken" }).getByRole("alert")).toBeVisible();
+  await page.getByRole("switch", { name: "Install reports" }).click();
+  await page.getByRole("button", { name: "Install skill" }).click();
+  await expect(heading(page, "reports")).toBeVisible();
+  await expect(page.getByLabel("Instructions").getByText("First")).toBeVisible();
+
+  await push(page, repository, repositoryWith("Second"));
+  await page.getByRole("button", { name: "Look for updates" }).click();
+  await page.getByRole("button", { name: "See what changes" }).click();
+  const changes = page.getByRole("dialog");
+  await expect(changes.getByRole("region").first()).toContainText("scripts/run.sh");
+  await expect(changes.getByText("+ Second").first()).toBeVisible();
+  await changes.getByRole("button", { name: "Not now" }).click();
+  await expect(page.getByLabel("Instructions").getByText("First")).toBeVisible();
+  await page.getByRole("button", { name: "See what changes" }).click();
+  await changes.getByRole("button", { name: "Apply update" }).click();
+  await expect(page.getByLabel("Instructions").getByText("Second")).toBeVisible();
+  await expect(page.getByRole("button", { name: "See what changes" })).toHaveCount(0);
+});
+
+test("keeps the update on screen when another look finds a later one", async ({
+  solo: { page, workspace },
+}) => {
+  const repository = "acme/skills-" + randomUUID().slice(0, 8);
+  await push(page, repository, repositoryWith("First"));
+  await page.goto(workspace + "/connections/skills/new");
+  await page.getByLabel("Link").fill("https://github.com/" + repository);
+  await page.getByRole("button", { name: "Show skills" }).click();
+  await page.getByRole("switch", { name: "Install reports" }).click();
+  await page.getByRole("button", { name: "Install skill" }).click();
+  await expect(heading(page, "reports")).toBeVisible();
+  const second = await push(page, repository, repositoryWith("Second"));
+  await page.getByRole("button", { name: "Look for updates" }).click();
+  await expect(page.getByRole("button", { name: "See what changes" })).toBeVisible();
+
+  await push(page, repository, repositoryWith("Third"));
+  const skillId = new URL(page.url()).pathname.split("/").at(-1) ?? "";
+  const target = { workspaceId: workspaceIn(workspace), skillId };
+  await callApi(page, endpoints.checkSkill, target, { isAsked: true });
+  await page.getByRole("button", { name: "See what changes" }).click();
+  const changes = page.getByRole("dialog");
+  await expect(changes.getByText("to " + second.slice(0, 7))).toBeVisible();
+  await expect(changes.getByText("+ Second").first()).toBeVisible();
+  await comeBack(page);
+  await expect(changes.getByText("+ Second").first()).toBeVisible();
+  await changes.getByRole("button", { name: "Apply update" }).click();
+  await expect(page.getByLabel("Instructions").getByText("Second")).toBeVisible();
+  await page.getByRole("button", { name: "See what changes" }).click();
+  await expect(changes.getByText("+ Third").first()).toBeVisible();
+});
+
+test("asks before archiving drops what someone writes, and keeps it when a teammate archives", async ({
+  team: { mira, ana, workspace },
+}) => {
+  const { target, path } = await addSkill(mira, workspace, "notes", "First", false, [
+    { path: "a.txt", content: btoa("one"), isExecutable: false },
+  ]);
+  await mira.goto(path);
+  await mira.getByRole("button", { name: "Edit a.txt" }).click();
+  await mira.getByLabel("Text of a.txt").press("End");
+  await mira.keyboard.type("abcde");
+  await expect(mira.getByLabel("Text of a.txt")).toHaveValue("oneabcde");
+  await mira.getByRole("button", { name: "Close" }).first().click();
+  await mira.getByLabel("Instructions").fill("My draft");
+  await mira.getByRole("button", { name: "Archive skill" }).click();
+  await mira.getByRole("button", { name: "Keep editing" }).click();
+
+  await callApi(ana, endpoints.archiveSkill, target, null);
+  await mira.getByRole("button", { name: "Save changes" }).click();
+  await expect(mira.getByText("Nobody can use this skill while it is archived.")).toBeVisible();
+  await expect(mira.getByRole("textbox", { name: "Instructions" })).toHaveValue("My draft");
+  await mira.getByRole("button", { name: "Bring back" }).click();
+  await expect(mira.getByText("notes is back.")).toBeVisible();
+  await mira.getByRole("button", { name: "Save changes" }).click();
+  await expect(mira.getByText("Saved as version 2.")).toBeVisible();
+
+  await mira.getByLabel("Instructions").fill("Not wanted");
+  await mira.getByRole("button", { name: "Archive skill" }).click();
+  await mira.getByRole("button", { name: "Leave without saving" }).click();
+  await confirm(mira, "Archive skill");
+  await expect(mira.getByRole("textbox", { name: "Instructions" })).toHaveCount(0);
+  await mira.getByRole("button", { name: "Bring back" }).click();
+  await expect(mira.getByRole("textbox", { name: "Instructions" })).toHaveValue("My draft");
+});
+
+test("starts the one of two skills with one name that someone chose", async ({
+  team: { mira, ana, workspace },
+}) => {
+  await pickModel(mira, workspace, "skilled");
+  const own = await addSkill(ana, workspace, "notes", "Say “Mine”.", true);
+  const team = await addSkill(mira, workspace, "notes", "Say “Ours”.");
+  await ana.goto(workspace + "/brain/ask");
+  await message(ana).fill("/no");
+  await expect(ana.getByRole("option")).toHaveText([/^\/notesMine/u, /^\/notesTeam/u]);
+  await ana.getByRole("option", { name: /Team/u }).click();
+  await ana.keyboard.type("for June");
+  await ana.keyboard.press("Enter");
+  await expect(ana.getByText("Ours", { exact: true })).toBeVisible();
+  const started = ana.getByRole("link", { name: "Started notes, version 1" });
+  await expect(started).toHaveAttribute("href", linkTo(team.target.skillId));
+  // A name that is only typed means the own one.
+  await message(ana).fill("/notes again");
+  await ana.keyboard.press("Enter");
+  await expect(ana.getByText("Mine", { exact: true })).toBeVisible();
+  await expect(started.last()).toHaveAttribute("href", linkTo(own.target.skillId));
+});
+
+test("waits for the list of skills before it sends one", async ({ solo: { page, workspace } }) => {
+  await pickModel(page, workspace, "skilled");
+  await addSkill(page, workspace, "weekly-report", "Say “In time”.");
+  const question = "/weekly-report for June";
+  await page.route(
+    /\/skills$/u,
+    async (route) => {
+      // Until the message stands above the empty text field.
+      await page.getByText(question, { exact: true }).waitFor();
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  await page.goto(workspace + "/brain/ask");
+  await message(page).pressSequentially("/week");
+  await expect(page.getByText("Loading skills")).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(message(page)).toHaveValue("/week");
+  await message(page).fill(question);
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("In time", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Started weekly-report, version 1" })).toBeVisible();
+});
+
+test("copies what was on screen", async ({ team: { mira, ana, workspace } }) => {
+  const { target, path } = await addSkill(ana, workspace, "notes", "First");
+  await mira.goto(path);
+  await mira.getByRole("button", { name: "Make a copy" }).click();
+  await callApi(ana, endpoints.saveSkill, target, {
+    name: "notes",
+    description: "Writes the notes",
+    body: "By Ana",
+    base: 1,
+    reason: "",
+    files: [],
+  });
+  await comeBack(mira);
+  await expect(mira.getByLabel("Instructions", { exact: true })).toHaveValue("By Ana");
+  await mira.getByRole("dialog").getByRole("button", { name: "Make a copy" }).click();
+  await expect(heading(mira, "notes-copy")).toBeVisible();
+  await expect(mira.getByLabel("Instructions")).toHaveValue("First");
+});
+
+test("keeps what two people write, and a Mine skill to its owner", async ({
+  team: { mira, ana, workspace },
+}) => {
+  await pickModel(mira, workspace, "skilled");
+  const shared = await addSkill(mira, workspace, "notes", "Old");
+  await addSkill(ana, workspace, "my-notes", "Mine", true);
+
+  await mira.goto(shared.path);
+  await mira.getByLabel("Instructions").fill("By Mira");
+  await callApi(ana, endpoints.saveSkill, shared.target, {
+    name: "notes",
+    description: "Writes the notes",
+    body: "By Ana",
+    base: 1,
+    reason: "",
+    files: [],
+  });
+  await mira.getByRole("button", { name: "Save changes" }).click();
+  await expect(mira.getByText("Someone else changed this skill")).toBeVisible();
+  await expect(mira.getByLabel("Instructions")).toHaveValue("By Mira");
+  await mira.getByRole("button", { name: "Save over it" }).click();
+  await expect(mira.getByText("Saved as version 3.")).toBeVisible();
+
+  await mira.goto(workspace + "/connections/skills");
+  await expect(mira.getByRole("link", { name: "notes", exact: true })).toBeVisible();
+  await expect(mira.getByRole("link", { name: "my-notes" })).toHaveCount(0);
+  await mira.goto(workspace + "/brain/ask");
+  await message(mira).fill("/");
+  await expect(mira.getByRole("option")).toHaveText([/^\/notes/u]);
+  await ana.goto(workspace + "/brain/ask");
+  await message(ana).fill("/");
+  await expect(ana.getByRole("option")).toHaveCount(2);
+  await ana.keyboard.press("Escape");
+  await expect(ana.getByRole("option")).toHaveCount(0);
+});
+
+test.describe("on a phone", () => {
+  const { viewport, userAgent, hasTouch, isMobile } = devices["Pixel 7"];
+
+  test("starts a skill by touch", async ({ solo: { page, workspace }, browser }) => {
+    await pickModel(page, workspace, "skilled");
+    await addSkill(page, workspace, "weekly-report", "Say “From the phone”.");
+    const long = "w".repeat(64);
+    await addSkill(page, workspace, long, "Long");
+    const storageState = await page.context().storageState();
+    const phone = await browser.newContext({
+      storageState,
+      viewport,
+      userAgent,
+      hasTouch,
+      isMobile,
+    });
+    const small = await phone.newPage();
+    await small.goto(workspace + "/connections/skills");
+    const [row, title] = await Promise.all(
+      [small.getByRole("link", { name: long }), small.getByText(long, { exact: true })].map(
+        async (it) => {
+          await expect(it).toBeVisible();
+          return it.boundingBox();
+        },
+      ),
+    );
+    expect(title!.x + title!.width).toBeLessThan(row!.x + row!.width);
+    await small.goto(workspace + "/brain/ask");
+    await small.getByRole("button", { name: "Start a skill" }).tap();
+    await small.getByRole("option", { name: /weekly-report/u }).tap();
+    await expect(message(small)).toHaveValue("/weekly-report ");
+    await message(small).pressSequentially("for June");
+    await small.getByRole("button", { name: "Send" }).tap();
+    await expect(small.getByText("From the phone", { exact: true })).toBeVisible();
+  });
+});
+
+test("one message picks an agent with @ and a skill with /", async ({
+  solo: { page, workspace },
+}) => {
+  await pickModel(page, workspace, "teammate");
+  const target = { workspaceId: workspaceIn(workspace) };
+  const { default: model } = await callApi(page, endpoints.modelChoices, target, null);
+  const lead = await addAgent(page, workspace, "Research", model);
+  await addAgent(page, workspace, "Finance", model);
+  const own = await addSkill(page, workspace, "weekly-report", "Use the figures.", true);
+  await page.goto(lead);
+  await message(page).pressSequentially("@fin");
+  await expect(page.getByRole("option", { name: /Finance/u })).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(message(page)).toHaveValue("@Finance ");
+  await page.keyboard.type("/week");
+  // Only the list for / is open, and Enter picks from it.
+  await expect(page.getByRole("option")).toHaveText([/^\/weekly-report/u]);
+  await page.keyboard.press("Enter");
+  await expect(message(page)).toHaveValue("@Finance /weekly-report ");
+  await page.keyboard.type("for June");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("@Finance /weekly-report for June", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Started weekly-report, version 1" }),
+  ).toHaveAttribute("href", linkTo(own.target.skillId));
+  await expect(page.getByRole("button", { name: /Finance.*Check the figures/u })).toBeVisible();
+  // The task has a private agent too, so a message there can start the same skills.
+  await page.getByRole("button", { name: /Finance.*Check the figures/u }).click();
+  const side = page.getByRole("dialog");
+  await expect(side.getByText("Started weekly-report")).toHaveCount(0);
+  await side.getByLabel("Message").pressSequentially("/week");
+  await expect(side.getByRole("option", { name: /weekly-report/u })).toContainText("Mine");
+});
+
+test("a public copy of an agent keeps the team skills and leaves out Mine", async ({
+  solo: { page, workspace },
+}) => {
+  await pickModel(page, workspace, "skilled");
+  const own = await addSkill(page, workspace, "my-notes", "Mine", true);
+  const team = await addSkill(page, workspace, "weekly-report", "Ours");
+  const target = { workspaceId: workspaceIn(workspace) };
+  const { default: model } = await callApi(page, endpoints.modelChoices, target, null);
+  const skillIds = [own.target.skillId, team.target.skillId];
+  await page.goto(await addAgent(page, workspace, "Helper", model, skillIds));
+  await page.getByRole("button", { name: "Actions for Helper" }).click();
+  await page.getByRole("menuitem", { name: "Copy as public agent" }).click();
+  const form = page.getByRole("dialog");
+  await expect(form.getByText("weekly-report", { exact: true })).toBeVisible();
+  await expect(form.getByText("my-notes")).toHaveCount(0);
+  await form.getByRole("button", { name: "Create agent" }).click();
+  await expect(page.getByText("A public copy of Helper is ready.")).toBeVisible();
+  const { agents: after } = await callApi(page, endpoints.skill, team.target, null);
+  expect(after).toHaveLength(2);
+});

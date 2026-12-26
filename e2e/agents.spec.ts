@@ -129,6 +129,7 @@ test("what someone wrote about an agent never gets lost without a question", asy
     face: "🧮",
     instructions: "Prepare payroll.",
     model,
+    skillIds: [],
     access: { kind: "private" as const },
   };
   await callApi(mira, endpoints.createAgent, target, finance);
@@ -206,6 +207,7 @@ test("text for an agent stays on screen to copy when someone can no longer chang
     );
   await inFinance([userId]);
   await callApi(mira, endpoints.createAgent, target, {
+    skillIds: [],
     name: "Desk",
     face: "🧮",
     instructions: "Help.",
@@ -295,6 +297,7 @@ test("changes can be saved after someone else changed the agent and put it back"
     face: "🧮",
     instructions: "Prepare payroll.",
     model: null,
+    skillIds: [],
     access: { kind: "private" as const },
   };
   await callApi(mira, endpoints.createAgent, target, finance);
@@ -438,7 +441,7 @@ test("a thread opens with words for a teammate, roles survive another editor, an
   }
   const desk = { workspaceId, agentId: crypto.randomUUID() };
   const helper = { workspaceId, agentId: crypto.randomUUID() };
-  const told = { face: "🛟", instructions: "Say “Here.”", model };
+  const told = { face: "🛟", instructions: "Say “Here.”", model, skillIds: [] };
   await callApi(mira, endpoints.createAgent, desk, {
     ...told,
     name: "Desk",

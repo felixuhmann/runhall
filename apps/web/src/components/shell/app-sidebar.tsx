@@ -2,12 +2,14 @@ import { can } from "@company/shared";
 import type { Me, Workspace } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import {
+  Blocks,
   BookOpen,
   Bot,
   Check,
   Cpu,
   Inbox,
   MessagesSquare,
+  Plug,
   Plus,
   Search,
   Server,
@@ -58,6 +60,7 @@ import { agentPath, agentsPath } from "@/lib/agents";
 import { askPath } from "@/lib/ask";
 import { useNotifier } from "@/lib/notifications";
 import { agentsQuery, inboxQuery } from "@/lib/queries";
+import { skillsPath } from "@/lib/skills";
 
 interface Props {
   me: Me;
@@ -69,6 +72,7 @@ const areas = [
   { id: "brain", title: "Company brain", icon: BookOpen, path: "brain" },
   { id: "agents", title: "Agents", icon: Bot, path: "agents" },
   { id: "ask", title: "Ask", icon: MessagesSquare, path: "brain/ask" },
+  { id: "connections", title: "Connections", icon: Plug, path: "connections" },
   { id: "settings", title: "Settings", icon: Settings, path: "settings" },
 ] as const;
 
@@ -127,6 +131,7 @@ export function AppSidebar({
             {area.id === "brain" ? <BrainPanel workspace={workspace} onSearch={search} /> : null}
             {area.id === "ask" ? <AskPanel me={me} workspace={workspace} /> : null}
             {area.id === "agents" ? <AgentsPanel me={me} workspace={workspace} /> : null}
+            {area.id === "connections" ? <ConnectionsPanel workspace={workspace} /> : null}
             {area.id === "settings" ? <SettingsPanel me={me} workspace={workspace} /> : null}
           </div>
         </div>
@@ -254,6 +259,18 @@ function AgentsPanel({ me, workspace }: Props) {
 
 const showCurrent = (list: HTMLElement | null) =>
   list?.querySelector("[aria-current=page]")?.scrollIntoView({ block: "nearest" });
+
+function ConnectionsPanel({ workspace }: { workspace: Workspace }) {
+  return (
+    <SidebarContent>
+      <SidebarGroup className="py-1">
+        <SidebarMenu>
+          <NavItem to={skillsPath(workspace.id)} icon={<Blocks aria-hidden />} label="Skills" />
+        </SidebarMenu>
+      </SidebarGroup>
+    </SidebarContent>
+  );
+}
 
 function SettingsPanel({ me, workspace }: Props) {
   const base = `/w/${workspace.id}/settings`;

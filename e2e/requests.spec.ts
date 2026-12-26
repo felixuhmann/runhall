@@ -17,7 +17,14 @@ async function research(
   const { default: model } = await callApi(mira, endpoints.modelChoices, { workspaceId }, null);
   const agentId = crypto.randomUUID();
   const access = { kind: "public" as const, reads, edits: [] };
-  const agent = { name: "Research", face: "📊", instructions: "Prepare a report.", model, access };
+  const agent = {
+    name: "Research",
+    face: "📊",
+    skillIds: [],
+    instructions: "Prepare a report.",
+    model,
+    access,
+  };
   await callApi(mira, endpoints.createAgent, { workspaceId, agentId }, agent);
   if (rule !== "on") {
     const target = { workspaceId, agentId, tool };

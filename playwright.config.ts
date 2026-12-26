@@ -4,12 +4,13 @@ import { defineConfig, devices } from "@playwright/test";
 if (existsSync(".env")) {
   process.loadEnvFile(".env");
 }
-const { DATABASE_URL, E2E_API_PORT, E2E_MODEL_PORT, E2E_WEB_PORT } = process.env;
-if (!DATABASE_URL || !E2E_API_PORT || !E2E_MODEL_PORT || !E2E_WEB_PORT) {
+const { DATABASE_URL, E2E_API_PORT, E2E_GITHUB_PORT, E2E_MODEL_PORT, E2E_WEB_PORT } = process.env;
+if (!DATABASE_URL || !E2E_API_PORT || !E2E_GITHUB_PORT || !E2E_MODEL_PORT || !E2E_WEB_PORT) {
   throw new Error("Run pnpm run stack first.");
 }
 const baseURL = "http://127.0.0.1:" + E2E_WEB_PORT;
 const modelOrigin = "http://127.0.0.1:" + E2E_MODEL_PORT;
+const gitHubOrigin = "http://127.0.0.1:" + E2E_GITHUB_PORT;
 const database = new URL(DATABASE_URL);
 database.pathname = "/runhall_test_e2e";
 
@@ -37,6 +38,7 @@ export default defineConfig({
         WEB_PORT: E2E_WEB_PORT,
         BASE_URL: baseURL,
         PRIVATE_MODEL_ORIGINS: modelOrigin,
+        GITHUB_MIRROR: gitHubOrigin,
       },
       // Answers 401 once both the web server and the API behind it are up.
       url: baseURL + "/api/me",
@@ -46,6 +48,10 @@ export default defineConfig({
     {
       command: "node apps/api/test/model-server.ts " + E2E_MODEL_PORT,
       url: modelOrigin + "/v1/models",
+    },
+    {
+      command: "node apps/api/test/github-server.ts " + E2E_GITHUB_PORT,
+      url: gitHubOrigin,
     },
   ],
 });

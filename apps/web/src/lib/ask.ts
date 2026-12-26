@@ -150,6 +150,7 @@ function turnOf(
     isReport: own[0] !== undefined && beginsRun(own[0]),
     by: asked?.by,
     for: asked?.for,
+    skills: asked?.kind === "question" ? asked.skills : undefined,
     /** What teammates wrote to each other once the work had ended. */
     after: own.flatMap((event) => (event.kind === "note" && isAfter(event) ? [event] : [])),
     entries: isDraftWork ? [...entries, { ...draft, kind: "step" as const }] : entries,
@@ -159,6 +160,8 @@ function turnOf(
   };
 }
 
+/** A skill that a message started with `/`. */
+export type Started = Extract<ConversationEvent, { kind: "question" }>["skills"][number];
 export type Work = Extract<Entry, { kind: "step" | "summary" | "result" }>;
 export type ChatMessage =
   | {
@@ -169,6 +172,7 @@ export type ChatMessage =
       by?: string | undefined;
       /** The person an agent works for that wrote it. */
       for?: string | null | undefined;
+      skills?: Array<Started> | undefined;
       /** The teammates it is for, or nobody when an agent left it. Then it started nothing. */
       to?: Array<string> | undefined;
       /** The tasks whose results came back here, instead of words. The agent goes on with them. */
@@ -189,14 +193,14 @@ export type ChatMessage =
 /** The conversation as people read it. What someone adds during the work splits it in two. */
 export const messagesOf = (turns: Array<Turn>): Array<ChatMessage> =>
   turns.flatMap((turn) => {
-    const { run, question, by, after, entries, answer, partial } = turn;
+    const { run, question, by, skills, after, entries, answer, partial } = turn;
     if (question === undefined && !turn.isReport) {
       return entries.flatMap((entry) => (entry.kind === "note" ? [said(run, entry)] : []));
     }
     const messages: Array<ChatMessage> =
       question === undefined
         ? []
-        : [{ id: `${run.id}-question`, role: "user", text: question, by, for: turn.for }];
+        : [{ id: `${run.id}-question`, role: "user", text: question, by, for: turn.for, skills }];
     let work: Array<Work> = [];
     for (const entry of entries) {
       if (entry.kind === "step" || entry.kind === "summary" || entry.kind === "result") {
@@ -259,10 +263,9 @@ const said = (
   text: entry.text ?? "",
   by: entry.by,
   for: entry.kind === "continued" ? null : entry.for,
+  skills: entry.kind === "note" ? undefined : entry.skills,
   to: entry.kind === "note" ? entry.to : undefined,
 });
-
-const listed = new Intl.ListFormat("en", { type: "conjunction" });
 
 /** What was done, in a few words. */
 export function summaryOf(work: Array<Work>): string {
@@ -289,7 +292,11 @@ export function summaryOf(work: Array<Work>): string {
       ),
     ).size;
   const [wroteTo, started] = [threads(false), threads(true)];
+  const skills = new Set(
+    lookups.flatMap((lookup) => (lookup.kind === "skill" && lookup.skill ? [lookup.skill.id] : [])),
+  ).size;
   const parts = [
+    skills > 0 && `used ${skills === 1 ? "1 skill" : `${skills} skills`}`,
     searches > 0 && `searched ${searches === 1 ? "once" : `${searches} times`}`,
     pages > 0 && `read ${pages === 1 ? "1 page" : `${pages} pages`}`,
     read > 0 && `read ${read === 1 ? "1 thread" : `${read} threads`}`,
@@ -299,7 +306,7 @@ export function summaryOf(work: Array<Work>): string {
     changes.some((change) => change.kind === "note" && change.isSaved) && "updated a note",
     changes.some((change) => change.kind === "organized" && change.isDone) && "organized a thread",
   ].filter((part) => part !== false);
-  const text = listed.format(parts) || "worked on this";
+  const text = formatNames(parts) || "worked on this";
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
@@ -349,6 +356,12 @@ export function nameOf(lookup: Lookup): string {
         : `Searching threads for “${lookup.query}”`;
     case "thread":
       return lookup.thread ? `Opening “${lookup.thread.title}”` : "Opening a thread";
+    case "skill":
+      return lookup.file
+        ? `Reading ${lookup.file} of the skill “${lookup.name}”`
+        : `Loading the skill “${lookup.name}”`;
+    case "skills":
+      return `Looking for skills about “${lookup.query}”`;
   }
 }
 
@@ -388,8 +401,10 @@ export function activityOf({ status, draft }: Run): string {
   }
   const current = draft?.lookups.at(-1);
   if (
-    ((current?.kind === "search" || current?.kind === "threads") && current.found === null) ||
-    ((current?.kind === "read" || current?.kind === "thread") && !current.isDone)
+    ((current?.kind === "search" || current?.kind === "threads" || current?.kind === "skills") &&
+      current.found === null) ||
+    ((current?.kind === "read" || current?.kind === "thread" || current?.kind === "skill") &&
+      !current.isDone)
   ) {
     return nameOf(current);
   }

@@ -21,6 +21,9 @@ import { Home, PageScreen } from "@/routes/page";
 import { History, OldRevision } from "@/routes/page-history";
 import { ForgotPassword, ResetPassword } from "@/routes/reset-password";
 import { Roles } from "@/routes/roles";
+import { AddSkill } from "@/routes/add-skill";
+import { SkillScreen } from "@/routes/skill";
+import { Skills } from "@/routes/skills";
 import { GeneralSettings } from "@/routes/settings";
 import { UnknownScreen, WorkspaceRoute } from "@/routes/shell";
 import { SignIn, SignUp } from "@/routes/sign-in";
@@ -109,6 +112,12 @@ function Screens({ me }: { me: Me | null }) {
             <Route path=":agentId/threads/:conversationId" element={<AgentThreadScreen />} />
             <Route path=":agentId/note" element={<AgentNote />} />
             <Route path=":agentId/settings/:tab?" element={<AgentSettings />} />
+          </Route>
+          <Route path="connections">
+            <Route index element={<Navigate to="skills" replace />} />
+            <Route path="skills" element={<Skills />} />
+            <Route path="skills/new/:way?" element={<AddSkill />} />
+            <Route path="skills/:skillId/:tab?" element={<SkillScreen />} />
           </Route>
           <Route path="*" element={<UnknownScreen />} />
         </Route>

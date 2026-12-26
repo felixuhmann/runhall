@@ -6,7 +6,7 @@ import { callApi, choose, pickModel, test, workspaceIn } from "./person.ts";
 /** A finished thread with a public agent that both can use. */
 async function thread(page: Page, workspace: string, agentId: string, question: string) {
   const target = { workspaceId: workspaceIn(workspace), conversationId: crypto.randomUUID() };
-  await callApi(page, endpoints.ask, target, { agentId, shared: true, question });
+  await callApi(page, endpoints.ask, target, { skills: [], agentId, shared: true, question });
   await expect
     .poll(async () => (await callApi(page, endpoints.thread, target, null)).status)
     .toBe("complete");
@@ -23,6 +23,7 @@ async function helpdesk(page: Page, workspace: string, modelId = "obeys") {
     endpoints.createAgent,
     { workspaceId, agentId },
     {
+      skillIds: [],
       name: "Helpdesk",
       face: "🛟",
       instructions: "Say “Done.”",

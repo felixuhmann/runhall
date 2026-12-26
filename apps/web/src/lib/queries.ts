@@ -1,9 +1,11 @@
 import { endpoints } from "@company/shared";
 import type {
+  ApplySkillUpdateInput,
   Conversation,
   ConversationsInput,
   InboxRequest,
   Me,
+  SkillSummary,
   ThreadPlace,
 } from "@company/shared";
 import {
@@ -13,6 +15,7 @@ import {
   infiniteQueryOptions,
   queryOptions,
   useMutation,
+  useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
 import { call, codeOf, reasonOf, signIn, verifyEmail } from "./api.ts";
@@ -219,6 +222,99 @@ export const agentVersionsQuery = (workspaceId: string, agentId: string) =>
   queryOptions({
     queryKey: [...workspaceKey(workspaceId), "agent-versions", agentId],
     queryFn: ({ signal }) => call(endpoints.agentVersions, { workspaceId, agentId }, null, signal),
+  });
+
+/** Team skills and this person's own, also the archived ones. */
+export const skillsQuery = (workspaceId: string) =>
+  queryOptions({
+    queryKey: [...workspaceKey(workspaceId), "skills"],
+    queryFn: ({ signal }) => call(endpoints.skills, { workspaceId }, null, signal),
+  });
+
+/**
+ * Those that a message can start, the person's own first. With a public agent, only team skills
+ * work. `latest` asks the server, because sending must not rely on a list that is late or old.
+ */
+export function useStartable(workspaceId: string, isPublic: boolean) {
+  const client = useQueryClient();
+  const query = skillsQuery(workspaceId);
+  const { data = [], isPending } = useQuery(query);
+  const usable = (skills: Array<SkillSummary>) =>
+    skills
+      .filter(({ isArchived, isMine }) => !isArchived && !(isMine && isPublic))
+      .toSorted((one, other) => Number(other.isMine) - Number(one.isMine));
+  return {
+    skills: usable(data),
+    isPending,
+    latest: async () => usable(await client.fetchQuery(query)),
+  };
+}
+
+export const skillQuery = (workspaceId: string, skillId: string) =>
+  queryOptions({
+    queryKey: [...workspaceKey(workspaceId), "skill", skillId],
+    queryFn: ({ signal }) => call(endpoints.skill, { workspaceId, skillId }, null, signal),
+  });
+
+export const skillVersionsQuery = (workspaceId: string, skillId: string) =>
+  queryOptions({
+    queryKey: [...workspaceKey(workspaceId), "skill-versions", skillId],
+    queryFn: ({ signal }) => call(endpoints.skillVersions, { workspaceId, skillId }, null, signal),
+  });
+
+/** A version of a skill never changes, and neither do its files. */
+export const skillVersionQuery = (workspaceId: string, skillId: string, number: number) =>
+  queryOptions({
+    queryKey: [...workspaceKey(workspaceId), "skill-version", skillId, number],
+    queryFn: ({ signal }) =>
+      call(endpoints.skillVersion, { workspaceId, skillId, number: String(number) }, null, signal),
+    staleTime: Infinity,
+  });
+
+export const skillFileQuery = (
+  workspaceId: string,
+  skillId: string,
+  number: number,
+  path: string,
+) =>
+  queryOptions({
+    queryKey: [...workspaceKey(workspaceId), "skill-file", skillId, number, path],
+    queryFn: ({ signal }) =>
+      call(endpoints.skillFile, { workspaceId, skillId, number: String(number) }, { path }, signal),
+    staleTime: Infinity,
+  });
+
+/** What an update from one version to one commit changes. Neither ever changes. */
+export const skillUpdateQuery = (
+  workspaceId: string,
+  skillId: string,
+  update: ApplySkillUpdateInput,
+) =>
+  queryOptions({
+    queryKey: [...workspaceKey(workspaceId), "skill-update", skillId, update],
+    queryFn: ({ signal }) => call(endpoints.skillUpdate, { workspaceId, skillId }, update, signal),
+    staleTime: Infinity,
+  });
+
+/**
+ * Looks for an update while someone has the skill open. The server asks the source at most once an
+ * hour. It sits outside the workspace, so that no other change repeats it.
+ */
+export const skillCheckQuery = (workspaceId: string, skillId: string) =>
+  queryOptions({
+    queryKey: ["skill-check", workspaceId, skillId],
+    queryFn: async ({ client, signal }) => {
+      const checked = await call(
+        endpoints.checkSkill,
+        { workspaceId, skillId },
+        { isAsked: false },
+        signal,
+      );
+      client.setQueryData(skillQuery(workspaceId, skillId).queryKey, checked);
+      return null;
+    },
+    staleTime: 60_000,
+    retry: false,
   });
 
 /** What anyone may start a thread on. */

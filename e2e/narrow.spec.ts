@@ -42,8 +42,22 @@ test("long names fit a narrow screen, and the table keeps its headings", async (
     face: "🧮",
     instructions: LONG,
     model: null,
+    skillIds: [],
     access: { kind: "public", reads: [], edits: [] },
   });
+  const skills = workspace + "/connections/skills";
+  const { id: skillId } = await callApi(
+    page,
+    endpoints.createSkill,
+    { workspaceId: workspaceIn(workspace), skillId: crypto.randomUUID() },
+    {
+      name: "w".repeat(64),
+      description: LONG,
+      body: LONG,
+      isMine: false,
+      files: [{ path: LONG + ".md", content: "", isExecutable: false }],
+    },
+  );
   const screens = {
     "/workspaces": "Your workspaces",
     "/workspaces/new": "Create workspace",
@@ -59,6 +73,12 @@ test("long names fit a narrow screen, and the table keeps its headings", async (
     [written + "/history"]: "History",
     [workspace + "/brain/trash"]: "Trash",
     [`${workspace}/agents/${agent.agentId}/note`]: `What ${LONG.slice(40)} knows about you`,
+    [skills]: "Skills",
+    [skills + "/new"]: "Add skill",
+    [skills + "/new/write"]: "Add skill",
+    [`${skills}/${skillId}`]: "w".repeat(64),
+    [`${skills}/${skillId}/agents`]: "w".repeat(64),
+    [`${skills}/${skillId}/versions`]: "w".repeat(64),
   };
   for (const [path, title] of Object.entries(screens)) {
     await page.goto(path);

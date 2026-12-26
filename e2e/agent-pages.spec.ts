@@ -22,6 +22,7 @@ async function withDesk(mira: Page, workspace: string, name = "works") {
   const target = { workspaceId, agentId: randomUUID() };
   const { default: model } = await callApi(mira, endpoints.modelChoices, { workspaceId }, null);
   await callApi(mira, endpoints.createAgent, target, {
+    skillIds: [],
     name: "Finance desk",
     face: "🧮",
     instructions: "Write reports.",
@@ -138,7 +139,14 @@ test("a page of an agent says whom it was shared with", async ({ solo: { page, w
     page,
     endpoints.createAgent,
     { workspaceId, agentId },
-    { name: "Assistant", face: "🦊", instructions: "Help.", model, access: { kind: "private" } },
+    {
+      skillIds: [],
+      name: "Assistant",
+      face: "🦊",
+      instructions: "Help.",
+      model,
+      access: { kind: "private" },
+    },
   );
   await page.goto(`${workspace}/agents/${agentId}`);
   const input = { title: "Wages", body: "Secret", readers: { roles: ["Finance"] } };
@@ -244,6 +252,7 @@ test("text about an agent that is no longer shared stays on screen to copy", asy
 }) => {
   const target = { workspaceId: workspaceIn(workspace), agentId: randomUUID() };
   await callApi(mira, endpoints.createAgent, target, {
+    skillIds: [],
     name: "Assistant",
     face: "🦊",
     instructions: "Help.",
@@ -324,6 +333,7 @@ test("what someone writes in settings stays to copy after a dialog above them cl
     face: "🦊",
     instructions: "Help.",
     model: null,
+    skillIds: [],
     access: { kind: "private" },
   });
   await ana.goto(`${workspace}/agents/${target.agentId}/settings`);

@@ -20,6 +20,7 @@ for (const width of [1280, 390]) {
           face: "📊",
           instructions: "Prepare a report.",
           model,
+          skillIds: [],
           access: { kind: "public", reads: [], edits: [] },
         },
       );

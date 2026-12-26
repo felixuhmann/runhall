@@ -1,5 +1,5 @@
 import { endpoints, isUnderWay } from "@company/shared";
-import type { AskModel, Mention } from "@company/shared";
+import type { AskModel, SayInput } from "@company/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { call, codeOf, fillPath } from "./api.ts";
@@ -70,11 +70,11 @@ export function useSay(
   // The same for every try, so that sending again says it once.
   const [id, setId] = useState(() => crypto.randomUUID());
   return useMutation({
-    mutationFn: ({ text, mention }: { text: string | null; mention?: Mention | undefined }) =>
+    mutationFn: (words: Pick<SayInput, "text" | "skills" | "mention">) =>
       call(
         endpoints.say,
         { workspaceId, conversationId },
-        { id, text, mention, ...(model && { model }) },
+        { id, ...words, ...(model && { model }) },
       ),
     onSuccess: (update) => {
       setId(crypto.randomUUID());
