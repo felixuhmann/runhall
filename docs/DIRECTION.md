@@ -42,7 +42,9 @@ Delete raw audio after successful transcription. Retryable failures may retain a
 
 ## Work together in the agent’s thread
 
-An agent belongs to the company. Its main thread defaults to **Shared** with workspace billing and company tools. An agent restriction can narrow the audience. A member can start an **Only me** thread for private work. Personal subscriptions always require this mode. Private conversations stay out of shared activity and search.
+A public agent belongs to the company. Its main thread defaults to **Shared** with workspace billing and company tools. An agent restriction can narrow the audience. A member can start an **Only me** thread for private work. Personal subscriptions always require this mode. Private conversations stay out of shared activity and search.
+
+Start with `@` in an agent’s chat. Pick a person in a shared thread to leave a note or an agent to ask for a hand-off. [Each task](architecture/README.md#agents-work-together) opens beside the chat. The person can add context, continue a pause or stop one branch of the work. The agent brings the answers together. Tasks from an **Only me** thread stay **Only me**.
 
 After the run stops, the proposed [Share with workspace](requirements/providers.md#model-11-share-a-finished-private-conversation) action publishes a reviewed copy. Teammates can continue with company resources. The original conversation, later private messages and provider session stay private. [Research on sharing and host transfers](research/thread-sharing.md) explains why.
 

@@ -7,15 +7,37 @@ flowchart LR
     DB -->|next run| W[Worker, one or more]:::new
     W -->|each finished step| DB
     W <--> M[Model]
-    W <--> T[Tools, as the person who asked]
+    W <--> T[Tools, as the thread reader]
     DB -->|live events| A
     A -->|stream| B
     classDef new stroke-width:3px,stroke-dasharray:6 4
 ```
 
-**Change.** An agent works in a separate worker, for as long as the job needs. The database holds every finished step, so a crash, a deploy or a closed browser never loses the work. [Ask](ask.md) is the first user. Shared threads, schedules and company agents use the same runs later.
+**Change.** An agent works in a separate worker, for as long as the job needs. The database holds every finished step, so a crash, a deploy or a closed browser never loses the work. [Ask](ask.md) is the first user. Public and private agents use the same runs, including their task threads.
 
 **Approved for [Ask](ask.md) on 25 December 2026 and built.** [Questions on a worker](README.md#questions-on-a-worker), [long questions](README.md#long-questions) and [conversations](README.md#conversations) describe how it works. The [sandbox](agent-runs.md#files-and-code) and the other later parts are proposals. This design replaces the first Ask design, which ran inside an API request with 8 model requests or 2 minutes. Those numbers had no evidence behind them. The [research](../research/agents.md#how-comparable-products-run-agents) shows what others do.
+
+## Handing over work
+
+```mermaid
+sequenceDiagram
+    participant A as Caller
+    participant D as PostgreSQL
+    participant B as Task
+    A->>D: Save step with calls under the claim
+    A->>D: For each call, commit effect and receipt
+    D->>B: Start thread on the same request
+    A->>D: Finish own answer
+    B->>D: Commit result position and delivery job
+    D->>A: Lock caller and check every sibling
+    A->>D: Mark delivered and append results together
+```
+
+**One transaction per write.** The registry gives the model reading tools that run inside the step and write tools that only describe a call. Before the next step the worker reads calls without receipts from the last saved step. Under the run lock it checks the claim again, performs one write and appends its `result`. A replacement worker skips finished calls. A job ID separates a new Continue from a late retry of the previous job. The model sees each receipt beside its call, ahead of intervening messages. Stop fills any missing receipt with a cancellation. A summary replaces calls together with their answers.
+
+**One transaction per delivery.** Each change of task state commits with a job on the separate `threads` queue. The job enters as the caller, locks the workspace then the caller and groups unreported tasks by calling run. While calls remain, the last receipt will ask again. While a sibling works, its last change will ask again. Otherwise it marks finished tasks reported and appends one `results` with their answers and the names and reasons of waiting siblings. Another delivery sees only what remains. An active run sees the event before it can finish, a paused one on Continue, and an ended one gets a new run. A task stays active until its own children have reported and it has used the answers.
+
+**Limits follow the request.** The queue runs up to five task jobs per request across workers. A hand-off adds one, a return takes the highest count and a person writing or continuing resets it. The eighth hand-off opens a paused task with the next agent’s name. The workspace budget applies to every model request.
 
 ## One run, with a crash in the middle
 

@@ -7,6 +7,8 @@ A member makes an agent for one kind of work, gives it a name, a face, instructi
 - `create` makes an agent, public unless `Private` is chosen. Closing the dialog asks first once something was written.
 - `roles` chooses the roles a public agent reads with and the roles that can edit it. The form says what it will read, who can use it and whether you can still change it.
 - `shared` is a thread of a public agent that everyone with its roles reads and writes in, with a name on each message. `@` and a teammate’s name at the start writes to them without an answer.
+- `mention` chooses an agent to hand work to or a person to leave a note for.
+- `tasks` shows each agent, task, current work and elapsed time. A row opens a thread beside the caller. Stop on a row stops that branch. Stop in the composer ends all open work. Continue starts a paused task again.
 - `only-me` is a thread of a public agent that nobody else sees, chosen before the first message.
 - `copy` makes a public agent from a private one.
 - `face` is one emoji, from a searchable list or typed.
@@ -41,6 +43,8 @@ tell() { # person, message, on the screen of an agent
 tab() { app as "$1" click "getByRole('tab', { name: '$2' })"; }
 ```
 
+- **Tasks.** Run `use_model teammate`. Create two public agents named Research and Finance. In Research, type `@fin`, choose Finance with Enter, add “Prepare the May report” and send. Expect “Working with 2 agents”. Open “Check the figures”, write “Include Europe.” in the dialog and close with Escape. Stop “Write the outline” before 12 seconds pass. Open the first task again and check the message. Once the results arrive, reload and check both rows, the stopped label and one combined answer. Try the same at phone width, in dark mode and as a teammate. In another thread use Stop beside Send and check that both tasks stop.
+- **Choosing a name.** In Shared, choose a teammate with `@` and send a note. Expect “starts no work”. In Only me, the picker offers only agents. A teammate cannot open the task URL. Give Finance a role that Research lacks and check that the choice disappears.
 - **Create.** Run `app as mira goto "$BRAIN/agents"`, `app see mira "New agent"` and `app as mira click "getByRole('button', { name: 'New agent' })"`. Run `app as mira click "getByRole('radio', { name: /^Private/ })"`, because the steps down to `Delete` are about a private agent. Fill `Name` with `Finance` and `Instructions` with `Prepare payroll. Say “Version one.”`. Run `app as mira press Escape`. `app see mira "Leave without saving?"` finds the question. Choose `Keep editing`, then `Create agent`. `app see mira "You made it"` finds the agent. Keep its path with `AGENT=$(address_of mira)`.
 - **Face.** In the dialog, run `app as mira click "getByRole('combobox', { name: /^Face/ })"`, `app as mira type "payroll"` and `app as mira press Enter`. The button shows an abacus. Typing `🦩` instead takes that one.
 - **Talk.** Run `tell mira "Hello"`. `app see mira "Version one."` finds the answer and the panel lists the thread. After `app as mira goto "$BRAIN/brain/ask"`, the list there does not have it.

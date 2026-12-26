@@ -11,7 +11,8 @@ flowchart LR
     IA --> R
     R <--> T[Page search and reading]
     R <--> N[Notes, skills, MCP tools, computer]:::new
-    R <--> O[Other agents and threads]:::new
+    R <--> O[Agents and task threads]
+    R <--> More[Other thread tools]:::new
     classDef new stroke-width:3px,stroke-dasharray:6 4
 ```
 
@@ -21,7 +22,7 @@ Dashed boxes are new. Solid ones exist and stay the same.
 
 **The founder approved building all of it on 26 December 2026.** It follows the [decisions of 26 December](../meetings/2026-12-26/decisions.md) and uses what the [code of similar products](../research/agent-products.md) taught us. It covers parts of [AGENT-1, 2, 4 and 6 to 12](../requirements/agents.md), [WORK-5](../requirements/work.md#work-5-delegate-with-an-agent-mention), [DEC-1, 4, 5, 7 and 8](../requirements/inbox.md), [LINK-4, 5, 9, 10 and 11](../requirements/integrations.md) and [SKILL-1, 2 and 3](../requirements/skills.md).
 
-**Built so far.** Threads that [keep their own model](README.md#model-connections), [private agents](README.md#private-agents) and [public agents](README.md#public-agents).
+**Built so far.** Threads that [keep their own model](README.md#model-connections), [private agents](README.md#private-agents), [public agents](README.md#public-agents) and [agents working together](README.md#agents-work-together).
 
 **What turned out different in step 3.** An Only me thread of someone who leaves is deleted with them, and only shared threads outlive their starter. Copy as public agent copies nothing on the server: it opens the form for a new public agent, filled in, and the person chooses the roles. A role cannot be deleted while an agent reads with it or is edited by it. `@` and a teammate’s name is matched on the server against the full or first names of members, and only in shared threads. A name that several people have makes a note for all of them. A first message can be such a note, and then starts no work. The agent reads a note in its next step, also during a run, so the label beside it says that it starts no work, not that it is hidden from the agent. A name of a member who cannot use the agent is refused before anything is stored. In someone’s Only me thread an agent sees its own threads with them and those it opened itself, not all of them.
 
@@ -102,13 +103,15 @@ sequenceDiagram
 - **An agent never waits or polls.** It ends its run, and the results start a new one. If it is still running, it gets them in its next step. Trinity counted [$246 spent on polling](../research/agent-products.md#agents-working-together) before it changed this.
 - **Results come back together**, once the last task is done. If one of them waits for a person, the others are delivered without it. A failed or stopped task reports too.
 - **A task gets its text, not the conversation.** The server adds who asked, for whom and from which thread. A message from an agent is a request and never an approval.
-- **The called agent acts as itself**, with its own access, tools and computer. A private agent acts as the same person.
+- **The called agent acts as itself**, with its own access, tools and computer. A private agent reads as its person and signs as itself.
 - **An agent can ask whoever a person with its access could ask.** A public agent reaches agents whose roles it holds. A private agent reaches those its person can use. Public agents do not call private ones.
 - **Reading follows the same rule.** A public agent finds shared threads of agents it can ask. A private agent finds what its person can open. A task from an **Only me** thread is **Only me** too.
-- **People see it all.** The message shows “Working with 2 agents” with a row for each: name, current step, time, **Stop**. A click opens the thread beside the chat, where people can write too. Tasks stay out of the thread list and appear in search.
+- **People see it all.** The message shows “Working with 2 agents” with a row for each: name, current step, time, **Stop**. A click opens the thread beside the chat, where people can write too. Tasks stay out of the thread list. Step 5 adds search.
 - **A question from a task appears where the person asked.** It is one saved request, shown in both threads. The calling agent may answer a question. Only a person decides an approval.
-- **Stop ends the tasks below it too.** Threads from `start_thread` go on.
+- **Stop ends the tasks below it too.** The server follows the open tasks under one workspace lock. A row stops only that branch. Threads from `start_thread` go on.
 - **Limits.** Five tasks of one request run at once and the rest wait. After 8 hand-offs in a row without a person, the thread pauses, says who was next and offers **Continue**. The workspace budget covers everything.
+
+Step 4 is built. [Agent runs](agent-runs.md#handing-over-work) describes the registry, calls, delivery jobs and limits. A task stores the answer position so a caller that lost its role cannot read it. The composer sends a person or agent ID. A row stops through `POST /conversations/:conversationId/tasks/:taskId/stop` in its workspace.
 
 ## Owners, snooze and settle
 

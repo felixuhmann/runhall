@@ -1,0 +1,16 @@
+# Task threads
+
+Implementation notes for [agents working together](../../architecture/README.md#agents-work-together). [WORK-5](../../requirements/work.md#work-5-delegate-with-an-agent-mention) stays Draft.
+
+- The sender chooses a person or agent by ID. The agent gets the request to hand over the work, including the selected ID. It chooses the task text so that the other agent sees only what it needs.
+- A task fixes the position of its final answer. The caller reads that event with its current roles, so losing a role before delivery withholds the text. Reading the latest event instead would let a later message change an answer.
+- Stop takes the workspace lock before any run and follows open tasks in their own scopes in one transaction. This gives the person a definite answer when Stop returns. Its cost grows with the number of open descendants. Delivery stays on its own queue so the last commit always has a chance to see its siblings.
+- One worker can lose its claim after saving a step. Each write and its receipt commit together. The next worker reads only unsettled calls. A replacement job on Continue has its own ID so an older job cannot take a newer claim.
+
+## Ten tasks on a local model
+
+On Qwen3 1.7B, eight short office jobs needed no hand-off and two asked for Finance by name. The first run sent one of those two, answered the other directly and got a balance wrong. After the prompt named the first action and asked for a check of the numbers, it sent both and got both totals right. It sent the lunch bill twice. The last prompt and receipt say to send the request once and end the answer when the task has an ID.
+
+On the final pass the agent handed both Finance requests over exactly once and got both totals right. It did the other eight jobs itself on all three passes. This tests when the model delegates. The model still translated “see you tomorrow” poorly and looked for a tracking code in pages when it was already in the question.
+
+To repeat with a local OpenAI-compatible endpoint, set `TASKS_ADDRESS` to its base URL including `/v1` and `TASKS_MODEL` to its model name. Run `pnpm run test:db apps/api/test/ten-tasks.db.test.ts --reporter=default`. The test checks completion. Read the ten answers and task titles to judge the model.
