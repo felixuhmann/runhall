@@ -37,7 +37,7 @@ As the maker of an agent or an admin, I want to inspect and revise its definitio
 2. A missing field shows what to enter. If someone else saved in the meantime, my text stays and I choose which one counts.
 3. New instructions or another model save a version. Each run records the version it uses and keeps it to the end. An old version can be restored.
 4. If the default model is removed, the agent says so and the person picks another one. Nothing replaces it silently.
-5. An agent has a short note about how I like to work. I can read, change and clear it, and nobody else sees it, not even the owner. It is in what the agent gets when I begin something, never when a teammate does.
+5. An agent has a short note about how I like to work. I can read, change and clear it, and nobody else can open it, not even the owner. It is in what the agent gets when I begin something, never when a teammate does.
 
 ## AGENT-3 Create a bot identity
 

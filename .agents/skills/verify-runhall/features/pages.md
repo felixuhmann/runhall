@@ -12,7 +12,7 @@ Every workspace has a home page and other Markdown pages. Members write them, li
 - `access` limits a page to selected [roles](roles.md) and people. The workspace owner can always read it.
 - `conflict` keeps unsaved text when someone else saved first, and refuses a choice of readers when someone else just made one.
 - `as written` shows text whose formatting would freeze the browser without formatting it.
-- `history` shows earlier versions, read-only, with who saved them. One person’s saves within ten minutes are one version. `Restore` adds an old version again as the newest.
+- `history` shows earlier versions, read-only, with who saved them. One person’s saves within ten minutes are one version. `Restore` adds an old version again as the newest, and asks again when someone saved a newer one meanwhile.
 - `trash` takes a page away for up to 30 days and restores it.
 - `search` finds codes, words and word forms in what a person may read.
 
