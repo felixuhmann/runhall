@@ -1371,32 +1371,36 @@ describe("a public agent", () => {
     await expect(ids(asAgent(helpdesk, ana))).resolves.toEqual(new Set([shared, alone]));
     await expect(ids(asAgent(helpdesk, mira))).resolves.toEqual(new Set([shared]));
 
-    // An agent that works alone with Ana sees her other Only me threads, with agents it can use.
+    // An agent that works alone with Ana sees its own threads with her, and no other of hers.
     const open = await publicAgent(inTeam(kim));
     const withOpen = await publicThread(inTeam(ana), open, false);
     await publicThread(inTeam(mira), open, false);
-    const everyone = new Set([shared, alone, withOpen]);
-    await expect(ids(asAgent(helpdesk, ana))).resolves.toEqual(everyone);
+    await expect(ids(asAgent(helpdesk, ana))).resolves.toEqual(new Set([shared, alone]));
     await expect(ids(asAgent(open, ana))).resolves.toEqual(new Set([withOpen]));
     await expect(ids(asAgent(open))).resolves.toEqual(new Set());
+    // Another agent with Finance can use the helpdesk, and still sees only what is shared.
+    const reader = await publicAgent(inTeam(kim), { reads: [finance] });
+    await expect(ids(asAgent(reader, ana))).resolves.toEqual(new Set([shared]));
 
     await inScope(db, inTeam(mira), (tx) =>
       tx.readRoleMember.deleteMany({ where: { roleId: finance, userId: ana } }),
     );
     await expect(ids(inTeam(ana))).resolves.toEqual(new Set([withOpen]));
-    await expect(ids(asAgent(helpdesk, ana))).resolves.toEqual(everyone);
+    await expect(ids(asAgent(helpdesk, ana))).resolves.toEqual(new Set([shared, alone]));
+    await expect(ids(asAgent(reader, ana))).resolves.toEqual(new Set([shared]));
   });
 
-  it("opens an Only me thread of its person with another agent, if it can use that one", async () => {
+  it("opens an Only me thread of its person with another agent it can use, and sees it after", async () => {
     const open = await publicAgent(inTeam(kim));
     // The agent that hands over the work starts the thread, and signs it.
-    const task = (scope: ReturnType<typeof asAgent>, agentId: string, privateTo: string) =>
-      inScope(db, scope, (tx) =>
-        tx.conversation.createMany({
-          data: { ...thread(team, scope.agentId, agentId, "public"), privateTo },
-        }),
-      );
-    await task(asAgent(helpdesk, ana), open, ana);
+    const task = async (scope: ReturnType<typeof asAgent>, agentId: string, privateTo: string) => {
+      const data = { ...thread(team, scope.agentId, agentId, "public"), privateTo };
+      await inScope(db, scope, (tx) => tx.conversation.createMany({ data }));
+      return data.id;
+    };
+    const sees = (scope: Parameters<typeof inScope>[1], id: string) =>
+      inScope(db, scope, (tx) => tx.conversation.count({ where: { id } }));
+    const handed = await task(asAgent(helpdesk, ana), open, ana);
     // The helpdesk reads with Finance, and the open agent has no role.
     await expect(task(asAgent(open, ana), helpdesk, ana)).rejects.toThrow(/row-level security/u);
     await expect(task(asAgent(helpdesk, ana), open, mira)).rejects.toThrow(/row-level security/u);
@@ -1409,6 +1413,27 @@ describe("a public agent", () => {
         }),
       ),
     ).rejects.toThrow(/row-level security/u);
+
+    // Whoever opened it, whoever works in it and its person see it. Nobody else does.
+    const reader = await publicAgent(inTeam(kim), { reads: [finance] });
+    for (const [scope, count] of [
+      [asAgent(helpdesk, ana), 1],
+      [asAgent(open, ana), 1],
+      [inTeam(ana), 1],
+      [asAgent(helpdesk, mira), 0],
+      [asAgent(helpdesk), 0],
+      [asAgent(reader, ana), 0],
+      [inTeam(mira), 0],
+    ] as const) {
+      await expect(sees(scope, handed)).resolves.toBe(count);
+    }
+    // Once the other agent reads with a role the helpdesk lacks, the helpdesk is out again.
+    const legal = await role(inTeam(mira), []);
+    await inScope(db, inTeam(kim), (tx) =>
+      tx.agentRole.createMany({ data: agentRoles(team, open, "reads", [legal]) }),
+    );
+    await expect(sees(asAgent(helpdesk, ana), handed)).resolves.toBe(0);
+    await expect(sees(asAgent(open, ana), handed)).resolves.toBe(1);
   });
 
   it("never sees a thread with Ask or with a private agent", async () => {
