@@ -66,7 +66,7 @@ export function AudiencePicker({
             onChange(next === "shared");
           }}
         >
-          <DropdownMenuRadioItem value="shared" className="items-start">
+          <DropdownMenuRadioItem value="shared" closeOnClick className="items-start">
             <Users aria-hidden className="mt-0.5" />
             <span className="grid gap-0.5">
               Shared
@@ -75,7 +75,7 @@ export function AudiencePicker({
               </span>
             </span>
           </DropdownMenuRadioItem>
-          <DropdownMenuRadioItem value="alone" className="items-start">
+          <DropdownMenuRadioItem value="alone" closeOnClick className="items-start">
             <Lock aria-hidden className="mt-0.5" />
             <span className="grid gap-0.5">
               Only me

@@ -256,7 +256,11 @@ test("a public agent reads with its role, for everyone in it, in shared threads 
   await dialog.getByLabel("Name", { exact: true }).fill("Payroll desk");
   await dialog.getByLabel("Instructions").fill("Answer questions about payroll.");
   await expect(dialog).toContainText("Everyone in Forma Studio can use it");
-  await dialog.getByRole("listbox", { name: "Roles it reads with" }).getByText("Finance").click();
+  // The first list is what it reads with, the second who can edit it.
+  await dialog
+    .getByRole("option", { name: /^Finance/u })
+    .first()
+    .click();
   await expect(dialog).toContainText(
     "It reads the pages that are open to everyone and those open to Finance. People in Finance can use it and read its shared threads.",
   );
