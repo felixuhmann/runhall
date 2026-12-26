@@ -174,7 +174,7 @@ async function workOnRun(runtime: Runtime, job: Delivery, signal: AbortSignal) {
     }
     return true;
   } catch (error) {
-    if (error instanceof Error && isProblem(error) && error.code === "not_found") {
+    if (isProblem(error) && error.code === "not_found") {
       return true;
     }
     logFailure("Working on a run failed", error);

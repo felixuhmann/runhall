@@ -302,7 +302,7 @@ export function registerRoutes(
           await stream.writeSSE({ id: String(position), data: JSON.stringify(conversation) });
         }
       } catch (error) {
-        if (!(error instanceof Error && isProblem(error))) {
+        if (!isProblem(error)) {
           logFailure("Following a conversation failed", error);
         }
       }

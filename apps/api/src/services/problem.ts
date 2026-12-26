@@ -11,4 +11,5 @@ export class Problem extends Error {
   }
 }
 
-export const isProblem = (error: Error): error is Problem => error.name === "Problem";
+export const isProblem = (error: unknown): error is Problem =>
+  error instanceof Error && error.name === "Problem";
