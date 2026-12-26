@@ -48,7 +48,7 @@ export const mergeResponse = (saved: Conversation | undefined, response: Convers
   );
 
 export type Turn = ReturnType<typeof turnsOf>[number];
-export type Entry = Turn["entries"][number];
+type Entry = Turn["entries"][number];
 
 /** Each question with what followed it, oldest first. */
 export function turnsOf({ events, earlier, run }: Conversation) {
@@ -169,7 +169,7 @@ function nameOf(lookup: Lookup): string {
   }
 }
 
-export function pauseOf({ run, entries }: Pick<Turn, "run" | "entries">): string | null {
+function pauseOf({ run, entries }: Pick<Turn, "run" | "entries">): string | null {
   if (run.reason !== "repeated_call") {
     return run.reason && pauseText[run.reason];
   }

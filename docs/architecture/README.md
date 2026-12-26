@@ -14,7 +14,7 @@ flowchart LR
 
 Arrows show intended package boundaries. The [foundation](README.md#foundation), [shared pages](README.md#shared-pages) [model connections](README.md#model-connections) and [questions on a worker](README.md#questions-on-a-worker) are implemented. No deployment or scheduler exists.
 
-The frontend uses React Router, TanStack Query, nuqs, React Hook Form with Zod resolvers, and [default shadcn components](README.md#screens) on Tailwind. TanStack Table is installed for later use. The API has a Hono entry point and Better Auth installed. Prisma 7 is pinned to its migration workflow. Prisma 8 replaced those CLI commands. Strict TypeScript checks the packages separately. Fallow 4 uses the renamed flag `--fail-on-findings`.
+The frontend uses React Router, TanStack Query, nuqs, React Hook Form with Zod resolvers, and [default shadcn components](README.md#screens) on Tailwind. The API has a Hono entry point and Better Auth installed. Prisma 7 is pinned to its migration workflow. Prisma 8 replaced those CLI commands. Strict TypeScript checks the packages separately. Fallow 4 uses the renamed flag `--fail-on-findings`.
 
 ## Screens
 
@@ -47,7 +47,7 @@ The founder approved building this slice on 25 December 2026. It covers sign-in,
 
 **Structure rules out the bad states.** `workspace.owner_id` references a membership, so exactly one owner exists and that person cannot be removed. Accepting an invitation deletes it, and accepting again returns the existing membership. An invitation belongs to the membership of the person who sent it, so it ends when that person is removed or loses the admin role. `workspace_event` can be added to and never edited.
 
-**Limits.** Better Auth limits sign-in, sign-up and reset attempts per client address. `hono-rate-limiter` limits the emails one signed-in person can send to others, to 30 an hour and 5 an hour to the same person. Both count in the memory of one API process, so a restart clears them and a second process would count separately. `pnpm run dev` turns both off.
+**Limits.** Better Auth limits sign-in, sign-up and reset attempts per client address. `hono-rate-limiter` limits the emails one signed-in person can send to others, to 30 an hour. The same person gets at most 5 of each kind an hour, where the kinds are an invitation, an invitation sent again and a password reset. Both count in the memory of one API process, so a restart clears them and a second process would count separately. `pnpm run dev` turns both off.
 
 **Answers do not reveal accounts.** Signing up, failing to sign in and asking for a reset take at least half a second, because the server does more work when an address has an account.
 

@@ -44,7 +44,7 @@ export function LinkDialog({
 }: {
   session: Session;
   /** The page being written, which needs no link to itself. */
-  except: string | undefined;
+  except: string;
   onClose: () => void;
 }) {
   const { workspace } = useShell();

@@ -2,20 +2,9 @@
   "$schema": "https://turborepo.com/schema.json",
   "tasks": {
     "build": {
-      "dependsOn": ["^build"],
-      "outputs": []
-    },
-    "@company/web#build": {
+      // No other package builds. This makes a change in one of them build the web app again.
       "dependsOn": ["^build"],
       "outputs": ["dist/**"]
-    },
-    "//#catalog": {
-      "inputs": ["docs/requirements/**", "scripts/catalog.mjs", "docs/meetings/**"],
-      "outputs": ["docs/CATALOG.md", "docs/PRODUCT.md"]
-    },
-    "@company/shared#build": {
-      "dependsOn": ["^build", "//#catalog"],
-      "outputs": []
     },
     "typecheck": {
       "dependsOn": ["^typecheck"]
@@ -28,9 +17,9 @@
       "persistent": true,
       "cache": false
     },
-    "verify": {
+    "preview": {
+      "persistent": true,
       "cache": false
     }
-  },
-  "globalPassThroughEnv": ["API_PORT", "WEB_PORT", "DATABASE_URL"]
+  }
 }

@@ -1,7 +1,11 @@
 import { spawn } from "node:child_process";
 import { resolve } from "node:path";
 import { onTestFinished } from "vite-plus/test";
-import { env, modelServer } from "./harness.ts";
+import { env, modelServer, unrestricted } from "./harness.ts";
+
+/** For jobs added from now on. The product waits ten seconds, the least that pg-boss itself accepts. */
+export const noticeLostWorkersAfter = (seconds: number) =>
+  unrestricted((tx) => tx.$executeRaw`UPDATE pgboss.queue SET heartbeat_seconds = ${seconds}`);
 
 export async function startWorkerProcess() {
   const worker = spawn(process.execPath, ["--import", "tsx", "src/worker.ts"], {

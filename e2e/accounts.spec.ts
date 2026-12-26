@@ -44,15 +44,23 @@ test("a link for one account says who is signed in and never acts as them", asyn
   await ana.page.goto("/forgot-password");
   await ana.page.getByLabel("Email").fill(ana.email);
   await ana.page.getByRole("button", { name: "Send link" }).click();
-  await mira.page.goto(await linkFor(ana.email, 2));
+  const link = await linkFor(ana.email, 2);
+  await mira.page.goto(link);
   await mira.page.getByLabel("New password").fill("another long password");
   await mira.page.getByRole("button", { name: "Save password" }).click();
   await expect(heading(mira.page, "The password is changed")).toBeVisible();
   await expect(mira.page.getByText("You are signed in as " + mira.email)).toBeVisible();
   await mira.page.getByRole("main").getByRole("button", { name: "Sign out" }).click();
   await expect(mira.page.getByText(/Your password is changed/u)).toBeVisible();
+  await signIn({ ...ana, page: mira.page });
+  await expect(mira.page.getByText("The email or password is wrong.")).toBeVisible();
   await signIn({ ...ana, page: mira.page, password: "another long password" });
   await expect(mira.page.getByRole("banner").getByText("Ana Rivera")).toBeVisible();
+
+  await ana.page.goto(link);
+  await ana.page.getByLabel("New password").fill("a third long password");
+  await ana.page.getByRole("button", { name: "Save password" }).click();
+  await expect(heading(ana.page, "This link does not work")).toBeVisible();
 });
 
 test("a member who opens someone else's invitation learns whose it is", async ({ browser }) => {
@@ -71,16 +79,4 @@ test("a member who opens someone else's invitation learns whose it is", async ({
   // The used link still leads Ana to the workspace.
   await mira.page.goto(link);
   await expect(heading(mira.page, "Inbox")).toBeVisible();
-});
-
-test("signing up twice ends with the password chosen in the inbox", async ({ browser }) => {
-  const mira = await newPerson(browser, "Mira Klein");
-  await register(mira);
-  await register({ ...mira, password: "another long password" });
-  await mira.page.goto(await linkFor(mira.email, 2));
-  await mira.page.getByLabel("New password").fill("a third long password");
-  await mira.page.getByRole("button", { name: "Save password" }).click();
-  await expect(mira.page.getByText(/Your password is changed/u)).toBeVisible();
-  await signIn({ ...mira, password: "a third long password" });
-  await expect(heading(mira.page, "Create workspace")).toBeVisible();
 });

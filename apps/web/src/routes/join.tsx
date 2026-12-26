@@ -158,7 +158,7 @@ function NextStep({
   if (!me) {
     return <JoinAsNewAccount email={email} link={link} />;
   }
-  if (me.user.email.toLowerCase() !== email.toLowerCase()) {
+  if (me.user.email !== email) {
     return (
       <>
         <p className="wrap-anywhere">

@@ -11,7 +11,7 @@ import type {
   RunStatus,
 } from "@company/shared";
 import { afterAll, expect, vi } from "vite-plus/test";
-import { z } from "zod";
+import type { z } from "zod";
 import { createApp } from "../src/controllers/app.ts";
 import type { AppOptions } from "../src/controllers/app.ts";
 import { startWorker } from "../src/controllers/worker.ts";
@@ -25,15 +25,20 @@ export const env = readEnv({
   BASE_URL: "http://runhall.test",
   NODE_ENV: "development",
 });
-export const { MAILPIT_URL, UNCLAIMED_DATABASE_URL } = z
-  .object({ MAILPIT_URL: z.url(), UNCLAIMED_DATABASE_URL: z.url() })
-  .parse(process.env);
+
+const outbox: Array<Parameters<AppOptions["mailer"]["send"]>[0]> = [];
 
 export const modelServer = await startModelServer();
 afterAll(modelServer.close);
 
-const options = {
+export const options = {
   ...runtimeOptions(env),
+  mailer: {
+    send: (message: (typeof outbox)[number]) => {
+      outbox.push(message);
+      return Promise.resolve();
+    },
+  },
   privateModelOrigins: [modelServer.origin],
   answerDelay: 0,
 };
@@ -168,34 +173,23 @@ export async function found(owner: Person, name = "Forma") {
   return id;
 }
 
-const searchResult = z.object({ messages: z.array(z.object({ ID: z.string() })) });
-const message = z.object({ Subject: z.string(), Text: z.string() });
-
-async function mailpit<S extends z.ZodType>(path: string, schema: S): Promise<z.output<S>> {
-  const response = await fetch(MAILPIT_URL + "/api/v1/" + path);
-  return schema.parse(await response.json());
-}
-
 /** Every email to an address, newest first. */
-export async function mailTo(email: string) {
-  const query = encodeURIComponent('to:"' + email + '"');
-  const { messages } = await mailpit("search?query=" + query, searchResult);
-  return Promise.all(messages.map(({ ID }) => mailpit("message/" + ID, message)));
-}
+export const mailTo = (email: string) =>
+  outbox.filter(({ to }) => to === email.toLowerCase()).toReversed();
 
 /** Waits for an email that contains this path and returns the token that follows it. */
 export function tokenFor(email: string, path: string): Promise<string> {
   const link = env.BASE_URL + path;
   return vi.waitFor(
-    async () => {
-      for (const { Text } of await mailTo(email)) {
-        if (Text.includes(link)) {
-          return Text.slice(Text.indexOf(link) + link.length).split(/[\s&]/u, 1)[0] ?? "";
+    () => {
+      for (const { text } of mailTo(email)) {
+        if (text.includes(link)) {
+          return text.slice(text.indexOf(link) + link.length).split(/[\s&]/u, 1)[0] ?? "";
         }
       }
       throw new Error("No email to " + email + " with " + path);
     },
-    { timeout: 10_000 },
+    { timeout: 10_000, interval: 5 },
   );
 }
 
@@ -358,16 +352,20 @@ export async function untilRun(
   }
 }
 
-/** Who can read a page now, in the form a request names it. */
-export async function storedAccess(workspaceId: string, pageId: string): Promise<PageAccessInput> {
-  const { pages, readers, pageRoles } = await stored(workspaceId);
-  return pages.find(({ id }) => id === pageId)?.access === "selected"
+/** Who can read a page now, in the form a request names it. Its owner can open every page. */
+export async function accessOf(
+  owner: Person,
+  workspaceId: string,
+  pageId: string,
+): Promise<PageAccessInput> {
+  const { access } = await owner.ask(endpoints.page, { workspaceId, pageId }, null);
+  return access.kind === "selected"
     ? {
         kind: "selected",
-        readerIds: readers.filter((row) => row.pageId === pageId).map(({ userId }) => userId),
-        roleIds: pageRoles.filter((row) => row.pageId === pageId).map(({ roleId }) => roleId),
+        readerIds: access.readers.map(({ userId }) => userId),
+        roleIds: access.roles.map(({ id }) => id),
       }
-    : { kind: "everyone" };
+    : access;
 }
 
 /** Runs as the role that owns the tables, past every policy. */

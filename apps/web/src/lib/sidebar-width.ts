@@ -5,7 +5,7 @@ export const SIDEBAR_WIDTH = { default: 316, min: 280, max: 560 };
 
 const KEY = "sidebar-width";
 
-export const clampWidth = (width: number) =>
+const clampWidth = (width: number) =>
   Math.round(Math.min(SIDEBAR_WIDTH.max, Math.max(SIDEBAR_WIDTH.min, width)));
 
 function savedWidth(): number {

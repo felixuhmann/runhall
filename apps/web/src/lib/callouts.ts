@@ -19,7 +19,7 @@ export const calloutAttributes = (kind: CalloutKind) => ({
   "aria-label": CALLOUTS[kind],
 });
 
-const marker = /^\[!(note|tip|important|warning|caution)\][\t ]*(\r?\n|$)/iu;
+const marker = /^\[!(\w+)\][\t ]*(\r?\n|$)/u;
 
 /** Reads a quote whose first line is only a kind, such as `[!NOTE]`. */
 export function calloutOf(quote: Blockquote) {

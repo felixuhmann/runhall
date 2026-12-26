@@ -1,7 +1,7 @@
 import { Fragment, Slice } from "@tiptap/pm/model";
-import type { Node as DocNode, ResolvedPos, Schema } from "@tiptap/pm/model";
+import type { Node as DocNode, ResolvedPos } from "@tiptap/pm/model";
 import type { EditorState, Transaction } from "@tiptap/pm/state";
-import { readMarkdown, writeMarkdown } from "./markdown.ts";
+import { readMarkdown, toMarkdown } from "./markdown.ts";
 import { oneLine } from "./paste.ts";
 import { tableAround } from "./tables.ts";
 
@@ -11,8 +11,6 @@ export interface Passage {
   /** The selected words in Markdown, so that a new version can keep their formatting. */
   text: string;
 }
-
-const emptyIn = (schema: Schema) => schema.node("doc", null, schema.node("paragraph"));
 
 const isInOneBlock = ($from: ResolvedPos, $to: ResolvedPos) =>
   $from.parent.isTextblock && $from.sameParent($to);
@@ -47,8 +45,7 @@ export function passageIn(state: EditorState): Passage | null {
   const part = isInOneBlock(doc.resolve(from), doc.resolve(to))
     ? schema.node("doc", null, schema.node("paragraph", null, doc.slice(from, to).content))
     : doc.cut(from, to);
-  const text = writeMarkdown({ text: "", doc: emptyIn(schema), blocks: new Map() }, part);
-  return { from, to, text };
+  return { from, to, text: toMarkdown(part) };
 }
 
 /** The blocks of the page a passage covers, when it covers them from end to end. */

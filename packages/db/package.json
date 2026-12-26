@@ -5,17 +5,14 @@
   "exports": "./src/index.ts",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "build": "tsc --noEmit",
     "generate": "prisma generate",
     "migrate": "prisma migrate deploy"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",
-    "@prisma/client": "^7.10.1",
-    "pg": "8.23.1"
+    "@prisma/client": "^7.10.1"
   },
   "devDependencies": {
-    "@types/pg": "8.23.1",
     "prisma": "^7.10.1",
     "typescript": "~7.0.0"
   }

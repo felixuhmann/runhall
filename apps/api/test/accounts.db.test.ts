@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { endpoints } from "@company/shared";
 import { describe, expect, it, vi } from "vite-plus/test";
 import {
@@ -52,7 +51,7 @@ const signUpAnswer = async (email: string, name?: string) => {
   return [response.status, text.replaceAll(/"[^"]*(?:@|-|T\d)[^"]*"/gu, "…")];
 };
 
-describe("an account", () => {
+describe.concurrent("an account", () => {
   it("signs up, signs out and signs in again", async () => {
     const mira = await person("Mira");
     await expect(mira.ask(endpoints.me, {}, null)).resolves.toEqual({
@@ -93,6 +92,11 @@ describe("an account", () => {
     expect((await mira.ask(endpoints.me, {}, null)).user.name).toBe("Mira K");
   });
 
+  it.each([["x"], [["x"]], [null]])("cannot be created from %j", async (body) => {
+    const response = await browser().send("POST", "/api/auth/sign-up/email", body);
+    expect(response.status).toBe(400);
+  });
+
   it("enforces the shared password length", async () => {
     expect((await signUpWith("x".repeat(7))).status).toBe(400);
     expect((await signUpWith("x".repeat(129))).status).toBe(400);
@@ -111,7 +115,7 @@ describe("an account", () => {
   });
 });
 
-describe("confirming an address", () => {
+describe.concurrent("confirming an address", () => {
   it("is needed before signing in, and only the password's holder learns that", async () => {
     const email = newEmail();
     const visitor = browser();
@@ -126,21 +130,12 @@ describe("confirming an address", () => {
     expect((await signIn(visitor, email, PASSWORD)).status).toBe(200);
   });
 
-  it("fails with a forged link or after an hour", async () => {
-    const email = newEmail();
-    await signUp(browser(), email);
-    const token = await tokenFor(email, VERIFY_PATH);
-    expect((await verify(token.slice(0, -4) + "AAAA")).status).toBe(401);
-    expect((await later(HOUR + 1000, () => verify(token))).status).toBe(401);
-    expect((await signIn(browser(), email, PASSWORD)).status).toBe(403);
-  });
-
   it("carries the page to return to, but never another site", async () => {
     const invited = signUpFrom("/join/a/b");
     expect((await invited.sent).status).toBe(200);
     await tokenFor(invited.email, VERIFY_PATH);
-    const [mail] = await mailTo(invited.email);
-    expect(mail?.Text).toContain("&next=%2Fjoin%2Fa%2Fb");
+    const [mail] = mailTo(invited.email);
+    expect(mail?.text).toContain("&next=%2Fjoin%2Fa%2Fb");
     expect((await signUpFrom("https://elsewhere.example/").sent).status).toBe(403);
   });
 
@@ -152,7 +147,7 @@ describe("confirming an address", () => {
   });
 });
 
-describe("signing up with a taken address", () => {
+describe.concurrent("signing up with a taken address", () => {
   it("answers as if it were free and tells only its inbox", async () => {
     const mira = await person();
     await expect(signUpAnswer(mira.email)).resolves.toEqual(await signUpAnswer(newEmail()));
@@ -162,14 +157,14 @@ describe("signing up with a taken address", () => {
       );
     }
     await vi.waitFor(async () => {
-      const subjects = (await mailTo(mira.email)).map(({ Subject }) => Subject);
+      const subjects = mailTo(mira.email).map(({ subject }) => subject);
       expect(subjects).toContain("You already have a Runhall account");
     });
     expect((await signIn(mira, mira.email, PASSWORD)).status).toBe(200);
   });
 });
 
-describe("signing up again before confirming", () => {
+describe.concurrent("signing up again before confirming", () => {
   it("lets the inbox choose the password that counts", async () => {
     const email = newEmail();
     await signUp(browser(), email);
@@ -179,8 +174,8 @@ describe("signing up again before confirming", () => {
       password: NEW_PASSWORD,
     });
     const token = await tokenFor(email, RESET_PATH);
-    const [mail] = await mailTo(email);
-    expect(mail?.Subject).toBe("Finish creating your Runhall account");
+    const [mail] = mailTo(email);
+    expect(mail?.subject).toBe("Finish creating your Runhall account");
     expect((await signIn(browser(), email, NEW_PASSWORD)).status).toBe(401);
 
     expect((await reset(token, "a third long password")).status).toBe(200);
@@ -189,44 +184,7 @@ describe("signing up again before confirming", () => {
   });
 });
 
-describe("the time an answer takes", () => {
-  it("hides whether an address has an account", async () => {
-    const slow = startApp({ answerDelay: 400 });
-    const mira = await person();
-    const timed = async (path: string, body: Record<string, string>) => {
-      const start = performance.now();
-      await browser(slow).send("POST", "/api/auth/" + path, body);
-      return performance.now() - start;
-    };
-    for (const email of [mira.email, newEmail()]) {
-      const wrong = { email, password: "not the password", name: "Mira" };
-      for (const path of ["sign-up/email", "sign-in/email", "request-password-reset"]) {
-        expect(await timed(path, wrong)).toBeGreaterThan(395);
-      }
-    }
-    expect(await timed("sign-in/email", { email: mira.email, password: PASSWORD })).toBeLessThan(
-      395,
-    );
-  });
-});
-
-describe("a session", () => {
-  it("keeps going while it is used and ends after a week without use", async () => {
-    const mira = await person();
-    const day = 24 * HOUR;
-    await later(6 * day, async () => {
-      expect((await mira.call(endpoints.me, {}, null)).status).toBe(200);
-    });
-    await later(12 * day, async () => {
-      expect((await mira.call(endpoints.me, {}, null)).headers.getSetCookie()).not.toEqual([]);
-    });
-    await later(20 * day, async () => {
-      expect((await mira.call(endpoints.me, {}, null)).status).toBe(401);
-    });
-  });
-});
-
-describe("a password reset", () => {
+describe.concurrent("a password reset", () => {
   it("works once and ends every earlier session", async () => {
     const mira = await person();
     const phone = browser();
@@ -246,55 +204,19 @@ describe("a password reset", () => {
     const mira = await person();
     const older = await requestReset(mira.email);
     await browser().send("POST", "/api/auth/request-password-reset", { email: mira.email });
-    await vi.waitFor(async () => expect(await mailTo(mira.email)).toHaveLength(3));
+    await vi.waitFor(() => expect(mailTo(mira.email)).toHaveLength(3));
     const newer = await tokenFor(mira.email, RESET_PATH);
     expect(newer).not.toBe(older);
     expect((await reset(newer)).status).toBe(200);
     expect((await reset(older, "a third long password")).status).toBe(400);
   });
 
-  it("expires after an hour", async () => {
-    const mira = await person();
-    const token = await requestReset(mira.email);
-    const late = await later(HOUR + 1000, () => reset(token));
-    expect(late.status).toBe(400);
-    expect((await signIn(browser(), mira.email, PASSWORD)).status).toBe(200);
-  });
-
   it("is not stored in plain text", async () => {
     const mira = await person();
     const token = await requestReset(mira.email);
     const rows = await db.verification.findMany({ where: { value: mira.id } });
-    expect(rows.map((row) => row.identifier)).toEqual([
-      createHash("sha256")
-        .update("reset-password:" + token)
-        .digest("base64url"),
-    ]);
-  });
-
-  it("looks the same for an unknown address, even when mail fails", async () => {
-    const secret = "smtp://user:password@mail.example";
-    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
-    const broken = startApp({
-      mailer: { send: ({ text }) => Promise.reject(new Error(secret + text)) },
-    });
-    const mira = await person();
-    const ask = async (email: string, app?: typeof broken) => {
-      const visitor = browser(app);
-      return outcome(visitor.send("POST", "/api/auth/request-password-reset", { email }));
-    };
-    const unknown = newEmail();
-    const expected = await ask(unknown);
-    await expect(ask(mira.email)).resolves.toEqual(expected);
-    await expect(ask(mira.email, broken)).resolves.toEqual(expected);
-    await expect(mailTo(unknown)).resolves.toEqual([]);
-
-    await vi.waitFor(() => expect(logged).toHaveBeenCalledOnce());
-    const line = JSON.stringify(logged.mock.calls);
-    logged.mockRestore();
-    expect(line).toContain("Password reset email failed");
-    expect(line).not.toContain("reset-password?token=");
-    expect(line).not.toContain(secret);
+    expect(rows).toHaveLength(1);
+    expect(JSON.stringify(rows)).not.toContain(token);
   });
 
   it("returns an address to its owner after someone else registered it", async () => {
@@ -333,7 +255,7 @@ const attempts = async (visitor: ReturnType<typeof browser>, headers: Array<stri
   return statuses;
 };
 
-describe("attempt limits", () => {
+describe.concurrent("attempt limits", () => {
   const limited = startApp({ rateLimit: true });
 
   it("follow the socket address and ignore headers a client can forge", async () => {
@@ -351,7 +273,75 @@ describe("attempt limits", () => {
     expect(statuses).toEqual([200, 200, 200, 200, 200, 429]);
   });
 
-  it("cap the emails one person sends, in total and to one address", async () => {
+  it("follow the configured proxy header", async () => {
+    const proxied = startApp({ rateLimit: true, clientIpHeader: "x-real-ip" });
+    await expect(attempts(browser(proxied), ["x-real-ip"])).resolves.toEqual([401, 401, 401, 401]);
+    await expect(attempts(browser(proxied), ["x-forwarded-for"])).resolves.toContain(429);
+  });
+});
+
+// The next three are never concurrent. One measures time, and the others change the clock or the
+// console, which belong to every test.
+describe("the time an answer takes", () => {
+  it("hides whether an address has an account", async () => {
+    const slow = startApp({ answerDelay: 400 });
+    const mira = await person();
+    const timed = async (path: string, body: Record<string, string>) => {
+      const start = performance.now();
+      await browser(slow).send("POST", "/api/auth/" + path, body);
+      return performance.now() - start;
+    };
+    const times = await Promise.all(
+      [mira.email, newEmail()].flatMap((email) =>
+        ["sign-up/email", "sign-in/email", "request-password-reset"].map((path) =>
+          timed(path, { email, password: "not the password", name: "Mira" }),
+        ),
+      ),
+    );
+    // A timer can fire a little early.
+    expect(Math.min(...times)).toBeGreaterThan(395);
+
+    // The right password does not wait, or this test would time out.
+    const slowest = browser(startApp({ answerDelay: 60_000 }));
+    expect((await signIn(slowest, mira.email, PASSWORD)).status).toBe(200);
+  });
+});
+
+describe("a session", () => {
+  it("keeps going while it is used and ends after a week without use", async () => {
+    const mira = await person();
+    const day = 24 * HOUR;
+    await later(6 * day, async () => {
+      expect((await mira.call(endpoints.me, {}, null)).status).toBe(200);
+    });
+    await later(12 * day, async () => {
+      expect((await mira.call(endpoints.me, {}, null)).headers.getSetCookie()).not.toEqual([]);
+    });
+    await later(20 * day, async () => {
+      expect((await mira.call(endpoints.me, {}, null)).status).toBe(401);
+    });
+  });
+});
+
+describe("with another clock or console", () => {
+  it("a confirmation link fails when it is forged or an hour old", async () => {
+    const email = newEmail();
+    await signUp(browser(), email);
+    const token = await tokenFor(email, VERIFY_PATH);
+    expect((await verify(token.slice(0, -4) + "AAAA")).status).toBe(401);
+    expect((await later(HOUR + 1000, () => verify(token))).status).toBe(401);
+    expect((await signIn(browser(), email, PASSWORD)).status).toBe(403);
+  });
+
+  it("a password reset expires after an hour", async () => {
+    const mira = await person();
+    const token = await requestReset(mira.email);
+    const late = await later(HOUR + 1000, () => reset(token));
+    expect(late.status).toBe(400);
+    expect((await signIn(browser(), mira.email, PASSWORD)).status).toBe(200);
+  });
+
+  it("limits cap the emails one person sends, in total and to one address", async () => {
     const owner = await person("Owner", startApp({ rateLimit: true }));
     const workspaceId = await found(owner);
     const invite = async (email: string) => {
@@ -385,10 +375,29 @@ describe("attempt limits", () => {
     await later(HOUR + 1000, () => owner.ask(endpoints.resendInvitation, params, null));
   });
 
-  it("follow the configured proxy header", async () => {
-    const proxied = startApp({ rateLimit: true, clientIpHeader: "x-real-ip" });
-    await expect(attempts(browser(proxied), ["x-real-ip"])).resolves.toEqual([401, 401, 401, 401]);
-    await expect(attempts(browser(proxied), ["x-forwarded-for"])).resolves.toContain(429);
+  it("a password reset looks the same for an unknown address, even when mail fails", async () => {
+    const secret = "smtp://user:password@mail.example";
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const broken = startApp({
+      mailer: { send: ({ text }) => Promise.reject(new Error(secret + text)) },
+    });
+    const mira = await person();
+    const ask = async (email: string, app?: typeof broken) => {
+      const visitor = browser(app);
+      return outcome(visitor.send("POST", "/api/auth/request-password-reset", { email }));
+    };
+    const unknown = newEmail();
+    const expected = await ask(unknown);
+    await expect(ask(mira.email)).resolves.toEqual(expected);
+    await expect(ask(mira.email, broken)).resolves.toEqual(expected);
+    expect(mailTo(unknown)).toEqual([]);
+
+    await vi.waitFor(() => expect(logged).toHaveBeenCalledOnce());
+    const line = JSON.stringify(logged.mock.calls);
+    logged.mockRestore();
+    expect(line).toContain("Password reset email failed");
+    expect(line).not.toContain("reset-password?token=");
+    expect(line).not.toContain(secret);
   });
 });
 

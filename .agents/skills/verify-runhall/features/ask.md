@@ -76,7 +76,7 @@ address_of() { app as "$1" --raw eval "location.pathname" | tr -d '"'; }
 ## Gotchas
 
 - The scripted models search for the longest word of a question. A real model chooses its own words.
-- `slow-researcher` writes for about eight seconds after it has read a page.
+- `slow-researcher` writes for about four seconds after it has read a page.
 - A worker that is told to stop hands its work over at once. After one is killed, another notices within about fifteen seconds. Only `touch` starts a new one here.
 - `steps-N`, `notes-N-within-W` and `refuses-S` take any numbers. `steps-N` counts its earlier replies, so it goes on where a run paused.
 - `use_model` finds two options when a connection with that model exists. Remove it first.

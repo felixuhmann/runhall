@@ -52,17 +52,22 @@ interface Place {
   signal: AbortSignal;
 }
 
-type AskModel = NonNullable<Awaited<ReturnType<typeof findAskModel>>>;
-
-/** Counts toward the same budget as Ask. Returns null when the model gave no whole answer. */
+/** Counts toward the same budget as Ask. */
 async function write(
-  { database }: Runtime,
+  runtime: Runtime,
   actor: Actor,
-  { workspaceId, signal }: Place,
-  { ask, instructions, prompt }: { ask: AskModel; instructions: string; prompt: string },
-): Promise<string | null> {
+  place: Place,
+  { instructions, prompt }: { instructions: string; prompt: string },
+): Promise<WrittenText | { refusal: "no_model" | "budget_used_up" | "model_failed" }> {
+  const { workspaceId, signal } = place;
+  // Everyone who can read a page can write in it.
+  await readPage(runtime, actor, place);
+  const found = await findAskModel(runtime, actor.id, workspaceId);
+  if ("refusal" in found) {
+    return found;
+  }
   const outcome = await requestModel({
-    ask,
+    ask: found.ask,
     instructions,
     messages: [{ role: "user", content: prompt }],
     signal,
@@ -70,11 +75,11 @@ async function write(
   });
   if ("spent" in outcome && outcome.spent) {
     const { spent } = outcome;
-    await enter(database, { userId: actor.id, workspaceId }, ({ records }) =>
+    await enter(runtime.database, { userId: actor.id, workspaceId }, ({ records }) =>
       records.runs.addUsage(spent),
     );
   }
-  return outcome.kind === "done" ? outcome.text : null;
+  return outcome.kind === "done" ? { text: outcome.text } : { refusal: "model_failed" };
 }
 
 /** Suggests how the text goes on. Without a model or a suggestion, the answer is empty. */
@@ -84,15 +89,9 @@ export async function complete(
   place: Place,
   input: CompleteInput,
 ): Promise<WrittenText> {
-  // Everyone who can read a page can write in it.
-  await readPage(runtime, actor, place);
-  const ask = await findAskModel(runtime, actor.id, place.workspaceId);
-  if (!ask || ask.isBudgetUsedUp) {
-    return { text: "" };
-  }
   const prompt = completePrompt(input);
-  const text = await write(runtime, actor, place, { ask, instructions: COMPLETE, prompt });
-  return { text: text ?? "" };
+  const written = await write(runtime, actor, place, { instructions: COMPLETE, prompt });
+  return "refusal" in written ? { text: "" } : written;
 }
 
 export async function rewrite(
@@ -101,19 +100,10 @@ export async function rewrite(
   place: Place,
   input: RewriteInput,
 ): Promise<WrittenText> {
-  // Everyone who can read a page can write in it.
-  await readPage(runtime, actor, place);
-  const ask = await findAskModel(runtime, actor.id, place.workspaceId);
-  if (!ask) {
-    throw new Problem("no_model");
-  }
-  if (ask.isBudgetUsedUp) {
-    throw new Problem("budget_used_up");
-  }
   const prompt = rewritePrompt(input);
-  const text = await write(runtime, actor, place, { ask, instructions: REWRITE, prompt });
-  if (text === null) {
-    throw new Problem("model_failed");
+  const written = await write(runtime, actor, place, { instructions: REWRITE, prompt });
+  if ("refusal" in written) {
+    throw new Problem(written.refusal);
   }
-  return { text };
+  return written;
 }

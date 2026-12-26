@@ -55,6 +55,13 @@ interface Endpoint {
   output: z.ZodType;
 }
 
+/** The names in a path, such as `pageId` in `/pages/:pageId`. */
+export type PathParam<Path extends string> = Path extends `${string}:${infer Name}/${infer Rest}`
+  ? Name | PathParam<Rest>
+  : Path extends `${string}:${infer Name}`
+    ? Name
+    : never;
+
 const nothing = z.null();
 const workspacePath = "/api/workspaces/:workspaceId";
 const pagePath = `${workspacePath}/pages/:pageId` as const;
@@ -276,8 +283,7 @@ export const endpoints = {
   /**
    * Server-sent events. Each holds this output with only the events that are new, and with the
    * earlier runs only when a run has begun or ended. Its ID is the position of the last event.
-   * `Last-Event-ID` resumes after that position. The stream ends when the run does, and after a few
-   * minutes so that a new request checks the session again.
+   * `Last-Event-ID` resumes after that position. The stream ends when the run or the session does.
    */
   conversationStream: {
     method: "GET",

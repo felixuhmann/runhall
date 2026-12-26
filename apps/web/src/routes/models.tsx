@@ -1,16 +1,17 @@
 import { can, endpoints } from "@company/shared";
 import type { Budget, ModelConnection, ModelSettings } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { Cpu, MoreHorizontal, Pencil, Plus, Trash2, TriangleAlert, Wallet } from "lucide-react";
+import { Cpu, Pencil, Plus, Trash2, TriangleAlert, Wallet } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { AddModelDialog } from "@/components/add-model-dialog";
 import { BudgetDialog } from "@/components/budget-dialog";
 import { Confirm } from "@/components/confirm";
 import { ConnectionDialog } from "@/components/connection-dialog";
-import { Loaded } from "@/components/feedback";
+import { EmptyState, Loaded } from "@/components/feedback";
 import { FormField } from "@/components/form-field";
 import { ModelIcon } from "@/components/model-icon";
+import { RowMenu } from "@/components/row-menu";
 import { Screen } from "@/components/screen";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -24,19 +25,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/components/ui/empty";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import {
   Item,
   ItemActions,
@@ -106,17 +95,11 @@ function ManageModels() {
               ))}
             </>
           ) : (
-            <Empty>
-              <EmptyHeader>
-                <EmptyMedia variant="icon">
-                  <Cpu aria-hidden />
-                </EmptyMedia>
-                <EmptyTitle>No models are connected</EmptyTitle>
-                <EmptyDescription>
-                  Add a connection to choose the model that answers questions in Ask.
-                </EmptyDescription>
-              </EmptyHeader>
-            </Empty>
+            <EmptyState
+              icon={Cpu}
+              title="No models are connected"
+              body="Add a connection to choose the model that answers questions in Ask."
+            />
           )
         }
       </Loaded>
@@ -283,28 +266,21 @@ function ConnectionCard({
           {address} · {hasKey ? "API key stored" : "No API key"}
         </CardDescription>
         <CardAction>
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={<Button variant="ghost" size="icon-sm" aria-label={`Actions for ${name}`} />}
+          <RowMenu name={name}>
+            <DropdownMenuItem onClick={onEdit}>
+              <Pencil />
+              Edit
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              variant="destructive"
+              onClick={() => {
+                setIsRemoving(true);
+              }}
             >
-              <MoreHorizontal aria-hidden />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem onClick={onEdit}>
-                <Pencil />
-                Edit
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                variant="destructive"
-                onClick={() => {
-                  setIsRemoving(true);
-                }}
-              >
-                <Trash2 />
-                Remove
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+              <Trash2 />
+              Remove
+            </DropdownMenuItem>
+          </RowMenu>
         </CardAction>
       </CardHeader>
       {models.length > 0 ? (

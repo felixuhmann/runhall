@@ -19,7 +19,7 @@ export interface Delivery extends Job {
 }
 
 /** `claim` is the last one the run had, because a new job counts its own attempts from zero. */
-type StoredJob = Job & { claim?: number };
+type StoredJob = Job & { claim: number };
 
 export type Queue = ReturnType<typeof openQueue>;
 
@@ -95,7 +95,7 @@ export function openQueue(connectionString: string, onError: (error: Error) => v
         },
         async ([job]) => {
           if (job) {
-            const { claim = 0, ...data } = job.data;
+            const { claim, ...data } = job.data;
             const working = work({ ...data, attempt: claim + job.retryCount + 1 }, job.signal);
             active.add(working);
             await working.finally(() => active.delete(working));

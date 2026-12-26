@@ -1,8 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import type { Reply } from "@company/shared";
-import { validateModelMessages } from "ai";
 import { findOlder, SUMMARY_INSTRUCTIONS, summaryPrompt } from "../domain/compaction.ts";
-import { CONTEXT_SHARE, LONGEST_WAIT_MS, STEP_LIMIT } from "../domain/limits.ts";
+import { CONTEXT_SHARE, LONGEST_WAIT_MS } from "../domain/limits.ts";
 import {
   contextSize,
   hasNewSummary,
@@ -11,7 +9,7 @@ import {
   stepsSinceContinue,
   toMessages,
 } from "../domain/run.ts";
-import type { Draft, Reason, Saved, Summary } from "../domain/run.ts";
+import type { Draft, Reason } from "../domain/run.ts";
 import type { Delivery, Job } from "../repositories/queue.ts";
 import type { Claim } from "../repositories/run-records.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
@@ -43,19 +41,16 @@ interface Work {
   isTooLong: boolean;
 }
 
-const isValid = (messages: ReturnType<typeof toMessages>) =>
-  validateModelMessages({ messages }).valid;
-
 async function pause({ runtime, job, claim }: Work, reason: Reason, isCutOff = false) {
   await asAsker(runtime, job)((runs) => runs.pause(claim, reason, isCutOff));
   return false;
 }
 
 /** Waits longer after each try. Returns false when there is nothing to come back to. */
-async function waitToRetry(work: Work, draft: Reply, after: number): Promise<boolean> {
+async function waitToRetry(work: Work, draft: Draft, after: number): Promise<boolean> {
   const { runtime, job, claim, signal } = work;
   const run = asAsker(runtime, job);
-  const wait = Math.max(runtime.modelTimes.retries[work.tries] ?? Infinity, after);
+  const wait = Math.max(runtime.limits.retries[work.tries] ?? Infinity, after);
   if (wait > LONGEST_WAIT_MS) {
     return pause(work, "model_failed", true);
   }
@@ -71,28 +66,17 @@ async function waitToRetry(work: Work, draft: Reply, after: number): Promise<boo
   return isHeld;
 }
 
-async function saveSummary({ runtime, job, claim }: Work, saved: Array<Saved>, summary: Summary) {
-  const position = (saved.at(-1)?.position ?? 0) + 1;
-  const after = toMessages([...saved, { position, event: { kind: "summary", content: summary } }]);
-  if (isValid(toMessages(saved)) && !isValid(after)) {
-    throw new Error("The summary broke the conversation");
-  }
-  return asAsker(runtime, job)((runs) => runs.saveSummary(claim, summary));
-}
-
 /** Makes one model request, for a step or for a summary. Returns whether there is more to do. */
 async function nextRequest(work: Work): Promise<boolean> {
   const { runtime, job, claim, signal } = work;
   const { userId, workspaceId, runId } = job;
   const run = asAsker(runtime, job);
 
-  const ask = await findAskModel(runtime, userId, workspaceId);
-  if (!ask) {
-    return pause(work, "no_model");
+  const found = await findAskModel(runtime, userId, workspaceId);
+  if ("refusal" in found) {
+    return pause(work, found.refusal);
   }
-  if (ask.isBudgetUsedUp) {
-    return pause(work, "budget_used_up");
-  }
+  const { ask } = found;
   // The last look before the request, so that nothing more goes out after Stop or without access.
   const saved = await run(async (runs) =>
     (await runs.holds(claim)) ? runs.events(claim.conversationId) : null,
@@ -101,7 +85,7 @@ async function nextRequest(work: Work): Promise<boolean> {
     return false;
   }
   const own = saved.filter((row) => row.runId === runId);
-  const reason = reasonToPause(own, claim.claim);
+  const reason = reasonToPause(own, claim.claim, runtime.limits.steps);
   if (reason) {
     return pause(work, reason);
   }
@@ -112,21 +96,19 @@ async function nextRequest(work: Work): Promise<boolean> {
   const isFull =
     contextWindow !== null && contextSize(saved, messages) >= contextWindow * CONTEXT_SHARE;
   const toSummarize = work.isTooLong || isFull ? older : null;
-  const isLast = stepsSinceContinue(own) === STEP_LIMIT - 1;
+  const isLast = stepsSinceContinue(own) === runtime.limits.steps - 1;
 
   const lost = new AbortController();
-  let draft: Reply = { text: "", lookups: [] };
-  const doing = (): Draft["doing"] => {
-    const isEmpty = !draft.text && draft.lookups.length === 0;
-    return work.tries > 0 && isEmpty ? "retrying" : null;
-  };
+  let draft: Draft = { text: "", lookups: [], doing: null };
   const outcome = await requestModel({
     ask,
     signal: AbortSignal.any([signal, lost.signal]),
     onProgress: async (reply) => {
-      draft = toSummarize ? draft : reply;
-      const shown = { ...draft, doing: toSummarize ? ("summarizing" as const) : doing() };
-      if (!(await run((runs) => runs.saveDraft(claim, shown)))) {
+      const isEmpty = !reply.text && reply.lookups.length === 0;
+      draft = toSummarize
+        ? { text: "", lookups: [], doing: "summarizing" }
+        : { ...reply, doing: work.tries > 0 && isEmpty ? "retrying" : null };
+      if (!(await run((runs) => runs.saveDraft(claim, draft)))) {
         lost.abort();
       }
     },
@@ -165,11 +147,8 @@ async function nextRequest(work: Work): Promise<boolean> {
   work.tries = 0;
   const { text, spent, isAnswer } = outcome;
   if (toSummarize) {
-    if (!text.trim()) {
-      return pause(work, "model_failed", true);
-    }
     const { upTo } = toSummarize;
-    return saveSummary(work, saved, { ...spent, text, upTo, claim: claim.claim });
+    return run((runs) => runs.saveSummary(claim, { ...spent, text, upTo, claim: claim.claim }));
   }
   work.isTooLong = false;
   const step = {
@@ -179,8 +158,7 @@ async function nextRequest(work: Work): Promise<boolean> {
     seen: saved.at(-1)?.position ?? 0,
     claim: claim.claim,
   };
-  const result = await run((runs) => runs.saveStep(claim, step, isAnswer && !isLast));
-  return result === "open";
+  return run((runs) => runs.saveStep(claim, step, isAnswer && !isLast));
 }
 
 /** Returns false when another worker has to try again. */
@@ -196,7 +174,7 @@ async function workOnRun(runtime: Runtime, job: Delivery, signal: AbortSignal) {
     }
     return true;
   } catch (error) {
-    if (error instanceof Error && isProblem(error) && error.code === "not_found") {
+    if (isProblem(error) && error.code === "not_found") {
       return true;
     }
     logFailure("Working on a run failed", error);

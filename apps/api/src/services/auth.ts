@@ -2,7 +2,6 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { PASSWORD_LENGTH, personName } from "@company/shared";
 import { betterAuth } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
-import { z } from "zod";
 import { newToken } from "../domain/token.ts";
 import { confirmEmail, existingAccount, finishSignUp, resetPassword } from "../emails/emails.tsx";
 import type { Database } from "../repositories/database.ts";
@@ -140,20 +139,16 @@ export function createAuth(options: {
         if (path !== "/sign-up/email") {
           return undefined;
         }
-        const sent = {
-          ...z.looseObject({}).parse(body),
-          ...checkedName(body),
-        };
+        const named = checkedName(body);
         if ((await signUpsOn(options.database)) === "invited") {
           throw inviteOnly();
         }
         // The answer repeats the name, and must not show whether an account was stored under it.
-        return { context: { body: sent } };
+        return { context: { body: named } };
       }),
     },
     databaseHooks: {
       user: {
-        create: { before: async (user) => ({ data: { ...user, ...checkedName(user) } }) },
         update: {
           before: async (user) =>
             user.name === undefined ? undefined : { data: { ...user, ...checkedName(user) } },

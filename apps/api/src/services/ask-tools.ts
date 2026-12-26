@@ -50,7 +50,7 @@ export const askTools = (
         const { id, title, lastEdit, parent, related, body } = page;
         return { id, title, lastEdit, parent, related, ...partOf(body, from) };
       } catch (error) {
-        if (error instanceof Error && isProblem(error)) {
+        if (isProblem(error)) {
           return NOT_FOUND;
         }
         throw error;

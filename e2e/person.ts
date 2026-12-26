@@ -1,7 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { expect, test as base } from "@playwright/test";
-import type { Browser, Page } from "@playwright/test";
+import type { APIRequestContext, Browser, Page, PlaywrightWorkerArgs } from "@playwright/test";
+import type { z } from "zod";
+import { endpoints } from "../packages/shared/src/index.ts";
 import { linkFor } from "./mail.ts";
+
+const ORIGIN = "http://127.0.0.1:" + process.env.E2E_WEB_PORT;
+export const MODELS = "http://127.0.0.1:" + process.env.E2E_MODEL_PORT;
 
 export interface Person {
   name: string;
@@ -10,25 +15,86 @@ export interface Person {
   page: Page;
 }
 
-/** Closes the windows of a test when it ends. They would go on working and slow down the next ones. */
-export const test = base.extend<{ closesWindows: undefined }>({
+type Account = Awaited<ReturnType<typeof newAccount>>;
+
+export const test = base.extend<
+  {
+    closesWindows: undefined;
+    /** Mira owns a new workspace. */
+    solo: { page: Page; workspace: string };
+    /** Ana is a member of it too. */
+    team: { mira: Page; ana: Page; workspace: string };
+  },
+  { accounts: { mira: Account; ana: Account } }
+>({
+  /** Closes the windows of a test when it ends. They would go on working and slow down the next ones. */
   closesWindows: [
-    async ({ browser }, use) => {
-      await use(undefined);
+    async ({ browser }, provide) => {
+      await provide(undefined);
       await Promise.all(browser.contexts().map((context) => context.close()));
     },
     { auto: true },
   ],
+  /** Every test of a worker shares these. One that signs out or lists workspaces needs its own. */
+  accounts: [
+    async ({ playwright }, provide) => {
+      await provide({
+        mira: await newAccount(playwright, "Mira Klein"),
+        ana: await newAccount(playwright, "Ana Rivera"),
+      });
+    },
+    { scope: "worker" },
+  ],
+  solo: async ({ browser, accounts: { mira } }, provide) => {
+    const page = await openWindow(browser, mira);
+    const workspaceId = randomUUID();
+    const input = { name: "Forma Studio", timeZone: "UTC" };
+    await callApi(page, endpoints.createWorkspace, { workspaceId }, input);
+    await provide({ page, workspace: "/w/" + workspaceId });
+  },
+  team: async ({ browser, accounts, solo: { page: mira, workspace } }, provide) => {
+    const workspaceId = workspaceIn(workspace);
+    const { email } = accounts.ana;
+    const ana = await openWindow(browser, accounts.ana);
+    await callApi(mira, endpoints.invite, { workspaceId }, { email, role: "member" });
+    accounts.ana.emails += 1;
+    const [, token = ""] = (await linkFor(email, accounts.ana.emails)).split(workspaceId + "/");
+    await callApi(ana, endpoints.acceptInvitation, {}, { workspaceId, token });
+    await provide({ mira, ana, workspace });
+  },
 });
+
+const PASSWORD = "a long enough password";
+const newEmail = (name: string) =>
+  name.toLowerCase().split(" ", 1)[0] + "." + randomUUID() + "@forma.example";
+
+/** An account that signed up, confirmed its address and signed in without a browser. */
+async function newAccount({ request }: PlaywrightWorkerArgs["playwright"], name: string) {
+  const context = await request.newContext({
+    baseURL: ORIGIN,
+    extraHTTPHeaders: { origin: ORIGIN },
+    failOnStatusCode: true,
+  });
+  const email = newEmail(name);
+  const data = { name, email, password: PASSWORD };
+  await context.post("/api/auth/sign-up/email", { data });
+  await context.get("/api/auth/verify-email" + new URL(await linkFor(email)).search);
+  await context.post("/api/auth/sign-in/email", { data: { email, password: PASSWORD } });
+  const storageState = await context.storageState();
+  await context.dispose();
+  return { email, emails: 1, storageState };
+}
+
+const openWindow = async (browser: Browser, { storageState }: Account) =>
+  (await browser.newContext({ storageState })).newPage();
 
 /** A person with their own browser profile and an address no other test uses. */
 export async function newPerson(browser: Browser, name: string): Promise<Person> {
   const context = await browser.newContext();
-  const [first = name] = name.toLowerCase().split(" ");
   return {
     name,
-    email: first + "." + randomUUID() + "@forma.example",
-    password: "a long enough password",
+    email: newEmail(name),
+    password: PASSWORD,
     page: await context.newPage(),
   };
 }
@@ -90,6 +156,38 @@ export async function joinAsNewAccount({ page, name, password }: Person, link: s
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Create account and join" }).click();
   await expect(heading(page, "Inbox")).toBeVisible();
+}
+
+/** Calls the API with the session of a window, for what a test needs and does not prove. */
+export async function callApi<Input extends z.ZodType, Output extends z.ZodType>(
+  { request }: { request: APIRequestContext },
+  endpoint: { method: string; path: string; input: Input; output: Output },
+  params: Record<string, string>,
+  input: z.input<Input>,
+): Promise<z.output<Output>> {
+  const path = endpoint.path.replaceAll(/:(\w+)/gu, (_, name: string) => params[name] ?? "");
+  const answer = await request.fetch(path, {
+    method: endpoint.method,
+    headers: { origin: ORIGIN },
+    data: input,
+  });
+  expect(answer.status(), path).toBe(200);
+  return endpoint.output.parse(await answer.json());
+}
+
+/** The ID in the address of a workspace or of anything in it. */
+export const workspaceIn = (path: string) => path.split("/")[2] ?? "";
+
+/** Connects the scripted models and lets Ask use this one. The window belongs to the owner. */
+export async function pickModel(page: Page, workspace: string, model: string) {
+  const target = { workspaceId: workspaceIn(workspace), connectionId: randomUUID() };
+  const connection = { name: "Scripted", address: MODELS + "/v1", key: null };
+  const connected = await callApi(page, endpoints.saveConnection, target, connection);
+  expect(connected.saved).toBe(true);
+  const added = await callApi(page, endpoints.addModel, target, { name: model });
+  expect(added.saved).toBe(true);
+  const choice = { connectionId: target.connectionId, model };
+  await callApi(page, endpoints.setAskModel, target, choice);
 }
 
 /** Lets the next request to this address reach the server and drops the answer. */

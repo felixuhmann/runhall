@@ -56,7 +56,7 @@ async function up() {
   mkdirSync(evidence, { recursive: true });
   const [webPort, apiPort, modelPort] = [await freePort(), await freePort(), await freePort()];
   const baseUrl = "http://127.0.0.1:" + webPort;
-  freshDatabase(databaseUrl(DATABASE));
+  await freshDatabase(databaseUrl(DATABASE));
   const output = openSync(log, "w");
   const models = spawn("node", ["apps/api/test/model-server.ts", modelPort], {
     detached: true,
@@ -241,7 +241,7 @@ async function down() {
   for (const pid of tree.filter(isAlive)) {
     process.kill(pid, "SIGKILL");
   }
-  dropDatabase(databaseUrl(DATABASE));
+  await dropDatabase(databaseUrl(DATABASE));
   if (instance) {
     // vite.config.ts gives every port its own cache, and this port was only for this run.
     rmSync("apps/web/node_modules/.vite/" + instance.webPort, { recursive: true, force: true });

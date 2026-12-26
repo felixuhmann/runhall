@@ -141,7 +141,7 @@ function research(messages: ChatRequest["messages"], answerWith: (text: string) 
 
 const slowly = (text: string): Reply => ({
   ...say(...Array.from({ length: 40 }, (_, index) => `Thought ${index + 1}. `), text),
-  wait: { next: 200 },
+  wait: { next: 100 },
 });
 
 /** Goes on with a text, or takes every "very" out of a passage. */
@@ -232,6 +232,10 @@ function work(request: ChatRequest, authorization: string): Reply | null {
         is_byok: true,
         cost_details: { upstream_inference_cost: 0.002 },
       });
+    case "misreads":
+      return last?.role === "tool"
+        ? say("There is none.")
+        : callTool("read_step", { step: 3_000_000_000 });
     case "repeats":
       return callTool("search_pages", { query: "again" });
     case "repeats-until-told":
@@ -248,11 +252,14 @@ function work(request: ChatRequest, authorization: string): Reply | null {
         ][results.length] ?? say(results.map(({ content }) => String(content)).join(" | "))
       );
     }
-    case "outgrows": {
+    case "outgrows":
+    case "outgrows-without-summary": {
       const done = messages.filter(({ role }) => role === "tool").length;
       const isLater = JSON.stringify(messages).includes("Summary of it");
       return isSummarizing(request)
-        ? say("Summary of it.")
+        ? model === "outgrows"
+          ? say("Summary of it.")
+          : callTool("search_pages", { query: "more" })
         : isLater || done >= 8
           ? failure(400, "prompt is too long")
           : callTool("search_pages", { query: `step ${done + 1}` });

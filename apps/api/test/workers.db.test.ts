@@ -12,11 +12,7 @@ import {
 } from "./harness.ts";
 import type { Person } from "./harness.ts";
 import { MODEL_KEY } from "./model-server.ts";
-import { startWorkerProcess } from "./worker-process.ts";
-
-vi.hoisted(() => {
-  process.env.DATABASE_URL = process.env.WORKERS_DATABASE_URL;
-});
+import { noticeLostWorkersAfter, startWorkerProcess } from "./worker-process.ts";
 
 let owner: Person;
 
@@ -35,57 +31,54 @@ const claimsOf = async (workspaceId: string) => {
 
 const jobs = () => unrestricted((tx) => tx.$queryRaw`SELECT to_jsonb(job) FROM pgboss.job`);
 
-const untilSteps = (workspaceId: string, count: number) =>
-  vi.waitFor(
-    async () => {
-      expect((await claimsOf(workspaceId)).length).toBeGreaterThanOrEqual(count);
-    },
-    { timeout: 10_000 },
-  );
-
 describe("a worker process", () => {
   it(
     "cannot write a run that another one took while it was frozen",
     { timeout: 60_000 },
     async () => {
-      const workspaceId = await found(owner);
-      await pickModel(owner, workspaceId, "steps-20-every-300");
+      const [workspaceId, other] = [await found(owner), await found(owner)];
+      await pickModel(owner, workspaceId, "steps-6-every-300");
+      await pickModel(owner, other, "steps-0");
+      await noticeLostWorkersAfter(3);
       const frozen = await startWorkerProcess();
       const target = await askNew(owner, workspaceId, "Who answers?");
-      await untilSteps(workspaceId, 3);
+      await vi.waitFor(async () => expect(await claimsOf(workspaceId)).not.toEqual([]), {
+        timeout: 10_000,
+      });
       frozen.freeze();
-      await startWorkerProcess();
+      const second = await startWorkerProcess();
       const complete = await untilRun(owner, target, "complete", 45_000);
       const before = await stored(workspaceId);
 
+      // Only the woken worker is left to answer this, after the reply it was waiting for.
+      await second.end("SIGKILL");
       frozen.wake();
-      // Long enough for the reply it was waiting for, and for the next step if it went on.
-      await new Promise((resolve) => {
-        setTimeout(resolve, 2000);
-      });
+      await untilRun(owner, await askNew(owner, other, "Who is awake?"), "complete");
       await expect(stored(workspaceId)).resolves.toEqual(before);
-      expect(complete.events).toHaveLength(22);
+      expect(complete.events).toHaveLength(8);
       // Nobody knows what the request cost that the frozen worker was waiting for.
       expect(complete.run.used?.isAtLeast).toBe(true);
       const claims = await claimsOf(workspaceId);
       expect(new Set(claims)).toEqual(new Set([1, 2]));
-      expect(claims).toEqual(claims.toSorted((one, other) => Number(one) - Number(other)));
+      expect(claims).toEqual(claims.toSorted((one, next) => Number(one) - Number(next)));
     },
   );
 
   it("hands its runs over at once when it is told to stop", { timeout: 60_000 }, async () => {
     const workspaceId = await found(owner);
-    await pickModel(owner, workspaceId, "steps-20-every-300");
-    const [first] = [await startWorkerProcess(), await startWorkerProcess()];
+    await pickModel(owner, workspaceId, "steps-6-every-300");
+    // Nothing else would find the runs before the test ends.
+    await noticeLostWorkersAfter(3600);
+    const first = await startWorkerProcess();
     const targets = await Promise.all(
       ["One?", "Two?", "Three?", "Four?"].map((question) => askNew(owner, workspaceId, question)),
     );
-    await untilSteps(workspaceId, 8);
-    const stoppedAt = Date.now();
+    await Promise.all(targets.map((target) => untilRun(owner, target, "running")));
     await expect(first.end("SIGTERM")).resolves.toBe(0);
+    await startWorkerProcess();
     await Promise.all(targets.map((target) => untilRun(owner, target, "complete")));
-    // Twenty steps take six seconds. Noticing a lost worker would add ten.
-    expect(Date.now() - stoppedAt).toBeLessThan(12_000);
+    const { runs } = await stored(workspaceId);
+    expect(runs.map(({ claim }) => claim)).toEqual([2, 2, 2, 2]);
   });
 
   it("prints and queues nothing that people or models wrote", { timeout: 60_000 }, async () => {
@@ -114,15 +107,27 @@ describe("a worker process", () => {
       },
       { timeout: 10_000 },
     );
-    const { run } = await untilRun(owner, target, "paused", 40_000);
+    // As if four more tries had failed.
+    await vi.waitFor(
+      async () => {
+        const changed = await unrestricted(
+          (tx) => tx.$executeRaw`
+            UPDATE pgboss.job SET retry_count = 5
+            WHERE singleton_key LIKE ${"%" + target.conversationId} AND state = 'retry'`,
+        );
+        expect(changed).toBe(1);
+      },
+      { timeout: 10_000 },
+    );
+    const { run } = await untilRun(owner, target, "paused");
     await unrestricted((tx) => tx.$executeRaw`ALTER TABLE event DROP CONSTRAINT quotes`);
     expect(run.reason).toBe("worker_lost");
     await say(owner, target, "Zanzibar once more");
     await untilRun(owner, target, "complete");
 
-    await pickModel(owner, workspaceId, "notes-60-within-3000", {
+    await pickModel(owner, workspaceId, "notes-15-within-1200", {
       key: MODEL_KEY,
-      contextWindow: 3000,
+      contextWindow: 1200,
     });
     const long = await askNew(owner, workspaceId, question);
     await say(owner, long, "And Zanzibar");
@@ -131,10 +136,9 @@ describe("a worker process", () => {
 
     await worker.end("SIGTERM");
     expect(worker.printed()).toContain("Working on a run failed");
-    expect(failed).not.toContain("violates check constraint");
     for (const text of [worker.printed(), failed, JSON.stringify(await jobs())]) {
       expect(text).not.toMatch(
-        /Zanzibar|Quillfeather|sk-scripted|You answer questions|Took everything/u,
+        /Zanzibar|Quillfeather|sk-scripted|You answer questions|Took everything|violates check constraint/u,
       );
     }
   });

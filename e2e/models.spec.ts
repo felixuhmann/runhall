@@ -1,27 +1,10 @@
 import { expect } from "@playwright/test";
 import { MODEL_KEY } from "../apps/api/test/model-server.ts";
-import { linkFor } from "./mail.ts";
-import {
-  actOn,
-  choose,
-  confirm,
-  createWorkspace,
-  heading,
-  invite,
-  joinAsNewAccount,
-  newPerson,
-  setBudget,
-  signUp,
-  test,
-} from "./person.ts";
+import { MODELS, actOn, choose, confirm, heading, setBudget, test } from "./person.ts";
 
-const MODELS = "http://127.0.0.1:" + process.env.E2E_MODEL_PORT;
-
-test("the owner connects, picks, changes and removes a model", async ({ browser }) => {
-  const mira = await newPerson(browser, "Mira Klein");
-  const { page } = mira;
-  await signUp(mira);
-  const workspace = await createWorkspace(page, "Forma Studio");
+test("the owner connects, picks, changes and removes a model", async ({
+  solo: { page, workspace },
+}) => {
   await page.goto(workspace + "/settings");
   await page.getByRole("link", { name: "Models" }).click();
   await expect(page.getByText("No models are connected")).toBeVisible();
@@ -118,27 +101,25 @@ test("the owner connects, picks, changes and removes a model", async ({ browser 
   await expect(page.getByText("No models are connected")).toBeVisible();
 });
 
-test("an admin sees no models until the workspace is theirs", async ({ browser }) => {
-  const mira = await newPerson(browser, "Mira Klein");
-  const ana = await newPerson(browser, "Ana Rivera");
-  await signUp(mira);
-  const workspace = await createWorkspace(mira.page, "Forma Studio");
-  await invite(mira.page, workspace, ana.email);
-  await joinAsNewAccount(ana, await linkFor(ana.email));
-  await actOn(mira.page, workspace, ana.name, "Make admin");
-  await expect(mira.page.getByText("Ana Rivera is now an admin.")).toBeVisible();
+test("an admin sees no models until the workspace is theirs", async ({
+  team: { mira, ana, workspace },
+}) => {
+  await actOn(mira, workspace, "Ana Rivera", "Make admin");
+  await expect(mira.getByText("Ana Rivera is now an admin.")).toBeVisible();
 
-  await ana.page.goto(workspace + "/settings");
-  await expect(ana.page.getByRole("button", { name: "Save changes" })).toBeVisible();
-  await expect(ana.page.getByRole("link", { name: "Models" })).toHaveCount(0);
-  await ana.page.goto(workspace + "/settings/models");
-  await expect(heading(ana.page, "This item is unavailable")).toBeVisible();
+  await ana.goto(workspace + "/settings");
+  await expect(ana.getByRole("button", { name: "Save changes" })).toBeVisible();
+  await expect(ana.getByRole("link", { name: "Models" })).toHaveCount(0);
+  await ana.goto(workspace + "/settings/models");
+  await expect(heading(ana, "This item is unavailable")).toBeVisible();
 
-  await actOn(mira.page, workspace, ana.name, "Transfer ownership");
-  await confirm(mira.page, "Transfer ownership");
-  await expect(mira.page.getByText(/Ana Rivera now owns/u)).toBeVisible();
-  await ana.page.reload();
-  await expect(heading(ana.page, "Models")).toBeVisible();
-  await mira.page.goto(workspace + "/settings/models");
-  await expect(heading(mira.page, "This item is unavailable")).toBeVisible();
+  await actOn(mira, workspace, "Ana Rivera", "Transfer ownership");
+  await confirm(mira, "Transfer ownership");
+  await expect(mira.getByText("Ana Rivera now owns Forma Studio. You are an admin.")).toBeVisible();
+  await expect(mira.getByRole("row", { name: /Mira Klein.*Admin/u })).toBeVisible();
+  await expect(mira.getByRole("row", { name: /Ana Rivera.*Owner/u })).toBeVisible();
+  await ana.reload();
+  await expect(heading(ana, "Models")).toBeVisible();
+  await mira.goto(workspace + "/settings/models");
+  await expect(heading(mira, "This item is unavailable")).toBeVisible();
 });

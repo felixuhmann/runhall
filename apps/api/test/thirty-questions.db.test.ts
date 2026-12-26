@@ -1,12 +1,8 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { endpoints } from "@company/shared";
-import { expect, it, vi } from "vite-plus/test";
+import { expect, it } from "vite-plus/test";
 import { addPage, askNew, connectModels, found, join, person, untilRun, work } from "./harness.ts";
 import { PAGES, QUESTIONS } from "./questions.ts";
-
-vi.hoisted(() => {
-  process.env.DATABASE_URL = process.env.QUESTIONS_DATABASE_URL;
-});
 
 const {
   QUESTIONS_ADDRESS,

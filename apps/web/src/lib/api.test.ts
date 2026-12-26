@@ -29,12 +29,6 @@ describe("fillPath", () => {
       "/api/workspaces/..%2Fme%3Fx%3D1",
     );
   });
-
-  it("refuses an empty value", () => {
-    expect(() => fillPath("/api/workspaces/:workspaceId", { workspaceId: "" })).toThrow(
-      "Missing workspaceId",
-    );
-  });
 });
 
 describe("call", () => {

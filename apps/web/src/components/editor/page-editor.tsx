@@ -45,7 +45,7 @@ export default function PageEditor({
   const send = useSave(page.id);
   // It reads when it saves, never while rendering.
   // oxlint-disable-next-line react/refs
-  const [autosave] = useState(() => new Autosave(page, () => handle.current?.read() ?? page, send));
+  const [autosave] = useState(() => new Autosave(page, () => handle.current?.read(), send));
   const state = useSyncExternalStore(autosave.subscribe, autosave.getState);
   const [start, setStart] = useState<{ page: Page; caret: Caret | null }>({
     page,

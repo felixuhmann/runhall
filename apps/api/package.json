@@ -4,7 +4,6 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "build": "tsc --noEmit",
     "dev": "NODE_ENV=development tsx watch src/index.ts",
     "dev:worker": "NODE_ENV=development tsx watch src/worker.ts"
   },

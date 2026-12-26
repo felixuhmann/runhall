@@ -1,4 +1,3 @@
-import { SEAT_LIMIT } from "@company/shared";
 import type { JoinPreview, WorkspaceSummary } from "@company/shared";
 import { roleOf } from "../domain/access.ts";
 import { isLive } from "../domain/invitation.ts";
@@ -59,9 +58,7 @@ export function acceptInvitation(
     if (invitation.email !== actor.email) {
       throw new Problem("wrong_account");
     }
-    if ((await records.members()).length >= SEAT_LIMIT) {
-      throw new Problem("seats_full");
-    }
+    // Needs no look at the seats, because a live invitation has held this one since it was sent.
     await records.removeInvitation(invitation.id);
     await records.addMember(actor.id, invitation.role);
     await records.record(actor.id, {

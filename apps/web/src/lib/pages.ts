@@ -115,10 +115,6 @@ export const linkedPageId = (address: string) => pageLink.exec(address)?.[1]?.to
 /** An address a page may link to. Any other shows as plain words. */
 export const isOutside = (address: string) => /^(?:https?:\/\/|mailto:)/iu.test(address);
 
-/** Markdown for a link to a page. Punctuation in the words loses its Markdown meaning. */
-export const linkToPage = (pageId: string, words: string) =>
-  `[${words.replaceAll(/[!-/:-@[-`{-~]/gu, String.raw`\$&`)}](page:${pageId})`;
-
 /** Completes an address someone typed without its beginning. Undefined when it is no address. */
 export function addressFrom(text: string): string | undefined {
   const typed = text.trim();

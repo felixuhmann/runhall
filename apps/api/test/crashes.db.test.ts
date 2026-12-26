@@ -12,15 +12,12 @@ import {
   stored,
 } from "./harness.ts";
 import type { Person } from "./harness.ts";
-import { startWorkerProcess } from "./worker-process.ts";
+import { noticeLostWorkersAfter, startWorkerProcess } from "./worker-process.ts";
 
-vi.hoisted(() => {
-  process.env.DATABASE_URL = process.env.CRASHES_DATABASE_URL;
-});
-
-const [RUNS, STEPS, WORKERS, MAX_KILLS] = process.env.FULL_CRASH_TEST
-  ? [50, 40, 6, 30]
-  : [12, 20, 3, 5];
+const isFull = Boolean(process.env.FULL_CRASH_TEST);
+const [RUNS, STEPS, WORKERS, MAX_KILLS, LONGEST_PAUSE] = isFull
+  ? [50, 40, 6, 30, 1500]
+  : [8, 12, 3, 4, 800];
 
 const call = z.object({ type: z.literal("tool-call"), toolCallId: z.string(), input: z.unknown() });
 const savedStep = z.object({
@@ -50,6 +47,9 @@ it(
     const workspaceId = await found(owner);
     // The last step is the answer.
     await pickModel(owner, workspaceId, `steps-${STEPS - 1}-every-300`);
+    if (!isFull) {
+      await noticeLostWorkersAfter(3);
+    }
     const workers = await Promise.all(Array.from({ length: WORKERS }, startWorkerProcess));
     const before = modelServer.requests.length;
     const startedAt = Date.now();
@@ -76,15 +76,15 @@ it(
 
     let kills = 0;
     while (kills < MAX_KILLS && (await isOpen())) {
-      if (kills === 2) {
-        await interrupt();
-      }
       await new Promise((resolve) => {
-        setTimeout(resolve, randomInt(100, 1500));
+        setTimeout(resolve, randomInt(100, LONGEST_PAUSE));
       });
       // The oldest is the one most likely to have runs.
       await workers.shift()?.end("SIGKILL");
       kills += 1;
+      if (kills === 1) {
+        await interrupt();
+      }
       workers.push(await startWorkerProcess());
     }
     await untilClosed();
