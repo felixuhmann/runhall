@@ -18,6 +18,8 @@ test("the product catalog includes only reviewed stories", () => {
 });
 test("all documentation links resolve in the checkout", () => {
   const broken = [];
+  const walkthrough = readFileSync("design/Runhall.html", "utf8");
+  const screens = new Set([...walkthrough.matchAll(/<template id="(s\d+)"/gu)].map(([, id]) => id));
   for (const file of readdirSync("docs", { recursive: true }).filter((path) =>
     path.endsWith(".md"),
   )) {
@@ -32,11 +34,11 @@ test("all documentation links resolve in the checkout", () => {
         broken.push(link);
         continue;
       }
-      if (anchor && path === "../design/Runhall.html" && file === "PROTOTYPE.md") {
-        // The prototype test checks HTML fragments in one pass over the export.
-        continue;
-      }
-      if (anchor) {
+      if (anchor && path.endsWith("design/Runhall.html")) {
+        if (!screens.has(anchor)) {
+          broken.push(link);
+        }
+      } else if (anchor) {
         const headings = [...readFileSync(target, "utf8").matchAll(/^#+ (.*)$/gmu)].map(([, s]) =>
           s
             .toLowerCase()
