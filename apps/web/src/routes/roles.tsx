@@ -5,7 +5,7 @@ import { MoreHorizontal, Pencil, Plus, Tag, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Confirm } from "@/components/confirm";
-import { Loaded } from "@/components/feedback";
+import { EmptyState, Loaded } from "@/components/feedback";
 import { RoleDialog } from "@/components/role-dialog";
 import { Screen } from "@/components/screen";
 import { Button } from "@/components/ui/button";
@@ -15,13 +15,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/components/ui/empty";
 import {
   Item,
   ItemActions,
@@ -75,18 +68,11 @@ export function Roles() {
                 ))}
               </ItemGroup>
             ) : (
-              <Empty>
-                <EmptyHeader>
-                  <EmptyMedia variant="icon">
-                    <Tag aria-hidden />
-                  </EmptyMedia>
-                  <EmptyTitle>No roles yet</EmptyTitle>
-                  <EmptyDescription>
-                    A role such as Finance or Leadership saves you from choosing the same people for
-                    every page.
-                  </EmptyDescription>
-                </EmptyHeader>
-              </Empty>
+              <EmptyState
+                icon={Tag}
+                title="No roles yet"
+                body="A role such as Finance or Leadership saves you from choosing the same people for every page."
+              />
             )}
             <RoleDialog
               isOpen={isAdding}

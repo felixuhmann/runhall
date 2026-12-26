@@ -8,7 +8,7 @@ import { AddModelDialog } from "@/components/add-model-dialog";
 import { BudgetDialog } from "@/components/budget-dialog";
 import { Confirm } from "@/components/confirm";
 import { ConnectionDialog } from "@/components/connection-dialog";
-import { Loaded } from "@/components/feedback";
+import { EmptyState, Loaded } from "@/components/feedback";
 import { FormField } from "@/components/form-field";
 import { ModelIcon } from "@/components/model-icon";
 import { Screen } from "@/components/screen";
@@ -30,13 +30,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/components/ui/empty";
 import {
   Item,
   ItemActions,
@@ -106,17 +99,11 @@ function ManageModels() {
               ))}
             </>
           ) : (
-            <Empty>
-              <EmptyHeader>
-                <EmptyMedia variant="icon">
-                  <Cpu aria-hidden />
-                </EmptyMedia>
-                <EmptyTitle>No models are connected</EmptyTitle>
-                <EmptyDescription>
-                  Add a connection to choose the model that answers questions in Ask.
-                </EmptyDescription>
-              </EmptyHeader>
-            </Empty>
+            <EmptyState
+              icon={Cpu}
+              title="No models are connected"
+              body="Add a connection to choose the model that answers questions in Ask."
+            />
           )
         }
       </Loaded>
