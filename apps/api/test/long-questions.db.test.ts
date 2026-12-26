@@ -37,7 +37,7 @@ let member: Person;
 
 beforeAll(async () => {
   [owner, member] = await Promise.all([person("Owner"), person("Member")]);
-  await work({ modelTimes: { privateSilence: 1500, retries: [300, 600] } });
+  await work({ limits: { privateSilence: 1500, retries: [300, 600] } });
 });
 
 async function team(model: string, contextWindow?: number | null) {

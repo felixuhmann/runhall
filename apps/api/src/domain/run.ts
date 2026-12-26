@@ -5,7 +5,7 @@ import type { AssistantModelMessage, ModelMessage, ToolModelMessage } from "ai";
 import { z } from "zod";
 import { estimateTokens, summaryMessage } from "./compaction.ts";
 import type { Placed } from "./compaction.ts";
-import { CLAIM_LIMIT, REPEATS, STEP_LIMIT } from "./limits.ts";
+import { CLAIM_LIMIT, REPEATS } from "./limits.ts";
 import { lookupOf, resultOf } from "./lookup.ts";
 
 const text = z.object({ text: z.string() });
@@ -116,8 +116,12 @@ export const stepsSinceContinue = (own: Array<Saved>) =>
     .filter(({ event }) => event.kind === "step").length;
 
 /** Why a run must not go on, given its own events and the number of the claim that has it. */
-export function reasonToPause(own: Array<Saved>, current: number): PauseReason | null {
-  if (stepsSinceContinue(own) >= STEP_LIMIT) {
+export function reasonToPause(
+  own: Array<Saved>,
+  current: number,
+  stepLimit: number,
+): PauseReason | null {
+  if (stepsSinceContinue(own) >= stepLimit) {
     return "too_many_steps";
   }
   if (repeatsOf(asLearned(own)) >= REPEATS.pause) {

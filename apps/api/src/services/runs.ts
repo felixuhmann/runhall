@@ -2,7 +2,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import type { Reply } from "@company/shared";
 import { validateModelMessages } from "ai";
 import { findOlder, SUMMARY_INSTRUCTIONS, summaryPrompt } from "../domain/compaction.ts";
-import { CONTEXT_SHARE, LONGEST_WAIT_MS, STEP_LIMIT } from "../domain/limits.ts";
+import { CONTEXT_SHARE, LONGEST_WAIT_MS } from "../domain/limits.ts";
 import {
   contextSize,
   hasNewSummary,
@@ -55,7 +55,7 @@ async function pause({ runtime, job, claim }: Work, reason: Reason, isCutOff = f
 async function waitToRetry(work: Work, draft: Reply, after: number): Promise<boolean> {
   const { runtime, job, claim, signal } = work;
   const run = asAsker(runtime, job);
-  const wait = Math.max(runtime.modelTimes.retries[work.tries] ?? Infinity, after);
+  const wait = Math.max(runtime.limits.retries[work.tries] ?? Infinity, after);
   if (wait > LONGEST_WAIT_MS) {
     return pause(work, "model_failed", true);
   }
@@ -101,7 +101,7 @@ async function nextRequest(work: Work): Promise<boolean> {
     return false;
   }
   const own = saved.filter((row) => row.runId === runId);
-  const reason = reasonToPause(own, claim.claim);
+  const reason = reasonToPause(own, claim.claim, runtime.limits.steps);
   if (reason) {
     return pause(work, reason);
   }
@@ -112,7 +112,7 @@ async function nextRequest(work: Work): Promise<boolean> {
   const isFull =
     contextWindow !== null && contextSize(saved, messages) >= contextWindow * CONTEXT_SHARE;
   const toSummarize = work.isTooLong || isFull ? older : null;
-  const isLast = stepsSinceContinue(own) === STEP_LIMIT - 1;
+  const isLast = stepsSinceContinue(own) === runtime.limits.steps - 1;
 
   const lost = new AbortController();
   let draft: Reply = { text: "", lookups: [] };

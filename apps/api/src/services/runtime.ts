@@ -1,4 +1,4 @@
-import { MODEL_TIMES } from "../domain/limits.ts";
+import { RUN_LIMITS } from "../domain/limits.ts";
 import { openDatabase } from "../repositories/database.ts";
 import type { Database } from "../repositories/database.ts";
 import { createAuth } from "./auth.ts";
@@ -21,7 +21,7 @@ export interface RuntimeOptions {
   rateLimit: boolean;
   /** The least milliseconds an answer takes that could otherwise reveal an account by its speed. */
   answerDelay?: number;
-  modelTimes?: Partial<typeof MODEL_TIMES>;
+  limits?: Partial<typeof RUN_LIMITS>;
 }
 
 export interface Runtime {
@@ -31,7 +31,7 @@ export interface Runtime {
   baseUrl: string;
   encryptionSecret: string;
   modelFetch: ModelFetch;
-  modelTimes: typeof MODEL_TIMES;
+  limits: typeof RUN_LIMITS;
   privateModelOrigins: Array<string>;
 }
 
@@ -56,7 +56,7 @@ export function createRuntime(options: RuntimeOptions): Runtime {
     answerDelay: options.answerDelay,
   });
   const modelFetch = createModelFetch(privateModelOrigins);
-  const modelTimes = { ...MODEL_TIMES, ...options.modelTimes };
+  const limits = { ...RUN_LIMITS, ...options.limits };
   return {
     database,
     auth,
@@ -64,7 +64,7 @@ export function createRuntime(options: RuntimeOptions): Runtime {
     baseUrl,
     encryptionSecret,
     modelFetch,
-    modelTimes,
+    limits,
     privateModelOrigins,
   };
 }

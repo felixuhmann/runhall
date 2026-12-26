@@ -43,7 +43,7 @@ let member: Person;
 beforeAll(async () => {
   [owner, member] = await Promise.all([person("Owner"), person("Member")]);
   // The scripted models are on a private address, so the other limit must not apply.
-  await work({ modelTimes: { silence: 60_000, privateSilence: 1500, retries: [100, 200] } });
+  await work({ limits: { silence: 60_000, privateSilence: 1500, retries: [100, 200] } });
 });
 
 async function team(model: string) {

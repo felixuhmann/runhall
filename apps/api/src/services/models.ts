@@ -298,7 +298,7 @@ export function pickAskModel(
 }
 
 export async function findAskModel(
-  { database, encryptionSecret, modelFetch, modelTimes, privateModelOrigins }: Runtime,
+  { database, encryptionSecret, modelFetch, limits, privateModelOrigins }: Runtime,
   userId: string,
   workspaceId: string,
 ) {
@@ -327,8 +327,8 @@ export async function findAskModel(
       contextWindow:
         connection.models.find(({ name }) => name === picked.model)?.contextWindow ?? null,
       silence: privateModelOrigins.includes(new URL(address).origin)
-        ? modelTimes.privateSilence
-        : modelTimes.silence,
+        ? limits.privateSilence
+        : limits.silence,
       isBudgetUsedUp: budget !== null && used[budget.unit] >= budget.amount,
     };
   });
