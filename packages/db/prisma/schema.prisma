@@ -116,6 +116,7 @@ model Workspace {
   readRoles   ReadRole[]
   actors      Actor[]
   agents      Agent[]
+  skills      Skill[]
 
   @@unique([id, ownerId])
   @@map("workspace")
@@ -141,6 +142,7 @@ model Membership {
   agents    AgentShare[]
   notes     PersonNote[]
   grants    ToolGrant[]
+  skills    Skill[]
 
   @@id([workspaceId, userId])
   @@index([userId])
@@ -176,6 +178,8 @@ model Actor {
   revisions    PageRevision[]
   created      Agent[]          @relation("creator")
   versions     AgentVersion[]
+  skills       Skill[]
+  methods      SkillVersion[]
   started      Conversation[]   @relation("starter")
   putAside     Conversation[]   @relation("putter")
   tasks        Task[]           @relation("target")
@@ -240,6 +244,9 @@ model AgentVersion {
   agentId      String   @map("agent_id") @db.Uuid
   number       Int
   instructions String
+  /// The skills switched on for it. No key, because skills are archived and never deleted, and a
+  /// Mine skill in it can end with whoever owns it.
+  skillIds     String[] @map("skill_ids") @db.Uuid
   /// The model its new threads start on. Both are null without one, also once it was removed.
   connectionId String?  @map("connection_id") @db.Uuid
   model        String?
@@ -655,6 +662,7 @@ model Run {
   tasks        Task[]
   revisions    PageRevision[]
   requests     Request[]
+  skills       RunSkill[]
 
   @@id([workspaceId, id])
   @@unique([workspaceId, conversationId, id])
@@ -884,4 +892,96 @@ model ToolGrant {
   @@id([workspaceId, requestId])
   @@index([workspaceId, agentId, tool])
   @@map("tool_grant")
+}
+
+/// A method that agents load when a task needs it. It is archived and never deleted, because runs,
+/// agents and its history name it.
+model Skill {
+  workspaceId String    @map("workspace_id") @db.Uuid
+  id          String    @db.Uuid
+  /// The only person who sees a Mine skill, which ends with their membership. Null for a team skill.
+  userId      String?   @map("user_id") @db.Uuid
+  /// The name that its newest version has. The migration makes it unique among the skills in use.
+  name        String
+  /// The newest one. The migration makes this key deferrable.
+  version     Int
+  /// Where it comes from, and what the last look for an update found there.
+  source      Json
+  /// Whether every agent has it switched on. Only for a team skill.
+  forAll      Boolean   @default(false) @map("for_all")
+  createdBy   String    @map("created_by") @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  archivedAt  DateTime? @map("archived_at") @db.Timestamptz(3)
+
+  workspace Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  person    Membership?    @relation(fields: [workspaceId, userId], references: [workspaceId, userId], onDelete: Cascade, onUpdate: NoAction)
+  creator   Actor          @relation(fields: [workspaceId, createdBy], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  newest    SkillVersion   @relation("newest", fields: [workspaceId, id, version], references: [workspaceId, skillId, number], onDelete: NoAction, onUpdate: NoAction)
+  versions  SkillVersion[] @relation("history")
+
+  @@id([workspaceId, id])
+  @@unique([workspaceId, id, version])
+  @@map("skill")
+}
+
+/// One saved folder: `SKILL.md` in its parts, and the other files as rows. The application role can
+/// insert and read, and cannot change a row.
+model SkillVersion {
+  workspaceId String   @map("workspace_id") @db.Uuid
+  skillId     String   @map("skill_id") @db.Uuid
+  number      Int
+  name        String
+  description String
+  body        String
+  /// The other fields of `SKILL.md`, written back when the folder is.
+  frontmatter Json
+  /// What changed and why, in a few words. Can be empty.
+  reason      String
+  /// The commit it was installed from. Null unless it comes from GitHub.
+  commit      String?
+  createdBy   String   @map("created_by") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  skill    Skill       @relation("history", fields: [workspaceId, skillId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  author   Actor       @relation(fields: [workspaceId, createdBy], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  newestOf Skill?      @relation("newest")
+  files    SkillFile[]
+  usedBy   RunSkill[]
+
+  @@id([workspaceId, skillId, number])
+  @@map("skill_version")
+}
+
+/// A file beside `SKILL.md`. Insert-only like its version.
+model SkillFile {
+  workspaceId String  @map("workspace_id") @db.Uuid
+  skillId     String  @map("skill_id") @db.Uuid
+  number      Int
+  path        String
+  bytes       Bytes
+  executable  Boolean
+
+  version SkillVersion @relation(fields: [workspaceId, skillId, number], references: [workspaceId, skillId, number], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([workspaceId, skillId, number, path])
+  @@map("skill_file")
+}
+
+/// The version of a skill that a run has: of those switched on from its start, and of any other from
+/// the moment it is loaded. It keeps that version to its end. Insert-only.
+model RunSkill {
+  workspaceId String  @map("workspace_id") @db.Uuid
+  runId       String  @map("run_id") @db.Uuid
+  skillId     String  @map("skill_id") @db.Uuid
+  version     Int
+  /// Whether it was switched on, so that the instructions of the run name it.
+  listed      Boolean
+
+  run  Run          @relation(fields: [workspaceId, runId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  /// The migration makes this key deferrable.
+  used SkillVersion @relation(fields: [workspaceId, skillId, version], references: [workspaceId, skillId, number], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([workspaceId, runId, skillId])
+  @@index([workspaceId, skillId, version])
+  @@map("run_skill")
 }
