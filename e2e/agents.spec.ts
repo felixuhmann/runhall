@@ -185,6 +185,63 @@ test("what someone wrote about an agent never gets lost without a question", asy
   await expect(ana.getByLabel("Instructions")).toHaveValue("Written by Ana.");
 });
 
+test("text for an agent stays on screen to copy when someone can no longer change it", async ({
+  team: { mira, ana, workspace },
+}) => {
+  const workspaceId = workspaceIn(workspace);
+  const target = { workspaceId, agentId: crypto.randomUUID() };
+  const roleId = crypto.randomUUID();
+  const userId = await callApi(ana, endpoints.me, {}, null).then(({ user }) => user.id);
+  const inFinance = (memberIds: Array<string>) =>
+    callApi(
+      mira,
+      endpoints.saveReadRole,
+      { workspaceId, roleId },
+      { name: "Finance", unrestricted: false, memberIds },
+    );
+  await inFinance([userId]);
+  await callApi(mira, endpoints.createAgent, target, {
+    name: "Desk",
+    face: "🧮",
+    instructions: "Help.",
+    model: null,
+    access: { kind: "public", reads: [], edits: [roleId] },
+  });
+  const instructions = ana.getByLabel("Instructions");
+  const settings = `${workspace}/agents/${target.agentId}/settings`;
+  const draft = "Help with the long text that Ana wrote";
+  const leave = async () => {
+    await ana.getByRole("link", { name: "Inbox" }).click();
+    await expect(ana.getByRole("alertdialog")).toContainText("Leave without saving?");
+    await ana.getByRole("button", { name: "Leave without saving" }).click();
+    await expect(heading(ana, "Inbox")).toBeVisible();
+  };
+  const isKept = async () => {
+    await expect(ana.getByRole("alert")).toContainText("You can no longer change this agent");
+    await expect(instructions).toHaveValue(draft);
+    await expect(instructions).not.toBeEditable();
+    await expect(ana.getByRole("button", { name: "Save changes" })).toHaveCount(0);
+    await expect(ana.getByRole("button", { name: "Delete agent" })).toHaveCount(0);
+  };
+
+  // She can still use it, and only lost the role to change it.
+  await ana.goto(settings);
+  await instructions.fill(draft);
+  await inFinance([]);
+  await ana.getByRole("button", { name: "Save changes" }).click();
+  await isKept();
+  await leave();
+
+  // Nobody can open it anymore.
+  await inFinance([userId]);
+  await ana.goto(settings);
+  await instructions.fill(draft);
+  await callApi(mira, endpoints.deleteAgent, target, null);
+  await ana.getByRole("button", { name: "Save changes" }).click();
+  await isKept();
+  await leave();
+});
+
 test("nothing can be written while an agent is created", async ({ team: { mira, workspace } }) => {
   await mira.goto(workspace + "/agents");
   await mira.getByRole("button", { name: "New agent" }).click();

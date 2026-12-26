@@ -19,6 +19,7 @@ export function AgentForm({
   onChange,
   onSubmit,
   isLocked = false,
+  isReadOnly = false,
   before,
   after,
   children,
@@ -28,6 +29,8 @@ export function AgentForm({
   onSubmit: () => void;
   /** Nothing can be written meanwhile. The buttons stay as they are. */
   isLocked?: boolean;
+  /** The words can be selected and copied, and nothing can be changed. */
+  isReadOnly?: boolean;
   /** More fields above and below these, which lock with them. */
   before?: ReactNode;
   after?: ReactNode;
@@ -64,6 +67,7 @@ export function AgentForm({
                 {...control}
                 name="name"
                 value={values.name}
+                readOnly={isReadOnly}
                 autoComplete="off"
                 placeholder="Finance"
                 onChange={({ target }) => {
@@ -72,7 +76,7 @@ export function AgentForm({
               />
             )}
           </FormField>
-          <div className="shrink-0">
+          <fieldset disabled={isReadOnly} className="shrink-0">
             <FormField label="Face" error={problemOf("face")}>
               {({ id }) => (
                 <FacePicker
@@ -84,7 +88,7 @@ export function AgentForm({
                 />
               )}
             </FormField>
-          </div>
+          </fieldset>
         </div>
         <FormField
           label="Instructions"
@@ -97,6 +101,7 @@ export function AgentForm({
               name="instructions"
               className="max-h-96 min-h-40"
               value={values.instructions}
+              readOnly={isReadOnly}
               placeholder="Answer questions about invoices and payroll."
               onChange={({ target }) => {
                 onChange({ instructions: target.value });
@@ -107,7 +112,7 @@ export function AgentForm({
         <Field>
           <FieldTitle>Default model</FieldTitle>
           {choices.data && offeredBy(choices.data).length > 0 ? (
-            <div>
+            <fieldset disabled={isReadOnly}>
               <ModelPicker
                 isField
                 choices={choices.data}
@@ -117,7 +122,7 @@ export function AgentForm({
                   onChange({ model });
                 }}
               />
-            </div>
+            </fieldset>
           ) : null}
           <FieldDescription>
             {choices.data && offeredBy(choices.data).length === 0 ? (
