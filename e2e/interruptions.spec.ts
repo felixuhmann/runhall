@@ -31,14 +31,14 @@ test("a changed second try creates what the form says", async ({ browser }) => {
   await expect(page.getByRole("link", { name: /Juniper.*Owner/u })).toBeVisible();
 });
 
-test("joining continues where it was cut off", async ({ browser }) => {
-  const mira = await newPerson(browser, "Mira Klein");
-  await signUp(mira);
-  const workspace = await createWorkspace(mira.page, "Forma Studio");
+test("joining continues where it was cut off", async ({
+  browser,
+  solo: { page: mira, workspace },
+}) => {
   const tryToJoin = async (name: string, lostStep: string) => {
     const person = await newPerson(browser, name);
     const { page } = person;
-    await invite(mira.page, workspace, person.email);
+    await invite(mira, workspace, person.email);
     await page.goto(await linkFor(person.email));
     await loseAnswer(page, lostStep);
     await page.getByLabel("Name").fill(name);
@@ -60,15 +60,10 @@ test("joining continues where it was cut off", async ({ browser }) => {
   await expect(heading(kim, "Inbox")).toBeVisible();
 });
 
-test("Back after leaving shows nothing of the workspace", async ({ browser }) => {
-  const mira = await newPerson(browser, "Mira Klein");
-  const ana = await newPerson(browser, "Ana Rivera");
-  await signUp(mira);
-  const workspace = await createWorkspace(mira.page, "Forma Studio");
-  await invite(mira.page, workspace, ana.email);
-  const { page } = ana;
-  await joinAsNewAccount(ana, await linkFor(ana.email));
-  await page.getByRole("link", { name: "Settings" }).click();
+test("Back after leaving shows nothing of the workspace", async ({
+  team: { ana: page, workspace },
+}) => {
+  await page.goto(workspace + "/settings");
   await loseAnswer(page, "**/api/workspaces/*/members/*");
   await page.getByRole("button", { name: "Leave workspace" }).click();
   await confirm(page, "Leave workspace");

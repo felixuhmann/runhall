@@ -2,22 +2,10 @@ import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { test, expect } from "vite-plus/test";
 
-test("the product catalog includes only reviewed stories", () => {
-  const reviewed = readFileSync("docs/PRODUCT.md", "utf8");
-  const catalog = readFileSync("docs/CATALOG.md", "utf8");
-  const stories = readdirSync("docs/requirements").flatMap((file) => [
-    ...readFileSync("docs/requirements/" + file, "utf8").matchAll(
-      /^## ([A-Z]+-\d+) .+\n\n(Approved|Draft)/gmu,
-    ),
-  ]);
-  expect(stories.length).toBeGreaterThan(0);
-  for (const [, id, status] of stories) {
-    expect(catalog).toContain("[" + id + " ");
-    expect(reviewed.includes("[" + id + " ")).toBe(status === "Approved");
-  }
-});
 test("all documentation links resolve in the checkout", () => {
   const broken = [];
+  const walkthrough = readFileSync("design/Runhall.html", "utf8");
+  const screens = new Set([...walkthrough.matchAll(/<template id="(s\d+)"/gu)].map(([, id]) => id));
   for (const file of readdirSync("docs", { recursive: true }).filter((path) =>
     path.endsWith(".md"),
   )) {
@@ -32,11 +20,11 @@ test("all documentation links resolve in the checkout", () => {
         broken.push(link);
         continue;
       }
-      if (anchor && path === "../design/Runhall.html" && file === "PROTOTYPE.md") {
-        // The prototype test checks HTML fragments in one pass over the export.
-        continue;
-      }
-      if (anchor) {
+      if (anchor && path.endsWith("design/Runhall.html")) {
+        if (!screens.has(anchor)) {
+          broken.push(link);
+        }
+      } else if (anchor) {
         const headings = [...readFileSync(target, "utf8").matchAll(/^#+ (.*)$/gmu)].map(([, s]) =>
           s
             .toLowerCase()

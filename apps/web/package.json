@@ -5,7 +5,8 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "build": "vp build",
-    "dev": "vp dev"
+    "dev": "vp dev",
+    "preview": "vp build && vp preview"
   },
   "dependencies": {
     "@assistant-ui/react": "0.16.0",

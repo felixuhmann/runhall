@@ -1,6 +1,5 @@
 {
   "$schema": "./node_modules/fallow/schema.json",
-  "ignorePatterns": ["**/generated/**"],
   "boundaries": {
     "coverage": {
       "requireAllFiles": true

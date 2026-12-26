@@ -5,7 +5,6 @@
   "exports": "./src/index.ts",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "build": "tsc --noEmit",
     "generate": "prisma generate",
     "migrate": "prisma migrate deploy"
   },
