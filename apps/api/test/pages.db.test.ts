@@ -748,7 +748,9 @@ describe("a search through long pages", () => {
     const workspaceId = await found(owner);
     const filler = "common words ";
     const body = filler.repeat(7000) + "the walrus sleeps " + filler.repeat(400);
-    await Promise.all(Array.from({ length: 20 }, () => addPage(owner, workspaceId, { body })));
+    for (let count = 0; count < 20; count += 1) {
+      await addPage(owner, workspaceId, { body });
+    }
     const [match] = await search(owner, workspaceId, "walruses");
     expect(match?.snippet).toContainEqual({ text: "walrus", hit: true });
     const start = performance.now();
