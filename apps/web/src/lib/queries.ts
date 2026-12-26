@@ -140,6 +140,13 @@ export const agentQuery = (workspaceId: string, agentId: string) =>
     queryFn: ({ signal }) => call(endpoints.agent, { workspaceId, agentId }, null, signal),
   });
 
+/** What the agent knows about this person. */
+export const noteQuery = (workspaceId: string, agentId: string) =>
+  queryOptions({
+    queryKey: [...workspaceKey(workspaceId), "note", agentId],
+    queryFn: ({ signal }) => call(endpoints.note, { workspaceId, agentId }, null, signal),
+  });
+
 export const agentVersionsQuery = (workspaceId: string, agentId: string) =>
   queryOptions({
     queryKey: [...workspaceKey(workspaceId), "agent-versions", agentId],

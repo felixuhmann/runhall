@@ -10,6 +10,10 @@ export const agentPath = (workspaceId: string, agentId: string) =>
 export const agentSettingsPath = (workspaceId: string, agentId: string) =>
   `${agentPath(workspaceId, agentId)}/settings`;
 
+/** What the agent knows about whoever opens it. */
+export const agentNotePath = (workspaceId: string, agentId: string) =>
+  `${agentPath(workspaceId, agentId)}/note`;
+
 /** What someone edits. */
 export const inputOf = ({ name, face, newest: { instructions, model } }: Agent): AgentInput => ({
   name,

@@ -1,9 +1,9 @@
 import type { Agent } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { Copy, Settings2, SquarePen } from "lucide-react";
+import { Copy, NotebookPen, Settings2, SquarePen } from "lucide-react";
 import { useState } from "react";
 import type { ReactNode } from "react";
-import { Navigate, useParams } from "react-router";
+import { Link, Navigate, useParams } from "react-router";
 import { LinkButton } from "@/components/buttons";
 import { NewThread } from "@/components/chat/new-thread";
 import { CopyAgentDialog } from "@/components/copy-agent-dialog";
@@ -14,7 +14,7 @@ import { NewerVersion } from "@/components/newer-version";
 import { RowMenu } from "@/components/row-menu";
 import { Screen } from "@/components/screen";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
-import { agentPath, agentSettingsPath, agentsPath } from "@/lib/agents";
+import { agentNotePath, agentPath, agentSettingsPath, agentsPath } from "@/lib/agents";
 import { codeOf } from "@/lib/api";
 import { conversationPath } from "@/lib/ask";
 import { agentQuery } from "@/lib/queries";
@@ -115,7 +115,7 @@ function AgentFrame({
                     Settings
                   </LinkButton>
                 ) : null}
-                {agent.access.kind === "private" ? <AgentMenu agent={agent} /> : null}
+                <AgentMenu agent={agent} />
               </>
             }
             tools={agent.isNewer ? <NewerVersion agent={agent} yours={agent.yours} /> : undefined}
@@ -131,20 +131,27 @@ function AgentFrame({
   );
 }
 
-/** What everyone who uses a private agent can do with it, also without its settings. */
+/** What everyone who uses an agent can do with it, also without its settings. */
 function AgentMenu({ agent }: { agent: Agent }) {
+  const { workspace } = useShell();
   const [isCopying, setIsCopying] = useState(false);
   return (
     <>
       <RowMenu name={agent.name}>
-        <DropdownMenuItem
-          onClick={() => {
-            setIsCopying(true);
-          }}
-        >
-          <Copy />
-          Copy as public agent
+        <DropdownMenuItem render={<Link to={agentNotePath(workspace.id, agent.id)} />}>
+          <NotebookPen />
+          What it knows about you
         </DropdownMenuItem>
+        {agent.access.kind === "private" ? (
+          <DropdownMenuItem
+            onClick={() => {
+              setIsCopying(true);
+            }}
+          >
+            <Copy />
+            Copy as public agent
+          </DropdownMenuItem>
+        ) : null}
       </RowMenu>
       {isCopying ? (
         <CopyAgentDialog
@@ -158,8 +165,8 @@ function AgentMenu({ agent }: { agent: Agent }) {
   );
 }
 
-function Welcome({ agent: { name, face, job, creator, access } }: { agent: Agent }) {
-  const { me } = useShell();
+function Welcome({ agent: { id, name, face, job, creator, access } }: { agent: Agent }) {
+  const { me, workspace } = useShell();
   return (
     <div className="mb-8 grid justify-items-center gap-3 text-center">
       <AgentFace face={face} isLarge />
@@ -171,6 +178,12 @@ function Welcome({ agent: { name, face, job, creator, access } }: { agent: Agent
           ? "It reads with roles of its own, the same for everyone who uses it. Everyone who can use it sees a shared thread."
           : "It reads only the pages you can read, and only you see your threads."}
       </p>
+      <Link
+        to={agentNotePath(workspace.id, id)}
+        className="text-sm underline underline-offset-4 hover:text-foreground"
+      >
+        What it knows about you
+      </Link>
     </div>
   );
 }
