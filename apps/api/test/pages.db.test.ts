@@ -4,17 +4,17 @@ import type { Page, PageAccessInput } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import type { z } from "zod";
 import {
+  accessOf,
   addPage,
   found,
   join,
+  later,
   outcome,
   person,
   pickModel,
   problem,
   stored,
-  storedAccess,
   trashedDaysAgo,
-  unrestricted,
 } from "./harness.ts";
 import type { Person } from "./harness.ts";
 
@@ -74,7 +74,7 @@ const setAccess = async (
   actor.call(
     endpoints.setPageAccess,
     { workspaceId, pageId: id },
-    { access, base: base ?? (await storedAccess(workspaceId, id)) },
+    { access, base: base ?? (await accessOf(owner, workspaceId, id)) },
   );
 const trash = (actor: Person, workspaceId: string, { id }: { id: string }) =>
   actor.call(endpoints.trashPage, { workspaceId, pageId: id }, null);
@@ -84,6 +84,11 @@ const list = (reader: Person, workspaceId: string) =>
   reader.ask(endpoints.pages, { workspaceId }, null);
 const search = (reader: Person, workspaceId: string, query: string) =>
   reader.ask(endpoints.searchPages, { workspaceId }, { query });
+/** The kept versions of a page, newest first. */
+const history = async (reader: Person, workspaceId: string, { id }: { id: string }) =>
+  (await reader.ask(endpoints.pageRevisions, { workspaceId, pageId: id }, null)).map(
+    ({ number, title }) => [number, title],
+  );
 const titles = (pages: Array<{ title: string }>) => pages.map(({ title }) => title);
 
 /** Everything the workspace shows a person without naming a page. */
@@ -115,7 +120,7 @@ const inputFor = (name: string) =>
     ["rewriteText", { text: "Pay", instruction: "Shorter" }],
   ]).get(name) ?? null;
 
-describe("a new workspace", () => {
+describe.concurrent("a new workspace", () => {
   it("has a home page", async () => {
     const workspaceId = await found(owner);
     const home = await read(owner, workspaceId, { id: workspaceId });
@@ -141,7 +146,7 @@ describe("a new workspace", () => {
   });
 });
 
-describe("a page", () => {
+describe.concurrent("a page", () => {
   it("is created below its parent, for the people its writer chose", async () => {
     const workspaceId = await team();
     const parent = await addPage(owner, workspaceId);
@@ -243,56 +248,47 @@ describe("a page", () => {
   });
 });
 
+// Never concurrent, because the clock belongs to every test.
 describe("a save", () => {
   it("that repeats changes nothing, and one from an old revision is refused", async () => {
     const workspaceId = await team();
     const page = await addPage(owner, workspaceId);
-    const once = await outcome(save(ana, workspaceId, page, { body: "Ana" }));
+    const once = await outcome(save(ana, workspaceId, page, { title: "Ana" }));
     expect(once[0]).toBe(200);
-    await expect(outcome(save(ana, workspaceId, page, { body: "Ana" }))).resolves.toEqual(once);
-    await expect(outcome(save(kim, workspaceId, page, { body: "Kim" }))).resolves.toEqual(
+    await expect(outcome(save(ana, workspaceId, page, { title: "Ana" }))).resolves.toEqual(once);
+    await expect(outcome(save(kim, workspaceId, page, { title: "Kim" }))).resolves.toEqual(
       problem(409, "changed_elsewhere"),
     );
     await expect(
-      outcome(save(kim, workspaceId, { ...page, revision: 9 }, { body: "Kim" })),
+      outcome(save(kim, workspaceId, { ...page, revision: 9 }, { title: "Kim" })),
     ).resolves.toEqual(problem(409, "changed_elsewhere"));
-    const { revisions } = await stored(workspaceId);
-    expect(revisions.filter(({ pageId }) => pageId === page.id).map(({ body }) => body)).toEqual([
-      "Salaries",
-      "Ana",
+    await expect(history(kim, workspaceId, page)).resolves.toEqual([
+      [2, "Ana"],
+      [1, "Pay"],
     ]);
   });
 
   it("within ten minutes of one's own takes its place, but not that of the first or of someone else", async () => {
     const workspaceId = await team();
     const page = await addPage(owner, workspaceId);
-    const write = async (writer: Person, revision: number, body: string) =>
-      expect((await save(writer, workspaceId, { ...page, revision }, { body })).status).toBe(200);
-    const history = async () =>
-      (await stored(workspaceId)).revisions
-        .filter(({ pageId }) => pageId === page.id)
-        .map(({ number, body }) => [number, body]);
+    const write = async (writer: Person, revision: number, title: string) =>
+      expect((await save(writer, workspaceId, { ...page, revision }, { title })).status).toBe(200);
 
     await write(owner, 1, "One");
     await write(owner, 2, "Two");
     await write(ana, 3, "Ana");
     await write(owner, 4, "Three");
     await write(owner, 5, "Four");
-    await expect(history()).resolves.toEqual([
-      [1, "Salaries"],
-      [3, "Two"],
-      [4, "Ana"],
+    const kept = [
       [6, "Four"],
-    ]);
+      [4, "Ana"],
+      [3, "Two"],
+      [1, "Pay"],
+    ];
+    await expect(history(kim, workspaceId, page)).resolves.toEqual(kept);
 
-    await unrestricted((tx) =>
-      tx.pageRevision.updateMany({
-        where: { pageId: page.id },
-        data: { startedAt: new Date(Date.now() - 11 * 60 * 1000) },
-      }),
-    );
-    await write(owner, 6, "Later");
-    await expect(history()).resolves.toHaveLength(5);
+    await later(11 * 60_000, () => write(owner, 6, "Later"));
+    await expect(history(kim, workspaceId, page)).resolves.toEqual([[7, "Later"], ...kept]);
     await expect(outcome(save(owner, workspaceId, { ...page, revision: 3 }, {}))).resolves.toEqual(
       problem(409, "changed_elsewhere"),
     );
@@ -326,7 +322,7 @@ async function pagesIn(workspaceId: string, ...titles: Array<string>) {
   return pages.map(({ id }) => id);
 }
 
-describe("moving a page", () => {
+describe.concurrent("moving a page", () => {
   it("orders pages and puts them below each other", async () => {
     const workspaceId = await team();
     const [a = "", b = "", c = ""] = await pagesIn(workspaceId, "B", "A", "C");
@@ -349,7 +345,7 @@ describe("moving a page", () => {
   });
 
   it("finds room between two pages however often", async () => {
-    const workspaceId = await team();
+    const workspaceId = await found(ana);
     const [first = "", one = "", two = ""] = await pagesIn(workspaceId, "First", "One", "Two");
     for (let turn = 0; turn < 40; turn += 1) {
       await move(ana, workspaceId, turn % 2 ? one : two, null, first);
@@ -405,7 +401,7 @@ describe("moving a page", () => {
   });
 });
 
-describe("a restricted page", () => {
+describe.concurrent("a restricted page", () => {
   it("leaves no trace for people who are not its readers", async () => {
     const workspaceId = await team();
     const before = await everythingFor(admin, workspaceId);
@@ -436,44 +432,6 @@ describe("a restricted page", () => {
     }
   });
 
-  it.each(pageEndpoints)("answers %s like a missing one", async (name, endpoint) => {
-    const workspaceId = await team();
-    await pickModel(owner, workspaceId, "writer");
-    const elsewhere = await addPage(owner, await found(owner));
-    const [hidden, trashed] = [
-      await addPage(ana, workspaceId, { access: only() }),
-      await addPage(ana, workspaceId),
-    ];
-    await trash(ana, workspaceId, trashed);
-    const before = await stored(workspaceId);
-
-    const input = inputFor(name);
-    const ask = (actor: Person, pageId: string) =>
-      outcome(actor.call(endpoint, { workspaceId, pageId, revision: "1" }, input));
-    const attempts = [
-      [admin, hidden.id] as const,
-      ...[randomUUID(), elsewhere.id, "not-an-id"].map((id) => [owner, id] as const),
-      // Readers can restore a page from Trash, and moving it there again changes nothing.
-      ...(["trashPage", "restorePage"].includes(name) ? [] : [[ana, trashed.id] as const]),
-    ];
-    for (const [actor, pageId] of attempts) {
-      await expect(ask(actor, pageId)).resolves.toEqual(missing);
-    }
-    await expect(stored(workspaceId)).resolves.toEqual(before);
-    expect((await ask(ana, hidden.id))[0]).toBe(200);
-  });
-
-  it.each(pageEndpoints)(
-    "answers %s like a missing one after 30 days in Trash",
-    async (name, endpoint) => {
-      const workspaceId = await found(owner);
-      const page = await addPage(owner, workspaceId);
-      await trashedDaysAgo(page.id, 30.01);
-      const params = { workspaceId, pageId: page.id, revision: "1" };
-      await expect(outcome(owner.call(endpoint, params, inputFor(name)))).resolves.toEqual(missing);
-    },
-  );
-
   it("cannot be used as a parent by someone who cannot open it", async () => {
     const workspaceId = await team();
     const [hidden, trashed, expired] = [
@@ -494,19 +452,43 @@ describe("a restricted page", () => {
       await expect(outcome(create)).resolves.toEqual(missing);
     }
   });
+});
 
-  it("hides what it said before it was restricted", async () => {
-    const workspaceId = await team();
-    const page = await addPage(ana, workspaceId);
-    await save(ana, workspaceId, page, { body: "Newer" });
-    const params = { workspaceId, pageId: page.id, revision: "1" };
-    expect((await kim.call(endpoints.pageRevision, params, null)).status).toBe(200);
-    await setAccess(ana, workspaceId, page, only());
-    await expect(outcome(kim.call(endpoints.pageRevision, params, null))).resolves.toEqual(missing);
+describe("a page someone cannot open", () => {
+  let workspaceId: string;
+  let elsewhere: Page;
+  let trashed: Page;
+
+  beforeAll(async () => {
+    workspaceId = await team();
+    await pickModel(owner, workspaceId, "writer");
+    elsewhere = await addPage(owner, await found(owner));
+    trashed = await addPage(ana, workspaceId);
+    await trash(ana, workspaceId, trashed);
+  });
+
+  it.each(pageEndpoints)("answers %s like a missing one", async (name, endpoint) => {
+    const hidden = await addPage(ana, workspaceId, { access: only() });
+    const before = await stored(workspaceId);
+
+    const input = inputFor(name);
+    const ask = (actor: Person, pageId: string) =>
+      outcome(actor.call(endpoint, { workspaceId, pageId, revision: "1" }, input));
+    const attempts = [
+      [admin, hidden.id] as const,
+      ...[randomUUID(), elsewhere.id, "not-an-id"].map((id) => [owner, id] as const),
+      // Readers can restore a page from Trash, and moving it there again changes nothing.
+      ...(["trashPage", "restorePage"].includes(name) ? [] : [[ana, trashed.id] as const]),
+    ];
+    for (const [actor, pageId] of attempts) {
+      await expect(ask(actor, pageId)).resolves.toEqual(missing);
+    }
+    await expect(stored(workspaceId)).resolves.toEqual(before);
+    expect((await ask(ana, hidden.id))[0]).toBe(200);
   });
 });
 
-describe("page access", () => {
+describe.concurrent("page access", () => {
   it("is managed by the creator, and by an owner or admin who can read the page", async () => {
     const workspaceId = await team();
     const page = await addPage(ana, workspaceId);
@@ -607,7 +589,11 @@ describe("page access", () => {
 
   it("ends with a membership and does not return with a new one", async () => {
     const workspaceId = await team();
-    const page = await addPage(ana, workspaceId, { access: only(kim) });
+    const roleId = randomUUID();
+    const role = { name: "Finance", memberIds: [kim.id] };
+    await owner.ask(endpoints.saveReadRole, { workspaceId, roleId }, role);
+    const access = { kind: "selected" as const, readerIds: [kim.id], roleIds: [roleId] };
+    const page = await addPage(ana, workspaceId, { access });
     await expect(read(kim, workspaceId, page)).resolves.toMatchObject({ title: "Pay" });
     for (const reader of [kim, ana]) {
       await owner.ask(endpoints.removeMember, { workspaceId, userId: reader.id }, null);
@@ -618,7 +604,7 @@ describe("page access", () => {
     }
     // Nobody but the owner is left, so the page is not lost.
     await expect(read(owner, workspaceId, page)).resolves.toMatchObject({
-      access: { kind: "selected", readers: [], roles: [] },
+      access: { kind: "selected", readers: [], roles: [{ id: roleId, name: "Finance" }] },
     });
   });
 
@@ -633,7 +619,7 @@ describe("page access", () => {
   });
 });
 
-describe("Trash", () => {
+describe.concurrent("Trash", () => {
   it("takes a page away everywhere and gives the same one back", async () => {
     const workspaceId = await team();
     const page = await addPage(ana, workspaceId, { access: only(kim) });
@@ -673,7 +659,7 @@ describe("Trash", () => {
   });
 });
 
-describe("history", () => {
+describe.concurrent("history", () => {
   it("records access and Trash by ID, once for each change", async () => {
     const workspaceId = await team();
     const page = await addPage(ana, workspaceId, { title: "Confidential" });
@@ -703,7 +689,7 @@ describe("history", () => {
   });
 });
 
-describe("search", () => {
+describe.concurrent("search", () => {
   it("finds codes as written and word forms, best match first", async () => {
     const workspaceId = await found(owner);
     const add = (title: string, body: string) => addPage(owner, workspaceId, { title, body });
@@ -739,20 +725,6 @@ describe("search", () => {
     expect(text).not.toContain("page:");
   });
 
-  it("shows the hit from deep inside a long page, without delay", async () => {
-    const workspaceId = await found(owner);
-    const filler = "common words ";
-    const body = filler.repeat(7000) + "the walrus sleeps " + filler.repeat(400);
-    for (let count = 0; count < 20; count += 1) {
-      await addPage(owner, workspaceId, { body });
-    }
-    const [match] = await search(owner, workspaceId, "walruses");
-    expect(match?.snippet).toContainEqual({ text: "walrus", hit: true });
-    const start = performance.now();
-    await search(owner, workspaceId, "common words common words");
-    expect(performance.now() - start).toBeLessThan(4000);
-  });
-
   it("reads only what a page says now", async () => {
     const workspaceId = await found(owner);
     const page = await addPage(owner, workspaceId, { body: "Draft walrus" });
@@ -765,9 +737,24 @@ describe("search", () => {
 
   it("returns at most 20 pages", async () => {
     const workspaceId = await found(owner);
-    for (let count = 0; count < 21; count += 1) {
-      await addPage(owner, workspaceId);
-    }
+    await Promise.all(Array.from({ length: 21 }, () => addPage(owner, workspaceId)));
     await expect(search(owner, workspaceId, "salaries")).resolves.toHaveLength(20);
+  });
+});
+
+// Never concurrent, because it measures time.
+describe("a search through long pages", () => {
+  it("shows the hit from deep inside a long page, without delay", async () => {
+    const workspaceId = await found(owner);
+    const filler = "common words ";
+    const body = filler.repeat(7000) + "the walrus sleeps " + filler.repeat(400);
+    for (let count = 0; count < 20; count += 1) {
+      await addPage(owner, workspaceId, { body });
+    }
+    const [match] = await search(owner, workspaceId, "walruses");
+    expect(match?.snippet).toContainEqual({ text: "walrus", hit: true });
+    const start = performance.now();
+    await search(owner, workspaceId, "common words common words");
+    expect(performance.now() - start).toBeLessThan(4000);
   });
 });

@@ -31,7 +31,7 @@ const outbox: Array<Parameters<AppOptions["mailer"]["send"]>[0]> = [];
 export const modelServer = await startModelServer();
 afterAll(modelServer.close);
 
-const options = {
+export const options = {
   ...runtimeOptions(env),
   mailer: {
     send: (message: (typeof outbox)[number]) => {
@@ -352,16 +352,20 @@ export async function untilRun(
   }
 }
 
-/** Who can read a page now, in the form a request names it. */
-export async function storedAccess(workspaceId: string, pageId: string): Promise<PageAccessInput> {
-  const { pages, readers, pageRoles } = await stored(workspaceId);
-  return pages.find(({ id }) => id === pageId)?.access === "selected"
+/** Who can read a page now, in the form a request names it. Its owner can open every page. */
+export async function accessOf(
+  owner: Person,
+  workspaceId: string,
+  pageId: string,
+): Promise<PageAccessInput> {
+  const { access } = await owner.ask(endpoints.page, { workspaceId, pageId }, null);
+  return access.kind === "selected"
     ? {
         kind: "selected",
-        readerIds: readers.filter((row) => row.pageId === pageId).map(({ userId }) => userId),
-        roleIds: pageRoles.filter((row) => row.pageId === pageId).map(({ roleId }) => roleId),
+        readerIds: access.readers.map(({ userId }) => userId),
+        roleIds: access.roles.map(({ id }) => id),
       }
-    : { kind: "everyone" };
+    : access;
 }
 
 /** Runs as the role that owns the tables, past every policy. */

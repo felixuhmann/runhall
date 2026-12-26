@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { endpoints } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
-import { addPage, found, join, outcome, person, problem, stored, storedAccess } from "./harness.ts";
+import { accessOf, addPage, found, join, outcome, person, problem, stored } from "./harness.ts";
 import type { Person } from "./harness.ts";
 
 let owner: Person;
@@ -61,7 +61,7 @@ const canRead = async (reader: Person, workspaceId: string, pageId: string) => {
   return status === 200;
 };
 
-describe("a role", () => {
+describe.concurrent("a role", () => {
   it("opens a page to the people in it, for as long as they are", async () => {
     const workspaceId = await team();
     const finance = await addRole(workspaceId, "Finance", [kim]);
@@ -82,20 +82,11 @@ describe("a role", () => {
     await owner.ask(endpoints.deleteReadRole, { workspaceId, roleId: finance }, null);
     await expect(canRead(admin, workspaceId, page.id)).resolves.toBe(false);
     await expect(canRead(ana, workspaceId, page.id)).resolves.toBe(true);
-    await expect(storedAccess(workspaceId, page.id)).resolves.toEqual({
+    await expect(accessOf(owner, workspaceId, page.id)).resolves.toEqual({
       kind: "selected",
       readerIds: [ana.id],
       roleIds: [],
     });
-  });
-
-  it("ends with a membership and does not return with a new one", async () => {
-    const workspaceId = await team();
-    const finance = await addRole(workspaceId, "Finance", [kim]);
-    const page = await addPage(owner, workspaceId, { access: forRoles(finance) });
-    await owner.ask(endpoints.removeMember, { workspaceId, userId: kim.id }, null);
-    await join(owner, workspaceId, kim);
-    await expect(canRead(kim, workspaceId, page.id)).resolves.toBe(false);
   });
 
   it("is seen by everyone and changed by the owner only", async () => {
@@ -150,7 +141,7 @@ describe("a role", () => {
       await addRole(workspaceId, "Design", []),
     ];
     const page = await addPage(owner, workspaceId, { access: forRoles(finance) });
-    const base = await storedAccess(workspaceId, page.id);
+    const base = await accessOf(owner, workspaceId, page.id);
     const choose = (roleId: string) =>
       owner.call(
         endpoints.setPageAccess,

@@ -60,6 +60,8 @@ const actions = {
     actor.call(endpoints.removeMember, { workspaceId, userId: other.id }, null),
   sendReset: (actor: Person, workspaceId: string) =>
     actor.call(endpoints.sendPasswordReset, { workspaceId, userId: other.id }, null),
+  setBudget: (actor: Person, workspaceId: string) =>
+    actor.call(endpoints.setBudget, { workspaceId }, { budget: { unit: "tokens", amount: 20 } }),
   transfer: (actor: Person, workspaceId: string) =>
     actor.call(endpoints.transferOwnership, { workspaceId }, { userId: other.id }),
   delete: (actor: Person, workspaceId: string) =>
@@ -75,29 +77,53 @@ const every: Array<ActionName> = [
   "changeRole",
   "remove",
   "sendReset",
+  "setBudget",
   "transfer",
   "delete",
 ];
 const permitted: Record<keyof typeof people, Array<ActionName>> = {
   owner: every,
-  admin: every.filter((name) => !["transfer", "delete"].includes(name)),
+  admin: every.filter((name) => !["setBudget", "transfer", "delete"].includes(name)),
   member: [],
 };
 
-describe.each(["owner", "admin", "member"] as const)("%s", (role) => {
-  it.each(every)("%s follows the permission table", async (name) => {
+const cells = (["owner", "admin", "member"] as const).flatMap((role) =>
+  every.map((name) => ({ role, name, allowed: permitted[role].includes(name) })),
+);
+
+describe.concurrent("the permission table", () => {
+  it.each(cells.filter(({ allowed }) => allowed))("lets $role $name", async ({ role, name }) => {
     const workspaceId = await team();
     const invitation = await invite(owner, workspaceId, newEmail());
     const before = await stored(workspaceId);
     const response = await actions[name](people[role], workspaceId, invitation.id);
-    const allowed = permitted[role].includes(name);
-    expect(response.status).toBe(allowed ? 200 : 403);
+    expect(response.status).toBe(200);
     const unchanged = JSON.stringify(await stored(workspaceId)) === JSON.stringify(before);
-    expect(unchanged).toBe(!allowed || name === "sendReset");
+    expect(unchanged).toBe(name === "sendReset");
   });
 });
 
-describe("the owner", () => {
+describe("without permission", () => {
+  let workspaceId: string;
+  let invitationId: string;
+
+  beforeAll(async () => {
+    workspaceId = await team();
+    invitationId = (await invite(owner, workspaceId, newEmail())).id;
+  });
+
+  it.each(cells.filter(({ allowed }) => !allowed))(
+    "refuses $role $name",
+    async ({ role, name }) => {
+      const before = await stored(workspaceId);
+      const response = await actions[name](people[role], workspaceId, invitationId);
+      expect(response.status).toBe(403);
+      await expect(stored(workspaceId)).resolves.toEqual(before);
+    },
+  );
+});
+
+describe.concurrent("the owner", () => {
   it("stays until ownership moves", async () => {
     const workspaceId = await team();
     const target = { workspaceId, userId: owner.id };
@@ -141,7 +167,7 @@ describe("the owner", () => {
   });
 });
 
-describe("a member", () => {
+describe.concurrent("a member", () => {
   it("can leave and then loses access", async () => {
     const workspaceId = await team();
     await member.ask(endpoints.removeMember, { workspaceId, userId: member.id }, null);
@@ -170,7 +196,7 @@ describe("a member", () => {
   });
 });
 
-describe("a workspace", () => {
+describe.concurrent("a workspace", () => {
   it("is created once however often the request repeats", async () => {
     const workspaceId = randomUUID();
     const input = { name: " Forma ", timeZone: "Europe/Vienna" } as const;
@@ -235,7 +261,7 @@ async function mailpit<S extends z.ZodType>(path: string, schema: S): Promise<z.
   return schema.parse(await (await fetch(process.env.MAILPIT_URL + "/api/v1/" + path)).json());
 }
 
-describe("an invitation email", () => {
+describe.concurrent("an invitation email", () => {
   it("turns names into text on one line, without links", async () => {
     const workspaceId = await found(owner, "Forma\r\nBcc: https://evil.test/a");
     const email = newEmail();
