@@ -596,9 +596,15 @@ describe.concurrent("a run of a public agent", () => {
     const target = await create(owner, workspaceId, model, { reads: [finance] });
     const shared = await start(jay, target, "Shared and long?", true);
     const alone = await start(jay, target, "Alone and long?", false);
-    await expect.poll(async () => (await read(jay, shared)).events.length).toBeGreaterThan(1);
-
-    await owner.ask(endpoints.removeMember, { workspaceId, userId: jay.id }, null);
+    let running = false;
+    for await (const { events, run } of follow(jay, shared)) {
+      if (events.some((event) => event.position > 1)) {
+        running = run.status === "running";
+        await owner.ask(endpoints.removeMember, { workspaceId, userId: jay.id }, null);
+        break;
+      }
+    }
+    expect(running).toBe(true);
     const { conversations } = await stored(workspaceId);
     expect(conversations.map(({ id }) => id)).toEqual([shared.conversationId]);
     await expect(untilRun(owner, shared, "complete")).resolves.toMatchObject({
