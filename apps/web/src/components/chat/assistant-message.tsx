@@ -12,8 +12,8 @@ import { WorkDone } from "@/components/chat/work-done";
 import { Markdown } from "@/components/markdown";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-import { interruptionOf } from "@/lib/ask";
-import type { ChatMessage, Turn } from "@/lib/ask";
+import { continuedBy, interruptionOf } from "@/lib/ask";
+import type { Authors, ChatMessage, Turn } from "@/lib/ask";
 import { describeUsed, pauseText } from "@/lib/messages";
 import { useShell } from "@/routes/shell";
 
@@ -21,11 +21,14 @@ import { useShell } from "@/routes/shell";
 export function AssistantMessage({
   message,
   activity,
+  authors,
   isLatest,
   resume,
 }: {
   message: Extract<ChatMessage, { role: "assistant" }> | undefined;
   activity: string | undefined;
+  /** Who writes in a shared thread. Absent where only one person does. */
+  authors: Authors | undefined;
   isLatest: boolean;
   resume: (() => void) | undefined;
 }) {
@@ -48,7 +51,10 @@ export function AssistantMessage({
         </section>
       ) : null}
       {message?.continued ? (
-        <Interruption title="Paused">{pauseText[message.continued]} You continued.</Interruption>
+        <Interruption title="Paused">
+          {pauseText[message.continued.reason]} {continuedBy(message.continued.by, authors)}{" "}
+          continued.
+        </Interruption>
       ) : null}
       {ending && isFinished ? (
         <Ending

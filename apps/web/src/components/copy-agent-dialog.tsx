@@ -18,7 +18,7 @@ export function CopyAgentDialog({ agent, onClose }: { agent: Agent; onClose: () 
       from={agent}
       onOpenChange={onClose}
       onCreated={(copy) => {
-        toast.success(`${copy.name} is now also a public agent.`);
+        toast.success(`A public copy of ${agent.name} is ready.`);
         void navigate(
           copy.canEdit
             ? agentSettingsPath(workspace.id, copy.id)

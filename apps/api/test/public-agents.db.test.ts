@@ -16,6 +16,7 @@ import {
   read,
   requestsAbout,
   say,
+  setBudget,
   stored,
   untilRun,
   work,
@@ -72,6 +73,8 @@ async function addRole(
 }
 
 const byNumber = (one: unknown, other: unknown) => Number(one) - Number(other);
+
+const refused = (people: Array<string>) => [409, JSON.stringify({ error: "not_a_reader", people })];
 
 const NO_ROLES: AgentRoles = { reads: [], edits: [] };
 
@@ -468,6 +471,78 @@ describe.concurrent("a public agent", () => {
     });
   });
 
+  it("refuses words for someone who cannot open the thread, and names them", async () => {
+    const { workspaceId, owner, finance, model } = await team();
+    const [inside, outside] = await Promise.all([person("Ana Rivera"), person("Ana Berg")]);
+    await join(owner, workspaceId, inside);
+    await join(owner, workspaceId, outside);
+    await saveRole(owner, workspaceId, finance, "Finance", [jay, inside]);
+    const target = await create(owner, workspaceId, model, { reads: [finance] });
+    const tag = workspaceId.slice(0, 6);
+    // Alex and Ana Berg are not in Finance. Nothing is stored, and nobody is picked instead.
+    const opening = { workspaceId, conversationId: randomUUID() };
+    const input = { agentId: target.agentId, shared: true };
+    for (const [question, names] of [
+      [`@Alex about ${tag}`, ["Alex"]],
+      [`@Ana about ${tag}`, ["Ana Berg"]],
+      [`@ana berg about ${tag}`, ["Ana Berg"]],
+    ] as const) {
+      await expect(
+        outcome(jay.call(endpoints.ask, opening, { ...input, question })),
+      ).resolves.toEqual(refused([...names]));
+    }
+    await expect(threadsWith(jay, target)).resolves.toEqual([]);
+
+    const thread = await start(jay, target, `First ${tag}`, true);
+    await untilRun(jay, thread, "complete");
+    const before = sentAbout(tag).length;
+    const id = randomUUID();
+    await expect(
+      outcome(jay.call(endpoints.say, thread, { id, text: `@Ana look ${tag}` })),
+    ).resolves.toEqual(refused(["Ana Berg"]));
+    await expect(read(jay, thread)).resolves.toMatchObject({ run: { status: "complete" } });
+    expect((await read(jay, thread)).events.filter(({ kind }) => kind === "note")).toEqual([]);
+    expect(sentAbout(tag)).toHaveLength(before);
+    // The whole name of the one who can read it goes through, also under the same ID.
+    await expect(say(jay, thread, `@Ana Rivera look ${tag}`, id)).resolves.toMatchObject({
+      events: expect.arrayContaining([expect.objectContaining({ kind: "note", to: [inside.id] })]),
+    });
+    // The owner reads every page, so words for her always arrive.
+    await say(jay, thread, `@Mira and you ${tag}`);
+    await expect(jobsOf(thread)).resolves.toHaveLength(1);
+  });
+
+  it("opens with words for a teammate when the budget is used up, and asks for it at the question", async () => {
+    const { workspaceId, owner, model } = await team("steps-1");
+    const target = await create(owner, workspaceId, model);
+    const tag = workspaceId.slice(0, 6);
+    await untilRun(owner, await start(owner, target, `Spend ${tag}`, true), "complete");
+    await setBudget(owner, workspaceId, { unit: "usd", amount: 0.000001 });
+    await expect(
+      outcome(
+        jay.call(
+          endpoints.ask,
+          { workspaceId, conversationId: randomUUID() },
+          { agentId: target.agentId, shared: true, question: `More ${tag}?` },
+        ),
+      ),
+    ).resolves.toEqual(problem(409, "budget_used_up"));
+    const thread = { workspaceId, conversationId: randomUUID() };
+    await expect(
+      jay.ask(endpoints.ask, thread, {
+        agentId: target.agentId,
+        shared: true,
+        question: `@Mira an idea ${tag}`,
+      }),
+    ).resolves.toMatchObject({ model, run: { status: "complete" }, events: [{ kind: "note" }] });
+    await expect(
+      outcome(jay.call(endpoints.say, thread, { id: randomUUID(), text: `And ${tag}?` })),
+    ).resolves.toEqual(problem(409, "budget_used_up"));
+    await setBudget(owner, workspaceId, null);
+    await say(jay, thread, `And ${tag}?`);
+    await untilRun(jay, thread, "complete");
+  });
+
   it("is shared or only for one person from its first question on", async () => {
     const { workspaceId, model } = await team();
     const target = await create(jay, workspaceId, model);
@@ -601,6 +676,24 @@ describe.concurrent("a run of a public agent", () => {
       signedOut = Date.now();
     }
     expect(Date.now() - signedOut).toBeLessThan(5000);
+  });
+
+  it("ends a stream soon after its reader signed out, also while the model says nothing", async () => {
+    const { workspaceId, owner, model } = await team("steps-2-every-8000");
+    const target = await create(owner, workspaceId, model);
+    const thread = await start(owner, target, `Slowly ${workspaceId}`, true);
+    let signedOut = 0;
+    for await (const { run } of follow(owner, thread)) {
+      if (run.status === "running" && signedOut === 0) {
+        // The model takes eight seconds for its first word, so nothing changes from here on.
+        await sleep(1500);
+        await owner.send("POST", "/api/auth/sign-out", {});
+        signedOut = Date.now();
+      }
+    }
+    expect(signedOut).toBeGreaterThan(0);
+    expect(Date.now() - signedOut).toBeLessThan(3000);
+    await jay.ask(endpoints.stopRun, thread, { runId: (await read(jay, thread)).run.id });
   });
 
   it("follows a quiet thread, and sends only what is new after some looks at nothing", async () => {

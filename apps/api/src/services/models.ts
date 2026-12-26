@@ -350,6 +350,7 @@ async function openModel(
   models: WorkspaceRecords["models"],
   workspaceId: string,
   picked: AskModel,
+  isFree = false,
 ): Promise<Found<Unusable>> {
   const connection = await models.connection(picked.connectionId);
   const found = connection?.models.find(({ name }) => name === picked.model);
@@ -363,7 +364,7 @@ async function openModel(
     return { refusal: "model_failed" };
   }
   const [budget, used] = [await models.budget(), await models.used()];
-  if (budget && used[budget.unit] >= budget.amount) {
+  if (!isFree && budget && used[budget.unit] >= budget.amount) {
     return { refusal: "budget_used_up" };
   }
   return {
@@ -378,15 +379,19 @@ async function openModel(
   };
 }
 
-/** A model that someone picked, or why nobody can use it right now. */
+/**
+ * A model that someone picked, or why nobody can use it right now. `isFree` is for a thread that
+ * opens with words for a teammate: it keeps this model and asks it nothing, so no budget counts.
+ */
 export const findModel = (
   runtime: Runtime,
   reader: Reader,
   workspaceId: string,
   picked: AskModel | null,
+  isFree = false,
 ): Promise<Found<Unusable>> =>
   asOwner(runtime, reader, workspaceId, async (models) =>
-    picked ? openModel(runtime, models, workspaceId, picked) : { refusal: "model_removed" },
+    picked ? openModel(runtime, models, workspaceId, picked, isFree) : { refusal: "model_removed" },
   );
 
 /** The model that the owner picked for everyone. */

@@ -57,7 +57,13 @@ export function Thread({
     <Chat
       messages={messagesOf(turns)}
       activity={isWorking ? activityOf(run) : undefined}
-      ending={interruption ? `${interruption.title}. ${interruption.text}` : "The answer is ready."}
+      ending={
+        interruption
+          ? `${interruption.title}. ${interruption.text}`
+          : latest?.question === undefined
+            ? undefined
+            : "The answer is ready."
+      }
       authors={authors}
       composer={{
         label: "Message",

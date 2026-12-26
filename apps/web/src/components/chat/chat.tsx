@@ -15,15 +15,11 @@ import { AssistantMessage } from "@/components/chat/assistant-message";
 import { Composer } from "@/components/chat/composer";
 import { ErrorText } from "@/components/feedback";
 import { Button } from "@/components/ui/button";
-import type { ChatMessage } from "@/lib/ask";
+import { latestAnswer } from "@/lib/ask";
+import type { Authors, ChatMessage } from "@/lib/ask";
 import { formatNames } from "@/lib/messages";
 
 /** Who wrote in a thread that several people share. Absent where only one person writes. */
-export interface Authors {
-  me: string;
-  names: Record<string, string>;
-}
-
 const toThreadMessage = ({ id, role, text }: ChatMessage): ThreadMessageLike => ({
   id,
   role,
@@ -141,8 +137,9 @@ export function Chat({
                     return (
                       <AssistantMessage
                         message={own}
-                        isLatest={own === undefined || own === messages.at(-1)}
+                        isLatest={own === undefined || own === latestAnswer(messages)}
                         activity={activity}
+                        authors={authors}
                         resume={resume}
                       />
                     );
@@ -203,7 +200,7 @@ function UserMessage({
     >
       {name || isNote ? (
         <p className="px-2 text-xs text-muted-foreground wrap-anywhere">
-          {isNote ? `${name ?? "You"} to ${readers || "a teammate"} · not for the agent` : name}
+          {isNote ? `${name ?? "You"} to ${readers || "a teammate"} · starts no work` : name}
         </p>
       ) : null}
       <div

@@ -410,13 +410,20 @@ function RolesForm({ agent, readRoles }: { agent: Agent; readRoles: Array<ReadRo
   const { missing, canEdit } = useAccessWith(roles, readRoles);
   const isOutOfReach = missing.length > 0 && !canEdit;
   const opensToAll = saved.reads.length > 0 && roles.reads.length === 0;
-  const [isAsking, setIsAsking] = useState(false);
+  /**
+   * What the question about opening the agent to everyone was asked for. Once the saved roles are
+   * others, the question is gone, and someone has to choose Save over it first.
+   */
+  const [asked, setAsked] = useState<{ on: AgentRoles; roles: AgentRoles } | null>(null);
+  const asking = asked?.on === saved ? asked : null;
+  const isAsking = asking !== null;
   const target = { workspaceId: workspace.id, agentId: agent.id };
   const change = useChange(workspace.id, async () => {
-    const { reads, edits } = roles;
+    const { reads, edits } = asking?.roles ?? roles;
     try {
       // Naming what is there now is how someone saves over the choice of another editor.
-      const changed = await call(endpoints.setAgentRoles, target, { reads, edits, base: saved });
+      const base = asking?.on ?? saved;
+      const changed = await call(endpoints.setAgentRoles, target, { reads, edits, base });
       client.setQueryData(agentQuery(workspace.id, agent.id).queryKey, changed);
       draft.set(false);
       setWritten(null);
@@ -440,7 +447,8 @@ function RolesForm({ agent, readRoles }: { agent: Agent; readRoles: Array<ReadRo
       return;
     }
     if (opensToAll) {
-      setIsAsking(true);
+      change.reset();
+      setAsked({ on: saved, roles });
     } else {
       change.mutate(undefined, { onSuccess: onSaved });
     }
@@ -521,7 +529,9 @@ function RolesForm({ agent, readRoles }: { agent: Agent; readRoles: Array<ReadRo
       )}
       <Confirm
         isOpen={isAsking}
-        onOpenChange={setIsAsking}
+        onOpenChange={() => {
+          setAsked(null);
+        }}
         icon={Check}
         title={`Let everyone use ${agent.name}?`}
         body={`Without a role to read with, everyone in ${workspace.name} can use this agent and read its shared threads, also what it answered from pages they cannot open.`}

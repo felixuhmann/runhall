@@ -137,8 +137,8 @@ export type ChatMessage =
       /** What was done since the message above. */
       work: Array<Work>;
       text: string;
-      /** Why it paused here, before the person continued. */
-      continued?: PauseReason | undefined;
+      /** Why it paused here, before someone continued, and who did. */
+      continued?: { reason: PauseReason; by: string } | undefined;
       /** Only the last message of a question says how that ended. */
       ending?: Turn;
     };
@@ -159,7 +159,8 @@ export const messagesOf = (turns: Array<Turn>): Array<ChatMessage> =>
         work.push(entry);
         continue;
       }
-      const continued = entry.kind === "continued" ? entry.reason : undefined;
+      const continued =
+        entry.kind === "continued" ? { reason: entry.reason, by: entry.by } : undefined;
       if (work.length > 0 || continued) {
         const id = `${run.id}-${entry.position}-work`;
         messages.push({
@@ -184,6 +185,23 @@ export const messagesOf = (turns: Array<Turn>): Array<ChatMessage> =>
     });
     return [...messages, ...after.map((note) => said(run, note))];
   });
+
+/**
+ * The answer that Continue and what goes on right now belong to. Words for a teammate can follow
+ * it, and the run is still the one that waits.
+ */
+export const latestAnswer = (messages: Array<ChatMessage>) =>
+  messages.findLast(({ role }) => role === "assistant");
+
+/** Who writes in a shared thread, and which of them reads this. */
+export interface Authors {
+  me: string;
+  names: Record<string, string>;
+}
+
+/** Who continued, for one reader. Only a shared thread has names. */
+export const continuedBy = (by: string, authors: Authors | undefined) =>
+  !authors || by === authors.me ? "You" : (authors.names[by] ?? "Someone");
 
 const said = (
   run: Run,

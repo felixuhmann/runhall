@@ -16,7 +16,9 @@ export function useConversation(workspaceId: string, conversationId: string) {
   // Each run has its own stream. A shared thread is followed all the time, because teammates write
   // in it too.
   const openRunId = run && isUnderWay(run.status) ? run.id : undefined;
-  const isFollowed = openRunId !== undefined || query.data?.shared === true;
+  // Once the thread is gone for this person, nothing is tried again. Other failures pass.
+  const isGone = codeOf(query.error) === "not_found";
+  const isFollowed = !isGone && (openRunId !== undefined || query.data?.shared === true);
 
   useEffect(() => {
     if (!isFollowed) {

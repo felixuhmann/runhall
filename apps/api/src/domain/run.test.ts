@@ -234,6 +234,7 @@ describe("what the model gets in a shared thread", () => {
       step([{ role: "assistant", content: "Fifty." }], { seen: 2 }),
       note("@Jay thanks", MIRA, [JAY]),
       continued("Go on"),
+      continued(),
     );
     expect(toMessages(events, names).map(({ content }) => content)).toEqual([
       "Jay Patel: What did we pay?",
@@ -241,6 +242,7 @@ describe("what the model gets in a shared thread", () => {
       "Fifty.",
       "Mira Klein to Jay Patel: @Jay thanks",
       "Jay Patel: Go on",
+      "Jay Patel: Continue.",
     ]);
   });
 

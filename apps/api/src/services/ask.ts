@@ -68,12 +68,35 @@ async function describe(
   });
 }
 
-/** The teammates that words in a shared thread are for. Nobody when they are for the agent. */
-const teammatesIn = async (records: WorkspaceRecords, said: string) =>
-  noteTo(
-    (await records.members()).map(({ userId, user }) => ({ id: userId, name: user.name })),
-    said,
-  );
+/**
+ * The teammates that words in a shared thread are for. Nobody when they are for the agent. Everyone
+ * named has to be able to open the thread. Otherwise the words would look delivered to someone who
+ * never sees them, so they are refused with the names, and the writer decides.
+ */
+async function teammatesIn(records: WorkspaceRecords, agentId: string, said: string) {
+  if (!said.startsWith("@")) {
+    return [];
+  }
+  const members = (await records.members()).map(({ userId, user }) => ({
+    id: userId,
+    name: user.name,
+  }));
+  const to = noteTo(members, said);
+  const people = [];
+  for (const { id, name } of members.filter((member) => to.includes(member.id))) {
+    const isReader = await records.actingAs(
+      id,
+      async () => (await records.agents.find(agentId))?.canUse ?? false,
+    );
+    if (!isReader) {
+      people.push(name);
+    }
+  }
+  if (people.length > 0) {
+    throw new Problem("not_a_reader", { people });
+  }
+  return to;
+}
 
 export async function ask(
   runtime: Runtime,
@@ -88,9 +111,21 @@ export async function ask(
         agentFor(entry, actor, agentId),
       )
     : null;
+  const to =
+    shared && agentId
+      ? await enter(database, { ...request, lock: "shared" }, ({ records }) =>
+          teammatesIn(records, agentId, question),
+        )
+      : [];
   // An agent without a model says so. It never works on the default of Ask instead.
   const found = await (model || agent
-    ? findModel(runtime, { userId: actor.id }, workspaceId, model ?? agent?.model ?? null)
+    ? findModel(
+        runtime,
+        { userId: actor.id },
+        workspaceId,
+        model ?? agent?.model ?? null,
+        to.length > 0,
+      )
     : findDefaultModel(runtime, { userId: actor.id }, workspaceId));
   await database.queue.ready();
   return enter(database, { ...request, lock: "shared" }, async (entry) => {
@@ -107,7 +142,6 @@ export async function ask(
         throw new Problem("refusal" in found ? found.refusal : "changed_elsewhere");
       }
     } else {
-      const to = shared ? await teammatesIn(records, question) : [];
       const isAsked = await runs.ask(
         { userId: actor.id, version: current?.number ?? null },
         { conversationId, runId: randomUUID() },
@@ -183,7 +217,10 @@ export async function say(
       throw new Problem("already_created");
     }
     const thread = await runs.thread(conversationId);
-    const to = text !== null && thread?.shared ? await teammatesIn(records, text) : [];
+    const to =
+      text !== null && thread?.shared && thread.agent
+        ? await teammatesIn(records, thread.agent.id, text)
+        : [];
     if (text !== null && to.length > 0) {
       if (!said) {
         await runs.addNote({ conversationId, runId }, { id, text, by: actor.id, to });
@@ -283,7 +320,8 @@ export function stopRun(
 /**
  * Every look checks access again, so the stream ends for someone who lost a role or left. A shared
  * thread is followed while nothing runs too, with a look at its last position and status only.
- * A look that finds nothing new yields null, so that whoever sends can check the session as well.
+ * A look that finds nothing new yields null, also while a model says nothing, so that whoever sends
+ * can check the session as well.
  */
 export async function* followConversation(
   runtime: Runtime,
@@ -315,6 +353,8 @@ export async function* followConversation(
       if (events.length > 0 || state !== shown) {
         shown = state;
         yield { position, conversation };
+      } else {
+        yield null;
       }
       if (!isUnderWay(run.status) && !conversation.shared) {
         return;

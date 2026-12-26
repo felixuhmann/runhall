@@ -215,9 +215,11 @@ function messagesOf(row: Saved, index: number, ordered: Array<Saved>, names: Nam
   if (event.kind === "stopped") {
     return [{ role: "assistant", content: event.content.text, position }];
   }
-  return event.kind === "continued" && event.content.text === null
-    ? [user("Continue.", position)]
-    : wordsOf(row, names);
+  if (event.kind === "continued" && event.content.text === null) {
+    const name = names?.get(event.content.by);
+    return [user(name ? `${name}: Continue.` : "Continue.", position)];
+  }
+  return wordsOf(row, names);
 }
 
 function withoutReasoning(message: ModelMessage): ModelMessage {

@@ -68,11 +68,11 @@ export function Roles() {
                     key={role.id}
                     role={role}
                     members={members}
-                    agents={agents.flatMap(({ name, access }) =>
-                      access.kind === "public" &&
-                      [...access.reads, ...access.edits].includes(role.id)
-                        ? [name]
-                        : [],
+                    reading={agents.flatMap(({ name, access }) =>
+                      access.kind === "public" && access.reads.includes(role.id) ? [name] : [],
+                    )}
+                    editing={agents.flatMap(({ name, access }) =>
+                      access.kind === "public" && access.edits.includes(role.id) ? [name] : [],
                     )}
                     isManager={isManager}
                   />
@@ -104,13 +104,16 @@ export function Roles() {
 function RoleItem({
   role,
   members,
-  agents,
+  reading,
+  editing,
   isManager,
 }: {
   role: ReadRole;
   members: Array<Member>;
-  /** The names of the agents that read with this role or are edited by it. */
-  agents: Array<string>;
+  /** The names of the agents that read with this role. */
+  reading: Array<string>;
+  /** The names of the agents that people in this role can edit. */
+  editing: Array<string>;
   isManager: boolean;
 }) {
   const people = members.filter(({ userId }) => role.memberIds.includes(userId));
@@ -127,8 +130,13 @@ function RoleItem({
         <ItemDescription>
           {people.length > 0 ? formatNames(people.map(({ name }) => name)) : "Nobody yet"}
         </ItemDescription>
-        {agents.length > 0 ? (
-          <ItemDescription>Used by {formatNames(agents)}</ItemDescription>
+        {reading.length > 0 ? (
+          <ItemDescription>
+            {formatNames(reading)} {reading.length === 1 ? "reads" : "read"} with it
+          </ItemDescription>
+        ) : null}
+        {editing.length > 0 ? (
+          <ItemDescription>Its people can edit {formatNames(editing)}</ItemDescription>
         ) : null}
       </ItemContent>
       {isManager ? (

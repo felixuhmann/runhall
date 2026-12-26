@@ -603,6 +603,7 @@ export const problemCode = z.enum([
   "seats_full",
   "role_exists",
   "role_held",
+  "not_a_reader",
   "page_loop",
   "wrong_account",
   "mail_failed",
@@ -620,5 +621,12 @@ export const problemCode = z.enum([
   "model_failed",
 ]);
 export type ProblemCode = z.infer<typeof problemCode>;
-/** `agents` comes with `role_held` and names the agents that have the role. */
-export const problem = z.object({ error: problemCode, agents: z.array(z.string()).optional() });
+/**
+ * `agents` comes with `role_held` and names the agents that have the role. `people` comes with
+ * `not_a_reader` and names the teammates a note is for who cannot open its thread.
+ */
+export const problem = z.object({
+  error: problemCode,
+  agents: z.array(z.string()).optional(),
+  people: z.array(z.string()).optional(),
+});

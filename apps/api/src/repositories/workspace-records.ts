@@ -44,12 +44,15 @@ export function workspaceRecords(
 
     /**
      * Runs `work` with the access of someone else, whose threads the acting person cannot see. Only
-     * for ending what they no longer may do.
+     * for ending what they no longer may do, and for asking what they can open.
      */
-    actingAs: async (userId: string, work: () => Promise<void>) => {
+    actingAs: async <T>(userId: string, work: () => Promise<T>): Promise<T> => {
       await enterScope(tx, { userId, workspaceId });
-      await work();
-      await enterScope(tx, scope);
+      try {
+        return await work();
+      } finally {
+        await enterScope(tx, scope);
+      }
     },
 
     /** Holds until the transaction ends. Queries after it see what the previous holder committed. */

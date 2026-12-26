@@ -2,7 +2,9 @@ import type { Conversation } from "@company/shared";
 import { describe, expect, it } from "vite-plus/test";
 import {
   activityOf,
+  continuedBy,
   interruptionOf,
+  latestAnswer,
   mergeConversation,
   mergeResponse,
   messagesOf,
@@ -283,10 +285,43 @@ describe("the messages of a conversation", () => {
     };
     expect(messages([question, before, continued])).toMatchObject([
       { role: "user" },
-      { role: "assistant", work: [before], continued: "model_failed" },
+      { role: "assistant", work: [before], continued: { reason: "model_failed", by: mira } },
       { role: "assistant", work: [], text: "" },
     ]);
   });
+
+  it("names whoever continued to everyone else, and says You to the one who did", () => {
+    const authors = { me: mira, names: { [mira]: "Mira Klein", [jay]: "Jay Patel" } };
+    expect(continuedBy(mira, authors)).toBe("You");
+    expect(continuedBy(jay, authors)).toBe("Jay Patel");
+    expect(continuedBy(jay, undefined)).toBe("You");
+  });
+
+  it.each([
+    // After the step limit the last step is an answer, and the words stand below it.
+    ["too_many_steps", "user"],
+    ["budget_used_up", "assistant"],
+  ] as const)(
+    "keeps Continue with the run that is paused for %s when words for a teammate follow",
+    (reason, last) => {
+      const note = {
+        position: 3,
+        kind: "note" as const,
+        text: "@Mira thanks",
+        by: jay,
+        to: [mira],
+      };
+      const shown = messages([question, step(2, { text: "So far." }), note], {
+        status: "paused",
+        reason,
+      });
+      expect(shown.at(-1)?.role).toBe(last);
+      expect(latestAnswer(shown)).toMatchObject({
+        role: "assistant",
+        ending: { run: { status: "paused", reason } },
+      });
+    },
+  );
 
   it("gives every message its own ID, which stays when more happens", () => {
     const ids = messages([question, before, added]).map(({ id }) => id);
