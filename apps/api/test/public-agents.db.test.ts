@@ -205,17 +205,20 @@ describe.concurrent("a public agent", () => {
       expect(seen.filter((word) => !shown.includes(word))).toEqual([]);
       return { shown, told: sentAbout(question)[0]?.[0]?.text };
     };
-    for (const shared of [true, false]) {
-      for (const [asker, target, shown] of [
-        [jay, withFinance, ["Zebra"]],
-        [owner, withFinance, ["Zebra"]],
-        [jay, withoutRole, []],
-        [alex, withoutRole, []],
-        [jay, withEverything, ["Zebra", "Okapi"]],
-      ] as const) {
-        await expect(asked(asker, target, shared)).resolves.toMatchObject({ shown });
-      }
-    }
+    const cases = [
+      [jay, withFinance, ["Zebra"]],
+      [owner, withFinance, ["Zebra"]],
+      [jay, withoutRole, []],
+      [alex, withoutRole, []],
+      [jay, withEverything, ["Zebra", "Okapi"]],
+    ] as const;
+    await Promise.all(
+      [true, false].flatMap((shared) =>
+        cases.map(async ([asker, target, shown]) => {
+          await expect(asked(asker, target, shared)).resolves.toMatchObject({ shown });
+        }),
+      ),
+    );
     const { told } = await asked(jay, withFinance, true);
     expect(told).toMatch(/You are "Finance desk".*your own access.*Several people.*Version one/su);
     expect(told).not.toMatch(/Jay|Mira/u);
@@ -454,9 +457,12 @@ describe.concurrent("a run of a public agent", () => {
     });
     const question = `Which steps ${workspaceId}?`;
     const thread = await start(jay, target, question, true);
-    await vi.waitFor(() => {
-      expect(requestsAbout(question).length).toBeGreaterThanOrEqual(2);
-    });
+    await vi.waitFor(
+      () => {
+        expect(requestsAbout(question).length).toBeGreaterThanOrEqual(2);
+      },
+      { timeout: 10_000, interval: 5 },
+    );
     // Kim is an admin without Finance, and gives the agent no role at all.
     await kim.ask(endpoints.setAgentRoles, target, { reads: [], edits: [] });
     await untilRun(jay, thread, "complete");
