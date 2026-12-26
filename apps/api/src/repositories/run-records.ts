@@ -48,10 +48,10 @@ const storable = (content: object) =>
     ),
   );
 
-/** One person's conversations inside one transaction. Row-level security leaves out all others. */
 /** What goes on, or could be continued. */
 export const OPEN: Array<RunStatus> = ["queued", "running", "paused"];
 
+/** One person's conversations inside one transaction. Row-level security leaves out all others. */
 export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
   const held = ({ runId, claim }: Claim) =>
     ({ workspaceId, id: runId, claim, status: "running" }) satisfies Prisma.RunWhereInput;
