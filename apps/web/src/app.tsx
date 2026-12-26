@@ -1,10 +1,10 @@
 import type { Me } from "@company/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { lazy, useEffect } from "react";
-import { Navigate, Outlet, Route, Routes, useLocation, useSearchParams } from "react-router";
+import { Navigate, Outlet, Route, Routes, useLocation } from "react-router";
 import { AccountFrame } from "@/components/account-frame";
 import { Loaded, Unavailable } from "@/components/feedback";
-import { accountPath, safeNext } from "@/lib/next";
+import { accountPath, useAccountSearch } from "@/lib/next";
 import { dropWorkspaces, followOtherWindows, meQuery } from "@/lib/queries";
 import { InboxScreen, Welcome } from "@/routes/inbox";
 import { InstallationSettings } from "@/routes/installation";
@@ -103,8 +103,8 @@ function OutsideWorkspaces({ me }: { me: Me | null }) {
 }
 
 function Continue() {
-  const [search] = useSearchParams();
-  return <Navigate to={safeNext(search.get("next"))} replace />;
+  const { next } = useAccountSearch();
+  return <Navigate to={next} replace />;
 }
 
 function SignInFirst() {

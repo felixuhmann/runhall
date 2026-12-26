@@ -66,7 +66,7 @@ export function DocumentEditor({
 
   useImperativeHandle(ref, () => ({
     read: () => ({
-      title: titleBox.current?.value ?? start.title,
+      title,
       body: text.current?.read() ?? start.body,
     }),
     caret: () =>
@@ -74,10 +74,14 @@ export function DocumentEditor({
   }));
   useEffect(() => {
     if (caret === "title") {
-      titleBox.current?.focus();
-      if (start.title === NEW_PAGE_TITLE) {
-        titleBox.current?.select();
-      }
+      // If the panel of Search goes away in this very moment, it has already queued giving the focus
+      // back to its button. This must come after that.
+      queueMicrotask(() => {
+        titleBox.current?.focus();
+        if (start.title === NEW_PAGE_TITLE) {
+          titleBox.current?.select();
+        }
+      });
     } else if (caret !== null) {
       text.current?.focus(caret);
     }
@@ -109,25 +113,17 @@ export function DocumentEditor({
       {notice}
       {canFormat ? (
         <RichText
+          ref={text}
           start={start.body}
           session={{ ...controls, save: onSave }}
           panel={panel}
           pageId={pageId}
           tools={tools}
           onEdit={onEdit}
-          onReady={(handle) => {
-            text.current = handle;
-          }}
         />
       ) : (
         <>
-          <PlainText
-            start={start.body}
-            onEdit={onEdit}
-            onReady={(handle) => {
-              text.current = handle;
-            }}
-          />
+          <PlainText ref={text} start={start.body} onEdit={onEdit} />
           <PageRelations workspaceId={workspace.id} pageId={pageId} />
         </>
       )}
@@ -190,17 +186,18 @@ function TitleBox({
 
 /** For text that would freeze or crash the editor. */
 function PlainText({
+  ref,
   start,
   onEdit,
-  onReady,
 }: {
+  ref: Ref<TextHandle>;
   start: string;
   onEdit: () => void;
-  onReady: (text: TextHandle) => void;
 }) {
   const area = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => {
-    onReady({
+  useImperativeHandle(
+    ref,
+    () => ({
       read: () => area.current?.value ?? start,
       caret: () =>
         document.activeElement === area.current ? (area.current?.selectionStart ?? null) : null,
@@ -208,10 +205,9 @@ function PlainText({
         area.current?.focus();
         area.current?.setSelectionRange(caret, caret);
       },
-    });
-    // Its parts read the box when they are called, so once is enough.
-    // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    }),
+    [start],
+  );
   return (
     <FormField
       label="Text"

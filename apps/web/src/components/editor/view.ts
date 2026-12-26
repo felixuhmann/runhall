@@ -26,12 +26,10 @@ function stored(): View {
 /** How this person likes to write, kept in this browser. */
 export function useView() {
   const [view, setView] = useState(stored);
-  const change = (next: (view: View) => Partial<View>) => {
-    setView((now) => {
-      const changed = { ...now, ...next(now) };
-      localStorage.setItem(KEY, JSON.stringify(changed));
-      return changed;
-    });
+  const change = (next: Partial<View>) => {
+    const changed = { ...view, ...next };
+    localStorage.setItem(KEY, JSON.stringify(changed));
+    setView(changed);
   };
   return { view, change };
 }
@@ -48,7 +46,7 @@ export function elementAt(part: EventTarget | null): Element | null {
 }
 
 /** The part of the screen that scrolls the page. */
-export function scrollerOf(element: HTMLElement | null): HTMLElement | null {
+function scrollerOf(element: HTMLElement | null): HTMLElement | null {
   let next = element?.parentElement ?? null;
   while (next && getComputedStyle(next).overflowY !== "auto") {
     next = next.parentElement;
@@ -57,13 +55,13 @@ export function scrollerOf(element: HTMLElement | null): HTMLElement | null {
 }
 
 /** Opens a page where this window last left it. */
-export function useScrollMemory(editor: Editor, name: string | undefined) {
+export function useScrollMemory(editor: Editor, pageId: string) {
   useEffect(() => {
     const scroller = editor.isDestroyed ? null : scrollerOf(editor.view.dom);
-    if (!scroller || !name) {
+    if (!scroller) {
       return;
     }
-    const key = `runhall-scroll-${name}`;
+    const key = `runhall-scroll-${pageId}`;
     scroller.scrollTop = Number(sessionStorage.getItem(key) ?? 0);
     const remember = () => {
       // Without its text the page is short and jumps to the top by itself.
@@ -75,5 +73,5 @@ export function useScrollMemory(editor: Editor, name: string | undefined) {
     return () => {
       scroller.removeEventListener("scroll", remember);
     };
-  }, [editor, name]);
+  }, [editor, pageId]);
 }

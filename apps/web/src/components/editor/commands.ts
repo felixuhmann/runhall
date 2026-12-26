@@ -59,7 +59,7 @@ export type Panel =
 /** What the menu of the page can change about the editor. */
 export interface Controls {
   view: View;
-  changeView: (next: (view: View) => Partial<View>) => void;
+  changeView: (next: Partial<View>) => void;
   /** Null closes whatever is open. */
   open: (panel: Panel | null) => void;
 }
@@ -194,8 +194,8 @@ const toggle = (id: string, label: string, icon: LucideIcon, setting: keyof View
   icon,
   group: "View",
   isActive: ({ view }) => view[setting],
-  run: ({ changeView }) => {
-    changeView((view) => ({ [setting]: !view[setting] }));
+  run: ({ view, changeView }) => {
+    changeView({ [setting]: !view[setting] });
   },
 });
 
@@ -469,6 +469,9 @@ export function fitOf(typed: string, { label, group, hint, keywords }: EditorCom
   return [group, hint, keywords].join(" ").toLowerCase().includes(wanted) ? 0.3 : 0;
 }
 
-export const blockCommands = allCommands.filter(
-  ({ group }) => group === "Blocks" || group === "Insert",
-);
+/** The blocks to offer for what someone typed after `/`, best first. */
+export const blocksFor = (typed: string) =>
+  allCommands
+    .filter(({ group }) => group === "Blocks" || group === "Insert")
+    .filter((command) => fitOf(typed, command) > 0)
+    .toSorted((one, other) => fitOf(typed, other) - fitOf(typed, one));

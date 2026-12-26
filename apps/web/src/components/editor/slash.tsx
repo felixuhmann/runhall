@@ -4,16 +4,11 @@ import type { SuggestionProps } from "@tiptap/suggestion";
 import { cn } from "cn";
 import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { blockCommands, fitOf } from "./commands.ts";
+import { blocksFor } from "./commands.ts";
 import type { EditorCommand, Session } from "./commands.ts";
 
 const key = new PluginKey("slash");
 const [WIDTH, HEIGHT, GAP] = [288, 320, 6];
-
-const matching = (query: string) =>
-  blockCommands
-    .filter((command) => fitOf(query, command) > 0)
-    .toSorted((one, other) => fitOf(query, other) - fitOf(query, one));
 
 /** The blocks someone can add, listed while they type `/` and part of a name. */
 export function SlashMenu({ session }: { session: Session }) {
@@ -58,7 +53,7 @@ export function SlashMenu({ session }: { session: Session }) {
         const { parent } = state.selection.$from;
         return !parent.type.spec.code && !editor.isActive("table") && !editor.isActive("code");
       },
-      items: ({ query }) => matching(query),
+      items: ({ query }) => blocksFor(query),
       command: ({ range, props }) => {
         editor.chain().focus().deleteRange(range).run();
         choose(props);

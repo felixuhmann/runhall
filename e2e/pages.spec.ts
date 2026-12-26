@@ -335,6 +335,29 @@ test("a person formats a page with the keyboard and finds it the same after a re
   await textOf(page).getByRole("checkbox").check();
   await saveNow(page);
   expect((await stored(page)).body).toBe(body.replace("[ ]", "[x]"));
+
+  const paste = (type: "text/plain" | "text/html", words: string) =>
+    textOf(page).evaluate(
+      (box, copied) => {
+        const clipboardData = new DataTransfer();
+        clipboardData.setData(copied.type, copied.words);
+        box.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true }));
+      },
+      { type, words },
+    );
+  await addPage(page, "Pasted", "");
+  await textOf(page).click();
+  await paste("text/plain", "Name\tDays\nAna\t3");
+  await textOf(page).getByRole("cell", { name: "3" }).click();
+  await paste("text/plain", " or\n4");
+  await keyboard.press("ControlOrMeta+Enter");
+  await paste("text/plain", "## From Markdown\n\nWith **bold** words");
+  await keyboard.press("Enter");
+  await paste("text/html", '<b id="docs-internal-guid-1"><p>From <i>Docs</i></p></b>');
+  await saveNow(page);
+  expect((await stored(page)).body).toBe(
+    "| Name | Days |\n| - | - |\n| Ana | 3 or 4 |\n\n## From Markdown\n\nWith **bold** words\n\nFrom *Docs*",
+  );
 });
 
 test("writing saves by itself, and a selection can be found, replaced and formatted", async ({
@@ -497,6 +520,12 @@ test("leaving a page saves it first, and asks only when that fails", async ({ br
   const { page } = mira;
   await signUp(mira);
   await page.goto((await createWorkspace(page, "Forma Studio")) + "/inbox");
+  const plan = await send(page, "POST", pagesApi(page), {
+    title: "Plan",
+    body: "",
+    parentId: null,
+    access: { kind: "everyone" },
+  });
   await page.getByRole("link", { name: "Company brain" }).click();
   await textOf(page).fill("Written in a hurry");
   await page.getByRole("link", { name: "Inbox" }).click();
@@ -532,8 +561,17 @@ test("leaving a page saves it first, and asks only when that fails", async ({ br
   await closing;
   await expect(textOf(page)).toHaveText("A long draft");
 
+  // The draft was given up, so it does not stand in the way of what the next page has to say.
+  const { origin } = new URL(page.url());
+  await page.request.delete(`${pagesApi(page)}/${plan.id}`, { headers: { origin } });
+  await inList(page, "Plan").click();
+  await button(page, "Leave without saving").click();
+  await expect(unavailable(page)).toBeVisible();
+
+  await inList(page, "Home").click();
+  await textOf(page).fill("A long draft");
   await choose(page, mira.name, "Sign out");
-  await dialog.getByRole("button", { name: "Leave without saving" }).click();
+  await button(page, "Leave without saving").click();
   await expect(heading(page, "Sign in")).toBeVisible();
 });
 
@@ -556,6 +594,27 @@ test("a new page is there at once and waits for its title", async ({ browser }) 
   await expect(page.getByLabel("Title", { exact: true })).toHaveValue("Ideas");
   await expect(textOf(page).getByRole("strong")).toHaveText("umbrellas");
   await expect(inList(page, "Untitled")).toHaveCount(0);
+
+  await search(page, "new page");
+  // This time the panel has faded out in the very moment in which the page opens.
+  await page.evaluate(() => {
+    const push = history.pushState.bind(history);
+    const opened = new Promise<void>((resolve) => {
+      history.pushState = (...entry) => {
+        push(...entry);
+        resolve();
+      };
+    });
+    const { getAnimations } = Element.prototype;
+    Element.prototype.getAnimations = function untilOpened() {
+      return getAnimations
+        .call(this)
+        .map((animation) => Object.defineProperty(animation, "finished", { value: opened }));
+    };
+  });
+  await page.keyboard.press("Enter");
+  await expect(page.getByLabel("Title", { exact: true })).toHaveValue("Untitled");
+  await expect(page.getByLabel("Title", { exact: true })).toBeFocused();
 });
 
 test("a page added with / links to itself by its current title", async ({ browser }) => {
@@ -633,6 +692,7 @@ test("pages are ordered and nested by dragging, or from their menu", async ({ br
   await expect(mira.getByRole("option", { name: "Alpha" })).toHaveCount(0);
   await mira.getByPlaceholder("Move below…").fill("gam");
   await mira.keyboard.press("Enter");
+  await expect(mira.getByText("Alpha is below Gamma now.")).toBeVisible();
   await expect(below(mira, "Gamma", "Alpha")).toBeVisible();
   await expect(mira.getByRole("navigation", { name: "Breadcrumb" })).toHaveText("BetaGammaAlpha");
 
@@ -760,6 +820,28 @@ test("a lost answer never saves a change twice", async ({ browser }) => {
   await saveNow(page);
   await expect(page.getByRole("alert")).toHaveCount(0);
   expect(await stored(page)).toMatchObject({ body: "One", revision: 2 });
+
+  // The editor goes away while an answer is on its way and newer text waits behind it.
+  const sent: Array<string | null> = [];
+  const answers: Array<() => Promise<void>> = [];
+  await page.route("**/api/workspaces/*/pages/*", async (route) => {
+    sent.push(route.request().postData());
+    const response = await route.fetch();
+    answers.push(() => route.fulfill({ response }));
+  });
+  await textOf(page).fill("Two");
+  await page.keyboard.press("ControlOrMeta+s");
+  await expect.poll(() => answers.length).toBe(1);
+  await textOf(page).fill("Three");
+  const secondWindow = await page.context().newPage();
+  await secondWindow.goto("/workspaces");
+  await choose(secondWindow, mira.name, "Sign out");
+  await expect(heading(page, "Sign in")).toBeVisible();
+  const answered = page.waitForEvent("requestfinished");
+  await answers[0]?.();
+  await answered;
+  await page.reload();
+  expect(sent).toHaveLength(1);
 });
 
 test("AI goes on with a sentence and changes a selection once someone accepts it", async ({

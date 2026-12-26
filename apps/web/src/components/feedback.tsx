@@ -1,8 +1,9 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 import { CircleAlert, CircleCheck, FileQuestion, Inbox, LayoutGrid, RotateCcw } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { LinkButton, PendingButton } from "@/components/buttons";
-import { Heading, useDocumentTitle } from "@/components/heading";
+import { Heading } from "@/components/heading";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   Empty,
@@ -36,7 +37,6 @@ export function Notice({ children }: { children: string }) {
 }
 
 export function Loading() {
-  useDocumentTitle("Loading");
   return (
     <Empty>
       <Spinner />
@@ -44,25 +44,25 @@ export function Loading() {
   );
 }
 
-/** A whole screen that says one thing. */
-export function ScreenMessage({
+/** Fills a place with nothing else to show, and says why. For a whole screen the title is a `Heading`. */
+export function EmptyState({
+  icon: Icon,
   title,
   body,
-  icon = <CircleAlert />,
   children,
 }: {
-  title: string;
+  icon: LucideIcon;
+  title: ReactNode;
   body: ReactNode;
-  icon?: ReactNode;
   children?: ReactNode;
 }) {
   return (
     <Empty>
       <EmptyHeader>
-        <EmptyMedia variant="icon">{icon}</EmptyMedia>
-        <EmptyTitle className="max-w-full">
-          <Heading title={title} />
-        </EmptyTitle>
+        <EmptyMedia variant="icon">
+          <Icon aria-hidden />
+        </EmptyMedia>
+        <EmptyTitle className="max-w-full">{title}</EmptyTitle>
         <EmptyDescription>{body}</EmptyDescription>
       </EmptyHeader>
       {children ? <EmptyContent>{children}</EmptyContent> : null}
@@ -73,9 +73,9 @@ export function ScreenMessage({
 /** The one answer for anything missing, revoked or out of reach. */
 export function Unavailable({ workspace }: { workspace?: { id: string; name: string } }) {
   return (
-    <ScreenMessage
-      icon={<FileQuestion />}
-      title="This item is unavailable"
+    <EmptyState
+      icon={FileQuestion}
+      title={<Heading title="This item is unavailable" />}
       body="The link may have expired, or you may not have access."
     >
       {workspace ? (
@@ -87,31 +87,36 @@ export function Unavailable({ workspace }: { workspace?: { id: string; name: str
           Your workspaces
         </LinkButton>
       )}
-    </ScreenMessage>
+    </EmptyState>
   );
 }
 
 function Failed({ error, retry, busy }: { error: Error; retry: () => void; busy: boolean }) {
   return (
-    <ScreenMessage title="This did not load" body={explain(error)}>
+    <EmptyState
+      icon={CircleAlert}
+      title={<Heading title="This did not load" />}
+      body={explain(error)}
+    >
       <PendingButton icon={RotateCcw} pending={busy} onClick={retry}>
         Try again
       </PendingButton>
-    </ScreenMessage>
+    </EmptyState>
   );
 }
 
 /** For a screen whose code failed. */
 export function Broken({ retry }: { retry: () => void }) {
   return (
-    <ScreenMessage
-      title="This screen stopped working"
+    <EmptyState
+      icon={CircleAlert}
+      title={<Heading title="This screen stopped working" />}
       body="What you saved is safe. Try again, or open something else."
     >
       <PendingButton icon={RotateCcw} pending={false} onClick={retry}>
         Try again
       </PendingButton>
-    </ScreenMessage>
+    </EmptyState>
   );
 }
 

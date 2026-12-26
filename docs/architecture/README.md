@@ -14,7 +14,7 @@ flowchart LR
 
 Arrows show intended package boundaries. The [foundation](README.md#foundation), [shared pages](README.md#shared-pages) [model connections](README.md#model-connections) and [questions on a worker](README.md#questions-on-a-worker) are implemented. No deployment or scheduler exists.
 
-The frontend uses React Router, TanStack Query, nuqs, React Hook Form with Zod resolvers, and [default shadcn components](README.md#screens) on Tailwind. TanStack Table is installed for later use. The API has a Hono entry point and Better Auth installed. Prisma 7 is pinned to its migration workflow. Prisma 8 replaced those CLI commands. Strict TypeScript checks the packages separately. Fallow 4 uses the renamed flag `--fail-on-findings`.
+The frontend uses React Router, TanStack Query, nuqs, React Hook Form with Zod resolvers, and [default shadcn components](README.md#screens) on Tailwind. The API has a Hono entry point and Better Auth installed. Prisma 7 is pinned to its migration workflow. Prisma 8 replaced those CLI commands. Strict TypeScript checks the packages separately. Fallow 4 uses the renamed flag `--fail-on-findings`.
 
 ## Screens
 

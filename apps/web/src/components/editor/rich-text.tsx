@@ -4,7 +4,8 @@ import { keydownHandler } from "@tiptap/pm/keymap";
 import { EditorContent, ReactNodeViewRenderer, useEditor, useEditorState } from "@tiptap/react";
 import { cn } from "cn";
 import { Command as CommandIcon, Sparkles } from "lucide-react";
-import { useEffect, useEffectEvent, useRef } from "react";
+import { useEffect, useEffectEvent, useImperativeHandle, useRef } from "react";
+import type { Ref } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router";
 import { PageRelations } from "@/components/page-relations";
@@ -85,14 +86,15 @@ export interface TextHandle {
 
 /** The text of a page with everything around it that helps to write it. */
 export function RichText({
+  ref,
   start,
   session: outer,
   pageId,
   tools,
   panel,
   onEdit,
-  onReady,
 }: {
+  ref: Ref<TextHandle>;
   /** The Markdown to begin with, which `readMarkdown` accepts. */
   start: string;
   session: Omit<Session, "editor" | "addPage">;
@@ -101,7 +103,6 @@ export function RichText({
   /** Where the toolbar and the search in the text stand. */
   tools: HTMLElement | null;
   onEdit: () => void;
-  onReady: (text: TextHandle) => void;
 }) {
   const { workspace } = useShell();
   const navigate = useNavigate();
@@ -161,10 +162,7 @@ export function RichText({
   });
   const addPage = () => {
     create(pageId, (id) => {
-      // They may have gone on to another page by now.
-      if (!editor.isDestroyed) {
-        editor.chain().focus().insertContent(pageLink(id)).run();
-      }
+      editor.chain().focus().insertContent(pageLink(id)).run();
     });
   };
   const session: Session = { ...outer, editor, addPage };
@@ -172,8 +170,9 @@ export function RichText({
   useScrollMemory(editor, pageId);
   useCompletion(editor, { isOn: view.isCompleting, workspaceId: workspace.id, pageId });
 
-  const ready = useEffectEvent(() => {
-    onReady({
+  useImperativeHandle(
+    ref,
+    () => ({
       read: () => (source.current ? writeMarkdown(source.current, editor.state.doc) : start),
       caret: () => (editor.view.hasFocus() ? editor.state.selection.head : null),
       focus: (caret) => {
@@ -181,11 +180,9 @@ export function RichText({
         // The command waits for the next frame, and someone who types on would lose a letter.
         editor.view.focus();
       },
-    });
-  });
-  useEffect(() => {
-    ready();
-  }, [editor]);
+    }),
+    [editor, start],
+  );
 
   const press = useEffectEvent((event: KeyboardEvent) => {
     const target = elementAt(event.target);

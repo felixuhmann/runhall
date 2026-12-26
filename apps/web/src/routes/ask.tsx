@@ -1,4 +1,4 @@
-import { endpoints, isUnderWay } from "@company/shared";
+import { can, endpoints, isUnderWay } from "@company/shared";
 import type { AskInput, Conversation } from "@company/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { SquarePen } from "lucide-react";
@@ -71,7 +71,7 @@ function AskFailed({ error }: { error: Error }) {
   if (code === "no_model") {
     return (
       <ErrorText>
-        {workspace.role === "owner" ? (
+        {can(workspace.role, "models.manage") ? (
           <>
             Ask has no model yet.{" "}
             <Link to={`/w/${workspace.id}/settings/models`}>Choose one in Models</Link>

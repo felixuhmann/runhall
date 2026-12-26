@@ -11,7 +11,7 @@ import { pagesQuery, useChange } from "./queries.ts";
 export function useMovePage(workspaceId: string) {
   const client = useQueryClient();
   const { queryKey } = pagesQuery(workspaceId);
-  const { mutate } = useChange(
+  const { mutateAsync } = useChange(
     workspaceId,
     async (move: PageMove) => {
       const { pageId, ...place } = move;
@@ -21,10 +21,7 @@ export function useMovePage(workspaceId: string) {
     },
     "move",
   );
-  return (move: PageMove, onDone?: () => void) => {
-    mutate(move, {
-      onSuccess: () => onDone?.(),
-      onError: (error) => toast.error(explain(error)),
-    });
-  };
+  // The promise, because callbacks of `mutate` end with the dialog that closes on the choice.
+  return (move: PageMove, onDone?: () => void) =>
+    void mutateAsync(move).then(onDone, (error: unknown) => toast.error(explain(error)));
 }

@@ -184,7 +184,7 @@ export function useChange<Output, Input = void>(
   });
 }
 
-export async function forgetAccount(client: QueryClient) {
+async function forgetAccount(client: QueryClient) {
   await client.cancelQueries();
   dropWorkspaces(client);
   client.getMutationCache().clear();

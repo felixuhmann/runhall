@@ -19,7 +19,6 @@ import {
 import { Input } from "@/components/ui/input";
 import { call } from "@/lib/api";
 import { explain } from "@/lib/messages";
-import { numberOrNull } from "@/lib/numbers";
 import { useChange } from "@/lib/queries";
 import { useShell } from "@/routes/shell";
 
@@ -88,7 +87,9 @@ function BudgetForm({ unit, budget, onSaved }: BudgetProps & { onSaved: () => vo
           <Input
             {...control}
             {...form.register("amount", {
-              setValueAs: numberOrNull,
+              // Empty means no limit. The form also passes the value it began with.
+              setValueAs: (value: string | number | null) =>
+                value === null || value === "" ? null : Number(value),
               validate: (amount) =>
                 amount === null ||
                 (budgetContract.safeParse({ unit, amount }).error?.issues[0]?.message ?? true),

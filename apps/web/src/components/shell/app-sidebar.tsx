@@ -25,7 +25,7 @@ import { Link, matchPath, useLocation, useMatch } from "react-router";
 import { AccountMenu } from "@/components/account-frame";
 import { WorkspaceMark } from "@/components/names";
 import { SearchMenu } from "@/components/search-menu";
-import { AreaRail, railButtonClass } from "@/components/shell/area-rail";
+import { AreaRail, railItemClass } from "@/components/shell/area-rail";
 import { ConversationList } from "@/components/shell/conversation-list";
 import { PageTree } from "@/components/shell/page-tree";
 import { ResizeRail } from "@/components/shell/resize-rail";
@@ -59,25 +59,17 @@ interface Props {
   workspace: Workspace;
 }
 
-type Area = "inbox" | "brain" | "ask" | "settings";
+const areas = [
+  { id: "inbox", title: "Inbox", icon: Inbox, path: "inbox" },
+  { id: "brain", title: "Company brain", icon: BookOpen, path: "brain" },
+  { id: "ask", title: "Ask", icon: MessagesSquare, path: "brain/ask" },
+  { id: "settings", title: "Settings", icon: Settings, path: "settings" },
+] as const;
 
-const areaTitle = {
-  inbox: "Inbox",
-  brain: "Company brain",
-  ask: "Ask",
-  settings: "Settings",
-} satisfies Record<Area, string>;
-
-function areaOf(pathname: string): Area {
-  const isAt = (path: string) => matchPath({ path, end: false }, pathname) !== null;
-  if (isAt("/w/:workspaceId/brain/ask")) {
-    return "ask";
-  }
-  if (isAt("/w/:workspaceId/brain")) {
-    return "brain";
-  }
-  return isAt("/w/:workspaceId/settings") ? "settings" : "inbox";
-}
+/** The last match counts, because Ask has its address below the brain. */
+const areaAt = (base: string, pathname: string) =>
+  areas.findLast(({ path }) => matchPath({ path: `${base}/${path}`, end: false }, pathname)) ??
+  areas[0];
 
 /** A rail with one icon per area, and next to it what the open area holds. */
 export function AppSidebar({
@@ -89,8 +81,8 @@ export function AppSidebar({
   const { pathname } = useLocation();
   const { setOpenMobile } = useSidebar();
   const [isSearching, setIsSearching] = useState(false);
-  const area = areaOf(pathname);
   const base = `/w/${workspace.id}`;
+  const area = areaAt(base, pathname);
   useEffect(() => {
     setOpenMobile(false);
   }, [pathname, setOpenMobile]);
@@ -104,47 +96,30 @@ export function AppSidebar({
         <div className="flex h-full min-h-0 overflow-hidden">
           <AreaRail
             header={<WorkspaceMenu me={me} workspace={workspace} />}
-            top={[
-              { to: `${base}/inbox`, label: "Inbox", icon: Inbox, isActive: area === "inbox" },
-              {
-                to: `${base}/brain`,
-                label: "Company brain",
-                icon: BookOpen,
-                isActive: area === "brain",
-              },
-              {
-                to: askPath(workspace.id),
-                label: "Ask",
-                icon: MessagesSquare,
-                isActive: area === "ask",
-              },
-            ]}
-            bottom={[
-              {
-                to: `${base}/settings`,
-                label: "Settings",
-                icon: Settings,
-                isActive: area === "settings",
-              },
-            ]}
+            links={areas.map(({ id, title, icon, path }) => ({
+              to: `${base}/${path}`,
+              label: title,
+              icon,
+              isActive: id === area.id,
+            }))}
             footer={
               <AccountMenu
                 me={me}
-                trigger={<button type="button" className={railButtonClass} />}
+                trigger={<button type="button" className={railItemClass} />}
                 isCompact
               />
             }
           />
           <div className="flex min-w-0 flex-1 flex-col border-l border-sidebar-border bg-background group-data-[collapsible=icon]:hidden md:w-[calc(var(--sidebar-width)-4rem)] md:flex-none md:rounded-l-xl md:border">
             <SidebarHeader className="h-14 flex-row items-center px-4 py-0">
-              <h2 className="truncate text-base font-semibold tracking-tight">{areaTitle[area]}</h2>
+              <h2 className="truncate text-base font-semibold tracking-tight">{area.title}</h2>
             </SidebarHeader>
-            {area === "inbox" ? (
+            {area.id === "inbox" ? (
               <p className="px-4 text-sm text-muted-foreground">Nothing new.</p>
             ) : null}
-            {area === "brain" ? <BrainPanel workspace={workspace} onSearch={search} /> : null}
-            {area === "ask" ? <AskPanel workspace={workspace} /> : null}
-            {area === "settings" ? <SettingsPanel me={me} workspace={workspace} /> : null}
+            {area.id === "brain" ? <BrainPanel workspace={workspace} onSearch={search} /> : null}
+            {area.id === "ask" ? <AskPanel workspace={workspace} /> : null}
+            {area.id === "settings" ? <SettingsPanel me={me} workspace={workspace} /> : null}
           </div>
         </div>
         <ResizeRail width={width} onWidthChange={onWidthChange} />
@@ -259,7 +234,7 @@ function WorkspaceMenu({ me, workspace }: Props) {
       <DropdownMenuTrigger
         aria-label={`${workspace.name}, menu`}
         title={workspace.name}
-        className={railButtonClass}
+        className={railItemClass}
       >
         <WorkspaceMark name={workspace.name} />
       </DropdownMenuTrigger>

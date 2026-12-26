@@ -4,15 +4,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Trash2, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { PendingButton } from "@/components/buttons";
-import { Loaded } from "@/components/feedback";
+import { EmptyState, Loaded } from "@/components/feedback";
 import { Screen } from "@/components/screen";
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/components/ui/empty";
 import {
   Table,
   TableBody,
@@ -55,15 +48,7 @@ export function Trash() {
               </Table>
             </>
           ) : (
-            <Empty>
-              <EmptyHeader>
-                <EmptyMedia variant="icon">
-                  <Trash2 aria-hidden />
-                </EmptyMedia>
-                <EmptyTitle>Trash is empty</EmptyTitle>
-                <EmptyDescription>{lifetime}</EmptyDescription>
-              </EmptyHeader>
-            </Empty>
+            <EmptyState icon={Trash2} title="Trash is empty" body={lifetime} />
           )
         }
       </Loaded>

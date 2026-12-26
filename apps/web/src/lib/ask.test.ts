@@ -6,7 +6,6 @@ import {
   mergeConversation,
   mergeResponse,
   messagesOf,
-  pauseOf,
   summaryOf,
   turnsOf,
 } from "./ask.ts";
@@ -168,8 +167,8 @@ describe("a long thread", () => {
   it("names the call that was repeated", () => {
     const run = { ...first, status: "paused", reason: "repeated_call" } as const;
     const [turn] = turnsOf(conversation(events, run));
-    expect(turn && pauseOf(turn)).toBe(
-      "Ask did the same thing 20 times in a row. Searching for “launch”.",
+    expect(turn && interruptionOf(turn)?.text).toBe(
+      "Ask did the same thing 20 times in a row. Searching for “launch”. What it found so far stays here.",
     );
   });
 });
@@ -181,7 +180,9 @@ describe("the activity", () => {
   it("names what happens now and stays the same while text arrives", () => {
     expect(at(null)).toBe("Thinking");
     expect(at({ text: "", lookups: [{ ...search, found: null }] })).toBe("Searching for “launch”");
-    expect(at({ text: "Bec", lookups: [] })).toBe(at({ text: "Because", lookups: [] }));
+    for (const text of ["Bec", "Because"]) {
+      expect(at({ text, lookups: [] })).toBe("Writing the answer");
+    }
   });
 
   it("says when the model does not answer and when earlier steps are summarized", () => {

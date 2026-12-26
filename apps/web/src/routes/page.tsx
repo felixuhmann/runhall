@@ -58,7 +58,10 @@ export function PageScreen() {
   const [hasDraft, setHasDraft] = useState(false);
   return (
     // Losing access must not take away text that is saved nowhere. Its writer can still copy it.
-    <LoadedScreen query={hasDraft ? { ...query, error: null } : query} workspace={workspace}>
+    <LoadedScreen
+      query={hasDraft && query.data ? { ...query, error: null } : query}
+      workspace={workspace}
+    >
       {(page) => <PageView key={page.id} page={page} onDraft={setHasDraft} />}
     </LoadedScreen>
   );

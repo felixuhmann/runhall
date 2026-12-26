@@ -9,18 +9,14 @@ import { COMMANDS } from "./commands.ts";
 import type { EditorCommand, Session } from "./commands.ts";
 import { keyText } from "./keys.tsx";
 
-/** Follows a command while someone writes: whether it applies here, and whether it is on. */
-export const useCommand = (session: Session, { isActive, isPossible }: EditorCommand) =>
-  useEditorState({
+export function CommandButton({ session, command }: { session: Session; command: EditorCommand }) {
+  const { isActive, isPossible } = useEditorState({
     editor: session.editor,
     selector: ({ editor }) => ({
-      isActive: isActive?.({ ...session, editor }) ?? false,
-      isPossible: isPossible?.(editor) ?? true,
+      isActive: command.isActive?.({ ...session, editor }) ?? false,
+      isPossible: command.isPossible?.(editor) ?? true,
     }),
   });
-
-export function CommandButton({ session, command }: { session: Session; command: EditorCommand }) {
-  const { isActive, isPossible } = useCommand(session, command);
   const { label, icon: Icon, keys, run } = command;
   const shared = {
     size: "sm" as const,

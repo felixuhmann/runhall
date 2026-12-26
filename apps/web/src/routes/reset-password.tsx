@@ -13,13 +13,11 @@ import { FieldGroup } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { callAuth, reasonOf } from "@/lib/api";
 import { explain } from "@/lib/messages";
-import { accountPath, safeNext } from "@/lib/next";
+import { accountPath, useAccountSearch } from "@/lib/next";
 import { meQuery } from "@/lib/queries";
 
 export function ForgotPassword() {
-  const [search] = useSearchParams();
-  const next = safeNext(search.get("next"));
-  const email = search.get("email");
+  const { next, email } = useAccountSearch();
   const request = useMutation({
     mutationFn: (input: { email: string }) => callAuth("request-password-reset", input),
   });
