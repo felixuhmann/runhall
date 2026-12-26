@@ -48,7 +48,7 @@ export const mergeResponse = (saved: Conversation | undefined, response: Convers
   );
 
 export type Turn = ReturnType<typeof turnsOf>[number];
-export type Entry = Turn["entries"][number];
+type Entry = Turn["entries"][number];
 
 /** Each question with what followed it, oldest first. */
 export function turnsOf({ events, earlier, run }: Conversation) {

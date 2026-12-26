@@ -44,7 +44,7 @@ export function Loading() {
 }
 
 /** A whole screen that says one thing. */
-export function ScreenMessage({
+function ScreenMessage({
   title,
   body,
   icon = <CircleAlert />,

@@ -3,7 +3,7 @@ import type { ReactElement, ReactNode } from "react";
 import { Link } from "react-router";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
-export interface RailEntry {
+interface RailEntry {
   to: string;
   label: string;
   icon: LucideIcon;
@@ -56,7 +56,7 @@ function RailLink({ entry: { to, label, icon: Icon, isActive } }: { entry: RailE
   );
 }
 
-export function RailTip({ label, children }: { label: string; children: ReactElement }) {
+function RailTip({ label, children }: { label: string; children: ReactElement }) {
   return (
     <Tooltip>
       <TooltipTrigger render={children} />
