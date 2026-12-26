@@ -265,50 +265,6 @@ describe.concurrent("asking", () => {
   });
 });
 
-// One after the other, because each looks at what the API printed.
-describe("asking when the database refuses", () => {
-  it.each([
-    ["conversation", "RAISE EXCEPTION 'refused'"],
-    ["pgboss.job", "RAISE EXCEPTION 'refused'"],
-    ["pgboss.job", "RETURN NULL"],
-  ])(
-    "saves the question and its job together or not at all when %s answers with %s",
-    async (table, refuse) => {
-      const printed = vi.spyOn(console, "error").mockImplementation(() => undefined);
-      onTestFinished(() => {
-        printed.mockRestore();
-      });
-      const workspaceId = await team("researcher");
-      const name = "refuse_" + randomUUID().replaceAll("-", "");
-      const holds =
-        table === "conversation" ? "NEW.workspace_id::text" : "NEW.data->>'workspaceId'";
-      // Deferred, a conversation is refused only when the transaction commits.
-      const [kind, when] =
-        table === "conversation"
-          ? ["CONSTRAINT TRIGGER", "AFTER INSERT ON conversation DEFERRABLE INITIALLY DEFERRED"]
-          : ["TRIGGER", "BEFORE INSERT ON pgboss.job"];
-      await unrestricted(async (tx) => {
-        await tx.$executeRawUnsafe(`CREATE FUNCTION ${name}() RETURNS trigger LANGUAGE plpgsql AS $$
-          BEGIN
-            IF ${holds} = '${workspaceId}' THEN ${refuse}; END IF;
-            RETURN NEW;
-          END $$`);
-        await tx.$executeRawUnsafe(
-          `CREATE ${kind} ${name} ${when} FOR EACH ROW EXECUTE FUNCTION ${name}()`,
-        );
-      });
-      const target = { workspaceId, conversationId: randomUUID() };
-      const response = await member.call(endpoints.ask, target, { question: "Together?" });
-      await unrestricted((tx) => tx.$executeRawUnsafe(`DROP FUNCTION ${name} CASCADE`));
-
-      expect(response.status).toBe(500);
-      expect(printed).toHaveBeenCalledTimes(1);
-      await expect(jobsOf(target)).resolves.toEqual([]);
-      await expect(stored(workspaceId)).resolves.toMatchObject({ conversations: [], log: [] });
-    },
-  );
-});
-
 describe.concurrent("leaving and returning", () => {
   it("goes on without the browser and resumes after the last event it saw", async () => {
     const workspaceId = await team("steps-8-every-150");
@@ -379,6 +335,50 @@ describe.concurrent("leaving and returning", () => {
     await vi.waitFor(() => expect(jobsOf(target)).resolves.toMatchObject([{ state: "completed" }]));
     expect(requestsAbout(question).length).toBeLessThan(20);
   });
+});
+
+// One after the other, because each looks at what the API printed.
+describe("asking when the database refuses", () => {
+  it.each([
+    ["conversation", "RAISE EXCEPTION 'refused'"],
+    ["pgboss.job", "RAISE EXCEPTION 'refused'"],
+    ["pgboss.job", "RETURN NULL"],
+  ])(
+    "saves the question and its job together or not at all when %s answers with %s",
+    async (table, refuse) => {
+      const printed = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      onTestFinished(() => {
+        printed.mockRestore();
+      });
+      const workspaceId = await team("researcher");
+      const name = "refuse_" + randomUUID().replaceAll("-", "");
+      const holds =
+        table === "conversation" ? "NEW.workspace_id::text" : "NEW.data->>'workspaceId'";
+      // Deferred, a conversation is refused only when the transaction commits.
+      const [kind, when] =
+        table === "conversation"
+          ? ["CONSTRAINT TRIGGER", "AFTER INSERT ON conversation DEFERRABLE INITIALLY DEFERRED"]
+          : ["TRIGGER", "BEFORE INSERT ON pgboss.job"];
+      await unrestricted(async (tx) => {
+        await tx.$executeRawUnsafe(`CREATE FUNCTION ${name}() RETURNS trigger LANGUAGE plpgsql AS $$
+          BEGIN
+            IF ${holds} = '${workspaceId}' THEN ${refuse}; END IF;
+            RETURN NEW;
+          END $$`);
+        await tx.$executeRawUnsafe(
+          `CREATE ${kind} ${name} ${when} FOR EACH ROW EXECUTE FUNCTION ${name}()`,
+        );
+      });
+      const target = { workspaceId, conversationId: randomUUID() };
+      const response = await member.call(endpoints.ask, target, { question: "Together?" });
+      await unrestricted((tx) => tx.$executeRawUnsafe(`DROP FUNCTION ${name} CASCADE`));
+
+      expect(response.status).toBe(500);
+      expect(printed).toHaveBeenCalledTimes(1);
+      await expect(jobsOf(target)).resolves.toEqual([]);
+      await expect(stored(workspaceId)).resolves.toMatchObject({ conversations: [], log: [] });
+    },
+  );
 });
 
 describe("access that ends between two steps", () => {
@@ -727,7 +727,7 @@ describe.concurrent("a worker that lost its run", () => {
   });
 });
 
-it("keeps what a model says without the characters PostgreSQL cannot store", async () => {
+it.concurrent("keeps what a model says without the characters PostgreSQL cannot store", async () => {
   const workspaceId = await team("sends-nul");
   const target = await askNew(member, workspaceId, "What is NUL?");
   const { events } = await untilRun(member, target, "complete");

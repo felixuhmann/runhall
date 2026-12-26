@@ -152,7 +152,7 @@ describe.concurrent("a message during a run", () => {
   });
 });
 
-describe("Continue", () => {
+describe.concurrent("Continue", () => {
   it("goes on once from the last finished step, when there is budget again", async () => {
     const workspaceId = await team("steps-6-every-100");
     const question = "Where were we in " + workspaceId;
@@ -217,7 +217,100 @@ describe("Continue", () => {
   });
 });
 
-describe.concurrent("a long run", () => {
+describe.concurrent("a model that fails for a while", () => {
+  it.each([["429"], ["cut"], ["silence"], ["error"]])(
+    "is asked again after %s, and the cost is a minimum",
+    async (cause) => {
+      const workspaceId = await team("recovers-from-" + cause);
+      const question = `Will ${cause} pass in ${workspaceId}?`;
+      const target = await askNew(member, workspaceId, question);
+      await untilRetrying(target);
+      const { events, run } = await untilRun(member, target, "complete");
+      expect(events.at(-1)).toMatchObject({ kind: "step", text: "Recovered." });
+      expect(run.used).toEqual({ usd: COST, tokens: 25, isAtLeast: true });
+      const [first = 0, second = 0, third = 0] = sentTo(question).map(({ at }) => at);
+      expect(second - first).toBeGreaterThanOrEqual(300);
+      expect(third - second).toBeGreaterThanOrEqual(600);
+    },
+  );
+
+  it("pauses at once when it refuses for good", async () => {
+    const workspaceId = await team("refuses-401");
+    const question = "May I in " + workspaceId;
+    const target = await askNew(member, workspaceId, question);
+    const { run } = await untilRun(member, target, "paused");
+    expect(run).toMatchObject({ reason: "model_failed", used: { tokens: 0, isAtLeast: false } });
+    expect(sentTo(question)).toHaveLength(1);
+  });
+
+  it("waits as long as the endpoint asks, and pauses when that is too long", async () => {
+    const [soon, never] = [await team("refuses-429-for-1"), await team("refuses-429-for-3600")];
+    const target = await askNew(member, soon, "When can I in " + soon);
+    const other = await askNew(member, never, "When can I in " + never);
+    await untilRun(member, target, "paused");
+    const times = sentTo("When can I in " + soon).map(({ at }) => at);
+    expect(times).toHaveLength(3);
+    expect((times[1] ?? 0) - (times[0] ?? 0)).toBeGreaterThanOrEqual(1000);
+    await untilRun(member, other, "paused");
+    expect(sentTo("When can I in " + never)).toHaveLength(1);
+  });
+
+  it("can be stopped during a wait", async () => {
+    const workspaceId = await team("refuses-429-for-60");
+    const question = "Can I stop in " + workspaceId;
+    const target = await askNew(member, workspaceId, question);
+    await untilRetrying(target);
+    const stopped = await stop(member, target);
+    expect(stopped.run).toMatchObject({ status: "stopped", used: { isAtLeast: true } });
+    await vi.waitFor(
+      () => expect(jobsOf(target)).resolves.toMatchObject([{ state: "completed" }]),
+      { timeout: 5000 },
+    );
+    expect(sentTo(question)).toHaveLength(1);
+  });
+});
+
+describe.concurrent("what a run used", () => {
+  it.each([
+    ["the charge with the provider’s own bill", "byok", { usd: 0.0021, tokens: 25 }],
+    ["tokens when there is no charge", "steps-2-unpriced", { usd: null, tokens: 75 }],
+  ])("shows %s", async (_, model, used) => {
+    const workspaceId = await team(model);
+    const target = await askNew(member, workspaceId, "How much?");
+    const { run } = await untilRun(member, target, "complete");
+    expect(run.used).toEqual({ ...used, isAtLeast: false });
+    expect((await stored(workspaceId)).usage).toMatchObject([
+      { cost: used.usd ?? 0, tokens: used.tokens },
+    ]);
+  });
+
+  it.each(["ends-with-length", "ends-with-error"])("includes a reply that %s", async (model) => {
+    const workspaceId = await team(model);
+    await setBudget(owner, workspaceId, { unit: "usd", amount: COST });
+    const question = "What did it cost in " + workspaceId;
+    const target = await askNew(member, workspaceId, question);
+    await untilRun(member, target, "paused");
+    expect(sentTo(question)).toHaveLength(1);
+    expect((await stored(workspaceId)).usage).toMatchObject([{ cost: COST, tokens: 25 }]);
+  });
+
+  it("does not count against the budget of the next month", async () => {
+    const workspaceId = await team("steps-2");
+    await setBudget(owner, workspaceId, { unit: "usd", amount: COST });
+    const target = await askNew(member, workspaceId, "Is it a new month?");
+    await untilRun(member, target, "paused");
+    await unrestricted(
+      (tx) =>
+        tx.$executeRaw`UPDATE model_usage SET month = month - interval '1 month' WHERE workspace_id = ${workspaceId}::uuid`,
+    );
+    await say(member, target, null);
+    const { events } = await untilRun(member, target, "paused");
+    expect(events.at(-1)).toMatchObject({ kind: "step" });
+  });
+});
+
+// The rest makes many steps without waiting. One at a time, because together they only slow each other.
+describe("a long run", () => {
   it.each([
     ["the window is known", 1200],
     ["only the endpoint knows the window", null],
@@ -357,7 +450,7 @@ describe.concurrent("a long run", () => {
   });
 });
 
-describe.concurrent("a follow-up", () => {
+describe("a follow-up", () => {
   it("still gets every question, and the summary in place of older steps", async () => {
     const workspaceId = await team("notes-20-within-1200", 1200);
     const [first, second] = ["List the notes of " + workspaceId, "And the later ones?"];
@@ -387,60 +480,7 @@ describe.concurrent("a follow-up", () => {
   });
 });
 
-describe.concurrent("a model that fails for a while", () => {
-  it.each([["429"], ["cut"], ["silence"], ["error"]])(
-    "is asked again after %s, and the cost is a minimum",
-    async (cause) => {
-      const workspaceId = await team("recovers-from-" + cause);
-      const question = `Will ${cause} pass in ${workspaceId}?`;
-      const target = await askNew(member, workspaceId, question);
-      await untilRetrying(target);
-      const { events, run } = await untilRun(member, target, "complete");
-      expect(events.at(-1)).toMatchObject({ kind: "step", text: "Recovered." });
-      expect(run.used).toEqual({ usd: COST, tokens: 25, isAtLeast: true });
-      const [first = 0, second = 0, third = 0] = sentTo(question).map(({ at }) => at);
-      expect(second - first).toBeGreaterThanOrEqual(300);
-      expect(third - second).toBeGreaterThanOrEqual(600);
-    },
-  );
-
-  it("pauses at once when it refuses for good", async () => {
-    const workspaceId = await team("refuses-401");
-    const question = "May I in " + workspaceId;
-    const target = await askNew(member, workspaceId, question);
-    const { run } = await untilRun(member, target, "paused");
-    expect(run).toMatchObject({ reason: "model_failed", used: { tokens: 0, isAtLeast: false } });
-    expect(sentTo(question)).toHaveLength(1);
-  });
-
-  it("waits as long as the endpoint asks, and pauses when that is too long", async () => {
-    const [soon, never] = [await team("refuses-429-for-1"), await team("refuses-429-for-3600")];
-    const target = await askNew(member, soon, "When can I in " + soon);
-    const other = await askNew(member, never, "When can I in " + never);
-    await untilRun(member, target, "paused");
-    const times = sentTo("When can I in " + soon).map(({ at }) => at);
-    expect(times).toHaveLength(3);
-    expect((times[1] ?? 0) - (times[0] ?? 0)).toBeGreaterThanOrEqual(1000);
-    await untilRun(member, other, "paused");
-    expect(sentTo("When can I in " + never)).toHaveLength(1);
-  });
-
-  it("can be stopped during a wait", async () => {
-    const workspaceId = await team("refuses-429-for-60");
-    const question = "Can I stop in " + workspaceId;
-    const target = await askNew(member, workspaceId, question);
-    await untilRetrying(target);
-    const stopped = await stop(member, target);
-    expect(stopped.run).toMatchObject({ status: "stopped", used: { isAtLeast: true } });
-    await vi.waitFor(
-      () => expect(jobsOf(target)).resolves.toMatchObject([{ state: "completed" }]),
-      { timeout: 5000 },
-    );
-    expect(sentTo(question)).toHaveLength(1);
-  });
-});
-
-describe.concurrent("the same tool call again and again", () => {
+describe("the same tool call again and again", () => {
   it("is pointed out to the model at the third", async () => {
     const workspaceId = await team("repeats-until-told");
     const target = await askNew(member, workspaceId, "Again?");
@@ -458,44 +498,5 @@ describe.concurrent("the same tool call again and again", () => {
     expect(events.at(-1)).toMatchObject({ lookups: [{ kind: "search", query: "again" }] });
     const last = JSON.stringify(sentTo(question).at(-1)?.messages);
     expect(last.split("Note from Runhall")).toHaveLength(2);
-  });
-});
-
-describe.concurrent("what a run used", () => {
-  it.each([
-    ["the charge with the provider’s own bill", "byok", { usd: 0.0021, tokens: 25 }],
-    ["tokens when there is no charge", "steps-2-unpriced", { usd: null, tokens: 75 }],
-  ])("shows %s", async (_, model, used) => {
-    const workspaceId = await team(model);
-    const target = await askNew(member, workspaceId, "How much?");
-    const { run } = await untilRun(member, target, "complete");
-    expect(run.used).toEqual({ ...used, isAtLeast: false });
-    expect((await stored(workspaceId)).usage).toMatchObject([
-      { cost: used.usd ?? 0, tokens: used.tokens },
-    ]);
-  });
-
-  it.each(["ends-with-length", "ends-with-error"])("includes a reply that %s", async (model) => {
-    const workspaceId = await team(model);
-    await setBudget(owner, workspaceId, { unit: "usd", amount: COST });
-    const question = "What did it cost in " + workspaceId;
-    const target = await askNew(member, workspaceId, question);
-    await untilRun(member, target, "paused");
-    expect(sentTo(question)).toHaveLength(1);
-    expect((await stored(workspaceId)).usage).toMatchObject([{ cost: COST, tokens: 25 }]);
-  });
-
-  it("does not count against the budget of the next month", async () => {
-    const workspaceId = await team("steps-2");
-    await setBudget(owner, workspaceId, { unit: "usd", amount: COST });
-    const target = await askNew(member, workspaceId, "Is it a new month?");
-    await untilRun(member, target, "paused");
-    await unrestricted(
-      (tx) =>
-        tx.$executeRaw`UPDATE model_usage SET month = month - interval '1 month' WHERE workspace_id = ${workspaceId}::uuid`,
-    );
-    await say(member, target, null);
-    const { events } = await untilRun(member, target, "paused");
-    expect(events.at(-1)).toMatchObject({ kind: "step" });
   });
 });

@@ -8,5 +8,7 @@ export default defineConfig({
     setupFiles: "scripts/db-tests.setup.mjs",
     // Tests that repeat a race pass five seconds on a busy computer.
     testTimeout: 20_000,
+    // Most tests of questions wait for a scripted model or a retry, so more than five fit at once.
+    maxConcurrency: 12,
   },
 });
