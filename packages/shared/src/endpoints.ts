@@ -1,10 +1,11 @@
 import { z } from "zod";
 import {
   agent,
-  agentInput,
+  agentRoles,
   agentSummary,
   agentVersion,
   connectionResult,
+  createAgentInput,
   modelInput,
   offeredModel,
   askInput,
@@ -175,7 +176,10 @@ export const endpoints = {
     input: saveReadRoleInput,
     output: readRole,
   },
-  /** Whoever read a page only through this role loses it. */
+  /**
+   * Whoever read a page only through this role loses it. Answers `role_held` with the names of the
+   * agents that read with it or are edited by it, and deletes nothing.
+   */
   deleteReadRole: { method: "DELETE", path: readRolePath, input: nothing, output: nothing },
 
   /** Every page the caller can read, without those in Trash. */
@@ -281,7 +285,7 @@ export const endpoints = {
    * other values answers `already_created`, and so does the ID of a deleted agent. Answers
    * `model_removed` when the model is gone.
    */
-  createAgent: { method: "PUT", path: agentPath, input: agentInput, output: agent },
+  createAgent: { method: "PUT", path: agentPath, input: createAgentInput, output: agent },
   agent: { method: "GET", path: agentPath, input: nothing, output: agent },
   /**
    * New instructions or another model make a new version. A new name or face applies to everyone at
@@ -319,6 +323,16 @@ export const endpoints = {
     input: nothing,
     output: agent,
   },
+  /**
+   * Replaces the roles a public agent reads with and those that may edit it. It applies at once,
+   * also to runs under way. Answers `invalid` for a private agent or a role that does not exist.
+   */
+  setAgentRoles: {
+    method: "PUT",
+    path: `${agentPath}/roles`,
+    input: agentRoles,
+    output: agent,
+  },
   /** Moves the caller to this version, never back to an older one. Its creator always has the newest. */
   updateAgent: {
     method: "POST",
@@ -327,7 +341,10 @@ export const endpoints = {
     output: agent,
   },
 
-  /** The caller's own, newest activity first. The input holds where the page before ended. */
+  /**
+   * The caller's own and the shared ones of a public agent, newest activity first. The input holds
+   * where the page before ended.
+   */
   conversations: {
     method: "POST",
     path: `${workspacePath}/conversations`,
@@ -343,7 +360,8 @@ export const endpoints = {
   },
   /**
    * The client picks the ID, so repeating the request returns the same conversation. Repeating it
-   * with another question or agent answers `already_created`. Answers `no_model` when it names none
+   * with another question or agent answers `already_created`. Answers `invalid` for a shared thread
+   * with anything but a public agent, `no_model` when it names none
    * and the owner picked no default, `model_removed` when the one it names is gone or the agent has
    * none, and `budget_used_up` when the workspace has used what the owner allows in a month.
    */
@@ -359,7 +377,9 @@ export const endpoints = {
   /**
    * Server-sent events. Each holds this output with only the events that are new, and with the
    * earlier runs only when a run has begun or ended. Its ID is the position of the last event.
-   * `Last-Event-ID` resumes after that position. The stream ends when the run or the session does.
+   * `Last-Event-ID` resumes after that position. The stream of a shared thread goes on while nothing
+   * runs, because someone else can write. Every stream ends with the session or the caller's access,
+   * and others with their run.
    */
   conversationStream: {
     method: "GET",
@@ -369,7 +389,9 @@ export const endpoints = {
   },
   /**
    * Adds to a run that is under way, continues one that is paused, and asks a follow-up when the
-   * last one has ended. Repeating the request does it once. Repeating it with another text answers
+   * last one has ended. In a shared thread, text that begins with @ and the name of someone in the
+   * workspace is for them. It starts and continues nothing, and the agent reads it with the next
+   * message. Repeating the request does it once. Repeating it with another text answers
    * `already_created`. Continuing and following up refuse like `ask`, and with `model_removed` as
    * long as the thread has no model. A model other than the thread's answers `changed_elsewhere`.
    */

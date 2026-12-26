@@ -9,6 +9,7 @@ import { EmptyState, Loaded } from "@/components/feedback";
 import { RoleDialog } from "@/components/role-dialog";
 import { RowMenu } from "@/components/row-menu";
 import { Screen } from "@/components/screen";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import {
@@ -50,8 +51,9 @@ export function Roles() {
       }
     >
       <p className="text-sm text-muted-foreground">
-        Open a page to a role, and everyone in the role can read it. What someone can change in the
-        workspace depends on whether they are owner, admin or member.
+        Open a page to a role, and everyone in the role can read it. A public agent reads with the
+        roles it is given, and people in a role can be the ones who change it. What someone can
+        change in the workspace depends on whether they are owner, admin or member.
         {isManager ? null : " Only the owner can change roles."}
       </p>
       <Loaded query={query}>
@@ -102,7 +104,10 @@ function RoleItem({
         <Tag aria-hidden />
       </ItemMedia>
       <ItemContent className="min-w-0">
-        <ItemTitle className="wrap-anywhere">{role.name}</ItemTitle>
+        <ItemTitle className="wrap-anywhere">
+          {role.name}
+          {role.unrestricted ? <Badge variant="secondary">Reads every page</Badge> : null}
+        </ItemTitle>
         <ItemDescription>
           {people.length > 0 ? formatNames(people.map(({ name }) => name)) : "Nobody yet"}
         </ItemDescription>
@@ -161,7 +166,7 @@ function RoleMenu({ role, members }: { role: ReadRole; members: Array<Member> })
         onOpenChange={close}
         icon={Trash2}
         title={`Delete ${role.name}?`}
-        body="Its people stay in the workspace. They lose the pages they could read only through this role."
+        body="Its people stay in the workspace. They lose the pages they could read only through this role. A role that an agent still has cannot be deleted."
         action="Delete role"
         mutation={remove}
         onDone={() => toast.success(`${role.name} was deleted.`)}

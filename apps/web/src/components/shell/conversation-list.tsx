@@ -1,7 +1,7 @@
 import { isUnderWay } from "@company/shared";
 import type { ConversationList as List } from "@company/shared";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { ChevronDown, ChevronRight, CirclePause } from "lucide-react";
+import { ChevronDown, ChevronRight, CirclePause, Lock } from "lucide-react";
 import { Link, useMatch } from "react-router";
 import { PendingButton } from "@/components/buttons";
 import { ErrorText } from "@/components/feedback";
@@ -20,21 +20,24 @@ import { explain, formatAgo } from "@/lib/messages";
 import { conversationsQuery } from "@/lib/queries";
 
 /**
- * This person's threads with one agent, or with Ask when that is null. A mark shows which are still
- * working or paused.
+ * The threads this person sees with one agent, or with Ask when that is null. A mark shows which
+ * are still working or paused. With a public agent, most are shared, so a lock marks those that
+ * are only for this person, and a name those that a teammate started.
  */
 export function ConversationList({
   workspaceId,
   agentId,
+  isPublic = false,
 }: {
   workspaceId: string;
   agentId: string | null;
+  isPublic?: boolean;
 }) {
   const { data, error, isPending, hasNextPage, isFetchingNextPage, fetchNextPage } =
     useInfiniteQuery(conversationsQuery(workspaceId, agentId));
   const conversations = data?.pages.flatMap((page) => page.conversations) ?? [];
   return (
-    <nav aria-label="Your conversations">
+    <nav aria-label={isPublic ? "Threads" : "Your conversations"}>
       <Collapsible defaultOpen render={<SidebarGroup className="py-1" />}>
         <SidebarGroupLabel
           render={<CollapsibleTrigger />}
@@ -59,6 +62,7 @@ export function ConversationList({
                 key={conversation.id}
                 to={conversationPath(workspaceId, agentId, conversation.id)}
                 conversation={conversation}
+                isPublic={isPublic}
               />
             ))}
           </SidebarMenu>
@@ -82,12 +86,15 @@ export function ConversationList({
 
 function Row({
   to,
-  conversation: { question, status, at },
+  conversation: { question, shared, starter, isYours, status, at },
+  isPublic,
 }: {
   to: string;
   conversation: List["conversations"][number];
+  isPublic: boolean;
 }) {
   const isActive = useMatch(to) !== null;
+  const audience = !isPublic ? null : shared ? `Shared, started by ${starter}` : "Only me";
   return (
     <SidebarMenuItem>
       <SidebarMenuButton
@@ -95,12 +102,18 @@ function Row({
         render={
           <Link
             to={to}
-            title={`${question} · ${formatAgo(at)}`}
+            title={[question, audience, formatAgo(at)].filter(Boolean).join(" · ")}
             aria-current={isActive ? "page" : undefined}
           />
         }
       >
         <span className="flex-1 truncate">{question}</span>
+        {isPublic && !shared ? <Lock role="img" aria-label="Only me" /> : null}
+        {isPublic && shared && !isYours ? (
+          <span className="max-w-16 shrink-0 truncate text-xs text-sidebar-foreground/60">
+            {starter}
+          </span>
+        ) : null}
         {isUnderWay(status) ? <Spinner role="img" aria-label="Working" /> : null}
         {status === "paused" ? <CirclePause role="img" aria-label="Paused" /> : null}
       </SidebarMenuButton>

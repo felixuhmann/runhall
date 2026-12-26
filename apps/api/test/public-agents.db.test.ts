@@ -1,0 +1,683 @@
+import { randomUUID } from "node:crypto";
+import { conversation as conversationContract, endpoints } from "@company/shared";
+import type { AgentRoles, AskModel } from "@company/shared";
+import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
+import { z } from "zod";
+import {
+  addPage,
+  found,
+  jobsOf,
+  join,
+  outcome,
+  person,
+  pickModel,
+  problem,
+  read,
+  requestsAbout,
+  say,
+  stored,
+  untilRun,
+  work,
+} from "./harness.ts";
+import type { Person } from "./harness.ts";
+
+let jay: Person;
+let alex: Person;
+let kim: Person;
+
+beforeAll(async () => {
+  [jay, alex, kim] = await Promise.all([person("Jay"), person("Alex"), person("Kim")]);
+  await work();
+});
+
+/**
+ * Jay is in Finance, Alex has no role and Kim is an admin without one. None of them owns the
+ * workspace, because its owner reads every page.
+ */
+async function team(model = "researcher") {
+  const owner = await person("Mira");
+  const workspaceId = await found(owner);
+  await join(owner, workspaceId, jay);
+  await join(owner, workspaceId, alex);
+  await join(owner, workspaceId, kim, "admin");
+  const finance = await addRole(owner, workspaceId, "Finance", [jay]);
+  return { owner, workspaceId, finance, model: await pickModel(owner, workspaceId, model) };
+}
+
+const saveRole = (
+  owner: Person,
+  workspaceId: string,
+  roleId: string,
+  name: string,
+  members: Array<Person>,
+  unrestricted = false,
+) =>
+  owner.ask(
+    endpoints.saveReadRole,
+    { workspaceId, roleId },
+    { name, unrestricted, memberIds: members.map(({ id }) => id) },
+  );
+
+async function addRole(
+  owner: Person,
+  workspaceId: string,
+  name: string,
+  members: Array<Person>,
+  unrestricted = false,
+) {
+  const roleId = randomUUID();
+  await saveRole(owner, workspaceId, roleId, name, members, unrestricted);
+  return roleId;
+}
+
+const helpdesk = (model: AskModel | null, roles: Partial<AgentRoles>, name = "Helpdesk") => ({
+  name,
+  face: "🛟",
+  instructions: "Answer questions about money. Version one.",
+  model,
+  access: { kind: "public" as const, reads: [], edits: [], ...roles },
+});
+
+async function create(
+  maker: Person,
+  workspaceId: string,
+  model: AskModel | null,
+  roles: Partial<AgentRoles> = {},
+  name?: string,
+) {
+  const target = { workspaceId, agentId: randomUUID() };
+  await maker.ask(endpoints.createAgent, target, helpdesk(model, roles, name));
+  return target;
+}
+type Target = Awaited<ReturnType<typeof create>>;
+
+async function start(
+  asker: Person,
+  { workspaceId, agentId }: Target,
+  question: string,
+  shared: boolean,
+) {
+  const thread = { workspaceId, conversationId: randomUUID() };
+  await asker.ask(endpoints.ask, thread, { agentId, shared, question });
+  return thread;
+}
+type Thread = Awaited<ReturnType<typeof start>>;
+
+const message = z.looseObject({ role: z.string(), content: z.unknown() });
+/** The messages of every model request about a question, as text. */
+const sentAbout = (question: string) =>
+  requestsAbout(question).map(({ body }) =>
+    z
+      .object({ messages: z.array(message) })
+      .parse(body)
+      .messages.map(({ role, content }) => ({ role, text: String(content) })),
+  );
+
+const threadsWith = async (asker: Person, { workspaceId, agentId }: Target) =>
+  (await asker.ask(endpoints.conversations, { workspaceId }, { agentId, after: null }))
+    .conversations;
+
+const usable = async (asker: Person, workspaceId: string) =>
+  (await asker.ask(endpoints.agents, { workspaceId }, null))
+    .filter(({ canUse }) => canUse)
+    .map(({ name }) => name)
+    .toSorted();
+
+async function* follow(asker: Person, { workspaceId, conversationId }: Thread) {
+  const response = await asker.send(
+    "GET",
+    `/api/workspaces/${workspaceId}/conversations/${conversationId}/stream`,
+  );
+  expect(response.status).toBe(200);
+  let buffer = "";
+  for await (const bytes of response.body ?? []) {
+    buffer += Buffer.from(bytes).toString();
+    const messages = buffer.split("\n\n");
+    buffer = messages.pop() ?? "";
+    for (const text of messages) {
+      const [, data = ""] = /^data: (.*)\nid: \d+$/u.exec(text) ?? [];
+      yield conversationContract.parse(JSON.parse(data));
+    }
+  }
+}
+
+/** Everything a person can try on an agent and one of its threads. */
+const attempts = (asker: Person, target: Target, thread: Thread) => [
+  asker.call(endpoints.agent, target, null),
+  asker.call(endpoints.agentVersions, target, null),
+  asker.call(
+    endpoints.ask,
+    { ...thread, conversationId: randomUUID() },
+    {
+      agentId: target.agentId,
+      shared: true,
+      question: "May I?",
+    },
+  ),
+  asker.call(endpoints.conversation, thread, null),
+  asker.call(endpoints.say, thread, { id: randomUUID(), text: "More" }),
+  asker.call(endpoints.stopRun, thread, { runId: randomUUID() }),
+  asker.call(endpoints.stepResults, { ...thread, position: "2" }, null),
+  asker.send(
+    "GET",
+    `/api/workspaces/${thread.workspaceId}/conversations/${thread.conversationId}/stream`,
+  ),
+];
+
+describe.concurrent("a public agent", () => {
+  it("answers everyone who may use it from the pages its own roles open", async () => {
+    const { workspaceId, owner, finance, model } = await team();
+    const everything = await addRole(owner, workspaceId, "Everything", [jay], true);
+    await addPage(owner, workspaceId, {
+      title: "Payroll",
+      body: "Zebra bonuses are due in May.",
+      access: { kind: "selected", readerIds: [], roleIds: [finance] },
+    });
+    // Alex and Jay can open this one themselves. No agent reads it for them.
+    await addPage(owner, workspaceId, {
+      title: "Bonuses of Alex and Jay",
+      body: "Okapi bonuses are due in June.",
+      access: { kind: "selected", readerIds: [alex.id, jay.id], roleIds: [] },
+    });
+    const [withFinance, withoutRole, withEverything] = [
+      await create(owner, workspaceId, model, { reads: [finance] }, "Finance desk"),
+      await create(owner, workspaceId, model, {}, "Front desk"),
+      await create(owner, workspaceId, model, { reads: [everything] }, "Archive"),
+    ];
+    await expect(usable(jay, workspaceId)).resolves.toEqual([
+      "Archive",
+      "Finance desk",
+      "Front desk",
+    ]);
+    await expect(usable(alex, workspaceId)).resolves.toEqual(["Front desk"]);
+    await expect(usable(kim, workspaceId)).resolves.toEqual(["Front desk"]);
+
+    const tag = workspaceId.slice(0, 4);
+    /** Which of the two pages the model was shown, and what it was told first. */
+    const asked = async (asker: Person, target: Target, shared: boolean) => {
+      const question = `Bonuses ${tag} ${randomUUID().slice(0, 4)}?`;
+      const thread = await start(asker, target, question, shared);
+      const { events } = await untilRun(asker, thread, "complete");
+      const sent = JSON.stringify(sentAbout(question));
+      const shown = ["Zebra", "Okapi"].filter((word) => sent.includes(word));
+      // The person sees nothing that the model was not shown.
+      const seen = ["Zebra", "Okapi"].filter((word) => JSON.stringify(events).includes(word));
+      expect(seen.filter((word) => !shown.includes(word))).toEqual([]);
+      return { shown, told: sentAbout(question)[0]?.[0]?.text };
+    };
+    for (const shared of [true, false]) {
+      for (const [asker, target, shown] of [
+        [jay, withFinance, ["Zebra"]],
+        [owner, withFinance, ["Zebra"]],
+        [jay, withoutRole, []],
+        [alex, withoutRole, []],
+        [jay, withEverything, ["Zebra", "Okapi"]],
+      ] as const) {
+        await expect(asked(asker, target, shared)).resolves.toMatchObject({ shown });
+      }
+    }
+    const { told } = await asked(jay, withFinance, true);
+    expect(told).toMatch(/You are "Finance desk".*your own access.*Several people.*Version one/su);
+    expect(told).not.toMatch(/Jay|Mira/u);
+    const alone = await asked(jay, withFinance, false);
+    expect(alone.told).toMatch(/Only Jay writes in this thread/u);
+
+    for (const target of [withFinance, withEverything]) {
+      for (const asker of [alex, kim]) {
+        const refused = asker.call(
+          endpoints.ask,
+          { workspaceId, conversationId: randomUUID() },
+          {
+            agentId: target.agentId,
+            shared: true,
+            question: `Bonuses ${tag} refused?`,
+          },
+        );
+        await expect(outcome(refused)).resolves.toEqual(problem(404, "not_found"));
+      }
+    }
+    expect(requestsAbout(`Bonuses ${tag} refused?`)).toEqual([]);
+  });
+
+  it("looks the same as none to someone without its roles", async () => {
+    const { workspaceId, finance, model } = await team();
+    const target = await create(jay, workspaceId, model, { reads: [finance] });
+    const thread = await start(jay, target, "Is anyone there?", true);
+    await untilRun(jay, thread, "complete");
+    const nothing = [
+      { workspaceId, agentId: randomUUID() },
+      { workspaceId, conversationId: randomUUID() },
+    ] as const;
+    const real = await Promise.all(attempts(alex, target, thread).map(outcome));
+    expect(real).toEqual(await Promise.all(attempts(alex, ...nothing).map(outcome)));
+    expect(real).toEqual(real.map(() => problem(404, "not_found")));
+    await expect(threadsWith(alex, target)).resolves.toEqual([]);
+    const { agents, conversations } = await stored(workspaceId);
+    expect([agents.length, conversations.length]).toEqual([1, 1]);
+  });
+
+  it("shows an Only me thread to its person alone, and tells nobody else what it says", async () => {
+    const { workspaceId, owner, finance, model } = await team();
+    await saveRole(owner, workspaceId, finance, "Finance", [jay, alex]);
+    const target = await create(jay, workspaceId, model, { reads: [finance] });
+    const secret = `Okapi ${workspaceId.slice(0, 6)}`;
+    const mine = await start(jay, target, `${secret}, only for me?`, false);
+    const ours = await start(jay, target, "Zebra, for all of us?", true);
+    await untilRun(jay, mine, "complete");
+    await untilRun(jay, ours, "complete");
+
+    for (const other of [alex, kim, owner]) {
+      const tried = await Promise.all(
+        [
+          other.call(endpoints.conversation, mine, null),
+          other.call(endpoints.say, mine, { id: randomUUID(), text: "More" }),
+          other.call(endpoints.stopRun, mine, { runId: randomUUID() }),
+          other.call(endpoints.stepResults, { ...mine, position: "2" }, null),
+          other.send(
+            "GET",
+            `/api/workspaces/${workspaceId}/conversations/${mine.conversationId}/stream`,
+          ),
+        ].map(outcome),
+      );
+      expect(tried).toEqual(tried.map(() => problem(404, "not_found")));
+    }
+    const ids = async (asker: Person) => (await threadsWith(asker, target)).map(({ id }) => id);
+    await expect(ids(jay)).resolves.toEqual([ours.conversationId, mine.conversationId]);
+    await expect(ids(alex)).resolves.toEqual([ours.conversationId]);
+    await expect(ids(owner)).resolves.toEqual([ours.conversationId]);
+    await expect(threadsWith(jay, target)).resolves.toMatchObject([
+      { shared: true, starter: "Jay", isYours: true },
+      { shared: false, starter: "Jay", isYours: true },
+    ]);
+    await expect(threadsWith(alex, target)).resolves.toMatchObject([
+      { shared: true, starter: "Jay", isYours: false },
+    ]);
+
+    const question = `What did Jay ask ${workspaceId.slice(0, 6)}?`;
+    await say(alex, ours, question);
+    await untilRun(alex, ours, "complete");
+    expect(sentAbout(question).length).toBeGreaterThan(0);
+    expect(JSON.stringify(sentAbout(question))).not.toContain(secret);
+    expect(JSON.stringify(await read(alex, ours))).not.toContain(secret);
+  });
+
+  it("puts what two people write at once into one run, with their names, in one order", async () => {
+    const { workspaceId, owner, finance, model } = await team("steps-2-every-200");
+    const target = await create(owner, workspaceId, model, { reads: [finance] });
+    const tag = workspaceId.slice(0, 6);
+    const thread = await start(jay, target, `First ${tag}`, true);
+    await untilRun(jay, thread, "complete");
+
+    const [hers, his] = [`From Mira ${tag}`, `From Jay ${tag}`];
+    await Promise.all([say(owner, thread, hers), say(jay, thread, his)]);
+    const seen = await untilRun(owner, thread, "complete");
+    expect(await read(jay, thread)).toEqual(seen);
+    const { runs } = await stored(workspaceId);
+    expect(runs).toHaveLength(2);
+    await expect(jobsOf(thread)).resolves.toHaveLength(2);
+
+    expect(seen.names).toEqual({ [jay.id]: "Jay", [owner.id]: "Mira" });
+    const written = seen.events.flatMap((event) =>
+      event.kind === "question" || event.kind === "message"
+        ? [`${seen.names[event.by]}: ${event.text}`]
+        : [],
+    );
+    expect(written).toHaveLength(3);
+    expect(new Set(written)).toEqual(
+      new Set([`Jay: First ${tag}`, `Mira: ${hers}`, `Jay: ${his}`]),
+    );
+    const last = sentAbout(hers).findLast((messages) => JSON.stringify(messages).includes(his));
+    expect(last?.filter(({ role }) => role === "user").map(({ text }) => text)).toEqual(written);
+  });
+
+  it("starts nothing for a message to a teammate, and shows it to the model later", async () => {
+    const { workspaceId, owner, finance, model } = await team();
+    const target = await create(owner, workspaceId, model, { reads: [finance] });
+    const tag = workspaceId.slice(0, 6);
+    const thread = await start(jay, target, `First ${tag}`, true);
+    await untilRun(jay, thread, "complete");
+    const before = sentAbout(tag).length;
+
+    const id = randomUUID();
+    const note = `@Jay can you check ${tag}?`;
+    for (const _ of [1, 2]) {
+      await expect(say(owner, thread, note, id)).resolves.toMatchObject({
+        run: { status: "complete" },
+        events: expect.arrayContaining([
+          expect.objectContaining({ kind: "note", text: note, by: owner.id }),
+        ]),
+      });
+    }
+    const { runs, log } = await stored(workspaceId);
+    expect([runs.length, log.filter(({ kind }) => kind === "note").length]).toEqual([1, 1]);
+    await expect(jobsOf(thread)).resolves.toHaveLength(1);
+    expect(sentAbout(tag)).toHaveLength(before);
+    // Not a teammate, so it is for the agent.
+    await say(jay, thread, `@nobody and ${tag}`);
+    await untilRun(jay, thread, "complete");
+    const users = sentAbout(tag)
+      .at(-1)
+      ?.filter(({ role }) => role === "user")
+      .map(({ text }) => text);
+    expect(users).toEqual([`Jay: First ${tag}`, `Mira: ${note}`, `Jay: @nobody and ${tag}`]);
+
+    const alone = await start(jay, target, `Alone ${tag}`, false);
+    await untilRun(jay, alone, "complete");
+    await say(jay, alone, "@Mira is not here");
+    await expect(untilRun(jay, alone, "complete")).resolves.toMatchObject({
+      events: expect.arrayContaining([
+        expect.objectContaining({ kind: "question", text: "@Mira is not here" }),
+      ]),
+    });
+  });
+
+  it("is shared or only for one person from its first question on", async () => {
+    const { workspaceId, model } = await team();
+    const target = await create(jay, workspaceId, model);
+    const thread = { workspaceId, conversationId: randomUUID() };
+    const input = { agentId: target.agentId, shared: true, question: "Shared?" };
+    await jay.ask(endpoints.ask, thread, input);
+    await expect(jay.ask(endpoints.ask, thread, input)).resolves.toMatchObject({ shared: true });
+    for (const again of [
+      jay.call(endpoints.ask, thread, { ...input, shared: false }),
+      alex.call(endpoints.ask, thread, input),
+    ]) {
+      await expect(outcome(again)).resolves.toEqual(problem(409, "already_created"));
+    }
+    const withAsk = { workspaceId, conversationId: randomUUID() };
+    await expect(
+      outcome(jay.call(endpoints.ask, withAsk, { agentId: null, shared: true, question: "Ask?" })),
+    ).resolves.toEqual(problem(400, "invalid"));
+  });
+});
+
+describe.concurrent("a run of a public agent", () => {
+  it("goes on as the agent when the person who began it loses the role", async () => {
+    const { workspaceId, owner, finance, model } = await team("steps-4-every-200");
+    const target = await create(owner, workspaceId, model, { reads: [finance] });
+    const shared = await start(jay, target, "Shared and long?", true);
+    const alone = await start(jay, target, "Alone and long?", false);
+    const seen = [];
+    for await (const { run } of follow(jay, shared)) {
+      seen.push(run.status);
+      if (seen.length === 2) {
+        await saveRole(owner, workspaceId, finance, "Finance", []);
+      }
+    }
+    expect(seen.at(-1)).toBe("running");
+    const tried = await Promise.all(attempts(jay, target, shared).map(outcome));
+    expect(tried).toEqual(tried.map(() => problem(404, "not_found")));
+    await expect(outcome(jay.call(endpoints.conversation, alone, null))).resolves.toEqual(
+      problem(404, "not_found"),
+    );
+
+    await expect(untilRun(owner, shared, "complete")).resolves.toMatchObject({
+      names: { [jay.id]: "Jay" },
+    });
+    await saveRole(owner, workspaceId, finance, "Finance", [jay]);
+    await expect(untilRun(jay, alone, "complete")).resolves.toMatchObject({ shared: false });
+    await expect(jobsOf(shared)).resolves.toMatchObject([{ state: "completed" }]);
+  });
+
+  it("finishes when its person leaves, and their Only me thread goes with them", async () => {
+    const { workspaceId, owner, finance, model } = await team("steps-4-every-200");
+    const target = await create(owner, workspaceId, model, { reads: [finance] });
+    const shared = await start(jay, target, "Shared and long?", true);
+    const alone = await start(jay, target, "Alone and long?", false);
+    await expect.poll(async () => (await read(jay, shared)).events.length).toBeGreaterThan(1);
+
+    await owner.ask(endpoints.removeMember, { workspaceId, userId: jay.id }, null);
+    const { conversations } = await stored(workspaceId);
+    expect(conversations.map(({ id }) => id)).toEqual([shared.conversationId]);
+    await expect(untilRun(owner, shared, "complete")).resolves.toMatchObject({
+      names: { [jay.id]: "Jay" },
+      run: { status: "complete" },
+    });
+    await vi.waitFor(() => expect(jobsOf(alone)).resolves.toMatchObject([{ state: "completed" }]));
+    await expect(threadsWith(owner, target)).resolves.toMatchObject([
+      { id: shared.conversationId, starter: "Jay" },
+    ]);
+    await say(owner, shared, "And then?");
+    await expect(untilRun(owner, shared, "complete")).resolves.toMatchObject({
+      names: { [jay.id]: "Jay", [owner.id]: "Mira" },
+      earlier: [{ status: "complete" }],
+    });
+  });
+
+  it("no longer finds a page once the agent has lost the role that opened it", async () => {
+    const { workspaceId, owner, finance, model } = await team("steps-5-every-300");
+    const target = await create(owner, workspaceId, model, { reads: [finance] });
+    const page = await addPage(owner, workspaceId, {
+      title: "Every step",
+      body: "Zebra bonuses at step 1, step 2, step 3, step 4 and step 5.",
+      access: { kind: "selected", readerIds: [], roleIds: [finance] },
+    });
+    const question = `Which steps ${workspaceId}?`;
+    const thread = await start(jay, target, question, true);
+    await vi.waitFor(() => {
+      expect(requestsAbout(question).length).toBeGreaterThanOrEqual(2);
+    });
+    // Kim is an admin without Finance, and gives the agent no role at all.
+    await kim.ask(endpoints.setAgentRoles, target, { reads: [], edits: [] });
+    await untilRun(jay, thread, "complete");
+    const results = sentAbout(question)
+      .at(-1)
+      ?.filter(({ role }) => role === "tool")
+      .map(({ text }) => text.includes(page.id));
+    expect(results).toHaveLength(5);
+    expect([results?.[0], results?.at(-1)]).toEqual([true, false]);
+    await expect(read(alex, thread)).resolves.toMatchObject({ run: { status: "complete" } });
+  });
+
+  it("ends an open stream for someone who loses the role while nothing runs", async () => {
+    const { workspaceId, owner, finance, model } = await team();
+    const target = await create(owner, workspaceId, model, { reads: [finance] });
+    const thread = await start(jay, target, "Anything?", true);
+    await untilRun(jay, thread, "complete");
+    const seen = [];
+    for await (const { events } of follow(jay, thread)) {
+      seen.push(events.length);
+      if (seen.length === 1) {
+        await say(owner, thread, "Something new");
+      }
+      if (events.some((event) => event.kind === "question" && event.by === owner.id)) {
+        await saveRole(owner, workspaceId, finance, "Finance", []);
+      }
+    }
+    expect(seen.length).toBeGreaterThan(1);
+  });
+});
+
+describe.concurrent("the roles of a public agent", () => {
+  it("are changed by admins and by people with a role that edits it, not by whoever made it", async () => {
+    const { workspaceId, owner, finance, model } = await team();
+    const editors = await addRole(owner, workspaceId, "Editors", [jay]);
+    const target = await create(alex, workspaceId, model, { edits: [editors] });
+    const agent = (reader: Person) => reader.ask(endpoints.agent, target, null);
+    await expect(agent(alex)).resolves.toMatchObject({
+      access: { kind: "public", reads: [], edits: [editors] },
+      creator: { name: "Alex" },
+      canEdit: false,
+      canUse: true,
+      shares: [],
+    });
+    const { newest } = await agent(alex);
+    const saved = (editor: Person, instructions: string) =>
+      editor.call(endpoints.saveAgent, target, {
+        name: "Helpdesk",
+        face: "🛟",
+        instructions,
+        model,
+        base: { version: 1, name: "Helpdesk", face: "🛟" },
+      });
+    for (const refused of [
+      saved(alex, "Mine."),
+      alex.call(endpoints.setAgentRoles, target, { reads: [], edits: [] }),
+      alex.call(endpoints.restoreAgent, { ...target, number: "1" }, { base: newest.number }),
+      alex.call(endpoints.deleteAgent, target, null),
+      alex.call(endpoints.shareAgent, target, { userIds: [kim.id] }),
+    ]) {
+      await expect(outcome(refused)).resolves.toEqual(problem(403, "forbidden"));
+    }
+    expect((await saved(jay, "Version two.")).status).toBe(200);
+    // Editors give any role, also one they are not in. Jay edits it afterwards and cannot ask it.
+    const legal = await addRole(owner, workspaceId, "Legal", []);
+    await expect(
+      jay.ask(endpoints.setAgentRoles, target, { reads: [legal, finance], edits: [editors] }),
+    ).resolves.toMatchObject({ canEdit: true, canUse: false, yours: null });
+    await expect(usable(alex, workspaceId)).resolves.toEqual([]);
+    await expect(outcome(alex.call(endpoints.agent, target, null))).resolves.toEqual(
+      problem(404, "not_found"),
+    );
+    await expect(
+      kim.ask(endpoints.setAgentRoles, target, { reads: [], edits: [] }),
+    ).resolves.toMatchObject({ canEdit: true, canUse: true });
+    await expect(outcome(saved(jay, "Version three."))).resolves.toEqual(problem(403, "forbidden"));
+    await expect(
+      outcome(jay.call(endpoints.shareAgent, target, { userIds: [alex.id] })),
+    ).resolves.toEqual(problem(403, "forbidden"));
+    await expect(
+      outcome(kim.call(endpoints.shareAgent, target, { userIds: [alex.id] })),
+    ).resolves.toEqual(problem(400, "invalid"));
+
+    const { events } = await stored(workspaceId);
+    expect(events.filter(({ kind }) => kind === "agent.roles_changed")).toMatchObject([
+      { actorId: jay.id, detail: { agentId: target.agentId, reads: [legal, finance] } },
+      { actorId: kim.id, detail: { agentId: target.agentId, reads: [], edits: [] } },
+    ]);
+  });
+
+  it("let an admin without them edit the agent, and the next run uses what they saved", async () => {
+    const { workspaceId, owner, finance } = await team();
+    const model = await pickModel(owner, workspaceId, "obeys");
+    const target = await create(jay, workspaceId, model, { reads: [finance] });
+    await expect(kim.ask(endpoints.agent, target, null)).resolves.toMatchObject({
+      canEdit: true,
+      canUse: false,
+      yours: null,
+    });
+    await kim.ask(endpoints.saveAgent, target, {
+      name: "Helpdesk",
+      face: "🛟",
+      instructions: "Say “Saved by Kim.”",
+      model,
+      base: { version: 1, name: "Helpdesk", face: "🛟" },
+    });
+    await expect(
+      outcome(
+        kim.call(
+          endpoints.ask,
+          { workspaceId, conversationId: randomUUID() },
+          {
+            agentId: target.agentId,
+            shared: true,
+            question: "Kim?",
+          },
+        ),
+      ),
+    ).resolves.toEqual(problem(404, "not_found"));
+    const thread = await start(jay, target, "What now?", true);
+    await expect(untilRun(jay, thread, "complete")).resolves.toMatchObject({
+      events: [{ kind: "question" }, { kind: "step", text: "Saved by Kim." }],
+    });
+  });
+
+  it("have to leave the agent to whoever saves them", async () => {
+    const { workspaceId, owner, finance, model } = await team();
+    const editors = await addRole(owner, workspaceId, "Editors", [alex]);
+    const elsewhere = await addRole(owner, await found(owner), "Finance", []);
+    for (const roles of [
+      { reads: [finance] },
+      { reads: [randomUUID()] },
+      { reads: [elsewhere] },
+      { edits: [elsewhere] },
+    ]) {
+      const refused = alex.call(
+        endpoints.createAgent,
+        { workspaceId, agentId: randomUUID() },
+        helpdesk(model, roles),
+      );
+      await expect(outcome(refused)).resolves.toEqual(problem(400, "invalid"));
+    }
+    await expect(stored(workspaceId)).resolves.toMatchObject({ agents: [] });
+    // With a role that edits it, Alex keeps an agent that he cannot ask.
+    const target = await create(alex, workspaceId, model, { reads: [finance], edits: [editors] });
+    await expect(alex.ask(endpoints.agent, target, null)).resolves.toMatchObject({
+      canEdit: true,
+      canUse: false,
+    });
+    for (const roles of [
+      { reads: [finance], edits: [] },
+      { reads: [elsewhere], edits: [editors] },
+      { reads: [], edits: [randomUUID()] },
+    ]) {
+      await expect(outcome(alex.call(endpoints.setAgentRoles, target, roles))).resolves.toEqual(
+        problem(400, "invalid"),
+      );
+    }
+    await expect(alex.ask(endpoints.agent, target, null)).resolves.toMatchObject({
+      access: { reads: [finance], edits: [editors] },
+    });
+    const mine = { workspaceId, agentId: randomUUID() };
+    await alex.ask(endpoints.createAgent, mine, {
+      ...helpdesk(model, {}),
+      access: { kind: "private" },
+    });
+    await expect(
+      outcome(alex.call(endpoints.setAgentRoles, mine, { reads: [], edits: [] })),
+    ).resolves.toEqual(problem(400, "invalid"));
+  });
+
+  it("keep a role from being deleted, and the answer names the agents", async () => {
+    const { workspaceId, owner, finance, model } = await team();
+    const editors = await addRole(owner, workspaceId, "Editors", [jay]);
+    const [reading, edited] = [
+      await create(jay, workspaceId, model, { reads: [finance] }, "Payroll desk"),
+      await create(jay, workspaceId, model, { edits: [editors, finance] }, "Front desk"),
+    ];
+    const remove = (roleId: string) =>
+      owner.call(endpoints.deleteReadRole, { workspaceId, roleId }, null);
+    await expect(outcome(remove(finance))).resolves.toEqual([
+      409,
+      JSON.stringify({ error: "role_held", agents: ["Front desk", "Payroll desk"] }),
+    ]);
+    await expect(outcome(remove(editors))).resolves.toEqual([
+      409,
+      JSON.stringify({ error: "role_held", agents: ["Front desk"] }),
+    ]);
+    await owner.ask(endpoints.setAgentRoles, edited, { reads: [], edits: [] });
+    await owner.ask(endpoints.deleteAgent, reading, null);
+    expect((await remove(finance)).status).toBe(200);
+    expect((await remove(editors)).status).toBe(200);
+    await expect(stored(workspaceId)).resolves.toMatchObject({ roles: [] });
+  });
+
+  it("read every page when one of them does", async () => {
+    const { workspaceId, owner, model } = await team();
+    const everything = await addRole(owner, workspaceId, "Everything", [alex], true);
+    const page = await addPage(owner, workspaceId, {
+      title: "Board",
+      body: "Zebra minutes.",
+      access: { kind: "selected", readerIds: [owner.id], roleIds: [] },
+    });
+    // The role opens every page to Alex too, like to the owner.
+    await expect(
+      alex.ask(endpoints.page, { workspaceId, pageId: page.id }, null),
+    ).resolves.toMatchObject({ title: "Board" });
+    await expect(
+      outcome(jay.call(endpoints.page, { workspaceId, pageId: page.id }, null)),
+    ).resolves.toEqual(problem(404, "not_found"));
+    const target = await create(alex, workspaceId, model, { reads: [everything] });
+    const thread = await start(alex, target, `Minutes ${workspaceId.slice(0, 4)}?`, true);
+    expect(JSON.stringify(await untilRun(alex, thread, "complete"))).toContain("Zebra");
+    await expect(usable(jay, workspaceId)).resolves.toEqual([]);
+
+    await saveRole(owner, workspaceId, everything, "Everything", [alex], false);
+    await expect(
+      outcome(alex.call(endpoints.page, { workspaceId, pageId: page.id }, null)),
+    ).resolves.toEqual(problem(404, "not_found"));
+    await say(alex, thread, `Minutes again ${workspaceId.slice(0, 4)}?`);
+    const { events } = await untilRun(alex, thread, "complete");
+    expect(events.at(-1)).toMatchObject({ kind: "step", text: "The pages do not say." });
+  });
+});

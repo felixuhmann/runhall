@@ -38,6 +38,9 @@ function merge(
   return {
     id: update.id,
     agent: update.agent,
+    shared: update.shared,
+    // An update names only who wrote what it brings.
+    names: { ...saved?.names, ...update.names },
     model: update.model,
     events: [...events.values()].toSorted((a, b) => a.position - b.position),
     earlier,
@@ -77,8 +80,17 @@ function turnOf(
   // The last step before the limit answers with what it has.
   const isAnswered = status === "complete" || reason === "too_many_steps";
   const answer = isAnswered ? own.findLast((event) => event.kind === "step") : undefined;
+  const asked = own.find((event) => event.kind === "question");
+  const end = answer ?? own.find(({ kind }) => kind === "stopped");
+  const isAfter = (event: ConversationEvent) =>
+    event.kind === "note" && end !== undefined && event.position > end.position;
   const entries = own.flatMap((event) => {
-    if (event.kind === "question" || event.kind === "stopped" || event === answer) {
+    if (
+      event.kind === "question" ||
+      event.kind === "stopped" ||
+      event === answer ||
+      isAfter(event)
+    ) {
       return [];
     }
     return event.kind === "summary"
@@ -92,7 +104,10 @@ function turnOf(
   });
   const isDraftWork = draft !== null && draft.lookups.length > 0;
   return {
-    question: own.find(({ kind }) => kind === "question")?.text ?? "",
+    question: asked?.text ?? "",
+    by: asked?.by,
+    /** What teammates wrote to each other once the work had ended. */
+    after: own.flatMap((event) => (event.kind === "note" && isAfter(event) ? [event] : [])),
     entries: isDraftWork ? [...entries, { ...draft, kind: "step" as const }] : entries,
     answer: answer?.text,
     partial: (isDraftWork ? null : draft?.text) ?? own.find(({ kind }) => kind === "stopped")?.text,
@@ -101,7 +116,15 @@ function turnOf(
 
 export type Work = Extract<Entry, { kind: "step" | "summary" }>;
 export type ChatMessage =
-  | { id: string; role: "user"; text: string }
+  | {
+      id: string;
+      role: "user";
+      text: string;
+      /** Who wrote it. Absent while it is being sent. */
+      by?: string | undefined;
+      /** Whether it is for a teammate and started nothing. */
+      isNote?: boolean;
+    }
   | {
       id: string;
       role: "assistant";
@@ -117,9 +140,9 @@ export type ChatMessage =
 /** The conversation as people read it. What someone adds during the work splits it in two. */
 export const messagesOf = (turns: Array<Turn>): Array<ChatMessage> =>
   turns.flatMap((turn) => {
-    const { run, question, entries, answer, partial } = turn;
+    const { run, question, by, after, entries, answer, partial } = turn;
     const messages: Array<ChatMessage> = [
-      { id: `${run.id}-question`, role: "user", text: question },
+      { id: `${run.id}-question`, role: "user", text: question, by },
     ];
     let work: Array<Work> = [];
     for (const entry of entries) {
@@ -140,7 +163,7 @@ export const messagesOf = (turns: Array<Turn>): Array<ChatMessage> =>
         work = [];
       }
       if (entry.text) {
-        messages.push({ id: `${run.id}-${entry.position}`, role: "user", text: entry.text });
+        messages.push(said(run, entry));
       }
     }
     messages.push({
@@ -150,8 +173,19 @@ export const messagesOf = (turns: Array<Turn>): Array<ChatMessage> =>
       text: answer ?? partial ?? "",
       ending: turn,
     });
-    return messages;
+    return [...messages, ...after.map((note) => said(run, note))];
   });
+
+const said = (
+  run: Run,
+  { position, kind, text, by }: Extract<Entry, { kind: "message" | "note" | "continued" }>,
+): ChatMessage => ({
+  id: `${run.id}-${position}`,
+  role: "user",
+  text: text ?? "",
+  by,
+  isNote: kind === "note",
+});
 
 /** What was done, in a few words. */
 export function summaryOf(work: Array<Work>): string {

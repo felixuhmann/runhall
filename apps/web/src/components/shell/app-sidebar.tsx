@@ -193,7 +193,8 @@ function AgentsPanel({ workspace }: { workspace: Workspace }) {
   const agents = useQuery(agentsQuery(workspace.id));
   const usable = agents.data?.filter(({ canUse }) => canUse) ?? [];
   const agentId = useMatch("/w/:workspaceId/agents/:agentId/*")?.params.agentId;
-  const isUsable = agentId !== undefined && usable.some(({ id }) => id === agentId);
+  const open = usable.find(({ id }) => id === agentId);
+  const isUsable = agentId !== undefined && open !== undefined;
   return (
     <SidebarContent>
       <SidebarGroup className="py-1">
@@ -235,7 +236,12 @@ function AgentsPanel({ workspace }: { workspace: Workspace }) {
               />
             </SidebarMenu>
           </SidebarGroup>
-          <ConversationList key={agentId} workspaceId={workspace.id} agentId={agentId} />
+          <ConversationList
+            key={agentId}
+            workspaceId={workspace.id}
+            agentId={agentId}
+            isPublic={open.access.kind === "public"}
+          />
         </>
       ) : null}
     </SidebarContent>

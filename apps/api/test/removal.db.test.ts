@@ -45,7 +45,13 @@ it.each<[string, (setup: Case) => Promise<Response>]>([
   await join(owner, workspaceId, alex);
   const model = await pickModel(owner, workspaceId, "steps-1-every-1000");
   const target = { workspaceId, agentId: randomUUID() };
-  const agent = { name: "Payroll", face: "🧮", instructions: "Look it up.", model };
+  const agent = {
+    name: "Payroll",
+    face: "🧮",
+    instructions: "Look it up.",
+    model,
+    access: { kind: "private" as const },
+  };
   await mira.ask(endpoints.createAgent, target, agent);
   await mira.ask(endpoints.shareAgent, target, { userIds: [alex.id] });
   const { conversationId } = await askNew(alex, workspaceId, "Go", target.agentId);

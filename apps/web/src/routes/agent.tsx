@@ -44,11 +44,15 @@ export function AgentThreadScreen() {
   }
   return (
     <AgentFrame>
-      {() => (
+      {(agent) => (
         <Loaded query={query} workspace={workspace}>
           {(conversation) =>
             conversation.agent?.id === agentId ? (
-              <Thread key={conversation.id} conversation={conversation} />
+              <Thread
+                key={conversation.id}
+                conversation={conversation}
+                isPublic={agent.access.kind === "public"}
+              />
             ) : (
               <Navigate
                 to={conversationPath(workspace.id, conversation.agent?.id ?? null, conversation.id)}
@@ -122,7 +126,7 @@ function AgentFrame({
   );
 }
 
-function Welcome({ agent: { name, face, job, creator } }: { agent: Agent }) {
+function Welcome({ agent: { name, face, job, creator, access } }: { agent: Agent }) {
   const { me } = useShell();
   return (
     <div className="mb-8 grid justify-items-center gap-3 text-center">
@@ -130,8 +134,10 @@ function Welcome({ agent: { name, face, job, creator } }: { agent: Agent }) {
       <h2 className="text-2xl font-medium tracking-tight wrap-anywhere md:text-3xl">{name}</h2>
       <p className="line-clamp-3 max-w-xl text-sm wrap-anywhere">{job}</p>
       <p className="text-sm text-muted-foreground">
-        {creator.userId === me.user.id ? "You made it." : `${creator.name} made it.`} It reads only
-        the pages you can read, and only you see your threads.
+        {creator.userId === me.user.id ? "You made it." : `${creator.name} made it.`}{" "}
+        {access.kind === "public"
+          ? "It reads with roles of its own, the same for everyone who uses it. Everyone who can use it sees a shared thread."
+          : "It reads only the pages you can read, and only you see your threads."}
       </p>
     </div>
   );

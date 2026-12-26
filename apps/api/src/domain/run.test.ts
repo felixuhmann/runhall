@@ -1,7 +1,14 @@
 import { randomUUID } from "node:crypto";
 import type { ModelMessage } from "ai";
 import { describe, expect, it } from "vite-plus/test";
-import { contextSize, reasonToPause, toMessages, usedBy, withoutOldReasoning } from "./run.ts";
+import {
+  contextSize,
+  isNoteTo,
+  reasonToPause,
+  toMessages,
+  usedBy,
+  withoutOldReasoning,
+} from "./run.ts";
 import type { RunEvent, Step } from "./run.ts";
 
 /** The model that wrote every step, unless one says otherwise. */
@@ -10,11 +17,23 @@ const SCRIPTED = { connectionId: randomUUID(), model: "scripted" };
 const saved = (...events: Array<RunEvent>) =>
   events.map((event, index) => ({ position: index + 1, event, runId: "run" }));
 
-const question = (text = "Why?"): RunEvent => ({ kind: "question", content: { text } });
-const message = (text: string): RunEvent => ({ kind: "message", content: { id: "m", text } });
+const JAY = "00000000-0000-4000-8000-000000000001";
+const MIRA = "00000000-0000-4000-8000-000000000002";
+const question = (text = "Why?", by = JAY): RunEvent => ({
+  kind: "question",
+  content: { text, by },
+});
+const message = (text: string, by = JAY): RunEvent => ({
+  kind: "message",
+  content: { id: "m", text, by },
+});
+const note = (text: string, by = JAY): RunEvent => ({
+  kind: "note",
+  content: { id: "n", text, by },
+});
 const continued = (text: string | null = null, claim = 1): RunEvent => ({
   kind: "continued",
-  content: { id: "c", text, reason: "worker_lost", claim },
+  content: { id: "c", text, reason: "worker_lost", claim, by: JAY },
 });
 /** Began after everything before it, unless `seen` says otherwise. */
 const step = (messages: Array<ModelMessage>, reported: Partial<Step> = {}): RunEvent => ({
@@ -201,6 +220,66 @@ const sizeFor = (runId: string, ...events: Array<RunEvent>) => {
   return contextSize(saved(...events), kept, toMessages(kept));
 };
 const sizeOf = (...events: Array<RunEvent>) => sizeFor("run", ...events);
+
+describe("what the model gets in a shared thread", () => {
+  const names = new Map([
+    [JAY, "Jay Patel"],
+    [MIRA, "Mira Klein"],
+  ]);
+
+  it("has the name of its author before everything a person said, in the order it was said", () => {
+    const events = saved(
+      question("What did we pay?"),
+      message("In May.", MIRA),
+      step([{ role: "assistant", content: "Fifty." }], { seen: 2 }),
+      note("@Jay thanks", MIRA),
+      continued("Go on"),
+    );
+    expect(toMessages(events, names).map(({ content }) => content)).toEqual([
+      "Jay Patel: What did we pay?",
+      "Mira Klein: In May.",
+      "Fifty.",
+      "Mira Klein: @Jay thanks",
+      "Jay Patel: Go on",
+    ]);
+  });
+
+  it("keeps the names when a summary replaces the steps", () => {
+    const events = saved(
+      question("What did we pay?"),
+      step([{ role: "assistant", content: "Fifty." }]),
+      message("And in June?", MIRA),
+      summary("Fifty in May.", 2),
+    );
+    expect(toMessages(events, names).map(({ content }) => content)).toEqual([
+      "Jay Patel: What did we pay?",
+      expect.stringContaining("Fifty in May."),
+      "Mira Klein: And in June?",
+    ]);
+  });
+
+  it("has no names where only one person writes", () => {
+    expect(toMessages(saved(question("Why?"))).map(({ content }) => content)).toEqual(["Why?"]);
+  });
+});
+
+describe("words for a teammate", () => {
+  const names = ["Jay Patel", "Mira Klein", "Ana"];
+
+  it.each(["@Jay can you check?", "@jay patel, look", "@Mira Klein: yes", "@Ana", "@Jay\nthanks"])(
+    "begin with @ and their name: %s",
+    (said) => {
+      expect(isNoteTo(names, said)).toBe(true);
+    },
+  );
+
+  it.each(["Jay can you check?", "@Jayne can you check?", "@Finance what now?", " @Jay", "@"])(
+    "are nothing else: %s",
+    (said) => {
+      expect(isNoteTo(names, said)).toBe(false);
+    },
+  );
+});
 
 describe("reasoning", () => {
   const thought: ModelMessage = {

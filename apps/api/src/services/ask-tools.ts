@@ -9,17 +9,20 @@ import {
   readStepTool,
   searchPagesTool,
 } from "../domain/lookup.ts";
-import { enter } from "./gate.ts";
+import type { Reader } from "../repositories/database.ts";
+import { enterAs } from "./gate.ts";
 import { readPageWithRelations, searchPages } from "./pages.ts";
 import { isProblem } from "./problem.ts";
 import type { Runtime } from "./runtime.ts";
-import type { Job } from "../repositories/queue.ts";
 
-/** Reads as this person, with the access they have at the moment of each call. */
+/**
+ * Reads as the person of the thread or as its public agent, with the access they have at the moment
+ * of each call. Who asked in a thread of a public agent changes nothing.
+ */
 export const askTools = (
   runtime: Runtime,
-  { userId, workspaceId }: Job,
-  conversationId: string,
+  reader: Reader,
+  { workspaceId, conversationId }: { workspaceId: string; conversationId: string },
 ) => ({
   search_pages: tool({
     description:
@@ -27,7 +30,7 @@ export const askTools = (
     inputSchema: searchPagesTool.input,
     execute: async (input): Promise<z.output<typeof searchPagesTool.output>> => {
       const { data } = searchPagesInput.safeParse(input);
-      const pages = data ? await searchPages(runtime, { id: userId }, workspaceId, data.query) : [];
+      const pages = data ? await searchPages(runtime, reader, workspaceId, data.query) : [];
       return {
         pages: pages.map(({ id, title, snippet }) => ({
           id,
@@ -46,7 +49,7 @@ export const askTools = (
         return NOT_FOUND;
       }
       try {
-        const page = await readPageWithRelations(runtime, { id: userId }, { workspaceId, pageId });
+        const page = await readPageWithRelations(runtime, reader, { workspaceId, pageId });
         const { id, title, lastEdit, parent, related, body } = page;
         return { id, title, lastEdit, parent, related, ...partOf(body, from) };
       } catch (error) {
@@ -62,7 +65,7 @@ export const askTools = (
       "Returns an earlier step of this conversation as it was, by its number. Use it when a summary has replaced the step and you need its exact words.",
     inputSchema: readStepTool.input,
     execute: async ({ step, from }) => {
-      const event = await enter(runtime.database, { userId, workspaceId }, ({ records }) =>
+      const event = await enterAs(runtime.database, workspaceId, reader, ({ records }) =>
         records.runs.event(conversationId, step),
       );
       return event?.kind === "step"

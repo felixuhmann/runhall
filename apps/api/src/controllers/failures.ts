@@ -13,6 +13,7 @@ const statuses = {
   owner_must_stay: 409,
   seats_full: 409,
   role_exists: 409,
+  role_held: 409,
   page_loop: 409,
   wrong_account: 409,
   mail_failed: 502,
@@ -39,5 +40,6 @@ export const onError: ErrorHandler = (error, c) => {
   if (error.cause) {
     logFailure(what, error.cause);
   }
-  return c.json({ error: error.code }, statuses[error.code]);
+  const { code, agents } = error;
+  return c.json({ error: code, ...(agents && { agents }) }, statuses[code]);
 };

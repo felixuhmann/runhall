@@ -9,6 +9,8 @@ import { CLAIM_LIMIT, REPEATS } from "./limits.ts";
 import { lookupOf, resultOf } from "./lookup.ts";
 
 const text = z.object({ text: z.string() });
+/** What a person said, and the actor who said it. */
+const words = text.extend({ by: z.uuid() });
 const claim = z.int();
 /** What one finished model request reported. */
 const request = z.object({
@@ -24,8 +26,11 @@ const request = z.object({
 
 const runEvent = z.discriminatedUnion("kind", [
   /** Begins a run. Only a follow-up has the ID that the browser gave it. */
-  z.object({ kind: z.literal("question"), content: text.extend({ id: z.string().optional() }) }),
-  z.object({ kind: z.literal("message"), content: text.extend({ id: z.string() }) }),
+  z.object({ kind: z.literal("question"), content: words.extend({ id: z.string().optional() }) }),
+  /** Joins the run under way, which then goes on after its answer. */
+  z.object({ kind: z.literal("message"), content: words.extend({ id: z.string() }) }),
+  /** Words for a teammate in a shared thread. They start nothing and keep no run open. */
+  z.object({ kind: z.literal("note"), content: words.extend({ id: z.string() }) }),
   z.object({
     kind: z.literal("step"),
     content: request.extend({
@@ -50,6 +55,7 @@ const runEvent = z.discriminatedUnion("kind", [
       /** Why it had been paused. */
       reason: pauseReason,
       claim,
+      by: z.uuid(),
     }),
   }),
 ]);
@@ -66,6 +72,29 @@ export interface Saved {
 
 export const readEvent = (stored: { kind: string; content: unknown }): RunEvent =>
   runEvent.parse(stored);
+
+/**
+ * Whether words in a shared thread are for a teammate and not for the agent: they begin with @ and
+ * the whole name or the first name of someone in the workspace.
+ */
+export function isNoteTo(names: Array<string>, said: string): boolean {
+  if (!said.startsWith("@")) {
+    return false;
+  }
+  const rest = said.slice(1).toLowerCase();
+  return names
+    .flatMap((name) => [name, name.split(/\s+/u)[0] ?? name])
+    .map((name) => name.trim().toLowerCase())
+    .some(
+      (name) =>
+        name !== "" && rest.startsWith(name) && !/[\p{L}\p{N}]/u.test(rest.charAt(name.length)),
+    );
+}
+
+/** Whoever said something in these events. */
+export const authorsOf = (saved: Array<Saved>): Array<string> => [
+  ...new Set(saved.flatMap(({ event: { content } }) => ("by" in content ? [content.by] : []))),
+];
 
 /** In the order the model learned it. What the person said during a step comes after that step. */
 function asLearned(saved: Array<Saved>): Array<Saved> {
@@ -141,13 +170,20 @@ export const LAST_STEP = `${NOTE}This is the last step for now, and it has no to
 
 const user = (content: string, position: number): Placed => ({ role: "user", content, position });
 
-/** What the person said, word for word. */
-const wordsOf = ({ position, event }: Saved): Array<Placed> =>
-  "text" in event.content && event.content.text !== null && event.kind !== "stopped"
-    ? [user(event.content.text, position)]
-    : [];
+/** The names of the people in a shared thread, by their ID. Undefined where only one person writes. */
+type Names = ReadonlyMap<string, string> | undefined;
 
-function messagesOf(row: Saved, index: number, ordered: Array<Saved>): Array<Placed> {
+/** What a person said, word for word. In a shared thread their name stands before it. */
+const wordsOf = ({ position, event }: Saved, names: Names): Array<Placed> => {
+  const { content } = event;
+  if (!("by" in content) || content.text === null) {
+    return [];
+  }
+  const name = names?.get(content.by);
+  return [user(name ? `${name}: ${content.text}` : content.text, position)];
+};
+
+function messagesOf(row: Saved, index: number, ordered: Array<Saved>, names: Names): Array<Placed> {
   const { position, event } = row;
   if (event.kind === "step") {
     return [
@@ -162,7 +198,7 @@ function messagesOf(row: Saved, index: number, ordered: Array<Saved>): Array<Pla
   }
   return event.kind === "continued" && event.content.text === null
     ? [user("Continue.", position)]
-    : wordsOf(row);
+    : wordsOf(row, names);
 }
 
 function withoutReasoning(message: ModelMessage): ModelMessage {
@@ -205,19 +241,19 @@ const isSummary = ({ event }: Saved) => event.kind === "summary";
 const isStep = ({ event }: Saved) => event.kind === "step";
 
 /** Everything before a request, as the model gets it. Later requests only add to the end, until a summary. */
-export function toMessages(saved: Array<Saved>): Array<Placed> {
+export function toMessages(saved: Array<Saved>, names?: Names): Array<Placed> {
   const ordered = asLearned(saved);
   const latest = saved.findLast(isSummary);
   if (latest?.event.kind !== "summary") {
-    return ordered.flatMap(messagesOf);
+    return ordered.flatMap((row, index) => messagesOf(row, index, ordered, names));
   }
   const { position } = latest;
   const { text: summary, upTo } = latest.event.content;
   const end = ordered.findIndex((row) => row.position === upTo);
   return [
-    ...ordered.slice(0, end).flatMap(wordsOf),
+    ...ordered.slice(0, end).flatMap((row) => wordsOf(row, names)),
     { ...summaryMessage(summary), position },
-    ...ordered.flatMap((row, index) => (index > end ? messagesOf(row, index, ordered) : [])),
+    ...ordered.flatMap((row, index) => (index > end ? messagesOf(row, index, ordered, names) : [])),
   ];
 }
 
@@ -293,9 +329,11 @@ export function toScreen({ position, event }: Saved): ConversationEvent {
     case "summary":
       return { position, kind, text: content.text, upTo: content.upTo };
     case "continued":
-      return { position, kind, text: content.text, reason: content.reason };
-    default:
+      return { position, kind, text: content.text, reason: content.reason, by: content.by };
+    case "stopped":
       return { position, kind, text: content.text };
+    default:
+      return { position, kind, text: content.text, by: content.by };
   }
 }
 

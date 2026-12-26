@@ -28,14 +28,21 @@ export function saveReadRole(
     if (isTaken) {
       throw new Problem("role_exists");
     }
-    const role = { id, name: input.name, memberIds: [...new Set(input.memberIds)] };
+    const { name, unrestricted } = input;
+    const role = { id, name, unrestricted, memberIds: [...new Set(input.memberIds)] };
     await records.readRoles.save(role);
-    const { name, memberIds } = role;
-    await records.record(actor.id, { kind: "role.saved", detail: { roleId: id, name, memberIds } });
+    await records.record(actor.id, {
+      kind: "role.saved",
+      detail: { roleId: id, name, unrestricted, memberIds: role.memberIds },
+    });
     return role;
   });
 }
 
+/**
+ * An agent that lost its only role would be open to everyone, with its threads. So the role stays
+ * until every agent has let go of it. The lock keeps an agent from taking it in between.
+ */
 export function deleteReadRole(
   { database }: Runtime,
   actor: Actor,
@@ -45,6 +52,10 @@ export function deleteReadRole(
     const role = (await records.readRoles.all()).find(({ id }) => id === roleId);
     if (!role) {
       throw new Problem("not_found");
+    }
+    const agents = await records.readRoles.agentsWith(roleId);
+    if (agents.length > 0) {
+      throw new Problem("role_held", { agents });
     }
     await records.readRoles.remove(roleId);
     await records.record(actor.id, { kind: "role.deleted", detail: { roleId, name: role.name } });

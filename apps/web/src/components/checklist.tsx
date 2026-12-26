@@ -1,4 +1,5 @@
-import type { Member } from "@company/shared";
+import type { Member, ReadRole } from "@company/shared";
+import { Tag } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 import { PersonAvatar } from "@/components/names";
 import {
@@ -78,6 +79,36 @@ export function PeopleGroup({
           </ChecklistItem>
         );
       })}
+    </CommandGroup>
+  );
+}
+
+export function RolesGroup({
+  roles,
+  chosen,
+  onToggle,
+}: {
+  roles: Array<ReadRole>;
+  chosen: Array<string>;
+  onToggle: (roleId: string) => void;
+}) {
+  return (
+    <CommandGroup heading="Roles">
+      {roles.map(({ id, name, memberIds }) => (
+        <ChecklistItem
+          key={id}
+          value={id}
+          keywords={[name]}
+          isChecked={chosen.includes(id)}
+          onSelect={onToggle}
+        >
+          <Tag aria-hidden />
+          <span className="truncate">{name}</span>
+          <span className="shrink-0 text-xs text-muted-foreground">
+            {memberIds.length === 1 ? "1 person" : `${memberIds.length} people`}
+          </span>
+        </ChecklistItem>
+      ))}
     </CommandGroup>
   );
 }

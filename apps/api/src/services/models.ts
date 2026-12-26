@@ -12,8 +12,9 @@ import type {
 import type { LanguageModel } from "ai";
 import { openKey, sealKey } from "../domain/sealed-key.ts";
 import type { KeyPlace } from "../domain/sealed-key.ts";
+import type { Reader } from "../repositories/database.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
-import { enter } from "./gate.ts";
+import { enter, enterAs } from "./gate.ts";
 import { languageModel, readEndpoint, testEndpoint } from "./model-endpoint.ts";
 import { Problem } from "./problem.ts";
 import type { Actor, Runtime } from "./runtime.ts";
@@ -299,23 +300,27 @@ export function pickAskModel(
   );
 }
 
-/** Runs `work` with the owner's view of the models. Everyone may use them, and only the owner sees them. */
+/**
+ * Runs `work` with the owner's view of the models. Everyone may use them, also a public agent, and
+ * only the owner sees them.
+ */
 async function asOwner<T>(
   { database }: Runtime,
-  userId: string,
+  reader: Reader,
   workspaceId: string,
   work: (models: WorkspaceRecords["models"]) => Promise<T>,
 ): Promise<T> {
-  const ownerId = await enter(
+  const ownerId = await enterAs(
     database,
-    { userId, workspaceId },
+    workspaceId,
+    reader,
     async ({ workspace }) => workspace.ownerId,
   );
   return database.inWorkspace({ userId: ownerId, workspaceId }, ({ models }) => work(models));
 }
 
 export const listChoices = (runtime: Runtime, actor: Actor, workspaceId: string) =>
-  asOwner(runtime, actor.id, workspaceId, async (models): Promise<ModelChoices> => ({
+  asOwner(runtime, { userId: actor.id }, workspaceId, async (models): Promise<ModelChoices> => ({
     endpoints: (await models.connections())
       .filter(({ models: offered }) => offered.length > 0)
       .map(({ id, name, models: offered }) => ({
@@ -376,21 +381,21 @@ async function openModel(
 /** A model that someone picked, or why nobody can use it right now. */
 export const findModel = (
   runtime: Runtime,
-  userId: string,
+  reader: Reader,
   workspaceId: string,
   picked: AskModel | null,
 ): Promise<Found<Unusable>> =>
-  asOwner(runtime, userId, workspaceId, async (models) =>
+  asOwner(runtime, reader, workspaceId, async (models) =>
     picked ? openModel(runtime, models, workspaceId, picked) : { refusal: "model_removed" },
   );
 
 /** The model that the owner picked for everyone. */
 export const findDefaultModel = (
   runtime: Runtime,
-  userId: string,
+  reader: Reader,
   workspaceId: string,
 ): Promise<Found<Unusable | "no_model">> =>
-  asOwner(runtime, userId, workspaceId, async (models) => {
+  asOwner(runtime, reader, workspaceId, async (models) => {
     const picked = await models.picked();
     return picked ? openModel(runtime, models, workspaceId, picked) : { refusal: "no_model" };
   });

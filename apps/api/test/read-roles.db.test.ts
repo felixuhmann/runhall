@@ -36,7 +36,7 @@ const save = (
   actor.call(
     endpoints.saveReadRole,
     { workspaceId, roleId },
-    { name, memberIds: members.map(({ id }) => id) },
+    { name, unrestricted: false, memberIds: members.map(({ id }) => id) },
   );
 
 async function addRole(workspaceId: string, name: string, members: Array<Person>) {
@@ -93,7 +93,9 @@ describe.concurrent("a role", () => {
     const workspaceId = await team();
     const finance = await addRole(workspaceId, "Finance", [kim]);
     const { readRoles } = await ana.ask(endpoints.people, { workspaceId }, null);
-    expect(readRoles).toEqual([{ id: finance, name: "Finance", memberIds: [kim.id] }]);
+    expect(readRoles).toEqual([
+      { id: finance, name: "Finance", unrestricted: false, memberIds: [kim.id] },
+    ]);
     const before = await stored(workspaceId);
     for (const actor of [admin, ana, kim]) {
       for (const attempt of [

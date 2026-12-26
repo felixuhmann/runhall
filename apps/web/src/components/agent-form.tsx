@@ -19,6 +19,8 @@ export function AgentForm({
   onChange,
   onSubmit,
   isLocked = false,
+  before,
+  after,
   children,
 }: {
   values: AgentInput;
@@ -26,6 +28,9 @@ export function AgentForm({
   onSubmit: () => void;
   /** Nothing can be written meanwhile. The buttons stay as they are. */
   isLocked?: boolean;
+  /** More fields above and below these, which lock with them. */
+  before?: ReactNode;
+  after?: ReactNode;
   children: ReactNode;
 }) {
   const { workspace } = useShell();
@@ -51,6 +56,7 @@ export function AgentForm({
       }}
     >
       <fieldset disabled={isLocked} className="contents">
+        {before}
         <div className="flex items-start gap-3">
           <FormField label="Name" error={problemOf("name")}>
             {(control) => (
@@ -123,6 +129,7 @@ export function AgentForm({
             )}
           </FieldDescription>
         </Field>
+        {after}
       </fieldset>
       {children}
     </form>

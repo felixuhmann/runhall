@@ -21,7 +21,7 @@ import { agentPath, agentSettingsPath } from "@/lib/agents";
 import { agentsQuery } from "@/lib/queries";
 import { useShell } from "@/routes/shell";
 
-/** Agents this person can talk to, and for the owner and admins those they can only change. */
+/** Agents this person can talk to, and those they can only change. */
 export function Agents() {
   const { workspace } = useShell();
   const navigate = useNavigate();
@@ -47,7 +47,7 @@ export function Agents() {
             <EmptyState
               icon={Bot}
               title="No agents yet"
-              body="An agent does one kind of work the way you want it, such as payroll questions or weekly reports. Tell it once how, then talk to it or share it with teammates."
+              body="An agent does one kind of work the way you want it, such as payroll questions or weekly reports. Tell it once how. A public one is for the team and reads with roles of its own. A private one is yours, to use and to share."
             />
           ) : (
             <>
@@ -56,10 +56,10 @@ export function Agents() {
                 // Without a column of its own width, one long word would widen the whole list.
                 <section className="grid grid-cols-1 gap-3">
                   <div className="grid gap-1">
-                    <h2 className="font-medium">Agents of teammates</h2>
+                    <h2 className="font-medium">Agents you can only change</h2>
                     <p className="text-sm text-muted-foreground">
-                      They are not shared with you. As {workspace.role} you can change or delete
-                      them.
+                      You cannot talk to them, because they are private and not shared with you, or
+                      read with a role you are not in. You can change or delete them.
                     </p>
                   </div>
                   <AgentList agents={others} />
@@ -91,7 +91,7 @@ function AgentList({ agents }: { agents: Array<AgentSummary> }) {
 }
 
 function AgentItem({
-  agent: { id, name, face, job, creator, canUse, isNewer },
+  agent: { id, name, face, job, access, creator, canUse, isNewer },
 }: {
   agent: AgentSummary;
 }) {
@@ -110,6 +110,7 @@ function AgentItem({
       <ItemContent className="min-w-0">
         <ItemTitle>
           <span className="truncate">{name}</span>
+          <Badge variant="outline">{access.kind === "public" ? "Public" : "Private"}</Badge>
           {isNewer ? <Badge variant="secondary">New version</Badge> : null}
         </ItemTitle>
         <ItemDescription>

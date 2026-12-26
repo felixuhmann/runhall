@@ -179,7 +179,7 @@ model Actor {
   @@map("actor")
 }
 
-/// A private agent works with the access of whoever talks to it. Nothing creates a public one yet.
+/// A private agent works with the access of whoever talks to it, and a public one with its own roles.
 enum AgentKind {
   private
   public
@@ -205,6 +205,7 @@ model Agent {
   newest    AgentVersion   @relation("newest", fields: [workspaceId, id, version], references: [workspaceId, agentId, number], onDelete: NoAction, onUpdate: NoAction)
   versions  AgentVersion[] @relation("history")
   shares    AgentShare[]
+  roles     AgentRole[]
   threads   Conversation[]
 
   @@id([workspaceId, id])
@@ -254,6 +255,31 @@ model AgentShare {
 
   @@id([workspaceId, agentId, userId])
   @@map("agent_share")
+}
+
+enum AgentGrant {
+  reads
+  edits
+
+  @@map("agent_grant")
+}
+
+/// A role that a public agent reads with, or whose people may edit it. Whoever holds every role it
+/// reads with can use it.
+model AgentRole {
+  workspaceId String     @map("workspace_id") @db.Uuid
+  agentId     String     @map("agent_id") @db.Uuid
+  /// Always `public`, so that the key to Agent cannot name a private one.
+  agentKind   AgentKind  @default(public) @map("agent_kind")
+  roleId      String     @map("role_id") @db.Uuid
+  grants      AgentGrant
+
+  agent Agent    @relation(fields: [workspaceId, agentId, agentKind], references: [workspaceId, id, kind], onDelete: Cascade, onUpdate: NoAction)
+  /// The migration makes this key deferrable. A role that an agent has cannot be deleted.
+  role  ReadRole @relation(fields: [workspaceId, roleId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([workspaceId, agentId, roleId, grants])
+  @@map("agent_role")
 }
 
 /// One live row per address. Resending replaces the token hash and the sender. Accepting or revoking
@@ -364,13 +390,16 @@ model PageReader {
 
 /// People the owner grouped by what they may read, such as Finance. What they may change is MemberRole.
 model ReadRole {
-  workspaceId String @map("workspace_id") @db.Uuid
-  id          String @db.Uuid
-  name        String
+  workspaceId  String  @map("workspace_id") @db.Uuid
+  id           String  @db.Uuid
+  name         String
+  /// Whether whoever holds it reads every page, like the owner.
+  unrestricted Boolean @default(false)
 
   workspace Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   members   ReadRoleMember[]
   pages     PageReadRole[]
+  agents    AgentRole[]
 
   @@id([workspaceId, id])
   @@map("read_role")
@@ -485,7 +514,7 @@ model Conversation {
   agentId      String?    @map("agent_id") @db.Uuid
   agentKind    AgentKind? @map("agent_kind")
   /// The only person who can see it, together with its runs and events. It ends with their membership.
-  /// Null is for shared threads of public agents, which nothing creates yet.
+  /// Null for a shared thread of a public agent, which everyone sees who can use that agent.
   privateTo    String?    @map("private_to") @db.Uuid
   startedBy    String     @map("started_by") @db.Uuid
   /// The model it runs on. Both are null once that model was removed.
@@ -521,7 +550,7 @@ model Run {
   workspaceId    String    @map("workspace_id") @db.Uuid
   id             String    @db.Uuid
   conversationId String    @map("conversation_id") @db.Uuid
-  /// The person it works for.
+  /// The person whose words began it.
   forId          String    @map("for_id") @db.Uuid
   /// The version of the agent it began with and keeps. Null for Ask.
   agentVersion   Int?      @map("agent_version")

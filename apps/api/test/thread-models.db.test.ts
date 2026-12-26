@@ -49,7 +49,12 @@ async function second(workspaceId: string, models = ["researcher"]) {
 
 async function start(asker: Person, workspaceId: string, question: string, model?: AskModel) {
   const target = { workspaceId, conversationId: randomUUID() };
-  await asker.ask(endpoints.ask, target, { agentId: null, question, ...(model && { model }) });
+  await asker.ask(endpoints.ask, target, {
+    agentId: null,
+    shared: false,
+    question,
+    ...(model && { model }),
+  });
   return target;
 }
 
@@ -81,6 +86,7 @@ describe.concurrent("picking a model", () => {
         [first, other].map((model, index) =>
           alex.call(endpoints.ask, threads[index] ?? {}, {
             agentId: null,
+            shared: false,
             question: `Which endpoint is ${index === 0 ? "first" : "second"} ${workspaceId}`,
             model,
           }),
@@ -135,7 +141,14 @@ describe.concurrent("picking a model", () => {
     for (const model of missing) {
       const target = { workspaceId, conversationId: randomUUID() };
       await expect(
-        outcome(alex.call(endpoints.ask, target, { agentId: null, question: "Here?", model })),
+        outcome(
+          alex.call(endpoints.ask, target, {
+            agentId: null,
+            shared: false,
+            question: "Here?",
+            model,
+          }),
+        ),
       ).resolves.toEqual(problem(409, "model_removed"));
     }
     await expect(
@@ -151,7 +164,12 @@ describe.concurrent("picking a model", () => {
     await unrestricted(async (tx) => {
       await tx.$queryRaw`SELECT id FROM workspace WHERE id = ${workspaceId}::uuid FOR UPDATE`;
       asking = outcome(
-        alex.call(endpoints.ask, target, { agentId: null, question: "Gone?", model: first }),
+        alex.call(endpoints.ask, target, {
+          agentId: null,
+          shared: false,
+          question: "Gone?",
+          model: first,
+        }),
       );
       await untilBlocked(tx);
       await tx.model.deleteMany({ where: { workspaceId } });

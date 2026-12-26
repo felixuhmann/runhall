@@ -77,8 +77,16 @@ export const invitation = z.object({
   status: z.enum(["pending", "expired"]),
   expiresAt: instant,
 });
-/** People grouped by what they may read. What they may change is `role`. */
-export const readRole = z.object({ id, name: z.string(), memberIds: z.array(id) });
+/**
+ * People grouped by what they may read. What they may change is `role`. Whoever holds an
+ * `unrestricted` one reads every page, like the owner.
+ */
+export const readRole = z.object({
+  id,
+  name: z.string(),
+  unrestricted: z.boolean(),
+  memberIds: z.array(id),
+});
 export const people = z.object({
   seats: z.object({ used: z.int(), limit: z.int() }),
   members: z.array(member),
@@ -117,6 +125,7 @@ const pageBody = z
 
 export const saveReadRoleInput = z.object({
   name: name.max(40, "Use 40 characters or fewer."),
+  unrestricted: z.boolean(),
   memberIds: z.array(id).max(SEAT_LIMIT),
 });
 
@@ -328,6 +337,22 @@ export const agentInput = z.object({
     .regex(printableLines, UNPRINTABLE),
   model: askModel.nullable(),
 });
+/** More roles than a workspace of this size ever has. */
+const roleIds = z.array(id).max(100);
+/**
+ * The roles a public agent reads with, and the roles whose people may edit it. Whoever holds every
+ * role in `reads` can use it, so everyone can when there is none.
+ */
+export const agentRoles = z.object({ reads: roleIds, edits: roleIds });
+/**
+ * A private agent works with the access of whoever talks to it. A public one works with its own
+ * roles. The kind never changes.
+ */
+export const agentAccess = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("private") }),
+  agentRoles.extend({ kind: z.literal("public") }),
+]);
+export const createAgentInput = agentInput.extend({ access: agentAccess });
 const versionNumber = z.int().positive();
 /** `base` is what the person saw when they began to edit. */
 export const saveAgentInput = agentInput.extend({
@@ -344,9 +369,10 @@ const namedAgent = z.object({ id, name: z.string(), face: z.string() });
 export const agentSummary = namedAgent.extend({
   /** The first line of the instructions that the caller's version has. */
   job: z.string(),
+  access: agentAccess,
   creator: z.object({ userId: id, name: z.string() }),
   canEdit: z.boolean(),
-  /** False for an owner or admin who can only edit it. */
+  /** False for someone who can only edit it. */
   canUse: z.boolean(),
   /** Whether a version waits that is newer than the one the caller uses. */
   isNewer: z.boolean(),
@@ -361,7 +387,10 @@ export const agentVersion = z.object({
 });
 export const agent = agentSummary.extend({
   newest: agentVersion,
-  /** The version the caller uses. Null for an owner or admin who can only edit it. */
+  /**
+   * The version the caller uses, which is always the newest for a public agent. Null for someone
+   * who can only edit it.
+   */
   yours: agentVersion.nullable(),
   /** Who else uses it, and on which version. Empty for whoever cannot edit it. */
   shares: z.array(z.object({ userId: id, name: z.string(), version: versionNumber })),
@@ -369,10 +398,12 @@ export const agent = agentSummary.extend({
 
 /**
  * Null asks Ask. Without a model, the thread starts on the agent's, or on the owner's default for
- * Ask.
+ * Ask. Everyone who can use the agent sees and writes in a `shared` thread, which only a public
+ * agent has.
  */
 export const askInput = z.object({
   agentId: id.nullable(),
+  shared: z.boolean(),
   question: words("Enter a question."),
   model: askModel.optional(),
 });
@@ -407,11 +438,16 @@ export const pauseReason = z.enum([
   "budget_used_up",
   "too_long",
 ]);
-/** The part of an event that its asker sees, in the order it happened. */
+/**
+ * The part of an event that people in the thread see, in the order it happened. `by` is whoever
+ * said it, and `names` of the conversation has their name.
+ */
 export const conversationEvent = z.discriminatedUnion("kind", [
-  z.object({ position, kind: z.literal("question"), text: z.string() }),
-  /** Something the person added while the run was going on. */
-  z.object({ position, kind: z.literal("message"), text: z.string() }),
+  z.object({ position, kind: z.literal("question"), text: z.string(), by: id }),
+  /** Something a person added while the run was going on. */
+  z.object({ position, kind: z.literal("message"), text: z.string(), by: id }),
+  /** Words for a teammate, which begin with @ and their name. They start nothing. */
+  z.object({ position, kind: z.literal("note"), text: z.string(), by: id }),
   /** A step without lookups is an answer. Another one can follow after a message or Continue. */
   reply.extend({ position, kind: z.literal("step") }),
   /** From here on, the model works with this text instead of the steps up to and with `upTo`. */
@@ -422,6 +458,7 @@ export const conversationEvent = z.discriminatedUnion("kind", [
     kind: z.literal("continued"),
     text: z.string().nullable(),
     reason: pauseReason,
+    by: id,
   }),
   z.object({ position, kind: z.literal("stopped"), text: z.string() }),
 ]);
@@ -448,6 +485,10 @@ export const conversation = z.object({
   id,
   /** Null for a thread with Ask. */
   agent: namedAgent.nullable(),
+  /** Whether everyone who can use the agent sees it and can write in it. */
+  shared: z.boolean(),
+  /** The names of those who said something in `events`, by their ID. */
+  names: z.record(id, z.string()),
   /** Null once its model was removed. The next follow-up or Continue then needs another one. */
   model: askModel.nullable(),
   /** Each `question` begins the events of the next run. */
@@ -470,6 +511,10 @@ export const conversationList = z.object({
       id,
       /** How its first question begins. */
       question: z.string(),
+      shared: z.boolean(),
+      /** Who started it, and whether that is the caller. */
+      starter: z.string(),
+      isYours: z.boolean(),
       status: runStatus,
       /** When something last happened in it. */
       at: instant,
@@ -483,6 +528,9 @@ export const conversationList = z.object({
 export const stepResults = z.object({ results: z.array(z.string()) });
 
 export type AgentInput = z.infer<typeof agentInput>;
+export type AgentRoles = z.infer<typeof agentRoles>;
+export type AgentAccess = z.infer<typeof agentAccess>;
+export type CreateAgentInput = z.infer<typeof createAgentInput>;
 export type SaveAgentInput = z.infer<typeof saveAgentInput>;
 export type AgentSummary = z.infer<typeof agentSummary>;
 export type AgentVersion = z.infer<typeof agentVersion>;
@@ -551,6 +599,7 @@ export const problemCode = z.enum([
   "owner_must_stay",
   "seats_full",
   "role_exists",
+  "role_held",
   "page_loop",
   "wrong_account",
   "mail_failed",
@@ -568,4 +617,5 @@ export const problemCode = z.enum([
   "model_failed",
 ]);
 export type ProblemCode = z.infer<typeof problemCode>;
-export const problem = z.object({ error: problemCode });
+/** `agents` comes with `role_held` and names the agents that have the role. */
+export const problem = z.object({ error: problemCode, agents: z.array(z.string()).optional() });

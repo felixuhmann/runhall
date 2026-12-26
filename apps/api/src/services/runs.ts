@@ -2,6 +2,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { findOlder, SUMMARY_INSTRUCTIONS, summaryPrompt } from "../domain/compaction.ts";
 import { CONTEXT_SHARE, LONGEST_WAIT_MS } from "../domain/limits.ts";
 import {
+  authorsOf,
   contextSize,
   hasNewSummary,
   LAST_STEP,
@@ -11,13 +12,20 @@ import {
   withoutOldReasoning,
 } from "../domain/run.ts";
 import type { Draft, Reason } from "../domain/run.ts";
-import type { Delivery, Job } from "../repositories/queue.ts";
+import type { Reader } from "../repositories/database.ts";
+import type { Delivery } from "../repositories/queue.ts";
 import type { Claim } from "../repositories/run-records.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { askTools } from "./ask-tools.ts";
 import { logFailure } from "./failure-log.ts";
-import { enter } from "./gate.ts";
-import { agentInstructions, ASK_INSTRUCTIONS, requestModel, TICK_MS } from "./model-request.ts";
+import { enterAs } from "./gate.ts";
+import {
+  agentInstructions,
+  ASK_INSTRUCTIONS,
+  publicAgentInstructions,
+  requestModel,
+  TICK_MS,
+} from "./model-request.ts";
 import { findModel, isSame } from "./models.ts";
 import { isProblem } from "./problem.ts";
 import type { Runtime } from "./runtime.ts";
@@ -25,15 +33,20 @@ import type { Runtime } from "./runtime.ts";
 /** How many runs one worker process takes on. They mostly wait for models. */
 const CONCURRENCY = 20;
 
-/** Every transaction enters as the person who asked, so nothing works once they left. */
-const asAsker =
-  ({ database }: Runtime, { userId, workspaceId }: Job) =>
+/**
+ * Every transaction enters as whoever reads in the thread. With Ask and a private agent that is its
+ * person, so nothing works once they left or lost the agent. A public agent works as itself, so a
+ * run goes on when whoever began it has left.
+ */
+const asReader =
+  ({ runtime: { database }, job, reader }: Pick<Work, "runtime" | "job" | "reader">) =>
   <T>(work: (runs: WorkspaceRecords["runs"]) => Promise<T>) =>
-    enter(database, { userId, workspaceId }, ({ records }) => work(records.runs));
+    enterAs(database, job.workspaceId, reader, ({ records }) => work(records.runs));
 
 interface Work {
   runtime: Runtime;
-  job: Job;
+  job: Delivery;
+  reader: Reader;
   claim: Claim;
   signal: AbortSignal;
   /** How often the next step has failed. */
@@ -42,15 +55,15 @@ interface Work {
   isTooLong: boolean;
 }
 
-async function pause({ runtime, job, claim }: Work, reason: Reason, isCutOff = false) {
-  await asAsker(runtime, job)((runs) => runs.pause(claim, reason, isCutOff));
+async function pause(work: Work, reason: Reason, isCutOff = false) {
+  await asReader(work)((runs) => runs.pause(work.claim, reason, isCutOff));
   return false;
 }
 
 /** Waits longer after each try. Returns false when there is nothing to come back to. */
 async function waitToRetry(work: Work, draft: Draft, after: number): Promise<boolean> {
-  const { runtime, job, claim, signal } = work;
-  const run = asAsker(runtime, job);
+  const { runtime, claim, signal } = work;
+  const run = asReader(work);
   const wait = Math.max(runtime.limits.retries[work.tries] ?? Infinity, after);
   if (wait > LONGEST_WAIT_MS) {
     return pause(work, "model_failed", true);
@@ -69,29 +82,33 @@ async function waitToRetry(work: Work, draft: Draft, after: number): Promise<boo
 
 /** Makes one model request, for a step or for a summary. Returns whether there is more to do. */
 async function nextRequest(work: Work): Promise<boolean> {
-  const { runtime, job, claim, signal } = work;
-  const { userId, workspaceId, runId } = job;
-  const run = asAsker(runtime, job);
+  const { runtime, job, reader, claim, signal } = work;
+  const { workspaceId, runId } = job;
+  const run = asReader(work);
 
   const { thread, agent } = await run(async (runs) => ({
     thread: await runs.thread(claim.conversationId),
     agent: await runs.agentOf(runId),
   }));
-  const found = await findModel(runtime, userId, workspaceId, thread?.model ?? null);
+  const found = await findModel(runtime, reader, workspaceId, thread?.model ?? null);
   if ("refusal" in found) {
     return pause(work, found.refusal);
   }
   const { ask } = found;
   // The last look before the request, so that nothing more goes out after Stop, without access or
   // to a model that was removed.
-  const last = await run(async (runs) =>
-    (await runs.holds(claim))
-      ? {
-          picked: (await runs.thread(claim.conversationId))?.model,
-          saved: await runs.events(claim.conversationId),
-        }
-      : null,
-  );
+  const last = await run(async (runs) => {
+    if (!(await runs.holds(claim))) {
+      return null;
+    }
+    const saved = await runs.events(claim.conversationId);
+    return {
+      picked: (await runs.thread(claim.conversationId))?.model,
+      saved,
+      // Where several people write, the model has to know who said what.
+      names: thread?.shared ? await runs.names(authorsOf(saved)) : undefined,
+    };
+  });
   if (!last) {
     return false;
   }
@@ -106,7 +123,7 @@ async function nextRequest(work: Work): Promise<boolean> {
   }
 
   const kept = withoutOldReasoning(saved, { runId, model: ask.picked });
-  const messages = toMessages(kept);
+  const messages = toMessages(kept, last.names);
   const { contextWindow } = ask;
   const older = hasNewSummary(saved) ? null : findOlder(messages);
   const isFull =
@@ -114,7 +131,11 @@ async function nextRequest(work: Work): Promise<boolean> {
   const toSummarize = work.isTooLong || isFull ? older : null;
   const isLast = stepsSinceContinue(own) === runtime.limits.steps - 1;
 
-  const instructions = agent ? agentInstructions(agent) : ASK_INSTRUCTIONS;
+  const instructions = !agent
+    ? ASK_INSTRUCTIONS
+    : agent.kind === "public"
+      ? publicAgentInstructions({ ...agent, person: thread?.shared ? null : agent.person })
+      : agentInstructions(agent);
   const lost = new AbortController();
   let draft: Draft = { text: "", lookups: [], doing: null };
   const outcome = await requestModel({
@@ -138,7 +159,7 @@ async function nextRequest(work: Work): Promise<boolean> {
           instructions: instructions.text,
           ...(isLast
             ? { messages: [...messages, { role: "user", content: LAST_STEP }] }
-            : { messages, tools: askTools(runtime, job, claim.conversationId) }),
+            : { messages, tools: askTools(runtime, reader, job) }),
         }),
   });
 
@@ -181,9 +202,12 @@ async function nextRequest(work: Work): Promise<boolean> {
 /** Returns false when another worker has to try again. */
 async function workOnRun(runtime: Runtime, job: Delivery, signal: AbortSignal) {
   try {
-    const claim = await asAsker(runtime, job)((runs) => runs.take(job.runId, job.attempt));
+    const reader = await runtime.database.threadReader(job.workspaceId, job.conversationId);
+    const claim =
+      reader &&
+      (await asReader({ runtime, job, reader })((runs) => runs.take(job.runId, job.attempt)));
     if (claim) {
-      const work: Work = { runtime, job, claim, signal, tries: 0, isTooLong: false };
+      const work: Work = { runtime, job, reader, claim, signal, tries: 0, isTooLong: false };
       let isOpen = true;
       while (isOpen && !signal.aborted) {
         isOpen = await nextRequest(work);

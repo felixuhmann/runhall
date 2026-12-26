@@ -10,7 +10,9 @@ import {
   turnsOf,
 } from "./ask.ts";
 
-const question = { position: 1, kind: "question" as const, text: "Why?" };
+const mira = "aaaaaaaa-6f0c-4d0e-9d3b-0a4a3c1f7e11";
+const jay = "bbbbbbbb-6f0c-4d0e-9d3b-0a4a3c1f7e11";
+const question = { position: 1, kind: "question" as const, text: "Why?", by: mira };
 const search = { kind: "search" as const, query: "launch", found: 1 };
 type Draft = NonNullable<Conversation["run"]["draft"]>;
 const step = (position: number, reply: Partial<Omit<Draft, "doing">>) => ({
@@ -34,6 +36,8 @@ const conversation = (
 ): Conversation => ({
   id: "4d1c5a4e-6f0c-4d0e-9d3b-0a4a3c1f7e11",
   agent: null,
+  shared: false,
+  names: {},
   model: null,
   events,
   earlier: [],
@@ -52,6 +56,15 @@ describe("merging an update", () => {
     expect(mergeConversation(old, news)).toEqual(all);
     expect(mergeConversation(news, old)).toEqual(all);
     expect(mergeConversation(all, news)).toEqual(all);
+  });
+
+  it("keeps the names of everyone who wrote, because an update names only its own authors", () => {
+    const old = { ...conversation([question]), shared: true, names: { [mira]: "Mira" } };
+    const news = { ...conversation(steps), shared: true, names: { [jay]: "Jay" } };
+    expect(mergeConversation(old, news)).toMatchObject({
+      shared: true,
+      names: { [mira]: "Mira", [jay]: "Jay" },
+    });
   });
 
   it("leaves a run that is under way to its stream, because a response can be late", () => {
@@ -116,10 +129,10 @@ describe("a thread", () => {
       question,
       looked,
       step(3, { text: "Because." }),
-      { position: 4, kind: "question" as const, text: "Who decided?" },
+      { position: 4, kind: "question" as const, text: "Who decided?", by: mira },
       step(5, { lookups: [search] }),
       { position: 6, kind: "stopped" as const, text: "It was" },
-      { position: 7, kind: "question" as const, text: "Well?" },
+      { position: 7, kind: "question" as const, text: "Well?", by: mira },
     ];
     const complete = { ...first, status: "complete" as const };
     const stopped = { ...second, status: "stopped" as const };
@@ -142,7 +155,7 @@ describe("a thread", () => {
 });
 
 describe("a long thread", () => {
-  const message = { position: 3, kind: "message" as const, text: "Only this year" };
+  const message = { position: 3, kind: "message" as const, text: "Only this year", by: mira };
   const summary = { position: 5, kind: "summary" as const, text: "So far", upTo: 4 };
   const steps = [2, 4, 6].map((position) => step(position, { lookups: [search] }));
   const [one, two, three] = steps;
@@ -204,7 +217,7 @@ const endingOf = (run: Parameters<typeof conversation>[1]) => {
 describe("the messages of a conversation", () => {
   const before = step(2, { lookups: [search] });
   const after = step(4, { lookups: [search, search] });
-  const added = { position: 3, kind: "message" as const, text: "Only this year" };
+  const added = { position: 3, kind: "message" as const, text: "Only this year", by: mira };
 
   it("puts what someone adds between the work before and after it", () => {
     const events = [question, before, added, after, step(5, { text: "Because." })];
@@ -216,10 +229,28 @@ describe("the messages of a conversation", () => {
     ]);
   });
 
+  it("says who wrote what, and puts a word to a teammate where it was said", () => {
+    const note = (position: number) => ({
+      position,
+      kind: "note" as const,
+      text: "@Mira see this",
+      by: jay,
+    });
+    const events = [question, before, note(3), step(4, { text: "Because." }), note(5)];
+    expect(messages(events, { status: "complete" })).toMatchObject([
+      { role: "user", text: "Why?", by: mira },
+      { role: "assistant", work: [before], text: "" },
+      { role: "user", text: "@Mira see this", by: jay, isNote: true },
+      { role: "assistant", text: "Because." },
+      { role: "user", text: "@Mira see this", by: jay, isNote: true },
+    ]);
+  });
+
   it("says where it paused, also when nothing was added", () => {
     const continued = {
       position: 3,
       kind: "continued" as const,
+      by: mira,
       reason: "model_failed" as const,
       text: null,
     };

@@ -324,7 +324,7 @@ export async function askNew(
   agentId: string | null = null,
 ) {
   const target = { workspaceId, conversationId: randomUUID() };
-  await asker.ask(endpoints.ask, target, { agentId, question });
+  await asker.ask(endpoints.ask, target, { agentId, shared: false, question });
   return target;
 }
 

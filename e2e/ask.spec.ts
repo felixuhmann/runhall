@@ -278,7 +278,7 @@ test("the list marks what goes on, shows more and fits a narrow screen", async (
   const workspaceId = workspaceIn(workspace);
   const askNew = async (question: string) => {
     const target = { workspaceId, conversationId: crypto.randomUUID() };
-    await callApi(page, endpoints.ask, target, { agentId: null, question });
+    await callApi(page, endpoints.ask, target, { agentId: null, shared: false, question });
     return target;
   };
   const oldest = await askNew("Oldest question");

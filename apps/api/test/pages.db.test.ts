@@ -590,7 +590,7 @@ describe.concurrent("page access", () => {
   it("ends with a membership and does not return with a new one", async () => {
     const workspaceId = await team();
     const roleId = randomUUID();
-    const role = { name: "Finance", memberIds: [kim.id] };
+    const role = { name: "Finance", unrestricted: false, memberIds: [kim.id] };
     await owner.ask(endpoints.saveReadRole, { workspaceId, roleId }, role);
     const access = { kind: "selected" as const, readerIds: [kim.id], roleIds: [roleId] };
     const page = await addPage(ana, workspaceId, { access });

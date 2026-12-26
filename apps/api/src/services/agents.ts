@@ -1,11 +1,14 @@
 import type {
   Agent,
+  AgentAccess,
   AgentInput,
+  AgentRoles,
   AgentSummary,
   AgentVersion,
+  CreateAgentInput,
   SaveAgentInput,
 } from "@company/shared";
-import { canEditAgent, jobOf } from "../domain/agent.ts";
+import { jobOf } from "../domain/agent.ts";
 import { nameOf } from "../repositories/actor-records.ts";
 import type { Told } from "../repositories/agent-records.ts";
 import { pickedModel } from "../repositories/picked-model.ts";
@@ -32,29 +35,46 @@ const toVersion = (row: VersionRow): AgentVersion => ({
   at: row.createdAt.toISOString(),
 });
 
-/** Whoever made an agent always works with the newest version, and a teammate with the one they took. */
-const versionOf = (row: AgentRow, actor: Pick<Actor, "id">): VersionRow | undefined =>
-  row.createdBy === actor.id
+/**
+ * A public agent has one version for everyone. Whoever made a private one always works with the
+ * newest, and a teammate with the one they took.
+ */
+const versionOf = (row: AgentRow, actor: Pick<Actor, "id">): VersionRow | undefined => {
+  if (!row.canUse) {
+    return undefined;
+  }
+  return row.kind === "public" || row.createdBy === actor.id
     ? row.newest
     : row.shares.find(({ userId }) => userId === actor.id)?.taken;
+};
 
-function toSummary(row: AgentRow, { role }: Entry, actor: Actor): AgentSummary {
-  const { id, actor: named, creator, createdBy, newest } = row;
+const rolesOf = ({ roles }: Pick<AgentRow, "roles">): AgentRoles => {
+  const granting = (wanted: "reads" | "edits") =>
+    roles.flatMap(({ roleId, grants }) => (grants === wanted ? [roleId] : [])).toSorted();
+  return { reads: granting("reads"), edits: granting("edits") };
+};
+
+const accessOf = (row: AgentRow): AgentAccess =>
+  row.kind === "public" ? { kind: "public", ...rolesOf(row) } : { kind: "private" };
+
+function toSummary(row: AgentRow, actor: Actor): AgentSummary {
+  const { id, actor: named, creator, createdBy, newest, canEdit } = row;
   const yours = versionOf(row, actor);
   return {
     id,
     name: named.name ?? "",
     face: named.face ?? "",
     job: jobOf((yours ?? newest).instructions),
+    access: accessOf(row),
     creator: { userId: createdBy, name: nameOf(creator) },
-    canEdit: canEditAgent(row, { userId: actor.id, role }),
+    canEdit,
     canUse: yours !== undefined,
     isNewer: yours !== undefined && yours.number < newest.number,
   };
 }
 
-function toAgent(row: AgentRow, entry: Entry, actor: Actor): Agent {
-  const summary = toSummary(row, entry, actor);
+function toAgent(row: AgentRow, actor: Actor): Agent {
+  const summary = toSummary(row, actor);
   const yours = versionOf(row, actor);
   return {
     ...summary,
@@ -82,23 +102,39 @@ async function existing({ records }: Entry, agentId: string): Promise<AgentRow> 
 }
 
 /** An agent that the caller may change. It stays as it is until the transaction ends. */
-async function editable(entry: Entry, actor: Actor, agentId: string): Promise<AgentRow> {
+async function editable(entry: Entry, agentId: string): Promise<AgentRow> {
   await entry.records.agents.lock(agentId);
   const row = await existing(entry, agentId);
-  if (!canEditAgent(row, { userId: actor.id, role: entry.role })) {
+  if (!row.canEdit) {
     throw new Problem("forbidden");
   }
   return row;
 }
 
-/** The version that a new run of this person gets. */
-export async function agentFor(entry: Entry, actor: Actor, agentId: string): Promise<AgentVersion> {
-  const yours = versionOf(await existing(entry, agentId), actor);
+/** The version that a new run of this person gets, and the kind of the agent. */
+export async function agentFor(
+  entry: Entry,
+  actor: Actor,
+  agentId: string,
+): Promise<AgentVersion & Pick<AgentRow, "kind">> {
+  const row = await existing(entry, agentId);
+  const yours = versionOf(row, actor);
   if (!yours) {
     throw new Problem("not_found");
   }
-  return toVersion(yours);
+  return { ...toVersion(yours), kind: row.kind };
 }
+
+/** Needs either workspace lock, so that no role chosen here is deleted in between. */
+async function checkRoles({ records }: Entry, { reads, edits }: AgentRoles) {
+  const known = new Set((await records.readRoles.all()).map(({ id }) => id));
+  if (![...reads, ...edits].every((id) => known.has(id))) {
+    throw new Problem("invalid");
+  }
+}
+
+const sameIds = (some: Array<string>, others: Array<string>) =>
+  some.length === others.length && some.every((id) => others.includes(id));
 
 const isSameWork = (row: VersionRow, { instructions, model }: Told) =>
   row.instructions === instructions &&
@@ -115,7 +151,7 @@ export function listAgents(
 ): Promise<Array<AgentSummary>> {
   return enter(database, { userId: actor.id, workspaceId, lock: "shared" }, async (entry) =>
     (await entry.records.agents.all())
-      .map((row) => toSummary(row, entry, actor))
+      .map((row) => toSummary(row, actor))
       .toSorted((one, other) => one.name.localeCompare(other.name)),
   );
 }
@@ -126,20 +162,28 @@ export function readAgent(
   { workspaceId, agentId }: Target,
 ): Promise<Agent> {
   return enter(database, { userId: actor.id, workspaceId, lock: "shared" }, async (entry) =>
-    toAgent(await existing(entry, agentId), entry, actor),
+    toAgent(await existing(entry, agentId), actor),
   );
 }
 
+/**
+ * Anyone creates either kind. Whoever creates a public agent chooses its roles freely, but not so
+ * that they could neither use nor edit it, because then nothing would show them that it exists.
+ */
 export function createAgent(
   { database }: Runtime,
   actor: Actor,
   { workspaceId, agentId }: Target,
-  input: AgentInput,
+  { access, ...input }: CreateAgentInput,
 ): Promise<Agent> {
   return enter(database, { userId: actor.id, workspaceId, lock: "shared" }, async (entry) => {
     const { agents } = entry.records;
-    if (await agents.reserve(agentId, input)) {
-      if (!(await agents.create(actor.id, agentId, input))) {
+    const isNew = await agents.reserve(agentId, input);
+    if (isNew) {
+      if (access.kind === "public") {
+        await checkRoles(entry, access);
+      }
+      if (!(await agents.create(actor.id, agentId, input, access))) {
         throw new Problem("model_removed");
       }
       await entry.records.record(actor.id, {
@@ -148,10 +192,18 @@ export function createAgent(
       });
     }
     const row = await agents.find(agentId);
-    if (row?.createdBy !== actor.id || !hasSameName(row, input) || !isSameWork(row.newest, input)) {
+    if (isNew && !row) {
+      throw new Problem("invalid");
+    }
+    if (
+      row?.createdBy !== actor.id ||
+      row.kind !== access.kind ||
+      !hasSameName(row, input) ||
+      !isSameWork(row.newest, input)
+    ) {
       throw new Problem("already_created");
     }
-    return toAgent(row, entry, actor);
+    return toAgent(row, actor);
   });
 }
 
@@ -172,7 +224,7 @@ export function saveAgent(
   { base, ...input }: SaveAgentInput,
 ): Promise<Agent> {
   return enter(database, { userId: actor.id, workspaceId, lock: "shared" }, async (entry) => {
-    const row = await editable(entry, actor, agentId);
+    const row = await editable(entry, agentId);
     if (!hasSameName(row, input) || !isSameWork(row.newest, input)) {
       if (row.newest.number !== base.version || !hasSameName(row, base)) {
         throw new Problem("changed_elsewhere");
@@ -184,7 +236,7 @@ export function saveAgent(
         detail: { agentId, name: input.name },
       });
     }
-    return toAgent(await existing(entry, agentId), entry, actor);
+    return toAgent(await existing(entry, agentId), actor);
   });
 }
 
@@ -207,7 +259,7 @@ export function restoreAgent(
   base: number,
 ): Promise<Agent> {
   return enter(database, { userId: actor.id, workspaceId, lock: "shared" }, async (entry) => {
-    const row = await editable(entry, actor, agentId);
+    const row = await editable(entry, agentId);
     const old = await entry.records.agents.version(agentId, number);
     if (!old) {
       throw new Problem("not_found");
@@ -223,7 +275,7 @@ export function restoreAgent(
         detail: { agentId, name: row.actor.name ?? "" },
       });
     }
-    return toAgent(await existing(entry, agentId), entry, actor);
+    return toAgent(await existing(entry, agentId), actor);
   });
 }
 
@@ -236,9 +288,10 @@ export function shareAgent(
 ): Promise<Agent> {
   return enter(database, { userId: actor.id, workspaceId, lock: true }, async (entry) => {
     const { records } = entry;
-    const row = await editable(entry, actor, agentId);
+    const row = await editable(entry, agentId);
     const members = new Set((await records.members()).map(({ userId }) => userId));
     if (
+      row.kind !== "private" ||
       !userIds.every((userId) => members.has(userId)) ||
       userIds.includes(actor.id) ||
       userIds.includes(row.createdBy)
@@ -249,7 +302,7 @@ export function shareAgent(
     if (count > 0) {
       await records.record(actor.id, { kind: "agent.shared", detail: { agentId, userIds } });
     }
-    return toAgent(await existing(entry, agentId), entry, actor);
+    return toAgent(await existing(entry, agentId), actor);
   });
 }
 
@@ -265,7 +318,7 @@ export function stopSharingAgent(
 ): Promise<Agent> {
   return enter(database, { userId: actor.id, workspaceId, lock: true }, async (entry) => {
     const { records } = entry;
-    const row = await editable(entry, actor, agentId);
+    const row = await editable(entry, agentId);
     if (row.shares.some((share) => share.userId === userId)) {
       await records.actingAs(userId, async () => {
         for (const run of await records.runs.openWith(agentId)) {
@@ -278,7 +331,43 @@ export function stopSharingAgent(
         detail: { agentId, userIds: [userId] },
       });
     }
-    return toAgent(await existing(entry, agentId), entry, actor);
+    return toAgent(await existing(entry, agentId), actor);
+  });
+}
+
+/**
+ * Takes the lock alone, because a new role ends the access of people who lack it, and nobody
+ * begins a thread in between. Whoever may edit a public agent gives it any role. They cannot give up
+ * every way to see it, as when creating one.
+ */
+export function setAgentRoles(
+  { database }: Runtime,
+  actor: Actor,
+  { workspaceId, agentId }: Target,
+  roles: AgentRoles,
+): Promise<Agent> {
+  return enter(database, { userId: actor.id, workspaceId, lock: true }, async (entry) => {
+    const { records } = entry;
+    const row = await editable(entry, agentId);
+    if (row.kind !== "public") {
+      throw new Problem("invalid");
+    }
+    const wanted = { reads: [...new Set(roles.reads)], edits: [...new Set(roles.edits)] };
+    const held = rolesOf(row);
+    if (sameIds(held.reads, wanted.reads) && sameIds(held.edits, wanted.edits)) {
+      return toAgent(row, actor);
+    }
+    await checkRoles(entry, wanted);
+    await records.agents.setRoles(agentId, wanted);
+    await records.record(actor.id, {
+      kind: "agent.roles_changed",
+      detail: { agentId, ...wanted },
+    });
+    const changed = await records.agents.find(agentId);
+    if (!changed) {
+      throw new Problem("invalid");
+    }
+    return toAgent(changed, actor);
   });
 }
 
@@ -294,7 +383,7 @@ export function updateAgent(
       throw new Problem("not_found");
     }
     await entry.records.agents.take(agentId, actor.id, version);
-    return toAgent(await existing(entry, agentId), entry, actor);
+    return toAgent(await existing(entry, agentId), actor);
   });
 }
 
@@ -305,7 +394,7 @@ export function deleteAgent(
   { workspaceId, agentId }: Target,
 ): Promise<null> {
   return enter(database, { userId: actor.id, workspaceId, lock: true }, async (entry) => {
-    const row = await editable(entry, actor, agentId);
+    const row = await editable(entry, agentId);
     await entry.records.agents.remove(agentId);
     await entry.records.record(actor.id, {
       kind: "agent.deleted",

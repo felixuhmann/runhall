@@ -18,7 +18,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import { call } from "@/lib/api";
 import { explain } from "@/lib/messages";
 import { useChange } from "@/lib/queries";
@@ -43,7 +45,8 @@ export function RoleDialog({
         <DialogHeader>
           <DialogTitle>{props.role ? "Edit role" : "New role"}</DialogTitle>
           <DialogDescription>
-            Its people can read and edit every page that is open to the role.
+            Its people can read and edit every page that is open to the role. A public agent can
+            read with it too.
           </DialogDescription>
         </DialogHeader>
         <RoleForm {...props} />
@@ -61,7 +64,11 @@ function RoleForm({ role, members, onSaved }: Props) {
   );
   const form = useForm<SaveReadRoleInput>({
     resolver: zodResolver(saveReadRoleInput),
-    defaultValues: { name: role?.name ?? "", memberIds: role?.memberIds ?? [] },
+    defaultValues: {
+      name: role?.name ?? "",
+      unrestricted: role?.unrestricted ?? false,
+      memberIds: role?.memberIds ?? [],
+    },
   });
   return (
     <form
@@ -91,6 +98,23 @@ function RoleForm({ role, members, onSaved }: Props) {
               }}
             />
           </Checklist>
+        )}
+      />
+      <Controller
+        control={form.control}
+        name="unrestricted"
+        render={({ field: { value, onChange } }) => (
+          <Field orientation="horizontal">
+            <FieldContent>
+              <FieldLabel htmlFor="reads-every-page">Reads every page</FieldLabel>
+              <FieldDescription>
+                {value
+                  ? "Its people read every page of the workspace, like the owner, also pages that are open to nobody. So does every agent that reads with this role, for everyone who can use it."
+                  : "Its people read the pages that are open to this role or to them."}
+              </FieldDescription>
+            </FieldContent>
+            <Switch id="reads-every-page" checked={value} onCheckedChange={onChange} />
+          </Field>
         )}
       />
       {save.error ? <ErrorText>{explain(save.error)}</ErrorText> : null}

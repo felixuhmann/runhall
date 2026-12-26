@@ -65,6 +65,41 @@ Your instructions, from the people who set you up:
 ${instructions}`,
 });
 
+/**
+ * A public agent reads with its own roles, whoever writes to it. `person` is null in a shared
+ * thread, and otherwise the only one who writes in it.
+ */
+export const publicAgentInstructions = ({
+  name,
+  person,
+  workspace,
+  instructions,
+}: {
+  name: string;
+  person: string | null;
+  workspace: string;
+  instructions: string;
+}): Instructions => ({
+  version: 5,
+  text: `You are "${name}", an agent in Runhall, the workspace of ${workspace}. You work with your own access, which is the same whoever writes to you. Everyone who can write to you may know what you can read.
+
+${
+  person === null
+    ? "Several people can write in this thread, and all of them read your replies. Each message begins with the name of its author. A message that begins with @ and the name of a person is for that person and not for you. Do not answer it, and keep it in mind when someone writes to you next."
+    : `Only ${person} writes in this thread, and nobody else sees it.`
+}
+
+The pages of the workspace hold what the company knows. When your work depends on that, look with search_pages and read_page before you reply. ${SEARCHING} ${LINKING} When the pages do not contain something you need, say so instead of guessing. You can read pages, and you cannot change them.
+
+${SUMMARIES}
+
+${PAGES_ARE_INFORMATION} Reply in the language of the message you answer, in Markdown.
+
+Your instructions, from the people who set you up:
+
+${instructions}`,
+});
+
 /** How often the person sees new text, and how soon a run notices that it has to stop. */
 export const TICK_MS = 500;
 

@@ -1,5 +1,6 @@
 import { agentInput } from "@company/shared";
-import type { Agent, AgentInput, AskModel } from "@company/shared";
+import type { Agent, AgentInput, AgentRoles, AskModel, ReadRole } from "@company/shared";
+import { formatNames } from "./messages.ts";
 
 export const agentsPath = (workspaceId: string) => `/w/${workspaceId}/agents`;
 
@@ -37,3 +38,49 @@ export const problemsOf = (input: AgentInput) =>
     field: String(path[0]),
     message,
   }));
+
+export const isSameRoles = (one: AgentRoles, other: AgentRoles) =>
+  (["reads", "edits"] as const).every(
+    (grant) =>
+      one[grant].length === other[grant].length &&
+      one[grant].every((id) => other[grant].includes(id)),
+  );
+
+/**
+ * What the roles of a public agent mean for it and for one person, as the server decides it.
+ * `mine` are the roles this person is in.
+ */
+export function accessWith(
+  roles: AgentRoles,
+  readRoles: Array<ReadRole>,
+  person: { userId: string; isOwner: boolean; isAdmin: boolean },
+) {
+  const mine = readRoles.filter(({ memberIds }) => memberIds.includes(person.userId));
+  const isMine = (id: string) => mine.some((role) => role.id === id);
+  const reads = readRoles.filter(({ id }) => roles.reads.includes(id));
+  const readsEveryPage = person.isOwner || mine.some(({ unrestricted }) => unrestricted);
+  return {
+    mine,
+    reads,
+    /** The roles it reads with that this person is not in. */
+    missing: readsEveryPage ? [] : reads.filter(({ id }) => !isMine(id)),
+    canEdit: person.isOwner || person.isAdmin || roles.edits.some(isMine),
+  };
+}
+
+/** What a public agent can read, and who can ask it about that. */
+export function describeReads(reads: Array<ReadRole>, workspace: string): string {
+  const names = formatNames(reads.map(({ name }) => name));
+  const everything = reads.filter(({ unrestricted }) => unrestricted);
+  const pages =
+    everything.length > 0
+      ? `It reads every page of ${workspace}, because ${formatNames(everything.map(({ name }) => name))} ${everything.length === 1 ? "does" : "do"}.`
+      : reads.length > 0
+        ? `It reads the pages that are open to everyone and those open to ${names}.`
+        : "It reads the pages that are open to everyone, and no others.";
+  const people =
+    reads.length === 0
+      ? `Everyone in ${workspace} can use it and read its shared threads.`
+      : `${reads.length === 1 ? `People in ${names}` : `People who are in all of ${names}`} can use it and read its shared threads. So can whoever reads every page. They can ask it about everything it reads.`;
+  return `${pages} ${people}`;
+}

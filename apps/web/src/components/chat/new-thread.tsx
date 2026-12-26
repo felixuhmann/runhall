@@ -5,6 +5,7 @@ import { TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { useNavigate } from "react-router";
+import { AudiencePicker } from "@/components/chat/audience";
 import { Chat } from "@/components/chat/chat";
 import { ModelPicker, offeredBy, startingModel } from "@/components/chat/model-picker";
 import { NoModels, SendFailed } from "@/components/chat/send-failed";
@@ -34,6 +35,9 @@ export function NewThread({
   const [conversationId, setConversationId] = useState(() => crypto.randomUUID());
   const choices = useQuery(modelChoicesQuery(workspace.id));
   const [picked, setPicked] = useState<AskModel | null>(null);
+  const isPublic = agent?.access.kind === "public";
+  const [isShared, setIsShared] = useState(true);
+  const shared = isPublic && isShared;
   const model = picked ?? (agent ? (agent.yours?.model ?? null) : startingModel(choices.data));
   const ask = useMutation({
     mutationFn: (input: AskInput) =>
@@ -72,6 +76,10 @@ export function NewThread({
             onChange={setPicked}
           />
         ) : null,
+        audience:
+          agent && isPublic ? (
+            <AudiencePicker agent={agent.name} isShared={isShared} onChange={setIsShared} />
+          ) : null,
       }}
       error={
         agent && !model && choices.data ? (
@@ -89,7 +97,7 @@ export function NewThread({
           <SendFailed error={ask.error} />
         ) : null
       }
-      send={(question) => ask.mutateAsync({ agentId, question, ...(model && { model }) })}
+      send={(question) => ask.mutateAsync({ agentId, shared, question, ...(model && { model }) })}
     />
   );
 }
