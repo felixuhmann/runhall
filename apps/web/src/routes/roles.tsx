@@ -1,20 +1,16 @@
 import { can, endpoints } from "@company/shared";
 import type { Member, ReadRole } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { MoreHorizontal, Pencil, Plus, Tag, Trash2 } from "lucide-react";
+import { Pencil, Plus, Tag, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Confirm } from "@/components/confirm";
 import { EmptyState, Loaded } from "@/components/feedback";
 import { RoleDialog } from "@/components/role-dialog";
+import { RowMenu } from "@/components/row-menu";
 import { Screen } from "@/components/screen";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import {
   Item,
   ItemActions,
@@ -131,32 +127,25 @@ function RoleMenu({ role, members }: { role: ReadRole; members: Array<Member> })
   };
   return (
     <>
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          render={<Button variant="ghost" size="icon-sm" aria-label={`Actions for ${role.name}`} />}
+      <RowMenu name={role.name}>
+        <DropdownMenuItem
+          onClick={() => {
+            setOpen("edit");
+          }}
         >
-          <MoreHorizontal aria-hidden />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          <DropdownMenuItem
-            onClick={() => {
-              setOpen("edit");
-            }}
-          >
-            <Pencil />
-            Edit
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            variant="destructive"
-            onClick={() => {
-              setOpen("delete");
-            }}
-          >
-            <Trash2 />
-            Delete
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+          <Pencil />
+          Edit
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          variant="destructive"
+          onClick={() => {
+            setOpen("delete");
+          }}
+        >
+          <Trash2 />
+          Delete
+        </DropdownMenuItem>
+      </RowMenu>
       <RoleDialog
         isOpen={open === "edit"}
         onOpenChange={close}

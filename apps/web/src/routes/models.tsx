@@ -1,7 +1,7 @@
 import { can, endpoints } from "@company/shared";
 import type { Budget, ModelConnection, ModelSettings } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { Cpu, MoreHorizontal, Pencil, Plus, Trash2, TriangleAlert, Wallet } from "lucide-react";
+import { Cpu, Pencil, Plus, Trash2, TriangleAlert, Wallet } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { AddModelDialog } from "@/components/add-model-dialog";
@@ -11,6 +11,7 @@ import { ConnectionDialog } from "@/components/connection-dialog";
 import { EmptyState, Loaded } from "@/components/feedback";
 import { FormField } from "@/components/form-field";
 import { ModelIcon } from "@/components/model-icon";
+import { RowMenu } from "@/components/row-menu";
 import { Screen } from "@/components/screen";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -24,12 +25,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import {
   Item,
   ItemActions,
@@ -270,28 +266,21 @@ function ConnectionCard({
           {address} · {hasKey ? "API key stored" : "No API key"}
         </CardDescription>
         <CardAction>
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={<Button variant="ghost" size="icon-sm" aria-label={`Actions for ${name}`} />}
+          <RowMenu name={name}>
+            <DropdownMenuItem onClick={onEdit}>
+              <Pencil />
+              Edit
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              variant="destructive"
+              onClick={() => {
+                setIsRemoving(true);
+              }}
             >
-              <MoreHorizontal aria-hidden />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem onClick={onEdit}>
-                <Pencil />
-                Edit
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                variant="destructive"
-                onClick={() => {
-                  setIsRemoving(true);
-                }}
-              >
-                <Trash2 />
-                Remove
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+              <Trash2 />
+              Remove
+            </DropdownMenuItem>
+          </RowMenu>
         </CardAction>
       </CardHeader>
       {models.length > 0 ? (

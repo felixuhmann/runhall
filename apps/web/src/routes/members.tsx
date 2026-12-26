@@ -5,7 +5,6 @@ import {
   Crown,
   KeyRound,
   MailX,
-  MoreHorizontal,
   Send,
   ShieldCheck,
   UserMinus,
@@ -21,15 +20,11 @@ import type { Question } from "@/components/confirm";
 import { Loaded } from "@/components/feedback";
 import { InviteDialog } from "@/components/invite-dialog";
 import { PersonAvatar } from "@/components/names";
+import { RowMenu } from "@/components/row-menu";
 import { Screen } from "@/components/screen";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import {
   Select,
   SelectContent,
@@ -142,19 +137,6 @@ export function Members() {
   );
 }
 
-function RowMenu({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label={label} />}>
-        <MoreHorizontal aria-hidden />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-48">
-        {children}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
-
 function PersonRow({
   name,
   note,
@@ -257,7 +239,7 @@ function MemberMenu({ member, isSelf }: { member: Member; isSelf: boolean }) {
 
   return (
     <>
-      <RowMenu label={`Actions for ${name}`}>
+      <RowMenu name={name}>
         {isOwner ? null : (
           <DropdownMenuItem
             onClick={() => {
@@ -342,7 +324,7 @@ function InvitationMenu({ invitation: { id: invitationId, email } }: { invitatio
   const revoke = useChange(workspace.id, () => call(endpoints.revokeInvitation, params, null));
   return (
     <>
-      <RowMenu label={`Actions for ${email}`}>
+      <RowMenu name={email}>
         <DropdownMenuItem
           onClick={() => {
             resend.mutate(undefined, {
