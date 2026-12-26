@@ -228,9 +228,9 @@ export async function* followConversation(
   let shown = "";
   while (!signal.aborted) {
     const conversation = await readConversation(runtime, actor, target, position);
-    const { events, run, model } = conversation;
+    const { events, run } = conversation;
     position = events.at(-1)?.position ?? position;
-    const state = JSON.stringify([run, model]);
+    const state = JSON.stringify(run);
     if (events.length > 0 || state !== shown) {
       shown = state;
       yield { position, conversation };

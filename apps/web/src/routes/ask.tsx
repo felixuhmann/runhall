@@ -192,10 +192,16 @@ function Thread({ conversation }: { conversation: Conversation }) {
           ),
         }}
         error={
-          conversation.model === null && !picked && run.reason !== "model_removed" ? (
+          conversation.model === null &&
+          !picked &&
+          (run.reason !== "model_removed" || choices.data?.endpoints.length === 0) ? (
             <Alert>
               <TriangleAlert />
-              <AlertDescription>{pauseText.model_removed}</AlertDescription>
+              <AlertDescription>
+                {choices.data?.endpoints.length === 0
+                  ? `The model of this thread was removed. ${workspace.owner.name} owns this workspace and can add another one.`
+                  : pauseText.model_removed}
+              </AlertDescription>
             </Alert>
           ) : say.error ? (
             <AskFailed error={say.error} />

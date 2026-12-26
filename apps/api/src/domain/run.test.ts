@@ -241,6 +241,7 @@ describe("reasoning", () => {
         { type: "tool-call", toolCallId: "t", providerOptions: {} },
       ],
     });
+    expect(JSON.stringify(sent[0])).not.toContain("signed");
     expect(JSON.stringify(sent[2])).toContain("signed");
   });
 });

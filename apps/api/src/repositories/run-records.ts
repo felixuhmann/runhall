@@ -166,11 +166,11 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
         : null;
     },
 
-    /** For a conversation whose model was removed. Returns false when this one is gone too. */
+    /** Needs `hold`, and a conversation whose model was removed. Returns false when this one is gone too. */
     pickModel: async (conversationId: string, picked: PickedModel) =>
       (await unlessModelRemoved(
         tx.conversation.updateMany({
-          where: { workspaceId, id: conversationId, connectionId: null },
+          where: { workspaceId, id: conversationId },
           data: picked,
         }),
       )) !== null,

@@ -187,6 +187,7 @@ function Lists({
                 <CommandItem
                   key={id}
                   value={id}
+                  title={name}
                   className="max-sm:max-w-44"
                   onSelect={() => {
                     choose(id);

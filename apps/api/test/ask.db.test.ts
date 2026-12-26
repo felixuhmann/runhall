@@ -457,11 +457,12 @@ describe.concurrent("stopping", () => {
   });
 
   it("does not reach a follow-up when it arrives late", async () => {
-    const workspaceId = await team("steps-1-every-300");
+    const workspaceId = await team("steps-1-every-1000");
     const target = await askNew(member, workspaceId, "Is it done?");
     const { run } = await untilRun(member, target, "complete");
     await say(member, target, "And now?");
-    await member.ask(endpoints.stopRun, target, { runId: run.id });
+    const late = await member.ask(endpoints.stopRun, target, { runId: run.id });
+    expect(late.run.status).toMatch(/queued|running/u);
     expect((await untilRun(member, target, "complete")).earlier).toEqual([run]);
   });
 });
