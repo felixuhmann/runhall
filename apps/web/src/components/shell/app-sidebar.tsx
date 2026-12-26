@@ -91,7 +91,6 @@ export function AppSidebar({
   const [isSearching, setIsSearching] = useState(false);
   const area = areaOf(pathname);
   const base = `/w/${workspace.id}`;
-  const members = `${base}/settings/members`;
   useEffect(() => {
     setOpenMobile(false);
   }, [pathname, setOpenMobile]);
@@ -121,12 +120,11 @@ export function AppSidebar({
               },
             ]}
             bottom={[
-              { to: members, label: "Teammates", icon: Users, isActive: pathname === members },
               {
                 to: `${base}/settings`,
                 label: "Settings",
                 icon: Settings,
-                isActive: area === "settings" && pathname !== members,
+                isActive: area === "settings",
               },
             ]}
             footer={

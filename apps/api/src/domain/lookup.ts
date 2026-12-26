@@ -10,12 +10,15 @@ export const searchPagesTool = {
     pages: z.array(z.object({ id: z.string(), title: z.string(), snippet: z.string() })),
   }),
 };
+const pageName = z.object({ id: z.string(), title: z.string() });
 export const readPageTool = {
   input: z.object({ pageId: z.string(), from: z.int().min(0).max(PAGE_BODY_LENGTH).optional() }),
   output: z.object({
     id: z.string(),
     title: z.string(),
     lastEdit: z.object({ by: z.string(), at: z.string() }),
+    parent: pageName.optional(),
+    related: z.array(pageName).optional(),
     text: z.string(),
     more: z.string().optional(),
   }),

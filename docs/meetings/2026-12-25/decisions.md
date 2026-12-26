@@ -256,6 +256,8 @@ These choices were made while building and need the founder’s review.
 - `/page` adds a page below the open one and links to it in the text.
 - Pages are ordered and nested by dragging them in the sidebar.
 - A page no longer lists the pages below it by itself. It links to them where its writers put the links.
+- A page ends with its parent page and its related pages, which are all pages its text links to. It does not show its siblings. Agents see the same.
+- Teammates is only in Settings and no longer in the rail.
 
 These choices were made while building and need the founder’s review.
 

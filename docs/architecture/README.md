@@ -81,6 +81,8 @@ The founder approved building this slice on 25 December 2026. It covers Markdown
 
 **A link to a page can follow its title.** `/page` in the text adds a page below the open one, links to it and opens it. Dropping a page from the sidebar into the text links to it too. That link is stored as `<page:ID>` and shows the title the page has now. A reader without access sees `A page you cannot open` instead. A link with words of its own has `page:` and the page ID as its address. It survives a rename and tells a reader without access nothing beyond the words its author typed.
 
+**A page ends with its relations.** Below the text stand the parent page and the related pages, which are all pages its saved text links to. They are read from the text each time, so nothing is stored twice. Links may go in circles. Ask gets the same two lists when it reads a page. A page the reader cannot open is left out of both.
+
 **A save names the revision it started from.** If someone saved in between, the second save is refused and the writer keeps their text. Repeating a save that already happened changes nothing.
 
 **Writing and leaving take turns.** Saving or creating a page holds a shared lock on the workspace and checks membership under it. Removing a person needs the same lock alone, so nothing they write lands after they are gone. People who write at the same time do not wait for each other.

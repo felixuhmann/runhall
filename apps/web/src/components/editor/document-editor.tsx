@@ -3,6 +3,7 @@ import type { PageTextInput } from "@company/shared";
 import { useEffect, useImperativeHandle, useRef, useState } from "react";
 import type { ReactNode, Ref } from "react";
 import { FormField } from "@/components/form-field";
+import { PageRelations } from "@/components/page-relations";
 import { Screen } from "@/components/screen";
 import { Textarea } from "@/components/ui/textarea";
 import { NEW_PAGE_TITLE } from "@/lib/pages";
@@ -119,13 +120,16 @@ export function DocumentEditor({
           }}
         />
       ) : (
-        <PlainText
-          start={start.body}
-          onEdit={onEdit}
-          onReady={(handle) => {
-            text.current = handle;
-          }}
-        />
+        <>
+          <PlainText
+            start={start.body}
+            onEdit={onEdit}
+            onReady={(handle) => {
+              text.current = handle;
+            }}
+          />
+          <PageRelations workspaceId={workspace.id} pageId={pageId} />
+        </>
       )}
     </Screen>
   );

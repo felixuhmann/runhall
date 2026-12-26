@@ -7,6 +7,7 @@ import { Command as CommandIcon, Sparkles } from "lucide-react";
 import { useEffect, useEffectEvent, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router";
+import { PageRelations } from "@/components/page-relations";
 import { Button } from "@/components/ui/button";
 import { Toggle } from "@/components/ui/toggle";
 import { useNewPage } from "@/lib/new-page";
@@ -301,6 +302,7 @@ export function RichText({
         <SlashMenu session={session} />
         <LinkCard session={session} onOpen={openLink} />
       </div>
+      <PageRelations workspaceId={workspace.id} pageId={pageId} />
       <footer className="sticky bottom-0 z-10 mt-auto -mb-16 flex h-9 items-center justify-between gap-4 bg-background text-xs text-muted-foreground tabular-nums">
         <span>
           {words(all)}

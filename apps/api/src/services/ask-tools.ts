@@ -10,7 +10,7 @@ import {
   searchPagesTool,
 } from "../domain/lookup.ts";
 import { enter } from "./gate.ts";
-import { readPage, searchPages } from "./pages.ts";
+import { readPageWithRelations, searchPages } from "./pages.ts";
 import { isProblem } from "./problem.ts";
 import type { Runtime } from "./runtime.ts";
 import type { Job } from "../repositories/queue.ts";
@@ -39,16 +39,16 @@ export const askTools = (
   }),
   read_page: tool({
     description:
-      "Returns the text of a page. A long page comes in parts. A link to another page looks like [Title](page:ID), or <page:ID> without its title.",
+      "Returns the text of a page, the parent page it stands below and the related pages its text links to. A long page comes in parts. A link to another page looks like [Title](page:ID), or <page:ID> without its title.",
     inputSchema: readPageTool.input,
     execute: async ({ pageId, from }): Promise<z.output<typeof readPageTool.output> | string> => {
       if (!z.uuid().safeParse(pageId).success) {
         return NOT_FOUND;
       }
       try {
-        const page = await readPage(runtime, { id: userId }, { workspaceId, pageId });
-        const { id, title, lastEdit, body } = page;
-        return { id, title, lastEdit, ...partOf(body, from) };
+        const page = await readPageWithRelations(runtime, { id: userId }, { workspaceId, pageId });
+        const { id, title, lastEdit, parent, related, body } = page;
+        return { id, title, lastEdit, parent, related, ...partOf(body, from) };
       } catch (error) {
         if (error instanceof Error && isProblem(error)) {
           return NOT_FOUND;
