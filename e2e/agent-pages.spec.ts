@@ -12,6 +12,10 @@ const textOf = (page: Page) => page.getByRole("textbox", { name: "Text", exact: 
 
 const note = (page: Page) => page.getByLabel("Note", { exact: true });
 
+/** The window looks for what changed, as when someone comes back to it. */
+const comeBack = (page: Page) =>
+  page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+
 /** Two people with an agent of Mira that everyone uses. */
 async function withDesk(mira: Page, workspace: string) {
   await pickModel(mira, workspace, "works");
@@ -26,6 +30,16 @@ async function withDesk(mira: Page, workspace: string) {
     access: { kind: "public", reads: [], edits: [] },
   });
   return target;
+}
+
+/** Changes the note as another window or a thread does. */
+async function changeNote(
+  page: Page,
+  target: { workspaceId: string; agentId: string },
+  text: string,
+) {
+  const { revision } = await callApi(page, endpoints.note, target, null);
+  await callApi(page, endpoints.saveNote, target, { text, baseRevision: revision });
 }
 
 /**
@@ -68,7 +82,7 @@ test("a page of an agent leads to its thread, and an earlier version comes back"
   await saveAsAgent(pageId, agentId, thread.conversationId, "Costs rose.");
 
   // Her open editor takes the change of an agent like that of a teammate.
-  await ana.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await comeBack(ana);
   await expect(textOf(ana)).toHaveText("Costs rose.");
   await expect(ana.getByText(/Edited by 🧮 Finance desk/u)).toBeVisible();
   await expect(link(ana, "Open thread")).toHaveCount(0);
@@ -111,10 +125,7 @@ test("a person reads, changes and clears what an agent knows about them", async 
 
   // Another change arrives while she writes. Neither text gets lost.
   await note(mira).fill("I like tables.");
-  await callApi(mira, endpoints.saveNote, target, {
-    text: "Works in Finance.",
-    baseRevision: 1,
-  });
+  await changeNote(mira, target, "Works in Finance.");
   await button(mira, "Save").click();
   const alert = mira.getByRole("alert");
   await expect(alert).toContainText("Works in Finance.");
@@ -138,4 +149,108 @@ test("a person reads, changes and clears what an agent knows about them", async 
   await expect(mira.getByText("Note cleared.")).toBeVisible();
   await expect(note(mira)).toHaveValue("");
   await expect(mira.getByText("It knows nothing about you yet.")).toBeVisible();
+});
+
+test("clearing a note is about the text on screen, also when someone saves nothing but spaces", async ({
+  solo: { page, workspace },
+}) => {
+  const target = await withDesk(page, workspace);
+  await changeNote(page, target, "Likes tables.");
+  await page.goto(`${workspace}/agents/${target.agentId}/note`);
+  await expect(note(page)).toHaveValue("Likes tables.");
+  const question = page.getByRole("alertdialog");
+  const saved = async () => (await callApi(page, endpoints.note, target, null)).text;
+
+  // The window learns of the newer note while the question is open.
+  await button(page, "Clear").click();
+  await expect(question).toBeVisible();
+  await changeNote(page, target, "Works in Finance.");
+  await comeBack(page);
+  await expect(page.getByRole("alert")).toContainText("nothing was cleared");
+  await expect(question).toHaveCount(0);
+  await expect(note(page)).toHaveValue("Works in Finance.");
+
+  // It learns of it only from the answer.
+  await button(page, "Clear").click();
+  await changeNote(page, target, "Works in Sales.");
+  await confirm(page, "Clear note");
+  await expect(page.getByRole("alert")).toContainText("nothing was cleared");
+  await expect(question).toHaveCount(0);
+  await expect(note(page)).toHaveValue("Works in Sales.");
+  expect(await saved()).toBe("Works in Sales.");
+
+  await note(page).fill("   ");
+  await button(page, "Save").click();
+  await expect(question).toContainText("Clear this note?");
+  await expect(question.getByRole("alert")).toHaveCount(0);
+  await button(page, "Cancel").click();
+  expect(await saved()).toBe("Works in Sales.");
+  await changeNote(page, target, "Works in Legal.");
+  await button(page, "Save").click();
+  await confirm(page, "Clear note");
+  await expect(page.getByRole("alert")).toContainText("Works in Legal.");
+  await button(page, "Save over it").click();
+  await expect(question).toContainText("Clear this note?");
+  expect(await saved()).toBe("Works in Legal.");
+  await confirm(page, "Clear note");
+  await expect(page.getByText("Note cleared.")).toBeVisible();
+  expect(await saved()).toBe("");
+});
+
+test("text about an agent that is no longer shared stays on screen to copy", async ({
+  team: { mira, ana, workspace },
+}) => {
+  const target = { workspaceId: workspaceIn(workspace), agentId: randomUUID() };
+  await callApi(mira, endpoints.createAgent, target, {
+    name: "Assistant",
+    face: "🦊",
+    instructions: "Help.",
+    model: null,
+    access: { kind: "private" },
+  });
+  const userId = await callApi(ana, endpoints.me, {}, null).then(({ user }) => user?.id ?? "");
+  await callApi(mira, endpoints.shareAgent, target, { userIds: [userId] });
+  await ana.goto(`${workspace}/agents/${target.agentId}/note`);
+  await note(ana).fill("An unfinished draft");
+  await callApi(mira, endpoints.stopSharingAgent, { ...target, userId }, null);
+  await button(ana, "Save").click();
+  await expect(ana.getByRole("alert")).toContainText("You can no longer use this agent");
+  await expect(note(ana)).toHaveValue("An unfinished draft");
+  await expect(note(ana)).not.toBeEditable();
+  await expect(button(ana, "Save")).toHaveCount(0);
+  await ana.getByRole("link", { name: "Inbox" }).click();
+  await expect(ana.getByRole("alertdialog")).toContainText("Leave without saving?");
+  await button(ana, "Leave without saving").click();
+  await expect(heading(ana, "Inbox")).toBeVisible();
+});
+
+test("restoring a version asks again when someone saved a newer one meanwhile", async ({
+  team: { mira, ana, workspace },
+}) => {
+  const workspaceId = workspaceIn(workspace);
+  const { id: pageId } = await callApi(
+    mira,
+    endpoints.createPage,
+    { workspaceId },
+    { title: "Plan", body: "First", parentId: null, access: { kind: "everyone" } },
+  );
+  const target = { workspaceId, pageId };
+  const save = (body: string, baseRevision: number) =>
+    callApi(mira, endpoints.savePage, target, { title: "Plan", body, baseRevision });
+  await save("Second", 1);
+  await ana.goto(`${workspace}/brain/${pageId}/history/1`);
+  await expect(button(ana, "Restore")).toBeVisible();
+  await save("Third", 2);
+  await comeBack(ana);
+  await expect(ana.getByRole("alert")).toContainText("Mira Klein saved version 3");
+  await expect(button(ana, "Restore")).toHaveCount(0);
+
+  // One more comes while she looks at that one.
+  await save("Fourth", 3);
+  await button(ana, "Restore over version 3").click();
+  await expect(ana.getByRole("alert")).toContainText("Mira Klein saved version 4");
+  expect((await callApi(ana, endpoints.page, target, null)).body).toBe("Fourth");
+  await button(ana, "Restore over version 4").click();
+  await expect(ana.getByText("Version 1 is back as version 5.")).toBeVisible();
+  await expect(textOf(ana)).toHaveText("First");
 });

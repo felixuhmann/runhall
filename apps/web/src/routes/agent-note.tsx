@@ -26,9 +26,17 @@ import { LoadedScreen, useShell } from "@/routes/shell";
 export function AgentNote() {
   const { workspace } = useShell();
   const { agentId = "" } = useParams();
-  const note = useQuery(noteQuery(workspace.id, agentId));
+  const agentLoaded = useQuery(agentQuery(workspace.id, agentId));
+  const noteLoaded = useQuery(noteQuery(workspace.id, agentId));
+  const [hasDraft, setHasDraft] = useState(false);
+  // Losing the agent must not take away text that is saved nowhere. Its writer can still copy it.
+  const isKept = hasDraft && agentLoaded.data !== undefined && noteLoaded.data !== undefined;
+  const isGone = [agentLoaded, noteLoaded].some(({ error }) => codeOf(error) === "not_found");
   return (
-    <LoadedScreen query={useQuery(agentQuery(workspace.id, agentId))} workspace={workspace}>
+    <LoadedScreen
+      query={isKept ? { ...agentLoaded, error: null } : agentLoaded}
+      workspace={workspace}
+    >
       {(agent) => (
         <Screen
           title={`What ${agent.name} knows about you`}
@@ -39,11 +47,25 @@ export function AgentNote() {
           ]}
         >
           <p className="text-sm text-muted-foreground wrap-anywhere">
-            {agent.name} gets this note each time you begin something with it. Nobody else can see
-            it, not even those who can change the agent.
+            {agent.name} gets this note each time you begin something with it. Only you can open it,
+            not even those who can change the agent.
+            {agent.access.kind === "public"
+              ? " It counts in shared threads too, where others read the answers, so leave out anything sensitive."
+              : null}
           </p>
-          <Loaded query={note} workspace={workspace}>
-            {(saved) => <NoteForm key={agent.id} agent={agent} note={saved} />}
+          <Loaded
+            query={isKept ? { ...noteLoaded, error: null } : noteLoaded}
+            workspace={workspace}
+          >
+            {(note) => (
+              <NoteForm
+                key={agent.id}
+                agent={agent}
+                note={note}
+                isGone={isGone}
+                onDraft={setHasDraft}
+              />
+            )}
           </Loaded>
         </Screen>
       )}
@@ -54,7 +76,19 @@ export function AgentNote() {
 /** Spaces around the text are not saved, so they are no change. */
 const isSame = (one: string, other: string) => one.trim() === other.trim();
 
-function NoteForm({ agent, note }: { agent: Agent; note: PersonNote }) {
+function NoteForm({
+  agent,
+  note,
+  isGone,
+  onDraft,
+}: {
+  agent: Agent;
+  note: PersonNote;
+  /** The agent is out of reach, so what is written here can only be copied. */
+  isGone: boolean;
+  /** Tells whether something here is not saved. */
+  onDraft: (isUnsaved: boolean) => void;
+}) {
   const { workspace } = useShell();
   const client = useQueryClient();
   /** What someone writes, and the note as it was when they began. */
@@ -67,9 +101,11 @@ function NoteForm({ agent, note }: { agent: Agent; note: PersonNote }) {
   const [draft] = useState(formDraft);
   useEffect(() => {
     draft.set(isUnsaved);
-  }, [draft, isUnsaved]);
+    onDraft(isUnsaved);
+  }, [draft, isUnsaved, onDraft]);
   const [problem, setProblem] = useState<string>();
-  const [isClearing, setIsClearing] = useState(false);
+  /** The note as it was when someone chose to clear it. */
+  const [toClear, setToClear] = useState<PersonNote | null>(null);
   const target = { workspaceId: workspace.id, agentId: agent.id };
   const { queryKey } = noteQuery(workspace.id, agent.id);
   const send = async (input: SaveNoteInput) => {
@@ -86,11 +122,23 @@ function NoteForm({ agent, note }: { agent: Agent; note: PersonNote }) {
     }
   };
   const change = useChange(workspace.id, send);
-  const clear = useChange(workspace.id, () => send({ text: "", baseRevision: note.revision }));
+  const clear = useChange(workspace.id, () =>
+    send({ text: "", baseRevision: (toClear ?? note).revision }),
+  );
+  /** The question is about the note that was on screen. Another one has to be looked at first. */
+  const isOther = toClear !== null && !clear.isPending && toClear.revision !== note.revision;
+  const askToClear = () => {
+    clear.reset();
+    setToClear(note);
+  };
   const save = () => {
-    const issue = saveNoteInput.shape.text.safeParse(text).error?.issues[0];
-    setProblem(issue?.message);
-    if (issue) {
+    const checked = saveNoteInput.shape.text.safeParse(text);
+    setProblem(checked.error?.issues[0]?.message);
+    if (!checked.success) {
+      return;
+    }
+    if (checked.data === "" && note.text) {
+      askToClear();
       return;
     }
     change.mutate(
@@ -107,6 +155,7 @@ function NoteForm({ agent, note }: { agent: Agent; note: PersonNote }) {
     change.reset();
     setProblem(undefined);
     setWritten(null);
+    setToClear(null);
   };
   return (
     <form
@@ -118,8 +167,16 @@ function NoteForm({ agent, note }: { agent: Agent; note: PersonNote }) {
       }}
     >
       <LeaveGuard draft={draft} />
-      {isBehind ? (
+      {isGone ? (
+        <ErrorText>
+          You can no longer use this agent, so your text cannot be saved. You can still copy it.
+        </ErrorText>
+      ) : isBehind ? (
         <NewerNote note={note} pending={change.isPending} onDiscard={discard} onOverwrite={save} />
+      ) : isOther ? (
+        <ErrorText>
+          The note changed before you cleared it, so nothing was cleared. Look at it again.
+        </ErrorText>
       ) : null}
       <fieldset disabled={change.isPending} className="contents">
         <FormField
@@ -132,16 +189,18 @@ function NoteForm({ agent, note }: { agent: Agent; note: PersonNote }) {
               {...control}
               className="max-h-96 min-h-40"
               value={text}
+              readOnly={isGone}
               placeholder="I like short answers, with the numbers in a table."
               onChange={({ target: { value } }) => {
                 setProblem(undefined);
+                setToClear(null);
                 setWritten({ on: edit?.on ?? note, text: value });
               }}
             />
           )}
         </FormField>
       </fieldset>
-      {change.error && !(isBehind && codeOf(change.error) === "changed_elsewhere") ? (
+      {change.error && !isGone && !(isBehind && codeOf(change.error) === "changed_elsewhere") ? (
         <ErrorText>{explain(change.error)}</ErrorText>
       ) : null}
       <div className="flex flex-wrap items-center gap-3">
@@ -157,31 +216,28 @@ function NoteForm({ agent, note }: { agent: Agent; note: PersonNote }) {
           )}
         </p>
         {note.text && !isUnsaved ? (
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => {
-              setIsClearing(true);
-            }}
-          >
+          <Button type="button" variant="outline" onClick={askToClear}>
             <Eraser aria-hidden data-icon="inline-start" />
             Clear
           </Button>
         ) : null}
-        {isBehind ? null : (
+        {isBehind || isGone ? null : (
           <PendingButton icon={Check} type="submit" pending={change.isPending}>
             Save
           </PendingButton>
         )}
       </div>
       <Confirm
-        isOpen={isClearing}
-        onOpenChange={setIsClearing}
+        isOpen={toClear !== null && !isOther && !isGone}
+        onOpenChange={() => {
+          setToClear(null);
+        }}
         icon={Eraser}
         title="Clear this note?"
         body={`${agent.name} forgets what it knows about you. Your threads stay as they are. Nobody can undo this.`}
         action="Clear note"
-        mutation={clear}
+        // The screen says that the note changed, not a question that is about to close.
+        mutation={{ ...clear, error: isOther ? null : clear.error }}
         onDone={() => {
           discard();
           toast.success("Note cleared.");
