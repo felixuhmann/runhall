@@ -35,6 +35,20 @@ export function readNote(
   });
 }
 
+/** Needs the lock on the note. An empty text also takes its words out of the threads of its person. */
+async function save(
+  { notes, runs, actingAs }: Pick<WorkspaceRecords, "notes" | "runs" | "actingAs">,
+  authorId: string,
+  key: NoteKey,
+  text: string,
+): Promise<number> {
+  const revision = await notes.save(authorId, key, text);
+  if (text === "") {
+    await actingAs(key.userId, () => runs.clearNotes(key.userId, key.agentId));
+  }
+  return revision;
+}
+
 export function saveNote(
   { database }: Runtime,
   actor: Actor,
@@ -53,7 +67,7 @@ export function saveNote(
     if (baseRevision !== current.revision) {
       throw new Problem("changed_elsewhere");
     }
-    await notes.save(actor.id, key, text);
+    await save(entry.records, actor.id, key, text);
     return toNote(await notes.newest(key));
   });
 }
@@ -68,10 +82,11 @@ const counted = (length: number) =>
  * rest of its work. After a refusal the text holds the whole note.
  */
 export async function editNote(
-  { notes, member }: Pick<WorkspaceRecords, "notes" | "member">,
+  records: Pick<WorkspaceRecords, "notes" | "runs" | "actingAs" | "member">,
   key: NoteKey,
   edits: ReadonlyArray<Edit>,
 ): Promise<Remembered> {
+  const { notes, member } = records;
   // A shared run goes on without the person who began it. The lock keeps them here until the end.
   const person = await member(key.userId);
   if (!person) {
@@ -101,9 +116,12 @@ export async function editNote(
         : "The new text contains characters that cannot be saved.",
     );
   }
+  if (checked.data === text) {
+    return refuse("The note already says this.");
+  }
   return {
     isSaved: true,
-    revision: checked.data === text ? revision : await notes.save(key.agentId, key, checked.data),
+    revision: await save(records, key.agentId, key, checked.data),
     text: `Saved. ${note} has ${counted(checked.data.length)}.`,
   };
 }

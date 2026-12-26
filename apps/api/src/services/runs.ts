@@ -2,7 +2,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { findOlder, SUMMARY_INSTRUCTIONS, summaryPrompt } from "../domain/compaction.ts";
 import { CONTEXT_SHARE, LONGEST_WAIT_MS } from "../domain/limits.ts";
 import { withNote } from "../domain/note.ts";
-import { newestShown, withoutNotes } from "../domain/remember.ts";
+import { newestShown, withoutNote } from "../domain/remember.ts";
 import {
   namedIn,
   contextSize,
@@ -119,7 +119,9 @@ async function nextRequest(work: Work): Promise<boolean> {
     if (!(await runs.holds(claim))) {
       return null;
     }
-    const saved = await runs.events(claim.conversationId, agent?.forId ?? null);
+    const saved = await runs.events(claim.conversationId, {
+      personId: agent?.forId ?? null,
+    });
     return {
       picked: (await runs.thread(claim.conversationId))?.model,
       saved,
@@ -145,7 +147,9 @@ async function nextRequest(work: Work): Promise<boolean> {
   const inOrder = (rows: typeof kept) => toMessages(rows, last.names, thread?.shared ?? false);
   const history = inOrder(kept);
   // Whoever writes next in a shared thread gets the summary too.
-  const older = hasNewSummary(saved) ? null : findOlder(inOrder(withoutNotes(kept, null)));
+  const older = hasNewSummary(saved)
+    ? null
+    : findOlder(inOrder(kept.map((row) => ({ ...row, event: withoutNote(row.event) }))));
   const [first] = own;
   const messages =
     agent && first && note
@@ -224,10 +228,11 @@ async function nextRequest(work: Work): Promise<boolean> {
     claim: claim.claim,
   };
   return enterAs(runtime.database, workspaceId, reader, async ({ records }) => {
+    const key = agent && agentId ? { agentId, userId: agent.forId } : null;
     const more = await transition(
       records,
       job.conversationId,
-      () => records.runs.saveStep(claim, step, isAnswer && !isLast),
+      () => records.runs.saveStep(claim, step, isAnswer && !isLast, key),
       (next) => !!agent && next === false,
     );
     // Writers in the same workspace share one usage row. Take it last.

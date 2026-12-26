@@ -19,14 +19,22 @@ const noteFields = {
  * but those about the acting person and those of the acting public agent.
  */
 export function noteRecords(tx: Transaction, workspaceId: string) {
+  /**
+   * Holds until the transaction ends, so that changes of one note take turns. Not a row, because
+   * the first change finds none.
+   */
+  const lock = async ({ agentId, userId }: NoteKey) => {
+    const name = [workspaceId, agentId, userId].join("/");
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${name}, 0))`;
+  };
+
   return {
-    /**
-     * Holds until the transaction ends, so that changes of one note take turns. Not a row, because
-     * the first change finds none.
-     */
-    lock: async ({ agentId, userId }: NoteKey) => {
-      const name = [workspaceId, agentId, userId].join("/");
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${name}, 0))`;
+    lock,
+
+    /** Whether this version is still there. It stays so until the transaction ends. */
+    holds: async (key: NoteKey, revision: number) => {
+      await lock(key);
+      return (await tx.personNote.count({ where: { workspaceId, ...key, revision } })) > 0;
     },
 
     /** Its text is empty after someone cleared it. Null before the first one. */
@@ -37,7 +45,7 @@ export function noteRecords(tx: Transaction, workspaceId: string) {
         orderBy: { revision: "desc" },
       }),
 
-    /** Needs `lock`. Returns the new revision. An empty text leaves nothing of what the note said before. */
+    /** Needs `lock`. Returns the new revision. An empty text deletes every version before it. */
     save: async (authorId: string, key: NoteKey, text: string) => {
       if (text === "") {
         await tx.personNote.deleteMany({ where: { workspaceId, ...key } });

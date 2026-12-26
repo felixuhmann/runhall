@@ -4,9 +4,11 @@ import type { Transaction } from "@company/db";
 import { z } from "zod";
 import { openCalls, readEvent, tokensOf } from "../domain/run.ts";
 import { actorFields, nameOf } from "./actor-records.ts";
-import { hasSeenNote, isAboutNote, withoutNotes } from "../domain/remember.ts";
+import { REMEMBER, isLeftOut, withoutNote } from "../domain/remember.ts";
 import type { Draft, Reason, RunEvent, Step, Summary } from "../domain/run.ts";
 import { modelRecords } from "./model-records.ts";
+import { noteRecords } from "./note-records.ts";
+import type { NoteKey } from "./note-records.ts";
 import { pickedModel, unlessModelRemoved } from "./picked-model.ts";
 import type { PickedModel } from "./picked-model.ts";
 import type { Queue } from "./queue.ts";
@@ -48,6 +50,20 @@ export interface Claim extends RunKey {
   claim: number;
 }
 
+/** Null and everyone but the person whose words began a run read it without the note about them. */
+const readable = (
+  { run: { forId }, ...stored }: Prisma.EventGetPayload<{ select: typeof eventFields }>,
+  personId: string | null,
+) => {
+  const event = readEvent(stored);
+  return {
+    position: stored.position,
+    runId: stored.runId,
+    forId,
+    event: forId === personId ? event : withoutNote(event),
+  };
+};
+
 type RunStatus = Prisma.RunModel["status"];
 
 /** How much of a question names its conversation in a list. */
@@ -83,41 +99,6 @@ export const OPEN: Array<RunStatus> = ["queued", "running", "paused"];
 export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
   const held = ({ runId, claim }: Claim) =>
     ({ workspaceId, id: runId, claim, status: "running" }) satisfies Prisma.RunWhereInput;
-
-  /**
-   * Events as `personId` may read them. Null leaves out everything that was said about a note, for
-   * what others can read later.
-   */
-  const readable = async (
-    rows: Array<Prisma.EventGetPayload<{ select: typeof eventFields }>>,
-    conversationId: string,
-    personId: string | null,
-  ) => {
-    const events = rows.map(({ position, runId, run: { forId }, ...stored }) => ({
-      position,
-      runId,
-      forId,
-      event: readEvent(stored),
-    }));
-    if (
-      personId === null ||
-      !events.some(({ event }) => isAboutNote(event) || hasSeenNote(event))
-    ) {
-      return withoutNotes(
-        events,
-        personId === null ? null : { id: personId, revisions: new Set() },
-      );
-    }
-    const notes = await tx.$queryRaw<Array<{ revision: number }>>`
-      SELECT n."revision" FROM "person_note" n
-      JOIN "conversation" c ON c."workspace_id" = n."workspace_id" AND c."agent_id" = n."agent_id"
-      WHERE c."workspace_id" = ${workspaceId}::uuid AND c."id" = ${conversationId}::uuid
-        AND n."user_id" = ${personId}::uuid`;
-    return withoutNotes(events, {
-      id: personId,
-      revisions: new Set(notes.map(({ revision }) => revision)),
-    });
-  };
 
   /** Needs the lock on the run that changing it gives, so that two events never get the same position. */
   const append = async ({ conversationId, runId }: RunKey, { kind, content }: RunEvent) => {
@@ -259,9 +240,10 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
         },
         select: eventFields,
       });
-      return (await readable(rows, conversationId, null)).flatMap(({ event }) =>
-        event.kind === "result" ? [event.content] : [],
-      );
+      return rows.flatMap((row) => {
+        const { event } = readable(row, null);
+        return event.kind === "result" ? [event.content] : [];
+      });
     },
 
     /** Returns false when the model was removed in the meantime. Only a public agent has shared threads. */
@@ -479,23 +461,75 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
         },
       }),
 
-    /** `personId` is whoever reads them, or the person that the model works for. */
-    events: async (conversationId: string, personId: string | null, after = 0) => {
+    /** Only a request gets what was said about a note, and names the person it works for. */
+    events: async (
+      conversationId: string,
+      { after = 0, personId = null }: { after?: number; personId?: string | null } = {},
+    ) => {
       const rows = await tx.event.findMany({
         where: { workspaceId, conversationId, position: { gt: after } },
         select: eventFields,
         orderBy: { position: "asc" },
       });
-      return readable(rows, conversationId, personId);
+      return rows.map((row) => readable(row, personId));
     },
 
-    event: async (conversationId: string, position: number, personId: string | null) => {
+    event: async (conversationId: string, position: number) => {
       const stored = await tx.event.findUnique({
         where: { workspaceId_conversationId_position: { workspaceId, conversationId, position } },
         select: eventFields,
       });
-      const [found] = await readable(stored ? [stored] : [], conversationId, personId);
-      return found?.event;
+      return stored ? readable(stored, null).event : undefined;
+    },
+
+    /** Whether the note was cleared since the model made this call. Needs the lock on the note. */
+    isCleared: async (conversationId: string, step: number, toolCallId: string) => {
+      const stored = await tx.event.findUniqueOrThrow({
+        where: {
+          workspaceId_conversationId_position: { workspaceId, conversationId, position: step },
+        },
+        select: { kind: true, content: true },
+      });
+      const event = readEvent(stored);
+      return (
+        event.kind === "step" &&
+        openCalls(event.content.messages).some(
+          (call) => call.toolCallId === toolCallId && isLeftOut(call.toolName, call.input),
+        )
+      );
+    },
+
+    /**
+     * Takes every word about the notes on a person out of what agents did for them, in all threads
+     * that whoever acts can see. Needs the lock on the note, or the workspace for itself.
+     */
+    clearNotes: async (personId: string, agentId?: string) => {
+      const call = [{ content: [{ type: "tool-call", toolName: REMEMBER }] }];
+      const rows = await tx.$queryRaw<
+        Array<{ conversationId: string; position: number; kind: string; content: unknown }>
+      >`
+        SELECT e."conversation_id" AS "conversationId", e."position", e."kind", e."content"
+        FROM "event" e
+        JOIN "run" r ON r."workspace_id" = e."workspace_id" AND r."id" = e."run_id"
+        JOIN "conversation" c ON c."workspace_id" = e."workspace_id" AND c."id" = e."conversation_id"
+        WHERE e."workspace_id" = ${workspaceId}::uuid AND r."for_id" = ${personId}::uuid
+          AND ${agentId ? Prisma.sql`c."agent_id" = ${agentId}::uuid` : Prisma.sql`c."agent_id" IS NOT NULL`}
+          AND CASE e."kind"
+            WHEN 'result' THEN e."content"->>'tool' = ${REMEMBER}
+            WHEN 'step' THEN e."content"->'note' <> 'null'
+              OR e."content"->'messages' @> ${JSON.stringify(call)}::jsonb
+            ELSE false END`;
+      const cleared = rows.map(({ conversationId, position, ...stored }) => ({
+        conversationId,
+        position,
+        content: withoutNote(readEvent(stored)).content,
+      }));
+      await tx.$executeRaw`
+        UPDATE "event" e SET "content" = it."content"
+        FROM jsonb_to_recordset(${JSON.stringify(cleared)}::jsonb)
+          AS it("conversationId" uuid, "position" int, "content" jsonb)
+        WHERE e."workspace_id" = ${workspaceId}::uuid
+          AND e."conversation_id" = it."conversationId" AND e."position" = it."position"`;
     },
 
     /** The latest run. It stays as it is until the transaction ends. */
@@ -579,17 +613,23 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
 
     /**
      * An answer completes the run unless the person said something it did not see. Returns whether
-     * there is more to do.
+     * there is more to do. If the note that the request showed was cleared since, it saves none of
+     * its words either.
      */
-    saveStep: async (claim: Claim, step: Step, isAnswer: boolean) => {
+    saveStep: async (claim: Claim, step: Step, isAnswer: boolean, note: NoteKey | null) => {
       if (!(await finishStep(claim))) {
         return null;
       }
+      const isCleared =
+        note !== null &&
+        step.note !== null &&
+        !(await noteRecords(tx, workspaceId).holds(note, step.note));
       const isComplete = isAnswer && !(await hasAfter(["message", "results"], claim, step.seen));
       if (isComplete) {
         await tx.run.updateMany({ where: held(claim), data: { status: "complete" } });
       }
-      await append(claim, { kind: "step", content: step });
+      const event: RunEvent = { kind: "step", content: step };
+      await append(claim, isCleared ? withoutNote(event) : event);
       return !isComplete;
     },
 

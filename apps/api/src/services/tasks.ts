@@ -92,7 +92,7 @@ export async function resultOfTask({ runs }: WorkspaceRecords, task: Task) {
   if (!task.resultPosition) {
     return "";
   }
-  const event = await runs.event(task.conversationId, task.resultPosition, null);
+  const event = await runs.event(task.conversationId, task.resultPosition);
   if (event?.kind === "step") {
     return replyOf(event.content.messages).text;
   }

@@ -879,7 +879,7 @@ describe("a conversation", () => {
   it("keeps what happened in it", async () => {
     await conversation({ userId: ana, workspaceId: team });
     for (const change of [
-      (tx: Transaction) => tx.event.updateMany({ data: { content: {} } }),
+      (tx: Transaction) => tx.event.updateMany({ data: { kind: "step" } }),
       (tx: Transaction) => tx.event.deleteMany(),
       (tx: Transaction) => tx.run.updateMany({ data: { createdAt: new Date() } }),
       (tx: Transaction) => tx.run.deleteMany(),
@@ -890,6 +890,30 @@ describe("a conversation", () => {
         /permission denied/u,
       );
     }
+  });
+
+  it("lets only the work of an agent lose words, for those who see the thread", async () => {
+    const id = await conversation({ userId: ana, workspaceId: team });
+    const work = { workspaceId: team, conversationId: id, runId: id, content: {} };
+    const cleared = (userId: string) =>
+      inScope(db, { userId, workspaceId: team }, async (tx) => {
+        const { count } = await tx.event.updateMany({
+          where: { conversationId: id },
+          data: { content: { cleared: true } },
+        });
+        return count;
+      });
+    await inScope(db, { userId: ana, workspaceId: team }, (tx) =>
+      tx.event.createMany({
+        data: [
+          { ...work, position: 2, kind: "step" },
+          { ...work, position: 3, kind: "result" },
+          { ...work, position: 4, kind: "message" },
+        ],
+      }),
+    );
+    await expect(cleared(mira)).resolves.toBe(0);
+    await expect(cleared(ana)).resolves.toBe(2);
   });
 
   it("has only events of its own runs", async () => {

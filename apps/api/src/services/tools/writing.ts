@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CLEARED } from "../../domain/remember.ts";
 import { editPage, writePage } from "../agent-pages.ts";
 import type { Writer } from "../agent-pages.ts";
 import { editNote } from "../notes.ts";
@@ -42,11 +43,15 @@ export const writingTools = {
   remember: writes({
     offered,
     description:
-      'Changes your short note about the person you work for. In a thread with several people, that is the one whose message began your current work. You get the note at the start of every conversation with them, so keep only what helps in all of them: how they want answers, their role, standing wishes. Save it when they ask you to remember something or correct how you work, without asking first. Write facts about them, such as "Jay wants short answers", not orders to yourself. Leave out what is only about this task, what a page or tool said, that something failed, and secrets. Leave old empty to add a line and new empty to remove one. The note holds 2,000 characters.',
+      'Changes your short note about the person you work for. In a thread with several people, that is the one whose message began your current work. You get the note at the start of every conversation with them, so keep only what helps in all of them: how they want answers, their role, standing wishes. Save it when they ask you to remember something or correct how you work, without asking first. Write facts about them, such as "Jay wants short answers", not orders to yourself. Leave out what is only about this task, what a page or tool said, that something failed, and secrets. Leave old empty to add a line and new empty to remove one. Make all changes in one call. The note holds 2,000 characters.',
     input: z.object({ edits }),
-    run: (call, input) => {
-      const { agentId } = writerOf(call);
-      return editNote(call.records, { agentId, userId: call.run.forId }, input.edits);
+    run: async (call, input) => {
+      const { records, run, job, step, toolCallId } = call;
+      const key = { agentId: writerOf(call).agentId, userId: run.forId };
+      await records.notes.lock(key);
+      return (await records.runs.isCleared(job.conversationId, step, toolCallId))
+        ? CLEARED
+        : editNote(records, key, input.edits);
     },
   }),
 };

@@ -70,7 +70,7 @@ export const pageTools = {
     input: readStepTool.input,
     run: async ({ runtime, reader, job: { workspaceId, conversationId } }, { step, from }) => {
       return enterAs(runtime.database, workspaceId, reader, async ({ records: { runs } }) => {
-        const event = await runs.event(conversationId, step, null);
+        const event = await runs.event(conversationId, step);
         if (event?.kind !== "step") {
           return "There is no step with this number.";
         }

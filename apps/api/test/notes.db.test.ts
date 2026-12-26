@@ -378,6 +378,17 @@ describe.concurrent("an agent that changes its note", () => {
       revision,
       text: `With this the note would have 2,015 of 2,000 characters. Shorten or remove something in the same call. Nothing was saved. Your note about Jay has 1,998 of 2,000 characters and says:\n\n${text}`,
     });
+    // Spaces at the end and the same passage again change nothing.
+    for (const edit of [
+      { old: "", new: "  " },
+      { old: "Tables.", new: "Tables." },
+    ]) {
+      await expect(desk.remember(edit)).resolves.toMatchObject({
+        isSaved: false,
+        revision,
+        text: expect.stringContaining("The note already says this. Nothing was saved."),
+      });
+    }
     // What counts is the note after all edits.
     await expect(
       desk.remember({ old: "", new: "Works in Finance" }, { old: "x".repeat(1990), new: "" }),

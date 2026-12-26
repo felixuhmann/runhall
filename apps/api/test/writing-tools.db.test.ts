@@ -16,6 +16,8 @@ import {
   requestsAbout,
   say,
   stored,
+  unrestricted,
+  untilBlocked,
   untilRun,
   work,
 } from "./harness.ts";
@@ -249,13 +251,14 @@ describe.concurrent("what remember said", () => {
       { ...about, isSaved: false },
     ]);
     expect((await read(mira, target)).names[jay.id]).toBe("Jay");
-    const [, refused] = changes.map(({ position }) => position);
-    await expect(resultAt(jay, target, refused ?? 0)).resolves.toEqual([
-      expect.stringContaining(wish),
-    ]);
-    await expect(resultAt(mira, target, refused ?? 0)).resolves.toEqual([
-      expect.stringContaining(LEFT_OUT),
-    ]);
+    // Nobody reads the words of a note in a thread, not even its person.
+    for (const [reader, { position }] of [jay, mira].flatMap((it) =>
+      changes.map((change) => [it, change] as const),
+    )) {
+      await expect(resultAt(reader, target, position)).resolves.toEqual([
+        expect.stringContaining(LEFT_OUT),
+      ]);
+    }
 
     // The words of Jay stay in the thread. What the calls said does not reach the work for Mira.
     const hers = `Go on ${randomUUID()}`;
@@ -298,35 +301,6 @@ describe.concurrent("what remember said", () => {
     expect(summaries[0]).not.toContain(String.raw`tool call]: remember({\"edits\"`);
     expect(summaries[0]).not.toContain("Saved. Your note about");
   });
-
-  it("is gone for everyone once the person clears the note", async () => {
-    const { agent } = await team();
-    const other = await start(jay, agent, "Earlier");
-    const target = await start(
-      jay,
-      agent,
-      script("Please.", [add("Likes tables")], [remember({ old: "Nothing", new: "" })]),
-    );
-    const { revision } = await noteOf(jay, agent);
-    const [, refused] = await changesIn(jay, target);
-    const position = refused?.position ?? 0;
-    await expect(resultAt(jay, target, position)).resolves.toEqual([
-      expect.stringContaining("says:\n\nLikes tables"),
-    ]);
-    await jay.ask(endpoints.saveNote, agent, { text: "", baseRevision: revision });
-    await expect(resultAt(jay, target, position)).resolves.toEqual([
-      expect.stringContaining(LEFT_OUT),
-    ]);
-    const next = `Next ${randomUUID()}`;
-    await goOn(jay, target, next);
-    expect(lastAbout(next)).toContain(LEFT_OUT);
-    expect(lastAbout(next)).not.toContain("of 2,000 characters");
-
-    // What it remembers from then on is there again.
-    const later = `Later ${randomUUID()}`;
-    await goOn(jay, other, script(later, [add("Likes lists")]));
-    expect(lastAbout(later)).toContain("Saved. Your note about Jay has 11 of 2,000 characters.");
-  });
 });
 
 /** Holds back one of the requests with these words until after `meanwhile`. */
@@ -339,6 +313,145 @@ const during = (words: string, count: number, meanwhile: () => Promise<void>) =>
   modelServer.holdNext(matches, meanwhile);
 };
 const search = (query: string) => [{ name: "search_pages", input: { query } }];
+
+/** The calls and their results in the last request with these words. */
+const callsAbout = (words: string) =>
+  JSON.stringify(
+    z
+      .object({ messages: z.array(z.looseObject({ role: z.string() })) })
+      .parse(requestsAbout(words).at(-1)?.body)
+      .messages.filter(({ role, tool_calls: made }) => role === "tool" || made),
+  );
+/** What the threads of a workspace keep, except what people wrote. */
+const keptIn = ({ workspaceId }: AgentTarget) =>
+  unrestricted(async (tx) =>
+    JSON.stringify(
+      await tx.event.findMany({ where: { workspaceId, kind: { in: ["step", "result"] } } }),
+    ),
+  );
+const clear = async (who: Person, agent: AgentTarget) => {
+  const { revision } = await noteOf(who, agent);
+  await who.ask(endpoints.saveNote, agent, { text: "", baseRevision: revision });
+};
+
+describe("clearing a note", () => {
+  const wish = "Quokka on Tuesdays";
+  const begin = async (access?: "public" | "private") => {
+    const { agent } = await team(access, "follows-thinking");
+    await jay.ask(endpoints.saveNote, agent, { text: wish, baseRevision: 0 });
+    return agent;
+  };
+
+  it.each([
+    ["the agent takes out its last line", remember({ old: wish, new: "" }), null],
+    ["it comes before a line is added", add(`${wish} at noon`), "during"],
+    ["it comes before a line is replaced", remember({ old: wish, new: "Wombat" }), "during"],
+    [
+      "it comes after a call with a wrong input",
+      { name: "remember", input: { edits: { old: wish, new: "Wombat" } } },
+      "after",
+    ],
+    ["it comes after a refusal with the whole note", remember({ old: "None", new: "" }), "after"],
+  ])("leaves no word in the thread when %s", async (_, call, when) => {
+    const agent = await begin();
+    const question = `Please ${randomUUID()}`;
+    if (when === "during") {
+      during(question, 1, () => clear(jay, agent));
+    }
+    const target = await start(jay, agent, script(question, [call]));
+    if (when === "after") {
+      await clear(jay, agent);
+    }
+    await expect(noteOf(jay, agent)).resolves.toMatchObject({ text: "", lastEdit: null });
+    expect(await keptIn(agent)).not.toMatch(/Quokka|Wombat|Thought 1/u);
+    const next = `Next ${randomUUID()}`;
+    await goOn(jay, target, next);
+    expect(callsAbout(next)).toContain("leftOut");
+    expect(callsAbout(next)).not.toMatch(/Quokka|Wombat/u);
+
+    // What it remembers from then on is there again.
+    const later = `Later ${randomUUID()}`;
+    await goOn(jay, target, script(later, [add("Likes lists")]));
+    expect(lastAbout(later)).toContain("Saved. Your note about Jay has 11 of 2,000 characters.");
+    await expect(noteOf(jay, agent)).resolves.toMatchObject({ text: "Likes lists" });
+  });
+
+  it("also stops a call that is saved and has not run yet", async () => {
+    const { workspaceId, agent } = await team("public", "follows");
+    const question = `Please ${randomUUID()}`;
+    const { promise: isDone, resolve: done } = Promise.withResolvers<void>();
+    let clearing: Promise<void> | undefined;
+    during(question, 1, async () => {
+      await jay.ask(endpoints.saveNote, agent, { text: "Wombat", baseRevision: 0 });
+      const { promise: isBlocked, resolve: blocked } = Promise.withResolvers<void>();
+      void unrestricted(async (tx) => {
+        const name = [workspaceId, agent.agentId, jay.id].join("/");
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${name}, 0))`;
+        clearing = clear(jay, agent);
+        await untilBlocked(tx);
+        blocked();
+        // The step is saved, and its call waits behind the person.
+        await untilBlocked(tx, 2);
+      }).then(done);
+      await isBlocked;
+    });
+    const target = await start(jay, agent, script(question, [add("Quokka")]));
+    await isDone;
+    await clearing;
+    await expect(noteOf(jay, agent)).resolves.toMatchObject({ text: "" });
+    expect(await keptIn(agent)).not.toMatch(/Quokka|Wombat/u);
+    expect(callsAbout(question)).toContain("The note was cleared before this ran");
+    const changes = await changesIn(jay, target);
+    expect(changes.map(({ change }) => change)).toEqual([
+      { kind: "note", about: jay.id, isSaved: false },
+    ]);
+  });
+
+  it.each(["public", "private"] as const)(
+    "reaches every thread of this person with a %s agent, and nobody else",
+    async (access) => {
+      const agent = await begin(access);
+      const { agentId, workspaceId } = agent;
+      /** In a thread that others can read, when the agent has those. */
+      const inOpen = async (asker: Person, question: string) =>
+        access === "public"
+          ? start(asker, agent, question)
+          : untilRun(asker, await askNew(asker, workspaceId, question, agentId), "complete");
+      const alone = await askNew(jay, workspaceId, script("One", [add("Quokka one")]), agentId);
+      await untilRun(jay, alone, "complete");
+      const again = script("Two", [add("Quokka two")]);
+      await untilRun(jay, await askNew(jay, workspaceId, again, agentId), "complete");
+      await inOpen(mira, script("Hers", [add("Wombat")]));
+      expect(await keptIn(agent)).toMatch(/Quokka one.*Quokka two/u);
+
+      // The agent empties it in another thread, which others can read when it is public.
+      const { text } = await noteOf(jay, agent);
+      await inOpen(jay, script("Forget it", [remember({ old: text, new: "" })]));
+      const kept = await keptIn(agent);
+      expect(kept).not.toContain("Quokka");
+      expect(kept).toContain("Wombat");
+      await expect(noteOf(mira, agent)).resolves.toMatchObject({ text: "Wombat" });
+    },
+  );
+
+  it("happens when they leave, also for a step that is under way", async () => {
+    const agent = await begin();
+    const { workspaceId } = agent;
+    await start(jay, agent, script("One", [add("Quokka one")]));
+    const question = `Leaves ${randomUUID()}`;
+    during(question, 1, async () => {
+      await mira.ask(endpoints.removeMember, { workspaceId, userId: jay.id }, null);
+    });
+    const target = { workspaceId, conversationId: randomUUID() };
+    const call = script(question, [add("Quokka two")]);
+    await jay.ask(endpoints.ask, target, { agentId: agent.agentId, shared: true, question: call });
+    await untilRun(mira, target, "complete");
+    expect(await keptIn(agent)).not.toMatch(/Quokka|Thought 1/u);
+    expect(callsAbout(question)).toContain("The note was cleared before this ran");
+    await join(mira, workspaceId, jay);
+    await expect(noteOf(jay, agent)).resolves.toMatchObject({ revision: 0, text: "" });
+  });
+});
 
 describe("what the model thought", () => {
   it("goes with the note that the run began with, and what it thinks afterwards stays", async () => {

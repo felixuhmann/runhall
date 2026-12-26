@@ -1,14 +1,11 @@
 import type { ModelMessage } from "ai";
 import { describe, expect, it } from "vite-plus/test";
-import { isLeftOut, newestShown, withoutNotes } from "./remember.ts";
-import type { NoteReader } from "./remember.ts";
+import { isLeftOut, newestShown, withoutNote } from "./remember.ts";
 import type { RunEvent, Saved } from "./run.ts";
 
 const JAY = "00000000-0000-4000-8000-000000000001";
-const MIRA = "00000000-0000-4000-8000-000000000002";
 
-type Row = Saved & { forId: string };
-const row = (position: number, event: RunEvent, forId = JAY): Row => ({ position, event, forId });
+const row = (position: number, event: RunEvent): Saved => ({ position, event });
 
 /** A step that thinks, writes and calls a tool. */
 const step = (toolName: string, note: number | null = null): RunEvent => {
@@ -48,60 +45,37 @@ const result = (stepAt: number, revision: number, tool = "remember"): RunEvent =
   },
 });
 
-const reader = (id: string, ...revisions: Array<number>): NoteReader => ({
-  id,
-  revisions: new Set(revisions),
-});
 /** The positions at which these words are left. */
-const at = (rows: Array<Row>, words: string) =>
+const at = (rows: Array<Saved>, words: string) =>
   rows.flatMap(({ position, event }) => (JSON.stringify(event).includes(words) ? [position] : []));
 
-describe("what a call said about a note", () => {
-  // Two steps of one conversation can give their calls the same ID.
+const without = (rows: Array<Saved>) =>
+  rows.map(({ position, event }) => row(position, withoutNote(event)));
+
+describe("an event without what it says about a note", () => {
   const rows = [
     row(1, step("remember")),
     row(2, result(1, 5)),
-    row(3, step("remember", 5)),
-    row(4, result(3, 9)),
-    row(5, step("search_pages", 9)),
+    row(3, step("search_pages", 5)),
+    row(4, step("search_pages")),
+    row(5, step("edit_page")),
+    row(6, result(5, 5, "edit_page")),
   ];
 
-  it("is there for its person while the version it left exists", () => {
-    expect(withoutNotes(rows, reader(JAY, 5, 9))).toEqual(rows);
-  });
-
-  it.each([
-    ["another person", reader(MIRA)],
-    ["everyone", null],
-  ])("is left out for %s, and the call keeps its result", (_, who) => {
-    const seen = withoutNotes(rows, who);
-    expect(at(seen, "Quokka")).toEqual([5]);
-    expect(at(seen, "leftOut")).toEqual([1, 3]);
-    expect(at(seen, "toolCallId")).toEqual([1, 2, 3, 4, 5]);
-    expect(at(seen, "Seen")).toEqual([1, 3, 5]);
+  it("has no words of a call, no thought that knew the note and everything else", () => {
+    const seen = without(rows);
+    expect(at(seen, "Quokka")).toEqual([3, 4, 5, 6]);
+    expect(at(seen, "leftOut")).toEqual([1]);
+    expect(at(seen, "Hidden")).toEqual([4, 5]);
+    expect(at(seen, "Seen")).toEqual([1, 3, 4, 5]);
+    expect(at(seen, "toolCallId")).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(at(seen, '"isSaved":true')).toEqual([2, 6]);
     expect(newestShown(seen, null)).toBeNull();
+    expect(seen.slice(3)).toEqual(rows.slice(3));
+    expect(without(seen)).toEqual(seen);
   });
 
-  it("goes once they cleared the note, with every thought that followed from it", () => {
-    const seen = withoutNotes(
-      [...rows, row(6, step("remember")), row(7, result(6, 12)), row(8, step("read_page", 12))],
-      reader(JAY, 11, 12),
-    );
-    expect(at(seen, "Quokka")).toEqual([5, 6, 7, 8]);
-    expect(at(seen, "Hidden")).toEqual([6, 8]);
-  });
-
-  it("stays when there was no note, also after they left and came back", () => {
-    const refused = [row(1, step("remember")), row(2, result(1, 0))];
-    expect(withoutNotes(refused, reader(JAY))).toEqual(refused);
-  });
-
-  it("leaves other tools alone", () => {
-    const others = [row(1, step("edit_page")), row(2, result(1, 5, "edit_page"))];
-    expect(withoutNotes(others, null)).toEqual(others);
-  });
-
-  it("includes what the SDK answers to a wrong input", () => {
+  it("does not quote a wrong input that the SDK answered", () => {
     const wrong = step("remember");
     if (wrong.kind === "step") {
       wrong.content.messages.push({
@@ -116,7 +90,7 @@ describe("what a call said about a note", () => {
         ],
       });
     }
-    expect(at(withoutNotes([row(1, wrong)], reader(MIRA)), "Quokka")).toEqual([]);
+    expect(at(without([row(1, wrong)]), "Quokka")).toEqual([]);
   });
 });
 
