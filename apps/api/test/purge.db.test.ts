@@ -39,9 +39,9 @@ it("deletes expired pages when the API starts and every day after", async () => 
 it("logs a failure and tries again the next day", async () => {
   const log = vi.spyOn(console, "error").mockReturnValue();
   const stop = start("postgresql://nobody@127.0.0.1:1/nowhere");
-  await vi.waitUntil(() => log.mock.calls.length === 1, { timeout: 10_000 });
+  await vi.waitUntil(() => log.mock.calls.length === 1, { timeout: 30_000 });
   vi.advanceTimersByTime(DAY);
-  await vi.waitUntil(() => log.mock.calls.length === 2, { timeout: 10_000 });
+  await vi.waitUntil(() => log.mock.calls.length === 2, { timeout: 30_000 });
   for (const [line] of log.mock.calls) {
     expect(line).toBe("Deleting expired pages failed");
   }

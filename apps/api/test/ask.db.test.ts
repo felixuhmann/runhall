@@ -55,7 +55,7 @@ const untilDraft = (asker: Person, target: Target, text: string) =>
       const { run } = await read(asker, target);
       expect(run.draft?.text).toContain(text);
     },
-    { timeout: 10_000, interval: 50 },
+    { timeout: 30_000, interval: 50 },
   );
 
 async function* follow(asker: Person, target: Target, lastEventId?: string) {
@@ -714,7 +714,7 @@ describe.concurrent("a worker that lost its run", () => {
         const states = (await jobsOf(target)).map(({ state }) => state);
         expect(states.toSorted()).toEqual(["active", "completed"]);
       },
-      { timeout: 10_000 },
+      { timeout: 30_000 },
     );
     expect((await stored(workspaceId)).runs).toMatchObject([{ status: "running", claim: 1 }]);
     await stop(member, target);

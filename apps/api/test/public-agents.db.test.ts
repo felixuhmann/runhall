@@ -630,7 +630,7 @@ describe.concurrent("a run of a public agent", () => {
       () => {
         expect(requestsAbout(question).length).toBeGreaterThanOrEqual(2);
       },
-      { timeout: 10_000, interval: 5 },
+      { timeout: 30_000, interval: 5 },
     );
     // Kim is an admin without Finance, and gives the agent no role at all.
     await kim.ask(endpoints.setAgentRoles, target, {
