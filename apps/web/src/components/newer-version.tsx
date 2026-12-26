@@ -48,13 +48,14 @@ export function NewerVersion({ agent, yours }: { agent: Agent; yours: AgentVersi
       size={size}
       pending={update.isPending}
       onClick={() => {
-        update.mutate(undefined, {
-          onSuccess: (updated) =>
+        // Taking the update removes this notice during the reload.
+        void update.mutateAsync().then(
+          (updated) =>
             toast.success(
               `New messages use version ${updated.yours?.number ?? newest.number}. Work under way keeps its version.`,
             ),
-          onError: (error) => toast.error(explain(error)),
-        });
+          (error: unknown) => toast.error(explain(error)),
+        );
       }}
     >
       Update

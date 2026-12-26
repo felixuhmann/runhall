@@ -24,7 +24,7 @@ export interface Question {
   action: string;
   mutation: Pick<
     UseMutationResult<unknown, Error, void>,
-    "mutate" | "reset" | "isPending" | "error"
+    "mutateAsync" | "reset" | "isPending" | "error"
   >;
   onDone: () => void;
   /** What someone has to type first, for something nobody can undo. */
@@ -81,12 +81,14 @@ export function Confirm({
             pending={mutation.isPending}
             disabled={typed !== undefined && text.trim() !== typed}
             onClick={() => {
-              mutation.mutate(undefined, {
-                onSuccess: () => {
+              // Reloading after a deletion can unmount this dialog before the mutation settles.
+              void mutation.mutateAsync().then(
+                () => {
                   onOpenChange(false);
                   onDone();
                 },
-              });
+                () => undefined,
+              );
             }}
           >
             {action}
