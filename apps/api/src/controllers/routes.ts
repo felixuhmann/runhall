@@ -1,4 +1,4 @@
-import { endpoints } from "@company/shared";
+import { endpoints, uuid } from "@company/shared";
 import type { PathParam } from "@company/shared";
 import type { Context, Hono, MiddlewareHandler } from "hono";
 import { streamSSE } from "hono/streaming";
@@ -78,7 +78,6 @@ interface Call<Path extends string, Input extends z.ZodType> {
   signal: AbortSignal;
 }
 
-const id = z.uuid().toLowerCase();
 const countingNumber = z.string().regex(/^[1-9]\d{0,8}$/u);
 /** The names in a path that stand for a counting number. All others stand for an ID. */
 const numbers = new Set(["revision", "position"]);
@@ -111,7 +110,7 @@ async function readCall<Path extends string, Input extends z.ZodType>(
   const input = schema.type === "null" ? parse(schema, null) : await readBody(c, schema);
   const params: Record<string, string> = Object.fromEntries(
     Object.entries(c.req.param()).map(([name, value]) => {
-      const { data, error } = (numbers.has(name) ? countingNumber : id).safeParse(value);
+      const { data, error } = (numbers.has(name) ? countingNumber : uuid).safeParse(value);
       if (error) {
         throw new Problem("not_found");
       }

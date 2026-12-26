@@ -4,7 +4,9 @@ import { memberRole, role } from "./access.ts";
 /** Members plus unexpired invitations. */
 export const SEAT_LIMIT = 20;
 
-const id = z.uuid();
+/** Browsers may send an ID in capitals. PostgreSQL and every comparison here use small letters. */
+const id = z.uuid().toLowerCase();
+export { id as uuid };
 const name = z.string().trim().min(1, "Enter a name.").max(80, "Use 80 characters or fewer.");
 const email = z
   .string()
@@ -96,7 +98,6 @@ export const PAGE_BODY_LENGTH = 100_000;
 /** How many pages one search returns. */
 export const SEARCH_LIMIT = 20;
 
-const pickedId = id.toLowerCase();
 /** Control characters and halves of characters, which PostgreSQL cannot store or would replace. */
 const UNPRINTABLE = "This contains characters that cannot be saved.";
 const printable = /^[^\p{Cc}\p{Cs}]*$/u;
@@ -116,7 +117,7 @@ const pageBody = z
 
 export const saveReadRoleInput = z.object({
   name: name.max(40, "Use 40 characters or fewer."),
-  memberIds: z.array(pickedId).max(SEAT_LIMIT),
+  memberIds: z.array(id).max(SEAT_LIMIT),
 });
 
 /** Whoever sends this always stays a reader, and so does the workspace owner. */
@@ -124,19 +125,19 @@ export const pageAccessInput = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("everyone") }),
   z.object({
     kind: z.literal("selected"),
-    readerIds: z.array(pickedId).max(SEAT_LIMIT),
-    roleIds: z.array(pickedId).max(100),
+    readerIds: z.array(id).max(SEAT_LIMIT),
+    roleIds: z.array(id).max(100),
   }),
 ]);
 export const pageTextInput = z.object({ title: pageTitle, body: pageBody });
 export const createPageInput = pageTextInput.extend({
-  parentId: pickedId.nullable(),
+  parentId: id.nullable(),
   access: pageAccessInput,
 });
 /** Null puts the page at the top level, and in front of those beside it. */
 export const movePageInput = z.object({
-  parentId: pickedId.nullable(),
-  afterId: pickedId.nullable(),
+  parentId: id.nullable(),
+  afterId: id.nullable(),
 });
 /** `baseRevision` is the revision the writer started from. */
 export const savePageInput = pageTextInput.extend({ baseRevision: z.int().positive() });
@@ -230,7 +231,7 @@ export const saveConnectionInput = z.object({
     .nullable(),
 });
 export const modelInput = z.object({ name: modelName });
-export const askModel = z.object({ connectionId: pickedId, model: modelName });
+export const askModel = z.object({ connectionId: id, model: modelName });
 
 export const modelConnection = z.object({
   id,
@@ -305,7 +306,7 @@ export const messageText = words("Enter a message.");
  * `id` is new for each thing someone says, and stays the same when they send the request again.
  * Without text, it only continues a paused run.
  */
-export const sayInput = z.object({ id: pickedId, text: messageText.nullable() });
+export const sayInput = z.object({ id, text: messageText.nullable() });
 
 /** Names the run, because a follow-up may have begun since. */
 export const stopInput = z.object({ runId: id });
@@ -380,7 +381,7 @@ export const conversation = z.object({
   run,
 });
 
-const place = z.object({ at: instant, id: pickedId });
+const place = z.object({ at: instant, id });
 /** `after` is the `next` of the page before, or null for the first page. */
 export const conversationsInput = z.object({ after: place.nullable() });
 export const conversationList = z.object({
