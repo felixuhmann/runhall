@@ -164,10 +164,9 @@ it("limits seven tasks to five over two workers, lets another request start, the
   const { ask, workspaceId } = await team();
   const first = await ask(calls(delegate(...Array.from({ length: 7 }, () => task("Wait 30000")))));
   const active = async () => {
-    const { runs } = await stored(workspaceId);
-    return runs.filter(
-      (run) => run.conversationId !== first.conversationId && run.status === "running",
-    ).length;
+    const { runs, tasks } = await stored(workspaceId);
+    const threads = new Set(tasks.map((it) => it.conversationId));
+    return runs.filter((run) => threads.has(run.conversationId) && run.status === "running").length;
   };
   await vi.waitFor(async () => expect(await active()).toBe(5), { timeout: 8000 });
   const other = await ask(calls(delegate(task("Wait 30000"))));
