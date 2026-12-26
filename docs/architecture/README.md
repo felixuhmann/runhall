@@ -31,7 +31,7 @@ Every screen is built from [shadcn](https://ui.shadcn.com) components in their d
 | The main action        | The bar at the top, right                                                             |
 | Rarer actions          | A `…` menu beside the thing they act on. Destructive ones are red and ask first       |
 | Adding something small | A dialog, such as an invitation or a model connection. A page has a screen of its own |
-| The result             | A toast. An error stays next to what caused it                                        |
+| The result             | A toast at the top, away from Send. An error stays next to what caused it             |
 
 `Screen` in `apps/web/src/components/screen.tsx` draws the bar and the content column.
 
