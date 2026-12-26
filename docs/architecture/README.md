@@ -63,7 +63,9 @@ The founder approved building this slice on 25 December 2026. It covers Markdown
 
 **A page is an identity. Its words are revisions.** `page` holds the parent, who can read it, when it went to Trash and the number of its current revision. `page_revision` holds a title and a Markdown body with an author and a time, and its text never changes. Saving adds a revision and moves the number, so the current text exists once.
 
-**The editor saves as someone writes.** For ten minutes from where they began, each save takes the place of their last one, and the replaced revision is deleted. After ten minutes, or when someone else saves, a new version begins. The first version always stays. A citation that must last therefore needs its own copy of the text or a revision that is no longer current.
+**The editor saves as someone writes.** For ten minutes from where they began, each save takes the place of their last one, and the replaced revision is deleted. After ten minutes, or when someone else saves, a new version begins. The first version always stays. An agent begins a new version with each run. A citation that must last therefore needs its own copy of the text or a revision that is no longer current.
+
+**An earlier version can be restored.** That saves its title and text as a new version, never in place of the last one, so what the page said until then stays in the history.
 
 **AI helps with writing.** After a pause in typing, the page asks the model of Ask how the text goes on, and Tab takes the suggestion. Ask AI changes a selection as told and shows the change before anything happens. Both send page text to the chosen model and count toward its budget. A request that was cut off is not counted, because no charge was reported. `AI on` below the text turns it off in that browser.
 
@@ -212,6 +214,22 @@ A person can pick a name after `@` at the start of a message. The composer sends
 **One answer per group.** The worker [settles calls and delivers results](agent-runs.md#handing-over-work). It records the position of a finished answer, so later messages cannot replace it. The caller reads that event with its current access. If the role is gone it gets a notice instead. A deleted agent leaves its name and a stopped task. The `tasks` tool can list, stop or read more of a result in this thread. The reports share 16,000 characters, giving shorter results their space first.
 
 **Stop follows open tasks.** Under the workspace lock the server stops the latest run, marks all open children reported and visits their threads in each reader’s scope. Starting more tasks and delivering reports take the same lock. Stopping one row leaves that row unreported so the caller hears about it. Losing a private share or deleting an agent stops its open work before access disappears. Removing a member deletes that person’s Only me threads together. Shared work goes on.
+
+## Pages and notes of agents
+
+This is part of the seventh step of the [plan for agents](agents.md): what is stored, the rules and the screens. The tools with which an agent writes a page or changes a note are not built yet, so no agent uses them today.
+
+**An agent is the author of what it writes.** Its page shows its name and face at the top and in the history, as those of any author. A private agent signs as itself too, although it reads and writes with the access of its person. The version names the run it was written in, and from there the thread. `Open thread` stands beside it for those who can open that thread. Nobody else learns that there is one. When the thread is deleted, the page and its author stay.
+
+**An agent writes where it can read.** `write_page` and `edit_page` will run in the transaction of the step, scoped like every read of that run, and hold the shared lock of the workspace. A new page is open to everyone or to roles. A public agent has to hold one of those roles, because it could not open its own page otherwise. The person of a private agent stays a reader. Whoever may edit an agent chooses who reads its pages, as people do for their own. Once the agent is gone, that is left to admins.
+
+**An agent changes passages, not whole pages.** An edit is an old passage and a new one. The old one has to be in the text exactly once as it is now, not as the agent read it, so a teammate who changed another paragraph is no obstacle. Curly quotes, long dashes and unusual spaces also match their plain forms. An empty old passage adds a line at the end. Of several edits all are saved or none, and the refusal says which passage is missing or not unique. [One function](../../apps/api/src/domain/edits.ts) does this for pages and notes.
+
+**An agent has one note about each person who uses it.** It holds how that person likes to work, in at most 2,000 characters. The person reads, changes and clears it under `What it knows about you`. Row-level security shows it to that person and to a public agent itself. The owner and whoever edits the agent do not see it, and no event, search or summary contains it.
+
+**A run gets the note of the person whose words began it.** It stands right before those words in each request. The first worker that takes the run fixes the version, which stays the same over a lost worker, a pause and Continue. In a shared thread the next person’s run gets only their own. It is added after the choice of what to summarize, so no summary has it.
+
+**Clearing works at once.** An empty text deletes every version of the note, and a run under way sends its next request without it, and without its earlier reasoning, because that was about another text. An empty version stays behind, so a window that still shows the old note cannot save it again unseen. A save that meets a newer note shows both, and **Save over it** is a second decision. Two threads that change one note take turns, so both changes are in it.
 
 ## Proposed first build
 

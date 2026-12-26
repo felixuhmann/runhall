@@ -21,6 +21,7 @@ A member makes an agent for one kind of work, gives it a name, a face, instructi
 - `restore` adds an old version again as the newest.
 - `no-model` says when the default model was removed and asks for one. Nothing replaces it silently.
 - `admin` lets the owner and admins change or delete agents that they cannot use.
+- `note` is what an agent knows about the person who opens it. Only they read, change and clear it.
 - `delete` removes the agent and every thread with it, for everyone.
 
 ## How to get to it (user POV)
@@ -28,6 +29,7 @@ A member makes an agent for one kind of work, gives it a name, a face, instructi
 - Choose `Agents` in the sidebar, between `Company brain` and `Ask`. The overview lists every agent once with `Public` or `Private` beside it, and `New version` marks those with a newer one. `New agent` is at the top right.
 - Choosing one opens a new message with its threads in the panel. For a public agent the panel says `Threads`, puts a lock on those that are Only me and names who started the others. At the message box, `Shared` or `Only me` says who sees the thread and can be changed until the first message is sent. The panel also leads to the other agents, with a dot on those with a newer version. `All agents` leads back.
 - `Settings` at the top right is there for its maker, the owner and admins. A private agent has `General`, `Sharing` and `Versions`, and `Copy as public agent` in `General`. A public one has `General`, `Roles` and `Versions`, for admins and the roles that edit it. `Delete agent` is at the end of `General`.
+- `What it knows about you` stands under the name of an agent on a new message, and in its `…` menu at the top right.
 - Agents that someone can change but not use stand under `Agents you can only change` and open on their settings.
 
 ## Driving it with verify-app
@@ -71,6 +73,7 @@ tab() { app as "$1" click "getByRole('tab', { name: '$2' })"; }
 - **Two editors.** Change a switch as Ana without saving. Save another choice as Mira, then choose `Save roles` as Ana. `app see ana "Someone else changed these roles"` finds the alert with what is saved now, and her switches are as she left them. `Discard my changes` shows Mira’s choice and `Save over it` saves Ana’s. If Mira saves while Ana’s `Let everyone use …?` is open, `Confirm` closes it and shows the same alert, and nothing is saved until `Save over it` and a new confirmation.
 - **Role in use.** In `Settings`, `Roles`, delete Finance as Mira. `app see mira "Payroll desk"` finds the refusal, which names the agents that have the role.
 - **Copy.** In `General` of a private agent choose `Copy as public agent`. A teammate it is shared with finds the same under `Actions for Helper` at the top of its chat, and copies the version they have. The dialog opens with its name, face, instructions and model, on `Public`. `Create agent` makes a second agent and leaves the private one. The toast says `A public copy of Helper is ready.`
+- **Note.** Run `choose ana "Actions for Payroll desk" "What it knows about you"`. `app see ana "It knows nothing about you yet."` finds the empty note. Run `app as ana fill "getByLabel('Note')" "I like short answers."` and `app as ana click "getByRole('button', { name: 'Save' })"`. `app see ana "Last changed by Ana Rivera"` finds it. The same address shows Mira an empty note, although she owns the workspace. Change it in a second tab of Ana while the first has other words unsaved. `Save` in the first shows `The note changed while you were writing` with the newer text, and her words are still there. `Clear` and `confirm ana "Clear note"` empty it. `pnpm run test:db notes.db` proves what a model gets.
 - **Proof.** Run `app proof` for the list, the dialog, the open face list, the update banner, each tab of the settings, the conflict, the missing model, the roles of a public agent, their conflict, a shared thread with two names and a note and the `Shared` or `Only me` menu, on a desktop and a phone.
 
 ## Gotchas

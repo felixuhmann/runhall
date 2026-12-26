@@ -22,7 +22,7 @@ Dashed boxes are new. Solid ones exist and stay the same.
 
 **The founder approved building all of it on 26 December 2026.** It follows the [decisions of 26 December](../meetings/2026-12-26/decisions.md) and uses what the [code of similar products](../research/agent-products.md) taught us. It covers parts of [AGENT-1, 2, 4 and 6 to 12](../requirements/agents.md), [WORK-5](../requirements/work.md#work-5-delegate-with-an-agent-mention), [DEC-1, 4, 5, 7 and 8](../requirements/inbox.md), [LINK-4, 5, 9, 10 and 11](../requirements/integrations.md) and [SKILL-1, 2 and 3](../requirements/skills.md).
 
-**Built so far.** Threads that [keep their own model](README.md#model-connections), [private agents](README.md#private-agents), [public agents](README.md#public-agents) and [agents working together](README.md#agents-work-together).
+**Built so far.** Threads that [keep their own model](README.md#model-connections), [private agents](README.md#private-agents), [public agents](README.md#public-agents) and [agents working together](README.md#agents-work-together). Of step 7, [agents as authors and the notes about people](README.md#pages-and-notes-of-agents) are ready, without the tools that write them.
 
 **What turned out different in step 3.** An Only me thread of someone who leaves is deleted with them, and only shared threads outlive their starter. Copy as public agent copies nothing on the server: it opens the form for a new public agent, filled in, and the person chooses the roles. A role cannot be deleted while an agent reads with it or is edited by it. In a shared thread, choosing a teammate after `@` makes a note to that person by ID. A first message can be such a note, and then starts no work. The agent reads a note in its next step, also during a run, so the label beside it says that it starts no work, not that it is hidden from the agent. A name of a member who cannot use the agent is refused before anything is stored. In someone’s Only me thread an agent sees its own threads with them and those it opened itself, not all of them.
 
@@ -64,7 +64,7 @@ sequenceDiagram
 
 ## Agents as authors
 
-**What an agent does carries its name.** A page that the Finance agent wrote says “Finance agent”, in its byline, its history and every list. The person who asked is not named as the author. This holds for private agents too, although they read and write with that person’s access. An entry in the history links to the thread it came from, for those who can open it.
+**What an agent does carries its name.** A page that the Finance agent wrote says “Finance agent”, in its byline, its history and every list. The person who asked is not named as the author. This holds for private agents too, although they read and write with that person’s access. An entry in the history links to the thread it came from, for those who can open it. It stores the run, which leads to the thread.
 
 One `actor` table holds people and agents. Pages, revisions, messages, tasks and workspace events point to it. A deleted agent keeps its name and face there. An agent’s own page shows its job, its threads, its recent changes and whether it is working, waiting for a person or idle.
 
@@ -181,7 +181,7 @@ flowchart LR
     classDef new stroke-width:3px,stroke-dasharray:6 4
 ```
 
-- **The note** is one short text for each agent and person, up to about 2,000 characters. Only that person can read, edit or clear it. The agent changes single passages with a tool, and only if the note is still as it read it. The thread shows “Updated Jay’s note”, without the text.
+- **The note** is one short text for each agent and person, up to about 2,000 characters. Only that person can read, edit or clear it. The agent changes single passages with a tool, and only if each passage is in the note exactly once as it is now. The thread shows “Updated Jay’s note”, without the text.
 - **It holds how a person wants to work**, from what they say. It never holds what a page or tool said, or that something failed.
 - **In a shared thread** the agent gets the note of the person whose message started the run. Its instructions say not to repeat it.
 - **A model gets its own reasoning back only until its answer is done.** Models return hidden thinking with each step. Today we store it and send all of it again with every later question. Newer Claude models refuse that once anything before it changed, and another model cannot read it. Messages and tool results stay in the thread as before.
