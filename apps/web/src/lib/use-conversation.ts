@@ -48,9 +48,14 @@ export function useConversation(workspaceId: string, conversationId: string) {
 
 /**
  * Adds to a question that is under way, continues a paused one, or asks the next one. `model` goes
- * along when the thread's own was removed.
+ * along when the thread's own was removed. `onTaken` runs once the thread has it, or cannot have it.
  */
-export function useSay(workspaceId: string, conversationId: string, model: AskModel | null) {
+export function useSay(
+  workspaceId: string,
+  conversationId: string,
+  model: AskModel | null,
+  onTaken: () => void,
+) {
   const client = useQueryClient();
   // The same for every try, so that sending again says it once.
   const [id, setId] = useState(() => crypto.randomUUID());
@@ -61,13 +66,15 @@ export function useSay(workspaceId: string, conversationId: string, model: AskMo
       setId(crypto.randomUUID());
       const { queryKey } = conversationQuery(workspaceId, conversationId);
       client.setQueryData(queryKey, (saved) => mergeResponse(saved, update));
+      onTaken();
     },
     onError: async (error) => {
       if (codeOf(error) === "already_created") {
         setId(crypto.randomUUID());
       }
-      if (codeOf(error) === "model_removed") {
-        // The thread shows that it has no model now, and the picker shows what is left.
+      if (["model_removed", "changed_elsewhere"].includes(codeOf(error) ?? "")) {
+        onTaken();
+        // The thread shows the model it has now, or none, and the picker shows what is left.
         await Promise.all(
           [conversationQuery(workspaceId, conversationId), modelChoicesQuery(workspaceId)].map(
             ({ queryKey }) => client.invalidateQueries({ queryKey }),

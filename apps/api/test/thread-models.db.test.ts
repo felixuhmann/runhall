@@ -201,6 +201,32 @@ describe.concurrent("a thread whose model was removed", () => {
     expect(log.filter(({ kind }) => kind === "question")).toHaveLength(2);
   });
 
+  it("takes one of two picks that arrive together, and says so to the other", async () => {
+    const { workspaceId, first } = await team();
+    const target = await start(alex, workspaceId, "Who picks " + workspaceId);
+    await untilRun(alex, target, "complete");
+    await removeModel(workspaceId, first);
+    const picks = [
+      await second(workspaceId, ["steps-1-every-300"]),
+      await second(workspaceId, ["steps-1-every-300"]),
+    ];
+    const answers = await Promise.all(
+      picks.map((model, index) =>
+        outcome(
+          alex.call(endpoints.say, target, { id: randomUUID(), text: `Window ${index}`, model }),
+        ),
+      ),
+    );
+    expect(answers).toContainEqual(problem(409, "changed_elsewhere"));
+    expect(answers.filter(([status]) => status === 200)).toHaveLength(1);
+    const { model, events } = await untilRun(alex, target, "complete");
+    const winner = picks.findIndex(({ connectionId }) => connectionId === model?.connectionId);
+    expect(events.flatMap((event) => ("text" in event ? [event.text] : []))).toContain(
+      `Window ${winner}`,
+    );
+    expect(JSON.stringify(events)).not.toContain(`Window ${1 - winner}`);
+  });
+
   it("pauses a run at work, and Continue goes on with a newly picked model", async () => {
     const { workspaceId, first } = await team("steps-20-every-200");
     const target = await start(alex, workspaceId, "How long " + workspaceId);

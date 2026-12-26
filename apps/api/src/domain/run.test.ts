@@ -1,7 +1,11 @@
+import { randomUUID } from "node:crypto";
 import type { ModelMessage } from "ai";
 import { describe, expect, it } from "vite-plus/test";
 import { contextSize, reasonToPause, toMessages, usedBy, withoutOldReasoning } from "./run.ts";
 import type { RunEvent, Step } from "./run.ts";
+
+/** The model that wrote every step, unless one says otherwise. */
+const SCRIPTED = { connectionId: randomUUID(), model: "scripted" };
 
 const saved = (...events: Array<RunEvent>) =>
   events.map((event, index) => ({ position: index + 1, event, runId: "run" }));
@@ -17,7 +21,7 @@ const step = (messages: Array<ModelMessage>, reported: Partial<Step> = {}): RunE
   kind: "step",
   content: {
     messages,
-    model: "scripted",
+    ...SCRIPTED,
     instructions: 1,
     seen: 1_000_000,
     tokens: { input: 20, output: 5 },
@@ -32,7 +36,7 @@ const summary = (text: string, upTo: number, reported: Partial<Step> = {}): RunE
   content: {
     text,
     upTo,
-    model: "scripted",
+    ...SCRIPTED,
     tokens: { input: 20, output: 5 },
     cost: 0.25,
     milliseconds: 1,
@@ -193,7 +197,7 @@ const thoughtFor = (length: number) =>
 
 /** The size of the next request, when it is for run `runId`. */
 const sizeFor = (runId: string, ...events: Array<RunEvent>) => {
-  const kept = withoutOldReasoning(saved(...events), { runId, model: "scripted" });
+  const kept = withoutOldReasoning(saved(...events), { runId, model: SCRIPTED });
   return contextSize(saved(...events), kept, toMessages(kept));
 };
 const sizeOf = (...events: Array<RunEvent>) => sizeFor("run", ...events);
@@ -218,16 +222,16 @@ describe("reasoning", () => {
     { runId: "current", position: 3, event: question("Then?") },
     { runId: "current", position: 4, event: step([thought]) },
     { runId: "current", position: 5, event: step([thought], { model: "other" }) },
+    { runId: "current", position: 6, event: step([thought], { connectionId: randomUUID() }) },
   ];
-  const sent = toMessages(withoutOldReasoning(rows, { runId: "current", model: "scripted" }));
+  const sent = toMessages(withoutOldReasoning(rows, { runId: "current", model: SCRIPTED }));
 
-  it("stays only with steps of the current answer and its model", () => {
-    expect(sent.map(({ content }) => JSON.stringify(content).includes("Hidden"))).toEqual([
-      false,
-      false,
-      true,
-      false,
-    ]);
+  it("stays only with steps of the current answer, and of its model at its endpoint", () => {
+    expect(
+      sent.flatMap(({ position, content }) =>
+        JSON.stringify(content).includes("Hidden") ? [position] : [],
+      ),
+    ).toEqual([4]);
   });
 
   it("leaves out thought signatures, and keeps the text and the tool calls", () => {

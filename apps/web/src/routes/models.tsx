@@ -197,12 +197,12 @@ function BudgetCard({ settings: { connections, ask, budget, used } }: { settings
   const asked = connections
     .find(({ id }) => id === ask?.connectionId)
     ?.models.find(({ name }) => name === ask?.model);
-  if (!asked) {
+  if (connections.every(({ models }) => models.length === 0)) {
     return null;
   }
-  const unit = asked.reportsCost ? "usd" : "tokens";
-  const uncounted = connections.flatMap(({ models }) =>
-    models.flatMap(({ name, reportsCost }) => (reportsCost ? [] : [name])),
+  const unit = asked?.reportsCost ? "usd" : "tokens";
+  const uncounted = connections.flatMap(({ name: connection, models }) =>
+    models.flatMap(({ name, reportsCost }) => (reportsCost ? [] : [`${name} · ${connection}`])),
   );
   const limit = budget?.unit === unit ? ` of ${formatAmount(unit, budget.amount)}` : "";
   return (
@@ -233,7 +233,7 @@ function BudgetCard({ settings: { connections, ask, budget, used } }: { settings
             <AlertDescription>{explainOtherUnit(budget)}</AlertDescription>
           </Alert>
         </CardContent>
-      ) : unit === "usd" && uncounted.length > 0 ? (
+      ) : (budget?.unit ?? unit) === "usd" && uncounted.length > 0 ? (
         <CardContent>
           <Alert role="note">
             <TriangleAlert />

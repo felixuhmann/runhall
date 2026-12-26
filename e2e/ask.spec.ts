@@ -109,7 +109,7 @@ test("a member starts a thread on another endpoint, and picks again once its mod
   await ana.keyboard.press("Enter");
   await expect(ana.getByRole("region", { name: "Answer" })).toHaveText("Done after 0 steps.");
   await expect(ana.getByRole("button", { name: /^Model:/u })).toHaveCount(0);
-  await expect(ana.getByText("steps-0", { exact: true })).toBeVisible();
+  await expect(ana.getByText("steps-0 · Second", { exact: true })).toBeVisible();
 
   await mira.goto(workspace + "/settings/models");
   await mira.getByRole("button", { name: "Remove steps-0" }).click();
@@ -129,6 +129,13 @@ test("a member starts a thread on another endpoint, and picks again once its mod
     "The pages do not say.",
   );
   await expect(ana.getByText("researcher", { exact: true })).toBeVisible();
+
+  await mira.getByRole("button", { name: "Remove researcher" }).click();
+  await confirm(mira, "Remove model");
+  await expect(mira.getByText("researcher was removed.")).toBeVisible();
+  await ana.getByLabel("Message").fill("And then?");
+  await ana.keyboard.press("Enter");
+  await expect(ana.getByText("The model of this thread was removed.")).toBeVisible();
 });
 
 test("a run whose model is removed pauses, and continues with the one picked next", async ({

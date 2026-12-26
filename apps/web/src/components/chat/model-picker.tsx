@@ -16,18 +16,33 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 
 const keyOf = ({ connectionId, model }: AskModel) => `${connectionId}/${model}`;
 
+export const offeredBy = (choices: ModelChoices | undefined): Array<AskModel> =>
+  (choices?.endpoints ?? []).flatMap(({ id, models }) =>
+    models.map((model) => ({ connectionId: id, model })),
+  );
+
+/** The model, with its endpoint when there are several, because two can offer the same one. */
+function nameOf({ endpoints }: ModelChoices, { connectionId, model }: AskModel) {
+  const endpoint = endpoints.length > 1 && endpoints.find(({ id }) => id === connectionId);
+  return endpoint ? `${model} · ${endpoint.name}` : model;
+}
+
 /** The model a thread runs on, without a way to change it. */
-export function ModelName({ model }: { model: string }) {
+export function ModelName({ choices, value }: { choices: ModelChoices; value: AskModel }) {
+  const name = nameOf(choices, value);
   return (
-    <span className="flex min-w-0 items-center gap-1.5 px-2 text-sm text-muted-foreground">
-      <ModelIcon name={model} />
-      <span className="truncate">{model}</span>
+    <span
+      title={name}
+      className="flex min-w-0 items-center gap-1.5 px-2 text-sm text-muted-foreground"
+    >
+      <ModelIcon name={value.model} />
+      <span className="truncate">{name}</span>
     </span>
   );
 }
 
 /**
- * Endpoints on the left, the models of the chosen one on the right, and one search over all. Left and
+ * Endpoints on the left, or above on a phone, the models of the chosen one on the right, and one search over all. Left and
  * Right move between the two lists. With a single model there is nothing to pick.
  */
 export function ModelPicker({
@@ -43,15 +58,14 @@ export function ModelPicker({
   onChange: (model: AskModel) => void;
 }) {
   const [isOpen, setIsOpen] = useState(false);
-  const all = choices.endpoints.flatMap(({ id, models }) =>
-    models.map((model) => ({ connectionId: id, model })),
-  );
+  const all = offeredBy(choices);
   const [only] = all;
   if (!only) {
     return null;
   }
+  const name = value ? nameOf(choices, value) : "Pick a model";
   if (all.length === 1 && value && keyOf(only) === keyOf(value)) {
-    return <ModelName model={only.model} />;
+    return <ModelName choices={choices} value={only} />;
   }
   return (
     <Popover
@@ -68,13 +82,13 @@ export function ModelPicker({
           <Button
             variant="ghost"
             size="sm"
-            aria-label={value ? `Model: ${value.model}` : "Pick a model"}
-            className="min-w-0 rounded-full text-muted-foreground"
+            aria-label={value ? `Model: ${name}` : name}
+            className="min-w-0 shrink rounded-full text-muted-foreground"
           />
         }
       >
         {value ? <ModelIcon name={value.model} /> : null}
-        <span className="truncate">{value?.model ?? "Pick a model"}</span>
+        <span className="truncate">{name}</span>
         <ChevronDown aria-hidden data-icon="inline-end" />
       </PopoverTrigger>
       <PopoverContent
@@ -159,20 +173,21 @@ function Lists({
         placeholder="Search models"
         aria-label="Search models"
       />
-      <div className="flex min-h-0 flex-1 pt-1">
+      <div className="flex min-h-0 flex-1 flex-col pt-1 sm:flex-row">
         {hasColumns ? (
           // A list of its own, so that Up and Down stay within the models until Left.
           <Command
             value={endpoint?.id ?? ""}
             disablePointerSelection
             label="Endpoints"
-            className="h-auto w-36 shrink-0 rounded-none! border-r p-0 pr-1 sm:w-44"
+            className="h-auto shrink-0 rounded-none! border-b p-0 pb-1 sm:w-44 sm:border-r sm:border-b-0 sm:pr-1 sm:pb-0"
           >
-            <CommandList className="max-h-none">
+            <CommandList className="max-h-none max-sm:**:[[cmdk-list-sizer]]:flex">
               {shown.map(({ id, name, models }) => (
                 <CommandItem
                   key={id}
                   value={id}
+                  className="max-sm:max-w-44"
                   onSelect={() => {
                     choose(id);
                     input.current?.focus();
@@ -185,7 +200,7 @@ function Lists({
             </CommandList>
           </Command>
         ) : null}
-        <CommandList className="max-h-none min-w-0 flex-1 pl-1">
+        <CommandList className="max-h-none min-w-0 flex-1 max-sm:pt-1 sm:pl-1">
           <CommandEmpty>No model matches.</CommandEmpty>
           {endpoint?.models.map((model) => {
             const pick = { connectionId: endpoint.id, model };

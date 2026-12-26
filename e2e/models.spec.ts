@@ -65,7 +65,7 @@ test("the owner connects, picks, changes and removes a model", async ({
   await expect(page.getByText("The budget is saved.")).toBeVisible();
   await expect(page.getByText("of $12.50.")).toBeVisible();
   await expect(page.getByRole("note")).toHaveText(
-    "Dollars here leave out steps-1-unpriced, because its endpoint does not report charges.",
+    "Dollars here leave out steps-1-unpriced · Hosted, because its endpoint does not report charges.",
   );
   await page.reload();
   await page.getByRole("button", { name: "Set budget" }).click();

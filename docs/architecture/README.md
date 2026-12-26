@@ -157,7 +157,7 @@ This is the last part of [Ask](ask.md). A person can follow up on an answer, fin
 
 **One box takes everything a person says.** The server decides what it is. It adds the text to a question that is under way, continues a paused one, or asks a follow-up when the last question has ended. Nothing typed is lost because an answer finished a moment earlier. The browser gives each text an ID, so sending it again after a lost connection says it once.
 
-**A follow-up is a new run in the same conversation.** The model gets everything before it, with summaries where they took over. Reasoning and its signatures stay only within the run and the model that wrote them. Earlier answers are sent as their text and tool calls, so another model or endpoint can carry on. Steps, repeated calls and lost workers are counted for each question on its own. One question runs at a time. A new conversation gets nothing from another.
+**A follow-up is a new run in the same conversation.** The model gets everything before it, with summaries where they took over. Reasoning and its signatures stay only within the run, the endpoint and the model that wrote them. Earlier answers are sent as their text and tool calls, so another model or endpoint can carry on. Steps, repeated calls and lost workers are counted for each question on its own. One question runs at a time. A new conversation gets nothing from another.
 
 **Earlier conversations are on the Ask screen.** Each has the name of its first question. The latest activity comes first, 20 at a time, with a mark on those that are still working or paused. The order comes from the last event of each conversation, so no date has to be kept up to date.
 

@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { LinkButton } from "@/components/buttons";
 import { Chat } from "@/components/chat/chat";
-import { ModelName, ModelPicker } from "@/components/chat/model-picker";
+import { ModelName, ModelPicker, offeredBy } from "@/components/chat/model-picker";
 import { ErrorText } from "@/components/feedback";
 import { Screen } from "@/components/screen";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -33,7 +33,9 @@ export function Ask() {
   const [conversationId, setConversationId] = useState(() => crypto.randomUUID());
   const choices = useQuery(modelChoicesQuery(workspace.id));
   const [picked, setPicked] = useState<AskModel | null>(null);
-  const model = picked ?? choices.data?.default ?? null;
+  const offered = offeredBy(choices.data);
+  const model =
+    picked ?? choices.data?.default ?? (offered.length === 1 ? offered[0] : undefined) ?? null;
   const ask = useMutation({
     mutationFn: (input: AskInput) =>
       call(endpoints.ask, { workspaceId: workspace.id, conversationId }, input),
@@ -110,7 +112,9 @@ function AskFailed({ error }: { error: Error }) {
     <ErrorText>
       {code === "already_created"
         ? "An earlier try already sent something else. Sending now adds this too."
-        : explain(error)}
+        : code === "changed_elsewhere"
+          ? "Another window already picked a model for this thread. Sending now uses that one."
+          : explain(error)}
     </ErrorText>
   );
 }
@@ -129,13 +133,11 @@ function Thread({ conversation }: { conversation: Conversation }) {
   const { workspace } = useShell();
   const client = useQueryClient();
   const { id: conversationId, run } = conversation;
-  // Only a thread whose model was removed can pick another.
-  const choices = useQuery({
-    ...modelChoicesQuery(workspace.id),
-    enabled: conversation.model === null,
-  });
+  const choices = useQuery(modelChoicesQuery(workspace.id));
   const [picked, setPicked] = useState<AskModel | null>(null);
-  const say = useSay(workspace.id, conversationId, conversation.model ? null : picked);
+  const say = useSay(workspace.id, conversationId, conversation.model ? null : picked, () => {
+    setPicked(null);
+  });
   // The list in the sidebar says at once that this one started, paused or ended.
   useEffect(() => {
     void client.invalidateQueries({ queryKey: conversationsQuery(workspace.id).queryKey });
@@ -178,16 +180,16 @@ function Thread({ conversation }: { conversation: Conversation }) {
             : run.status === "paused"
               ? "Add a message to continue with"
               : "Ask a follow-up",
-          model: conversation.model ? (
-            <ModelName model={conversation.model.model} />
-          ) : choices.data ? (
+          model: !choices.data ? null : conversation.model ? (
+            <ModelName choices={choices.data} value={conversation.model} />
+          ) : (
             <ModelPicker
               choices={choices.data}
               value={picked}
               onOpen={() => void choices.refetch()}
               onChange={setPicked}
             />
-          ) : null,
+          ),
         }}
         error={
           conversation.model === null && !picked && run.reason !== "model_removed" ? (

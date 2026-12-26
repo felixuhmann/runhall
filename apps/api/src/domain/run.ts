@@ -1,5 +1,5 @@
 import { pauseReason } from "@company/shared";
-import type { ConversationEvent, PauseReason, Reply, Run } from "@company/shared";
+import type { AskModel, ConversationEvent, PauseReason, Reply, Run } from "@company/shared";
 import { modelMessageSchema } from "ai";
 import type { AssistantModelMessage, ModelMessage, ToolModelMessage } from "ai";
 import { z } from "zod";
@@ -12,6 +12,8 @@ const text = z.object({ text: z.string() });
 const claim = z.int();
 /** What one finished model request reported. */
 const request = z.object({
+  /** Two endpoints can offer a model of the same name. */
+  connectionId: z.uuid(),
   model: z.string(),
   tokens: z.object({ input: z.number().nullable(), output: z.number().nullable() }),
   /** In US dollars. */
@@ -182,13 +184,15 @@ function withoutReasoning(message: ModelMessage): ModelMessage {
  */
 export function withoutOldReasoning<Row extends Saved & { runId: string }>(
   saved: Array<Row>,
-  current: { runId: string; model: string },
+  current: { runId: string; model: AskModel },
 ): Array<Row> {
   return saved.map((row) => {
     const { event, runId } = row;
     if (
       event.kind !== "step" ||
-      (runId === current.runId && event.content.model === current.model)
+      (runId === current.runId &&
+        event.content.connectionId === current.model.connectionId &&
+        event.content.model === current.model.model)
     ) {
       return row;
     }

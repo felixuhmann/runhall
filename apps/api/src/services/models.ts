@@ -316,23 +316,28 @@ async function asOwner<T>(
 
 export const listChoices = (runtime: Runtime, actor: Actor, workspaceId: string) =>
   asOwner(runtime, actor.id, workspaceId, async (models): Promise<ModelChoices> => ({
-    endpoints: (await models.connections()).map(({ id, name, models: offered }) => ({
-      id,
-      name,
-      models: offered.map((model) => model.name),
-    })),
+    endpoints: (await models.connections())
+      .filter(({ models: offered }) => offered.length > 0)
+      .map(({ id, name, models: offered }) => ({
+        id,
+        name,
+        models: offered.map((model) => model.name),
+      })),
     default: await models.picked(),
   }));
 
 export interface ModelInUse {
-  name: string;
+  picked: AskModel;
   model: LanguageModel;
   contextWindow: number | null;
   /** How long it may send nothing, in milliseconds. */
   silence: number;
 }
 
-type Found<Refusal> = { ask: ModelInUse; picked: AskModel } | { refusal: Refusal };
+export const isSame = (one: AskModel, other: AskModel) =>
+  one.connectionId === other.connectionId && one.model === other.model;
+
+type Found<Refusal> = { ask: ModelInUse } | { refusal: Refusal };
 type Unusable = "model_removed" | "model_failed" | "budget_used_up";
 
 async function openModel(
@@ -357,9 +362,8 @@ async function openModel(
     return { refusal: "budget_used_up" };
   }
   return {
-    picked,
     ask: {
-      name: picked.model,
+      picked,
       model: languageModel(modelFetch, { address, key }, picked.model),
       contextWindow: found.contextWindow,
       silence: privateModelOrigins.includes(new URL(address).origin)

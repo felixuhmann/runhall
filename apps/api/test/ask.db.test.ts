@@ -126,6 +126,7 @@ describe.concurrent("asking", () => {
     const { log } = await stored(workspaceId);
     expect(log.at(-1)?.content).toEqual({
       messages: [{ role: "assistant", content: [expect.objectContaining({ type: "text" })] }],
+      connectionId: expect.any(String),
       model: "researcher",
       instructions: expect.any(Number),
       seen: 3,

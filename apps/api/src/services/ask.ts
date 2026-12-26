@@ -3,7 +3,6 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { conversation as conversationContract, isUnderWay } from "@company/shared";
 import type {
   AskInput,
-  AskModel,
   Conversation,
   ConversationList,
   ConversationsInput,
@@ -14,7 +13,7 @@ import type {
 import { resultsIn, toScreen, usedBy } from "../domain/run.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { enter } from "./gate.ts";
-import { findDefaultModel, findModel } from "./models.ts";
+import { findDefaultModel, findModel, isSame } from "./models.ts";
 import { Problem } from "./problem.ts";
 import type { Actor, Runtime } from "./runtime.ts";
 
@@ -25,8 +24,6 @@ interface Target {
 
 const POLL_MS = 300;
 
-const isSame = (one: AskModel, other: AskModel) =>
-  one.connectionId === other.connectionId && one.model === other.model;
 /** How many conversations a list has at a time. */
 const LIST_LENGTH = 20;
 
@@ -83,7 +80,12 @@ export async function ask(
         throw new Problem(found.refusal);
       }
     } else if (
-      !(await runs.ask(actor.id, { conversationId, runId: randomUUID() }, question, found.picked))
+      !(await runs.ask(
+        actor.id,
+        { conversationId, runId: randomUUID() },
+        question,
+        found.ask.picked,
+      ))
     ) {
       throw new Problem("model_removed");
     }
@@ -115,7 +117,7 @@ export async function say(
         throw new Problem(found.refusal);
       }
       const current = await runs.model(conversationId);
-      if (current && !isSame(current, found.picked)) {
+      if (current && !isSame(current, found.ask.picked)) {
         throw new Problem("changed_elsewhere");
       }
       if (!current && !(model && (await runs.pickModel(conversationId, model)))) {
@@ -143,6 +145,9 @@ export async function say(
       await runs.continue(actor.id, { conversationId, runId, claim, reason }, words);
     } else if (!said && text !== null) {
       if (isUnderWay(status)) {
+        if (model) {
+          await checkAllowed();
+        }
         await runs.addMessage({ conversationId, runId }, { id, text });
       } else {
         await checkAllowed();

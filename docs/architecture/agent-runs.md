@@ -104,7 +104,7 @@ An event is a message, a finished model step, a tool result, a summary or a chan
 
 ### The full trace stays
 
-A summary changes what the model sees and never what is stored. Reasoning does too: a step’s reasoning and signatures go back only to the run and model that wrote them. Each step records its model, instructions version, tokens, reported cost, duration and claim. A summary is an event too, so its place in the order shows which steps were given it. That is enough to rebuild any request without saving the whole conversation again for every step.
+A summary changes what the model sees and never what is stored. Reasoning does too: a step’s reasoning and signatures go back only to the run, endpoint and model that wrote them. Each step records its endpoint and model, instructions version, tokens, reported cost, duration and claim. A summary is an event too, so its place in the order shows which steps were given it. That is enough to rebuild any request without saving the whole conversation again for every step.
 
 The trace has the same readers as its conversation and is deleted with it. Nothing expires by default. An operator can set a retention period.
 
