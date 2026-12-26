@@ -2,7 +2,7 @@ import { lastSeen, PAGE_BODY_LENGTH, readerNames, searchInput, threadPlace } fro
 import type { Change, Lookup } from "@company/shared";
 import { z } from "zod";
 
-export const PART_LENGTH = 20_000;
+export { PART_LENGTH, partOf } from "./part.ts";
 
 export const searchPagesTool = {
   input: z.object({ query: z.string() }),
@@ -104,17 +104,6 @@ const organized = z.object({ text: z.string(), isDone: z.boolean() });
 export type Organized = z.infer<typeof organized>;
 
 export const NOT_FOUND = "There is no page with this ID.";
-
-export function partOf(text: string, from = 0) {
-  const end = from + PART_LENGTH;
-  return {
-    // A cut can halve a character, which PostgreSQL cannot store.
-    text: text.slice(from, end).toWellFormed(),
-    ...(end < text.length && {
-      more: `The text has ${text.length} characters. Read on with from: ${end}.`,
-    }),
-  };
-}
 
 const escaped = (text: string) => text.replaceAll(/[\\[\]]/gu, String.raw`\$&`);
 
