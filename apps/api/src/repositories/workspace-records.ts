@@ -93,12 +93,6 @@ export function workspaceRecords(tx: Transaction, workspaceId: string, queue: Qu
         select: memberFields,
       }),
 
-    memberByEmail: (email: string) =>
-      tx.membership.findFirst({
-        where: { workspaceId, user: { email } },
-        select: { userId: true },
-      }),
-
     addMember: (userId: string, role: Prisma.MembershipCreateManyInput["role"]) =>
       tx.membership.create({ data: { workspaceId, userId, role }, select: memberFields }),
 

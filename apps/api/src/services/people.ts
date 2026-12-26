@@ -191,10 +191,10 @@ async function sendInvitation(
     async (entry) => {
       const { records } = entry;
       const { email, role } = await choose(records);
-      if (await records.memberByEmail(email)) {
+      const members = await records.members();
+      if (members.some(({ user }) => user.email === email)) {
         throw new Problem("already_member");
       }
-      const members = await records.members();
       const others = (await records.invitations()).filter(
         (row) => isLive(row) && row.email !== email,
       );
