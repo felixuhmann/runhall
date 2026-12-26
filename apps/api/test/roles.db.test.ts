@@ -84,16 +84,39 @@ const permitted: Record<keyof typeof people, Array<ActionName>> = {
   member: [],
 };
 
-describe.each(["owner", "admin", "member"] as const)("%s", (role) => {
-  it.each(every)("%s follows the permission table", async (name) => {
+const cells = (["owner", "admin", "member"] as const).flatMap((role) =>
+  every.map((name) => ({ role, name, allowed: permitted[role].includes(name) })),
+);
+
+describe("the permission table", () => {
+  it.each(cells.filter(({ allowed }) => allowed))("lets $role $name", async ({ role, name }) => {
     const workspaceId = await team();
     const invitation = await invite(owner, workspaceId, newEmail());
     const before = await stored(workspaceId);
     const response = await actions[name](people[role], workspaceId, invitation.id);
-    const allowed = permitted[role].includes(name);
-    expect(response.status).toBe(allowed ? 200 : 403);
+    expect(response.status).toBe(200);
     const unchanged = JSON.stringify(await stored(workspaceId)) === JSON.stringify(before);
-    expect(unchanged).toBe(!allowed || name === "sendReset");
+    expect(unchanged).toBe(name === "sendReset");
+  });
+
+  describe("without permission", () => {
+    let workspaceId: string;
+    let invitationId: string;
+
+    beforeAll(async () => {
+      workspaceId = await team();
+      invitationId = (await invite(owner, workspaceId, newEmail())).id;
+    });
+
+    it.each(cells.filter(({ allowed }) => !allowed))(
+      "refuses $role $name",
+      async ({ role, name }) => {
+        const before = await stored(workspaceId);
+        const response = await actions[name](people[role], workspaceId, invitationId);
+        expect(response.status).toBe(403);
+        await expect(stored(workspaceId)).resolves.toEqual(before);
+      },
+    );
   });
 });
 
