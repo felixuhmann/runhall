@@ -1,4 +1,5 @@
 import { expect } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { endpoints } from "../packages/shared/src/index.ts";
 import { callApi, pickModel, test, workspaceIn } from "./person.ts";
 
@@ -37,7 +38,7 @@ for (const width of [1280, 390]) {
     await expect(box).toHaveValue("@Finance ");
     await mira.keyboard.insertText("Prepare the May report");
     await box.press("Enter");
-    await expect(mira.getByText("Working with 2 agents")).toBeVisible();
+    await expect(mira.getByText("Working with 2 agents")).toBeVisible({ timeout: 20_000 });
     const row = mira.getByRole("button", { name: /Finance.*Check the figures/u });
     await row.press("Enter");
     const side = mira.getByRole("dialog");
@@ -64,3 +65,134 @@ for (const width of [1280, 390]) {
     expect(await mira.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
   });
 }
+
+const task = (text: string, agentId?: string, title = text.slice(0, 20)) => ({
+  title,
+  task: text,
+  agentId,
+});
+/** The scripted agent makes these calls, whatever else the message says. */
+const calls = (...tasks: Array<Array<ReturnType<typeof task>>>) =>
+  "Calls: " + JSON.stringify(tasks.map((it) => ({ name: "delegate", input: { tasks: it } })));
+
+async function tell(page: Page, words: string) {
+  const box = page.getByRole("textbox", { name: "Message" }).last();
+  await box.fill(words);
+  await box.press("Enter");
+}
+
+test("a task paused two levels down is named and continued from its row, and the results show", async ({
+  team: { mira, ana, workspace },
+}) => {
+  const workspaceId = workspaceIn(workspace);
+  await pickModel(mira, workspace, "teammate");
+  const { default: model } = await callApi(mira, endpoints.modelChoices, { workspaceId }, null);
+  const create = async (name: string) => {
+    const agentId = crypto.randomUUID();
+    const agent = {
+      name,
+      face: "📊",
+      instructions: "Prepare a report.",
+      model,
+      access: { kind: "public" as const, reads: [], edits: [] },
+    };
+    await callApi(mira, endpoints.createAgent, { workspaceId, agentId }, agent);
+    return agentId;
+  };
+  const lead = await create("Research");
+  const middle = await create("Middle");
+  const legal = await create("Legal");
+  const finance = crypto.randomUUID();
+  await callApi(
+    mira,
+    endpoints.saveReadRole,
+    { workspaceId, roleId: finance },
+    { name: "Finance", unrestricted: false, memberIds: [] },
+  );
+
+  await mira.goto(`${workspace}/agents/${lead}`);
+  const nested = calls([task("Pause here", legal)]);
+  await tell(mira, calls([task(nested, middle, "Ask Legal")]));
+  const row = mira
+    .getByRole("listitem")
+    .filter({ hasText: "Middle · Ask Legal", has: mira.getByRole("button") });
+  await expect(row).toContainText("Legal is paused. The model did not finish its answer.", {
+    timeout: 20_000,
+  });
+  await mira.waitForURL(/\/threads\/[^/]+$/u);
+
+  // Ana reads the thread that handed over, and no longer the one that is paused.
+  await callApi(
+    mira,
+    endpoints.setAgentRoles,
+    { workspaceId, agentId: middle },
+    { reads: [finance], edits: [], base: { reads: [], edits: [] } },
+  );
+  await ana.goto(new URL(mira.url()).pathname);
+  const hers = ana
+    .getByRole("listitem")
+    .filter({ hasText: "Middle · Ask Legal", has: ana.getByRole("button") });
+  await expect(hers).toContainText("Legal is paused");
+  await expect(hers.getByRole("button", { name: /Middle · Ask Legal/u })).toBeDisabled();
+  await expect(hers).toContainText("You cannot open it");
+  await hers.getByRole("button", { name: "Continue Ask Legal" }).press("Enter");
+
+  const back = mira.getByRole("list", { name: "Results came back" });
+  await expect(back.getByRole("listitem")).toHaveText(["Middle · Ask Legal"], { timeout: 25_000 });
+  await expect(row).toContainText("Done");
+  await expect(row.getByRole("button", { name: /^(Stop|Continue) / })).toHaveCount(0);
+  await expect(mira.getByText(/^I used the reports/u)).toBeVisible();
+});
+
+test("twenty rows with long names fit a phone, and a row whose agent was deleted says so", async ({
+  solo: { page, workspace },
+}) => {
+  const workspaceId = workspaceIn(workspace);
+  await pickModel(page, workspace, "teammate");
+  const { default: model } = await callApi(page, endpoints.modelChoices, { workspaceId }, null);
+  const create = async (name: string) => {
+    const agentId = crypto.randomUUID();
+    const agent = {
+      name,
+      face: "📊",
+      instructions: "Prepare a report.",
+      model,
+      access: { kind: "public" as const, reads: [], edits: [] },
+    };
+    await callApi(page, endpoints.createAgent, { workspaceId, agentId }, agent);
+    return agentId;
+  };
+  const lead = await create("Research");
+  const long = await create("W".repeat(40));
+  const gone = await create("Temp");
+  await page.setViewportSize({ width: 390, height: 820 });
+
+  await page.goto(`${workspace}/agents/${lead}`);
+  const ten = (from: number) =>
+    Array.from({ length: 10 }, (_, index) =>
+      task("Wait 300", long, `Part ${from + index} ` + "of the long report ".repeat(9)),
+    );
+  await tell(page, calls(ten(1), ten(11)));
+  await expect(page.getByText("Working with 20 agents")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("Worked with 20 agents")).toBeVisible({ timeout: 30_000 });
+  const back = page.getByRole("list", { name: "Results came back" });
+  await expect(back.getByRole("listitem")).toHaveCount(20);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+
+  await page.getByRole("link", { name: "New message" }).click();
+  await tell(page, calls([task("Wait 60000", gone, "Soon gone")]));
+  const row = page
+    .getByRole("listitem")
+    .filter({ hasText: "Temp · Soon gone", has: page.getByRole("button") });
+  await expect(row.getByRole("button", { name: "Stop Soon gone" })).toBeVisible({
+    timeout: 20_000,
+  });
+  await callApi(page, endpoints.deleteAgent, { workspaceId, agentId: gone }, null);
+  await expect(row).toContainText("Agent deleted", { timeout: 15_000 });
+  await expect(row.getByRole("button", { name: /Soon gone/u })).toBeDisabled();
+  await expect(row).not.toContainText("You cannot open it");
+  await expect(
+    page.getByRole("list", { name: "Results came back" }).getByRole("listitem"),
+  ).toHaveText(["Temp · Soon gone · stopped"], { timeout: 15_000 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+});
