@@ -2,7 +2,6 @@ import type { Lookup } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronRight, FileText, History, ListCollapse, Search } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { useState } from "react";
 import type { ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import { ErrorText } from "@/components/feedback";
@@ -75,9 +74,8 @@ function Opens({
   label: string;
   children: ReactNode;
 }) {
-  const [isOpen, setIsOpen] = useState(false);
   return (
-    <Collapsible open={isOpen} onOpenChange={setIsOpen}>
+    <Collapsible>
       <CollapsibleTrigger className={line}>
         <Icon aria-hidden className="size-4 shrink-0" />
         <span className="min-w-0 wrap-anywhere">{label}</span>

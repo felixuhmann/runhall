@@ -1,3 +1,5 @@
+import { useSearchParams } from "react-router";
+
 const base = "http://app.invalid";
 
 /** The path to continue to after signing in, or "/" when `next` would leave this app. */
@@ -10,6 +12,12 @@ export function safeNext(next: string | null): string {
     return "/";
   }
   return url.pathname + url.search + url.hash;
+}
+
+/** What `accountPath` put in the address of the screen that is open. */
+export function useAccountSearch() {
+  const [search] = useSearchParams();
+  return { next: safeNext(search.get("next")), email: search.get("email") };
 }
 
 type AccountPage = "/sign-in" | "/sign-up" | "/forgot-password";

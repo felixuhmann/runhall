@@ -7,7 +7,7 @@ import { LinkButton, PendingButton } from "@/components/buttons";
 import { ErrorText, Loaded, Notice } from "@/components/feedback";
 import { callAuth, reasonOf } from "@/lib/api";
 import { explain } from "@/lib/messages";
-import { accountPath, safeNext } from "@/lib/next";
+import { accountPath, useAccountSearch } from "@/lib/next";
 import { verifyQuery } from "@/lib/queries";
 
 /** Sends another confirmation link. The answer is the same for an address without an account. */
@@ -52,7 +52,7 @@ const deadLink = new Set(["TOKEN_EXPIRED", "INVALID_TOKEN", "USER_NOT_FOUND"]);
 
 export function VerifyEmail({ me }: { me: Me | null }) {
   const [search] = useSearchParams();
-  const next = safeNext(search.get("next"));
+  const { next } = useAccountSearch();
   const signIn = accountPath("/sign-in", next);
   const query = useQuery(verifyQuery(search.get("token") ?? ""));
   const reason = reasonOf(query.error) ?? "";

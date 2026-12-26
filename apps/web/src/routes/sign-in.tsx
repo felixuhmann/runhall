@@ -14,14 +14,9 @@ import { FieldGroup } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { callAuth, reasonOf } from "@/lib/api";
 import { explain } from "@/lib/messages";
-import { accountPath, safeNext } from "@/lib/next";
+import { accountPath, useAccountSearch } from "@/lib/next";
 import { meQuery, signInHere, signUpPolicyQuery } from "@/lib/queries";
 import { NeedInvitation, SendConfirmation } from "@/routes/verify-email";
-
-function useAccountSearch() {
-  const [search] = useSearchParams();
-  return { next: safeNext(search.get("next")), email: search.get("email") };
-}
 
 export function SignIn() {
   const { next, email } = useAccountSearch();

@@ -11,6 +11,17 @@ import type {
 } from "@company/shared";
 import { codeOf, reasonOf } from "./api.ts";
 
+export const pauseText: Record<PauseReason, string> = {
+  model_failed: "The model did not finish its answer.",
+  no_model: "Ask has no model anymore.",
+  too_many_steps: "This took 500 steps. The answer covers what it found until then.",
+  worker_lost: "This failed several times at the same step.",
+  repeated_call: "Ask did the same thing 20 times in a row.",
+  budget_used_up:
+    "This workspace has used its model budget for this month. Its owner can change it in Models.",
+  too_long: "This got too long for the model, even with a summary.",
+};
+
 const problems: Record<ProblemCode, string> = {
   invalid: "Something here is not valid. Check it and try again.",
   unauthenticated: "You are signed out. Sign in and try again.",
@@ -33,20 +44,8 @@ const problems: Record<ProblemCode, string> = {
   connections_full: `This workspace has ${CONNECTION_LIMIT} model connections. Remove one first.`,
   models_full: `This connection has ${MODEL_LIMIT} models. Remove one first.`,
   no_model: "Ask has no model yet. The owner of the workspace chooses it.",
-  budget_used_up:
-    "This workspace has used its model budget for this month. Its owner can change it in Models.",
+  budget_used_up: pauseText.budget_used_up,
   model_failed: "The model did not finish its answer. Try again.",
-};
-
-export const pauseText: Record<PauseReason, string> = {
-  model_failed: "The model did not finish its answer.",
-  no_model: "Ask has no model anymore.",
-  too_many_steps: "This took 500 steps. The answer covers what it found until then.",
-  worker_lost: "This failed several times at the same step.",
-  repeated_call: "Ask did the same thing 20 times in a row.",
-  budget_used_up:
-    "This workspace has used its model budget for this month. Its owner can change it in Models.",
-  too_long: "This got too long for the model, even with a summary.",
 };
 
 const reasons = new Map<string, string>([
