@@ -18,7 +18,7 @@ export const readPageTool = {
     title: z.string(),
     lastEdit: z.object({ by: z.string(), at: z.string() }),
     parent: pageName.optional(),
-    related: z.array(pageName).optional(),
+    related: z.array(pageName),
     text: z.string(),
     more: z.string().optional(),
   }),

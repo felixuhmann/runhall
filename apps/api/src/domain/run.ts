@@ -30,8 +30,8 @@ const runEvent = z.discriminatedUnion("kind", [
       /** The whole reply with its reasoning and tool results, because some providers need it back. */
       messages: z.array(modelMessageSchema),
       instructions: z.int(),
-      /** The position of the newest event when it began. Steps from before messages have none. */
-      seen: z.int().default(Number.MAX_SAFE_INTEGER),
+      /** The position of the newest event when it began. */
+      seen: z.int(),
     }),
   }),
   /** Stands for everything up to and with the step at `upTo`, apart from what the person said. */

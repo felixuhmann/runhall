@@ -360,9 +360,7 @@ export const run = z.object({
   /** Null unless the run is paused. */
   reason: pauseReason.nullable(),
   /** The step in progress, or the one that was cut off when the run paused. */
-  draft: reply
-    .extend({ doing: z.enum(["retrying", "summarizing"]).nullable().default(null) })
-    .nullable(),
+  draft: reply.extend({ doing: z.enum(["retrying", "summarizing"]).nullable() }).nullable(),
   /**
    * What it used, or null while it is under way. `usd` is null unless every request reported its
    * charge. `isAtLeast` says that a request ended without reporting.
