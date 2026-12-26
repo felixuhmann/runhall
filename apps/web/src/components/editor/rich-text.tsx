@@ -162,10 +162,7 @@ export function RichText({
   });
   const addPage = () => {
     create(pageId, (id) => {
-      // They may have gone on to another page by now.
-      if (!editor.isDestroyed) {
-        editor.chain().focus().insertContent(pageLink(id)).run();
-      }
+      editor.chain().focus().insertContent(pageLink(id)).run();
     });
   };
   const session: Session = { ...outer, editor, addPage };

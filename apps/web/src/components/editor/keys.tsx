@@ -8,7 +8,7 @@ const names: Record<string, string> = isMac
   : { ...arrows, Mod: "Ctrl" };
 
 /** Names a shortcut such as `Mod-Shift-k` the way this computer prints its keys. */
-export const keyNames = (keys: string) =>
+const keyNames = (keys: string) =>
   keys.split("-").map((key) => names[key] ?? key.charAt(0).toUpperCase() + key.slice(1));
 
 export const keyText = (keys: string) => keyNames(keys).join(isMac ? "" : "+");

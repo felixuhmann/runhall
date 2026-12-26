@@ -4,7 +4,7 @@ import { Plugin, TextSelection } from "@tiptap/pm/state";
 import type { EditorState, Transaction } from "@tiptap/pm/state";
 import { attributesOf } from "./schema.ts";
 
-export type Align = "left" | "center" | "right";
+type Align = "left" | "center" | "right";
 
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {

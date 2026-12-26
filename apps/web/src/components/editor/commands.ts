@@ -59,7 +59,7 @@ export type Panel =
 /** What the menu of the page can change about the editor. */
 export interface Controls {
   view: View;
-  changeView: (next: (view: View) => Partial<View>) => void;
+  changeView: (next: Partial<View>) => void;
   /** Null closes whatever is open. */
   open: (panel: Panel | null) => void;
 }
@@ -194,8 +194,8 @@ const toggle = (id: string, label: string, icon: LucideIcon, setting: keyof View
   icon,
   group: "View",
   isActive: ({ view }) => view[setting],
-  run: ({ changeView }) => {
-    changeView((view) => ({ [setting]: !view[setting] }));
+  run: ({ view, changeView }) => {
+    changeView({ [setting]: !view[setting] });
   },
 });
 

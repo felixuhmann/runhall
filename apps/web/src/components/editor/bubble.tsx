@@ -89,10 +89,9 @@ const styles: Array<Array<EditorCommand>> = [
   [COMMANDS.quote, COMMANDS.callout, COMMANDS.codeBlock],
 ];
 
-function hasWords({ state, isEditable }: Editor) {
+function hasWords({ state }: Editor) {
   const { selection, doc } = state;
   return (
-    isEditable &&
     !("node" in selection) &&
     !selection.$from.parent.type.spec.code &&
     doc.textBetween(selection.from, selection.to, " ").trim() !== ""
@@ -190,7 +189,7 @@ const columns: Array<Array<EditorCommand>> = [
 /** Stands above the table at the caret. */
 export function TableMenu({ session }: { session: Session }) {
   const { editor } = session;
-  const shouldShow = useCallback(() => editor.isEditable && editor.isActive("table"), [editor]);
+  const shouldShow = useCallback(() => editor.isActive("table"), [editor]);
   const table = useCallback(() => {
     const { node } = editor.view.domAtPos(editor.state.selection.from);
     return elementAt(node)?.closest(".tableWrapper") ?? null;
