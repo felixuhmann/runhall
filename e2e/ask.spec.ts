@@ -1,6 +1,6 @@
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { endpoints } from "../packages/shared/src/index.ts";
+import { endpoints, isUnderWay } from "../packages/shared/src/index.ts";
 import {
   MODELS,
   addPage,
@@ -198,8 +198,9 @@ test("the list marks what goes on, shows more and fits a narrow screen", async (
   solo: { page, workspace },
 }) => {
   await pickModel(page, workspace, "steps-0");
+  const workspaceId = workspaceIn(workspace);
   const askNew = async (question: string) => {
-    const target = { workspaceId: workspaceIn(workspace), conversationId: crypto.randomUUID() };
+    const target = { workspaceId, conversationId: crypto.randomUUID() };
     await callApi(page, endpoints.ask, target, { question });
     return target;
   };
@@ -207,6 +208,17 @@ test("the list marks what goes on, shows more and fits a narrow screen", async (
   for (let number = 2; number <= 21; number += 1) {
     await askNew(`Question ${number} ` + "W".repeat(80));
   }
+  const isWorking = async () => {
+    const { conversations } = await callApi(
+      page,
+      endpoints.conversations,
+      { workspaceId },
+      { after: null },
+    );
+    return conversations.some(({ status }) => isUnderWay(status));
+  };
+  // The list on the screen asks again only every five seconds.
+  await expect.poll(isWorking).toBe(false);
   const links = page.getByRole("navigation", { name: "Your conversations" }).getByRole("link");
   await page.goto(workspace + "/brain/ask");
   await expect(links).toHaveCount(20);
