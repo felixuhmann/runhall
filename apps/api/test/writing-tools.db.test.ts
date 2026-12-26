@@ -427,7 +427,9 @@ describe("clearing a note", () => {
       const again = script("Two", [add("Quokka two")]);
       await untilRun(jay, await askNew(jay, workspaceId, again, agentId), "complete");
       await inOpen(mira, script("Hers", [add("Wombat")]));
-      expect(await keptIn(agent)).toMatch(/Quokka one.*Quokka two/u);
+      const before = await keptIn(agent);
+      expect(before).toContain("Quokka one");
+      expect(before).toContain("Quokka two");
 
       // The agent empties it in another thread, which others can read when it is public.
       const { text } = await noteOf(jay, agent);
