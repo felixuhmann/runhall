@@ -93,6 +93,11 @@ describe("an account", () => {
     expect((await mira.ask(endpoints.me, {}, null)).user.name).toBe("Mira K");
   });
 
+  it.each([["x"], [["x"]], [null]])("cannot be created from %j", async (body) => {
+    const response = await browser().send("POST", "/api/auth/sign-up/email", body);
+    expect(response.status).toBe(400);
+  });
+
   it("enforces the shared password length", async () => {
     expect((await signUpWith("x".repeat(7))).status).toBe(400);
     expect((await signUpWith("x".repeat(129))).status).toBe(400);
