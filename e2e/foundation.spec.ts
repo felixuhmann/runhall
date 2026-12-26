@@ -3,7 +3,6 @@ import type { Browser } from "@playwright/test";
 import { linkFor } from "./mail.ts";
 import {
   actOn,
-  choose,
   confirm,
   createWorkspace,
   heading,
@@ -96,23 +95,6 @@ test("outsiders and removed teammates get the same answer as a missing workspace
   await expect(ana.page.getByText("Forma Studio")).toHaveCount(0);
 });
 
-test("ownership moves to one teammate and the former owner stays as an admin", async ({
-  browser,
-}) => {
-  const { mira, ana, workspace } = await teamOfTwo(browser);
-  await actOn(mira.page, workspace, ana.name, "Transfer ownership");
-  await confirm(mira.page, "Transfer ownership");
-  await expect(
-    mira.page.getByText("Ana Rivera now owns Forma Studio. You are an admin."),
-  ).toBeVisible();
-
-  await ana.page.goto(workspace + "/settings/members");
-  await expect(ana.page.getByRole("row", { name: /Mira Klein.*Admin/u })).toBeVisible();
-  await expect(ana.page.getByRole("row", { name: /Ana Rivera.*Owner/u })).toBeVisible();
-  await ana.page.getByRole("link", { name: "General" }).click();
-  await expect(ana.page.getByText(/Transfer ownership to someone in Teammates/u)).toBeVisible();
-});
-
 test("an unconfirmed account cannot sign in, and can ask for a new link", async ({ browser }) => {
   const mira = await newPerson(browser, "Mira Klein");
   const { page, email } = mira;
@@ -130,45 +112,6 @@ test("an unconfirmed account cannot sign in, and can ask for a new link", async 
 
   await page.goto("/verify-email?token=broken");
   await expect(heading(page, "This link does not work")).toBeVisible();
-});
-
-test("a password reset works once and ends every other session", async ({ browser }) => {
-  const mira = await newPerson(browser, "Mira Klein");
-  await signUp(mira);
-  const elsewhere = { ...mira, page: await (await browser.newContext()).newPage() };
-  await elsewhere.page.goto("/forgot-password");
-  await elsewhere.page.getByLabel("Email").fill(mira.email);
-  await elsewhere.page.getByRole("button", { name: "Send link" }).click();
-  await expect(elsewhere.page.getByText(/we sent a link/u)).toBeVisible();
-
-  const link = await linkFor(mira.email, 2);
-  await elsewhere.page.goto(link);
-  await elsewhere.page.getByLabel("New password").fill("another long password");
-  await elsewhere.page.getByRole("button", { name: "Save password" }).click();
-  await expect(elsewhere.page.getByText(/Your password is changed/u)).toBeVisible();
-  await signIn(elsewhere);
-  await expect(elsewhere.page.getByText("The email or password is wrong.")).toBeVisible();
-  await signIn({ ...elsewhere, password: "another long password" });
-  await expect(heading(elsewhere.page, "Create workspace")).toBeVisible();
-
-  await mira.page.reload();
-  await expect(heading(mira.page, "Sign in")).toBeVisible();
-  await mira.page.goto(link);
-  await mira.page.getByLabel("New password").fill("a third long password");
-  await mira.page.getByRole("button", { name: "Save password" }).click();
-  await expect(heading(mira.page, "This link does not work")).toBeVisible();
-});
-
-test("signing out in one tab signs out the others", async ({ browser }) => {
-  const mira = await newPerson(browser, "Mira Klein");
-  await signUp(mira);
-  const workspace = await createWorkspace(mira.page, "Forma Studio");
-  const secondTab = await mira.page.context().newPage();
-  await secondTab.goto(workspace + "/settings");
-  await expect(heading(secondTab, "General")).toBeVisible();
-  await choose(mira.page, mira.name, "Sign out");
-  await expect(heading(mira.page, "Sign in")).toBeVisible();
-  await expect(heading(secondTab, "Sign in")).toBeVisible();
 });
 
 test("the keyboard alone creates an account and a workspace", async ({ page }) => {

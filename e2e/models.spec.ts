@@ -136,7 +136,11 @@ test("an admin sees no models until the workspace is theirs", async ({ browser }
 
   await actOn(mira.page, workspace, ana.name, "Transfer ownership");
   await confirm(mira.page, "Transfer ownership");
-  await expect(mira.page.getByText(/Ana Rivera now owns/u)).toBeVisible();
+  await expect(
+    mira.page.getByText("Ana Rivera now owns Forma Studio. You are an admin."),
+  ).toBeVisible();
+  await expect(mira.page.getByRole("row", { name: /Mira Klein.*Admin/u })).toBeVisible();
+  await expect(mira.page.getByRole("row", { name: /Ana Rivera.*Owner/u })).toBeVisible();
   await ana.page.reload();
   await expect(heading(ana.page, "Models")).toBeVisible();
   await mira.page.goto(workspace + "/settings/models");

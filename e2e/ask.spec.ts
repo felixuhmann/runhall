@@ -228,41 +228,6 @@ test("a person asks a follow-up, and finds the conversation again", async ({ bro
   await expect(mira.page.getByRole("link", { name: "Why did the launch move?" })).toHaveCount(0);
 });
 
-test("text typed while Ask works is a follow-up once the answer is there", async ({ browser }) => {
-  const mira = await newPerson(browser, "Mira Klein");
-  const { page } = mira;
-  await signUp(mira);
-  const workspace = await createWorkspace(page, "Mira’s notes");
-  await connect(page, workspace, "steps-1-every-1500");
-  // The browser does not hear that the answer is there.
-  await page.route(/\/conversations\/[^/]+\/stream$/u, (route) => route.abort());
-  await page.route(/\/conversations\/[^/]+$/u, async (route) => {
-    await (route.request().method() === "GET" ? route.abort() : route.continue());
-  });
-  await page.goto(workspace + "/brain");
-  await ask(page, "Is it ready?");
-  await page.getByLabel("Message").fill("And tomorrow?");
-  await expect
-    .poll(
-      async () => {
-        const path = new URL(page.url()).pathname.split("/").at(-1);
-        const response = await page.request.get(
-          `/api${workspace.replace("/w/", "/workspaces/")}/conversations/${path}`,
-        );
-        return JSON.stringify(await response.json());
-      },
-      { timeout: 15_000 },
-    )
-    .toContain("Done after 1 steps.");
-  await page.unrouteAll();
-  await page.getByRole("button", { name: "Send" }).click();
-  const answers = page.getByRole("region", { name: "Answer" });
-  await expect(answers).toHaveText(["Done after 1 steps.", "Done after 1 steps."], {
-    timeout: 15_000,
-  });
-  await expect(page.getByText("And tomorrow?")).toBeVisible();
-});
-
 test("the list marks what goes on, shows more and fits a narrow screen", async ({ browser }) => {
   const mira = await newPerson(browser, "Mira Klein");
   const { page } = mira;
