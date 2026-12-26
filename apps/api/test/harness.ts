@@ -18,6 +18,7 @@ import type { AppOptions } from "../src/controllers/app.ts";
 import { startWorker } from "../src/controllers/worker.ts";
 import { readEnv } from "../src/infra/env.ts";
 import { runtimeOptions } from "../src/infra/options.ts";
+import { startGitHub } from "./github-server.ts";
 import { startModelServer } from "./model-server.ts";
 import type { HeldAnswer } from "./model-server.ts";
 
@@ -42,6 +43,9 @@ export const holdAnswer = (words: string, to: HeldAnswer["to"] = "user") =>
   modelServer.holdAnswer({ words, to });
 export const holdAfter = (words: string, until: string) => modelServer.holdAnswer({ words, until });
 
+export const gitHub = await startGitHub();
+afterAll(gitHub.close);
+
 export const options = {
   ...runtimeOptions(env),
   mailer: {
@@ -51,6 +55,7 @@ export const options = {
     },
   },
   privateModelOrigins: [modelServer.origin],
+  gitHubMirror: gitHub.origin,
   answerDelay: 0,
 };
 
@@ -332,9 +337,10 @@ export async function askNew(
   workspaceId: string,
   question: string,
   agentId: string | null = null,
+  skills: Array<string> = [],
 ) {
   const target = { workspaceId, conversationId: randomUUID() };
-  await asker.ask(endpoints.ask, target, { agentId, shared: false, question });
+  await asker.ask(endpoints.ask, target, { agentId, shared: false, question, skills });
   return target;
 }
 
@@ -351,7 +357,7 @@ export const say = (
   text: string | null,
   id: string = randomUUID(),
   model?: AskModel,
-) => asker.ask(endpoints.say, target, { id, text, ...(model && { model }) });
+) => asker.ask(endpoints.say, target, { skills: [], id, text, ...(model && { model }) });
 
 /** Stops the latest run. */
 export const stop = async (asker: Person, target: Target) =>
@@ -455,6 +461,11 @@ export function stored(workspaceId: string) {
       orderBy: { createdAt: "asc" },
     }),
     pages: await tx.page.findMany({ where: { workspaceId }, orderBy: { id: "asc" } }),
+    skills: await tx.skill.findMany({
+      where: { workspaceId },
+      include: { versions: { orderBy: { number: "asc" }, include: { files: true } } },
+      orderBy: { id: "asc" },
+    }),
     revisions: await tx.pageRevision.findMany({
       where: { workspaceId },
       orderBy: [{ pageId: "asc" }, { number: "asc" }],

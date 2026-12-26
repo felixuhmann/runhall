@@ -9,5 +9,6 @@ export const runtimeOptions = (env: ReturnType<typeof readEnv>): RuntimeOptions 
   encryptionSecret: env.ENCRYPTION_KEY,
   privateModelOrigins: env.PRIVATE_MODEL_ORIGINS,
   rateLimit: env.NODE_ENV !== "development",
+  gitHubMirror: env.GITHUB_MIRROR,
   mailer: smtpMailer({ url: env.SMTP_URL, from: env.MAIL_FROM }),
 });

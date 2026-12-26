@@ -1,0 +1,134 @@
+import { randomUUID } from "node:crypto";
+import { endpoints } from "@company/shared";
+import type { AskModel } from "@company/shared";
+import { zipSync } from "fflate";
+import type { Zippable } from "fflate";
+import { z } from "zod";
+import { found, join, modelServer, person, pickModel } from "./harness.ts";
+import type { Person } from "./harness.ts";
+
+export const base64 = (value: string | Uint8Array) => Buffer.from(value).toString("base64");
+
+export const markdown = (name: string, body = "Go", description = `Writes the ${name}`) =>
+  `---\nname: ${name}\ndescription: ${description}\n---\n${body}`;
+
+export const written = (name: string, body = "Go") => ({
+  name,
+  description: `Writes the ${name}`,
+  body,
+});
+
+/** An owner and a member, with the scripted model that loads skills. */
+export async function skillTeam(model = "skilled") {
+  const [mira, jay] = await Promise.all([person("Mira"), person("Jay")]);
+  const workspaceId = await found(mira);
+  await join(mira, workspaceId, jay);
+  return { mira, jay, workspaceId, model: await pickModel(mira, workspaceId, model) };
+}
+
+export async function addSkill(
+  author: Person,
+  workspaceId: string,
+  name: string,
+  {
+    files = {},
+    ...change
+  }: {
+    body?: string;
+    description?: string;
+    isMine?: boolean;
+    files?: Record<string, string | Uint8Array>;
+  } = {},
+) {
+  const target = { workspaceId, skillId: randomUUID() };
+  await author.ask(endpoints.createSkill, target, {
+    ...written(name),
+    isMine: false,
+    ...change,
+    files: Object.entries(files).map(([path, content]) => ({
+      path,
+      content: base64(content),
+      isExecutable: false,
+    })),
+  });
+  return target;
+}
+
+export async function addAgent(
+  maker: Person,
+  workspaceId: string,
+  model: AskModel | null,
+  skillIds: Array<string> = [],
+  kind: "private" | "public" = "private",
+  name = "Helper",
+) {
+  const agentId = randomUUID();
+  await maker.ask(
+    endpoints.createAgent,
+    { workspaceId, agentId },
+    {
+      name,
+      face: "🛟",
+      instructions: "Help.",
+      model,
+      skillIds,
+      access: kind === "public" ? { kind, reads: [], edits: [] } : { kind },
+    },
+  );
+  return agentId;
+}
+
+export const upload = (files: Record<string, string | Uint8Array>) => ({
+  kind: "upload" as const,
+  files: Object.entries(files).map(([path, content]) => ({ path, content: base64(content) })),
+});
+
+export const zipOf = (files: Record<string, string | Uint8Array>) => {
+  const content: Zippable = Object.fromEntries(
+    Object.entries(files).map(([path, value]) => [path, Buffer.from(value)]),
+  );
+  return upload({ "skill.zip": zipSync(content) });
+};
+
+export const listed = async (reader: Person, workspaceId: string) =>
+  (await reader.ask(endpoints.skills, { workspaceId }, null))
+    .filter(({ isArchived }) => !isArchived)
+    .map(({ name }) => name);
+
+export const unique = () => "s" + randomUUID().slice(0, 8);
+
+const sent = z.object({
+  messages: z.array(z.looseObject({ role: z.string(), content: z.unknown() })),
+  tools: z.array(z.object({ function: z.object({ name: z.string() }) })).default([]),
+});
+export const requestsOf = (question: string) =>
+  modelServer.requests
+    .filter(({ body }) => (JSON.stringify(body) ?? "").includes(question))
+    .map(({ body }) => sent.parse(body))
+    .filter(({ messages }) => messages[0]?.role === "system");
+export const lastTool = (question: string) =>
+  String(
+    requestsOf(question)
+      .at(-1)
+      ?.messages.findLast(({ role }) => role === "tool")?.content,
+  );
+export const listOf = (question: string) =>
+  requestsOf(question).map(
+    ({ messages }) => /<skills>[^]*<\/skills>/u.exec(String(messages[0]?.content))?.[0] ?? "",
+  );
+
+export const edit = async (
+  editor: Person,
+  target: { workspaceId: string; skillId: string },
+  body: string,
+) => {
+  const { newest } = await editor.ask(endpoints.skill, target, null);
+  return editor.ask(endpoints.saveSkill, target, {
+    name: newest.name,
+    description: newest.description,
+    body,
+    base: newest.number,
+    reason: "",
+    files: newest.files.map(({ path, isExecutable }) => ({ path, content: null, isExecutable })),
+  });
+};

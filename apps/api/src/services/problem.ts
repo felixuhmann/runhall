@@ -10,6 +10,8 @@ export class Problem extends Error {
   readonly people: Array<string> | undefined;
   /** The titles of the cards that wait for a person, with `request_open`. */
   readonly requests: Array<string> | undefined;
+  /** What is wrong with the folder or the source of a skill, with `skill_refused`. */
+  readonly detail: string | undefined;
 
   constructor(
     code: ProblemCode,
@@ -17,6 +19,7 @@ export class Problem extends Error {
       agents?: Array<string>;
       people?: Array<string>;
       requests?: Array<string>;
+      detail?: string;
     },
   ) {
     super(code, options);
@@ -24,6 +27,7 @@ export class Problem extends Error {
     this.agents = options?.agents;
     this.people = options?.people;
     this.requests = options?.requests;
+    this.detail = options?.detail;
   }
 }
 

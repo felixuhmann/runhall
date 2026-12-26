@@ -1,0 +1,326 @@
+import { Prisma } from "@company/db";
+import type { Transaction } from "@company/db";
+import { z } from "zod";
+import { loadedSkill, startSkill } from "../domain/skill-use.ts";
+import type { FileFacts, StartedSkill, UsedSkill } from "../domain/skill-use.ts";
+import { isScript } from "../domain/skill-folder.ts";
+import { storedSource } from "../domain/skill-source.ts";
+import type { StoredSource } from "../domain/skill-source.ts";
+import { actorFields } from "./actor-records.ts";
+
+const summaryFields = {
+  number: true,
+  name: true,
+  description: true,
+  reason: true,
+  commit: true,
+  createdAt: true,
+  author: { select: actorFields },
+} satisfies Prisma.SkillVersionSelect;
+const versionFields = {
+  ...summaryFields,
+  body: true,
+  frontmatter: true,
+} satisfies Prisma.SkillVersionSelect;
+
+const skillFields = {
+  id: true,
+  userId: true,
+  source: true,
+  forAll: true,
+  createdBy: true,
+  archivedAt: true,
+} satisfies Prisma.SkillSelect;
+
+/** One version as it is saved. */
+export interface NewVersion {
+  name: string;
+  description: string;
+  body: string;
+  frontmatter: Prisma.InputJsonObject;
+  reason: string;
+  commit: string | null;
+  files: Array<{ path: string; bytes: Uint8Array; isExecutable: boolean }>;
+}
+
+interface Owned {
+  /** Null for a team skill. */
+  userId: string | null;
+  source: StoredSource;
+}
+
+/** How Prisma reports a value that has to be unique and is not. */
+const taken = z.object({ code: z.literal("P2002") });
+
+/** False when another skill in use has the name. PostgreSQL then ends the transaction. */
+async function unlessTaken(write: Promise<unknown>): Promise<boolean> {
+  try {
+    await write;
+    return true;
+  } catch (error) {
+    if (taken.safeParse(error).success) {
+      return false;
+    }
+    throw error;
+  }
+}
+
+/** Whoever has a skill of their own prefers it to a team skill of the same name. */
+const mineFirst = Prisma.sql`s."user_id" IS NULL`;
+
+const read = <Row extends { source: unknown }>({ source, ...row }: Row) => ({
+  ...row,
+  source: storedSource.parse(source),
+});
+
+/**
+ * The team skills of one workspace and those of the acting person, inside one transaction.
+ * Row-level security leaves out the skills of others, and all but team skills for a public agent.
+ */
+export function skillRecords(tx: Transaction, workspaceId: string) {
+  const key = (id: string) => ({ workspaceId_id: { workspaceId, id } });
+  const addVersion = async (
+    authorId: string,
+    skillId: string,
+    number: number,
+    { files, ...version }: NewVersion,
+  ) => {
+    const at = { workspaceId, skillId, number };
+    await tx.skillVersion.createMany({ data: { ...at, ...version, createdBy: authorId } });
+    // One statement for each, because all files together can be too much for one.
+    for (const { path, bytes, isExecutable } of files) {
+      await tx.skillFile.createMany({
+        data: { ...at, path, bytes: Uint8Array.from(bytes), executable: isExecutable },
+      });
+    }
+  };
+
+  /** What a list of files says, without reading them whole. */
+  const files = async (
+    skillId: string,
+    number: number,
+  ): Promise<Array<FileFacts & { isExecutable: boolean }>> => {
+    const rows = await tx.$queryRaw<
+      Array<{ path: string; size: number; isExecutable: boolean; start: Uint8Array }>
+    >`
+      SELECT "path", octet_length("bytes") AS "size", "executable" AS "isExecutable", substring("bytes" FROM 1 FOR 2) AS "start"
+      FROM "skill_file"
+      WHERE "workspace_id" = ${workspaceId}::uuid AND "skill_id" = ${skillId}::uuid AND "number" = ${number}::int
+      ORDER BY "path" COLLATE "C"`;
+    return rows.map(({ start, ...row }) => ({
+      ...row,
+      isScript: isScript(row.path, row.isExecutable ? 0o755 : 0o644, start),
+    }));
+  };
+
+  /**
+   * The skills that a run can use, one for each name. Those it has count first, in the versions it
+   * got: what someone started or it loaded, then what is switched on. An agent can also use all
+   * others, in their newest versions. Whoever has a skill of their own prefers it to a team skill of
+   * the same name. `listed` is whether it is switched on, and null for one that the run does not have.
+   */
+  const ofRun = (runId: string) =>
+    tx.$queryRaw<Array<{ id: string; name: string; description: string; listed: boolean | null }>>`
+      SELECT DISTINCT ON (v."name" COLLATE "C") s."id", v."name", v."description", u."listed"
+      FROM "run" r
+      JOIN "conversation" c ON c."workspace_id" = r."workspace_id" AND c."id" = r."conversation_id"
+      JOIN "skill" s ON s."workspace_id" = r."workspace_id"
+      LEFT JOIN "run_skill" u
+        ON u."workspace_id" = r."workspace_id" AND u."run_id" = r."id" AND u."skill_id" = s."id"
+      JOIN "skill_version" v
+        ON v."workspace_id" = s."workspace_id" AND v."skill_id" = s."id"
+          AND v."number" = COALESCE(u."version", s."version")
+      WHERE r."workspace_id" = ${workspaceId}::uuid AND r."id" = ${runId}::uuid
+        AND (u."skill_id" IS NOT NULL OR (c."agent_id" IS NOT NULL AND s."archived_at" IS NULL))
+      ORDER BY v."name" COLLATE "C", u."listed", ${mineFirst}`;
+
+  /** Gives the run the newest version, unless it has one already. Returns the one it has. */
+  const pin = async (runId: string, id: string) => {
+    await tx.$executeRaw`
+      INSERT INTO "run_skill" ("workspace_id", "run_id", "skill_id", "version", "listed")
+      SELECT "workspace_id", ${runId}::uuid, "id", "version", false FROM "skill"
+      WHERE "workspace_id" = ${workspaceId}::uuid AND "id" = ${id}::uuid
+      ON CONFLICT DO NOTHING`;
+    const { version, used } = await tx.runSkill.findUniqueOrThrow({
+      where: { workspaceId_runId_skillId: { workspaceId, runId, skillId: id } },
+      select: { version: true, used: { select: { name: true } } },
+    });
+    return { id, name: used.name, version };
+  };
+
+  /** The instructions of a version and its files. */
+  const load = async ({ id, name, version }: UsedSkill, from?: number) => {
+    const { body } = await tx.skillVersion.findUniqueOrThrow({
+      where: {
+        workspaceId_skillId_number: { workspaceId, skillId: id, number: version },
+      },
+      select: { body: true },
+    });
+    return loadedSkill({ id, name, version }, { body, files: await files(id, version) }, from);
+  };
+
+  return {
+    files,
+    ofRun,
+    pin,
+    load,
+
+    all: async () =>
+      (
+        await tx.skill.findMany({
+          where: { workspaceId },
+          select: { ...skillFields, newest: { select: summaryFields } },
+        })
+      ).map(read),
+
+    find: async (id: string) => {
+      const row = await tx.skill.findUnique({
+        where: key(id),
+        select: { ...skillFields, newest: { select: versionFields } },
+      });
+      return row && read(row);
+    },
+
+    /** Holds until the transaction ends, so that changes to one skill take turns. */
+    lock: async (id: string) => {
+      await tx.$queryRaw`
+        SELECT 1 FROM "skill" WHERE "workspace_id" = ${workspaceId}::uuid AND "id" = ${id}::uuid FOR UPDATE`;
+    },
+
+    /**
+     * Whether another skill that the acting person sees has the name and is in use. The database
+     * keeps the names of the team and of each person apart, so only this compares the two.
+     */
+    isNameTaken: async (name: string, exceptId: string) =>
+      (await tx.skill.count({
+        where: { workspaceId, name, archivedAt: null, id: { not: exceptId } },
+      })) > 0,
+
+    /** Whether all of these can be used, by a public agent if it is one. */
+    areInUse: async (ids: Array<string>, kind: "private" | "public" | undefined) =>
+      (await tx.skill.count({
+        where: {
+          workspaceId,
+          id: { in: ids },
+          archivedAt: null,
+          ...(kind === "public" && { userId: null }),
+        },
+      })) === ids.length,
+
+    /**
+     * Returns false when the ID or the name is taken. Of two requests at once, the second waits for
+     * the first.
+     */
+    create: async (creatorId: string, id: string, owned: Owned, version: NewVersion) => {
+      const { count } = await tx.skill.createMany({
+        data: { workspaceId, id, ...owned, name: version.name, version: 1, createdBy: creatorId },
+        skipDuplicates: true,
+      });
+      if (count === 1) {
+        await addVersion(creatorId, id, 1, version);
+      }
+      return count === 1;
+    },
+
+    /** The only way what a skill says changes. Needs `lock`. Returns false when the name is taken. */
+    saveVersion: async (
+      authorId: string,
+      id: string,
+      number: number,
+      source: StoredSource,
+      version: NewVersion,
+    ) => {
+      const isSaved = await unlessTaken(
+        tx.skill.updateMany({
+          where: { workspaceId, id },
+          data: { version: number, name: version.name, source },
+        }),
+      );
+      if (isSaved) {
+        await addVersion(authorId, id, number, version);
+      }
+      return isSaved;
+    },
+
+    /** Returns false when the name is taken where the skill moves to. */
+    change: (
+      id: string,
+      values: {
+        userId?: null;
+        forAll?: boolean;
+        source?: StoredSource;
+        archivedAt?: Date | null;
+      },
+    ) => unlessTaken(tx.skill.updateMany({ where: { workspaceId, id }, data: values })),
+
+    versions: (skillId: string) =>
+      tx.skillVersion.findMany({
+        where: { workspaceId, skillId },
+        select: summaryFields,
+        orderBy: { number: "desc" },
+      }),
+
+    version: (skillId: string, number: number) =>
+      tx.skillVersion.findUnique({
+        where: { workspaceId_skillId_number: { workspaceId, skillId, number } },
+        select: versionFields,
+      }),
+
+    file: async (skillId: string, number: number, path: string): Promise<Uint8Array | null> => {
+      const found = await tx.skillFile.findUnique({
+        where: { workspaceId_skillId_number_path: { workspaceId, skillId, number, path } },
+        select: { bytes: true },
+      });
+      return found && found.bytes;
+    },
+
+    /** All files with their bytes, for a copy, a zip or a comparison. */
+    contents: async (skillId: string, number: number) => {
+      const rows = await tx.skillFile.findMany({
+        where: { workspaceId, skillId, number },
+        select: { path: true, bytes: true, executable: true },
+        orderBy: { path: "asc" },
+      });
+      return rows.map(({ path, bytes, executable }) => ({ path, bytes, isExecutable: executable }));
+    },
+
+    /**
+     * Gives a new run the skills that its agent has switched on, in their newest versions, or the
+     * person's own of the same name. It keeps those to its end, so its instructions stay the same
+     * whatever people change meanwhile. A public agent works with team skills only. A thread with
+     * Ask has no agent and gets none.
+     */
+    begin: async (runId: string) => {
+      await tx.$executeRaw`
+        INSERT INTO "run_skill" ("workspace_id", "run_id", "skill_id", "version", "listed")
+        SELECT DISTINCT ON (s."name") r."workspace_id", r."id", s."id", s."version", true
+        FROM "run" r
+        JOIN "conversation" c ON c."workspace_id" = r."workspace_id" AND c."id" = r."conversation_id"
+        JOIN "agent_version" v
+          ON v."workspace_id" = r."workspace_id" AND v."agent_id" = c."agent_id" AND v."number" = r."agent_version"
+        JOIN "skill" chosen ON chosen."workspace_id" = r."workspace_id" AND chosen."archived_at" IS NULL
+          AND (chosen."for_all" OR chosen."id" = ANY(v."skill_ids"))
+        JOIN "skill" s ON s."workspace_id" = r."workspace_id" AND s."archived_at" IS NULL
+          AND s."name" = chosen."name" AND (s."user_id" IS NULL OR c."agent_kind" = 'private')
+        WHERE r."workspace_id" = ${workspaceId}::uuid AND r."id" = ${runId}::uuid
+        ORDER BY s."name", ${mineFirst}`;
+    },
+
+    /** Gives a run that goes on with the request of `from` the same skills, in the same versions. */
+    goOn: async (runId: string, from: string) => {
+      await tx.$executeRaw`
+        INSERT INTO "run_skill" ("workspace_id", "run_id", "skill_id", "version", "listed")
+        SELECT "workspace_id", ${runId}::uuid, "skill_id", "version", "listed" FROM "run_skill"
+        WHERE "workspace_id" = ${workspaceId}::uuid AND "run_id" = ${from}::uuid`;
+    },
+
+    /** The skills that a person starts with their words, in the versions that the run has. */
+    start: async (runId: string, skillIds: Array<string>): Promise<Array<StartedSkill>> => {
+      const started = [];
+      for (const id of skillIds) {
+        started.push(startSkill(await load(await pin(runId, id))));
+      }
+      return started;
+    },
+  };
+}

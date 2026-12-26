@@ -16,6 +16,7 @@ import { threadReader } from "./thread-reader.ts";
 import { toolRuleRecords } from "./tool-rule-records.ts";
 import { runRecords } from "./run-records.ts";
 import { threadRecords } from "./thread-records.ts";
+import { skillRecords } from "./skill-records.ts";
 
 export type WorkspaceRecords = ReturnType<typeof workspaceRecords>;
 
@@ -88,6 +89,7 @@ export function workspaceRecords(
     inbox: inboxRecords(tx, workspaceId),
     agents: agentRecords(tx, workspaceId),
     notes: noteRecords(tx, workspaceId),
+    skills: skillRecords(tx, workspaceId),
 
     /** Check access, read the owner's model settings, or end work a person can no longer do. */
     actingAs: <T>(who: string | { agentId: string }, work: () => Promise<T>) =>

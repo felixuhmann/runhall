@@ -22,6 +22,7 @@ const schema = z
     SMTP_URL: z.url({ protocol: /^smtps?$/u }),
     MAIL_FROM: z.string(),
     CLIENT_IP_HEADER: z.string().optional(),
+    GITHUB_MIRROR: z.url({ protocol: /^http$/u, hostname: /^127\.0\.0\.1$/u }).optional(),
     NODE_ENV: z.string().optional(),
   })
   // The API only listens on this machine, so everyone else arrives through a proxy. Without its header

@@ -32,6 +32,10 @@ const statuses = {
   model_removed: 409,
   budget_used_up: 409,
   model_failed: 502,
+  skill_exists: 409,
+  skill_gone: 409,
+  skill_pinned: 409,
+  skill_refused: 422,
 } as const satisfies Record<ProblemCode, number>;
 
 export const onError: ErrorHandler = (error, c) => {
@@ -43,13 +47,14 @@ export const onError: ErrorHandler = (error, c) => {
   if (error.cause) {
     logFailure(what, error.cause);
   }
-  const { code, agents, people, requests } = error;
+  const { code, agents, people, requests, detail } = error;
   return c.json(
     {
       error: code,
       ...(agents && { agents }),
       ...(people && { people }),
       ...(requests && { requests }),
+      ...(detail && { detail }),
     },
     statuses[code],
   );

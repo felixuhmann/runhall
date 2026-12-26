@@ -30,10 +30,16 @@ const payroll = (model: AskModel | null) => ({
   face: "🧮",
   instructions: "Prepare payroll.",
   model,
+  skillIds: [],
   access: { kind: "private" as const },
 });
 
-const question = (agentId: string): AskInput => ({ agentId, shared: false, question: "Which?" });
+const question = (agentId: string): AskInput => ({
+  skills: [],
+  agentId,
+  shared: false,
+  question: "Which?",
+});
 
 it.each<
   [string, (alex: Person, target: { workspaceId: string; agentId: string }) => Promise<Response>]
@@ -81,7 +87,14 @@ it("starts a thread on the version whose model it uses", async () => {
       const input = { ...question(agentId), ...(picked && { model: picked }) };
       const asked = mira.call(endpoints.ask, { ...target, conversationId }, input);
       await untilBlocked(tx);
-      const version = { workspaceId, agentId, number, instructions: "New", createdBy: mira.id };
+      const version = {
+        workspaceId,
+        agentId,
+        number,
+        instructions: "New",
+        skillIds: [],
+        createdBy: mira.id,
+      };
       await tx.agentVersion.createMany({ data: { ...version, ...change } });
       await tx.agent.updateMany({ where: { id: agentId }, data: { version: number } });
       return [asked] as const;
