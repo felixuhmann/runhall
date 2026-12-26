@@ -27,7 +27,8 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: "node scripts/fresh-database.mjs && pnpm run dev",
+      command:
+        "node scripts/fresh-database.mjs && pnpm exec turbo run @company/api#dev @company/api#dev:worker @company/web#preview --env-mode=loose",
       env: {
         DATABASE_URL: database.href,
         API_PORT: E2E_API_PORT,

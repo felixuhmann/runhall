@@ -13,7 +13,7 @@ Automated checks come first. Then drive what changed the way a person would, usi
 | Tables, policies or `inScope`          | `pnpm run test:db`      | One workspace cannot read or write another            |
 | API services, repositories or contract | `pnpm run test:db`      | Access, joining, ownership, password resets and races |
 | The worker, its queue or its steps     | `pnpm run test:crashes` | 50 runs of 40 steps while workers are killed          |
-| Screens or routing                     | `pnpm run test:e2e`     | The journeys in `e2e/` in real Chromium               |
+| Screens or routing                     | `pnpm run test:e2e`     | The journeys in `e2e/` on a build, in real Chromium   |
 
 ## Launch
 

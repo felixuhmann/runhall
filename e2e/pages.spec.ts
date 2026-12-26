@@ -654,7 +654,7 @@ test("search keeps the keyboard when the editor loads behind it", async ({
   solo: { page, workspace },
 }) => {
   const held: Array<Route> = [];
-  await page.route(/page-editor/u, (route) => {
+  await page.route(/page-editor[^/]*\.js$/u, (route) => {
     held.push(route);
   });
   await page.goto(workspace + "/brain");
