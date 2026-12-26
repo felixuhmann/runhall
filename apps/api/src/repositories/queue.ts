@@ -1,10 +1,11 @@
 import type { Transaction } from "@company/db";
 import { fromPrisma, PgBoss } from "pg-boss";
 import type { ConstructorOptions } from "pg-boss";
-
 import { TASKS_AT_ONCE } from "../domain/limits.ts";
 
 const QUEUE = "ask";
+const THREADS = "threads";
+export type ThreadJob = { workspaceId: string; conversationId: string; kind: "deliver" };
 /** Seconds until a job that another worker lost or gave back is noticed. */
 const POLL_SECONDS = 2;
 
@@ -77,6 +78,13 @@ export function openQueue(connectionString: string, onError: (error: Error) => v
       }
     },
 
+    addThreadJob: async (tx: Transaction, job: ThreadJob) => {
+      const boss = await (sender ??= startSender());
+      if (!(await boss.send(THREADS, job, { db: fromPrisma(tx) }))) {
+        throw new Error("The queue did not take the thread job");
+      }
+    },
+
     /**
      * Hands jobs to `work` until the returned function is called. A job whose `work` throws, or
      * whose worker stops or disappears, goes to another worker. The signal aborts when this one
@@ -85,6 +93,7 @@ export function openQueue(connectionString: string, onError: (error: Error) => v
     work: async (
       concurrency: number,
       work: (job: Delivery, signal: AbortSignal) => Promise<void>,
+      onThread: (job: ThreadJob) => Promise<void>,
     ) => {
       const boss = connect({
         max: 4,
@@ -94,13 +103,25 @@ export function openQueue(connectionString: string, onError: (error: Error) => v
       });
       await boss.start();
       const active = new Set<Promise<void>>();
+      const track = async (working: Promise<void>) => {
+        active.add(working);
+        await working.finally(() => active.delete(working));
+      };
+      const polling = {
+        pollingIntervalSeconds: POLL_SECONDS,
+        notifyPollingIntervalSeconds: POLL_SECONDS,
+      };
+      await boss.work<ThreadJob>(THREADS, { ...polling, localConcurrency: 2 }, async ([job]) => {
+        if (job) {
+          await track(onThread(job.data));
+        }
+      });
       await boss.work<StoredJob>(
         QUEUE,
         {
           localConcurrency: concurrency,
           groupConcurrency: TASKS_AT_ONCE,
-          pollingIntervalSeconds: POLL_SECONDS,
-          notifyPollingIntervalSeconds: POLL_SECONDS,
+          ...polling,
         },
         async ([job]) => {
           if (job) {
@@ -109,8 +130,7 @@ export function openQueue(connectionString: string, onError: (error: Error) => v
               { ...data, jobId: job.id, attempt: claim + job.retryCount + 1 },
               job.signal,
             );
-            active.add(working);
-            await working.finally(() => active.delete(working));
+            await track(working);
           }
         },
       );

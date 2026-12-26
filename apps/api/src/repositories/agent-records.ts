@@ -90,6 +90,29 @@ export function agentRecords(tx: Transaction, workspaceId: string) {
     )) !== null;
 
   return {
+    /** The versions this reader may use, including a teammate's pinned versions. */
+    usable: () => tx.$queryRaw<
+      Array<{
+        id: string;
+        kind: "private" | "public";
+        name: string;
+        face: string;
+        instructions: string;
+        number: number;
+        connectionId: string | null;
+        model: string | null;
+      }>
+    >`
+      SELECT a.id, a.kind::text, n.name, n.face, v.instructions, v.number,
+        v.connection_id AS "connectionId", v.model
+      FROM agent a
+      JOIN actor n ON n.workspace_id = a.workspace_id AND n.id = a.id
+      LEFT JOIN agent_share s ON s.workspace_id = a.workspace_id AND s.agent_id = a.id AND s.user_id = scope_user()
+      JOIN agent_version v ON v.workspace_id = a.workspace_id AND v.agent_id = a.id
+        AND v.number = coalesce(s.version, a.version)
+      WHERE a.workspace_id = ${workspaceId}::uuid AND can_use_agent(a.id)
+      ORDER BY n.name`,
+
     all: async () =>
       withAccess(await tx.agent.findMany({ where: { workspaceId }, select: agentFields })),
 

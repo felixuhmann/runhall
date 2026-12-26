@@ -38,6 +38,7 @@ const conversation = (
 ): Conversation => ({
   id: "4d1c5a4e-6f0c-4d0e-9d3b-0a4a3c1f7e11",
   agent: null,
+  tasks: [],
   shared: false,
   names: {},
   model: null,
@@ -347,4 +348,27 @@ describe("the messages of a conversation", () => {
     });
     expect(endingOf({ status: "paused", reason: "model_failed" })?.title).toBe("Paused");
   });
+});
+
+it("shows work and one combined answer, with no invented question for results", () => {
+  const thread = conversation(
+    [
+      question,
+      step(2, {}),
+      { kind: "result", position: 3 },
+      step(4, { text: "Asked." }),
+      { kind: "results", runId: second.id, position: 5 },
+      step(6, { text: "Together." }),
+    ],
+    { ...second, status: "complete" },
+  );
+  thread.earlier = [{ ...first, status: "complete" }];
+  expect(messagesOf(turnsOf(thread)).map((it) => it.text)).toEqual(["Why?", "Asked.", "Together."]);
+});
+
+it("accepts Stop on a finished caller with open tasks", () => {
+  const saved = conversation([question], { status: "complete" });
+  const update = conversation([question], { status: "stopped" });
+  expect(mergeResponse(saved, update).run.status).toBe("stopped");
+  expect(mergeConversation(update, saved).run.status).toBe("stopped");
 });

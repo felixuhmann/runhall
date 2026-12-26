@@ -21,6 +21,7 @@ const models = [
   { id: "breaks-off" },
   { id: "hangs-up" },
   { id: "researcher" },
+  { id: "teammate" },
   { id: "slow-researcher" },
   { id: "silent" },
   { id: "stalls" },
@@ -94,21 +95,88 @@ const using = (reply: ReturnType<typeof say>, used: object) => ({
 });
 
 let calls = 0;
-const callTool = (name: string, input: object = {}) => {
-  calls += 1;
-  const call = { name, arguments: JSON.stringify(input) };
-  return {
-    kind: "stream" as const,
-    chunks: [
-      chunk({
-        role: "assistant",
-        tool_calls: [{ index: 0, id: "call_" + calls, type: "function", function: call }],
-      }),
-      chunk({}, "tool_calls"),
-      usage,
+const callTools = (tools: Array<{ name: string; input: object }>) => ({
+  kind: "stream" as const,
+  chunks: [
+    chunk({
+      role: "assistant",
+      tool_calls: tools.map(({ name, input }, index) => ({
+        index,
+        id: "call_" + ++calls,
+        type: "function",
+        function: { name, arguments: JSON.stringify(input) },
+      })),
+    }),
+    chunk({}, "tool_calls"),
+    usage,
+  ],
+});
+const callTool = (name: string, input: object = {}) => callTools([{ name, input }]);
+
+/** Scripted hand-offs. A task sees only its own instructions, so these work at any depth. */
+function teammate({ messages }: ChatRequest): Reply {
+  const last = messages.at(-1);
+  const text = String(last?.content);
+  const first = String(messages[1]?.content);
+  if (text.startsWith("Note from Runhall")) {
+    return say(
+      first.includes("Calls:") || first.includes("Circle")
+        ? "I used the reports. " + text
+        : "I used the reports to prepare the May figures. The outline was stopped.",
+    );
+  }
+  if (last?.role === "tool") {
+    return {
+      ...say(
+        first.includes("Show tools") || first.startsWith("Task ")
+          ? messages
+              .filter((it) => it.role === "tool")
+              .map((it) => String(it.content))
+              .join("\n")
+          : "I handed over the work.",
+      ),
+      wait: { first: first.includes("Slow answer") ? 2000 : 0 },
+    };
+  }
+  if (text.includes("Continue.")) {
+    return say("Continued.");
+  }
+  const script = /Calls: (.+)/u.exec(text)?.[1];
+  if (script) {
+    return callTools(
+      z
+        .array(z.object({ name: z.string(), input: z.record(z.string(), z.unknown()) }))
+        .parse(JSON.parse(script)),
+    );
+  }
+  if (text.includes("Circle")) {
+    const [one, two] =
+      text
+        .match(/Circle [a-f0-9-]+ [a-f0-9-]+/u)?.[0]
+        .split(" ")
+        .slice(1) ?? [];
+    return callTool("delegate", {
+      tasks: [{ agentId: one, title: "Next", task: `Circle ${two} ${one}` }],
+    });
+  }
+  if (text.startsWith("Task ")) {
+    if (text.includes("Pause here")) {
+      return failure(400, "Paused.");
+    }
+    const delay = text.includes("for May.") ? 12_000 : Number(/Wait (\d+)/u.exec(text)?.[1] ?? 500);
+    return { ...say("The task is done."), wait: { first: delay } };
+  }
+  if (messages.length > 2) {
+    return say("I read your message.");
+  }
+  const agentId = /agent ID ([a-f0-9-]+)/u.exec(text)?.[1];
+  return callTool("delegate", {
+    tasks: [
+      { agentId, title: "Check the figures", task: "Check the figures for May." },
+      { title: "Write the outline", task: "Write the outline for May." },
     ],
-  };
-};
+  });
+}
 
 /** Thinks before each reply, and signs its tool call as Gemini does. */
 function think(messages: ChatRequest["messages"]): Reply {
@@ -257,6 +325,8 @@ function work(request: ChatRequest, authorization: string): Reply | null {
     };
   }
   switch (model) {
+    case "teammate":
+      return teammate(request);
     case "byok":
       return using(say("Paid twice."), {
         prompt_tokens: 20,

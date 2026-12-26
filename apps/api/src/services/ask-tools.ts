@@ -9,6 +9,7 @@ import {
   readStepTool,
   searchPagesTool,
 } from "../domain/lookup.ts";
+import { paired } from "../domain/run.ts";
 import type { Reader } from "../repositories/database.ts";
 import { enterAs } from "./gate.ts";
 import { readPageWithRelations, searchPages } from "./pages.ts";
@@ -65,15 +66,17 @@ export const askTools = (
       "Returns an earlier step of this conversation as it was, by its number. Use it when a summary has replaced the step and you need its exact words.",
     inputSchema: readStepTool.input,
     execute: async ({ step, from }) => {
-      const event = await enterAs(runtime.database, workspaceId, reader, ({ records }) =>
-        records.runs.event(conversationId, step),
-      );
-      return event?.kind === "step"
-        ? partOf(
-            transcript(event.content.messages.map((message) => ({ ...message, position: step }))),
-            from,
-          )
-        : "There is no step with this number.";
+      return enterAs(runtime.database, workspaceId, reader, async ({ records: { runs } }) => {
+        const event = await runs.event(conversationId, step);
+        if (event?.kind !== "step") {
+          return "There is no step with this number.";
+        }
+        const messages = paired(event.content.messages, await runs.resultsOf(conversationId, step));
+        return partOf(
+          transcript(messages.map((message) => ({ ...message, position: step }))),
+          from,
+        );
+      });
     },
   }),
 });

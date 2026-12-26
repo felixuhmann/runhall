@@ -7,6 +7,8 @@ import { modelRecords } from "./model-records.ts";
 import { pageRecords } from "./page-records.ts";
 import type { Queue } from "./queue.ts";
 import { readRoleRecords } from "./read-role-records.ts";
+import { taskRecords } from "./task-records.ts";
+import { threadReader } from "./thread-reader.ts";
 import { runRecords } from "./run-records.ts";
 
 export type WorkspaceRecords = ReturnType<typeof workspaceRecords>;
@@ -40,14 +42,38 @@ export function workspaceRecords(
     readRoles: readRoleRecords(tx, workspaceId),
     models: modelRecords(tx, workspaceId),
     runs: runRecords(tx, workspaceId, queue),
+    tasks: taskRecords(tx, workspaceId, queue),
+    /** Stop follows only task edges. Each child may have a different reader. */
+    stopAsReader: async (conversationId: string, work: () => Promise<void>) => {
+      const reader = await threadReader(tx, conversationId);
+      if (!reader) {
+        return;
+      }
+      await enterScope(
+        tx,
+        "userId" in reader
+          ? { workspaceId, userId: reader.userId, actorId: reader.signsAs ?? reader.userId }
+          : { workspaceId, ...reader },
+      );
+      try {
+        await work();
+      } finally {
+        await enterScope(tx, scope);
+      }
+    },
     agents: agentRecords(tx, workspaceId),
 
     /**
      * Runs `work` with the access of someone else, whose threads the acting person cannot see. Only
      * for ending what they no longer may do, and for asking what they can open.
      */
-    actingAs: async <T>(userId: string, work: () => Promise<T>): Promise<T> => {
-      await enterScope(tx, { userId, workspaceId });
+    actingAs: async <T>(who: string | { agentId: string }, work: () => Promise<T>): Promise<T> => {
+      await enterScope(
+        tx,
+        typeof who === "string"
+          ? { userId: who, workspaceId }
+          : { workspaceId, agentId: who.agentId, privateTo: null },
+      );
       try {
         return await work();
       } finally {

@@ -13,7 +13,7 @@ import { jobOf } from "../domain/agent.ts";
 import { nameOf } from "../repositories/actor-records.ts";
 import type { Told } from "../repositories/agent-records.ts";
 import { pickedModel } from "../repositories/picked-model.ts";
-import { OPEN } from "../repositories/run-records.ts";
+import { stopTree } from "./tasks.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { enter } from "./gate.ts";
 import type { Entry } from "./gate.ts";
@@ -330,11 +330,10 @@ export function stopSharingAgent(
     const { records } = entry;
     const row = await editable(entry, agentId);
     if (row.shares.some((share) => share.userId === userId)) {
-      await records.actingAs(userId, async () => {
-        for (const run of await records.runs.openWith(agentId)) {
-          await records.runs.stop(run, OPEN);
-        }
-      });
+      const open = await records.actingAs(userId, () => records.runs.openWith(agentId));
+      for (const { conversationId } of open) {
+        await stopTree(records, conversationId);
+      }
       await records.agents.unshare(agentId, userId);
       await records.record(actor.id, {
         kind: "agent.unshared",
@@ -409,6 +408,9 @@ export function deleteAgent(
 ): Promise<null> {
   return enter(database, { userId: actor.id, workspaceId, lock: true }, async (entry) => {
     const row = await editable(entry, agentId);
+    for (const { id } of await entry.records.tasks.withAgent(agentId)) {
+      await stopTree(entry.records, id);
+    }
     await entry.records.agents.remove(agentId);
     await entry.records.record(actor.id, {
       kind: "agent.deleted",

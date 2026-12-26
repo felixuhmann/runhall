@@ -7,15 +7,19 @@ import type {
   ConversationList,
   ConversationsInput,
   SayInput,
+  Mention,
+  MentionChoice,
   StepResults,
   StopInput,
 } from "@company/shared";
+import { jobOf } from "../domain/agent.ts";
 import { namedIn, noteTo, resultsIn, toScreen, usedBy } from "../domain/run.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { agentFor } from "./agents.ts";
 import { enter } from "./gate.ts";
 import { findDefaultModel, findModel, isSame } from "./models.ts";
 import { Problem } from "./problem.ts";
+import { settleTask, stopTree, visibleTasks } from "./tasks.ts";
 import type { Actor, Runtime } from "./runtime.ts";
 
 interface Target {
@@ -31,10 +35,11 @@ const IDLE_POLL_MS = 2000;
 const LIST_LENGTH = 20;
 
 async function describe(
-  { runs }: WorkspaceRecords,
+  records: WorkspaceRecords,
   conversationId: string,
   after = 0,
 ): Promise<Conversation> {
+  const { runs } = records;
   const all = await runs.list(conversationId);
   const latest = all.at(-1);
   const thread = await runs.thread(conversationId);
@@ -44,7 +49,9 @@ async function describe(
   const news = await runs.events(conversationId, after);
   // What a run used is added up from all its events, so only when one has begun or ended.
   const isGoingOn =
-    after > 0 && isUnderWay(latest.status) && !news.some(({ event }) => event.kind === "question");
+    after > 0 &&
+    isUnderWay(latest.status) &&
+    !news.some(({ event }) => event.kind === "question" || event.kind === "results");
   const events = after > 0 && !isGoingOn ? await runs.events(conversationId) : news;
   const [run, ...earlier] = (isGoingOn ? [latest] : all.toReversed()).map((it) => ({
     ...it,
@@ -61,6 +68,7 @@ async function describe(
   return conversationContract.parse({
     id: conversationId,
     ...thread,
+    tasks: thread.agent ? await visibleTasks(records, conversationId) : [],
     names: Object.fromEntries(await runs.names(namedIn(shown))),
     events: shown.map(toScreen),
     earlier: earlier.toReversed(),
@@ -68,25 +76,84 @@ async function describe(
   });
 }
 
-/**
- * The teammates that words in a shared thread are for. Nobody when they are for the agent. Everyone
- * named has to be able to open the thread. Otherwise the words would look delivered to someone who
- * never sees them, so they are refused with the names, and the writer decides.
- */
-async function teammatesIn(records: WorkspaceRecords, agentId: string, said: string) {
-  if (!said.startsWith("@")) {
+/** The sender and the agent handing over the work must both be able to use the target. */
+async function targets(records: WorkspaceRecords, agentId: string) {
+  const agent = await records.agents.find(agentId);
+  if (!agent?.canUse) {
+    throw new Problem("not_found");
+  }
+  const mine = await records.agents.usable();
+  if (agent.kind === "private") {
+    return mine;
+  }
+  const theirs = await records.actingAs({ agentId }, () => records.agents.usable());
+  return mine.filter((it) => theirs.some(({ id }) => it.id === id));
+}
+
+export function listMentions(
+  { database }: Runtime,
+  actor: Actor,
+  { workspaceId, agentId }: { workspaceId: string; agentId: string },
+): Promise<Array<MentionChoice>> {
+  return enter(database, { workspaceId, userId: actor.id, lock: "shared" }, async ({ records }) => {
+    const agents = await targets(records, agentId);
+    const members = await records.members();
+    return [
+      ...agents.map(({ id, name, face, instructions }) => ({
+        kind: "agent" as const,
+        id,
+        name,
+        face,
+        job: jobOf(instructions),
+      })),
+      ...members.map(({ userId, user }) => ({
+        kind: "person" as const,
+        id: userId,
+        name: user.name,
+        email: user.email,
+      })),
+    ];
+  });
+}
+
+async function addressed(
+  records: WorkspaceRecords,
+  agentId: string | null,
+  shared: boolean,
+  text: string | null,
+  mention: Mention | undefined,
+) {
+  if (mention && (!text?.startsWith("@") || !agentId)) {
+    throw new Problem("invalid");
+  }
+  if (!agentId || !text?.startsWith("@")) {
+    return [];
+  }
+  if (mention?.kind === "agent") {
+    if (!(await targets(records, agentId)).some(({ id }) => id === mention.id)) {
+      throw new Problem("not_found");
+    }
+    return [];
+  }
+  if (!shared) {
+    if (mention) {
+      throw new Problem("invalid");
+    }
     return [];
   }
   const members = (await records.members()).map(({ userId, user }) => ({
     id: userId,
     name: user.name,
   }));
-  const to = noteTo(members, said);
+  if (mention && !members.some(({ id }) => id === mention.id)) {
+    throw new Problem("not_found");
+  }
+  const to = mention ? [mention.id] : noteTo(members, text);
   const people = [];
   for (const { id, name } of members.filter((member) => to.includes(member.id))) {
     const isReader = await records.actingAs(
       id,
-      async () => (await records.agents.find(agentId))?.canUse ?? false,
+      async () => (await records.agents.find(agentId))?.canUse,
     );
     if (!isReader) {
       people.push(name);
@@ -98,11 +165,14 @@ async function teammatesIn(records: WorkspaceRecords, agentId: string, said: str
   return to;
 }
 
+const handOff = (mention: Mention | undefined) =>
+  mention?.kind === "agent" ? { delegateTo: mention.id } : {};
+
 export async function ask(
   runtime: Runtime,
   actor: Actor,
   { workspaceId, conversationId }: Target,
-  { agentId, shared, question, model }: AskInput,
+  { agentId, shared, question, model, mention }: AskInput,
 ): Promise<Conversation> {
   const { database } = runtime;
   const request = { userId: actor.id, workspaceId };
@@ -112,9 +182,9 @@ export async function ask(
       )
     : null;
   const to =
-    shared && agentId
+    shared && agentId && question.startsWith("@")
       ? await enter(database, { ...request, lock: "shared" }, ({ records }) =>
-          teammatesIn(records, agentId, question),
+          addressed(records, agentId, shared, question, mention),
         )
       : [];
   // An agent without a model says so. It never works on the default of Ask instead.
@@ -135,6 +205,10 @@ export async function ask(
     if (shared && current?.kind !== "public") {
       throw new Problem("invalid");
     }
+    const recipients = await addressed(records, agentId, shared, question, mention);
+    if (to.length && !recipients.length) {
+      throw new Problem("changed_elsewhere");
+    }
     // The model has to come from the version that the run gets.
     const isMoved = !model && current?.number !== agent?.number;
     if ("refusal" in found || isMoved) {
@@ -149,7 +223,8 @@ export async function ask(
           agent: current && agentId ? { id: agentId, kind: current.kind } : null,
           isShared: shared,
           question,
-          note: to.length > 0 ? { id: randomUUID(), to } : null,
+          ...handOff(mention),
+          note: recipients.length > 0 ? { id: randomUUID(), to: recipients } : null,
           picked: found.ask.picked,
         },
       );
@@ -161,6 +236,8 @@ export async function ask(
     const [first] = conversation.events;
     if (
       (first?.kind !== "question" && first?.kind !== "note") ||
+      (first.kind === "question" && first.delegateTo !== handOff(mention).delegateTo) ||
+      (mention?.kind === "person" && (first.kind !== "note" || !first.to.includes(mention.id))) ||
       first.text !== question ||
       first.by !== actor.id ||
       conversation.shared !== shared ||
@@ -176,7 +253,7 @@ export async function say(
   runtime: Runtime,
   actor: Actor,
   { workspaceId, conversationId }: Target,
-  { id, text, model }: SayInput,
+  { id, text, model, mention }: SayInput,
 ): Promise<Conversation> {
   const { database } = runtime;
   const request = { userId: actor.id, workspaceId };
@@ -212,15 +289,24 @@ export async function say(
     const said = await runs.said(conversationId, id);
     if (
       said &&
-      (!("by" in said.content) || said.content.by !== actor.id || said.content.text !== text)
+      (!("by" in said.content) ||
+        said.content.by !== actor.id ||
+        said.content.text !== text ||
+        ("delegateTo" in said.content ? said.content.delegateTo : undefined) !==
+          handOff(mention).delegateTo ||
+        (mention?.kind === "person" &&
+          (said.kind !== "note" || !said.content.to.includes(mention.id))))
     ) {
       throw new Problem("already_created");
     }
     const thread = await runs.thread(conversationId);
-    const to =
-      text !== null && thread?.shared && thread.agent
-        ? await teammatesIn(records, thread.agent.id, text)
-        : [];
+    const to = await addressed(
+      records,
+      thread?.agent?.id ?? null,
+      thread?.shared ?? false,
+      text,
+      mention,
+    );
     if (text !== null && to.length > 0) {
       if (!said) {
         await runs.addNote({ conversationId, runId }, { id, text, by: actor.id, to });
@@ -235,23 +321,36 @@ export async function say(
         !(await runs.hasContinuedAfter({ conversationId, runId }, said.position)));
     if (status === "paused" && isContinue) {
       await checkAllowed();
-      const words = said ? { id: randomUUID(), text: null } : { id, text };
-      await runs.continue({ conversationId, runId, claim, reason }, { ...words, by: actor.id });
+      const words = said ? { id: randomUUID(), text: null } : { id, text, ...handOff(mention) };
+      const edge = await records.tasks.of(conversationId);
+      await runs.continue(
+        { conversationId, runId, claim, reason },
+        { ...words, by: actor.id },
+        edge && !edge.endedAt ? run.requestId : undefined,
+      );
+      await settleTask(records, conversationId);
     } else if (!said && text !== null) {
       if (isUnderWay(status)) {
         if (model) {
           await checkAllowed();
         }
-        await runs.addMessage({ conversationId, runId }, { id, text, by: actor.id });
+        await runs.setHandOffs(runId, 0);
+        await runs.addMessage(
+          { conversationId, runId },
+          { id, text, by: actor.id, ...handOff(mention) },
+        );
       } else {
         await checkAllowed();
         const agent = thread?.agent;
         const version = agent ? (await agentFor(entry, actor, agent.id)).number : null;
+        const edge = await records.tasks.of(conversationId);
         await runs.followUp(
           { userId: actor.id, version },
           { conversationId, runId: randomUUID() },
-          { id, text },
+          { id, text, ...handOff(mention) },
+          edge && !edge.endedAt ? run.requestId : undefined,
         );
+        await settleTask(records, conversationId);
       }
     }
     return describe(records, conversationId);
@@ -305,14 +404,31 @@ export function readStepResults(
   });
 }
 
+export function stopTask(
+  { database }: Runtime,
+  actor: Actor,
+  { workspaceId, conversationId, taskId }: Target & { taskId: string },
+) {
+  return enter(database, { userId: actor.id, workspaceId, lock: true }, async ({ records }) => {
+    if (!(await records.runs.thread(conversationId))) {
+      throw new Problem("not_found");
+    }
+    const edge = await records.tasks.find(taskId);
+    if (edge?.callerConversationId === conversationId && edge.conversationId && !edge.endedAt) {
+      await stopTree(records, edge.conversationId);
+    }
+    return describe(records, conversationId);
+  });
+}
+
 export function stopRun(
   { database }: Runtime,
   actor: Actor,
   { workspaceId, conversationId }: Target,
   { runId }: StopInput,
 ): Promise<Conversation> {
-  return enter(database, { userId: actor.id, workspaceId }, async ({ records }) => {
-    await records.runs.stop({ conversationId, runId });
+  return enter(database, { userId: actor.id, workspaceId, lock: true }, async ({ records }) => {
+    await stopTree(records, conversationId, runId);
     return describe(records, conversationId);
   });
 }
@@ -349,17 +465,18 @@ export async function* followConversation(
     if (conversation) {
       const { events, run } = conversation;
       position = events.at(-1)?.position ?? position;
-      const state = JSON.stringify(run);
+      const state = JSON.stringify([run, conversation.tasks]);
       if (events.length > 0 || state !== shown) {
         shown = state;
         yield { position, conversation };
       } else {
         yield null;
       }
-      if (!isUnderWay(run.status) && !conversation.shared) {
+      const active = isUnderWay(run.status) || conversation.tasks.some((it) => it.open);
+      if (!active && !conversation.shared) {
         return;
       }
-      quiet = isUnderWay(run.status) ? null : run.status;
+      quiet = active ? null : run.status;
     } else {
       yield null;
     }

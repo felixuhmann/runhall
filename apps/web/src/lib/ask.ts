@@ -37,6 +37,7 @@ function merge(
   const run = earlier.pop() ?? update.run;
   return {
     id: update.id,
+    tasks: update.tasks,
     agent: update.agent,
     shared: update.shared,
     // An update names only who wrote what it brings.
@@ -50,14 +51,16 @@ function merge(
 
 /** Adds what the stream says is new. A run that has ended stays as it is. */
 export const mergeConversation = (saved: Conversation | undefined, update: Conversation) =>
-  merge(saved, update, hasEnded);
+  merge(saved, update, (known, news) => hasEnded(known) && news.status !== "stopped");
 
 /** Adds a response, which can be late. While a run is under way, its stream knows better. */
 export const mergeResponse = (saved: Conversation | undefined, response: Conversation) =>
   merge(
     saved,
     response,
-    (known, news) => hasEnded(known) || (isUnderWay(known.status) && !hasEnded(news)),
+    (known, news) =>
+      (hasEnded(known) && news.status !== "stopped") ||
+      (isUnderWay(known.status) && !hasEnded(news)),
   );
 
 export type Turn = ReturnType<typeof turnsOf>[number];
@@ -68,10 +71,18 @@ type Entry = Turn["entries"][number];
  * teammate, which then stand where a question would.
  */
 export function turnsOf({ events, earlier, run }: Conversation) {
-  const starts = events.flatMap(({ kind, position }, index) =>
-    kind === "question" || (kind === "note" && position === 1) ? [index] : [],
-  );
-  return [...earlier, run].map((it, index) => {
+  const runs = [...earlier, run];
+  const starts: Array<number> = [];
+  for (const [index, event] of events.entries()) {
+    if (
+      event.position === 1 ||
+      event.kind === "question" ||
+      (event.kind === "results" && event.runId === runs[starts.length]?.id)
+    ) {
+      starts.push(index);
+    }
+  }
+  return runs.map((it, index) => {
     const own = events.slice(starts[index], starts[index + 1]);
     return { run: it, ...turnOf(own, it, events) };
   });
@@ -83,15 +94,23 @@ function turnOf(
   all: Array<ConversationEvent>,
 ) {
   // The last step before the limit answers with what it has.
-  const isAnswered = status === "complete" || reason === "too_many_steps";
+  const isAnswered =
+    status === "complete" ||
+    (status === "stopped" &&
+      own.some((it) => it.kind === "result") &&
+      own.findLast((it) => it.kind !== "note")?.kind === "step") ||
+    reason === "too_many_steps";
   const answer = isAnswered ? own.findLast((event) => event.kind === "step") : undefined;
-  const asked = own.find((event) => event.kind === "question");
-  const end = answer ?? own.find(({ kind }) => kind === "stopped");
+  const asked = own.find((event) => event.kind === "question" || event.kind === "task");
+  const end = answer ?? own.find((event) => event.kind === "stopped");
   const isAfter = (event: ConversationEvent) =>
     event.kind === "note" && end !== undefined && event.position > end.position;
   const entries = own.flatMap((event) => {
     if (
       event.kind === "question" ||
+      event.kind === "task" ||
+      event.kind === "results" ||
+      event.kind === "result" ||
       event.kind === "stopped" ||
       event === answer ||
       isAfter(event)
@@ -111,12 +130,14 @@ function turnOf(
   return {
     /** Absent when the thread opened with words for a teammate, and nothing was asked yet. */
     question: asked?.text,
+    isReport: own[0]?.kind === "results",
     by: asked?.by,
     /** What teammates wrote to each other once the work had ended. */
     after: own.flatMap((event) => (event.kind === "note" && isAfter(event) ? [event] : [])),
     entries: isDraftWork ? [...entries, { ...draft, kind: "step" as const }] : entries,
     answer: answer?.text,
-    partial: (isDraftWork ? null : draft?.text) ?? own.find(({ kind }) => kind === "stopped")?.text,
+    partial:
+      (isDraftWork ? null : draft?.text) ?? own.find((event) => event.kind === "stopped")?.text,
   };
 }
 
@@ -147,12 +168,13 @@ export type ChatMessage =
 export const messagesOf = (turns: Array<Turn>): Array<ChatMessage> =>
   turns.flatMap((turn) => {
     const { run, question, by, after, entries, answer, partial } = turn;
-    if (question === undefined) {
+    if (question === undefined && !turn.isReport) {
       return entries.flatMap((entry) => (entry.kind === "note" ? [said(run, entry)] : []));
     }
-    const messages: Array<ChatMessage> = [
-      { id: `${run.id}-question`, role: "user", text: question, by },
-    ];
+    const messages: Array<ChatMessage> =
+      question === undefined
+        ? []
+        : [{ id: `${run.id}-question`, role: "user", text: question, by }];
     let work: Array<Work> = [];
     for (const entry of entries) {
       if (entry.kind === "step" || entry.kind === "summary") {
@@ -229,7 +251,7 @@ export function summaryOf(work: Array<Work>): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-function nameOf(lookup: Lookup): string {
+export function nameOf(lookup: Lookup): string {
   switch (lookup.kind) {
     case "search":
       return `Searching for “${lookup.query}”`;

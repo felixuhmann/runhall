@@ -365,7 +365,7 @@ describe("reasoning", () => {
       ],
     });
     expect(JSON.stringify(sent[0])).not.toContain("signed");
-    expect(JSON.stringify(sent[2])).toContain("signed");
+    expect(JSON.stringify(sent.find((it) => it.position === 4))).toContain("signed");
   });
 });
 
@@ -449,5 +449,83 @@ describe("what a run used", () => {
       tokens: 25,
       isAtLeast: true,
     });
+  });
+});
+
+describe("tool results saved after a step", () => {
+  const mixed = step([
+    {
+      role: "assistant",
+      content: ["list_agents", "delegate", "tasks"].map((toolName) => ({
+        type: "tool-call",
+        toolName,
+        toolCallId: toolName,
+        input: {},
+      })),
+    },
+    {
+      role: "tool",
+      content: [
+        {
+          type: "tool-result",
+          toolName: "list_agents",
+          toolCallId: "list_agents",
+          output: { type: "text", value: "Finance" },
+        },
+      ],
+    },
+  ]);
+  const result: RunEvent = {
+    kind: "result",
+    content: { step: 2, toolCallId: "delegate", tool: "delegate", output: "Handed over." },
+  };
+  const report: RunEvent = {
+    kind: "results",
+    content: {
+      done: [
+        { taskId: "one", agent: JAY, state: "complete", title: "Figures", text: "Sales rose." },
+      ],
+      waiting: [],
+    },
+  };
+  it("pairs late receipts and a stopped call before the words that arrived in between", () => {
+    const history = toMessages(
+      saved(question(), mixed, message("New figures"), result, question("Again")),
+    );
+    expect(history.map((it) => it.role)).toEqual([
+      "user",
+      "assistant",
+      "tool",
+      "tool",
+      "user",
+      "user",
+    ]);
+    expect(history[3]?.content).toMatchObject([
+      { toolCallId: "delegate", output: { value: "Handed over." } },
+      { toolCallId: "tasks", output: { value: expect.stringContaining("Stopped") } },
+    ]);
+  });
+  it("keeps a call and its late receipt together on both sides of a summary", () => {
+    const before = toMessages(saved(question(), mixed, result, report, summary("Earlier", 2)));
+    expect(JSON.stringify(before)).not.toContain("toolCallId");
+    expect(before.at(-1)).toMatchObject({
+      isReport: true,
+      content: expect.stringContaining("Sales rose."),
+    });
+    const after = toMessages(
+      saved(
+        question(),
+        mixed,
+        result,
+        report,
+        answer("OK"),
+        mixed,
+        { kind: "result", content: { ...result.content, step: 6 } },
+        summary("Earlier", 5),
+      ),
+    );
+    expect(JSON.stringify(after)).not.toContain("Sales rose.");
+    expect(after.slice(-3).map((it) => it.role)).toEqual(["assistant", "tool", "tool"]);
+    expect(after.at(-1)?.content).toMatchObject([{ output: { value: "Handed over." } }, {}]);
   });
 });

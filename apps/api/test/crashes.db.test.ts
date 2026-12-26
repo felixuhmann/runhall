@@ -1,9 +1,14 @@
-import { randomInt } from "node:crypto";
+import { endpoints } from "@company/shared";
+import { randomInt, randomUUID } from "node:crypto";
 import { beforeAll, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
 import {
   askNew,
+  db,
+  unrestricted,
   found,
+  holdDeliveries,
+  releaseDeliveries,
   modelServer,
   person,
   pickModel,
@@ -156,5 +161,108 @@ it(
     expect([saved, countOf("message"), continued]).toEqual([RUNS * STEPS, RUNS, RUNS]);
     expect(usage).toMatchObject([{ tokens: saved * 25 }]);
     expect([lost, repeated, disordered]).toEqual([new Set(), new Set(), new Set()]);
+  },
+);
+
+it(
+  "recovers both saved calls and delivers the two committed answers once",
+  { timeout: 90_000 },
+  async () => {
+    const workspaceId = await found(owner);
+    const model = await pickModel(owner, workspaceId, "teammate");
+    const create = async (name: string) => {
+      const agentId = randomUUID();
+      await owner.ask(
+        endpoints.createAgent,
+        { workspaceId, agentId },
+        {
+          name,
+          model,
+          instructions: "Prepare the report.",
+          face: "📊",
+          access: { kind: "public", reads: [], edits: [] },
+        },
+      );
+      return agentId;
+    };
+    const agentId = await create("Research");
+    const finance = await create("Finance");
+    const writer = await create("Writer");
+    const conversationId = randomUUID();
+    const question =
+      "Calls: " +
+      JSON.stringify(
+        [finance, writer].map((id, index) => ({
+          name: "delegate",
+          input: { tasks: [{ agentId: id, title: String(index + 1), task: "Report." }] },
+        })),
+      );
+    await noticeLostWorkersAfter(3);
+    // Stop at the insert of each task. Hold back the jobs that would deliver either result.
+    await unrestricted(async (tx) => {
+      await tx.$executeRaw`CREATE FUNCTION checkpoint() RETURNS trigger LANGUAGE plpgsql AS $$
+     BEGIN PERFORM pg_advisory_xact_lock(4700 + NEW.title::integer); RETURN NEW; END $$`;
+      await tx.$executeRaw`CREATE TRIGGER checkpoint BEFORE INSERT ON task FOR EACH ROW EXECUTE FUNCTION checkpoint()`;
+    });
+    await holdDeliveries();
+    for (const index of [1, 2]) {
+      await db.$transaction(
+        async (tx) => {
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(4700 + ${index}::integer)`;
+          const worker = await startWorkerProcess();
+          if (index === 1) {
+            await owner.ask(
+              endpoints.ask,
+              { workspaceId, conversationId },
+              { agentId, shared: true, question },
+            );
+          }
+          await vi.waitFor(
+            async () => {
+              const rows = await tx.$queryRaw<
+                Array<{ pid: number }>
+              >`SELECT pid FROM pg_locks WHERE NOT granted AND pg_backend_pid()=ANY(pg_blocking_pids(pid))`;
+              expect(rows.length).toBeGreaterThan(0);
+            },
+            { timeout: 20_000 },
+          );
+          await worker.end("SIGKILL");
+        },
+        { timeout: 30_000 },
+      );
+      const { tasks, log } = await stored(workspaceId);
+      expect(tasks).toHaveLength(index - 1);
+      expect(log.filter((it) => it.kind === "result")).toHaveLength(index - 1);
+      expect(
+        log.filter((it) => it.kind === "step" && it.conversationId === conversationId),
+      ).toHaveLength(1);
+    }
+    const worker = await startWorkerProcess();
+    await vi.waitFor(
+      async () => {
+        const { tasks, runs } = await stored(workspaceId);
+        expect(tasks.filter((it) => it.endedAt)).toHaveLength(2);
+        expect(runs.filter((it) => it.status === "complete")).toHaveLength(3);
+      },
+      { timeout: 25_000, interval: 200 },
+    );
+    await worker.end("SIGKILL");
+    await unrestricted(async (tx) => {
+      await tx.$executeRaw`DROP FUNCTION checkpoint() CASCADE`;
+    });
+    expect(await releaseDeliveries()).toBeGreaterThanOrEqual(2);
+    await Promise.all([startWorkerProcess(), startWorkerProcess()]);
+    await vi.waitFor(
+      async () => {
+        const { tasks, runs, log } = await stored(workspaceId);
+        expect(runs.map((it) => it.status)).toEqual(Array.from({ length: 4 }, () => "complete"));
+        expect(tasks.map((it) => it.agentId).toSorted()).toEqual([finance, writer].toSorted());
+        expect(log.filter((it) => it.kind === "result")).toHaveLength(2);
+        expect(log.filter((it) => it.kind === "results")).toMatchObject([
+          { content: { done: [{}, {}] } },
+        ]);
+      },
+      { timeout: 15_000, interval: 200 },
+    );
   },
 );

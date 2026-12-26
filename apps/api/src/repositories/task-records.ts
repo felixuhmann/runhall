@@ -1,0 +1,83 @@
+import type { Prisma, Transaction } from "@company/db";
+import type { Queue } from "./queue.ts";
+
+type Task = Prisma.TaskModel;
+
+export function taskRecords(tx: Transaction, workspaceId: string, queue: Queue) {
+  return {
+    /** Both the edge and the thread are new, and are committed with the caller's receipt. */
+    create: async (
+      task: Omit<Prisma.TaskCreateManyInput, "workspaceId">,
+      thread: Omit<Prisma.ConversationCreateManyInput, "workspaceId">,
+    ) => {
+      await tx.conversation.createMany({ data: { workspaceId, ...thread } });
+      await tx.task.createMany({ data: { workspaceId, ...task } });
+    },
+
+    of: (conversationId: string) =>
+      tx.task.findUnique({
+        where: { workspaceId_conversationId: { workspaceId, conversationId } },
+      }),
+
+    find: (id: string) => tx.task.findUnique({ where: { workspaceId_id: { workspaceId, id } } }),
+
+    from: (callerConversationId: string, onlyOpen = false) =>
+      tx.task.findMany({
+        where: { workspaceId, callerConversationId, ...(onlyOpen && { reportedAt: null }) },
+        orderBy: [{ step: "asc" }, { createdAt: "asc" }],
+      }),
+
+    visible: (callerConversationId: string) =>
+      tx.task.findMany({
+        where: { workspaceId, callerConversationId },
+        orderBy: [{ step: "asc" }, { createdAt: "asc" }],
+        include: {
+          agent: { select: { name: true, face: true } },
+          thread: {
+            select: {
+              id: true,
+              runs: {
+                take: 1,
+                orderBy: { createdAt: "desc" },
+                select: { status: true, draft: true },
+              },
+            },
+          },
+        },
+      }),
+
+    /** A result is fixed before a later conversation in the task thread can add to it. */
+    lastReply: async (runId: string) =>
+      (
+        await tx.event.findFirst({
+          where: { workspaceId, runId, kind: { in: ["step", "stopped"] } },
+          orderBy: { position: "desc" },
+          select: { position: true },
+        })
+      )?.position ?? null,
+
+    update: (
+      id: string,
+      data: Pick<Task, "state" | "waitingFor" | "handOffs" | "endedAt" | "resultPosition">,
+    ) => tx.task.updateMany({ where: { workspaceId, id, endedAt: null }, data }),
+
+    report: (ids: Array<string>) =>
+      tx.task.updateMany({
+        where: { workspaceId, id: { in: ids }, reportedAt: null },
+        data: { reportedAt: new Date() },
+      }),
+
+    stop: (callerConversationId: string) =>
+      tx.task.updateManyAndReturn({
+        where: { workspaceId, callerConversationId, reportedAt: null, endedAt: null },
+        data: { state: "stopped", waitingFor: null, endedAt: new Date(), reportedAt: new Date() },
+        select: { conversationId: true },
+      }),
+
+    notify: (conversationId: string) =>
+      queue.addThreadJob(tx, { kind: "deliver", workspaceId, conversationId }),
+
+    withAgent: (id: string) =>
+      tx.$queryRaw<Array<{ id: string }>>`SELECT task_threads_of(${id}::uuid) AS id`,
+  };
+}

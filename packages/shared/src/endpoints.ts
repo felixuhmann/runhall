@@ -9,6 +9,7 @@ import {
   modelInput,
   offeredModel,
   askInput,
+  mentions,
   askModel,
   budget,
   changeRoleInput,
@@ -274,6 +275,7 @@ export const endpoints = {
   },
 
   /** Those the caller can use or edit, by name. */
+  mentions: { method: "GET", path: `${agentPath}/mentions`, input: nothing, output: mentions },
   agents: {
     method: "GET",
     path: `${workspacePath}/agents`,
@@ -402,7 +404,13 @@ export const endpoints = {
     input: sayInput,
     output: conversation,
   },
-  /** Keeps the text so far. Stopping a run that has ended changes nothing. */
+  stopTask: {
+    method: "POST",
+    path: `${conversationPath}/tasks/:taskId/stop`,
+    input: nothing,
+    output: conversation,
+  },
+  /** Stops the named run and its open tasks, also when the run itself has ended. */
   stopRun: {
     method: "POST",
     path: `${conversationPath}/stop`,
