@@ -171,6 +171,27 @@ describe.concurrent("asking", () => {
     expect(answer).toMatchObject({ text: expect.stringContaining("Quillfeather") });
   });
 
+  it("names the parent and the related pages, as far as the person who asks can read them", async () => {
+    const workspaceId = await team("researcher");
+    const only = { kind: "selected" as const, readerIds: [], roleIds: [] };
+    const parent = await addPage(owner, workspaceId, { title: "Handbook" });
+    const open = await addPage(owner, workspaceId, { title: "Refunds" });
+    const secret = await addPage(owner, workspaceId, { title: "Pricing", access: only });
+    const { id } = await addPage(owner, workspaceId, {
+      parentId: parent.id,
+      body: `See <page:${open.id}>, [this](page:${open.id}) and <page:${secret.id}>.`,
+    });
+    await untilRun(member, await askNew(member, workspaceId, `Open ${id}`), "complete");
+    const { messages } = z
+      .object({ messages: z.array(z.object({ role: z.string(), content: z.unknown() })) })
+      .parse(requestsAbout(id).at(-1)?.body);
+    const result = messages.find(({ role }) => role === "tool")?.content;
+    expect(JSON.parse(String(result))).toMatchObject({
+      parent: { id: parent.id, title: "Handbook" },
+      related: [{ id: open.id, title: "Refunds" }],
+    });
+  });
+
   it("hands out a long page in parts", async () => {
     const workspaceId = await team("researcher");
     const { id } = await addPage(owner, workspaceId, { body: "x".repeat(19_999) + "🙂end" });

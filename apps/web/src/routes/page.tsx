@@ -10,6 +10,7 @@ import { Boundary } from "@/components/boundary";
 import { Confirm } from "@/components/confirm";
 import { Markdown } from "@/components/markdown";
 import { MoveDialog } from "@/components/move-dialog";
+import { PageRelations } from "@/components/page-relations";
 import { Screen } from "@/components/screen";
 import { VisibilityMenu } from "@/components/visibility-menu";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -104,6 +105,7 @@ function PageView({ page, onDraft }: { page: Page; onDraft: (isUnsaved: boolean)
     >
       {note}
       <PageBody text={page.body} />
+      <PageRelations workspaceId={workspace.id} pageId={page.id} />
     </Screen>
   );
   return (

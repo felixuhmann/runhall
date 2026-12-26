@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { SEARCH_LIMIT } from "@company/shared";
+import { SEARCH_LIMIT, linkedPageIds } from "@company/shared";
 import type {
   CreatePageInput,
   MovePageInput,
@@ -116,6 +116,26 @@ export function readPage(
   return enter(database, { userId: actor.id, workspaceId }, (entry) =>
     describePage(entry, actor, pageId),
   );
+}
+
+/** With the names of the page above it and of the pages its text links to, as far as this person can read them. */
+export function readPageWithRelations(
+  { database }: Runtime,
+  actor: Reader,
+  { workspaceId, pageId }: Target,
+) {
+  return enter(database, { userId: actor.id, workspaceId }, async (entry) => {
+    const page = await describePage(entry, actor, pageId);
+    const pages = await entry.records.pages.live();
+    const named = (ids: Array<string | null>) =>
+      ids.flatMap((id) => {
+        const found = pages.find((listed) => listed.id === id);
+        return found ? { id: found.id, title: found.title } : [];
+      });
+    const [parent] = named([page.parentId]);
+    const related = named(linkedPageIds(page.body).filter((id) => id !== pageId));
+    return { ...page, parent, related };
+  });
 }
 
 export function createPage(

@@ -171,7 +171,7 @@ As a teammate, I want to organize our knowledge by editing linked pages so peopl
 
 1. Opening the brain lands on the workspace home page. Its default Meetings and Issues links open the existing records. Ask the brain starts a conversation from the sidebar.
 2. Edit Markdown, save it and follow a link from the rendered page or the sidebar. Type `/page` to add a page below the open one, with a link to it that shows its current title. A new page appears in the sidebar at once and saves by itself. Undo and History lead back to earlier text.
-3. Links can point to an existing page without duplicating it. Drag pages in the sidebar to order them or put one below another. A page cannot go below itself, and a circular link cannot produce an infinite sidebar. Pages outside the reader’s access stay hidden.
+3. Links can point to an existing page without duplicating it. Drag pages in the sidebar to order them or put one below another. A page cannot go below itself, and a circular link cannot produce an infinite sidebar. A page ends with its parent page and the pages its text links to, and agents that read it get both. Pages outside the reader’s access stay hidden.
 4. A new project has a linked home using the same Markdown editor. Follow a link back to its project without creating another copy.
 
 ## MEM-17 Recover a deleted page

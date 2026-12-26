@@ -40,6 +40,9 @@ const below = (page: Page, parent: string, title: string) =>
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const link = (page: Page, name: string) =>
   page.getByRole("main").getByRole("link", { name, exact: true });
+/** What stands at the end of a page under this label. */
+const relations = (page: Page, label: string) =>
+  page.getByRole("region", { name: label }).getByRole("link");
 const unavailable = (page: Page) => heading(page, "This item is unavailable");
 
 const textOf = (page: Page) => page.getByRole("textbox", { name: "Text", exact: true });
@@ -570,6 +573,14 @@ test("a page added with / links to itself by its current title", async ({ browse
   await inList(mira, "Handbook").click();
   await expect(heading(mira, "Handbook")).toBeVisible();
   await expect(textOf(mira)).toHaveText(/^Read this first: Refunds/u);
+  await expect(relations(mira, "Related pages")).toHaveText(["Refunds"]);
+  await expect(relations(mira, "Parent page")).toHaveCount(0);
+  await relations(mira, "Related pages").click();
+  await expect(heading(mira, "Refunds")).toBeVisible();
+  await expect(relations(mira, "Parent page")).toHaveText(["Handbook"]);
+  await expect(relations(mira, "Related pages")).toHaveCount(0);
+  await relations(mira, "Parent page").click();
+  await expect(heading(mira, "Handbook")).toBeVisible();
   const id = pathname.split("/").at(-1);
   expect((await stored(mira)).body.trim()).toBe(`Read this first: <page:${id}>`);
 
@@ -586,6 +597,7 @@ test("a page added with / links to itself by its current title", async ({ browse
   await expect(mira.getByText(/^Only Mira Klein · Edited by/u)).toBeVisible();
   await ana.goto(handbook);
   await expect(link(ana, "A page you cannot open")).toBeVisible();
+  await expect(relations(ana, "Related pages")).toHaveCount(0);
 });
 
 test("pages are ordered and nested by dragging, or from their menu", async ({ browser }) => {
