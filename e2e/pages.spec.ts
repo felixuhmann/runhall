@@ -497,6 +497,12 @@ test("leaving a page saves it first, and asks only when that fails", async ({ br
   const { page } = mira;
   await signUp(mira);
   await page.goto((await createWorkspace(page, "Forma Studio")) + "/inbox");
+  const plan = await send(page, "POST", pagesApi(page), {
+    title: "Plan",
+    body: "",
+    parentId: null,
+    access: { kind: "everyone" },
+  });
   await page.getByRole("link", { name: "Company brain" }).click();
   await textOf(page).fill("Written in a hurry");
   await page.getByRole("link", { name: "Inbox" }).click();
@@ -532,8 +538,17 @@ test("leaving a page saves it first, and asks only when that fails", async ({ br
   await closing;
   await expect(textOf(page)).toHaveText("A long draft");
 
+  // The draft was given up, so it does not stand in the way of what the next page has to say.
+  const { origin } = new URL(page.url());
+  await page.request.delete(`${pagesApi(page)}/${plan.id}`, { headers: { origin } });
+  await inList(page, "Plan").click();
+  await button(page, "Leave without saving").click();
+  await expect(unavailable(page)).toBeVisible();
+
+  await inList(page, "Home").click();
+  await textOf(page).fill("A long draft");
   await choose(page, mira.name, "Sign out");
-  await dialog.getByRole("button", { name: "Leave without saving" }).click();
+  await button(page, "Leave without saving").click();
   await expect(heading(page, "Sign in")).toBeVisible();
 });
 
