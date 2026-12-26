@@ -4,6 +4,7 @@ import type { Transaction } from "@company/db";
 import { z } from "zod";
 import { openCalls, readEvent, tokensOf } from "../domain/run.ts";
 import { actorFields, nameOf } from "./actor-records.ts";
+import { hasSeenNote, isAboutNote, withoutNotes } from "../domain/remember.ts";
 import type { Draft, Reason, RunEvent, Step, Summary } from "../domain/run.ts";
 import { modelRecords } from "./model-records.ts";
 import { pickedModel, unlessModelRemoved } from "./picked-model.ts";
@@ -33,6 +34,14 @@ interface Said {
 interface Note extends Omit<Said, "delegateTo"> {
   to: Array<string>;
 }
+
+const eventFields = {
+  position: true,
+  runId: true,
+  kind: true,
+  content: true,
+  run: { select: { forId: true } },
+} satisfies Prisma.EventSelect;
 
 /** The right to write a run, until another worker takes it. */
 export interface Claim extends RunKey {
@@ -74,6 +83,41 @@ export const OPEN: Array<RunStatus> = ["queued", "running", "paused"];
 export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
   const held = ({ runId, claim }: Claim) =>
     ({ workspaceId, id: runId, claim, status: "running" }) satisfies Prisma.RunWhereInput;
+
+  /**
+   * Events as `personId` may read them. Null leaves out everything that was said about a note, for
+   * what others can read later.
+   */
+  const readable = async (
+    rows: Array<Prisma.EventGetPayload<{ select: typeof eventFields }>>,
+    conversationId: string,
+    personId: string | null,
+  ) => {
+    const events = rows.map(({ position, runId, run: { forId }, ...stored }) => ({
+      position,
+      runId,
+      forId,
+      event: readEvent(stored),
+    }));
+    if (
+      personId === null ||
+      !events.some(({ event }) => isAboutNote(event) || hasSeenNote(event))
+    ) {
+      return withoutNotes(
+        events,
+        personId === null ? null : { id: personId, revisions: new Set() },
+      );
+    }
+    const notes = await tx.$queryRaw<Array<{ revision: number }>>`
+      SELECT n."revision" FROM "person_note" n
+      JOIN "conversation" c ON c."workspace_id" = n."workspace_id" AND c."agent_id" = n."agent_id"
+      WHERE c."workspace_id" = ${workspaceId}::uuid AND c."id" = ${conversationId}::uuid
+        AND n."user_id" = ${personId}::uuid`;
+    return withoutNotes(events, {
+      id: personId,
+      revisions: new Set(notes.map(({ revision }) => revision)),
+    });
+  };
 
   /** Needs the lock on the run that changing it gives, so that two events never get the same position. */
   const append = async ({ conversationId, runId }: RunKey, { kind, content }: RunEvent) => {
@@ -204,6 +248,7 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
         .map((it) => ({ ...it, step: row.position }));
     },
 
+    /** Without what was said about a note, because others can read the answer later. */
     resultsOf: async (conversationId: string, step: number) => {
       const rows = await tx.event.findMany({
         where: {
@@ -212,11 +257,11 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
           kind: "result",
           content: { path: ["step"], equals: step },
         },
+        select: eventFields,
       });
-      return rows.flatMap((row) => {
-        const event = readEvent(row);
-        return event.kind === "result" ? [event.content] : [];
-      });
+      return (await readable(rows, conversationId, null)).flatMap(({ event }) =>
+        event.kind === "result" ? [event.content] : [],
+      );
     },
 
     /** Returns false when the model was removed in the meantime. Only a public agent has shared threads. */
@@ -300,12 +345,13 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
           kind: "private" | "public";
           name: string;
           instructions: string;
+          forId: string;
           person: string;
           workspace: string;
         }>
       >`
-        SELECT c."agent_kind"::text AS "kind", a."name", v."instructions", u."name" AS "person",
-          w."name" AS "workspace"
+        SELECT c."agent_kind"::text AS "kind", a."name", v."instructions", r."for_id" AS "forId",
+          u."name" AS "person", w."name" AS "workspace"
         FROM "run" r
         JOIN "conversation" c ON c."workspace_id" = r."workspace_id" AND c."id" = r."conversation_id"
         JOIN "agent_version" v
@@ -433,25 +479,23 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
         },
       }),
 
-    events: async (conversationId: string, after = 0) => {
+    /** `personId` is whoever reads them, or the person that the model works for. */
+    events: async (conversationId: string, personId: string | null, after = 0) => {
       const rows = await tx.event.findMany({
         where: { workspaceId, conversationId, position: { gt: after } },
-        select: { position: true, runId: true, kind: true, content: true },
+        select: eventFields,
         orderBy: { position: "asc" },
       });
-      return rows.map(({ position, runId, ...stored }) => ({
-        position,
-        runId,
-        event: readEvent(stored),
-      }));
+      return readable(rows, conversationId, personId);
     },
 
-    event: async (conversationId: string, position: number) => {
+    event: async (conversationId: string, position: number, personId: string | null) => {
       const stored = await tx.event.findUnique({
         where: { workspaceId_conversationId_position: { workspaceId, conversationId, position } },
-        select: { kind: true, content: true },
+        select: eventFields,
       });
-      return stored && readEvent(stored);
+      const [found] = await readable(stored ? [stored] : [], conversationId, personId);
+      return found?.event;
     },
 
     /** The latest run. It stays as it is until the transaction ends. */

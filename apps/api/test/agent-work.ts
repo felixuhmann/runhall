@@ -11,8 +11,8 @@ const runtime = createRuntime(options);
 afterAll(() => Promise.all([runtime.database.close(), runtime.modelFetch.close()]));
 
 /**
- * What a tool will do in the latest run of a thread with an agent. No tool calls these services
- * yet, so the tests enter as the worker does and call them.
+ * What the tools of the latest run of a thread do, without a model that calls them. A test can so
+ * choose the moment, and make two calls at once.
  */
 export async function agentIn({ workspaceId, conversationId }: Target) {
   const { database } = runtime;
@@ -33,35 +33,22 @@ export async function agentIn({ workspaceId, conversationId }: Target) {
   const writer = { reader, agentId, runId: run.id };
   return {
     write: (input: Partial<Parameters<typeof writePage>[2]>) =>
-      enterAs(
-        database,
-        workspaceId,
-        reader,
-        ({ records }) =>
-          writePage(records, writer, {
-            title: "Report",
-            body: "Zebra costs",
-            parentId: null,
-            readers: "everyone",
-            ...input,
-          }),
-        "shared",
+      enterAs(database, workspaceId, reader, ({ records }) =>
+        writePage(records, writer, {
+          title: "Report",
+          body: "Zebra costs",
+          parentId: null,
+          readers: "everyone",
+          ...input,
+        }),
       ),
     edit: (pageId: string, ...edits: Array<Edit>) =>
-      enterAs(
-        database,
-        workspaceId,
-        reader,
-        ({ records }) => editPage(records, writer, { pageId, edits }),
-        "shared",
+      enterAs(database, workspaceId, reader, ({ records }) =>
+        editPage(records, writer, { pageId, edits }),
       ),
     remember: (...edits: Array<Edit>) =>
-      enterAs(
-        database,
-        workspaceId,
-        reader,
-        ({ records }) => editNote(records, { agentId, userId: run.forId }, edits),
-        "shared",
+      enterAs(database, workspaceId, reader, ({ records }) =>
+        editNote(records, { agentId, userId: run.forId }, edits),
       ),
   };
 }

@@ -469,6 +469,17 @@ export const lookup = z.discriminatedUnion("kind", [
   }),
   z.object({ kind: z.literal("step"), position: z.int() }),
 ]);
+/** What a call of an agent changed. */
+export const change = z.discriminatedUnion("kind", [
+  /** `page` is null when nothing was saved. */
+  z.object({
+    kind: z.literal("page"),
+    isNew: z.boolean(),
+    page: z.object({ id, title: z.string() }).nullable(),
+  }),
+  /** Its note about this person. Only they can read what it says. */
+  z.object({ kind: z.literal("note"), about: id, isSaved: z.boolean() }),
+]);
 const reply = z.object({ text: z.string(), lookups: z.array(lookup) });
 const position = z.int();
 export const pauseReason = z.enum([
@@ -495,7 +506,8 @@ export const conversationEvent = z.discriminatedUnion("kind", [
     done: z.array(z.object({ taskId: id, state: z.enum(["complete", "stopped"]) })),
     waiting: z.array(id),
   }),
-  z.object({ position, kind: z.literal("result") }),
+  /** A call that changes something has ended. Null when the change shows elsewhere or not at all. */
+  z.object({ position, kind: z.literal("result"), change: change.nullable() }),
   z.object({
     position,
     kind: z.literal("question"),
@@ -615,7 +627,7 @@ export const conversationList = z.object({
   next: place.nullable(),
 });
 
-/** What each lookup of one step gave the model, as Markdown, in the order of the lookups. */
+/** What each lookup of one step gave the model, or one change, as Markdown, in the order of the lookups. */
 export const stepResults = z.object({ results: z.array(z.string()) });
 
 export type AgentInput = z.infer<typeof agentInput>;
@@ -631,6 +643,7 @@ export type AskInput = z.infer<typeof askInput>;
 export type SayInput = z.infer<typeof sayInput>;
 export type StopInput = z.infer<typeof stopInput>;
 export type Lookup = z.infer<typeof lookup>;
+export type Change = z.infer<typeof change>;
 export type Reply = z.infer<typeof reply>;
 export type ConversationEvent = z.infer<typeof conversationEvent>;
 export type RunStatus = z.infer<typeof runStatus>;

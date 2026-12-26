@@ -283,8 +283,8 @@ describe.concurrent("an agent that writes", () => {
     expect(revisions).toHaveLength(2);
     const same = await desk.edit(pageId, { old: "One", new: "One" });
     expect(same).toMatchObject({
-      text: expect.stringContaining("already says"),
-      page: { revision: 1 },
+      text: "The page already says this. Nothing was saved.",
+      page: null,
     });
   });
 

@@ -346,7 +346,8 @@ describe.concurrent("an agent that changes its note", () => {
       ];
       await expect(one.remember({ old: "", new: "Likes tables" })).resolves.toEqual({
         isSaved: true,
-        text: "Saved. The note has 12 of 2,000 characters.",
+        revision: expect.any(Number),
+        text: "Saved. Your note about Jay has 12 of 2,000 characters.",
       });
       const results = await Promise.all([
         one.remember({ old: "tables", new: "short tables" }),
@@ -367,13 +368,15 @@ describe.concurrent("an agent that changes its note", () => {
     const desk = await agentIn(await threadFor(jay, agent));
     await expect(desk.remember({ old: "Tables", new: "Lists" })).resolves.toEqual({
       isSaved: false,
-      text: "The old text of edit 1 is not in the note, which may have changed since you read it. An old text has to be exact, with its quotes, dashes and spaces. Nothing was saved. The note has 0 of 2,000 characters.",
+      revision: 0,
+      text: "The old text of edit 1 is not in the note, which may have changed since you read it. An old text has to be exact, with its quotes, dashes and spaces. Nothing was saved. Your note about Jay has 0 of 2,000 characters.",
     });
     const text = `Tables. ${"x".repeat(1990)}`;
-    await jay.ask(endpoints.saveNote, agent, { text, baseRevision: 0 });
+    const { revision } = await jay.ask(endpoints.saveNote, agent, { text, baseRevision: 0 });
     await expect(desk.remember({ old: "", new: "Works in Finance" })).resolves.toEqual({
       isSaved: false,
-      text: `With this the note would have 2,015 of 2,000 characters. Shorten or remove something in the same call. Nothing was saved. The note has 1,998 of 2,000 characters and says:\n\n${text}`,
+      revision,
+      text: `With this the note would have 2,015 of 2,000 characters. Shorten or remove something in the same call. Nothing was saved. Your note about Jay has 1,998 of 2,000 characters and says:\n\n${text}`,
     });
     // What counts is the note after all edits.
     await expect(
@@ -396,6 +399,7 @@ describe.concurrent("an agent that changes its note", () => {
     );
     await expect(desk.remember({ old: "", new: "Likes tables" })).resolves.toEqual({
       isSaved: false,
+      revision: 0,
       text: "The person this note is about has left the workspace. Nothing was saved.",
     });
     await expect(rowsOf(agent)).resolves.toEqual([]);

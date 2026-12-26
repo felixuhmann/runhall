@@ -210,7 +210,7 @@ const thoughtFor = (length: number) =>
 
 /** The size of the next request, when it is for run `runId`. */
 const sizeFor = (runId: string, ...events: Array<RunEvent>) => {
-  const kept = withoutOldReasoning(saved(...events), { runId, model: SCRIPTED, note: null });
+  const kept = withoutOldReasoning(saved(...events), { runId, model: SCRIPTED });
   return contextSize(saved(...events), kept, toMessages(kept));
 };
 const sizeOf = (...events: Array<RunEvent>) => sizeFor("run", ...events);
@@ -305,9 +305,7 @@ describe("reasoning", () => {
     { runId: "current", position: 5, event: step([thought], { model: "other" }) },
     { runId: "current", position: 6, event: step([thought], { connectionId: randomUUID() }) },
   ];
-  const sent = toMessages(
-    withoutOldReasoning(rows, { runId: "current", model: SCRIPTED, note: null }),
-  );
+  const sent = toMessages(withoutOldReasoning(rows, { runId: "current", model: SCRIPTED }));
 
   it("stays only with steps of the current answer, and of its model at its endpoint", () => {
     expect(
@@ -315,22 +313,6 @@ describe("reasoning", () => {
         JSON.stringify(content).includes("Hidden") ? [position] : [],
       ),
     ).toEqual([4]);
-  });
-
-  it("stays only with steps whose request had the same note as the next one", () => {
-    const steps = [
-      { runId: "current", position: 3, event: question("Then?") },
-      { runId: "current", position: 4, event: step([thought], { note: 7 }) },
-      { runId: "current", position: 5, event: step([thought]) },
-    ];
-    const thinking = (note: number | null) =>
-      toMessages(withoutOldReasoning(steps, { runId: "current", model: SCRIPTED, note })).flatMap(
-        ({ position, content }) =>
-          /Hidden.*signed/u.test(JSON.stringify(content)) ? [position] : [],
-      );
-    expect(thinking(7)).toEqual([4]);
-    // They cleared it. What the model thought since then never saw the note.
-    expect(thinking(null)).toEqual([5]);
   });
 
   it("leaves out thought signatures, and keeps the text and the tool calls", () => {

@@ -150,6 +150,12 @@ export function readPageWithRelations(
       title: row.title,
       body: row.body,
       lastEdit: { by: row.savedBy, at: row.savedAt.toISOString() },
+      readers: row.selected
+        ? {
+            people: row.selected.readers.map(({ name }) => name),
+            roles: row.selected.roles.map(({ name }) => name),
+          }
+        : ("everyone" as const),
     };
     const pages = await records.pages.live();
     const named = (ids: Array<string | null>) =>

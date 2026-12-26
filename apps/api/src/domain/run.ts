@@ -1,5 +1,5 @@
 import { pauseReason } from "@company/shared";
-import type { AskModel, ConversationEvent, PauseReason, Reply, Run } from "@company/shared";
+import type { AskModel, Change, ConversationEvent, PauseReason, Reply, Run } from "@company/shared";
 import { modelMessageSchema } from "ai";
 import type { AssistantModelMessage, ModelMessage, ToolModelMessage } from "ai";
 import { z } from "zod";
@@ -7,7 +7,9 @@ import { estimateTokens, summaryMessage } from "./compaction.ts";
 import type { Placed } from "./compaction.ts";
 import { CLAIM_LIMIT, REPEATS } from "./limits.ts";
 import { assignment, reports, resultsMessage, taskMessage } from "./task.ts";
-import { lookupOf, resultOf } from "./lookup.ts";
+import { lookupOf, resultOf, writtenBy } from "./lookup.ts";
+import { withoutReasoning } from "./reasoning.ts";
+import { isAboutNote, isLeftOut, remembered } from "./remember.ts";
 
 const text = z.object({ text: z.string() });
 /** What a person said, and the actor who said it. */
@@ -56,7 +58,7 @@ const runEvent = z.discriminatedUnion("kind", [
       /** The whole reply with its reasoning and tool results, because some providers need it back. */
       messages: z.array(modelMessageSchema),
       instructions: z.int(),
-      /** The revision of the note about the person that its request had. */
+      /** The newest version of the note about the person that its request had shown. */
       note: z.int().nullable(),
       /** The position of the newest event when it began. */
       seen: z.int(),
@@ -172,7 +174,10 @@ function callsOf({ event }: Saved): string | null {
   const calls =
     event.kind === "step"
       ? partsOf(event.content.messages).flatMap((part) =>
-          part.type === "tool-call" ? [[part.toolName, part.input]] : [],
+          part.type === "tool-call"
+            ? // Two calls that are left out look alike and were not.
+              [[part.toolName, isLeftOut(part.toolName, part.input) ? part.toolCallId : part.input]]
+            : [],
         )
       : [];
   return calls.length > 0 ? JSON.stringify(calls) : null;
@@ -276,34 +281,19 @@ function messagesOf(
   return wordsOf(row, names, shared);
 }
 
-function withoutReasoning(message: ModelMessage): ModelMessage {
-  if (message.role !== "assistant" || typeof message.content === "string") {
-    return message;
-  }
-  return {
-    role: "assistant",
-    content: message.content
-      .filter(({ type }) => type !== "reasoning" && type !== "reasoning-file")
-      // Thought signatures and the like travel in the options of a part.
-      .map((part) => ("providerOptions" in part ? { ...part, providerOptions: {} } : part)),
-  };
-}
-
 /**
  * A model gets back what it thought only until its answer is done. Newer models refuse their old
- * reasoning once anything before it changed, and another model cannot read it. So a step keeps it only
- * while its note is the one of the next request: a cleared note must not come back in a thought.
+ * reasoning once anything before it changed, and another model cannot read it.
  */
 export function withoutOldReasoning<Row extends Saved & { runId: string }>(
   saved: Array<Row>,
-  current: { runId: string; model: AskModel; note: number | null },
+  current: { runId: string; model: AskModel },
 ): Array<Row> {
   return saved.map((row) => {
     const { event, runId } = row;
     if (
       event.kind !== "step" ||
       (runId === current.runId &&
-        event.content.note === current.note &&
         event.content.connectionId === current.model.connectionId &&
         event.content.model === current.model.model)
     ) {
@@ -417,7 +407,20 @@ export function usedBy(own: Array<Saved>, isCutOff: boolean): Run["used"] {
   };
 }
 
-export function toScreen({ position, event, runId }: OfRun): ConversationEvent {
+function changeOf(event: Extract<RunEvent, { kind: "result" }>, forId: string): Change | null {
+  if (isAboutNote(event)) {
+    const { data } = remembered.safeParse(event.content.output);
+    return { kind: "note", about: forId, isSaved: data?.isSaved ?? false };
+  }
+  return writtenBy(event.content);
+}
+
+export function toScreen({
+  position,
+  event,
+  runId,
+  forId,
+}: OfRun & { forId: string }): ConversationEvent {
   const { kind, content } = event;
   switch (kind) {
     case "question":
@@ -430,7 +433,7 @@ export function toScreen({ position, event, runId }: OfRun): ConversationEvent {
         delegateTo: content.delegateTo,
       };
     case "result":
-      return { position, kind };
+      return { position, kind, change: changeOf(event, forId) };
     case "results":
       return {
         position,
@@ -484,6 +487,10 @@ export const replyOf = (messages: Array<ModelMessage>): Reply => ({
   lookups: lookupsOf(messages).map(({ lookup }) => lookup),
 });
 
-/** What the lookups of a step gave the model. Other events have none. */
+/** What the lookups of a step gave the model, or a call that changed something. */
 export const resultsIn = ({ kind, content }: RunEvent): Array<string> =>
-  kind === "step" ? lookupsOf(content.messages).map(({ output }) => resultOf(output)) : [];
+  kind === "step"
+    ? lookupsOf(content.messages).map(({ output }) => resultOf(output))
+    : kind === "result"
+      ? [resultOf(content.output)]
+      : [];

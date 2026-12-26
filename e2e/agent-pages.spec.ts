@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { endpoints } from "../packages/shared/src/index.ts";
-import { databaseUrl, runSql } from "../scripts/fresh-database.mjs";
 import { callApi, choose, confirm, heading, pickModel, test, workspaceIn } from "./person.ts";
 
 const link = (page: Page, name: string) =>
@@ -17,8 +16,8 @@ const comeBack = (page: Page) =>
   page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
 
 /** Two people with an agent of Mira that everyone uses. */
-async function withDesk(mira: Page, workspace: string) {
-  await pickModel(mira, workspace, "works");
+async function withDesk(mira: Page, workspace: string, name = "works") {
+  await pickModel(mira, workspace, name);
   const workspaceId = workspaceIn(workspace);
   const target = { workspaceId, agentId: randomUUID() };
   const { default: model } = await callApi(mira, endpoints.modelChoices, { workspaceId }, null);
@@ -42,44 +41,35 @@ async function changeNote(
   await callApi(page, endpoints.saveNote, target, { text, baseRevision: revision });
 }
 
-/**
- * Saves a version of a page as an agent will. No tool of an agent writes pages yet, so this puts
- * the version there, with the run it comes from.
- */
-async function saveAsAgent(pageId: string, agentId: string, conversationId: string, body: string) {
-  await runSql(
-    databaseUrl("runhall_test_e2e"),
-    `WITH saved AS (
-      INSERT INTO "page_revision" ("workspace_id", "page_id", "number", "title", "body", "author_id", "run_id")
-      SELECT p."workspace_id", p."id", p."revision" + 1, 'Report', '${body}', '${agentId}', r."id"
-      FROM "page" p JOIN "run" r ON r."workspace_id" = p."workspace_id"
-      WHERE p."id" = '${pageId}' AND r."conversation_id" = '${conversationId}'
-      RETURNING "page_id", "number"
-    )
-    UPDATE "page" SET "revision" = saved."number" FROM saved WHERE "id" = saved."page_id"`,
-  );
+const threads = (page: Page) => page.getByRole("navigation", { name: "Threads" });
+const steps = (page: Page) => page.getByRole("list", { name: "Steps" });
+const answer = (page: Page) => page.getByRole("region", { name: "Answer" }).last();
+
+async function say(page: Page, message: string) {
+  await page.getByLabel("Message").fill(message);
+  await button(page, "Send").click();
 }
 
-test("a page of an agent leads to its thread, and an earlier version comes back", async ({
+test("an agent writes and changes a page, which leads to its thread, and an earlier version comes back", async ({
   team: { mira, ana, workspace },
 }) => {
-  const { workspaceId, agentId } = await withDesk(mira, workspace);
-  const { id: pageId } = await callApi(
-    mira,
-    endpoints.createPage,
-    { workspaceId },
-    { title: "Report", body: "Costs fell.", parentId: null, access: { kind: "everyone" } },
-  );
-  const thread = { workspaceId, conversationId: randomUUID() };
-  await callApi(mira, endpoints.ask, thread, {
-    agentId,
-    shared: false,
-    question: "Write the report",
-  });
-  const address = `${workspace}/brain/${pageId}`;
-  await ana.goto(address);
+  const { agentId } = await withDesk(mira, workspace, "scribe");
+  await mira.goto(`${workspace}/agents/${agentId}`);
+  await button(mira, "Who sees this thread: Shared").click();
+  await mira.getByRole("menuitemradio", { name: /^Only me/u }).click();
+  await say(mira, "Write the report");
+  await expect(answer(mira)).toContainText("Created the page Report.");
+  await button(mira, "Wrote 1 page").click();
+  await button(mira, "Wrote Report").click();
+  await link(mira, "Open Report").click();
+  await expect(textOf(mira)).toHaveText("Costs fell.");
+  await expect(mira.getByText(/Edited by 🧮 Finance desk/u)).toBeVisible();
+  await ana.goto(mira.url());
   await expect(textOf(ana)).toHaveText("Costs fell.");
-  await saveAsAgent(pageId, agentId, thread.conversationId, "Costs rose.");
+
+  await mira.goBack();
+  await say(mira, "Change it, the costs rose");
+  await expect(answer(mira)).toContainText("Saved the page Report.");
 
   // Her open editor takes the change of an agent like that of a teammate.
   await comeBack(ana);
@@ -90,10 +80,9 @@ test("a page of an agent leads to its thread, and an earlier version comes back"
   await expect(ana.getByRole("row", { name: /^Version 2/u })).toContainText("Finance desk");
   await expect(link(ana, "Open thread")).toHaveCount(0);
 
-  await mira.goto(address);
-  await expect(mira.getByText(/Edited by 🧮 Finance desk/u)).toBeVisible();
+  await link(mira, "Report").last().click();
   await choose(mira, "More actions", "History");
-  await link(mira, "Open thread").click();
+  await link(mira, "Open thread").first().click();
   await expect(heading(mira, "Finance desk")).toBeVisible();
   await expect(mira.getByRole("main").getByText("Write the report")).toBeVisible();
 
@@ -104,6 +93,41 @@ test("a page of an agent leads to its thread, and an earlier version comes back"
   await expect(textOf(ana)).toHaveText("Costs fell.");
   await choose(ana, "More actions", "History");
   await expect(ana.getByRole("row", { name: /^Version \d/u })).toHaveCount(3);
+});
+
+test("what an agent remembers is on the screen of its person, and others see only that it did", async ({
+  team: { mira, ana, workspace },
+}) => {
+  const { agentId } = await withDesk(mira, workspace, "scribe");
+  await mira.goto(`${workspace}/agents/${agentId}`);
+  await say(mira, "Remember that Mira likes tables");
+  await expect(answer(mira)).toContainText("Saved.");
+
+  await ana.goto(`${workspace}/agents/${agentId}`);
+  await threads(ana)
+    .getByRole("link", { name: /Remember/u })
+    .click();
+  await button(ana, "Updated a note").click();
+  await expect(steps(ana)).toContainText("Updated its note about Mira Klein");
+  await expect(steps(ana).getByRole("button")).toHaveCount(0);
+
+  await button(mira, "Updated a note").click();
+  await button(mira, "Updated its note about you").click();
+  await expect(steps(mira)).toContainText("Saved. Your note about Mira Klein has");
+  const thread = mira.url();
+  await link(mira, "Open the note").click();
+  await expect(note(mira)).toHaveValue("Mira likes tables");
+  await expect(mira.getByText(/Last changed by 🧮 Finance desk/u)).toBeVisible();
+  await button(mira, "Clear").click();
+  await confirm(mira, "Clear note");
+  await expect(mira.getByText("Note cleared.")).toBeVisible();
+
+  // The same window shows nothing of it anymore.
+  await mira.goBack();
+  await expect(mira).toHaveURL(thread);
+  await button(mira, "Updated a note").click();
+  await button(mira, "Updated its note about you").click();
+  await expect(steps(mira)).toContainText("What this said about the note is not here");
 });
 
 test("a person reads, changes and clears what an agent knows about them", async ({

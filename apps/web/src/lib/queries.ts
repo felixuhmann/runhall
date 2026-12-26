@@ -113,7 +113,7 @@ export const conversationsQuery = (workspaceId: string, agentId: string | null) 
     refetchInterval: 5000,
   });
 
-/** Never changes, because a finished step does not. */
+/** Changes only when someone clears a note it is about, which loads everything again. */
 export const stepResultsQuery = (workspaceId: string, conversationId: string, position: number) =>
   queryOptions({
     queryKey: [...workspaceKey(workspaceId), "step", conversationId, position],

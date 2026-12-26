@@ -1,5 +1,12 @@
 import { isUnderWay } from "@company/shared";
-import type { Conversation, ConversationEvent, Lookup, PauseReason, Run } from "@company/shared";
+import type {
+  Change,
+  Conversation,
+  ConversationEvent,
+  Lookup,
+  PauseReason,
+  Run,
+} from "@company/shared";
 import { agentPath } from "./agents.ts";
 import { pauseText } from "./messages.ts";
 
@@ -109,7 +116,7 @@ function turnOf(
     if (
       event.kind === "question" ||
       event.kind === "task" ||
-      event.kind === "result" ||
+      (event.kind === "result" && !event.change) ||
       event.kind === "stopped" ||
       event === answer ||
       isAfter(event)
@@ -140,7 +147,7 @@ function turnOf(
   };
 }
 
-export type Work = Extract<Entry, { kind: "step" | "summary" }>;
+export type Work = Extract<Entry, { kind: "step" | "summary" | "result" }>;
 export type ChatMessage =
   | {
       id: string;
@@ -178,7 +185,7 @@ export const messagesOf = (turns: Array<Turn>): Array<ChatMessage> =>
         : [{ id: `${run.id}-question`, role: "user", text: question, by }];
     let work: Array<Work> = [];
     for (const entry of entries) {
-      if (entry.kind === "step" || entry.kind === "summary") {
+      if (entry.kind === "step" || entry.kind === "summary" || entry.kind === "result") {
         work.push(entry);
         continue;
       }
@@ -240,6 +247,8 @@ const said = (
   to: entry.kind === "note" ? entry.to : undefined,
 });
 
+const listed = new Intl.ListFormat("en", { type: "conjunction" });
+
 /** What was done, in a few words. */
 export function summaryOf(work: Array<Work>): string {
   const lookups = work.flatMap((entry) => (entry.kind === "step" ? entry.lookups : []));
@@ -247,12 +256,32 @@ export function summaryOf(work: Array<Work>): string {
   const pages = new Set(
     lookups.flatMap((lookup) => (lookup.kind === "read" && lookup.page ? [lookup.page.id] : [])),
   ).size;
+  const changes = work.flatMap((entry) =>
+    entry.kind === "result" && entry.change ? [entry.change] : [],
+  );
+  const written = new Set(
+    changes.flatMap((change) => (change.kind === "page" && change.page ? [change.page.id] : [])),
+  ).size;
   const parts = [
     searches > 0 && `searched ${searches === 1 ? "once" : `${searches} times`}`,
     pages > 0 && `read ${pages === 1 ? "1 page" : `${pages} pages`}`,
+    written > 0 && `wrote ${written === 1 ? "1 page" : `${written} pages`}`,
+    changes.some((change) => change.kind === "note" && change.isSaved) && "updated a note",
   ].filter((part) => part !== false);
-  const text = parts.join(" and ") || "worked on this";
+  const text = listed.format(parts) || "worked on this";
   return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** `person` is whom a note is about, and null for the one who reads this. */
+export function changeName(change: Change, person: string | null): string {
+  if (change.kind === "note") {
+    const about = `its note about ${person ?? "you"}`;
+    return change.isSaved ? `Updated ${about}` : `Did not change ${about}`;
+  }
+  const { isNew, page } = change;
+  return page
+    ? `${isNew ? "Wrote" : "Changed"} ${page.title}`
+    : `Could not ${isNew ? "write" : "change"} a page`;
 }
 
 export function nameOf(lookup: Lookup): string {

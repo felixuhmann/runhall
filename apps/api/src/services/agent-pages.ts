@@ -4,6 +4,7 @@ import type { PageTextInput } from "@company/shared";
 import { applyEdits, explainRefusal } from "../domain/edits.ts";
 import type { Edit } from "../domain/edits.ts";
 import { NOT_FOUND } from "../domain/lookup.ts";
+import type { Written } from "../domain/lookup.ts";
 import type { Reader } from "../repositories/database.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { restrict, saveText } from "./pages.ts";
@@ -21,12 +22,6 @@ export interface Writer {
   reader: Reader;
   agentId: string;
   runId: string;
-}
-
-/** What the model gets back, and the page as it is now. Null when nothing was saved. */
-export interface Written {
-  text: string;
-  page: { id: string; title: string; revision: number } | null;
 }
 
 interface NewPage extends PageTextInput {
@@ -80,69 +75,97 @@ async function chooseReaders(
   return { readerIds: [], roleIds };
 }
 
-export async function writePage(
+/**
+ * The new page as `writePage` would save it, or why it would not. It saves nothing, so a person can
+ * see the page first.
+ */
+export async function plannedPage(
   records: Records,
   writer: Writer,
   { readers, parentId, ...input }: NewPage,
-): Promise<Written> {
+) {
   const checked = pageTextInput.safeParse(input);
   if (!checked.success) {
-    return refuse(problemsIn(checked.error));
+    return { refusal: problemsIn(checked.error) };
   }
   const parent = parentId === null ? null : await records.pages.find(parentId);
   if (parentId !== null && (!parent || parent.trashedAt)) {
-    return refuse("There is no page with the ID in parentId.");
+    return { refusal: "There is no page with the ID in parentId." };
   }
   const selected = readers === "everyone" ? null : await chooseReaders(records, writer, readers);
   if (typeof selected === "string") {
-    return refuse(selected);
+    return { refusal: selected };
   }
+  return { page: { parentId, ...checked.data }, selected };
+}
+
+export async function writePage(
+  records: Records,
+  writer: Writer,
+  input: NewPage,
+): Promise<Written> {
+  const plan = await plannedPage(records, writer, input);
+  if ("refusal" in plan) {
+    return refuse(plan.refusal);
+  }
+  const { page, selected } = plan;
   const id = randomUUID();
-  const text = checked.data;
-  await records.pages.create(
-    { id: writer.agentId, runId: writer.runId },
-    { id, parentId, ...text },
-  );
+  await records.pages.create({ id: writer.agentId, runId: writer.runId }, { id, ...page });
   if (selected) {
     await restrict(records, id, selected);
   }
   return {
-    text: `Created the page [${text.title}](page:${id}).`,
-    page: { id, title: text.title, revision: 1 },
+    text: `Created the page [${page.title}](page:${id}).`,
+    page: { id, title: page.title, revision: 1 },
   };
 }
 
-/** The passages are looked for in the text as it is now, whatever the agent has read. */
-export async function editPage(
-  records: Records,
-  writer: Writer,
-  { pageId, edits }: { pageId: string; edits: ReadonlyArray<Edit> },
-): Promise<Written> {
-  await records.pages.lock(pageId);
-  const row = await records.pages.find(pageId);
+interface PageEdits {
+  pageId: string;
+  edits: ReadonlyArray<Edit>;
+}
+
+/**
+ * The page as it is and as `editPage` would leave it, or why it would not change it. The passages
+ * are looked for in the text as it is now, whatever the agent has read. It saves nothing, so a
+ * person can see the change first.
+ */
+export async function plannedEdit({ pages }: Records, { pageId, edits }: PageEdits) {
+  const row = await pages.find(pageId);
   if (!row || row.trashedAt) {
-    return refuse(NOT_FOUND);
+    return { refusal: NOT_FOUND };
   }
   const { title } = row;
   const edited = applyEdits(row.body, edits);
   if ("refusal" in edited) {
     const why = explainRefusal(edited.refusal, "page");
-    return refuse(edited.refusal.reason === "missing" ? `${why} Read the page again.` : why);
+    return {
+      refusal: edited.refusal.reason === "missing" ? `${why} Read the page again.` : why,
+    };
   }
   const checked = pageTextInput.safeParse({ title, body: edited.text });
   if (!checked.success) {
-    return refuse(problemsIn(checked.error));
+    return { refusal: problemsIn(checked.error) };
   }
-  const { body } = checked.data;
-  if (body === row.body) {
-    return {
-      text: "The page already says this, so nothing changed.",
-      page: { id: pageId, title, revision: row.revision },
-    };
+  return checked.data.body === row.body
+    ? { refusal: "The page already says this." }
+    : { row, text: checked.data };
+}
+
+export async function editPage(
+  records: Records,
+  writer: Writer,
+  input: PageEdits,
+): Promise<Written> {
+  await records.pages.lock(input.pageId);
+  const plan = await plannedEdit(records, input);
+  if ("refusal" in plan) {
+    return refuse(plan.refusal);
   }
-  await saveText(records, { id: writer.agentId, runId: writer.runId }, row, { title, body });
+  const { row, text } = plan;
+  await saveText(records, { id: writer.agentId, runId: writer.runId }, row, text);
   return {
-    text: `Saved the page [${title}](page:${pageId}).`,
-    page: { id: pageId, title, revision: row.revision + 1 },
+    text: `Saved the page [${text.title}](page:${row.id}).`,
+    page: { id: row.id, title: text.title, revision: row.revision + 1 },
   };
 }

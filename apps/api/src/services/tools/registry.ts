@@ -2,11 +2,13 @@ import type { ToolSet } from "ai";
 import { agentTools } from "./agents.ts";
 import { pageTools } from "./pages.ts";
 import type { RunContext, ToolSpec } from "./tool.ts";
+import { writingTools } from "./writing.ts";
 
 const tools = new Map<string, ToolSpec>(
   Object.entries({
     ...pageTools,
     ...agentTools,
+    ...writingTools,
   }),
 );
 

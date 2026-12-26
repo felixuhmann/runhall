@@ -1,5 +1,5 @@
 import { PAGE_BODY_LENGTH } from "@company/shared";
-import type { Lookup } from "@company/shared";
+import type { Change, Lookup } from "@company/shared";
 import { z } from "zod";
 
 const PART_LENGTH = 20_000;
@@ -19,6 +19,11 @@ export const readPageTool = {
     lastEdit: z.object({ by: z.string(), at: z.string() }),
     parent: pageName.optional(),
     related: z.array(pageName),
+    /** The names of the people and roles that can open it. */
+    readers: z.union([
+      z.literal("everyone"),
+      z.object({ people: z.array(z.string()), roles: z.array(z.string()) }),
+    ]),
     text: z.string(),
     more: z.string().optional(),
   }),
@@ -28,6 +33,13 @@ const MAX_POSITION = 2_147_483_647;
 export const readStepTool = {
   input: z.object({ step: z.int().positive().max(MAX_POSITION), from: z.int().min(0).optional() }),
 };
+/** What `write_page` and `edit_page` give back. The page is null when nothing was saved. */
+export const written = z.object({
+  text: z.string(),
+  page: pageName.extend({ revision: z.int() }).nullable(),
+});
+export type Written = z.infer<typeof written>;
+
 export const NOT_FOUND = "There is no page with this ID.";
 
 export function partOf(text: string, from = 0) {
@@ -81,8 +93,21 @@ export function lookupOf(
     const { data: call } = readStepTool.input.safeParse(input);
     return call ? { kind: "step", position: call.step } : null;
   }
-  const { data: page } = readPageTool.output.safeParse(output);
+  const { data: page } = pageName.safeParse(output);
   return toolName === "read_page"
     ? { kind: "read", page: page ? { id: page.id, title: page.title } : null, isDone }
     : null;
+}
+
+/** What a call did to a page. Null for calls that do something else. */
+export function writtenBy({ tool, output }: { tool: string; output: unknown }): Change | null {
+  if (tool !== "write_page" && tool !== "edit_page") {
+    return null;
+  }
+  const page = written.safeParse(output).data?.page;
+  return {
+    kind: "page",
+    isNew: tool === "write_page",
+    page: page ? { id: page.id, title: page.title } : null,
+  };
 }

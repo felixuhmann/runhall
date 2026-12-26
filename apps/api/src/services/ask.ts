@@ -38,6 +38,7 @@ const LIST_LENGTH = 20;
 
 async function describe(
   records: WorkspaceRecords,
+  actor: Actor,
   conversationId: string,
   after = 0,
 ): Promise<Conversation> {
@@ -48,13 +49,13 @@ async function describe(
   if (!latest || !thread) {
     throw new Problem("not_found");
   }
-  const news = await runs.events(conversationId, after);
+  const news = await runs.events(conversationId, actor.id, after);
   // What a run used is added up from all its events, so only when one has begun or ended.
   const isGoingOn =
     after > 0 &&
     isUnderWay(latest.status) &&
     !news.some(({ event }) => event.kind === "question" || event.kind === "results");
-  const events = after > 0 && !isGoingOn ? await runs.events(conversationId) : news;
+  const events = after > 0 && !isGoingOn ? await runs.events(conversationId, actor.id) : news;
   const [run, ...earlier] = (isGoingOn ? [latest] : all.toReversed()).map((it) => ({
     ...it,
     used: isUnderWay(it.status)
@@ -67,12 +68,19 @@ async function describe(
   // A follow-up can arrive between reading the runs and reading the events.
   const known = new Set(all.map(({ id }) => id));
   const shown = news.filter(({ runId }) => known.has(runId));
+  const screen = shown.map(toScreen);
+  const named = [
+    ...namedIn(shown),
+    ...screen.flatMap((event) =>
+      event.kind === "result" && event.change?.kind === "note" ? [event.change.about] : [],
+    ),
+  ];
   return conversationContract.parse({
     id: conversationId,
     ...thread,
     tasks: thread.agent ? await visibleTasks(records, conversationId) : [],
-    names: Object.fromEntries(await runs.names(namedIn(shown))),
-    events: shown.map(toScreen),
+    names: Object.fromEntries(await runs.names(named)),
+    events: screen,
     earlier: earlier.toReversed(),
     run,
   });
@@ -213,7 +221,7 @@ export async function ask(
         throw new Problem("model_removed");
       }
     }
-    const conversation = await describe(records, conversationId);
+    const conversation = await describe(records, actor, conversationId);
     const [first] = conversation.events;
     if (
       (first?.kind !== "question" && first?.kind !== "note") ||
@@ -320,7 +328,7 @@ export async function say(
       if (!said) {
         await runs.addNote({ conversationId, runId }, { id, text, by: actor.id, to });
       }
-      return describe(records, conversationId);
+      return describe(records, actor, conversationId);
     }
     // The browser may not know that its message arrived before the pause, and wants to continue.
     const isContinue =
@@ -358,7 +366,7 @@ export async function say(
         );
       }
     }
-    return describe(records, conversationId);
+    return describe(records, actor, conversationId);
   });
 }
 
@@ -389,7 +397,7 @@ export function readConversation(
   after?: number,
 ): Promise<Conversation> {
   return enter(database, { userId: actor.id, workspaceId, lock: "shared" }, ({ records }) =>
-    describe(records, conversationId, after),
+    describe(records, actor, conversationId, after),
   );
 }
 
@@ -401,7 +409,7 @@ export function readStepResults(
   position: number,
 ): Promise<StepResults> {
   return enter(database, { userId: actor.id, workspaceId }, async ({ records }) => {
-    const event = await records.runs.event(conversationId, position);
+    const event = await records.runs.event(conversationId, position, actor.id);
     if (!event) {
       throw new Problem("not_found");
     }
@@ -422,7 +430,7 @@ export function stopTask(
     if (edge?.callerConversationId === conversationId && edge.conversationId && !edge.endedAt) {
       await stopTree(records, edge.conversationId);
     }
-    return describe(records, conversationId);
+    return describe(records, actor, conversationId);
   });
 }
 
@@ -470,7 +478,7 @@ export async function continueTask(
         });
       });
     }
-    return describe(records, conversationId);
+    return describe(records, actor, conversationId);
   });
 }
 
@@ -482,7 +490,7 @@ export function stopRun(
 ): Promise<Conversation> {
   return enter(database, { userId: actor.id, workspaceId, lock: true }, async ({ records }) => {
     await stopTree(records, conversationId, runId);
-    return describe(records, conversationId);
+    return describe(records, actor, conversationId);
   });
 }
 
@@ -513,7 +521,7 @@ export async function* followConversation(
           return null;
         }
       }
-      return describe(records, target.conversationId, position);
+      return describe(records, actor, target.conversationId, position);
     });
     if (conversation) {
       const { events, run } = conversation;

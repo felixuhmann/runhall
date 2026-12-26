@@ -42,7 +42,7 @@ export const pageTools = {
   read_page: reads({
     offered: () => true,
     description:
-      "Returns the text of a page, the parent page it stands below and the related pages its text links to. A long page comes in parts. A link to another page looks like [Title](page:ID), or <page:ID> without its title.",
+      "Returns the text of a page, who can open it, the parent page it stands below and the related pages its text links to. A long page comes in parts. A link to another page looks like [Title](page:ID), or <page:ID> without its title.",
     input: readPageTool.input,
     run: async (
       { runtime, reader, job: { workspaceId } },
@@ -53,8 +53,8 @@ export const pageTools = {
       }
       try {
         const page = await readPageWithRelations(runtime, reader, { workspaceId, pageId });
-        const { id, title, lastEdit, parent, related, body } = page;
-        return { id, title, lastEdit, parent, related, ...partOf(body, from) };
+        const { id, title, lastEdit, parent, related, readers, body } = page;
+        return { id, title, lastEdit, parent, related, readers, ...partOf(body, from) };
       } catch (error) {
         if (isProblem(error)) {
           return NOT_FOUND;
@@ -70,7 +70,7 @@ export const pageTools = {
     input: readStepTool.input,
     run: async ({ runtime, reader, job: { workspaceId, conversationId } }, { step, from }) => {
       return enterAs(runtime.database, workspaceId, reader, async ({ records: { runs } }) => {
-        const event = await runs.event(conversationId, step);
+        const event = await runs.event(conversationId, step, null);
         if (event?.kind !== "step") {
           return "There is no step with this number.";
         }

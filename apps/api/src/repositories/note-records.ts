@@ -37,14 +37,16 @@ export function noteRecords(tx: Transaction, workspaceId: string) {
         orderBy: { revision: "desc" },
       }),
 
-    /** Needs `lock`. An empty text leaves nothing of what the note said before. */
+    /** Needs `lock`. Returns the new revision. An empty text leaves nothing of what the note said before. */
     save: async (authorId: string, key: NoteKey, text: string) => {
       if (text === "") {
         await tx.personNote.deleteMany({ where: { workspaceId, ...key } });
       }
-      await tx.personNote.createMany({
+      const { revision } = await tx.personNote.create({
         data: { workspaceId, ...key, text, authorId, createdAt: new Date() },
+        select: { revision: true },
       });
+      return revision;
     },
   };
 }
