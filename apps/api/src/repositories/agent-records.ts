@@ -12,6 +12,7 @@ type AgentAccess = { kind: "private" } | ({ kind: "public" } & AgentRoles);
 
 const versionFields = {
   number: true,
+  tools: true,
   instructions: true,
   skillIds: true,
   connectionId: true,
@@ -43,6 +44,7 @@ interface Named {
   face: string;
 }
 export interface Told {
+  tools: Prisma.InputJsonArray;
   instructions: string;
   model: PickedModel | null;
   skillIds: Array<string>;
@@ -85,7 +87,7 @@ export function agentRecords(tx: Transaction, workspaceId: string) {
     authorId: string,
     agentId: string,
     number: number,
-    { instructions, model, skillIds }: Told,
+    { instructions, model, tools, skillIds }: Told,
   ) =>
     (await unlessModelRemoved(
       tx.agentVersion.createMany({
@@ -95,6 +97,7 @@ export function agentRecords(tx: Transaction, workspaceId: string) {
           number,
           instructions,
           skillIds,
+          tools,
           ...model,
           createdBy: authorId,
         },

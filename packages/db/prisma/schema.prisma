@@ -117,6 +117,7 @@ model Workspace {
   actors      Actor[]
   agents      Agent[]
   skills      Skill[]
+  servers     ToolServer[]
 
   @@unique([id, ownerId])
   @@map("workspace")
@@ -128,8 +129,8 @@ model Membership {
   role        MemberRole
   joinedAt    DateTime   @default(now()) @map("joined_at") @db.Timestamptz(3)
 
-  workspace Workspace        @relation("member", fields: [workspaceId], references: [id], onDelete: Cascade)
-  user      User             @relation(fields: [userId], references: [id], onDelete: Restrict)
+  workspace   Workspace        @relation("member", fields: [workspaceId], references: [id], onDelete: Cascade)
+  user        User             @relation(fields: [userId], references: [id], onDelete: Restrict)
   /// The migration makes this key deferrable. A member can sign what they write.
   actor     Actor            @relation(fields: [workspaceId, userId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
   owns      Workspace?       @relation("owner")
@@ -143,6 +144,8 @@ model Membership {
   notes     PersonNote[]
   grants    ToolGrant[]
   skills    Skill[]
+  connections Connection[]
+  attempts    OAuthAttempt[]
 
   @@id([workspaceId, userId])
   @@index([userId])
@@ -232,6 +235,8 @@ model Agent {
   toolRules AgentToolRule[]
   grants    ToolGrant[]
   skills    Skill[]
+  connections Connection[]
+  attempts    OAuthAttempt[]
 
   @@id([workspaceId, id])
   @@unique([workspaceId, id, actorKind])
@@ -246,6 +251,7 @@ model AgentVersion {
   workspaceId  String   @map("workspace_id") @db.Uuid
   agentId      String   @map("agent_id") @db.Uuid
   number       Int
+  tools        Json
   instructions String
   /// The skills switched on for it. No key, because skills are archived and never deleted, and a
   /// Mine skill in it can end with whoever owns it.
@@ -998,4 +1004,59 @@ model RunSkill {
   @@id([workspaceId, runId, skillId])
   @@index([workspaceId, skillId, version])
   @@map("run_skill")
+}
+
+/// Addresses never change. Removing a server removes its sign-ins and any unfinished exchanges.
+model ToolServer {
+  workspaceId String         @map("workspace_id") @db.Uuid
+  id          String         @db.Uuid
+  revision    String         @db.Uuid
+  name        String
+  address     String
+  workspace   Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  connections Connection[]
+  attempts    OAuthAttempt[]
+
+  @@id([workspaceId, id])
+  @@map("tool_server")
+}
+
+/// Both owners null means the workspace default. A revoked override keeps its place.
+model Connection {
+  workspaceId String      @map("workspace_id") @db.Uuid
+  id          String      @db.Uuid
+  serverId    String      @map("server_id") @db.Uuid
+  agentId     String?     @map("agent_id") @db.Uuid
+  agentKind   AgentKind   @default(public) @map("agent_kind")
+  userId      String?     @map("user_id") @db.Uuid
+  revision    String      @db.Uuid
+  label       String
+  sealed      String?
+  scopes      String[]
+  catalog     Json
+  checkedAt   DateTime    @map("checked_at") @db.Timestamptz(3)
+  refreshing  String?     @db.Uuid
+  startedAt   DateTime?   @map("started_at") @db.Timestamptz(3)
+  server      ToolServer  @relation(fields: [workspaceId, serverId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  agent       Agent?      @relation(fields: [workspaceId, agentId, agentKind], references: [workspaceId, id, kind], onDelete: Cascade, onUpdate: NoAction)
+  member      Membership? @relation(fields: [workspaceId, userId], references: [workspaceId, userId], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([workspaceId, id])
+  @@map("connection")
+}
+
+model OAuthAttempt {
+  workspaceId String     @map("workspace_id") @db.Uuid
+  digest      String
+  serverId    String     @map("server_id") @db.Uuid
+  userId      String     @map("user_id") @db.Uuid
+  agentId     String?    @map("agent_id") @db.Uuid
+  sealed      String
+  expiresAt   DateTime   @map("expires_at") @db.Timestamptz(3)
+  server      ToolServer @relation(fields: [workspaceId, serverId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  member      Membership @relation(fields: [workspaceId, userId], references: [workspaceId, userId], onDelete: Cascade, onUpdate: NoAction)
+  agent       Agent?     @relation(fields: [workspaceId, agentId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([workspaceId, digest])
+  @@map("oauth_attempt")
 }

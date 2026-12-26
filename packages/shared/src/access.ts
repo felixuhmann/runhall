@@ -13,6 +13,7 @@ export type Action =
   | "workspace.delete"
   | "people.manage"
   | "roles.manage"
+  | "servers.manage"
   | "models.manage";
 
 /** What a person may do in a workspace. Reading needs membership and no listed action. */
@@ -23,6 +24,7 @@ const allowed: Record<Action, Array<Role>> = {
   "people.manage": ["owner", "admin"],
   // Whoever fills a role decides who reads its pages, and admins cannot read every page.
   "roles.manage": ["owner"],
+  "servers.manage": ["owner", "admin"],
   "models.manage": ["owner"],
 };
 

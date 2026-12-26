@@ -58,9 +58,38 @@ const secondCommit = gitHub.push(repository, skillFile("Two"));
 const otherCommit = gitHub.push("team/other", skillFile("Other", "other"));
 
 /** Valid input for each endpoint that takes any. An endpoint missing here fails its test. */
-const inputs = (memberId: string, connectionId: string) =>
+const mail = { name: "Mail", address: modelServer.origin + "/mail" };
+const inputs = (
+  memberId: string,
+  connectionId: string,
+  serverRevision: string,
+  grantRevision: string,
+) =>
   new Map<string, unknown>([
     ["readThread", { through: "2026-12-27T09:00:00.000Z" }],
+    ["addServer", mail],
+    ["removeServer", { revision: serverRevision }],
+    [
+      "connectAccount",
+      {
+        serverRevision,
+        owner: { kind: "me" },
+        revision: grantRevision,
+        label: "My mail",
+        requestId: randomUUID(),
+        method: { kind: "none" },
+      },
+    ],
+    [
+      "changeAccount",
+      {
+        serverRevision,
+        owner: { kind: "me" },
+        revision: grantRevision,
+        action: { kind: "revoke" },
+      },
+    ],
+    ["setAgentTools", { base: 1, tools: [] }],
     ["editWorkspace", { name: "Taken", timeZone: "Europe/Vienna" }],
     ["transferOwnership", { userId: memberId }],
     ["changeRole", { role: "admin" }],
@@ -252,7 +281,33 @@ async function world() {
     },
   );
   await owner.ask(endpoints.checkSkill, { workspaceId, skillId: installedId }, { isAsked: true });
+  const serverId = randomUUID();
+  await owner.ask(endpoints.addServer, { workspaceId, serverId }, mail);
+  const [server] = await owner.ask(endpoints.toolServers, { workspaceId }, null);
+  if (!server) {
+    throw new Error("Missing server");
+  }
+  await owner.ask(
+    endpoints.connectAccount,
+    { workspaceId, serverId },
+    {
+      serverRevision: server.revision,
+      owner: { kind: "me" },
+      revision: null,
+      requestId: randomUUID(),
+      label: "Mail",
+      method: { kind: "none" },
+    },
+  );
+  const [connected] = await owner.ask(endpoints.toolServers, { workspaceId }, null);
+  const grantRevision = connected?.accounts[0]?.revision;
+  if (!grantRevision) {
+    throw new Error("Missing grant");
+  }
   return {
+    serverId,
+    serverRevision: server.revision,
+    grantRevision,
     workspaceId,
     userId: bystander.id,
     invitationId,
@@ -275,8 +330,15 @@ async function world() {
 }
 type World = Awaited<ReturnType<typeof world>>;
 
-function inputFor(name: string, endpoint: Endpoint, { userId, connectionId }: World) {
-  const input = endpoint.input.type === "null" ? null : inputs(userId, connectionId).get(name);
+function inputFor(
+  name: string,
+  endpoint: Endpoint,
+  { userId, connectionId, serverRevision, grantRevision }: World,
+) {
+  const input =
+    endpoint.input.type === "null"
+      ? null
+      : inputs(userId, connectionId, serverRevision, grantRevision).get(name);
   if (input === undefined) {
     throw new Error("Add a valid input for " + name);
   }
@@ -354,6 +416,7 @@ describe.concurrent("from inside", () => {
 });
 
 const anyParams = {
+  serverId: randomUUID(),
   workspaceId: randomUUID(),
   userId: randomUUID(),
   invitationId: randomUUID(),

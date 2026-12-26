@@ -1,4 +1,5 @@
 import { AGENT_SKILL_LIMIT } from "@company/shared";
+import { chosenTools, effectiveAccount } from "@company/shared";
 import type {
   Agent,
   AgentAccess,
@@ -6,6 +7,7 @@ import type {
   AgentRoles,
   AgentSummary,
   AgentVersion,
+  ChosenTools,
   CreateAgentInput,
   SaveAgentInput,
   SetAgentRolesInput,
@@ -16,6 +18,7 @@ import type { Told } from "../repositories/agent-records.ts";
 import { pickedModel } from "../repositories/picked-model.ts";
 import { stopTree } from "./tasks.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
+import { agentServers } from "./connections.ts";
 import { enter } from "./gate.ts";
 import type { Entry } from "./gate.ts";
 import { Problem } from "./problem.ts";
@@ -33,6 +36,7 @@ type VersionRow = AgentRow["newest"];
 
 const toVersion = (row: VersionRow): AgentVersion => ({
   number: row.number,
+  tools: chosenTools.parse(row.tools),
   instructions: row.instructions,
   model: pickedModel(row),
   skillIds: row.skillIds,
@@ -161,11 +165,14 @@ async function checkSkills(
   }
 }
 
-export const isSameWork = (row: VersionRow, { instructions, model, skillIds }: Told) =>
+export const isSameWork = (row: VersionRow, { instructions, model, skillIds }: Omit<Told, "tools">) =>
   row.instructions === instructions &&
   sameIds(row.skillIds, skillIds) &&
   row.connectionId === (model?.connectionId ?? null) &&
   row.model === (model?.model ?? null);
+
+const sameTools = (row: VersionRow, tools: Told["tools"]) =>
+  JSON.stringify(chosenTools.parse(row.tools)) === JSON.stringify(tools);
 
 const hasSameName = (row: AgentRow, { name, face }: Pick<AgentInput, "name" | "face">) =>
   row.actor.name === name && row.actor.face === face;
@@ -210,7 +217,7 @@ export function createAgent(
         await checkRoles(entry, access);
       }
       await checkSkills(entry, { id: agentId, kind: access.kind }, input.skillIds);
-      if (!(await agents.create(actor.id, agentId, input, access))) {
+      if (!(await agents.create(actor.id, agentId, { ...input, tools: [] }, access))) {
         throw new Problem("model_removed");
       }
       await entry.records.record(actor.id, {
@@ -242,7 +249,7 @@ async function saveVersion(
   row: AgentRow,
   told: Told,
 ) {
-  if (isSameWork(row.newest, told)) {
+  if (isSameWork(row.newest, told) && sameTools(row.newest, told.tools)) {
     return;
   }
   if (!(await records.agents.saveVersion(actor.id, row.id, row.newest.number + 1, told))) {
@@ -259,7 +266,7 @@ export async function changeAgent(
 ) {
   await checkSkills(entry, row, input.skillIds, row.newest.skillIds);
   await entry.records.agents.rename(row.id, input);
-  await saveVersion(entry, { id: authorId }, row, input);
+  await saveVersion(entry, { id: authorId }, row, { ...input, tools: chosenTools.parse(row.newest.tools) });
   await entry.records.record(authorId, {
     kind: "agent.changed",
     detail: { agentId: row.id, name: input.name },
@@ -308,9 +315,13 @@ export function restoreAgent(
     if (!old) {
       throw new Problem("not_found");
     }
-    const { instructions, skillIds } = old;
-    const told = { instructions, skillIds, model: pickedModel(old) };
-    if (!isSameWork(row.newest, told)) {
+    const told = {
+      instructions: old.instructions,
+      skillIds: old.skillIds,
+      model: pickedModel(old),
+      tools: chosenTools.parse(old.tools),
+    };
+    if (!isSameWork(row.newest, told) || !sameTools(row.newest, told.tools)) {
       if (row.newest.number !== base) {
         throw new Problem("changed_elsewhere");
       }
@@ -490,4 +501,57 @@ export function deleteAgent(
     });
     return null;
   });
+}
+
+export function setAgentTools(
+  runtime: Runtime,
+  actor: Actor,
+  { workspaceId, agentId }: Target,
+  { base, tools }: { base: number; tools: ChosenTools },
+) {
+  return enter(
+    runtime.database,
+    { workspaceId, userId: actor.id, lock: "shared" },
+    async (entry) => {
+      const row = await editable(entry, agentId);
+      if (sameTools(row.newest, tools)) {
+        return toAgent(row, actor);
+      }
+      if (row.newest.number !== base) {
+        throw new Problem("changed_elsewhere");
+      }
+      const servers = await agentServers(runtime, entry.records, agentId);
+      const seen = new Set<string>();
+      for (const tool of tools) {
+        const key = tool.serverId + tool.name;
+        const server = servers.find(
+          (item) => item.id === tool.serverId && item.revision === tool.serverRevision,
+        );
+        const account = server && effectiveAccount(server);
+        if (
+          seen.has(key) ||
+          account?.status !== "ready" ||
+          !account.tools.some(
+            (item) =>
+              item.name === tool.name &&
+              item.fingerprint === tool.fingerprint &&
+              item.readOnly === tool.readOnly,
+          )
+        ) {
+          throw new Problem("changed_elsewhere");
+        }
+        seen.add(key);
+      }
+      await saveVersion(entry, actor, row, {
+        instructions: row.newest.instructions,
+        model: pickedModel(row.newest),
+        tools,
+      });
+      await entry.records.record(actor.id, {
+        kind: "agent.changed",
+        detail: { agentId, name: row.actor.name ?? "" },
+      });
+      return toAgent(await existing(entry, agentId), actor);
+    },
+  );
 }

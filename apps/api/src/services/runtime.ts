@@ -17,6 +17,8 @@ export interface RuntimeOptions {
   encryptionSecret: string;
   /** Exact origins that model connections may use although they are private or without TLS. */
   privateModelOrigins: Array<string>;
+  /** Only the test harness may trust a local MCP fixture. */
+  testToolOrigins?: Array<string>;
   mailer: Mailer;
   /** Limits sign-in, sign-up and reset attempts per client address, and emails per sender. */
   rateLimit: boolean;
@@ -34,6 +36,8 @@ export interface Runtime {
   baseUrl: string;
   encryptionSecret: string;
   modelFetch: ModelFetch;
+  toolFetch: ModelFetch;
+  testToolOrigins: Array<string>;
   limits: typeof RUN_LIMITS;
   /** Downloads repositories. It reaches nothing but GitHub. */
   gitHub: typeof guardedFetch;
@@ -78,8 +82,14 @@ export function createRuntime(options: RuntimeOptions): Runtime {
     baseUrl,
     encryptionSecret,
     modelFetch,
+    toolFetch: createModelFetch(options.testToolOrigins ?? []),
+    testToolOrigins: options.testToolOrigins ?? [],
     limits,
     gitHub: options.gitHubMirror ? mirrored(options.gitHubMirror) : guardedFetch,
     privateModelOrigins,
   };
+}
+
+export async function closeRuntime({ database, modelFetch, toolFetch }: Runtime) {
+  await Promise.all([database.close(), modelFetch.close(), toolFetch.close()]);
 }

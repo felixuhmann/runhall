@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { chosenTools } from "./tool-contracts.ts";
 import { memberRole, role } from "./access.ts";
 import { lesson, undoneLesson } from "./learning-contracts.ts";
 import { agentSkillIds, startedSkillIds } from "./skill-contracts.ts";
@@ -411,6 +412,7 @@ export const agentSummary = namedAgent.extend({
   isNewer: z.boolean(),
 });
 export const agentVersion = z.object({
+  tools: chosenTools,
   number: versionNumber,
   instructions: z.string(),
   /** Null when it has none, also because that model was removed. */
@@ -1031,6 +1033,8 @@ export const problemCode = z.enum([
   "no_model",
   "model_removed",
   "budget_used_up",
+  "server_unavailable",
+  "sign_in_failed",
   "model_failed",
   "skill_exists",
   "skill_gone",

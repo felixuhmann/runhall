@@ -7,6 +7,12 @@ export const runtimeOptions = (env: ReturnType<typeof readEnv>): RuntimeOptions 
   databaseUrl: env.DATABASE_URL,
   authSecret: env.AUTH_SECRET,
   encryptionSecret: env.ENCRYPTION_KEY,
+  testToolOrigins:
+    env.NODE_ENV === "development" &&
+    env.TEST_TOOL_PORT &&
+    new URL(env.DATABASE_URL).pathname.startsWith("/runhall_test_")
+      ? ["http://127.0.0.1:" + env.TEST_TOOL_PORT]
+      : [],
   privateModelOrigins: env.PRIVATE_MODEL_ORIGINS,
   rateLimit: env.NODE_ENV !== "development",
   gitHubMirror: env.GITHUB_MIRROR,

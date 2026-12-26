@@ -10,6 +10,9 @@ export const LONGEST_WAIT_MS = 5 * 60_000;
 export const RUN_LIMITS = {
   /** Steps without the person choosing Continue. The last one answers without tools. */
   steps: 500,
+  toolSilence: 60_000,
+  toolTotal: 300_000,
+  discovery: 20_000,
   /** Milliseconds a model may send nothing. Private addresses are often slow computers. */
   silence: 2 * 60_000,
   privateSilence: 5 * 60_000,

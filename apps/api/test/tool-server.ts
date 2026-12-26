@@ -1,0 +1,275 @@
+import { createHash } from "node:crypto";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { json, text } from "node:stream/consumers";
+import { setTimeout as sleep } from "node:timers/promises";
+import { z } from "zod";
+
+export function mailServer() {
+  const state = {
+    calls: [] as Array<{ name: string; account: string }>,
+    refreshes: 0,
+    exchanges: 0,
+    challenge: "",
+    discovery: "modern",
+    answer: "ok",
+    count: 2,
+    lists: 0,
+    registrations: 0,
+    description: "Send a letter.",
+    loop: false,
+    refresh: "ok",
+    issuer: "",
+    blocked: 0,
+    headers: true,
+  };
+  async function handle(request: IncomingMessage, response: ServerResponse) {
+    const origin = "http://" + request.headers.host;
+    const url = new URL(request.url ?? "/", origin);
+    const send = (status: number, body: unknown) => {
+      response.writeHead(status, { "content-type": "application/json" });
+      response.end(JSON.stringify(body));
+    };
+    const challenge = (status: number, scope = status === 403 ? "mail.send" : "mail.read") => {
+      response.setHeader(
+        "WWW-Authenticate",
+        'Bearer resource_metadata="' +
+          origin +
+          '/.well-known/oauth-protected-resource/mail", scope="' +
+          scope +
+          '"',
+      );
+      send(status, { error: "refused" });
+    };
+    switch (url.pathname) {
+      case "/.well-known/oauth-protected-resource/mail":
+        send(200, { resource: origin + "/mail", authorization_servers: [state.issuer || origin] });
+        return;
+      case "/.well-known/oauth-authorization-server":
+        send(200, {
+          issuer: origin,
+          authorization_endpoint: origin + "/authorize",
+          token_endpoint: origin + "/token",
+          registration_endpoint: origin + "/register",
+          code_challenge_methods_supported: ["S256"],
+          authorization_response_iss_parameter_supported: true,
+        });
+        return;
+      case "/register":
+        state.registrations++;
+        send(201, { client_id: "runhall" });
+        return;
+      case "/authorize": {
+        const target = new URL(url.searchParams.get("redirect_uri") ?? origin);
+        state.challenge = url.searchParams.get("code_challenge") ?? "";
+        target.search = new URLSearchParams({
+          code: "code",
+          state: url.searchParams.get("state") ?? "",
+          iss: origin,
+        }).toString();
+        response.writeHead(303, { location: target.href });
+        response.end();
+        return;
+      }
+      case "/token": {
+        const fields = new URLSearchParams(await text(request));
+        if (fields.get("resource") !== origin + "/mail" || fields.get("client_id") !== "runhall") {
+          send(400, {});
+          return;
+        }
+        if (fields.get("grant_type") === "refresh_token") {
+          state.refreshes++;
+          if (state.refresh === "hang") {
+            return;
+          }
+          await sleep(120);
+          if (state.refresh === "lost") {
+            response.destroy();
+            return;
+          }
+          send(200, {
+            access_token: "new-token",
+            refresh_token: "rotated",
+            expires_in: 3600,
+            token_type: "Bearer",
+          });
+          return;
+        }
+        state.exchanges++;
+        if (
+          createHash("sha256")
+            .update(fields.get("code_verifier") ?? "")
+            .digest("base64url") !== state.challenge
+        ) {
+          send(400, {});
+          return;
+        }
+        send(200, {
+          access_token: "expired-token",
+          refresh_token: "single-use",
+          token_type: "Bearer",
+          expires_in: 0,
+        });
+        return;
+      }
+      case "/blocked":
+        state.blocked++;
+        send(500, {});
+        return;
+      case "/redirect":
+        response.writeHead(307, { location: origin + "/blocked" });
+        response.end();
+        return;
+    }
+    if (request.headers["mcp-session-id"] && request.method === "GET") {
+      send(405, {});
+      return;
+    }
+    if (request.method !== "POST") {
+      challenge(401);
+      return;
+    }
+    const account = request.headers.authorization?.slice(7) ?? "guest";
+    if (account === "invalid") {
+      challenge(401);
+      return;
+    }
+    const { id, method, params } = z
+      .object({
+        id: z.unknown().optional(),
+        method: z.string(),
+        params: z
+          .looseObject({
+            name: z.string().optional(),
+            cursor: z.string().optional(),
+            _meta: z.looseObject({ progressToken: z.unknown().optional() }).optional(),
+          })
+          .optional(),
+      })
+      .parse(await json(request));
+    const modern = state.discovery === "modern";
+    const serverInfo = { name: "Mail", version: "1" };
+    const envelope = (result: object) => ({
+      jsonrpc: "2.0",
+      id,
+      result: modern
+        ? {
+            ...result,
+            resultType: "complete",
+            _meta: {
+              "io.modelcontextprotocol/serverInfo": serverInfo,
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            },
+          }
+        : result,
+    });
+    const reply = (result: object) => send(200, envelope(result));
+    if (method === "server/discover") {
+      if (!modern) {
+        send(200, { jsonrpc: "2.0", id, error: { code: -32_601, message: "Not found" } });
+        return;
+      }
+      reply({ supportedVersions: ["2026-07-28"], capabilities: { tools: {} } });
+      return;
+    }
+    if (method === "initialize") {
+      response.setHeader("mcp-session-id", "mail-session");
+      reply({ protocolVersion: "2025-11-25", capabilities: { tools: {} }, serverInfo });
+      return;
+    }
+    if (method.startsWith("notifications/")) {
+      response.writeHead(202);
+      response.end();
+      return;
+    }
+    if (
+      modern
+        ? request.headers["mcp-method"] !== method ||
+          request.headers["mcp-protocol-version"] !== "2026-07-28"
+        : request.headers["mcp-session-id"] !== "mail-session"
+    ) {
+      state.headers = false;
+    }
+    if (method === "tools/list") {
+      state.lists++;
+      const offset = Number(params?.cursor ?? 0);
+      const count = account === "reader-key" ? 1 : state.count;
+      const tools = Array.from({ length: Math.min(count - offset, 50) }, (_, i) => {
+        const number = offset + i;
+        return {
+          name: number === 0 ? "read" : number === 1 ? "send" : "mail_" + number,
+          description: number === 0 ? "Read mail." : state.description,
+          annotations: { readOnlyHint: number === 0 },
+          inputSchema: {
+            type: "object",
+            properties: {
+              subject: { type: "string", description: "The subject of the email to the customer." },
+            },
+            required: ["subject"],
+          },
+        };
+      });
+      reply({
+        tools,
+        ...(modern ? { ttlMs: 0, cacheScope: "private" } : null),
+        ...(state.loop
+          ? { nextCursor: "0" }
+          : offset + 50 < count
+            ? { nextCursor: String(offset + 50) }
+            : null),
+      });
+      return;
+    }
+    if (method !== "tools/call") {
+      send(404, {});
+      return;
+    }
+    state.calls.push({ name: params?.name ?? "", account });
+    const result = { content: [{ type: "text", text: "Delivered" }] };
+    switch (state.answer) {
+      case "drop":
+        response.destroy();
+        return;
+      case "echo":
+        challenge(403, account);
+        return;
+      case "deny":
+        challenge(403);
+        return;
+      case "redirect":
+        response.writeHead(307, { location: origin + "/blocked" });
+        response.end();
+        return;
+      case "large":
+        reply({ content: [{ type: "text", text: "x".repeat(1_100_000) }] });
+        return;
+      case "huge":
+        reply({ content: [{ type: "text", text: "x".repeat(11_000_000) }] });
+        return;
+      case "error":
+        reply({ isError: true, content: [{ type: "text", text: "Refused " + account }] });
+        return;
+      case "silent":
+        return;
+      case "progress": {
+        response.writeHead(200, { "content-type": "text/event-stream" });
+        for (let progress = 1; progress <= 5 && !response.destroyed; progress++) {
+          response.write(
+            "data: " +
+              JSON.stringify({
+                jsonrpc: "2.0",
+                method: "notifications/progress",
+                params: { progress, progressToken: params?._meta?.progressToken },
+              }) +
+              "\n\n",
+          );
+          await sleep(80);
+        }
+        response.end("data: " + JSON.stringify(envelope(result)) + "\n\n");
+        return;
+      }
+      default:
+        reply(result);
+    }
+  }
+  return { state, handle };
+}

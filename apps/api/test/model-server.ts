@@ -3,6 +3,7 @@ import { createServer } from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { json } from "node:stream/consumers";
 import { setTimeout as sleep } from "node:timers/promises";
+import { mailServer } from "./tool-server.ts";
 import { z } from "zod";
 
 export const MODEL_KEY = "sk-scripted-0123456789abcdef";
@@ -722,9 +723,13 @@ export async function startModelServer(port = 0) {
   };
   /** The holds of the browser tests, which run in another process. */
   const remote = new Map<string, () => void>();
+  const mail = mailServer();
 
   async function handle(request: IncomingMessage, response: ServerResponse) {
     const { method, url: path = "" } = request;
+    if (/^\/(?:mail|redirect|blocked|\.well-known|register|authorize|token)/u.test(path)) {
+      return mail.handle(request, response);
+    }
     const { authorization } = request.headers;
     const body = method === "POST" ? await json(request) : null;
     const received: ReceivedRequest = {
@@ -772,6 +777,7 @@ export async function startModelServer(port = 0) {
   const origin = "http://127.0.0.1:" + taken;
   return {
     origin,
+    mail: mail.state,
     address: origin + "/v1",
     unlisted: origin + "/unlisted",
     requests,

@@ -52,6 +52,9 @@ const problems: Record<ProblemCode, string> = {
   no_model: "Ask has no model yet. The owner of the workspace chooses it.",
   model_removed: "This model was removed. Pick another one.",
   budget_used_up: pauseText.budget_used_up,
+  server_unavailable:
+    "Could not reach this tool server or read its tools. Check the address and try again.",
+  sign_in_failed: "Could not sign in. Check your key or OAuth settings and try again.",
   model_failed: "The model did not finish its answer. Try again.",
   skill_exists: "Another skill already has this name. Choose another name, or archive that one.",
   skill_gone: "A skill here is archived or no longer available to you.",

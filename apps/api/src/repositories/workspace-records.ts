@@ -4,6 +4,7 @@ import type { WorkspaceEvent } from "../domain/events.ts";
 import { actorFields } from "./actor-records.ts";
 import { agentRecords } from "./agent-records.ts";
 import { inboxRecords } from "./inbox-records.ts";
+import { connectionRecords } from "./connection-records.ts";
 import { modelRecords } from "./model-records.ts";
 import { noteRecords } from "./note-records.ts";
 import { pageRecords } from "./page-records.ts";
@@ -60,6 +61,7 @@ export function workspaceRecords(
   return {
     pages: pageRecords(tx, workspaceId),
     readRoles: readRoleRecords(tx, workspaceId),
+    connections: connectionRecords(tx, scope),
     models: modelRecords(tx, workspaceId),
     runs: runRecords(tx, workspaceId, queue),
     tasks: taskRecords(tx, workspaceId, queue),
