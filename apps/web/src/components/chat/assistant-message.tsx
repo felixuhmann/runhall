@@ -8,6 +8,7 @@ import {
 import { isUnderWay } from "@company/shared";
 import { Check, CirclePause, Copy, Play } from "lucide-react";
 import type { ReactNode } from "react";
+import { TaskGroup } from "@/components/chat/task-group";
 import { WorkDone } from "@/components/chat/work-done";
 import { Markdown } from "@/components/markdown";
 import { Button } from "@/components/ui/button";
@@ -45,6 +46,7 @@ export function AssistantMessage({
           <span className="shimmer">{current}</span>
         </p>
       ) : null}
+      {message ? <TaskGroup work={message.work} /> : null}
       {message?.text ? (
         <section aria-label={isFinished ? "Answer" : undefined}>
           <MessagePrimitive.Parts components={{ Text }} />

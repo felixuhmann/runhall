@@ -67,6 +67,8 @@ export function NewThread({
       welcome={welcome}
       composer={{
         label,
+        agentId,
+        shared,
         placeholder,
         model: choices.data ? (
           <ModelPicker
@@ -97,7 +99,9 @@ export function NewThread({
           <SendFailed error={ask.error} />
         ) : null
       }
-      send={(question) => ask.mutateAsync({ agentId, shared, question, ...(model && { model }) })}
+      send={(question, mention) =>
+        ask.mutateAsync({ mention, agentId, shared, question, ...(model && { model }) })
+      }
     />
   );
 }

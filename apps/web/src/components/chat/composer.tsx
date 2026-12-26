@@ -1,6 +1,12 @@
-import { AuiIf, ComposerPrimitive } from "@assistant-ui/react";
-import { ArrowUp, Square } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { AuiIf, ComposerPrimitive, useAui, useAuiState } from "@assistant-ui/react";
+import { endpoints } from "@company/shared";
+import type { MentionChoice } from "@company/shared";
+import { useQuery } from "@tanstack/react-query";
+import { call } from "@/lib/api";
+import { explain } from "@/lib/messages";
+import { useShell } from "@/routes/shell";
+import { ArrowUp, Square, UserRound } from "lucide-react";
+import { useEffect, useRef, useState, useId } from "react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 
@@ -9,12 +15,20 @@ import { Button } from "@/components/ui/button";
  * stands on the other side.
  */
 export function Composer({
+  agentId,
+  shared,
+  choice,
+  choose,
   label,
   placeholder,
   model,
   audience,
   isWorking,
 }: {
+  agentId: string | null;
+  shared: boolean;
+  choice: MentionChoice | undefined;
+  choose: (choice: MentionChoice | undefined) => void;
   label: string;
   placeholder: string;
   model?: ReactNode;
@@ -22,6 +36,41 @@ export function Composer({
   audience?: ReactNode;
   isWorking: boolean;
 }) {
+  const {
+    workspace: { id: workspaceId },
+  } = useShell();
+  const aui = useAui();
+  const text = useAuiState(({ composer }) => composer.text);
+  const [dismissed, dismiss] = useState<string>();
+  const [index, highlight] = useState(0);
+  const menu = useId();
+  const isSelected =
+    choice && (choice.kind === "agent" || shared) && text.startsWith("@" + choice.name + " ");
+  const show =
+    !!agentId && !isSelected && text.startsWith("@") && text !== dismissed && !text.includes("\n");
+  const { data, error } = useQuery({
+    queryKey: ["mentions", workspaceId, agentId],
+    enabled: show,
+    queryFn: () => call(endpoints.mentions, { workspaceId, agentId: agentId ?? "" }, null),
+  });
+  const matches =
+    data?.filter(
+      (item) =>
+        (item.kind === "agent" || shared) &&
+        item.name.toLowerCase().includes(text.slice(1).toLowerCase()),
+    ) ?? [];
+  const active = index < matches.length ? index : 0;
+  const isOpen = show && (matches.length > 0 || !text.includes(" "));
+  const select = (item: MentionChoice) => {
+    choose(item);
+    aui.composer().setText("@" + item.name + " ");
+    input.current?.focus();
+  };
+  useEffect(() => {
+    if (isOpen) {
+      document.getElementById(menu + active)?.scrollIntoView({ block: "nearest" });
+    }
+  }, [active, isOpen, menu]);
   const input = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     // On a touch screen this would open the keyboard over the conversation.
@@ -30,8 +79,85 @@ export function Composer({
     }
   }, []);
   return (
-    <ComposerPrimitive.Root className="flex cursor-text flex-col rounded-[26px] border bg-background shadow-[0_2px_14px_rgb(0_0_0/0.06)] transition-colors focus-within:border-foreground/25">
+    <ComposerPrimitive.Root className="relative flex cursor-text flex-col rounded-[26px] border bg-background shadow-[0_2px_14px_rgb(0_0_0/0.06)] transition-colors focus-within:border-foreground/25">
+      {isOpen ? (
+        <div className="absolute inset-x-0 bottom-full z-10 mb-2 max-h-[35vh] overflow-y-auto rounded-xl border bg-popover p-1 text-sm text-popover-foreground shadow-md">
+          {matches.length === 0 ? (
+            <p className="p-3 text-muted-foreground" role="status">
+              {error
+                ? explain(error)
+                : !data
+                  ? "Looking up names…"
+                  : shared
+                    ? "No matching agent or teammate."
+                    : "No matching agent."}
+            </p>
+          ) : null}
+          <div id={menu} role="listbox" aria-label="Address a message">
+            {matches.map((item, i) => (
+              <button
+                type="button"
+                role="option"
+                aria-selected={active === i}
+                id={menu + i}
+                key={item.id}
+                tabIndex={-1}
+                className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left hover:bg-accent aria-selected:bg-accent"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => select(item)}
+              >
+                {item.kind === "agent" ? (
+                  <span aria-hidden>{item.face}</span>
+                ) : (
+                  <UserRound className="size-4 shrink-0" aria-hidden />
+                )}
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-medium">{item.name}</span>
+                  <span className="block truncate text-xs text-muted-foreground">
+                    {item.kind === "agent" ? item.job : item.email}
+                  </span>
+                </span>
+                <span className="text-xs text-muted-foreground">
+                  {item.kind === "agent" ? "Hand over" : "Note"}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
       <ComposerPrimitive.Input
+        aria-autocomplete={agentId ? "list" : undefined}
+        aria-controls={isOpen ? menu : undefined}
+        aria-activedescendant={isOpen && matches.length ? menu + active : undefined}
+        onChange={(event) => {
+          highlight(0);
+          dismiss(undefined);
+          if (choice && !event.target.value.startsWith("@" + choice.name + " ")) {
+            choose(undefined);
+          }
+        }}
+        onKeyDownCapture={(event) => {
+          if (!isOpen || event.nativeEvent.isComposing) {
+            return;
+          }
+          if (event.key === "Escape") {
+            dismiss(text);
+          } else if (matches.length && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+            highlight(
+              (active + (event.key === "ArrowDown" ? 1 : -1) + matches.length) % matches.length,
+            );
+          } else if (
+            matches[active] &&
+            !event.shiftKey &&
+            (event.key === "Enter" || event.key === "Tab")
+          ) {
+            select(matches[active]);
+          } else {
+            return;
+          }
+          event.stopPropagation();
+          event.preventDefault();
+        }}
         ref={input}
         aria-label={label}
         placeholder={placeholder}

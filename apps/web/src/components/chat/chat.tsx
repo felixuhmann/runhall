@@ -7,7 +7,7 @@ import {
 } from "@assistant-ui/react";
 import type { AppendMessage, ThreadMessageLike } from "@assistant-ui/react";
 import { messageText } from "@company/shared";
-import type { Conversation } from "@company/shared";
+import type { Conversation, Mention, MentionChoice } from "@company/shared";
 import { ArrowDown } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode, Ref } from "react";
@@ -53,13 +53,21 @@ export function Chat({
   /** Stands above the composer while there are no messages. */
   welcome?: ReactNode;
   authors?: Authors | undefined;
-  composer: { label: string; placeholder: string; model?: ReactNode; audience?: ReactNode };
+  composer: {
+    agentId: string | null;
+    shared: boolean;
+    label: string;
+    placeholder: string;
+    model?: ReactNode;
+    audience?: ReactNode;
+  };
   error?: ReactNode;
-  send: (text: string) => Promise<Conversation>;
+  send: (text: string, mention?: Mention) => Promise<Conversation>;
   stop?: () => Promise<Conversation>;
   /** Continues a paused run without a message. */
   resume?: (() => void) | undefined;
 }) {
+  const [choice, choose] = useState<MentionChoice>();
   const [sending, setSending] = useState<string>();
   const [problem, setProblem] = useState<string>();
   const shown: Array<ChatMessage> =
@@ -75,7 +83,12 @@ export function Chat({
         throw new Error(refused);
       }
       setSending(text);
-      await send(text);
+      const selected =
+        choice &&
+        (choice.kind === "agent" || composer.shared) &&
+        (text === "@" + choice.name || text.startsWith("@" + choice.name + " "));
+      await send(text, selected ? { id: choice.id, kind: choice.kind } : undefined);
+      choose(undefined);
     } catch {
       const { composer: box } = runtime.thread;
       box.setText([text, box.getState().text].filter(Boolean).join("\n"));
@@ -167,7 +180,12 @@ export function Chat({
                 </ThreadPrimitive.ScrollToBottom>
               </AuiIf>
               {problem ? <ErrorText>{problem}</ErrorText> : error}
-              <Composer {...composer} isWorking={activity !== undefined} />
+              <Composer
+                {...composer}
+                choice={choice}
+                choose={choose}
+                isWorking={activity !== undefined}
+              />
             </ThreadPrimitive.ViewportFooter>
           </div>
         </ThreadPrimitive.Viewport>

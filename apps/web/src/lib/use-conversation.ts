@@ -1,5 +1,5 @@
 import { endpoints, isUnderWay } from "@company/shared";
-import type { AskModel } from "@company/shared";
+import type { AskModel, Mention } from "@company/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { call, codeOf, fillPath } from "./api.ts";
@@ -15,7 +15,8 @@ export function useConversation(workspaceId: string, conversationId: string) {
   const run = query.data?.run;
   // Each run has its own stream. A shared thread is followed all the time, because teammates write
   // in it too.
-  const openRunId = run && isUnderWay(run.status) ? run.id : undefined;
+  const openRunId =
+    run && (isUnderWay(run.status) || query.data?.tasks.some((it) => it.open)) ? run.id : undefined;
   // Once the thread is gone for this person, nothing is tried again. Other failures pass.
   const isGone = codeOf(query.error) === "not_found";
   const isFollowed = !isGone && (openRunId !== undefined || query.data?.shared === true);
@@ -64,8 +65,12 @@ export function useSay(
   // The same for every try, so that sending again says it once.
   const [id, setId] = useState(() => crypto.randomUUID());
   return useMutation({
-    mutationFn: (text: string | null) =>
-      call(endpoints.say, { workspaceId, conversationId }, { id, text, ...(model && { model }) }),
+    mutationFn: ({ text, mention }: { text: string | null; mention?: Mention | undefined }) =>
+      call(
+        endpoints.say,
+        { workspaceId, conversationId },
+        { id, text, mention, ...(model && { model }) },
+      ),
     onSuccess: (update) => {
       setId(crypto.randomUUID());
       const { queryKey } = conversationQuery(workspaceId, conversationId);
