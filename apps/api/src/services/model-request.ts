@@ -8,7 +8,7 @@ import { lookupOf } from "../domain/lookup.ts";
 import type { Step } from "../domain/run.ts";
 import type { askTools } from "./ask-tools.ts";
 import { reportedCost } from "./model-endpoint.ts";
-import type { findAskModel } from "./models.ts";
+import type { ModelInUse } from "./models.ts";
 
 /** Raise the version with every change to the text. Each step records the one it had. */
 export const INSTRUCTIONS = {
@@ -37,7 +37,7 @@ const TOO_LONG =
   /context.{0,20}(?:length|window|size)|(?:prompt|input|request).{0,20}too long|reduce the length|(?:maximum|exceeds?).{0,40}tokens/iu;
 
 interface Request {
-  ask: NonNullable<Awaited<ReturnType<typeof findAskModel>>>;
+  ask: ModelInUse;
   instructions: string;
   messages: Array<ModelMessage>;
   tools?: ReturnType<typeof askTools>;

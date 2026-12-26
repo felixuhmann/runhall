@@ -8,6 +8,7 @@ import type {
   OfferedModel,
   SaveConnectionInput,
 } from "@company/shared";
+import type { LanguageModel } from "ai";
 import { openKey, sealKey } from "../domain/sealed-key.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { enter } from "./gate.ts";
@@ -297,11 +298,20 @@ export function pickAskModel(
   );
 }
 
+export interface ModelInUse {
+  name: string;
+  model: LanguageModel;
+  contextWindow: number | null;
+  /** How long it may send nothing, in milliseconds. */
+  silence: number;
+}
+
+/** The model that Ask uses, or why nobody can use it right now. */
 export async function findAskModel(
   { database, encryptionSecret, modelFetch, limits, privateModelOrigins }: Runtime,
   userId: string,
   workspaceId: string,
-) {
+): Promise<{ ask: ModelInUse } | { refusal: "no_model" | "budget_used_up" }> {
   const ownerId = await enter(
     database,
     { userId, workspaceId },
@@ -312,24 +322,28 @@ export async function findAskModel(
     const picked = await models.picked();
     const connection = picked && (await models.connection(picked.connectionId));
     if (!connection) {
-      return null;
+      return { refusal: "no_model" };
     }
     const { address, sealedKey } = connection;
     const place = { workspaceId, connectionId: picked.connectionId, address };
     const key = sealedKey && openKey(encryptionSecret, place, sealedKey);
     if (sealedKey && !key) {
-      return null;
+      return { refusal: "no_model" };
     }
     const [budget, used] = [await models.budget(), await models.used()];
+    if (budget && used[budget.unit] >= budget.amount) {
+      return { refusal: "budget_used_up" };
+    }
     return {
-      name: picked.model,
-      model: languageModel(modelFetch, { address, key }, picked.model),
-      contextWindow:
-        connection.models.find(({ name }) => name === picked.model)?.contextWindow ?? null,
-      silence: privateModelOrigins.includes(new URL(address).origin)
-        ? limits.privateSilence
-        : limits.silence,
-      isBudgetUsedUp: budget !== null && used[budget.unit] >= budget.amount,
+      ask: {
+        name: picked.model,
+        model: languageModel(modelFetch, { address, key }, picked.model),
+        contextWindow:
+          connection.models.find(({ name }) => name === picked.model)?.contextWindow ?? null,
+        silence: privateModelOrigins.includes(new URL(address).origin)
+          ? limits.privateSilence
+          : limits.silence,
+      },
     };
   });
 }

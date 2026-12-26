@@ -86,13 +86,11 @@ async function nextRequest(work: Work): Promise<boolean> {
   const { userId, workspaceId, runId } = job;
   const run = asAsker(runtime, job);
 
-  const ask = await findAskModel(runtime, userId, workspaceId);
-  if (!ask) {
-    return pause(work, "no_model");
+  const found = await findAskModel(runtime, userId, workspaceId);
+  if ("refusal" in found) {
+    return pause(work, found.refusal);
   }
-  if (ask.isBudgetUsedUp) {
-    return pause(work, "budget_used_up");
-  }
+  const { ask } = found;
   // The last look before the request, so that nothing more goes out after Stop or without access.
   const saved = await run(async (runs) =>
     (await runs.holds(claim)) ? runs.events(claim.conversationId) : null,

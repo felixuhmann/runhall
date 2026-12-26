@@ -60,15 +60,6 @@ async function describe(
   });
 }
 
-/** Why nobody can ask, follow up or continue right now. */
-async function refusalOf(runtime: Runtime, userId: string, workspaceId: string) {
-  const ask = await findAskModel(runtime, userId, workspaceId);
-  if (!ask) {
-    return "no_model";
-  }
-  return ask.isBudgetUsedUp ? "budget_used_up" : null;
-}
-
 export async function ask(
   runtime: Runtime,
   actor: Actor,
@@ -76,12 +67,12 @@ export async function ask(
   { question }: AskInput,
 ): Promise<Conversation> {
   const { database } = runtime;
-  const refusal = await refusalOf(runtime, actor.id, workspaceId);
+  const found = await findAskModel(runtime, actor.id, workspaceId);
   await database.queue.ready();
   return enter(database, { userId: actor.id, workspaceId, lock: "shared" }, async ({ records }) => {
     const { runs } = records;
-    if (refusal && (await runs.list(conversationId)).length === 0) {
-      throw new Problem(refusal);
+    if ("refusal" in found && (await runs.list(conversationId)).length === 0) {
+      throw new Problem(found.refusal);
     }
     await runs.ask(actor.id, { conversationId, runId: randomUUID() }, question);
     const conversation = await describe(records, conversationId);
@@ -100,10 +91,10 @@ export async function say(
   { id, text }: SayInput,
 ): Promise<Conversation> {
   const { database } = runtime;
-  const refusal = await refusalOf(runtime, actor.id, workspaceId);
+  const found = await findAskModel(runtime, actor.id, workspaceId);
   const checkAllowed = () => {
-    if (refusal) {
-      throw new Problem(refusal);
+    if ("refusal" in found) {
+      throw new Problem(found.refusal);
     }
   };
   await database.queue.ready();
