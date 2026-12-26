@@ -14,6 +14,7 @@ import {
   withoutOldReasoning,
 } from "../domain/run.ts";
 import type { Draft, Reason } from "../domain/run.ts";
+import { skillList } from "../domain/skill-list.ts";
 import type { Reader } from "../repositories/database.ts";
 import type { Delivery } from "../repositories/queue.ts";
 import type { Claim } from "../repositories/run-records.ts";
@@ -115,7 +116,7 @@ async function nextRequest(work: Work): Promise<boolean> {
     }),
   );
   const agentId = thread?.agent?.id ?? null;
-  if (agentId && !(await settleCalls({ ...work, agentId }, open))) {
+  if (agentId && !(await settleCalls({ ...work, agentId, skills: [] }, open))) {
     return false;
   }
   const found = await findModel(runtime, reader, workspaceId, thread?.model ?? null);
@@ -151,6 +152,8 @@ async function nextRequest(work: Work): Promise<boolean> {
       },
       // Where several people write, the model has to know who said what.
       names: agent ? await runs.names(namedIn(saved)) : undefined,
+      // After the events, so that a skill someone just started is among them.
+      skills: await records.skills.ofRun(runId),
     };
   });
   if (!last) {
@@ -188,11 +191,17 @@ async function nextRequest(work: Work): Promise<boolean> {
   const toSummarize = work.isTooLong || isFull ? older : null;
   const isLast = stepsSinceContinue(own) === runtime.limits.steps - 1;
 
+  const skills = skillList(last.skills.filter(({ listed }) => listed));
   const instructions = !agent
     ? ASK_INSTRUCTIONS
     : agent.kind === "public"
-      ? publicAgentInstructions({ ...agent, now: work.now, shared: thread?.shared ?? false })
-      : agentInstructions({ ...agent, now: work.now });
+      ? publicAgentInstructions({
+          ...agent,
+          skills,
+          now: work.now,
+          shared: thread?.shared ?? false,
+        })
+      : agentInstructions({ ...agent, skills, now: work.now });
   // No lock is held over a request, so what this one says about the note may be cleared by now.
   if (agent && (await run((runs) => runs.noteVersion(runId))) !== last.noteVersion) {
     return true;
@@ -220,7 +229,10 @@ async function nextRequest(work: Work): Promise<boolean> {
           instructions: instructions.text,
           ...(isLast
             ? { messages: [...messages, { role: "user", content: LAST_STEP }] }
-            : { messages, tools: toolsFor({ ...work, agentId }, last.allowed) }),
+            : {
+                messages,
+                tools: toolsFor({ ...work, agentId, skills: last.skills }, last.allowed),
+              }),
         }),
   });
 

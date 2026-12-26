@@ -39,7 +39,7 @@ async function team() {
   const create = async (name: string) => {
     const agentId = randomUUID();
     const access = { kind: "public" as const, reads: [], edits: [] };
-    const input = { name, face: "🛟", instructions: "Help.", model, access };
+    const input = { skillIds: [], name, face: "🛟", instructions: "Help.", model, access };
     await mira.ask(endpoints.createAgent, { workspaceId, agentId }, input);
     return agentId;
   };
@@ -70,7 +70,7 @@ async function ask(
   // Without calls, the scripted model answers at once.
   const question =
     calls.length > 0 ? `${words}\nCalls: ${JSON.stringify(calls)}` : `${words} Continue.`;
-  await who.ask(endpoints.ask, target, { agentId, shared, question });
+  await who.ask(endpoints.ask, target, { skills: [], agentId, shared, question });
   return target;
 }
 
@@ -481,6 +481,7 @@ describe("a thread that handed work over", () => {
       endpoints.createAgent,
       { workspaceId, agentId: finance },
       {
+        skillIds: [],
         name: "Finance",
         face: "🛟",
         instructions: "Help.",

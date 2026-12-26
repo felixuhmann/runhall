@@ -9,11 +9,15 @@ import type { Job } from "../../repositories/queue.ts";
 import type { WorkspaceRecords } from "../../repositories/workspace-records.ts";
 import type { Runtime } from "../runtime.ts";
 
+type RunSkills = Awaited<ReturnType<WorkspaceRecords["skills"]["ofRun"]>>;
+
 export interface RunContext {
   runtime: Runtime;
   reader: Reader;
   job: Job;
   agentId: string | null;
+  /** Those the run can use when its model is asked. */
+  skills: RunSkills;
 }
 
 export interface Call extends RunContext {

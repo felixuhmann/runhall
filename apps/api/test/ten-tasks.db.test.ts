@@ -36,6 +36,7 @@ it.runIf(TASKS_ADDRESS)("tries ten tasks with a real model", { timeout: 900_000 
         face: "📊",
         instructions: instructions + " Reply in one short sentence.",
         model: { connectionId, model: TASKS_MODEL },
+        skillIds: [],
         access: { kind: "public", reads: [], edits: [] },
       },
     );
@@ -49,6 +50,7 @@ it.runIf(TASKS_ADDRESS)("tries ten tasks with a real model", { timeout: 900_000 
       question,
       agentId,
       shared: true,
+      skills: [],
       ...(question.startsWith("@") && { mention: { kind: "agent", id: finance } }),
     });
     while (

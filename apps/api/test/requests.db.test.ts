@@ -77,6 +77,7 @@ it("closes an open question with a message to the agent, but no approval and not
   const target = await ask(calls(askPerson(MONTH), delegate("Wait 100")));
   await cards(target, 2);
   await owner.ask(endpoints.say, target, {
+    skills: [],
     id: randomUUID(),
     text: "@Jay look",
     mention: { kind: "person", id: jay.id },

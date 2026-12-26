@@ -51,6 +51,7 @@ async function second(workspaceId: string, models = ["researcher"]) {
 async function start(asker: Person, workspaceId: string, question: string, model?: AskModel) {
   const target = { workspaceId, conversationId: randomUUID() };
   await asker.ask(endpoints.ask, target, {
+    skills: [],
     agentId: null,
     shared: false,
     question,
@@ -86,6 +87,7 @@ describe.concurrent("picking a model", () => {
       ...(await Promise.all(
         [first, other].map((model, index) =>
           alex.call(endpoints.ask, threads[index] ?? {}, {
+            skills: [],
             agentId: null,
             shared: false,
             question: `Which endpoint is ${index === 0 ? "first" : "second"} ${workspaceId}`,
@@ -144,6 +146,7 @@ describe.concurrent("picking a model", () => {
       await expect(
         outcome(
           alex.call(endpoints.ask, target, {
+            skills: [],
             agentId: null,
             shared: false,
             question: "Here?",
@@ -166,6 +169,7 @@ describe.concurrent("picking a model", () => {
       await tx.$queryRaw`SELECT id FROM workspace WHERE id = ${workspaceId}::uuid FOR UPDATE`;
       asking = outcome(
         alex.call(endpoints.ask, target, {
+          skills: [],
           agentId: null,
           shared: false,
           question: "Gone?",
@@ -189,7 +193,7 @@ describe.concurrent("a thread whose model was removed", () => {
     await removeModel(workspaceId, first);
     await expect(read(alex, target)).resolves.toMatchObject({ model: null });
 
-    const followUp = { id: randomUUID(), text: "And now?" };
+    const followUp = { skills: [], id: randomUUID(), text: "And now?" };
     await expect(outcome(alex.call(endpoints.say, target, followUp))).resolves.toEqual(
       problem(409, "model_removed"),
     );
@@ -210,11 +214,16 @@ describe.concurrent("a thread whose model was removed", () => {
     await untilRun(alex, target, "complete");
     const other = await second(workspaceId, ["researcher", "works"]);
     await removeModel(workspaceId, first);
-    const input = { id: randomUUID(), text: "Go on", model: other };
+    const input = { skills: [], id: randomUUID(), text: "Go on", model: other };
     await alex.ask(endpoints.say, target, input);
     await alex.ask(endpoints.say, target, input);
 
-    const elsewhere = { id: randomUUID(), text: "Go on", model: { ...other, model: "works" } };
+    const elsewhere = {
+      skills: [],
+      id: randomUUID(),
+      text: "Go on",
+      model: { ...other, model: "works" },
+    };
     await untilRun(alex, target, "complete");
     await expect(outcome(alex.call(endpoints.say, target, elsewhere))).resolves.toEqual(
       problem(409, "changed_elsewhere"),
@@ -235,7 +244,12 @@ describe.concurrent("a thread whose model was removed", () => {
     const answers = await Promise.all(
       picks.map((model, index) =>
         outcome(
-          alex.call(endpoints.say, target, { id: randomUUID(), text: `Window ${index}`, model }),
+          alex.call(endpoints.say, target, {
+            skills: [],
+            id: randomUUID(),
+            text: `Window ${index}`,
+            model,
+          }),
         ),
       ),
     );
@@ -263,10 +277,15 @@ describe.concurrent("a thread whose model was removed", () => {
     });
 
     await expect(
-      outcome(alex.call(endpoints.say, target, { id: randomUUID(), text: null })),
+      outcome(alex.call(endpoints.say, target, { skills: [], id: randomUUID(), text: null })),
     ).resolves.toEqual(problem(409, "model_removed"));
     const other = await second(workspaceId, ["steps-2"]);
-    await alex.ask(endpoints.say, target, { id: randomUUID(), text: null, model: other });
+    await alex.ask(endpoints.say, target, {
+      skills: [],
+      id: randomUUID(),
+      text: null,
+      model: other,
+    });
     await expect(untilRun(alex, target, "complete")).resolves.toMatchObject({ model: other });
   });
 });

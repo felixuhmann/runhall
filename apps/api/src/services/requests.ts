@@ -87,7 +87,12 @@ export function readRequestContent(
 async function resume(
   records: WorkspaceRecords,
   run: NonNullable<Awaited<ReturnType<WorkspaceRecords["runs"]["hold"]>>>,
-  { conversationId, forId, by }: { conversationId: string; forId: string; by: string },
+  {
+    conversationId,
+    askedIn,
+    forId,
+    by,
+  }: { conversationId: string; askedIn: string; forId: string; by: string },
   event: RunEvent,
 ) {
   const { runs, tasks, agents } = records;
@@ -104,6 +109,7 @@ async function resume(
     await runs.start({ userId: forId, version: agent.number }, { conversationId, runId }, event, {
       requestId: group ?? runId,
       handOffs: 0,
+      goesOnFrom: askedIn,
       ...(group && { group }),
     });
   } else {
@@ -111,7 +117,7 @@ async function resume(
     if (run.status === "paused") {
       await runs.continue(
         { ...key, claim: run.claim, reason: run.reason },
-        { id: randomUUID(), text: null, by, delegateTo: null },
+        { id: randomUUID(), text: null, by, delegateTo: null, skillIds: [] },
         group,
       );
     } else {
@@ -235,7 +241,7 @@ export async function decide(
         resume(
           records,
           latest,
-          { conversationId, forId, by: actor.id },
+          { conversationId, askedIn: request.runId, forId, by: actor.id },
           {
             kind: "decided",
             content: { requestId, step, call, tool, by: actor.id, decision: told },

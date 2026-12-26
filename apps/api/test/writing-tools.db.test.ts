@@ -67,6 +67,7 @@ async function team(access: "public" | "finance" | "private" = "public", model =
     private: { kind: "private" },
   };
   await mira.ask(endpoints.createAgent, agent, {
+    skillIds: [],
     name: "Desk",
     face: "🧾",
     instructions: "Answer.",
@@ -82,7 +83,7 @@ type AgentTarget = Awaited<ReturnType<typeof team>>["agent"];
 
 async function start(asker: Person, { workspaceId, agentId }: AgentTarget, question: string) {
   const target = { workspaceId, conversationId: randomUUID() };
-  await asker.ask(endpoints.ask, target, { agentId, shared: true, question });
+  await asker.ask(endpoints.ask, target, { skills: [], agentId, shared: true, question });
   await untilRun(asker, target, "complete");
   return target;
 }
@@ -454,7 +455,12 @@ describe("clearing a note", () => {
     });
     const target = { workspaceId, conversationId: randomUUID() };
     const call = script(question, [add("Quokka two")]);
-    await jay.ask(endpoints.ask, target, { agentId: agent.agentId, shared: true, question: call });
+    await jay.ask(endpoints.ask, target, {
+      skills: [],
+      agentId: agent.agentId,
+      shared: true,
+      question: call,
+    });
     await untilRun(mira, target, "complete");
     expect(await keptIn(agent)).not.toMatch(/Quokka|Thought 1/u);
     expect(callsAbout(question)).toContain("The note was cleared before this ran");
@@ -477,7 +483,7 @@ describe("clearing a note", () => {
       await jay.ask(endpoints.saveNote, agent, { text: wish, baseRevision: 0 });
       const target = { workspaceId, conversationId: randomUUID() };
       const question = script("Miss", [remember({ old: "None", new: "" })]);
-      await jay.ask(endpoints.ask, target, { agentId, shared, question });
+      await jay.ask(endpoints.ask, target, { agentId, shared, question, skills: [] });
       await untilRun(jay, target, "complete");
       expect(await keptIn(agent)).toContain(wish);
       return { agent, target, holdFinance };

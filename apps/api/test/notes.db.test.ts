@@ -43,6 +43,7 @@ async function team(
   await join(owner, workspaceId, jay);
   const agent = { workspaceId, agentId: randomUUID() };
   await owner.ask(endpoints.createAgent, agent, {
+    skillIds: [],
     name: "Desk",
     face: "🧾",
     instructions: "Answer.",
@@ -63,7 +64,7 @@ async function start(
   shared = false,
 ) {
   const target = { workspaceId, conversationId: randomUUID() };
-  await asker.ask(endpoints.ask, target, { agentId, shared, question });
+  await asker.ask(endpoints.ask, target, { skills: [], agentId, shared, question });
   return target;
 }
 

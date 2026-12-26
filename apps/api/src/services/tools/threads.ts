@@ -171,7 +171,7 @@ async function prepareMessage(
     const handOffs = run.handOffs + 1;
     if (OPEN.includes(latest.status)) {
       await runs.setHandOffs(latest.id, Math.max(latest.handOffs, handOffs));
-      await runs.addMessage(thread, { ...said, delegateTo: null });
+      await runs.addMessage(thread, { ...said, delegateTo: null, skillIds: [] });
       return done(
         latest.status === "paused"
           ? `Sent. The thread is paused, and ${name} reads this when a person continues it. Do not send it again.`
@@ -189,7 +189,7 @@ async function prepareMessage(
       runs.start(
         { userId: run.forId, version: agent.number },
         { conversationId: threadId, runId: randomUUID() },
-        { kind: "question", content: { ...said, delegateTo: null } },
+        { kind: "question", content: { ...said, delegateTo: null, skills: [] } },
         { requestId, handOffs, ...(isTask && { group: requestId }), ...(reason && { reason }) },
       ),
     );
@@ -258,7 +258,7 @@ async function prepareThread(
     await runs.start(
       { userId: run.forId, version: agent.number },
       { conversationId, runId },
-      { kind: "question", content: { text, by, for: run.forId, delegateTo: null } },
+      { kind: "question", content: { text, by, for: run.forId, delegateTo: null, skills: [] } },
       { requestId: runId, handOffs, ...(reason && { reason }) },
     );
     const output: ChangedThread = {

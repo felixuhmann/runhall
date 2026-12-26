@@ -34,6 +34,7 @@ async function asked(tool: { name: string; input: object }) {
     endpoints.createAgent,
     { workspaceId, agentId },
     {
+      skillIds: [],
       name: "Research",
       model,
       instructions: "Prepare the report.",
@@ -48,7 +49,7 @@ async function asked(tool: { name: string; input: object }) {
   );
   const worker = await startWorkerProcess();
   const question = "Calls: " + JSON.stringify([tool]);
-  await owner.ask(endpoints.ask, target, { agentId, shared: true, question });
+  await owner.ask(endpoints.ask, target, { skills: [], agentId, shared: true, question });
   const { requests } = await untilRun(owner, target, "complete");
   await worker.end("SIGKILL");
   const requestId = requests[0]?.id ?? "";

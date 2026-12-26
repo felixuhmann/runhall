@@ -176,7 +176,13 @@ async function world() {
   await owner.ask(
     endpoints.ask,
     { workspaceId, conversationId: asked },
-    { agentId, shared: false, question: "Pay them", skills: [], model: { connectionId, model: "works" } },
+    {
+      agentId,
+      shared: false,
+      question: "Pay them",
+      skills: [],
+      model: { connectionId, model: "works" },
+    },
   );
   const requestId = randomUUID();
   // No worker runs here, and only an agent opens a card.

@@ -86,6 +86,7 @@ it.runIf(CONVERSATIONS_ADDRESS)(
     });
     const agent = { workspaceId, agentId: randomUUID() };
     await owner.ask(endpoints.createAgent, agent, {
+      skillIds: [],
       name: "Office",
       face: "📎",
       instructions: "Help the office with everyday work.",
@@ -102,6 +103,7 @@ it.runIf(CONVERSATIONS_ADDRESS)(
       for (const [index, text] of says.entries()) {
         await (index === 0
           ? jay.ask(endpoints.ask, target, {
+              skills: [],
               agentId: agent.agentId,
               shared: true,
               question: text,

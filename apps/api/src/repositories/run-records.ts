@@ -12,6 +12,7 @@ import type { NoteKey } from "./note-records.ts";
 import { pickedModel, unlessModelRemoved } from "./picked-model.ts";
 import type { PickedModel } from "./picked-model.ts";
 import type { Queue } from "./queue.ts";
+import { skillRecords } from "./skill-records.ts";
 import { threadRecords } from "./thread-records.ts";
 
 export interface RunKey {
@@ -30,13 +31,15 @@ interface Said {
   delegateTo: string | null;
   id: string;
   text: string;
+  /** Started with `/`. */
+  skillIds: Array<string>;
   by: string;
   /** The person an agent works for that says it. Null when a person does. */
   for: string | null;
 }
 
 /** Words for the teammates in `to`. Those of an agent name nobody. */
-interface Note extends Omit<Said, "delegateTo"> {
+interface Note extends Omit<Said, "delegateTo" | "skillIds"> {
   to: Array<string>;
 }
 
@@ -101,6 +104,7 @@ export const OPEN: Array<RunStatus> = ["queued", "running", "paused"];
  */
 export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
   const threads = threadRecords(tx, workspaceId);
+  const skills = skillRecords(tx, workspaceId);
 
   const held = ({ runId, claim }: Claim) =>
     ({ workspaceId, id: runId, claim, status: "running" }) satisfies Prisma.RunWhereInput;
@@ -158,7 +162,18 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
       handOffs,
       group,
       reason,
-    }: { requestId: string; handOffs: number; group?: string; reason?: Reason },
+      skillIds = [],
+      goesOnFrom,
+    }: {
+      requestId: string;
+      handOffs: number;
+      group?: string;
+      reason?: Reason;
+      /** Started with `/` in a question. */
+      skillIds?: Array<string>;
+      /** The run whose request this one goes on with. It has the same skills. */
+      goesOnFrom?: string;
+    },
   ) => {
     const status = first.kind === "note" ? "complete" : reason ? "paused" : "queued";
     const jobId = status === "queued" ? randomUUID() : null;
@@ -168,6 +183,10 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
       VALUES (${workspaceId}::uuid, ${runId}::uuid, ${conversationId}::uuid, ${userId}::uuid, ${version}::int, clock_timestamp(),
         ${requestId}::uuid, ${handOffs}::int, ${status}::run_status, ${reason ?? null},
         ${status === "paused" ? new Date() : null}, ${jobId}::uuid)`;
+    await (goesOnFrom ? skills.goOn(runId, goesOnFrom) : skills.begin(runId));
+    if (first.kind === "question") {
+      first.content.skills = await skills.start(runId, skillIds);
+    }
     await append({ conversationId, runId }, first);
     if (jobId) {
       await queue.add(tx, { workspaceId, conversationId, runId, claim: 0 }, jobId, group);
@@ -300,6 +319,7 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
         isShared,
         question,
         delegateTo,
+        skillIds,
         note,
         picked,
       }: {
@@ -307,6 +327,7 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
         isShared: boolean;
         question: string;
         delegateTo: string | null;
+        skillIds: Array<string>;
         /** The ID of the words and whom they are for, when they open the thread as a note. */
         note: Pick<Note, "id" | "to"> | null;
         picked: PickedModel;
@@ -336,8 +357,8 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
           run,
           note
             ? { kind: "note", content: { ...content, ...note } }
-            : { kind: "question", content: { ...content, delegateTo } },
-          { requestId: runId, handOffs: 0 },
+            : { kind: "question", content: { ...content, delegateTo, skills: [] } },
+          { requestId: runId, handOffs: 0, skillIds },
         );
       }
       return created !== null;
@@ -353,12 +374,12 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
           connectionId: string | null;
           model: string | null;
           shared: boolean;
-          agent: { id: string; name: string; face: string } | null;
+          agent: { id: string; name: string; face: string; kind: "private" | "public" } | null;
         }>
       >`
         SELECT c."connection_id" AS "connectionId", c."model", c."private_to" IS NULL AS "shared",
           CASE WHEN a."id" IS NOT NULL
-            THEN json_build_object('id', a."id", 'name', a."name", 'face', a."face") END AS "agent"
+            THEN json_build_object('id', a."id", 'name', a."name", 'face', a."face", 'kind', c."agent_kind") END AS "agent"
         FROM "conversation" c
         LEFT JOIN "actor" a ON a."workspace_id" = c."workspace_id" AND a."id" = c."agent_id"
         WHERE c."workspace_id" = ${workspaceId}::uuid AND c."id" = ${conversationId}::uuid`;
@@ -449,12 +470,17 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
       )) !== null,
 
     /** Needs `hold`, and a run that has ended. */
-    followUp: (work: Work, key: RunKey, question: Omit<Said, "by" | "for">, group?: string) =>
+    followUp: (
+      work: Work,
+      key: RunKey,
+      { skillIds, ...question }: Omit<Said, "by" | "for">,
+      group?: string,
+    ) =>
       start(
         work,
         key,
-        { kind: "question", content: { ...question, by: work.userId, for: null } },
-        { requestId: group ?? key.runId, handOffs: 0, ...(group && { group }) },
+        { kind: "question", content: { ...question, skills: [], by: work.userId, for: null } },
+        { requestId: group ?? key.runId, handOffs: 0, skillIds, ...(group && { group }) },
       ),
 
     /** The names of people and agents, also of those who left or were deleted. */
@@ -595,7 +621,10 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
     hasContinuedAfter: (run: RunKey, position: number) => hasAfter(["continued"], run, position),
 
     /** Needs `hold`, and a run that is under way. */
-    addMessage: (run: RunKey, message: Said) => append(run, { kind: "message", content: message }),
+    addMessage: async (run: RunKey, { skillIds, ...message }: Said) => {
+      const content = { ...message, skills: await skills.start(run.runId, skillIds) };
+      await append(run, { kind: "message", content });
+    },
 
     /** Needs `hold`. The run stays as it is, whatever its state. */
     addNote: (run: RunKey, note: Note) => append(run, { kind: "note", content: note }),
@@ -603,7 +632,7 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
     /** Needs `hold`, and a paused run. */
     continue: async (
       { conversationId, runId, claim, reason }: Claim & { reason: string | null },
-      said: { id: string; text: string | null; by: string; delegateTo: string | null },
+      { skillIds, ...said }: Omit<Said, "text" | "for"> & { text: string | null },
       group?: string,
     ) => {
       const jobId = randomUUID();
@@ -611,7 +640,7 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
         where: { workspaceId, id: runId },
         data: { jobId, handOffs: 0, status: "queued", reason: null, draft: Prisma.DbNull },
       });
-      const content = { ...said, reason, claim };
+      const content = { ...said, skills: await skills.start(runId, skillIds), reason, claim };
       await append({ conversationId, runId }, readEvent({ kind: "continued", content }));
       await queue.add(tx, { workspaceId, conversationId, runId, claim }, jobId, group);
     },

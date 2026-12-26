@@ -182,6 +182,7 @@ it(
           model,
           instructions: "Prepare the report.",
           face: "📊",
+          skillIds: [],
           access: { kind: "public", reads: [], edits: [] },
         },
       );
@@ -216,7 +217,7 @@ it(
             await owner.ask(
               endpoints.ask,
               { workspaceId, conversationId },
-              { agentId, shared: true, question },
+              { agentId, shared: true, question, skills: [] },
             );
           }
           await vi.waitFor(
@@ -305,7 +306,7 @@ it(
     await owner.ask(
       endpoints.createAgent,
       { workspaceId, agentId },
-      {
+      { skillIds: [],
         name: "Research",
         model,
         instructions: "Prepare the report.",
@@ -318,7 +319,7 @@ it(
       await owner.ask(
         endpoints.ask,
         { workspaceId, conversationId },
-        { agentId, shared: true, question },
+        { skills: [], agentId, shared: true, question },
       );
       return conversationId;
     };

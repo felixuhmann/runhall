@@ -610,6 +610,8 @@ export async function installSkills(
       return { id, version: versionOf(item.folder, "", commit), place: placeIn(item) };
     });
   });
+  // In one order, so that two people who install the same skills never wait for each other's names.
+  found.sort((one, other) => (one.version.name < other.version.name ? -1 : 1));
   return enter(runtime.database, shared(actor, workspaceId), async (entry) => {
     const { skills } = entry.records;
     for (const { id, version, place } of found) {
