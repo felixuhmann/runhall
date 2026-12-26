@@ -31,6 +31,14 @@ export interface Call extends RunContext {
   toolCallId: string;
 }
 
+/** Do any preparation first. Only send after markSent returns true, once. */
+export interface Dispatch extends RunContext {
+  step: number;
+  toolCallId: string;
+  signal: AbortSignal;
+  markSent: (detail: Output, check?: Does<boolean>) => Promise<boolean>;
+}
+
 type Offered = (context: RunContext) => boolean;
 type Output = z.core.util.JSONType;
 /** What a person sees before they decide. It says everything that `run` does with the same input. */
@@ -73,6 +81,12 @@ export type Write = {
   | { card: Shows; run: null }
 );
 
+export interface Outside {
+  exclusive: false;
+  card: Shows | null;
+  send: (context: Dispatch) => Promise<Outcome>;
+}
+
 /** How people see a tool in the settings of an agent. */
 export interface Setting {
   title: string;
@@ -85,7 +99,7 @@ export type ToolSpec = { offered: Offered; setting: Setting | null } & (
       effect: "read";
       tool: (context: RunContext, isSwitchedOff: () => Promise<boolean>) => Tool;
     }
-  | { effect: "write"; tool: Tool; prepare: (input: unknown) => Write }
+  | { effect: "write" | "outside"; tool: Tool; prepare: (input: unknown) => Write | Outside }
 );
 
 interface Definition<Input> {
@@ -139,10 +153,11 @@ type With<Input, Result> = (call: Call, input: Input) => Promise<Result>;
 function saved<Input>(
   { description, input, offered }: Definition<Input>,
   setting: Setting | null,
-  write: (input: Input) => Write,
+  write: (input: Input) => Write | Outside,
+  effect: "write" | "outside" = "write",
 ): ToolSpec {
   return {
-    effect: "write",
+    effect,
     offered,
     setting,
     tool: tool({ description, inputSchema: input }),
@@ -192,6 +207,28 @@ export const prepared = <Input>(prepare: With<Input, Approvable | string>) => ({
     return typeof found === "string" ? refusal(found) : found.run();
   },
 });
+/** The worker releases the thread lock before this runs. A thrown error after dispatch means unknown. */
+export const outside = <Input>({
+  setting,
+  card,
+  run,
+  ...definition
+}: Definition<Input> & {
+  run: (context: Dispatch, input: Input) => Promise<Outcome>;
+} & (
+    | { setting: Setting; card: With<Input, Card | string> }
+    | { setting: null; card: null }
+  )): ToolSpec =>
+  saved(
+    definition,
+    setting,
+    (input) => ({
+      exclusive: false,
+      card: card && ((call: Call) => card(call, input)),
+      send: (context: Dispatch) => run(context, input),
+    }),
+    "outside",
+  );
 
 /** Part of how an agent works, so it always runs. */
 export const works = <Input>({

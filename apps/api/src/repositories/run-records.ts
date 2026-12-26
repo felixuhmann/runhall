@@ -377,6 +377,29 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
         .map((it) => ({ ...it, step: row.position, seen: step.content.seen }));
     },
 
+    /** Under hold: a waiting result belongs to the original call, made to its approval. */
+    callState: async (
+      conversationId: string,
+      { step, toolCallId }: { step: number; toolCallId: string },
+      approved: boolean,
+    ) => {
+      const row = await tx.event.findFirst({
+        where: {
+          workspaceId,
+          conversationId,
+          position: { gt: step },
+          kind: { in: ["sent", approved ? "made" : "result"] },
+          AND: [
+            { content: { path: ["step"], equals: step } },
+            { content: { path: ["toolCallId"], equals: toolCallId } },
+          ],
+        },
+        orderBy: { position: "desc" },
+        select: { kind: true },
+      });
+      return !row ? "open" : row.kind === "sent" ? "sent" : "done";
+    },
+
     /** The cards that were decided or closed after this position. */
     decidedSince: async (conversationId: string, position: number) => {
       const rows = await tx.event.findMany({
@@ -398,14 +421,14 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
         where: {
           workspaceId,
           conversationId,
-          kind: "result",
+          kind: { in: ["result", "sent"] },
           content: { path: ["step"], equals: step },
         },
         select: eventFields,
       });
       return rows.flatMap((row) => {
         const { event } = readable(row, null);
-        return event.kind === "result" ? [event.content] : [];
+        return event.kind === "result" || event.kind === "sent" ? [event.content] : [];
       });
     },
 

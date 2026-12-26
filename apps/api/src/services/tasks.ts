@@ -214,6 +214,10 @@ async function closeRequests({ requests, runs }: WorkspaceRecords, run: RunKey) 
 async function dropDueCalls({ requests, runs }: WorkspaceRecords, run: RunKey) {
   for (const due of await requests.due(run.conversationId)) {
     const { id: requestId, step, call, toolCallId, tool, decidedBy: by } = due;
+    // A sent call may still answer. Its worker, or the next one, finishes the card.
+    if ((await runs.callState(run.conversationId, due, true)) === "sent") {
+      continue;
+    }
     if (by && (await requests.finish(requestId, STOPPED, false))) {
       const content = {
         requestId,

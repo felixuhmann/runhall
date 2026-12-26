@@ -632,6 +632,21 @@ describe("tool results saved after a step", () => {
       { toolCallId: "tasks", output: { value: expect.stringContaining("Stopped") } },
     ]);
   });
+  it("distinguishes a missing answer after dispatch from an unsent call", () => {
+    const sent: RunEvent = {
+      kind: "sent",
+      content: { step: 2, toolCallId: "delegate", detail: null },
+    };
+    const history = toMessages(saved(question(), mixed, sent, question("Again")));
+    expect(history[3]?.content).toMatchObject([
+      { toolCallId: "delegate", output: { value: expect.stringContaining("It may have worked") } },
+      { toolCallId: "tasks", output: { value: expect.stringContaining("Stopped") } },
+    ]);
+    expect(toMessages(saved(question(), mixed, sent, result))[3]?.content).toMatchObject([
+      { output: { value: "Handed over." } },
+      {},
+    ]);
+  });
   it("pairs a reused provider ID with its own step, never a later or missing answer", () => {
     const second: RunEvent = {
       kind: "result",

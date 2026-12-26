@@ -80,13 +80,13 @@ stateDiagram-v2
 
 **Notes name the call.** A step can call the same tool twice, so the waiting result, the summary and each decision say “call 2 in step 3”. A step keeps the position of the newest event it had seen. That tells whether the model knew about a decision when it made a call.
 
-**An allowed call runs before the next model request.** The worker takes the input from the card, never from the model. The effect, the result on the card and a `made` event commit together, under the claim of the run. No model or budget is needed for it.
+**An allowed call runs before the next model request.** The worker takes the input from the card, never from the model. For a change inside Runhall, the effect, the result on the card and a `made` event commit together under the claim of the run. No model or budget is needed for it.
 
 | What happens                                | What is kept                                                                                       |
 | ------------------------------------------- | -------------------------------------------------------------------------------------------------- |
 | Crash before the card is saved              | The call has no result yet. The next worker makes the card, with the same call ID                  |
 | Crash after the decision, before the call   | The card is allowed without a result. The next worker runs it                                      |
-| Crash during the call                       | Its transaction is gone. The next worker runs it from the start                                    |
+| Crash during a change inside Runhall        | Its transaction is gone. The next worker runs it from the start                                    |
 | Crash after the call                        | The card has a result. Nothing runs again                                                          |
 | Decision while the run writes its answer    | The run stays open for another step, or runs the call before it pauses                             |
 | Stop after the decision, before the call    | The call never runs. The card and the model say so                                                 |
@@ -101,7 +101,9 @@ stateDiagram-v2
 | A yes while the next request is prepared    | The call runs first, so the request already has its result                                         |
 | The call would do something else by now     | Runhall compares it with the card. Nothing is changed, and the model may ask anew                  |
 
-**Calls that leave Runhall** come with connected tools. They cannot share a transaction with their result, so they will be a third effect beside `reads` and `writes`, with a branch of its own where an allowed call runs. The card and its states stay as they are.
+**Calls that leave Runhall** use `outside`. Prepare with the thread unlocked. Immediately before sending, await `markSent(detail, check)` and send only if it returns true. The optional check sees the locked call. Only public details belong in the event. Stop, a lost claim or a changed rule can still prevent the send. The transaction commits `sent` before the network request.
+
+The first answer wins under the thread lock, even if Stop came meanwhile. A direct call gets a `result`. An approved one already has a waiting result, so its answer goes on the card and in `made`. If a worker takes over after `sent` and finds no answer, it records the outcome as unknown. It never sends again, even if the previous worker died just before the request left.
 
 ## One run, with a crash in the middle
 

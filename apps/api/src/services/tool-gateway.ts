@@ -4,6 +4,7 @@ import type { Tool, CallToolResult } from "@modelcontextprotocol/client";
 import { AjvJsonSchemaValidator } from "@modelcontextprotocol/client/validators/ajv";
 import { serverHeaders, toolSummary } from "@company/shared";
 import { z } from "zod";
+import { UNKNOWN } from "../domain/request.ts";
 import { openKey } from "../domain/sealed-key.ts";
 import type { Server } from "../repositories/connection-records.ts";
 import { Problem, isProblem } from "./problem.ts";
@@ -60,7 +61,7 @@ export type Outcome =
 
 export const unknownOutcome: Outcome = {
   kind: "unknown",
-  text: "This call was sent, but no answer came back. It may have worked. Runhall does not send it again. Look for its effect, or tell the person.",
+  text: UNKNOWN,
 };
 
 function output(result: CallToolResult, redact: (text: string) => string): Outcome {

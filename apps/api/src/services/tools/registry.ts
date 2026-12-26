@@ -23,35 +23,26 @@ interface Family {
   tools: Record<string, ToolSpec>;
 }
 
-const families: Array<Family> = [
-  {
-    serverId: null,
-    rule: "on",
-    tools: {
-      ...pageTools,
-      ...agentTools,
-      ...writingTools,
-      ...peopleTools,
-      ...organizeTools,
-      ...threadTools,
-      ...flagTools,
-      ...skillTools,
-      ...learningTools,
-    },
-  },
-];
-
 /** What rules are saved under. Two servers can have a tool of the same name. */
 export const ruleKey = (serverId: string | null, name: string) =>
   serverId === null ? name : `${serverId}/${name}`;
 
-const tools = new Map(
-  families.flatMap(({ serverId, rule, tools: own }) =>
-    Object.entries(own).map(
-      ([name, spec]) => [name, { spec, rule, key: ruleKey(serverId, name) }] as const,
-    ),
-  ),
-);
+const tools = new Map<string, { spec: ToolSpec; rule: ToolRule; key: string }>();
+
+export function registerFamily({ serverId, rule, tools: own }: Family) {
+  for (const [name, spec] of Object.entries(own)) {
+    if (tools.has(name)) {
+      throw new Error("Duplicate tool " + name);
+    }
+    tools.set(name, { spec, rule, key: ruleKey(serverId, name) });
+  }
+}
+
+registerFamily({
+  serverId: null,
+  rule: "on",
+  tools: { ...pageTools, ...agentTools, ...writingTools, ...peopleTools, ...organizeTools, ...flagTools, ...skillTools, ...learningTools },
+});
 
 /** The tools of an agent whose rule people can change, with the rule that holds until they do. */
 export const changeableTools = () =>
@@ -129,5 +120,5 @@ export function prepareWrite(context: RunContext, name: string, input: unknown) 
     };
   }
   const spec = tools.get(name)?.spec;
-  return spec?.effect === "write" && spec.offered(context) ? spec.prepare(input) : null;
+  return spec && spec.effect !== "read" && spec.offered(context) ? spec.prepare(input) : null;
 }
