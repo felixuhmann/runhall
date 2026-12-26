@@ -55,8 +55,8 @@ Draft · First · [Source](../meetings/2026-12-26/decisions.md#agent)
 As a colleague, I want to join an agent’s work so two people can steer a single result.
 
 1. I can share a [private agent](../meetings/2026-12-26/decisions.md#agent) with teammates. Each uses it with their own access, in threads only they see, sees what a newer version changes, and moves to it when they want. When I stop sharing, its work for them ends and it disappears for them.
-2. In a shared thread of a public agent, all authorized participants can follow the same ordered tool events and messages in the company thread.
-3. Concurrent instructions are attributed and ordered, and reconnecting from a cursor fills gaps once.
+2. In a shared thread of a public agent, everyone who holds the agent’s roles follows the same ordered steps and messages and can write in it without an invitation. Each message shows its author’s name, and the model is told who wrote what.
+3. Messages written at the same time join one run in one order for everyone, and reconnecting from a cursor fills gaps once. A message that starts with `@` and a teammate’s name is for that teammate: it starts no run, and the agent reads it with the next message.
 4. An interrupted run exposes its last completed step and any uncertain external effects.
 5. A shared thread always uses workspace inference and company connections. Reject personal subscriptions and personal tool identities even for its first message or a single remaining participant.
 
@@ -96,9 +96,9 @@ Draft · First · [Source](../meetings/2026-12-25/decisions.md#agent)
 
 As a teammate, I want to explore one topic with an agent in a separate thread without interrupting its main conversation.
 
-1. Creating an agent gives it a company-visible main thread by default. Members can follow active work, prior steps and participant names and reply without an invitation unless the agent has an explicit restriction.
-2. Start a thread from a permitted message with a generated title. Show **Shared** or **Only me** explicitly. Shared is the default on workspace infrastructure. Selecting a personal plan requires Only me. A shared draft cannot start on that plan. Never expose a private source through a link.
-3. A private thread is visible only to its creator and the responding agent. Its title, existence, messages, tool results and derived facts stay out of teammates’ views, company search and later shared runs. The creator can reopen it from the agent’s thread list.
+1. A public agent has no single main thread. It opens on a new message with its threads beside it. Everyone who holds its roles can follow active work, earlier steps and the names of who wrote, and reply without an invitation.
+2. A new thread of a public agent shows **Shared** or **Only me** before the first message, and the choice is fixed from then on. Shared is the default. Threads of a private agent are always Only me. Selecting a personal plan requires Only me. A shared draft cannot start on that plan. Never expose a private source through a link.
+3. An Only me thread is visible only to its creator and the responding agent, which has the same access as in a shared thread. Its title, existence, messages, tool results and derived facts stay out of teammates’ views, also those of the owner, out of company search and out of later shared runs. The creator can reopen it from the agent’s thread list, where a lock marks it. It is deleted when its creator leaves the workspace.
 
 ## AGENT-9 Organize shared threads
 
@@ -130,10 +130,10 @@ Draft · First · [Source](../meetings/2026-12-25/decisions.md#agent)
 
 As an agent owner, I want to choose who can use an agent and which pages it can read so I can delegate sensitive work within a workspace.
 
-1. New company agents default to the whole workspace. From day one an authorized owner can restrict an individual agent to selected members.
-2. An excluded member cannot discover the restricted agent or its threads in the roster, search, mentions, inbox, tool discovery or direct links. Removing access invalidates open subscriptions.
-3. Separately, select all permitted pages or a narrower set. Before answering, apply page permissions and thread audience. A member permitted to use the agent gains no new page permissions.
-4. Changing a restriction cannot make a private spinoff public. The owner can inspect the effective audience before saving.
+1. A new agent is public and without roles, so the whole workspace can use it. Giving it roles to read with restricts it to the people who hold all of them. Admins and the roles chosen as its editors change it, not whoever made it, and the form says so before saving.
+2. Someone without its roles cannot discover the agent or its threads in the roster, search, mentions, inbox, tool discovery or direct links, and gets the same answer as for an agent that does not exist. Losing a role ends their open streams.
+3. The agent reads pages with its own roles, never with those of the person asking, so everyone who can use it gets the same answer and gains no new page permissions. A role can be unrestricted and read every page. A run goes on as the agent when the person who started it loses the role or leaves, and the next search no longer finds a page whose role the agent lost.
+4. Changing roles cannot make an Only me thread shared. The form says in plain words what the agent will read and who can use it before saving, and opening it to everyone asks first. A role cannot be deleted while an agent has it.
 
 ## AGENT-12 Join a shared thread as a co-owner
 

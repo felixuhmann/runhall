@@ -7,7 +7,8 @@ The owner groups people into roles, such as Finance, and opens pages to a role i
 - `create` adds a role.
 - `use` opens a page to a role.
 - `edit` renames a role or changes its people, and their pages follow right away.
-- `delete` removes a role. Its people stay in the workspace.
+- `delete` removes a role. Its people stay in the workspace. A role that an agent reads with or is edited by cannot be deleted.
+- `reads-every-page` lets the people of a role, and every agent that reads with it, read all pages like the owner.
 
 ## How to get to it (user POV)
 
@@ -27,6 +28,8 @@ Preconditions:
 - **A member’s view.** Run `app as ana goto "$BRAIN/settings/roles"`. `app see ana "Only the owner can change roles"` finds the note, without `New role` and without a menu beside Finance.
 - **Edit.** Run `app as mira goto "$BRAIN/settings/roles"`, `choose mira "Actions for Finance" "Edit"`, `app as mira click "getByRole('dialog').getByRole('option', { name: /Ana Rivera/ })"` and `app as mira click "getByRole('button', { name: 'Save' })"`. `app see mira "Nobody yet"` finds the empty role. After `app as ana goto "$PAGE"`, `app see ana "This item is unavailable"` finds the refusal.
 - **Delete.** Run `choose mira "Actions for Finance" "Delete"` and `confirm mira "Delete role"`. `app see mira "No roles yet"` finds the empty screen. After `app as mira goto "$PAGE"`, `app see mira "Only Mira Klein"` finds that the page did not open to everyone.
+- **Reads every page.** In `New role` or `Edit`, run `app as mira click "getByRole('switch', { name: 'Reads every page' })"` and save. A page that is open to nobody else now opens for Ana.
+- **Held by an agent.** Give a [public agent](agents.md) the role and choose `Delete`. The refusal names the agent, and the role stays.
 - **Proof.** Run `app proof mira roles/deleted` and `app proof ana roles/unavailable`.
 
 ## Gotchas

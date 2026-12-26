@@ -20,7 +20,7 @@ The frontend uses React Router, TanStack Query, nuqs, React Hook Form with Zod r
 
 Every screen is built from [shadcn](https://ui.shadcn.com) components in their default theme. They sit unchanged in `apps/web/src/components/ui`, so the shadcn command line can update them. The one exception is the toaster, which is fixed to the light theme. Lint refuses restyling them elsewhere, except in the three parts below. Text is set in Inter and code in JetBrains Mono.
 
-- **The sidebar** in `components/shell` is a rail with one icon for each area, and a panel with what the open area holds. The panel lists pages only in Company brain and conversations only in Ask. In Agents it leads from an open agent to the others and lists its threads, while the overview shows all of them. It can be resized and closed.
+- **The sidebar** in `components/shell` is a rail with one icon for each area, and a panel with what the open area holds. The panel lists pages only in Company brain and conversations only in Ask. In Agents it leads from an open agent to the others and lists its threads, with a lock on those that are Only me and the name of whoever started a shared one, while the overview shows all of them. It can be resized and closed.
 - **The chat** in `components/chat` runs on [assistant-ui](https://www.assistant-ui.com), which handles scrolling, the composer, Stop and Copy. The conversation from our API stays the only record. `messagesOf` in `lib/ask.ts` turns it into messages.
 - **The page editor** in `components/editor` runs on [Tiptap](https://tiptap.dev) and is ported from [Scribe](https://github.com/felixuhmann/scribe). A page opens in it straight away and stays Markdown in the database. Blocks nobody touched keep their exact text. Command or Control, Shift and P lists every command.
 
@@ -180,6 +180,26 @@ This is the second step of the [plan for agents](agents.md). A member makes an a
 **Stop sharing ends the work first.** One transaction locks the workspace, ends what the agent does for that teammate, also what is paused, and removes their share. Reading an agent holds the shared lock, so it is there or not found. Their threads stay stored but nobody can read them until the agent is shared again. Removing a member deletes theirs. Deleting an agent deletes its threads, runs, versions and shares, and leaves its actor. A worker that saves a step locks the workspace before the run, in the same order, so a removal and a working run never wait for each other.
 
 **An agent without a model says so.** Removing a model clears it from every version. A new thread then has to name one, because another price or quality should never come unnoticed.
+
+## Public agents
+
+This is the third step of the [plan for agents](agents.md). A public agent belongs to the workspace. It reads pages with its own roles, people use it together, and it is the kind a new agent gets unless its maker chooses private.
+
+**A public agent reads as itself.** `agent_role` gives an agent roles to read with and roles that may edit it. A transaction is scoped to a person or to a public agent, never both: `inScope` sets `app.agent_id` for a run of a public agent, and the policies on pages then ask for the agent’s roles instead of a person’s. Its model requests hold only what those roles open, whoever asked. Without a role it reads the pages that are open to everyone. Membership and admin rights never count for an agent.
+
+**Its reading roles decide who can use it.** A person uses it when they hold every role it reads with, so its answers reach nobody who could not have read the pages. The owner and people in a role that reads every page can use each one. An agent without reading roles is for everyone. To anyone else it looks the same as an agent that does not exist, in lists, by its address and in its threads.
+
+**A role can read every page.** `read_role.unrestricted` marks it, for people and agents alike. It reads what the owner reads, and the role screen says so in plain words.
+
+**Admins and its editor roles edit it, not its maker.** The form says this before saving, warns a member who would lose the agent and offers **Let Finance edit it**. Nobody can save roles that leave them neither able to use nor to edit the agent. Whoever may edit can give it any role, also one they do not hold, and the form says what the agent will then read and who can ask it. Opening an agent to everyone asks first. Roles are not part of a version and apply at once. A role that an agent reads with or is edited by cannot be deleted. The answer is `role_held` and names the agents.
+
+**A thread is Shared or Only me from its first message.** `conversation.private_to` names the one person of an Only me thread and is empty for a shared one. A shared thread is open to everyone who can use the agent. An Only me thread is open to its person alone, also in the list, the stream and the model request of anyone else, and the owner cannot open it either. The agent has the same access in both. A run in an Only me thread is scoped to the agent and that person, so it reads its own thread and no other. Threads of private agents and of Ask are always Only me.
+
+**Several people write in one shared thread.** Every message carries the actor who wrote it, and the model request puts their name before it. What arrives while the agent works joins the same run, in the order of the event log, which is the order everyone sees. A message that starts with `@` and the name of a teammate is stored as a note: it starts no run, and the model reads it with the next message. The page of an open shared thread keeps its stream open while nothing runs, so a message of a teammate appears without a reload.
+
+**A run belongs to the agent, not to who started it.** It goes on when that person loses the role or leaves the workspace. A shared thread stays with the name of its starter, and others follow up. An Only me thread of someone who leaves is deleted with them, and one of someone who lost the role stays stored and hidden until they have the role again. Every search of a run reads the roles at that moment, so a page is gone from the next search once the agent loses the role that opened it. An open stream ends with `not found` when its reader loses the role, also while nothing runs.
+
+**Copy as public agent** opens the form for a new public agent with the name, face, instructions and model of a private one. The person chooses its roles. The private agent and its threads stay as they are.
 
 ## Proposed first build
 

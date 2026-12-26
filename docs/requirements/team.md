@@ -58,7 +58,7 @@ As a workspace owner, I want to limit a page to selected roles, people and agent
 1. A restricted passage is absent from unauthorized answers, titles, counts, exports and agent context.
 2. An existing summary inherits the restriction or is regenerated without those facts.
 3. Restoring company access makes the item searchable again without duplicate records.
-4. Open Visibility on a document to choose everyone or selected roles and people. The owner creates roles, such as Finance, and chooses who is in them. A role decides what its people can read, never what they can change. An agent’s page selection can narrow its access. It cannot grant access to restricted material or reveal content to an unauthorized recipient.
+4. Open Visibility on a document to choose everyone or selected roles and people. The owner creates roles, such as Finance, and chooses who is in them. A role decides what its people can read, never what they can change. A role can be unrestricted and then reads every page, as the owner does. A public agent holds roles like a person and reads with them, and only people who hold all of its roles can use it, so it reveals nothing to someone who could not read the page. A role cannot be deleted while an agent has it.
 
 ## TEAM-6 Manage company settings
 
