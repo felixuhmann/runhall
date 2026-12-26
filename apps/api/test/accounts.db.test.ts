@@ -191,21 +191,25 @@ describe("signing up again before confirming", () => {
 
 describe("the time an answer takes", () => {
   it("hides whether an address has an account", async () => {
-    const slow = startApp({ answerDelay: 400 });
+    const answerDelay = 1000;
+    const slow = startApp({ answerDelay });
     const mira = await person();
     const timed = async (path: string, body: Record<string, string>) => {
       const start = performance.now();
       await browser(slow).send("POST", "/api/auth/" + path, body);
       return performance.now() - start;
     };
-    for (const email of [mira.email, newEmail()]) {
-      const wrong = { email, password: "not the password", name: "Mira" };
-      for (const path of ["sign-up/email", "sign-in/email", "request-password-reset"]) {
-        expect(await timed(path, wrong)).toBeGreaterThan(395);
-      }
-    }
+    const times = await Promise.all(
+      [mira.email, newEmail()].flatMap((email) =>
+        ["sign-up/email", "sign-in/email", "request-password-reset"].map((path) =>
+          timed(path, { email, password: "not the password", name: "Mira" }),
+        ),
+      ),
+    );
+    // A timer can fire a little early.
+    expect(Math.min(...times)).toBeGreaterThan(answerDelay - 5);
     expect(await timed("sign-in/email", { email: mira.email, password: PASSWORD })).toBeLessThan(
-      395,
+      answerDelay - 5,
     );
   });
 });
