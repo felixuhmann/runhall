@@ -10,6 +10,7 @@ import {
   readBodyAsJson,
 } from "guarded-fetch";
 import { z } from "zod";
+import type { TestedModel } from "../repositories/model-records.ts";
 
 /** Together these stay below the minute after which many proxies give up on an answer. */
 const TEST_TIMEOUT = 50_000;
@@ -71,7 +72,7 @@ function explainFailure(error: unknown): Omit<ModelFailure, "model"> {
   }
 }
 
-export async function testModel(
+async function testModel(
   modelFetch: ModelFetch,
   endpoint: ModelEndpoint,
   model: string,
@@ -144,23 +145,83 @@ export function reportedCost(raw: unknown): number | null {
 }
 
 const tokens = z.int().positive().max(100_000_000).optional().catch(undefined);
-/** OpenRouter says `context_length` and vLLM says `max_model_len`. */
+const kinds = z.array(z.string()).optional().catch(undefined);
+/** OpenRouter says `context_length` and vLLM says `max_model_len`. The rest is from OpenRouter. */
 const modelList = z.object({
-  data: z.array(z.object({ id: z.string(), context_length: tokens, max_model_len: tokens })),
+  data: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string().optional().catch(undefined),
+      context_length: tokens,
+      max_model_len: tokens,
+      supported_parameters: kinds,
+      architecture: z.object({ output_modalities: kinds }).optional().catch(undefined),
+    }),
+  ),
 });
 
-export async function listContextWindows(
+export interface ListedModel {
+  name: string;
+  title: string | null;
+  contextWindow: number | null;
+  /** False when the endpoint says that the model cannot use tools or write text. */
+  isSuitable: boolean;
+}
+
+/** Asks an endpoint what it offers. One without a list gives an empty one. */
+export async function readEndpoint(
   modelFetch: ModelFetch,
   { address, key }: ModelEndpoint,
-): Promise<Map<string, number | undefined>> {
+): Promise<{ failure: ModelFailure } | { models: Array<ListedModel> }> {
+  const signal = AbortSignal.timeout(LIST_TIMEOUT);
   try {
     const response = await modelFetch(address + "/models", {
       headers: key === null ? {} : { authorization: "Bearer " + key },
-      signal: AbortSignal.timeout(LIST_TIMEOUT),
+      signal,
     });
-    const { data } = modelList.parse(await readBodyAsJson(response));
-    return new Map(data.map((model) => [model.id, model.context_length ?? model.max_model_len]));
-  } catch {
-    return new Map();
+    // Not 403, because a key may be allowed to use models and not to list them.
+    if (response.status === 401) {
+      return { failure: { reason: "key_refused", status: 401 } };
+    }
+    const list = modelList.safeParse(await readBodyAsJson(response).catch(() => null));
+    return {
+      models: (list.data?.data ?? []).map((model) => ({
+        name: model.id,
+        title: model.name ?? null,
+        contextWindow: model.context_length ?? model.max_model_len ?? null,
+        isSuitable:
+          (model.supported_parameters?.includes("tools") ?? true) &&
+          (model.architecture?.output_modalities?.includes("text") ?? true),
+      })),
+    };
+  } catch (error) {
+    if (isGuardedFetchError(error)) {
+      return { failure: { reason: "address_refused" } };
+    }
+    return signal.aborted ? { models: [] } : { failure: { reason: "unreachable" } };
   }
+}
+
+/** Asks the endpoint, then tests these models on it. Gives the first failure. */
+export async function testEndpoint(
+  modelFetch: ModelFetch,
+  endpoint: ModelEndpoint,
+  names: Array<string>,
+): Promise<{ failure: ModelFailure } | { models: Array<TestedModel> }> {
+  const listed = await readEndpoint(modelFetch, endpoint);
+  if ("failure" in listed) {
+    return listed;
+  }
+  const windows = new Map(listed.models.map((model) => [model.name, model.contextWindow]));
+  const models: Array<TestedModel> = [];
+  for (const result of await Promise.all(
+    names.map(async (name) => ({ name, ...(await testModel(modelFetch, endpoint, name)) })),
+  )) {
+    if ("failure" in result) {
+      return { failure: result.failure };
+    }
+    const { name, reportsCost } = result;
+    models.push({ name, reportsCost, contextWindow: windows.get(name) ?? null });
+  }
+  return { models };
 }

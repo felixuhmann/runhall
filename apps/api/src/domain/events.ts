@@ -32,7 +32,7 @@ export type WorkspaceEvent =
   | { kind: "models.connection_saved"; detail: Connection }
   | { kind: "models.connection_removed"; detail: Connection }
   | {
-      kind: "models.ask_model_picked";
+      kind: "models.model_added" | "models.model_removed" | "models.ask_model_picked";
       detail: { connectionId: string; name: string; address: string; model: string };
     }
   /** Without the amount, which is for the owner only. */

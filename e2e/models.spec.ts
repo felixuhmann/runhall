@@ -27,32 +27,43 @@ test("the owner connects, picks, changes and removes a model", async ({ browser 
   await expect(page.getByText("No models are connected")).toBeVisible();
 
   await page.getByRole("button", { name: "Add connection" }).click();
-  await expect(page.getByText(/includes restricted pages/u)).toBeVisible();
-  await page.getByRole("button", { name: "Test and save" }).click();
+  const dialog = (name: string) => page.getByRole("dialog", { name });
+  const connect = dialog("Add connection").getByRole("button", { name: "Add connection" });
+  await connect.click();
   await expect(page.getByLabel("Name", { exact: true })).toHaveAccessibleDescription(
     "Enter a name.",
   );
   await page.getByLabel("Name", { exact: true }).fill("Hosted");
-  await page.getByLabel("Address").fill(MODELS + "/v1/");
-  await page.getByLabel("Key").fill(MODEL_KEY);
-  await page.getByLabel("Model 1", { exact: true }).fill("needs-key");
-  await page.getByRole("button", { name: "Add another model" }).click();
-  await page.getByLabel("Model 2", { exact: true }).fill("ignores-tools");
-  await page.getByLabel("Context window 2").fill("8000");
-  await page.getByRole("button", { name: "Test and save" }).click();
+  await page.getByLabel("Endpoint").fill("https://10.0.0.1/v1");
+  await page.getByLabel("API key").fill(MODEL_KEY);
+  await connect.click();
+  await expect(page.getByText(/does not connect to this address/u)).toBeVisible();
+  await expect(page.getByLabel("API key")).toHaveValue(MODEL_KEY);
+  await page.getByLabel("Endpoint").fill(MODELS + "/v1/");
+  await connect.click();
 
-  await expect(page.getByText(/^Nothing was saved/u)).toBeVisible();
-  await expect(page.getByLabel("Model 2", { exact: true })).toHaveAccessibleDescription(
-    /did not use the tool/u,
-  );
-  await expect(page.getByLabel("Model 1", { exact: true })).toHaveAccessibleDescription("");
-  await expect(page.getByLabel("Key")).toHaveValue(MODEL_KEY);
-  await page.getByLabel("Model 2", { exact: true }).fill("works");
-  await page.getByRole("button", { name: "Test and save" }).click();
-  await expect(page.getByText("Hosted passed its test and is saved.")).toBeVisible();
-  await expect(page.getByText(MODELS + "/v1 · Key stored")).toBeVisible();
-  await expect(page.getByText("16,000 tokens")).toBeVisible();
-  await expect(page.getByText("8,000 tokens")).toBeVisible();
+  // A new connection asks for its first model right away.
+  const add = dialog("Add model");
+  const search = add.getByRole("combobox", { name: "Models" });
+  await expect(add.getByRole("option", { name: "Scripted: Works" })).toBeVisible();
+  await search.fill("tools");
+  await expect(add.getByRole("option", { name: "lists-no-tools" })).toHaveCount(0);
+  await add.getByRole("option", { name: "ignores-tools" }).click();
+  await expect(add.getByText(/did not use the tool/u)).toBeVisible();
+  await search.fill("needs-k");
+  await add.getByRole("option", { name: "needs-key", exact: true }).click();
+  await expect(page.getByText("needs-key passed its test and is added.")).toBeVisible();
+  await expect(add).toBeHidden();
+  await expect(page.getByText(MODELS + "/v1 · API key stored")).toBeVisible();
+
+  // The endpoint does not list this one.
+  await page.getByRole("button", { name: "Add model" }).click();
+  await expect(add.getByRole("option", { name: "needs-key", exact: true })).toBeDisabled();
+  await search.fill("steps-1-unpriced");
+  await add.getByRole("option", { name: "Add “steps-1-unpriced”" }).click();
+  await expect(
+    page.getByRole("listitem").getByText("steps-1-unpriced", { exact: true }),
+  ).toBeVisible();
 
   await page.getByRole("combobox", { name: "Model for Ask" }).click();
   await page.getByRole("option", { name: "needs-key · Hosted" }).click();
@@ -76,22 +87,29 @@ test("the owner connects, picks, changes and removes a model", async ({ browser 
   await page.getByRole("button", { name: "Cancel" }).click();
 
   await choose(page, "Actions for Hosted", "Edit");
-  await expect(page.getByLabel("Key")).toHaveValue("");
-  await page.getByLabel("Address").fill(MODELS + "/moved");
-  await page.getByRole("button", { name: "Test and save" }).click();
-  await expect(page.getByLabel("Key")).toHaveAccessibleDescription(/Enter the key again/u);
+  const save = page.getByRole("button", { name: "Save changes" });
+  await expect(page.getByLabel("API key")).toHaveValue("");
+  await page.getByLabel("Endpoint").fill(MODELS + "/moved");
+  await save.click();
+  await expect(page.getByLabel("API key")).toHaveAccessibleDescription(/Enter the key again/u);
   // The form focuses the refused field a second time from a timer, which would take the typing below.
   await page.evaluate(async () => {
     await new Promise((resolve) => {
       setTimeout(resolve);
     });
   });
-  await page.getByLabel("Address").fill(MODELS + "/v1");
+  await page.getByLabel("Endpoint").fill(MODELS + "/v1");
   await page.getByLabel("Name", { exact: true }).fill("Studio models");
-  await page.getByRole("button", { name: "Remove model 2" }).click();
-  await page.getByRole("button", { name: "Test and save" }).click();
-  await expect(page.getByText("Studio models passed its test and is saved.")).toBeVisible();
+  await save.click();
+  await expect(page.getByText("Studio models is saved.")).toBeVisible();
   await expect(forAsk).toContainText("needs-key · Studio models");
+
+  await page.getByRole("button", { name: "Remove steps-1-unpriced" }).click();
+  await confirm(page, "Remove model");
+  await expect(page.getByText("steps-1-unpriced was removed.")).toBeVisible();
+  await page.getByRole("button", { name: "Remove needs-key" }).click();
+  await expect(page.getByRole("alertdialog")).toContainText("Ask uses this model");
+  await page.getByRole("button", { name: "Cancel" }).click();
 
   await choose(page, "Actions for Studio models", "Remove");
   await expect(page.getByRole("alertdialog")).toContainText("Ask uses needs-key");

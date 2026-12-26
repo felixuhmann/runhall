@@ -93,7 +93,9 @@ The founder approved building this slice on 25 December 2026. It covers Markdown
 
 The founder approved this as the first part of [Ask](ask.md) on 25 December 2026. The workspace owner connects model endpoints with their own keys and picks the one Ask uses.
 
-**A stored model has passed its test.** Saving a connection first asks every model on it to stream, call a tool and use the result, on that address and key. If one fails, nothing is stored and the owner sees why. No transaction stays open during the test. The caller’s role is checked again before writing.
+**A connection comes first, then its models.** A connection is a name, an endpoint and an API key. The endpoint is asked for its models before the connection is saved, which finds a wrong address and often a wrong key. The owner then chooses from that list, without the models that cannot use tools or write text. An endpoint without a list works too, because any name can be typed.
+
+**A stored model has passed its test.** Before a model is added, it has to stream, call a tool and use the result. Another address or key repeats this for every model of the connection. If one fails, nothing changes and the owner sees why. No transaction stays open during a test. Before writing, the caller’s role is checked again, and so is the connection that was tested.
 
 **Only the workspace owner manages connections.** An endpoint receives restricted pages that admins cannot read. The API checks the action, and row-level security shows the rows to the owner alone. After a transfer, the new owner manages them and the old one no longer can.
 
@@ -129,7 +131,7 @@ This is the third part of [Ask](ask.md). A question can take hundreds of steps. 
 
 **A message joins the next step.** The person can write while Ask works. The message is saved as an event, the step in progress finishes, and the next one reads it. A message that arrives while the model finishes its answer keeps the run going.
 
-**A summary replaces older steps for the model only.** Before a request would fill 85% of the model’s window, the model sums up the older steps. Everything the person said stays word for word, and so do the newest steps. The model can read an earlier step again with `read_step`. The screen shows every original step and where each summary took over. A finished step opens to show what the model got from it at the time. The window comes from the endpoint or the owner. If neither gives one, a summary is made when the endpoint says that a request is too long.
+**A summary replaces older steps for the model only.** Before a request would fill 85% of the model’s window, the model sums up the older steps. Everything the person said stays word for word, and so do the newest steps. The model can read an earlier step again with `read_step`. The screen shows every original step and where each summary took over. A finished step opens to show what the model got from it at the time. The window comes from the endpoint’s list of models. If it gives none, a summary is made when the endpoint says that a request is too long.
 
 **A failed request is tried again.** Waits grow from 2 seconds to a minute, or last as long as the endpoint asks, up to 5 minutes. After five failures the run pauses. A model that sends nothing for 2 minutes counts as failed, or 5 minutes at a private address. If a failed reply still reports its charge, the budget counts it. A wrong key or address pauses at once.
 

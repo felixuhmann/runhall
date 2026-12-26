@@ -19,9 +19,10 @@ async function connect(page: Page, workspace: string, model: string) {
   await page.goto(workspace + "/settings/models");
   await page.getByRole("button", { name: "Add connection" }).click();
   await page.getByLabel("Name", { exact: true }).fill("Scripted");
-  await page.getByLabel("Address").fill(MODELS + "/v1");
-  await page.getByLabel("Model 1", { exact: true }).fill(model);
-  await page.getByRole("button", { name: "Test and save" }).click();
+  await page.getByLabel("Endpoint").fill(MODELS + "/v1");
+  await page.getByRole("dialog").getByRole("button", { name: "Add connection" }).click();
+  await page.getByRole("combobox", { name: "Models" }).fill(model);
+  await page.getByRole("option", { name: model }).first().click();
   await page.getByRole("combobox", { name: "Model for Ask" }).click();
   await page.getByRole("option", { name: `${model} · Scripted` }).click();
   await expect(page.getByText(`Ask now uses ${model} · Scripted.`)).toBeVisible();

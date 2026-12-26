@@ -11,6 +11,12 @@ const connectionFields = {
   },
 } satisfies Prisma.ModelConnectionSelect;
 
+export interface TestedModel {
+  name: string;
+  contextWindow: number | null;
+  reportsCost: boolean;
+}
+
 export function modelRecords(tx: Transaction, workspaceId: string) {
   return {
     connections: () =>
@@ -26,37 +32,25 @@ export function modelRecords(tx: Transaction, workspaceId: string) {
         select: connectionFields,
       }),
 
-    /** Keeps the rows of models that stay. Deleting one that Ask uses would also delete the pick. */
-    save: async (
-      id: string,
-      {
-        models,
-        ...connection
-      }: {
-        name: string;
-        address: string;
-        sealedKey: string | null;
-        models: Array<{ name: string; contextWindow: number | null; reportsCost: boolean }>;
-      },
-    ) => {
-      await tx.modelConnection.upsert({
+    save: (id: string, connection: { name: string; address: string; sealedKey: string | null }) =>
+      tx.modelConnection.upsert({
         where: { workspaceId_id: { workspaceId, id } },
         create: { workspaceId, id, ...connection },
         update: connection,
         select: { id: true },
-      });
-      await tx.model.deleteMany({
-        where: { workspaceId, connectionId: id, name: { notIn: models.map(({ name }) => name) } },
-      });
-      for (const { name, ...known } of models) {
-        await tx.model.upsert({
-          where: { workspaceId_connectionId_name: { workspaceId, connectionId: id, name } },
-          create: { workspaceId, connectionId: id, name, ...known },
-          update: known,
-          select: { name: true },
-        });
-      }
-    },
+      }),
+
+    saveModel: (connectionId: string, { name, ...known }: TestedModel) =>
+      tx.model.upsert({
+        where: { workspaceId_connectionId_name: { workspaceId, connectionId, name } },
+        create: { workspaceId, connectionId, name, ...known },
+        update: known,
+        select: { name: true },
+      }),
+
+    /** Also deletes the pick, if Ask uses this model. */
+    removeModel: (connectionId: string, name: string) =>
+      tx.model.deleteMany({ where: { workspaceId, connectionId, name } }),
 
     remove: (id: string) => tx.modelConnection.deleteMany({ where: { workspaceId, id } }),
 

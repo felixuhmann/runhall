@@ -231,3 +231,20 @@ These choices were made while building and need the founder’s review.
 
 - Only the owner deletes a workspace, after typing its name. It is gone at once, for everyone, without a way back.
 - The owner sees why they cannot leave, instead of a missing button.
+
+## Simpler model settings
+
+**The founder asked for a better way to add models.**
+
+- A connection has a name, an endpoint and an API key. Models are added to it afterwards, as a step of their own.
+- The models come from the endpoint’s own list. Nobody types a context window.
+- Models have icons.
+- The note about what an endpoint receives is gone from the form. An endpoint still receives every question and the pages Ask reads for the person asking, including restricted ones.
+
+These choices were made while building and need the founder’s review.
+
+- Adding a connection opens the list of its models right away.
+- The list leaves out models that cannot use tools. A name that is not listed can be typed.
+- Each model is still tested before it is added. OpenRouter shows its list without a key, so a wrong key there shows up in that test.
+- A connection holds up to 20 models.
+- Icons come from the open-source package `@lobehub/icons-static-svg` and are told from the name of the model.

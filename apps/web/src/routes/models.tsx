@@ -4,19 +4,23 @@ import { useQuery } from "@tanstack/react-query";
 import { Cpu, MoreHorizontal, Pencil, Plus, Trash2, TriangleAlert, Wallet } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { AddModelDialog } from "@/components/add-model-dialog";
 import { BudgetDialog } from "@/components/budget-dialog";
 import { Confirm } from "@/components/confirm";
 import { ConnectionDialog } from "@/components/connection-dialog";
 import { Loaded } from "@/components/feedback";
 import { FormField } from "@/components/form-field";
+import { ModelIcon } from "@/components/model-icon";
 import { Screen } from "@/components/screen";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Card,
   CardAction,
   CardContent,
   CardDescription,
+  CardFooter,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
@@ -34,20 +38,20 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemGroup,
+  ItemMedia,
+  ItemTitle,
+} from "@/components/ui/item";
+import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { call } from "@/lib/api";
 import { explain, formatAmount } from "@/lib/messages";
 import { modelsQuery, useChange } from "@/lib/queries";
@@ -62,6 +66,7 @@ function ManageModels() {
   const { workspace } = useShell();
   const query = useQuery(modelsQuery(workspace.id));
   const [draft, setDraft] = useState<{ id: string; stored?: ModelConnection }>();
+  const [addingTo, setAddingTo] = useState<ModelConnection>();
   return (
     <Screen
       title="Models"
@@ -82,7 +87,9 @@ function ManageModels() {
         {(settings) =>
           settings.connections.length > 0 ? (
             <>
-              <AskModelCard settings={settings} />
+              {settings.connections.some(({ models }) => models.length > 0) ? (
+                <AskModelCard settings={settings} />
+              ) : null}
               <BudgetCard settings={settings} />
               {settings.connections.map((connection) => (
                 <ConnectionCard
@@ -91,6 +98,9 @@ function ManageModels() {
                   asked={settings.ask?.connectionId === connection.id ? settings.ask.model : null}
                   onEdit={() => {
                     setDraft({ id: connection.id, stored: connection });
+                  }}
+                  onAddModel={() => {
+                    setAddingTo(connection);
                   }}
                 />
               ))}
@@ -114,8 +124,22 @@ function ManageModels() {
         <ConnectionDialog
           connectionId={draft.id}
           stored={draft.stored}
+          onSaved={(connection) => {
+            setDraft(undefined);
+            if (connection.models.length === 0) {
+              setAddingTo(connection);
+            }
+          }}
           onClose={() => {
             setDraft(undefined);
+          }}
+        />
+      ) : null}
+      {addingTo ? (
+        <AddModelDialog
+          connection={addingTo}
+          onClose={() => {
+            setAddingTo(undefined);
           }}
         />
       ) : null}
@@ -162,11 +186,13 @@ function AskModelCard({ settings: { connections, ask } }: { settings: ModelSetti
               }}
             >
               <SelectTrigger {...control} className="w-full min-w-0">
+                {ask ? <ModelIcon name={ask.model} /> : null}
                 <SelectValue placeholder="Choose a model" />
               </SelectTrigger>
               <SelectContent alignItemWithTrigger={false}>
-                {options.map(({ value, label }) => (
+                {options.map(({ value, label, pick: { model } }) => (
                   <SelectItem key={value} value={value}>
+                    <ModelIcon name={model} />
                     {label}
                   </SelectItem>
                 ))}
@@ -235,17 +261,18 @@ function ConnectionCard({
   connection: { id: connectionId, name, address, hasKey, models },
   asked,
   onEdit,
+  onAddModel,
 }: {
   connection: ModelConnection;
   /** The model of this connection that Ask uses. */
   asked: string | null;
   onEdit: () => void;
+  onAddModel: () => void;
 }) {
   const { workspace } = useShell();
   const [isRemoving, setIsRemoving] = useState(false);
-  const remove = useChange(workspace.id, () =>
-    call(endpoints.removeConnection, { workspaceId: workspace.id, connectionId }, null),
-  );
+  const target = { workspaceId: workspace.id, connectionId };
+  const remove = useChange(workspace.id, () => call(endpoints.removeConnection, target, null));
   return (
     <Card>
       <CardHeader>
@@ -253,7 +280,7 @@ function ConnectionCard({
           <h2>{name}</h2>
         </CardTitle>
         <CardDescription className="min-w-0 wrap-anywhere">
-          {address} · {hasKey ? "Key stored" : "No key"}
+          {address} · {hasKey ? "API key stored" : "No API key"}
         </CardDescription>
         <CardAction>
           <DropdownMenu>
@@ -280,28 +307,21 @@ function ConnectionCard({
           </DropdownMenu>
         </CardAction>
       </CardHeader>
-      <CardContent>
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Model</TableHead>
-              <TableHead className="text-right">Context window</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {models.map(({ name: model, contextWindow }) => (
-              <TableRow key={model}>
-                <TableCell>{model}</TableCell>
-                <TableCell className="text-right">
-                  {contextWindow === null
-                    ? "Unknown"
-                    : `${contextWindow.toLocaleString("en")} tokens`}
-                </TableCell>
-              </TableRow>
+      {models.length > 0 ? (
+        <CardContent>
+          <ItemGroup>
+            {models.map(({ name: model }) => (
+              <ModelRow key={model} target={target} model={model} isAsked={asked === model} />
             ))}
-          </TableBody>
-        </Table>
-      </CardContent>
+          </ItemGroup>
+        </CardContent>
+      ) : null}
+      <CardFooter>
+        <Button variant="outline" size="sm" onClick={onAddModel}>
+          <Plus aria-hidden data-icon="inline-start" />
+          Add model
+        </Button>
+      </CardFooter>
       <Confirm
         isOpen={isRemoving}
         onOpenChange={setIsRemoving}
@@ -317,5 +337,57 @@ function ConnectionCard({
         onDone={() => toast.success(`${name} was removed.`)}
       />
     </Card>
+  );
+}
+
+function ModelRow({
+  target,
+  model,
+  isAsked,
+}: {
+  target: { workspaceId: string; connectionId: string };
+  model: string;
+  isAsked: boolean;
+}) {
+  const [isRemoving, setIsRemoving] = useState(false);
+  const remove = useChange(target.workspaceId, () =>
+    call(endpoints.removeModel, target, { name: model }),
+  );
+  return (
+    <Item variant="outline" size="sm" role="listitem">
+      <ItemMedia variant="icon">
+        <ModelIcon name={model} />
+      </ItemMedia>
+      <ItemContent className="min-w-0">
+        <ItemTitle className="wrap-anywhere">{model}</ItemTitle>
+      </ItemContent>
+      <ItemActions>
+        {isAsked ? <Badge variant="secondary">Used by Ask</Badge> : null}
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={`Remove ${model}`}
+          onClick={() => {
+            setIsRemoving(true);
+          }}
+        >
+          <Trash2 aria-hidden />
+        </Button>
+      </ItemActions>
+      <Confirm
+        isOpen={isRemoving}
+        onOpenChange={setIsRemoving}
+        icon={Trash2}
+        title={`Remove ${model}?`}
+        body={
+          isAsked
+            ? "Ask uses this model and stops answering until you choose another one."
+            : "You can add it again at any time."
+        }
+        action="Remove model"
+        mutation={remove}
+        onDone={() => toast.success(`${model} was removed.`)}
+      />
+    </Item>
   );
 }

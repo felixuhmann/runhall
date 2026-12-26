@@ -133,6 +133,16 @@ export const modelsQuery = (workspaceId: string) =>
     queryFn: ({ signal }) => call(endpoints.modelSettings, { workspaceId }, null, signal),
   });
 
+/** Asks the endpoint once for each time the list opens, not again while someone chooses. */
+export const offeredQuery = (workspaceId: string, connectionId: string) =>
+  queryOptions({
+    queryKey: ["offered", workspaceId, connectionId],
+    queryFn: ({ signal }) =>
+      call(endpoints.offeredModels, { workspaceId, connectionId }, null, signal),
+    staleTime: Infinity,
+    gcTime: 0,
+  });
+
 export const joinQuery = (workspaceId: string, token: string) =>
   queryOptions({
     queryKey: ["join", workspaceId, token],

@@ -33,16 +33,16 @@ They see each search and page as it happens. **Sources come from the system prom
 
 ## Rules
 
-| Rule                | Behavior                                                                                                            |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| Who sees a thread   | Only its owner. It is deleted when they leave the workspace, and a run in progress ends.                            |
-| Page access         | Every tool call reads as the person who asked, with the access they have at that moment.                            |
-| Old answers         | Keep their words when a page changes, is restricted or is deleted. Only the person who already read them sees them. |
-| Several connections | Each has its own name, address, key and models. The owner picks the one Ask uses. A failure never switches keys.    |
-| Who manages them    | Only the workspace owner. The endpoint receives restricted page text that admins cannot read.                       |
-| Keys                | Encrypted, never returned to a browser. Changing the address requires entering the key again.                       |
-| Addresses           | Public HTTPS in the OpenAI chat format. The operator can allow a private one, such as a local Ollama.               |
-| Logs                | Never contain keys, questions, answers or page text.                                                                |
+| Rule                | Behavior                                                                                                              |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Who sees a thread   | Only its owner. It is deleted when they leave the workspace, and a run in progress ends.                              |
+| Page access         | Every tool call reads as the person who asked, with the access they have at that moment.                              |
+| Old answers         | Keep their words when a page changes, is restricted or is deleted. Only the person who already read them sees them.   |
+| Several connections | Each has its own name, endpoint, API key and models. The owner picks the one Ask uses. A failure never switches keys. |
+| Who manages them    | Only the workspace owner. The endpoint receives restricted page text that admins cannot read.                         |
+| Keys                | Encrypted, never returned to a browser. Changing the address requires entering the key again.                         |
+| Addresses           | Public HTTPS in the OpenAI chat format. The operator can allow a private one, such as a local Ollama.                 |
+| Logs                | Never contain keys, questions, answers or page text.                                                                  |
 
 ## Scope
 

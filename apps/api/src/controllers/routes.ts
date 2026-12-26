@@ -16,7 +16,10 @@ import { logFailure } from "../services/failure-log.ts";
 import { editInstallation, signUpsOn } from "../services/installation.ts";
 import { acceptInvitation, previewInvitation, signUpInvited } from "../services/joining.ts";
 import {
+  addModel,
   listModels,
+  listOffered,
+  removeModel,
   pickAskModel,
   removeConnection,
   saveConnection,
@@ -384,6 +387,15 @@ export function registerRoutes(
   );
   signedIn(endpoints.removeConnection, (actor, { param }) =>
     removeConnection(runtime, actor, connectionIn(param)),
+  );
+  signedIn(endpoints.offeredModels, (actor, { param }) =>
+    listOffered(runtime, actor, connectionIn(param)),
+  );
+  signedIn(endpoints.addModel, (actor, { input, param }) =>
+    addModel(runtime, actor, connectionIn(param), input.name),
+  );
+  signedIn(endpoints.removeModel, (actor, { input, param }) =>
+    removeModel(runtime, actor, connectionIn(param), input.name),
   );
   signedIn(endpoints.setAskModel, (actor, { input, param }) =>
     pickAskModel(runtime, actor, param("workspaceId"), input),

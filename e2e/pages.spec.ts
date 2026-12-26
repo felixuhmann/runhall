@@ -692,10 +692,14 @@ test("AI goes on with a sentence and changes a selection once someone accepts it
       name: "Scripted",
       address: `http://127.0.0.1:${process.env.E2E_MODEL_PORT}/v1`,
       key: null,
-      models: [{ name: "writer", contextWindow: 32_000 }],
     },
   });
   expect(await connected.json()).toMatchObject({ saved: true });
+  const added = await mira.request.post(`${models}/models/${connectionId}/models`, {
+    headers: { origin },
+    data: { name: "writer" },
+  });
+  expect(await added.json()).toMatchObject({ saved: true });
   const picked = await mira.request.put(`${models}/ask-model`, {
     headers: { origin },
     data: { connectionId, model: "writer" },

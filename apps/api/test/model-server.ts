@@ -7,7 +7,13 @@ import { z } from "zod";
 export const MODEL_KEY = "sk-scripted-0123456789abcdef";
 
 const models = [
-  { id: "works", context_length: 32_000 },
+  {
+    id: "works",
+    name: "Scripted: Works",
+    context_length: 32_000,
+    supported_parameters: ["tools"],
+    architecture: { output_modalities: ["text"] },
+  },
   { id: "needs-key", max_model_len: 16_000 },
   { id: "ignores-tools" },
   { id: "forgets-result" },
@@ -30,6 +36,8 @@ const models = [
   { id: "outgrows" },
   { id: "writer" },
   { id: "slow-writer" },
+  { id: "draws", architecture: { output_modalities: ["image"] } },
+  { id: "lists-no-tools", supported_parameters: ["temperature"] },
 ];
 
 const chatRequest = z.object({
