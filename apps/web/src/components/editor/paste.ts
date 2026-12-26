@@ -102,7 +102,7 @@ export function oneLine({ content }: Slice, schema: Schema): Fragment {
 }
 
 /** Whether it holds rows. Single cells are lines the editor wrapped to fit them into a table. */
-export function hasRows({ content }: Slice) {
+function hasRows({ content }: Slice) {
   let isFound = false;
   content.descendants((node) => {
     isFound ||= node.type.name === "tableRow";

@@ -1,7 +1,4 @@
-import { getSchema } from "@tiptap/core";
-import { Fragment, Slice } from "@tiptap/pm/model";
-import { hasRows, oneLine, rowsOf } from "./paste.ts";
-import { schemaExtensions } from "./schema.ts";
+import { rowsOf } from "./paste.ts";
 import { describe, expect, it } from "vite-plus/test";
 
 describe("pasted rows", () => {
@@ -42,19 +39,5 @@ describe("pasted rows", () => {
     ["words", "one\ntwo"],
   ])("stay text when they are %s", (_, text) => {
     expect(rowsOf(text)).toBeNull();
-  });
-});
-
-describe("what is pasted into a cell", () => {
-  const schema = getSchema(schemaExtensions);
-  const cell = (words: string) =>
-    schema.node("tableCell", null, schema.node("paragraph", null, schema.text(words)));
-
-  it("is one line, unless it has rows", () => {
-    const lines = new Slice(Fragment.from([cell("a"), cell("b")]), 0, 0);
-    expect(hasRows(lines)).toBe(false);
-    expect(oneLine(lines, schema).textBetween(0, 3)).toBe("a b");
-    const rows = schema.node("tableRow", null, [cell("a"), cell("b")]);
-    expect(hasRows(new Slice(Fragment.from(rows), 0, 0))).toBe(true);
   });
 });

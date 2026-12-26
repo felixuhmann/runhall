@@ -335,6 +335,29 @@ test("a person formats a page with the keyboard and finds it the same after a re
   await textOf(page).getByRole("checkbox").check();
   await saveNow(page);
   expect((await stored(page)).body).toBe(body.replace("[ ]", "[x]"));
+
+  const paste = (type: "text/plain" | "text/html", words: string) =>
+    textOf(page).evaluate(
+      (box, copied) => {
+        const clipboardData = new DataTransfer();
+        clipboardData.setData(copied.type, copied.words);
+        box.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true }));
+      },
+      { type, words },
+    );
+  await addPage(page, "Pasted", "");
+  await textOf(page).click();
+  await paste("text/plain", "Name\tDays\nAna\t3");
+  await textOf(page).getByRole("cell", { name: "3" }).click();
+  await paste("text/plain", " or\n4");
+  await keyboard.press("ControlOrMeta+Enter");
+  await paste("text/plain", "## From Markdown\n\nWith **bold** words");
+  await keyboard.press("Enter");
+  await paste("text/html", '<b id="docs-internal-guid-1"><p>From <i>Docs</i></p></b>');
+  await saveNow(page);
+  expect((await stored(page)).body).toBe(
+    "| Name | Days |\n| - | - |\n| Ana | 3 or 4 |\n\n## From Markdown\n\nWith **bold** words\n\nFrom *Docs*",
+  );
 });
 
 test("writing saves by itself, and a selection can be found, replaced and formatted", async ({
