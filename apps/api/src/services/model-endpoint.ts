@@ -51,10 +51,6 @@ export const languageModel = (
   })(model);
 
 function explainFailure(error: unknown): Omit<ModelFailure, "model"> {
-  const cause = APICallError.isInstance(error) ? error.cause : error;
-  if (isGuardedFetchError(cause)) {
-    return { reason: "address_refused" };
-  }
   if (!APICallError.isInstance(error)) {
     return { reason: "endpoint_error" };
   }
@@ -195,7 +191,9 @@ export async function readEndpoint(
       })),
     };
   } catch (error) {
-    if (isGuardedFetchError(error)) {
+    // Fetch wraps what stops it while it connects, such as a name that leads to a private address.
+    const refusal = error instanceof TypeError ? error.cause : error;
+    if (isGuardedFetchError(refusal)) {
       return { failure: { reason: "address_refused" } };
     }
     return signal.aborted ? { models: [] } : { failure: { reason: "unreachable" } };

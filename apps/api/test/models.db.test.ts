@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { createSocket as createDatagramSocket } from "node:dgram";
+import { getServers, setServers } from "node:dns";
 import { createServer } from "node:http";
 import { createServer as createSocketServer } from "node:net";
 import type { Server } from "node:net";
@@ -69,6 +71,21 @@ async function listening(server: Server) {
     server.close();
   });
   return z.object({ port: z.int() }).parse(server.address()).port;
+}
+
+/** The answer of a nameserver that knows one IPv4 address for every name. */
+function answerTo(query: Buffer, address: Array<number>) {
+  const typeAt = query.indexOf(0, 12) + 1;
+  const isIpv4 = query.readUInt16BE(typeAt) === 1;
+  const header = Buffer.from([0x81, 0x80, 0, 1, 0, isIpv4 ? 1 : 0, 0, 0, 0, 0]);
+  // The name of the question, its type and class, a minute to live, and four bytes.
+  const record = Buffer.from([0xc0, 12, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4, ...address]);
+  return Buffer.concat([
+    query.subarray(0, 2),
+    header,
+    query.subarray(12, typeAt + 4),
+    ...(isIpv4 ? [record] : []),
+  ]);
 }
 
 async function printed(work: () => Promise<void>) {
@@ -381,6 +398,27 @@ describe("an address", () => {
     }
     expect(connections).toBe(0);
     await expect(stored(workspaceId)).resolves.toEqual(before);
+  });
+
+  it("is refused when its name leads to a private address", async () => {
+    const nameserver = createDatagramSocket("udp4", (query, { port, address }) => {
+      nameserver.send(answerTo(query, [10, 0, 0, 5]), port, address);
+    });
+    await new Promise<void>((resolve) => {
+      nameserver.bind(0, "127.0.0.1", resolve);
+    });
+    const servers = getServers();
+    setServers(["127.0.0.1:" + nameserver.address().port]);
+    try {
+      const params = { workspaceId: await found(owner), connectionId: randomUUID() };
+      const address = "https://models.example.com/v1";
+      await expect(outcome(save(owner, params, { address }))).resolves.toEqual(
+        failed({ reason: "address_refused" }),
+      );
+    } finally {
+      setServers(servers);
+      nameserver.close();
+    }
   });
 
   it("is unreachable when nothing answers there, and never leads elsewhere", async () => {
