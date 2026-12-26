@@ -557,6 +557,7 @@ describe.concurrent("a follow-up", () => {
     const workspaceId = await team("steps-0-every-300");
     const first = "Is it ready in " + workspaceId;
     const target = await askNew(member, workspaceId, first);
+    await untilRun(member, target, "running");
     await vi.waitFor(() => {
       expect(requestsAbout(first)).toHaveLength(1);
     });

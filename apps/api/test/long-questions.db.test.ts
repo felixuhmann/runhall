@@ -110,7 +110,7 @@ describe.concurrent("a message during a run", () => {
   });
 
   it("is answered when it arrives while the model writes its answer", async () => {
-    const workspaceId = await team("steps-1-every-700");
+    const workspaceId = await team("steps-1-every-1200");
     const question = "Is this final in " + workspaceId;
     const target = await askNew(member, workspaceId, question);
     await vi.waitFor(
