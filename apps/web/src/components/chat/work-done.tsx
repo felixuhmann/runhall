@@ -28,6 +28,7 @@ import { useShell } from "@/routes/shell";
 
 const line =
   "group/line flex w-fit max-w-full items-center gap-2 rounded-sm text-left outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50";
+const link = "font-medium text-foreground underline underline-offset-4";
 const chevron = "size-3.5 shrink-0 transition-transform group-data-panel-open/line:rotate-90";
 
 /** One line that says what Ask does or did. It opens to every step. */
@@ -163,19 +164,19 @@ const PlainLine = ({ icon: Icon, label }: { icon: LucideIcon; label: string }) =
 
 const OpenLink = ({ to, children }: { to: string; children: ReactNode }) => (
   <p className="mb-3">
-    <Link to={to} className="font-medium text-foreground underline underline-offset-4">
+    <Link to={to} className={link}>
       {children}
     </Link>
   </p>
 );
 
-/** What an agent changed. Only the person whom a note is about can open that line. */
+/** What an agent changed. A thread never shows what a note says, only the way to it for its person. */
 function ChangeLine({ change, position }: { change: Change; position: number }) {
   const { me, workspace } = useShell();
   const conversation = use(TaskContext)?.conversation;
   if (change.kind === "page") {
     return (
-      <Opens icon={FilePen} label={changeName(change, null)}>
+      <Opens icon={FilePen} label={changeName(change, null, workspace.name)}>
         {change.page ? (
           <OpenLink to={pagePath(workspace.id, change.page.id)}>Open {change.page.title}</OpenLink>
         ) : null}
@@ -183,17 +184,17 @@ function ChangeLine({ change, position }: { change: Change; position: number }) 
       </Opens>
     );
   }
-  if (change.about !== me.user.id) {
-    const name = conversation?.names[change.about] ?? "someone";
-    return <PlainLine icon={NotebookPen} label={changeName(change, name)} />;
-  }
+  const isYours = change.about === me.user.id;
+  const name = isYours ? null : (conversation?.names[change.about] ?? "someone");
   return (
-    <Opens icon={NotebookPen} label={changeName(change, null)}>
-      {conversation?.agent ? (
-        <OpenLink to={agentNotePath(workspace.id, conversation.agent.id)}>Open the note</OpenLink>
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      <PlainLine icon={NotebookPen} label={changeName(change, name, workspace.name)} />
+      {isYours && conversation?.agent ? (
+        <Link to={agentNotePath(workspace.id, conversation.agent.id)} className={link}>
+          Open the note
+        </Link>
       ) : null}
-      <StepResult position={position} place={0} />
-    </Opens>
+    </div>
   );
 }
 

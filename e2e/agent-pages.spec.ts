@@ -60,7 +60,7 @@ test("an agent writes and changes a page, which leads to its thread, and an earl
   await say(mira, "Write the report");
   await expect(answer(mira)).toContainText("Created the page Report.");
   await button(mira, "Wrote 1 page").click();
-  await button(mira, "Wrote Report").click();
+  await mira.getByRole("button", { name: /^Wrote Report · Everyone at / }).click();
   await link(mira, "Open Report").click();
   await expect(textOf(mira)).toHaveText("Costs fell.");
   await expect(mira.getByText(/Edited by 🧮 Finance desk/u)).toBeVisible();
@@ -110,24 +110,42 @@ test("what an agent remembers is on the screen of its person, and others see onl
   await button(ana, "Updated a note").click();
   await expect(steps(ana)).toContainText("Updated its note about Mira Klein");
   await expect(steps(ana).getByRole("button")).toHaveCount(0);
+  await expect(link(ana, "Open the note")).toHaveCount(0);
 
   await button(mira, "Updated a note").click();
-  await button(mira, "Updated its note about you").click();
-  await expect(steps(mira)).toContainText("Saved. Your note about Mira Klein has");
-  const thread = mira.url();
+  await expect(steps(mira)).toContainText("Updated its note about you");
+  await expect(steps(mira).getByRole("button")).toHaveCount(0);
   await link(mira, "Open the note").click();
   await expect(note(mira)).toHaveValue("Mira likes tables");
   await expect(mira.getByText(/Last changed by 🧮 Finance desk/u)).toBeVisible();
   await button(mira, "Clear").click();
   await confirm(mira, "Clear note");
   await expect(mira.getByText("Note cleared.")).toBeVisible();
+});
 
-  // The same window shows nothing of it anymore.
-  await mira.goBack();
-  await expect(mira).toHaveURL(thread);
-  await button(mira, "Updated a note").click();
-  await button(mira, "Updated its note about you").click();
-  await expect(steps(mira)).toContainText("What this said about the note is not here");
+test("a page of an agent says whom it was shared with", async ({ solo: { page, workspace } }) => {
+  const { workspaceId } = await withDesk(page, workspace, "follows");
+  const { default: model } = await callApi(page, endpoints.modelChoices, { workspaceId }, null);
+  const { user } = await callApi(page, endpoints.me, {}, null);
+  const finance = { workspaceId, roleId: randomUUID() };
+  await callApi(page, endpoints.saveReadRole, finance, {
+    name: "Finance",
+    unrestricted: false,
+    memberIds: [],
+  });
+  const agentId = randomUUID();
+  await callApi(
+    page,
+    endpoints.createAgent,
+    { workspaceId, agentId },
+    { name: "Assistant", face: "🦊", instructions: "Help.", model, access: { kind: "private" } },
+  );
+  await page.goto(`${workspace}/agents/${agentId}`);
+  const input = { title: "Wages", body: "Secret", readers: { roles: ["Finance"] } };
+  await say(page, `Write it. Calls: ${JSON.stringify([[{ name: "write_page", input }]])}`);
+  await expect(answer(page)).toContainText("Done.");
+  await button(page, "Wrote 1 page").click();
+  await expect(steps(page)).toContainText(`Wrote Wages · Shared with Finance and ${user?.name}`);
 });
 
 test("a person reads, changes and clears what an agent knows about them", async ({

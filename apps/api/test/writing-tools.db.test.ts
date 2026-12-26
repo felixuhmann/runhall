@@ -142,8 +142,8 @@ describe.concurrent("the tools that write", () => {
     });
     const changes = await changesIn(mira, target);
     expect(changes.map(({ change }) => change)).toEqual([
-      { kind: "page", isNew: true, page: { id, title: "Report" } },
-      { kind: "page", isNew: false, page: { id: pageId, title: "Plan" } },
+      { kind: "page", isNew: true, page: { id, title: "Report", readers: "everyone" } },
+      { kind: "page", isNew: false, page: { id: pageId, title: "Plan", readers: "everyone" } },
       { kind: "page", isNew: false, page: null },
     ]);
     const [first, , last] = changes;
@@ -166,7 +166,7 @@ describe.concurrent("the tools that write", () => {
       access: { kind: "selected", readerIds: [mira.id], roleIds: [] },
     });
     const words = `Who reads ${randomUUID()}?`;
-    await start(
+    const target = await start(
       mira,
       agent,
       script(
@@ -184,6 +184,11 @@ describe.concurrent("the tools that write", () => {
     expect(sent).toContain(String.raw`\"readers\":\"everyone\"`);
     expect(sent).toContain("There is no role");
     expect(sent).toContain("There is no page with this ID. Nothing was saved.");
+    // The thread keeps whom the page reached, also when that changes later.
+    const [allowed] = await changesIn(mira, target);
+    expect(allowed?.change).toMatchObject({
+      page: { title: "Allowed", readers: { people: [], roles: ["Finance"] } },
+    });
     const { pages } = await stored(workspaceId);
     expect(pages).toHaveLength(5);
     const written = pages.find(({ createdBy }) => createdBy === agent.agentId);

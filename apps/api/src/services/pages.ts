@@ -10,6 +10,7 @@ import type {
   PageRevision,
   PageRevisionSummary,
   PageTextInput,
+  ReaderNames,
   SavePageInput,
   SetPageAccessInput,
   TrashedPage,
@@ -80,24 +81,27 @@ const wanted = (access: PageAccessInput, actor: Actor): Selected | null =>
 const sameIds = (some: Array<string>, others: Array<string>) =>
   some.length === others.length && some.every((id) => others.includes(id));
 
-const isOpenTo = ({ selected }: PageRow, access: Selected | null) =>
-  selected && access
-    ? sameIds(
-        selected.readers.map(({ userId }) => userId),
-        access.readerIds,
-      ) &&
-      sameIds(
-        selected.roles.map(({ id }) => id),
-        access.roleIds,
-      )
-    : !selected && !access;
+export const readersOf = ({ selected }: PageRow): Selected | null =>
+  selected && {
+    readerIds: selected.readers.map(({ userId }) => userId),
+    roleIds: selected.roles.map(({ id }) => id),
+  };
+
+export const readerNamesOf = ({ selected }: PageRow): ReaderNames =>
+  selected
+    ? {
+        people: selected.readers.map(({ name }) => name),
+        roles: selected.roles.map(({ name }) => name),
+      }
+    : "everyone";
+
+export const areSameReaders = (some: Selected | null, others: Selected | null) =>
+  some && others
+    ? sameIds(some.readerIds, others.readerIds) && sameIds(some.roleIds, others.roleIds)
+    : some === others;
 
 /** Needs either workspace lock, so that nobody and no role chosen here can go in between. */
-export async function restrict(
-  records: Pick<WorkspaceRecords, "pages" | "readRoles" | "members">,
-  pageId: string,
-  access: Selected,
-) {
+async function restrict(records: WorkspaceRecords, pageId: string, access: Selected) {
   const members = new Set((await records.members()).map(({ userId }) => userId));
   const roles = new Set((await records.readRoles.all()).map(({ id }) => id));
   if (
@@ -150,12 +154,7 @@ export function readPageWithRelations(
       title: row.title,
       body: row.body,
       lastEdit: { by: row.savedBy, at: row.savedAt.toISOString() },
-      readers: row.selected
-        ? {
-            people: row.selected.readers.map(({ name }) => name),
-            roles: row.selected.roles.map(({ name }) => name),
-          }
-        : ("everyone" as const),
+      readers: readerNamesOf(row),
     };
     const pages = await records.pages.live();
     const named = (ids: Array<string | null>) =>
@@ -305,10 +304,10 @@ export function setPageAccess(
       throw new Problem("forbidden");
     }
     const selected = wanted(access, actor);
-    if (isOpenTo(row, selected)) {
+    if (areSameReaders(readersOf(row), selected)) {
       return toPage(row, entry, actor);
     }
-    if (!isOpenTo(row, base.kind === "selected" ? base : null)) {
+    if (!areSameReaders(readersOf(row), base.kind === "selected" ? base : null)) {
       throw new Problem("changed_elsewhere");
     }
     await (selected ? restrict(records, pageId, selected) : records.pages.setReaders(pageId, null));

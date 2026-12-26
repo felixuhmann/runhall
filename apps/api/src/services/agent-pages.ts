@@ -7,15 +7,15 @@ import { NOT_FOUND } from "../domain/lookup.ts";
 import type { Written } from "../domain/lookup.ts";
 import type { Reader } from "../repositories/database.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
-import { restrict, saveText } from "./pages.ts";
-import type { Selected } from "./pages.ts";
+import { areSameReaders, readerNamesOf, readersOf, saveText } from "./pages.ts";
+import type { PageRow, Selected } from "./pages.ts";
 
 /**
  * Pages that an agent writes under its own name. These run inside the transaction of the caller,
  * which entered as whoever reads in the thread and holds the shared workspace lock. They refuse
  * instead of throwing, so that the caller can save the answer with the rest of its work.
  */
-type Records = Pick<WorkspaceRecords, "pages" | "readRoles" | "members">;
+type Records = Pick<WorkspaceRecords, "pages" | "readRoles">;
 
 /** The agent, the run it works in and whose access it has there. */
 export interface Writer {
@@ -30,6 +30,12 @@ interface NewPage extends PageTextInput {
   readers: "everyone" | { roles: Array<string> };
 }
 
+const receiptOf = (row: PageRow): Written["page"] => ({
+  id: row.id,
+  title: row.title,
+  revision: row.revision,
+  readers: readerNamesOf(row),
+});
 const refuse = (why: string): Written => ({ text: `${why} Nothing was saved.`, page: null });
 
 const quoted = new Intl.ListFormat("en", { type: "conjunction" });
@@ -75,6 +81,18 @@ async function chooseReaders(
   return { readerIds: [], roleIds };
 }
 
+/** Null means everyone. */
+interface Plan {
+  readers: Selected | null;
+}
+
+/**
+ * Whether a call still reaches the people whom a person saw on its card. Ask again if not. Anything
+ * else that changed on a page meanwhile is no reason to, because the call only does what the card says.
+ */
+export const isSamePlan = (approved: Plan, now: Plan) =>
+  areSameReaders(approved.readers, now.readers);
+
 /**
  * The new page as `writePage` would save it, or why it would not. It saves nothing, so a person can
  * see the page first.
@@ -96,7 +114,7 @@ export async function plannedPage(
   if (typeof selected === "string") {
     return { refusal: selected };
   }
-  return { page: { parentId, ...checked.data }, selected };
+  return { page: { parentId, ...checked.data }, readers: selected };
 }
 
 export async function writePage(
@@ -108,15 +126,19 @@ export async function writePage(
   if ("refusal" in plan) {
     return refuse(plan.refusal);
   }
-  const { page, selected } = plan;
+  const { page, readers } = plan;
   const id = randomUUID();
   await records.pages.create({ id: writer.agentId, runId: writer.runId }, { id, ...page });
-  if (selected) {
-    await restrict(records, id, selected);
+  if (readers) {
+    await records.pages.setReaders(id, readers);
+  }
+  const saved = await records.pages.find(id);
+  if (!saved) {
+    throw new Error("The agent cannot open its own page.");
   }
   return {
     text: `Created the page [${page.title}](page:${id}).`,
-    page: { id, title: page.title, revision: 1 },
+    page: receiptOf(saved),
   };
 }
 
@@ -149,7 +171,7 @@ export async function plannedEdit({ pages }: Records, { pageId, edits }: PageEdi
   }
   return checked.data.body === row.body
     ? { refusal: "The page already says this." }
-    : { row, text: checked.data };
+    : { row, text: checked.data, readers: readersOf(row) };
 }
 
 export async function editPage(
@@ -166,6 +188,6 @@ export async function editPage(
   await saveText(records, { id: writer.agentId, runId: writer.runId }, row, text);
   return {
     text: `Saved the page [${text.title}](page:${row.id}).`,
-    page: { id: row.id, title: text.title, revision: row.revision + 1 },
+    page: receiptOf({ ...row, title: text.title, revision: row.revision + 1 }),
   };
 }

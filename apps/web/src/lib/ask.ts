@@ -5,10 +5,11 @@ import type {
   ConversationEvent,
   Lookup,
   PauseReason,
+  ReaderNames,
   Run,
 } from "@company/shared";
 import { agentPath } from "./agents.ts";
-import { pauseText } from "./messages.ts";
+import { formatNames, pauseText } from "./messages.ts";
 
 export const askPath = (workspaceId: string) => `/w/${workspaceId}/brain/ask`;
 
@@ -273,16 +274,21 @@ export function summaryOf(work: Array<Work>): string {
 }
 
 /** `person` is whom a note is about, and null for the one who reads this. */
-export function changeName(change: Change, person: string | null): string {
+export function changeName(change: Change, person: string | null, workspace: string): string {
   if (change.kind === "note") {
     const about = `its note about ${person ?? "you"}`;
     return change.isSaved ? `Updated ${about}` : `Did not change ${about}`;
   }
   const { isNew, page } = change;
   return page
-    ? `${isNew ? "Wrote" : "Changed"} ${page.title}`
+    ? `${isNew ? "Wrote" : "Changed"} ${page.title} · ${reachOf(page.readers, workspace)}`
     : `Could not ${isNew ? "write" : "change"} a page`;
 }
+
+const reachOf = (readers: ReaderNames, workspace: string) =>
+  readers === "everyone"
+    ? `Everyone at ${workspace}`
+    : `Shared with ${formatNames([...readers.roles, ...readers.people])}`;
 
 export function nameOf(lookup: Lookup): string {
   switch (lookup.kind) {

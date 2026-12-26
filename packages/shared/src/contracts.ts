@@ -469,15 +469,21 @@ export const lookup = z.discriminatedUnion("kind", [
   }),
   z.object({ kind: z.literal("step"), position: z.int() }),
 ]);
+/** Who can open a page, by name. The owner always can. */
+export const readerNames = z.union([
+  z.literal("everyone"),
+  z.object({ people: z.array(z.string()), roles: z.array(z.string()) }),
+]);
 /** What a call of an agent changed. */
 export const change = z.discriminatedUnion("kind", [
   /** `page` is null when nothing was saved. */
   z.object({
     kind: z.literal("page"),
     isNew: z.boolean(),
-    page: z.object({ id, title: z.string() }).nullable(),
+    /** With who could open it when it was saved. */
+    page: z.object({ id, title: z.string(), readers: readerNames }).nullable(),
   }),
-  /** Its note about this person. Only they can read what it says. */
+  /** Its note about this person. Nobody gets what it says from here. */
   z.object({ kind: z.literal("note"), about: id, isSaved: z.boolean() }),
 ]);
 const reply = z.object({ text: z.string(), lookups: z.array(lookup) });
@@ -643,6 +649,7 @@ export type AskInput = z.infer<typeof askInput>;
 export type SayInput = z.infer<typeof sayInput>;
 export type StopInput = z.infer<typeof stopInput>;
 export type Lookup = z.infer<typeof lookup>;
+export type ReaderNames = z.infer<typeof readerNames>;
 export type Change = z.infer<typeof change>;
 export type Reply = z.infer<typeof reply>;
 export type ConversationEvent = z.infer<typeof conversationEvent>;

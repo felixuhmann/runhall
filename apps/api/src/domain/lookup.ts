@@ -1,4 +1,4 @@
-import { PAGE_BODY_LENGTH } from "@company/shared";
+import { PAGE_BODY_LENGTH, readerNames } from "@company/shared";
 import type { Change, Lookup } from "@company/shared";
 import { z } from "zod";
 
@@ -19,11 +19,7 @@ export const readPageTool = {
     lastEdit: z.object({ by: z.string(), at: z.string() }),
     parent: pageName.optional(),
     related: z.array(pageName),
-    /** The names of the people and roles that can open it. */
-    readers: z.union([
-      z.literal("everyone"),
-      z.object({ people: z.array(z.string()), roles: z.array(z.string()) }),
-    ]),
+    readers: readerNames,
     text: z.string(),
     more: z.string().optional(),
   }),
@@ -36,7 +32,7 @@ export const readStepTool = {
 /** What `write_page` and `edit_page` give back. The page is null when nothing was saved. */
 export const written = z.object({
   text: z.string(),
-  page: pageName.extend({ revision: z.int() }).nullable(),
+  page: pageName.extend({ revision: z.int(), readers: readerNames }).nullable(),
 });
 export type Written = z.infer<typeof written>;
 
@@ -108,6 +104,6 @@ export function writtenBy({ tool, output }: { tool: string; output: unknown }): 
   return {
     kind: "page",
     isNew: tool === "write_page",
-    page: page ? { id: page.id, title: page.title } : null,
+    page: page ? { id: page.id, title: page.title, readers: page.readers } : null,
   };
 }

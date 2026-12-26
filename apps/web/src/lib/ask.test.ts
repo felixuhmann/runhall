@@ -361,9 +361,10 @@ describe("the messages of a conversation", () => {
   });
 
   it("names what was changed, and whom a note is about", () => {
-    const page = { id: first.id, title: "Launch plan" };
+    const page = { id: first.id, title: "Launch plan", readers: "everyone" as const };
     const wrote = { kind: "page" as const, isNew: true, page };
-    const changed = { ...wrote, isNew: false };
+    const readers = { people: ["Jay"], roles: ["Finance"] };
+    const changed = { ...wrote, isNew: false, page: { ...page, readers } };
     const refused = { ...changed, page: null };
     const note = { kind: "note" as const, about: mira, isSaved: true };
     const results = [wrote, changed, refused, note].map((change, index) => ({
@@ -376,13 +377,13 @@ describe("the messages of a conversation", () => {
     expect(summaryOf([step(2, { lookups: [search] }), ...results])).toBe(
       "Searched once, wrote 1 page, and updated a note",
     );
-    expect(results.map(({ change }) => changeName(change, null))).toEqual([
-      "Wrote Launch plan",
-      "Changed Launch plan",
+    expect(results.map(({ change }) => changeName(change, null, "Forma Studio"))).toEqual([
+      "Wrote Launch plan · Everyone at Forma Studio",
+      "Changed Launch plan · Shared with Finance and Jay",
       "Could not change a page",
       "Updated its note about you",
     ]);
-    expect(changeName({ ...note, isSaved: false }, "Jay")).toBe(
+    expect(changeName({ ...note, isSaved: false }, "Jay", "Forma Studio")).toBe(
       "Did not change its note about Jay",
     );
   });

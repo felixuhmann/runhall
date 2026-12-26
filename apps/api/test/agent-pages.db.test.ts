@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { PAGE_BODY_LENGTH, endpoints } from "@company/shared";
 import type { AgentAccess, AskModel, PageAccessInput } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
+import { isSamePlan } from "../src/services/agent-pages.ts";
+import type { Selected } from "../src/services/pages.ts";
 import { agentIn } from "./agent-work.ts";
 import {
   accessOf,
@@ -329,6 +331,69 @@ describe.concurrent("an agent that writes", () => {
       [3, "3"],
       [4, "4"],
     ]);
+  });
+});
+
+/** Fails when the plan is a refusal. */
+function planned({ readers, refusal }: { readers?: Selected | null; refusal?: string }) {
+  if (readers === undefined) {
+    throw new Error(refusal);
+  }
+  return { readers };
+}
+
+describe.concurrent("a plan that a person approved", () => {
+  it("is another one once a role of the same name reaches other people", async () => {
+    const { owner, workspaceId, finance, legal, model } = await team();
+    const desk = await agentIn(
+      await threadWith(mira, await create(mira, workspaceId, model, PRIVATE)),
+    );
+    const plan = async () => planned(await desk.planPage({ readers: { roles: ["Finance"] } }));
+    const approved = await plan();
+    expect(approved.readers).toEqual({ readerIds: [mira.id], roleIds: [finance] });
+    const rename = (roleId: string, name: string, member: Person) =>
+      owner.ask(
+        endpoints.saveReadRole,
+        { workspaceId, roleId },
+        { name, unrestricted: false, memberIds: [member.id] },
+      );
+    expect(isSamePlan(approved, await plan())).toBe(true);
+    await rename(finance, "Budget", mira);
+    await rename(legal, "Finance", jay);
+    expect(isSamePlan(approved, await plan())).toBe(false);
+  });
+
+  it("is another one once the page opens to others, and not when its text changes", async () => {
+    const { workspaceId, finance, legal, model } = await team();
+    const desk = await agentIn(
+      await threadWith(mira, await create(mira, workspaceId, model, PRIVATE)),
+    );
+    const { id: pageId } = await addPage(mira, workspaceId, {
+      body: "Due: Monday",
+      access: only([finance, legal], mira, jay),
+    });
+    const target = { workspaceId, pageId };
+    const plan = async () => planned(await desk.planEdit(pageId, { old: "Monday", new: "Friday" }));
+    const approved = await plan();
+    expect(approved.readers?.roleIds.toSorted()).toEqual([finance, legal].toSorted());
+    await jay.ask(endpoints.savePage, target, {
+      title: "Dates",
+      body: "Now due: Monday",
+      baseRevision: 1,
+    });
+    const reversed = approved.readers && {
+      readerIds: approved.readers.readerIds.toReversed(),
+      roleIds: approved.readers.roleIds.toReversed(),
+    };
+    expect(isSamePlan({ readers: reversed }, await plan())).toBe(true);
+    await mira.ask(endpoints.setPageAccess, target, {
+      access: { kind: "everyone" },
+      base: only([legal, finance], jay, mira),
+    });
+    const now = await plan();
+    expect(now.readers).toBeNull();
+    expect(isSamePlan(approved, now)).toBe(false);
+    expect(isSamePlan(now, now)).toBe(true);
   });
 });
 

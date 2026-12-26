@@ -1,6 +1,6 @@
 import { afterAll } from "vite-plus/test";
 import type { Edit } from "../src/domain/edits.ts";
-import { editPage, writePage } from "../src/services/agent-pages.ts";
+import { editPage, plannedEdit, plannedPage, writePage } from "../src/services/agent-pages.ts";
 import { enterAs } from "../src/services/gate.ts";
 import { editNote } from "../src/services/notes.ts";
 import { createRuntime } from "../src/services/runtime.ts";
@@ -31,16 +31,26 @@ export async function agentIn({ workspaceId, conversationId }: Target) {
     throw new Error("This is no thread with an agent.");
   }
   const writer = { reader, agentId, runId: run.id };
+  type NewPage = Partial<Parameters<typeof writePage>[2]>;
+  const page = (input: NewPage) => ({
+    title: "Report",
+    body: "Zebra costs",
+    parentId: null,
+    readers: "everyone" as const,
+    ...input,
+  });
   return {
-    write: (input: Partial<Parameters<typeof writePage>[2]>) =>
+    planPage: (input: NewPage) =>
       enterAs(database, workspaceId, reader, ({ records }) =>
-        writePage(records, writer, {
-          title: "Report",
-          body: "Zebra costs",
-          parentId: null,
-          readers: "everyone",
-          ...input,
-        }),
+        plannedPage(records, writer, page(input)),
+      ),
+    planEdit: (pageId: string, ...edits: Array<Edit>) =>
+      enterAs(database, workspaceId, reader, ({ records }) =>
+        plannedEdit(records, { pageId, edits }),
+      ),
+    write: (input: NewPage) =>
+      enterAs(database, workspaceId, reader, ({ records }) =>
+        writePage(records, writer, page(input)),
       ),
     edit: (pageId: string, ...edits: Array<Edit>) =>
       enterAs(database, workspaceId, reader, ({ records }) =>
