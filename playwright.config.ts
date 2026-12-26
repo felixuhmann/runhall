@@ -37,6 +37,7 @@ export default defineConfig({
         API_PORT: E2E_API_PORT,
         WEB_PORT: E2E_WEB_PORT,
         BASE_URL: baseURL,
+        TEST_TOOL_PORT: E2E_MODEL_PORT,
         PRIVATE_MODEL_ORIGINS: modelOrigin,
         GITHUB_MIRROR: gitHubOrigin,
       },

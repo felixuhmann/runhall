@@ -26,7 +26,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
 import { AgentForm } from "@/components/agent-form";
 import { AgentRolesFields, useAccessWith } from "@/components/agent-roles";
-import { AgentTools } from "@/components/agent-tools";
+import { AgentTools as ToolRules } from "@/components/agent-tools";
 import { LinkButton, PendingButton } from "@/components/buttons";
 import { Confirm } from "@/components/confirm";
 import { bringIntoView, Conflict } from "@/components/conflict";
@@ -66,15 +66,24 @@ import { call, codeOf } from "@/lib/api";
 import { formDraft } from "@/lib/leaving";
 import { explain, formatInstant, formatNames } from "@/lib/messages";
 import { agentQuery, agentVersionsQuery, peopleQuery, useChange } from "@/lib/queries";
+import { AgentTools } from "@/routes/agent-tools";
 import { LoadedScreen, UnknownScreen, useShell } from "@/routes/shell";
 
 const general = { path: "", label: "General", Content: General };
-const tools = { path: "tools", label: "Tools", Content: AgentTools };
+function Tools({ agent }: TabProps) {
+  return (
+    <div className="grid gap-6">
+      <AgentTools agent={agent} />
+      <ToolRules agent={agent} />
+    </div>
+  );
+}
+const toolsTab = { path: "tools", label: "Tools", Content: Tools };
 const versions = { path: "versions", label: "Versions", Content: Versions };
 /** A private agent is shared with people. A public one has roles instead. */
 const tabsOf = {
-  private: [general, { path: "sharing", label: "Sharing", Content: Sharing }, tools, versions],
-  public: [general, { path: "roles", label: "Roles", Content: Roles }, tools, versions],
+  private: [general, { path: "sharing", label: "Sharing", Content: Sharing }, toolsTab, versions],
+  public: [general, { path: "roles", label: "Roles", Content: Roles }, toolsTab, versions],
 };
 
 interface TabProps {
@@ -706,7 +715,7 @@ function Versions({ agent }: { agent: Agent }) {
   return (
     <div className="grid gap-4">
       <p className="text-sm text-muted-foreground">
-        New instructions, another model or other skills make a new version. Restoring an old one
+        New instructions, another model, other skills or other tools make a new version. Restoring an old one
         adds it again as the newest, so nothing is lost.
       </p>
       <Loaded query={query}>
@@ -718,7 +727,10 @@ function Versions({ agent }: { agent: Agent }) {
                 agent={agent}
                 version={version}
                 same={versions.find(
-                  (older) => older.number < version.number && isSameWork(older, version),
+                  (older) =>
+                    older.number < version.number &&
+                    isSameWork(older, version) &&
+                    JSON.stringify(older.tools) === JSON.stringify(version.tools),
                 )}
               />
             ))}
@@ -731,7 +743,7 @@ function Versions({ agent }: { agent: Agent }) {
 
 function VersionItem({
   agent,
-  version: { number, instructions, model, skillIds, by, at },
+  version: { number, instructions, model, skillIds, tools, by, at },
   same,
 }: {
   agent: Agent;
@@ -807,6 +819,11 @@ function VersionItem({
       </ItemActions>
       <CollapsibleContent className="basis-full">
         <p className="border-t pt-3 text-sm whitespace-pre-wrap wrap-anywhere">{instructions}</p>
+        {tools.length ? (
+          <p className="text-sm wrap-anywhere">
+            Tools: {tools.map((tool) => tool.name).join(", ")}
+          </p>
+        ) : null}
       </CollapsibleContent>
     </Collapsible>
   );

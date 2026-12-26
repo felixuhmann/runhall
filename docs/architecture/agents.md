@@ -36,6 +36,8 @@ Dashed boxes are new. Solid ones exist and stay the same.
 
 **What turned out different in step 11.** An agent never edits a team skill in place. It gets a changed copy that only it uses, because a correction in one thread would otherwise change the work of everyone. What a public agent learns belongs to the agent, so **Mine** and **Team** were not enough. A look back is not a run. It has its own queue, shows nothing unless it learned something, and leaves out tasks and Only me threads of public agents. It never asks for permission: a tool on Ask is not used there. In an Only me thread of a public agent the learning tools always ask, because everyone who can use the agent reads what they save.
 
+**Step 12 in progress.** [Tool servers and accounts](README.md#tool-identity) can be configured and tested through their services. The address is fixed for the life of a server. Choosing tools pins their definitions in an agent version. The worker still needs to connect these services to the saved calls, decisions and results of steps 4 and 8. Plugins and server skills depend on the skills work.
+
 ## Private and public
 
 |                 | Public, the default                 | Private                               |

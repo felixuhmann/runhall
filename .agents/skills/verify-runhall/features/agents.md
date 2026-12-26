@@ -23,7 +23,7 @@ A member makes an agent for one kind of work, gives it a name, a face, instructi
 - `learn` saves how work is done as a skill when someone asks for it or corrects the agent, and after longer work also on its own. `Learned: weekly-report` stands in the thread, with the reason, `View` and `Undo`.
 - `own-settings` changes its name, instructions and skills when someone who may edit it asks. The line says `Changed its own settings`.
 - `no-learning` switches the look back after longer work off, with `Learns from its work` in `General`.
-- `edit` saves a new version for new instructions, another model or other skills. A new name or face applies to everyone at once.
+- `edit` saves a new version for new instructions, another model, other skills or other [tools](connections.md). A new name or face applies to everyone at once.
 - `conflict` keeps both texts when two people edit at the same time.
 - `share` gives a private agent to teammates. `stop-sharing` ends its work for one of them and hides the agent and their threads until it is shared again.
 - `update` lets a teammate look at what a newer version changes, and take it when they want.

@@ -112,6 +112,12 @@ export function NewerVersion({ agent, yours }: { agent: Agent; yours: AgentVersi
             yours={namesOf(yours.skillIds)}
             newest={namesOf(newest.skillIds)}
           />
+          <Difference
+            label="Tools"
+            isSame={JSON.stringify(yours.tools) === JSON.stringify(newest.tools)}
+            yours={yours.tools.map((tool) => tool.name).join(", ") || "None"}
+            newest={newest.tools.map((tool) => tool.name).join(", ") || "None"}
+          />
           <DialogFooter>
             <DialogClose render={<Button variant="outline" />}>Not now</DialogClose>
             {takeIt("default")}

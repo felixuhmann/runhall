@@ -218,6 +218,15 @@ export const noteQuery = (workspaceId: string, agentId: string) =>
     gcTime: 0,
   });
 
+export const serversQuery = (workspaceId: string, agentId?: string) =>
+  queryOptions({
+    queryKey: [...workspaceKey(workspaceId), "servers", agentId],
+    queryFn: ({ signal }) =>
+      agentId
+        ? call(endpoints.agentServers, { workspaceId, agentId }, null, signal)
+        : call(endpoints.toolServers, { workspaceId }, null, signal),
+  });
+
 export const agentVersionsQuery = (workspaceId: string, agentId: string) =>
   queryOptions({
     queryKey: [...workspaceKey(workspaceId), "agent-versions", agentId],

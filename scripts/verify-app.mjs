@@ -77,6 +77,7 @@ async function up() {
       WEB_PORT: webPort,
       API_PORT: apiPort,
       BASE_URL: baseUrl,
+      TEST_TOOL_PORT: String(modelPort),
       PRIVATE_MODEL_ORIGINS: "http://127.0.0.1:" + modelPort,
       GITHUB_MIRROR: "http://127.0.0.1:" + gitHubPort,
     },

@@ -517,12 +517,18 @@ An independently opened Claude Code client can also [use the gateway](../researc
 
 ### Tool identity
 
-Route every connector through the workspace MCP gateway. Keep the authenticated runner, tool account and inference payer separate. A dedicated Gmail connection has no effect on access to personal model subscriptions.
+**Connections → Tool servers** lists the workspace’s MCP servers. Owners and admins add or remove a server and manage its workspace default. Each person connects their own account. Editors of a public agent connect its account in **Settings → Tools**. A label comes from the person signing in. The provider may have no way to confirm a mailbox name. Connecting imports no company knowledge.
 
-1. Load the authorized workspace, agent version, thread mode and connector from trusted state. Check the caller’s ability to perform the operation. Store connection references and keep tokens out of prompts and client configuration.
-2. **Shared** permits only company connections. Use the agent’s dedicated connection when configured. Inherit the workspace default only when there is no override. A disconnected override fails the operation. No personal grant, private cached result or individual model subscription can satisfy a shared request, including scheduled or MCP-triggered work.
-3. **Only me** may use the owner’s session grant. An eligible dedicated account can be used where explicitly authorized. Keep grants and tool results separate across modes, tenants and accounts.
-4. Bind the sender and connection revision to the prepared action. On submission recheck account, grants and operation. A changed responder or thread owner leaves the sender intact. A changed account invalidates the old send. Retain the original receipt and reconcile uncertain writes before retry. [Examples](../research/mcp-gateway.md#whose-account-does-the-tool-use)
+| Agent                                    | Account per server                                     |
+| ---------------------------------------- | ------------------------------------------------------ |
+| Private, including one a teammate shared | Only the person using it                               |
+| Public, in Shared and Only me            | Its own if configured, otherwise the workspace default |
+
+A revoked or broken override still counts. **Use workspace default** checks the account that will take over and removes the override. Removing a member, agent or server deletes its grants and pending sign-ins. PostgreSQL policies separate personal accounts even from admins. An agent’s version stores the chosen server, original tool name and definition fingerprint. An account change applies at once. A changed tool needs a new selection.
+
+**Sign-in** supports a bearer key, no sign-in, or OAuth with a registered public client ID or dynamic registration. Discovery checks the exact resource, issuer and S256 support. The callback at `BASE_URL/api/tool-oauth/callback` consumes a ten-minute attempt once, in the same browser session. A second locked check of access, server and account revision precedes publishing the grant. Cancelling leaves the previous account intact. Each grant is sealed to its workspace, server, endpoint, owner, row and revision. A worker commits a refresh claim before exchanging a rotating token and checks it again before publishing. A lost response or abandoned claim requires reconnection.
+
+**Transport** uses Streamable HTTP over public HTTPS. The model endpoint allowlist never applies. Redirects, embedded credentials, query strings and fragments are refused. To change the address, remove the server and add another. Discovery takes at most 20 seconds, 128 pages, 16,384 tools and 10 MiB. A call rechecks the definition and account before sending. It allows a minute of silence and five minutes in all. It can read 10 MiB and returns up to 1 MiB with a visible cut. The [run integration](agent-runs.md#later-on-the-same-runs) is still to come.
 
 ### Share after a private run
 

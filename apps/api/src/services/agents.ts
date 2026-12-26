@@ -355,7 +355,7 @@ export async function switchSkill(
     });
   }
   await checkSkills(entry, row, skillIds, held);
-  await saveVersion(entry, actor, row, { instructions, skillIds, model: pickedModel(row.newest) });
+  await saveVersion(entry, actor, row, { instructions, skillIds, model: pickedModel(row.newest), tools: chosenTools.parse(row.newest.tools) });
 }
 
 /** Takes the lock alone, so that nobody leaves in between and no two people share at once. */
@@ -544,6 +544,7 @@ export function setAgentTools(
       }
       await saveVersion(entry, actor, row, {
         instructions: row.newest.instructions,
+        skillIds: row.newest.skillIds,
         model: pickedModel(row.newest),
         tools,
       });

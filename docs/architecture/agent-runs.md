@@ -226,6 +226,8 @@ The worker’s one operation is “do the next step of this run from what is sav
 
 ## Later, on the same runs
 
+[Connected tools](README.md#tool-identity) have a separate dispatch service. Before the one outbound call it asks the caller to record the send in the transaction that checks the account, selected tool and agent. The run loop still needs to supply that write and record the result. Losing the reply or crashing after the mark means the effect is unknown. A crash before the network request can mean nothing was sent. Never repeat the call on recovery.
+
 | Next                        | How it fits                                                            |
 | --------------------------- | ---------------------------------------------------------------------- |
 | Questions and approvals     | A run waits without a worker until someone answers                     |
