@@ -125,6 +125,9 @@ beforeAll(async () => {
     person("Removed"),
     person("Outsider"),
   ]);
+});
+
+beforeAll(async () => {
   shared = await world();
 });
 

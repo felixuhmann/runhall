@@ -345,7 +345,7 @@ describe.concurrent("moving a page", () => {
   });
 
   it("finds room between two pages however often", async () => {
-    const workspaceId = await team();
+    const workspaceId = await found(ana);
     const [first = "", one = "", two = ""] = await pagesIn(workspaceId, "First", "One", "Two");
     for (let turn = 0; turn < 40; turn += 1) {
       await move(ana, workspaceId, turn % 2 ? one : two, null, first);

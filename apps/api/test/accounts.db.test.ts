@@ -279,8 +279,7 @@ describe.concurrent("attempt limits", () => {
 // console, which belong to every test.
 describe("the time an answer takes", () => {
   it("hides whether an address has an account", async () => {
-    const answerDelay = 1000;
-    const slow = startApp({ answerDelay });
+    const slow = startApp({ answerDelay: 400 });
     const mira = await person();
     const timed = async (path: string, body: Record<string, string>) => {
       const start = performance.now();
@@ -295,10 +294,11 @@ describe("the time an answer takes", () => {
       ),
     );
     // A timer can fire a little early.
-    expect(Math.min(...times)).toBeGreaterThan(answerDelay - 5);
-    expect(await timed("sign-in/email", { email: mira.email, password: PASSWORD })).toBeLessThan(
-      answerDelay - 5,
-    );
+    expect(Math.min(...times)).toBeGreaterThan(395);
+
+    // The right password does not wait, or this test would time out.
+    const slowest = browser(startApp({ answerDelay: 60_000 }));
+    expect((await signIn(slowest, mira.email, PASSWORD)).status).toBe(200);
   });
 });
 
