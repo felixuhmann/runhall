@@ -1,0 +1,524 @@
+import { endpoints } from "@company/shared";
+import type { Agent, AgentVersion, SaveAgentInput } from "@company/shared";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { cn } from "cn";
+import {
+  Check,
+  ChevronRight,
+  History,
+  MessageSquare,
+  Save,
+  Share2,
+  Trash2,
+  Undo2,
+  UserMinus,
+} from "lucide-react";
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router";
+import { toast } from "sonner";
+import { AgentForm } from "@/components/agent-form";
+import { LinkButton, PendingButton } from "@/components/buttons";
+import { Confirm } from "@/components/confirm";
+import { ErrorText, Loaded } from "@/components/feedback";
+import { LeaveGuard } from "@/components/leave-guard";
+import { AgentFace, PersonAvatar } from "@/components/names";
+import { Screen } from "@/components/screen";
+import { ShareDialog } from "@/components/share-dialog";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemMedia,
+  ItemTitle,
+} from "@/components/ui/item";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  agentPath,
+  agentSettingsPath,
+  agentsPath,
+  baseOf,
+  inputOf,
+  isSameInput,
+} from "@/lib/agents";
+import { call, codeOf } from "@/lib/api";
+import { formDraft } from "@/lib/leaving";
+import { explain, formatInstant, formatNames } from "@/lib/messages";
+import { agentQuery, agentVersionsQuery, peopleQuery, useChange } from "@/lib/queries";
+import { LoadedScreen, UnknownScreen, useShell } from "@/routes/shell";
+
+const tabs = [
+  { path: "", label: "Job", Content: Job },
+  { path: "sharing", label: "Sharing", Content: Sharing },
+  { path: "versions", label: "Versions", Content: Versions },
+];
+
+/** Each tab has an address, so that leaving one with unsaved changes asks like leaving the screen. */
+export function AgentSettings() {
+  const { workspace } = useShell();
+  const { agentId = "", tab = "" } = useParams();
+  const query = useQuery(agentQuery(workspace.id, agentId));
+  const open = tabs.find(({ path }) => path === tab);
+  return (
+    <LoadedScreen query={query} workspace={workspace}>
+      {(agent) => {
+        if (!open || !agent.canEdit) {
+          return <UnknownScreen />;
+        }
+        const base = agentSettingsPath(workspace.id, agent.id);
+        return (
+          <Screen
+            title="Settings"
+            workspace={workspace.name}
+            trail={[
+              { label: "Agents", to: agentsPath(workspace.id) },
+              ...(agent.yours
+                ? [{ label: agent.name, to: agentPath(workspace.id, agent.id) }]
+                : []),
+            ]}
+            actions={
+              agent.yours ? (
+                <LinkButton
+                  icon={MessageSquare}
+                  to={agentPath(workspace.id, agent.id)}
+                  variant="outline"
+                  size="sm"
+                >
+                  Open chat
+                </LinkButton>
+              ) : null
+            }
+          >
+            <div className="flex items-center gap-3">
+              <AgentFace face={agent.face} isLarge />
+              <div className="grid min-w-0 gap-0.5">
+                <h2 className="truncate text-lg font-semibold">{agent.name}</h2>
+                <p className="truncate text-sm text-muted-foreground">
+                  Made by {agent.creator.name}
+                </p>
+              </div>
+            </div>
+            <Tabs value={open.path}>
+              <TabsList>
+                {tabs.map(({ path, label }) => (
+                  <TabsTrigger
+                    key={path}
+                    value={path}
+                    nativeButton={false}
+                    render={<Link to={path ? `${base}/${path}` : base} replace />}
+                  >
+                    {label}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+              <TabsContent value={open.path} className="mt-4">
+                <open.Content key={agent.id} agent={agent} />
+              </TabsContent>
+            </Tabs>
+          </Screen>
+        );
+      }}
+    </LoadedScreen>
+  );
+}
+
+function Job({ agent }: { agent: Agent }) {
+  const { workspace } = useShell();
+  const client = useQueryClient();
+  /** The agent as it was when these edits began. */
+  const [start, setStart] = useState(agent);
+  const [values, setValues] = useState(() => inputOf(agent));
+  const isUnsaved = !isSameInput(values, inputOf(start));
+  const isBehind = !isSameInput(inputOf(agent), inputOf(start));
+  if (isBehind && !isUnsaved) {
+    setStart(agent);
+    setValues(inputOf(agent));
+  }
+  const [draft] = useState(formDraft);
+  useEffect(() => {
+    draft.set(isUnsaved);
+  }, [draft, isUnsaved]);
+  const save = useChange(workspace.id, (input: SaveAgentInput) =>
+    call(endpoints.saveAgent, { workspaceId: workspace.id, agentId: agent.id }, input),
+  );
+  /** `on` is what the person saw before saving. */
+  const saveOn = (on: Agent) => {
+    save.mutate(
+      { ...values, base: baseOf(on) },
+      {
+        onSuccess: (saved) => {
+          client.setQueryData(agentQuery(workspace.id, agent.id).queryKey, saved);
+          setStart(saved);
+          // Something written while it was being saved stays.
+          setValues((now) => (now === values ? inputOf(saved) : now));
+          toast.success(
+            saved.shares.length > 0 && saved.newest.number > on.newest.number
+              ? "Changes saved. Teammates get them when they choose Update."
+              : "Changes saved.",
+          );
+        },
+      },
+    );
+  };
+  return (
+    <div className="grid grid-cols-1 gap-8">
+      <LeaveGuard draft={draft} />
+      <AgentForm
+        values={values}
+        onChange={(change) => {
+          setValues({ ...values, ...change });
+        }}
+        onSubmit={() => {
+          saveOn(start);
+        }}
+      >
+        {isBehind && isUnsaved ? (
+          <Conflict
+            agent={agent}
+            onDiscard={() => {
+              save.reset();
+              setStart(agent);
+              setValues(inputOf(agent));
+            }}
+            onOverwrite={() => {
+              saveOn(agent);
+            }}
+          />
+        ) : (
+          <>
+            {save.error ? <ErrorText>{explain(save.error)}</ErrorText> : null}
+            <div className="flex items-center justify-end gap-3">
+              {isUnsaved ? (
+                <span className="text-sm text-muted-foreground">Unsaved changes</span>
+              ) : null}
+              <PendingButton icon={Check} type="submit" pending={save.isPending}>
+                Save changes
+              </PendingButton>
+            </div>
+          </>
+        )}
+      </AgentForm>
+      <DeleteAgent
+        agent={agent}
+        onDeleted={() => {
+          draft.set(false);
+        }}
+      />
+    </div>
+  );
+}
+
+/** Saving over a newer version names what is on screen, so a later one is never lost unseen. */
+function Conflict({
+  agent,
+  onDiscard,
+  onOverwrite,
+}: {
+  agent: Agent;
+  onDiscard: () => void;
+  onOverwrite: () => void;
+}) {
+  const { workspace } = useShell();
+  return (
+    <Alert variant="destructive">
+      <AlertTitle>Someone else changed this agent</AlertTitle>
+      <AlertDescription>
+        <p>
+          Your changes are still here and are not saved. Compare the two, and copy over what you
+          want to keep.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <a
+            href={agentSettingsPath(workspace.id, agent.id)}
+            target="_blank"
+            rel="noreferrer"
+            className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+          >
+            Open the newer one in a new tab
+          </a>
+          <Button variant="outline" size="sm" onClick={onDiscard}>
+            <Undo2 aria-hidden data-icon="inline-start" />
+            Discard my changes
+          </Button>
+          <Button variant="destructive" size="sm" onClick={onOverwrite}>
+            <Save aria-hidden data-icon="inline-start" />
+            Save over it
+          </Button>
+        </div>
+      </AlertDescription>
+    </Alert>
+  );
+}
+
+function DeleteAgent({ agent, onDeleted }: { agent: Agent; onDeleted: () => void }) {
+  const { workspace } = useShell();
+  const navigate = useNavigate();
+  const [isAsking, setIsAsking] = useState(false);
+  const remove = useChange(workspace.id, () =>
+    call(endpoints.deleteAgent, { workspaceId: workspace.id, agentId: agent.id }, null),
+  );
+  const others = agent.shares.length;
+  return (
+    <Item variant="outline">
+      <ItemContent>
+        <ItemTitle>Delete agent</ItemTitle>
+        <ItemDescription>
+          Deletes its instructions, its versions and every thread with it. Nobody can undo it.
+        </ItemDescription>
+      </ItemContent>
+      <ItemActions>
+        <Button
+          variant="destructive"
+          size="sm"
+          onClick={() => {
+            setIsAsking(true);
+          }}
+        >
+          <Trash2 aria-hidden data-icon="inline-start" />
+          Delete agent
+        </Button>
+      </ItemActions>
+      <Confirm
+        isOpen={isAsking}
+        onOpenChange={setIsAsking}
+        icon={Trash2}
+        title={`Delete ${agent.name}?`}
+        body={`Its instructions, its versions and every thread with it are deleted${
+          others > 0
+            ? `, also those of the ${others === 1 ? "teammate" : `${others} teammates`} who can use it`
+            : ""
+        }. What it is doing now stops. Nobody can undo this.`}
+        action="Delete agent"
+        mutation={remove}
+        onDone={() => {
+          onDeleted();
+          toast.success(`${agent.name} was deleted.`);
+          void navigate(agentsPath(workspace.id), { replace: true });
+        }}
+      />
+    </Item>
+  );
+}
+
+function Sharing({ agent }: { agent: Agent }) {
+  const { me, workspace } = useShell();
+  const people = useQuery(peopleQuery(workspace.id));
+  const [isSharing, setIsSharing] = useState(false);
+  const { creator, shares, newest } = agent;
+  const isCreator = creator.userId === me.user.id;
+  const has = new Set([creator.userId, ...shares.map(({ userId }) => userId)]);
+  return (
+    <Loaded query={people}>
+      {({ members }) => {
+        const left = members.filter(({ userId }) => !has.has(userId) && userId !== me.user.id);
+        return (
+          <div className="grid gap-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="max-w-md text-sm text-muted-foreground">
+                Teammates use it with their own access and stay on the version they have until they
+                choose Update.
+                {isCreator ? null : " You can share it with others, but not with yourself."}
+              </p>
+              <Button
+                size="sm"
+                disabled={left.length === 0}
+                onClick={() => {
+                  setIsSharing(true);
+                }}
+              >
+                <Share2 aria-hidden data-icon="inline-start" />
+                Share
+              </Button>
+            </div>
+            <ItemGroup>
+              <Item variant="outline" role="listitem">
+                <ItemMedia>
+                  <PersonAvatar name={creator.name} />
+                </ItemMedia>
+                <ItemContent className="min-w-0">
+                  <ItemTitle className="wrap-anywhere">{creator.name}</ItemTitle>
+                  <ItemDescription>Made it</ItemDescription>
+                </ItemContent>
+              </Item>
+              {shares.map((share) => (
+                <Item key={share.userId} variant="outline" role="listitem">
+                  <ItemMedia>
+                    <PersonAvatar name={share.name} />
+                  </ItemMedia>
+                  <ItemContent className="min-w-0">
+                    <ItemTitle className="wrap-anywhere">{share.name}</ItemTitle>
+                    <ItemDescription>
+                      {share.version === newest.number
+                        ? "Uses the newest version"
+                        : `Uses version ${share.version}. The newest is ${newest.number}.`}
+                    </ItemDescription>
+                  </ItemContent>
+                  <ItemActions>
+                    <StopSharing agent={agent} share={share} />
+                  </ItemActions>
+                </Item>
+              ))}
+            </ItemGroup>
+            {left.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                {members.length === 1
+                  ? "You are the only one here. Invite teammates to share it."
+                  : "Nobody is left to share it with."}
+              </p>
+            ) : null}
+            <ShareDialog
+              isOpen={isSharing}
+              onOpenChange={setIsSharing}
+              agent={agent}
+              members={left}
+              onShared={(names) => {
+                setIsSharing(false);
+                toast.success(`${agent.name} is shared with ${formatNames(names)}.`);
+              }}
+            />
+          </div>
+        );
+      }}
+    </Loaded>
+  );
+}
+
+function StopSharing({ agent, share }: { agent: Agent; share: Agent["shares"][number] }) {
+  const { workspace } = useShell();
+  const [isAsking, setIsAsking] = useState(false);
+  const stop = useChange(workspace.id, () =>
+    call(
+      endpoints.stopSharingAgent,
+      { workspaceId: workspace.id, agentId: agent.id, userId: share.userId },
+      null,
+    ),
+  );
+  return (
+    <>
+      <Button
+        variant="outline"
+        size="sm"
+        aria-label={`Stop sharing with ${share.name}`}
+        onClick={() => {
+          setIsAsking(true);
+        }}
+      >
+        <UserMinus aria-hidden data-icon="inline-start" />
+        Stop sharing
+      </Button>
+      <Confirm
+        isOpen={isAsking}
+        onOpenChange={setIsAsking}
+        icon={UserMinus}
+        title={`Stop sharing with ${share.name}?`}
+        body={`${agent.name} stops what it is doing for ${share.name}. The agent and their threads with it are hidden from them until you share it again.`}
+        action="Stop sharing"
+        mutation={stop}
+        onDone={() => toast.success(`${share.name} can no longer use ${agent.name}.`)}
+      />
+    </>
+  );
+}
+
+function Versions({ agent }: { agent: Agent }) {
+  const { workspace } = useShell();
+  const query = useQuery(agentVersionsQuery(workspace.id, agent.id));
+  return (
+    <div className="grid gap-4">
+      <p className="text-sm text-muted-foreground">
+        New instructions or another model make a new version. Restoring an old one adds it again as
+        the newest, so nothing is lost.
+      </p>
+      <Loaded query={query}>
+        {(versions) => (
+          <ItemGroup>
+            {versions.map((version) => (
+              <VersionItem key={version.number} agent={agent} version={version} />
+            ))}
+          </ItemGroup>
+        )}
+      </Loaded>
+    </div>
+  );
+}
+
+function VersionItem({
+  agent,
+  version: { number, instructions, model, by, at },
+}: {
+  agent: Agent;
+  version: AgentVersion;
+}) {
+  const { workspace } = useShell();
+  const restore = useChange(workspace.id, () =>
+    call(
+      endpoints.restoreAgent,
+      { workspaceId: workspace.id, agentId: agent.id, number: String(number) },
+      { base: agent.newest.number },
+    ),
+  );
+  const isCurrent = number === agent.newest.number;
+  return (
+    <Collapsible render={<Item variant="outline" role="listitem" />}>
+      <ItemContent className="min-w-0">
+        <ItemTitle>
+          Version {number}
+          {isCurrent ? <Badge variant="secondary">Current</Badge> : null}
+        </ItemTitle>
+        <ItemDescription className="wrap-anywhere">
+          {by}, {formatInstant(at)} · {model?.model ?? "No model"}
+        </ItemDescription>
+      </ItemContent>
+      <ItemActions>
+        <CollapsibleTrigger
+          render={
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-label={`Instructions of version ${number}`}
+              className="group/show"
+            />
+          }
+        >
+          <ChevronRight
+            aria-hidden
+            data-icon="inline-start"
+            className="transition-transform group-data-panel-open/show:rotate-90"
+          />
+          Instructions
+        </CollapsibleTrigger>
+        {isCurrent ? null : (
+          <PendingButton
+            icon={History}
+            variant="outline"
+            size="sm"
+            aria-label={`Restore version ${number}`}
+            pending={restore.isPending}
+            onClick={() => {
+              restore.mutate(undefined, {
+                onSuccess: ({ newest }) =>
+                  toast.success(`Version ${number} is back as version ${newest.number}.`),
+                onError: (error) =>
+                  toast.error(
+                    codeOf(error) === "changed_elsewhere"
+                      ? "Someone else just saved a newer version. Look at it before you restore."
+                      : explain(error),
+                  ),
+              });
+            }}
+          >
+            Restore
+          </PendingButton>
+        )}
+      </ItemActions>
+      <CollapsibleContent className="basis-full">
+        <p className="border-t pt-3 text-sm whitespace-pre-wrap wrap-anywhere">{instructions}</p>
+      </CollapsibleContent>
+    </Collapsible>
+  );
+}

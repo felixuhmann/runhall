@@ -182,7 +182,7 @@ function DangerZone() {
               <ItemContent>
                 <ItemTitle>Delete workspace</ItemTitle>
                 <ItemDescription>
-                  Deletes its pages, conversations and settings for everyone. Nobody can undo it.
+                  Deletes its pages, agents, threads and settings for everyone. Nobody can undo it.
                 </ItemDescription>
               </ItemContent>
               <ItemActions>
@@ -206,7 +206,7 @@ function DangerZone() {
         onOpenChange={close}
         icon={LogOut}
         title={`Leave ${workspace.name}?`}
-        body="You lose access right away, and what you asked is deleted. You need a new invitation to return."
+        body="You lose access right away, and your threads are deleted. Agents you shared stay with whoever has them. You need a new invitation to return."
         action="Leave workspace"
         mutation={leave}
         onDone={done}
@@ -216,7 +216,7 @@ function DangerZone() {
         onOpenChange={close}
         icon={Trash2}
         title={`Delete ${workspace.name}?`}
-        body="Its pages, conversations, roles and model connections are deleted for everyone. Nobody can undo this."
+        body="Its pages, agents, threads, roles and model connections are deleted for everyone. Nobody can undo this."
         typed={workspace.name}
         action="Delete workspace"
         mutation={remove}

@@ -27,8 +27,8 @@ const textOf = ({ content }: AppendMessage) =>
   content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n");
 
 /**
- * The thread and its composer. `send` can be used while Ask works too. When it fails, the text goes
- * back to where it was typed.
+ * The thread and its composer. `send` can be used during the work too. When it fails, the text goes back
+ * to where it was typed.
  */
 export function Chat({
   messages,
@@ -42,7 +42,7 @@ export function Chat({
   resume,
 }: {
   messages: Array<ChatMessage>;
-  /** What Ask does right now. Absent when it does nothing. */
+  /** What happens right now. Absent when nothing does. */
   activity: string | undefined;
   /** How it ended, for people who do not see the screen. */
   ending?: string | undefined;
@@ -84,7 +84,7 @@ export function Chat({
     isRunning: activity !== undefined || sending !== undefined,
     onNew,
     onCancel: stop && (async () => void (await stop())),
-    // Lets people write while Ask works. The server decides what a message does then.
+    // Lets people write during the work. The server decides what a message does then.
     queue: {
       items: [],
       steerItems: [],

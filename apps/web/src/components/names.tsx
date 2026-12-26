@@ -34,3 +34,12 @@ export function WorkspaceMark({ name }: { name: string }) {
     </span>
   );
 }
+
+/** The emoji of an agent. Its name always stands beside it. */
+export function AgentFace({ face, isLarge = false }: { face: string; isLarge?: boolean }) {
+  return (
+    <span aria-hidden className={`shrink-0 leading-none ${isLarge ? "text-4xl" : "text-lg"}`}>
+      {face}
+    </span>
+  );
+}

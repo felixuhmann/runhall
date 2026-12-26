@@ -1,0 +1,97 @@
+import { endpoints, isUnderWay } from "@company/shared";
+import type { AskModel, Conversation } from "@company/shared";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { TriangleAlert } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Chat } from "@/components/chat/chat";
+import { ModelName, ModelPicker } from "@/components/chat/model-picker";
+import { SendFailed } from "@/components/chat/send-failed";
+import { ErrorText } from "@/components/feedback";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { call } from "@/lib/api";
+import { activityOf, interruptionOf, mergeResponse, messagesOf, turnsOf } from "@/lib/ask";
+import { explain, pauseText } from "@/lib/messages";
+import { conversationQuery, conversationsQuery, modelChoicesQuery } from "@/lib/queries";
+import { useSay } from "@/lib/use-conversation";
+import { useShell } from "@/routes/shell";
+
+export function Thread({ conversation }: { conversation: Conversation }) {
+  const { workspace } = useShell();
+  const client = useQueryClient();
+  const { id: conversationId, agent, run } = conversation;
+  const agentId = agent?.id ?? null;
+  const choices = useQuery(modelChoicesQuery(workspace.id));
+  const isNoneLeft = choices.data?.endpoints.length === 0;
+  const [picked, setPicked] = useState<AskModel | null>(null);
+  const say = useSay(workspace.id, conversationId, conversation.model ? null : picked, () => {
+    setPicked(null);
+  });
+  // The list in the sidebar says at once that this one started, paused or ended.
+  useEffect(() => {
+    void client.invalidateQueries({ queryKey: conversationsQuery(workspace.id, agentId).queryKey });
+  }, [client, workspace.id, agentId, run.id, run.status]);
+  const stop = useMutation({
+    mutationFn: () =>
+      call(endpoints.stopRun, { workspaceId: workspace.id, conversationId }, { runId: run.id }),
+    onSuccess: (stopped) => {
+      const { queryKey } = conversationQuery(workspace.id, conversationId);
+      client.setQueryData(queryKey, (saved) => mergeResponse(saved, stopped));
+    },
+  });
+  const isWorking = isUnderWay(run.status);
+  const turns = turnsOf(conversation);
+  const latest = turns.at(-1);
+  const interruption = latest && interruptionOf(latest);
+  return (
+    <Chat
+      messages={messagesOf(turns)}
+      activity={isWorking ? activityOf(run) : undefined}
+      ending={interruption ? `${interruption.title}. ${interruption.text}` : "The answer is ready."}
+      composer={{
+        label: "Message",
+        placeholder: isWorking
+          ? `Add something while ${agent?.name ?? "Ask"} works`
+          : run.status === "paused"
+            ? "Add a message to continue with"
+            : agent
+              ? `Write to ${agent.name}`
+              : "Ask a follow-up",
+        model: !choices.data ? null : conversation.model ? (
+          <ModelName choices={choices.data} value={conversation.model} />
+        ) : (
+          <ModelPicker
+            choices={choices.data}
+            value={picked}
+            onOpen={() => void choices.refetch()}
+            onChange={setPicked}
+          />
+        ),
+      }}
+      error={
+        conversation.model === null && !picked && (run.reason !== "model_removed" || isNoneLeft) ? (
+          <Alert>
+            <TriangleAlert />
+            <AlertDescription>
+              {isNoneLeft
+                ? `The model of this thread was removed. ${workspace.owner.name} owns this workspace and can add another one.`
+                : pauseText.model_removed}
+            </AlertDescription>
+          </Alert>
+        ) : say.error ? (
+          <SendFailed error={say.error} />
+        ) : stop.error ? (
+          <ErrorText>{explain(stop.error)}</ErrorText>
+        ) : null
+      }
+      send={say.mutateAsync}
+      stop={stop.mutateAsync}
+      resume={
+        run.status === "paused"
+          ? () => {
+              say.mutate(null);
+            }
+          : undefined
+      }
+    />
+  );
+}

@@ -169,9 +169,9 @@ test("Stop keeps the text so far", async ({ solo: { page, workspace } }) => {
   await ask(page, "What is slow?");
   await expect(page.getByText("Thought 3.")).toBeVisible();
   await page.getByRole("button", { name: "Stop" }).click();
-  await expect(page.getByRole("status")).toContainText("You stopped this.");
+  await expect(page.getByRole("status")).toContainText("Stopped.");
   await page.reload();
-  await expect(page.getByText("You stopped this", { exact: true })).toBeVisible();
+  await expect(page.getByText("Stopped", { exact: true })).toBeVisible();
   await expect(page.getByText(/Thought 3\./u)).toBeVisible();
   await expect(page.getByText("The pages do not say.")).toHaveCount(0);
 });

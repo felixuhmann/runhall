@@ -16,7 +16,7 @@ export const pauseText: Record<PauseReason, string> = {
   model_removed: "The model of this thread was removed. Pick another one to go on.",
   too_many_steps: "This took 500 steps. The answer covers what it found until then.",
   worker_lost: "This failed several times at the same step.",
-  repeated_call: "Ask did the same thing 20 times in a row.",
+  repeated_call: "It did the same thing 20 times in a row.",
   budget_used_up:
     "This workspace has used its model budget for this month. Its owner can change it in Models.",
   too_long: "This got too long for the model, even with a summary.",

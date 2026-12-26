@@ -33,3 +33,19 @@ export function askToLeave(leave: () => void) {
 export function stopAsking() {
   ask = null;
 }
+
+/**
+ * The draft of a form with a Save button, for a `LeaveGuard`. Leaving never saves it, so that asks
+ * whenever something changed.
+ */
+export function formDraft() {
+  let isUnsaved = false;
+  return {
+    set: (next: boolean) => {
+      isUnsaved = next;
+    },
+    isUnsaved: () => isUnsaved,
+    flush: () => Promise.resolve(!isUnsaved),
+    saveLast: () => !isUnsaved,
+  };
+}

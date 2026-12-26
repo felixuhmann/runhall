@@ -1,7 +1,10 @@
 import { can } from "@company/shared";
 import type { Me, Workspace } from "@company/shared";
+import { useQuery } from "@tanstack/react-query";
 import {
+  ArrowLeft,
   BookOpen,
+  Bot,
   Check,
   Cpu,
   Inbox,
@@ -18,12 +21,11 @@ import {
   UserPlus,
   Users,
 } from "lucide-react";
-import type { LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { Link, matchPath, useLocation, useMatch } from "react-router";
 import { AccountMenu } from "@/components/account-frame";
-import { WorkspaceMark } from "@/components/names";
+import { AgentFace, WorkspaceMark } from "@/components/names";
 import { SearchMenu } from "@/components/search-menu";
 import { AreaRail, railItemClass } from "@/components/shell/area-rail";
 import { ConversationList } from "@/components/shell/conversation-list";
@@ -52,7 +54,9 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@/components/ui/sidebar";
+import { agentPath, agentsPath } from "@/lib/agents";
 import { askPath } from "@/lib/ask";
+import { agentsQuery } from "@/lib/queries";
 
 interface Props {
   me: Me;
@@ -63,6 +67,7 @@ const areas = [
   { id: "inbox", title: "Inbox", icon: Inbox, path: "inbox" },
   { id: "brain", title: "Company brain", icon: BookOpen, path: "brain" },
   { id: "ask", title: "Ask", icon: MessagesSquare, path: "brain/ask" },
+  { id: "agents", title: "Agents", icon: Bot, path: "agents" },
   { id: "settings", title: "Settings", icon: Settings, path: "settings" },
 ] as const;
 
@@ -119,6 +124,7 @@ export function AppSidebar({
             ) : null}
             {area.id === "brain" ? <BrainPanel workspace={workspace} onSearch={search} /> : null}
             {area.id === "ask" ? <AskPanel workspace={workspace} /> : null}
+            {area.id === "agents" ? <AgentsPanel workspace={workspace} /> : null}
             {area.id === "settings" ? <SettingsPanel me={me} workspace={workspace} /> : null}
           </div>
         </div>
@@ -136,7 +142,11 @@ function BrainPanel({ workspace, onSearch }: { workspace: Workspace; onSearch: (
       <SidebarContent>
         <SidebarGroup className="py-1">
           <SidebarMenu>
-            <NavItem to={askPath(workspace.id)} icon={Sparkles} label="Ask the brain" />
+            <NavItem
+              to={askPath(workspace.id)}
+              icon={<Sparkles aria-hidden />}
+              label="Ask the brain"
+            />
             <SidebarMenuItem>
               <SidebarMenuButton aria-label="Search" onClick={onSearch}>
                 <Search aria-hidden />
@@ -150,7 +160,11 @@ function BrainPanel({ workspace, onSearch }: { workspace: Workspace; onSearch: (
       </SidebarContent>
       <SidebarFooter>
         <SidebarMenu>
-          <NavItem to={`/w/${workspace.id}/brain/trash`} icon={Trash2} label="Trash" />
+          <NavItem
+            to={`/w/${workspace.id}/brain/trash`}
+            icon={<Trash2 aria-hidden />}
+            label="Trash"
+          />
         </SidebarMenu>
       </SidebarFooter>
     </>
@@ -162,10 +176,69 @@ function AskPanel({ workspace }: { workspace: Workspace }) {
     <SidebarContent>
       <SidebarGroup className="py-1">
         <SidebarMenu>
-          <NavItem to={askPath(workspace.id)} end icon={SquarePen} label="New question" />
+          <NavItem
+            to={askPath(workspace.id)}
+            end
+            icon={<SquarePen aria-hidden />}
+            label="New question"
+          />
         </SidebarMenu>
       </SidebarGroup>
-      <ConversationList workspaceId={workspace.id} />
+      <ConversationList workspaceId={workspace.id} agentId={null} />
+    </SidebarContent>
+  );
+}
+
+/** Every agent this person can use, or the threads of the one that is open. */
+function AgentsPanel({ workspace }: { workspace: Workspace }) {
+  const agents = useQuery(agentsQuery(workspace.id));
+  const usable = agents.data?.filter(({ canUse }) => canUse) ?? [];
+  const agentId = useMatch("/w/:workspaceId/agents/:agentId/*")?.params.agentId;
+  if (agentId === undefined) {
+    return (
+      <SidebarContent>
+        <SidebarGroup className="py-1">
+          <SidebarMenu>
+            {agents.data && usable.length === 0 ? (
+              <li className="px-2 py-1 text-sm text-sidebar-foreground/60">No agents yet</li>
+            ) : null}
+            {usable.map(({ id, name, face, isNewer }) => (
+              <NavItem
+                key={id}
+                to={agentPath(workspace.id, id)}
+                icon={<AgentFace face={face} />}
+                label={name}
+                note={isNewer ? "New version" : undefined}
+              />
+            ))}
+          </SidebarMenu>
+        </SidebarGroup>
+      </SidebarContent>
+    );
+  }
+  return (
+    <SidebarContent>
+      <SidebarGroup className="py-1">
+        <SidebarMenu>
+          <NavItem
+            to={agentsPath(workspace.id)}
+            end
+            icon={<ArrowLeft aria-hidden />}
+            label="All agents"
+          />
+          {usable.some(({ id }) => id === agentId) ? (
+            <NavItem
+              to={agentPath(workspace.id, agentId)}
+              end
+              icon={<SquarePen aria-hidden />}
+              label="New message"
+            />
+          ) : null}
+        </SidebarMenu>
+      </SidebarGroup>
+      {usable.some(({ id }) => id === agentId) ? (
+        <ConversationList key={agentId} workspaceId={workspace.id} agentId={agentId} />
+      ) : null}
     </SidebarContent>
   );
 }
@@ -175,16 +248,16 @@ function SettingsPanel({ me, workspace }: Props) {
   return (
     <SidebarContent>
       <NavGroup label="Workspace">
-        <NavItem to={base} end icon={SlidersHorizontal} label="General" />
-        <NavItem to={`${base}/members`} icon={Users} label="Teammates" />
-        <NavItem to={`${base}/roles`} icon={Tag} label="Roles" />
+        <NavItem to={base} end icon={<SlidersHorizontal aria-hidden />} label="General" />
+        <NavItem to={`${base}/members`} icon={<Users aria-hidden />} label="Teammates" />
+        <NavItem to={`${base}/roles`} icon={<Tag aria-hidden />} label="Roles" />
         {can(workspace.role, "models.manage") ? (
-          <NavItem to={`${base}/models`} icon={Cpu} label="Models" />
+          <NavItem to={`${base}/models`} icon={<Cpu aria-hidden />} label="Models" />
         ) : null}
       </NavGroup>
       {me.installation ? (
         <NavGroup label="Server">
-          <NavItem to={`${base}/installation`} icon={Server} label="Installation" />
+          <NavItem to={`${base}/installation`} icon={<Server aria-hidden />} label="Installation" />
         </NavGroup>
       ) : null}
     </SidebarContent>
@@ -205,14 +278,17 @@ function NavGroup({ label, children }: { label: string; children: ReactNode }) {
 function NavItem({
   to,
   end = false,
-  icon: Icon,
+  icon,
   label,
+  note,
 }: {
   to: string;
   /** Whether only this very address counts, and not those below it. */
   end?: boolean;
-  icon: LucideIcon;
+  icon: ReactNode;
   label: string;
+  /** Marks it with a dot, and says this to a screen reader. */
+  note?: string | undefined;
 }) {
   const isActive = useMatch({ path: to, end }) !== null;
   return (
@@ -221,8 +297,16 @@ function NavItem({
         isActive={isActive}
         render={<Link to={to} aria-current={isActive ? "page" : undefined} />}
       >
-        <Icon aria-hidden />
+        {icon}
         <span>{label}</span>
+        {note ? (
+          <span
+            role="img"
+            aria-label={note}
+            title={note}
+            className="ml-auto size-2 shrink-0 rounded-full bg-primary"
+          />
+        ) : null}
       </SidebarMenuButton>
     </SidebarMenuItem>
   );
