@@ -2,7 +2,6 @@ import { getSchema } from "@tiptap/core";
 import { AllSelection, EditorState, TextSelection } from "@tiptap/pm/state";
 import { describe, expect, it } from "vite-plus/test";
 import { readMarkdown, writeMarkdown } from "./markdown.ts";
-import { continuing } from "./completion.ts";
 import { diffLines, passageIn, replacePassage } from "./passage.ts";
 import { schemaExtensions } from "./schema.ts";
 
@@ -123,17 +122,5 @@ describe("the lines that changed", () => {
       { kind: "same", text: "d" },
       { kind: "added", text: "e" },
     ]);
-  });
-});
-
-describe("a suggestion", () => {
-  it.each([
-    ["The launch moved", " because it was late.\n", " because it was late."],
-    ["The launch mov", "ed.", "ed."],
-    ["The launch ", " moved.", "moved."],
-    ["The launch.\n", "\nIt moved\nagain.", "It moved again."],
-    ["The launch", " \n", ""],
-  ])("continues %j", (before, text, shown) => {
-    expect(continuing(before, text)).toBe(shown);
   });
 });

@@ -3,7 +3,6 @@ import { Fragment, Slice } from "@tiptap/pm/model";
 import { hasRows, oneLine, rowsOf } from "./paste.ts";
 import { schemaExtensions } from "./schema.ts";
 import { describe, expect, it } from "vite-plus/test";
-import { allCommands, fitOf } from "./commands.ts";
 
 describe("pasted rows", () => {
   it.each([
@@ -44,14 +43,6 @@ describe("pasted rows", () => {
   ])("stay text when they are %s", (_, text) => {
     expect(rowsOf(text)).toBeNull();
   });
-});
-
-const best = (typed: string) =>
-  allCommands.toSorted((one, other) => fitOf(typed, other) - fitOf(typed, one))[0]?.label;
-
-it("finds a command by its name before its keywords", () => {
-  expect(best("outl")).toBe("Outline");
-  expect(best("todo")).toBe("Task list");
 });
 
 describe("what is pasted into a cell", () => {

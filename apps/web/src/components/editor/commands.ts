@@ -469,6 +469,9 @@ export function fitOf(typed: string, { label, group, hint, keywords }: EditorCom
   return [group, hint, keywords].join(" ").toLowerCase().includes(wanted) ? 0.3 : 0;
 }
 
-export const blockCommands = allCommands.filter(
-  ({ group }) => group === "Blocks" || group === "Insert",
-);
+/** The blocks to offer for what someone typed after `/`, best first. */
+export const blocksFor = (typed: string) =>
+  allCommands
+    .filter(({ group }) => group === "Blocks" || group === "Insert")
+    .filter((command) => fitOf(typed, command) > 0)
+    .toSorted((one, other) => fitOf(typed, other) - fitOf(typed, one));
