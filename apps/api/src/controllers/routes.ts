@@ -18,6 +18,7 @@ import { editInstallation, signUpsOn } from "../services/installation.ts";
 import { acceptInvitation, previewInvitation, signUpInvited } from "../services/joining.ts";
 import {
   addModel,
+  listChoices,
   listModels,
   listOffered,
   removeModel,
@@ -265,6 +266,9 @@ export function registerRoutes(
 
   signedIn(endpoints.conversations, (actor, { input, params }) =>
     listConversations(runtime, actor, params.workspaceId, input),
+  );
+  signedIn(endpoints.modelChoices, (actor, { params }) =>
+    listChoices(runtime, actor, params.workspaceId),
   );
   signedIn(endpoints.ask, (actor, { input, params }) => ask(runtime, actor, params, input));
   signedIn(endpoints.conversation, (actor, { params }) => readConversation(runtime, actor, params));

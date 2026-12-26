@@ -8,6 +8,7 @@ import {
   reasonToPause,
   stepsSinceContinue,
   toMessages,
+  withoutOldReasoning,
 } from "../domain/run.ts";
 import type { Draft, Reason } from "../domain/run.ts";
 import type { Delivery, Job } from "../repositories/queue.ts";
@@ -17,7 +18,7 @@ import { askTools } from "./ask-tools.ts";
 import { logFailure } from "./failure-log.ts";
 import { enter } from "./gate.ts";
 import { INSTRUCTIONS, requestModel, TICK_MS } from "./model-request.ts";
-import { findAskModel } from "./models.ts";
+import { findModel } from "./models.ts";
 import { isProblem } from "./problem.ts";
 import type { Runtime } from "./runtime.ts";
 
@@ -72,7 +73,8 @@ async function nextRequest(work: Work): Promise<boolean> {
   const { userId, workspaceId, runId } = job;
   const run = asAsker(runtime, job);
 
-  const found = await findAskModel(runtime, userId, workspaceId);
+  const picked = await run((runs) => runs.model(claim.conversationId));
+  const found = await findModel(runtime, userId, workspaceId, picked);
   if ("refusal" in found) {
     return pause(work, found.refusal);
   }
@@ -90,7 +92,7 @@ async function nextRequest(work: Work): Promise<boolean> {
     return pause(work, reason);
   }
 
-  const messages = toMessages(saved);
+  const messages = toMessages(withoutOldReasoning(saved, { runId, model: ask.name }));
   const { contextWindow } = ask;
   const older = hasNewSummary(saved) ? null : findOlder(messages);
   const isFull =

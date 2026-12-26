@@ -1,6 +1,6 @@
 import type { ModelMessage } from "ai";
 import { describe, expect, it } from "vite-plus/test";
-import { contextSize, reasonToPause, toMessages, usedBy } from "./run.ts";
+import { contextSize, reasonToPause, toMessages, usedBy, withoutOldReasoning } from "./run.ts";
 import type { RunEvent, Saved, Step } from "./run.ts";
 
 const saved = (...events: Array<RunEvent>): Array<Saved> =>
@@ -190,6 +190,49 @@ describe("what the model gets", () => {
 
 const sizeOf = (...events: Array<RunEvent>) =>
   contextSize(saved(...events), toMessages(saved(...events)));
+
+describe("reasoning", () => {
+  const thought: ModelMessage = {
+    role: "assistant",
+    content: [
+      { type: "reasoning", text: "Hidden", providerOptions: { endpoint: { id: "r" } } },
+      { type: "text", text: "Seen" },
+      {
+        type: "tool-call",
+        toolCallId: "t",
+        toolName: "search_pages",
+        input: {},
+        providerOptions: { endpoint: { thoughtSignature: "signed" } },
+      },
+    ],
+  };
+  const rows = [
+    { runId: "earlier", position: 2, event: step([thought]) },
+    { runId: "current", position: 3, event: question("Then?") },
+    { runId: "current", position: 4, event: step([thought]) },
+    { runId: "current", position: 5, event: step([thought], { model: "other" }) },
+  ];
+  const sent = toMessages(withoutOldReasoning(rows, { runId: "current", model: "scripted" }));
+
+  it("stays only with steps of the current answer and its model", () => {
+    expect(sent.map(({ content }) => JSON.stringify(content).includes("Hidden"))).toEqual([
+      false,
+      false,
+      true,
+      false,
+    ]);
+  });
+
+  it("leaves out thought signatures, and keeps the text and the tool calls", () => {
+    expect(sent[0]).toMatchObject({
+      content: [
+        { type: "text", text: "Seen" },
+        { type: "tool-call", toolCallId: "t", providerOptions: {} },
+      ],
+    });
+    expect(JSON.stringify(sent[2])).toContain("signed");
+  });
+});
 
 describe("the size of the next request", () => {
   /** Ten tokens, with the quotation marks around it. */

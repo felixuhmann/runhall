@@ -163,6 +163,40 @@ function messagesOf(row: Saved, index: number, ordered: Array<Saved>): Array<Pla
     : wordsOf(row);
 }
 
+function withoutReasoning(message: ModelMessage): ModelMessage {
+  if (message.role !== "assistant" || typeof message.content === "string") {
+    return message;
+  }
+  return {
+    role: "assistant",
+    content: message.content
+      .filter(({ type }) => type !== "reasoning" && type !== "reasoning-file")
+      // Thought signatures and the like travel in the options of a part.
+      .map((part) => ("providerOptions" in part ? { ...part, providerOptions: {} } : part)),
+  };
+}
+
+/**
+ * A model gets back what it thought only until its answer is done. Newer models refuse their old
+ * reasoning once anything before it changed, and another model cannot read it.
+ */
+export function withoutOldReasoning<Row extends Saved & { runId: string }>(
+  saved: Array<Row>,
+  current: { runId: string; model: string },
+): Array<Row> {
+  return saved.map((row) => {
+    const { event, runId } = row;
+    if (
+      event.kind !== "step" ||
+      (runId === current.runId && event.content.model === current.model)
+    ) {
+      return row;
+    }
+    const messages = event.content.messages.map(withoutReasoning);
+    return { ...row, event: { ...event, content: { ...event.content, messages } } };
+  });
+}
+
 const isSummary = ({ event }: Saved) => event.kind === "summary";
 const isStep = ({ event }: Saved) => event.kind === "step";
 

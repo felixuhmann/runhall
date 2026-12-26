@@ -231,6 +231,7 @@ export const saveConnectionInput = z.object({
     .nullable(),
 });
 export const modelInput = z.object({ name: modelName });
+/** A model of a connection. The owner picks one as the default, and each thread keeps its own. */
 export const askModel = z.object({ connectionId: id, model: modelName });
 
 export const modelConnection = z.object({
@@ -261,6 +262,11 @@ export const budget = z.discriminatedUnion("unit", [
       .max(1_000_000_000_000, "Use 1,000,000,000,000 or less."),
   }),
 ]);
+/** What anyone in the workspace may pick from, without addresses or keys. */
+export const modelChoices = z.object({
+  endpoints: z.array(z.object({ id, name: z.string(), models: z.array(z.string()) })),
+  default: askModel.nullable(),
+});
 export const modelSettings = z.object({
   connections: z.array(modelConnection),
   ask: askModel.nullable(),
@@ -300,13 +306,17 @@ const words = (missing: string) =>
     .min(1, missing)
     .max(QUESTION_LENGTH, `Use ${QUESTION_LENGTH.toLocaleString("en")} characters or fewer.`)
     .regex(printableLines, UNPRINTABLE);
-export const askInput = z.object({ question: words("Enter a question.") });
+/** Without a model, the thread starts on the owner's default. */
+export const askInput = z.object({
+  question: words("Enter a question."),
+  model: askModel.optional(),
+});
 export const messageText = words("Enter a message.");
 /**
  * `id` is new for each thing someone says, and stays the same when they send the request again.
- * Without text, it only continues a paused run.
+ * Without text, it only continues a paused run. `model` is for a thread whose model was removed.
  */
-export const sayInput = z.object({ id, text: messageText.nullable() });
+export const sayInput = z.object({ id, text: messageText.nullable(), model: askModel.optional() });
 
 /** Names the run, because a follow-up may have begun since. */
 export const stopInput = z.object({ runId: id });
@@ -371,6 +381,8 @@ export const run = z.object({
 });
 export const conversation = z.object({
   id,
+  /** Null once its model was removed. The next follow-up or Continue then needs another one. */
+  model: askModel.nullable(),
   /** Each `question` begins the events of the next run. */
   events: z.array(conversationEvent),
   /** The runs of earlier questions, oldest first. They are complete or stopped. */
@@ -416,6 +428,7 @@ export type StepResults = z.infer<typeof stepResults>;
 
 export type SaveConnectionInput = z.infer<typeof saveConnectionInput>;
 export type AskModel = z.infer<typeof askModel>;
+export type ModelChoices = z.infer<typeof modelChoices>;
 export type ModelConnection = z.infer<typeof modelConnection>;
 export type Budget = z.infer<typeof budget>;
 export type ModelSettings = z.infer<typeof modelSettings>;

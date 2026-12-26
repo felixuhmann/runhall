@@ -91,6 +91,7 @@ describe.concurrent("asking", () => {
 
     await expect(untilRun(member, target, "complete")).resolves.toEqual({
       id: target.conversationId,
+      model: { connectionId: expect.any(String), model: "researcher" },
       events: [
         { position: 1, kind: "question", text: "Why did the launch move?" },
         {
@@ -392,7 +393,7 @@ describe("access that ends between two steps", () => {
         expect(requestsAbout(question)).toHaveLength(1);
       });
       await unrestricted(async (tx) => {
-        await tx.$executeRaw`LOCK TABLE ask_model IN ACCESS EXCLUSIVE MODE`;
+        await tx.$executeRaw`LOCK TABLE model_connection IN ACCESS EXCLUSIVE MODE`;
         await untilBlocked(tx);
         await (what === "stops the run"
           ? stop(member, target)
@@ -520,7 +521,6 @@ describe.concurrent("a follow-up", () => {
     const target = await askNew(member, workspaceId, first);
     await untilDraft(member, target, "Thought 2.");
     const stopped = await stop(member, target);
-    await pickModel(owner, workspaceId, "researcher");
     await say(member, target, "Shorter?");
     const { earlier } = await untilRun(member, target, "complete");
     expect(earlier).toEqual([stopped.run]);
@@ -610,7 +610,7 @@ describe.concurrent("a follow-up", () => {
     await expect(outcome(member.call(endpoints.say, target, input))).resolves.toEqual(
       problem(409, "no_model"),
     );
-    await expect(read(member, target)).resolves.toEqual(complete);
+    await expect(read(member, target)).resolves.toEqual({ ...complete, model: null });
   });
 
   it("tells a browser that missed the end of the first run how it ended", async () => {

@@ -1,7 +1,7 @@
 import type { CompleteInput, RewriteInput, WrittenText } from "@company/shared";
 import { enter } from "./gate.ts";
 import { requestModel } from "./model-request.ts";
-import { findAskModel } from "./models.ts";
+import { findModel } from "./models.ts";
 import { readPage } from "./pages.ts";
 import { Problem } from "./problem.ts";
 import type { Actor, Runtime } from "./runtime.ts";
@@ -62,7 +62,7 @@ async function write(
   const { workspaceId, signal } = place;
   // Everyone who can read a page can write in it.
   await readPage(runtime, actor, place);
-  const found = await findAskModel(runtime, actor.id, workspaceId);
+  const found = await findModel(runtime, actor.id, workspaceId, "default");
   if ("refusal" in found) {
     return found;
   }

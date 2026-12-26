@@ -11,6 +11,11 @@ interface RunKey {
   runId: string;
 }
 
+interface PickedModel {
+  connectionId: string;
+  model: string;
+}
+
 /** The right to write a run, until another worker takes it. */
 export interface Claim extends RunKey {
   claim: number;
@@ -39,6 +44,21 @@ const storable = (content: object) =>
       }),
     ),
   );
+
+/** How Prisma reports a write that points at a row that is not there. */
+const foreignKeyMissing = z.object({ code: z.literal("P2003") });
+
+/** Null when the model was removed after the caller found it. PostgreSQL then ends the transaction. */
+async function unlessModelRemoved<T>(write: Promise<T>): Promise<T | null> {
+  try {
+    return await write;
+  } catch (error) {
+    if (foreignKeyMissing.safeParse(error).success) {
+      return null;
+    }
+    throw error;
+  }
+}
 
 /** One person's conversations inside one transaction. Row-level security leaves out all others. */
 export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
@@ -116,15 +136,44 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
     /** For a request that adds no event. The others count what they used themselves. */
     addUsage,
 
-    ask: async (userId: string, { conversationId, runId }: RunKey, question: string) => {
-      const { count } = await tx.conversation.createMany({
-        data: { workspaceId, id: conversationId, userId },
-        skipDuplicates: true,
-      });
-      if (count === 1) {
+    /** Returns false when the model was removed in the meantime. */
+    ask: async (
+      userId: string,
+      { conversationId, runId }: RunKey,
+      question: string,
+      picked: PickedModel,
+    ) => {
+      const created = await unlessModelRemoved(
+        tx.conversation.createMany({
+          data: { workspaceId, id: conversationId, userId, ...picked },
+          skipDuplicates: true,
+        }),
+      );
+      if (created?.count === 1) {
         await start(userId, { conversationId, runId }, { text: question });
       }
+      return created !== null;
     },
+
+    /** Null once the model was removed, and for a conversation that is not there. */
+    model: async (conversationId: string): Promise<PickedModel | null> => {
+      const found = await tx.conversation.findUnique({
+        where: { workspaceId_id: { workspaceId, id: conversationId } },
+        select: { connectionId: true, model: true },
+      });
+      return found?.connectionId && found.model
+        ? { connectionId: found.connectionId, model: found.model }
+        : null;
+    },
+
+    /** For a conversation whose model was removed. Returns false when this one is gone too. */
+    pickModel: async (conversationId: string, picked: PickedModel) =>
+      (await unlessModelRemoved(
+        tx.conversation.updateMany({
+          where: { workspaceId, id: conversationId, connectionId: null },
+          data: picked,
+        }),
+      )) !== null,
 
     /** Needs `hold`, and a run that has ended. */
     followUp: start,
