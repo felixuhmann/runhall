@@ -476,13 +476,15 @@ test("leaving a page saves it first, and asks only when that fails", async ({ br
   const mira = await newPerson(browser, "Mira Klein");
   const { page } = mira;
   await signUp(mira);
-  await page.goto((await createWorkspace(page, "Forma Studio")) + "/inbox");
-  const plan = await send(page, "POST", pagesApi(page), {
-    title: "Plan",
-    body: "",
-    parentId: null,
-    access: { kind: "everyone" },
-  });
+  const workspace = await createWorkspace(page, "Forma Studio");
+  const workspaceId = workspaceIn(workspace);
+  const plan = await callApi(
+    page,
+    endpoints.createPage,
+    { workspaceId },
+    { title: "Plan", body: "", parentId: null, access: { kind: "everyone" } },
+  );
+  await page.goto(workspace + "/inbox");
   await page.getByRole("link", { name: "Company brain" }).click();
   await textOf(page).fill("Written in a hurry");
   await page.getByRole("link", { name: "Inbox" }).click();
@@ -519,8 +521,7 @@ test("leaving a page saves it first, and asks only when that fails", async ({ br
   await expect(textOf(page)).toHaveText("A long draft");
 
   // The draft was given up, so it does not stand in the way of what the next page has to say.
-  const { origin } = new URL(page.url());
-  await page.request.delete(`${pagesApi(page)}/${plan.id}`, { headers: { origin } });
+  await callApi(page, endpoints.trashPage, { workspaceId, pageId: plan.id }, null);
   await inList(page, "Plan").click();
   await button(page, "Leave without saving").click();
   await expect(unavailable(page)).toBeVisible();
@@ -751,8 +752,11 @@ test("a page asks no other site for anything", async ({ solo: { page, workspace 
   expect([...hosts]).toEqual([new URL(page.url()).host]);
 });
 
-test("a lost answer never saves a change twice", async ({ solo: { page, workspace } }) => {
-  await page.goto(workspace + "/brain");
+test("a lost answer never saves a change twice", async ({ browser }) => {
+  const mira = await newPerson(browser, "Mira Klein");
+  const { page } = mira;
+  await signUp(mira);
+  await page.goto((await createWorkspace(page, "Forma Studio")) + "/brain");
   await seedPage(page, "Ideas", "");
   await loseAnswer(page, "**/api/workspaces/*/pages/*");
   await textOf(page).fill("One");
