@@ -23,8 +23,10 @@ export const readPageTool = {
     more: z.string().optional(),
   }),
 };
+/** The largest INTEGER in PostgreSQL. Looking up a larger position fails instead of finding nothing. */
+const MAX_POSITION = 2_147_483_647;
 export const readStepTool = {
-  input: z.object({ step: z.int().positive(), from: z.int().min(0).optional() }),
+  input: z.object({ step: z.int().positive().max(MAX_POSITION), from: z.int().min(0).optional() }),
 };
 export const NOT_FOUND = "There is no page with this ID.";
 

@@ -375,6 +375,15 @@ describe.concurrent("a long run", () => {
     expect(missing).toContain("There is no step with this number.");
   });
 
+  it("goes on when the model asks for a step number that cannot exist", async () => {
+    const workspaceId = await team("misreads");
+    const question = "What did step 3000000000 say in " + workspaceId;
+    const target = await askNew(member, workspaceId, question);
+    const { events } = await untilRun(member, target, "complete");
+    expect(events.at(-1)).toMatchObject({ kind: "step", text: "There is none." });
+    expect(sentTo(question)).toHaveLength(2);
+  });
+
   it("answers with the 500th step, pauses and goes on", { timeout: 120_000 }, async () => {
     const workspaceId = await team("steps-501");
     const question = "How far in " + workspaceId;

@@ -232,6 +232,10 @@ function work(request: ChatRequest, authorization: string): Reply | null {
         is_byok: true,
         cost_details: { upstream_inference_cost: 0.002 },
       });
+    case "misreads":
+      return last?.role === "tool"
+        ? say("There is none.")
+        : callTool("read_step", { step: 3_000_000_000 });
     case "repeats":
       return callTool("search_pages", { query: "again" });
     case "repeats-until-told":
