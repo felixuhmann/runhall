@@ -143,6 +143,7 @@ describe.concurrent("asking", () => {
       tokens: { input: 20, output: 5 },
       cost: 0.000125,
       milliseconds: expect.any(Number),
+      note: null,
       claim: 1,
     });
   });
