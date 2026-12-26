@@ -23,8 +23,17 @@ const WEEK = 7 * 24 * 60 * 60 * 1000;
 const gone = problem(404, "not_found");
 
 let owner: Person;
+let jay: Person;
+let mallory: Person;
+let stranger: Person;
+
 beforeAll(async () => {
-  owner = await person("Owner");
+  [owner, jay, mallory, stranger] = await Promise.all([
+    person("Owner"),
+    person("Jay"),
+    person("Mallory"),
+    person("Stranger"),
+  ]);
 });
 
 const preview = (workspaceId: string, token: string) =>
@@ -35,7 +44,6 @@ const accept = (newcomer: Person, workspaceId: string, token: string) =>
 describe("a valid link", () => {
   it("previews signed out and joins once", async () => {
     const workspaceId = await found(owner);
-    const jay = await person("Jay");
     const token = await inviteToken(owner, workspaceId, jay.email, "admin");
     await expect(preview(workspaceId, token)).resolves.toEqual([
       200,
@@ -55,7 +63,6 @@ describe("a valid link", () => {
 
   it("yields one membership when opened many times at once", async () => {
     const workspaceId = await found(owner);
-    const jay = await person("Jay");
     const token = await inviteToken(owner, workspaceId, jay.email);
     const answers = await Promise.all(
       Array.from({ length: 6 }, () => accept(jay, workspaceId, token)),
@@ -68,17 +75,15 @@ describe("a valid link", () => {
 
   it("refuses another account without using up the invitation", async () => {
     const workspaceId = await found(owner);
-    const jay = await person("Jay");
     const token = await inviteToken(owner, workspaceId, jay.email.toUpperCase());
     const wrong = problem(409, "wrong_account");
-    await expect(accept(await person("Stranger"), workspaceId, token)).resolves.toEqual(wrong);
+    await expect(accept(stranger, workspaceId, token)).resolves.toEqual(wrong);
     await expect(accept(owner, workspaceId, token)).resolves.toEqual(wrong);
     expect((await accept(jay, workspaceId, token))[0]).toBe(200);
   });
 
   it("only opens the workspace it was made for", async () => {
     const workspaceId = await found(owner);
-    const jay = await person("Jay");
     const token = await inviteToken(owner, workspaceId, jay.email);
     for (const elsewhere of [await found(owner), randomUUID()]) {
       await expect(preview(elsewhere, token)).resolves.toEqual(gone);
@@ -90,7 +95,6 @@ describe("a valid link", () => {
 describe("a dead link", () => {
   it("fails after the invitation is sent again", async () => {
     const workspaceId = await found(owner);
-    const jay = await person("Jay");
     const first = await inviteToken(owner, workspaceId, jay.email);
     const again = await invite(owner, workspaceId, jay.email, "admin");
     const { invitations, seats } = await owner.ask(endpoints.people, { workspaceId }, null);
@@ -102,7 +106,6 @@ describe("a dead link", () => {
 
   it("is replaced when sent again, with the role the invitation has by then", async () => {
     const workspaceId = await found(owner);
-    const jay = await person("Jay");
     const first = await inviteToken(owner, workspaceId, jay.email, "admin");
     const { id: invitationId } = await invite(owner, workspaceId, jay.email, "member");
     const params = { workspaceId, invitationId };
@@ -122,7 +125,6 @@ describe("a dead link", () => {
 
   it("fails after the invitation is revoked", async () => {
     const workspaceId = await found(owner);
-    const jay = await person("Jay");
     const token = await inviteToken(owner, workspaceId, jay.email);
     const { invitations } = await owner.ask(endpoints.people, { workspaceId }, null);
     const params = { workspaceId, invitationId: invitations[0]!.id };
@@ -136,7 +138,6 @@ describe("a dead link", () => {
 
   it.each(["removed", "demoted"])("fails after its sender is %s", async (fate) => {
     const workspaceId = await found(owner);
-    const [mallory, jay] = await Promise.all([person("Mallory"), person("Jay")]);
     await join(owner, workspaceId, mallory, "admin");
     const token = await inviteToken(mallory, workspaceId, jay.email, "admin");
     const kept = await invite(owner, workspaceId, newEmail());
@@ -159,18 +160,16 @@ describe("a dead link", () => {
 
   it("belongs to whoever sent it last", async () => {
     const workspaceId = await found(owner);
-    const [admin, jay] = await Promise.all([person("Admin"), person("Jay")]);
-    await join(owner, workspaceId, admin, "admin");
-    await invite(admin, workspaceId, jay.email);
+    await join(owner, workspaceId, mallory, "admin");
+    await invite(mallory, workspaceId, jay.email);
     const { id } = await invite(owner, workspaceId, jay.email);
-    await owner.ask(endpoints.removeMember, { workspaceId, userId: admin.id }, null);
+    await owner.ask(endpoints.removeMember, { workspaceId, userId: mallory.id }, null);
     const { invitations } = await stored(workspaceId);
     expect(invitations.map((row) => row.id)).toEqual([id]);
   });
 
   it("fails after seven days and frees its seat", async () => {
     const workspaceId = await found(owner);
-    const jay = await person("Jay");
     const token = await inviteToken(owner, workspaceId, jay.email);
     await later(WEEK - 60_000, async () => {
       expect((await preview(workspaceId, token))[0]).toBe(200);
