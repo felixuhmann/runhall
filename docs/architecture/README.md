@@ -20,7 +20,7 @@ The frontend uses React Router, TanStack Query, nuqs, React Hook Form with Zod r
 
 Every screen is built from [shadcn](https://ui.shadcn.com) components in their default theme. They sit unchanged in `apps/web/src/components/ui`, so the shadcn command line can update them. The one exception is the toaster, which is fixed to the light theme. Lint refuses restyling them elsewhere, except in the three parts below. Text is set in Inter and code in JetBrains Mono.
 
-- **The sidebar** in `components/shell` is a rail with one icon for each area, and a panel with what the open area holds. The panel lists pages only in Company brain and conversations only in Ask. In Agents it lists the agents, or the threads of the one that is open. It can be resized and closed.
+- **The sidebar** in `components/shell` is a rail with one icon for each area, and a panel with what the open area holds. The panel lists pages only in Company brain and conversations only in Ask. In Agents it leads from an open agent to the others and lists its threads, while the overview shows all of them. It can be resized and closed.
 - **The chat** in `components/chat` runs on [assistant-ui](https://www.assistant-ui.com), which handles scrolling, the composer, Stop and Copy. The conversation from our API stays the only record. `messagesOf` in `lib/ask.ts` turns it into messages.
 - **The page editor** in `components/editor` runs on [Tiptap](https://tiptap.dev) and is ported from [Scribe](https://github.com/felixuhmann/scribe). A page opens in it straight away and stays Markdown in the database. Blocks nobody touched keep their exact text. Command or Control, Shift and P lists every command.
 
@@ -171,13 +171,13 @@ This is the second step of the [plan for agents](agents.md). A member makes an a
 
 **A private agent has no access of its own.** Its run works in the scope of the person who wrote to it, with the same checks as Ask. Two people who use one agent can get different answers from the same instructions, and neither sees the threads of the other.
 
-**Instructions and the default model make a version.** Versions are only added. The maker always uses the newest one. `agent_share` holds the version of each teammate until they choose **Update**. A run records its version when it begins and keeps it over a lost worker, a pause and Continue. The next message takes the newest version its person has. A name or face is not part of a version and changes for everyone at once.
+**Instructions and the default model make a version.** Versions are only added. The maker always uses the newest one. `agent_share` holds the version of each teammate until they choose **Update**. **What changed** shows them their version beside the newest one first. A run records its version when it begins and keeps it over a lost worker, a pause and Continue. The next run takes the newest version its person has. A new thread takes its model from the same version, or answers `changed_elsewhere` when that moved. A name or face is not part of a version and changes for everyone at once.
 
 **Saving names what the person saw.** If the version, the name or the face changed since, the answer is `changed_elsewhere` and the text stays on the screen. Saving or restoring what the agent already says adds nothing, so a request can be repeated.
 
 **The maker and admins can edit it. Using it is separate.** The owner and admins can change, share or delete an agent that they cannot use, and nobody can share one with themselves. The policies on `agent`, `agent_version`, `agent_share` and `conversation` enforce both rules.
 
-**Stop sharing ends the work first.** One transaction locks the workspace, stops what the agent does for that teammate and removes their share. Their threads stay stored but nobody can read them until the agent is shared again. Removing a member deletes theirs. Deleting an agent deletes its threads, runs, versions and shares, and leaves its actor. A worker that saves a step locks the workspace before the run, in the same order, so a removal and a working run never wait for each other.
+**Stop sharing ends the work first.** One transaction locks the workspace, ends what the agent does for that teammate, also what is paused, and removes their share. Reading an agent holds the shared lock, so it is there or not found. Their threads stay stored but nobody can read them until the agent is shared again. Removing a member deletes theirs. Deleting an agent deletes its threads, runs, versions and shares, and leaves its actor. A worker that saves a step locks the workspace before the run, in the same order, so a removal and a working run never wait for each other.
 
 **An agent without a model says so.** Removing a model clears it from every version. A new thread then has to name one, because another price or quality should never come unnoticed.
 

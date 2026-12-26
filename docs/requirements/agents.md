@@ -24,7 +24,7 @@ Draft · First · [Source](../meetings/2026-12-26/decisions.md#agent)
 As a nontechnical teammate, I want to create an agent in my own words so I can automate a recurring responsibility.
 
 1. I create an agent with a name, a face, instructions and a default model. Drafts written from a description and schedules are [left out for now](../meetings/2026-12-26/decisions.md#agent).
-2. Only I see a new private agent until I share it. It reads only the pages that the person using it can read.
+2. Only I can use a new private agent until I share it. The owner and admins can see and change it. It reads only the pages that the person using it can read.
 3. Closing the form or leaving the screen asks before it drops what I wrote. If the answer gets lost, creating again does not make a second agent.
 
 ## AGENT-2 Edit and activate
@@ -54,7 +54,7 @@ Draft · First · [Source](../meetings/2026-12-26/decisions.md#agent)
 
 As a colleague, I want to join an agent’s work so two people can steer a single result.
 
-1. I can share a [private agent](../meetings/2026-12-26/decisions.md#agent) with teammates. Each uses it with their own access, in threads only they see, and moves to a newer version when they want. When I stop sharing, its work for them ends and it disappears for them.
+1. I can share a [private agent](../meetings/2026-12-26/decisions.md#agent) with teammates. Each uses it with their own access, in threads only they see, sees what a newer version changes, and moves to it when they want. When I stop sharing, its work for them ends and it disappears for them.
 2. In a shared thread of a public agent, all authorized participants can follow the same ordered tool events and messages in the company thread.
 3. Concurrent instructions are attributed and ordered, and reconnecting from a cursor fills gaps once.
 4. An interrupted run exposes its last completed step and any uncertain external effects.
