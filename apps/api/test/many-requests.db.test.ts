@@ -1,7 +1,7 @@
 import { endpoints } from "@company/shared";
 import { expect, it } from "vite-plus/test";
 import { askPerson, calls, jay, MONTH, onlyCard, owner, team } from "./cards.ts";
-import { untilRun } from "./harness.ts";
+import { join, person, untilRead, untilRun } from "./harness.ts";
 import { cloned, countedNow, inTime, organize } from "./threads.ts";
 
 /** Alone in its file, so that the database last counted a handful of threads. */
@@ -18,9 +18,16 @@ it("shows 200 open cards and the news among 5,000 threads in well under a second
   await onlyCard(foreign);
   await untilRun(owner, read, "complete");
   await untilRun(owner, unread, "complete");
-  await owner.ask(endpoints.readThread, read, { through: inTime(0) });
   await organize(owner, foreign, { action: "assign", userId: jay.id });
+  // The only one who had read a thread is gone, so the database counts that nobody ever does.
+  const gone = await person("Ada");
+  await join(owner, workspaceId, gone);
+  await gone.ask(endpoints.readThread, read, { through: inTime(0) });
+  await owner.ask(endpoints.removeMember, { workspaceId, userId: gone.id }, null);
   await countedNow();
+  await owner.ask(endpoints.readThread, read, { through: inTime(0) });
+  // Otherwise the workers read the passages of all copies meanwhile.
+  await untilRead();
 
   await cloned(asking, 199);
   await cloned(foreign, 200);
