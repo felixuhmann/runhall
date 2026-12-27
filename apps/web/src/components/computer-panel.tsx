@@ -1,13 +1,11 @@
 import { endpoints } from "@company/shared";
 import type { Desktop } from "@company/shared";
-
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Hand, Monitor, MousePointer2, Power } from "lucide-react";
 import { lazy, Suspense, useState } from "react";
 import { PendingButton } from "@/components/buttons";
 import { ErrorText, Loaded } from "@/components/feedback";
 import { Button } from "@/components/ui/button";
-
 import {
   Sheet,
   SheetContent,

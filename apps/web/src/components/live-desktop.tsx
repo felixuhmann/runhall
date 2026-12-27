@@ -1,11 +1,13 @@
 import { endpoints } from "@company/shared";
 import RFB from "@novnc/novnc";
+import { useQueryClient } from "@tanstack/react-query";
 import { CornerDownLeft, Delete, RotateCcw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { fillPath } from "@/lib/api";
+import { desktopQuery } from "@/lib/queries";
 import { useShell } from "@/routes/shell";
 
 /** Discard the canvas as soon as the connection ends, including when somebody takes over. */
@@ -21,6 +23,7 @@ export default function Picture({
   const {
     workspace: { id: workspaceId },
   } = useShell();
+  const queries = useQueryClient();
   const host = useRef<HTMLDivElement>(null);
   const remote = useRef<RFB | null>(null);
   const [state, setState] = useState<"connecting" | "live" | "ended">("connecting");
@@ -47,16 +50,22 @@ export default function Picture({
         client.focus();
       }
     };
-    const onDisconnect = () => setState("ended");
+    const onDisconnect = () => {
+      remote.current = null;
+      setState("ended");
+      void queries.invalidateQueries({
+        queryKey: desktopQuery(workspaceId, conversationId).queryKey,
+      });
+    };
     client.addEventListener("connect", onConnect);
     client.addEventListener("disconnect", onDisconnect);
     return () => {
       client.removeEventListener("connect", onConnect);
       client.removeEventListener("disconnect", onDisconnect);
-      client.disconnect();
+      remote.current?.disconnect();
       remote.current = null;
     };
-  }, [address, control, ended]);
+  }, [address, control, ended, queries, workspaceId, conversationId]);
   if (ended) {
     return small ? null : (
       <div>
@@ -69,7 +78,7 @@ export default function Picture({
   }
   return (
     <>
-      <div className="relative aspect-video max-h-200 w-full">
+      <div className="relative aspect-8/5 max-h-200 w-full">
         {state === "connecting" ? (
           <div className="absolute inset-0 grid place-items-center">
             <Spinner aria-label="Connecting" />
