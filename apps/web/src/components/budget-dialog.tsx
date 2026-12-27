@@ -38,6 +38,8 @@ interface Opened {
   onOpenChange: (isOpen: boolean) => void;
 }
 
+type Named = Pick<Member, "userId" | "name">;
+
 const units = [
   { value: "usd", label: "US dollars" },
   { value: "tokens", label: "Tokens" },
@@ -72,7 +74,7 @@ export function ProviderBudgetDialog({
 }
 
 /** What everything that counts for a person may use in a week. */
-export function PersonBudgetDialog({ member, ...opened }: Opened & { member: Member }) {
+export function PersonBudgetDialog({ member, ...opened }: Opened & { member: Named }) {
   return (
     <BudgetDialog
       {...opened}
@@ -89,7 +91,7 @@ export function PersonBudgetDialog({ member, ...opened }: Opened & { member: Mem
   );
 }
 
-function PersonBudgetLoader({ member, onSaved }: { member: Member; onSaved: () => void }) {
+function PersonBudgetLoader({ member, onSaved }: { member: Named; onSaved: () => void }) {
   const { workspace } = useShell();
   const query = useQuery(personBudgetQuery(workspace.id, member.userId));
   return (
@@ -104,7 +106,7 @@ function PersonBudgetForm({
   stored: { budget, used, unpriced },
   onSaved,
 }: {
-  member: Member;
+  member: Named;
   stored: PersonBudget;
   onSaved: () => void;
 }) {

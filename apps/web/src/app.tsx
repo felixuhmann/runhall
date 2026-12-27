@@ -38,6 +38,8 @@ const AgentScreen = lazy(async () => ({ default: (await import("@/routes/agent")
 const ThreadScreen = lazy(async () => ({
   default: (await import("@/routes/agent")).ThreadScreen,
 }));
+const Spending = lazy(async () => ({ default: (await import("@/routes/spending")).Spending }));
+const YourUsage = lazy(async () => ({ default: (await import("@/routes/spending")).YourUsage }));
 
 export function App() {
   const client = useQueryClient();
@@ -94,6 +96,8 @@ function Screens({ me }: { me: Me | null }) {
             <Route path="members" element={<Members />} />
             <Route path="roles" element={<Roles />} />
             <Route path="models" element={<Models />} />
+            <Route path="spending" element={<Spending />} />
+            <Route path="usage" element={<YourUsage />} />
             <Route path="installation" element={<InstallationSettings />} />
           </Route>
           <Route path="brain">
