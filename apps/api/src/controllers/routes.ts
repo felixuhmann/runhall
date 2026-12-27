@@ -12,6 +12,7 @@ import {
   readAgent,
   restoreAgent,
   setAgentRoles,
+  setLearns,
   saveAgent,
   shareAgent,
   stopSharingAgent,
@@ -31,6 +32,7 @@ import {
 import { logFailure } from "../services/failure-log.ts";
 import { markRead, readInbox, readRequest } from "../services/inbox.ts";
 import { editInstallation, signUpsOn } from "../services/installation.ts";
+import { undoLesson } from "../services/undo.ts";
 import { acceptInvitation, previewInvitation, signUpInvited } from "../services/joining.ts";
 import {
   addModel,
@@ -346,6 +348,9 @@ export function registerRoutes(
   signedIn(endpoints.setAgentTool, (actor, { input, params }) =>
     setTool(runtime, actor, params, input),
   );
+  signedIn(endpoints.setLearns, (actor, { input, params }) =>
+    setLearns(runtime, actor, params, input.learns),
+  );
   signedIn(endpoints.updateAgent, (actor, { input, params }) =>
     updateAgent(runtime, actor, params, input.version),
   );
@@ -437,6 +442,9 @@ export function registerRoutes(
   signedIn(endpoints.askAgain, (actor, { params }) => askAgain(runtime, actor, params));
   signedIn(endpoints.stopTask, (actor, { params }) => stopTask(runtime, actor, params));
   signedIn(endpoints.continueTask, (actor, { params }) => continueTask(runtime, actor, params));
+  signedIn(endpoints.undoLesson, (actor, { params }) =>
+    undoLesson(runtime, actor, params, Number(params.position)),
+  );
   signedIn(endpoints.stopRun, (actor, { input, params }) => stopRun(runtime, actor, params, input));
   const { conversationStream } = endpoints;
   app.on(conversationStream.method, conversationStream.path, authenticate, async (c) => {

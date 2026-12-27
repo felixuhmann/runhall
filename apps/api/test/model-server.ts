@@ -420,6 +420,30 @@ function workWithSkills(messages: ChatRequest["messages"]): Reply {
   return say(/Say “(.+?)”/u.exec(last)?.[1] ?? last);
 }
 
+/**
+ * Makes the calls after “Do:” one by one and answers with what the last one returned. When it looks
+ * back, it makes those after “Later:” anywhere in the thread, or finds nothing worth keeping.
+ */
+function learn(messages: ChatRequest["messages"]): Reply {
+  const asked = messages.findLastIndex(({ role }) => role === "user");
+  const question = String(messages[asked]?.content);
+  const isLookingBack = question.includes("Look back at the thread above.");
+  const script = isLookingBack
+    ? /^Later: (.+)$/mu.exec(messages.map(({ content }) => String(content)).join("\n"))
+    : /Do: (.+)/u.exec(question);
+  const call = z.object({ name: z.string(), input: z.record(z.string(), z.unknown()) });
+  // One call for each step, or a list of those that one step makes together.
+  const steps = z
+    .array(z.union([call.transform((it) => [it]), z.array(call)]))
+    .parse(JSON.parse(script?.[1] ?? "[]"));
+  const step = steps[messages.slice(asked + 1).filter(({ role }) => role === "assistant").length];
+  return step
+    ? callTools(step)
+    : say(
+        isLookingBack ? "NOTHING" : steps.length > 0 ? String(messages.at(-1)?.content) : "Done.",
+      );
+}
+
 function work(request: ChatRequest, authorization: string): Reply | null {
   const { model, messages, tools } = request;
   const last = messages.at(-1);
@@ -510,6 +534,8 @@ function work(request: ChatRequest, authorization: string): Reply | null {
       return writeFor(messages);
     case "skilled":
       return workWithSkills(messages);
+    case "learner":
+      return learn(messages);
     case "obeys":
       // Its answer shows which instructions it was given.
       return say(/Say “(.+?)”/u.exec(String(messages[0]?.content))?.[1] ?? "Nothing to say.");

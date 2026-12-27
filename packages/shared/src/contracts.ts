@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { memberRole, role } from "./access.ts";
+import { lesson, undoneLesson } from "./learning-contracts.ts";
 import { agentSkillIds, startedSkillIds } from "./skill-contracts.ts";
 
 /** Members plus unexpired invitations. */
@@ -419,6 +420,8 @@ export const agentVersion = z.object({
   at: instant,
 });
 export const agent = agentSummary.extend({
+  /** Whether it looks back on longer work and improves its skills. */
+  learns: z.boolean(),
   newest: agentVersion,
   /**
    * The version the caller uses, which is always the newest for a public agent. Null for someone
@@ -600,6 +603,8 @@ export const conversationEvent = z.discriminatedUnion("kind", [
     skills: startedSkills,
   }),
   z.object({ position, kind: z.literal("stopped"), text: z.string() }),
+  lesson.extend({ position, kind: z.literal("learned") }),
+  undoneLesson.extend({ position, kind: z.literal("undone") }),
 ]);
 export const runStatus = z.enum(["queued", "running", "complete", "stopped", "paused"]);
 export const isUnderWay = (status: z.infer<typeof runStatus>) =>
@@ -689,14 +694,16 @@ export type RequestCard = z.infer<typeof requestCard>;
 
 /** The names of the people and roles that can read a page, or null for everyone. */
 const askedQuestion = z.object({ question: z.string(), choices: z.array(z.string()) });
+const shownFields = z.array(z.object({ name: z.string(), value: z.string() }));
+/** Each `new` takes the place of its `old`. An empty `old` adds to the end. */
+const shownEdits = z.array(z.object({ old: z.string(), new: z.string() }));
 /** Everything the call will do, whole and in words for people. */
 export const requestContent = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("questions"), questions: z.array(askedQuestion) }),
   z.object({
     kind: z.literal("edits"),
     page: z.object({ id, title: z.string() }),
-    /** Each `new` takes the place of its `old`. An empty `old` adds to the end. */
-    edits: z.array(z.object({ old: z.string(), new: z.string() })),
+    edits: shownEdits,
     readers: readerNames,
   }),
   z.object({
@@ -709,7 +716,15 @@ export const requestContent = z.discriminatedUnion("kind", [
   }),
   z.object({
     kind: z.literal("fields"),
-    fields: z.array(z.object({ name: z.string(), value: z.string() })),
+    fields: shownFields,
+  }),
+  /** Passages of something other than a page. The fields say of what, and what else changes. */
+  z.object({
+    kind: z.literal("changes"),
+    fields: shownFields,
+    edits: shownEdits,
+    /** The skills it names. Another one can have the same name by the time it runs. */
+    skillIds: z.array(id),
   }),
 ]);
 export type RequestContent = z.infer<typeof requestContent>;

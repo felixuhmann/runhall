@@ -59,7 +59,14 @@ function underClaim(
  * Until the call is saved, nobody can change the rule, take back what allows it or change the agents
  * that it names.
  */
-async function ruleFor({ records, reader, job, agentId }: Call, tool: string, write: Write | null) {
+export async function ruleFor(
+  { records, reader, job, agentId }: Call,
+  tool: string,
+  write: Write | null,
+) {
+  if (write?.savesAgent) {
+    await records.agents.lock(agentId);
+  }
   await records.agents.lockShared((write?.agentIds ?? []).map((id) => id ?? agentId));
   await records.toolRules.lockShared(agentId);
   const saved = await records.toolRules.of(agentId);

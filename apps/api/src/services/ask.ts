@@ -34,7 +34,7 @@ const IDLE_POLL_MS = 2000;
 
 const beginsRun = new Set(["question", "results", "decided"]);
 
-async function describe(
+export async function describe(
   records: WorkspaceRecords,
   conversationId: string,
   after = 0,
@@ -168,9 +168,9 @@ const handOff = (mention: Mention | undefined) => (mention?.kind === "agent" ? m
 async function checkStarted(
   { skills }: WorkspaceRecords,
   skillIds: Array<string>,
-  kind: "private" | "public" | undefined,
+  agent: { id: string; kind: "private" | "public" } | null,
 ) {
-  if (!(await skills.areInUse(skillIds, kind))) {
+  if (!(await skills.areInUse(skillIds, agent))) {
     throw new Problem("skill_gone");
   }
 }
@@ -213,7 +213,11 @@ export async function ask(
       }
     } else {
       if (skills.length > 0 && (await runs.list(conversationId)).length === 0) {
-        await checkStarted(records, skills, current?.kind);
+        await checkStarted(
+          records,
+          skills,
+          current && agentId ? { id: agentId, kind: current.kind } : null,
+        );
       }
       const isAsked = await runs.ask(
         { userId: actor.id, version: current?.number ?? null },
@@ -348,9 +352,7 @@ export async function say(
         said.runId === runId &&
         !(await runs.hasContinuedAfter({ conversationId, runId }, said.position)));
     if (!said && skills.length > 0) {
-      const agent = thread?.agent;
-      const kind = agent ? (await agentFor(entry, agent.id)).kind : undefined;
-      await checkStarted(records, skills, kind);
+      await checkStarted(records, skills, thread?.agent ?? null);
     }
     if (status === "paused" && isContinue) {
       const words = said

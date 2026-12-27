@@ -224,7 +224,7 @@ export const agentVersionsQuery = (workspaceId: string, agentId: string) =>
     queryFn: ({ signal }) => call(endpoints.agentVersions, { workspaceId, agentId }, null, signal),
   });
 
-/** Team skills and this person's own, also the archived ones. */
+/** Team skills, this person's own and those of agents they can use, also the archived ones. */
 export const skillsQuery = (workspaceId: string) =>
   queryOptions({
     queryKey: [...workspaceKey(workspaceId), "skills"],
@@ -232,23 +232,30 @@ export const skillsQuery = (workspaceId: string) =>
   });
 
 /**
- * Those that a message can start, the person's own first. With a public agent, only team skills
- * work. `latest` asks the server, because sending must not rely on a list that is late or old.
+ * Those that a message can start, the person's or the agent's own first. A public agent works with
+ * team skills and what it learned itself. `latest` asks the server, because sending must not rely
+ * on a list that is late or old.
  */
-export function useStartable(workspaceId: string, isPublic: boolean) {
+export function useStartable(workspaceId: string, agentId: string | null, isPublic: boolean) {
   const client = useQueryClient();
   const query = skillsQuery(workspaceId);
   const { data = [], isPending } = useQuery(query);
   const usable = (skills: Array<SkillSummary>) =>
     skills
-      .filter(({ isArchived, isMine }) => !isArchived && !(isMine && isPublic))
-      .toSorted((one, other) => Number(other.isMine) - Number(one.isMine));
+      .filter(
+        ({ isArchived, isMine, owner }) =>
+          !isArchived && !(isMine && isPublic) && (!owner || owner.id === agentId),
+      )
+      .toSorted((one, other) => Number(isOwned(other)) - Number(isOwned(one)));
   return {
     skills: usable(data),
     isPending,
     latest: async () => usable(await client.fetchQuery(query)),
   };
 }
+
+/** Not for the whole team. */
+const isOwned = ({ isMine, owner }: SkillSummary) => isMine || owner !== null;
 
 export const skillQuery = (workspaceId: string, skillId: string) =>
   queryOptions({

@@ -410,7 +410,9 @@ it("loses nothing when two agents write into each other's thread 100 times", asy
   ] as const) {
     const { events } = await read(owner, target);
     expect(events.map(({ position }) => position)).toEqual(events.map((_, index) => index + 1));
-    const words = events.flatMap((it) => ("by" in it && it.by === by ? [it.text] : []));
+    const words = events.flatMap((it) =>
+      "text" in it && "by" in it && it.by === by ? [it.text] : [],
+    );
     expect(words).toEqual(Array.from({ length: 100 }, (_, index) => `Word ${index}.`));
   }
 }, 120_000);

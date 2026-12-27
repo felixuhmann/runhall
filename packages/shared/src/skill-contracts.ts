@@ -125,6 +125,10 @@ export const skillSummary = z.object({
   name: z.string(),
   description: z.string(),
   isMine: z.boolean(),
+  /** The public agent that learned it and whose own it is. Null for a team skill and a Mine one. */
+  owner: namedAgent.nullable(),
+  /** The ID of the agent that learned it and so always has it, also once it is a team skill. */
+  maker: id.nullable(),
   isArchived: z.boolean(),
   /** Whether every agent has it switched on. */
   forAll: z.boolean(),
@@ -132,7 +136,7 @@ export const skillSummary = z.object({
   version: versionNumber,
   by: z.string(),
   at: instant,
-  /** Those the caller can see that have it switched on themselves, by name. */
+  /** Those the caller can see that learned it or have it switched on themselves, by name. */
   agents: z.array(namedAgent),
 });
 export const skillFile = z.object({

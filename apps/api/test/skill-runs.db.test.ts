@@ -13,6 +13,7 @@ import {
   markdown,
   requestsOf,
   skillTeam,
+  toolsFor,
   unique,
   upload,
   written,
@@ -194,18 +195,19 @@ describe("a skill that is switched on", () => {
     expect(JSON.stringify(requestsOf(hers))).not.toContain(`Writes the ${name}`);
   });
 
-  it("is only a tool when none is switched on, and none at all without any skill", async () => {
+  it("is only a tool when none is switched on, and not to be found without any skill", async () => {
     const question = "Hello " + unique();
     const agentId = await addAgent(jay, workspaceId, model);
     await answered(jay, await askNew(jay, workspaceId, question, agentId));
-    const names = requestsOf(question)[0]?.tools.map(({ function: { name } }) => name);
-    expect(names).toContain("load_skill");
-    expect(names).toContain("find_skills");
+    expect(toolsFor(question)).toContain("load_skill");
+    expect(toolsFor(question)).toContain("find_skills");
     const empty = await skillTeam();
     const alone = "Hello " + unique();
     const helper = await addAgent(empty.jay, empty.workspaceId, empty.model);
     await answered(empty.jay, await askNew(empty.jay, empty.workspaceId, alone, helper));
-    expect(JSON.stringify(requestsOf(alone))).not.toContain("_skill");
+    expect(toolsFor(alone)).toContain("create_skill");
+    expect(toolsFor(alone)).not.toContain("load_skill");
+    expect(toolsFor(alone)).not.toContain("find_skills");
   });
 });
 

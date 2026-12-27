@@ -1,6 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { findOlder, SUMMARY_INSTRUCTIONS, summaryPrompt } from "../domain/compaction.ts";
-import { CONTEXT_SHARE, LONGEST_WAIT_MS } from "../domain/limits.ts";
+import { CONTEXT_SHARE, LONGEST_WAIT_MS, LOOK_BACKS_AT_ONCE } from "../domain/limits.ts";
 import { withNote } from "../domain/note.ts";
 import { newestShown, withoutNote } from "../domain/remember.ts";
 import {
@@ -14,7 +14,6 @@ import {
   withoutOldReasoning,
 } from "../domain/run.ts";
 import type { Draft, Reason } from "../domain/run.ts";
-import { skillList } from "../domain/skill-list.ts";
 import type { Reader } from "../repositories/database.ts";
 import type { Delivery } from "../repositories/queue.ts";
 import type { Claim } from "../repositories/run-records.ts";
@@ -24,13 +23,8 @@ import { deliver, transition } from "./tasks.ts";
 import { toolsFor } from "./tools/registry.ts";
 import { logFailure } from "./failure-log.ts";
 import { enterAs } from "./gate.ts";
-import {
-  agentInstructions,
-  ASK_INSTRUCTIONS,
-  publicAgentInstructions,
-  requestModel,
-  TICK_MS,
-} from "./model-request.ts";
+import { lookBack } from "./look-back.ts";
+import { instructionsFor, requestModel, TICK_MS } from "./model-request.ts";
 import { findModel, isSame } from "./models.ts";
 import { isProblem } from "./problem.ts";
 import type { Runtime } from "./runtime.ts";
@@ -191,17 +185,10 @@ async function nextRequest(work: Work): Promise<boolean> {
   const toSummarize = work.isTooLong || isFull ? older : null;
   const isLast = stepsSinceContinue(own) === runtime.limits.steps - 1;
 
-  const skills = skillList(last.skills.filter(({ listed }) => listed));
-  const instructions = !agent
-    ? ASK_INSTRUCTIONS
-    : agent.kind === "public"
-      ? publicAgentInstructions({
-          ...agent,
-          skills,
-          now: work.now,
-          shared: thread?.shared ?? false,
-        })
-      : agentInstructions({ ...agent, skills, now: work.now });
+  const instructions = instructionsFor(agent, last.skills, {
+    isShared: thread?.shared ?? false,
+    now: work.now,
+  });
   // No lock is held over a request, so what this one says about the note may be cleared by now.
   if (agent && (await run((runs) => runs.noteVersion(runId))) !== last.noteVersion) {
     return true;
@@ -278,6 +265,9 @@ async function nextRequest(work: Work): Promise<boolean> {
       () => records.runs.saveStep(claim, step, isAnswer && !isLast, key),
       (next) => !!agent && next === false,
     );
+    if (agent && more === false) {
+      await records.runs.lookBackLater(job, runtime.limits);
+    }
     // Writers in the same workspace share one usage row. Take it last.
     if (more !== null) {
       await records.runs.addUsage(step);
@@ -313,25 +303,29 @@ async function workOnRun(runtime: Runtime, job: Delivery, signal: AbortSignal) {
   }
 }
 
+/** What a thread needs beside its runs. Nothing is left to do once the thread is gone. */
+async function unlessGone(work: Promise<void>, failure: string) {
+  try {
+    await work;
+  } catch (error) {
+    if (!isProblem(error) || error.code !== "not_found") {
+      logFailure(failure, error);
+      throw new Error("Failed", { cause: error });
+    }
+  }
+}
+
 export async function workOnRuns(runtime: Runtime) {
   await runtime.database.queue.ready();
   return runtime.database.queue.work(
-    CONCURRENCY,
+    { runs: CONCURRENCY, lookBacks: LOOK_BACKS_AT_ONCE },
     async (job, signal) => {
       if (!(await workOnRun(runtime, job, signal))) {
         // pg-boss stores what it catches with every cause, and those can quote a page.
         throw new Error("Failed");
       }
     },
-    async (job) => {
-      try {
-        await deliver(runtime, job);
-      } catch (error) {
-        if (!isProblem(error) || error.code !== "not_found") {
-          logFailure("Delivering task results failed", error);
-          throw new Error("Failed", { cause: error });
-        }
-      }
-    },
+    (job) => unlessGone(deliver(runtime, job), "Delivering task results failed"),
+    (job, signal) => unlessGone(lookBack(runtime, job, signal), "Looking back failed"),
   );
 }

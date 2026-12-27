@@ -5,6 +5,7 @@ import { TASKS_AT_ONCE } from "../domain/limits.ts";
 
 const QUEUE = "ask";
 const THREADS = "threads";
+const LOOK_BACKS = "look-backs";
 export type ThreadJob = { workspaceId: string; conversationId: string; kind: "deliver" };
 /** Seconds until a job that another worker lost or gave back is noticed. */
 const POLL_SECONDS = 2;
@@ -85,15 +86,23 @@ export function openQueue(connectionString: string, onError: (error: Error) => v
       }
     },
 
+    addLookBack: async (tx: Transaction, job: Job, delay: number) => {
+      const boss = await (sender ??= startSender());
+      if (!(await boss.send(LOOK_BACKS, job, { db: fromPrisma(tx), startAfter: delay / 1000 }))) {
+        throw new Error("The queue did not take the look back");
+      }
+    },
+
     /**
      * Hands jobs to `work` until the returned function is called. A job whose `work` throws, or
      * whose worker stops or disappears, goes to another worker. The signal aborts when this one
      * has to let go.
      */
     work: async (
-      concurrency: number,
+      atOnce: { runs: number; lookBacks: number },
       work: (job: Delivery, signal: AbortSignal) => Promise<void>,
       onThread: (job: ThreadJob) => Promise<void>,
+      onLookBack: (job: Job, signal: AbortSignal) => Promise<void>,
     ) => {
       const boss = connect({
         max: 4,
@@ -116,10 +125,19 @@ export function openQueue(connectionString: string, onError: (error: Error) => v
           await track(onThread(job.data));
         }
       });
+      await boss.work<Job>(
+        LOOK_BACKS,
+        { ...polling, localConcurrency: atOnce.lookBacks },
+        async ([job]) => {
+          if (job) {
+            await track(onLookBack(job.data, job.signal));
+          }
+        },
+      );
       await boss.work<StoredJob>(
         QUEUE,
         {
-          localConcurrency: concurrency,
+          localConcurrency: atOnce.runs,
           groupConcurrency: TASKS_AT_ONCE,
           ...polling,
         },

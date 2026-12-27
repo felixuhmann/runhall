@@ -104,6 +104,7 @@ const inputs = (memberId: string, connectionId: string) =>
     ["restoreAgent", { base: 1 }],
     ["shareAgent", { userIds: [memberId] }],
     ["setAgentRoles", { reads: [], edits: [], base: { reads: [], edits: [] } }],
+    ["setLearns", { learns: false }],
     ["updateAgent", { version: 1 }],
     ["saveNote", { text: "Taken", baseRevision: 0 }],
     ["restoreRevision", { baseRevision: 1 }],
@@ -220,6 +221,25 @@ async function world() {
   );
   const [skillId, installedId] = [randomUUID(), randomUUID()];
   await owner.ask(endpoints.createSkill, { workspaceId, skillId }, teamReport);
+  // As if an agent had saved the version that is there.
+  const { run } = await owner.ask(endpoints.conversation, { workspaceId, conversationId }, null);
+  await unrestricted((tx) =>
+    tx.event.createMany({
+      data: {
+        workspaceId,
+        conversationId,
+        runId: run.id,
+        position: 2,
+        kind: "learned",
+        words: "",
+        content: {
+          name: report.name,
+          reason: "Asked",
+          change: { of: "skill", skillId, file: null, from: 1, to: 1, isNew: false },
+        },
+      },
+    }),
+  );
   await owner.ask(
     endpoints.installSkills,
     { workspaceId },
@@ -320,6 +340,7 @@ describe.concurrent("from inside", () => {
       ...(name === "setAgentRoles" && { agentId: made.publicAgentId }),
       // Only a shared thread has people who could own it.
       ...(name === "threadPeople" && { conversationId: made.sharedThreadId }),
+      ...(name === "undoLesson" && { position: "2" }),
       // Only a skill from GitHub has updates.
       ...(FROM_GITHUB.has(name) && { skillId: made.installedId }),
     };

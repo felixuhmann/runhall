@@ -4,15 +4,19 @@ import {
   addPage,
   askNew,
   found,
+  modelServer,
   person,
   pickModel,
+  requestsAbout,
   say,
   stored,
   unrestricted,
   untilRun,
 } from "./harness.ts";
 import type { Person } from "./harness.ts";
+import { creating, doing, later } from "./learning-harness.ts";
 import { MODEL_KEY } from "./model-server.ts";
+import { addAgent, unique } from "./skill-harness.ts";
 import { noticeLostWorkersAfter, startWorkerProcess } from "./worker-process.ts";
 
 let owner: Person;
@@ -29,6 +33,8 @@ const claimsOf = async (workspaceId: string) => {
       : [],
   );
 };
+
+const searchFor = (query: string) => ({ name: "search_pages", input: { query } });
 
 const jobs = () => unrestricted((tx) => tx.$queryRaw`SELECT to_jsonb(job) FROM pgboss.job`);
 
@@ -83,6 +89,51 @@ describe("a worker process", () => {
     await Promise.all(targets.map((target) => untilRun(owner, target, "complete")));
     const { runs } = await stored(workspaceId);
     expect(runs.map(({ claim }) => claim)).toEqual([2, 2, 2, 2]);
+  });
+
+  it("leaves a look back that it began to another one", { timeout: 60_000 }, async () => {
+    const workspaceId = await found(owner);
+    const model = await pickModel(owner, workspaceId, "learner");
+    const agentId = await addAgent(owner, workspaceId, model);
+    const name = unique();
+    await noticeLostWorkersAfter(3);
+    const first = await startWorkerProcess();
+    const target = await askNew(
+      owner,
+      workspaceId,
+      doing(...Array.from({ length: 10 }, (_, page) => searchFor(`figures ${page}`))) +
+        later(creating(name, "Go")),
+      agentId,
+    );
+    await untilRun(owner, target, "complete");
+    const lookBacks = () =>
+      requestsAbout(name).filter(({ body }) =>
+        JSON.stringify(body).includes("Look back at the thread above."),
+      );
+    const { promise, resolve } = Promise.withResolvers<void>();
+    modelServer.holdNext(
+      ({ messages }) => JSON.stringify(messages).includes("Look back at the thread above."),
+      () => promise,
+    );
+    // As if the thread had been quiet long enough.
+    await expect(
+      unrestricted(
+        (tx) =>
+          tx.$executeRaw`UPDATE pgboss.job SET start_after = now() WHERE name = 'look-backs' AND state = 'created'`,
+      ),
+    ).resolves.toBe(1);
+    await vi.waitFor(() => expect(lookBacks()).toHaveLength(1), { timeout: 30_000 });
+    await first.end("SIGKILL");
+    resolve();
+    await expect(stored(workspaceId)).resolves.toMatchObject({ skills: [] });
+    await startWorkerProcess();
+    await vi.waitFor(
+      async () => expect((await stored(workspaceId)).skills.map((it) => it.name)).toEqual([name]),
+      { timeout: 45_000 },
+    );
+    const { log } = await stored(workspaceId);
+    expect(log.filter(({ kind }) => kind === "learned")).toHaveLength(1);
+    expect(lookBacks()).toHaveLength(2);
   });
 
   it("prints and queues nothing that people or models wrote", { timeout: 60_000 }, async () => {

@@ -65,7 +65,7 @@ export function Chat({
   composer: Omit<ComponentProps<typeof Composer>, "isWorking" | "offer" | "choice" | "choose">;
   /** Says that a card waits for a person. */
   waiting?: ReactNode;
-  /** With a public agent, a message can start team skills only. */
+  /** With a public agent, a message can start none of the person's own skills. */
   isPublic: boolean;
   error?: ReactNode;
   /** `skills` are the IDs of those that the text starts. */
@@ -78,7 +78,7 @@ export function Chat({
   const [sending, setSending] = useState<string>();
   const [problem, setProblem] = useState<string>();
   const { workspace } = useShell();
-  const { latest, ...offer } = useStartable(workspace.id, isPublic);
+  const { latest, ...offer } = useStartable(workspace.id, composer.agentId, isPublic);
   const [picked] = useState(() => new Map<string, string>());
   const shown: Array<ChatMessage> =
     sending === undefined

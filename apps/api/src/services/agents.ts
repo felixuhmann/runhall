@@ -26,6 +26,8 @@ interface Target {
   agentId: string;
 }
 
+type Records = Pick<Entry, "records">;
+
 type AgentRow = NonNullable<Awaited<ReturnType<WorkspaceRecords["agents"]["find"]>>>;
 type VersionRow = AgentRow["newest"];
 
@@ -81,6 +83,7 @@ function toAgent(row: AgentRow, actor: Actor): Agent {
   const yours = versionOf(row, actor);
   return {
     ...summary,
+    learns: row.learns,
     newest: toVersion(row.newest),
     yours: yours ? toVersion(yours) : null,
     shares: summary.canEdit
@@ -96,7 +99,7 @@ function toAgent(row: AgentRow, actor: Actor): Agent {
 }
 
 /** Needs a lock, because this takes several queries and access could end between them. */
-async function existing({ records }: Entry, agentId: string): Promise<AgentRow> {
+async function existing({ records }: Records, agentId: string): Promise<AgentRow> {
   const row = await records.agents.find(agentId);
   if (!row) {
     throw new Problem("not_found");
@@ -105,7 +108,7 @@ async function existing({ records }: Entry, agentId: string): Promise<AgentRow> 
 }
 
 /** An agent that the caller may change. It stays as it is until the transaction ends. */
-async function editable(entry: Entry, agentId: string): Promise<AgentRow> {
+export async function editable(entry: Records, agentId: string): Promise<AgentRow> {
   await entry.records.agents.lock(agentId);
   const row = await existing(entry, agentId);
   if (!row.canEdit) {
@@ -147,18 +150,18 @@ const distinct = ({ reads, edits }: AgentRoles): AgentRoles => ({
  * it is archived or a Mine skill of someone else, so that nobody switches it off unseen.
  */
 async function checkSkills(
-  { records }: Entry,
-  kind: AgentRow["kind"],
+  { records }: Records,
+  agent: Pick<AgentRow, "id" | "kind">,
   wanted: Array<string>,
   held: Array<string> = [],
 ) {
   const added = wanted.filter((id) => !held.includes(id));
-  if (!(await records.skills.areInUse(added, kind))) {
+  if (!(await records.skills.areInUse(added, agent))) {
     throw new Problem("skill_gone");
   }
 }
 
-const isSameWork = (row: VersionRow, { instructions, model, skillIds }: Told) =>
+export const isSameWork = (row: VersionRow, { instructions, model, skillIds }: Told) =>
   row.instructions === instructions &&
   sameIds(row.skillIds, skillIds) &&
   row.connectionId === (model?.connectionId ?? null) &&
@@ -206,7 +209,7 @@ export function createAgent(
       if (access.kind === "public") {
         await checkRoles(entry, access);
       }
-      await checkSkills(entry, access.kind, input.skillIds);
+      await checkSkills(entry, { id: agentId, kind: access.kind }, input.skillIds);
       if (!(await agents.create(actor.id, agentId, input, access))) {
         throw new Problem("model_removed");
       }
@@ -233,13 +236,34 @@ export function createAgent(
 }
 
 /** Adds a version unless the newest one already says this. */
-async function saveVersion({ records }: Entry, actor: Actor, row: AgentRow, told: Told) {
+async function saveVersion(
+  { records }: Records,
+  actor: Pick<Actor, "id">,
+  row: AgentRow,
+  told: Told,
+) {
   if (isSameWork(row.newest, told)) {
     return;
   }
   if (!(await records.agents.saveVersion(actor.id, row.id, row.newest.number + 1, told))) {
     throw new Problem("model_removed");
   }
+}
+
+/** Needs `editable`. People and the agent itself change it here, with the same checks and history. */
+export async function changeAgent(
+  entry: Records,
+  authorId: string,
+  row: AgentRow,
+  input: AgentInput,
+) {
+  await checkSkills(entry, row, input.skillIds, row.newest.skillIds);
+  await entry.records.agents.rename(row.id, input);
+  await saveVersion(entry, { id: authorId }, row, input);
+  await entry.records.record(authorId, {
+    kind: "agent.changed",
+    detail: { agentId: row.id, name: input.name },
+  });
 }
 
 export function saveAgent(
@@ -254,13 +278,7 @@ export function saveAgent(
       if (row.newest.number !== base.version || !hasSameName(row, base)) {
         throw new Problem("changed_elsewhere");
       }
-      await checkSkills(entry, row.kind, input.skillIds, row.newest.skillIds);
-      await entry.records.agents.rename(agentId, input);
-      await saveVersion(entry, actor, row, input);
-      await entry.records.record(actor.id, {
-        kind: "agent.changed",
-        detail: { agentId, name: input.name },
-      });
+      await changeAgent(entry, actor.id, row, input);
     }
     return toAgent(await existing(entry, agentId), actor);
   });
@@ -325,7 +343,7 @@ export async function switchSkill(
       detail: `An agent can have at most ${AGENT_SKILL_LIMIT} skills switched on. Switch another one off first.`,
     });
   }
-  await checkSkills(entry, row.kind, skillIds, held);
+  await checkSkills(entry, row, skillIds, held);
   await saveVersion(entry, actor, row, { instructions, skillIds, model: pickedModel(row.newest) });
 }
 
@@ -421,6 +439,20 @@ export function setAgentRoles(
       throw new Problem("invalid");
     }
     return toAgent(changed, actor);
+  });
+}
+
+/** Only for what it does unasked. It has no versions, because it says nothing about the work. */
+export function setLearns(
+  { database }: Runtime,
+  actor: Actor,
+  { workspaceId, agentId }: Target,
+  learns: boolean,
+): Promise<Agent> {
+  return enter(database, { userId: actor.id, workspaceId, lock: "shared" }, async (entry) => {
+    await editable(entry, agentId);
+    await entry.records.agents.setLearns(agentId, learns);
+    return toAgent(await existing(entry, agentId), actor);
   });
 }
 
