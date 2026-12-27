@@ -1,6 +1,9 @@
 ALTER TABLE "agent" ADD COLUMN "learns" BOOLEAN NOT NULL DEFAULT true;
-ALTER TABLE "conversation" ADD COLUMN "looked_back_to" INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE "run" ADD COLUMN "look_back" INTEGER;
+-- In steps, because PostgreSQL adds no column with a default while `news_done` takes a whole row.
+ALTER TABLE "conversation" ADD COLUMN "looked_back_to" INTEGER;
+UPDATE "conversation" SET "looked_back_to" = 0;
+ALTER TABLE "conversation" ALTER COLUMN "looked_back_to" SET DEFAULT 0, ALTER COLUMN "looked_back_to" SET NOT NULL;
 
 ALTER TABLE "skill" ADD COLUMN "agent_id" UUID, ADD COLUMN "agent_kind" "agent_kind" NOT NULL DEFAULT 'public',
   ADD CONSTRAINT "skill_agent_is_public" CHECK ("agent_kind" = 'public'),
