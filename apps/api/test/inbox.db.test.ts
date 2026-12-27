@@ -301,6 +301,17 @@ describe("news", () => {
     await say(owner, target, calls(flag("Second")));
     await untilRun(owner, target, "complete");
     await expect(newsFor(jay, target)).resolves.toEqual([[target.conversationId, "Second"]]);
+
+    const until = inTime(HOUR);
+    await organize(owner, target, { action: "snooze", until });
+    await organize(owner, target, { action: "settle" });
+    await organize(owner, target, { action: "undo", snoozedUntil: until });
+    await pass(target, HOUR);
+    await expect(newsFor(jay, target)).resolves.toEqual([[target.conversationId, "Second"]]);
+    await organize(owner, target, { action: "settle" });
+    await organize(owner, target, { action: "snooze", until: inTime(HOUR) });
+    await pass(target, HOUR);
+    await expect(newsFor(jay, target)).resolves.toEqual([]);
   });
 
   it("goes with a snoozed thread, and with one that a person settled but not its agent", async () => {
