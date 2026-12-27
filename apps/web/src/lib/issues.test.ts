@@ -1,9 +1,10 @@
-import type { IssueList, IssueSummary } from "@company/shared";
+import type { ChangeIssueInput, IssueList, IssueSummary } from "@company/shared";
 import { describe, expect, it } from "vite-plus/test";
+import { Refusal } from "./api.ts";
 import {
   describeActivity,
-  describeConflict,
   describeLeaving,
+  describeRefusal,
   formatDay,
   groupsIn,
   mergeIssues,
@@ -170,22 +171,33 @@ it("says who changed the same property last", () => {
       added: true,
     },
   ];
-  expect(describeConflict("priority", activity, "FOR")).toBe(
-    "Ana set priority to High. Your change was not saved.",
-  );
-  expect(describeConflict("status", activity, "FOR")).toBe(
-    "Sam moved it to Done. Your change was not saved.",
-  );
-  expect(describeConflict("assignee", activity, "FOR")).toBe(
+  const changes: Array<ChangeIssueInput> = [
+    { property: "priority", from: "none", to: "low" },
+    { property: "status", from: "todo", to: "canceled" },
+    { property: "assignee", from: "sam", to: "kim" },
+    { property: "due", from: "2020-03-19", to: "2020-03-20" },
+    { property: "parent", from: null, to: 9 },
+    { property: "relation", side: "duplicate_of", other: 9, from: false, to: true },
+  ];
+  const refused = (property: ChangeIssueInput["property"], code = "changed_elsewhere") =>
+    describeRefusal(
+      new Refusal(code),
+      changes.find((change) => change.property === property)!,
+      activity,
+      "FOR",
+    );
+  expect(refused("priority")).toBe("Ana set priority to High. Your change was not saved.");
+  expect(refused("status")).toBe("Sam moved it to Done. Your change was not saved.");
+  expect(refused("assignee")).toBe(
     "Sam left the workspace, so this issue has no assignee. Your change was not saved.",
   );
-  expect(describeConflict("due", activity, "FOR")).toBe(
-    "Kim removed the due day. Your change was not saved.",
-  );
-  expect(describeConflict("parent", activity, "FOR")).toBe(
-    "Ana made this a sub-issue of FOR-2. Your change was not saved.",
-  );
-  expect(describeConflict("relation", activity, "FOR")).toBe(
+  expect(refused("due")).toBe("Kim removed the due day. Your change was not saved.");
+  expect(refused("parent")).toBe("Ana made this a sub-issue of FOR-2. Your change was not saved.");
+  expect(refused("relation")).toBe(
     "Kim marked this as a duplicate of FOR-4. Your change was not saved.",
   );
+  expect(refused("parent", "invalid")).toBe(
+    "That issue is no longer there. Your change was not saved.",
+  );
+  expect(refused("parent", "issue_loop")).toBe("This would link an issue back to itself.");
 });

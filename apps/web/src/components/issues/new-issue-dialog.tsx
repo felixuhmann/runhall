@@ -35,7 +35,7 @@ import { useChange } from "@/lib/queries";
 import { useShell } from "@/hooks/use-shell";
 
 /** What a list already knows about an issue that is added in it. */
-export type IssueStart = Pick<CreateIssueInput, "status" | "assigneeId">;
+export type IssueStart = Pick<CreateIssueInput, "status" | "priority" | "assigneeId" | "parent">;
 
 interface Props {
   start: IssueStart;
@@ -45,6 +45,7 @@ interface Props {
 }
 
 export function NewIssueDialog({ start, view, onClose }: Props) {
+  const { workspace } = useShell();
   return (
     <Dialog
       open
@@ -54,7 +55,11 @@ export function NewIssueDialog({ start, view, onClose }: Props) {
     >
       <DialogContent className="max-h-svh overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>New issue</DialogTitle>
+          <DialogTitle>
+            {start.parent === null
+              ? "New issue"
+              : `New sub-issue of ${issueKey(workspace.issuePrefix, start.parent)}`}
+          </DialogTitle>
           <DialogDescription className="sr-only">
             It gets the next number. Everyone in this workspace sees it.
           </DialogDescription>
@@ -74,7 +79,8 @@ const isAsSent = (made: Issue, sent: CreateIssueInput) =>
   made.status === sent.status &&
   made.priority === sent.priority &&
   (made.assignee?.userId ?? null) === sent.assigneeId &&
-  made.dueOn === sent.dueOn;
+  made.dueOn === sent.dueOn &&
+  made.parent === sent.parent;
 
 function NewIssueForm({ start, view, onClose }: Props) {
   const { me, workspace } = useShell();
@@ -84,9 +90,7 @@ function NewIssueForm({ start, view, onClose }: Props) {
   const [text, setText] = useState(empty);
   const [chosen, setChosen] = useState<Omit<CreateIssueInput, "id" | "title" | "body">>({
     ...start,
-    priority: "none",
     dueOn: null,
-    parent: null,
   });
   const [isAnother, setIsAnother] = useState(false);
   const [problem, setProblem] = useState<{ title?: string; form?: string }>({});

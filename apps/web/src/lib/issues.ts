@@ -9,6 +9,8 @@ import type {
   IssueSummary,
 } from "@company/shared";
 import { parseAsStringLiteral, useQueryState } from "nuqs";
+import { codeOf } from "./api.ts";
+import { explain } from "./messages.ts";
 
 export const statusName: Record<IssueStatus, string> = {
   backlog: "Backlog",
@@ -157,7 +159,6 @@ export function formatDay(day: string, isLong = false, now = new Date()): string
 /** Everything in the activity except comments, which stand there with their own words. */
 export type IssueEvent = Exclude<IssueActivity, { kind: "comment" }>;
 
-/** What someone did when they added a relation to another issue, and when they removed it. */
 const linkText: Record<IssueSide, (key: string, added: boolean) => string> = {
   parent: (key, added) => (added ? `made this a sub-issue of ${key}` : `took this out of ${key}`),
   child: (key, added) => `${added ? "added" : "removed"} the sub-issue ${key}`,
@@ -231,12 +232,20 @@ function concerns(line: IssueEvent, property: ChangeIssueInput["property"]): boo
   }
 }
 
-/** Why a change to a property was not saved, from the newest line about that property. */
-export function describeConflict(
-  property: ChangeIssueInput["property"],
+/** Why a change was not saved. What someone else did instead comes from the newest line about it. */
+export function describeRefusal(
+  error: Error,
+  { property }: ChangeIssueInput,
   activity: Array<IssueActivity>,
   prefix: string,
 ): string {
+  const code = codeOf(error);
+  if (code === "invalid" && (property === "parent" || property === "relation")) {
+    return "That issue is no longer there. Your change was not saved.";
+  }
+  if (code !== "changed_elsewhere") {
+    return explain(error);
+  }
   const line = activity
     .filter((it) => it.kind !== "comment")
     .findLast((event) => concerns(event, property));

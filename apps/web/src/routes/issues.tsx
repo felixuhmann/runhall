@@ -2,10 +2,11 @@ import { issueKey, TRASH_DAYS } from "@company/shared";
 import type { IssueStatus, IssueSummary, Member, TrashedIssue } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { CircleDot, Plus, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router";
 import { EmptyState, Loaded } from "@/components/feedback";
 import { AssigneeIcon, PriorityIcon, StatusIcon } from "@/components/issues/icons";
+import { IssueMarks } from "@/components/issues/marks";
 import { NewIssueDialog } from "@/components/issues/new-issue-dialog";
 import type { IssueStart } from "@/components/issues/new-issue-dialog";
 import { RestoreIssue } from "@/components/issues/restore-issue";
@@ -32,6 +33,8 @@ import {
 } from "@/lib/issues";
 import type { View } from "@/lib/issues";
 import { issuesQuery, peopleQuery, trashedIssuesQuery } from "@/lib/queries";
+import { tiesIn } from "@/lib/relations";
+import type { Ties } from "@/lib/relations";
 import { useShell } from "@/hooks/use-shell";
 
 export function IssuesScreen() {
@@ -43,9 +46,16 @@ function IssueView({ view }: { view: View }) {
   const { me, workspace } = useShell();
   const query = useQuery(issuesQuery(workspace.id));
   const people = useQuery(peopleQuery(workspace.id));
+  const all = query.data?.issues;
+  const ties = useMemo(() => tiesIn(all ?? []), [all]);
   const [start, setStart] = useState<IssueStart | null>(null);
   const add = (status: IssueStatus) => {
-    setStart({ status, assigneeId: view === "mine" ? me.user.id : null });
+    setStart({
+      status,
+      priority: "none",
+      assigneeId: view === "mine" ? me.user.id : null,
+      parent: null,
+    });
   };
   const newIssue = (
     <Button
@@ -78,6 +88,7 @@ function IssueView({ view }: { view: View }) {
                     {...group}
                     view={view}
                     members={people.data?.members ?? []}
+                    ties={ties}
                     onAdd={add}
                   />
                 ))
@@ -114,12 +125,14 @@ function Group({
   issues,
   view,
   members,
+  ties,
   onAdd,
 }: {
   status: IssueStatus;
   issues: Array<IssueSummary>;
   view: View;
   members: Array<Member>;
+  ties: (issue: IssueSummary) => Ties;
   onAdd: (status: IssueStatus) => void;
 }) {
   const name = statusName[status];
@@ -144,7 +157,7 @@ function Group({
       </div>
       <ul className="divide-y">
         {issues.map((issue) => (
-          <Row key={issue.id} issue={issue} view={view} members={members} />
+          <Row key={issue.id} issue={issue} view={view} members={members} ties={ties(issue)} />
         ))}
       </ul>
     </section>
@@ -156,10 +169,12 @@ function Row({
   issue,
   view,
   members,
+  ties,
 }: {
   issue: IssueSummary;
   view: View;
   members: Array<Member>;
+  ties: Ties;
 }) {
   const { workspace } = useShell();
   const { number, title, status, priority, dueOn } = issue;
@@ -181,7 +196,10 @@ function Row({
         </span>
         <StatusIcon status={status} />
         <span className="sr-only">{statusName[status]}</span>
-        <span className="min-w-0 flex-1 truncate">{title}</span>
+        <span className="flex min-w-0 flex-1 items-center gap-2">
+          <span className="truncate">{title}</span>
+          <IssueMarks {...ties} />
+        </span>
         {dueOn ? (
           <span className="shrink-0 text-muted-foreground max-sm:hidden">
             <span className="sr-only">Due </span>

@@ -16,7 +16,9 @@ import { EmptyState, Loading, Unavailable } from "@/components/feedback";
 import { Heading } from "@/components/heading";
 import { Activity } from "@/components/issues/activity";
 import { Properties } from "@/components/issues/properties";
+import { Relations } from "@/components/issues/relations";
 import { RestoreIssue } from "@/components/issues/restore-issue";
+import { SubIssues } from "@/components/issues/sub-issues";
 import { LeaveGuard } from "@/components/leave-guard";
 import { Markdown } from "@/components/markdown";
 import { Screen } from "@/components/screen";
@@ -184,25 +186,33 @@ function IssueView({
       <MarkSeen issue={issue} />
       <IssueLayout
         text={
-          <Boundary
-            resetKey={issue.id}
-            fallback={() => (
-              <>
-                <Alert role="note">
-                  <AlertDescription>
-                    The editor did not load, so you can only read. Reload the window to try again.
-                  </AlertDescription>
-                </Alert>
-                {reading}
-              </>
-            )}
-          >
-            <Suspense fallback={reading}>
-              <IssueEditor issue={issue} gone={gone} onDraft={onDraft} onState={setDraft} />
-            </Suspense>
-          </Boundary>
+          <>
+            <Boundary
+              resetKey={issue.id}
+              fallback={() => (
+                <>
+                  <Alert role="note">
+                    <AlertDescription>
+                      The editor did not load, so you can only read. Reload the window to try again.
+                    </AlertDescription>
+                  </Alert>
+                  {reading}
+                </>
+              )}
+            >
+              <Suspense fallback={reading}>
+                <IssueEditor issue={issue} gone={gone} onDraft={onDraft} onState={setDraft} />
+              </Suspense>
+            </Boundary>
+            <SubIssues issue={issue} view={view} />
+          </>
         }
-        properties={<Properties issue={issue} />}
+        properties={
+          <>
+            <Properties issue={issue} view={view} />
+            <Relations issue={issue} view={view} />
+          </>
+        }
         activity={<Activity issue={issue} drafts={comments} />}
       />
     </Screen>

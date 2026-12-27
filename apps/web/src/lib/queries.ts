@@ -201,7 +201,7 @@ export function useIssueChange<Input>(
   number: number,
   mutationFn: (input: Input) => Promise<Issue>,
   /** Runs also when the screen is gone, and once the issue has loaded again. */
-  onRefused?: (error: Error) => void,
+  onRefused?: (error: Error, input: Input) => void,
 ) {
   const client = useQueryClient();
   const current = issueQuery(workspaceId, String(number));
@@ -211,12 +211,12 @@ export function useIssueChange<Input>(
     onSuccess: () => {
       void client.invalidateQueries(issuesQuery(workspaceId));
     },
-    onError: async (error) => {
+    onError: async (error, input) => {
       if (codeOf(error)) {
         // Also when its screen is gone, because the reason stands in the activity.
         await client.invalidateQueries({ queryKey: current.queryKey, refetchType: "all" });
       }
-      onRefused?.(error);
+      onRefused?.(error, input);
     },
   });
 }

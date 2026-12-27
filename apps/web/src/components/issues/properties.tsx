@@ -1,9 +1,6 @@
-import { endpoints, issueKey } from "@company/shared";
 import type { ChangeIssueInput, Issue } from "@company/shared";
-import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
-import { toast } from "sonner";
+import { ParentPicker } from "@/components/issues/issue-picker";
 import {
   AssigneePicker,
   DuePicker,
@@ -11,20 +8,16 @@ import {
   StatusPicker,
 } from "@/components/issues/pickers";
 import type { PickerProps } from "@/components/issues/pickers";
-import { call, codeOf } from "@/lib/api";
-import { describeConflict } from "@/lib/issues";
-import { explain } from "@/lib/messages";
-import { issueQuery, useIssueChange } from "@/lib/queries";
-import { useShell } from "@/hooks/use-shell";
+import { useIssueEdit } from "@/hooks/use-issue-edit";
+import type { View } from "@/lib/issues";
 
 /** What is known about an issue beside its text. Each choice applies at once. */
-export function Properties({ issue }: { issue: Issue }) {
+export function Properties({ issue, view }: { issue: Issue; view: View }) {
   const { assignee } = issue;
   return (
     <section aria-label="Properties" className="grid content-start gap-1">
       <Property
         label="Status"
-        property="status"
         issue={issue}
         value={issue.status}
         change={(from, to) => ({ property: "status", from, to })}
@@ -33,7 +26,6 @@ export function Properties({ issue }: { issue: Issue }) {
       </Property>
       <Property
         label="Priority"
-        property="priority"
         issue={issue}
         value={issue.priority}
         change={(from, to) => ({ property: "priority", from, to })}
@@ -42,7 +34,6 @@ export function Properties({ issue }: { issue: Issue }) {
       </Property>
       <Property
         label="Assignee"
-        property="assignee"
         issue={issue}
         value={assignee?.userId ?? null}
         change={(from, to) => ({ property: "assignee", from, to })}
@@ -51,84 +42,58 @@ export function Properties({ issue }: { issue: Issue }) {
       </Property>
       <Property
         label="Due"
-        property="due"
         issue={issue}
         value={issue.dueOn}
         change={(from, to) => ({ property: "due", from, to })}
       >
         {(props) => <DuePicker {...props} />}
       </Property>
+      <Property
+        label="Parent"
+        issue={issue}
+        value={issue.parent}
+        change={(from, to) => ({ property: "parent", from, to })}
+      >
+        {(props) => <ParentPicker {...props} issue={issue} view={view} />}
+      </Property>
     </section>
   );
 }
 
-/**
- * Shows the choice while it is on its way. When someone else was faster it says so and shows what
- * they chose, or in a notice when its author is on another screen by then. It never sends a choice
- * again by itself.
- */
+/** Shows the choice while it is on its way, and what someone else chose when they were faster. */
 function Property<Value>({
   label,
-  property,
   issue,
   value,
   change,
   children,
 }: {
   label: string;
-  property: ChangeIssueInput["property"];
   issue: Issue;
   value: Value;
   change: (from: Value, to: Value) => ChangeIssueInput;
   children: (props: PickerProps<Value>) => ReactNode;
 }) {
-  const { workspace } = useShell();
-  const target = { workspaceId: workspace.id, number: String(issue.number) };
-  const client = useQueryClient();
-  const isShown = useRef(false);
-  useEffect(() => {
-    isShown.current = true;
-    return () => {
-      isShown.current = false;
-    };
-  }, []);
-  const describe = (problem: Error, { activity }: Issue) =>
-    codeOf(problem) === "changed_elsewhere"
-      ? describeConflict(property, activity, workspace.issuePrefix)
-      : explain(problem);
-  const { mutate, reset, variables, isPending, error } = useIssueChange(
-    workspace.id,
-    issue.number,
-    ({ from, to }: { from: Value; to: Value }) =>
-      call(endpoints.changeIssue, target, change(from, to)),
-    (problem) => {
-      if (!isShown.current) {
-        const now = client.getQueryData(issueQuery(workspace.id, target.number).queryKey) ?? issue;
-        const key = issueKey(workspace.issuePrefix, issue.number);
-        toast.error(`${key}: ${describe(problem, now)}`);
-      }
-    },
+  const { send, sent, refusal, forget } = useIssueEdit(
+    issue,
+    ({ from, to }: { from: Value; to: Value }) => change(from, to),
   );
   return (
     <div className="grid gap-1">
       <div className="flex min-w-0 items-center gap-2">
         <span className="w-20 shrink-0 text-sm text-muted-foreground">{label}</span>
         {children({
-          value: isPending ? variables.to : value,
+          value: sent ? sent.to : value,
           onChange: (to, from) => {
-            mutate({ from, to });
+            send({ from, to });
           },
-          onOpen: () => {
-            if (!isPending) {
-              reset();
-            }
-          },
+          onOpen: forget,
           isPlain: true,
         })}
       </div>
-      {error ? (
+      {refusal ? (
         <p role="alert" className="text-sm text-destructive wrap-anywhere">
-          {describe(error, issue)}
+          {refusal}
         </p>
       ) : null}
     </div>
