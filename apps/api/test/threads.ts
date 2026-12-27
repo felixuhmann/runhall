@@ -15,7 +15,7 @@ export const threadOf = (who: Person, target: Target) => who.ask(endpoints.threa
 
 export const listOf = (
   who: Person,
-  { workspaceId, agentId }: { workspaceId: string; agentId: string },
+  { workspaceId, agentId }: { workspaceId: string; agentId: string | null },
   place: ThreadPlace,
   after: z.input<typeof endpoints.conversations.input>["after"] = null,
 ) => who.ask(endpoints.conversations, { workspaceId }, { agentId, place, after });

@@ -915,6 +915,9 @@ export const thread = z.object({
   title: z.string().nullable(),
   /** How its first message begins. */
   question: z.string(),
+  agent: namedAgent,
+  /** The name of its model. Null once that one was removed. */
+  model: z.string().nullable(),
   shared: z.boolean(),
   /** Who started it, and whether that is the caller. */
   starter: z.string(),
@@ -962,7 +965,8 @@ export const threadPeople = z.array(threadPerson);
 export const lastSeen = z.object({ at: instant, id });
 /** `after` is the `next` of the page before, or null for the first page. */
 export const conversationsInput = z.object({
-  agentId: id,
+  /** Null for the threads of all agents. */
+  agentId: id.nullable(),
   place: threadPlace,
   after: lastSeen.nullable(),
 });

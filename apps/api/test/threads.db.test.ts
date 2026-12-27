@@ -482,6 +482,38 @@ describe("where a thread stands", () => {
     }
   });
 
+  it("is in one list for all agents, with the agent, its model and only what the person sees", async () => {
+    const helpdesk = await team();
+    const payroll = {
+      ...helpdesk,
+      agentId: await addAgent(helpdesk.workspaceId, helpdesk.model, { name: "Payroll" }),
+    };
+    const shared = await finished(mira, helpdesk, { question: "Shared" });
+    const own = await finished(mira, payroll, { question: "Hers", shared: false });
+    const his = await finished(jay, helpdesk, { question: "His", shared: false });
+    await organize(jay, his, { action: "settle" });
+    const all = { workspaceId: helpdesk.workspaceId, agentId: null };
+    const hers = await listOf(mira, all, "active");
+    expect(
+      hers.conversations.map(({ id, agent, model, shared: isShared, owners }) => [
+        id,
+        agent.name,
+        model,
+        isShared,
+        owners.map(({ name }) => name),
+      ]),
+    ).toEqual([
+      [own.conversationId, "Payroll", "steps-0", false, ["Mira"]],
+      [shared.conversationId, "Helpdesk", "steps-0", true, ["Mira"]],
+    ]);
+    expect(hers.counts).toEqual({ active: 2, snoozed: 0, settled: 0 });
+    expect((await listOf(jay, all, "active")).counts).toEqual({
+      active: 1,
+      snoozed: 0,
+      settled: 1,
+    });
+  });
+
   it("keeps the pages right while threads move between the lists", async () => {
     const at = await team();
     const targets: Array<Target> = [];

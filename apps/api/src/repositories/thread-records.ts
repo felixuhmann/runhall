@@ -17,6 +17,8 @@ export type ThreadRow = {
   id: string;
   title: string | null;
   question: string;
+  agent: { id: string; name: string; face: string };
+  model: string | null;
   shared: boolean;
   starter: string;
   isYours: boolean;
@@ -45,31 +47,48 @@ export const SETTLES_AT = Prisma.sql`
   CASE WHEN c."put_aside_at" IS NOT NULL AND c."snoozed_until" IS NULL THEN c."put_aside_at"
     ELSE ${QUIET_SINCE} + interval '7 days' END`;
 
+/** What keeps each thread `c` active, so a settled one never works or waits. */
+const HELD = Prisma.sql`
+  LEFT JOIN (
+    SELECT "thread", bool_or("kind" = 'card') AS "isWaiting", bool_or("kind" <> 'card') AS "isWorking"
+    FROM thread_holds() GROUP BY "thread"
+  ) held ON held."thread" = c."id"`;
+
 /**
- * The threads that match, each with its place, which is worked out here and nowhere else. Whatever
- * holds a thread keeps it active, so a settled one never works or waits. An agent can settle its own
- * thread, which counts once nothing holds it any more. What an agent learned moves no thread up,
- * because nobody wrote. Both lookups have a limit, so the database makes them by key for each
- * thread. As a join, it compared every thread with every run when it last counted few of them.
+ * Where the thread `c` stands, which is worked out here and nowhere else. An agent can settle its
+ * own thread, which counts once nothing holds it any more.
  */
-export const threadsWhere = (which: Prisma.Sql) => Prisma.sql`
-  SELECT c."id", c."title", c."private_to" IS NULL AS "shared", c."started_by", c."put_aside_by",
-    c."snoozed_until" AS "snoozedUntil", c."revision", coalesce(held."isWaiting", false) AS "isWaiting",
-    CASE WHEN r."status" <> 'complete' OR NOT tasks."areOpen" THEN r."status"::text
-      WHEN held."isWorking" THEN 'running' ELSE 'paused' END AS "status",
-    greatest(last."created_at", ${QUIET_SINCE}) AS "at", ${SETTLES_AT} AS "settlesAt",
-    CASE
-      WHEN c."snoozed_until" > clock_timestamp() THEN 'snoozed'
-      WHEN ${SETTLES_AT} <= clock_timestamp() AND held."thread" IS NULL THEN 'settled'
-      ELSE 'active'
-    END AS "place"
-  FROM "conversation" c
+const PLACE = Prisma.sql`
+  CASE
+    WHEN c."snoozed_until" > clock_timestamp() THEN 'snoozed'
+    WHEN ${SETTLES_AT} <= clock_timestamp() AND held."thread" IS NULL THEN 'settled'
+    ELSE 'active'
+  END`;
+
+/**
+ * What happened last in each thread `c`. What an agent learned moves no thread up, because nobody
+ * wrote. The limit makes the database look it up by key for each thread. As a join, it compared
+ * every thread with every event when it last counted few of them.
+ */
+const LAST = Prisma.sql`
   JOIN LATERAL (
     SELECT e."run_id", e."created_at" FROM "event" e
     WHERE e."workspace_id" = c."workspace_id" AND e."conversation_id" = c."id"
       AND e."kind" NOT IN ('learned', 'undone')
     ORDER BY e."position" DESC LIMIT 1
-  ) last ON true
+  ) last ON true`;
+const AT = Prisma.sql`greatest(last."created_at", ${QUIET_SINCE})`;
+
+/** The threads that match, each with its place. The run has a limit for the same reason as `LAST`. */
+export const threadsWhere = (which: Prisma.Sql) => Prisma.sql`
+  SELECT c."id", c."agent_id", c."title", c."model", c."private_to" IS NULL AS "shared", c."started_by",
+    c."put_aside_by", c."snoozed_until" AS "snoozedUntil", c."revision",
+    coalesce(held."isWaiting", false) AS "isWaiting",
+    CASE WHEN r."status" <> 'complete' OR NOT tasks."areOpen" THEN r."status"::text
+      WHEN held."isWorking" THEN 'running' ELSE 'paused' END AS "status",
+    ${AT} AS "at", ${SETTLES_AT} AS "settlesAt", ${PLACE} AS "place"
+  FROM "conversation" c
+  ${LAST}
   JOIN LATERAL (
     SELECT * FROM "run"
     WHERE "workspace_id" = c."workspace_id" AND "conversation_id" = c."id" AND "id" = last."run_id" LIMIT 1
@@ -78,10 +97,7 @@ export const threadsWhere = (which: Prisma.Sql) => Prisma.sql`
     SELECT EXISTS (SELECT 1 FROM "task" t WHERE t."workspace_id" = c."workspace_id"
       AND t."caller_conversation_id" = c."id" AND t."reported_at" IS NULL) AS "areOpen"
   ) tasks
-  LEFT JOIN (
-    SELECT "thread", bool_or("kind" = 'card') AS "isWaiting", bool_or("kind" <> 'card') AS "isWorking"
-    FROM thread_holds() GROUP BY "thread"
-  ) held ON held."thread" = c."id"
+  ${HELD}
   WHERE ${which}`;
 
 /**
@@ -92,24 +108,31 @@ export function threadRecords(tx: Transaction, workspaceId: string) {
   const isThread = (conversationId: string) =>
     Prisma.sql`c."workspace_id" = ${workspaceId}::uuid AND c."id" = ${conversationId}::uuid`;
   /** Threads of tasks stand beside the one that handed them over, and in no list. */
-  const isWith = (agentId: string) =>
-    Prisma.sql`c."workspace_id" = ${workspaceId}::uuid AND c."agent_id" = ${agentId}::uuid
+  const isListed = (agentId: string | null) =>
+    Prisma.sql`c."workspace_id" = ${workspaceId}::uuid
+      AND ${agentId ? Prisma.sql`c."agent_id" = ${agentId}::uuid` : Prisma.sql`true`}
       AND NOT EXISTS (SELECT 1 FROM "task" t WHERE t."workspace_id" = c."workspace_id" AND t."conversation_id" = c."id")`;
 
-  /** Adds the names, only for the threads that are left. */
+  /** Adds the names, only for the threads that are left, and looks up all their owners at once. */
   const described = (userId: string, threads: Prisma.Sql) => Prisma.sql`
-    SELECT t."id", t."title", t."shared", t."status", t."at", t."place", t."snoozedUntil",
+    WITH t AS MATERIALIZED (${threads}), owned AS MATERIALIZED (
+      SELECT o."conversation_id",
+        json_agg(json_build_object('userId', u."id", 'name', u."name") ORDER BY u."name", u."id") AS "owners"
+      FROM owners_of(ARRAY(SELECT "id" FROM t)) o JOIN "user" u ON u."id" = o."user_id"
+      GROUP BY o."conversation_id"
+    )
+    SELECT t."id", t."title", t."model", t."shared", t."status", t."at", t."place", t."snoozedUntil",
       t."settlesAt", t."isWaiting", t."revision", (
         SELECT ${FIRST_WORDS} FROM "event" e
         WHERE e."workspace_id" = ${workspaceId}::uuid AND e."conversation_id" = t."id" AND e."position" = 1
       ) AS "question",
+      json_build_object('id', a."id", 'name', a."name", 'face', a."face") AS "agent",
       coalesce(starter."name", s."name", '') AS "starter", t."started_by" = ${userId}::uuid AS "isYours",
       CASE WHEN t."place" = 'snoozed' OR t."snoozedUntil" IS NULL THEN coalesce(putter."name", p."name") END AS "by",
-      (
-        SELECT json_agg(json_build_object('userId', o."id", 'name', o."name") ORDER BY o."name", o."id")
-        FROM "user" o WHERE o."id" IN (SELECT thread_owners(t."id"))
-      ) AS "owners"
-    FROM (${threads}) t
+      owned."owners"
+    FROM t
+    JOIN owned ON owned."conversation_id" = t."id"
+    JOIN "actor" a ON a."workspace_id" = ${workspaceId}::uuid AND a."id" = t."agent_id"
     JOIN "actor" s ON s."workspace_id" = ${workspaceId}::uuid AND s."id" = t."started_by"
     LEFT JOIN "user" starter ON starter."id" = s."user_id"
     LEFT JOIN "actor" p ON p."workspace_id" = ${workspaceId}::uuid AND p."id" = t."put_aside_by"
@@ -123,25 +146,33 @@ export function threadRecords(tx: Transaction, workspaceId: string) {
     },
 
     /**
-     * Those with one agent. The latest activity first, and only what comes after `after`.
-     * Where each thread stands takes a look at all of them, so the same look counts them.
+     * Those with one agent, or with all. The latest activity first, and only what comes after `after`.
+     * Where each thread stands takes a look at all of them, so the same look counts them. The rest
+     * is looked up only for those of the place, or of the page.
      */
     list: async (
       userId: string,
-      { agentId, place }: { agentId: string; place: Place },
+      { agentId, place }: { agentId: string | null; place: Place },
       after: { at: string; id: string } | null,
       limit: number,
     ) => {
-      const page = Prisma.sql`
-        SELECT * FROM placed
-        WHERE "place" = ${place}
-          AND ${after ? Prisma.sql`("at", "id") < (${after.at}::timestamptz, ${after.id}::uuid)` : Prisma.sql`true`}
-        ORDER BY "at" DESC, "id" DESC LIMIT ${limit}`;
       // An empty page is one row with the counts and no thread.
       const rows = await tx.$queryRaw<
         Array<{ counts: Record<Place, number> } & (ThreadRow | { id: null })>
       >`
-        WITH placed AS MATERIALIZED (${threadsWhere(isWith(agentId))}), page AS (${described(userId, page)})
+        WITH placed AS MATERIALIZED (
+          SELECT c.*, ${PLACE} AS "place" FROM "conversation" c ${HELD} WHERE ${isListed(agentId)}
+        ), chosen AS MATERIALIZED (
+          SELECT c."id", ${AT} AS "at" FROM placed c ${LAST}
+          WHERE c."place" = ${place}
+            AND ${after ? Prisma.sql`(${AT}, c."id") < (${after.at}::timestamptz, ${after.id}::uuid)` : Prisma.sql`true`}
+          ORDER BY 2 DESC, 1 DESC LIMIT ${limit}
+        ), page AS (${described(
+          userId,
+          threadsWhere(
+            Prisma.sql`c."workspace_id" = ${workspaceId}::uuid AND c."id" IN (SELECT "id" FROM chosen)`,
+          ),
+        )})
         SELECT page.*, (
           SELECT json_build_object(
             'active', count(*) FILTER (WHERE "place" = 'active'),
