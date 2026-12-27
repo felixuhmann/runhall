@@ -14,12 +14,13 @@ A skill says how one kind of task is done, with the files that belong to it. Peo
 - `slash` starts one with `/` and its name, also one that the agent does not have, and in Ask.
 - `edit`, `versions` and `restore` add versions. Two people who edit at once both keep their text.
 - `copy` makes a skill of its own, also from one that stays as it is on GitHub.
+- `learned` marks a skill that an agent wrote. A public agent keeps it to itself until someone chooses `Make team skill`. [Agents](agents.md) says how it learns.
 - `archive` takes it out of use. `Bring back` undoes it.
 - `download` saves the folder as a zip.
 
 ## How to get to it (user POV)
 
-- Choose `Connections` in the sidebar, above `Settings`. It opens on `Skills`, with `Team`, `Mine` and `Archived` below each other. `Add skill` at the top right leads to `From GitHub`, `Upload` and `Write`.
+- Choose `Connections` in the sidebar, above `Settings`. It opens on `Skills`, with `Team`, `Mine`, `Learned by agents` and `Archived` below each other. `Add skill` at the top right leads to `From GitHub`, `Upload` and `Write`.
 - A skill has the tabs `Skill`, `Agents` and `Versions`, and `Download` at the top right. `Make a copy`, `Make team skill` and `Archive skill` stand at the end of `Skill`.
 - In a message box, type `/` or choose the button with the slash. Arrow keys move, Enter or Tab takes one, Escape closes the list.
 - Under a message, `Started weekly-report, version 1` leads to the skill. `Used 1 skill` opens to what the agent loaded.
@@ -49,7 +50,7 @@ push() { curl -sX PUT "$GITHUB/acme/skills/main" --json "$1"; }
 - **GitHub.** Run `push '{"invoices/SKILL.md":"---\nname: invoices\ndescription: Checks invoices\n---\nSay “Checked”.","invoices/scripts/check.sh*":"echo ok","broken/SKILL.md":"Nothing"}'`. In `From GitHub`, fill `Link` with `https://github.com/acme/skills` and choose `Show skills`. `invoices` lists `scripts/check.sh` as `Script`, `broken` says why it cannot be installed, and nothing is in the list of skills yet. Turn on `invoices` and choose `Install skill`.
 - **Update.** Push other instructions for `invoices`. The skill stays as it is. Choose `Look for updates`, then `See what changes`. The dialog has scripts first. Push again and let Ana choose `Look for updates` while the dialog is open. It keeps its commit and its text. `Not now` changes nothing. `Apply update` makes version 2 with what the dialog showed. A file that only became executable says `Now executable`.
 - **Refusals.** `https://github.com/acme/missing` says that there is no public repository or branch. A file that is no zip says that it is damaged. A second `invoices` says that another skill has the name. None of them adds anything to the list.
-- **Mine.** As Ana, write `my-notes` with `Mine`. Her list and her `/` have it. Mira’s have not, although she owns the workspace, and its address gives her `This item is unavailable`. In `Agents`, the switch of a public agent is off and locked, and says `A public agent uses team skills only.`
+- **Mine.** As Ana, write `my-notes` with `Mine`. Her list and her `/` have it. Mira’s have not, although she owns the workspace, and its address gives her `This item is unavailable`. In `Agents`, the switch of a public agent is off and locked, and says `A public agent uses no skill that is only yours.`
 - **Archive.** Choose `Archive skill` on `invoices` and `confirm mira "Archive skill"`. It moves to `Archived`, `/` no longer offers it, and a thread that used it still names it. `Bring back` switches it on again where it was. With unsaved text, `Archive skill` first asks `Leave without saving?`. When Ana archives a skill that Mira is writing in, her text stays on screen, and she can save it after `Bring back`.
 - **Proof.** Run `app proof mira skills/offer`, `app proof mira skills/changes`, `app proof mira skills/thread`, `app proof mira skills/versions`, `app proof ana skills/mine` and `app proof ana skills/slash-phone`.
 
