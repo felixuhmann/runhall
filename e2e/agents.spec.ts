@@ -258,6 +258,29 @@ test("nothing can be written while an agent is created", async ({ team: { mira, 
   await expect(heading(mira, "Finance")).toBeVisible();
 });
 
+test("an agent is created once its default model is known", async ({
+  team: { mira, workspace },
+}) => {
+  await pickModel(mira, workspace, "obeys");
+  await mira.goto(workspace + "/inbox");
+  await mira.getByRole("link", { name: "Agents", exact: true }).click();
+  const loading = new Promise<Route>((resolve) => {
+    void mira.route("**/api/workspaces/*/model-choices", resolve, { times: 1 });
+  });
+  await mira.getByRole("button", { name: "New agent" }).click();
+  await mira.getByLabel("Name", { exact: true }).fill("Finance");
+  await mira.getByLabel("Instructions").fill("Say “Hello.”");
+  const create = mira.getByRole("button", { name: "Create agent" });
+  const choices = await loading;
+  await expect(create).toBeDisabled();
+  await mira.getByLabel("Name", { exact: true }).press("Enter");
+  await choices.continue();
+  await create.click();
+  await expect(heading(mira, "Finance")).toBeVisible();
+  await say(mira, "Hello from Mira");
+  await expect(answer(mira)).toHaveText("Hello.");
+});
+
 test("changes can be saved after someone else changed the agent and put it back", async ({
   team: { mira, workspace },
 }) => {
