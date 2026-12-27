@@ -11,6 +11,9 @@ An issue is one piece of work, such as `FOR-12`. Everyone in the workspace sees 
 - `activity` lists every change with its author and time.
 - `neighbours` go to the previous and next issue of the list someone came from.
 - `trash` saves the text, takes an issue away for up to 30 days and restores it.
+- `links` to an issue show its status, number and title as they are now, on pages, in issues and in answers.
+- `search` puts `FOR-1` first and finds issues by their words and by what they say.
+- `agents` find, read, create and change issues, and sign with their own name.
 - `prefix` changes the letters before all numbers. Links stay the same.
 - `leaving` counts the open issues of whoever goes, then clears them there.
 
@@ -41,6 +44,9 @@ set_property() { # person, property, choice
 - **Change.** Run `app as mira goto "$WORK/issues/1"` and `set_property mira Status "In progress"`. `app see ana "Mira Klein moved it from To do to In progress"` finds it within 5 seconds, without a reload.
 - **Same property.** Open the menu as Ana with `app as ana click "getByRole('button', { name: /^Priority: / })"`. Run `set_property mira Priority High`, then `app as ana click "getByRole('menuitemradio', { name: 'Low', exact: true })"`. `app see ana "Mira Klein set priority to High. Your change was not saved."` finds the refusal, and the priority is High for both.
 - **Write.** Run `app as mira fill "getByRole('textbox', { name: 'Text', exact: true })" "The total is wrong."` and `app as mira press ControlOrMeta+s`. `app see ana "The total is wrong."` finds it.
+- **Search.** Run `app as mira press ControlOrMeta+k` and `app as mira type "for-1"`. `app see mira "Fix the invoice"` finds the issue under `Issues`, above the pages. `total wrong` finds it by its text.
+- **Link.** Create a page and paste the address of the issue into its text. `app see mira "FOR-1 Fix the invoice"` finds the link with the status before it. Change the status as Ana: the link follows within 5 seconds.
+- **Agent.** With `use_model follows`, `tell mira 'Calls: [[{"name":"change_issue","input":{"issue":"FOR-1","status":"in_review"}}]]'`. Open `Changed 1 issue` and the line below it, then `Open Fix the invoice`. The activity names the agent and has `Open thread`. When the thread is Only me, Ana sees the name alone. Set `Change issues` to `Ask` in the `Tools` tab and send another change: the card has the value before and after. Change the same property as Ana, then allow it: nothing is saved, and the answer says that it `did not run`.
 - **Prefix.** Run `app as mira goto "$WORK/settings"`, `app as mira fill "getByLabel('Issue prefix')" "FRM"` and `app as mira click "getByRole('button', { name: 'Save changes' })"`. After `app as ana goto "$WORK/issues/1"`, `app see ana "FRM-1"` finds the new number at the same address.
 - **Trash.** Run `choose ana "More actions" "Move to Trash"` and `confirm ana "Move to Trash"`. After `app as mira goto "$WORK/issues/1"`, `app see mira "FRM-1 is in Trash"` finds it. Run `app as mira click "getByRole('button', { name: 'Restore FRM-1' })"`. `app see mira "The total is wrong."` finds the same issue.
 - **Leaving.** Run `set_property mira Assignee "Ana Rivera"`, `app as mira goto "$WORK/settings/members"` and `choose mira "Actions for Ana Rivera" "Remove"`. `app see mira "Ana Rivera is assigned 1 open issue."` finds the question. Run `confirm mira "Remove member"` and `app as mira goto "$WORK/issues/1"`. `app see mira "Ana Rivera left the workspace, so this issue has no assignee"` finds the reason.
@@ -55,4 +61,5 @@ set_property() { # person, property, choice
 - An issue whose text cannot be saved does not go to Trash. When someone else moves it there, `Restore FOR-1` stands above the kept words, also when they were already in conflict. The conflict is back once the issue is.
 - The question before `Remove` and `Leave workspace` cannot be confirmed while it counts, and offers `Try again` when that fails.
 - Closing `New issue` with unsaved words asks first.
+- A link holds only the number, so in another workspace it names another issue.
 - The text has no toolbar, Ask AI or `/page`. Select words or type `/` to format it.

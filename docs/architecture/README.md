@@ -125,13 +125,17 @@ flowchart LR
 
 **Trash works as for pages.** An issue there leaves the lists and the counts at once. Its address says so and offers to restore it. Moving one there saves its text first, and it stays when that fails. Whoever still has unsaved text in it can restore it from there. After 30 days no query returns it, and the hourly job deletes it.
 
+**Agents have four tools for issues.** `find_issues`, `read_issue`, `create_issue` and `change_issue` are On for every agent, and an editor can set the two that write to [Ask](README.md#questions-and-approvals). An agent names an issue as people do, `FOR-12`. A tool and a click share the part that works out a change and saves it. `change_issue` locks the issue, checks everything in the call and then saves all of it or nothing. It changes passages of the text, as `edit_page` does, so words that someone wrote meanwhile stay. It does not say which value it saw: its description tells it to read the issue first, and the activity names the value before. The issue is under the name of the agent, and a line leads to its thread for those who can open it. Everyone sees what an agent does here, also from an Only me thread. The description of the tool says so.
+
+**A link to an issue is `<issue:12>`.** It shows the status, the number and the title as they are now, on pages, in issues and in answers. It holds the number, which people and models read and addresses use. So it means another issue when someone copies the text into another workspace. Pasting the address of an issue makes such a link.
+
 ## Search
 
-People search in the menu and agents with `search_pages` and `find_threads`. All three use one ranking, and row-level security decides what it sees. It covers parts 1 and 2 of [MEM-10](../requirements/company-brain.md#mem-10-search-precisely-or-by-meaning). Filters are not built.
+People search in the menu, and agents with `search_pages`, `find_issues` and `find_threads`. All of them use one ranking, and row-level security decides what it sees. It covers parts 1 and 2 of [MEM-10](../requirements/company-brain.md#mem-10-search-precisely-or-by-meaning). Filters are not built.
 
 ```mermaid
 flowchart LR
-  Save[Page, message or name of a thread is saved] -- trigger, same transaction --> Passage[(passage)]
+  Save[Page, issue, message or name of a thread is saved] -- trigger, same transaction --> Passage[(passage)]
   Worker -- meaning of new passages --> Passage
   Worker -- words that are there --> Word[(word)]
   Query --> Words[Words, beginnings, similar words]
@@ -139,11 +143,13 @@ flowchart LR
   Passage --> Words
   Word --> Words
   Passage --> Meaning
-  Words -- half --> Fit[Best passage of each page or thread]
+  Words -- half --> Fit[Best passage of each page, issue or thread]
   Meaning -- half --> Fit
 ```
 
-**A passage is what is searched.** Triggers cut each page and message into passages of at most 900 characters, at the end of a line or a sentence, and give each the title. This happens in the transaction that saves, so words are found at once, and an old text never is. Passages that did not change stay. A page or thread takes the place of its best passage, and the menu and the agent see that passage.
+**A passage is what is searched.** Triggers cut each page, issue and message into passages of at most 900 characters, at the end of a line or a sentence, and give each the title. This happens in the transaction that saves, so words are found at once, and an old text never is. Passages that did not change stay. A page, an issue or a thread takes the place of its best passage, and the menu and the agent see that passage. An issue in Trash keeps its passages, and no search looks at them.
+
+**`FOR-12` is looked up and not ranked.** With the prefix of now or as `#12`, in any case, that issue comes before everything else. `12` alone is a word like others, so an amount or a year never puts an issue first.
 
 **The worker adds the meaning.** A passage without a `meaning` waits for it, which is all the queue there is. So nothing is lost with a worker, and older text gets its meaning after an update. One worker does it at a time, about 45 long passages a second. Until then the passage is found by its words, and one that the model cannot read stays like that. A changed passage has a new ID, so the meaning of an old text cannot land on it.
 
@@ -155,7 +161,7 @@ flowchart LR
 
 **The index says where, the policy says whether.** Behind row-level security PostgreSQL does not use a text index. `passages_with` returns the places of the words in this workspace past the policies, and how often, but no text. The query joins them to the passages that the reader can see. How rare a word is counts only among those too. `words_like` can find a similar word on a page that the reader cannot open. It then finds nothing, and says nothing about the page.
 
-**It reads every vector of the workspace.** That is exact and needs no index for vectors. Among 5,000 pages and 5,000 threads with 79,000 passages, one search in both takes about 125 ms, and 220 ms at the 95th percentile, on a Mac. The part for the vectors grows with the passages.
+**It reads every vector of the workspace.** That is exact and needs no index for vectors. Among 5,000 pages and 5,000 threads with 79,000 passages, one search in both takes about 125 ms, and 220 ms at the 95th percentile, on a Mac. With 5,000 issues beside them it took about 210 ms and 290 ms, while the Mac ran other tests. The part for the vectors grows with the passages.
 
 **Two tests hold the quality.** [One](../../apps/api/test/search-quality.db.test.ts) asks 165 queries of six kinds about 20 pages among 288 others, and fails when too few find the right page first or among the first five, or when a code is not found. [The other](../../apps/api/test/search-speed.db.test.ts) needs an answer within 300 ms at the 95th percentile. The first weights were picked with 86 of the queries. The other 79 came later, so they say more about how good the search is for others. The [meeting notes](../meetings/2026-12-27/search.md) have the measurements and what was left out.
 
