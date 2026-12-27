@@ -248,9 +248,15 @@ beforeAll(async () => {
     await tx.readRoleMember.createMany({ data: { ...role, userId: jay } });
     await tx.pageReadRole.createMany({ data: { ...role, pageId: secret } });
   });
-  await publicAgent(
+  const helpdesk = await publicAgent(
     { userId: jay, workspaceId: juniper },
     { reads: [await role({ userId: jay, workspaceId: juniper }, [jay])] },
+  );
+  const threadId = await publicThread({ userId: jay, workspaceId: juniper }, helpdesk, true);
+  await inScope(db, { userId: jay, workspaceId: juniper }, (tx) =>
+    tx.threadOwner.createMany({
+      data: { workspaceId: juniper, conversationId: threadId, userId: jay },
+    }),
   );
   const shared = await agent({ userId: jay, workspaceId: juniper });
   const nia = await person();
@@ -323,6 +329,7 @@ describe("a function that reads past the policies", () => {
       FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
       WHERE n.nspname = 'public' AND p.prosecdef ORDER BY name`;
     expect(functions).toEqual([
+      { name: "ask_everyone", callers: null },
       { name: "can_edit_agent", callers: ["company_app"] },
       { name: "can_use_agent", callers: ["company_app"] },
       { name: "clear_own_note_events", callers: ["company_app"] },
@@ -335,6 +342,7 @@ describe("a function that reads past the policies", () => {
       { name: "task_threads_of", callers: ["company_app"] },
       { name: "thread_reader", callers: ["company_app"] },
       { name: "threads_above", callers: ["company_app"] },
+      { name: "usable_agents", callers: ["company_app"] },
     ]);
   });
 });
@@ -1237,13 +1245,34 @@ describe("a public agent", () => {
     await inScope(db, inTeam(kim), (tx) =>
       tx.agentRole.createMany({ data: agentRoles(team, helpdesk, "reads", [design]) }),
     );
-    const sees = (userId: string) =>
-      inScope(db, inTeam(userId), async (tx) => {
+    const sees = (userId: string, agentId = helpdesk, scope = inTeam(userId)) =>
+      inScope(db, scope, async (tx) => {
         const [row] = await tx.$queryRaw<[{ uses: boolean }]>`
-          SELECT can_use_agent(${helpdesk}::uuid) AS uses`;
+          SELECT can_use_agent(${agentId}::uuid) AS uses`;
         return row.uses;
       });
-    await expect(Promise.all([ana, mira, nia].map(sees))).resolves.toEqual([false, true, true]);
+    await expect(Promise.all([ana, mira, nia].map((userId) => sees(userId)))).resolves.toEqual([
+      false,
+      true,
+      true,
+    ]);
+
+    // Mira owns Forma too, and that says nothing about an agent of the team there.
+    await expect(sees(mira, open, inForma(mira))).resolves.toBe(false);
+
+    // Owners of threads come from a list that has to say the same about every person.
+    const everyone = [ana, kim, leo, mira, nia];
+    for (const agentId of [helpdesk, open]) {
+      const [named, able] = await Promise.all([
+        inScope(db, inTeam(mira), async (tx) => {
+          const rows = await tx.$queryRaw<Array<{ userId: string }>>`
+            SELECT agent_people(${agentId}::uuid) AS "userId"`;
+          return new Set(rows.map(({ userId }) => userId));
+        }),
+        Promise.all(everyone.map((userId) => sees(userId, agentId))),
+      ]);
+      expect(everyone.map((userId) => named.has(userId))).toEqual(able);
+    }
   });
 
   it("is seen and changed by admins and its editors, not by whoever made it", async () => {
@@ -1484,6 +1513,41 @@ describe("a public agent", () => {
     await expect(ids(inTeam(ana))).resolves.toEqual(new Set([withOpen]));
     await expect(ids(asAgent(helpdesk, ana))).resolves.toEqual(new Set([shared, alone]));
     await expect(ids(asAgent(reader, ana))).resolves.toEqual(new Set([shared]));
+  });
+
+  it("has shared threads whose owners only their readers see and change", async () => {
+    const shared = await publicThread(inTeam(ana), helpdesk, true);
+    const own = (scope: Parameters<typeof inScope>[1], userId: string) =>
+      inScope(db, scope, (tx) =>
+        tx.threadOwner.createMany({ data: { workspaceId: team, conversationId: shared, userId } }),
+      );
+    const owners = (scope: Parameters<typeof inScope>[1]) =>
+      inScope(db, scope, async (tx) => {
+        const rows = await tx.$queryRaw<Array<{ userId: string }>>`
+          SELECT thread_owners(${shared}::uuid) AS "userId"`;
+        return [await tx.threadOwner.count(), rows.map(({ userId }) => userId)];
+      });
+    // Ana made the agent, and Mira owns the workspace.
+    await expect(owners(inTeam(mira))).resolves.toEqual([0, [ana]]);
+    await own(inTeam(ana), mira);
+    for (const scope of [inTeam(ana), inTeam(mira), asAgent(helpdesk)]) {
+      await expect(owners(scope)).resolves.toEqual([1, [mira]]);
+    }
+    await expect(owners(inTeam(kim))).resolves.toEqual([0, []]);
+    await expect(own(inTeam(kim), kim)).rejects.toThrow(/row-level security/u);
+    // Someone who is not in the workspace cannot own anything in it.
+    await expect(own(inTeam(ana), jay)).rejects.toThrow(/[Ff]oreign ?[Kk]ey/u);
+    // An owner who can no longer open the thread is none, but stays one for when they can again.
+    await own(inTeam(mira), ana);
+    await inScope(db, inTeam(mira), (tx) =>
+      tx.readRoleMember.deleteMany({ where: { roleId: finance, userId: ana } }),
+    );
+    await expect(owners(inTeam(mira))).resolves.toEqual([2, [mira]]);
+    const alone = await inScope(db, inTeam(mira), async (tx) => {
+      await tx.threadOwner.deleteMany({ where: { userId: mira } });
+      return tx.$queryRaw`SELECT thread_owners(${shared}::uuid) AS "userId"`;
+    });
+    expect(alone).toEqual([{ userId: mira }]);
   });
 
   it("opens an Only me thread of its person with another agent it can use, and sees it after", async () => {
