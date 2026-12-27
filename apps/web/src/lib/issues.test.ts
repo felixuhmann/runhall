@@ -19,6 +19,8 @@ const issue = (number: number, rest: Partial<IssueSummary> = {}): IssueSummary =
   priority: "none",
   assignee: null,
   dueOn: null,
+  labelIds: [],
+  position: null,
   ...rest,
 });
 const mira = { userId: "mira", name: "Mira" };
@@ -27,6 +29,7 @@ const answer = (rest: Partial<IssueList>): IssueList => ({
   all: false,
   issues: [],
   gone: [],
+  labels: [],
   ...rest,
 });
 
@@ -44,6 +47,16 @@ describe("the list", () => {
       [2, "New"],
     ]);
     expect(merged).toMatchObject({ cursor: "20", all: true, gone: [] });
+  });
+
+  it("takes the labels of every answer, also when there are none any more", () => {
+    const [bug, defect] = [
+      { id: "bug", name: "Bug" },
+      { id: "bug", name: "Defect" },
+    ];
+    const before = { ...known, labels: [bug] };
+    expect(mergeIssues(before, answer({ labels: [defect] })).labels).toEqual([defect]);
+    expect(mergeIssues(before, answer({})).labels).toEqual([]);
   });
 
   it("does not change when the same rows come again", () => {
@@ -132,6 +145,8 @@ it("says what a property was, if it was anything", () => {
     { ...line("Mira"), kind: "due" as const, from: null, to: `${now}-01-05` },
     { ...line("Mira"), kind: "due" as const, from: `${now}-01-05`, to: `${now}-02-07` },
     { ...line("Mira"), kind: "due" as const, from: "2020-03-19", to: null },
+    { ...line("Mira"), kind: "label" as const, label: { id: "bug", name: "Bug" }, added: true },
+    { ...line("Mira"), kind: "label" as const, label: { id: "bug", name: "Bug" }, added: false },
   ];
   expect(lines.map((each) => describeActivity(each))).toEqual([
     "Mira moved it from To do to Done",
@@ -143,6 +158,8 @@ it("says what a property was, if it was anything", () => {
     "Mira set the due day to 5 January",
     "Mira changed the due day from 5 January to 7 February",
     "Mira removed the due day of 19 Mar 2020",
+    "Mira added the label Bug",
+    "Mira removed the label Bug",
   ]);
 });
 

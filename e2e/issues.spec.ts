@@ -46,6 +46,7 @@ async function seed(
       priority: "none",
       assigneeId: null,
       dueOn: null,
+      labelIds: [],
       ...more,
     },
   );

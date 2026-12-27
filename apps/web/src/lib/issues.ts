@@ -127,6 +127,7 @@ export function mergeIssues(known: IssueList | undefined, answer: IssueList): Is
     all: true,
     issues: [...issues.values()].toSorted((one, other) => other.number - one.number),
     gone: [],
+    labels: answer.labels,
   };
 }
 
@@ -190,6 +191,8 @@ export function describeActivity(line: IssueActivity, isShort = false): string {
       return isShort || !line.from
         ? `${who} set the due day to ${formatDay(line.to, true)}`
         : `${who} changed the due day from ${formatDay(line.from, true)} to ${formatDay(line.to, true)}`;
+    case "label":
+      return `${who} ${line.added ? "added" : "removed"} the label ${line.label.name}`;
     case "assignee_left":
       return `${line.who.name} left the workspace, so this issue has no assignee`;
     case "trashed":

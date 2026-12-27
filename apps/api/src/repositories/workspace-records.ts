@@ -8,6 +8,7 @@ import { connectionRecords } from "./connection-records.ts";
 import { computerRecords } from "./computer-records.ts";
 import { fileRecords } from "./file-records.ts";
 import { issueRecords } from "./issue-records.ts";
+import { labelRecords } from "./label-records.ts";
 import { modelRecords } from "./model-records.ts";
 import { noteRecords } from "./note-records.ts";
 import { pageRecords } from "./page-records.ts";
@@ -84,6 +85,7 @@ export function workspaceRecords(
   return {
     pages: pageRecords(tx, workspaceId),
     issues: issueRecords(tx, workspaceId),
+    labels: labelRecords(tx, workspaceId),
     readRoles: readRoleRecords(tx, workspaceId),
     connections,
     models: modelRecords(tx, workspaceId),

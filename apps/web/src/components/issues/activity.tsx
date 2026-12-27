@@ -1,5 +1,5 @@
 import type { Issue, IssueActivity } from "@company/shared";
-import { Calendar, Pencil, Plus, Trash2, Undo2, UserMinus, UserRound } from "lucide-react";
+import { Calendar, Pencil, Plus, Tag, Trash2, Undo2, UserMinus, UserRound } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { PriorityIcon, StatusIcon } from "@/components/issues/icons";
 import { describeActivity } from "@/lib/issues";
@@ -11,6 +11,7 @@ const icons: Record<Exclude<IssueActivity["kind"], "status" | "priority">, Lucid
   text: Pencil,
   assignee: UserRound,
   due: Calendar,
+  label: Tag,
   assignee_left: UserMinus,
   trashed: Trash2,
   restored: Undo2,

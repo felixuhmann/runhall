@@ -600,6 +600,11 @@ export function stored(workspaceId: string) {
       where: { workspaceId },
       orderBy: { createdAt: "asc" },
     }),
+    labels: await tx.label.findMany({
+      where: { workspaceId },
+      include: { issues: true },
+      orderBy: { id: "asc" },
+    }),
     issueCounter: await tx.issueCounter.findUnique({ where: { workspaceId } }),
     skills: await tx.skill.findMany({
       where: { workspaceId },

@@ -30,6 +30,18 @@ export const day = z.iso.date().refine((value) => !value.startsWith("0000"), "Ch
 /** What people call an issue. Its prefix can change and its number cannot. */
 export const issueKey = (prefix: string, number: number) => `${prefix}-${number}`;
 
+/** A label of a workspace, which its issues can have. */
+export const label = z.object({ id, name: z.string() });
+export type Label = z.infer<typeof label>;
+const labelName = z.string().trim().min(1, "Enter a name.").max(40, "Use 40 characters or fewer.");
+/** The client picks the ID, so that repeating the request makes no second label. */
+export const createLabelInput = z.object({ id, name: labelName });
+export type CreateLabelInput = z.infer<typeof createLabelInput>;
+export const renameLabelInput = z.object({ name: labelName });
+
+/** Where an issue stands in the order by hand. Text that is compared as text, never a number. */
+const position = z.string().regex(/^\d+$/u);
+
 const issuePerson = z.object({ userId: id, name: z.string() });
 export const issueSummary = z.object({
   id,
@@ -40,6 +52,9 @@ export const issueSummary = z.object({
   /** Also someone who left, when the issue was closed before. */
   assignee: issuePerson.nullable(),
   dueOn: day.nullable(),
+  labelIds: z.array(id),
+  /** Null until someone placed it by hand. */
+  position: position.nullable(),
 });
 export type IssueSummary = z.infer<typeof issueSummary>;
 
@@ -56,6 +71,8 @@ export const issueActivity = z.discriminatedUnion("kind", [
     to: issuePerson.nullable(),
   }),
   line.extend({ kind: z.literal("due"), from: day.nullable(), to: day.nullable() }),
+  /** With the name it had then. */
+  line.extend({ kind: z.literal("label"), label, added: z.boolean() }),
   /** `who` was assigned and left the workspace. */
   line.extend({ kind: z.literal("assignee_left"), who: issuePerson }),
   line.extend({ kind: z.literal("trashed") }),
@@ -68,6 +85,8 @@ export const issue = issueSummary.extend({
   revision: z.int(),
   /** Of the title and the text. */
   lastEdit,
+  /** All of the workspace, so that an issue can be read alone. */
+  labels: z.array(label),
   activity: z.array(issueActivity),
 });
 export type Issue = z.infer<typeof issue>;
@@ -79,16 +98,31 @@ export const createIssueInput = pageTextInput.extend({
   priority: issuePriority,
   assigneeId: id.nullable(),
   dueOn: day.nullable(),
+  labelIds: z.array(id),
 });
 export type CreateIssueInput = z.infer<typeof createIssueInput>;
 /** `baseRevision` is the revision the writer started from. */
 export const saveIssueTextInput = savePageInput;
-/** `from` is the value the person saw. */
-export const changeIssueInput = z.discriminatedUnion("property", [
+/** What issues can be grouped by, so that moving one to another group changes it. */
+const groupChanges = [
   z.object({ property: z.literal("status"), from: issueStatus, to: issueStatus }),
   z.object({ property: z.literal("priority"), from: issuePriority, to: issuePriority }),
   z.object({ property: z.literal("assignee"), from: id.nullable(), to: id.nullable() }),
+  /** Adds a label, removes one or puts one in the place of another. Leaves all others alone. */
+  z.object({ property: z.literal("label"), from: id.nullable(), to: id.nullable() }),
+] as const;
+const groupChange = z.discriminatedUnion("property", groupChanges);
+export type GroupChange = z.infer<typeof groupChange>;
+/** `from` is the value the person saw. A place has none, because the last one to choose it wins. */
+export const changeIssueInput = z.discriminatedUnion("property", [
+  ...groupChanges,
   z.object({ property: z.literal("due"), from: day.nullable(), to: day.nullable() }),
+  /** With `change` both are saved or neither. */
+  z.object({
+    property: z.literal("position"),
+    to: position,
+    change: groupChange.nullable(),
+  }),
 ]);
 export type ChangeIssueInput = z.infer<typeof changeIssueInput>;
 
@@ -101,6 +135,8 @@ export const issueList = z.object({
   all: z.boolean(),
   issues: z.array(issueSummary),
   gone: z.array(id),
+  /** Always all of the workspace, by name. */
+  labels: z.array(label),
 });
 export type IssueList = z.infer<typeof issueList>;
 export const trashedIssue = z.object({
