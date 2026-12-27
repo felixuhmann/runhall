@@ -35,6 +35,7 @@ const models = [
   { id: "rereads" },
   { id: "outgrows" },
   { id: "writer" },
+  { id: "thinks" },
   { id: "slow-writer" },
   { id: "draws", architecture: { output_modalities: ["image"] } },
   { id: "lists-no-tools", supported_parameters: ["temperature"] },
@@ -108,6 +109,38 @@ const callTool = (name: string, input: object = {}) => {
     ],
   };
 };
+
+/** Thinks before each reply, and signs its tool call as Gemini does. */
+function think(messages: ChatRequest["messages"]): Reply {
+  if (messages.at(-1)?.role === "tool") {
+    return {
+      kind: "stream",
+      chunks: [
+        chunk({ role: "assistant", reasoning_content: "Thought about the result." }),
+        chunk({ content: "Thought it through." }),
+        chunk({}, "stop"),
+        usage,
+      ],
+    };
+  }
+  calls += 1;
+  const call = {
+    index: 0,
+    id: "call_" + calls,
+    type: "function",
+    function: { name: "search_pages", arguments: JSON.stringify({ query: "thoughts" }) },
+    extra_content: { google: { thought_signature: "signed-" + calls } },
+  };
+  return {
+    kind: "stream",
+    chunks: [
+      chunk({ role: "assistant", reasoning_content: "Thought about searching." }),
+      chunk({ tool_calls: [call] }),
+      chunk({}, "tool_calls"),
+      usage,
+    ],
+  };
+}
 
 const searchResult = z.object({ pages: z.array(z.object({ id: z.string() })) });
 const openedPage = z.object({ id: z.string(), title: z.string(), text: z.string() });
@@ -264,6 +297,8 @@ function work(request: ChatRequest, authorization: string): Reply | null {
           ? failure(400, "prompt is too long")
           : callTool("search_pages", { query: `step ${done + 1}` });
     }
+    case "thinks":
+      return think(messages);
     case "writer":
       return writeFor(messages);
     case "slow-writer":

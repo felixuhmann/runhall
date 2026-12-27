@@ -4,6 +4,7 @@ import { connect } from "@company/db";
 import type { Transaction } from "@company/db";
 import { endpoints, isUnderWay } from "@company/shared";
 import type {
+  AskModel,
   Conversation,
   MemberRole,
   PageAccessInput,
@@ -289,7 +290,30 @@ export async function pickModel(
       data: { contextWindow },
     }),
   );
-  await owner.ask(endpoints.setAskModel, { workspaceId }, { connectionId, model });
+  const picked = { connectionId, model };
+  await owner.ask(endpoints.setAskModel, { workspaceId }, picked);
+  return picked;
+}
+
+/**
+ * Moves a thread to another model the only way there is. Its model is removed, and the default
+ * that comes in its place has to go along with the next message.
+ */
+export async function replaceModel(
+  owner: Person,
+  asker: Person,
+  target: Target,
+  model: string,
+  options: Parameters<typeof pickModel>[3] = {},
+) {
+  const { workspaceId } = target;
+  const old = (await read(asker, target)).model;
+  const picked = await pickModel(owner, workspaceId, model, options);
+  if (old) {
+    const { connectionId, model: name } = old;
+    await owner.ask(endpoints.removeModel, { workspaceId, connectionId }, { name });
+  }
+  return picked;
 }
 
 export async function askNew(asker: Person, workspaceId: string, question: string) {
@@ -310,7 +334,8 @@ export const say = (
   target: Target,
   text: string | null,
   id: string = randomUUID(),
-) => asker.ask(endpoints.say, target, { id, text });
+  model?: AskModel,
+) => asker.ask(endpoints.say, target, { id, text, ...(model && { model }) });
 
 /** Stops the latest run. */
 export const stop = async (asker: Person, target: Target) =>

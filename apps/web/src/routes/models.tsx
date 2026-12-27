@@ -98,7 +98,7 @@ function ManageModels() {
             <EmptyState
               icon={Cpu}
               title="No models are connected"
-              body="Add a connection to choose the model that answers questions in Ask."
+              body="Add a connection to choose the models that answer questions in Ask."
             />
           )
         }
@@ -145,13 +145,17 @@ function AskModelCard({ settings: { connections, ask } }: { settings: ModelSetti
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Ask</CardTitle>
-        <CardDescription>Every question in this workspace goes to this model.</CardDescription>
+        <CardTitle>Default model</CardTitle>
+        <CardDescription>
+          New threads start on this model. Anyone can pick another one for a new thread.
+        </CardDescription>
       </CardHeader>
       <CardContent>
         <FormField
-          label="Model for Ask"
-          hint={ask ? undefined : "Ask has no model yet, so nobody can ask questions."}
+          label="Default model"
+          hint={
+            ask ? undefined : "There is no default yet, so people pick a model for each thread."
+          }
         >
           {(control) => (
             <Select
@@ -162,7 +166,7 @@ function AskModelCard({ settings: { connections, ask } }: { settings: ModelSetti
                 const option = options.find((each) => each.value === value);
                 if (option) {
                   pick.mutate(option.pick, {
-                    onSuccess: () => toast.success(`Ask now uses ${option.label}.`),
+                    onSuccess: () => toast.success(`New threads now start on ${option.label}.`),
                     onError: (error) => toast.error(explain(error)),
                   });
                 }
@@ -193,10 +197,13 @@ function BudgetCard({ settings: { connections, ask, budget, used } }: { settings
   const asked = connections
     .find(({ id }) => id === ask?.connectionId)
     ?.models.find(({ name }) => name === ask?.model);
-  if (!asked) {
+  if (connections.every(({ models }) => models.length === 0)) {
     return null;
   }
-  const unit = asked.reportsCost ? "usd" : "tokens";
+  const unit = asked?.reportsCost ? "usd" : "tokens";
+  const uncounted = connections.flatMap(({ name: connection, models }) =>
+    models.flatMap(({ name, reportsCost }) => (reportsCost ? [] : [`${name} · ${connection}`])),
+  );
   const limit = budget?.unit === unit ? ` of ${formatAmount(unit, budget.amount)}` : "";
   return (
     <Card>
@@ -226,6 +233,17 @@ function BudgetCard({ settings: { connections, ask, budget, used } }: { settings
             <AlertDescription>{explainOtherUnit(budget)}</AlertDescription>
           </Alert>
         </CardContent>
+      ) : (budget?.unit ?? unit) === "usd" && uncounted.length > 0 ? (
+        <CardContent>
+          <Alert role="note">
+            <TriangleAlert />
+            <AlertDescription>
+              Dollars here leave out {new Intl.ListFormat("en").format(uncounted)}, because{" "}
+              {uncounted.length === 1 ? "its endpoint does" : "their endpoints do"} not report
+              charges.
+            </AlertDescription>
+          </Alert>
+        </CardContent>
       ) : null}
       <BudgetDialog isOpen={isSetting} onOpenChange={setIsSetting} unit={unit} budget={budget} />
     </Card>
@@ -237,7 +255,7 @@ function explainOtherUnit({ unit, amount }: Budget): string {
   const budget = `The budget of ${formatAmount(unit, amount)}`;
   return unit === "tokens"
     ? `${budget} still applies. Setting one in US dollars replaces it.`
-    : `${budget} does not count this model, because its endpoint does not report charges. Set one in tokens.`;
+    : `${budget} does not count the default model, because its endpoint does not report charges. Set one in tokens.`;
 }
 
 function ConnectionCard({
@@ -247,7 +265,7 @@ function ConnectionCard({
   onAddModel,
 }: {
   connection: ModelConnection;
-  /** The model of this connection that Ask uses. */
+  /** The model of this connection that new threads start on. */
   asked: string | null;
   onEdit: () => void;
   onAddModel: () => void;
@@ -306,7 +324,7 @@ function ConnectionCard({
         body={
           asked === null
             ? "Its models and its stored key are deleted."
-            : `Ask uses ${asked} from this connection and stops answering until you choose another model. Its stored key is deleted.`
+            : `New threads start on ${asked} from this connection, until you choose another default. Threads on its models ask for another one. Its stored key is deleted.`
         }
         action="Remove connection"
         mutation={remove}
@@ -338,7 +356,7 @@ function ModelRow({
         <ItemTitle className="wrap-anywhere">{model}</ItemTitle>
       </ItemContent>
       <ItemActions>
-        {isAsked ? <Badge variant="secondary">Used by Ask</Badge> : null}
+        {isAsked ? <Badge variant="secondary">Default</Badge> : null}
         <Button
           variant="ghost"
           size="icon-sm"
@@ -357,8 +375,8 @@ function ModelRow({
         title={`Remove ${model}?`}
         body={
           isAsked
-            ? "Ask uses this model and stops answering until you choose another one."
-            : "You can add it again at any time."
+            ? "New threads start on this model until you choose another default. Threads on it ask for another one."
+            : "Threads on it ask for another one. You can add it again at any time."
         }
         action="Remove model"
         mutation={remove}

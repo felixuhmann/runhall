@@ -127,6 +127,13 @@ export const stepResultsQuery = (workspaceId: string, conversationId: string, po
     staleTime: Infinity,
   });
 
+/** What anyone may start a thread on. */
+export const modelChoicesQuery = (workspaceId: string) =>
+  queryOptions({
+    queryKey: [...workspaceKey(workspaceId), "model-choices"],
+    queryFn: ({ signal }) => call(endpoints.modelChoices, { workspaceId }, null, signal),
+  });
+
 export const modelsQuery = (workspaceId: string) =>
   queryOptions({
     queryKey: [...workspaceKey(workspaceId), "models"],

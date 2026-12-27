@@ -12,6 +12,7 @@ import {
   outcome,
   person,
   pickModel,
+  replaceModel,
   problem,
   read,
   requestsAbout,
@@ -192,8 +193,8 @@ describe.concurrent("Continue", () => {
     const input = { id: randomUUID(), text: "Only 2026" };
     await say(member, target, input.text, input.id);
     await untilRun(member, target, "paused");
-    await pickModel(owner, workspaceId, "steps-1");
-    await expect(say(member, target, input.text, input.id)).resolves.toMatchObject({
+    const model = await replaceModel(owner, member, target, "steps-1");
+    await expect(say(member, target, input.text, input.id, model)).resolves.toMatchObject({
       run: { status: "queued" },
     });
     const { events } = await untilRun(member, target, "complete");
@@ -210,10 +211,10 @@ describe.concurrent("Continue", () => {
     const id = randomUUID();
     await say(member, target, "Only 2026", id);
     await untilRun(member, target, "paused");
-    await pickModel(owner, workspaceId, "refuses-401");
-    await say(member, target, "Only 2026", id);
+    const model = await replaceModel(owner, member, target, "refuses-401");
+    await say(member, target, "Only 2026", id, model);
     const paused = await untilRun(member, target, "paused");
-    await expect(say(member, target, "Only 2026", id)).resolves.toEqual(paused);
+    await expect(say(member, target, "Only 2026", id, model)).resolves.toEqual(paused);
   });
 });
 
@@ -477,8 +478,10 @@ describe("a follow-up", () => {
     const before = sentTo(first).length;
 
     // More steps than one question may take, but not more for each of the two.
-    await pickModel(owner, workspaceId, "notes-40-within-1200", { contextWindow: 1200 });
-    await say(member, target, second);
+    const model = await replaceModel(owner, member, target, "notes-40-within-1200", {
+      contextWindow: 1200,
+    });
+    await say(member, target, second, undefined, model);
     const complete = await untilRun(member, target, "complete");
     expect(complete.events.at(-1)).toMatchObject({ text: "Done after 40 notes." });
     expect(complete.earlier).toEqual([run]);

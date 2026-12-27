@@ -13,7 +13,7 @@ import type {
 import { resultsIn, toScreen, usedBy } from "../domain/run.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { enter } from "./gate.ts";
-import { findAskModel } from "./models.ts";
+import { findDefaultModel, findModel, isSame } from "./models.ts";
 import { Problem } from "./problem.ts";
 import type { Actor, Runtime } from "./runtime.ts";
 
@@ -23,6 +23,7 @@ interface Target {
 }
 
 const POLL_MS = 300;
+
 /** How many conversations a list has at a time. */
 const LIST_LENGTH = 20;
 
@@ -54,6 +55,7 @@ async function describe(
   const known = new Set(all.map(({ id }) => id));
   return conversationContract.parse({
     id: conversationId,
+    model: await runs.model(conversationId),
     events: news.filter(({ runId }) => known.has(runId)).map(toScreen),
     earlier: earlier.toReversed(),
     run,
@@ -64,17 +66,29 @@ export async function ask(
   runtime: Runtime,
   actor: Actor,
   { workspaceId, conversationId }: Target,
-  { question }: AskInput,
+  { question, model }: AskInput,
 ): Promise<Conversation> {
   const { database } = runtime;
-  const found = await findAskModel(runtime, actor.id, workspaceId);
+  const found = await (model
+    ? findModel(runtime, actor.id, workspaceId, model)
+    : findDefaultModel(runtime, actor.id, workspaceId));
   await database.queue.ready();
   return enter(database, { userId: actor.id, workspaceId, lock: "shared" }, async ({ records }) => {
     const { runs } = records;
-    if ("refusal" in found && (await runs.list(conversationId)).length === 0) {
-      throw new Problem(found.refusal);
+    if ("refusal" in found) {
+      if ((await runs.list(conversationId)).length === 0) {
+        throw new Problem(found.refusal);
+      }
+    } else if (
+      !(await runs.ask(
+        actor.id,
+        { conversationId, runId: randomUUID() },
+        question,
+        found.ask.picked,
+      ))
+    ) {
+      throw new Problem("model_removed");
     }
-    await runs.ask(actor.id, { conversationId, runId: randomUUID() }, question);
     const conversation = await describe(records, conversationId);
     const [first] = conversation.events;
     if (first?.kind !== "question" || first.text !== question) {
@@ -88,18 +102,28 @@ export async function say(
   runtime: Runtime,
   actor: Actor,
   { workspaceId, conversationId }: Target,
-  { id, text }: SayInput,
+  { id, text, model }: SayInput,
 ): Promise<Conversation> {
   const { database } = runtime;
-  const found = await findAskModel(runtime, actor.id, workspaceId);
-  const checkAllowed = () => {
-    if ("refusal" in found) {
-      throw new Problem(found.refusal);
-    }
-  };
+  const request = { userId: actor.id, workspaceId };
+  const kept = await enter(database, request, ({ records }) => records.runs.model(conversationId));
+  const found = await findModel(runtime, actor.id, workspaceId, model ?? kept);
   await database.queue.ready();
-  return enter(database, { userId: actor.id, workspaceId, lock: "shared" }, async ({ records }) => {
+  return enter(database, { ...request, lock: "shared" }, async ({ records }) => {
     const { runs } = records;
+    /** The thread keeps its model. Only one that was removed is replaced, and never by itself. */
+    const checkAllowed = async () => {
+      if ("refusal" in found) {
+        throw new Problem(found.refusal);
+      }
+      const current = await runs.model(conversationId);
+      if (current && !isSame(current, found.ask.picked)) {
+        throw new Problem("changed_elsewhere");
+      }
+      if (!current && !(model && (await runs.pickModel(conversationId, model)))) {
+        throw new Problem("model_removed");
+      }
+    };
     const run = await runs.hold(conversationId);
     if (!run) {
       throw new Problem("not_found");
@@ -116,14 +140,17 @@ export async function say(
         said.runId === runId &&
         !(await runs.hasContinuedAfter({ conversationId, runId }, said.position)));
     if (status === "paused" && isContinue) {
-      checkAllowed();
+      await checkAllowed();
       const words = said ? { id: randomUUID(), text: null } : { id, text };
       await runs.continue(actor.id, { conversationId, runId, claim, reason }, words);
     } else if (!said && text !== null) {
       if (isUnderWay(status)) {
+        if (model) {
+          await checkAllowed();
+        }
         await runs.addMessage({ conversationId, runId }, { id, text });
       } else {
-        checkAllowed();
+        await checkAllowed();
         await runs.followUp(actor.id, { conversationId, runId: randomUUID() }, { id, text });
       }
     }

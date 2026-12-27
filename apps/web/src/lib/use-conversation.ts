@@ -1,9 +1,10 @@
 import { endpoints, isUnderWay } from "@company/shared";
+import type { AskModel } from "@company/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { call, codeOf, fillPath } from "./api.ts";
 import { mergeConversation, mergeResponse } from "./ask.ts";
-import { conversationQuery } from "./queries.ts";
+import { conversationQuery, modelChoicesQuery } from "./queries.ts";
 
 const RETRY_MS = 2000;
 
@@ -45,22 +46,40 @@ export function useConversation(workspaceId: string, conversationId: string) {
   return query;
 }
 
-/** Adds to a question that is under way, continues a paused one, or asks the next one. */
-export function useSay(workspaceId: string, conversationId: string) {
+/**
+ * Adds to a question that is under way, continues a paused one, or asks the next one. `model` goes
+ * along when the thread's own was removed. `onTaken` runs once the thread has it, or cannot have it.
+ */
+export function useSay(
+  workspaceId: string,
+  conversationId: string,
+  model: AskModel | null,
+  onTaken: () => void,
+) {
   const client = useQueryClient();
   // The same for every try, so that sending again says it once.
   const [id, setId] = useState(() => crypto.randomUUID());
   return useMutation({
     mutationFn: (text: string | null) =>
-      call(endpoints.say, { workspaceId, conversationId }, { id, text }),
+      call(endpoints.say, { workspaceId, conversationId }, { id, text, ...(model && { model }) }),
     onSuccess: (update) => {
       setId(crypto.randomUUID());
       const { queryKey } = conversationQuery(workspaceId, conversationId);
       client.setQueryData(queryKey, (saved) => mergeResponse(saved, update));
+      onTaken();
     },
-    onError: (error) => {
+    onError: async (error) => {
       if (codeOf(error) === "already_created") {
         setId(crypto.randomUUID());
+      }
+      if (["model_removed", "changed_elsewhere"].includes(codeOf(error) ?? "")) {
+        onTaken();
+        // The thread shows the model it has now, or none, and the picker shows what is left.
+        await Promise.all(
+          [conversationQuery(workspaceId, conversationId), modelChoicesQuery(workspaceId)].map(
+            ({ queryKey }) => client.invalidateQueries({ queryKey }),
+          ),
+        );
       }
     },
   });

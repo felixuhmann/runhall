@@ -1,13 +1,15 @@
 import { can, endpoints, isUnderWay } from "@company/shared";
-import type { AskInput, Conversation } from "@company/shared";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { SquarePen } from "lucide-react";
+import type { AskInput, AskModel, Conversation } from "@company/shared";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { SquarePen, TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { LinkButton } from "@/components/buttons";
 import { Chat } from "@/components/chat/chat";
+import { ModelName, ModelPicker, offeredBy } from "@/components/chat/model-picker";
 import { ErrorText } from "@/components/feedback";
 import { Screen } from "@/components/screen";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { call, codeOf } from "@/lib/api";
 import {
   activityOf,
@@ -18,8 +20,8 @@ import {
   messagesOf,
   turnsOf,
 } from "@/lib/ask";
-import { explain } from "@/lib/messages";
-import { conversationQuery, conversationsQuery } from "@/lib/queries";
+import { explain, pauseText } from "@/lib/messages";
+import { conversationQuery, conversationsQuery, modelChoicesQuery } from "@/lib/queries";
 import { useConversation, useSay } from "@/lib/use-conversation";
 import { LoadedScreen, useShell } from "@/routes/shell";
 
@@ -29,6 +31,11 @@ export function Ask() {
   const navigate = useNavigate();
   // The same for every try, so that sending again asks once.
   const [conversationId, setConversationId] = useState(() => crypto.randomUUID());
+  const choices = useQuery(modelChoicesQuery(workspace.id));
+  const [picked, setPicked] = useState<AskModel | null>(null);
+  const offered = offeredBy(choices.data);
+  const model =
+    picked ?? choices.data?.default ?? (offered.length === 1 ? offered[0] : undefined) ?? null;
   const ask = useMutation({
     mutationFn: (input: AskInput) =>
       call(endpoints.ask, { workspaceId: workspace.id, conversationId }, input),
@@ -36,9 +43,13 @@ export function Ask() {
       client.setQueryData(conversationQuery(workspace.id, conversationId).queryKey, conversation);
       await navigate(conversationPath(workspace.id, conversationId));
     },
-    onError: (error) => {
+    onError: async (error) => {
       if (codeOf(error) === "already_created") {
         setConversationId(crypto.randomUUID());
+      }
+      if (codeOf(error) === "model_removed") {
+        setPicked(null);
+        await client.invalidateQueries({ queryKey: modelChoicesQuery(workspace.id).queryKey });
       }
     },
   });
@@ -57,9 +68,20 @@ export function Ask() {
             </p>
           </div>
         }
-        composer={{ label: "Question", placeholder: "Ask about anything in your pages" }}
+        composer={{
+          label: "Question",
+          placeholder: "Ask about anything in your pages",
+          model: choices.data ? (
+            <ModelPicker
+              choices={choices.data}
+              value={model}
+              onOpen={() => void choices.refetch()}
+              onChange={setPicked}
+            />
+          ) : null,
+        }}
         error={ask.error ? <AskFailed error={ask.error} /> : null}
-        send={(question) => ask.mutateAsync({ question })}
+        send={(question) => ask.mutateAsync({ question, ...(model && { model }) })}
       />
     </Screen>
   );
@@ -67,7 +89,11 @@ export function Ask() {
 
 function AskFailed({ error }: { error: Error }) {
   const { workspace } = useShell();
+  const choices = useQuery({ ...modelChoicesQuery(workspace.id), enabled: false });
   const code = codeOf(error);
+  if (code === "no_model" && choices.data?.endpoints.some(({ models }) => models.length > 0)) {
+    return <ErrorText>Pick a model first.</ErrorText>;
+  }
   if (code === "no_model") {
     return (
       <ErrorText>
@@ -86,7 +112,9 @@ function AskFailed({ error }: { error: Error }) {
     <ErrorText>
       {code === "already_created"
         ? "An earlier try already sent something else. Sending now adds this too."
-        : explain(error)}
+        : code === "changed_elsewhere"
+          ? "Another window already picked a model for this thread. Sending now uses that one."
+          : explain(error)}
     </ErrorText>
   );
 }
@@ -105,7 +133,11 @@ function Thread({ conversation }: { conversation: Conversation }) {
   const { workspace } = useShell();
   const client = useQueryClient();
   const { id: conversationId, run } = conversation;
-  const say = useSay(workspace.id, conversationId);
+  const choices = useQuery(modelChoicesQuery(workspace.id));
+  const [picked, setPicked] = useState<AskModel | null>(null);
+  const say = useSay(workspace.id, conversationId, conversation.model ? null : picked, () => {
+    setPicked(null);
+  });
   // The list in the sidebar says at once that this one started, paused or ended.
   useEffect(() => {
     void client.invalidateQueries({ queryKey: conversationsQuery(workspace.id).queryKey });
@@ -148,9 +180,30 @@ function Thread({ conversation }: { conversation: Conversation }) {
             : run.status === "paused"
               ? "Add a message to continue with"
               : "Ask a follow-up",
+          model: !choices.data ? null : conversation.model ? (
+            <ModelName choices={choices.data} value={conversation.model} />
+          ) : (
+            <ModelPicker
+              choices={choices.data}
+              value={picked}
+              onOpen={() => void choices.refetch()}
+              onChange={setPicked}
+            />
+          ),
         }}
         error={
-          say.error ? (
+          conversation.model === null &&
+          !picked &&
+          (run.reason !== "model_removed" || choices.data?.endpoints.length === 0) ? (
+            <Alert>
+              <TriangleAlert />
+              <AlertDescription>
+                {choices.data?.endpoints.length === 0
+                  ? `The model of this thread was removed. ${workspace.owner.name} owns this workspace and can add another one.`
+                  : pauseText.model_removed}
+              </AlertDescription>
+            </Alert>
+          ) : say.error ? (
             <AskFailed error={say.error} />
           ) : stop.error ? (
             <ErrorText>{explain(stop.error)}</ErrorText>

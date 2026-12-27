@@ -46,7 +46,7 @@ interface Request {
   onProgress: (draft: Reply) => Promise<void>;
 }
 
-type Spent = Pick<Step, "model" | "tokens" | "cost" | "milliseconds">;
+type Spent = Pick<Step, "connectionId" | "model" | "tokens" | "cost" | "milliseconds">;
 
 /** `spent` is there when the endpoint reported it, which it can also do for a failed reply. */
 type Outcome =
@@ -169,7 +169,7 @@ export async function requestModel({
     }
     const { usage, toolCalls, finishReason, rawFinishReason } = await reply.finalStep;
     const spent = {
-      model: ask.name,
+      ...ask.picked,
       tokens: { input: usage.inputTokens ?? null, output: usage.outputTokens ?? null },
       cost: reportedCost(usage.raw),
       milliseconds: Date.now() - startedAt,

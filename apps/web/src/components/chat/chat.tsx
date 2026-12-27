@@ -48,7 +48,7 @@ export function Chat({
   ending?: string | undefined;
   /** Stands above the composer while there are no messages. */
   welcome?: ReactNode;
-  composer: { label: string; placeholder: string };
+  composer: { label: string; placeholder: string; model?: ReactNode };
   error?: ReactNode;
   send: (text: string) => Promise<Conversation>;
   stop?: () => Promise<Conversation>;

@@ -8,6 +8,7 @@ import {
   reasonToPause,
   stepsSinceContinue,
   toMessages,
+  withoutOldReasoning,
 } from "../domain/run.ts";
 import type { Draft, Reason } from "../domain/run.ts";
 import type { Delivery, Job } from "../repositories/queue.ts";
@@ -17,7 +18,7 @@ import { askTools } from "./ask-tools.ts";
 import { logFailure } from "./failure-log.ts";
 import { enter } from "./gate.ts";
 import { INSTRUCTIONS, requestModel, TICK_MS } from "./model-request.ts";
-import { findAskModel } from "./models.ts";
+import { findModel, isSame } from "./models.ts";
 import { isProblem } from "./problem.ts";
 import type { Runtime } from "./runtime.ts";
 
@@ -72,17 +73,28 @@ async function nextRequest(work: Work): Promise<boolean> {
   const { userId, workspaceId, runId } = job;
   const run = asAsker(runtime, job);
 
-  const found = await findAskModel(runtime, userId, workspaceId);
+  const picked = await run((runs) => runs.model(claim.conversationId));
+  const found = await findModel(runtime, userId, workspaceId, picked);
   if ("refusal" in found) {
     return pause(work, found.refusal);
   }
   const { ask } = found;
-  // The last look before the request, so that nothing more goes out after Stop or without access.
-  const saved = await run(async (runs) =>
-    (await runs.holds(claim)) ? runs.events(claim.conversationId) : null,
+  // The last look before the request, so that nothing more goes out after Stop, without access or
+  // to a model that was removed.
+  const last = await run(async (runs) =>
+    (await runs.holds(claim))
+      ? {
+          picked: await runs.model(claim.conversationId),
+          saved: await runs.events(claim.conversationId),
+        }
+      : null,
   );
-  if (!saved) {
+  if (!last) {
     return false;
+  }
+  const { saved } = last;
+  if (!last.picked || !isSame(last.picked, ask.picked)) {
+    return true;
   }
   const own = saved.filter((row) => row.runId === runId);
   const reason = reasonToPause(own, claim.claim, runtime.limits.steps);
@@ -90,11 +102,12 @@ async function nextRequest(work: Work): Promise<boolean> {
     return pause(work, reason);
   }
 
-  const messages = toMessages(saved);
+  const kept = withoutOldReasoning(saved, { runId, model: ask.picked });
+  const messages = toMessages(kept);
   const { contextWindow } = ask;
   const older = hasNewSummary(saved) ? null : findOlder(messages);
   const isFull =
-    contextWindow !== null && contextSize(saved, messages) >= contextWindow * CONTEXT_SHARE;
+    contextWindow !== null && contextSize(saved, kept, messages) >= contextWindow * CONTEXT_SHARE;
   const toSummarize = work.isTooLong || isFull ? older : null;
   const isLast = stepsSinceContinue(own) === runtime.limits.steps - 1;
 

@@ -91,6 +91,7 @@ describe.concurrent("asking", () => {
 
     await expect(untilRun(member, target, "complete")).resolves.toEqual({
       id: target.conversationId,
+      model: { connectionId: expect.any(String), model: "researcher" },
       events: [
         { position: 1, kind: "question", text: "Why did the launch move?" },
         {
@@ -125,6 +126,7 @@ describe.concurrent("asking", () => {
     const { log } = await stored(workspaceId);
     expect(log.at(-1)?.content).toEqual({
       messages: [{ role: "assistant", content: [expect.objectContaining({ type: "text" })] }],
+      connectionId: expect.any(String),
       model: "researcher",
       instructions: expect.any(Number),
       seen: 3,
@@ -252,7 +254,7 @@ describe.concurrent("asking", () => {
       null,
     );
     const { run } = await untilRun(member, target, "paused");
-    expect(run.reason).toBe("no_model");
+    expect(run.reason).toBe("model_removed");
 
     await expect(
       member.ask(endpoints.ask, target, { question: "How long?" }),
@@ -392,7 +394,7 @@ describe("access that ends between two steps", () => {
         expect(requestsAbout(question)).toHaveLength(1);
       });
       await unrestricted(async (tx) => {
-        await tx.$executeRaw`LOCK TABLE ask_model IN ACCESS EXCLUSIVE MODE`;
+        await tx.$executeRaw`LOCK TABLE model_connection IN ACCESS EXCLUSIVE MODE`;
         await untilBlocked(tx);
         await (what === "stops the run"
           ? stop(member, target)
@@ -455,7 +457,7 @@ describe.concurrent("stopping", () => {
   });
 
   it("does not reach a follow-up when it arrives late", async () => {
-    const workspaceId = await team("steps-1-every-300");
+    const workspaceId = await team("steps-1-every-1000");
     const target = await askNew(member, workspaceId, "Is it done?");
     const { run } = await untilRun(member, target, "complete");
     await say(member, target, "And now?");
@@ -520,7 +522,6 @@ describe.concurrent("a follow-up", () => {
     const target = await askNew(member, workspaceId, first);
     await untilDraft(member, target, "Thought 2.");
     const stopped = await stop(member, target);
-    await pickModel(owner, workspaceId, "researcher");
     await say(member, target, "Shorter?");
     const { earlier } = await untilRun(member, target, "complete");
     expect(earlier).toEqual([stopped.run]);
@@ -608,9 +609,9 @@ describe.concurrent("a follow-up", () => {
     );
     const input = { id: randomUUID(), text: "And now?" };
     await expect(outcome(member.call(endpoints.say, target, input))).resolves.toEqual(
-      problem(409, "no_model"),
+      problem(409, "model_removed"),
     );
-    await expect(read(member, target)).resolves.toEqual(complete);
+    await expect(read(member, target)).resolves.toEqual({ ...complete, model: null });
   });
 
   it("tells a browser that missed the end of the first run how it ended", async () => {

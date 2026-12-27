@@ -22,6 +22,7 @@ import {
   joinPreview,
   me,
   member,
+  modelChoices,
   modelSettings,
   movePageInput,
   page,
@@ -266,10 +267,19 @@ export const endpoints = {
     input: conversationsInput,
     output: conversationList,
   },
+  /** For everyone in the workspace. */
+  modelChoices: {
+    method: "GET",
+    path: `${workspacePath}/model-choices`,
+    input: nothing,
+    output: modelChoices,
+  },
   /**
    * The client picks the ID, so repeating the request returns the same conversation. Repeating it
-   * with another question answers `already_created`. Answers `no_model` when the owner picked none
-   * and `budget_used_up` when the workspace has used what the owner allows in a month.
+   * with another question answers `already_created`. Answers `no_model` when it names
+   * none and the owner picked no default, `model_removed` when the one it names is gone, and
+   * `budget_used_up` when the workspace has used what the owner
+   * allows in a month.
    */
   ask: { method: "PUT", path: conversationPath, input: askInput, output: conversation },
   conversation: { method: "GET", path: conversationPath, input: nothing, output: conversation },
@@ -294,7 +304,8 @@ export const endpoints = {
   /**
    * Adds to a run that is under way, continues one that is paused, and asks a follow-up when the
    * last one has ended. Repeating the request does it once. Repeating it with another text answers
-   * `already_created`. Continuing and following up refuse like `ask`.
+   * `already_created`. Continuing and following up refuse like `ask`, and with `model_removed` as
+   * long as the thread has no model. A model other than the thread's answers `changed_elsewhere`.
    */
   say: {
     method: "POST",
@@ -328,7 +339,7 @@ export const endpoints = {
     input: saveConnectionInput,
     output: connectionResult,
   },
-  /** Ask has no model afterwards if it used one of this connection. */
+  /** Threads on its models need another one afterwards, and so does the default. */
   removeConnection: { method: "DELETE", path: connectionPath, input: nothing, output: nothing },
   /** What the endpoint lists, without models that cannot do the work. Empty when it has no list. */
   offeredModels: {

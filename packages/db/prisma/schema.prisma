@@ -309,6 +309,7 @@ model Model {
 
   connection ModelConnection @relation(fields: [workspaceId, connectionId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
   askedBy    AskModel[]
+  threads    Conversation[]
 
   @@id([workspaceId, connectionId, name])
   @@map("model")
@@ -358,14 +359,19 @@ model ModelUsage {
 
 /// Belongs to one person and ends with their membership. Nobody else can see it, nor its runs and events.
 model Conversation {
-  workspaceId String   @map("workspace_id") @db.Uuid
+  workspaceId  String   @map("workspace_id") @db.Uuid
   /// Chosen by whoever asks, so that repeating the request finds it.
-  id          String   @db.Uuid
-  userId      String   @map("user_id") @db.Uuid
-  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  id           String   @db.Uuid
+  userId       String   @map("user_id") @db.Uuid
+  /// The model it runs on. Both are null once that model was removed.
+  connectionId String?  @map("connection_id") @db.Uuid
+  model        String?
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  asker Membership @relation(fields: [workspaceId, userId], references: [workspaceId, userId], onDelete: Cascade, onUpdate: NoAction)
-  runs  Run[]
+  asker  Membership @relation(fields: [workspaceId, userId], references: [workspaceId, userId], onDelete: Cascade, onUpdate: NoAction)
+  /// The migration sets only `connectionId` and `model` to null.
+  picked Model?     @relation(fields: [workspaceId, connectionId, model], references: [workspaceId, connectionId, name], onDelete: SetNull, onUpdate: NoAction)
+  runs   Run[]
 
   @@id([workspaceId, id])
   @@index([workspaceId, userId])

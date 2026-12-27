@@ -5,6 +5,7 @@ import {
   MODELS,
   addPage,
   callApi,
+  confirm,
   heading,
   pickModel,
   setBudget,
@@ -53,9 +54,11 @@ test("a member asks, leaves, returns to the answer and opens the page it names",
   await mira.getByRole("dialog").getByRole("button", { name: "Add connection" }).click();
   await mira.getByRole("combobox", { name: "Models" }).fill("slow-researcher");
   await mira.getByRole("option", { name: "slow-researcher" }).first().click();
-  await mira.getByRole("combobox", { name: "Model for Ask" }).click();
+  await mira.getByRole("combobox", { name: "Default model" }).click();
   await mira.getByRole("option", { name: "slow-researcher · Scripted" }).click();
-  await expect(mira.getByText("Ask now uses slow-researcher · Scripted.")).toBeVisible();
+  await expect(
+    mira.getByText("New threads now start on slow-researcher · Scripted."),
+  ).toBeVisible();
 
   await ana.getByRole("button", { name: "Send" }).click();
   await openSteps(ana);
@@ -84,6 +87,80 @@ test("a member asks, leaves, returns to the answer and opens the page it names",
   await expect(returned.getByRole("button", { name: "Stop" })).toHaveCount(0);
   await answer.getByRole("link", { name: "Launch plan" }).click();
   await expect(heading(returned, "Launch plan")).toBeVisible();
+});
+
+test("a member starts a thread on another endpoint, and picks again once its model is removed", async ({
+  team: { mira, ana, workspace },
+}) => {
+  await pickModel(mira, workspace, "researcher");
+  const target = { workspaceId: workspaceIn(workspace), connectionId: crypto.randomUUID() };
+  const second = { name: "Second", address: MODELS + "/second", key: null };
+  await callApi(mira, endpoints.saveConnection, target, second);
+  await callApi(mira, endpoints.addModel, target, { name: "steps-0" });
+
+  await ana.goto(workspace + "/brain/ask");
+  await ana.getByRole("button", { name: "Model: researcher" }).click();
+  await expect(ana.getByRole("option", { name: /researcher\s*Default/u })).toBeVisible();
+  await ana.keyboard.type("steps");
+  await expect(ana.getByRole("option", { name: /^Second/u })).toBeVisible();
+  await expect(ana.getByRole("option", { name: /^Scripted/u })).toHaveCount(0);
+  await ana.keyboard.press("Enter");
+  await ana.getByLabel("Question").fill("Which endpoint answers?");
+  await ana.keyboard.press("Enter");
+  await expect(ana.getByRole("region", { name: "Answer" })).toHaveText("Done after 0 steps.");
+  await expect(ana.getByRole("button", { name: /^Model:/u })).toHaveCount(0);
+  await expect(ana.getByText("steps-0 · Second", { exact: true })).toBeVisible();
+
+  await mira.goto(workspace + "/settings/models");
+  await mira.getByRole("button", { name: "Remove steps-0" }).click();
+  await confirm(mira, "Remove model");
+  await expect(mira.getByText("steps-0 was removed.")).toBeVisible();
+
+  // The open window learns it from the refusal, and keeps what was typed.
+  await ana.getByLabel("Message").fill("And who decided?");
+  await ana.keyboard.press("Enter");
+  await expect(ana.getByText("The model of this thread was removed.")).toBeVisible();
+  await expect(ana.getByLabel("Message")).toHaveValue("And who decided?");
+  await ana.getByRole("button", { name: "Pick a model" }).click();
+  await ana.getByRole("option", { name: /researcher/u }).click();
+  await ana.getByLabel("Message").focus();
+  await ana.keyboard.press("Enter");
+  await expect(ana.getByRole("region", { name: "Answer" }).last()).toHaveText(
+    "The pages do not say.",
+  );
+  await expect(ana.getByText("researcher", { exact: true })).toBeVisible();
+
+  await mira.getByRole("button", { name: "Remove researcher" }).click();
+  await confirm(mira, "Remove model");
+  await expect(mira.getByText("researcher was removed.")).toBeVisible();
+  await ana.getByLabel("Message").fill("And then?");
+  await ana.keyboard.press("Enter");
+  await expect(ana.getByText("Mira Klein owns this workspace and can add another")).toBeVisible();
+});
+
+test("a run whose model is removed pauses, and continues with the one picked next", async ({
+  team: { mira, ana, workspace },
+}) => {
+  await pickModel(mira, workspace, "researcher");
+  const target = { workspaceId: workspaceIn(workspace), connectionId: crypto.randomUUID() };
+  const second = { name: "Second", address: MODELS + "/second", key: null };
+  await callApi(mira, endpoints.saveConnection, target, second);
+  await callApi(mira, endpoints.addModel, target, { name: "steps-20-every-200" });
+
+  await ana.goto(workspace + "/brain/ask");
+  await ana.getByRole("button", { name: "Model: researcher" }).click();
+  await ana.keyboard.type("steps");
+  await ana.keyboard.press("Enter");
+  await ana.getByLabel("Question").fill("How long?");
+  await ana.keyboard.press("Enter");
+  await expect(ana.getByRole("button", { name: "Stop" })).toBeVisible();
+  await callApi(mira, endpoints.removeConnection, target, null);
+  await expect(ana.getByRole("status")).toContainText("The model of this thread was removed.");
+  await ana.getByRole("button", { name: "Pick a model" }).click();
+  await ana.getByRole("option", { name: /researcher/u }).click();
+  await ana.getByRole("button", { name: "Continue" }).click();
+  await expect(ana.getByText("researcher", { exact: true })).toBeVisible();
+  await expect(ana.getByRole("region", { name: "Answer" })).toHaveText("The pages do not say.");
 });
 
 test("Stop keeps the text so far", async ({ solo: { page, workspace } }) => {
