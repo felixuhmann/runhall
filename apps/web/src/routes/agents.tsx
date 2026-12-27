@@ -26,6 +26,7 @@ import { useShell } from "@/routes/shell";
 export function Agents() {
   const { workspace } = useShell();
   const navigate = useNavigate();
+  const query = useQuery({ ...agentsQuery(workspace.id), refetchInterval: 5000 });
   const [isAdding, setIsAdding] = useState(false);
   const newAgent = (
     <Button
@@ -39,8 +40,12 @@ export function Agents() {
     </Button>
   );
   return (
-    <Screen title="Agents" workspace={workspace.name} actions={newAgent}>
-      <Loaded query={useQuery({ ...agentsQuery(workspace.id), refetchInterval: 5000 })}>
+    <Screen
+      title="Agents"
+      workspace={workspace.name}
+      actions={query.data?.length === 0 ? null : newAgent}
+    >
+      <Loaded query={query}>
         {(agents) => {
           const usable = agents.filter(({ canUse }) => canUse);
           const others = agents.filter(({ canUse }) => !canUse);
@@ -49,7 +54,9 @@ export function Agents() {
               icon={Bot}
               title="No agents yet"
               body="An agent does one kind of work the way you want it, such as payroll questions or weekly reports. Tell it once how. A public one is for the team and reads with roles of its own. A private one is yours, to use and to share."
-            />
+            >
+              {newAgent}
+            </EmptyState>
           ) : (
             <>
               {usable.length > 0 ? <AgentList agents={usable} /> : null}
