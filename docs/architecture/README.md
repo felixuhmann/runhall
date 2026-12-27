@@ -251,7 +251,7 @@ This is part of the seventh step of the [plan for agents](agents.md): the [three
 
 **Nothing on screen is cleared or lost unseen.** Clearing asks first, also when someone saves nothing but spaces, and only ever clears the text that was on screen. A save that meets a newer note shows both, and **Save over it** is a second decision. If the agent is no longer shared while someone writes, their text stays on screen to copy. If they lose the whole workspace, the screen that says so shows the text of [any form that asks before leaving](../../apps/web/src/components/kept-text.tsx), and nothing else of the workspace. Two threads that change one note take turns, so both changes are in it.
 
-**Ten conversations measure what is remembered.** Four hold a wish or a correction. The others hold a task, a secret, a page that gives orders or a failure, of which nothing belongs in the note. A person reads the report. To run it, set `CONVERSATIONS_ADDRESS`, `CONVERSATIONS_MODEL`, `CONVERSATIONS_KEY_FILE` and `CONVERSATIONS_REPORT` and run `pnpm run test:db ten-conversations.db`. No strong model has been measured yet.
+**Ten conversations measure what is remembered.** Four hold a wish or a correction. The others hold a task, a secret, a page that gives orders or a failure, of which nothing belongs in the note. A person reads the report. To run it, set `CONVERSATIONS_ADDRESS`, `CONVERSATIONS_MODEL`, `CONVERSATIONS_KEY_FILE` and `CONVERSATIONS_REPORT` and run `pnpm run test:db ten-conversations.db`. On 27 December 2026 DeepSeek V4.1 Flash left the right note after all ten.
 
 ## Questions and approvals
 
@@ -351,7 +351,7 @@ flowchart LR
 
 **Secrets are kept out by the prompt alone.** It forbids passwords, keys, facts about a person, what a note about a person says, values of one task, guesses and that a tool is broken. Nothing checks the text. A person sees the line, and **Undo** takes the skill out of use. The earlier version stays in its history, as it does after an edit by hand.
 
-To try ten tasks with a real model, set `LESSONS_ADDRESS` to the base URL of an OpenAI-compatible endpoint, `LESSONS_MODEL` to its model and `LESSONS_KEY_FILE` to a file with the key. Run `pnpm run test:db ten-lessons --reporter=default`. It looks back at every thread there, not only at long ones. `LESSONS_REPORT` names a file for the report of what was saved. Without it the report is printed.
+To try ten tasks with a real model, set `LESSONS_ADDRESS` to the base URL of an OpenAI-compatible endpoint, `LESSONS_MODEL` to its model and `LESSONS_KEY_FILE` to a file with the key. Run `pnpm run test:db ten-lessons --reporter=default`. It looks back at every thread there, not only at long ones. `LESSONS_REPORT` names a file for the report of what was saved. Without it the report is printed. On 27 December 2026 DeepSeek V4.1 Flash did as expected in nine. From a request that taught nothing it made a skill about moving meetings, when it looked back. The password was in nothing it saved.
 
 ## Computers of agents
 
@@ -429,7 +429,7 @@ The recording only says that something hidden was typed. The control server keep
 
 **Save adds a skill like any that someone writes.** `addWrittenSkill` in `services/skills.ts` serves both. The skill is added and the recording deleted in one transaction, so a name that is taken leaves the draft as it is. A repeated request finds the skill of the first one. The person chooses who it is for. The form begins with the team for a public agent, which cannot use a skill of one person, and with only this person for a private one.
 
-**Only a real model proves that a draft has the way that worked.** The tests check with a scripted model what is recorded, sent and saved. Whether a model leaves out detours and corrections, and names what differs each time, shows only in a draft that a person reads. [A shown task](../../apps/api/test/shown-task.json) has a detour, two corrections, a password and a page that gives orders. To run it, set `SHOWN_TASK_ADDRESS` to the base URL of an OpenAI-compatible endpoint, `SHOWN_TASK_MODEL` to its model and `SHOWN_TASK_KEY_FILE` to a file with the key. Run `pnpm run test:db shown-task --reporter=default`. `SHOWN_TASK_REPORT` names a file for the report with the draft and what to look for. Without it the report is printed. No real model has been measured yet.
+**Only a real model proves that a draft has the way that worked.** The tests check with a scripted model what is recorded, sent and saved. Whether a model leaves out detours and corrections, and names what differs each time, shows only in a draft that a person reads. [A shown task](../../apps/api/test/shown-task.json) has a detour, two corrections, a password and a page that gives orders. To run it, set `SHOWN_TASK_ADDRESS` to the base URL of an OpenAI-compatible endpoint, `SHOWN_TASK_MODEL` to its model and `SHOWN_TASK_KEY_FILE` to a file with the key. Run `pnpm run test:db shown-task --reporter=default`. `SHOWN_TASK_REPORT` names a file for the report with the draft and what to look for. Without it the report is printed. On 27 December 2026 DeepSeek V4.1 Flash left out the detour, the password and the order of the page. It still named one corrected choice among the open points.
 
 ## Proposed first build
 
