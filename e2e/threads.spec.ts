@@ -254,3 +254,28 @@ test.describe("in Tokyo", () => {
     await expect(side.getByRole("button", { name: "Actions for this thread" })).toHaveCount(0);
   });
 });
+
+test("a thread that waits for an answer cannot be settled, but it can be put off", async ({
+  team: { mira, ana, workspace },
+}) => {
+  const agentId = await helpdesk(mira, workspace, "teammate");
+  const questions = [{ question: "Which month?", choices: ["May", "June"] }];
+  const asks = JSON.stringify([{ name: "ask_person", input: { questions } }]);
+  const payroll = await thread(mira, workspace, agentId, `Payroll. Calls: ${asks}`);
+  await Promise.all([mira.goto(payroll), ana.goto(payroll)]);
+  const row = group(mira, "Active").getByRole("listitem").filter({ hasText: "Payroll." });
+  await expect(row.getByRole("img", { name: "Waiting for someone" })).toBeVisible();
+
+  await row.getByRole("link").hover();
+  await row.getByRole("button", { name: /^Settle/u }).click();
+  await expect(toast(mira, "Waiting for your answer in “Which month?”.")).toBeVisible();
+  await expect(row).toBeVisible();
+
+  await choose(mira, "Actions for this thread", "Snooze");
+  await mira.getByRole("menuitem", { name: /^Tomorrow/u }).click();
+  await expect(bar(ana)).toContainText(/Snoozed by Mira Klein until/u, { timeout: 10_000 });
+  await ana.getByRole("button", { name: "June" }).click();
+  await expect(bar(ana)).not.toContainText("Snoozed by");
+  await expect(bar(mira)).not.toContainText("Snoozed by", { timeout: 10_000 });
+  await expect(row.getByRole("img", { name: "Waiting for someone" })).toHaveCount(0);
+});
