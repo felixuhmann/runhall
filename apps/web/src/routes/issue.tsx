@@ -1,4 +1,4 @@
-import { issueKey } from "@company/shared";
+import { VIEW_FILTER, issueKey } from "@company/shared";
 import type { Issue } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, ChevronUp, Link2, MoreHorizontal, Plus, Trash2 } from "lucide-react";
@@ -197,7 +197,7 @@ function Actions({
     setAsking({ what, issues: [issue] });
   };
   const add = () => {
-    setStart(startIn(viewOf(address), me.user.id));
+    setStart(startIn(VIEW_FILTER[viewOf(address)], me.user.id));
   };
   const go = (to: number | undefined) => {
     if (to !== undefined) {

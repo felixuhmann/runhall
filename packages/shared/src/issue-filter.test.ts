@@ -9,11 +9,12 @@ import {
   issueFilter,
   issueView,
   matches,
+  namesIn,
   noFilter,
   positionBetween,
   todayIn,
 } from "./issue-filter.ts";
-import type { FilterContext, IssueArrangement, IssueFilter } from "./issue-filter.ts";
+import type { IssueArrangement, IssueFilter, Looker } from "./issue-filter.ts";
 import { issuePriority, issueStatus } from "./issue-contracts.ts";
 import type { IssueSummary } from "./issue-contracts.ts";
 
@@ -23,16 +24,19 @@ const [mira, zoe, bug, design] = [
   "00000000-0000-4000-8000-00000000000a",
   "00000000-0000-4000-8000-00000000000b",
 ];
-const context: FilterContext = {
-  me: mira,
-  today: "2027-01-06",
-  names: new Map([
-    [mira, "mira"],
-    [zoe, "Zoe"],
-    [bug, "Bug"],
-    [design, "Design"],
-  ]),
-};
+const looker: Looker = { me: mira, today: "2027-01-06" };
+const namesOf = (issues: Array<IssueSummary>) =>
+  namesIn(
+    issues,
+    [
+      { userId: mira, name: "mira" },
+      { userId: zoe, name: "Zoe" },
+    ],
+    [
+      { id: bug, name: "Bug" },
+      { id: design, name: "Design" },
+    ],
+  );
 const issue = (number: number, rest: Partial<IssueSummary> = {}): IssueSummary => ({
   id: `id-${number}`,
   number,
@@ -53,19 +57,21 @@ const arrangement = (rest: Partial<IssueArrangement> = {}): IssueArrangement => 
   ...rest,
 });
 const shape = (issues: Array<IssueSummary>, rest: Partial<IssueArrangement> = {}) =>
-  arrange(issues, arrangement(rest), context).map(
+  arrange(issues, arrangement(rest), looker, namesOf(issues)).map(
     (group) => [group.key, group.issues.map(({ number }) => number)] as const,
   );
-const found = (issues: Array<IssueSummary>, filter: Partial<IssueFilter>, given = context) =>
+const found = (issues: Array<IssueSummary>, filter: Partial<IssueFilter>, given = looker) =>
   issues.flatMap((each) => (matches(each, { ...noFilter, ...filter }, given) ? [each.number] : []));
 const on = (...days: Array<string>) =>
   days.map((dueOn, index) => issue(days.length - index, { dueOn }));
 const days = (issues: Array<IssueSummary>, today: string, due: IssueFilter["due"]) =>
   issues.flatMap((each) =>
-    matches(each, { ...noFilter, due }, { ...context, today }) ? [each.dueOn] : [],
+    matches(each, { ...noFilter, due }, { ...looker, today }) ? [each.dueOn] : [],
   );
 const order = (issues: Array<IssueSummary>, by: IssueArrangement["order"]) =>
-  flat(arrange(issues, arrangement({ order: by }), context)).map(({ number }) => number);
+  flat(arrange(issues, arrangement({ order: by }), looker, namesOf(issues))).map(
+    ({ number }) => number,
+  );
 
 describe("a filter", () => {
   const issues = [
@@ -86,7 +92,7 @@ describe("a filter", () => {
   });
 
   it("finds nothing for me when nobody looks", () => {
-    expect(found(issues, { assignee: ["me"] }, { ...context, me: null })).toEqual([]);
+    expect(found(issues, { assignee: ["me"] }, { ...looker, me: null })).toEqual([]);
   });
 
   it("is complete when it is stored, and keeps no word it does not know", () => {
@@ -190,15 +196,20 @@ describe("groups", () => {
       [zoe, [5]],
       ["none", [6]],
     ]);
+    const called = (group: IssueArrangement["group"]) =>
+      arrange(issues, arrangement({ group }), looker, namesOf(issues)).map(({ name }) => name);
+    expect(called("assignee")).toEqual(["mira", "Nora", "Nora", "Zoe", null]);
+    expect(called("label")).toEqual(["Bug", "Design", null]);
+    expect(called("status")).toEqual([null]);
     const byLabel = arrangement({ group: "label" });
     expect(shape(issues, { group: "label" })).toEqual([
       [bug, [5]],
       [design, [5, 3]],
       ["none", [6, 4, 2]],
     ]);
-    expect(flat(arrange(issues, byLabel, context)).map(({ number }) => number)).toEqual([
-      5, 3, 6, 4, 2,
-    ]);
+    expect(
+      flat(arrange(issues, byLabel, looker, namesOf(issues))).map(({ number }) => number),
+    ).toEqual([5, 3, 6, 4, 2]);
   });
 });
 
@@ -216,16 +227,17 @@ it("shows the same issues in every grouping, order and layout", () => {
     }),
   );
   const filter = { ...noFilter, priority: ["high" as const, "none" as const] };
+  const names = namesOf(issues);
   for (const view of issueView.options) {
     const filters = [VIEW_FILTER[view], filter];
     const expected = issues
-      .filter((each) => filters.every((one) => matches(each, one, context)))
+      .filter((each) => filters.every((one) => matches(each, one, looker)))
       .map(({ id }) => id);
     expect(expected.length).toBeGreaterThan(0);
     for (const group of issueGroup.options) {
       for (const order of issueOrder.options) {
         for (const layout of issueLayout.options) {
-          const groups = arrange(issues, { filters, group, order, layout }, context);
+          const groups = arrange(issues, { filters, group, order, layout }, looker, names);
           const shown = flat(groups).map(({ id }) => id);
           expect(shown).toHaveLength(expected.length);
           expect(new Set(shown)).toEqual(new Set(expected));
@@ -256,6 +268,14 @@ describe("an order", () => {
     expect(order([top, bottom, four, three], "manual")).toEqual([5000, 4, 3, 4999]);
     const one = issue(1, { position: positionBetween(four, three) });
     expect(order([top, bottom, four, three, one], "manual")).toEqual([5000, 4, 1, 3, 4999]);
+  });
+
+  it("by hand takes no more digits than it needs", () => {
+    const [low, high] = [issue(1, { position: "1" }), issue(2, { position: "2" })];
+    expect(positionBetween(low, high)).toHaveLength(2);
+    expect(
+      order([high, low, issue(3, { position: positionBetween(low, high) })], "manual"),
+    ).toEqual([1, 3, 2]);
   });
 
   it.each([

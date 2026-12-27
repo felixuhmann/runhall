@@ -12,7 +12,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@/components/ui/sidebar";
-import { isIn, issuesPath, useIssueAddress, viewName } from "@/lib/issues";
+import { isIn, issuesPath, lookerAt, useIssueAddress, viewName } from "@/lib/issues";
 import type { IssueAddress } from "@/lib/issues";
 import { issuesQuery } from "@/lib/queries";
 
@@ -24,9 +24,10 @@ const views: Array<{ view: IssueView; icon: LucideIcon }> = [
 ];
 
 export function IssuesPanel({ me, workspace }: { me: Me; workspace: Workspace }) {
-  const { data } = useQuery(issuesQuery(workspace.id));
+  const { data, dataUpdatedAt } = useQuery(issuesQuery(workspace.id));
+  const looker = lookerAt(me, workspace, dataUpdatedAt);
   const countIn = (view: IssueView) =>
-    data?.issues.filter((issue) => isIn(view, issue, me.user.id)).length;
+    data?.issues.filter((issue) => isIn(view, issue, looker)).length;
   return (
     <>
       <SidebarContent>

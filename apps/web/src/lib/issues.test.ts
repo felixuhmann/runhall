@@ -1,4 +1,4 @@
-import { arrange, flat } from "@company/shared";
+import { VIEW_FILTER, arrange, flat, noFilter } from "@company/shared";
 import type {
   ArrangedGroup,
   IssueGroup,
@@ -9,10 +9,12 @@ import type {
 } from "@company/shared";
 import { describe, expect, it } from "vite-plus/test";
 import {
+  arrangementOf,
   describeActivity,
   describeLeaving,
   describeRefusal,
   formatDay,
+  hasFilter,
   isIn,
   issuePath,
   issuesPath,
@@ -38,8 +40,14 @@ const issue = (number: number, rest: Partial<IssueSummary> = {}): IssueSummary =
   ...rest,
 });
 const mira = { userId: "mira", name: "Mira" };
-const within = (group: IssueGroup, key: string) => startIn("mine", "mira", { group, key });
-const to = (key: string, issues: Array<IssueSummary> = []): ArrangedGroup => ({ key, issues });
+const within = (group: IssueGroup, key: string) =>
+  startIn(VIEW_FILTER.mine, "mira", { group, key });
+const to = (key: string, issues: Array<IssueSummary> = []): ArrangedGroup => ({
+  key,
+  name: null,
+  issues,
+});
+const looker = { me: "mira", today: "2027-01-05" };
 const opened = (path: string) => readAddress(new URL(path, "http://runhall.test"));
 const answer = (rest: Partial<IssueList>): IssueList => ({
   cursor: "20",
@@ -103,7 +111,7 @@ describe("a view", () => {
     issue(1, { status: "duplicate" }),
   ];
   const numbers = (view: IssueView) =>
-    issues.flatMap((each) => (isIn(view, each, "mira") ? [each.number] : []));
+    issues.flatMap((each) => (isIn(view, each, looker) ? [each.number] : []));
 
   it("holds what belongs to it", () => {
     expect(numbers("active")).toEqual([5, 4, 3, 2]);
@@ -114,10 +122,7 @@ describe("a view", () => {
 
   it("knows what stands before and after an issue, and when it is not there", () => {
     const both = issue(3);
-    const groups = [
-      { key: "bug", issues: [issue(5), both] },
-      { key: "idea", issues: [both, issue(4)] },
-    ];
+    const groups = [to("bug", [issue(5), both]), to("idea", [both, issue(4)])];
     expect([5, 3, 4, 6].map((number) => placeIn(groups, number))).toEqual([
       { position: 1, count: 3, previous: undefined, next: 3 },
       { position: 2, count: 3, previous: 5, next: 4 },
@@ -128,9 +133,15 @@ describe("a view", () => {
 
   it("gives its own values to an issue that is added in it, or those of a group", () => {
     const plain = { status: "todo", priority: "none", assigneeId: null, labelIds: [] };
-    expect(startIn("all", "mira")).toEqual(plain);
-    expect(startIn("backlog", "mira")).toEqual({ ...plain, status: "backlog" });
-    expect(startIn("mine", "mira")).toEqual({ ...plain, assigneeId: "mira" });
+    expect(startIn(VIEW_FILTER.all, "mira")).toEqual(plain);
+    expect(startIn(VIEW_FILTER.backlog, "mira")).toEqual({ ...plain, status: "backlog" });
+    expect(startIn(VIEW_FILTER.mine, "mira")).toEqual({ ...plain, assigneeId: "mira" });
+    expect(startIn(VIEW_FILTER.active, "mira")).toEqual(plain);
+    expect(startIn({ ...noFilter, status: ["done"], assignee: ["me", "none"] }, "mira")).toEqual({
+      ...plain,
+      status: "done",
+      assigneeId: "mira",
+    });
     expect(within("status", "done")).toMatchObject({ status: "done", assigneeId: "mira" });
     expect(within("priority", "high")).toMatchObject({ priority: "high" });
     expect(within("assignee", "sam")).toMatchObject({ assigneeId: "sam" });
@@ -274,6 +285,24 @@ describe("the address of a list", () => {
     expect(opened(path)).toEqual(shown);
   });
 
+  it("holds the filter of the view beside that of the person", () => {
+    const mine = opened("/x?view=mine&priority=high&group=label&order=due&layout=board");
+    expect(arrangementOf(mine)).toEqual({
+      filters: [VIEW_FILTER.mine, { ...noFilter, priority: ["high"] }],
+      group: "label",
+      order: "due",
+      layout: "board",
+    });
+    expect(arrangementOf(opened("/x?view=trash")).filters).toEqual([VIEW_FILTER.active, noFilter]);
+  });
+
+  it("knows whether someone filters", () => {
+    expect(hasFilter(opened("/x?view=mine&group=label&order=due&layout=board"))).toBe(false);
+    for (const field of ["status=todo", "priority=low", "assignee=me", "label=none", "due=week"]) {
+      expect(hasFilter(opened(`/x?${field}`))).toBe(true);
+    }
+  });
+
   it("drops what it does not know and keeps the rest", () => {
     expect(
       opened("/x?view=mine&status=todo,waiting&assignee=me,mira&due=soon&order=loud&layout=board"),
@@ -317,7 +346,6 @@ describe("moving an issue", () => {
   it("by hand puts it exactly there, together with the change", () => {
     const by = { group: "status", order: "manual" } as const;
     const all = { filters: [], ...by, layout: "list" } as const;
-    const context = { me: null, today: "2027-01-05", names: new Map() };
     const start = [4, 3, 2, 1].map((number) => issue(number));
     const after = (moved: number, index: number) => {
       const target = start.find(({ number }) => number === moved) ?? issue(moved);
@@ -331,7 +359,8 @@ describe("moving an issue", () => {
         arrange(
           start.map((each) => (each.number === moved ? { ...each, position } : each)),
           { ...all, filters: [] },
-          context,
+          looker,
+          new Map(),
         ),
       ).map(({ number }) => number);
     };

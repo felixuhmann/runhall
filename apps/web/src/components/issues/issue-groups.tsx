@@ -11,12 +11,11 @@ import { NOBODY, NO_LABEL, priorityName, statusName } from "@/lib/issues";
 interface Props {
   groups: Array<ArrangedGroup>;
   items: Items;
-  /** Someone who left has a name only on the issues. */
   hasLeft: (group: ArrangedGroup) => boolean;
   onAdd: (group: string) => void;
 }
 
-function describe(by: IssueGroup, { key, issues: [first] }: ArrangedGroup, items: Items) {
+function describe(by: IssueGroup, { key, name }: ArrangedGroup) {
   switch (by) {
     case "status": {
       const status = issueStatus.parse(key);
@@ -26,21 +25,18 @@ function describe(by: IssueGroup, { key, issues: [first] }: ArrangedGroup, items
       const priority = issuePriority.parse(key);
       return { name: priorityName[priority], icon: <PriorityIcon priority={priority} /> };
     }
-    case "assignee": {
-      const name =
-        items.members.find(({ userId }) => userId === key)?.name ?? first?.assignee?.name;
-      return { name: name ?? NOBODY, icon: <AssigneeIcon name={name} /> };
-    }
+    case "assignee":
+      return { name: name ?? NOBODY, icon: <AssigneeIcon name={name ?? undefined} /> };
     case "label":
       return {
-        name: items.labels.find(({ id }) => id === key)?.name ?? NO_LABEL,
+        name: name ?? NO_LABEL,
         icon: <Tag aria-hidden className="size-4 shrink-0 text-muted-foreground" />,
       };
   }
 }
 
 function useGroup(group: ArrangedGroup, { items, hasLeft, onAdd }: Omit<Props, "groups">) {
-  const { name, icon } = describe(items.address.group, group, items);
+  const { name, icon } = describe(items.address.group, group);
   return {
     section: { "aria-label": name, "data-group": group.key, ...items.drag.group(group) },
     isOver: items.drag.over?.group === group.key,

@@ -1,4 +1,4 @@
-import { flat, issueKey, noFilter, TRASH_DAYS } from "@company/shared";
+import { VIEW_FILTER, flat, issueKey, noFilter, TRASH_DAYS } from "@company/shared";
 import type { ArrangedGroup, IssueSummary, TrashedIssue } from "@company/shared";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { CircleDot, ListFilter, Plus, Trash2, X } from "lucide-react";
@@ -75,7 +75,7 @@ function IssueView({ list }: { list: ShownIssues }) {
   });
 
   const hasLeft = ({ key }: ArrangedGroup) =>
-    address.group === "assignee" && key !== "none" && !names.has(key);
+    address.group === "assignee" && key !== "none" && !members.some(({ userId }) => userId === key);
   const place = (issue: IssueSummary, from: string, to: ArrangedGroup, index: number) => {
     const input = moveIssue(address, issue, from, to, index);
     if (input) {
@@ -124,8 +124,7 @@ function IssueView({ list }: { list: ShownIssues }) {
   };
   const items: Items = {
     address,
-    members,
-    labels,
+    names,
     selected: chosen,
     running,
     drag,
@@ -163,7 +162,7 @@ function IssueView({ list }: { list: ShownIssues }) {
   const add = (group?: string) => {
     setStart(
       startIn(
-        view,
+        VIEW_FILTER[view],
         me.user.id,
         group === undefined ? undefined : { group: address.group, key: group },
       ),

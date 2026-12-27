@@ -1,6 +1,7 @@
 import {
   VIEW_FILTER,
   flat,
+  isOpen,
   issueFilter,
   issueGroup,
   issueLayout,
@@ -10,6 +11,7 @@ import {
   issueView,
   matches,
   positionBetween,
+  todayIn,
 } from "@company/shared";
 import type {
   ArrangedGroup,
@@ -18,6 +20,7 @@ import type {
   GroupChange,
   IssueActivity,
   IssueArrangement,
+  IssueFilter,
   IssueGroup,
   IssueLayout,
   IssueList,
@@ -26,6 +29,9 @@ import type {
   IssueStatus,
   IssueSummary,
   IssueView,
+  Looker,
+  Me,
+  Workspace,
 } from "@company/shared";
 import {
   createLoader,
@@ -142,24 +148,28 @@ export function arrangementOf(shown: IssueAddress): IssueArrangement {
 export const hasFilter = (shown: IssueAddress) =>
   issueFilter.keyof().options.some((field) => shown[field].length > 0);
 
-const nobody: ReadonlyMap<string, string> = new Map();
-/** Whether a view has an issue for this person. No view asks for the day or for a name. */
-export const isIn = (view: IssueView, issue: IssueSummary, userId: string) =>
-  matches(issue, VIEW_FILTER[view], { me: userId, today: "", names: nobody });
+/** The day is that of the last answer, so that an open list notices midnight. */
+export const lookerAt = (me: Me, { timeZone }: Workspace, answeredAt: number): Looker => ({
+  me: me.user.id,
+  today: todayIn(timeZone, new Date(answeredAt)),
+});
+
+export const isIn = (view: IssueView, issue: IssueSummary, looker: Looker) =>
+  matches(issue, VIEW_FILTER[view], looker);
 
 /** What someone already knows about an issue that they add. */
 export type IssueStart = Pick<CreateIssueInput, "status" | "priority" | "assigneeId" | "labelIds">;
 
 /** An issue that is added in a view, or in one of its groups, belongs there. */
 export function startIn(
-  view: IssueView,
+  { status: [status = "todo", ...others], assignee }: IssueFilter,
   userId: string,
   within?: { group: IssueGroup; key: string },
 ): IssueStart {
   const start: IssueStart = {
-    status: view === "backlog" ? "backlog" : "todo",
+    status: others.length > 0 ? "todo" : status,
     priority: "none",
-    assigneeId: view === "mine" ? userId : null,
+    assigneeId: assignee.includes("me") ? userId : null,
     labelIds: [],
   };
   switch (within?.group) {
@@ -271,7 +281,9 @@ export function mergeIssues(known: IssueList | undefined, answer: IssueList): Is
 
 /** What someone who leaves should know, or nothing when it does not concern them. */
 export function describeLeaving(who: string, issues: Array<IssueSummary>, userId: string) {
-  const count = issues.filter((issue) => isIn("mine", issue, userId)).length;
+  const count = issues.filter(
+    ({ status, assignee }) => isOpen(status) && assignee?.userId === userId,
+  ).length;
   return count === 0
     ? ""
     : ` ${who} assigned ${count === 1 ? "1 open issue. It" : `${count} open issues. They`} will have no assignee.`;

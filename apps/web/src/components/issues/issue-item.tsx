@@ -1,5 +1,5 @@
 import { issueKey } from "@company/shared";
-import type { ArrangedGroup, IssueSummary, Label, Member } from "@company/shared";
+import type { ArrangedGroup, IssueSummary } from "@company/shared";
 import { cn } from "cn";
 import {
   ArrowDown,
@@ -43,8 +43,7 @@ import type { IssueAddress } from "@/lib/issues";
 
 export interface Items {
   address: IssueAddress;
-  members: Array<Member>;
-  labels: Array<Label>;
+  names: ReadonlyMap<string, string>;
   selected: ReadonlySet<string>;
   /** On their way to the server. */
   running: ReadonlySet<string>;
@@ -67,14 +66,16 @@ interface ItemProps {
 
 function useItem({ issue, group: { key: from }, items }: ItemProps) {
   const { workspace } = useShell();
-  const { address, members, labels, selected, running, drag } = items;
+  const { address, names, selected, running, drag } = items;
   const { id, number, title, assignee, labelIds } = issue;
   const mark = drag.over?.group === from && drag.over.mark?.id === id ? drag.over.mark : null;
   return {
     key: issueKey(workspace.issuePrefix, number),
-    // The list does not hear of a new name. Whoever left has only the one it knows.
-    assignee: members.find(({ userId }) => userId === assignee?.userId)?.name ?? assignee?.name,
-    labelNames: labels.filter((label) => labelIds.includes(label.id)).map(({ name }) => name),
+    // The name on the issue can be an old one.
+    assignee: assignee ? names.get(assignee.userId) : undefined,
+    labelNames: labelIds
+      .flatMap((label) => names.get(label) ?? [])
+      .toSorted((one, other) => one.localeCompare(other)),
     row: {
       "data-row": id,
       "aria-busy": running.has(id),

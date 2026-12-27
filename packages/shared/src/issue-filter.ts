@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { uuid as id } from "./contracts.ts";
 import { isOpen, issuePriority, issueStatus } from "./issue-contracts.ts";
-import type { IssueStatus, IssueSummary } from "./issue-contracts.ts";
+import type { IssueStatus, IssueSummary, Label } from "./issue-contracts.ts";
 
 const NONE = "none";
 
@@ -41,13 +41,12 @@ export const VIEW_FILTER: Record<IssueView, IssueFilter> = {
   all: noFilter,
 };
 
-export interface FilterContext {
+/** Whoever looks, and when. */
+export interface Looker {
   /** Null when nobody is `me`. */
   me: string | null;
   /** The day it is in the time zone of the workspace. */
   today: string;
-  /** What people and labels are called, by their ID. */
-  names: ReadonlyMap<string, string>;
 }
 
 /** The day it is somewhere, such as 2027-01-05. */
@@ -97,7 +96,7 @@ const fits = <Value>(allowed: Array<Value>, test: (value: Value) => boolean) =>
 export function matches(
   issue: IssueSummary,
   { status, priority, assignee, label, due }: IssueFilter,
-  { me, today }: FilterContext,
+  { me, today }: Looker,
 ): boolean {
   const userId = issue.assignee?.userId ?? null;
   return (
@@ -115,6 +114,22 @@ export function matches(
   );
 }
 
+export const matchesAll = (issue: IssueSummary, filters: Array<IssueFilter>, looker: Looker) =>
+  filters.every((filter) => matches(issue, filter, looker));
+
+/** What people and labels are called, by their ID. Someone who left has only the name on their issues. */
+export const namesIn = (
+  issues: Array<IssueSummary>,
+  members: Array<{ userId: string; name: string }>,
+  labels: Array<Label>,
+): ReadonlyMap<string, string> =>
+  new Map([
+    ...[...issues.flatMap(({ assignee }) => assignee ?? []), ...members].map(
+      ({ userId, name }) => [userId, name] as const,
+    ),
+    ...labels.map(({ id: labelId, name }) => [labelId, name] as const),
+  ]);
+
 const PRIORITIES = ["urgent", "high", "medium", "low", "none"] as const;
 /** A list begins with what is nearly done, and a board follows the work from left to right. */
 const STATUSES: Record<IssueLayout, ReadonlyArray<IssueStatus>> = {
@@ -124,12 +139,8 @@ const STATUSES: Record<IssueLayout, ReadonlyArray<IssueStatus>> = {
 
 /** Ten digits for every number, and smaller ones for newer issues. */
 const newestFirst = (number: number) => 6_000_000_000 - number;
-/**
- * Compared as text. Two issues with the same position still differ in their numbers. The last digit
- * leaves room before every key.
- */
-const manualKey = ({ position, number }: IssueSummary) =>
-  `${position ?? ""}${newestFirst(number)}5`;
+/** Compared as text. Two issues with the same position still differ in their numbers. */
+const manualKey = ({ position, number }: IssueSummary) => `${position ?? ""}${newestFirst(number)}`;
 
 /** The shortest digits that sort after the issue above and before the one below, for any number. */
 export function positionBetween(above?: IssueSummary, below?: IssueSummary): string {
@@ -164,6 +175,8 @@ const ORDERS: Record<IssueOrder, (one: IssueSummary, other: IssueSummary) => num
 /** `key` is a status, a priority, or the ID of a person or a label. Without one it is `none`. */
 export interface ArrangedGroup {
   key: string;
+  /** That of the person or the label. A status, a priority and `none` have words of their own. */
+  name: string | null;
   issues: Array<IssueSummary>;
 }
 
@@ -192,7 +205,8 @@ const alphabet = new Intl.Collator("en");
 export function arrange(
   issues: Array<IssueSummary>,
   { filters, group, order, layout }: IssueArrangement,
-  context: FilterContext,
+  looker: Looker,
+  names: ReadonlyMap<string, string>,
 ): Array<ArrangedGroup> {
   const groups = new Map<string, Array<IssueSummary>>();
   const fixed = group === "status" ? STATUSES[layout] : group === "priority" ? PRIORITIES : null;
@@ -203,13 +217,9 @@ export function arrange(
       }
     }
   }
-  const former = new Map<string, string>();
   for (const issue of issues
-    .filter((each) => filters.every((filter) => matches(each, filter, context)))
+    .filter((each) => matchesAll(each, filters, looker))
     .toSorted(ORDERS[order])) {
-    if (issue.assignee) {
-      former.set(issue.assignee.userId, issue.assignee.name);
-    }
     for (const key of keysOf(issue, group)) {
       const known = groups.get(key);
       if (known) {
@@ -219,16 +229,19 @@ export function arrange(
       }
     }
   }
-  const nameOf = (key: string) => context.names.get(key) ?? former.get(key) ?? "";
   const keys = fixed
     ? fixed.filter((key) => groups.has(key))
     : [...groups.keys()].toSorted(
         (one, other) =>
           Number(one === NONE) - Number(other === NONE) ||
-          alphabet.compare(nameOf(one), nameOf(other)) ||
+          alphabet.compare(names.get(one) ?? "", names.get(other) ?? "") ||
           compare(one, other),
       );
-  return keys.map((key) => ({ key, issues: groups.get(key) ?? [] }));
+  return keys.map((key) => ({
+    key,
+    name: names.get(key) ?? null,
+    issues: groups.get(key) ?? [],
+  }));
 }
 
 /** Every issue once, as someone comes across it. */
