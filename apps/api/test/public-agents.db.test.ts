@@ -131,8 +131,13 @@ const sentAbout = (question: string) =>
   );
 
 const threadsWith = async (asker: Person, { workspaceId, agentId }: Target) =>
-  (await asker.ask(endpoints.conversations, { workspaceId }, { agentId, after: null }))
-    .conversations;
+  (
+    await asker.ask(
+      endpoints.conversations,
+      { workspaceId },
+      { agentId, place: "active", after: null },
+    )
+  ).conversations;
 
 const usable = async (asker: Person, workspaceId: string) =>
   (await asker.ask(endpoints.agents, { workspaceId }, null))

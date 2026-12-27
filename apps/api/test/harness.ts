@@ -488,6 +488,10 @@ export function stored(workspaceId: string) {
     toolRules: await tx.agentToolRule.findMany({ where: { workspaceId } }),
     toolGrants: await tx.toolGrant.findMany({ where: { workspaceId } }),
     tasks: await tx.task.findMany({ where: { workspaceId }, orderBy: { createdAt: "asc" } }),
+    owners: await tx.threadOwner.findMany({
+      where: { workspaceId },
+      orderBy: [{ conversationId: "asc" }, { userId: "asc" }],
+    }),
     runs: await tx.run.findMany({ where: { workspaceId }, orderBy: { createdAt: "asc" } }),
     log: await tx.event.findMany({
       where: { workspaceId },

@@ -88,8 +88,13 @@ const toldAbout = (question: string) =>
   });
 
 const threadsWith = async (asker: Person, { workspaceId, agentId }: Target) =>
-  (await asker.ask(endpoints.conversations, { workspaceId }, { agentId, after: null }))
-    .conversations;
+  (
+    await asker.ask(
+      endpoints.conversations,
+      { workspaceId },
+      { agentId, place: "active", after: null },
+    )
+  ).conversations;
 
 const versionsOf = async (workspaceId: string) =>
   (await stored(workspaceId)).runs.map(({ agentVersion }) => agentVersion);
@@ -140,7 +145,7 @@ describe.concurrent("a shared agent", () => {
     const { conversations } = await mira.ask(
       endpoints.conversations,
       { workspaceId },
-      { agentId: null, after: null },
+      { agentId: null, place: "active", after: null },
     );
     expect(conversations.map(({ id }) => id)).toEqual([withAsk.conversationId]);
     await expect(threadsWith(mira, target)).resolves.toMatchObject([
@@ -296,7 +301,7 @@ describe.concurrent("a run", () => {
 
     // The text around those of an agent has a number that Ask never used for its own.
     const steps = (await stored(workspaceId)).log.filter(({ kind }) => kind === "step");
-    expect(steps[0]?.content).toMatchObject({ instructions: 11 });
+    expect(steps[0]?.content).toMatchObject({ instructions: 13 });
   });
 });
 

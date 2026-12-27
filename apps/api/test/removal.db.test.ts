@@ -20,7 +20,7 @@ interface Case {
   target: { workspaceId: string; agentId: string };
 }
 
-it.each<[string, (setup: Case) => Promise<Response>]>([
+const removals: Array<[string, (setup: Case) => Promise<Response>]> = [
   ["deleting an agent", ({ mira, target }) => mira.call(endpoints.deleteAgent, target, null)],
   [
     "no longer sharing an agent",
@@ -36,9 +36,10 @@ it.each<[string, (setup: Case) => Promise<Response>]>([
     "deleting a workspace",
     ({ owner, target }) => owner.call(endpoints.deleteWorkspace, target, null),
   ],
-])("%s works while a run saves its first step", async (_, remove) => {
-  const logged = vi.spyOn(console, "error");
-  await work();
+];
+
+/** Alex writes to an agent of Mira. */
+async function start() {
   const [owner, mira, alex] = [await person("Owner"), await person("Mira"), await person("Alex")];
   const workspaceId = await found(owner);
   await join(owner, workspaceId, mira);
@@ -55,6 +56,35 @@ it.each<[string, (setup: Case) => Promise<Response>]>([
   await mira.ask(endpoints.createAgent, target, agent);
   await mira.ask(endpoints.shareAgent, target, { userIds: [alex.id] });
   const { conversationId } = await askNew(alex, workspaceId, "Go", target.agentId);
+  return { owner, mira, alex, target, conversationId };
+}
+
+// No worker has started yet, so the run stays in the queue.
+it.each(removals)("%s works while someone stops the run", async (_, remove) => {
+  const { conversationId, ...setup } = await start();
+  const target = { workspaceId: setup.target.workspaceId, conversationId };
+  const { run } = await setup.alex.ask(endpoints.conversation, target, null);
+
+  const answers = await unrestricted(async (tx) => {
+    // The removal waits for the thread with the workspace in its hands. If stopping took the run
+    // first and the thread after that, each would wait for the other.
+    await tx.$queryRaw`
+      SELECT 1 FROM "conversation" WHERE "id" = ${conversationId}::uuid FOR UPDATE`;
+    const removing = remove(setup);
+    await untilBlocked(tx);
+    const stopping = setup.alex.call(endpoints.stopRun, target, { runId: run.id });
+    await untilBlocked(tx, 2);
+    return [removing, stopping] as const;
+  });
+  expect((await answers[0]).status).toBe(200);
+  expect((await answers[1]).status).toBe(404);
+});
+
+it.each(removals)("%s works while a run saves its first step", async (_, remove) => {
+  const logged = vi.spyOn(console, "error");
+  await work();
+  const { conversationId, ...setup } = await start();
+  const { workspaceId } = setup.target;
 
   const removing = await unrestricted(async (tx) => {
     // The step waits for its place among the events, after it locked the run. Then it counts its
@@ -64,7 +94,7 @@ it.each<[string, (setup: Case) => Promise<Response>]>([
     const { runId } = await tx.event.findFirstOrThrow({ where: { workspaceId, conversationId } });
     await tx.event.createMany({ data: { ...place, runId, kind: "message", content: {} } });
     await untilBlocked(tx);
-    const request = remove({ owner, mira, alex, target });
+    const request = remove(setup);
     await untilBlocked(tx, 2);
     await tx.event.deleteMany({ where: place });
     return [request] as const;

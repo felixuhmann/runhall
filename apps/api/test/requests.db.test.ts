@@ -326,7 +326,7 @@ it("shows the card of a task where the work began, to someone who cannot open th
   const { conversations } = await jay.ask(
     endpoints.conversations,
     { workspaceId },
-    { agentId: boss, after: null },
+    { agentId: boss, place: "active", after: null },
   );
   expect(conversations).toMatchObject([{ isWaiting: false }]);
 });
@@ -340,7 +340,7 @@ it("counts the first of two decisions, tells both whose it was, and takes a repe
     const listed = await owner.ask(
       endpoints.conversations,
       { workspaceId },
-      { agentId: null, after: null },
+      { agentId: null, place: "active", after: null },
     );
     expect(listed.conversations).toEqual([]);
     const answers = await Promise.all([
@@ -553,6 +553,7 @@ it("lets only editors change tools, one at a time, and never asks before reading
     ["delegate", "on"],
     ["write_page", "on"],
     ["edit_page", "on"],
+    ["organize_thread", "on"],
   ]);
   for (const [tool, rule] of [
     ["read_page", "ask"],

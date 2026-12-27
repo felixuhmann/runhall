@@ -158,7 +158,11 @@ describe.concurrent("the note about a person", () => {
         await read(reader, thread),
         await reader.ask(endpoints.agent, agent, null),
         await noteOf(reader, agent),
-        await reader.ask(endpoints.conversations, { workspaceId }, { agentId, after: null }),
+        await reader.ask(
+          endpoints.conversations,
+          { workspaceId },
+          { agentId, place: "active", after: null },
+        ),
         await reader.ask(endpoints.searchPages, { workspaceId }, { query: "quokka" }),
         await reader.ask(endpoints.stepResults, { ...thread, position: "2" }, null),
       ]);

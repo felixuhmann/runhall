@@ -89,7 +89,8 @@ const inputs = (memberId: string, connectionId: string) =>
     ["ask", { agentId: null, shared: false, question: "Who?" }],
     ["say", { id: randomUUID(), text: "Only 2026" }],
     ["stopRun", { runId: randomUUID() }],
-    ["conversations", { agentId: null, after: null }],
+    ["conversations", { agentId: null, place: "active", after: null }],
+    ["organize", { action: "rename", title: "Taken", base: null }],
     ["setAskModel", { connectionId, model: "works" }],
     ["setBudget", { budget: { unit: "usd", amount: 20 } }],
   ]);
@@ -155,6 +156,17 @@ async function world() {
       },
     });
   });
+  const sharedThreadId = randomUUID();
+  await owner.ask(
+    endpoints.ask,
+    { workspaceId, conversationId: sharedThreadId },
+    {
+      agentId: publicAgentId,
+      shared: true,
+      question: "Who?",
+      model: { connectionId, model: "works" },
+    },
+  );
   return {
     workspaceId,
     userId: bystander.id,
@@ -170,6 +182,7 @@ async function world() {
     position: "1",
     agentId,
     publicAgentId,
+    sharedThreadId,
     number: "1",
   };
 }
@@ -236,8 +249,14 @@ describe.concurrent("from inside", () => {
   it.each(inWorkspace)("%s succeeds", async (name, endpoint) => {
     // A change can take away what the next request needs.
     const made = endpoint.method === "GET" ? shared : await world();
-    // Only a public agent has roles, and only a private one is shared with people.
-    const params = name === "setAgentRoles" ? { ...made, agentId: made.publicAgentId } : made;
+    // Only a public agent has roles, and only a private one is shared with people. Only a shared
+    // thread has people who could own it.
+    const params =
+      name === "setAgentRoles"
+        ? { ...made, agentId: made.publicAgentId }
+        : name === "threadPeople"
+          ? { ...made, conversationId: made.sharedThreadId }
+          : made;
     const response = await owner.call(endpoint, params, inputFor(name, endpoint, params));
     expect(response.status).toBe(200);
     // A stream would go on.

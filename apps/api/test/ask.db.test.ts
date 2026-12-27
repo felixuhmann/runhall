@@ -654,12 +654,16 @@ describe.concurrent("a follow-up", () => {
 });
 
 const list = (asker: Person, workspaceId: string, after: ConversationList["next"] = null) =>
-  asker.ask(endpoints.conversations, { workspaceId }, { agentId: null, after });
+  asker.ask(endpoints.conversations, { workspaceId }, { agentId: null, place: "active", after });
 
 describe.concurrent("the list of conversations", () => {
   it("has the newest activity first, with the first question and the status", async () => {
     const workspaceId = await team("steps-0");
-    await expect(list(member, workspaceId)).resolves.toEqual({ conversations: [], next: null });
+    await expect(list(member, workspaceId)).resolves.toEqual({
+      conversations: [],
+      counts: { active: 0, snoozed: 0, settled: 0 },
+      next: null,
+    });
     const long = "Why? " + "x".repeat(300);
     const one = await askNew(member, workspaceId, long);
     await untilRun(member, one, "complete");
@@ -667,11 +671,22 @@ describe.concurrent("the list of conversations", () => {
     const two = await askNew(member, workspaceId, "Two?");
     await untilRun(member, two, "paused");
     const at = expect.any(String);
-    const mine = { shared: false, starter: "Member", isYours: true, isWaiting: false, at };
+    const mine = {
+      title: null,
+      shared: false,
+      starter: "Member",
+      isYours: true,
+      owners: [{ userId: member.id, name: "Member" }],
+      isWaiting: false,
+      at,
+      place: { kind: "active" },
+      revision: expect.any(Number),
+    };
     const second = { id: two.conversationId, question: "Two?", status: "paused", ...mine };
     const first = { id: one.conversationId, question: long.slice(0, 200), ...mine };
     await expect(list(member, workspaceId)).resolves.toEqual({
       conversations: [second, { ...first, status: "complete" }],
+      counts: { active: 2, snoozed: 0, settled: 0 },
       next: null,
     });
 
@@ -832,6 +847,20 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
     await member.ask(endpoints.decide, { workspaceId, requestId }, always);
   }
   await untilRun(member, asks, "complete");
+  const helpdesk = { workspaceId, agentId: randomUUID() };
+  await owner.ask(endpoints.createAgent, helpdesk, {
+    name: "Helpdesk",
+    face: "🛟",
+    instructions: "Help.",
+    model,
+    access: { kind: "public", reads: [], edits: [] },
+  });
+  const thread = { workspaceId, conversationId: randomUUID() };
+  const words = { agentId: helpdesk.agentId, shared: true, question: "Who? Continue." };
+  await member.ask(endpoints.ask, thread, words);
+  await untilRun(member, thread, "complete");
+  const { revision: base } = await member.ask(endpoints.thread, thread, null);
+  await member.ask(endpoints.organize, thread, { action: "settle", base });
   await addPage(owner, other);
   const untouched = await stored(other);
   const before = Object.entries(await stored(workspaceId));

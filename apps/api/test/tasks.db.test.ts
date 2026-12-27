@@ -102,8 +102,13 @@ it("hands over to two agents and wakes once with both answers", async () => {
   expect(saved.runs).toHaveLength(4);
   expect(new Set(saved.runs.map((it) => it.requestId)).size).toBe(1);
   expect(
-    (await owner.ask(endpoints.conversations, { workspaceId }, { agentId: writer, after: null }))
-      .conversations,
+    (
+      await owner.ask(
+        endpoints.conversations,
+        { workspaceId },
+        { agentId: writer, place: "active", after: null },
+      )
+    ).conversations,
   ).toEqual([]);
 });
 

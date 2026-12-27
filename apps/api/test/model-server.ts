@@ -146,21 +146,31 @@ function teammate({ messages }: ChatRequest): Reply {
         true,
       );
     }
-    return say(
-      first.includes("Show tools") || first.startsWith("Task ")
-        ? messages
-            .filter((it) => it.role === "tool")
-            .map((it) => String(it.content))
-            .join("\n")
-        : "I handed over the work.",
-    );
+    if (first.includes("Then fail.")) {
+      return failure(400, "Failed.");
+    }
+    return {
+      ...say(
+        first.includes("Show tools") || first.startsWith("Task ")
+          ? messages
+              .filter((it) => it.role === "tool")
+              .map((it) => String(it.content))
+              .join("\n")
+          : "I handed over the work.",
+      ),
+      wait: { first: Number(/Answer after (\d+)/u.exec(first)?.[1] ?? 0) },
+    };
   }
   if (text.includes("Continue.")) {
     return say("Continued.");
   }
   const script = /Calls: (.+)/u.exec(text)?.[1];
   if (script) {
-    return callTools(toolCalls.parse(JSON.parse(script, repeated)), text.includes("Reuse IDs."));
+    return {
+      ...callTools(toolCalls.parse(JSON.parse(script, repeated)), text.includes("Reuse IDs.")),
+      // Calls inside these calls have no line break, so their time does not count here.
+      wait: { first: Number(/Call after (\d+)\.\n/u.exec(text)?.[1] ?? 0) },
+    };
   }
   if (text.includes("Circle")) {
     const [one, two] =
