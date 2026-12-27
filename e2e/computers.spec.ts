@@ -665,6 +665,32 @@ test("who watches in full screen leaves it by keyboard and hears of a request", 
   expect(connections.opened()).toBe(opened);
 });
 
+test("the computer of a task fills the window, and Esc leaves the task open", async ({
+  team: { mira, workspace },
+}) => {
+  // oxlint-disable-next-line playwright/no-skipped-test -- Needs the real browser and desktop.
+  test.skip(!hasImage(), "Run pnpm run computer first.");
+  await mira.setViewportSize({ width: 1440, height: 900 });
+  await mira.goto(await publicAgent(mira, workspace, "follows"));
+  const task = { title: "Sum", task: steps([run("echo hi")]) };
+  await mira.getByLabel("Message").fill(steps([{ name: "delegate", input: { tasks: [task] } }]));
+  await mira.getByRole("button", { name: "Send" }).click();
+  await mira.getByRole("button", { name: /^Payroll · Sum.*Done/u }).click({ timeout: 60_000 });
+  const sheet = mira.getByRole("dialog", { name: "Payroll · Sum" });
+  const opener = sheet.getByRole("button", { name: "Computer", exact: true });
+  await opener.click();
+  const screen = computer(mira);
+  await screen.getByRole("button", { name: "Watch the computer" }).click();
+  const enter = screen.getByRole("button", { name: "Full screen", exact: true });
+  await enter.click();
+  expect(await box(screen)).toEqual({ x: 0, y: 0, width: 1440, height: 900 });
+  await mira.keyboard.press("Escape");
+  await expect(enter).toBeFocused();
+  await expect(sheet).toBeVisible();
+  await screen.getByRole("button", { name: "Close computer" }).click();
+  await expect(opener).toBeFocused();
+});
+
 test("a person teaches a task, and the agent does it with other data", async ({
   team: { mira, ana, workspace },
 }) => {
