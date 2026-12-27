@@ -2,7 +2,9 @@ import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { endpoints } from "@company/shared";
 import { beforeAll, expect, it, vi } from "vite-plus/test";
+import { giveComputer } from "./control-server.ts";
 import {
+  askNew,
   modelServer,
   requestsAbout,
   setBudget,
@@ -153,6 +155,35 @@ it("ends the request and keeps nothing when its person discards the recording", 
     timeout: 10_000,
   });
   await expect(recordingsLeft(take.recordingId)).resolves.toBe(0);
+});
+
+it("can be written again after its person lost the agent and got it back", async () => {
+  const { owner, computer, workspaceId, agentId } = await shop();
+  const alex = await person("Alex");
+  await join(owner, workspaceId, alex);
+  const share = () =>
+    owner.ask(endpoints.shareAgent, { workspaceId, agentId }, { userIds: [alex.id] });
+  await share();
+  await giveComputer({ workspaceId, agentId, userId: alex.id }, computer.port);
+  const thread = await askNew(alex, workspaceId, "Begin", agentId);
+  await untilRun(alex, thread, "complete");
+  const take = { ...thread, recordingId: randomUUID() };
+  const customer = "Jay " + randomUUID();
+  const held = holdRequest(customer);
+  await teach({ owner: alex, computer, take }, customer);
+  await held;
+  await owner.ask(endpoints.stopSharingAgent, { workspaceId, agentId, userId: alex.id }, null);
+  await vi.waitFor(() => expect(requestsAbout(customer)).toMatchObject([{ isCancelled: true }]), {
+    timeout: 10_000,
+  });
+  expect((await alex.call(endpoints.recording, take, null)).status).toBe(404);
+  await share();
+  await vi.waitFor(async () => {
+    const { draft } = await alex.ask(endpoints.recording, take, null);
+    expect(draft).toEqual({ state: "failed", problem: "model_failed" });
+  });
+  await alex.ask(endpoints.retryDraft, take, null);
+  await untilDraft(alex, take, "ready");
 });
 
 it("drops what comes back for an attempt that is over", async () => {

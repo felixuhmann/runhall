@@ -1,36 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { endpoints } from "@company/shared";
 import { expect, it } from "vite-plus/test";
-import { controlServer, giveComputer } from "./control-server.ts";
-import { askNew, DAY, found, join, person, pickModel, unrestricted } from "./harness.ts";
-import type { Person } from "./harness.ts";
-import { ordering, recordingsLeft, shop, url } from "./teaching.ts";
+import { controlServer } from "./control-server.ts";
+import { askNew, DAY, found, join, person, unrestricted } from "./harness.ts";
+import { ordering, publicThread, recordingsLeft, shop, url } from "./teaching.ts";
 
 const actions = [...ordering().slice(0, 1), ...ordering()];
-
-const publicThread = async (owner: Person, workspaceId: string, port: number) => {
-  const agentId = randomUUID();
-  await owner.ask(
-    endpoints.createAgent,
-    { workspaceId, agentId },
-    {
-      name: "Helpdesk",
-      face: "🛟",
-      instructions: "Help.",
-      model: await pickModel(owner, workspaceId, "follows"),
-      skillIds: [],
-      access: { kind: "public", reads: [], edits: [] },
-    },
-  );
-  await giveComputer({ workspaceId, agentId, userId: null }, port);
-  const conversationId = randomUUID();
-  await owner.ask(
-    endpoints.ask,
-    { workspaceId, conversationId },
-    { agentId, shared: true, question: "Start", files: [], skills: [] },
-  );
-  return { workspaceId, conversationId };
-};
 
 it("records what someone shows and keeps it as words after Done", async () => {
   const { owner, computer, take, thread } = await shop();

@@ -3,8 +3,8 @@ import type { RecordedAction } from "@company/computer";
 import { endpoints } from "@company/shared";
 import type { Recording } from "@company/shared";
 import { setTimeout as sleep } from "node:timers/promises";
-import { agentWithComputer, controlServer } from "./control-server.ts";
-import { askNew, modelServer, person, unrestricted } from "./harness.ts";
+import { agentWithComputer, controlServer, giveComputer } from "./control-server.ts";
+import { askNew, modelServer, person, pickModel, unrestricted } from "./harness.ts";
 import type { Person } from "./harness.ts";
 
 export const url = "https://shop.example/order";
@@ -40,11 +40,39 @@ export async function shop(model = "follows") {
 }
 export type Shop = Awaited<ReturnType<typeof shop>>;
 
-export async function teach({ owner, computer, take }: Shop, customer?: string) {
+export async function teach(
+  { owner, computer, take }: Pick<Shop, "owner" | "computer" | "take">,
+  customer?: string,
+) {
   computer.show(ordering(customer), "Order sent");
   await owner.ask(endpoints.startRecording, take, null);
   return owner.ask(endpoints.finishRecording, take, null);
 }
+
+/** A shared thread of an agent that everyone uses, with its computer. */
+export const publicThread = async (owner: Person, workspaceId: string, port: number) => {
+  const agentId = randomUUID();
+  await owner.ask(
+    endpoints.createAgent,
+    { workspaceId, agentId },
+    {
+      name: "Helpdesk",
+      face: "🛟",
+      instructions: "Help.",
+      model: await pickModel(owner, workspaceId, "follows"),
+      skillIds: [],
+      access: { kind: "public", reads: [], edits: [] },
+    },
+  );
+  await giveComputer({ workspaceId, agentId, userId: null }, port);
+  const conversationId = randomUUID();
+  await owner.ask(
+    endpoints.ask,
+    { workspaceId, conversationId },
+    { agentId, shared: true, question: "Start", files: [], skills: [] },
+  );
+  return { workspaceId, conversationId };
+};
 
 type Draft = Recording["draft"];
 const isIn = <State extends Draft["state"]>(

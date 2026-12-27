@@ -455,6 +455,7 @@ describe("a function that reads past the policies", () => {
       { name: "can_edit_agent", callers: ["company_app"] },
       { name: "can_use_agent", callers: ["company_app"] },
       { name: "clear_own_note_events", callers: ["company_app"] },
+      { name: "end_draft_attempt", callers: ["company_app"] },
       { name: "events_with", callers: ["company_app"] },
       { name: "existing_computers", callers: ["company_app"] },
       { name: "is_creating_agent", callers: ["company_app"] },

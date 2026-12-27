@@ -18,6 +18,18 @@ ALTER TABLE "recording" ADD CONSTRAINT "recording_draft_state" CHECK (
 -- What someone did never changes.
 GRANT UPDATE ("drafting", "problem", "draft", "question", "answer") ON "recording" TO company_app;
 
+-- Ends an attempt whose job is over. Its person may have lost the thread meanwhile, so that the worker
+-- no longer sees the recording, and may get it back. Does nothing after the attempt has saved.
+CREATE FUNCTION end_draft_attempt(workspace uuid, recording uuid, attempt uuid) RETURNS void
+  LANGUAGE sql SECURITY DEFINER SET search_path = ''
+  BEGIN ATOMIC
+    UPDATE public."recording" r SET drafting = NULL, problem = 'model_failed'
+    WHERE r.workspace_id = end_draft_attempt.workspace AND r.id = end_draft_attempt.recording
+      AND r.drafting = end_draft_attempt.attempt;
+  END;
+REVOKE EXECUTE ON FUNCTION end_draft_attempt(uuid, uuid, uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION end_draft_attempt(uuid, uuid, uuid) TO company_app;
+
 -- Writing the draft of a skill from a recording. A job holds only IDs. A lost worker is noticed when
 -- its heartbeats stop, and the next one asks the model again.
 SELECT pgboss.create_queue('drafts', '{

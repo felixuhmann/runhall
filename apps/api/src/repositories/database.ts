@@ -3,6 +3,7 @@ import type { Scope } from "@company/db";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { threadReader } from "./thread-reader.ts";
 import { openQueue } from "./queue.ts";
+import type { DraftJob } from "./queue.ts";
 import { workspaceRecords } from "./workspace-records.ts";
 import type { WorkspaceRecords } from "./workspace-records.ts";
 
@@ -56,6 +57,12 @@ export function openDatabase(url: string, onQueueError: (error: Error) => void) 
      */
     purge: async () => {
       await db.$executeRaw`SELECT purge_expired_pages(), purge_unsent_files(), purge_recordings()`;
+    },
+
+    /** Lets its person try again, unless this attempt has saved something. Also when they lost access. */
+    endDraftAttempt: async ({ workspaceId, recordingId, attempt }: DraftJob) => {
+      await db.$executeRaw`
+        SELECT end_draft_attempt(${workspaceId}::uuid, ${recordingId}::uuid, ${attempt}::uuid)`;
     },
 
     /** Those of these computers that still exist, in any workspace. */

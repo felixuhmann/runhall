@@ -422,7 +422,7 @@ The recording only says that something hidden was typed. The control server keep
 
 **A recording is a list of lines.** Each has the address and one sentence, such as `Type “Jay” into the field “Customer”`. The person and the model read the same lines, so nobody has to trust that the model saw less. Row-level security shows them only to the person who recorded them, and hides them after a day. An hourly job deletes them.
 
-**A draft is one tool call.** The model calls `save_draft` with parts, and Runhall writes the Markdown from them. It may ask one question first. The job carries only the ID. Each attempt has its own ID and only the newest one can save, so a worker that died and one that took over never write two drafts. If it does not work, the screen says why and the person can try again.
+**A draft is one tool call.** The model calls `save_draft` with parts, and Runhall writes the Markdown from them. It may ask one question first. The job carries only the ID. Each attempt has its own ID and only the newest one can save, so a worker that died and one that took over never write two drafts. An attempt that ends without a draft always leaves a problem, also when its person lost the thread while the model wrote. If it does not work, the screen says why and the person can try again.
 
 ## Proposed first build
 
