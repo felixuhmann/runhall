@@ -538,7 +538,7 @@ The pinned definitions decide how the model reaches tools for the entire run, ev
 
 **Plugins** use the same preview as skills. An owner or admin can add the Streamable HTTP servers of a plugin. The preview names their addresses and leaves out servers with headers or sign-in details. The workspace lock protects one transaction for every chosen skill and server. An installed server keeps its source and starts with no account.
 
-**Server skills** come from the skills extension advertised by the server. An account keeps its list of files and digests. A run keeps those of the servers it uses. It reads a file only on request, through the same account, and checks its length and digest. The skill stays on the server. Its text is outside information, including when a summary brings it back.
+**Server skills** come from the skills extension advertised by the server. An account keeps its list of files and digests. A run keeps those of the servers it uses. It reads a file only on request, through the same account, and checks its length and digest. A look back uses only local skills and never calls connected tools. Learning leaves a server skill on its server. A correction to a team plugin skill goes to a separate copy. A private installation already occupies the personal name, so the person first chooses a new name with **Make a copy**. Its text is outside information, including when a summary brings it back.
 
 ### Share after a private run
 

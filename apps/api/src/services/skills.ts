@@ -66,7 +66,7 @@ async function orRefuse<T>(work: () => Promise<T> | T): Promise<T> {
 
 const sourceOf = ({ source, newest }: ListedRow): SkillSource => {
   if (source.kind !== "github") {
-    return source;
+    return { kind: source.kind };
   }
   const { checkedAt: _, ...place } = source;
   return { ...place, commit: newest.commit ?? "" };
@@ -724,7 +724,7 @@ export async function installSkills(
       for (const { id, version, place } of found) {
         const source: SkillRow["source"] =
           place === null
-            ? { kind: "uploaded" }
+            ? { kind: "uploaded", plugin }
             : { ...place, checkedAt: new Date().toISOString(), latest: null };
         await addSkill(entry, actor, id, { isMine, source }, version, plugin !== null);
       }

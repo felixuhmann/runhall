@@ -164,7 +164,10 @@ async function checkSkills(
   }
 }
 
-export const isSameWork = (row: VersionRow, { instructions, model, skillIds }: Omit<Told, "tools">) =>
+export const isSameWork = (
+  row: VersionRow,
+  { instructions, model, skillIds }: Omit<Told, "tools">,
+) =>
   row.instructions === instructions &&
   sameIds(row.skillIds, skillIds) &&
   row.connectionId === (model?.connectionId ?? null) &&
@@ -265,7 +268,10 @@ export async function changeAgent(
 ) {
   await checkSkills(entry, row, input.skillIds, row.newest.skillIds);
   await entry.records.agents.rename(row.id, input);
-  await saveVersion(entry, { id: authorId }, row, { ...input, tools: chosenTools.parse(row.newest.tools) });
+  await saveVersion(entry, { id: authorId }, row, {
+    ...input,
+    tools: chosenTools.parse(row.newest.tools),
+  });
   await entry.records.record(authorId, {
     kind: "agent.changed",
     detail: { agentId: row.id, name: input.name },

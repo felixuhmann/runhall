@@ -3,7 +3,7 @@ import { z } from "zod";
 /** Where a skill comes from, as it is stored with it. */
 export const storedSource = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("written") }),
-  z.object({ kind: z.literal("uploaded") }),
+  z.object({ kind: z.literal("uploaded"), plugin: z.string().nullable() }),
   z.object({
     kind: z.literal("github"),
     owner: z.string(),

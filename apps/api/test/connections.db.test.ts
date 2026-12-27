@@ -14,6 +14,7 @@ import {
   onTestFinished,
 } from "vite-plus/test";
 import { noticeLostWorkersAfter, startWorkerProcess } from "./worker-process.ts";
+import { changing, doing, lessonsIn, loading, undo } from "./learning-harness.ts";
 import { addSkill } from "./skill-harness.ts";
 import { aliasOf } from "../src/domain/connected.ts";
 import { openToolCaller } from "./tool-calls.ts";
@@ -800,6 +801,64 @@ describe("connected tools in an agent run", () => {
     });
     await change({ kind: "revoke" });
     expect((await run("guide")).result.events.at(-1)).toMatchObject({ text: "No server skill." });
+  });
+
+  it("keeps connected tools when the agent changes and undoes its own settings", async () => {
+    const model = await pickModel(owner, workspaceId, "learner");
+    const params = { workspaceId, agentId };
+    const current = async () => (await owner.ask(endpoints.agent, params, null)).newest;
+    const { tools } = await current();
+    expect(tools).toHaveLength(2);
+    const thread = { workspaceId, conversationId: randomUUID() };
+    await owner.ask(endpoints.ask, thread, {
+      agentId,
+      model,
+      shared: true,
+      skills: [],
+      question: doing(
+        {
+          name: "change_own_settings",
+          input: {
+            instructions: [{ old: "Prepare mail", new: "Prepare the letters" }],
+            reason: "Asked to change it",
+          },
+        },
+        { name: aliasOf(serverId, "read"), input: { subject: "May" } },
+      ),
+    });
+    const { events } = await untilRun(owner, thread, "complete");
+    const [lesson] = lessonsIn(events);
+    expect(lesson).toMatchObject({ change: { of: "settings", from: 2, to: 3 } });
+    expect(await current()).toMatchObject({ tools, instructions: "Prepare the letters" });
+    expect(fixture.calls).toEqual([{ name: "read", account: "team-key" }]);
+    expect((await undo(owner, thread, lesson?.position)).status).toBe(200);
+    expect(await current()).toMatchObject({ tools, instructions: "Prepare mail" });
+  });
+
+  it("keeps a loaded server skill read-only during learning", async () => {
+    fixture.skills = true;
+    await connect(agent, "agent-key");
+    const model = await pickModel(owner, workspaceId, "learner");
+    const ask = async (question: string) => {
+      const thread = { workspaceId, conversationId: randomUUID() };
+      await owner.ask(endpoints.ask, thread, {
+        agentId,
+        model,
+        shared: true,
+        skills: [],
+        question,
+      });
+      return untilRun(owner, thread, "complete");
+    };
+    const question = "Which server skills? " + randomUUID();
+    await ask(question);
+    const name =
+      /postage@[a-f0-9]+/u.exec(JSON.stringify(requestsAbout(question)[0]?.body))?.[0] ?? "";
+    expect(name).toMatch(/^postage@/u);
+    const { events } = await ask(doing(loading(name), changing(name, "postage", "mail")));
+    expect(fixture.skillReads).toHaveLength(1);
+    expect(lessonsIn(events)).toEqual([]);
+    expect(await owner.ask(endpoints.skills, { workspaceId }, null)).toEqual([]);
   });
 
   it("keeps local skills and the last list when a server is away", async () => {

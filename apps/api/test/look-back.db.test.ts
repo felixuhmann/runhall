@@ -28,7 +28,7 @@ import {
   undo,
 } from "./learning-harness.ts";
 import type { Call } from "./learning-harness.ts";
-import { addAgent, addSkill, skillTeam, unique } from "./skill-harness.ts";
+import { addAgent, addSkill, requestsOf, skillTeam, unique } from "./skill-harness.ts";
 import { HOUR, inTime, organize, threadOf } from "./threads.ts";
 import type { Move } from "./threads.ts";
 
@@ -195,6 +195,51 @@ describe("looking back", () => {
     const [skill, ...more] = await skillsNamed(workspaceId, name);
     expect(more).toEqual([]);
     expect(skill).toMatchObject({ userId: jay.id, agentId: null, createdBy: agentId });
+  });
+
+  it("never offers or calls a connected tool or reads a server skill while looking back", async () => {
+    const agentId = await make(mira);
+    const serverId = randomUUID();
+    const params = { workspaceId, serverId };
+    await mira.ask(endpoints.addServer, params, {
+      name: "Mail",
+      address: modelServer.origin + "/mail/skills",
+      headers: {},
+    });
+    await mira.ask(endpoints.connectAccount, params, {
+      owner: { kind: "workspace" },
+      fromAgentId: null,
+      revision: null,
+      label: "Letters",
+      requestId: randomUUID(),
+      method: { kind: "key", key: "team-key" },
+    });
+    const [mail] = await mira.ask(endpoints.agentServers, { workspaceId, agentId }, null);
+    const tools = mail?.accounts[0]?.tools.map((item) => ({ ...item, serverId })) ?? [];
+    await mira.ask(endpoints.setAgentTools, { workspaceId, agentId }, { base: 1, tools });
+    const words = unique();
+    const first = await begin(mira, agentId, words);
+    await untilRun(mira, first, "complete");
+    const offered = requestsOf(words)[0];
+    const read = offered?.tools.find((t) => t.function.name.startsWith("mcp_read_"))?.function.name;
+    const skill = /postage@[a-f0-9]+/u.exec(String(offered?.messages[0]?.content))?.[0];
+    if (!read || !skill) {
+      throw new Error("Missing connected tool or server skill");
+    }
+    const target = await begin(
+      mira,
+      agentId,
+      longer(loading(skill), { name: read, input: { subject: words } }),
+    );
+    await settled(target);
+    const [look] = lookBacksAbout(words);
+    expect(look?.body).toMatchObject({
+      tools: expect.not.arrayContaining([
+        expect.objectContaining({ function: expect.objectContaining({ name: read }) }),
+      ]),
+    });
+    expect(modelServer.mail.calls).toEqual([]);
+    expect(modelServer.mail.skillReads).toEqual([]);
   });
 
   it("does only what belongs to it, whatever the model calls", async () => {

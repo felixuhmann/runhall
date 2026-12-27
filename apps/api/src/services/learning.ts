@@ -151,8 +151,12 @@ export const plannedSkillChange = (
       return `The skill ${name} is archived and no longer used. Nothing changed.`;
     }
     const isOwn = isOwned(row);
-    if (isOwn && row.source.kind === "github") {
-      return `${name} is your person's own and comes from GitHub, where it stays at one version. Nothing changed. Tell them that Make a copy on its page gives them one that you can improve.`;
+    // A personal copy cannot have the same name as the installed skill.
+    if (
+      isOwn &&
+      (row.source.kind === "github" || (row.source.kind === "uploaded" && row.source.plugin))
+    ) {
+      return `${name} is your person's installed skill. Nothing changed. Tell them that Make a copy on its page gives them one that you can improve.`;
     }
     const before = await folderOf(learner, row.id, row.newest);
     const path = file === undefined || file === "SKILL.md" ? null : file;
