@@ -29,6 +29,8 @@ import {
 } from "./learning-harness.ts";
 import type { Call } from "./learning-harness.ts";
 import { addAgent, addSkill, skillTeam, unique } from "./skill-harness.ts";
+import { HOUR, inTime, organize, threadOf } from "./threads.ts";
+import type { Move } from "./threads.ts";
 
 let mira: Person;
 let jay: Person;
@@ -357,6 +359,36 @@ describe("a look back under way", () => {
     await settled(target);
     expect(lessonsIn((await read(mira, target)).events)).toEqual([]);
     await expect(skillsNamed(workspaceId, name)).resolves.toEqual([]);
+  });
+
+  it.each<Move>([{ action: "snooze", until: inTime(HOUR) }, { action: "settle" }])(
+    "leaves a thread where it is after $action, also when someone undoes the lesson",
+    async (move) => {
+      const name = unique();
+      const release = holdLookBack(name);
+      const target = await begin(mira, await make(mira), longer(creating(name, "Go")));
+      await expect.poll(() => lookBacksAbout(name).length, { timeout: 30_000 }).toBe(1);
+      await organize(mira, target, move);
+      const before = await threadOf(mira, target);
+      expect(before.place.kind).not.toBe("active");
+      release();
+      await settled(target);
+      const [lesson] = lessonsIn((await read(mira, target)).events);
+      expect(lesson).toMatchObject({ name });
+      await expect(threadOf(mira, target)).resolves.toEqual(before);
+      await undo(mira, target, lesson?.position);
+      await expect(threadOf(mira, target)).resolves.toEqual(before);
+    },
+  );
+
+  it("is no news in the inbox of whoever owns the thread", async () => {
+    const name = unique();
+    const target = await begin(mira, await make(mira), longer(creating(name, "Go")));
+    await settled(target);
+    expect(lessonsIn((await read(mira, target)).events)).toHaveLength(1);
+    const { news, waiting } = await mira.ask(endpoints.inbox, { workspaceId }, null);
+    const threads = [...news, ...waiting].map(({ thread }) => thread.id);
+    expect(threads).not.toContain(target.conversationId);
   });
 
   it("writes nothing after a note that is saved just before", async () => {
