@@ -1403,6 +1403,8 @@ model IssueComment {
   authorId    String    @map("author_id") @db.Uuid
   /// Markdown that names people as `<person:ID>`. Null once deleted.
   body        String?
+  /// Whom it named when it was written. They hear of it, and an edit tells nobody.
+  named       String[]  @db.Uuid
   /// Its number among the news of the issue.
   position    Int
   createdAt   DateTime  @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz(6)

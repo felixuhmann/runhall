@@ -70,7 +70,7 @@ export async function addComment(
   const named = mentionedIn(body);
   await checkMentions(records, named);
   const position = await comments.nextNews(issueId);
-  await comments.add({ id, issueId, parentId, authorId, body, position });
+  await comments.add({ id, issueId, parentId, authorId, body, named, position });
   await comments.follow(issueId, [authorId, ...named], position - 1);
 }
 
