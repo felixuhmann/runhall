@@ -159,7 +159,8 @@ export default function Picture({
         />
       </div>
       {!small && state === "live" ? (
-        <div className="flex flex-wrap items-center gap-2">
+        // In a low window it stays in sight below the picture.
+        <div className="sticky -bottom-3 -mb-3 flex flex-wrap items-center gap-2 bg-background pb-3">
           <ToggleGroup
             variant="outline"
             size="sm"

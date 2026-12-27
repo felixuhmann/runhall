@@ -470,7 +470,8 @@ python3 -m http.server ${port} --bind 127.0.0.1 2>/tmp/notebook.log`;
     execFileSync("docker", ["exec", name, "cat", "/tmp/notebook.log"], { encoding: "utf8" });
 }
 
-const computer = (page: Page) => page.getByRole("complementary", { name: "Payroll’s computer" });
+const computer = (page: Page | Locator) =>
+  page.getByRole("complementary", { name: "Payroll’s computer" });
 const box = (target: Locator) =>
   target.evaluate((it) => {
     const { x, y, width, height } = it.getBoundingClientRect();
@@ -513,6 +514,22 @@ async function clickAt(page: Page, sent: () => string, across: number, down: num
   await expect.poll(isThere, `${across}, ${down} at ${picture.width}`).toBe(true);
 }
 
+/** Tab and Shift+Tab must stay on the computer. After the last button comes the browser itself. */
+async function expectNothingBehind(page: Page) {
+  for (const key of [
+    "Shift+Tab",
+    "Shift+Tab",
+    "Shift+Tab",
+    ...Array.from({ length: 12 }, () => "Tab"),
+  ]) {
+    await page.keyboard.press(key);
+    const isInside = await computer(page).evaluate(
+      (it) => document.activeElement === document.body || it.contains(document.activeElement),
+    );
+    expect(isInside, key).toBe(true);
+  }
+}
+
 test("control survives full screen, another width and a phone", async ({
   team: { mira, workspace },
 }) => {
@@ -546,13 +563,14 @@ test("control survives full screen, another width and a phone", async ({
   await mira.keyboard.press("Escape");
   await mira.keyboard.press("Escape");
   await expect(screen.getByRole("button", { name: "Hand back" })).toBeFocused();
-  for (let step = 0; step < 12; step += 1) {
-    await mira.keyboard.press("Tab");
-    const isInside = await screen.evaluate(
-      (it) => document.activeElement === document.body || it.contains(document.activeElement),
-    );
-    expect(isInside).toBe(true);
-  }
+  await expectNothingBehind(mira);
+  // The page builds its sidebar again on the way to a phone and back.
+  await mira.setViewportSize({ width: 390, height: 820 });
+  await expect(mira.locator("[data-slot=sidebar]")).toHaveCount(0);
+  await expectNothingBehind(mira);
+  await mira.setViewportSize({ width: 1440, height: 900 });
+  await expect(mira.locator("[data-slot=sidebar]")).not.toHaveCount(0);
+  await expectNothingBehind(mira);
 
   await screen.getByRole("button", { name: "Leave full screen" }).click();
   await expect(screen.getByRole("button", { name: "Full screen", exact: true })).toBeFocused();
@@ -584,6 +602,7 @@ test("control survives full screen, another width and a phone", async ({
   await expect.poll(width).toBe(900);
   // Like a larger zoom of the browser, and a phone.
   await mira.setViewportSize({ width: 720, height: 450 });
+  await expect.poll(width).toBe(720);
   await clickAt(mira, sent, 0.75, 0.48);
   await mira.setViewportSize({ width: 390, height: 820 });
   await clickAt(mira, sent, 0.36, 0.84);
@@ -630,6 +649,24 @@ test("who watches in full screen leaves it by keyboard and hears of a request", 
   await expect(enter).toBeFocused();
   expect((await box(screen)).width).toBeLessThan(800);
 
+  // The focused button goes on the way to a phone. The panel has the focus then.
+  await enter.press("Enter");
+  await mira.setViewportSize({ width: 390, height: 820 });
+  await expect(leave).toBeHidden();
+  await expect(screen).toBeFocused();
+  await mira.setViewportSize({ width: 1440, height: 900 });
+  await expect(leave).toBeVisible();
+  await expect(screen).toBeFocused();
+  await expectNothingBehind(mira);
+  await leave.focus();
+  await mira.setViewportSize({ width: 390, height: 820 });
+  await expect(screen).toBeFocused();
+  await mira.setViewportSize({ width: 1440, height: 900 });
+  await expect(leave).toBeVisible();
+  await mira.keyboard.press("Escape");
+  await expect(enter).toBeVisible();
+  await expect(screen).toBeFocused();
+
   // Whoever chose full screen before taking over is back in it afterwards.
   await enter.click();
   await screen.getByRole("button", { name: "Take over" }).click();
@@ -653,12 +690,25 @@ test("who watches in full screen leaves it by keyboard and hears of a request", 
   await other.close();
 
   await enter.click();
-  const opened = connections.opened();
   await ana.goto(mira.url());
   const ask = { questions: [{ question: "Which month?", choices: ["May", "June"] }] };
   await ana.getByLabel("Message").fill(steps([{ name: "ask_person", input: ask }]));
   await ana.getByRole("button", { name: "Send" }).click();
   await expect(screen.getByText("1 request is waiting")).toBeVisible();
+  // A phone on its side is low. What matters stays in sight while the picture has the focus.
+  await mira.setViewportSize({ width: 740, height: 360 });
+  await screen.getByRole("button", { name: "Take over" }).click();
+  await expect(screen.locator("canvas")).toBeFocused();
+  await expect(screen.getByRole("button", { name: "Show" })).toBeInViewport({ ratio: 1 });
+  await expect(screen.getByText("Press Esc twice to reach Hand back.")).toBeInViewport({
+    ratio: 1,
+  });
+  await screen.getByRole("button", { name: "Hand back" }).click();
+  await expect(screen.getByText("You are watching")).toBeVisible();
+  await mira.setViewportSize({ width: 1440, height: 900 });
+  await expect(leave).toBeVisible();
+  await expect(screen.getByText("Actual size", { exact: true })).toBeVisible();
+  const opened = connections.opened();
   await screen.getByRole("button", { name: "Show" }).click();
   await expect(mira.getByRole("group", { name: "Payroll asks: Which month?" })).toBeFocused();
   await expect(enter).toBeVisible();
@@ -675,11 +725,17 @@ test("the computer of a task fills the window, and Esc leaves the task open", as
   const task = { title: "Sum", task: steps([run("echo hi")]) };
   await mira.getByLabel("Message").fill(steps([{ name: "delegate", input: { tasks: [task] } }]));
   await mira.getByRole("button", { name: "Send" }).click();
-  await mira.getByRole("button", { name: /^Payroll · Sum.*Done/u }).click({ timeout: 60_000 });
+  const done = mira.getByRole("button", { name: /^Payroll · Sum.*Done/u });
+  await expect(done).toBeVisible({ timeout: 60_000 });
+  const threads = mira.getByRole("complementary", { name: "Threads" });
+  await expect(threads).toBeVisible();
+  await mira.getByRole("button", { name: "Computer", exact: true }).click();
+  await expect(threads).toBeHidden();
+  await done.click();
   const sheet = mira.getByRole("dialog", { name: "Payroll · Sum" });
   const opener = sheet.getByRole("button", { name: "Computer", exact: true });
   await opener.click();
-  const screen = computer(mira);
+  const screen = computer(sheet);
   await screen.getByRole("button", { name: "Watch the computer" }).click();
   const enter = screen.getByRole("button", { name: "Full screen", exact: true });
   await enter.click();
@@ -689,6 +745,12 @@ test("the computer of a task fills the window, and Esc leaves the task open", as
   await expect(sheet).toBeVisible();
   await screen.getByRole("button", { name: "Close computer" }).click();
   await expect(opener).toBeFocused();
+  // The computer of the thread is still open, and takes the place of the threads.
+  await mira.keyboard.press("Escape");
+  await expect(sheet).toBeHidden();
+  await expect(threads).toBeHidden();
+  await computer(mira).getByRole("button", { name: "Close computer" }).click();
+  await expect(threads).toBeVisible();
 });
 
 test("a person teaches a task, and the agent does it with other data", async ({

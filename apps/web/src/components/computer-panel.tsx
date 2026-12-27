@@ -19,6 +19,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { AspectRatio } from "@/components/ui/aspect-ratio";
 import { Card } from "@/components/ui/card";
 import { useCover } from "@/hooks/use-cover";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { useShell } from "@/hooks/use-shell";
 import { agentComputerPath } from "@/lib/agents";
 import { PendingButton } from "@/components/buttons";
@@ -62,6 +63,7 @@ export function ComputerSpace({ children }: { children: ReactNode }) {
   const [current, open] = useState<View | null>(null);
   const [watched, setWatched] = useState<string | null>(null);
   const panel = usePanel(COMPUTER);
+  const isMobile = useIsMobile();
   useFoldedThreads(current !== null);
   return (
     <ComputerContext value={{ open, current, watched, setWatched }}>
@@ -71,7 +73,8 @@ export function ComputerSpace({ children }: { children: ReactNode }) {
           <DesktopView
             key={current.conversationId}
             {...current}
-            panel={panel}
+            // On a phone it fills the window, also on its side.
+            panel={{ ...panel, hasRoom: panel.hasRoom && !isMobile }}
             close={() => {
               open(null);
             }}
@@ -289,14 +292,16 @@ function DesktopView({
           </Button>
         </div>
       </div>
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-3">
-        {thread && isCovering ? (
+      {thread && isCovering ? (
+        <div className="px-4 not-empty:pb-3">
           <WaitingRequests
             threadId={thread.id}
             requests={requests.filter((card) => !isHere(card))}
             uncover={leave}
           />
-        ) : null}
+        </div>
+      ) : null}
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-3">
         {waiting && !driver ? <p>{waiting.title}</p> : null}
         {change.error ? <ErrorText>{explain(change.error)}</ErrorText> : null}
         <Loaded query={query}>
