@@ -11,6 +11,9 @@ An issue is one piece of work, such as `FOR-12`. Everyone in the workspace sees 
 - `activity` lists every change with its author and time.
 - `comments` stand between the changes, with replies one level deep. `@` mentions a teammate. Only the author changes or deletes one.
 - `following` decides who hears of comments and closing in the [inbox](inbox.md). An assignment and a mention reach a person anyway.
+- `sub-issues` stand below the text with how many are done. Each is an issue of its own and names its `Parent` in the properties.
+- `relations` say what blocks an issue, what it blocks, what is related and what it duplicates. Both issues show each one.
+- `marks` in the list are `2/3` for sub-issues and `Blocked` while an open issue blocks it.
 - `neighbours` go to the previous and next issue of the list someone came from.
 - `trash` saves the text, takes an issue away for up to 30 days and restores it.
 - `prefix` changes the letters before all numbers. Links stay the same.
@@ -21,6 +24,8 @@ An issue is one piece of work, such as `FOR-12`. Everyone in the workspace sees 
 - Choose `Issues` in the sidebar, then a view. `Trash` is at the bottom.
 - `New issue` is at the top. `+` beside a status adds one with that status.
 - Choose a row to open an issue. The properties stand on its right, and on a narrow screen between the text and the activity.
+- `Add sub-issue` stands below the text, and becomes `+` once there is one. `Parent` is the last property.
+- `Add relation` stands below the properties. `✕` beside an issue removes it from there.
 - `Copy link` and `…` with `Move to Trash` are at the top of an issue.
 - The box for a comment stands below the activity, `Follow` or `Following` above it on the right. `Reply` stands below a comment, `Edit` and `Delete` in the `…` beside your own.
 - An admin changes `Issue prefix` in `Settings`, then `General`.
@@ -47,6 +52,9 @@ set_property() { # person, property, choice
 - **Mention.** Run `app as mira click "getByRole('textbox', { name: 'Comment', exact: true })"`, `app as mira type "Can you look, @an"` and `app see mira "$ANA"`. Then `app as mira press Enter`, `app as mira type "today?"` and `app as mira press ControlOrMeta+Enter`. `app see ana "today?"` finds it in the issue. The [inbox](inbox.md) of Ana has it only while she looks at something else.
 - **Reply, change, delete.** Run `app as ana click "getByRole('button', { name: 'Reply', exact: true })"`, `app as ana type "Yes."` and `app as ana press ControlOrMeta+Enter`. Run `choose mira "Actions for your comment" Delete` and `confirm mira "Delete comment"`. `app see ana "Comment deleted"` finds the place, with her reply below it. `choose ana "Actions for your comment" Edit`, other words and `Save` show `Edited` to Mira.
 - **Unsent words.** `pnpm run test:e2e comments.spec.ts` proves that they survive a lost answer, a deleted comment, Trash and leaving.
+- **Sub-issue.** Run `app as mira goto "$WORK/issues/1"`, `app as mira click "getByRole('button', { name: 'Add sub-issue' })"`, `app as mira fill "getByRole('dialog').getByLabel('Title')" "Send the invoice again"` and `app as mira click "getByRole('button', { name: 'Create issue' })"`. `app see ana "0 of 1 done"` finds it in FOR-1.
+- **Blocked.** Run `choose mira "Add relation" "Blocks…"`, `app as mira type "FOR-2"`, `app see mira "Send the invoice again"` and `app as mira press Enter`. After `app as ana goto "$WORK/issues"`, `app see ana "Blocked by FOR-1"` finds the mark. After `set_property mira Status Done` the mark is gone within 5 seconds, and FOR-2 still stands under `To do`. Run `set_property mira Status "In progress"` to bring it back.
+- **Loop.** `pnpm run test:e2e issue-relations.spec.ts` proves that two people cannot put two issues below each other.
 - **Prefix.** Run `app as mira goto "$WORK/settings"`, `app as mira fill "getByLabel('Issue prefix')" "FRM"` and `app as mira click "getByRole('button', { name: 'Save changes' })"`. After `app as ana goto "$WORK/issues/1"`, `app see ana "FRM-1"` finds the new number at the same address.
 - **Trash.** Run `choose ana "More actions" "Move to Trash"` and `confirm ana "Move to Trash"`. After `app as mira goto "$WORK/issues/1"`, `app see mira "FRM-1 is in Trash"` finds it. Run `app as mira click "getByRole('button', { name: 'Restore FRM-1' })"`. `app see mira "The total is wrong."` finds the same issue.
 - **Leaving.** Run `set_property mira Assignee "Ana Rivera"`, `app as mira goto "$WORK/settings/members"` and `choose mira "Actions for Ana Rivera" "Remove"`. `app see mira "Ana Rivera is assigned 1 open issue."` finds the question. Run `confirm mira "Remove member"` and `app as mira goto "$WORK/issues/1"`. `app see mira "Ana Rivera left the workspace, so this issue has no assignee"` finds the reason.
@@ -59,6 +67,9 @@ set_property() { # person, property, choice
 - A comment that is not sent stays when the issue goes to Trash, with `Restore FOR-1` above it, as for unsaved words in the text.
 - An address names an issue by its number alone. `Copy link` leaves out the view.
 - `1 of 11` and the arrows go away when an issue leaves the view it was opened from.
+- `Duplicate of…` closes the issue as Duplicate. Any other status removes the original.
+- `Duplicates` has no `✕`. Remove it on the duplicate, by changing its status.
+- An issue in Trash is in no list of relations and blocks nothing. Restoring it brings both back.
 - A closed issue keeps an assignee who left. Reopening it clears them.
 - An issue whose text cannot be saved does not go to Trash. When someone else moves it there, `Restore FOR-1` stands above the kept words, also when they were already in conflict. The conflict is back once the issue is.
 - The question before `Remove` and `Leave workspace` cannot be confirmed while it counts, and offers `Try again` when that fails.

@@ -99,7 +99,7 @@ The founder approved building this slice on 25 December 2026. It covers Markdown
 
 ## Issues
 
-The founder approved building [issues, projects and objectives](work.md) on 27 December 2026. Of its nine steps the first and the third are built: issues with a status, a priority, an assignee and a due day, their activity, a list by status and Trash, and comments with news in the [inbox](README.md#inbox). Everyone in the workspace sees and changes every issue.
+The founder approved building [issues, projects and objectives](work.md) on 27 December 2026. Of its nine steps the first, the third and the sixth are built: issues with a status, a priority, an assignee and a due day, their activity, a list by status and Trash, comments with news in the [inbox](README.md#inbox), and sub-issues and relations. Everyone in the workspace sees and changes every issue.
 
 ```mermaid
 flowchart LR
@@ -126,6 +126,14 @@ flowchart LR
 **News have a number, not a time.** Under the lock of the issue, `issue.news` goes up by one for each comment, assignment and closing, and the item keeps that number. `issue_follower.seen` holds the number up to which someone has seen them. So a comment that waited for another one is never missed. An issue comes with its number from the same moment of the database, and a visible window sends exactly that one back.
 
 **The list asks only for what changed.** The browser loads the short form of all issues once. After that it sends the cursor of its last answer every five seconds. The cursor is a transaction ID and not a time, because a transaction can commit long after it began. A trigger writes the ID of the transaction to every changed issue, and the next cursor is the oldest one still open. So a slow save is never missed, and an issue that comes twice replaces itself. After a day the browser loads everything again. The lists, their counts and the previous and next issue all come from this one result. A renamed person changes no issue, so the names of members come from the list of people.
+
+**An issue points to others, and each relation is stored once.** `issue_relation` leads from a sub-issue to its parent, from an issue to the one it blocks and from a duplicate to its original. Of two related issues the smaller number points to the other. An issue has one parent and one original, which the database checks. Adding or removing a relation writes a line in the activity of both. Trash keeps relations and hides them. They are deleted with the first of the two issues.
+
+**No issue leads back to itself.** That goes for parents, for what blocks what and for duplicates. Two changes that share no issue can close a loop together, so a change to a relation takes the workspace alone. The second one sees the first and is refused.
+
+**Marks are counted, never stored.** The browser has all issues, so it knows how many sub-issues are done and what still blocks an issue. Canceled ones and duplicates do not count. **Blocked** goes away when the last open blocker closes, and the status stays as it is. Closing all sub-issues does not close their parent. A new sub-issue starts with the priority of its parent.
+
+**A duplicate closes with its original.** **Duplicate of** also sets the status to Duplicate. Any other status removes the original again. The status alone can be chosen without naming one.
 
 **Who leaves loses open issues only.** Removing someone clears them from every open issue, also in Trash, with a line in the activity that says why. A closed issue keeps the name. Opening it again clears it. The question before removing or leaving counts them when it opens, and nobody can go ahead before the number is known. Those in Trash are not in it. Assigning and removing take turns under the lock of the workspace.
 
