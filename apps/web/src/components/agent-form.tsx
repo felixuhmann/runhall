@@ -16,6 +16,7 @@ import { useShell } from "@/routes/shell";
 
 /** Everything that someone writes about an agent. `children` holds the buttons. */
 export function AgentForm({
+  agentId,
   values,
   isPublic,
   onChange,
@@ -26,6 +27,8 @@ export function AgentForm({
   after,
   children,
 }: {
+  /** Null for a new one. */
+  agentId: string | null;
   values: AgentInput;
   isPublic: boolean;
   onChange: (change: Partial<AgentInput>) => void;
@@ -138,6 +141,7 @@ export function AgentForm({
           </FieldDescription>
         </Field>
         <SkillChecklist
+          agentId={agentId}
           chosen={values.skillIds}
           isPublic={isPublic}
           onChange={(skillIds) => {

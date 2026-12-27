@@ -41,7 +41,9 @@ export function SkillPreview({
   onInstalled: (skills: Array<SkillSummary>) => void;
 }) {
   const { workspace } = useShell();
-  const known = useQuery(skillsQuery(workspace.id)).data?.filter(({ isArchived }) => !isArchived);
+  const known = useQuery(skillsQuery(workspace.id)).data?.filter(
+    ({ isArchived, owner }) => !isArchived && !owner,
+  );
   // The same for every try, so that sending again after a lost answer installs once.
   const newIds = () => new Map(skills.map(({ path }) => [path, crypto.randomUUID()]));
   const [ids, setIds] = useState(newIds);

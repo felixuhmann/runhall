@@ -22,7 +22,15 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { call, codeOf } from "@/lib/api";
 import { activityOf, interruptionOf, mergeResponse, messagesOf, turnsOf } from "@/lib/ask";
 import { explain, pauseText } from "@/lib/messages";
-import { conversationQuery, inboxQuery, modelChoicesQuery, threadsKey } from "@/lib/queries";
+import {
+  agentQuery,
+  agentsQuery,
+  conversationQuery,
+  inboxQuery,
+  modelChoicesQuery,
+  skillsQuery,
+  threadsKey,
+} from "@/lib/queries";
 import { useConversation, useSay } from "@/lib/use-conversation";
 import { useShell } from "@/routes/shell";
 
@@ -94,6 +102,21 @@ export function Thread({
       document.removeEventListener("visibilitychange", look);
     };
   }, [client, workspace.id, conversationId, through]);
+  const lessons = conversation.events.filter(
+    ({ kind }) => kind === "learned" || kind === "undone",
+  ).length;
+  // A skill it just learned can be started with /, and its new name stands everywhere.
+  useEffect(() => {
+    if (lessons > 0 && agentId) {
+      for (const { queryKey } of [
+        skillsQuery(workspace.id),
+        agentsQuery(workspace.id),
+        agentQuery(workspace.id, agentId),
+      ]) {
+        void client.invalidateQueries({ queryKey });
+      }
+    }
+  }, [client, workspace.id, agentId, lessons]);
   const stop = useMutation({
     mutationFn: () =>
       call(endpoints.stopRun, { workspaceId: workspace.id, conversationId }, { runId: run.id }),

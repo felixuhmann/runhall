@@ -10,10 +10,13 @@ import { useShell } from "@/routes/shell";
 
 /** The skills that an agent knows from the start. */
 export function SkillChecklist({
+  agentId,
   chosen,
   isPublic,
   onChange,
 }: {
+  /** Null for a new one. */
+  agentId: string | null;
   chosen: Array<string>;
   isPublic: boolean;
   onChange: (skillIds: Array<string>) => void;
@@ -24,8 +27,11 @@ export function SkillChecklist({
     return null;
   }
   const shown = skills.filter(
-    ({ id, isArchived, isMine }) => chosen.includes(id) || (!isArchived && !(isMine && isPublic)),
+    ({ id, isArchived, isMine, owner }) =>
+      chosen.includes(id) ||
+      (!isArchived && (!owner || owner.id === agentId) && !(isMine && isPublic)),
   );
+  const isMaker = (maker: string | null) => maker !== null && maker === agentId;
   const hidden = chosen.filter((id) => !skills.some((skill) => skill.id === id)).length;
   return (
     <Field>
@@ -33,13 +39,13 @@ export function SkillChecklist({
       {shown.length > 0 ? (
         <Checklist label="Skills" placeholder="Find a skill">
           <CommandGroup>
-            {shown.map(({ id, name, description, isArchived, isMine, forAll }) => (
+            {shown.map(({ id, name, description, isArchived, isMine, forAll, maker }) => (
               <ChecklistItem
                 key={id}
                 value={id}
                 keywords={[name, description]}
-                isChecked={forAll || chosen.includes(id)}
-                disabled={forAll && !chosen.includes(id)}
+                isChecked={forAll || isMaker(maker) || chosen.includes(id)}
+                disabled={(forAll || isMaker(maker)) && !chosen.includes(id)}
                 onSelect={(skillId) => {
                   onChange(toggled(chosen, skillId));
                 }}
@@ -50,11 +56,13 @@ export function SkillChecklist({
                   <span className="truncate text-xs text-muted-foreground">
                     {isArchived
                       ? "Archived, so it is not used"
-                      : forAll
-                        ? "On for every agent"
-                        : isMine
-                          ? "Yours, so it works only in your own threads"
-                          : description}
+                      : isMaker(maker)
+                        ? "Learned it, so it always has it"
+                        : forAll
+                          ? "On for every agent"
+                          : isMine
+                            ? "Yours, so it works only in your own threads"
+                            : description}
                   </span>
                 </span>
               </ChecklistItem>
