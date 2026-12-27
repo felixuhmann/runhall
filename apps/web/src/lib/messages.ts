@@ -3,6 +3,7 @@ import type {
   Budget,
   ComputerProblem,
   Conversation,
+  DraftProblem,
   ModelFailure,
   Page,
   PauseReason,
@@ -68,7 +69,7 @@ const problems: Record<ProblemCode, string> = {
   already_recording: "You are recording in another thread. Finish or cancel that one first.",
   recording_gone: "The computer has already forgotten this recording. Show the task again.",
   nothing_recorded:
-    "Nothing was recorded, because you did nothing in the browser. Show the task there.",
+    "Nothing was recorded, because you did nothing on a page. Show the task in the browser.",
   no_skills_yet: "Runhall cannot save skills yet. Your draft stays here for a day.",
 };
 
@@ -89,6 +90,14 @@ export const wakeProblems: Record<WakeProblem, string> = {
 export const commandProblems: Record<ComputerProblem, string> = {
   ...wakeProblems,
   lost: "The files of this computer are gone, so it stays off. You can start it with an empty home folder in the settings of the agent, under Computer.",
+};
+
+export const draftProblems: Record<DraftProblem, string> = {
+  model_removed:
+    "The model of this thread was removed. Pick another one in the thread and send a message, then try again.",
+  budget_used_up: problems.budget_used_up,
+  model_failed: "The model did not write a draft. Try again.",
+  too_long: "This recording is too long for the model of the thread. Show the task in fewer steps.",
 };
 
 const reasons = new Map<string, string>([
@@ -218,6 +227,15 @@ const when = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "sh
 
 export function formatInstant(instant: string): string {
   return when.format(new Date(instant));
+}
+
+const time = new Intl.DateTimeFormat("en", { timeStyle: "short" });
+export const formatTime = (instant: string) => time.format(new Date(instant));
+
+/** Such as 1:23, in minutes and seconds. */
+export function formatClock(milliseconds: number): string {
+  const seconds = Math.floor(milliseconds / 1000);
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
 const MINUTE = 60_000;

@@ -19,6 +19,7 @@ import { ToolServers } from "@/routes/tool-servers";
 import { Models } from "@/routes/models";
 import { Members } from "@/routes/members";
 import { Home, PageScreen } from "@/routes/page";
+import { DraftScreen } from "@/routes/draft";
 import { History, OldRevision } from "@/routes/page-history";
 import { ForgotPassword, ResetPassword } from "@/routes/reset-password";
 import { Roles } from "@/routes/roles";
@@ -111,6 +112,10 @@ function Screens({ me }: { me: Me | null }) {
             <Route index element={<Agents />} />
             <Route path=":agentId" element={<AgentScreen />} />
             <Route path=":agentId/threads/:conversationId" element={<AgentThreadScreen />} />
+            <Route
+              path=":agentId/threads/:conversationId/drafts/:recordingId"
+              element={<DraftScreen />}
+            />
             <Route path=":agentId/note" element={<AgentNote />} />
             <Route path=":agentId/settings/:tab?" element={<AgentSettings />} />
           </Route>

@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 import { Refusal } from "./api.ts";
-import { describeUsed, explain, formatAgo } from "./messages.ts";
+import { describeUsed, explain, formatAgo, formatClock } from "./messages.ts";
 
 it.each([
   [{ usd: 0.000625, tokens: 125, isAtLeast: false }, "Used $0.000625."],
@@ -23,6 +23,14 @@ it.each([
 ])("says that %i seconds have passed", (seconds, text) => {
   const instant = "2026-12-25T10:00:00.000Z";
   expect(formatAgo(instant, Date.parse(instant) + seconds * 1000)).toBe(text);
+});
+
+it.each([
+  [999, "0:00"],
+  [83_000, "1:23"],
+  [600_000, "10:00"],
+])("shows %i milliseconds as a clock", (milliseconds, text) => {
+  expect(formatClock(milliseconds)).toBe(text);
 });
 
 it("names who cannot open a thread when words for them were not sent", () => {

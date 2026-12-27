@@ -1,0 +1,154 @@
+import { endpoints } from "@company/shared";
+import type { Desktop } from "@company/shared";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Check, Circle, FilePen, X } from "lucide-react";
+import type { Ref } from "react";
+import { useNavigate } from "react-router";
+import { PendingButton, LinkButton } from "@/components/buttons";
+import { ErrorText } from "@/components/feedback";
+import { call } from "@/lib/api";
+import { draftPath } from "@/lib/agents";
+import { explain, formatClock, formatTime } from "@/lib/messages";
+import { desktopQuery, recordingQuery, recordingsQuery } from "@/lib/queries";
+import { useShell } from "@/routes/shell";
+
+type Awake = Extract<Desktop, { state: "awake" }>;
+
+const actionsDone = (count: number) => `${count} ${count === 1 ? "action" : "actions"}`;
+
+/** Records a task that someone shows on this computer. Done opens the draft that comes from it. */
+export function Teach({
+  agentId,
+  conversationId,
+  recording,
+  done,
+}: {
+  agentId: string;
+  conversationId: string;
+  recording: Awake["recording"];
+  done: Ref<HTMLButtonElement>;
+}) {
+  const {
+    workspace: { id: workspaceId },
+  } = useShell();
+  const client = useQueryClient();
+  const navigate = useNavigate();
+  const place = { workspaceId, conversationId };
+  const { queryKey } = desktopQuery(workspaceId, conversationId);
+  const show = async (desktop: Desktop) => {
+    await client.cancelQueries({ queryKey });
+    client.setQueryData(queryKey, desktop);
+  };
+  /** The recording can be over, or gone, for another reason than the person thinks. */
+  const reload = () => client.invalidateQueries({ queryKey });
+  const start = useMutation({
+    mutationFn: () =>
+      call(endpoints.startRecording, { ...place, recordingId: crypto.randomUUID() }, null),
+    onSuccess: show,
+    onError: reload,
+  });
+  const cancel = useMutation({
+    mutationFn: (recordingId: string) =>
+      call(endpoints.cancelRecording, { ...place, recordingId }, null),
+    onSuccess: show,
+    onError: reload,
+  });
+  const finish = useMutation({
+    mutationFn: (recordingId: string) =>
+      call(endpoints.finishRecording, { ...place, recordingId }, null),
+    onSuccess: async (saved) => {
+      client.setQueryData(recordingQuery(workspaceId, saved.id).queryKey, saved);
+      void client.invalidateQueries(recordingsQuery(workspaceId, conversationId));
+      await navigate(draftPath(workspaceId, agentId, conversationId, saved.id));
+    },
+    onError: reload,
+  });
+  const isEnding = cancel.isPending || finish.isPending;
+  const forget = () => {
+    for (const change of [start, cancel, finish]) {
+      change.reset();
+    }
+  };
+  const error = start.error ?? cancel.error ?? finish.error;
+  return (
+    <>
+      {recording ? (
+        <div className="flex flex-wrap items-center gap-3">
+          <p className="mr-auto" role="timer">
+            {recording.isOver ? "Recording ended at " : "Recording "}
+            {formatClock(recording.milliseconds)}, {actionsDone(recording.actions)}
+          </p>
+          <div className="flex gap-3">
+            <PendingButton
+              icon={X}
+              variant="outline"
+              pending={cancel.isPending}
+              disabled={isEnding}
+              onClick={() => {
+                forget();
+                cancel.mutate(recording.id);
+              }}
+            >
+              Cancel
+            </PendingButton>
+            <PendingButton
+              ref={done}
+              icon={Check}
+              pending={finish.isPending}
+              disabled={isEnding}
+              onClick={() => {
+                forget();
+                finish.mutate(recording.id);
+              }}
+            >
+              Done
+            </PendingButton>
+          </div>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="max-w-prose text-muted-foreground">
+            Show a task once in the browser and get a draft skill from it. Runhall records the pages
+            you open, what you click and what you type, except in fields for passwords, codes and
+            cards.
+          </p>
+          <PendingButton
+            icon={Circle}
+            variant="outline"
+            pending={start.isPending}
+            onClick={() => {
+              forget();
+              start.mutate();
+            }}
+          >
+            Teach a task
+          </PendingButton>
+        </div>
+      )}
+      {error ? <ErrorText>{explain(error)}</ErrorText> : null}
+    </>
+  );
+}
+
+/** The way back to drafts that the caller has neither saved nor discarded. */
+export function OpenDrafts({
+  agentId,
+  conversationId,
+}: {
+  agentId: string;
+  conversationId: string;
+}) {
+  const { workspace } = useShell();
+  const { data = [] } = useQuery(recordingsQuery(workspace.id, conversationId));
+  return data.map(({ id, at }) => (
+    <LinkButton
+      key={id}
+      icon={FilePen}
+      size="sm"
+      variant="outline"
+      to={draftPath(workspace.id, agentId, conversationId, id)}
+    >
+      Draft skill from {formatTime(at)}
+    </LinkButton>
+  ));
+}

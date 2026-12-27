@@ -23,6 +23,8 @@ A person sends files with a message to an agent, and everyone who sees the threa
 - `pictures` tests whether a model can read a picture. Only those that can get tools for looking at the page and using the desktop. Their pictures can be downloaded from the thread.
 - `watch` opens the live screen, with a small view in the thread while the agent works.
 - `takeover` gives one person control and hides the screen from everyone else. A request to take over brings the agent back after hand-back or 5 idle minutes.
+- `teach` records what a person shows in the browser, with the time and the number of actions. `Cancel` keeps nothing.
+- `draft` shows the draft of a skill beside what the person did. It may ask one question first. `Save` and `Discard` end it, and only that person can open it.
 - `without-docker` says why there is no computer and why no files can be added.
 
 ## How to get to it (user POV)
@@ -31,6 +33,7 @@ A person sends files with a message to an agent, and everyone who sees the threa
 - The computer is under `Settings`, `Computer`. Someone who cannot change the agent finds `Computer` at the top right of its chat instead, with that tab alone.
 
 - Choose `Computer` above the message box to watch. A request to take over has `Open computer` on its card. The picture opens beside the thread or in a sheet on a phone. For a public agent, read who shares the desktop and choose `Watch the computer` or `Take over` before a picture appears. The panel names the person using it and offers `Take over` or `Hand back`.
+- `Teach a task` is in the same panel for whoever can take over. `Done` opens the draft. While a draft is open, `Draft skill from` with the time stands beside `Computer` in the thread.
 - Model settings say whether the model sees pictures. Under the agent’s `Tools`, each browser and desktop action has its own rule.
 
 ## Driving it with verify-app
@@ -67,6 +70,9 @@ attach() { # person, path of a file
 - **Access.** While Ana has control, remove her from the workspace. Her picture disappears and Mira can take over at once. Open an Only me thread as Mira. Ana cannot open its screen.
 - **Idle.** Take over again in a new thread, sign in and close the tab. After five minutes without input the answer arrives in the other window. Use `app computer sleep "$DESK"` on a site with persistent sign-ins, wake the computer and open the site again.
 - **Proof of the desktop.** Save the model details, working thumbnail, request, watching, private screen, control, hand-back and revoked access under `14/`. Check at desktop and phone widths, in light and dark.
+- **Teach.** Use the site and the message from “a person teaches a task” in [the computer journeys](../../../../e2e/computers.spec.ts) with `follows`. Open the thread as Mira, choose `Computer` and `Teach a task`. `app see mira "Recording 0:"` finds the clock. Choose `Cancel`, and `Teach a task` is back. Choose it again. The customer field has the focus, so type a name, press Tab, type a password and press Enter. On the next page type an amount, then press Tab and Enter. The clock counts the actions. Ana sees only who has control.
+- **Draft.** Choose `Done`. `app see mira "What you did"` finds the list beside the form. The password is in neither, although the next page repeats it. The steps say where a person takes over. Type `Ask me` into a field of the recording to get a question first, with `Answer` and `Skip`. Open the address of the draft as Ana. `app see ana "This item is unavailable"` finds the refusal. `Save` says that skills are not there yet and keeps the draft. `Discard` asks first and leads back to the thread.
+- **Proof of teaching.** Save the button, the clock, the question, writing, the draft, a failed draft and discarding under `15/`, on a desktop and a phone, light and dark.
 - **Without Docker.** Add `DOCKER_SOCKET=` and `COMPUTER_IMAGE=` in front of `app up`. `app see mira "There are no computers here"` finds the reason in the settings, and `Add files` is disabled and says why.
 - **Proof.** Run `app proof` for the box with files, a failed upload, the message with files, a command while it runs and in each way it ends, its card, an attached file, and each state of the computer, on a desktop and a phone, light and dark.
 

@@ -400,6 +400,28 @@ flowchart LR
 
 **A file for another agent is a sent file too.** `delegate` takes paths from the computer of the agent that calls it, and so does `message_thread` when it writes to a task that was handed over in the same thread. Before the transaction that saves the call, `bring` keeps the files as unsent ones of that agent, under IDs made from the call. The transaction then hands over the task and sends the files into its thread, so a call that is repeated after a crash leaves one task and each file once. A card names the files, and what was there when it was made is what goes. When one file is missing, nothing is handed over. With the result, the files that the other agent attached are copied into the thread of the agent that asked. From there, both ways are like files that a person sent.
 
+### Teaching a task
+
+This is the first half of step 15. A person shows a task in the browser and gets a draft skill. Saving it waits for skills. `services/taught-skill.ts` is the one place that will create it, and until then it refuses and the draft stays.
+
+```mermaid
+flowchart LR
+  P[Person at the screen] -->|clicks and keys| C[Control server in the container]
+  C -->|Done, without secrets| A[API]
+  A -->|recording for a day| D[(PostgreSQL)]
+  A -->|ID| Q[Worker]
+  Q -->|lines of the recording| M[Model of the thread]
+  Q -->|draft| D
+```
+
+**A recording lives in the memory of the computer until Done.** It belongs to the person who has control and to the thread. Cancel, sleep or a lost computer leave nothing behind. Handing back, 5 idle minutes, 10 minutes or 1,000 actions end it, and 5 minutes later the computer forgets it.
+
+**A recording leaves secrets out.** A field counts as secret by its type, its `autocomplete` and its label, also after “show password”. The recording only says that something hidden was typed. The control server keeps what was typed there in memory, to take it out of later addresses, labels, values and page text too. A card number is recognised in any field. Two things are not recognised: a secret typed into a field that nothing marks as secret, and one of fewer than four characters where a page repeats it.
+
+**A recording is a list of lines.** Each has the address and one sentence, such as `Type “Jay” into the field “Customer”`. The person and the model read the same lines, so nobody has to trust that the model saw less. Row-level security shows them only to the person who recorded them, and hides them after a day. An hourly job deletes them.
+
+**A draft is one tool call.** The model calls `save_draft` with parts, and Runhall writes the Markdown from them. It may ask one question first. The job carries only the ID. Each attempt has its own ID and only the newest one can save, so a worker that died and one that took over never write two drafts. If it does not work, the screen says why and the person can try again.
+
 ## Proposed first build
 
 Start with one question two teammates can answer from shared company memory. This is a proposed sequence for building the first workflow. The [full catalog](../CATALOG.md) retains its scope.

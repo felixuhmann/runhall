@@ -79,9 +79,8 @@ async function writeDraft(runtime: Runtime, job: DraftJob, signal: AbortSignal) 
     const spent = "spent" in outcome ? outcome.spent : undefined;
     await inWorkspace(async ({ recordings, runs }) => {
       if (written) {
-        // There is one question at most, whatever the model says.
-        const question = row.answer === null ? written.question : row.question;
-        await recordings.saveDraft(recordingId, attempt, { draft: written.draft, question });
+        // An answered draft asks nothing any more, whatever the model says.
+        await recordings.saveDraft(recordingId, attempt, written);
       }
       // It cost something, also when the recording is gone by now.
       if (spent) {

@@ -24,7 +24,7 @@ const nameOf = ({ role, name }: { role: string; name: string }) => {
 
 function describe(action: RecordedAction): string {
   if (action.kind === "navigate") {
-    return "Open " + (action.url || "a page without an address");
+    return "Open " + (/^https?:/u.test(action.url) ? action.url : "a page without an address");
   }
   const target = nameOf(action.target);
   switch (action.kind) {
@@ -45,7 +45,7 @@ function describe(action: RecordedAction): string {
     case "upload":
       return `Upload “${action.value}” with ${target}`;
     case "press":
-      return `Press ${action.key} in ${target}`;
+      return `Press ${action.key} on ${target}`;
   }
 }
 

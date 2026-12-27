@@ -431,3 +431,98 @@ python3 -m http.server 8808 --bind 127.0.0.1`;
   await expect(ana.getByText(/Payroll for April/u)).toBeVisible();
   await expect(ana.getByRole("main")).not.toContainText("473928");
 });
+
+test("a person teaches a task and gets a draft without what was secret", async ({
+  team: { mira, ana, workspace },
+}) => {
+  // oxlint-disable-next-line playwright/no-skipped-test -- Needs the real browser and desktop.
+  test.skip(!hasImage(), "Run pnpm run computer first.");
+  const agent = await publicAgent(mira, workspace, "follows");
+  const site = `cat >index.html <<'HTML'
+<title>Supplies</title>
+<form action="order.html">
+<label>Customer<input name="customer" autofocus></label>
+<label>Password<input name="password" type="password"></label>
+<button>Continue</button>
+</form>
+HTML
+cat >order.html <<'HTML'
+<title>Order</title>
+<p id="who"></p>
+<label>Amount<input autofocus></label>
+<button>Send order</button>
+<script>
+document.querySelector("#who").textContent = "Signed in with " + new URLSearchParams(location.search).get("password");
+document.querySelector("button").onclick = () => { document.body.textContent = "Order sent"; };
+</script>
+HTML
+python3 -m http.server 8809 --bind 127.0.0.1`;
+  await mira.goto(agent);
+  await mira
+    .getByLabel("Message")
+    .fill(
+      steps(
+        [{ name: "run_command", input: { command: site, wait: 1 } }],
+        [{ name: "browser_open", input: { url: "http://127.0.0.1:8809" } }],
+      ),
+    );
+  await mira.getByRole("button", { name: "Send" }).click();
+  await mira.waitForURL(/\/threads\/[^/]+$/u);
+  const thread = mira.url();
+  await expect(mira.getByRole("region", { name: "Answer" })).toHaveCount(1, { timeout: 60_000 });
+  await mira.getByRole("button", { name: "Computer", exact: true }).click();
+  const screen = mira.getByRole("dialog");
+  const teach = screen.getByRole("button", { name: "Teach a task" });
+  const recorded = screen.getByRole("timer");
+  await teach.click();
+  await expect(recorded).toContainText("Recording 0:");
+  await screen.getByRole("button", { name: "Cancel" }).click();
+  await teach.click();
+
+  await expect(recorded).toContainText("1 action");
+  await expect(screen.locator("canvas")).toBeFocused();
+  await mira.keyboard.type("Joy");
+  await mira.keyboard.press("Tab");
+  // Goes back to correct the name.
+  await mira.keyboard.press("Shift+Tab");
+  await mira.keyboard.type("Jay");
+  await mira.keyboard.press("Tab");
+  await mira.keyboard.type("hunter-4417");
+  await mira.keyboard.press("Enter");
+  await expect(recorded).toContainText("6 actions");
+  await mira.keyboard.type("3");
+  await mira.keyboard.press("Tab");
+  await mira.keyboard.press("Enter");
+  await expect(recorded).toContainText("8 actions");
+  await screen.getByRole("button", { name: "Done" }).click();
+
+  await mira.waitForURL(/\/drafts\/[^/]+$/u);
+  await expect(mira.getByLabel("Name")).toHaveValue("send-order-fur-buro", { timeout: 30_000 });
+  await expect(mira.getByLabel("Instructions")).toHaveValue(
+    /Ask the person to take over: Type something hidden into the field “Password”/u,
+  );
+  const did = mira.getByRole("region", { name: "What you did" });
+  await expect(did.getByRole("listitem")).toHaveCount(8);
+  await expect(did).toContainText("Type “Jay” into the field “Customer”");
+  await expect(did).toContainText("Send order");
+  await expect(mira.getByRole("main")).not.toContainText("hunter-4417");
+
+  await mira.getByLabel("Name").fill("Send Order");
+  await mira.getByRole("button", { name: "Save" }).click();
+  await expect(mira.getByText(/^Use small letters and digits/u)).toBeVisible();
+  await mira.getByLabel("Name").fill("send-order");
+  await mira.getByRole("button", { name: "Save" }).click();
+  await expect(mira.getByText(/^Runhall cannot save skills yet/u)).toBeVisible();
+
+  await ana.goto(mira.url());
+  await expect(ana.getByRole("heading", { name: "This item is unavailable" })).toBeVisible();
+  await ana.goto(thread);
+  await expect(ana.getByRole("button", { name: "Computer", exact: true })).toBeVisible();
+  await expect(ana.getByRole("link", { name: /^Draft skill/u })).toHaveCount(0);
+
+  await mira.getByRole("button", { name: "Discard" }).click();
+  await mira.getByRole("alertdialog").getByRole("button", { name: "Discard" }).click();
+  await mira.waitForURL(thread);
+  await expect(mira.getByText("Draft discarded.")).toBeVisible();
+  await expect(mira.getByRole("link", { name: /^Draft skill/u })).toHaveCount(0);
+});

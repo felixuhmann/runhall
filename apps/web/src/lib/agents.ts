@@ -17,6 +17,14 @@ export const agentNotePath = (workspaceId: string, agentId: string) =>
 export const agentComputerPath = (workspaceId: string, agentId: string) =>
   `${agentSettingsPath(workspaceId, agentId)}/computer`;
 
+/** The draft of a skill that came from showing a task in a thread. */
+export const draftPath = (
+  workspaceId: string,
+  agentId: string,
+  conversationId: string,
+  recordingId: string,
+) => `${agentPath(workspaceId, agentId)}/threads/${conversationId}/drafts/${recordingId}`;
+
 /** What someone edits. */
 export const inputOf = ({
   name,

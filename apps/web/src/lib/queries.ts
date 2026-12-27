@@ -356,6 +356,20 @@ export const desktopQuery = (workspaceId: string, conversationId: string) =>
     queryFn: ({ signal }) => call(endpoints.desktop, { workspaceId, conversationId }, null, signal),
   });
 
+export const recordingQuery = (workspaceId: string, recordingId: string) =>
+  queryOptions({
+    queryKey: [...workspaceKey(workspaceId), "recording", recordingId],
+    queryFn: ({ signal }) => call(endpoints.recording, { workspaceId, recordingId }, null, signal),
+  });
+
+/** Those in a thread that the caller has neither saved nor discarded. */
+export const recordingsQuery = (workspaceId: string, conversationId: string) =>
+  queryOptions({
+    queryKey: [...workspaceKey(workspaceId), "recordings", conversationId],
+    queryFn: ({ signal }) =>
+      call(endpoints.recordings, { workspaceId, conversationId }, null, signal),
+  });
+
 /** The computer this person works on with an agent. */
 export const computerQuery = (workspaceId: string, agentId: string) =>
   queryOptions({

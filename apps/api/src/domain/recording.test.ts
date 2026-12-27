@@ -19,7 +19,7 @@ it("says what someone did by what the elements say", () => {
     { kind: "upload", url, target: { role: "input", name: "" }, value: "a.csv" },
     { kind: "press", url, target: field, key: "Enter" },
     { kind: "click", url, target: { role: "a", name: "Help" } },
-    { kind: "navigate", url: "" },
+    { kind: "navigate", url: "chrome-error:" },
   ];
   expect(linesOf(actions).map(({ text }) => text)).toEqual([
     "Open " + url,
@@ -31,7 +31,7 @@ it("says what someone did by what the elements say", () => {
     "Tick the field “Express”",
     "Untick the field “Express”",
     "Upload “a.csv” with a field without a name",
-    "Press Enter in the field “Name”",
+    "Press Enter on the field “Name”",
     "Click the link “Help”",
     "Open a page without an address",
   ]);

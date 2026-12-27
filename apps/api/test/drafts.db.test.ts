@@ -1,7 +1,17 @@
 import { randomUUID } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
 import { endpoints } from "@company/shared";
 import { beforeAll, expect, it, vi } from "vite-plus/test";
-import { requestsAbout, setBudget, unrestricted, untilRun, work, join, person } from "./harness.ts";
+import {
+  modelServer,
+  requestsAbout,
+  setBudget,
+  unrestricted,
+  untilRun,
+  work,
+  join,
+  person,
+} from "./harness.ts";
 import { holdRequest, recordingsLeft, shop, teach, tokensUsed, untilDraft } from "./teaching.ts";
 
 /** What the scripted model says it used for one request. */
@@ -143,6 +153,24 @@ it("ends the request and keeps nothing when its person discards the recording", 
     timeout: 10_000,
   });
   await expect(recordingsLeft(take.recordingId)).resolves.toBe(0);
+});
+
+it("drops what comes back for an attempt that is over", async () => {
+  const place = await quietShop();
+  const { owner, take } = place;
+  const customer = "Jay " + randomUUID();
+  modelServer.holdNext(
+    ({ messages }) => JSON.stringify(messages).includes(customer),
+    async () => {
+      const newer = { data: { drafting: randomUUID() }, where: { id: take.recordingId } };
+      await unrestricted((tx) => tx.recording.updateMany(newer));
+    },
+  );
+  await teach(place, customer);
+  await vi.waitFor(() => expect(requestsAbout(customer)).toHaveLength(1), { timeout: 10_000 });
+  await sleep(1000);
+  const { draft } = await owner.ask(endpoints.recording, take, null);
+  expect(draft).toEqual({ state: "writing" });
 });
 
 it("keeps the draft while there is no place to save skills", async () => {
