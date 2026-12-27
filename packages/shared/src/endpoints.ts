@@ -329,7 +329,7 @@ export const endpoints = {
 
   /**
    * The short form of every issue, the newest first, or only of those that changed after `since`. An
-   * issue can come again although nothing changed. A POST has room for filters.
+   * issue can come again although nothing changed.
    */
   issues: {
     method: "POST",

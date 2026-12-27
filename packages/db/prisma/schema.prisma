@@ -1338,8 +1338,9 @@ model IssueRevision {
   title       String
   body        String
   authorId    String   @map("author_id") @db.Uuid
-  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  startedAt   DateTime @default(now()) @map("started_at") @db.Timestamptz(3)
+  /// The moment of the statement, which may have waited long for its lock. Events use the same clock.
+  createdAt   DateTime @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz(6)
+  startedAt   DateTime @default(dbgenerated("clock_timestamp()")) @map("started_at") @db.Timestamptz(6)
 
   issue     Issue  @relation("history", fields: [workspaceId, issueId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
   author    Actor  @relation(fields: [workspaceId, authorId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)

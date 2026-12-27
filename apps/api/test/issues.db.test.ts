@@ -412,6 +412,15 @@ describe("title and text", () => {
     }
   });
 
+  it("stands in the activity by the clock of the database, as properties do", async () => {
+    const workspaceId = await team();
+    await later(60_000, () => add(ana, workspaceId));
+    await later(60_000, () => save(ana, workspaceId, 1, "One"));
+    await change(ana, workspaceId, 1, priority("none", "high"));
+    const { activity } = await read(ana, workspaceId, 1);
+    expect(said(activity).map(({ kind }) => kind)).toEqual(["created", "title", "priority"]);
+  });
+
   it("leaves the properties alone", async () => {
     const workspaceId = await team();
     await add(ana, workspaceId);

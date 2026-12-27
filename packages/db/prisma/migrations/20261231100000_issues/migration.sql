@@ -36,8 +36,8 @@ CREATE TABLE "issue_revision" (
     "title" TEXT NOT NULL,
     "body" TEXT NOT NULL,
     "author_id" UUID NOT NULL,
-    "created_at" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "started_at" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "created_at" TIMESTAMPTZ(6) NOT NULL DEFAULT clock_timestamp(),
+    "started_at" TIMESTAMPTZ(6) NOT NULL DEFAULT clock_timestamp(),
 
     CONSTRAINT "issue_revision_pkey" PRIMARY KEY ("workspace_id","issue_id","number")
 );

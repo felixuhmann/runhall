@@ -137,28 +137,16 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
           dueOn: dueOn && new Date(dueOn),
         },
       });
-      const createdAt = new Date();
       await tx.issueRevision.createMany({
-        data: {
-          workspaceId,
-          issueId: id,
-          number: 1,
-          title,
-          body,
-          authorId,
-          createdAt,
-          startedAt: createdAt,
-        },
+        data: { workspaceId, issueId: id, number: 1, title, body, authorId },
       });
       return number;
     },
 
-    /** Stamped here because the transaction may have started long before it got the lock. */
     addRevision: async (
       authorId: string,
       {
         issueId,
-        startedAt,
         ...revision
       }: Text & {
         issueId: string;
@@ -166,17 +154,7 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
         startedAt?: Date;
       },
     ) => {
-      const createdAt = new Date();
-      await tx.issueRevision.createMany({
-        data: {
-          workspaceId,
-          issueId,
-          authorId,
-          createdAt,
-          startedAt: startedAt ?? createdAt,
-          ...revision,
-        },
-      });
+      await tx.issueRevision.createMany({ data: { workspaceId, issueId, authorId, ...revision } });
       await tx.issue.updateMany({
         where: { workspaceId, id: issueId },
         data: { revision: revision.number },
