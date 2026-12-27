@@ -79,7 +79,12 @@ test("an agent is made, shared, changed, updated, restored, no longer shared and
   await ana.reload();
   await expect(ana.getByText("Mira Klein changed this agent.")).toBeVisible();
   await say(ana, "Still the same?");
-  await expect(answer(ana)).toHaveText("Version one.");
+  await expect(ana.getByRole("region", { name: "Answer" })).toHaveText([
+    "Version one.",
+    "Version one.",
+  ]);
+  // A message sent while a run goes on joins it, and it keeps its version.
+  await expect(ana.getByRole("button", { name: "Stop" })).toHaveCount(0);
   await ana.getByRole("button", { name: "What changed" }).click();
   const changes = ana.getByRole("dialog").getByRole("region", { name: "Instructions" });
   await expect(changes).toContainText("Say “Version one.”");
