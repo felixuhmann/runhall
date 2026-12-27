@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { LinkButton } from "@/components/buttons";
 import { Confirm } from "@/components/confirm";
 import { EmptyState, Loaded } from "@/components/feedback";
+import { OnlyFor } from "@/components/only-for";
 import { Screen } from "@/components/screen";
 import { Part } from "@/components/skill-preview";
 import { Badge } from "@/components/ui/badge";
@@ -23,8 +24,8 @@ import {
 } from "@/components/ui/card";
 import { call } from "@/lib/api";
 import { formatNames } from "@/lib/messages";
-import { pluginsQuery, useChange } from "@/lib/queries";
-import { gitHubLink, placeOf, pluginsPath, skillPath } from "@/lib/skills";
+import { agentsQuery, pluginsQuery, useChange } from "@/lib/queries";
+import { audienceSearch, gitHubLink, placeOf, pluginsPath, skillPath } from "@/lib/skills";
 import { useShell } from "@/routes/shell";
 
 export function Plugins() {
@@ -64,10 +65,17 @@ const names = (items: Array<{ name: string }>) => formatNames(items.map(({ name 
 
 function PluginCard({ plugin }: { plugin: Plugin }) {
   const { workspace } = useShell();
-  const { name, isMine, source, skills, servers, agents } = plugin;
-  const canRemove = servers.length === 0 || can(workspace.role, "servers.manage");
+  const { name, isMine, owner, source, skills, servers, agents } = plugin;
+  const agent = useQuery(agentsQuery(workspace.id)).data?.find(({ id }) => id === owner?.id);
+  // Undefined until it is known.
+  const canUpdate = owner ? agent?.canEdit : true;
+  const canRemove = owner
+    ? canUpdate
+    : servers.length === 0 || can(workspace.role, "servers.manage");
   const add = pluginsPath(workspace.id) + "/new";
-  const updates = isMine ? "mine" : "team";
+  const search = audienceSearch(
+    owner ? { kind: "agent", agentId: owner.id } : { kind: isMine ? "mine" : "team" },
+  );
   return (
     <Card role="group" aria-label={name}>
       <CardHeader>
@@ -94,6 +102,11 @@ function PluginCard({ plugin }: { plugin: Plugin }) {
             </>
           )}
         </CardDescription>
+        {owner ? (
+          <CardDescription className="wrap-anywhere">
+            <OnlyFor agent={owner} canEdit={canUpdate === true} />
+          </CardDescription>
+        ) : null}
         {canRemove ? (
           <CardAction>
             <RemovePlugin plugin={plugin} />
@@ -121,34 +134,31 @@ function PluginCard({ plugin }: { plugin: Plugin }) {
               }))}
             />
           ) : null}
-          {agents.length > 0 ? (
+          {agents.length > 0 && !owner ? (
             <p className="text-sm text-muted-foreground wrap-anywhere">Used by {names(agents)}</p>
           ) : null}
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            {source.kind === "github" ? (
+            {!canUpdate ? null : source.kind === "github" ? (
               <LinkButton
                 icon={RefreshCw}
                 size="sm"
                 variant="outline"
-                to={`${add}?${new URLSearchParams({ updates, link: gitHubLink(source, source.ref) }).toString()}`}
+                to={`${add}${search}&${new URLSearchParams({ link: gitHubLink(source, source.ref) }).toString()}`}
               >
                 Look for updates
               </LinkButton>
             ) : (
-              <LinkButton
-                icon={FileUp}
-                size="sm"
-                variant="outline"
-                to={`${add}/upload?updates=${updates}`}
-              >
+              <LinkButton icon={FileUp} size="sm" variant="outline" to={`${add}/upload${search}`}>
                 Upload a new version
               </LinkButton>
             )}
-            {canRemove ? null : (
+            {canRemove === false ? (
               <p className="text-sm text-muted-foreground">
-                Only an admin can remove it, because it has an MCP server.
+                {owner
+                  ? `Whoever can edit ${owner.name} updates and removes it.`
+                  : "Only an admin can remove it, because it has an MCP server."}
               </p>
-            )}
+            ) : null}
           </div>
         </div>
       </CardContent>
@@ -180,7 +190,7 @@ const PartList = ({
 function RemovePlugin({ plugin }: { plugin: Plugin }) {
   const { workspace } = useShell();
   const [isAsking, setIsAsking] = useState(false);
-  const { id, name, isMine, servers, agents } = plugin;
+  const { id, name, isMine, owner, servers, agents } = plugin;
   const skills = plugin.skills.filter(({ isArchived }) => !isArchived);
   const parts = [...skills, ...servers].map((part) => part.id);
   const remove = useChange(workspace.id, () =>
@@ -190,7 +200,7 @@ function RemovePlugin({ plugin }: { plugin: Plugin }) {
   const lines = [
     { title: "Skills", items: skills, text: "Archived. You can bring them back one by one." },
     { title: "MCP servers", items: servers, text: "Removed with all their saved accounts." },
-    { title: "Agents that use them", items: agents, text: "" },
+    { title: "Agents that use them", items: owner ? [] : agents, text: "" },
   ].filter(({ items }) => items.length > 0);
   return (
     <>
@@ -213,10 +223,9 @@ function RemovePlugin({ plugin }: { plugin: Plugin }) {
         title={`Remove ${name}?`}
         body={
           skills.length + servers.length > 0
-            ? `${isMine ? "You lose" : "Everyone loses"} ${formatNames([
-                ...counted(skills.length, "skill"),
-                ...counted(servers.length, "MCP server"),
-              ])}.${isMine ? "" : " Agents that you cannot see may use them too."}`
+            ? `${isMine ? "You lose" : owner ? `${owner.name} loses` : "Everyone loses"} ${formatNames(
+                [...counted(skills.length, "skill"), ...counted(servers.length, "MCP server")],
+              )}.${isMine || owner ? "" : " Agents that you cannot see may use them too."}`
             : "All its skills are archived already, and stay so."
         }
         details={

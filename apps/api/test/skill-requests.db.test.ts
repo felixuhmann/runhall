@@ -53,7 +53,7 @@ it("a skill never widens a tool: Ask still shows a card, and Off stays off", asy
     {
       from,
       servers: [],
-      isMine: false,
+      audience: { kind: "team" },
       skills: [{ id: skillId, base: null, path: skills[0]?.path ?? "" }],
     },
   );

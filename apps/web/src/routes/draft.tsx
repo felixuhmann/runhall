@@ -1,5 +1,5 @@
 import { ANSWER_LENGTH, answerDraftInput, endpoints } from "@company/shared";
-import type { DraftProblem, Recording } from "@company/shared";
+import type { Audience, DraftProblem, Recording } from "@company/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { MessageSquare, RotateCcw, Save, Send, SkipForward, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -10,10 +10,11 @@ import { LinkButton, PendingButton } from "@/components/buttons";
 import { Confirm } from "@/components/confirm";
 import { ErrorText, Loaded } from "@/components/feedback";
 import { FormField } from "@/components/form-field";
+import { AudienceField } from "@/components/audience-field";
 import { KeptText } from "@/components/kept-text";
 import { LeaveGuard } from "@/components/leave-guard";
 import { Screen } from "@/components/screen";
-import { SkillAudience, SkillForm } from "@/components/skill-form";
+import { SkillForm } from "@/components/skill-form";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
@@ -23,8 +24,8 @@ import { conversationPath } from "@/lib/conversations";
 import { formDraft } from "@/lib/leaving";
 import { draftProblems, explain, formatInstant } from "@/lib/messages";
 import { agentQuery, recordingQuery, useChange } from "@/lib/queries";
-import { encodeText, isSameSkill, skillPath } from "@/lib/skills";
-import type { SkillValues } from "@/lib/skills";
+import { encodeText, isChosen, isSameSkill, skillPath } from "@/lib/skills";
+import type { AudienceChoice, SkillValues } from "@/lib/skills";
 import { useShell } from "@/routes/shell";
 
 const KEPT_MS = 24 * 60 * 60 * 1000;
@@ -294,7 +295,7 @@ function DraftForm({
   const navigate = useNavigate();
   const [written] = useState<SkillValues>({ name, description, body, files: [] });
   const [values, setValues] = useState(written);
-  const [isMine, setIsMine] = useState(isPrivate);
+  const [audience, setAudience] = useState<AudienceChoice>({ kind: isPrivate ? "mine" : "team" });
   // The same for every try, so that sending again after a lost answer adds one.
   const [skillId] = useState(() => crypto.randomUUID());
   const isChanged = !isSameSkill(values, written);
@@ -302,13 +303,13 @@ function DraftForm({
   useEffect(() => {
     guard.set(isChanged, [values.name, values.description, values.body].join("\n\n"));
   }, [guard, isChanged, values]);
-  const save = useChange(workspace.id, async () => {
+  const save = useChange(workspace.id, async (audience: Audience) => {
     const target = { workspaceId: workspace.id, recordingId: recording.id };
     const files = values.files.map((file) => ({
       ...file,
       content: file.content ?? encodeText(""),
     }));
-    const skill = await call(endpoints.saveDraft, target, { ...values, skillId, isMine, files });
+    const skill = await call(endpoints.saveDraft, target, { ...values, skillId, audience, files });
     guard.set(false);
     // Leaves before everything loads again, because the draft is gone.
     await navigate(skillPath(workspace.id, skill.id));
@@ -324,9 +325,11 @@ function DraftForm({
           setValues((now) => ({ ...now, ...change }));
         }}
         onSubmit={() => {
-          save.mutate();
+          if (isChosen(audience)) {
+            save.mutate(audience);
+          }
         }}
-        after={<SkillAudience isMine={isMine} onChange={setIsMine} />}
+        after={<AudienceField value={audience} onChange={setAudience} />}
       >
         <LeaveGuard draft={guard} />
         {save.error ? (

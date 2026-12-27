@@ -2,10 +2,12 @@ import { randomUUID } from "node:crypto";
 import type { Prisma, Transaction } from "@company/db";
 import { storedPluginSource } from "../domain/skill-source.ts";
 import type { StoredPluginSource } from "../domain/skill-source.ts";
+import type { Owner } from "./skill-records.ts";
 
 const pluginFields = {
   id: true,
   userId: true,
+  agentId: true,
   name: true,
   source: true,
   skills: {
@@ -20,7 +22,10 @@ const read = <Row extends { source: unknown }>({ source, ...row }: Row) => ({
   source: storedPluginSource.parse(source),
 });
 
-/** The plugins for everyone and those of the acting person. Changing one needs the workspace lock. */
+/**
+ * The plugins for everyone, of the acting person and of agents they can use or edit. Changing one
+ * needs the workspace lock.
+ */
 export function pluginRecords(tx: Transaction, workspaceId: string) {
   const key = (id: string) => ({ workspaceId_id: { workspaceId, id } });
   return {
@@ -39,15 +44,15 @@ export function pluginRecords(tx: Transaction, workspaceId: string) {
     },
 
     /** Adds the plugin of this name, or notes that its newest version comes from `source`. */
-    save: async (userId: string | null, name: string, source: StoredPluginSource) => {
+    save: async ({ userId, agentId }: Owner, name: string, source: StoredPluginSource) => {
       const known = await tx.plugin.findFirst({
-        where: { workspaceId, userId, name },
+        where: { workspaceId, userId, agentId, name },
         select: { id: true },
       });
       const id = known?.id ?? randomUUID();
       await (known
         ? tx.plugin.updateMany({ where: { workspaceId, id }, data: { source } })
-        : tx.plugin.createMany({ data: { workspaceId, id, userId, name, source } }));
+        : tx.plugin.createMany({ data: { workspaceId, id, userId, agentId, name, source } }));
       return { id, name };
     },
 

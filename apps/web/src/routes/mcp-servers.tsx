@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import { PendingButton } from "@/components/buttons";
 import { Confirm } from "@/components/confirm";
 import { EmptyState, ErrorText, Loaded } from "@/components/feedback";
-import { AgentFace } from "@/components/names";
+import { OnlyFor } from "@/components/only-for";
 import { Screen } from "@/components/screen";
 import { ToolSignIn } from "@/components/tool-sign-in";
 import type { Setup } from "@/components/tool-sign-in";
@@ -21,7 +21,6 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { agentSettingsPath } from "@/lib/agents";
 import { call } from "@/lib/api";
 import { explain, formatInstant } from "@/lib/messages";
 import { agentsQuery, serversQuery, useChange } from "@/lib/queries";
@@ -120,19 +119,7 @@ function ServerCard({
         ) : null}
         {server.agent ? (
           <CardDescription className="wrap-anywhere">
-            <span className="flex items-center gap-1.5">
-              <AgentFace face={server.agent.face} />
-              {manage ? (
-                <Link
-                  className="min-w-0 underline underline-offset-3"
-                  to={agentSettingsPath(workspace.id, server.agent.id) + "/tools"}
-                >
-                  Only for {server.agent.name}
-                </Link>
-              ) : (
-                <span className="min-w-0">Only for {server.agent.name}</span>
-              )}
-            </span>
+            <OnlyFor agent={server.agent} canEdit={manage === true} tab="/tools" />
           </CardDescription>
         ) : null}
         {manage ? (

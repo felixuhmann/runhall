@@ -104,7 +104,10 @@ it("a task runs with the skills of the called agent, and a chosen one stays with
 it("a run that reports wake has the skills its request started with, in the same versions", async () => {
   const [name, listed, tag] = [unique(), unique(), unique()];
   // Jay has one of the same name, and chose the other.
-  await addSkill(jay, workspaceId, name, { isMine: true, files: { "a.md": "Jay's file" } });
+  await addSkill(jay, workspaceId, name, {
+    audience: { kind: "mine" },
+    files: { "a.md": "Jay's file" },
+  });
   const team = await addSkill(mira, workspaceId, name, { files: { "a.md": "The team's file" } });
   const on = await addSkill(mira, workspaceId, listed, { body: "First method" });
   const agentId = await addAgent(jay, workspaceId, model, [on.skillId]);
@@ -138,7 +141,7 @@ it("a run that reports wake has the skills its request started with, in the same
 
 it("a copy of a private agent has the Mine skill of its person, and one of a public agent the team's", async () => {
   const name = unique();
-  await addSkill(jay, workspaceId, name, { isMine: true, body: "By Jay" });
+  await addSkill(jay, workspaceId, name, { audience: { kind: "mine" }, body: "By Jay" });
   const { skillId } = await addSkill(mira, workspaceId, name, { body: "By the team" });
   for (const [kind, text] of [
     ["private", "By Jay"],

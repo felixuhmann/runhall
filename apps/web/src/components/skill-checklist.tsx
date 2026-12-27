@@ -1,12 +1,14 @@
 import { SkillNeeds } from "@/components/skill-needs";
 import { useQuery } from "@tanstack/react-query";
-import { Blocks } from "lucide-react";
+import type { SkillSummary } from "@company/shared";
+import { Blocks, Package, Plus } from "lucide-react";
 import { Link } from "react-router";
+import { LinkButton } from "@/components/buttons";
 import { Checklist, ChecklistItem, toggled } from "@/components/checklist";
 import { CommandGroup } from "@/components/ui/command";
 import { Field, FieldDescription, FieldTitle } from "@/components/ui/field";
 import { skillsQuery } from "@/lib/queries";
-import { skillsPath } from "@/lib/skills";
+import { audienceSearch, pluginsPath, skillsPath } from "@/lib/skills";
 import { useShell } from "@/routes/shell";
 
 /** The skills that an agent knows from the start. */
@@ -14,12 +16,15 @@ export function SkillChecklist({
   agentId,
   chosen,
   isPublic,
+  canAdd,
   onChange,
 }: {
   /** Null for a new one. */
   agentId: string | null;
   chosen: Array<string>;
   isPublic: boolean;
+  /** Whether the person can add a skill or a plugin for this agent alone. */
+  canAdd: boolean;
   onChange: (skillIds: Array<string>) => void;
 }) {
   const { workspace } = useShell();
@@ -33,6 +38,9 @@ export function SkillChecklist({
       (!isArchived && (!owner || owner.id === agentId) && !(isMine && isPublic)),
   );
   const isMaker = (maker: string | null) => maker !== null && maker === agentId;
+  const isAlwaysOn = ({ forAll, maker, owner }: SkillSummary) =>
+    forAll || owner !== null || isMaker(maker);
+  const search = agentId ? audienceSearch({ kind: "agent", agentId }) : "";
   const hidden = chosen.filter((id) => !skills.some((skill) => skill.id === id)).length;
   return (
     <Field>
@@ -40,34 +48,39 @@ export function SkillChecklist({
       {shown.length > 0 ? (
         <Checklist label="Skills" placeholder="Find a skill">
           <CommandGroup>
-            {shown.map(({ id, name, description, isArchived, isMine, forAll, maker }) => (
-              <ChecklistItem
-                key={id}
-                value={id}
-                keywords={[name, description]}
-                isChecked={forAll || isMaker(maker) || chosen.includes(id)}
-                disabled={(forAll || isMaker(maker)) && !chosen.includes(id)}
-                onSelect={(skillId) => {
-                  onChange(toggled(chosen, skillId));
-                }}
-              >
-                <Blocks aria-hidden />
-                <span className="grid min-w-0">
-                  <span className="truncate">{name}</span>
-                  <span className="truncate text-xs text-muted-foreground">
-                    {isArchived
-                      ? "Archived, so it is not used"
-                      : isMaker(maker)
-                        ? "Learned it, so it always has it"
-                        : forAll
-                          ? "On for every agent"
-                          : isMine
-                            ? "Yours, so it works only in your own threads"
-                            : description}
+            {shown.map((skill) => {
+              const { id, name, description, isArchived, isMine, forAll, maker, owner } = skill;
+              return (
+                <ChecklistItem
+                  key={id}
+                  value={id}
+                  keywords={[name, description]}
+                  isChecked={isAlwaysOn(skill) || chosen.includes(id)}
+                  disabled={isAlwaysOn(skill) && !chosen.includes(id)}
+                  onSelect={(skillId) => {
+                    onChange(toggled(chosen, skillId));
+                  }}
+                >
+                  <Blocks aria-hidden />
+                  <span className="grid min-w-0">
+                    <span className="truncate">{name}</span>
+                    <span className="truncate text-xs text-muted-foreground">
+                      {isArchived
+                        ? "Archived, so it is not used"
+                        : isMaker(maker)
+                          ? "Learned it, so it always has it"
+                          : owner
+                            ? "Only for this agent, so it always has it"
+                            : forAll
+                              ? "On for every agent"
+                              : isMine
+                                ? "Yours, so it works only in your own threads"
+                                : description}
+                    </span>
                   </span>
-                </span>
-              </ChecklistItem>
-            ))}
+                </ChecklistItem>
+              );
+            })}
           </CommandGroup>
         </Checklist>
       ) : null}
@@ -76,19 +89,38 @@ export function SkillChecklist({
           agentId={agentId}
           names={shown
             .filter(
-              (skill) =>
-                !skill.isArchived &&
-                (chosen.includes(skill.id) || skill.forAll || isMaker(skill.maker)),
+              (skill) => !skill.isArchived && (chosen.includes(skill.id) || isAlwaysOn(skill)),
             )
             .flatMap((skill) => skill.requires)}
         />
       )}
+      {agentId && canAdd ? (
+        <div className="flex flex-wrap gap-2">
+          <LinkButton
+            icon={Plus}
+            size="sm"
+            variant="outline"
+            to={`${skillsPath(workspace.id)}/new${search}`}
+          >
+            Add skill
+          </LinkButton>
+          <LinkButton
+            icon={Package}
+            size="sm"
+            variant="outline"
+            to={`${pluginsPath(workspace.id)}/new${search}`}
+          >
+            Add plugin
+          </LinkButton>
+        </div>
+      ) : null}
       <FieldDescription>
         {shown.length > 0 ? (
           "The agent knows these from the start and loads one when a task needs it. It can also find other team skills by searching, and people can start any of them with /."
         ) : (
           <>
-            There are no skills yet. <Link to={skillsPath(workspace.id)}>Add one under Skills</Link>
+            There are no skills yet.{" "}
+            {agentId ? null : <Link to={skillsPath(workspace.id)}>Add one under Skills</Link>}
           </>
         )}
         {hidden > 0

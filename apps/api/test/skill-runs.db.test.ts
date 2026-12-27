@@ -109,7 +109,7 @@ describe("a skill that is switched on", () => {
       await team.mira.ask(
         endpoints.installSkills,
         { workspaceId: team.workspaceId },
-        { from, servers: [], isMine: false, skills },
+        { from, servers: [], audience: { kind: "team" }, skills },
       );
       ids.push(...skills.map(({ id }) => id));
     }
@@ -180,7 +180,10 @@ describe("a skill that is switched on", () => {
 
   it("reaches only runs of its owner when it is Mine", async () => {
     const name = unique();
-    const his = await addSkill(jay, workspaceId, name, { isMine: true, body: "Say “Secret”." });
+    const his = await addSkill(jay, workspaceId, name, {
+      audience: { kind: "mine" },
+      body: "Say “Secret”.",
+    });
     const agentId = await addAgent(jay, workspaceId, model, [his.skillId]);
     await jay.ask(endpoints.shareAgent, { workspaceId, agentId }, { userIds: [mira.id] });
     const mine = `load ${name} for ${unique()}`;
@@ -231,7 +234,7 @@ describe("the skills of a run", () => {
     const name = unique();
     // Mira cannot see that Jay has one of this name.
     await addSkill(jay, workspaceId, name, {
-      isMine: true,
+      audience: { kind: "mine" },
       description: "Jay wrote it",
       body: "Say “By Jay”.",
     });
@@ -260,7 +263,10 @@ describe("the skills of a run", () => {
 
   it("have the files of the one that someone chose after /, whoever else has its name", async () => {
     const name = unique();
-    await addSkill(jay, workspaceId, name, { isMine: true, files: { "a.md": "Say “By Jay”." } });
+    await addSkill(jay, workspaceId, name, {
+      audience: { kind: "mine" },
+      files: { "a.md": "Say “By Jay”." },
+    });
     const { skillId } = await addSkill(mira, workspaceId, name, {
       files: { "a.md": "Say “By the team”." },
     });
@@ -332,7 +338,7 @@ describe("finding a skill", () => {
 
   it("never finds the Mine skill of someone else", async () => {
     const word = "wombat" + unique();
-    await addSkill(jay, workspaceId, word, { isMine: true });
+    await addSkill(jay, workspaceId, word, { audience: { kind: "mine" } });
     const agentId = await addAgent(mira, workspaceId, model);
     const target = await askNew(mira, workspaceId, `find ${word}`, agentId);
     expect(JSON.stringify(await answered(mira, target))).toContain(`"found":0`);
@@ -382,7 +388,7 @@ describe("starting a skill with /", () => {
   });
 
   it("refuses one that is archived or that the person cannot see, and starts nothing", async () => {
-    const hidden = await addSkill(mira, workspaceId, unique(), { isMine: true });
+    const hidden = await addSkill(mira, workspaceId, unique(), { audience: { kind: "mine" } });
     const archived = await addSkill(mira, workspaceId, unique());
     await mira.ask(endpoints.archiveSkill, archived, null);
     const known = await askNew(jay, workspaceId, "Hello " + unique());
@@ -411,7 +417,7 @@ describe("starting a skill with /", () => {
 
   it("takes the own Mine skill with a private agent, never with a public one", async () => {
     const { skillId } = await addSkill(jay, workspaceId, unique(), {
-      isMine: true,
+      audience: { kind: "mine" },
       body: "Say “Mine”.",
     });
     const agentId = await addAgent(jay, workspaceId, model, [], "public");
@@ -447,7 +453,7 @@ it("still uses everything a public agent has with the team's skills only", async
   await mira.ask(
     endpoints.createSkill,
     { workspaceId, skillId: randomUUID() },
-    { ...written(own), isMine: true, files: [] },
+    { ...written(own), audience: { kind: "mine" }, files: [] },
   );
   const other = await askNew(mira, workspaceId, `load ${own}`, agentId);
   expect(answerIn(await answered(mira, other))).toContain(`There is no skill named ${own}`);

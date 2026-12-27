@@ -21,7 +21,7 @@ import { serversQuery, skillsQuery } from "@/lib/queries";
 import { describeSource, matching, skillPath, skillsPath } from "@/lib/skills";
 import { useShell } from "@/routes/shell";
 
-/** The team's skills, this person's own and what public agents learned. */
+/** The team's skills, this person's own and those that belong to one agent. */
 export function Skills() {
   const { workspace } = useShell();
   const [query, setQuery] = useState("");
@@ -98,7 +98,7 @@ export function Skills() {
               />
               <Group title="Team" skills={inUse.filter((it) => !it.isMine && !it.owner)} />
               <Group title="Mine" skills={inUse.filter(({ isMine }) => isMine)} />
-              <Group title="Learned by agents" skills={inUse.filter(({ owner }) => owner)} />
+              <Group title="For one agent" skills={inUse.filter(({ owner }) => owner)} />
               {servers.error ? <p>Could not load server skills.</p> : null}
               {shown.length + problems.length ? (
                 <section aria-label="From servers" className="grid grid-cols-1 gap-3">
@@ -173,7 +173,7 @@ function SkillItem({ skill }: { skill: SkillSummary }) {
   const { id, name, description, forAll, agents, source, isArchived, owner, plugin } = skill;
   const { workspace } = useShell();
   const usedBy = owner
-    ? `Only ${owner.name}`
+    ? `Only for ${owner.name}${skill.maker === owner.id ? ", which learned it" : ""}`
     : forAll
       ? "Every agent"
       : agents.length > 0 && (agents.length === 1 ? "1 agent" : `${agents.length} agents`);

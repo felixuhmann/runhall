@@ -1,5 +1,10 @@
 import { endpoints } from "@company/shared";
-import type { InstallSkillsInput, PreviewSkillsInput, SkillSummary } from "@company/shared";
+import type {
+  Audience,
+  InstallSkillsInput,
+  PreviewSkillsInput,
+  SkillSummary,
+} from "@company/shared";
 import { useMutation } from "@tanstack/react-query";
 import { FileUp, FolderUp, Plus, Search } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -7,13 +12,14 @@ import type { ReactNode } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { z } from "zod";
+import { AudienceField } from "@/components/audience-field";
 import { PendingButton } from "@/components/buttons";
 import { ErrorText, Loading } from "@/components/feedback";
 import { FormField } from "@/components/form-field";
 import { LeaveGuard } from "@/components/leave-guard";
 import { Screen } from "@/components/screen";
 import { PickFiles } from "@/components/skill-files";
-import { SkillAudience, SkillForm } from "@/components/skill-form";
+import { SkillForm } from "@/components/skill-form";
 import { SkillPreview } from "@/components/skill-preview";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -22,7 +28,9 @@ import { formDraft } from "@/lib/leaving";
 import { explain, explainAdded, formatNames } from "@/lib/messages";
 import { useChange } from "@/lib/queries";
 import {
+  audienceSearch,
   encodeText,
+  isChosen,
   isSameSkill,
   NO_SKILL,
   readFiles,
@@ -30,6 +38,7 @@ import {
   skillPath,
   skillsPath,
 } from "@/lib/skills";
+import type { AudienceChoice } from "@/lib/skills";
 import { UnknownScreen, useShell } from "@/routes/shell";
 
 const ways = [
@@ -47,7 +56,7 @@ interface Kind {
 export function AddSkill({ isPlugin }: Kind) {
   const { workspace } = useShell();
   const { way = "" } = useParams();
-  const updates = useUpdates();
+  const given = useGivenAudience();
   const tabs = isPlugin ? ways.filter(({ path }) => path !== "write") : ways;
   const open = tabs.find(({ path }) => path === way);
   if (!open) {
@@ -57,7 +66,7 @@ export function AddSkill({ isPlugin }: Kind) {
     ? { label: "Plugins", to: pluginsPath(workspace.id) }
     : { label: "Skills", to: skillsPath(workspace.id) };
   const base = list.to + "/new";
-  const search = updates ? "?updates=" + updates : "";
+  const search = given ? audienceSearch(given) : "";
   return (
     <Screen title={isPlugin ? "Add plugin" : "Add skill"} workspace={workspace.name} trail={[list]}>
       <Tabs value={open.path}>
@@ -83,10 +92,16 @@ export function AddSkill({ isPlugin }: Kind) {
   );
 }
 
-/** Whose plugin to update, when someone came from one. The address keeps it, also after a reload. */
-function useUpdates() {
+/**
+ * Whom it is for, when someone came from an agent or from a plugin to update. The address keeps it,
+ * also after a reload.
+ */
+function useGivenAudience(): Audience | null {
   const [params] = useSearchParams();
-  return z.enum(["mine", "team"]).nullable().catch(null).parse(params.get("updates"));
+  const given = params.get("for");
+  const kind = z.enum(["team", "mine"]).safeParse(given).data;
+  const agentId = z.uuid().safeParse(given).data;
+  return kind ? { kind } : agentId ? { kind: "agent", agentId } : null;
 }
 
 function usePreview() {
@@ -101,7 +116,7 @@ function usePreview() {
 function Found({ look, isPlugin }: Kind & { look: ReturnType<typeof usePreview> }) {
   const { workspace } = useShell();
   const navigate = useNavigate();
-  const updates = useUpdates();
+  const given = useGivenAudience();
   const { data: preview, variables: input } = look;
   if (look.isPending) {
     return <Loading />;
@@ -125,9 +140,11 @@ function Found({ look, isPlugin }: Kind & { look: ReturnType<typeof usePreview> 
         <Link
           to={
             list +
+            (input?.kind === "github" ? "/new" : "/new/upload") +
+            (given ? audienceSearch(given) : "?") +
             (input?.kind === "github"
-              ? "/new?" + new URLSearchParams({ link: input.link }).toString()
-              : "/new/upload")
+              ? "&" + new URLSearchParams({ link: input.link }).toString()
+              : "")
           }
         >
           {isPlugin ? "Add it as a skill" : "Add it as a plugin"}
@@ -140,7 +157,7 @@ function Found({ look, isPlugin }: Kind & { look: ReturnType<typeof usePreview> 
       key={look.submittedAt}
       from={from}
       preview={preview}
-      updates={updates}
+      given={given}
       onInstalled={(skills: Array<SkillSummary>, servers) => {
         if (preview.plugin) {
           toast.success(
@@ -273,19 +290,20 @@ function Write() {
   // The same for every try, so that sending again after a lost answer adds one.
   const [skillId, setSkillId] = useState(() => crypto.randomUUID());
   const [values, setValues] = useState(NO_SKILL);
-  const [isMine, setIsMine] = useState(false);
+  const given = useGivenAudience();
+  const [audience, setAudience] = useState<AudienceChoice>(given ?? { kind: "team" });
   const [draft] = useState(formDraft);
   const isUnsaved = !isSameSkill(values, NO_SKILL);
   useEffect(() => {
     draft.set(isUnsaved);
   }, [draft, isUnsaved]);
-  const create = useChange(workspace.id, () =>
+  const create = useChange(workspace.id, (audience: Audience) =>
     call(
       endpoints.createSkill,
       { workspaceId: workspace.id, skillId },
       {
         ...values,
-        isMine,
+        audience,
         files: values.files.map((file) => ({ ...file, content: file.content ?? encodeText("") })),
       },
     ),
@@ -298,7 +316,10 @@ function Write() {
         setValues((now) => ({ ...now, ...change }));
       }}
       onSubmit={() => {
-        create.mutate(undefined, {
+        if (!isChosen(audience)) {
+          return;
+        }
+        create.mutate(audience, {
           onSuccess: ({ id, name }) => {
             draft.set(false);
             toast.success(`${name} is ready.`);
@@ -311,12 +332,17 @@ function Write() {
           },
         });
       }}
-      after={<SkillAudience isMine={isMine} onChange={setIsMine} />}
+      after={<AudienceField value={audience} onChange={setAudience} />}
     >
       <LeaveGuard draft={draft} />
       {create.error ? <ErrorText>{explainAdded(create.error)}</ErrorText> : null}
       <div className="flex items-center justify-end gap-3">
-        <PendingButton icon={Plus} type="submit" pending={create.isPending}>
+        <PendingButton
+          icon={Plus}
+          type="submit"
+          pending={create.isPending}
+          disabled={!isChosen(audience)}
+        >
           Add skill
         </PendingButton>
       </div>

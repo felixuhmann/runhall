@@ -329,11 +329,13 @@ it("is never taken over by a plugin for every agent", async () => {
     }),
   });
   const preview = await mira.ask(endpoints.previewSkills, { workspaceId }, from);
-  expect(preview.servers).toMatchObject([{ name: "Mail", state: "new", previous: null }]);
+  expect(preview.servers).toMatchObject([
+    { name: "Mail", installed: [{ audience: { kind: "agent", agentId: payroll } }] },
+  ]);
   await mira.ask(
     endpoints.installSkills,
     { workspaceId },
-    { from, isMine: false, skills: [], servers: [{ name: "Mail", base: null }] },
+    { from, audience: { kind: "team" }, skills: [], servers: [{ name: "Mail", base: null }] },
   );
   const { servers } = await stored(workspaceId);
   expect(servers).toHaveLength(2);

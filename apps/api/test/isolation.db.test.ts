@@ -43,10 +43,11 @@ const payroll = {
   model: null,
   skillIds: [],
 };
+const team = { kind: "team" as const };
 const report = { name: "report", description: "Writes it", body: "Write it.", files: [] };
 const teamReport = {
   ...report,
-  isMine: false,
+  audience: team,
   files: [{ path: "notes.md", content: btoa("Notes"), isExecutable: false }],
 };
 const repository = "team/isolation";
@@ -158,7 +159,7 @@ const inputs = (
     ["createSkill", teamReport],
     ["saveSkill", { ...report, base: 1, reason: "", body: "Taken" }],
     ["restoreSkill", { base: 1 }],
-    ["copySkill", { id: randomUUID(), version: 1, name: "copied", isMine: false }],
+    ["copySkill", { id: randomUUID(), version: 1, name: "copied", audience: team }],
     ["setSkillForAll", { forAll: true }],
     ["switchSkill", { isOn: true }],
     ["checkSkill", { isAsked: true }],
@@ -170,7 +171,7 @@ const inputs = (
       "installSkills",
       {
         from: { kind: "github", source: { ...place, repo: "other" }, commit: otherCommit },
-        isMine: false,
+        audience: team,
         servers: [],
         skills: [{ id: randomUUID(), base: null, path: "" }],
       },
@@ -188,7 +189,7 @@ const inputs = (
         name: "send-order",
         description: "Sends an order.",
         body: "1. Send it.",
-        isMine: true,
+        audience: { kind: "mine" },
         files: [],
       },
     ],
@@ -279,7 +280,7 @@ async function world() {
   );
   const [skillId, learnedId, installedId] = [randomUUID(), randomUUID(), randomUUID()];
   await owner.ask(endpoints.createSkill, { workspaceId, skillId }, teamReport);
-  const learned = { ...report, name: "learned", isMine: true };
+  const learned = { ...report, name: "learned", audience: { kind: "mine" as const } };
   await owner.ask(endpoints.createSkill, { workspaceId, skillId: learnedId }, learned);
   // As if an agent had saved the version that is there.
   const { run } = await owner.ask(endpoints.conversation, { workspaceId, conversationId }, null);
@@ -305,7 +306,7 @@ async function world() {
     { workspaceId },
     {
       from: { kind: "github", source: place, commit: firstCommit },
-      isMine: false,
+      audience: team,
       servers: [],
       skills: [{ id: installedId, base: null, path: "" }],
     },
@@ -316,7 +317,7 @@ async function world() {
     { workspaceId },
     {
       from: { kind: "github", source: { ...place, repo: "plugin" }, commit: pluginCommit },
-      isMine: false,
+      audience: team,
       servers: [],
       skills: [{ id: randomUUID(), base: null, path: "skills/stamps" }],
     },

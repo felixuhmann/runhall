@@ -125,8 +125,8 @@ test("lets only an editor take back what a public agent changed about itself", a
   });
   await expect(lessons(mira, "Learned: minutes")).toBeVisible();
   await ana.goto(workspace + "/connections/skills");
-  const group = ana.getByRole("region", { name: "Learned by agents" });
-  await expect(group.getByText("Only Office")).toBeVisible();
+  const group = ana.getByRole("region", { name: "For one agent" });
+  await expect(group.getByText("Only for Office")).toBeVisible();
   await group.getByRole("link", { name: "minutes" }).click();
   await ana.getByRole("tab", { name: "Agents" }).click();
   await expect(ana.getByRole("switch", { name: "Office" })).toBeDisabled();

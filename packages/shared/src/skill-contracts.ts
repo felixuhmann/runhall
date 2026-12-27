@@ -64,9 +64,15 @@ const uploadedFiles = z
   .min(1)
   .max(10_000);
 
-/** `isMine` keeps the skill to whoever adds it. A team skill is for everyone. */
+/** Whom a skill or a plugin is for: everyone, only whoever adds it, or one agent only. */
+export const audience = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("team") }),
+  z.object({ kind: z.literal("mine") }),
+  z.object({ kind: z.literal("agent"), agentId: id }),
+]);
+
 export const createSkillInput = skillText.extend({
-  isMine: z.boolean(),
+  audience,
   files: z
     .array(z.object({ path: filePath, content, isExecutable: z.boolean() }))
     .max(SKILL_FILE_LIMIT),
@@ -88,7 +94,7 @@ export const copySkillInput = z.object({
   id,
   version: versionNumber,
   name: skillName,
-  isMine: z.boolean(),
+  audience,
 });
 export const checkSkillInput = z.object({
   /** Also when the last look was less than an hour ago. */
@@ -131,10 +137,15 @@ export const pluginSource = z.discriminatedUnion("kind", [
 export const plugin = pluginName.extend({
   /** Whether its skills are only the caller’s. */
   isMine: z.boolean(),
+  /** The only agent that works with its skills and servers. */
+  owner: namedAgent.nullable(),
   source: pluginSource,
   skills: z.array(pluginName.extend({ isArchived: z.boolean(), forAll: z.boolean() })),
   servers: z.array(pluginName),
-  /** Those the caller can see that use a tool of its servers or have one of its skills switched on. */
+  /**
+   * Its owner, or else those the caller can see that use a tool of its servers or have one of its
+   * skills switched on.
+   */
   agents: z.array(namedAgent),
 });
 
@@ -149,8 +160,10 @@ export const skillSummary = z.object({
   isMine: z.boolean(),
   /** The one that brought it, or null for a skill that stands alone. */
   plugin: pluginName.nullable(),
-  /** The public agent that learned it and whose own it is. Null for a team skill and a Mine one. */
+  /** The only agent that works with it, and always does. Null for a team skill and a Mine one. */
   owner: namedAgent.nullable(),
+  /** False for a skill that someone added for an agent that the caller only uses. */
+  canEdit: z.boolean(),
   /** The ID of the agent that learned it and so always has it, also once it is a team skill. */
   maker: id.nullable(),
   isArchived: z.boolean(),
@@ -160,7 +173,7 @@ export const skillSummary = z.object({
   version: versionNumber,
   by: z.string(),
   at: instant,
-  /** Those the caller can see that learned it or have it switched on themselves, by name. */
+  /** Its owner, and those the caller can see that learned it or have it switched on, by name. */
   agents: z.array(namedAgent),
 });
 export const skillFile = z.object({
@@ -219,20 +232,22 @@ export const skillPreview = z.object({
   plugin: z
     .object({
       name: z.string(),
-      /** Where it was added from before, for everyone and only for the caller. */
-      installed: z.array(z.object({ isMine: z.boolean(), source: pluginSource })),
+      /** Where it was added from before, once for each audience. */
+      installed: z.array(z.object({ audience, source: pluginSource })),
       /** Other plugins from this same place, such as this one before it got another name. */
-      others: z.array(z.string()),
+      others: z.array(z.object({ audience, name: z.string() })),
       /** What it brought before and no longer has. It stays until someone removes it. */
-      gone: z.array(pluginName.extend({ kind: z.enum(["skill", "server"]), isMine: z.boolean() })),
+      gone: z.array(pluginName.extend({ kind: z.enum(["skill", "server"]), audience })),
     })
     .nullable(),
   servers: z.array(
     z.object({
       name: z.string(),
       address: z.string(),
-      state: z.enum(["new", "same", "manual", "changed"]),
-      previous: serverBase.nullable(),
+      /** What is there already, once for everyone and for each agent. Servers are never Mine. */
+      installed: z.array(
+        serverBase.extend({ audience, state: z.enum(["same", "manual", "changed"]) }),
+      ),
     }),
   ),
   /** What to send back to install exactly what is shown. Null for an upload. */
@@ -245,7 +260,7 @@ export const skillPreview = z.object({
         z.object({
           id,
           version: versionNumber,
-          isMine: z.boolean(),
+          audience,
           archived: z.boolean(),
           /** The name of the plugin it is a part of now. Null for one that stands alone. */
           plugin: z.string().nullable(),
@@ -281,7 +296,8 @@ export const installSkillsInput = z
       z.object({ kind: z.literal("github"), source: placed, commit }),
       z.object({ kind: z.literal("upload"), files: uploadedFiles }),
     ]),
-    isMine: z.boolean(),
+    /** Servers of a Mine plugin are for everyone. */
+    audience,
     /** A fresh ID per folder, or the ID and version of an installed plugin skill. */
     skills: z.array(z.object({ id, path: z.string(), base: versionNumber.nullable() })).max(100),
     servers: z.array(z.object({ name: z.string(), base: serverBase.nullable() })).max(20),
@@ -289,6 +305,7 @@ export const installSkillsInput = z
   .refine(({ skills, servers }) => skills.length + servers.length > 0)
   .refine(({ servers }) => new Set(servers.map(({ name }) => name)).size === servers.length);
 
+export type Audience = z.infer<typeof audience>;
 export type CreateSkillInput = z.infer<typeof createSkillInput>;
 export type SaveSkillInput = z.infer<typeof saveSkillInput>;
 export type ApplySkillUpdateInput = z.infer<typeof applySkillUpdateInput>;

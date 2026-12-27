@@ -390,8 +390,7 @@ function DeleteAgent({ agent, onDeleted }: { agent: Agent; onDeleted: () => void
       <ItemContent className="basis-full sm:basis-0">
         <ItemTitle>Delete agent</ItemTitle>
         <ItemDescription>
-          Deletes its instructions, its versions, every thread with it and the MCP servers only it
-          has. Nobody can undo it.
+          Deletes its threads, its versions and everything that only it has. Nobody can undo it.
         </ItemDescription>
       </ItemContent>
       <ItemActions>
@@ -417,7 +416,7 @@ function DeleteAgent({ agent, onDeleted }: { agent: Agent; onDeleted: () => void
             : others > 0
               ? `, also those of the ${others === 1 ? "teammate" : `${others} teammates`} who can use it`
               : ""
-        }. So are the MCP servers that only it has, with their accounts. What it is doing now stops. Nobody can undo this.`}
+        }. So are the skills, plugins and MCP servers that only it has, with their accounts. What it is doing now stops. Nobody can undo this.`}
         action="Delete agent"
         mutation={remove}
         onDone={() => {

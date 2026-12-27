@@ -169,7 +169,7 @@ export const endpoints = {
     input: nothing,
     output: nothing,
   },
-  /** Those for everyone and the caller’s own, by name. */
+  /** Those for everyone, the caller’s own and those of agents they can use, by name. */
   plugins: {
     method: "GET",
     path: `${workspacePath}/plugins`,
@@ -179,7 +179,7 @@ export const endpoints = {
   /**
    * Archives its skills and removes its servers with all their accounts. Answers `changed_elsewhere`
    * when these are not the parts that the person saw, and `forbidden` when it has a server that the
-   * caller may not remove.
+   * caller may not remove, or belongs to an agent that they cannot edit.
    */
   removePlugin: {
     method: "DELETE",
@@ -534,7 +534,9 @@ export const endpoints = {
   /**
    * The client picks the ID, so repeating the request returns the same skill. A repeat that says
    * something else answers `already_created`. Answers `skill_exists` when one in use has the name,
-   * and `skill_refused` with what is wrong.
+   * which counts within one agent only for a skill of that agent, and `skill_refused` with what is
+   * wrong. Whatever adds or changes a skill that someone added for one agent answers `forbidden` to
+   * those who cannot edit it. What an agent learned itself, everyone who uses it can change.
    */
   createSkill: { method: "PUT", path: skillPath, input: createSkillInput, output: skill },
   skill: { method: "GET", path: skillPath, input: nothing, output: skill },
@@ -596,7 +598,10 @@ export const endpoints = {
     input: copySkillInput,
     output: skill,
   },
-  /** Shows a Mine skill or one of an agent to everyone, for good. Answers `skill_exists`. */
+  /**
+   * Shows a Mine skill or one of an agent to everyone, for good. It stays on for that agent. Answers
+   * `skill_exists`.
+   */
   makeTeamSkill: { method: "POST", path: `${skillPath}/team`, input: nothing, output: skill },
   /** Answers `invalid` for all but team skills. */
   setSkillForAll: {
@@ -643,7 +648,8 @@ export const endpoints = {
   },
   /**
    * Installs all chosen folders or none. From GitHub, it reads the commit of the preview again.
-   * Repeats and refuses like `createSkill`.
+   * Repeats and refuses like `createSkill`, and answers `forbidden` for a server that the caller may
+   * not add.
    */
   installSkills: {
     method: "POST",

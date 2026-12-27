@@ -1,7 +1,7 @@
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { endpoints } from "../packages/shared/src/index.ts";
-import { callApi, MODELS, test, workspaceIn } from "./person.ts";
+import { addAgent, callApi, MODELS, pickModel, test, workspaceIn } from "./person.ts";
 
 const schema = "https://agent-plugins.org/schemas/1.1.0/";
 const newRepo = () => "test/plugin-" + crypto.randomUUID();
@@ -95,6 +95,81 @@ test("an update of a Mine plugin stays Mine and switches nothing on", async ({
   await expect(ana.getByRole("radio", { name: /Mine/u })).toBeChecked();
 });
 
+test("adds a plugin for one agent from its settings, and no other agent has any of it", async ({
+  team: { ana, mira, workspace },
+}) => {
+  const model = await pickModel(mira, workspace, "works");
+  const [payroll, cleo] = [
+    await addAgent(ana, workspace, "Payroll", model),
+    await addAgent(ana, workspace, "Cleo", model),
+  ];
+  const repo = newRepo();
+  await publish(ana, repo, "office", ["letters"], true);
+
+  await ana.goto(payroll + "/settings/tools");
+  await ana.getByRole("link", { name: "Add plugin" }).click();
+  // The other tab and a reload keep the agent.
+  await ana.getByRole("tab", { name: "Upload" }).click();
+  await ana.getByRole("tab", { name: "From GitHub" }).click();
+  await ana.reload();
+  await ana.getByLabel("Link", { exact: true }).fill("https://github.com/" + repo);
+  await ana.getByRole("button", { name: "Show plugin" }).click();
+  await expect(ana.getByRole("radio", { name: /One agent/u })).toBeChecked();
+  const who = ana.getByRole("combobox", { name: "Agent" });
+  await expect(who).toContainText("Payroll");
+
+  // A member adds a server only for an agent that they can edit.
+  const server = ana.getByRole("switch", { name: "Add server Mail" });
+  await ana.getByRole("radio", { name: /Team/u }).click();
+  await expect(server).toHaveCount(0);
+  await expect(ana.getByText(/^Ask an admin to add this server/u)).toBeVisible();
+  await ana.getByRole("radio", { name: /One agent/u }).press("Space");
+  await expect(ana.getByRole("button", { name: "Install selected" })).toBeDisabled();
+  await who.press("Enter");
+  await expect(ana.getByRole("option")).toHaveText([/Cleo/u, /Payroll/u]);
+  await ana.getByRole("option", { name: "Payroll" }).click();
+  await server.click();
+  await expect(ana.getByRole("switch", { name: "Install letters" })).toBeChecked();
+  await install(ana);
+
+  const card = ana.getByRole("group", { name: "office" });
+  await expect(card.getByRole("link", { name: "Only for Payroll" })).toBeVisible();
+  await expect(card.getByRole("link", { name: "Mail" })).toBeVisible();
+  await card.getByRole("link", { name: "Look for updates" }).click();
+  await expect(who).toContainText("Payroll");
+  await expect(ana.getByText("Same", { exact: true })).toHaveCount(2);
+
+  await ana.goto(workspace + "/connections/skills");
+  const group = ana.getByRole("region", { name: "For one agent" });
+  await expect(group.getByText(/Only for Payroll/u)).toBeVisible();
+  await ana.goto(payroll + "/settings");
+  await expect(ana.getByRole("option", { name: /letters/u })).toBeDisabled();
+  await expect(ana.getByText("Only for this agent, so it always has it")).toBeVisible();
+  await ana.goto(cleo + "/settings");
+  await expect(ana.getByRole("link", { name: "Add skill" })).toBeVisible();
+  await expect(ana.getByText("letters")).toHaveCount(0);
+  await ana.goto(cleo + "/settings/tools");
+  await expect(ana.getByText("No MCP servers yet")).toBeVisible();
+
+  // The same plugin for the other agent. Removing one leaves the other.
+  await lookAt(ana, workspace, repo);
+  await ana.getByRole("radio", { name: /One agent/u }).click();
+  await who.press("Enter");
+  await ana.getByRole("option", { name: "Cleo" }).click();
+  await install(ana);
+  const cards = ana.getByRole("group", { name: "office" });
+  await expect(cards).toHaveCount(2);
+  await cards
+    .filter({ hasText: "Only for Payroll" })
+    .getByRole("button", { name: "Remove office" })
+    .click();
+  const question = ana.getByRole("alertdialog");
+  await expect(question.getByText("Payroll loses 1 skill and 1 MCP server.")).toBeVisible();
+  await question.getByRole("button", { name: "Remove plugin" }).click();
+  await expect(cards).toHaveCount(1);
+  await expect(cards.getByRole("link", { name: "Only for Cleo" })).toBeVisible();
+});
+
 test("adds a plugin only under Plugins", async ({ solo: { page, workspace } }) => {
   const repo = newRepo();
   await publish(page, repo, "office", ["letters"], true);
@@ -116,7 +191,7 @@ test("a long name wraps in a question on a phone", async ({ solo: { page, worksp
     page,
     endpoints.createSkill,
     { workspaceId: workspaceIn(workspace), skillId: crypto.randomUUID() },
-    { name, description: "Write", body: "Begin.", isMine: false, files: [] },
+    { name, description: "Write", body: "Begin.", audience: { kind: "team" }, files: [] },
   );
   await page.goto(workspace + "/connections/skills");
   await page.getByRole("link", { name }).click();

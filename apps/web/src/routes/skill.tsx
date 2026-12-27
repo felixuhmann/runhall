@@ -27,6 +27,7 @@ import { ErrorText, Loaded } from "@/components/feedback";
 import { FormField } from "@/components/form-field";
 import { LeaveGuard } from "@/components/leave-guard";
 import { AgentFace } from "@/components/names";
+import { OnlyFor } from "@/components/only-for";
 import { Screen } from "@/components/screen";
 import { SavedFiles } from "@/components/skill-files";
 import { SkillForm } from "@/components/skill-form";
@@ -102,9 +103,13 @@ export function SkillScreen() {
               <h2 className="flex flex-wrap items-center gap-2 text-lg font-semibold wrap-anywhere">
                 {skill.name}
                 {skill.isMine ? <Badge variant="outline">Mine</Badge> : null}
-                {skill.owner ? <Badge variant="outline">Only {skill.owner.name}</Badge> : null}
                 {skill.isArchived ? <Badge variant="secondary">Archived</Badge> : null}
               </h2>
+              {skill.owner ? (
+                <p className="text-sm text-muted-foreground wrap-anywhere">
+                  <OwnerLink owner={skill.owner} />
+                </p>
+              ) : null}
               <p className="text-sm text-muted-foreground wrap-anywhere">
                 {describeSource(skill)} ·{" "}
                 {skill.plugin ? (
@@ -141,6 +146,12 @@ export function SkillScreen() {
       }}
     </LoadedScreen>
   );
+}
+
+function OwnerLink({ owner }: { owner: NonNullable<Skill["owner"]> }) {
+  const { workspace } = useShell();
+  const agent = useQuery(agentsQuery(workspace.id)).data?.find(({ id }) => id === owner.id);
+  return <OnlyFor agent={owner} canEdit={agent?.canEdit === true} />;
 }
 
 function DownloadZip({ skill }: { skill: Skill }) {
@@ -189,16 +200,18 @@ function Archived({ skill }: { skill: Skill }) {
       <AlertDescription>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span>Nobody can use this skill while it is archived.</span>
-          <PendingButton
-            icon={ArchiveRestore}
-            size="sm"
-            pending={bringBack.isPending}
-            onClick={() => {
-              bringBack.mutate();
-            }}
-          >
-            Bring back
-          </PendingButton>
+          {skill.canEdit ? (
+            <PendingButton
+              icon={ArchiveRestore}
+              size="sm"
+              pending={bringBack.isPending}
+              onClick={() => {
+                bringBack.mutate();
+              }}
+            >
+              Bring back
+            </PendingButton>
+          ) : null}
         </div>
         {bringBack.error ? <p>{explain(bringBack.error)}</p> : null}
       </AlertDescription>
@@ -239,7 +252,12 @@ function General({ skill }: { skill: Skill }) {
         </Alert>
       )}
       {skill.source.kind === "github" ? <Source skill={skill} source={skill.source} /> : null}
-      {skill.source.kind === "github" ? (
+      {skill.canEdit || !skill.owner ? null : (
+        <p className="text-sm text-muted-foreground wrap-anywhere">
+          Whoever can edit {skill.owner.name} changes this skill.
+        </p>
+      )}
+      {skill.source.kind === "github" || !skill.canEdit ? (
         <ReadVersion skillId={skill.id} version={skill.newest} />
       ) : (
         <EditSkill skill={skill} written={written} onWrite={setWritten} />
@@ -247,13 +265,15 @@ function General({ skill }: { skill: Skill }) {
       {skill.isArchived ? null : (
         <div className="grid gap-3">
           <CopyItem skill={skill} />
-          {skill.isMine || skill.owner ? <TeamItem skill={skill} /> : null}
-          <ArchiveItem
-            skill={skill}
-            onArchived={() => {
-              setWritten(null);
-            }}
-          />
+          {skill.canEdit && (skill.isMine || skill.owner) ? <TeamItem skill={skill} /> : null}
+          {skill.canEdit ? (
+            <ArchiveItem
+              skill={skill}
+              onArchived={() => {
+                setWritten(null);
+              }}
+            />
+          ) : null}
         </div>
       )}
     </div>
@@ -272,7 +292,7 @@ function Source({
   const target = { workspaceId: workspace.id, skillId: skill.id };
   const checked = useQuery({
     ...skillCheckQuery(workspace.id, skill.id),
-    enabled: !skill.isArchived,
+    enabled: !skill.isArchived && skill.canEdit,
   });
   const check = useMutation({
     mutationFn: () => call(endpoints.checkSkill, target, { isAsked: true }),
@@ -303,7 +323,7 @@ function Source({
             it.
           </p>
         </ItemContent>
-        {skill.isArchived ? null : (
+        {skill.isArchived || !skill.canEdit ? null : (
           <ItemActions>
             <PendingButton
               icon={RefreshCw}
@@ -327,7 +347,7 @@ function Source({
           </AlertDescription>
         </Alert>
       ) : null}
-      {source.latest && !skill.isArchived ? (
+      {source.latest && !skill.isArchived && skill.canEdit ? (
         <SkillUpdate skill={skill} commit={source.latest} />
       ) : null}
     </div>
@@ -624,7 +644,7 @@ function Agents({ skill }: { skill: Skill }) {
     <div className="grid grid-cols-1 gap-4">
       <p className="text-sm text-muted-foreground">
         {skill.owner
-          ? `${skill.owner.name} learned this, and no other agent works with it. Make it a team skill to switch it on for others.`
+          ? `${skill.maker === skill.owner.id ? `${skill.owner.name} learned this, and no` : "No"} other agent works with it. Make it a team skill to switch it on for others.`
           : skill.isMine
             ? "An agent with this skill switched on knows it in your own threads. Threads of others go on without it."
             : "An agent with this skill switched on knows it from the start and loads it when a task needs it. Any other agent can still find it by searching, and people can start it with /."}
@@ -683,17 +703,20 @@ function AgentSwitch({ skill, agent }: { skill: Skill; agent: AgentSummary }) {
   const isPublic = agent.access.kind === "public";
   const isRefused = skill.isMine && isPublic;
   const isMaker = skill.maker === agent.id;
+  const isOwner = skill.owner?.id === agent.id;
   const note = isRefused
     ? "A public agent uses no skill that is only yours."
     : isMaker
       ? "Learned it, so it always has it. Archive the skill to take it away."
-      : agent.canEdit
-        ? skill.forAll && !isOn
-          ? "Has it, because every agent does."
-          : isPublic
-            ? "Public"
-            : "Private"
-        : "You cannot change this agent.";
+      : isOwner
+        ? "It is only for this agent, so it always has it. Archive the skill to take it away."
+        : agent.canEdit
+          ? skill.forAll && !isOn
+            ? "Has it, because every agent does."
+            : isPublic
+              ? "Public"
+              : "Private"
+          : "You cannot change this agent.";
   return (
     <Item variant="outline" size="xs" role="listitem">
       <ItemMedia>
@@ -712,6 +735,7 @@ function AgentSwitch({ skill, agent }: { skill: Skill; agent: AgentSummary }) {
           checked={change.isPending ? change.variables : isOn}
           disabled={
             isMaker ||
+            isOwner ||
             !agent.canEdit ||
             change.isPending ||
             (!isOn && (isRefused || skill.isArchived))
@@ -796,7 +820,7 @@ function VersionItem({
           />
           Read
         </CollapsibleTrigger>
-        {isCurrent || skill.isArchived ? null : (
+        {isCurrent || skill.isArchived || !skill.canEdit ? null : (
           <PendingButton
             icon={History}
             variant="outline"

@@ -1,7 +1,7 @@
 import { endpoints } from "@company/shared";
 import type { Agent, ChosenTools, McpServer, ToolAccount } from "@company/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plug, Plus, Save, Server, X } from "lucide-react";
+import { Package, Plug, Plus, Save, Server, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { LinkButton, PendingButton } from "@/components/buttons";
@@ -33,6 +33,7 @@ import { call } from "@/lib/api";
 import { formDraft } from "@/lib/leaving";
 import { explain } from "@/lib/messages";
 import { agentQuery, serversQuery, useChange } from "@/lib/queries";
+import { audienceSearch, pluginsPath } from "@/lib/skills";
 import { useShell } from "@/routes/shell";
 import { Account, RemoveServer } from "@/routes/mcp-servers";
 
@@ -214,6 +215,13 @@ export function AgentTools({ agent }: { agent: Agent }) {
               <Plus data-icon="inline-start" />
               Add MCP server
             </Button>
+            <LinkButton
+              icon={Package}
+              variant="outline"
+              to={`${pluginsPath(workspaceId)}/new${audienceSearch({ kind: "agent", agentId: agent.id })}`}
+            >
+              Add plugin
+            </LinkButton>
             <LinkButton
               icon={Plug}
               variant="outline"

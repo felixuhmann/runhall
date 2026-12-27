@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 import { textOf } from "@company/shared";
 import type {
   ApplySkillUpdateInput,
+  Audience,
   CopySkillInput,
   CreateSkillInput,
   InstallSkillsInput,
@@ -33,7 +34,7 @@ import { nameOf } from "../repositories/actor-records.ts";
 import { ALONE } from "../repositories/skill-records.ts";
 import type { NewVersion, Owner } from "../repositories/skill-records.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
-import { installServer, offeredServer } from "./connections.ts";
+import { checkManages, installedServer, installServer } from "./connections.ts";
 import { addressOf, safeAddress } from "./tool-oauth.ts";
 import { switchSkill } from "./agents.ts";
 import { enter } from "./gate.ts";
@@ -68,6 +69,15 @@ async function orRefuse<T>(work: () => Promise<T> | T): Promise<T> {
     throw error;
   }
 }
+
+const ownerFor = (actor: Actor, audience: Audience): Owner => ({
+  userId: audience.kind === "mine" ? actor.id : null,
+  agentId: audience.kind === "agent" ? audience.agentId : null,
+});
+const audienceOf = ({ userId, agentId }: Owner): Audience =>
+  agentId ? { kind: "agent", agentId } : { kind: userId ? "mine" : "team" };
+const isSameOwner = (one: Owner, other: Owner) =>
+  one.userId === other.userId && one.agentId === other.agentId;
 
 const sourceOf = ({ newest: { source }, latest }: ListedRow): SkillSource =>
   source.kind === "github" ? { ...source, latest } : { kind: source.kind };
@@ -112,6 +122,10 @@ async function toVersion(
 
 type AgentRow = Awaited<ReturnType<WorkspaceRecords["agents"]["all"]>>[number];
 
+/** Whoever uses an agent corrects what it learned. What someone added for it, only its editors change. */
+export const isForEditors = ({ agentId, createdBy }: Pick<ListedRow, "agentId" | "createdBy">) =>
+  agentId !== null && createdBy !== agentId;
+
 export const named = ({ id, actor }: AgentRow) => ({
   id,
   name: actor.name ?? "",
@@ -128,6 +142,7 @@ function toSummary(row: ListedRow, agents: Array<AgentRow>): SkillSummary {
     requires: requiredServers(newest.frontmatter),
     isMine: row.userId !== null,
     owner: owner ? named(owner) : null,
+    canEdit: !isForEditors(row) || owner?.canEdit === true,
     maker: agents.find((agent) => agent.id === row.createdBy)?.id ?? null,
     isArchived: row.archivedAt !== null,
     forAll: row.forAll,
@@ -138,7 +153,9 @@ function toSummary(row: ListedRow, agents: Array<AgentRow>): SkillSummary {
     at: newest.createdAt.toISOString(),
     agents: agents
       .flatMap((agent) =>
-        agent.newest.skillIds.includes(id) || agent.id === row.createdBy ? [named(agent)] : [],
+        agent.newest.skillIds.includes(id) || [row.agentId, row.createdBy].includes(agent.id)
+          ? [named(agent)]
+          : [],
       )
       .toSorted((one, other) => one.name.localeCompare(other.name)),
   };
@@ -167,16 +184,21 @@ export async function held(entry: Records, skillId: string): Promise<SkillRow> {
   return existing(entry, skillId);
 }
 
+/** Like `held`, for a person who may change it. */
+async function editable(entry: Entry, skillId: string): Promise<SkillRow> {
+  const row = await held(entry, skillId);
+  if (isForEditors(row)) {
+    await checkManages(entry, row.agentId);
+  }
+  return row;
+}
+
 const shared = (actor: Actor, workspaceId: string) =>
   ({ userId: actor.id, workspaceId, lock: "shared" }) as const;
 
-async function checkName(
-  { records }: Records,
-  name: string,
-  skillId: string,
-  agentId: string | null = null,
-) {
-  if (await records.skills.isNameTaken(name, agentId, skillId)) {
+/** An agent uses its own instead of a team skill of the same name, so only its own names count there. */
+async function checkName({ records }: Records, name: string, skillId: string, { agentId }: Owner) {
+  if (!agentId && (await records.skills.isNameTaken(name, null, skillId))) {
     throw new Problem("skill_exists");
   }
 }
@@ -241,14 +263,16 @@ async function addSkill(
   entry: Entry,
   actor: Actor,
   skillId: string,
-  isMine: boolean,
+  owner: Owner,
   version: NewVersion,
   part = ALONE,
 ) {
   const { skills } = entry.records;
-  const owner = { userId: isMine ? actor.id : null, agentId: null };
+  if (owner.agentId) {
+    await checkManages(entry, owner.agentId);
+  }
   if (await skills.create(actor.id, skillId, owner, version, part)) {
-    return checkName(entry, version.name, skillId);
+    return checkName(entry, version.name, skillId, owner);
   }
   const known = await skills.find(skillId);
   if (!known) {
@@ -258,7 +282,7 @@ async function addSkill(
   const { frontmatter, reason, source } = version;
   const isSame =
     known.createdBy === actor.id &&
-    (known.userId !== null) === isMine &&
+    isSameOwner(known, owner) &&
     first.reason === reason &&
     isDeepStrictEqual(first.source, source) &&
     changedFiles(await folderOf(entry, skillId, first), {
@@ -275,7 +299,7 @@ export const addWrittenSkill = (
   entry: Entry,
   actor: Actor,
   skillId: string,
-  { isMine, files, name, description, body }: CreateSkillInput,
+  { audience, files, name, description, body }: CreateSkillInput,
 ): Promise<Skill> =>
   orRefuse(async () => {
     const folder = {
@@ -283,7 +307,7 @@ export const addWrittenSkill = (
       files: files.map((file) => ({ ...file, bytes: bytesOf(file.content) })),
     };
     const version = versionOf(folder, "", { kind: "written" });
-    await addSkill(entry, actor, skillId, isMine, version);
+    await addSkill(entry, actor, skillId, ownerFor(actor, audience), version);
     return describe(entry, skillId);
   });
 
@@ -306,7 +330,7 @@ export function saveSkill(
 ): Promise<Skill> {
   return orRefuse(() =>
     enter(database, shared(actor, workspaceId), async (entry) => {
-      const row = await held(entry, skillId);
+      const row = await editable(entry, skillId);
       const { archivedAt, newest } = row;
       if (newest.source.kind === "github") {
         throw new Problem("skill_pinned");
@@ -349,12 +373,13 @@ export function saveSkill(
 export async function saveVersion(
   entry: Records,
   author: Author,
-  { id, agentId, newest }: SkillRow,
+  row: SkillRow,
   version: NewVersion,
   look?: Pick<SkillRow, "checkedAt" | "latest">,
 ) {
+  const { id, newest } = row;
   if (version.name !== newest.name) {
-    await checkName(entry, version.name, id, agentId);
+    await checkName(entry, version.name, id, row);
   }
   const { skills } = entry.records;
   if (!(await skills.saveVersion(author.id, id, newest.number + 1, version, look))) {
@@ -425,13 +450,13 @@ export function zipSkill(
 
 /** History only grows: the old folder becomes a new version, with the source it had. */
 export async function restore(
-  entry: Records,
+  entry: Entry,
   author: Author,
   skillId: string,
   number: number,
   base: number,
 ) {
-  const row = await held(entry, skillId);
+  const row = await editable(entry, skillId);
   const old = await oldVersion(entry, skillId, number);
   if (row.archivedAt) {
     throw new Problem("skill_gone");
@@ -465,7 +490,7 @@ export function copySkill(
   { database }: Runtime,
   actor: Actor,
   { workspaceId, skillId }: Target,
-  { id, name, isMine, version: number }: CopySkillInput,
+  { id, name, audience, version: number }: CopySkillInput,
 ): Promise<Skill> {
   return orRefuse(() =>
     enter(database, shared(actor, workspaceId), async (entry) => {
@@ -477,7 +502,7 @@ export function copySkill(
           : `${shown.name}, version ${number}`;
       const folder = { ...(await folderOf(entry, skillId, shown)), name };
       const version = versionOf(folder, `Copied from ${from}`, { kind: "written" });
-      await addSkill(entry, actor, id, isMine, version);
+      await addSkill(entry, actor, id, ownerFor(actor, audience), version);
       return describe(entry, id);
     }),
   );
@@ -497,7 +522,7 @@ export function archiveSkill(
   { workspaceId, skillId }: Target,
 ): Promise<null> {
   return enter(database, shared(actor, workspaceId), async (entry) => {
-    await archive(entry, actor, await held(entry, skillId));
+    await archive(entry, actor, await editable(entry, skillId));
     return null;
   });
 }
@@ -505,10 +530,10 @@ export function archiveSkill(
 async function unarchive(entry: Entry, actor: Actor, row: SkillRow) {
   const skillId = row.id;
   if (row.archivedAt) {
-    // A changed copy that an agent made has the name of the team skill, and is used instead of it.
-    const isLearned = isOwned(row) && row.createdBy !== row.userId;
+    // A changed copy that a private agent made has the name of the team skill, and is used instead.
+    const isLearned = row.userId !== null && row.createdBy !== row.userId;
     if (!isLearned) {
-      await checkName(entry, row.newest.name, skillId);
+      await checkName(entry, row.newest.name, skillId, row);
     }
     if (!(await entry.records.skills.change(skillId, { archivedAt: null }))) {
       throw new Problem("skill_exists");
@@ -522,7 +547,7 @@ export function unarchiveSkill(
   { workspaceId, skillId }: Target,
 ): Promise<Skill> {
   return enter(database, shared(actor, workspaceId), async (entry) => {
-    const row = await held(entry, skillId);
+    const row = await editable(entry, skillId);
     await unarchive(entry, actor, row);
     return describe(entry, skillId);
   });
@@ -533,7 +558,8 @@ export const isOwned = ({ userId, agentId }: Owner) => userId !== null || agentI
 
 /**
  * Only its person sees a Mine skill, and only those who can use an agent see what it learned. So
- * nobody else can do this. It never goes back. It leaves its plugin, which stays Mine.
+ * nobody else can do this. It never goes back. It leaves its plugin, which stays whose it was. An
+ * agent that had it as its own keeps it, switched on like any other.
  */
 export function makeTeamSkill(
   { database }: Runtime,
@@ -541,11 +567,14 @@ export function makeTeamSkill(
   { workspaceId, skillId }: Target,
 ): Promise<Skill> {
   return enter(database, { userId: actor.id, workspaceId, lock: true }, async (entry) => {
-    const row = await held(entry, skillId);
+    const row = await editable(entry, skillId);
     if (isOwned(row)) {
       const forTeam = { userId: null, agentId: null, part: ALONE };
       if (!(await entry.records.skills.change(skillId, forTeam))) {
         throw new Problem("skill_exists");
+      }
+      if (row.agentId && isForEditors(row) && !row.archivedAt) {
+        await switchSkill(entry, actor, { agentId: row.agentId, skillId }, true);
       }
       await entry.records.plugins.removeEmpty();
       await entry.records.record(actor.id, { kind: "skill.shared", detail: { skillId } });
@@ -671,14 +700,9 @@ const isAt = (source: Source, { source: place }: Offered) =>
   source.ref === place.ref &&
   source.path === place.path;
 
-/** What this folder already is for everyone or for the caller: its part of the plugin comes first. */
-function installedAs(
-  rows: Array<ListedRow>,
-  item: Offered,
-  plugin: string | null,
-  isMine: boolean,
-) {
-  const own = rows.filter((row) => !row.agentId && (row.userId !== null) === isMine);
+/** What this folder already is for one owner: its part of the plugin comes first. */
+function installedAs(rows: Array<ListedRow>, item: Offered, plugin: string | null, owner: Owner) {
+  const own = rows.filter((row) => isSameOwner(row, owner));
   return (
     own.find(
       (row) =>
@@ -702,6 +726,8 @@ async function stateOf(entry: Records, { id, newest }: ListedRow, item: Offered)
   }
   return isAt(source, item) ? "review" : "changed";
 }
+
+const ofServer = ({ agentId }: { agentId: string | null }) => audienceOf({ userId: null, agentId });
 
 /** What is here of a plugin already, and which of that its new version no longer has. */
 async function known(
@@ -727,18 +753,23 @@ async function known(
     name,
     installed: all
       .filter((row) => row.name === name)
-      .map(({ userId, source }) => ({ isMine: userId !== null, source })),
-    others: [...new Set(others.map((row) => row.name))],
+      .map((row) => ({ audience: audienceOf(row), source: row.source })),
+    others: others.map((row) => ({ audience: audienceOf(row), name: row.name })),
     gone: [
-      ...goneSkills.map(({ id, newest, userId }) => ({
-        id,
-        name: newest.name,
+      ...goneSkills.map((row) => ({
+        id: row.id,
+        name: row.newest.name,
         kind: "skill" as const,
-        isMine: userId !== null,
+        audience: audienceOf(row),
       })),
       ...current
         .filter((row) => isPart(row) && !isThere(row.name))
-        .map((row) => ({ id: row.id, name: row.name, kind: "server" as const, isMine: false })),
+        .map((row) => ({
+          id: row.id,
+          name: row.name,
+          kind: "server" as const,
+          audience: ofServer(row),
+        })),
     ],
   };
 }
@@ -754,8 +785,10 @@ export async function previewSkills(
   const found = await orRefuse(() => findSkills(runtime, input));
   const { commit, source, skills, skipped, plugin, servers } = found;
   return enter(runtime.database, shared(actor, workspaceId), async ({ records }) => {
-    const current = plugin ? await records.connections.servers({ agentId: null }) : [];
+    const current = plugin ? await records.connections.servers() : [];
+    const agentIds = [null, ...new Set(current.flatMap(({ agentId }) => agentId ?? []))];
     const rows = await records.skills.all();
+    const owners = [...new Map(rows.map((row) => [row.userId ?? row.agentId, row])).values()];
     const choices: SkillPreview["skills"] = [];
     for (const item of skills) {
       const installed: SkillPreview["skills"][number]["installed"] = [];
@@ -763,12 +796,12 @@ export async function previewSkills(
         choices.push({ path: item.path, problem: item.reason, skill: null, installed });
         continue;
       }
-      for (const isMine of [false, true]) {
-        const row = installedAs(rows, item, plugin, isMine);
+      for (const owner of owners) {
+        const row = installedAs(rows, item, plugin, owner);
         if (row) {
           installed.push({
             id: row.id,
-            isMine,
+            audience: audienceOf(row),
             archived: !!row.archivedAt,
             version: row.newest.number,
             plugin: row.plugin?.name ?? null,
@@ -791,7 +824,15 @@ export async function previewSkills(
     }
     return {
       plugin: plugin === null ? null : await known(records, plugin, found, rows, current),
-      servers: plugin ? servers.map((item) => offeredServer(current, plugin, item)) : [],
+      servers: plugin
+        ? servers.map((item) => ({
+            ...item,
+            installed: agentIds.flatMap((agentId) => {
+              const known = installedServer(current, { name: plugin, agentId }, item);
+              return known ? { ...known, audience: ofServer({ agentId }) } : [];
+            }),
+          }))
+        : [],
       gitHub: commit && source ? { commit, source } : null,
       skipped,
       skills: choices,
@@ -804,14 +845,16 @@ export async function installSkills(
   runtime: Runtime,
   actor: Actor,
   workspaceId: string,
-  { from, isMine, skills: chosen, servers: selected }: InstallSkillsInput,
+  { from, audience, skills: chosen, servers: selected }: InstallSkillsInput,
 ): Promise<Array<SkillSummary>> {
-  const request = {
-    userId: actor.id,
-    workspaceId,
-    ...(selected.length && { action: "servers.manage" as const }),
+  const request = { userId: actor.id, workspaceId };
+  const owner = ownerFor(actor, audience);
+  const checkAccess = async (entry: Entry) => {
+    if (owner.agentId || selected.length > 0) {
+      await checkManages(entry, owner.agentId);
+    }
   };
-  await enter(runtime.database, request, () => Promise.resolve());
+  await enter(runtime.database, request, checkAccess);
   const { found, servers, plugin, commit } = await orRefuse(async () => {
     const {
       commit,
@@ -845,19 +888,22 @@ export async function installSkills(
   });
   found.sort((one, other) => one.item.folder.name.localeCompare(other.item.folder.name));
   return enter(runtime.database, { ...request, lock: plugin ? true : "shared" }, async (entry) => {
+    await checkAccess(entry);
     const { skills, plugins, connections } = entry.records;
+    const { agentId } = owner;
     const rows = found.length ? await skills.all() : [];
-    const save = (userId: string | null) =>
-      plugin ? plugins.save(userId, plugin.name, plugin.source) : null;
+    const save = (of: Owner) => (plugin ? plugins.save(of, plugin.name, plugin.source) : null);
     // Its servers are for everyone, also when its skills are Mine.
-    const ours = servers.length || !isMine ? await save(null) : null;
+    const isMine = owner.userId !== null;
+    const ours = servers.length || !isMine ? await save({ userId: null, agentId }) : null;
     if (ours && servers.length) {
-      const current = await connections.servers({ agentId: null });
+      const current = await connections.servers({ agentId });
+      const brought = { ...ours, agentId };
       for (const server of servers) {
-        await installServer(runtime, entry.records, workspaceId, current, ours, server);
+        await installServer(runtime, entry.records, workspaceId, current, brought, server);
       }
     }
-    const record = isMine && found.length ? await save(actor.id) : ours;
+    const record = isMine && found.length ? await save(owner) : ours;
     const ids = new Set<string>();
     for (const { id, base, item } of found) {
       const { folder } = item;
@@ -866,9 +912,9 @@ export async function installSkills(
         item.source && commit
           ? { ...placeOn(item.source), commit }
           : { kind: "uploaded", hash: record && folder.hash };
-      const previous = installedAs(rows, item, record?.name ?? null, isMine);
+      const previous = installedAs(rows, item, record?.name ?? null, owner);
       if (previous) {
-        const row = await held(entry, previous.id);
+        const row = await editable(entry, previous.id);
         await unarchive(entry, actor, row);
         if (record && row.plugin?.id !== record.id) {
           await skills.change(row.id, { part });
@@ -887,7 +933,7 @@ export async function installSkills(
         throw new Problem("changed_elsewhere");
       }
       const version = versionOf(folder, "", source);
-      await addSkill(entry, actor, id, isMine, version, part);
+      await addSkill(entry, actor, id, owner, version, part);
       ids.add(id);
     }
     // A skill can move here from another plugin that is now empty.
@@ -923,7 +969,7 @@ export async function checkSkill(
 ): Promise<Skill> {
   const { database } = runtime;
   const due = await enter(database, shared(actor, workspaceId), async (entry) => {
-    const { archivedAt, checkedAt, newest } = await held(entry, skillId);
+    const { archivedAt, checkedAt, newest } = await editable(entry, skillId);
     const { source, number } = newest;
     if (source.kind !== "github" || archivedAt) {
       return null;
@@ -940,7 +986,7 @@ export async function checkSkill(
   const { commit, folder } = await orRefuse(() => readSource(runtime, due.source));
   const latest = due.hash !== folder.hash ? commit : null;
   return enter(database, shared(actor, workspaceId), async (entry) => {
-    const { newest } = await held(entry, skillId);
+    const { newest } = await editable(entry, skillId);
     if (newest.number === due.number) {
       await entry.records.skills.change(skillId, { latest });
     }
@@ -1006,7 +1052,7 @@ export async function applySkillUpdate(
   const { folder } = await orRefuse(() => readSource(runtime, before, commit));
   const version = versionOf(folder, "Updated from GitHub", { ...before, commit });
   return enter(database, shared(actor, workspaceId), async (entry) => {
-    const row = await held(entry, skillId);
+    const row = await editable(entry, skillId);
     const { newest, archivedAt, checkedAt, latest } = row;
     if (archivedAt) {
       throw new Problem("skill_gone");

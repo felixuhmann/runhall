@@ -144,6 +144,7 @@ export function AgentForm({
           agentId={agentId}
           chosen={values.skillIds}
           isPublic={isPublic}
+          canAdd={!isReadOnly}
           onChange={(skillIds) => {
             onChange({ skillIds });
           }}

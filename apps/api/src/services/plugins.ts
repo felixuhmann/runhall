@@ -1,8 +1,9 @@
 import { isDeepStrictEqual } from "node:util";
-import { can, chosenTools } from "@company/shared";
+import { chosenTools } from "@company/shared";
 import type { Plugin, RemovePluginInput } from "@company/shared";
 import { ALONE } from "../repositories/skill-records.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
+import { checkManages } from "./connections.ts";
 import { enter } from "./gate.ts";
 import { Problem } from "./problem.ts";
 import type { Actor, Runtime } from "./runtime.ts";
@@ -23,22 +24,26 @@ export function listPlugins(
     const agents = await records.agents.all();
     return (await records.plugins.all()).map(({ id, name, source, servers, skills, ...row }) => {
       const parts = partsOf({ servers, skills });
+      const owner = agents.find((agent) => agent.id === row.agentId);
       return {
         id,
         name,
         source,
         servers,
         isMine: row.userId !== null,
+        owner: owner ? named(owner) : null,
         skills: skills.map(({ archivedAt, ...skill }) => ({
           ...skill,
           isArchived: archivedAt !== null,
         })),
         agents: agents
-          .filter(({ newest }) =>
-            [
-              ...newest.skillIds,
-              ...chosenTools.parse(newest.tools).map(({ serverId }) => serverId),
-            ].some((used) => parts.has(used)),
+          .filter(
+            ({ id: agentId, newest }) =>
+              agentId === row.agentId ||
+              [
+                ...newest.skillIds,
+                ...chosenTools.parse(newest.tools).map(({ serverId }) => serverId),
+              ].some((used) => parts.has(used)),
           )
           .map(named)
           .toSorted((one, other) => one.name.localeCompare(other.name)),
@@ -55,7 +60,8 @@ export function removePlugin(
   { parts }: RemovePluginInput,
 ): Promise<null> {
   const request = { userId: actor.id, workspaceId, lock: true } as const;
-  return enter(database, request, async ({ records, role }) => {
+  return enter(database, request, async (entry) => {
+    const { records } = entry;
     const found = await records.plugins.find(pluginId);
     if (!found) {
       return null;
@@ -63,8 +69,8 @@ export function removePlugin(
     if (!isDeepStrictEqual(partsOf(found), new Set(parts))) {
       throw new Problem("changed_elsewhere");
     }
-    if (found.servers.length > 0 && !can(role, "servers.manage")) {
-      throw new Problem("forbidden");
+    if (found.agentId || found.servers.length > 0) {
+      await checkManages(entry, found.agentId);
     }
     for (const { id } of found.skills) {
       await archive({ records }, actor, await held({ records }, id));

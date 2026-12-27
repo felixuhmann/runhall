@@ -35,7 +35,7 @@ const skill = () => ({
   name: "send-order",
   description: "Sends an order.",
   body: "1. Send it.",
-  isMine: true,
+  audience: { kind: "mine" as const },
   files: [],
 });
 
