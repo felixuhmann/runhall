@@ -490,6 +490,31 @@ test("no row moves away under the pointer, and the newest comes first after that
   await expect(names.first()).not.toContainText("Working", { timeout: 10_000 });
 });
 
+test("a row that leaves keeps its place empty until the pointer is gone", async ({
+  team: { mira, workspace },
+}) => {
+  const cleo = await helpdesk(mira, workspace, "obeys", "Cleo");
+  await thread(mira, workspace, cleo, "First?");
+  await thread(mira, workspace, cleo, "Second?");
+  const third = await thread(mira, workspace, cleo, "Third?");
+  await mira.goto(`${workspace}/agents`);
+  const rows = group(mira, "Active").getByRole("listitem");
+  await expect(rows).toHaveText([/Third\?/u, /Second\?/u, /First\?/u]);
+  const second = rows.filter({ hasText: "Second?" });
+  await second.hover();
+  const before = await second.boundingBox();
+  const target = {
+    workspaceId: workspaceIn(workspace),
+    conversationId: third.split("/").at(-1) ?? "",
+  };
+  const { revision: base } = await callApi(mira, endpoints.thread, target, null);
+  await callApi(mira, endpoints.organize, target, { action: "settle", base });
+  await expect(rows).toHaveText([/Second\?/u, /First\?/u], { timeout: 10_000 });
+  expect(await second.boundingBox()).toEqual(before);
+  await bar(mira).hover();
+  await expect.poll(async () => (await second.boundingBox())?.y).toBe((before?.y ?? 0) - 82);
+});
+
 test("nothing of a thread stays once its agent is no longer shared", async ({
   team: { mira, ana, workspace },
 }) => {

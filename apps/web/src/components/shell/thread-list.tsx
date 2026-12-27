@@ -33,6 +33,7 @@ export function ThreadList({ agentId }: { agentId: string | null }) {
   // Here instead of in the row, which moves to another group while the dialog is still open.
   const [dialog, setDialog] = useState<{ form: ThreadForm; thread: Thread }>();
   const list = useRef<HTMLElement>(null);
+  const { isInUse, ...using } = useInUse();
   // Only once the screen shows the change, which often moves the row to a group that is closed.
   useEffect(() => {
     const nav = list.current;
@@ -46,18 +47,28 @@ export function ThreadList({ agentId }: { agentId: string | null }) {
   const rows = {
     agentId,
     now,
+    isInUse,
     open: (form: ThreadForm, thread: Thread) => {
       setDialog({ form, thread });
     },
   };
   return (
-    <nav ref={list} tabIndex={-1} aria-label="Threads" className="grid gap-2 p-2 outline-none">
-      <Rows {...rows} place="active" label="Active" query={active} />
-      {aside.map(({ place, label }) =>
-        active.counts?.[place] ? (
-          <Aside key={place} {...rows} place={place} label={`${label} ${active.counts[place]}`} />
-        ) : null,
-      )}
+    <>
+      <nav
+        ref={list}
+        tabIndex={-1}
+        aria-label="Threads"
+        className="grid gap-2 p-2 outline-none"
+        {...using}
+      >
+        <Rows {...rows} place="active" label="Active" query={active} />
+        {aside.map(({ place, label }) =>
+          active.counts?.[place] ? (
+            <Aside key={place} {...rows} place={place} label={`${label} ${active.counts[place]}`} />
+          ) : null,
+        )}
+      </nav>
+      {/* Outside, so that pointing at it is not pointing at the list. */}
       {dialog ? (
         <ThreadDialog
           {...dialog}
@@ -69,7 +80,7 @@ export function ThreadList({ agentId }: { agentId: string | null }) {
           finalFocus={false}
         />
       ) : null}
-    </nav>
+    </>
   );
 }
 
@@ -86,6 +97,7 @@ function useThreads(agentId: string | null, place: ThreadPlace) {
 interface RowsProps {
   agentId: string | null;
   now: number;
+  isInUse: boolean;
   open: (form: ThreadForm, thread: Thread) => void;
 }
 
@@ -133,34 +145,40 @@ function Rows({
   },
   agentId,
   now,
+  isInUse,
   open,
 }: RowsProps & { place: ThreadPlace; label: string; query: ReturnType<typeof useThreads> }) {
   const { me, workspace } = useShell();
-  const { shown, ...holding } = useHeldOrder(threads);
+  const shown = useHeldOrder(threads, isInUse);
+  const height = place === "active" ? "h-19.5" : "h-9";
   return (
     <>
-      <ul aria-label={label} className="grid grid-cols-1 gap-1" {...holding}>
-        {isPending ? <Skeleton className={place === "active" ? "h-19.5" : "h-9"} /> : null}
+      <ul aria-label={label} className="grid grid-cols-1 gap-1">
+        {isPending ? <Skeleton className={height} /> : null}
         {data && threads.length === 0 ? (
           <li className="px-2.5 py-1 text-sm text-muted-foreground">
             {counts?.snoozed || counts?.settled ? "Nothing active" : "No threads yet"}
           </li>
         ) : null}
-        {shown.map((thread) => (
-          <ThreadRow
-            key={thread.id}
-            to={
-              agentId
-                ? conversationPath(workspace.id, agentId, thread.id)
-                : threadAmongAllPath(workspace.id, thread.id)
-            }
-            workspaceId={workspace.id}
-            userId={me.user.id}
-            thread={thread}
-            now={now}
-            open={open}
-          />
-        ))}
+        {shown.map(({ id, thread }) =>
+          thread ? (
+            <ThreadRow
+              key={id}
+              to={
+                agentId
+                  ? conversationPath(workspace.id, agentId, id)
+                  : threadAmongAllPath(workspace.id, id)
+              }
+              workspaceId={workspace.id}
+              userId={me.user.id}
+              thread={thread}
+              now={now}
+              open={open}
+            />
+          ) : (
+            <li key={id} aria-hidden className={height} />
+          ),
+        )}
       </ul>
       {hasNextPage ? (
         <PendingButton
@@ -179,32 +197,43 @@ function Rows({
 }
 
 /**
- * Keeps the order while someone points at the list, moves through it by keyboard or has a menu of it
- * open. Otherwise activity elsewhere would move another thread under the pointer, and a row that
- * moves loses the focus.
+ * Every row stays where it is while someone uses the list. Otherwise something elsewhere would move
+ * another thread under the pointer, and a row that moves loses the focus.
  */
-function useHeldOrder(threads: Array<Thread>) {
+function useHeldOrder(threads: Array<Thread>, isInUse: boolean) {
   const [held, setHeld] = useState<Array<string> | null>(null);
   const shown = inOrder(threads, held);
-  const hold = ({ currentTarget }: SyntheticEvent, isUsed: boolean) => {
-    const isInUse =
-      isUsed || currentTarget.querySelector(":focus-visible, [aria-expanded=true]") !== null;
-    setHeld((before) => (isInUse ? (before ?? shown.map(({ id }) => id)) : null));
+  if (isInUse && held?.length !== shown.length) {
+    setHeld(shown.map(({ id }) => id));
+  } else if (!isInUse && held) {
+    setHeld(null);
+  }
+  return shown;
+}
+
+/** Whether someone points at the list, moves through it by keyboard or has a menu of it open. */
+function useInUse() {
+  const [isInUse, setIsInUse] = useState(false);
+  const look = ({ currentTarget }: SyntheticEvent, isPointedAt: boolean) => {
+    setIsInUse(
+      isPointedAt ||
+        currentTarget.querySelector(":focus-visible, [aria-haspopup][aria-expanded=true]") !== null,
+    );
   };
   return {
-    shown,
+    isInUse,
     onPointerEnter: (event: SyntheticEvent) => {
-      hold(event, true);
+      look(event, true);
     },
     onPointerLeave: (event: SyntheticEvent) => {
-      hold(event, false);
+      look(event, false);
     },
     onFocus: (event: FocusEvent) => {
-      hold(event, event.currentTarget.matches(":hover"));
+      look(event, event.currentTarget.matches(":hover"));
     },
     onBlur: (event: FocusEvent) => {
       if (!event.currentTarget.contains(event.relatedTarget)) {
-        hold(event, event.currentTarget.matches(":hover"));
+        look(event, event.currentTarget.matches(":hover"));
       }
     },
   };
