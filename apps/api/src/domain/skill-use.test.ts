@@ -6,14 +6,17 @@ const report = { id: "1", name: "report", version: 2 };
 const file = (path: string, isScript = false) => ({ path, size: 1200, isScript });
 
 describe("a loaded skill", () => {
-  it("names its files and says that scripts cannot run", () => {
+  it("names its files and where a command finds them", () => {
     const files = [file("notes.md"), file("scripts/check.sh", true)];
     expect(loadedSkill(report, { body: "Go", files })).toEqual({
       skill: report,
       text: "Go",
       files: ["notes.md (1,200 bytes)", "scripts/check.sh (1,200 bytes, script)"],
-      note: "Scripts cannot run yet.",
+      note: expect.stringMatching(
+        /^For run_command, they are in skills\/1-2\/report .* your own copy/u,
+      ),
     });
+    expect(loadedSkill(report, { body: "Go", files: [] })).not.toHaveProperty("note");
   });
 
   it("counts by folder what comes after the first 100 files", () => {

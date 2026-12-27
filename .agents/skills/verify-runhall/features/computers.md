@@ -17,6 +17,7 @@ A person sends files with a message to an agent, and everyone who sees the threa
 - `stop-command` ends the commands of the thread and of all tasks below it, also of finished ones.
 - `attached` shows the files of an agent under its answer.
 - `handed-over` shows the files that an agent sent with a task in the thread of the task, and those that came back below `Results came back`.
+- `skill-script` runs a script of a loaded skill as a command.
 - `rules` sets `Run commands` and `Attach files` to `On`, `Ask` or `Off`. A card shows the command as it will run.
 - `without-docker` says why there is no computer and why no files can be added.
 
@@ -48,6 +49,7 @@ attach() { # person, path of a file
 - **Sleep.** Run `app computer sleep "$DESK"`. Both see `Asleep` within five seconds.
 - **Commands.** Choose the model `follows` for the agent. It makes the calls that a message lists as steps after `Calls:`. In `$DESK`, attach `wages.csv` and `tell mira 'Calls: [[{"name":"run_command","input":{"command":"for i in 1 2 3 4 5 6; do echo line $i; sleep 1; done; cp inputs/*/wages.csv ~/copy.csv"}}],[{"name":"attach_file","input":{"path":"~/copy.csv"}}]]'`. `app see mira "Running for i in"` finds it while it runs. Choose that line, and the output grows. At the end `app see mira "Download copy.csv"` finds the file under the answer. As Ana, open the thread and the line `Ran 1 command and attached 1 file`.
 - **Handed over.** In `$DESK`, `tell mira 'Calls: [[{"name":"run_command","input":{"command":"echo 1 > may.csv"}}],[{"name":"delegate","input":{"tasks":[{"title":"Sum","task":"Calls: [[{\"name\":\"attach_file\",\"input\":{\"path\":\"~/copy.csv\"}}]]","files":["may.csv"]}]}}]]'`. `app see mira "Download copy.csv"` finds the file below `Results came back`. Open the task. `app see mira "Download may.csv"` finds the one that went with it.
+- **Skill script.** With `push` from [Skills](skills.md), push `{"count/SKILL.md":"---\nname: count\ndescription: Counts\n---\nRun scripts/count.sh.","count/scripts/count.sh*":"#!/bin/sh\necho 3 lines"}` and install it. In `$DESK`, `tell mira 'Calls: [[{"name":"load_skill","input":{"name":"count"}}],[{"name":"run_command","input":{"command":"skills/*/count/scripts/count.sh"}}]]'`. `Ran 1 command` opens to `3 lines`.
 - **How it ended.** Send `exit 3`, `true` and `sleep 600` as commands, and choose `Stop` during the last one. The lines end with `Failed with exit code 3`, nothing and `Stopped`. Add `"wait":0` to `sleep 600`. Below `Ran 1 command` stands `Running sleep 600` with `Stop`, also for a teammate. Choose it, and the line ends with `Stopped`.
 - **Ask.** Set `Run commands` to `Ask` under `Settings`, `Tools`. The card shows the whole command. Choose `Allow once`.
 - **Lost.** Run `NAME=$(app computer lose "$DESK")`. It removes the container and the volume. Choose `Wake up` as Mira. `app see mira "The files of this computer are gone"` finds the alert. A command says `Did not run` and why. Choose `Start with an empty computer` and `confirm mira "Start empty"`. `app see mira "Awake"` finds the new one.

@@ -53,6 +53,13 @@ function nameFiles(files: Array<FileFacts>): Array<string> {
   ];
 }
 
+/**
+ * Where the files of a version are, below the folder of the thread. The folder of a skill has its
+ * name, and the one above it keeps two versions and two skills of one name apart.
+ */
+export const skillFolder = ({ id, name, version }: UsedSkill) =>
+  `skills/${id.slice(0, 8)}-${version}/${name}`;
+
 export type ServerAccess = Map<string, "ready" | "choose" | "connect">;
 
 /** Only an editor can change a public agent's account or select its tools. */
@@ -82,14 +89,18 @@ export function loadedSkill<T extends Loaded["skill"]>(
   start = 0,
   notes: Array<string> = [],
 ): Loaded & { skill: T } {
-  if (start === 0 && files.some((file) => file.isScript)) {
-    notes.push("Scripts cannot run yet.");
-  }
+  const all =
+    start === 0 && files.length > 0 && "version" in skill
+      ? [
+          ...notes,
+          `For run_command, its files are in ${skillFolder(skill)} below the folder where commands start. That is your own copy: what you change there stays, and the skill stays as it is. Without run_command, scripts cannot run.`,
+        ]
+      : notes;
   return {
     skill,
     ...partOf(body, start),
     ...(start === 0 && { files: nameFiles(files) }),
-    ...(notes.length && { note: notes.join(" ") }),
+    ...(all.length > 0 && { note: all.join(" ") }),
   };
 }
 

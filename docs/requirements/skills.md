@@ -21,6 +21,7 @@ As a teammate, I want to reuse an existing playbook so teams can bring their own
 5. A skill from GitHub stays at its commit. When there is a newer one, I see what changes before I apply it. To change it myself, I make a copy.
 6. An archived skill is no longer used. It can be brought back, and earlier threads still name it.
 7. Before a run, show which connections a skill lacks. This follows with [connections](../architecture/agents.md#implementation).
+8. An agent with a computer gets the files of a skill it loaded and can run its scripts there. What it changes in that copy stays in the thread and never changes the skill.
 
 ## SKILL-2 Improve from outcomes
 

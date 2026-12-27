@@ -157,13 +157,15 @@ export function skillRecords(tx: Transaction, workspaceId: string) {
     return { id, name, version };
   };
 
-  /** Gives the run the newest version, unless it has one already. Returns the one it has. */
+  /**
+   * Notes that the run loads a skill, in the version it has or else the newest one. Returns that one.
+   */
   const pin = async (runId: string, id: string) => {
     await tx.$executeRaw`
-      INSERT INTO "run_skill" ("workspace_id", "run_id", "skill_id", "version", "listed")
-      SELECT "workspace_id", ${runId}::uuid, "id", "version", false FROM "skill"
+      INSERT INTO "run_skill" ("workspace_id", "run_id", "skill_id", "version", "listed", "loaded")
+      SELECT "workspace_id", ${runId}::uuid, "id", "version", false, true FROM "skill"
       WHERE "workspace_id" = ${workspaceId}::uuid AND "id" = ${id}::uuid
-      ON CONFLICT DO NOTHING`;
+      ON CONFLICT ("workspace_id", "run_id", "skill_id") DO UPDATE SET "loaded" = true`;
     return usedBy(runId, id);
   };
 
@@ -184,6 +186,31 @@ export function skillRecords(tx: Transaction, workspaceId: string) {
     pin,
     usedBy,
     load,
+
+    /**
+     * What a thread loaded in any of its runs, because a later one still has the text, and has files
+     * that the computer with this home folder has no copy of.
+     */
+    uncopied: (conversationId: string, home: Date) =>
+      tx.$queryRaw<Array<UsedSkill>>`
+        SELECT u."skill_id" AS "id", v."name", u."version"
+        FROM "run_skill" u
+        JOIN "run" r ON r."workspace_id" = u."workspace_id" AND r."id" = u."run_id"
+        JOIN "skill_version" v
+          ON v."workspace_id" = u."workspace_id" AND v."skill_id" = u."skill_id" AND v."number" = u."version"
+        WHERE u."workspace_id" = ${workspaceId}::uuid AND r."conversation_id" = ${conversationId}::uuid
+          AND u."loaded" AND EXISTS (
+            SELECT 1 FROM "skill_file" f
+            WHERE f."workspace_id" = u."workspace_id" AND f."skill_id" = u."skill_id" AND f."number" = u."version"
+          )
+        GROUP BY u."skill_id", v."name", u."version"
+        HAVING count(*) FILTER (WHERE u."copied_to" = ${home}) = 0`,
+
+    setCopied: (conversationId: string, { id, version }: UsedSkill, home: Date) =>
+      tx.runSkill.updateMany({
+        where: { workspaceId, run: { conversationId }, skillId: id, version, loaded: true },
+        data: { copiedTo: home },
+      }),
 
     all: async () =>
       (

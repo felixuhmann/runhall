@@ -368,10 +368,7 @@ it("says the same about every thread an agent may not open", async () => {
       ...(isPrivate ? [ofRole] : []),
       visible.conversationId,
     ]);
-    const read = ids.map(() => NO_THREAD);
-    // The model gets the receipt of a write as JSON.
-    const written = ids.map(() => JSON.stringify(NO_THREAD));
-    expect(results.slice(1)).toEqual([...read, ...written]);
+    expect(results.slice(1)).toEqual([...ids, ...ids].map(() => NO_THREAD));
   }
   const { results } = await use({}, start("Hello", legal), start("Hello", randomUUID()));
   expect(results).toEqual(

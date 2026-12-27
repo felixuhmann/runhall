@@ -997,14 +997,18 @@ model SkillFile {
 }
 
 /// The version of a skill that a run has: of those switched on from its start, and of any other from
-/// the moment it is loaded. It keeps that version to its end. Insert-only.
+/// the moment it is loaded. It keeps that version to its end.
 model RunSkill {
-  workspaceId String  @map("workspace_id") @db.Uuid
-  runId       String  @map("run_id") @db.Uuid
-  skillId     String  @map("skill_id") @db.Uuid
+  workspaceId String    @map("workspace_id") @db.Uuid
+  runId       String    @map("run_id") @db.Uuid
+  skillId     String    @map("skill_id") @db.Uuid
   version     Int
   /// Whether it was switched on, so that the instructions of the run name it.
   listed      Boolean
+  /// Whether its instructions were loaded or started with `/`. Then the computer gets its files.
+  loaded      Boolean   @default(false)
+  /// When the home folder was made that has a copy of its files, like `copiedTo` of a file.
+  copiedTo    DateTime? @map("copied_to") @db.Timestamptz(3)
 
   run  Run          @relation(fields: [workspaceId, runId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
   /// The migration makes this key deferrable.

@@ -33,6 +33,8 @@ export async function controlServer() {
   const commands = new Map<string, { command: string; output: string; state: CommandState }>();
   const stopped = new Set<string>();
   const files = new Map<string, Buffer>();
+  /** The zips of folders. */
+  const folders = new Map<string, Buffer>();
   const refusals: Array<number> = [];
   let hold: { part: string; at: "before" | "after"; reached: () => void } | null = null;
 
@@ -58,6 +60,11 @@ export async function controlServer() {
       }
       const bytes = files.get(path);
       return bytes ? [200, bytes] : [404, { reason: "not_found", message: `No file ${path}.` }];
+    }
+    if (kind === "folders") {
+      const path = normalize(url.searchParams.get("path") ?? "");
+      folders.set(path, folders.get(path) ?? body);
+      return [204, null];
     }
     if (method === "DELETE") {
       if (!id) {
@@ -142,6 +149,7 @@ export async function controlServer() {
     asked,
     started,
     files,
+    folders,
     close,
     write: (command: string, output: string) => {
       only(command).output += output;

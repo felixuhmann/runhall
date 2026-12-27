@@ -26,6 +26,7 @@ import {
   writeFolder,
 } from "../domain/skill-folder.ts";
 import type { Skill as Folder, SkillEntry, SkillFolder } from "../domain/skill-folder.ts";
+import type { UsedSkill } from "../domain/skill-use.ts";
 import { readZip, writeZip } from "../domain/skill-zip.ts";
 import { nameOf } from "../repositories/actor-records.ts";
 import type { NewVersion, Owner } from "../repositories/skill-records.ts";
@@ -400,6 +401,9 @@ export function readSkillFile(
   });
 }
 
+export const zipOf = async (entry: Records, { id, version }: Pick<UsedSkill, "id" | "version">) =>
+  writeZip(await folderOf(entry, id, await oldVersion(entry, id, version)));
+
 export function zipSkill(
   { database }: Runtime,
   actor: Actor,
@@ -407,8 +411,8 @@ export function zipSkill(
   number: number,
 ) {
   return enter(database, shared(actor, workspaceId), async (entry) => {
-    const folder = await folderOf(entry, skillId, await oldVersion(entry, skillId, number));
-    return { content: Buffer.from(writeZip(folder)).toString("base64") };
+    const zip = await zipOf(entry, { id: skillId, version: number });
+    return { content: Buffer.from(zip).toString("base64") };
   });
 }
 

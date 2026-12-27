@@ -3,6 +3,7 @@ import { endpoints } from "@company/shared";
 import type { Conversation, ToolRule } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
+import { readZip } from "../src/domain/skill-zip.ts";
 import { dockerClient } from "../src/infra/docker.ts";
 import {
   agentWithComputer,
@@ -27,10 +28,12 @@ import {
   startApp,
   stop,
   stored,
+  unrestricted,
   untilRun,
   work,
 } from "./harness.ts";
 import type { Person, Target } from "./harness.ts";
+import { addAgent, addSkill, edit, unique } from "./skill-harness.ts";
 
 // Agents and a stand-in for the computer. See agent-computers.computer.test.ts for a real one.
 
@@ -568,12 +571,15 @@ describe.concurrent("files for another agent", () => {
   });
 
   it("go with a message into the task too, and into no other thread", async () => {
-    const { workspaceId, ask, other } = await two();
+    const { workspaceId, model, ask, other } = await two();
     const task = { agentId: other.agentId, title: "Sum", task: steps([run("echo sum")]) };
     const target = await ask([hand(task)]);
     await untilBack(target);
     const below = await firstTask(target);
-    const others = await askNew(mira, workspaceId, "Hello", other.agentId);
+    const desk = await addAgent(mira, workspaceId, model, [], "public");
+    const others = { workspaceId, conversationId: randomUUID() };
+    const hello = { agentId: desk, shared: true, question: "Hello", skills: [], files: [] };
+    await mira.ask(endpoints.ask, others, hello);
     await untilRun(mira, others, "complete");
 
     await say(mira, target, steps([write(below)], [write(others)]));
@@ -589,6 +595,85 @@ describe.concurrent("files for another agent", () => {
     expect(
       (await read(mira, others)).events.filter(({ kind }) => kind === "question"),
     ).toHaveLength(1);
+  });
+});
+
+const script = { files: { "scripts/count.sh": "echo 3" } };
+const load = (name: string) => [{ name: "load_skill", input: { name } }];
+const folder = (
+  { conversationId }: Target,
+  { skillId }: { skillId: string },
+  name: string,
+  version = 1,
+) => `threads/${conversationId}/skills/${skillId.slice(0, 8)}-${version}/${name}`;
+const order = ({ asked }: ControlServer) =>
+  asked.filter((line) => line.startsWith("PUT ")).map((line) => line.split("/")[1]?.split("?")[0]);
+
+describe.concurrent("a skill with files", () => {
+  it("comes with the next command after the thread loaded it, once for each home folder", async () => {
+    const { computer, workspaceId, ask } = await office();
+    const name = unique();
+    const skill = await addSkill(mira, workspaceId, name, script);
+    const plain = await addSkill(mira, workspaceId, unique());
+    const { name: other } = (await mira.ask(endpoints.skill, plain, null)).newest;
+    const target = await ask(
+      [run("echo before")],
+      [...load(name), ...load(other)],
+      [run("echo one")],
+      [run("echo two")],
+    );
+    const told = (await toldIn(target)).join("\n");
+    expect(told).toContain(folder(target, skill, name).split("/").slice(2).join("/"));
+    expect(order(computer)).toEqual(["runs", "folders", "runs", "runs"]);
+    expect([...computer.folders.keys()]).toEqual([folder(target, skill, name)]);
+    const zip = readZip(computer.folders.get(folder(target, skill, name)) ?? Buffer.alloc(0));
+    expect(zip.entries.map(({ path }) => path).toSorted()).toEqual([
+      "SKILL.md",
+      "scripts/count.sh",
+    ]);
+
+    // A later run still has the text, and loading it again brings no second copy.
+    await say(mira, target, steps(load(name), [run("echo three")]));
+    await untilStarted(computer, "echo three");
+    expect(order(computer)).toEqual(["runs", "folders", "runs", "runs", "runs"]);
+
+    await untilRun(mira, target, "complete");
+    await unrestricted((tx) =>
+      tx.computer.updateMany({ where: { workspaceId }, data: { homeCreatedAt: new Date() } }),
+    );
+    await say(mira, target, steps([run("echo four")]));
+    await untilStarted(computer, "echo four");
+    expect(order(computer).slice(5)).toEqual(["folders", "runs"]);
+  });
+
+  it("comes when a person starts it with /, and one that is switched on only once it is loaded", async () => {
+    const { computer, workspaceId, agentId } = await office();
+    const [started, listed] = [unique(), unique()];
+    const on = await addSkill(mira, workspaceId, listed, script);
+    await mira.ask(endpoints.setSkillForAll, on, { forAll: true });
+    const { skillId } = await addSkill(mira, workspaceId, started, script);
+    const question = steps([run("echo hi")]);
+    const target = await askNew(mira, workspaceId, question, agentId, [skillId]);
+    await untilRun(mira, target, "complete");
+    expect([...computer.folders.keys()]).toEqual([folder(target, { skillId }, started)]);
+    await say(mira, target, steps(load(listed), [run("echo then")]));
+    await untilStarted(computer, "echo then");
+    expect([...computer.folders.keys()][1]).toBe(folder(target, on, listed));
+  });
+
+  it("gets a folder of its own for a newer version", async () => {
+    const { computer, workspaceId, ask } = await office();
+    const name = unique();
+    const skill = await addSkill(mira, workspaceId, name, script);
+    const target = await ask(load(name), [run("echo one")]);
+    await untilRun(mira, target, "complete");
+    await edit(mira, skill, "Count twice");
+    await say(mira, target, steps(load(name), [run("echo two")]));
+    await untilStarted(computer, "echo two");
+    expect([...computer.folders.keys()]).toEqual([
+      folder(target, skill, name),
+      folder(target, skill, name, 2),
+    ]);
   });
 });
 

@@ -4,11 +4,13 @@ import type { ComputerProblem } from "@company/shared";
 import { cutOutput, destination, LATEST, plain, TAIL } from "../domain/computer.ts";
 import type { CommandReport } from "../domain/computer.ts";
 import { inputPath, threadFolder } from "../domain/file.ts";
+import { skillFolder } from "../domain/skill-use.ts";
 import type { Place } from "../repositories/computer-records.ts";
 import { isNobody, isRefused, oldestCommand, pathOf, sendTo } from "./computer-client.ts";
 import type { CommandKey } from "./computer-client.ts";
 import { findLast, inThread, placeOf, wake } from "./computer-host.ts";
 import type { AgentThread, Awake, Host } from "./computer-host.ts";
+import { zipOf } from "./skills.ts";
 import type { Dispatch } from "./tools/tool.ts";
 
 /** Seconds that one request waits for a command. */
@@ -168,10 +170,30 @@ export async function checkCommand(
   return { kind: "known", state, log, output: cutOutput(start, end) };
 }
 
+/** Sends a file or a folder that may be there already, and returns the home folder that has it. */
+async function bring(
+  host: Host,
+  place: Place,
+  path: string,
+  bytes: Uint8Array<ArrayBuffer>,
+  signal: AbortSignal,
+): Promise<{ home: Date } | { failed: Report }> {
+  const reached = await reach(host, place, { method: "PUT", path, bytes }, signal);
+  if ("off" in reached) {
+    return { failed: { kind: "off", problem: reached.off } };
+  }
+  const { answer, computer } = reached;
+  if (!answer.ok && answer.status !== problemStatus.exists) {
+    return { failed: { kind: "refused", message: await refusalIn(answer) } };
+  }
+  await answer.body?.cancel();
+  return { home: computer.home };
+}
+
 /**
- * Puts what people sent in this thread onto the computer, once for each home folder. The agent can
- * change its copy, so one that is there already is never written again. Everything a command needs
- * on the computer beforehand belongs here, also the scripts of skills.
+ * Puts the files that people sent in this thread and the skills that it loaded onto the computer,
+ * once for each home folder. The agent can change its copy, so one that is there already is never
+ * written again. Everything a command needs on the computer beforehand belongs here.
  */
 async function bringFiles(
   host: Host,
@@ -184,27 +206,33 @@ async function bringFiles(
     return { kind: "off", problem: computer.problem };
   }
   const { conversationId } = thread;
-  const files = await inThread(host, thread, (records) =>
-    records.files.uncopied(conversationId, computer.home),
-  );
+  const folder = threadFolder(conversationId);
+  const { files, skills } = await inThread(host, thread, async (records) => ({
+    files: await records.files.uncopied(conversationId, computer.home),
+    skills: await records.skills.uncopied(conversationId, computer.home),
+  }));
   for (const file of files) {
     const bytes = await inThread(host, thread, (records) => records.files.content(file.id));
     if (!bytes) {
       continue;
     }
-    const path = `${threadFolder(conversationId)}/${inputPath(file)}`;
-    const query = new URLSearchParams({ path, overwrite: "false" }).toString();
-    const request = { method: "PUT", path: "/files?" + query, bytes } as const;
-    const reached = await reach(host, place, request, signal);
-    if ("off" in reached) {
-      return { kind: "off", problem: reached.off };
+    const query = new URLSearchParams({ path: `${folder}/${inputPath(file)}`, overwrite: "false" });
+    const brought = await bring(host, place, "/files?" + query.toString(), bytes, signal);
+    if ("failed" in brought) {
+      return brought.failed;
     }
-    const { answer, computer: it } = reached;
-    if (!answer.ok && answer.status !== problemStatus.exists) {
-      return { kind: "refused", message: await refusalIn(answer) };
+    await inThread(host, thread, (records) => records.files.setCopied(file.id, brought.home));
+  }
+  for (const skill of skills) {
+    const zip = await inThread(host, thread, (records) => zipOf({ records }, skill));
+    const query = new URLSearchParams({ path: `${folder}/${skillFolder(skill)}` });
+    const brought = await bring(host, place, "/folders?" + query.toString(), zip, signal);
+    if ("failed" in brought) {
+      return brought.failed;
     }
-    await answer.body?.cancel();
-    await inThread(host, thread, (records) => records.files.setCopied(file.id, it.home));
+    await inThread(host, thread, (records) =>
+      records.skills.setCopied(conversationId, skill, brought.home),
+    );
   }
   return null;
 }

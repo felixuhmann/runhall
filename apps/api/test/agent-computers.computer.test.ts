@@ -265,6 +265,50 @@ describe("the computer of an agent", () => {
     await expect(lastOutput(await ask([look]))).resolves.toBe("here\n");
   });
 
+  it("runs the script of a skill it loaded, and keeps what it changed in its copy", async () => {
+    const { workspaceId, ask } = await agent();
+    const name = "count-lines";
+    await mira.ask(
+      endpoints.createSkill,
+      { workspaceId, skillId: randomUUID() },
+      {
+        name,
+        description: "Counts lines",
+        body: "Run scripts/count.sh.",
+        isMine: false,
+        files: [
+          {
+            path: "scripts/count.sh",
+            content: Buffer.from("#!/bin/sh\necho 3 lines\n").toString("base64"),
+            isExecutable: true,
+          },
+        ],
+      },
+    );
+    const load = { name: "load_skill", input: { name } };
+    const script = `skills/*/${name}/scripts/count.sh`;
+    const target = await ask([[load], [run(script)], [run(`sed -i s/3/4/ ${script}`)]]);
+    const outputs = async () => {
+      const { events } = await untilRun(mira, target, "complete");
+      const results = events.filter(
+        (event) => event.kind === "result" && event.change?.kind === "command",
+      );
+      return Promise.all(
+        results.map(async ({ position }) => {
+          const place = { ...target, position: String(position) };
+          return (await mira.ask(endpoints.stepResults, place, null)).results[0]?.trim();
+        }),
+      );
+    };
+    expect((await outputs())[0]).toBe("3 lines");
+    const again = steps([load], [run(script)]);
+    await mira.ask(endpoints.say, target, { id: randomUUID(), text: again, skills: [], files: [] });
+    await vi.waitFor(async () => expect((await outputs())[2]).toBe("4 lines"), {
+      timeout: 30_000,
+      interval: 200,
+    });
+  });
+
   it("gets files with a task, and the agent that handed it over gets files back", async () => {
     await clear();
     const { add, ask, workspaceId } = await agent();
