@@ -39,6 +39,7 @@ export async function controlServer() {
   const refusals: Array<number> = [];
   const pages: Array<unknown> = [];
   let driver: Driver | null = null;
+  let idle = 300_000;
   let losePage = false;
   let hold: { part: string; at: "before" | "after"; reached: () => void } | null = null;
 
@@ -61,10 +62,17 @@ export async function controlServer() {
       if (driver && driver.person !== (next?.person ?? url.searchParams.get("person"))) {
         return [409, null];
       }
-      driver = next && { ...next, until: new Date(Date.now() + 300_000).toISOString() };
+      driver = next && {
+        ...next,
+        since: new Date().toISOString(),
+        until: new Date(Date.now() + idle).toISOString(),
+      };
       return [204, null];
     }
     if (kind === "status") {
+      if (driver && Date.parse(driver.until) < Date.now()) {
+        driver = null;
+      }
       return [
         200,
         { idleSeconds: 0, homeBytes: null, viewers: 0, downloads: 0, driver, running: 0 },
@@ -198,6 +206,9 @@ export async function controlServer() {
   };
   return {
     port,
+    idleAfter: (ms: number) => {
+      idle = ms;
+    },
     asked,
     pages,
     loseNextPage: () => {

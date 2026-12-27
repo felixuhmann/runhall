@@ -1,9 +1,13 @@
 import { status } from "@company/computer";
+import type { Driver } from "@company/computer";
 import type { Desktop } from "@company/shared";
 import { WebSocket } from "ws";
 import { computerKey } from "../domain/computer.ts";
+import type { HandBack } from "../repositories/queue.ts";
+import type { Address } from "./computer-client.ts";
 import { isNobody, sendTo } from "./computer-client.ts";
-import { enter } from "./gate.ts";
+import { returned } from "./requests.ts";
+import { enter, enterAs } from "./gate.ts";
 import { Problem } from "./problem.ts";
 import type { Actor, Runtime } from "./runtime.ts";
 
@@ -43,6 +47,75 @@ export function screenFor(runtime: Runtime, actor: Actor, { workspaceId, convers
 }
 type Screen = NonNullable<Awaited<ReturnType<typeof screenFor>>>;
 
+async function awake(runtime: Runtime, screen: Address) {
+  const answer = await sendTo(runtime, screen, "GET", "/status", {
+    signal: AbortSignal.timeout(3000),
+  });
+  return isNobody(answer) ? null : status.parse(await answer.json());
+}
+
+const endOf = (driver: Driver) => new Date(Math.max(Date.now(), Date.parse(driver.until)) + 1000);
+
+/** Only the control server names the thread somebody took over in. Handing back in a
+ * different thread of the same computer still answers the original card. */
+async function taken(runtime: Runtime, workspaceId: string, driver: Driver, given: boolean) {
+  if (!driver.thread) {
+    return;
+  }
+  const job: HandBack = {
+    kind: "hand_back",
+    workspaceId,
+    conversationId: driver.thread,
+    by: driver.person,
+    since: driver.since,
+  };
+  const { database } = runtime;
+  const reader = await database.threadReader(workspaceId, job.conversationId);
+  if (!reader) {
+    return;
+  }
+  await database.queue.ready();
+  await enterAs(database, workspaceId, reader, async ({ records }) => {
+    if (given) {
+      await returned(records, job);
+    } else if ((await records.requests.takeovers(job)).length) {
+      await records.requests.checkLater(job, endOf(driver));
+    }
+  });
+}
+
+/** A laptop can disappear. Only the computer knows whether input has extended the deadline.
+ * A failed status request retries the job, without answering on an unknown result. */
+export async function checkHandBack(runtime: Runtime, job: HandBack) {
+  const { database } = runtime;
+  const { workspaceId, conversationId } = job;
+  const reader = await database.threadReader(workspaceId, conversationId);
+  if (!reader) {
+    return;
+  }
+  const screen = await enterAs(database, workspaceId, reader, async ({ records }) => {
+    const [card] = await records.requests.takeovers(job);
+    if (!card) {
+      return;
+    }
+    return records.computers.find({
+      workspaceId,
+      agentId: card.agentId,
+      userId: "userId" in reader ? reader.userId : null,
+    });
+  });
+  if (screen === undefined) {
+    return;
+  }
+  const until = screen?.port
+    ? (await awake(runtime, { id: screen.id, port: screen.port }))?.driver
+    : null;
+  await database.queue.ready();
+  await enterAs(database, workspaceId, reader, ({ records }) =>
+    until ? records.requests.checkLater(job, endOf(until)) : returned(records, job),
+  );
+}
+
 export async function desktopFor(
   runtime: Runtime,
   actor: Actor,
@@ -60,6 +133,7 @@ export async function desktopFor(
     if (!screen.canDrive) {
       throw new Problem("forbidden");
     }
+    const previous = action === "give" ? (await awake(runtime, screen))?.driver : null;
     const signal = AbortSignal.timeout(12_000);
     const answer = await (
       action === "take"
@@ -73,14 +147,18 @@ export async function desktopFor(
       throw new Problem("server_unavailable");
     }
     await answer.body?.cancel();
+    if (answer.ok && previous?.person === actor.id) {
+      await taken(runtime, target.workspaceId, previous, true);
+    }
   }
-  const answer = await sendTo(runtime, screen, "GET", "/status", {
-    signal: AbortSignal.timeout(3000),
-  }).catch(() => null);
-  if (!answer || isNobody(answer)) {
+  const current = await awake(runtime, screen).catch(() => null);
+  if (!current) {
     return { state: "asleep" };
   }
-  const { driver } = status.parse(await answer.json());
+  const { driver } = current;
+  if (action === "take" && driver?.person === actor.id) {
+    await taken(runtime, target.workspaceId, driver, false);
+  }
   return {
     state: "awake",
     canDrive: screen.canDrive,

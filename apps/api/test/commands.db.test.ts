@@ -859,3 +859,52 @@ it("a text model has the browser but no picture or desktop actions", async () =>
     expect(offered).not.toContain(name);
   }
 });
+
+describe("a person takes over", () => {
+  const signIn = {
+    name: "ask_to_take_over",
+    input: { reason: "Please sign in on the order page." },
+  };
+  it("waits for a real hand-back and continues only once, even from a second thread", async () => {
+    const { workspaceId, ask } = await office();
+    const thread = await ask([signIn]);
+    const {
+      requests: [card],
+    } = await untilRun(mira, thread, "complete");
+    expect(card).toMatchObject({ kind: "takeover", state: "open", title: signIn.input.reason });
+    for (const input of [
+      { decision: "allow", allowance: "once" },
+      { decision: "answer", answers: ["Done"] },
+    ] as const) {
+      const response = await mira.call(
+        endpoints.decide,
+        { workspaceId, requestId: card?.id ?? "" },
+        input.decision === "answer" ? { decision: "answer", answers: [...input.answers] } : input,
+      );
+      expect(response.status).toBe(400);
+    }
+    await mira.ask(endpoints.handBack, thread, null);
+    expect((await read(mira, thread)).requests[0]?.state).toBe("open");
+    await mira.ask(endpoints.takeOver, thread, null);
+    const also = await ask([signIn]);
+    await untilRun(mira, also, "complete");
+    await Promise.all([also, thread].map((target) => mira.ask(endpoints.handBack, target, null)));
+    const done = await untilRun(mira, thread, "complete");
+    expect(done.requests).toMatchObject([{ state: "answered", by: { name: "Mira" }, answers: [] }]);
+    expect(done.events.filter((event) => event.kind === "decided")).toHaveLength(1);
+    expect(done.earlier).toHaveLength(1);
+    expect((await read(mira, also)).requests[0]?.state).toBe("open");
+  });
+  it("runs again after idle expiry with no browser left to tell it", async () => {
+    const { computer, ask } = await office();
+    const thread = await ask([signIn]);
+    await untilRun(mira, thread, "complete");
+    computer.idleAfter(700);
+    expect(await mira.ask(endpoints.takeOver, thread, null)).toMatchObject({
+      driver: { isYou: true },
+    });
+    expect((await read(mira, thread)).requests[0]?.state).toBe("open");
+    await until(async () => expect((await read(mira, thread)).requests[0]?.state).toBe("answered"));
+    expect((await untilRun(mira, thread, "complete")).earlier).toHaveLength(1);
+  });
+});

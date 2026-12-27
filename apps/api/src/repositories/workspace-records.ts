@@ -85,7 +85,7 @@ export function workspaceRecords(
     runs: runRecords(tx, workspaceId, queue, skills),
     tasks: taskRecords(tx, workspaceId, queue),
     search: searchRecords(tx, workspaceId),
-    requests: requestRecords(tx, workspaceId),
+    requests: requestRecords(tx, workspaceId, queue),
     toolRules: toolRuleRecords(tx, workspaceId),
     /**
      * Stop and Continue follow task edges, and a decision a card that the acting person sees. Each

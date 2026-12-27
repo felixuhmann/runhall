@@ -137,7 +137,7 @@ async function settle(
     call,
     toolCallId,
     tool,
-    kind: approval ? "approval" : "question",
+    kind: approval ? "approval" : card.content.kind === "takeover" ? "takeover" : "question",
     input: exact,
     title: card.title,
     content: card.content,

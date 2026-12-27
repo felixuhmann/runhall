@@ -6,6 +6,7 @@ import { isConnected } from "../domain/connected.ts";
 import { resultOf, changeBy } from "../domain/lookup.ts";
 import { asksEachTime } from "../domain/learning.ts";
 import { nameOf } from "../repositories/actor-records.ts";
+import type { HandBack } from "../repositories/queue.ts";
 import type { RunKey } from "../repositories/run-records.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { enter } from "./gate.ts";
@@ -133,7 +134,7 @@ async function resume(
 
 /** What the row and the history keep of a decision. Refuses one that does not fit the card. */
 function outcomeOf({ kind, content }: Found, input: DecideInput) {
-  if ((kind === "question") !== (input.decision === "answer")) {
+  if (kind === "takeover" || (kind === "question") !== (input.decision === "answer")) {
     throw new Problem("invalid");
   }
   switch (input.decision) {
@@ -288,9 +289,38 @@ export function askAgain(
   });
 }
 
+/** Hand-back and the timer can race. The run lock and the open state give each card one answer. */
+export async function returned(records: WorkspaceRecords, job: HandBack) {
+  const { conversationId, by } = job;
+  for (const { id: requestId, step, call, tool } of await records.requests.takeovers(job)) {
+    const latest = await records.runs.hold(conversationId);
+    if (!latest) {
+      return;
+    }
+    if (!(await records.requests.decide(requestId, by, { state: "answered", answers: [] }))) {
+      continue;
+    }
+    const forId = await records.requests.forId(requestId);
+    await transition(records, conversationId, () =>
+      resume(
+        records,
+        latest,
+        { conversationId, forId, by },
+        {
+          kind: "decided",
+          content: { requestId, step, call, tool, by, decision: { kind: "handed_back" } },
+        },
+      ),
+    );
+  }
+}
+
 /** A person wrote to the agent instead of answering. Needs `hold`. Approvals stay open. */
 export async function closeQuestions({ requests, runs }: WorkspaceRecords, run: RunKey) {
-  for (const { id, step, call, tool } of await requests.close(run.conversationId, "question")) {
+  for (const { id, step, call, tool } of await requests.close(
+    run.conversationId,
+    "without_approval",
+  )) {
     const content = { requestId: id, step, call, tool, because: "message" as const };
     await runs.append(run, { kind: "closed", content });
   }

@@ -43,7 +43,7 @@ export const takeOver = ({ person, name, thread }: Takeover) =>
     if (refuseOthers(person)) {
       return;
     }
-    setDriver({ person, name });
+    setDriver({ person, name, thread });
     closeOtherViewers(person);
     try {
       // Let a short action finish. Close an unresponsive tab before accepting input.

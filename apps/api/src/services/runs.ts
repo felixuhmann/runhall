@@ -18,6 +18,7 @@ import type { Reader } from "../repositories/database.ts";
 import type { Delivery, Listener } from "../repositories/queue.ts";
 import type { Claim } from "../repositories/run-records.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
+import { checkHandBack } from "./desktop.ts";
 import { pictureFor } from "./pictures.ts";
 import { placeOf, settleCalls } from "./calls.ts";
 import { deliver, transition } from "./tasks.ts";
@@ -438,7 +439,10 @@ export async function workOnRuns(runtime: Runtime, listener: Listener) {
     }
   });
   await listener.threads((job) =>
-    unlessGone(deliver(runtime, job), "Delivering task results failed"),
+    unlessGone(
+      job.kind === "hand_back" ? checkHandBack(runtime, job) : deliver(runtime, job),
+      "Delivering a thread update failed",
+    ),
   );
   await listener.lookBacks(LOOK_BACKS_AT_ONCE, (job, signal) =>
     unlessGone(lookBack(runtime, job, signal), "Looking back failed"),

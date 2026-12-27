@@ -6,7 +6,7 @@ import { isNobody, sendTo } from "../computer-client.ts";
 import { placeOf, wake } from "../computer-host.ts";
 import { reach, refusalIn } from "../computer-work.ts";
 import { onComputer, placeIn } from "./computer.ts";
-import { outside } from "./tool.ts";
+import { asks, outside } from "./tool.ts";
 import type { Call, Dispatch, Outcome } from "./tool.ts";
 
 const failed = (output: string): Outcome => ({ output, isDone: false });
@@ -141,6 +141,13 @@ async function actCard({ records, job }: Call, { action, ref, text }: z.infer<ty
 }
 
 export const browserTools = {
+  ask_to_take_over: asks({
+    offered: onComputer,
+    description:
+      "Asks a person to use the browser to sign in, enter a code or solve a captcha. Explain what you need, never ask for credentials in the chat. End your answer. Runhall tells you when control returns.",
+    input: z.object({ reason: z.string().trim().min(1).max(1000) }),
+    card: async (_, { reason }) => ({ title: reason, content: { kind: "takeover" } }),
+  }),
   browser_open: outside({
     offered: onComputer,
     setting: { title: "Open websites", about: "Opens a website in this thread’s tab." },

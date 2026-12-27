@@ -229,7 +229,7 @@ export const takeover = z.object({
 });
 
 /** Moves on with each key and pressed button of the driver. */
-export const driver = takeover.omit({ thread: true }).extend({ until: z.iso.datetime() });
+export const driver = takeover.extend({ since: z.iso.datetime(), until: z.iso.datetime() });
 
 export const personQuery = z.object({ person });
 export const viewerQuery = personQuery.extend({ access: z.enum(["watch", "act"]) });

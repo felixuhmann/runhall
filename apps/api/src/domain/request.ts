@@ -19,6 +19,7 @@ export const decided = cardOf.extend({
       kind: z.literal("answer"),
       answers: z.array(z.object({ question: z.string(), text: z.string() })),
     }),
+    z.object({ kind: z.literal("handed_back") }),
     z.object({ kind: z.literal("allow") }),
     z.object({ kind: z.literal("decline"), reason: z.string().nullable() }),
   ]),
@@ -43,7 +44,9 @@ const withTool = (card: Named) => `${nameOf(card)} (${card.tool})`;
 export const waiting = (card: Named) =>
   `Waiting for a person. Nothing was changed yet. A card shows exactly this call, as ${nameOf(card)}. If someone allows it, Runhall makes exactly this call and tells you the result, so do not make it again. Do what does not depend on it, say in your answer what is waiting, and end.`;
 export const asked = (card: Named) =>
-  `The people in this thread see your questions on a card, as ${nameOf(card)}. The answers come to you by themselves, so do not ask again. Do what does not depend on them, say in your answer what you need, and end.`;
+  card.tool === "ask_to_take_over"
+    ? "A card asks a person to take over. End your answer. Runhall tells you when control returns."
+    : `The people in this thread see your questions on a card, as ${nameOf(card)}. The answers come to you by themselves, so do not ask again. Do what does not depend on them, say in your answer what you need, and end.`;
 export const decidedMeanwhile = (card: Named) =>
   `This is the same as ${nameOf(card)}, and a person decided about that one while you wrote this. What they decided comes next. Nothing was done for this call.`;
 export const SWITCHED_OFF = "This tool is switched off for you. Nothing was changed.";
@@ -90,7 +93,7 @@ export function madeMessage(card: z.infer<typeof made>, names: Names) {
 
 export const closedMessage = (card: z.infer<typeof closed>) =>
   card.because === "message"
-    ? `${NOTE}Your questions of ${nameOf(card)} are closed, because a person wrote a message instead of answering the card. Read their message. Ask again only if you still need it.`
+    ? `${NOTE}Your request of ${nameOf(card)} is closed, because a person wrote a message instead of answering the card. Read their message. Ask again only if you still need it.`
     : `${NOTE}The card for ${withTool(card)} was closed by Stop. Nothing was changed.`;
 
 export const stoppedCommandMessage = (command: AwaitedCommand) =>

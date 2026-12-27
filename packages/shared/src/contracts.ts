@@ -743,7 +743,7 @@ export const allowance = z.enum(["once", "thread", "always"]);
  */
 export const requestCard = z.object({
   id,
-  kind: z.enum(["question", "approval"]),
+  kind: z.enum(["question", "approval", "takeover"]),
   /** The thread whose agent asked. */
   conversationId: id,
   /**
@@ -787,6 +787,7 @@ const shownFields = z.array(z.object({ name: z.string(), value: z.string() }));
 const shownEdits = z.array(z.object({ old: z.string(), new: z.string() }));
 /** Everything the call will do, whole and in words for people. */
 export const requestContent = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("takeover") }),
   z.object({ kind: z.literal("questions"), questions: z.array(askedQuestion) }),
   z.object({
     kind: z.literal("edits"),

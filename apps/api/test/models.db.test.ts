@@ -476,7 +476,7 @@ describe("a key", () => {
       rows.push(await stored(workspaceId));
     });
     expect(modelServer.requests.slice(requests).map((sent) => sent.authorization)).toEqual(
-      Array.from({ length: 9 }, () => "Bearer " + MODEL_KEY),
+      Array.from({ length: 10 }, () => "Bearer " + MODEL_KEY),
     );
     expect(JSON.stringify([answers, rows, output])).not.toContain(MODEL_KEY);
     const sealedKey = z.string().parse(rows[0]?.connections[0]?.sealedKey);

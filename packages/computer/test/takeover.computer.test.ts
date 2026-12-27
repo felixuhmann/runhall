@@ -175,6 +175,7 @@ describe.concurrent("takeover", () => {
     expect((await computer.takeOver("mira", "a")).status).toBe(204);
     await jay.closed;
     const { driver } = status.parse(await (await computer.call("GET", "/status")).json());
+    expect(driver?.thread).toBe("a");
     const remaining = Date.parse(driver?.until ?? "") - Date.now();
     expect(remaining).toBeGreaterThan(290_000);
     expect(remaining).toBeLessThanOrEqual(300_000);

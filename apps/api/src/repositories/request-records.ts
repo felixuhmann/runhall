@@ -1,6 +1,7 @@
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
 import { UNKNOWN } from "../domain/request.ts";
+import type { HandBack, Queue } from "./queue.ts";
 import { actorFields } from "./actor-records.ts";
 import { storable } from "./storable.ts";
 
@@ -44,7 +45,7 @@ const isDue = {
  * Cards of the threads that whoever acts can see, and of the tasks below them. Everything that
  * changes one needs the lock on the run of its own thread.
  */
-export function requestRecords(tx: Transaction, workspaceId: string) {
+export function requestRecords(tx: Transaction, workspaceId: string, queue: Queue) {
   /** Returns false when someone changed it before. */
   const change = async (
     where: Prisma.RequestWhereInput,
@@ -107,6 +108,20 @@ export function requestRecords(tx: Transaction, workspaceId: string) {
         },
         orderBy: [{ step: "asc" }, { createdAt: "asc" }],
       }),
+
+    takeovers: ({ conversationId, since }: HandBack) =>
+      tx.request.findMany({
+        where: {
+          workspaceId,
+          conversationId,
+          state: "open",
+          kind: "takeover",
+          createdAt: { lte: new Date(since) },
+        },
+        select: { id: true, step: true, call: true, tool: true, agentId: true },
+      }),
+
+    checkLater: (job: HandBack, when: Date) => queue.addThreadJob(tx, job, when),
 
     isOpen: async (conversationId: string) =>
       (await tx.request.count({ where: { workspaceId, conversationId, state: "open" } })) > 0,
@@ -175,9 +190,14 @@ export function requestRecords(tx: Transaction, workspaceId: string) {
         { ...storable({ result }), isDone },
       ),
 
-    close: (conversationId: string, kind?: "question") =>
+    close: (conversationId: string, kind?: "without_approval") =>
       tx.request.updateManyAndReturn({
-        where: { workspaceId, conversationId, state: "open", ...(kind && { kind }) },
+        where: {
+          workspaceId,
+          conversationId,
+          state: "open",
+          ...(kind && { kind: { not: "approval" } }),
+        },
         data: { state: "closed", decidedAt: new Date() },
         select: { id: true, step: true, call: true, tool: true },
       }),

@@ -7,7 +7,12 @@ import type { Wake } from "./computer-records.ts";
 const QUEUE = "ask";
 const THREADS = "threads";
 const LOOK_BACKS = "look-backs";
-export type ThreadJob = { workspaceId: string; conversationId: string; kind: "deliver" };
+interface Thread {
+  workspaceId: string;
+  conversationId: string;
+}
+export type HandBack = Thread & { kind: "hand_back"; by: string; since: string };
+export type ThreadJob = (Thread & { kind: "deliver" }) | HandBack;
 const WAKE_QUEUE = "wake";
 const ENDINGS = "end_commands";
 /** The commands of runs that were stopped, and where the computer they went to answers. */
@@ -155,9 +160,11 @@ export function openQueue(connectionString: string, onError: (error: Error) => v
       }
     },
 
-    addThreadJob: async (tx: Transaction, job: ThreadJob) => {
+    addThreadJob: async (tx: Transaction, job: ThreadJob, startAfter?: Date) => {
       const boss = await (sender ??= startSender());
-      if (!(await boss.send(THREADS, job, { db: fromPrisma(tx) }))) {
+      if (
+        !(await boss.send(THREADS, job, { db: fromPrisma(tx), ...(startAfter && { startAfter }) }))
+      ) {
         throw new Error("The queue did not take the thread job");
       }
     },
