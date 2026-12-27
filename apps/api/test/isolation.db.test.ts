@@ -341,6 +341,7 @@ async function world() {
     revision: "1",
     connectionId,
     conversationId,
+    agentThreadId: asked,
     taskId: randomUUID(),
     requestId,
     tool: "delegate",
@@ -427,24 +428,32 @@ describe("from outside", () => {
 
 // Proves that the refusals above came from the gate and not from what the request says.
 describe.concurrent("from inside", () => {
-  it.each(inWorkspace)("%s succeeds", async (name, endpoint) => {
-    // A change can take away what the next request needs.
-    const made = endpoint.method === "GET" ? shared : await world();
-    const params = {
-      ...made,
-      // Only a public agent has roles, and only a private one is shared with people.
-      ...(name === "setAgentRoles" && { agentId: made.publicAgentId }),
-      // Only a shared thread has people who could own it.
-      ...(name === "threadPeople" && { conversationId: made.sharedThreadId }),
-      ...(name === "undoLesson" && { position: "2" }),
-      // Only a skill from GitHub has updates.
-      ...(FROM_GITHUB.has(name) && { skillId: made.installedId }),
-    };
-    const response = await request(owner, name, endpoint, params);
-    expect(response.status).toBe(200);
-    // A stream would go on.
-    await response.body?.cancel();
-  });
+  // The screen is no JSON, and it needs a computer that is awake. desktop.db.test.ts opens it.
+  it.each(inWorkspace.filter(([name]) => name !== "screen"))(
+    "%s succeeds",
+    async (name, endpoint) => {
+      // A change can take away what the next request needs.
+      const made = endpoint.method === "GET" ? shared : await world();
+      const params = {
+        ...made,
+        // Only a public agent has roles, and only a private one is shared with people.
+        ...(name === "setAgentRoles" && { agentId: made.publicAgentId }),
+        // Only a shared thread has people who could own it.
+        ...(name === "threadPeople" && { conversationId: made.sharedThreadId }),
+        ...(name === "undoLesson" && { position: "2" }),
+        // Only an agent has a computer.
+        ...(endpoint.path.includes(":conversationId/computer") && {
+          conversationId: made.agentThreadId,
+        }),
+        // Only a skill from GitHub has updates.
+        ...(FROM_GITHUB.has(name) && { skillId: made.installedId }),
+      };
+      const response = await request(owner, name, endpoint, params);
+      expect(response.status).toBe(200);
+      // A stream would go on.
+      await response.body?.cancel();
+    },
+  );
 });
 
 const anyParams = {
