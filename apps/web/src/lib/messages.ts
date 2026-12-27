@@ -3,6 +3,7 @@ import type {
   Budget,
   ComputerProblem,
   Conversation,
+  DraftProblem,
   ModelFailure,
   Page,
   PauseReason,
@@ -64,6 +65,12 @@ const problems: Record<ProblemCode, string> = {
   skill_refused: "This skill cannot be used.",
   file_too_large: `A file can have up to ${FILE_SIZE_LIMIT / 1_000_000} MB.`,
   file_gone: "A file of this message is no longer there. Remove it and add it again.",
+  computer_unavailable: "The computer did not answer. Try again.",
+  already_recording:
+    "Another recording on this computer waits for Done or Cancel. Try again in a few minutes.",
+  recording_gone: "The computer has already forgotten this recording. Show the task again.",
+  nothing_recorded:
+    "Nothing was recorded, because you did nothing on a page. Show the task in the browser.",
 };
 
 export const wakeProblems: Record<WakeProblem, string> = {
@@ -83,6 +90,14 @@ export const wakeProblems: Record<WakeProblem, string> = {
 export const commandProblems: Record<ComputerProblem, string> = {
   ...wakeProblems,
   lost: "The files of this computer are gone, so it stays off. You can start it with an empty home folder in the settings of the agent, under Computer.",
+};
+
+export const draftProblems: Record<DraftProblem, string> = {
+  model_removed:
+    "The model of this thread was removed. Pick another one in the thread and send a message, then try again.",
+  budget_used_up: problems.budget_used_up,
+  model_failed: "The model did not write a draft. Try again.",
+  too_long: "This recording is too long for the model of the thread. Show the task in fewer steps.",
 };
 
 const reasons = new Map<string, string>([
@@ -212,6 +227,15 @@ const when = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "sh
 
 export function formatInstant(instant: string): string {
   return when.format(new Date(instant));
+}
+
+const time = new Intl.DateTimeFormat("en", { timeStyle: "short" });
+export const formatTime = (instant: string) => time.format(new Date(instant));
+
+/** Such as 1:23, in minutes and seconds. */
+export function formatClock(milliseconds: number): string {
+  const seconds = Math.floor(milliseconds / 1000);
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
 const MINUTE = 60_000;

@@ -286,6 +286,15 @@ const computer = (workspaceId: string, agentId: string, userId: string | null) =
   agentKind: userId === null ? ("public" as const) : ("private" as const),
   userId,
 });
+/** What someone showed in the browser of an agent. */
+const recording = (workspaceId: string, conversationId: string, userId: string) => ({
+  workspaceId,
+  id: randomUUID(),
+  conversationId,
+  userId,
+  actions: [{ url: "https://shop.example", text: "Click the button “Send”" }],
+  drafting: randomUUID(),
+});
 const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000);
 
 const invitation = (workspaceId: string, invitedBy: string) => ({
@@ -410,6 +419,7 @@ beforeAll(async () => {
   await inScope(db, scope, async (tx) => {
     await tx.file.createMany({ data: file(juniper, jay) });
     await tx.computer.createMany({ data: computer(juniper, shared, jay) });
+    await tx.recording.createMany({ data: recording(juniper, caller, jay) });
   });
 });
 afterAll(() => db.$disconnect());
@@ -445,6 +455,7 @@ describe("a function that reads past the policies", () => {
       { name: "can_edit_agent", callers: ["company_app"] },
       { name: "can_use_agent", callers: ["company_app"] },
       { name: "clear_own_note_events", callers: ["company_app"] },
+      { name: "end_draft_attempt", callers: ["company_app"] },
       { name: "events_with", callers: ["company_app"] },
       { name: "existing_computers", callers: ["company_app"] },
       { name: "is_creating_agent", callers: ["company_app"] },
@@ -452,6 +463,7 @@ describe("a function that reads past the policies", () => {
       { name: "is_page_within", callers: ["company_app"] },
       { name: "own_note_events", callers: ["company_app"] },
       { name: "purge_expired_pages", callers: ["company_app"] },
+      { name: "purge_recordings", callers: ["company_app"] },
       { name: "purge_unsent_files", callers: ["company_app"] },
       { name: "show_request", callers: null },
       { name: "task_threads_of", callers: ["company_app"] },
@@ -2599,6 +2611,45 @@ describe("a file and a computer", () => {
     await db.$executeRaw`SELECT purge_unsent_files()`;
     const left = await inScope(db, inTeam(ana), (tx) => tx.file.findMany({ select: { id: true } }));
     expect(left.map(({ id }) => id).toSorted()).toEqual([recent.id, sent.id].toSorted());
+  });
+
+  it("shows a recording to whoever made it only, for a day, and to no agent", async () => {
+    const shared = {
+      ...thread(team, ana),
+      agentId: helpdesk,
+      agentKind: "public" as const,
+      privateTo: null,
+    };
+    const count = (scope: Scope) => inScope(db, scope, (tx) => tx.recording.count());
+    const add = (userId: string, data: ReturnType<typeof recording>) =>
+      inScope(db, inTeam(userId), (tx) => tx.recording.createMany({ data }));
+    await inScope(db, inTeam(ana), (tx) => tx.conversation.createMany({ data: shared }));
+    const [old, recent] = [recording(team, shared.id, ana), recording(team, shared.id, ana)];
+    await add(ana, old);
+    await add(ana, recent);
+    await expect(count(inTeam(ana))).resolves.toBe(2);
+    for (const scope of [
+      // The owner reads the thread.
+      inTeam(mira),
+      inTeam(kim),
+      asAgent(helpdesk),
+      asAgent(helpdesk, ana),
+      { ...inTeam(ana), actorId: payroll },
+    ]) {
+      await expect(count(scope)).resolves.toBe(0);
+    }
+    await expect(add(mira, recording(team, shared.id, ana))).rejects.toThrow(/row-level security/u);
+    // Kim does not see the thread.
+    await expect(add(kim, recording(team, shared.id, kim))).rejects.toThrow(/row-level security/u);
+
+    await unrestricted((tx) =>
+      tx.recording.updateMany({ where: { id: old.id }, data: { createdAt: daysAgo(1) } }),
+    );
+    await expect(count(inTeam(ana))).resolves.toBe(1);
+    await db.$executeRaw`SELECT purge_recordings()`;
+    await expect(
+      unrestricted((tx) => tx.recording.findMany({ where: { workspaceId: team } })),
+    ).resolves.toMatchObject([{ id: recent.id }]);
   });
 
   it("shows the computer of a private agent to its person, and to nobody who runs the workspace", async () => {

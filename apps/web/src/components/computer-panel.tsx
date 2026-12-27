@@ -13,6 +13,7 @@ import { agentComputerPath } from "@/lib/agents";
 import { PendingButton } from "@/components/buttons";
 import { TaskContext } from "@/components/chat/task-group";
 import { EmptyState, ErrorText, Loaded } from "@/components/feedback";
+import { OpenDrafts, Teach } from "@/components/teaching";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -81,6 +82,13 @@ export function ComputerSpace({ children }: { children: ReactNode }) {
   );
 }
 
+const statusOf = ({ driver, recording }: Extract<Desktop, { state: "awake" }>) => {
+  if (recording) {
+    return recording.isOver ? "Your recording waits for Done" : "You are recording a task";
+  }
+  return driver && (driver.isYou ? "You have control" : driver.name + " has control");
+};
+
 export function ComputerPanel({ working = false, ...view }: View & { working?: boolean }) {
   const { workspace } = useShell();
   const panel = use(ComputerContext);
@@ -89,11 +97,11 @@ export function ComputerPanel({ working = false, ...view }: View & { working?: b
   const query = useQuery({
     ...desktopQuery(workspace.id, conversationId),
     enabled: !open && !reason,
-    refetchInterval: ({ state }) =>
-      state.data?.state !== "unavailable" &&
-      (working || (state.data?.state === "awake" && state.data.driver?.isYou))
-        ? 2000
-        : false,
+    refetchInterval: ({ state: { data } }) => {
+      const desktop = data?.state === "awake" ? data : null;
+      const isWatched = working || desktop?.driver?.isYou || desktop?.recording;
+      return isWatched && data?.state !== "unavailable" ? 2000 : false;
+    },
   });
   const current = query.data;
   if (!panel || (!reason && current?.state === "unavailable")) {
@@ -101,48 +109,56 @@ export function ComputerPanel({ working = false, ...view }: View & { working?: b
   }
   const show = () => panel.open(view);
   const awake = current?.state === "awake" ? current : null;
-  const driver = awake?.driver;
+  const status = awake && statusOf(awake);
   if (
     !reason &&
     !open &&
     working &&
     awake &&
-    !driver &&
+    !status &&
     !query.error &&
     (!awake.isPublic || panel.watched === agent.id)
   ) {
     return (
-      <div className="w-32">
-        <Card size="sm">
-          <button type="button" aria-label="Watch the computer" onClick={show}>
-            <AspectRatio ratio={8 / 5} className="pointer-events-none">
-              <Suspense fallback={<Spinner />}>
-                <Picture conversationId={conversationId} control={false} small />
-              </Suspense>
-            </AspectRatio>
-          </button>
-        </Card>
+      <div className="flex items-end gap-3">
+        <div className="w-32">
+          <Card size="sm">
+            <button type="button" aria-label="Watch the computer" onClick={show}>
+              <AspectRatio ratio={8 / 5} className="pointer-events-none">
+                <Suspense fallback={<Spinner />}>
+                  <Picture conversationId={conversationId} control={false} small />
+                </Suspense>
+              </AspectRatio>
+            </button>
+          </Card>
+        </div>
+        <OpenDrafts agentId={agent.id} conversationId={conversationId} />
       </div>
     );
   }
   return (
-    <div className="flex items-center gap-3 text-sm">
+    <div className="flex flex-wrap items-center gap-3 text-sm">
       <Button size="sm" variant="outline" onClick={show}>
         <Monitor aria-hidden data-icon="inline-start" />
         {reason ? "Open computer" : "Computer"}
       </Button>
-      {driver && !reason ? (
+      {status && !reason ? (
         <span className="min-w-0 truncate text-muted-foreground" role="status">
-          {driver.isYou ? "You have control" : driver.name + " has control"}
+          {status}
         </span>
       ) : null}
+      {reason ? null : <OpenDrafts agentId={agent.id} conversationId={conversationId} />}
     </div>
   );
 }
 
 function DesktopView({ agent, conversationId, reason }: View) {
   const { workspace } = useShell();
-  const query = useQuery({ ...desktopQuery(workspace.id, conversationId), refetchInterval: 2000 });
+  const query = useQuery({
+    ...desktopQuery(workspace.id, conversationId),
+    refetchInterval: ({ state: { data } }) =>
+      data?.state === "awake" && data.recording ? 1000 : 2000,
+  });
   const waiting = use(TaskContext)?.conversation.requests.find(
     (card) =>
       card.kind === "takeover" &&
@@ -218,7 +234,7 @@ function Wake({ agentId }: { agentId: string }) {
 function Controls({
   agent,
   conversationId,
-  desktop: { driver, canDrive, isPublic },
+  desktop: { driver, canDrive, isPublic, recording },
 }: Place & {
   desktop: Extract<Desktop, { state: "awake" }>;
 }) {
@@ -227,6 +243,7 @@ function Controls({
   } = useShell();
   const client = useQueryClient();
   const panel = use(ComputerContext);
+  /** Where the keyboard goes from the picture: Hand back, or Done while recording. */
   const handBack = useRef<HTMLButtonElement>(null);
   const { queryKey } = desktopQuery(workspaceId, conversationId);
   const change = useMutation({
@@ -241,13 +258,25 @@ function Controls({
     },
   });
   const control = driver?.isYou === true;
+  const teach = (
+    <Teach
+      agentId={agent.id}
+      conversationId={conversationId}
+      recording={recording}
+      canStart={canDrive && (!driver || control)}
+      done={handBack}
+    />
+  );
   if (driver && !control) {
     return (
-      <EmptyState
-        icon={Lock}
-        title={driver.name + " is using this computer"}
-        body="The screen is private until they hand it back."
-      />
+      <>
+        {teach}
+        <EmptyState
+          icon={Lock}
+          title={driver.name + " is using this computer"}
+          body="The screen is private until they hand it back."
+        />
+      </>
     );
   }
   const watching = control || !isPublic || panel?.watched === agent.id;
@@ -269,7 +298,7 @@ function Controls({
             Watch the computer
           </Button>
         )}
-        {canDrive ? (
+        {canDrive && !recording ? (
           <PendingButton
             ref={handBack}
             icon={control ? Hand : MousePointer2}
@@ -280,6 +309,7 @@ function Controls({
           </PendingButton>
         ) : null}
       </div>
+      {teach}
       {isPublic && canDrive ? (
         <Alert>
           <TriangleAlert />
@@ -297,6 +327,7 @@ function Controls({
             conversationId={conversationId}
             control={control}
             leave={() => handBack.current?.focus()}
+            next={recording ? "Done" : "Hand back"}
           />
         </Suspense>
       ) : null}

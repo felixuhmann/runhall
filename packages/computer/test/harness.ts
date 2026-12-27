@@ -216,11 +216,10 @@ async function startComputer(
       call("PUT", "/driver", { person, name: person, thread }),
     handBack: (person: string) => call("DELETE", "/driver?person=" + person),
     connect: (person: string, access: "watch" | "act" = "act", origin?: string) =>
-      connectViewer(
-        `ws://127.0.0.1:${port}/viewers?person=${person}&access=${access}`,
-        key,
-        origin,
-      ),
+      connectViewer(`ws://127.0.0.1:${port}/viewers?person=${person}&access=${access}`, {
+        authorization: "Bearer " + key,
+        ...(origin && { origin }),
+      }),
   };
 }
 
@@ -241,10 +240,8 @@ export const test = base.extend<{ createComputer: typeof startComputer }>({
 });
 
 /** A viewer that speaks only as much VNC as the tests need. Resolves once the screen has greeted it. */
-async function connectViewer(url: string, key: string, origin?: string) {
-  const socket = new WebSocket(url, {
-    headers: { authorization: "Bearer " + key, ...(origin ? { origin } : null) },
-  });
+export async function connectViewer(url: string, headers: Record<string, string>) {
+  const socket = new WebSocket(url, { headers });
   const closed = new Promise<void>((resolve) => {
     socket.on("close", () => resolve());
   });
@@ -259,7 +256,8 @@ async function connectViewer(url: string, key: string, origin?: string) {
   };
   await once(socket, "open");
   await until(12);
-  socket.send("RFB 003.008\n");
+  // Viewers send only binary messages, and Runhall passes on nothing else.
+  socket.send(Buffer.from("RFB 003.008\n"));
   await until(14);
   socket.send(Buffer.from([1]));
   await until(18);
@@ -302,6 +300,20 @@ async function connectViewer(url: string, key: string, origin?: string) {
       for (const character of words) {
         await pressKey(character.codePointAt(0) ?? 0);
       }
+    },
+    async paste() {
+      for (const [keysym, isDown] of [
+        [0xff_e3, 1],
+        [0x76, 1],
+        [0x76, 0],
+        [0xff_e3, 0],
+      ] as const) {
+        const message = Buffer.from([4, isDown, 0, 0, 0, 0, 0, 0]);
+        message.writeUInt32BE(keysym, 4);
+        socket.send(message);
+        await sleep(30);
+      }
+      await sleep(300);
     },
     async move(x: number, y: number) {
       pointer(0, x, y);

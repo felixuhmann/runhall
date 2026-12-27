@@ -12,6 +12,7 @@ import { noteRecords } from "./note-records.ts";
 import { pageRecords } from "./page-records.ts";
 import type { Queue } from "./queue.ts";
 import { readRoleRecords } from "./read-role-records.ts";
+import { recordingRecords } from "./recording-records.ts";
 import { requestRecords } from "./request-records.ts";
 import { searchRecords } from "./search-records.ts";
 import { taskRecords } from "./task-records.ts";
@@ -99,6 +100,7 @@ export function workspaceRecords(
     skills,
     computers: computerRecords(tx, workspaceId, queue),
     files: fileRecords(tx, workspaceId),
+    recordings: recordingRecords(tx, workspaceId, queue),
 
     /**
      * Check access, read the owner's model settings, end work a person can no longer do, or let an

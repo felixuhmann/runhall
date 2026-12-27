@@ -351,9 +351,9 @@ describe.concurrent("recording", () => {
   }) => {
     const { computer, places } = await withPage(await createComputer(), "/sign-in");
     const mira = await computer.connect("mira");
-    expect((await computer.call("PUT", "/recordings/one?person=mira")).status).toBe(409);
+    expect((await computer.call("PUT", "/recordings/one?person=mira&thread=a")).status).toBe(409);
     await computer.takeOver("mira", "a");
-    await computer.call("PUT", "/recordings/one?person=mira");
+    await computer.call("PUT", "/recordings/one?person=mira&thread=a");
     await mira.click(place(places, "user"));
     await mira.write("mira");
     await mira.click(place(places, "pin"));
@@ -368,7 +368,9 @@ describe.concurrent("recording", () => {
       const { actions } = await actionsOf(await computer.call("GET", "/recordings/one"));
       expect(actions.length).toBeGreaterThan(7);
     }, 5000);
-    const { state, actions } = await actionsOf(await computer.call("POST", "/recordings/one/stop"));
+    const { state, actions } = await actionsOf(
+      await computer.call("POST", "/recordings/one/stop?person=mira&thread=a"),
+    );
 
     expect(state).toBe("ended");
     const url = SITE + "/sign-in";
@@ -392,18 +394,20 @@ describe.concurrent("recording", () => {
     const { computer, places } = await withPage(await createComputer(), "/form");
     const mira = await computer.connect("mira");
     await computer.takeOver("mira", "a");
-    await computer.call("PUT", "/recordings/one?person=mira");
+    await computer.call("PUT", "/recordings/one?person=mira&thread=a");
     await mira.click(place(places, "agree"));
     await mira.click(place(places, "customer"));
     await mira.write("Forma");
     await mira.click(place(places, "save"));
-    const form = await actionsOf(await computer.call("POST", "/recordings/one/stop"));
+    const form = await actionsOf(
+      await computer.call("POST", "/recordings/one/stop?person=mira&thread=a"),
+    );
     expect(form.actions.map(({ kind }) => kind)).toEqual(["navigate", "check", "type", "click"]);
     await computer.handBack("mira");
 
     const [x, y] = place(await open(computer, "/frames"), "frame");
     await computer.takeOver("mira", "a");
-    await computer.call("PUT", "/recordings/two?person=mira");
+    await computer.call("PUT", "/recordings/two?person=mira&thread=a");
     // The field “User” is near the upper left corner of the frame.
     await mira.click([x - 250, y - 128]);
     await mira.write("jay");
@@ -419,7 +423,7 @@ describe.concurrent("recording", () => {
     const { computer, places } = await withPage(await createComputer(), "/codes");
     const mira = await computer.connect("mira");
     await computer.takeOver("mira", "a");
-    await computer.call("PUT", "/recordings/one?person=mira");
+    await computer.call("PUT", "/recordings/one?person=mira&thread=a");
     await mira.click(place(places, "code"));
     await mira.write("123456");
     await mira.click(place(places, "number"));
@@ -428,6 +432,11 @@ describe.concurrent("recording", () => {
     await mira.write("45678912");
     await mira.click(place(places, "postal"));
     await mira.write("1010");
+    await mira.click(place(places, "numeric"));
+    await mira.write("731902");
+    await mira.click(place(places, "editable"));
+    await mira.write("4471");
+    await mira.click(place(places, "key"));
     await mira.click(place(places, "submit"));
     await mira.click(place(places, "submit"));
     await computer.handBack("mira");
@@ -437,8 +446,10 @@ describe.concurrent("recording", () => {
       { value: null },
       { value: null },
       { value: "1010" },
+      { value: null },
+      { value: null },
     ]);
-    expect(JSON.stringify(actions)).not.toMatch(/123456|987654|45678912/u);
+    expect(JSON.stringify(actions)).not.toMatch(/123456|987654|45678912|731902|4471|sk_live/u);
     const text = await textOf(computer);
     expect(text).not.toMatch(/123456|987654|45678912/u);
     expect(text).toContain("1010");
@@ -448,7 +459,7 @@ describe.concurrent("recording", () => {
     const { computer, places } = await withPage(await createComputer(), "/form");
     const mira = await computer.connect("mira");
     await computer.takeOver("mira", "a");
-    await computer.call("PUT", "/recordings/one?person=mira");
+    await computer.call("PUT", "/recordings/one?person=mira&thread=a");
     await mira.click(place(places, "more"));
     await vi.waitFor(async () => {
       const { actions } = await actionsOf(await computer.call("GET", "/recordings/one?after=1"));
@@ -464,14 +475,61 @@ describe.concurrent("recording", () => {
     const { computer, places } = await withPage(await createComputer(), "/sign-in");
     const mira = await computer.connect("mira");
     await computer.takeOver("mira", "a");
-    await computer.call("PUT", "/recordings/one?person=mira");
+    await computer.call("PUT", "/recordings/one?person=mira&thread=a");
     await mira.click(place(places, "show"));
     await mira.click(place(places, "word"));
     await mira.write("hunter2");
     await mira.click(place(places, "user"));
-    const { actions } = await actionsOf(await computer.call("POST", "/recordings/one/stop"));
+    const { actions } = await actionsOf(
+      await computer.call("POST", "/recordings/one/stop?person=mira&thread=a"),
+    );
     expect(actions.map(({ kind }) => kind)).toEqual(["navigate", "click", "type"]);
     expect(actions.at(-1)).toMatchObject({ value: null });
+  });
+
+  test("nothing secret is left when it is pasted, typed in boxes, or repeated by the next page", async ({
+    createComputer,
+  }) => {
+    const { computer, places } = await withPage(await createComputer(), "/checkout");
+    const mira = await computer.connect("mira");
+    await computer.takeOver("mira", "a");
+    await computer.call("PUT", "/recordings/one?person=mira&thread=a");
+    mira.copy("hunter2-pasted");
+    await mira.click(place(places, "word"));
+    await sleep(500);
+    await mira.paste();
+    await mira.click(place(places, "reference"));
+    await mira.write("4111111111111111");
+    await mira.click(place(places, "box0"));
+    for (const digit of "482913") {
+      await mira.write(digit);
+      await sleep(400);
+    }
+    await mira.click(place(places, "send"));
+    await sleep(1000);
+    const seen = await computer.run(
+      "curl -s http://127.0.0.1:9222/json/list | grep -c 'checkout/hunter2-pasted/482913'",
+    );
+    expect(seen.output.trim()).not.toBe("0");
+    // “Not hunter2-pasted, 482 913, 4111111111111111?” is on the button at the upper left.
+    await mira.click([80, 230]);
+    const other = await computer.call("POST", "/recordings/one/stop?person=jay&thread=a");
+    expect(other.status).toBe(404);
+    const kept = await actionsOf(
+      await computer.call("POST", "/recordings/one/stop?person=mira&thread=a"),
+    );
+    expect(kept.page).toContain("Order 27 is placed.");
+    expect(kept.actions.filter(({ kind }) => kind === "navigate").at(-1)?.url).toBe(
+      SITE + "/checkout/(hidden)/(hidden)",
+    );
+    expect(JSON.stringify(kept)).not.toMatch(/hunter|pasted|482|913|4111/u);
+
+    const { recording: known } = status.parse(await (await computer.call("GET", "/status")).json());
+    expect(known).toMatchObject({ id: "one", state: "ended", actions: kept.actions.length });
+    await computer.call("DELETE", "/recordings/one?person=jay&thread=a");
+    expect((await computer.call("GET", "/recordings/one")).status).toBe(200);
+    await computer.call("DELETE", "/recordings/one?person=mira&thread=a");
+    expect((await computer.call("GET", "/recordings/one")).status).toBe(404);
   });
 
   test("it leaves out what was typed before it began, and a second stop does not end the next one", async ({
@@ -483,13 +541,13 @@ describe.concurrent("recording", () => {
     await mira.click(place(places, "customer"));
     await mira.write("before");
     await sleep(300);
-    await computer.call("PUT", "/recordings/one?person=mira");
+    await computer.call("PUT", "/recordings/one?person=mira&thread=a");
     await mira.click(place(places, "save"));
-    const first = computer.call("POST", "/recordings/one/stop");
+    const first = computer.call("POST", "/recordings/one/stop?person=mira&thread=a");
     await sleep(50);
-    const next = computer.call("PUT", "/recordings/two?person=mira");
+    const next = computer.call("PUT", "/recordings/two?person=mira&thread=a");
     await sleep(50);
-    const second = computer.call("POST", "/recordings/one/stop");
+    const second = computer.call("POST", "/recordings/one/stop?person=mira&thread=a");
     const { actions } = await actionsOf(await first);
     expect(actions.map(({ kind }) => kind)).toEqual(["navigate", "click"]);
     expect((await next).status).toBe(200);
@@ -499,18 +557,14 @@ describe.concurrent("recording", () => {
   });
 
   test("what a page invents is dropped or cut", async ({ createComputer }) => {
-    const { computer } = await withPage(await createComputer(), "/form");
+    const { computer, places } = await withPage(await createComputer(), "/invented");
     const mira = await computer.connect("mira");
     await computer.takeOver("mira", "a");
-    await computer.call("PUT", "/recordings/one?person=mira");
-    await computer.run(
-      "curl -s -X PUT 'http://127.0.0.1:9222/json/new?http://127.0.0.1:8000/invented' > /dev/null",
+    await computer.call("PUT", "/recordings/one?person=mira&thread=a");
+    await mira.click(place(places, "invent"));
+    const { actions } = await actionsOf(
+      await computer.call("POST", "/recordings/one/stop?person=mira&thread=a"),
     );
-    await vi.waitFor(async () => {
-      const { actions } = await actionsOf(await computer.call("GET", "/recordings/one"));
-      expect(actions.filter(({ kind }) => kind === "type")).toHaveLength(2);
-    }, 20_000);
-    const { actions } = await actionsOf(await computer.call("POST", "/recordings/one/stop"));
     const invented = actions.flatMap((action) => (action.kind === "type" ? action : []));
     expect(invented.map(({ value }) => value?.length ?? null)).toEqual([null, 2000]);
     expect(invented[1]?.target.name).toHaveLength(120);

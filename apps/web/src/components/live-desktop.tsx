@@ -17,11 +17,14 @@ export default function Picture({
   control,
   small = false,
   leave,
+  next,
 }: {
   conversationId: string;
   control: boolean;
   small?: boolean;
   leave?: () => void;
+  /** The button that `leave` goes to. */
+  next?: string;
 }) {
   const {
     workspace: { id: workspaceId },
@@ -59,9 +62,6 @@ export default function Picture({
     client.focusOnClick = control;
     const onConnect = () => {
       setState("live");
-      if (control) {
-        client.focus({ preventScroll: true });
-      }
     };
     const onDisconnect = () => {
       remote.current = null;
@@ -81,6 +81,12 @@ export default function Picture({
       remote.current = null;
     };
   }, [address, control, ended, queries, workspaceId, conversationId]);
+  // Also when a recording begins or is cancelled, because the button for it is gone then.
+  useEffect(() => {
+    if (control && state === "live") {
+      remote.current?.focus({ preventScroll: true });
+    }
+  }, [control, state, next]);
   useEffect(() => {
     const client = remote.current;
     if (client && state === "live") {
@@ -166,7 +172,7 @@ export default function Picture({
       ) : null}
       {control ? (
         <p className="hidden text-xs text-muted-foreground peer-focus-within/picture:block">
-          Press Esc twice to reach Hand back.
+          Press Esc twice to reach {next}.
         </p>
       ) : null}
       {control && state === "live" ? (

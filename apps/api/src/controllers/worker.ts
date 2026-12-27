@@ -1,5 +1,6 @@
 import { workOnComputers } from "../services/computer-host.ts";
 import type { Docker } from "../services/computer-host.ts";
+import { workOnDrafts } from "../services/drafts.ts";
 import { workOnRuns } from "../services/runs.ts";
 import { closeRuntime, createRuntime } from "../services/runtime.ts";
 import type { RuntimeOptions } from "../services/runtime.ts";
@@ -10,6 +11,7 @@ export async function startWorker(options: RuntimeOptions, docker: Docker | null
   const { computers } = runtime;
   const listener = await runtime.database.queue.listen();
   await workOnRuns(runtime, listener);
+  await workOnDrafts(runtime, listener);
   const stopComputers =
     docker && computers ? await workOnComputers({ ...runtime, docker, computers }, listener) : null;
   return async () => {

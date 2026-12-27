@@ -164,6 +164,18 @@ const inputs = (
     ["organize", { action: "rename", title: "Taken", base: null }],
     ["setAskModel", { connectionId, model: "works" }],
     ["setBudget", { budget: { unit: "usd", amount: 20 } }],
+    ["answerDraft", { answer: "Ours" }],
+    [
+      "saveDraft",
+      {
+        skillId: randomUUID(),
+        name: "send-order",
+        description: "Sends an order.",
+        body: "1. Send it.",
+        isMine: true,
+        files: [],
+      },
+    ],
   ]);
 
 const FROM_GITHUB = new Set(["skillUpdate", "applySkillUpdate"]);
@@ -330,6 +342,19 @@ async function world() {
   }
   const { id: fileId } = await owner.upload(workspaceId, "salaries.csv", "Jay,1");
   await owner.ask(endpoints.wakeComputer, { workspaceId, agentId }, null);
+  const recordingId = randomUUID();
+  await unrestricted((tx) =>
+    tx.recording.create({
+      data: {
+        workspaceId,
+        id: recordingId,
+        conversationId,
+        userId: owner.id,
+        actions: [],
+        problem: "model_failed",
+      },
+    }),
+  );
   return {
     serverId,
     grantRevision,
@@ -353,6 +378,7 @@ async function world() {
     skillId,
     installedId,
     fileId,
+    recordingId,
     number: "1",
   };
 }
@@ -474,6 +500,7 @@ const anyParams = {
   agentId: randomUUID(),
   skillId: randomUUID(),
   fileId: randomUUID(),
+  recordingId: randomUUID(),
   number: "1",
 };
 

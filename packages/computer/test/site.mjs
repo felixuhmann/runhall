@@ -66,7 +66,28 @@ const pages = {
     <label>Number <input id="number" autocomplete="ONE-TIME-CODE"></label>
     <label>Kartennummer <input id="card"></label>
     <label>Postal code <input id="postal"></label>
+    <p><label>Numero <input id="numeric" inputmode="numeric"></label>
+    <label>PIN-Code <span id="editable" contenteditable>....</span></label>
+    <code id="key">sk_live_51HabcDEFghiJKL77</code></p>
     <button id="submit" onclick="this.textContent='Sent ' + code.value">Confirm</button>`),
+  // Only the number of boxes tells that they hold a code, and only its digits that a number is a card.
+  "/checkout": () =>
+    page(`<p><label>Word <input id="word" type="password"></label></p>
+      <p><label>Reference <input id="reference"></label></p>
+      <p>${Array.from({ length: 6 }, (_, i) => `<input id="box${i}" maxlength="1" size="1" aria-label="Digit ${i + 1}">`).join("")}</p>
+      <p><button id="send">Continue</button></p>
+      <script>
+        const boxes = [...document.querySelectorAll("[maxlength]")];
+        for (const [index, box] of boxes.entries()) {
+          box.oninput = () => boxes[index + 1]?.focus();
+        }
+        send.onclick = () => {
+          const code = boxes.map((box) => box.value).join("");
+          const shown = [word.value, code.slice(0, 3) + " " + code.slice(3), reference.value];
+          sessionStorage.setItem("shown", shown.join(", "));
+          location.href = "/checkout/" + word.value + "/" + code;
+        };
+      </script>`),
   "/choose": () =>
     page(`<input type="file" id="file" hidden><button onclick="file.click()">Choose</button>
     <button onclick="this.textContent='Ready'">Continue</button>`),
@@ -84,12 +105,14 @@ const pages = {
       `<button onclick="this.textContent='Done'">First</button><ul>${Array.from({ length: 2000 }, (_, i) => `<li>Row ${i}</li>`).join("")}</ul>`,
     ),
   "/invented": () =>
-    page(`<script>
-      for (const name of Object.getOwnPropertyNames(window).filter((key) => /^_[0-9a-f]{16}$/.test(key))) {
-        window[name]({ kind: "launch", target: { role: "a", name: "b" } });
-        window[name]({ kind: "type", isPassword: true, value: "leaked", target: { role: "a", name: "b" } });
-        window[name]({ kind: "type", value: "x".repeat(9000), target: { role: "a", name: "n".repeat(9000) } });
-      }
+    page(`<button id="invent">Invent</button><script>
+      invent.onclick = () => {
+        for (const name of Object.getOwnPropertyNames(window).filter((key) => /^_[0-9a-f]{16}$/.test(key))) {
+          window[name]({ kind: "launch", target: { role: "a", name: "b" } });
+          window[name]({ kind: "type", isPassword: true, value: "leaked", target: { role: "a", name: "b" } });
+          window[name]({ kind: "type", value: "x".repeat(9000), target: { role: "a", name: "n".repeat(9000) } });
+        }
+      };
     </script>`),
 };
 
@@ -155,6 +178,15 @@ createServer((request, response) => {
       response.setHeader("set-cookie", ["session=1", "dated=1; max-age=86400"]);
     }
     return response.end(page(`<h1>Welcome</h1><a href="/account${search}">Account</a>`));
+  }
+  if (pathname.startsWith("/checkout/")) {
+    return response.end(
+      page(`<h1 id="heading"></h1><p>Order 27 is placed.</p><button id="again"></button>
+        <script>
+          heading.textContent = "Thanks, " + sessionStorage.getItem("shown");
+          again.textContent = "Not " + sessionStorage.getItem("shown") + "?";
+        </script>`),
+    );
   }
   if (pathname === "/account") {
     return response.end(page(`<h1>Cookies: ${cookies || "none"}</h1>`));

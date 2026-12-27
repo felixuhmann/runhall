@@ -499,11 +499,25 @@ export async function showTab(thread: string) {
   );
 }
 
+async function visiblePage() {
+  const open = await within(startBrowser(), null);
+  return focusedPage(open?.context.pages() ?? []);
+}
+
+/** What the page in view says, without what is typed into its secret fields. */
+export async function readVisiblePage() {
+  const page = await visiblePage();
+  if (!page || page.url() === "about:blank") {
+    return null;
+  }
+  const read = async () => hideFields(page, await page.ariaSnapshot({ mode: "ai" }));
+  const text = await within(read(), null);
+  return text?.replaceAll(/ \[(?:ref=\w+|cursor=\w+)\]/gu, "") ?? null;
+}
+
 /** Records the address in view, where a demonstration begins. */
 export async function recordVisiblePage() {
-  const open = await within(startBrowser(), null);
-  const pages = open?.context.pages() ?? [];
-  const page = await focusedPage(pages);
+  const page = await visiblePage();
   if (page && page.url() !== "about:blank") {
     record(page.url(), { kind: "navigate" });
   }

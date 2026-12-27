@@ -4,10 +4,11 @@ import {
   dismissDialogs,
   driveBrowser,
   flushFields,
+  readVisiblePage,
   recordVisiblePage,
   showTab,
 } from "./browser.ts";
-import type { Takeover } from "./contract.ts";
+import type { RecordingOwner, Takeover } from "./contract.ts";
 import { clearClipboard, releaseKeys } from "./desktop.ts";
 import {
   actionsFinished,
@@ -20,7 +21,7 @@ import {
 } from "./driver.ts";
 import { Problem } from "./problem.ts";
 import { createQueue } from "./queue.ts";
-import { beginRecording, endRecording, runningRecording } from "./recording.ts";
+import { beginRecording, deleteRecording, endRecording, runningRecording } from "./recording.ts";
 import { closeOtherViewers } from "./viewers.ts";
 
 /**
@@ -102,14 +103,14 @@ async function endTakeover(reason: "hand-back" | "idle") {
 }
 
 /** Only a driver records, so that no action of an agent gets into it. */
-export const startRecording = (id: string, person: string) =>
+export const startRecording = (id: string, owner: RecordingOwner) =>
   inTurn(async () => {
-    if (!hasInput(person)) {
+    if (!hasInput(owner.person)) {
       throw new Problem("busy", "Take over the screen first.");
     }
     // Nothing is recorded yet, so this drops what was typed before.
     await flushFields();
-    if (beginRecording(id)) {
+    if (beginRecording(id, owner)) {
       await recordVisiblePage();
     }
   });
@@ -123,12 +124,17 @@ export const stopRecording = (id: string) =>
     }
   });
 
+export const dropRecording = (id: string, owner: RecordingOwner) =>
+  inTurn(async () => deleteRecording(id, owner));
+
 async function finishRecording() {
   if (runningRecording() !== null) {
+    let page: string | null = null;
     try {
       await flushFields();
+      page = await readVisiblePage();
     } finally {
-      endRecording();
+      endRecording(page);
     }
   }
 }

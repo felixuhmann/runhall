@@ -2,7 +2,7 @@
 
 [Product direction](DIRECTION.md) · [Review decisions](meetings/2026-12-25/decisions.md#requirements-review) · [Non-functional requirements](NON_FUNCTIONAL.md) · [Approved stories](PRODUCT.md) · [Find stories by prototype area](PROTOTYPE.md#find-requirements-by-prototype-area)
 
-The 125 stories are grouped by feature. Open a story for its acceptance criteria and decision source. Choose Frames to see examples in the prototype and known coverage limits.
+The 126 stories are grouped by feature. Open a story for its acceptance criteria and decision source. Choose Frames to see examples in the prototype and known coverage limits.
 
 ## Company memory for people and agents
 
@@ -67,6 +67,7 @@ The 125 stories are grouped by feature. Open a story for its acceptance criteria
 - [AGENT-14 Send files to an agent](requirements/agents.md#agent-14-send-files-to-an-agent) · Draft
 - [AGENT-15 See and stop what an agent runs on its computer](requirements/agents.md#agent-15-see-and-stop-what-an-agent-runs-on-its-computer) · Draft
 - [AGENT-16 Use websites and take over the screen](requirements/agents.md#agent-16-use-websites-and-take-over-the-screen) · Draft
+- [AGENT-17 Teach a task by showing it](requirements/agents.md#agent-17-teach-a-task-by-showing-it) · Draft
 
 ## Meetings and internal commitments
 

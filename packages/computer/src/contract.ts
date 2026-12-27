@@ -29,9 +29,10 @@ import { z } from "zod";
  * | `POST /runs/:run/screen?thread=`              | `screenAction`| a screen JPEG or `busy`         | `look` |
  * | `PUT /driver`                                 | `takeover`    | `driver` or `busy`              | yes    |
  * | `DELETE /driver?person=`                      |               | `driver`, null or `busy`        | yes    |
- * | `PUT /recordings/:id?person=`                 |               | `recording` or `busy`           | yes    |
+ * | `PUT /recordings/:id?person=&thread=`         |               | `recording` or `busy`           | yes    |
  * | `GET /recordings/:id?after=`                  |               | `recording`                     | yes    |
- * | `POST /recordings/:id/stop`                   |               | `recording`                     | yes    |
+ * | `POST /recordings/:id/stop?person=&thread=`   |               | `recording`                     | yes    |
+ * | `DELETE /recordings/:id?person=&thread=`      |               | 204, also when it is gone       | yes    |
  * | `GET /viewers?person=&access=`, WebSocket     |               | VNC (RFB 3.8) as binary frames  | yes    |
  *
  * Repeat says what a caller may send again after a refused or broken connection. The other actions on a
@@ -258,11 +259,22 @@ export const recordedAction = z.discriminatedUnion("kind", [
 
 export const recordingQuery = z.object({ after: z.coerce.number().int().min(0).default(0) });
 
-/** Kept until the next recording or sleep. Ends with the takeover, after 10 minutes or 1,000 actions. */
+/** Whose recording it is, and in which thread. Nobody else can stop, read or delete it. */
+export const recordingOwner = personQuery.extend({ thread: threadId });
+
+const recordingState = z.enum(["recording", "ended"]);
+
+/**
+ * Only in memory. It ends with the takeover, after 10 minutes or 1,000 actions, and is gone 5 minutes
+ * later, with sleep or when its person begins another one in the same thread. Nobody else can begin
+ * one before that.
+ */
 export const recording = z.object({
-  state: z.enum(["recording", "ended"]),
+  state: recordingState,
   /** Those from number `after` on. */
   actions: z.array(recordedAction),
+  /** What the page in view said when it ended, or null while it runs or without such a page. */
+  page: z.string().nullable(),
 });
 
 export const status = z.object({
@@ -275,6 +287,15 @@ export const status = z.object({
   downloads: z.number(),
   viewers: z.number(),
   driver: driver.nullable(),
+  recording: recordingOwner
+    .extend({
+      id: z.string(),
+      state: recordingState,
+      milliseconds: z.number(),
+      /** How many. */
+      actions: z.number(),
+    })
+    .nullable(),
 });
 
 export type ProblemReason = z.infer<typeof problemReason>;
@@ -289,6 +310,7 @@ export type Takeover = z.infer<typeof takeover>;
 export type Driver = z.infer<typeof driver>;
 export type RecordedAction = z.infer<typeof recordedAction>;
 export type Recording = z.infer<typeof recording>;
+export type RecordingOwner = z.infer<typeof recordingOwner>;
 export type ComputerStatus = z.infer<typeof status>;
 
 const GIGABYTE = 1024 ** 3;

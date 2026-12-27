@@ -1,6 +1,12 @@
 import { z } from "zod";
 import { computer, desktop, threadFile } from "./computer-contracts.ts";
 import {
+  answerDraftInput,
+  recording,
+  recordingSummary,
+  saveDraftInput,
+} from "./recording-contracts.ts";
+import {
   agent,
   agentSummary,
   agentTool,
@@ -127,6 +133,8 @@ const pagePath = `${workspacePath}/pages/:pageId` as const;
 const readRolePath = `${workspacePath}/roles/:roleId` as const;
 const conversationPath = `${workspacePath}/conversations/:conversationId` as const;
 const commandPath = `${conversationPath}/commands/:commandId` as const;
+const takePath = `${conversationPath}/computer/recordings/:recordingId` as const;
+const recordingPath = `${workspacePath}/recordings/:recordingId` as const;
 const requestPath = `${workspacePath}/requests/:requestId` as const;
 const agentPath = `${workspacePath}/agents/:agentId` as const;
 const skillPath = `${workspacePath}/skills/:skillId` as const;
@@ -693,6 +701,48 @@ export const endpoints = {
     input: nothing,
     output: desktop,
   },
+  /**
+   * Takes the screen over and records what the caller does in the browser. Without a recording in the
+   * answer, someone else has the screen. Answers `already_recording` while another one runs.
+   */
+  startRecording: { method: "PUT", path: takePath, input: nothing, output: desktop },
+  /**
+   * Hands the screen back, keeps the recording for a day and has a draft written. Answers `nothing_recorded` when the
+   * caller did nothing, and `recording_gone` when the computer has forgotten it.
+   */
+  finishRecording: { method: "POST", path: takePath, input: nothing, output: recording },
+  /** Deletes it and hands the screen back. */
+  cancelRecording: { method: "DELETE", path: takePath, input: nothing, output: desktop },
+  /** Those that the caller made in this thread, the newest first. */
+  recordings: {
+    method: "GET",
+    path: `${conversationPath}/recordings`,
+    input: nothing,
+    output: z.array(recordingSummary),
+  },
+  recording: { method: "GET", path: recordingPath, input: nothing, output: recording },
+  /** Has the draft written once more with the answer, or finishes it as it is without one. */
+  answerDraft: {
+    method: "POST",
+    path: `${recordingPath}/answer`,
+    input: answerDraftInput,
+    output: recording,
+  },
+  /** Asks the model again after it gave no draft. */
+  retryDraft: {
+    method: "POST",
+    path: `${recordingPath}/draft`,
+    input: nothing,
+    output: recording,
+  },
+  /** Adds the skill, as its person corrected it, and deletes the recording. */
+  saveDraft: {
+    method: "POST",
+    path: `${recordingPath}/skill`,
+    input: saveDraftInput,
+    output: skill,
+  },
+  discardRecording: { method: "DELETE", path: recordingPath, input: nothing, output: nothing },
   /** What a finished step looked at, as it was then. */
   stepResults: {
     method: "GET",

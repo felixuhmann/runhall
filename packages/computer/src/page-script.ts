@@ -15,7 +15,7 @@ export function pageScript({ id, pattern }: { id: string; pattern: string }) {
 
   const notTyped = /^(?:submit|button|reset|image|checkbox|radio|file|range|color|hidden)$/u;
   const secretPurpose = /password|one-time-code|cc-/iu;
-  const secretWords = new RegExp(pattern, "iu");
+  const secretWords = new RegExp(pattern, "imu");
 
   const clean = (text: string | null | undefined) => (text ?? "").replaceAll(/\s+/gu, " ").trim();
   const isPassword = (element: Element) =>
@@ -46,11 +46,27 @@ export function pageScript({ id, pattern }: { id: string; pattern: string }) {
   };
   watchTypes(document);
 
+  /** The boxes of a code with one character each, or none. Such a box rarely says what it is for. */
+  const boxesWith = (element: HTMLElement) => {
+    const root = element.getRootNode();
+    if (
+      !(element instanceof HTMLInputElement && element.maxLength === 1) ||
+      !(root instanceof Document || root instanceof ShadowRoot)
+    ) {
+      return [];
+    }
+    const boxes = [...root.querySelectorAll("input")].filter(({ maxLength }) => maxLength === 1);
+    return boxes.length < 4 ? [] : boxes;
+  };
+
   const numbers = new WeakMap<Element, string>();
   const reportPassword = (element: HTMLElement) => {
-    const field = numbers.get(element) ?? String(Math.random());
-    numbers.set(element, field);
-    void send({ field, password: valueOf(element) });
+    const boxes = boxesWith(element);
+    const key = boxes[0] ?? element;
+    const field = numbers.get(key) ?? String(Math.random());
+    numbers.set(key, field);
+    const password = boxes.map(({ value }) => value).join("") || valueOf(element);
+    void send({ field, password });
   };
 
   const ownLabels = (element: Element) =>
@@ -58,7 +74,10 @@ export function pageScript({ id, pattern }: { id: string; pattern: string }) {
     element instanceof HTMLTextAreaElement ||
     element instanceof HTMLSelectElement
       ? [...(element.labels ?? [])]
-      : [];
+      : // A label around a text that can be edited does not know it.
+        element instanceof HTMLElement && element.isContentEditable
+        ? [element.closest("label")]
+        : [];
 
   /** The words that a page gives an element, without what is typed into it. */
   const labelOf = (element: HTMLElement) => {
@@ -97,17 +116,33 @@ export function pageScript({ id, pattern }: { id: string; pattern: string }) {
 
   const isSecret = (element: HTMLElement) =>
     wasPassword(element) ||
+    boxesWith(element).length > 0 ||
     secretPurpose.test(element.getAttribute("autocomplete") ?? "") ||
     secretWords.test(
-      [element.getAttribute("name"), element.id, element.getAttribute("placeholder"), element.title]
-        .join(" ")
-        .replaceAll(/[_-]/gu, " ") +
-        " " +
+      [
+        // A name in the code of a page says less than a label, so it never counts as a whole one.
+        `. ${element.getAttribute("name")} ${element.id} ${element.title}`.replaceAll(
+          /[_-]/gu,
+          " ",
+        ),
+        element.getAttribute("placeholder"),
         labelOf(element),
+      ].join("\n"),
     );
 
+  /** Takes few digits, and `autocomplete` does not say that they are something else. */
+  const isShort = (element: HTMLElement) =>
+    element instanceof HTMLInputElement &&
+    /^(?:on|off)?$/u.test(element.autocomplete) &&
+    (element.inputMode === "numeric" || (element.maxLength >= 4 && element.maxLength <= 8));
+
   const report = (element: HTMLElement, action: object) =>
-    void send({ target: targetOf(element), isPassword: isSecret(element), ...action });
+    void send({
+      target: targetOf(element),
+      isPassword: isSecret(element),
+      isShort: isShort(element),
+      ...action,
+    });
 
   /** The value that was there or was reported last, so that a field is reported once for each change. */
   const values = new WeakMap<Element, string>();
@@ -115,7 +150,12 @@ export function pageScript({ id, pattern }: { id: string; pattern: string }) {
     const value = valueOf(element);
     if (value !== values.get(element)) {
       values.set(element, value);
-      report(element, { kind: "type", value: isSecret(element) ? null : value });
+      const secret = isSecret(element);
+      if (secret) {
+        // A page can take over what someone pastes, and then no input event says so.
+        reportPassword(element);
+      }
+      report(element, { kind: "type", value: secret ? null : value });
     }
   };
 

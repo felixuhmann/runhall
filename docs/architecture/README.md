@@ -91,7 +91,7 @@ The founder approved building this slice on 25 December 2026. It covers Markdown
 
 **Markdown has a budget.** Some short texts take the parser minutes or overflow the stack. A single pass estimates the work before parsing, and text beyond the [limits](../../apps/web/src/lib/markdown-cost.ts) appears as it was written. The estimate covers the slow shapes known today, found by hand and by a random search. An unknown one could still be slow. Any other failure while drawing a screen stays inside that screen.
 
-**Trash lasts 30 days.** A page in Trash leaves the sidebar, search and its own address at once. Restoring brings back the same page under its present access rule. After 30 days no query returns it, and a daily job deletes the rows. Child pages stay where they are.
+**Trash lasts 30 days.** A page in Trash leaves the sidebar, search and its own address at once. Restoring brings back the same page under its present access rule. After 30 days no query returns it, and an hourly job deletes the rows. Child pages stay where they are.
 
 **Search is PostgreSQL text search over current revisions.** The index column is written with the revision, so a saved page is searchable in the same transaction. PostgreSQL does not use a text index behind row-level security here, so a search reads each page of one workspace. Threads are too many for that, so they are [found another way](README.md#threads-are-found-and-written-to).
 
@@ -399,6 +399,35 @@ flowchart LR
 **A file is uploaded before its message is sent.** `file` holds the bytes. Until the message is sent only the person who uploaded it sees it, and after a day it is deleted. Sending locks its files first, so a file goes with one message only and none that is being deleted. Then it belongs to the thread, under a name that is free there, and everyone who sees the thread can download it. A download is always an attachment without a type, so the browser never opens it as a page of Runhall.
 
 **A file for another agent is a sent file too.** `delegate` takes paths from the computer of the agent that calls it, and so does `message_thread` when it writes to a task that was handed over in the same thread. Before the transaction that saves the call, `bring` keeps the files as unsent ones of that agent, under IDs made from the call. The transaction then hands over the task and sends the files into its thread, so a call that is repeated after a crash leaves one task and each file once. A card names the files, and what was there when it was made is what goes. When one file is missing, nothing is handed over. With the result, the files that the other agent attached are copied into the thread of the agent that asked. From there, both ways are like files that a person sent.
+
+### Teaching a task
+
+This is step 15 of the [plan for agents](agents.md#the-computer). A person shows a task in the browser, gets a draft and saves it as a [skill](README.md#skills).
+
+```mermaid
+flowchart LR
+  P[Person at the screen] -->|clicks and keys| C[Control server in the container]
+  C -->|Done, without secrets| A[API]
+  A -->|recording for a day| D[(PostgreSQL)]
+  A -->|ID| Q[Worker]
+  Q -->|lines of the recording| M[Model of the thread]
+  Q -->|draft| D
+  P -->|Save| S[Skill]
+```
+
+**A recording lives in the memory of the computer until Done.** It belongs to the person who has control and to the thread. Cancel, sleep or a lost computer leave nothing behind. Handing back, 5 idle minutes, 10 minutes or 1,000 actions end it, and 5 minutes later the computer forgets it.
+
+**A recording leaves out the secrets it recognises.** The first signs need no language. A field counts as secret by its type, also after “show password”, and by its `autocomplete`. Four to eight digits count as a code in a field that is numeric or that short, unless `autocomplete` or the label says that they are something else, such as a postcode or an amount. A key of mixed letters and digits is recognised wherever someone types it, clicks it or sees it on the last page, and so is a card number. The second sign is a label that names a kind of secret in English, German, Spanish, French, Italian, Portuguese, Dutch or Polish. “Code”, “PIN” and “token” count only as a whole label, because “order code” and “pin board” are harmless.
+
+The recording only says that something hidden was typed. The control server keeps what was typed there in memory, to take it out of later addresses, labels, values and page text too. It still misses a secret in words that nothing marks as one, a label in another language, a short recovery code that someone clicks, and a secret of fewer than four characters that a page repeats. So the screen says before the recording that a field can be missed.
+
+**A recording is a list of lines.** Each has the address and one sentence, such as `Type “Jay” into the field “Customer”`. The person and the model read the same lines. The model also gets up to 8,000 characters of text from the last page, without the secrets that were recognised. The person does not see that text beside the draft, so the notice before the recording names it. Row-level security shows them only to the person who recorded them, and hides them after a day. An hourly job deletes them.
+
+**A draft is one tool call.** The model calls `save_draft` with parts, and Runhall writes the Markdown from them. It may ask one question first. The job carries only the ID. Each attempt has its own ID and only the newest one can save, so a worker that died and one that took over never write two drafts. An attempt that ends without a draft always leaves a problem, also when its person lost the thread while the model wrote. If it does not work, the screen says why and the person can try again.
+
+**Save adds a skill like any that someone writes.** `addWrittenSkill` in `services/skills.ts` serves both. The skill is added and the recording deleted in one transaction, so a name that is taken leaves the draft as it is. A repeated request finds the skill of the first one. The person chooses who it is for. The form begins with the team for a public agent, which cannot use a skill of one person, and with only this person for a private one.
+
+**Only a real model proves that a draft has the way that worked.** The tests check with a scripted model what is recorded, sent and saved. Whether a model leaves out detours and corrections, and names what differs each time, shows only in a draft that a person reads. [A shown task](../../apps/api/test/shown-task.json) has a detour, two corrections, a password and a page that gives orders. To run it, set `SHOWN_TASK_ADDRESS` to the base URL of an OpenAI-compatible endpoint, `SHOWN_TASK_MODEL` to its model and `SHOWN_TASK_KEY_FILE` to a file with the key. Run `pnpm run test:db shown-task --reporter=default`. `SHOWN_TASK_REPORT` names a file for the report with the draft and what to look for. Without it the report is printed. No real model has been measured yet.
 
 ## Proposed first build
 
