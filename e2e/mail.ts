@@ -13,8 +13,10 @@ async function read(path: string) {
 
 /** Waits for the nth email to this address and returns the first link in it. */
 export async function linkFor(email: string, nth = 1): Promise<string> {
+  // Without a limit Mailpit gives 50, and one person of the tests can get more.
   const found = async () =>
-    search.parse(await read("search?query=" + encodeURIComponent('to:"' + email + '"'))).messages;
+    search.parse(await read("search?limit=1000&query=" + encodeURIComponent('to:"' + email + '"')))
+      .messages;
   await expect.poll(async () => (await found()).length, { timeout: 10_000 }).toBe(nth);
   const [newest] = await found();
   const { Text } = message.parse(await read("message/" + newest?.ID));
