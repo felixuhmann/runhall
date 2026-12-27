@@ -1,6 +1,6 @@
 import type { Audience } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { useId } from "react";
+import { useId, useState } from "react";
 import { AgentChoice } from "@/components/agent-choice";
 import {
   Field,
@@ -18,7 +18,7 @@ const audiences = [
   {
     kind: "team",
     title: "Team",
-    text: "Everyone in the workspace sees it, can start it and can manage it. Every agent can find it.",
+    text: "Everyone in the workspace can see and use it. Every agent can find it.",
   },
   {
     kind: "mine",
@@ -43,6 +43,8 @@ export function AudienceField({
   onChange: (audience: AudienceChoice) => void;
 }) {
   const id = useId();
+  /** Stays chosen while the person looks at the other two. */
+  const [agentId, setAgentId] = useState(value.kind === "agent" ? value.agentId : null);
   const { workspace } = useShell();
   const agents = useQuery(agentsQuery(workspace.id)).data;
   if (!agents) {
@@ -61,7 +63,7 @@ export function AudienceField({
         onValueChange={(next) => {
           const kind = offered.find((it) => it.kind === next)?.kind;
           if (kind) {
-            onChange(kind === "agent" ? { kind, agentId: null } : { kind });
+            onChange(kind === "agent" ? { kind, agentId } : { kind });
           }
         }}
       >
@@ -81,8 +83,9 @@ export function AudienceField({
         <AgentChoice
           what="skill"
           value={value.agentId ?? undefined}
-          onChange={(agentId) => {
-            onChange({ kind: "agent", agentId });
+          onChange={(next) => {
+            setAgentId(next);
+            onChange({ kind: "agent", agentId: next });
           }}
         />
       ) : null}

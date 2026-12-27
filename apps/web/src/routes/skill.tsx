@@ -578,7 +578,7 @@ function TeamItem({ skill }: { skill: Skill }) {
         onOpenChange={setIsAsking}
         icon={Users}
         title={`Show ${skill.name} to the team?`}
-        body={`Everyone in ${workspace.name} can then read it with all its versions and files, start it and change it. It cannot ${skill.owner ? `belong to ${skill.owner.name} alone` : "become yours alone"} again.${skill.plugin ? ` It leaves the plugin ${skill.plugin.name}.` : ""}`}
+        body={`Everyone in ${workspace.name} can then read it with all its versions and files, start it and change it. It cannot ${skill.owner ? `belong to ${skill.owner.name} alone` : "become yours alone"} again.${skill.owner ? ` ${skill.owner.name} keeps it switched on.` : ""}${skill.plugin ? ` It leaves the plugin ${skill.plugin.name}.` : ""}`}
         action="Make team skill"
         mutation={share}
         onDone={() => toast.success(`${skill.name} is now a team skill.`)}
@@ -644,7 +644,7 @@ function Agents({ skill }: { skill: Skill }) {
     <div className="grid grid-cols-1 gap-4">
       <p className="text-sm text-muted-foreground">
         {skill.owner
-          ? `${skill.maker === skill.owner.id ? `${skill.owner.name} learned this, and no` : "No"} other agent works with it. Make it a team skill to switch it on for others.`
+          ? `${skill.maker === skill.owner.id ? `${skill.owner.name} learned this, and no` : "No"} other agent works with it.${skill.canEdit ? " Make it a team skill to switch it on for others." : ""}`
           : skill.isMine
             ? "An agent with this skill switched on knows it in your own threads. Threads of others go on without it."
             : "An agent with this skill switched on knows it from the start and loads it when a task needs it. Any other agent can still find it by searching, and people can start it with /."}
@@ -704,12 +704,13 @@ function AgentSwitch({ skill, agent }: { skill: Skill; agent: AgentSummary }) {
   const isRefused = skill.isMine && isPublic;
   const isMaker = skill.maker === agent.id;
   const isOwner = skill.owner?.id === agent.id;
+  const toTakeAway = skill.canEdit ? " Archive the skill to take it away." : "";
   const note = isRefused
     ? "A public agent uses no skill that is only yours."
     : isMaker
-      ? "Learned it, so it always has it. Archive the skill to take it away."
+      ? "Learned it, so it always has it." + toTakeAway
       : isOwner
-        ? "It is only for this agent, so it always has it. Archive the skill to take it away."
+        ? "It is only for this agent, so it always has it." + toTakeAway
         : agent.canEdit
           ? skill.forAll && !isOn
             ? "Has it, because every agent does."

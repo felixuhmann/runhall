@@ -464,6 +464,9 @@ test("writes a skill for one agent, which others start with it and only its edit
   await mira.getByRole("tab", { name: "Write" }).click();
   await expect(mira.getByRole("radio", { name: /One agent/u })).toBeChecked();
   await expect(mira.getByRole("combobox", { name: "Agent" })).toContainText("Desk");
+  await mira.getByRole("radio", { name: /^Team/u }).click();
+  await mira.getByRole("radio", { name: /One agent/u }).click();
+  await expect(mira.getByRole("combobox", { name: "Agent" })).toContainText("Desk");
   await mira.getByLabel("Name", { exact: true }).fill("tickets");
   await mira.getByLabel("Description").fill("Answers tickets");
   await mira.getByLabel("Instructions").fill("Say “Be polite”.");
@@ -474,6 +477,7 @@ test("writes a skill for one agent, which others start with it and only its edit
   await mira.getByRole("tab", { name: "Agents" }).click();
   await expect(mira.getByRole("switch")).toHaveCount(1);
   await expect(mira.getByRole("switch", { name: "Desk" })).toBeDisabled();
+  await expect(mira.getByText("Archive the skill to take it away", { exact: false })).toBeVisible();
 
   // Ana uses Desk and cannot edit it.
   await ana.goto(path);
@@ -483,6 +487,9 @@ test("writes a skill for one agent, which others start with it and only its edit
   for (const name of ["Save changes", "Make team skill", "Archive skill"]) {
     await expect(ana.getByRole("button", { name })).toHaveCount(0);
   }
+  await ana.getByRole("tab", { name: "Agents" }).click();
+  await expect(ana.getByText("No other agent works with it.", { exact: true })).toBeVisible();
+  await expect(ana.getByText("Archive the skill", { exact: false })).toHaveCount(0);
   await ana.goto(helper);
   await message(ana).pressSequentially("/tick");
   await expect(ana.getByText("Loading skills")).toHaveCount(0);

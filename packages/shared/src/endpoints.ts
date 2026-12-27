@@ -599,8 +599,8 @@ export const endpoints = {
     output: skill,
   },
   /**
-   * Shows a Mine skill or one of an agent to everyone, for good. It stays on for that agent. Answers
-   * `skill_exists`.
+   * Shows a Mine skill or one of an agent to everyone, for good. It stays on for that agent, unless
+   * it is archived. Answers `skill_exists`.
    */
   makeTeamSkill: { method: "POST", path: `${skillPath}/team`, input: nothing, output: skill },
   /** Answers `invalid` for all but team skills. */

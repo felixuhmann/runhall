@@ -124,7 +124,8 @@ test("adds a plugin for one agent from its settings, and no other agent has any 
   await expect(server).toHaveCount(0);
   await expect(ana.getByText(/^Ask an admin to add this server/u)).toBeVisible();
   await ana.getByRole("radio", { name: /One agent/u }).press("Space");
-  await expect(ana.getByRole("button", { name: "Install selected" })).toBeDisabled();
+  // Looking at another audience keeps the agent.
+  await expect(who).toContainText("Payroll");
   await who.press("Enter");
   await expect(ana.getByRole("option")).toHaveText([/Cleo/u, /Payroll/u]);
   await ana.getByRole("option", { name: "Payroll" }).click();

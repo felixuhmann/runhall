@@ -559,7 +559,7 @@ export const isOwned = ({ userId, agentId }: Owner) => userId !== null || agentI
 /**
  * Only its person sees a Mine skill, and only those who can use an agent see what it learned. So
  * nobody else can do this. It never goes back. It leaves its plugin, which stays whose it was. An
- * agent that had it as its own keeps it, switched on like any other.
+ * agent that had it as its own keeps it, switched on like any other, unless it is archived.
  */
 export function makeTeamSkill(
   { database }: Runtime,
@@ -1044,7 +1044,7 @@ export async function applySkillUpdate(
   const { source: before } = await enter(
     database,
     shared(actor, workspaceId),
-    async (entry) => (await existing(entry, skillId)).newest,
+    async (entry) => (await editable(entry, skillId)).newest,
   );
   if (before.kind !== "github") {
     throw new Problem("invalid");
