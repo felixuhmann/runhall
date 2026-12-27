@@ -28,6 +28,7 @@ import {
   agentsQuery,
   conversationQuery,
   inboxQuery,
+  markSeen,
   modelChoicesQuery,
   skillsQuery,
   threadsKey,
@@ -76,26 +77,20 @@ export function Thread({
     }
     const read = async () => {
       if (document.visibilityState === "visible") {
-        const inboxKey = inboxQuery(workspace.id).queryKey;
-        client.setQueryData(
-          inboxKey,
-          (inbox) =>
-            inbox && {
-              ...inbox,
-              news: inbox.news.filter(({ thread }) => thread.id !== conversationId),
-            },
-        );
+        markSeen(client, workspace.id, conversationId, through);
         // The inbox can know of something that is not on this screen yet.
         const { queryKey } = conversationQuery(workspace.id, conversationId);
         await client.refetchQueries({ queryKey }, { throwOnError: true });
         const target = { workspaceId: workspace.id, conversationId };
         await call(endpoints.readThread, target, { through });
-        await client.invalidateQueries({ queryKey: inboxKey });
+        await client.invalidateQueries({ queryKey: inboxQuery(workspace.id).queryKey });
       }
     };
     const look = () => {
       // If this fails, the next load of the inbox brings the news back, and this runs again.
-      read().catch(() => undefined);
+      read().catch(() => {
+        markSeen(client, workspace.id, conversationId, "");
+      });
     };
     look();
     document.addEventListener("visibilitychange", look);
