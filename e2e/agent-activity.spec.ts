@@ -60,12 +60,12 @@ test("the page of an agent says how it is and what it changed, without a reload"
 
   const long = `Report ${"about costs ".repeat(12)}`.trim();
   await ask(research, calls("write_page", { title: long, body: "Fell.", readers: "everyone" }));
-  await expect(main(ana).getByRole("link", { name: long })).toBeVisible();
+  await expect(main(ana).getByRole("link", { name: long, exact: true })).toBeVisible();
   await ask(research, calls("ask_person", MONTH));
   await expect(state(ana, "Waiting for a person")).toBeVisible();
   await ana.setViewportSize({ width: 320, height: 640 });
   expect(await ana.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
-  await main(ana).getByRole("link", { name: long }).click();
+  await main(ana).getByRole("link", { name: long, exact: true }).click();
   await expect(ana.getByRole("textbox", { name: "Text", exact: true })).toHaveText("Fell.");
 
   await mira.goto(`${workspace}/agents/${research}`);

@@ -718,6 +718,7 @@ describe.concurrent("the list of conversations", () => {
     await untilRun(member, two, "paused");
     const at = expect.any(String);
     const mine = {
+      agent: { id: expect.any(String), name: "Helper", face: "🤖" },
       title: null,
       shared: false,
       starter: "Member",
@@ -728,8 +729,19 @@ describe.concurrent("the list of conversations", () => {
       place: { kind: "active" },
       revision: expect.any(Number),
     };
-    const second = { id: two.conversationId, question: "Two?", status: "paused", ...mine };
-    const first = { id: one.conversationId, question: long.slice(0, 200), ...mine };
+    const second = {
+      id: two.conversationId,
+      question: "Two?",
+      status: "paused",
+      model: "quotes-and-fails",
+      ...mine,
+    };
+    const first = {
+      id: one.conversationId,
+      question: long.slice(0, 200),
+      model: "steps-0",
+      ...mine,
+    };
     await expect(list(member, workspaceId)).resolves.toEqual({
       conversations: [second, { ...first, status: "complete" }],
       counts: { active: 2, snoozed: 0, settled: 0 },

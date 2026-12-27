@@ -41,29 +41,30 @@ it(`answers in ${FAST_MS} ms among ${COUNT} pages and ${COUNT} threads`, async (
 
   // Copies of the pages, and what they say as the first message of each thread. A number makes each
   // text another one. The meanings are copied too, because reading them all takes the model minutes.
-  await unrestricted(async (tx) => {
-    await tx.$executeRaw`
+  await unrestricted(
+    async (tx) => {
+      await tx.$executeRaw`
       CREATE TEMP TABLE source ON COMMIT DROP AS
       SELECT row_number() OVER (ORDER BY r.title, p.id) - 1 AS n, p.id, r.title, r.body, passage.meaning
       FROM page p JOIN page_revision r ON r.workspace_id = p.workspace_id AND r.page_id = p.id
       JOIN LATERAL (
         SELECT meaning FROM passage WHERE workspace_id = p.workspace_id AND page_id = p.id LIMIT 1
       ) passage ON true WHERE p.workspace_id = ${workspaceId}::uuid`;
-    await tx.$executeRaw`
+      await tx.$executeRaw`
       CREATE TEMP TABLE copy ON COMMIT DROP AS
       SELECT gen_random_uuid() AS id, source.title || ' ' || number AS title, source.body, source.meaning
       FROM generate_series(1, ${COUNT}::int) number
       JOIN source ON source.n = number % (SELECT count(*) FROM source)`;
-    await tx.$executeRaw`
+      await tx.$executeRaw`
       INSERT INTO page (workspace_id, id, access, revision, created_by)
       SELECT ${workspaceId}::uuid, id, 'everyone', 1, ${owner.id}::uuid FROM copy`;
-    await tx.$executeRaw`
+      await tx.$executeRaw`
       INSERT INTO page_revision (workspace_id, page_id, number, title, body, author_id)
       SELECT ${workspaceId}::uuid, id, 1, title, body, ${owner.id}::uuid FROM copy`;
-    await tx.$executeRaw`
+      await tx.$executeRaw`
       UPDATE passage SET meaning = copy.meaning FROM copy
       WHERE workspace_id = ${workspaceId}::uuid AND page_id = copy.id`;
-    await tx.$executeRaw`
+      await tx.$executeRaw`
       WITH thread AS (
         SELECT conversation_id, row_number() OVER (ORDER BY conversation_id) - 1 AS n FROM event
         WHERE workspace_id = ${workspaceId}::uuid AND position = 1
@@ -72,11 +73,13 @@ it(`answers in ${FAST_MS} ms among ${COUNT} pages and ${COUNT} threads`, async (
       FROM thread JOIN source ON source.n = thread.n % (SELECT count(*) FROM source)
       WHERE event.workspace_id = ${workspaceId}::uuid AND event.position = 1
         AND event.conversation_id = thread.conversation_id`;
-    await tx.$executeRaw`
+      await tx.$executeRaw`
       UPDATE passage SET meaning = source.meaning FROM source
       WHERE workspace_id = ${workspaceId}::uuid AND passage.position = 1
         AND passage.meaning IS NULL AND passage.text LIKE '%' || left(source.body, 40) || '%'`;
-  });
+    },
+    { timeout: 60_000 },
+  );
 
   const queries = Object.values(QUERIES)
     .flat()

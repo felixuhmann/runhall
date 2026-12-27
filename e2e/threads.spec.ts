@@ -397,8 +397,9 @@ test("long names push neither the time nor the icon of the model out of a row", 
   for (const width of [1440, 1024, 390]) {
     await mira.setViewportSize({ width, height: 800 });
     await expect(row).toHaveCount(1);
+    // Below 1024 pixels the list moves to the middle, and is drawn anew there.
+    await expect.poll(async () => (await row.boundingBox())?.height).toBe(78);
     const outer = await row.boundingBox();
-    expect(outer?.height).toBe(78);
     for (const part of [row.locator("time"), row.getByRole("img", { name: "obeys" })]) {
       const box = await part.boundingBox();
       const [right, edge] = [
