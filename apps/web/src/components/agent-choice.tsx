@@ -22,11 +22,16 @@ const Named = ({ agent: { face, name } }: { agent: AgentSummary }) => (
   </>
 );
 
-/** Asks which agent a new MCP server is for. Null is every agent, and undefined not chosen yet. */
+/**
+ * Asks which agent something new is for. Null is every agent, which is offered here only for an MCP
+ * server, and undefined is not chosen yet.
+ */
 export function AgentChoice({
+  what,
   value,
   onChange,
 }: {
+  what: "server" | "skill";
   value: string | null | undefined;
   onChange: (agentId: string | null) => void;
 }) {
@@ -34,30 +39,32 @@ export function AgentChoice({
   const agents = (useQuery(agentsQuery(workspace.id)).data ?? []).filter(({ canEdit }) => canEdit);
   const agent = agents.find(({ id }) => id === value);
   const items = [
-    ...(can(workspace.role, "servers.manage")
+    ...(what === "server" && can(workspace.role, "servers.manage")
       ? [{ value: EVERY, name: "Every agent", label: "Every agent" }]
       : []),
     ...agents.map((it) => ({ value: it.id, name: it.name, label: <Named agent={it} /> })),
   ];
   return (
     <FormField
-      label="Who it is for"
+      label={what === "server" ? "Who it is for" : "Agent"}
       hint={
         value === null
           ? "Every agent can work with it, once someone chooses its tools for that agent."
-          : agent
-            ? `Only ${agent.name} can work with it, ${
-                agent.access.kind === "public"
-                  ? "with an account of its own"
-                  : "with the account of whoever talks to it"
-              }.`
-            : "Choose one of the agents you can edit."
+          : !agent
+            ? "Choose one of the agents you can edit."
+            : what === "skill"
+              ? undefined
+              : `Only ${agent.name} can work with it, ${
+                  agent.access.kind === "public"
+                    ? "with an account of its own"
+                    : "with the account of whoever talks to it"
+                }.`
       }
     >
       {(control) => (
         <Select
           items={items}
-          value={value === null ? EVERY : (value ?? null)}
+          value={value === null ? EVERY : (agent?.id ?? null)}
           onValueChange={(next) => {
             onChange(next === EVERY ? null : next);
           }}

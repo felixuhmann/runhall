@@ -96,10 +96,12 @@ function NewAgentForm({ from, onCreated }: Props) {
   const told: AgentInput = {
     ...written,
     model: picked ?? startingModel(choices.data),
-    // A public agent works for everyone, so it gets no skill that only one person sees.
+    // A public agent works for everyone, so it gets no skill that only one person or agent has.
     skillIds:
       kind === "public"
-        ? skillIds.filter((id) => known.some((skill) => skill.id === id && !skill.isMine))
+        ? skillIds.filter((id) =>
+            known.some((skill) => skill.id === id && !skill.isMine && !skill.owner),
+          )
         : skillIds,
   };
   // Created before the default is known, it would have no model.

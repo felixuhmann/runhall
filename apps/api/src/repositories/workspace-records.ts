@@ -84,7 +84,7 @@ export function workspaceRecords(
     readRoles: readRoleRecords(tx, workspaceId),
     connections,
     models: modelRecords(tx, workspaceId),
-    runs: runRecords(tx, workspaceId, queue, skills),
+    runs: runRecords(tx, workspaceId, queue, skills, asThreadReader),
     tasks: taskRecords(tx, workspaceId, queue),
     search: searchRecords(tx, workspaceId),
     requests: requestRecords(tx, workspaceId),

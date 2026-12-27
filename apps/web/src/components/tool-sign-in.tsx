@@ -192,7 +192,7 @@ export function ToolSignIn({ setup, close }: { setup: Setup; close: () => void }
             >
               {setup.kind === "server" ? (
                 <>
-                  <AgentChoice value={agentId} onChange={setAgentId} />
+                  <AgentChoice what="server" value={agentId} onChange={setAgentId} />
                   {field("Server name", name, setName, { maxLength: 80 })}
                   {field("Server address", address, setAddress, {
                     type: "url",

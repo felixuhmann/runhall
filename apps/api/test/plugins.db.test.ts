@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { endpoints } from "@company/shared";
-import type { InstallSkillsInput, PickedModel, Plugin, PreviewSkillsInput } from "@company/shared";
+import type { Audience, PickedModel, Plugin, PreviewSkillsInput } from "@company/shared";
 import { beforeAll, expect, it } from "vite-plus/test";
 import { gitHub, outcome, problem } from "./harness.ts";
 import type { Person } from "./harness.ts";
@@ -8,6 +8,7 @@ import {
   addAgent,
   addSkill,
   edit,
+  installFrom,
   listed,
   pluginFiles,
   skillTeam,
@@ -28,34 +29,11 @@ const link = (path: string) => ({ kind: "github" as const, link: "https://github
 
 const preview = (from: PreviewSkillsInput, person = mira) =>
   person.ask(endpoints.previewSkills, { workspaceId }, from);
-/** Installs what the preview shows: every part, or only the named ones. */
-async function add(
-  from: PreviewSkillsInput,
-  { person = mira, isMine = false, only }: Partial<Options> = {},
-) {
-  const shown = await preview(from, person);
-  const wanted = (name: string) => !only || only.includes(name);
-  const input: InstallSkillsInput = {
-    from:
-      from.kind === "upload"
-        ? from
-        : { kind: "github", source: shown.gitHub!.source, commit: shown.gitHub!.commit },
-    isMine,
-    skills: shown.skills
-      .filter(({ skill }) => skill && wanted(skill.name))
-      .map(({ path, installed }) => {
-        const known = installed.find((it) => it.isMine === isMine);
-        return { path, id: known?.id ?? randomUUID(), base: known?.version ?? null };
-      }),
-    servers: shown.servers
-      .filter(({ name }) => wanted(name))
-      .map(({ name, previous }) => ({ name, base: previous })),
-  };
-  return person.ask(endpoints.installSkills, { workspaceId }, input);
-}
+const add = (from: PreviewSkillsInput, { person = mira, ...rest }: Partial<Options> = {}) =>
+  installFrom(person, workspaceId, from, rest);
 interface Options {
   person: Person;
-  isMine: boolean;
+  audience: Audience;
   only: Array<string>;
 }
 
@@ -164,7 +142,7 @@ it("is the same plugin when it is added again, also from another place", async (
   expect(await one(plugin)).toEqual(before);
 
   const fork = await preview(link("fork/" + plugin));
-  expect(fork.plugin?.installed).toEqual([{ isMine: false, source: before.source }]);
+  expect(fork.plugin?.installed).toEqual([{ audience: { kind: "team" }, source: before.source }]);
   expect(fork.skills[0]?.installed).toMatchObject([{ state: "changed" }]);
   await add(link("fork/" + plugin));
   expect(await one(plugin)).toEqual({
@@ -201,7 +179,7 @@ it("brings back where a version came from together with its text", async () => {
     mira.ask(endpoints.copySkill, target, {
       id: randomUUID(),
       name: unique(),
-      isMine: true,
+      audience: { kind: "mine" },
       version,
     });
   expect((await copyOf(3)).newest.reason).toContain(
@@ -237,7 +215,7 @@ it("offers more parts of a new version and names those it no longer has", async 
       [comes, undefined],
     ]),
   );
-  expect(next.servers).toMatchObject([{ name: parcels, state: "new" }]);
+  expect(next.servers).toMatchObject([{ name: parcels, installed: [] }]);
   const gone = [
     { kind: "skill", name: goes, id: before.skills.find(({ name }) => name === goes)?.id },
     { kind: "server", name: mailbox, id: before.servers[0]?.id },
@@ -261,7 +239,7 @@ it("keeps the rest when one part is removed alone, and goes with its last part",
   expect(await one(plugin)).toMatchObject({ skills: [{ isArchived: true }], servers: [] });
   const again = await preview(from);
   expect(again.skills[0]?.installed).toMatchObject([{ id: target.skillId, archived: true }]);
-  expect(again.servers).toMatchObject([{ state: "new" }]);
+  expect(again.servers).toMatchObject([{ installed: [] }]);
 
   await add(from);
   expect(await one(plugin)).toMatchObject({ skills: [{ isArchived: false }] });
@@ -308,7 +286,9 @@ it("lets a member update and remove a plugin that has only skills", async () => 
 
 it("keeps a Mine plugin to its person, and its servers in one for everyone", async () => {
   const [plugin, skill, server] = [unique(), unique(), unique()];
-  await add(upload(pluginFiles(plugin, { [skill]: "Go" }, [server])), { isMine: true });
+  await add(upload(pluginFiles(plugin, { [skill]: "Go" }, [server])), {
+    audience: { kind: "mine" },
+  });
   const both = await named(plugin);
   const mine = both.find(({ isMine }) => isMine);
   const ours = both.find(({ isMine }) => !isMine);
@@ -350,7 +330,11 @@ it("is another plugin once its name changes, and names the one its parts belong 
   expect((await preview(from)).plugin?.others).toEqual([]);
   gitHub.push("acme/" + plugin, pluginFiles(renamed, { [skill]: "Go" }, [server]));
   const found = await preview(from);
-  expect(found.plugin).toMatchObject({ name: renamed, installed: [], others: [plugin] });
+  expect(found.plugin).toMatchObject({
+    name: renamed,
+    installed: [],
+    others: [{ audience: { kind: "team" }, name: plugin }],
+  });
   expect(found.skills[0]?.installed).toMatchObject([{ plugin, state: "same" }]);
   await add(from, { only: [skill] });
   expect(await one(renamed)).toMatchObject({ skills: [{ name: skill }], servers: [] });

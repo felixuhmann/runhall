@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { endpoints } from "@company/shared";
-import type { SaveSkillInput, Skill } from "@company/shared";
+import type { Audience, SaveSkillInput, Skill } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { outcome, problem, stored, unrestricted, untilBlocked } from "./harness.ts";
 import type { Person } from "./harness.ts";
@@ -45,16 +45,18 @@ const textOf = async (reader: Person, target: Target, number: number, path: stri
 
 const unique = () => "s" + randomUUID().slice(0, 8);
 
+const team: Audience = { kind: "team" };
+const mine: Audience = { kind: "mine" };
 const makeWith = (change: object) =>
   outcome(
     mira.call(
       endpoints.createSkill,
       { workspaceId, skillId: randomUUID() },
-      { ...written(unique()), isMine: false, files: [], ...change },
+      { ...written(unique()), audience: team, files: [], ...change },
     ),
   );
 const file = (path: string) => ({ path, content: base64("x"), isExecutable: false });
-const copyOf = (name: string) => ({ id: randomUUID(), name, isMine: true, version: 1 });
+const copyOf = (name: string) => ({ id: randomUUID(), name, audience: mine, version: 1 });
 const megabytes = (count: number) => new Uint8Array(count * 1_000_000);
 
 describe("a skill written by hand", () => {
@@ -63,7 +65,7 @@ describe("a skill written by hand", () => {
     const name = unique();
     const input = {
       ...written(name),
-      isMine: false,
+      audience: team,
       files: [
         { path: "references/guide.md", content: base64("Read me"), isExecutable: false },
         { path: "check.sh", content: base64("echo"), isExecutable: true },
@@ -98,12 +100,12 @@ describe("a skill written by hand", () => {
 
   it("is not taken for another one that was sent with its ID", async () => {
     const target = { workspaceId, skillId: randomUUID() };
-    const input = { ...written(unique()), isMine: false, files: [file("a.md")] };
+    const input = { ...written(unique()), audience: team, files: [file("a.md")] };
     await mira.ask(endpoints.createSkill, target, input);
     for (const change of [
       { body: "Second" },
       { description: "Second" },
-      { isMine: true },
+      { audience: mine },
       { files: [] },
       { files: [{ ...file("a.md"), content: base64("y") }] },
       { files: [{ ...file("a.md"), isExecutable: true }] },
@@ -124,13 +126,17 @@ describe("a skill written by hand", () => {
     const from = upload({ "SKILL.md": markdown(installed) });
     for (const send of [
       () =>
-        mira.call(endpoints.createSkill, target, { ...written(created), isMine: false, files: [] }),
+        mira.call(endpoints.createSkill, target, {
+          ...written(created),
+          audience: team,
+          files: [],
+        }),
       () => mira.call(endpoints.copySkill, source, copy),
       () =>
         mira.call(
           endpoints.installSkills,
           { workspaceId },
-          { from, servers: [], isMine: false, skills: chosen },
+          { from, servers: [], audience: team, skills: chosen },
         ),
     ]) {
       const answers = await unrestricted(async (tx) => {
@@ -174,22 +180,22 @@ describe("a skill written by hand", () => {
   it("shares its name with no other skill that the person sees, until that is archived", async () => {
     const name = unique();
     const first = await addSkill(mira, workspaceId, name);
-    const make = (maker: Person, isMine: boolean) =>
+    const make = (maker: Person, audience: Audience) =>
       outcome(
         maker.call(
           endpoints.createSkill,
           { workspaceId, skillId: randomUUID() },
-          { ...written(name), isMine, files: [] },
+          { ...written(name), audience, files: [] },
         ),
       );
-    await expect(make(jay, false)).resolves.toEqual(problem(409, "skill_exists"));
-    await expect(make(jay, true)).resolves.toEqual(problem(409, "skill_exists"));
+    await expect(make(jay, team)).resolves.toEqual(problem(409, "skill_exists"));
+    await expect(make(jay, mine)).resolves.toEqual(problem(409, "skill_exists"));
     const other = await addSkill(jay, workspaceId, unique());
     await expect(
       outcome(jay.call(endpoints.saveSkill, other, { ...inputOf(await read(jay, other)), name })),
     ).resolves.toEqual(problem(409, "skill_exists"));
     await mira.ask(endpoints.archiveSkill, first, null);
-    const [status] = await make(jay, false);
+    const [status] = await make(jay, team);
     expect(status).toBe(200);
     await expect(outcome(mira.call(endpoints.unarchiveSkill, first, null))).resolves.toEqual(
       problem(409, "skill_exists"),
@@ -204,7 +210,7 @@ describe("a skill written by hand", () => {
           maker.call(
             endpoints.createSkill,
             { workspaceId, skillId: randomUUID() },
-            { ...written(name), isMine: false, files: [] },
+            { ...written(name), audience: team, files: [] },
           ),
         ),
       ),
@@ -220,7 +226,7 @@ describe("a skill written by hand", () => {
 describe("saving a skill", () => {
   it("keeps a name that a team skill has too, and takes no new one like that", async () => {
     const name = unique();
-    const his = await addSkill(jay, workspaceId, name, { isMine: true });
+    const his = await addSkill(jay, workspaceId, name, { audience: mine });
     // Mira cannot see that Jay has one of this name.
     await addSkill(mira, workspaceId, name);
     const saved = await edit(jay, his, { body: "Changed" });
@@ -342,7 +348,7 @@ describe("saving a skill", () => {
 describe("a Mine skill", () => {
   it("is there for its owner only", async () => {
     const name = unique();
-    const target = await addSkill(jay, workspaceId, name, { isMine: true });
+    const target = await addSkill(jay, workspaceId, name, { audience: mine });
     expect(await listed(jay, workspaceId)).toContain(name);
     expect(await listed(mira, workspaceId)).not.toContain(name);
     const old = { ...target, number: "1" };
@@ -362,7 +368,7 @@ describe("a Mine skill", () => {
   it("becomes a team skill when its owner says so, unless the name is taken", async () => {
     const name = unique();
     // Mira cannot see that Jay has one of this name.
-    const his = await addSkill(jay, workspaceId, name, { isMine: true });
+    const his = await addSkill(jay, workspaceId, name, { audience: mine });
     const hers = await addSkill(mira, workspaceId, name);
     await expect(outcome(jay.call(endpoints.makeTeamSkill, his, null))).resolves.toEqual(
       problem(409, "skill_exists"),
@@ -375,7 +381,7 @@ describe("a Mine skill", () => {
   });
 
   it("is never on for a public agent, and never for every agent", async () => {
-    const hers = await addSkill(mira, workspaceId, unique(), { isMine: true });
+    const hers = await addSkill(mira, workspaceId, unique(), { audience: mine });
     const { skillId } = hers;
     const agentId = await addAgent(jay, workspaceId, null, [], "public");
     await expect(
@@ -467,7 +473,7 @@ describe("switching a skill on", () => {
   });
 
   it("keeps a skill of someone else that another editor cannot see", async () => {
-    const his = await addSkill(jay, workspaceId, unique(), { isMine: true });
+    const his = await addSkill(jay, workspaceId, unique(), { audience: mine });
     const agentId = await addAgent(jay, workspaceId, null, [his.skillId]);
     const target = { workspaceId, agentId };
     const { newest, name, face } = await mira.ask(endpoints.agent, target, null);
@@ -520,7 +526,7 @@ it("copies a skill with its files under a new name", async () => {
   const name = unique();
   const target = await addSkill(mira, workspaceId, name, { files: { "a.md": "A" } });
   const id = randomUUID();
-  const input = { id, name: name + "-2", isMine: true, version: 1 };
+  const input = { id, name: name + "-2", audience: mine, version: 1 };
   // The copy is of what Jay had on his screen.
   await edit(mira, target, { body: "Newer", files: [] });
   const copy = await jay.ask(endpoints.copySkill, target, input);
@@ -531,7 +537,7 @@ it("copies a skill with its files under a new name", async () => {
     newest: { number: 1, body: "Go", reason: `Copied from ${name}, version 1` },
   });
   await expect(jay.ask(endpoints.copySkill, target, input)).resolves.toEqual(copy);
-  for (const change of [{ name: name + "-3" }, { isMine: false }, { version: 2 }]) {
+  for (const change of [{ name: name + "-3" }, { audience: team }, { version: 2 }]) {
     await expect(
       outcome(jay.call(endpoints.copySkill, target, { ...input, ...change })),
     ).resolves.toEqual(problem(409, "already_created"));

@@ -1,17 +1,9 @@
 import type { SkillVersion } from "@company/shared";
-import { useId, useState } from "react";
+import { useState } from "react";
 import type { ReactNode } from "react";
 import { FormField } from "@/components/form-field";
 import { FilesField } from "@/components/skill-files";
-import {
-  Field,
-  FieldContent,
-  FieldDescription,
-  FieldLabel,
-  FieldTitle,
-} from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Textarea } from "@/components/ui/textarea";
 import { skillProblemsOf } from "@/lib/skills";
 import type { SkillValues } from "@/lib/skills";
@@ -120,54 +112,5 @@ export function SkillForm({
       </fieldset>
       {children}
     </form>
-  );
-}
-
-const audiences = [
-  {
-    value: "team",
-    title: "Team",
-    text: "Everyone in the workspace sees it, can start it and can manage it. Every agent can find it.",
-  },
-  {
-    value: "mine",
-    title: "Mine",
-    text: "Only you see it. It works in your own threads with private agents, never with a public agent.",
-  },
-] as const;
-
-/** Whom a new skill is for. */
-export function SkillAudience({
-  isMine,
-  onChange,
-}: {
-  isMine: boolean;
-  onChange: (isMine: boolean) => void;
-}) {
-  const id = useId();
-  return (
-    <Field>
-      <FieldTitle id={id}>Who it is for</FieldTitle>
-      <RadioGroup
-        aria-labelledby={id}
-        value={isMine ? "mine" : "team"}
-        onValueChange={(next) => {
-          onChange(next === "mine");
-        }}
-      >
-        {audiences.map(({ value, title, text }) => (
-          <FieldLabel key={value} htmlFor={`${id}-${value}`}>
-            <Field orientation="horizontal">
-              <FieldContent>
-                <FieldTitle>{title}</FieldTitle>
-                <FieldDescription>{text}</FieldDescription>
-              </FieldContent>
-              <RadioGroupItem id={`${id}-${value}`} value={value} />
-            </Field>
-          </FieldLabel>
-        ))}
-      </RadioGroup>
-      <FieldDescription>You can make your own skill a team skill later.</FieldDescription>
-    </Field>
   );
 }

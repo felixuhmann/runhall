@@ -462,7 +462,7 @@ describe("what an agent changes", () => {
         { workspaceId },
         {
           from: { kind: "github", source: { ...source, path: "" }, commit },
-          isMine: path === own,
+          audience: { kind: path === own ? "mine" : "team" },
           servers: [],
           skills: [{ id: randomUUID(), base: null, path }],
         },
@@ -498,9 +498,9 @@ describe("what an agent changes", () => {
     expect(lessonsIn(refused.events)).toEqual([]);
   });
 
-  it.each([false, true])(
-    "leaves a plugin unchanged when learning from it (Mine: %s)",
-    async (isMine) => {
+  it.each(["team", "mine"] as const)(
+    "leaves a plugin unchanged when learning from it (%s)",
+    async (kind) => {
       const name = unique();
       const path = "skills/" + name;
       const from = upload({
@@ -513,7 +513,7 @@ describe("what an agent changes", () => {
       const [installed] = await mira.ask(
         endpoints.installSkills,
         { workspaceId },
-        { from, isMine, skills: [{ id: randomUUID(), base: null, path }], servers: [] },
+        { from, audience: { kind }, skills: [{ id: randomUUID(), base: null, path }], servers: [] },
       );
       const skillId = installed?.id ?? "";
       const agentId = await make(mira, "private", [skillId]);
@@ -526,11 +526,13 @@ describe("what an agent changes", () => {
         number: 1,
         body: "Sort by date.",
       });
-      expect(lessonsIn(events)).toMatchObject(isMine ? [] : [{ name, change: { isNew: true } }]);
+      expect(lessonsIn(events)).toMatchObject(
+        kind === "mine" ? [] : [{ name, change: { isNew: true } }],
+      );
       expect(events.at(-1)).toMatchObject({
-        text: expect.stringContaining(isMine ? "Make a copy" : "Saved a changed copy"),
+        text: expect.stringContaining(kind === "mine" ? "Make a copy" : "Saved a changed copy"),
       });
-      expect(await skillsNamed(workspaceId, name)).toHaveLength(isMine ? 1 : 2);
+      expect(await skillsNamed(workspaceId, name)).toHaveLength(kind === "mine" ? 1 : 2);
     },
   );
 

@@ -931,7 +931,7 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
     { workspaceId },
     {
       from: upload(pluginFiles("post", { stamps: "Go" }, ["mailbox"])),
-      isMine: false,
+      audience: { kind: "team" },
       skills: [{ path: "skills/stamps", id: randomUUID(), base: null }],
       servers: [{ name: "mailbox", base: null }],
     },

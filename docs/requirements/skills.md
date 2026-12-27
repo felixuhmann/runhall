@@ -15,7 +15,7 @@ Draft · Next · [Source](../meetings/2026-12-26/decisions.md#skill)
 As a teammate, I want to reuse an existing playbook so teams can bring their own methods.
 
 1. In Connections → Skills, I add a skill from a public GitHub link, by upload or by hand. Before it is installed I see its instructions, every file, which files are scripts and what else it says it needs.
-2. A skill is for the team or only mine. Nobody else finds mine, and a public agent never uses it. What a public agent learned is its own.
+2. A skill is for the team, only mine or for one agent. Nobody else finds mine, and a public agent never uses it. Whoever can edit an agent adds and changes the skills for it alone. They are always on there, and no other agent finds them, even one of the same person. What a public agent learned is its own.
 3. I switch a skill on for some agents or for all. An agent loads it when a task matches, and finds other team skills by searching. I start any skill I can see with `/`, with my words after it.
 4. A run keeps the version it began with. The next one takes the newest.
 5. A skill from GitHub stays at its commit. When there is a newer one, I see what changes before I apply it. To change it myself, I make a copy.

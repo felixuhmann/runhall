@@ -277,7 +277,7 @@ describe("the computer of an agent", () => {
         name,
         description: "Counts lines",
         body: "Run scripts/count.sh.",
-        isMine: false,
+        audience: { kind: "team" },
         files: [
           {
             path: "scripts/count.sh",

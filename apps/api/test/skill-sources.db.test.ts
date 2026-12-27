@@ -28,9 +28,9 @@ const refused = async (input: PreviewSkillsInput) => {
   expect(status).toBe(422);
   return body;
 };
-const install = (from: InstallSkillsInput["from"], paths: Array<string>, isMine = false) => ({
+const install = (from: InstallSkillsInput["from"], paths: Array<string>) => ({
   from,
-  isMine,
+  audience: { kind: "team" as const },
   servers: [] as InstallSkillsInput["servers"],
   skills: paths.map((path) => ({ id: randomUUID(), base: null, path })),
 });
@@ -103,7 +103,13 @@ describe("installing from GitHub", () => {
     });
     await expect(jay.ask(endpoints.installSkills, { workspaceId }, input)).resolves.toEqual([made]);
     await expect(
-      outcome(jay.call(endpoints.installSkills, { workspaceId }, { ...input, isMine: true })),
+      outcome(
+        jay.call(
+          endpoints.installSkills,
+          { workspaceId },
+          { ...input, audience: { kind: "mine" } },
+        ),
+      ),
     ).resolves.toEqual(problem(409, "already_created"));
     expect(gitHub.requests.filter((path) => path.startsWith(repository))).toEqual([
       `${repository}/zip/HEAD`,
@@ -167,7 +173,7 @@ it("previews an unresolved plugin host and checks it only when selected", async 
   const name = unique();
   const address = "https://" + name + ".invalid/mcp";
   const from = upload(pluginFiles(name, address));
-  expect((await preview(from)).servers).toEqual([{ name, address, state: "new", previous: null }]);
+  expect((await preview(from)).servers).toEqual([{ name, address, installed: [] }]);
   await expect(
     mira.ask(
       endpoints.installSkills,
@@ -265,7 +271,7 @@ it("updates one plugin across commits, keeps skills pinned and drops accounts at
   gitHub.push(repo, first);
   const read = async () => {
     const shown = await preview(linkTo(repo));
-    const previous = shown.servers[0]!.previous;
+    const previous = shown.servers[0]!.installed[0];
     const known = shown.skills[0]!.installed[0];
     return {
       previous,
@@ -273,7 +279,7 @@ it("updates one plugin across commits, keeps skills pinned and drops accounts at
       input: {
         ...install({ kind: "github", ...shown.gitHub! }, []),
         skills: [{ path, id: known?.id ?? randomUUID(), base: known?.version ?? null }],
-        servers: [{ name, base: previous && { id: previous.id, address: previous.address } }],
+        servers: [{ name, base: previous ? { id: previous.id, address: previous.address } : null }],
       },
     };
   };
@@ -328,15 +334,16 @@ it("requires confirmation to adopt a manually added server", async () => {
   );
   const from = upload(pluginFiles(name, address));
   const input = install(from, []);
-  expect((await preview(from)).servers[0]?.previous).toEqual({ id: serverId, address });
+  expect((await preview(from)).servers[0]?.installed).toEqual([
+    { id: serverId, address, audience: { kind: "team" }, state: "manual" },
+  ]);
   const save = (base: { id: string; address: string } | null) =>
     mira.ask(endpoints.installSkills, { workspaceId }, { ...input, servers: [{ name, base }] });
   await expect(save(null)).rejects.toThrow("changed_elsewhere");
   await save({ id: serverId, address });
-  expect((await preview(from)).servers[0]).toMatchObject({
-    state: "same",
-    previous: { id: serverId },
-  });
+  expect((await preview(from)).servers[0]?.installed).toMatchObject([
+    { id: serverId, state: "same" },
+  ]);
 });
 
 it("previews servers with skills, validates the choices and installs once or not at all", async () => {
@@ -362,8 +369,8 @@ it("previews servers with skills, validates the choices and installs once or not
   gitHub.push(repo, { ...plugin, [path + "/SKILL.md"]: markdown(name) });
   const shown = await preview(linkTo(repo));
   expect(shown.servers).toEqual([
-    { name: "Mail", address, state: "new", previous: null },
-    { name: "Other", address: modelServer.origin + "/mail", state: "new", previous: null },
+    { name: "Mail", address, installed: [] },
+    { name: "Other", address: modelServer.origin + "/mail", installed: [] },
   ]);
   expect(shown.skipped.map((item) => item.path)).toEqual([
     "mcp.json · Local",
@@ -407,9 +414,11 @@ it("previews servers with skills, validates the choices and installs once or not
   const fork = "another/" + name;
   gitHub.push(fork, plugin);
   expect(await preview(linkTo(fork))).toMatchObject({
-    servers: [{ state: "same" }, { state: "new" }],
+    servers: [{ installed: [{ state: "same" }] }, { installed: [] }],
     plugin: {
-      installed: [{ isMine: false, source: { kind: "github", owner: "test", repo: name } }],
+      installed: [
+        { audience: { kind: "team" }, source: { kind: "github", owner: "test", repo: name } },
+      ],
     },
   });
   const renamed = pluginFiles(name, address);
@@ -457,7 +466,10 @@ describe("installing an upload", () => {
       expect(found.gitHub).toBeNull();
       const [item] = found.skills;
       expect(item?.skill?.name).toBe(name);
-      const input = install(from, [item?.path ?? "?"], true);
+      const input = {
+        ...install(from, [item?.path ?? "?"]),
+        audience: { kind: "mine" as const },
+      };
       const [made] = await jay.ask(endpoints.installSkills, { workspaceId }, input);
       expect(made).toMatchObject({ name, isMine: true, source: { kind: "uploaded" } });
       expect(await listed(mira, workspaceId)).not.toContain(name);
@@ -642,7 +654,7 @@ it("changes a skill from GitHub only through its source, and a copy of it freely
   const copy = await jay.ask(endpoints.copySkill, target, {
     id,
     name: name + "-ours",
-    isMine: false,
+    audience: { kind: "team" },
     version: 1,
   });
   expect(copy.newest).toMatchObject({

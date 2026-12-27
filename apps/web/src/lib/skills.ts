@@ -1,5 +1,6 @@
 import { createSkillInput, SKILL_MEGABYTES, STARTED_SKILL_LIMIT, textOf } from "@company/shared";
 import type {
+  Audience,
   PluginSource,
   SaveSkillInput,
   Skill,
@@ -13,6 +14,20 @@ export const skillPath = (workspaceId: string, skillId: string) =>
   `${skillsPath(workspaceId)}/${skillId}`;
 
 export const pluginsPath = (workspaceId: string) => `/w/${workspaceId}/connections/plugins`;
+
+/** Whom something new is for, also while the agent is not chosen yet. */
+export type AudienceChoice = Audience | { kind: "agent"; agentId: null };
+
+export const isChosen = (audience: AudienceChoice): audience is Audience =>
+  audience.kind !== "agent" || audience.agentId !== null;
+
+export const isSameAudience = (one: AudienceChoice, other: AudienceChoice) =>
+  one.kind === other.kind &&
+  (one.kind !== "agent" || other.kind !== "agent" || one.agentId === other.agentId);
+
+/** Where someone adds a skill or a plugin for `agentId`, or for the audience that has it already. */
+export const audienceSearch = (audience: AudienceChoice) =>
+  "?for=" + (audience.kind === "agent" ? audience.agentId : audience.kind);
 
 export type SkillFileInput = SaveSkillInput["files"][number];
 

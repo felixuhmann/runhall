@@ -10,7 +10,7 @@ A skill says how one kind of task is done, with the files that belong to it. Peo
 - `requires` names the servers a skill needs. Open a skill or type its slash command to connect your account. On the Agents tab, check the account the agent uses, including a public agent’s workspace default. A person who cannot edit the agent sees whom to ask.
 - `github` shows what is behind a link, marks scripts and installs the commit it showed.
 - `update` looks for a newer commit, shows what changes and applies it when someone says so.
-- `team` and `mine` decide who sees it. Mine can become a team skill, not the other way round.
+- `team`, `mine` and `one-agent` decide who sees it and who works with it. The last two can become a team skill, not the other way round.
 - `agents` switches it on for one agent or for every agent. The settings of an agent do the same.
 - `load` lets an agent read a switched-on skill, and `find` lets it search the other team skills.
 - `slash` starts one with `/` and its name, also one that the agent does not have.
@@ -22,7 +22,7 @@ A skill says how one kind of task is done, with the files that belong to it. Peo
 
 ## How to get to it (user POV)
 
-- Choose `Connections` in the sidebar, above `Settings`. It opens on `Skills`, with `Team`, `Mine`, `Learned by agents` and `Archived` below each other. `Add skill` at the top right leads to `From GitHub`, `Upload` and `Write`.
+- Choose `Connections` in the sidebar, above `Settings`. It opens on `Skills`, with `Team`, `Mine`, `For one agent` and `Archived` below each other. `Add skill` at the top right leads to `From GitHub`, `Upload` and `Write`.
 - A skill has the tabs `Skill`, `Agents` and `Versions`, and `Download` at the top right. `Make a copy`, `Make team skill` and `Archive skill` stand at the end of `Skill`.
 - In a message box, type `/` or choose the button with the slash. Arrow keys move, Enter or Tab takes one, Escape closes the list.
 - Under a message, `Started weekly-report, version 1` leads to the skill. `Used 1 skill` opens to what the agent loaded.
@@ -53,6 +53,7 @@ push() { curl -sX PUT "$GITHUB/acme/skills/main" --json "$1"; }
 - **Update.** Push other instructions for `invoices`. The skill stays as it is. Choose `Look for updates`, then `See what changes`. The dialog has scripts first. Push again and let Ana choose `Look for updates` while the dialog is open. It keeps its commit and its text. `Not now` changes nothing. `Apply update` makes version 2 with what the dialog showed. A file that only became executable says `Now executable`.
 - **Refusals.** `https://github.com/acme/missing` says that there is no public repository or branch. A file that is no zip says that it is damaged. A second `invoices` says that another skill has the name. None of them adds anything to the list.
 - **Mine.** As Ana, write `my-notes` with `Mine`. Her list and her `/` have it. Mira’s have not, although she owns the workspace, and its address gives her `This item is unavailable`. In `Agents`, the switch of a public agent is off and locked, and says `A public agent uses no skill that is only yours.`
+- **One agent.** As Ana, make the private agents Payroll and Cleo. In the settings of Payroll choose `Add skill` under `Skills`, then `Write`. `One agent` and Payroll are chosen already. Name it `payslips` with `Say “Payslip method”.` The page says `Only for Payroll`, and so does the list under `For one agent`. In the settings of Payroll the skill is on and locked. With `use_model skilled`, `load payslips` works in Payroll. In Cleo it says that there is no such skill, `/` does not offer it, and `Agents` on the skill names only Payroll. As Mira, make a public agent Desk and add `tickets` for it. Ana reads it and starts it with `/`, but has no `Save changes`, `Archive skill` or `Restore`, and reads who changes it. `One agent` offers her no Desk.
 - **Archive.** Choose `Archive skill` on `invoices` and `confirm mira "Archive skill"`. It moves to `Archived`, `/` no longer offers it, and a thread that used it still names it. `Bring back` switches it on again where it was. With unsaved text, `Archive skill` first asks `Leave without saving?`. When Ana archives a skill that Mira is writing in, her text stays on screen, and she can save it after `Bring back`.
 - **Proof.** Run `app proof mira skills/offer`, `app proof mira skills/changes`, `app proof mira skills/thread`, `app proof mira skills/versions`, `app proof ana skills/mine` and `app proof ana skills/slash-phone`.
 

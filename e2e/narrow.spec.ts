@@ -54,7 +54,7 @@ test("long names fit a narrow screen, and the table keeps its headings", async (
       name: "w".repeat(64),
       description: LONG,
       body: LONG,
-      isMine: false,
+      audience: { kind: "team" },
       files: [{ path: LONG + ".md", content: "", isExecutable: false }],
     },
   );

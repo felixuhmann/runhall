@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { endpoints } from "@company/shared";
-import type { PickedModel } from "@company/shared";
+import type { Audience, PickedModel, PreviewSkillsInput } from "@company/shared";
 import { zipSync } from "fflate";
 import type { Zippable } from "fflate";
 import { z } from "zod";
@@ -36,14 +37,14 @@ export async function addSkill(
   }: {
     body?: string;
     description?: string;
-    isMine?: boolean;
+    audience?: Audience;
     files?: Record<string, string | Uint8Array>;
   } = {},
 ) {
   const target = { workspaceId, skillId: randomUUID() };
   await author.ask(endpoints.createSkill, target, {
     ...written(name),
-    isMine: false,
+    audience: { kind: "team" },
     ...change,
     files: Object.entries(files).map(([path, content]) => ({
       path,
@@ -52,6 +53,45 @@ export async function addSkill(
     })),
   });
   return target;
+}
+
+/** Installs what the preview shows: every part, or only the named ones. */
+export async function installFrom(
+  person: Person,
+  workspaceId: string,
+  from: PreviewSkillsInput,
+  { audience = { kind: "team" }, only }: { audience?: Audience; only?: Array<string> } = {},
+) {
+  const shown = await person.ask(endpoints.previewSkills, { workspaceId }, from);
+  const source = from.kind === "upload" ? from : shown.gitHub && { ...from, ...shown.gitHub };
+  if (!source) {
+    throw new Error("The preview names no commit");
+  }
+  const wanted = (name: string) => !only || only.includes(name);
+  const isHere = (it: { audience: Audience }) => isDeepStrictEqual(it.audience, audience);
+  // Servers are never Mine: those of a Mine plugin are for everyone.
+  const isServerHere = (it: { audience: Audience }) =>
+    audience.kind === "mine" ? it.audience.kind === "team" : isHere(it);
+  return person.ask(
+    endpoints.installSkills,
+    { workspaceId },
+    {
+      from: source,
+      audience,
+      skills: shown.skills
+        .filter(({ skill }) => skill && wanted(skill.name))
+        .map(({ path, installed }) => {
+          const known = installed.find(isHere);
+          return { path, id: known?.id ?? randomUUID(), base: known?.version ?? null };
+        }),
+      servers: shown.servers
+        .filter(({ name }) => wanted(name))
+        .map(({ name, installed }) => {
+          const known = installed.find(isServerHere);
+          return { name, base: known ? { id: known.id, address: known.address } : null };
+        }),
+    },
+  );
 }
 
 export async function addAgent(

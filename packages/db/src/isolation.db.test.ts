@@ -2488,20 +2488,132 @@ describe("a skill", () => {
     await expect(filesLeft(own)).resolves.toBe(0);
   });
 
-  it("cannot belong to a private agent, or to an agent and a person", async () => {
+  it("cannot belong to an agent and a person", async () => {
     const helper = await agent(inTeam(ana));
-    const id = randomUUID();
-    for (const [owner, refused] of [
-      [{ agentId: helper }, /[Ff]oreign ?[Kk]ey/u],
-      [{ agentId: helper, userId: ana }, /skill_has_one_owner/u],
-      [{ agentId: helper, agentKind: "private" }, /skill_agent_is_public/u],
+    const row = { ...skillRow(inTeam(ana), randomUUID(), ana), agentId: helper };
+    await expect(unrestricted((tx) => tx.skill.createMany({ data: row }))).rejects.toThrow(
+      /skill_has_one_owner/u,
+    );
+    const plugin = { workspaceId: team, id: randomUUID(), name: "Post", source: {} };
+    await expect(
+      unrestricted((tx) =>
+        tx.plugin.createMany({ data: { ...plugin, userId: ana, agentId: helper } }),
+      ),
+    ).rejects.toThrow(/plugin_has_one_owner/u);
+  });
+
+  it("of one agent, and its plugin, is kept from every other agent of the same people", async () => {
+    const sam = await person();
+    await inScope(db, inTeam(mira), (tx) =>
+      addMembers(tx, team, [{ userId: sam, role: "member" }]),
+    );
+    const editors = await role(inTeam(mira), [ana]);
+    const users = await role(inTeam(mira), [sam]);
+    const [payroll, cleo] = [await agent(inTeam(ana)), await agent(inTeam(ana))];
+    const desk = await publicAgent(inTeam(mira), { reads: [users], edits: [editors] });
+    const other = await publicAgent(inTeam(mira));
+    const add = async (scope: Parameters<typeof inScope>[1], by: string, agentId: string) => {
+      const [id, pluginId] = [randomUUID(), randomUUID()];
+      const author = { userId: by, workspaceId: team };
+      await inScope(db, scope, async (tx) => {
+        await tx.plugin.createMany({
+          data: { workspaceId: team, id: pluginId, agentId, name: "post-" + id, source: {} },
+        });
+        await tx.skill.createMany({
+          data: { ...skillRow(author, id, null), agentId, pluginId, pluginFolder: id },
+        });
+        await tx.skillVersion.createMany({ data: skillVersion(author, id, 1) });
+        await tx.skillFile.createMany({ data: skillFile(team, id, "notes.md") });
+      });
+      return { id, pluginId };
+    };
+    const privately = (agentId: string) => ({ ...inTeam(ana), actorId: agentId });
+    const ofPayroll = await add(inTeam(ana), ana, payroll);
+    const ofDesk = await add(inTeam(ana), ana, desk);
+    for (const [scope, by, agentId] of [
+      // Whoever only uses it, or does not see it.
+      [inTeam(sam), sam, desk],
+      [inTeam(sam), sam, payroll],
+      // An agent adds nothing for itself or for another one.
+      [privately(cleo), cleo, payroll],
+      [privately(payroll), payroll, payroll],
+      [as(desk), desk, desk],
     ] as const) {
-      await expect(
-        unrestricted((tx) =>
-          tx.skill.createMany({ data: { ...skillRow(inTeam(ana), id, null), ...owner } }),
-        ),
-      ).rejects.toThrow(refused);
+      await expect(add(scope, by, agentId)).rejects.toThrow(/row-level security/u);
     }
+    // Without a plugin only the desk adds one for itself, which is how it learns.
+    const learn = (scope: Parameters<typeof inScope>[1], by: string, agentId: string) =>
+      inScope(db, scope, async (tx) => {
+        const [id, author] = [randomUUID(), { userId: by, workspaceId: team }];
+        await tx.skill.createMany({ data: { ...skillRow(author, id, null), agentId } });
+        await tx.skillVersion.createMany({ data: skillVersion(author, id, 1) });
+      });
+    for (const [scope, by, agentId] of [
+      [inTeam(sam), sam, desk],
+      [inTeam(sam), sam, payroll],
+      [privately(cleo), cleo, payroll],
+      [privately(payroll), payroll, payroll],
+      [as(other), other, desk],
+    ] as const) {
+      await expect(learn(scope, by, agentId)).rejects.toThrow(/row-level security/u);
+    }
+    await learn(as(desk), desk, desk);
+
+    const sees = async (
+      scope: Parameters<typeof inScope>[1],
+      { id, pluginId }: typeof ofPayroll,
+    ) => [
+      ...(await counts(scope, id)),
+      await inScope(db, scope, (tx) => tx.plugin.count({ where: { id: pluginId } })),
+    ];
+    const [all, nothing] = [
+      [1, 1, 1, 1],
+      [0, 0, 0, 0],
+    ];
+    for (const [scope, first, second] of [
+      [inTeam(ana), all, all],
+      [inTeam(sam), nothing, all],
+      // An admin edits every agent.
+      [inTeam(kim), all, all],
+      [privately(payroll), all, nothing],
+      [privately(cleo), nothing, nothing],
+      [as(desk, ana), nothing, all],
+      [as(other, ana), nothing, nothing],
+    ] as const) {
+      await expect(sees(scope, ofPayroll)).resolves.toEqual(first);
+      await expect(sees(scope, ofDesk)).resolves.toEqual(second);
+    }
+
+    const next = (scope: Parameters<typeof inScope>[1], by: string, id: string) =>
+      inScope(db, scope, async (tx) => {
+        const author = { userId: by, workspaceId: team };
+        await tx.skillVersion.createMany({ data: skillVersion(author, id, 2) });
+      });
+    const change = (scope: Parameters<typeof inScope>[1], { id, pluginId }: typeof ofPayroll) =>
+      inScope(db, scope, async (tx) => [
+        (await tx.skill.updateMany({ where: { id }, data: { archivedAt: new Date() } })).count,
+        (await tx.plugin.deleteMany({ where: { id: pluginId } })).count,
+      ]);
+    for (const [scope, by, part] of [
+      // Sam uses the desk. The desk itself does not change what someone added for it.
+      [inTeam(sam), sam, ofDesk],
+      [as(desk), desk, ofDesk],
+      [privately(payroll), payroll, ofPayroll],
+      [privately(cleo), cleo, ofPayroll],
+    ] as const) {
+      await expect(next(scope, by, part.id)).rejects.toThrow(/row-level security/u);
+      await expect(
+        inScope(db, scope, (tx) =>
+          tx.skillFile.createMany({ data: skillFile(team, part.id, "more.md") }),
+        ),
+      ).rejects.toThrow(/row-level security/u);
+      await expect(change(scope, part)).resolves.toEqual([0, 0]);
+    }
+    await next(inTeam(ana), ana, ofDesk.id);
+    await inScope(db, inTeam(mira), (tx) => tx.agent.deleteMany({ where: { id: desk } }));
+    await expect(sees(inTeam(ana), ofDesk)).resolves.toEqual(nothing);
+    await expect(filesLeft(ofDesk.id)).resolves.toBe(0);
+    await expect(sees(inTeam(ana), ofPayroll)).resolves.toEqual(all);
   });
 
   it("cannot be given to another person", async () => {

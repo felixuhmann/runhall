@@ -235,7 +235,7 @@ export function listServers(
 }
 
 /** Owners and admins manage what every agent has, and whoever can edit an agent what only it has. */
-async function checkManages({ records, role }: Entry, agentId: string | null) {
+export async function checkManages({ records, role }: Entry, agentId: string | null) {
   const allowed =
     agentId === null
       ? can(role, "servers.manage")
@@ -312,22 +312,29 @@ async function saveServer(
   }
   return null;
 }
-/** The manifest key is the server name. A manual entry needs explicit confirmation before adoption. */
-export function offeredServer(
+/**
+ * What a server of a plugin is already, among those of one agent or among those for every agent. The
+ * manifest key is the server name. A manual entry needs explicit confirmation before adoption.
+ */
+export function installedServer(
   servers: Array<Installed>,
-  plugin: string,
-  offer: { name: string; address: string },
+  { name: plugin, agentId }: Pick<Brought, "name" | "agentId">,
+  { name, address }: { name: string; address: string },
 ) {
-  const { name, address } = offer;
+  const own = servers.filter((it) => it.agentId === agentId && it.name === name);
   const server =
-    servers.find((it) => it.plugin?.name === plugin && it.name === name) ??
-    servers.find((it) => it.plugin === null && it.name === name);
+    own.find((it) => it.plugin?.name === plugin) ?? own.find((it) => it.plugin === null);
   if (!server) {
-    return { ...offer, state: "new", previous: null } as const;
+    return null;
   }
-  const previous = { id: server.id, address: server.address };
   const state = !server.plugin ? "manual" : address === server.address ? "same" : "changed";
-  return { ...offer, state, previous } as const;
+  return { id: server.id, address: server.address, state } as const;
+}
+/** The plugin that a server comes with, and the agent of both. */
+interface Brought {
+  id: string;
+  name: string;
+  agentId: string | null;
 }
 
 /** The workspace lock covers all selected components. A new host must never inherit any sign-ins. */
@@ -336,12 +343,12 @@ export async function installServer(
   records: WorkspaceRecords,
   workspaceId: string,
   current: Array<Installed>,
-  plugin: { id: string; name: string },
+  plugin: Brought,
   input: { name: string; address: string; base: { id: string; address: string } | null },
 ) {
   const { name, address, base } = input;
-  const { previous, state } = offeredServer(current, plugin.name, { name, address });
-  if (state === "same") {
+  const previous = installedServer(current, plugin, { name, address });
+  if (previous?.state === "same") {
     return;
   }
   if (previous?.id !== base?.id || previous?.address !== base?.address) {
@@ -359,7 +366,7 @@ export async function installServer(
     runtime,
     records,
     { workspaceId, serverId: previous?.id ?? randomUUID() },
-    { name, address, pluginId: plugin.id, agentId: null, headers: {} },
+    { name, address, pluginId: plugin.id, agentId: plugin.agentId, headers: {} },
   );
 }
 

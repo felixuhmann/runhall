@@ -10,7 +10,7 @@ import { changedFiles, checkWritten, SkillError } from "../domain/skill-folder.t
 import { pickedModel } from "../repositories/picked-model.ts";
 import type { Owner } from "../repositories/skill-records.ts";
 import { changeAgent, editable, isSameWork } from "./agents.ts";
-import { folderOf, held, isOwned, saveVersion, versionOf } from "./skills.ts";
+import { folderOf, held, isForEditors, isOwned, saveVersion, versionOf } from "./skills.ts";
 import type { Approvable, Call, Outcome } from "./tools/tool.ts";
 
 /** An agent in a thread, inside the transaction that also saves what comes of its call. */
@@ -74,7 +74,7 @@ export const plannedSkill = (
     const { name, description, body } = skill;
     const owner = ownerOf(learner);
     const taken = `There is already a skill named ${name}. Load it, and improve it with change_skill if it covers the task. Otherwise choose another name.`;
-    if (await skills.isNameTaken(name, owner.agentId)) {
+    if (await skills.isNameTaken(name, learner.agentId)) {
       return taken;
     }
     const folder = {
@@ -133,7 +133,7 @@ export const plannedSkillChange = (
     const wanted = name.trim().toLowerCase();
     const known = (await skills.ofRun(job.runId)).find((skill) => skill.name === wanted);
     // The run keeps the skills it began with, so one that it made or copied since is not among them.
-    const own = await skills.ownNamed(owner, wanted);
+    const own = await skills.ownNamed(agentId, wanted);
     const found = own ?? known;
     if (!found) {
       return `There is no skill named ${name}. Nothing changed.`;
@@ -148,6 +148,9 @@ export const plannedSkillChange = (
     const row = await held(learner, found.id);
     if (row.archivedAt) {
       return `The skill ${name} is archived and no longer used. Nothing changed.`;
+    }
+    if (isForEditors(row)) {
+      return `Someone added ${name} for you alone, so only people who can edit you change it, on its page. Nothing changed. Tell them what is wrong with it.`;
     }
     const isOwn = isOwned(row);
     // A personal copy cannot have the same name as the installed skill.
@@ -231,18 +234,16 @@ export const plannedSkillChange = (
 type Settings = Awaited<ReturnType<typeof editable>>["newest"];
 
 /**
- * What the names stand for, in the way a run gets its skills: an own one is used instead of a team
- * skill of the same name, and what the agent made is always on. A switch that would change nothing
- * is an answer for the model.
+ * What the names stand for, in the way a run gets its skills: the agent's own one is used instead of
+ * a Mine skill of the same name, and that instead of a team skill. What the agent has as its own or
+ * made is always on. A switch that would change nothing is an answer for the model.
  */
 async function switched(
   { records, agentId }: Learner,
   settings: Settings,
   { on = [], off = [] }: { on?: Array<string> | undefined; off?: Array<string> | undefined } = {},
 ) {
-  const all = (await records.skills.all()).filter(
-    (skill) => !skill.archivedAt && (skill.agentId === null || skill.agentId === agentId),
-  );
+  const all = (await records.skills.all()).filter((skill) => !skill.archivedAt);
   const added: Array<string> = [];
   const removed: Array<string> = [];
   for (const [names, isOn] of [
@@ -251,17 +252,19 @@ async function switched(
   ] as const) {
     for (const name of names) {
       const known = all.filter((skill) => skill.newest.name === name.trim().toLowerCase());
-      const used = known.find(isOwned) ?? known[0];
+      const used = known.find((skill) => skill.agentId) ?? known.find(isOwned) ?? known[0];
       if (!used) {
         return `There is no skill named ${name}. Nothing changed.`;
       }
-      const isFixed = known.some((skill) => skill.forAll || skill.createdBy === agentId);
+      const isFixed = known.some(
+        (skill) => skill.forAll || [skill.agentId, skill.createdBy].includes(agentId),
+      );
       const isChosen = known.some(({ id }) => settings.skillIds.includes(id));
       if (isOn === (isFixed || isChosen)) {
         return `The skill ${name} is ${isOn ? "on" : "off"} already. Nothing changed.`;
       }
       if (isFixed) {
-        return `The skill ${name} cannot be switched off here, because you made it or every agent has it. A person can change that on the page of the skill. Nothing changed.`;
+        return `The skill ${name} cannot be switched off here, because it is your own or every agent has it. A person can change that on the page of the skill. Nothing changed.`;
       }
       if (isOn) {
         added.push(used.id);

@@ -293,8 +293,8 @@ export const skillsQuery = (workspaceId: string) =>
   });
 
 /**
- * Those that a message can start, the person's or the agent's own first. A public agent works with
- * team skills and what it learned itself. `latest` asks the server, because sending must not rely
+ * Those that a message can start: the agent's own, then the person's, then the team's. A public agent
+ * uses none of the person's. `latest` asks the server, because sending must not rely
  * on a list that is late or old.
  */
 export function useStartable(workspaceId: string, agentId: string, isPublic: boolean) {
@@ -307,7 +307,7 @@ export function useStartable(workspaceId: string, agentId: string, isPublic: boo
         ({ isArchived, isMine, owner }) =>
           !isArchived && !(isMine && isPublic) && (!owner || owner.id === agentId),
       )
-      .toSorted((one, other) => Number(isOwned(other)) - Number(isOwned(one)));
+      .toSorted((one, other) => rankOf(one) - rankOf(other));
   return {
     skills: usable(data),
     isPending,
@@ -315,8 +315,7 @@ export function useStartable(workspaceId: string, agentId: string, isPublic: boo
   };
 }
 
-/** Not for the whole team. */
-const isOwned = ({ isMine, owner }: SkillSummary) => isMine || owner !== null;
+const rankOf = ({ isMine, owner }: SkillSummary) => (owner ? 0 : isMine ? 1 : 2);
 
 export const skillQuery = (workspaceId: string, skillId: string) =>
   queryOptions({

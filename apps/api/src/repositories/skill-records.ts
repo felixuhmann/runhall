@@ -58,7 +58,7 @@ const lookOf = ({ source }: NewVersion): Look => ({
   latest: null,
 });
 
-/** The person of a Mine skill, or the public agent whose own it is. A team skill has neither. */
+/** The person of a Mine skill or plugin, or the agent whose own it is. One of the team has neither. */
 export interface Owner {
   userId: string | null;
   agentId: string | null;
@@ -90,10 +90,12 @@ async function unlessTaken(write: Promise<unknown>): Promise<boolean> {
   }
 }
 
-/** Whoever has a skill of their own prefers it to a team skill of the same name. */
-const ownFirst = Prisma.sql`num_nonnulls(s."user_id", s."agent_id") = 0`;
-/** What another agent learned stays with that agent, also for people who can use both. */
-const notOfOthers = Prisma.sql`(s."agent_id" IS NULL OR s."agent_id" = c."agent_id")`;
+/** Of one name, an agent uses its own before that of its person, and that before the team's. */
+const ownFirst = Prisma.sql`s."agent_id" IS NULL, s."user_id" IS NULL`;
+/** Those for every agent, with those of this one. */
+const worksWith = (agentId: string | null) => ({
+  OR: [{ agentId: null }, ...(agentId ? [{ agentId }] : [])],
+});
 
 const readVersion = <Row extends { source: unknown }>({ source, ...row }: Row) => ({
   ...row,
@@ -105,9 +107,9 @@ const read = <Version extends { source: unknown }, Row extends { newest: Version
 }: Row & { newest: Version }) => ({ ...row, newest: readVersion(newest) });
 
 /**
- * The team skills of one workspace, those of the acting person and those of agents they can use,
- * inside one transaction. Row-level security leaves out the Mine skills of others, and all of them
- * for a public agent.
+ * The team skills of one workspace, those of the acting person and those of agents they can use or
+ * edit, inside one transaction. Row-level security leaves out the Mine skills of others, and all of
+ * them for a public agent. An agent at work sees none of another agent.
  */
 export function skillRecords(tx: Transaction, workspaceId: string) {
   const key = (id: string) => ({ workspaceId_id: { workspaceId, id } });
@@ -148,14 +150,13 @@ export function skillRecords(tx: Transaction, workspaceId: string) {
   /**
    * The skills that a run can use, one for each name. Those it has count first, in the versions it
    * got: what someone started or it loaded, then what is switched on. The agent can also use all
-   * others, in their newest versions. Whoever has a skill of their own prefers it to a team skill of
-   * the same name. `listed` is whether it is switched on, and null for one that the run does not have.
+   * others, in their newest versions. Only for the agent itself, at work in the thread. `listed` is
+   * whether it is switched on, and null for one that the run does not have.
    */
   const ofRun = (runId: string) =>
     tx.$queryRaw<Array<{ id: string; name: string; description: string; listed: boolean | null }>>`
       SELECT DISTINCT ON (v."name" COLLATE "C") s."id", v."name", v."description", u."listed"
       FROM "run" r
-      JOIN "conversation" c ON c."workspace_id" = r."workspace_id" AND c."id" = r."conversation_id"
       JOIN "skill" s ON s."workspace_id" = r."workspace_id"
       LEFT JOIN "run_skill" u
         ON u."workspace_id" = r."workspace_id" AND u."run_id" = r."id" AND u."skill_id" = s."id"
@@ -163,7 +164,7 @@ export function skillRecords(tx: Transaction, workspaceId: string) {
         ON v."workspace_id" = s."workspace_id" AND v."skill_id" = s."id"
           AND v."number" = COALESCE(u."version", s."version")
       WHERE r."workspace_id" = ${workspaceId}::uuid AND r."id" = ${runId}::uuid
-        AND (u."skill_id" IS NOT NULL OR (s."archived_at" IS NULL AND ${notOfOthers}))
+        AND (u."skill_id" IS NOT NULL OR s."archived_at" IS NULL)
       ORDER BY v."name" COLLATE "C", u."listed", ${ownFirst}`;
 
   /** The version that the run has, or else the newest one. */
@@ -259,17 +260,22 @@ export function skillRecords(tx: Transaction, workspaceId: string) {
         SELECT 1 FROM "skill" WHERE "workspace_id" = ${workspaceId}::uuid AND "id" = ${id}::uuid FOR UPDATE`;
     },
 
-    /** The skill in use that this owner has under the name. */
-    ownNamed: (owner: Owner, name: string) =>
+    /** The skill in use under the name that is the agent's own, or else Mine of the acting person. */
+    ownNamed: (agentId: string, name: string) =>
       tx.skill.findFirst({
-        where: { workspaceId, ...owner, name, archivedAt: null },
+        where: {
+          workspaceId,
+          name,
+          archivedAt: null,
+          OR: [{ agentId }, { userId: { not: null } }],
+        },
+        orderBy: { agentId: { sort: "asc", nulls: "last" } },
         select: { id: true, createdBy: true },
       }),
 
     /**
-     * Whether another skill in use has the name, among those of the team and of this owner that the
-     * acting person sees. The database keeps the names of each owner apart, so only this compares
-     * them.
+     * Whether another skill in use has the name, among those of the team, of the acting person and of
+     * this agent. The database keeps the names of each owner apart, so only this compares them.
      */
     isNameTaken: async (name: string, agentId: string | null, exceptId?: string) =>
       (await tx.skill.count({
@@ -278,7 +284,7 @@ export function skillRecords(tx: Transaction, workspaceId: string) {
           name,
           archivedAt: null,
           ...(exceptId && { id: { not: exceptId } }),
-          ...(agentId ? { userId: null, OR: [{ agentId: null }, { agentId }] } : { agentId: null }),
+          ...worksWith(agentId),
         },
       })) > 0,
 
@@ -289,9 +295,8 @@ export function skillRecords(tx: Transaction, workspaceId: string) {
           workspaceId,
           id: { in: ids },
           archivedAt: null,
-          ...(agent.kind === "public"
-            ? { userId: null, OR: [{ agentId: null }, { agentId: agent.id }] }
-            : { agentId: null }),
+          ...(agent.kind === "public" && { userId: null }),
+          ...worksWith(agent.id),
         },
       })) === ids.length,
 
@@ -401,10 +406,10 @@ export function skillRecords(tx: Transaction, workspaceId: string) {
     },
 
     /**
-     * Gives a new run the skills that its agent has switched on and those it made itself, in their
+     * Gives a new run the skills that its agent has switched on, its own and those it made, in their
      * newest versions, or its own or the person's of the same name. It keeps those to its end, so
-     * its instructions stay the same whatever people change meanwhile. A public agent never works
-     * with a Mine skill.
+     * its instructions stay the same whatever people change meanwhile. Only for the agent itself, at
+     * work in the thread.
      */
     begin: async (runId: string) => {
       await tx.$executeRaw`
@@ -415,9 +420,9 @@ export function skillRecords(tx: Transaction, workspaceId: string) {
         JOIN "agent_version" v
           ON v."workspace_id" = r."workspace_id" AND v."agent_id" = c."agent_id" AND v."number" = r."agent_version"
         JOIN "skill" chosen ON chosen."workspace_id" = r."workspace_id" AND chosen."archived_at" IS NULL
-          AND (chosen."for_all" OR chosen."id" = ANY(v."skill_ids") OR chosen."created_by" = c."agent_id")
+          AND (chosen."for_all" OR chosen."id" = ANY(v."skill_ids") OR c."agent_id" IN (chosen."agent_id", chosen."created_by"))
         JOIN "skill" s ON s."workspace_id" = r."workspace_id" AND s."archived_at" IS NULL
-          AND s."name" = chosen."name" AND (s."user_id" IS NULL OR c."agent_kind" = 'private') AND ${notOfOthers}
+          AND s."name" = chosen."name"
         WHERE r."workspace_id" = ${workspaceId}::uuid AND r."id" = ${runId}::uuid
         ORDER BY s."name", ${ownFirst}`;
     },

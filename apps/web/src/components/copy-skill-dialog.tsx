@@ -1,5 +1,5 @@
 import { endpoints, skillName } from "@company/shared";
-import type { Skill } from "@company/shared";
+import type { Audience, Skill } from "@company/shared";
 import { Copy } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router";
@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { PendingButton } from "@/components/buttons";
 import { ErrorText } from "@/components/feedback";
 import { FormField } from "@/components/form-field";
-import { SkillAudience } from "@/components/skill-form";
+import { AudienceField } from "@/components/audience-field";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -22,7 +22,8 @@ import { Input } from "@/components/ui/input";
 import { call, codeOf } from "@/lib/api";
 import { explainAdded } from "@/lib/messages";
 import { useChange } from "@/lib/queries";
-import { skillPath } from "@/lib/skills";
+import { isChosen, skillPath } from "@/lib/skills";
+import type { AudienceChoice } from "@/lib/skills";
 import { useShell } from "@/routes/shell";
 
 /**
@@ -35,13 +36,15 @@ export function CopySkillDialog({ skill, onClose }: { skill: Skill; onClose: () 
   // The same for every try, so that sending again after a lost answer makes one.
   const [id, setId] = useState(() => crypto.randomUUID());
   const [name, setName] = useState(`${skill.name}-copy`);
-  const [isMine, setIsMine] = useState(skill.isMine);
+  const [audience, setAudience] = useState<AudienceChoice>({
+    kind: skill.isMine || skill.owner ? "mine" : "team",
+  });
   const [problem, setProblem] = useState<string>();
-  const copy = useChange(workspace.id, () =>
+  const copy = useChange(workspace.id, (audience: Audience) =>
     call(
       endpoints.copySkill,
       { workspaceId: workspace.id, skillId: skill.id },
-      { id, version: skill.newest.number, name, isMine },
+      { id, version: skill.newest.number, name, audience },
     ),
   );
   return (
@@ -61,8 +64,8 @@ export function CopySkillDialog({ skill, onClose }: { skill: Skill; onClose: () 
             event.preventDefault();
             const refused = skillName.safeParse(name).error?.issues[0]?.message;
             setProblem(refused);
-            if (!refused) {
-              copy.mutate(undefined, {
+            if (!refused && isChosen(audience)) {
+              copy.mutate(audience, {
                 onSuccess: (made) => {
                   toast.success(`${made.name} is ready to change.`);
                   void navigate(skillPath(workspace.id, made.id));
@@ -91,12 +94,17 @@ export function CopySkillDialog({ skill, onClose }: { skill: Skill; onClose: () 
                 />
               )}
             </FormField>
-            <SkillAudience isMine={isMine} onChange={setIsMine} />
+            <AudienceField value={audience} onChange={setAudience} />
           </fieldset>
           {copy.error ? <ErrorText>{explainAdded(copy.error)}</ErrorText> : null}
           <DialogFooter>
             <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
-            <PendingButton icon={Copy} type="submit" pending={copy.isPending}>
+            <PendingButton
+              icon={Copy}
+              type="submit"
+              pending={copy.isPending}
+              disabled={!isChosen(audience)}
+            >
               Make a copy
             </PendingButton>
           </DialogFooter>

@@ -864,7 +864,7 @@ describe("connected tools in an agent run", () => {
       endpoints.installSkills,
       { workspaceId },
       {
-        isMine: false,
+        audience: { kind: "team" },
         servers: [],
         skills: [{ id, path: "", base: null }],
         from: upload({

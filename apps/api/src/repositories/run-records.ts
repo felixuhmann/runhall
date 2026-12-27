@@ -90,6 +90,7 @@ export function runRecords(
   workspaceId: string,
   queue: Queue,
   skills: ReturnType<typeof skillRecords>,
+  asThreadReader: <T>(conversationId: string, work: () => Promise<T>) => Promise<T | null>,
 ) {
   const threads = threadRecords(tx, workspaceId);
 
@@ -170,7 +171,10 @@ export function runRecords(
       VALUES (${workspaceId}::uuid, ${runId}::uuid, ${conversationId}::uuid, ${userId}::uuid, ${version}::int, clock_timestamp(),
         ${requestId}::uuid, ${handOffs}::int, ${status}::run_status, ${reason ?? null},
         ${status === "paused" ? new Date() : null}, ${jobId}::uuid)`;
-    await (goesOnFrom ? skills.goOn(runId, goesOnFrom) : skills.begin(runId));
+    // Another agent can start it, and sees none of the skills that only this one has.
+    await asThreadReader(conversationId, () =>
+      goesOnFrom ? skills.goOn(runId, goesOnFrom) : skills.begin(runId),
+    );
     if (first.kind === "question") {
       first.content.skills = await skills.start(runId, skillIds);
     }

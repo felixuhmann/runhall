@@ -36,11 +36,11 @@ async function addSkill(
   workspace: string,
   name: string,
   body: string,
-  isMine = false,
+  kind: "team" | "mine" = "team",
   files: Array<{ path: string; content: string; isExecutable: boolean }> = [],
 ) {
   const target = { workspaceId: workspaceIn(workspace), skillId: randomUUID() };
-  const input = { name, description: `Writes the ${name}`, body, isMine, files };
+  const input = { name, description: `Writes the ${name}`, body, audience: { kind }, files };
   await callApi(page, endpoints.createSkill, target, input);
   return { target, path: `${workspace}/connections/skills/${target.skillId}` };
 }
@@ -132,7 +132,7 @@ test("writes a skill, switches it on, starts it with /, edits it and restores it
 test("downloads a zip and uploads it, and archives a skill and brings it back", async ({
   solo: { page, workspace },
 }) => {
-  const first = await addSkill(page, workspace, "invoices", "Check each one.", false, [
+  const first = await addSkill(page, workspace, "invoices", "Check each one.", "team", [
     { path: "scripts/check.sh", content: btoa("echo check"), isExecutable: true },
   ]);
   await page.goto(first.path);
@@ -229,7 +229,7 @@ test("keeps the update on screen when another look finds a later one", async ({
 test("asks before archiving drops what someone writes, and keeps it when a teammate archives", async ({
   team: { mira, ana, workspace },
 }) => {
-  const { target, path } = await addSkill(mira, workspace, "notes", "First", false, [
+  const { target, path } = await addSkill(mira, workspace, "notes", "First", "team", [
     { path: "a.txt", content: btoa("one"), isExecutable: false },
   ]);
   await mira.goto(path);
@@ -264,7 +264,7 @@ test("starts the one of two skills with one name that someone chose", async ({
   team: { mira, ana, workspace },
 }) => {
   const model = await pickModel(mira, workspace, "skilled");
-  const own = await addSkill(ana, workspace, "notes", "Say “Mine”.", true);
+  const own = await addSkill(ana, workspace, "notes", "Say “Mine”.", "mine");
   const team = await addSkill(mira, workspace, "notes", "Say “Ours”.");
   await ana.goto(await addAgent(ana, workspace, "Helper", model));
   await message(ana).fill("/no");
@@ -335,7 +335,7 @@ test("keeps what two people write, and a Mine skill to its owner", async ({
 }) => {
   await pickModel(mira, workspace, "skilled");
   const shared = await addSkill(mira, workspace, "notes", "Old");
-  await addSkill(ana, workspace, "my-notes", "Mine", true);
+  await addSkill(ana, workspace, "my-notes", "Mine", "mine");
 
   await mira.goto(shared.path);
   await mira.getByLabel("Instructions").fill("By Mira");
@@ -412,7 +412,7 @@ test("one message picks an agent with @ and a skill with /", async ({
   const { default: model } = await callApi(page, endpoints.modelChoices, target, null);
   const lead = await addAgent(page, workspace, "Research", model);
   await addAgent(page, workspace, "Finance", model);
-  const own = await addSkill(page, workspace, "weekly-report", "Use the figures.", true);
+  const own = await addSkill(page, workspace, "weekly-report", "Use the figures.", "mine");
   await page.goto(lead);
   await message(page).pressSequentially("@fin");
   await expect(page.getByRole("option", { name: /Finance/u })).toBeVisible();
@@ -438,11 +438,76 @@ test("one message picks an agent with @ and a skill with /", async ({
   await expect(side.getByRole("option", { name: /weekly-report/u })).toContainText("Mine");
 });
 
+test("writes a skill for one agent, which others start with it and only its editors change", async ({
+  team: { ana, mira, workspace },
+}) => {
+  const model = await pickModel(mira, workspace, "skilled");
+  const workspaceId = workspaceIn(workspace);
+  const agentId = randomUUID();
+  await callApi(
+    mira,
+    endpoints.createAgent,
+    { workspaceId, agentId },
+    {
+      name: "Desk",
+      face: "🛎️",
+      instructions: "Help.",
+      model,
+      skillIds: [],
+      access: { kind: "public", reads: [], edits: [] },
+    },
+  );
+  const helper = await addAgent(ana, workspace, "Helper", model);
+
+  await mira.goto(`${workspace}/agents/${agentId}/settings`);
+  await mira.getByRole("link", { name: "Add skill" }).click();
+  await mira.getByRole("tab", { name: "Write" }).click();
+  await expect(mira.getByRole("radio", { name: /One agent/u })).toBeChecked();
+  await expect(mira.getByRole("combobox", { name: "Agent" })).toContainText("Desk");
+  await mira.getByRole("radio", { name: /^Team/u }).click();
+  await mira.getByRole("radio", { name: /One agent/u }).click();
+  await expect(mira.getByRole("combobox", { name: "Agent" })).toContainText("Desk");
+  await mira.getByLabel("Name", { exact: true }).fill("tickets");
+  await mira.getByLabel("Description").fill("Answers tickets");
+  await mira.getByLabel("Instructions").fill("Say “Be polite”.");
+  await mira.getByRole("button", { name: "Add skill" }).click();
+  await expect(heading(mira, "tickets")).toBeVisible();
+  await expect(mira.getByRole("link", { name: "Only for Desk" })).toBeVisible();
+  const path = new URL(mira.url()).pathname;
+  await mira.getByRole("tab", { name: "Agents" }).click();
+  await expect(mira.getByRole("switch")).toHaveCount(1);
+  await expect(mira.getByRole("switch", { name: "Desk" })).toBeDisabled();
+  await expect(mira.getByText("Archive the skill to take it away", { exact: false })).toBeVisible();
+
+  // Ana uses Desk and cannot edit it.
+  await ana.goto(path);
+  await expect(ana.getByText("Only for Desk")).toBeVisible();
+  await expect(ana.getByText("Whoever can edit Desk changes this skill.")).toBeVisible();
+  await expect(ana.getByRole("button", { name: "Make a copy" })).toBeVisible();
+  for (const name of ["Save changes", "Make team skill", "Archive skill"]) {
+    await expect(ana.getByRole("button", { name })).toHaveCount(0);
+  }
+  await ana.getByRole("tab", { name: "Agents" }).click();
+  await expect(ana.getByText("No other agent works with it.", { exact: true })).toBeVisible();
+  await expect(ana.getByText("Archive the skill", { exact: false })).toHaveCount(0);
+  await ana.goto(helper);
+  await message(ana).pressSequentially("/tick");
+  await expect(ana.getByText("Loading skills")).toHaveCount(0);
+  await expect(ana.getByRole("option")).toHaveCount(0);
+  await ana.goto(`${workspace}/agents/${agentId}`);
+  await message(ana).pressSequentially("/tick");
+  await expect(ana.getByRole("option", { name: /tickets/u })).toContainText("This agent");
+  await ana.keyboard.press("Enter");
+  await ana.keyboard.type("please");
+  await ana.keyboard.press("Enter");
+  await expect(ana.getByText("Be polite", { exact: true })).toBeVisible();
+});
+
 test("a public copy of an agent keeps the team skills and leaves out Mine", async ({
   solo: { page, workspace },
 }) => {
   await pickModel(page, workspace, "skilled");
-  const own = await addSkill(page, workspace, "my-notes", "Mine", true);
+  const own = await addSkill(page, workspace, "my-notes", "Mine", "mine");
   const team = await addSkill(page, workspace, "weekly-report", "Ours");
   const target = { workspaceId: workspaceIn(workspace) };
   const { default: model } = await callApi(page, endpoints.modelChoices, target, null);

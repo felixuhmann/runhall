@@ -245,6 +245,7 @@ model Agent {
   grants      ToolGrant[]
   skills      Skill[]
   servers     McpServer[]
+  plugins     Plugin[]
   connections Connection[]
   attempts    OAuthAttempt[]
   computers   Computer[]
@@ -968,10 +969,9 @@ model Skill {
   /// The only person who sees a Mine skill, which ends with their membership. Null for a team skill
   /// and for one of an agent.
   userId      String?   @map("user_id") @db.Uuid
-  /// The public agent that learned it and whose own it is. It ends with the agent.
+  /// The only agent that works with it, which a public one learned or someone added. It ends with the
+  /// agent.
   agentId     String?   @map("agent_id") @db.Uuid
-  /// Always `public`, so that the key to Agent cannot name a private one.
-  agentKind   AgentKind @default(public) @map("agent_kind")
   /// The name that its newest version has. The migration makes it unique among the skills in use.
   name        String
   /// The newest one. The migration makes this key deferrable.
@@ -991,7 +991,7 @@ model Skill {
 
   workspace Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   person    Membership?    @relation(fields: [workspaceId, userId], references: [workspaceId, userId], onDelete: Cascade, onUpdate: NoAction)
-  agent     Agent?         @relation(fields: [workspaceId, agentId, agentKind], references: [workspaceId, id, kind], onDelete: Cascade, onUpdate: NoAction)
+  agent     Agent?         @relation(fields: [workspaceId, agentId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
   creator   Actor          @relation(fields: [workspaceId, createdBy], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
   /// The migration makes this key deferrable.
   plugin    Plugin?        @relation(fields: [workspaceId, pluginId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
@@ -1075,9 +1075,11 @@ model RunSkill {
 model Plugin {
   workspaceId String  @map("workspace_id") @db.Uuid
   id          String  @db.Uuid
-  /// The only person who sees it, whose Mine skills it brought. Null when it is for everyone. The
-  /// migration makes the name unique for each person and for everyone.
+  /// The only person who sees it, whose Mine skills it brought. Null when it is for everyone or for one
+  /// agent. The migration makes the name unique for each person, for each agent and for everyone.
   userId      String? @map("user_id") @db.Uuid
+  /// The only agent that works with its skills and servers.
+  agentId     String? @map("agent_id") @db.Uuid
   /// As its `plugin.json` has it.
   name        String
   /// Where its newest version was added from.
@@ -1085,6 +1087,7 @@ model Plugin {
 
   workspace Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   person    Membership? @relation(fields: [workspaceId, userId], references: [workspaceId, userId], onDelete: Cascade, onUpdate: NoAction)
+  agent     Agent?      @relation(fields: [workspaceId, agentId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
   skills    Skill[]
   servers   McpServer[]
 

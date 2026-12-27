@@ -13,7 +13,7 @@
     "check": "vp check && tsc --noEmit && turbo run typecheck && vp test run && fallow architecture --fail-on-findings",
     "test:rules": "node scripts/rules.mjs",
     "test:db": "node --env-file-if-exists=.env node_modules/vite-plus/bin/vp test run --config vitest.db.config.ts",
-    "test:crashes": "FULL_CRASH_TEST=1 node --env-file-if-exists=.env node_modules/vite-plus/bin/vp test run --config vitest.db.config.ts crashes.db --reporter=default",
+    "test:crashes": "FULL_CRASH_TEST=1 node --env-file-if-exists=.env node_modules/vite-plus/bin/vp test run --config vitest.db.config.ts crashes.db --reporter=default --no-file-parallelism",
     "test:computer": "node --env-file-if-exists=.env node_modules/vite-plus/bin/vp test run --config vitest.computer.config.ts",
     "verify": "pnpm run catalog && pnpm run check && pnpm run test:rules",
     "test:e2e": "playwright test"
