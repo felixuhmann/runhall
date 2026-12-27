@@ -328,12 +328,17 @@ export const attachedIn = (work: Array<Work>): Array<ThreadFile> =>
 /** What was done, in a few words. */
 export function summaryOf(work: Array<Work>): string {
   const lookups = work.flatMap((entry) => (entry.kind === "step" ? entry.lookups : []));
-  const searches = lookups.filter(({ kind }) => kind === "search" || kind === "threads").length;
+  const searches = lookups.filter(
+    ({ kind }) => kind === "search" || kind === "threads" || kind === "issues",
+  ).length;
   const pages = new Set(
     lookups.flatMap((lookup) => (lookup.kind === "read" && lookup.page ? [lookup.page.id] : [])),
   ).size;
   const read = new Set(
     lookups.flatMap((it) => (it.kind === "thread" && it.thread ? [it.thread.id] : [])),
+  ).size;
+  const issues = new Set(
+    lookups.flatMap((it) => (it.kind === "issue" && it.issue ? [it.issue.number] : [])),
   ).size;
   const changes = work.flatMap((entry) =>
     entry.kind === "result" && entry.change ? [entry.change] : [],
@@ -341,6 +346,15 @@ export function summaryOf(work: Array<Work>): string {
   const written = new Set(
     changes.flatMap((change) => (change.kind === "page" && change.page ? [change.page.id] : [])),
   ).size;
+  const saved = (isNew: boolean) =>
+    new Set(
+      changes.flatMap((change) =>
+        change.kind === "issue" && change.isNew === isNew && change.issue
+          ? [change.issue.number]
+          : [],
+      ),
+    ).size;
+  const [created, changed] = [saved(true), saved(false)];
   const threads = (isNew: boolean) =>
     new Set(
       changes.flatMap((change) =>
@@ -365,9 +379,12 @@ export function summaryOf(work: Array<Work>): string {
     searches > 0 && `searched ${searches === 1 ? "once" : `${searches} times`}`,
     pages > 0 && `read ${pages === 1 ? "1 page" : `${pages} pages`}`,
     read > 0 && `read ${read === 1 ? "1 thread" : `${read} threads`}`,
+    issues > 0 && `read ${issues === 1 ? "1 issue" : `${issues} issues`}`,
     changes.some((it) => it.kind === "browser" || it.kind === "picture") && "used its computer",
     changes.some((it) => it.kind === "connected") && "used connected tools",
     written > 0 && `wrote ${written === 1 ? "1 page" : `${written} pages`}`,
+    created > 0 && `created ${created === 1 ? "1 issue" : `${created} issues`}`,
+    changed > 0 && `changed ${changed === 1 ? "1 issue" : `${changed} issues`}`,
     wroteTo > 0 && `wrote to ${wroteTo === 1 ? "1 thread" : `${wroteTo} threads`}`,
     started > 0 && `started ${started === 1 ? "1 thread" : `${started} threads`}`,
     changes.some((change) => change.kind === "note" && change.isSaved) && "updated a note",
@@ -444,7 +461,7 @@ export function changeName(change: Change, person: string | null, workspace: str
     const about = `its note about ${person ?? "you"}`;
     return change.isSaved ? `Updated ${about}` : `Did not change ${about}`;
   }
-  if (change.kind === "organized") {
+  if (change.kind === "organized" || change.kind === "issue") {
     return change.text;
   }
   if (change.kind === "thread") {
@@ -493,6 +510,12 @@ export function nameOf(lookup: Lookup): string {
         : `Searching threads for “${lookup.query}”`;
     case "thread":
       return lookup.thread ? `Opening “${lookup.thread.title}”` : "Opening a thread";
+    case "issues":
+      return lookup.query === null
+        ? "Looking at the newest issues"
+        : `Searching issues for “${lookup.query}”`;
+    case "issue":
+      return lookup.issue ? `Opening ${lookup.issue.key}` : "Opening an issue";
     case "skill":
       return lookup.file
         ? `Reading ${lookup.file} of the skill “${lookup.name}”`
@@ -554,10 +577,8 @@ export function activityOf({ status, draft }: Run): string {
   }
   const current = draft?.lookups.at(-1);
   if (
-    ((current?.kind === "search" || current?.kind === "threads" || current?.kind === "skills") &&
-      current.found === null) ||
-    ((current?.kind === "read" || current?.kind === "thread" || current?.kind === "skill") &&
-      !current.isDone)
+    current &&
+    (("found" in current && current.found === null) || ("isDone" in current && !current.isDone))
   ) {
     return nameOf(current);
   }

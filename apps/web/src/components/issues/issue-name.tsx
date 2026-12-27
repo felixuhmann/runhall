@@ -1,9 +1,8 @@
-import { issueKey } from "@company/shared";
+import { issueKey, statusName } from "@company/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { StatusIcon } from "@/components/issues/icons";
 import { useShell } from "@/hooks/use-shell";
-import { statusName } from "@/lib/issues";
 import { issuesQuery } from "@/lib/queries";
 
 const REFRESH_MS = 5000;

@@ -1,4 +1,4 @@
-import { issueKey, TRASH_DAYS } from "@company/shared";
+import { issueKey, priorityName, statusName, TRASH_DAYS } from "@company/shared";
 import type { IssueStatus, IssueSummary, Member, TrashedIssue } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { CircleDot, Plus, Trash2 } from "lucide-react";
@@ -25,8 +25,6 @@ import {
   groupsIn,
   issuePath,
   issuesPath,
-  priorityName,
-  statusName,
   useIssueView,
   viewName,
 } from "@/lib/issues";

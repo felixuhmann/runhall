@@ -1,0 +1,366 @@
+import { randomUUID } from "node:crypto";
+import { inScope } from "@company/db";
+import { endpoints } from "@company/shared";
+import type { AgentAccess, ChangeIssueInput, Issue, IssuePriority } from "@company/shared";
+import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
+import { allow, onlyCard } from "./cards.ts";
+import {
+  addIssue,
+  db,
+  found,
+  join,
+  person,
+  pickModel,
+  read,
+  stored,
+  untilBlocked,
+  untilRun,
+} from "./harness.ts";
+import type { Person, Target } from "./harness.ts";
+
+let mira: Person;
+let jay: Person;
+let sam: Person;
+
+beforeAll(async () => {
+  [mira, jay, sam] = await Promise.all([person("Mira"), person("Jay Park"), person("Sam")]);
+});
+
+interface Call {
+  name: string;
+  input: object;
+}
+const find = (words?: string): Call => ({ name: "find_issues", input: { words } });
+const open = (issue: string): Call => ({ name: "read_issue", input: { issue } });
+const create = (input: object): Call => ({ name: "create_issue", input });
+const change = (issue: string, input: object): Call => ({
+  name: "change_issue",
+  input: { issue, ...input },
+});
+
+/** Mira made the agent. Its model makes the calls that a message lists, step by step. */
+async function team(access: AgentAccess = { kind: "public", reads: [], edits: [] }) {
+  const workspaceId = await found(mira);
+  await join(mira, workspaceId, jay);
+  await join(mira, workspaceId, sam);
+  await mira.ask(
+    endpoints.editWorkspace,
+    { workspaceId },
+    { name: "Forma", timeZone: "Europe/Vienna", issuePrefix: "FOR" },
+  );
+  const agentId = randomUUID();
+  await mira.ask(
+    endpoints.createAgent,
+    { workspaceId, agentId },
+    {
+      skillIds: [],
+      name: "Desk",
+      face: "🧾",
+      instructions: "Answer.",
+      model: await pickModel(mira, workspaceId, "follows"),
+      access,
+    },
+  );
+  const start = async (shared: boolean, ...steps: Array<Array<Call>>) => {
+    const target = { workspaceId, conversationId: randomUUID() };
+    await mira.ask(endpoints.ask, target, {
+      files: [],
+      skills: [],
+      agentId,
+      shared,
+      question: `Work Calls: ${JSON.stringify(steps)}`,
+    });
+    await untilRun(mira, target, "complete");
+    return target;
+  };
+  return { workspaceId, agentId, start };
+}
+
+/** What a person would read of each call. */
+async function results(target: Target) {
+  const { events } = await read(mira, target);
+  const all = await Promise.all(
+    events
+      .filter(({ kind }) => kind === "step" || kind === "result")
+      .map(({ position }) =>
+        mira.ask(endpoints.stepResults, { ...target, position: String(position) }, null),
+      ),
+  );
+  return all.flatMap((it) => it.results);
+}
+const only = async (target: Target) => (await results(target)).join("\n");
+const changesIn = async (target: Target) =>
+  (await read(mira, target)).events.flatMap((event) =>
+    event.kind === "result" ? [event.change] : [],
+  );
+const lookupsIn = async (target: Target) =>
+  (await read(mira, target)).events.flatMap((event) =>
+    event.kind === "step" ? event.lookups : [],
+  );
+
+const issueNow = (who: Person, workspaceId: string, number: number): Promise<Issue> =>
+  who.ask(endpoints.issue, { workspaceId, number: String(number) }, null);
+const kindsOf = ({ activity }: Issue) => activity.map(({ kind }) => kind);
+
+describe.concurrent("tools for issues", () => {
+  it("find an issue by its words and its key, or the newest ones", async () => {
+    const { workspaceId, start } = await team();
+    await addIssue(mira, workspaceId, { title: "Checkout is late", body: "The bank waits." });
+    await addIssue(mira, workspaceId, { title: "New logo", assigneeId: jay.id });
+    const target = await start(true, [find("checkout"), find("#2"), find(), find("zeppelin")]);
+    await expect(results(target)).resolves.toEqual([
+      "- [FOR-1 Checkout is late](issue:1) The bank waits.",
+      "- [FOR-2 New logo](issue:2) Send it.",
+      expect.stringMatching(/^- \[FOR-2 New logo\].*\n- \[FOR-1 Checkout is late\]/u),
+      "It found no issues.",
+    ]);
+    await expect(lookupsIn(target)).resolves.toEqual([
+      { kind: "issues", query: "checkout", found: 1 },
+      { kind: "issues", query: "#2", found: 1 },
+      { kind: "issues", query: null, found: 2 },
+      { kind: "issues", query: "zeppelin", found: 0 },
+    ]);
+  });
+
+  it("read an issue by any spelling of its key, also with an old prefix, and none in Trash", async () => {
+    const { workspaceId, start } = await team();
+    await addIssue(jay, workspaceId, {
+      title: "Checkout is late",
+      body: "The bank waits.",
+      priority: "high",
+      dueOn: "2027-01-05",
+    });
+    await addIssue(mira, workspaceId);
+    await mira.ask(endpoints.trashIssue, { workspaceId, number: "2" }, null);
+    const names = ["FOR-1", "for-1", "OLD-1", "#1", "1", "FOR-2", "FOR-99", "Checkout"];
+    const target = await start(true, names.map(open));
+    await expect(results(target)).resolves.toEqual([
+      ...names.slice(0, 5).map(() => "The bank waits."),
+      ...names.slice(5).map((name) => `There is no issue “${name}”. Name it like FOR-12.`),
+    ]);
+    const log = JSON.stringify((await stored(workspaceId)).log);
+    for (const part of [`"createdBy":"Jay Park"`, `"priority":"high"`, `"due":"2027-01-05"`]) {
+      expect(log).toContain(part);
+    }
+  });
+
+  it("create and change an issue as the agent, and lead to the thread only for those who can open it", async () => {
+    const { workspaceId, agentId, start } = await team({ kind: "private" });
+    const target = await start(
+      false,
+      [create({ title: "Send the invoice", assignee: "jay park", due: "2027-01-05" })],
+      [
+        change("for-1", {
+          status: "in_review",
+          priority: "high",
+          assignee: null,
+          edits: [{ old: "", new: "Ask the bank." }],
+        }),
+      ],
+      [change("1", { title: "Send the invoice", status: "in_review" })],
+    );
+    const issue = await issueNow(mira, workspaceId, 1);
+    expect(issue).toMatchObject({
+      title: "Send the invoice",
+      body: "Ask the bank.",
+      status: "in_review",
+      priority: "high",
+      assignee: null,
+      dueOn: "2027-01-05",
+      lastEdit: { by: { name: "Desk", face: "🧾" } },
+    });
+    expect(kindsOf(issue).toSorted()).toEqual([
+      "assignee",
+      "created",
+      "priority",
+      "status",
+      "text",
+    ]);
+    const thread = { agentId, conversationId: target.conversationId };
+    expect(issue.activity.map((line) => line.thread)).toEqual(issue.activity.map(() => thread));
+    const forSam = await issueNow(sam, workspaceId, 1);
+    expect(forSam.activity.map((line) => [line.by.name, line.thread])).toEqual(
+      issue.activity.map(() => ["Desk", null]),
+    );
+    const name = { number: 1, key: "FOR-1", title: "Send the invoice" };
+    await expect(changesIn(target)).resolves.toEqual([
+      { kind: "issue", isNew: true, text: "Created FOR-1 “Send the invoice”.", issue: name },
+      {
+        kind: "issue",
+        isNew: false,
+        text: "Changed FOR-1: status To do → In review, priority No priority → High, assignee Jay Park → Nobody, description.",
+        issue: name,
+      },
+      {
+        kind: "issue",
+        isNew: false,
+        text: "FOR-1 is already so. Nothing was changed.",
+        issue: null,
+      },
+    ]);
+  });
+
+  it("keep the texts of two runs of one agent as two versions", async () => {
+    const { workspaceId, start } = await team();
+    await start(true, [create({ title: "Invoice", description: "One." })]);
+    await start(true, [change("1", { edits: [{ old: "One", new: "Two" }] })]);
+    expect(kindsOf(await issueNow(mira, workspaceId, 1))).toEqual(["created", "text"]);
+  });
+
+  it("save nothing of a call when one thing in it is wrong", async () => {
+    const { workspaceId, start } = await team();
+    await addIssue(mira, workspaceId, { title: "Invoice", body: "Send it." });
+    const status = { status: "done", priority: "high" };
+    const wrong: Array<[object, string]> = [
+      [
+        { ...status, assignee: "Kim" },
+        "There is no member called “Kim”. The members are Mira, Jay Park, and Sam. Nothing was saved.",
+      ],
+      [{ ...status, due: "soon" }, "due must be a day such as 2027-01-05. Nothing was saved."],
+      [{ ...status, title: " " }, "Enter a title. Nothing was saved."],
+      [
+        { ...status, edits: [{ old: "Sent", new: "Paid" }] },
+        "The old text of edit 1 is not in the issue, which may have changed since you read it. An old text has to be exact, with its quotes, dashes and spaces. Read the issue again. Nothing was saved.",
+      ],
+      [{}, "Give at least one thing to change. Nothing was saved."],
+    ];
+    const target = await start(true, [
+      ...wrong.map(([input]) => change("FOR-1", input)),
+      change("FOR-9", status),
+      create({ title: "Offer", assignee: "Kim" }),
+      create({ title: "Offer", due: "2027-02-30" }),
+    ]);
+    const said = (await changesIn(target)).map((it) => it?.kind === "issue" && it.text);
+    expect(said.slice(0, wrong.length + 1)).toEqual([
+      ...wrong.map(([, sentence]) => sentence),
+      "There is no issue “FOR-9”. Name it like FOR-12. Nothing was saved.",
+    ]);
+    const issue = await issueNow(mira, workspaceId, 1);
+    expect(issue).toMatchObject({ title: "Invoice", status: "todo", priority: "none" });
+    expect(kindsOf(issue)).toEqual(["created"]);
+    const { issues } = await mira.ask(endpoints.issues, { workspaceId }, { since: null });
+    expect(issues).toHaveLength(1);
+  });
+
+  it("do not guess which of two members with one first name is meant", async () => {
+    const { workspaceId, start } = await team();
+    await join(mira, workspaceId, await person("Jay Fox"));
+    await addIssue(mira, workspaceId);
+    const target = await start(true, [change("1", { assignee: "jay" })]);
+    await expect(only(target)).resolves.toContain("Several members are called “jay”.");
+    await expect(issueNow(mira, workspaceId, 1)).resolves.toMatchObject({ assignee: null });
+  });
+
+  it("reopen an issue of someone who left with the new assignee, or with nobody", async () => {
+    const { workspaceId, start } = await team();
+    const kim = await person("Kim");
+    await join(mira, workspaceId, kim);
+    for (const title of ["One", "Two"]) {
+      await addIssue(mira, workspaceId, { title, assigneeId: kim.id, status: "done" });
+    }
+    await mira.ask(endpoints.removeMember, { workspaceId, userId: kim.id }, null);
+    await start(true, [
+      change("1", { status: "todo", assignee: "jay" }),
+      change("2", { status: "todo" }),
+    ]);
+    const [one, two] = await Promise.all([
+      issueNow(mira, workspaceId, 1),
+      issueNow(mira, workspaceId, 2),
+    ]);
+    expect(one).toMatchObject({ status: "todo", assignee: { name: "Jay Park" } });
+    expect(kindsOf(one).toSorted()).toEqual(["assignee", "created", "status"]);
+    expect(two).toMatchObject({ status: "todo", assignee: null });
+    expect(kindsOf(two).toSorted()).toEqual(["assignee_left", "created", "status"]);
+  });
+
+  it("show a card under Ask that says all of it, and do nothing when that is no longer so", async () => {
+    const { workspaceId, agentId, start } = await team();
+    const contentOf = (requestId: string) =>
+      jay.ask(endpoints.requestContent, { workspaceId, requestId }, null);
+    for (const tool of ["create_issue", "change_issue"]) {
+      await mira.ask(
+        endpoints.setAgentTool,
+        { workspaceId, agentId, tool },
+        { rule: "ask", base: "on" },
+      );
+    }
+    await addIssue(mira, workspaceId);
+    const asked = await start(true, [
+      change("1", { status: "done", edits: [{ old: "Send", new: "Pay" }] }),
+    ]);
+    const card = await onlyCard(asked, mira);
+    expect(card.title).toBe("Change FOR-1 “Invoice”");
+    await expect(contentOf(card.id)).resolves.toMatchObject({
+      kind: "changes",
+      fields: [{ name: "Status", value: "To do → Done" }],
+      text: "Description",
+      edits: [{ old: "Send", new: "Pay" }],
+    });
+    const input: ChangeIssueInput = { property: "status", from: "todo", to: "in_review" };
+    await jay.ask(endpoints.changeIssue, { workspaceId, number: "1" }, input);
+    await allow(mira, asked, card);
+    await untilRun(mira, asked, "complete");
+    const issue = await issueNow(mira, workspaceId, 1);
+    expect(issue).toMatchObject({ status: "in_review", body: "Send it." });
+
+    const offered = await start(true, [create({ title: "Offer", assignee: "Sam" })]);
+    const second = await onlyCard(offered, mira);
+    expect(second.title).toBe("Create the issue “Offer”");
+    await expect(contentOf(second.id)).resolves.toEqual({
+      kind: "fields",
+      fields: [
+        { name: "Status", value: "To do" },
+        { name: "Priority", value: "No priority" },
+        { name: "Assignee", value: "Sam" },
+        { name: "Due", value: "No day" },
+      ],
+    });
+    await allow(mira, offered, second);
+    await untilRun(mira, offered, "complete");
+    await expect(issueNow(mira, workspaceId, 2)).resolves.toMatchObject({
+      title: "Offer",
+      assignee: { name: "Sam" },
+    });
+  });
+
+  it("take turns with a person who changes the same property", { timeout: 120_000 }, async () => {
+    const { workspaceId, start } = await team();
+    await addIssue(mira, workspaceId);
+    let from: IssuePriority = "none";
+    for (let round = 0; round < 20; round += 1) {
+      const isPersonFirst = round % 2 === 0;
+      const to: IssuePriority = from === "high" ? "low" : "high";
+      const other: IssuePriority = from === "high" ? "medium" : "urgent";
+      const input: ChangeIssueInput = { property: "priority", from, to: other };
+      const turns = [
+        () => jay.call(endpoints.changeIssue, { workspaceId, number: "1" }, input),
+        () => start(true, [change("1", { priority: to })]),
+      ];
+      const before = (await issueNow(mira, workspaceId, 1)).activity.length;
+      // Both wait for the issue in this order, and then one for the other.
+      const { waiting } = await inScope(db, { userId: mira.id, workspaceId }, async (tx) => {
+        await tx.$queryRaw`
+          SELECT 1 FROM "issue" WHERE "workspace_id" = ${workspaceId}::uuid FOR UPDATE`;
+        const all: Array<Promise<unknown>> = [];
+        for (const turn of isPersonFirst ? turns : turns.toReversed()) {
+          all.push(turn());
+          await vi.waitFor(() => untilBlocked(tx, all.length), { timeout: 20_000 });
+        }
+        return { waiting: Promise.allSettled(all) };
+      });
+      await waiting;
+      const { priority, activity } = await issueNow(mira, workspaceId, 1);
+      expect(priority).toBe(to);
+      // The agent changes what it finds. A person is told when it is not what they saw.
+      expect(activity.slice(before)).toMatchObject(
+        isPersonFirst
+          ? [
+              { by: { name: "Jay Park" }, from, to: other },
+              { by: { name: "Desk" }, from: other, to },
+            ]
+          : [{ by: { name: "Desk" }, from, to }],
+      );
+      from = to;
+    }
+  });
+});

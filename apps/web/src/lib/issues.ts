@@ -1,31 +1,12 @@
-import { isOpen } from "@company/shared";
+import { isOpen, priorityName, statusName } from "@company/shared";
 import type {
   ChangeIssueInput,
   IssueActivity,
   IssueList,
-  IssuePriority,
   IssueStatus,
   IssueSummary,
 } from "@company/shared";
 import { parseAsStringLiteral, useQueryState } from "nuqs";
-
-export const statusName: Record<IssueStatus, string> = {
-  backlog: "Backlog",
-  todo: "To do",
-  in_progress: "In progress",
-  in_review: "In review",
-  done: "Done",
-  canceled: "Canceled",
-  duplicate: "Duplicate",
-};
-
-export const priorityName: Record<IssuePriority, string> = {
-  none: "No priority",
-  urgent: "Urgent",
-  high: "High",
-  medium: "Medium",
-  low: "Low",
-};
 
 export const NOBODY = "No assignee";
 

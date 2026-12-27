@@ -29,10 +29,10 @@ interface Target {
   number: number;
 }
 
-type IssueRow = NonNullable<Awaited<ReturnType<WorkspaceRecords["issues"]["find"]>>>;
+export type IssueRow = NonNullable<Awaited<ReturnType<WorkspaceRecords["issues"]["find"]>>>;
 type SummaryRow = Awaited<ReturnType<WorkspaceRecords["issues"]["changed"]>>["rows"][number];
 
-const toSummary = ({
+export const toSummary = ({
   id,
   number,
   title,
@@ -42,7 +42,10 @@ const toSummary = ({
   dueOn,
 }: SummaryRow): IssueSummary => ({ id, number, title, status, priority, assignee, dueOn });
 
-const describe = async ({ records }: Entry, row: IssueRow): Promise<Issue> => ({
+export const describeIssue = async (
+  { records }: Pick<Entry, "records">,
+  row: IssueRow,
+): Promise<Issue> => ({
   ...toSummary(row),
   body: row.body,
   revision: row.revision,
@@ -63,7 +66,7 @@ async function liveIssue({ records }: Entry, number: number): Promise<IssueRow> 
 }
 
 const describeNow = async (entry: Entry, number: number) =>
-  describe(entry, await liveIssue(entry, number));
+  describeIssue(entry, await liveIssue(entry, number));
 
 /** What a person or an agent that reads in a thread finds. FOR-12 puts that issue first. */
 export function searchIssues(
@@ -142,7 +145,7 @@ export function createIssue(
       throw new Problem("already_created");
     }
     if (known) {
-      return describe(entry, known);
+      return describeIssue(entry, known);
     }
     await checkAssignee(entry.records, input.assigneeId);
     return describeNow(entry, await issues.create(byPerson(actor), input));
@@ -170,9 +173,9 @@ type Wished = Partial<
 >;
 
 /**
- * What it takes to give an issue these values, or null when the new assignee is not here. It checks
- * all of them and writes nothing. Needs the lock of the issue and its row as it is under that lock,
- * so of two changes the second sees the first. What is so already is no change.
+ * What it takes to give an issue these values. It writes nothing, and what is so already is no
+ * change. Needs the lock of the issue and its row as it is under that lock, so of two changes the
+ * second sees the first. A new assignee has to be a member.
  */
 export async function plannedChange(records: WorkspaceRecords, row: IssueRow, wished: Wished) {
   const { title, body, status, priority, assigneeId, dueOn } = { ...row, ...wished };
@@ -181,20 +184,16 @@ export async function plannedChange(records: WorkspaceRecords, row: IssueRow, wi
     const [from, to] = [row[COLUMNS[kind]], values[COLUMNS[kind]]];
     return from === to ? [] : [workEvent.parse({ kind, detail: { from, to } })];
   });
-  const isNew = assigneeId !== row.assigneeId;
+  // Someone who left keeps closed issues. One that opens again needs somebody who is there.
   const isBack = isOpen(status) && !isOpen(row.status);
-  if (assigneeId !== null && (isNew || isBack) && !(await records.member(assigneeId))) {
-    if (isNew) {
-      return null;
-    }
-    // Someone who left keeps closed issues. One that opens again needs somebody who is there.
+  if (isBack && assigneeId !== null && !(await records.member(assigneeId))) {
     values.assigneeId = null;
     events.push({ kind: "assignee_left", detail: { userId: assigneeId } });
   }
   const text = title === row.title && body === row.body ? null : { title, body };
   return { row, values, events, text, isChange: events.length > 0 || text !== null };
 }
-type PlannedChange = NonNullable<Awaited<ReturnType<typeof plannedChange>>>;
+type PlannedChange = Awaited<ReturnType<typeof plannedChange>>;
 
 /** The values and their lines in the activity are saved together or not at all. */
 export async function savePlannedChange(
@@ -230,12 +229,13 @@ function changeAsSeen(
     await records.issues.lock(number);
     const row = await liveIssue(entry, number);
     const plan = await plannedChange(records, row, wished);
-    if (plan?.isChange !== false && isStale(row)) {
+    if (!plan.isChange) {
+      return describeIssue(entry, row);
+    }
+    if (isStale(row)) {
       throw new Problem("changed_elsewhere");
     }
-    if (!plan) {
-      throw new Problem("invalid");
-    }
+    await checkAssignee(records, wished.assigneeId ?? null);
     await savePlannedChange(records, byPerson(actor), plan);
     return describeNow(entry, number);
   });

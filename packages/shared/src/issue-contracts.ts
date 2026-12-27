@@ -18,8 +18,24 @@ export const issueStatus = z.enum([
   "duplicate",
 ]);
 export type IssueStatus = z.infer<typeof issueStatus>;
+export const statusName: Record<IssueStatus, string> = {
+  backlog: "Backlog",
+  todo: "To do",
+  in_progress: "In progress",
+  in_review: "In review",
+  done: "Done",
+  canceled: "Canceled",
+  duplicate: "Duplicate",
+};
 export const issuePriority = z.enum(["none", "urgent", "high", "medium", "low"]);
 export type IssuePriority = z.infer<typeof issuePriority>;
+export const priorityName: Record<IssuePriority, string> = {
+  none: "No priority",
+  urgent: "Urgent",
+  high: "High",
+  medium: "Medium",
+  low: "Low",
+};
 
 const OPEN: ReadonlySet<IssueStatus> = new Set(["backlog", "todo", "in_progress", "in_review"]);
 export const isOpen = (status: IssueStatus) => OPEN.has(status);

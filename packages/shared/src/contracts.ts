@@ -511,6 +511,8 @@ export const sayInput = z
 export const stopInput = z.object({ runId: id });
 
 const threadName = z.object({ id, title: z.string(), agentId: id });
+/** As it was when an agent saw or saved it. */
+export const issueName = z.object({ number: z.int(), key: z.string(), title: z.string() });
 /** A skill, in the version that a run works with. */
 const runSkill = z.object({ id, name: z.string(), version: versionNumber });
 /** What a step looked at. `found` is null until it is known. A page or thread is null until it opens. */
@@ -530,6 +532,13 @@ export const lookup = z.discriminatedUnion("kind", [
     hasMore: z.boolean(),
   }),
   z.object({ kind: z.literal("thread"), thread: threadName.nullable(), isDone: z.boolean() }),
+  /** `query` is null when it looked at the newest issues. */
+  z.object({
+    kind: z.literal("issues"),
+    query: z.string().nullable(),
+    found: z.int().nullable(),
+  }),
+  z.object({ kind: z.literal("issue"), issue: issueName.nullable(), isDone: z.boolean() }),
   /** `file` is null for its instructions. `skill` is null until it loads, and when there is none. */
   z.object({
     kind: z.literal("skill"),
@@ -590,6 +599,13 @@ export const change = z.discriminatedUnion("kind", [
     isNew: z.boolean(),
     /** With who could open it when it was saved. */
     page: z.object({ id, title: z.string(), readers: readerNames }).nullable(),
+  }),
+  /** `issue` is null when nothing was saved. The words say what was, or why not. */
+  z.object({
+    kind: z.literal("issue"),
+    isNew: z.boolean(),
+    text: z.string(),
+    issue: issueName.nullable(),
   }),
   /** Null when nothing was sent. `isNew` for one that it started. */
   z.object({ kind: z.literal("thread"), isNew: z.boolean(), thread: threadName.nullable() }),

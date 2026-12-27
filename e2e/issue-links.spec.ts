@@ -35,7 +35,6 @@ async function addPage(page: Page, workspace: string, title: string, body: strin
   return `${workspace}/brain/${id}`;
 }
 
-/** Pastes plain words where the caret is. */
 const paste = (page: Page, words: string) =>
   textOf(page).evaluate((box, text) => {
     const clipboardData = new DataTransfer();
@@ -68,6 +67,7 @@ for (const width of [1280, 390]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     await page.keyboard.press("Enter");
     await expect(heading(page, "FOR-1")).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
 
     await openSearch(page);
     await page.keyboard.type("provider");

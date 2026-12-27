@@ -310,7 +310,6 @@ export const addPage = (
     { title: "Pay", body: "Salaries", parentId: null, access: { kind: "everyone" }, ...input },
   );
 
-/** Adds an issue and returns it. */
 export const addIssue = (
   author: Person,
   workspaceId: string,

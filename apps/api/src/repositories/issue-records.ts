@@ -115,6 +115,12 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
       return { cursor, rows };
     },
 
+    newest: (limit: number) =>
+      tx.$queryRaw<Array<SummaryRow>>`
+        SELECT ${summary} FROM ${current}
+        WHERE i."workspace_id" = ${workspaceId}::uuid AND i."trashed_at" IS NULL
+        ORDER BY i."number" DESC LIMIT ${limit}`,
+
     /** The best match first, with its best passage and the words found in it. */
     search: (wanted: Wanted, limit: number) =>
       rankedBy(

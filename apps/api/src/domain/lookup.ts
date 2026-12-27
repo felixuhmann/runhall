@@ -10,6 +10,7 @@ import {
 import type { Change, Lookup } from "@company/shared";
 import { z } from "zod";
 import { foundSkills, skillLookup } from "./skill-use.ts";
+import { changedIssue, findIssuesTool, issueLookup } from "./issue-tools.ts";
 import { changeIn, handedOver, receiptIn } from "./computer.ts";
 import { isConnected } from "./connected.ts";
 import { DIFFERS, UNKNOWN } from "./request.ts";
@@ -204,6 +205,17 @@ export function resultOf(output: unknown, tool?: string): string {
         .join("\n") || "It found no pages."
     );
   }
+  const { data: issues } = findIssuesTool.output.safeParse(output);
+  if (issues) {
+    return (
+      issues.issues
+        .map(
+          ({ key, number, title, found: hit = "" }) =>
+            `- [${escaped(`${key} ${title}`)}](issue:${number}) ${oneLine(hit)}`,
+        )
+        .join("\n") || "It found no issues."
+    );
+  }
   const { data: list } = findThreadsTool.output.safeParse(output);
   if (list) {
     return (
@@ -274,7 +286,7 @@ export function lookupOf(
   const { data: page } = pageName.safeParse(output);
   return toolName === "read_page"
     ? { kind: "read", page: page ? { id: page.id, title: page.title } : null, isDone }
-    : skillLookup(toolName, input, output);
+    : (issueLookup(toolName, input, output) ?? skillLookup(toolName, input, output));
 }
 
 /** What a call did that a thread shows. Null for calls that do something else. */
@@ -282,6 +294,11 @@ export function changeBy({ tool, output }: { tool: string; output: unknown }): C
   if (tool === "message_thread" || tool === "start_thread") {
     const thread = changedThread.safeParse(output).data?.thread ?? null;
     return { kind: "thread", isNew: tool === "start_thread", thread };
+  }
+  if (tool === "create_issue" || tool === "change_issue") {
+    const saved = changedIssue.safeParse(output).data;
+    const isNew = tool === "create_issue";
+    return { kind: "issue", isNew, ...(saved ?? { text: String(output), issue: null }) };
   }
   if (tool === "organize_thread") {
     // Words alone say why it never ran.
