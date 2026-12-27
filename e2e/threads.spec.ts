@@ -274,7 +274,9 @@ test("a thread that waits for an answer cannot be settled, but it can be put off
   await choose(mira, "Actions for this thread", "Snooze");
   await mira.getByRole("menuitem", { name: /^Tomorrow/u }).click();
   await expect(bar(ana)).toContainText(/Snoozed by Mira Klein until/u, { timeout: 10_000 });
-  await ana.getByRole("button", { name: "June" }).click();
+  // The thread in the sidebar has the same word in its title.
+  const card = ana.getByRole("group", { name: "Helpdesk asks: Which month?" });
+  await card.getByRole("button", { name: "June" }).click();
   await expect(bar(ana)).not.toContainText("Snoozed by");
   await expect(bar(mira)).not.toContainText("Snoozed by", { timeout: 10_000 });
   await expect(row.getByRole("img", { name: "Waiting for someone" })).toHaveCount(0);
