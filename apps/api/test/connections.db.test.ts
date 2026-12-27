@@ -19,6 +19,7 @@ import { addSkill, upload } from "./skill-harness.ts";
 import { aliasOf } from "../src/domain/connected.ts";
 import { openToolCaller } from "./tool-calls.ts";
 import {
+  holdAnswer,
   pickModel,
   untilRun,
   work as serve,
@@ -835,7 +836,7 @@ describe("connected tools in an agent run", () => {
     expect((await run("guide")).result.events.at(-1)).toMatchObject({ text: "No server skill." });
   });
 
-  it("reports missing accounts to the acting reader on a slash start and load_skill", async () => {
+  it("checks the acting account and enabled tools on a slash start and load_skill", async () => {
     const id = randomUUID();
     const [made] = await owner.ask(
       endpoints.installSkills,
@@ -852,8 +853,8 @@ describe("connected tools in an agent run", () => {
     );
     expect(made?.requires).toEqual(["Mail"]);
     const model = await pickModel(owner, workspaceId, "skilled");
-    const names = (id: string) =>
-      alex.ask(endpoints.connectedNames, { workspaceId, agentId: id }, null);
+    const names = (id: string, visitor = alex) =>
+      visitor.ask(endpoints.skillServers, { workspaceId, agentId: id }, null);
     const messages = async (agentId: string, start: boolean) => {
       const question = (start ? "/letters" : "load letters") + " for " + randomUUID();
       const thread = { workspaceId, conversationId: randomUUID() };
@@ -869,18 +870,58 @@ describe("connected tools in an agent run", () => {
       expect(text).toContain("Post the letter.");
       return text;
     };
-    expect(await names(agentId)).toEqual(["Mail"]);
+    expect(
+      (await owner.ask(endpoints.skill, { workspaceId, skillId: id }, null)).newest.details,
+    ).toEqual([]);
+    expect(await names(agentId)).toEqual([{ name: "Mail", state: "ready" }]);
     expect(await messages(agentId, true)).not.toContain("Needs Mail");
     expect(await messages(privateId, true)).toContain("Needs Mail");
     expect(await messages(privateId, false)).toContain("Needs Mail");
-    await connect(me, "private-key");
+    const question = "load letters for " + randomUUID();
+    const held = holdAnswer(question);
+    const thread = { workspaceId, conversationId: randomUUID() };
+    try {
+      await owner.ask(endpoints.ask, thread, {
+        files: [],
+        agentId: privateId,
+        model,
+        question,
+        shared: false,
+        skills: [],
+      });
+      await held.entered;
+      await connect(me, "private-key");
+    } finally {
+      held.release();
+    }
+    await untilRun(owner, thread, "complete");
+    const pinned = JSON.stringify(requestsAbout(question).map((item) => item.body));
+    expect(pinned).toContain("Needs Mail. Ask the person to connect it.");
+    expect(await names(privateId, owner)).toEqual([{ name: "Mail", state: "choose" }]);
+    expect(await messages(privateId, false)).toContain(
+      "Needs Mail. Ask an agent editor to choose its tools.",
+    );
+    expect(await messages(privateId, true)).toContain(
+      "Needs Mail. Ask an agent editor to choose its tools.",
+    );
+    await choose(privateId, ["read"]);
+    expect(await names(privateId, owner)).toEqual([{ name: "Mail", state: "ready" }]);
     expect(await messages(privateId, false)).not.toContain("Needs Mail");
     expect(await messages(privateId, true)).not.toContain("Needs Mail");
-    expect(await names(privateId)).toEqual([]);
+    expect(await names(privateId)).toEqual([{ name: "Mail", state: "connect" }]);
+    await owner.ask(
+      endpoints.setAgentTool,
+      { workspaceId, agentId: privateId, tool: aliasOf(serverId, "read") },
+      { base: "on", rule: "off" },
+    );
+    expect(await names(privateId, owner)).toEqual([{ name: "Mail", state: "choose" }]);
+    expect(await messages(privateId, true)).toContain("choose its tools");
     await connect(agent, "agent-key");
     await change({ kind: "revoke" });
-    expect(await names(agentId)).toEqual([]);
-    expect(await messages(agentId, false)).toContain("Needs Mail");
+    expect(await names(agentId)).toEqual([{ name: "Mail", state: "connect" }]);
+    expect(await messages(agentId, false)).toContain(
+      "Needs Mail. Ask an agent editor to connect it.",
+    );
   });
 
   it("hides server skills when every tool is off", async () => {

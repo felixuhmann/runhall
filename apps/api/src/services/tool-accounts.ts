@@ -335,7 +335,9 @@ export async function prepareCall(records: WorkspaceRecords, work: AgentWork, na
   }
   const tools: ChosenTools = chosenTools.parse(saved.tools);
   const selected = tools.filter((tool) => tool.serverId === serverId && tool.name === name);
-  const [binding] = await chosenWith(records, asAgent(work).owner, selected);
+  const {
+    bindings: [binding],
+  } = await chosenWith(records, asAgent(work).owner, selected);
   if (!binding?.server) {
     throw new Problem("changed_elsewhere");
   }

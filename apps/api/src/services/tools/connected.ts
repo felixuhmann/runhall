@@ -34,6 +34,7 @@ const serverSkill = connected
   });
 export type ServerSkill = z.infer<typeof serverSkill>;
 export const snapshot = z.object({
+  accounts: z.array(z.object({ name: z.string(), connected: z.boolean() })),
   tools: z.array(connected),
   skills: z.array(serverSkill),
   unavailable: z.array(z.string()),
@@ -46,20 +47,19 @@ export async function toolsAtStart(
   records: WorkspaceRecords,
   reader: Reader,
   claim: Claim,
-  agent: Agent,
+  agent: Agent | undefined,
 ) {
-  if (agent.connected !== null) {
-    return snapshot.parse(agent.connected);
+  const pinned = agent ? agent.connected : await records.runs.askTools(claim.runId);
+  if (pinned !== null) {
+    return snapshot.parse(pinned);
   }
-  const chosen = chosenTools.parse(agent.tools);
-  if (!chosen.length) {
-    return { tools: [], skills: [], unavailable: [] };
-  }
+  const chosen = agent ? chosenTools.parse(agent.tools) : [];
   const skills: Array<ServerSkill> = [];
   const tools: Array<Connected> = [];
   const unavailable = new Set<string>();
   const listed = new Set<string>();
-  for (const binding of await chosenWith(records, ownerFor(reader), chosen)) {
+  const { bindings, accounts } = await chosenWith(records, ownerFor(reader), chosen, true);
+  for (const binding of bindings) {
     if (binding.reason !== null) {
       unavailable.add(binding.reason);
       continue;
@@ -104,7 +104,7 @@ export async function toolsAtStart(
       }
     }
   }
-  const result = { tools, skills, unavailable: [...unavailable] };
+  const result = { accounts, tools, skills, unavailable: [...unavailable] };
   await records.runs.pinTools(claim, result);
   return result;
 }

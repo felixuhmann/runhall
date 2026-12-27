@@ -2,12 +2,13 @@ import { can } from "@company/shared";
 import type { ToolOwner } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Plug } from "lucide-react";
-import { useState } from "react";
+import { toast } from "sonner";
+import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { ToolSignIn } from "@/components/tool-sign-in";
 import type { Setup } from "@/components/tool-sign-in";
 import { Button } from "@/components/ui/button";
-import { agentsQuery, serversQuery, connectedNamesQuery } from "@/lib/queries";
+import { agentsQuery, serversQuery, skillServersQuery } from "@/lib/queries";
 import { useShell } from "@/routes/shell";
 
 export function SkillNeeds({
@@ -31,32 +32,40 @@ function Needs({ names, agentId }: { names: Array<string>; agentId: string | nul
   const agent = agents.data?.find((it) => it.id === agentId);
   const publicId = agent?.access.kind === "public" ? agent.id : null;
   const readOnly = !!publicId && !agent?.canEdit;
+  const access = useQuery({
+    ...skillServersQuery(workspaceId, agentId ?? ""),
+    enabled: !!agentId,
+  });
+  const needAccounts =
+    !agentId ||
+    (!readOnly &&
+      !!agent &&
+      access.data?.some(({ name, state }) => state === "connect" && names.includes(name)));
   const servers = useQuery({
     ...serversQuery(workspaceId, publicId ?? undefined),
-    enabled: !readOnly && (!agentId || !!agent),
+    enabled: !!needAccounts,
   });
-  const ready = useQuery({
-    ...connectedNamesQuery(workspaceId, publicId ?? ""),
-    enabled: readOnly,
-  });
-  if (agentId && !agent) {
-    return null;
-  }
-  if (readOnly ? ready.error : servers.error) {
-    return <p>Could not check the accounts this skill needs.</p>;
-  }
-  if (readOnly ? !ready.data : !servers.data) {
+  const error = (agentId && (agents.error || access.error)) || (needAccounts && servers.error);
+  useEffect(() => {
+    if (error) {
+      toast.error("Could not check the accounts this skill needs.", { id: "skill-accounts" });
+    }
+  }, [error]);
+  if ((agentId && (!agent || !access.data)) || (needAccounts && !servers.data)) {
     return null;
   }
   const owner: ToolOwner = publicId ? { kind: "agent", agentId: publicId } : { kind: "me" };
   return (
     <>
       {names.map((name) => {
-        const matches = servers.data?.filter((item) => item.name === name) ?? [];
+        const matches = needAccounts
+          ? (servers.data?.filter((item) => item.name === name) ?? [])
+          : [];
         const accounts = matches.flatMap((item) =>
           item.accounts.filter((account) => publicId || account.owner.kind === "me"),
         );
-        if (readOnly ? ready.data?.includes(name) : accounts.some((it) => it.status === "ready")) {
+        const state = access.data?.find((item) => item.name === name)?.state;
+        if (agentId ? state === "ready" : accounts.some((it) => it.status === "ready")) {
           return null;
         }
         const server = matches[0];
@@ -64,7 +73,18 @@ function Needs({ names, agentId }: { names: Array<string>; agentId: string | nul
         return (
           <div key={name} className="flex flex-wrap items-center gap-2 text-sm wrap-anywhere">
             <span>Needs {name}</span>
-            {readOnly ? (
+            {state === "choose" && agent ? (
+              agent.canEdit ? (
+                <Link
+                  className="underline"
+                  to={`/w/${workspaceId}/agents/${agent.id}/settings/tools`}
+                >
+                  Choose its tools
+                </Link>
+              ) : (
+                <span>Ask someone who can edit {agent.name} to choose its tools.</span>
+              )
+            ) : readOnly && state === "connect" ? (
               <span>Ask someone who can edit {agent?.name} to connect it.</span>
             ) : server && matches.length === 1 ? (
               <Button

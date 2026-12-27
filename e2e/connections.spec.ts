@@ -258,6 +258,18 @@ test("someone who uses a public agent sees whom to ask for a missing server acco
   await dialog.getByRole("button", { name: "Continue to sign in" }).click();
   await expect(mira.getByText("Account connected.")).toBeVisible();
   await expect(mira).toHaveURL(url);
+  await expect(mira.getByText("Needs Gmail")).toBeVisible();
+  await ana.reload();
+  await expect(
+    ana.getByText("Ask someone who can edit Finance to choose its tools."),
+  ).toBeVisible();
+  await mira.getByRole("link", { name: "Choose its tools" }).click();
+  await expect(mira).toHaveURL(workspace + "/agents/" + agentId + "/settings/tools");
+  await mira.getByRole("switch", { name: "read", exact: true }).click();
+  await mira.getByRole("button", { name: "Save tools" }).click();
+  await expect(mira.getByText("Tools saved.")).toBeVisible();
+  await mira.goto(url);
+  await expect(mira.getByRole("switch", { name: "Finance" })).toBeVisible();
   await expect(mira.getByText("Needs Gmail")).toHaveCount(0);
   await ana.reload();
   await expect(ana.getByRole("switch", { name: "Finance" })).toBeVisible();
@@ -265,4 +277,5 @@ test("someone who uses a public agent sees whom to ask for a missing server acco
   await expect(ana.getByText("Finance mail")).toHaveCount(0);
   await ana.goto(workspace + "/connections/skills/" + id);
   await expect(ana.getByText("Needs Gmail")).toBeVisible();
+  await expect(ana.getByText("More from its SKILL.md")).toHaveCount(0);
 });

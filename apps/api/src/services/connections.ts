@@ -10,6 +10,7 @@ import type {
   ToolServer,
 } from "@company/shared";
 import { z } from "zod";
+import type { ServerAccess } from "../domain/skill-use.ts";
 import { requiredServers } from "../domain/skill-folder.ts";
 import { openKey, sealKey } from "../domain/sealed-key.ts";
 import type { Grant, Server } from "../repositories/connection-records.ts";
@@ -116,13 +117,18 @@ export function serversFor(records: WorkspaceRecords, owner: ToolOwner, ids?: Ar
 }
 
 /** Settings, the start of a run and the last check before sending use the same binding. */
-export async function chosenWith(records: WorkspaceRecords, owner: ToolOwner, chosen: ChosenTools) {
+export async function chosenWith(
+  records: WorkspaceRecords,
+  owner: ToolOwner,
+  chosen: ChosenTools,
+  includeUnselected = false,
+) {
   const ids = [...new Set(chosen.map((tool) => tool.serverId))];
-  const servers = await serversFor(records, owner, ids);
+  const servers = await serversFor(records, owner, includeUnselected ? undefined : ids);
   const known = new Map(
     servers.map((server) => {
       const row = resolveConnection(server, owner);
-      const available = row?.sealed ? catalog.parse(row.catalog) : null;
+      const available = row?.sealed && ids.includes(server.id) ? catalog.parse(row.catalog) : null;
       return [
         server.id,
         {
@@ -134,7 +140,7 @@ export async function chosenWith(records: WorkspaceRecords, owner: ToolOwner, ch
       ];
     }),
   );
-  return chosen.map((choice) => {
+  const bindings = chosen.map((choice) => {
     const found = known.get(choice.serverId);
     if (!found) {
       return { choice, server: null, reason: "A selected tool server was removed." };
@@ -155,6 +161,26 @@ export async function chosenWith(records: WorkspaceRecords, owner: ToolOwner, ch
     }
     return { choice, server, row, item, entries, reason: null };
   });
+  const accounts = [...known.values()].map(({ server, row }) => ({
+    name: server,
+    connected: !!row?.sealed,
+  }));
+  return { bindings, accounts };
+}
+
+export function serverAccess(
+  accounts: Array<{ name: string; connected: boolean }>,
+  active: Array<string> | null,
+) {
+  const access: ServerAccess = new Map();
+  for (const { name, connected } of accounts) {
+    if (connected) {
+      access.set(name, !active || active.includes(name) ? "ready" : "choose");
+    } else if (!access.has(name)) {
+      access.set(name, "connect");
+    }
+  }
+  return access;
 }
 
 export async function agentServers(runtime: Runtime, records: WorkspaceRecords, agentId: string) {
@@ -168,23 +194,6 @@ export async function agentServers(runtime: Runtime, records: WorkspaceRecords, 
   const owner: ToolOwner = agent.kind === "public" ? { kind: "agent", agentId } : { kind: "me" };
   const servers = await serversFor(records, owner);
   return servers.map((server) => view(runtime, server, owner));
-}
-
-/** People who use an agent can check requirements without seeing the account or its tools. */
-export function connectedNames(
-  runtime: Runtime,
-  userId: string,
-  { workspaceId, agentId }: { workspaceId: string; agentId: string },
-) {
-  return enter(runtime.database, { workspaceId, userId, lock: "shared" }, async ({ records }) => {
-    const agent = await records.agents.find(agentId);
-    if (!agent?.canUse) {
-      throw new Problem("not_found");
-    }
-    return agent.kind === "public"
-      ? records.actingAs({ agentId }, records.connections.connectedNames)
-      : records.connections.connectedNames();
-  });
 }
 
 export function listServers(

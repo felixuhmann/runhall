@@ -31,7 +31,6 @@ import {
   stopTask,
 } from "../services/ask.ts";
 import {
-  connectedNames,
   listServers,
   addServer,
   removeServer,
@@ -87,7 +86,7 @@ import { deleteReadRole, saveReadRole } from "../services/read-roles.ts";
 import { askAgain, decide, readRequestContent } from "../services/requests.ts";
 import type { Actor, Runtime } from "../services/runtime.ts";
 import { search } from "../services/search.ts";
-import { listTools, setTool } from "../services/tool-rules.ts";
+import { listTools, setTool, skillServers } from "../services/tool-rules.ts";
 import {
   applySkillUpdate,
   archiveSkill,
@@ -217,9 +216,7 @@ export function registerRoutes(
   signedIn(endpoints.toolServers, (actor, { params }) =>
     listServers(runtime, actor.id, params.workspaceId),
   );
-  signedIn(endpoints.connectedNames, (actor, { params }) =>
-    connectedNames(runtime, actor.id, params),
-  );
+  signedIn(endpoints.skillServers, (actor, { params }) => skillServers(runtime, actor.id, params));
   signedIn(endpoints.agentServers, (actor, { params }) =>
     listServers(runtime, actor.id, params.workspaceId, params.agentId),
   );

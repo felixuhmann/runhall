@@ -83,11 +83,7 @@ const read = <Row extends { source: unknown }>({ source, ...row }: Row) => ({
  * inside one transaction. Row-level security leaves out the Mine skills of others, and all of them
  * for a public agent.
  */
-export function skillRecords(
-  tx: Transaction,
-  workspaceId: string,
-  connected: (conversationId: string) => Promise<Array<string>>,
-) {
+export function skillRecords(tx: Transaction, workspaceId: string) {
   const key = (id: string) => ({ workspaceId_id: { workspaceId, id } });
   const addVersion = async (
     authorId: string,
@@ -172,21 +168,14 @@ export function skillRecords(
   };
 
   /** The instructions of a version and its files. */
-  const load = async (conversationId: string, { id, name, version }: UsedSkill, from?: number) => {
+  const load = async ({ id, version }: UsedSkill) => {
     const { body, frontmatter } = await tx.skillVersion.findUniqueOrThrow({
       where: {
         workspaceId_skillId_number: { workspaceId, skillId: id, number: version },
       },
       select: { body: true, frontmatter: true },
     });
-    const required = requiredServers(frontmatter);
-    const available = required.length ? await connected(conversationId) : [];
-    return loadedSkill(
-      { id, name, version },
-      { body, files: await files(id, version) },
-      from,
-      required.filter((server) => !available.includes(server)),
-    );
+    return { body, files: await files(id, version), requires: requiredServers(frontmatter) };
   };
 
   return {
@@ -368,14 +357,12 @@ export function skillRecords(
     },
 
     /** The skills that a person starts with their words, in the versions that the run has. */
-    start: async (
-      conversationId: string,
-      runId: string,
-      skillIds: Array<string>,
-    ): Promise<Array<StartedSkill>> => {
+    start: async (runId: string, skillIds: Array<string>): Promise<Array<StartedSkill>> => {
       const started = [];
       for (const id of skillIds) {
-        started.push(startSkill(await load(conversationId, await pin(runId, id))));
+        const skill = await pin(runId, id);
+        const folder = await load(skill);
+        started.push(startSkill(loadedSkill(skill, folder), folder.requires));
       }
       return started;
     },

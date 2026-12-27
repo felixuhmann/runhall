@@ -5,7 +5,7 @@ import type { z } from "zod";
 import { SWITCHED_OFF } from "../../domain/request.ts";
 import type { Reader } from "../../repositories/database.ts";
 import type { Plan } from "../agent-pages.ts";
-import type { UsedSkill } from "../../domain/skill-use.ts";
+import type { ServerAccess, UsedSkill } from "../../domain/skill-use.ts";
 import type { Job } from "../../repositories/queue.ts";
 import type { WorkspaceRecords } from "../../repositories/workspace-records.ts";
 import type { ServerSkill } from "./connected.ts";
@@ -23,6 +23,7 @@ export interface RunContext {
   /** What a look back loaded, because the run it looks at has ended and keeps its skills. Null in a run. */
   loads: Array<UsedSkill> | null;
   serverSkills: Array<ServerSkill>;
+  serverAccess: ServerAccess;
   signal: AbortSignal;
 }
 

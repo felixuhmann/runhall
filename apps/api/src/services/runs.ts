@@ -20,6 +20,8 @@ import type { Claim } from "../repositories/run-records.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { placeOf, settleCalls } from "./calls.ts";
 import { deliver, transition } from "./tasks.ts";
+import { skillNotes } from "../domain/skill-use.ts";
+import { serverAccess } from "./connections.ts";
 import { toolsAtStart } from "./tools/connected.ts";
 import { settingOf, toolsFor } from "./tools/registry.ts";
 import { logFailure } from "./failure-log.ts";
@@ -107,9 +109,7 @@ async function nextRequest(work: Work): Promise<boolean> {
       return {
         thread: await runs.thread(claim.conversationId),
         agent,
-        connected: agent
-          ? await toolsAtStart(records, reader, claim, agent)
-          : { tools: [], skills: [], unavailable: [] },
+        connected: await toolsAtStart(records, reader, claim, agent),
         open: {
           pending: await runs.pending(runId),
           due: await requests.due(claim.conversationId),
@@ -122,7 +122,15 @@ async function nextRequest(work: Work): Promise<boolean> {
     agentId &&
     agent &&
     !(await settleCalls(
-      { ...work, agentId, version: agent.version, skills: [], loads: null, serverSkills: [] },
+      {
+        ...work,
+        agentId,
+        version: agent.version,
+        skills: [],
+        loads: null,
+        serverSkills: [],
+        serverAccess: new Map(),
+      },
       open,
       connected.tools,
     ))
@@ -183,6 +191,25 @@ async function nextRequest(work: Work): Promise<boolean> {
     return pause(work, reason);
   }
 
+  const tools = connected.tools.filter(
+    (tool) => settingOf(last.allowed.saved.rules, tool.alias)?.rule !== "off",
+  );
+  const active = new Set(tools.map((tool) => tool.serverId));
+  const serverSkills = connected.skills.filter((skill) => active.has(skill.serverId));
+  const access = serverAccess(connected.accounts, agent ? tools.map((tool) => tool.server) : null);
+  // A slash command can arrive before the first step has pinned the accounts.
+  for (const {
+    event: { content },
+  } of own) {
+    if ("skills" in content) {
+      for (const skill of content.skills) {
+        const notes = skillNotes(skill.requires, access, "agentId" in reader);
+        if (notes.length) {
+          skill.text += "\n" + notes.join(" ");
+        }
+      }
+    }
+  }
   const kept = withoutOldReasoning(saved, { runId, model: ask.picked });
   const inOrder = (rows: typeof kept) => toMessages(rows, last.names, thread?.shared ?? false);
   const history = inOrder(kept);
@@ -201,11 +228,6 @@ async function nextRequest(work: Work): Promise<boolean> {
   const toSummarize = work.isTooLong || isFull ? older : null;
   const isLast = stepsSinceContinue(own) === runtime.limits.steps - 1;
 
-  const tools = connected.tools.filter(
-    (tool) => settingOf(last.allowed.saved.rules, tool.alias)?.rule !== "off",
-  );
-  const active = new Set(tools.map((tool) => tool.serverId));
-  const serverSkills = connected.skills.filter((skill) => active.has(skill.serverId));
   const instructions = instructionsFor(agent, last.skills, {
     isShared: thread?.shared ?? false,
     now: work.now,
@@ -259,7 +281,14 @@ async function nextRequest(work: Work): Promise<boolean> {
             : {
                 messages,
                 tools: toolsFor(
-                  { ...work, agentId, skills: last.skills, loads: null, serverSkills },
+                  {
+                    ...work,
+                    agentId,
+                    skills: last.skills,
+                    loads: null,
+                    serverSkills,
+                    serverAccess: access,
+                  },
                   last.allowed,
                   connected.tools,
                   tools,

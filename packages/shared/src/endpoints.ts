@@ -160,11 +160,11 @@ export const endpoints = {
     input: accountAction,
     output: nothing,
   },
-  connectedNames: {
+  skillServers: {
     method: "GET",
-    path: `${agentPath}/connected-servers`,
+    path: `${agentPath}/skill-servers`,
     input: nothing,
-    output: z.array(z.string()),
+    output: z.array(z.object({ name: z.string(), state: z.enum(["ready", "choose", "connect"]) })),
   },
   agentServers: {
     method: "GET",

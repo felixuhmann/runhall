@@ -8,8 +8,8 @@ import { partOf } from "./part.ts";
 const usedSkill = z.object({ id: z.string(), name: z.string(), version: z.int() });
 export type UsedSkill = z.infer<typeof usedSkill>;
 
-/** A skill that a person started with `/`, with the text the model got for it. */
-export const startedSkill = usedSkill.extend({ text: z.string() });
+/** A skill that a person started with `/`, before the run checks its tools. */
+export const startedSkill = usedSkill.extend({ text: z.string(), requires: z.array(z.string()) });
 export type StartedSkill = z.infer<typeof startedSkill>;
 
 const from = z.int().min(0).optional();
@@ -53,14 +53,35 @@ function nameFiles(files: Array<FileFacts>): Array<string> {
   ];
 }
 
+export type ServerAccess = Map<string, "ready" | "choose" | "connect">;
+
+/** Only an editor can change a public agent's account or select its tools. */
+export function skillNotes(names: Array<string>, access: ServerAccess, isPublic: boolean) {
+  return names.flatMap((name) => {
+    const need = "Needs " + name + ". ";
+    switch (access.get(name)) {
+      case "ready":
+        return [];
+      case "choose":
+        return [need + "Ask an agent editor to choose its tools."];
+      case "connect":
+        return [
+          need +
+            (isPublic ? "Ask an agent editor to connect it." : "Ask the person to connect it."),
+        ];
+      default:
+        return [need + "Ask an admin to add this server."];
+    }
+  });
+}
+
 /** The instructions of a skill, with its files beside the first part. */
 export function loadedSkill<T extends Loaded["skill"]>(
   skill: T,
   { body, files }: { body: string; files: Array<FileFacts> },
   start = 0,
-  missing: Array<string> = [],
+  notes: Array<string> = [],
 ): Loaded & { skill: T } {
-  const notes = missing.map((server) => "Needs " + server + ". Ask the person to connect it.");
   if (start === 0 && files.some((file) => file.isScript)) {
     notes.push("Scripts cannot run yet.");
   }
@@ -86,7 +107,11 @@ const inTags = ({ skill, text, more, files, note }: Loaded) =>
     "server" in skill ? "End of outside information." : "</skill>",
   ].join("\n");
 
-export const startSkill = (loaded: Loaded & { skill: UsedSkill }): StartedSkill => ({
+export const startSkill = (
+  loaded: Loaded & { skill: UsedSkill },
+  requires: Array<string>,
+): StartedSkill => ({
+  requires,
   ...loaded.skill,
   text: inTags(loaded),
 });

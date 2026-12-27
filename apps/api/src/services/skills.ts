@@ -82,11 +82,20 @@ const toVersionSummary = (row: Omit<ListedRow["newest"], "frontmatter">): SkillV
   at: row.createdAt.toISOString(),
 });
 
-const detailsOf = (frontmatter: unknown) =>
-  Object.entries(frontmatterFields.parse(frontmatter)).map(([name, value]) => ({
+function detailsOf(frontmatter: unknown) {
+  const fields = frontmatterFields.parse(frontmatter);
+  delete fields.requires;
+  if (fields.metadata) {
+    delete fields.metadata.requires;
+    if (!Object.keys(fields.metadata).length) {
+      delete fields.metadata;
+    }
+  }
+  return Object.entries(fields).map(([name, value]) => ({
     name,
     value: typeof value === "string" ? value : JSON.stringify(value),
   }));
+}
 
 async function toVersion(
   { records: { skills } }: Entry,

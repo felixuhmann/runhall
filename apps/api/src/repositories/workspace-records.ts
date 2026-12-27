@@ -74,12 +74,7 @@ export function workspaceRecords(
     );
   };
   const connections = connectionRecords(tx, workspaceId);
-  const skills = skillRecords(
-    tx,
-    workspaceId,
-    async (conversationId) =>
-      (await asThreadReader(conversationId, connections.connectedNames)) ?? [],
-  );
+  const skills = skillRecords(tx, workspaceId);
   return {
     pages: pageRecords(tx, workspaceId),
     readRoles: readRoleRecords(tx, workspaceId),

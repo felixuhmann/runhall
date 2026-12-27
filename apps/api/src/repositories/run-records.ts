@@ -189,7 +189,7 @@ export function runRecords(
         ${status === "paused" ? new Date() : null}, ${jobId}::uuid)`;
     await (goesOnFrom ? skills.goOn(runId, goesOnFrom) : skills.begin(runId));
     if (first.kind === "question") {
-      first.content.skills = await skills.start(conversationId, runId, skillIds);
+      first.content.skills = await skills.start(runId, skillIds);
     }
     await append({ conversationId, runId }, first);
     if (jobId) {
@@ -514,6 +514,13 @@ export function runRecords(
       return found ? { model: pickedModel(found), shared: found.shared, agent: found.agent } : null;
     },
 
+    askTools: async (runId: string) => {
+      const row = await tx.run.findUniqueOrThrow({
+        where: { workspaceId_id: { workspaceId, id: runId } },
+        select: { connected: true },
+      });
+      return row.connected;
+    },
     /** Only the first worker with a live claim can choose the tools of this run. */
     pinTools: (claim: Claim, connected: Prisma.InputJsonValue) =>
       tx.run.updateMany({
@@ -764,7 +771,7 @@ export function runRecords(
     addMessage: async (run: RunKey, { skillIds, ...message }: Said) => {
       const content = {
         ...message,
-        skills: await skills.start(run.conversationId, run.runId, skillIds),
+        skills: await skills.start(run.runId, skillIds),
       };
       await append(run, { kind: "message", content });
     },
@@ -785,7 +792,7 @@ export function runRecords(
       });
       const content = {
         ...said,
-        skills: await skills.start(conversationId, runId, skillIds),
+        skills: await skills.start(runId, skillIds),
         reason,
         claim,
       };

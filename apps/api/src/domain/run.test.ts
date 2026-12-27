@@ -151,6 +151,7 @@ describe("a run pauses", () => {
 });
 
 const started = (name: string, version = 1) => ({
+  requires: [],
   id: name,
   name,
   version,

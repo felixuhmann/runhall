@@ -2,11 +2,11 @@ import { chosenTools } from "@company/shared";
 import type { AgentTool, ToolOwner, ToolRule } from "@company/shared";
 import { aliasOf, defaultRule } from "../domain/connected.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
-import { chosenWith } from "./connections.ts";
+import { chosenWith, serverAccess } from "./connections.ts";
 import { enter } from "./gate.ts";
 import { Problem } from "./problem.ts";
 import type { Actor, Runtime } from "./runtime.ts";
-import { changeableTools } from "./tools/registry.ts";
+import { changeableTools, settingOf } from "./tools/registry.ts";
 
 interface Target {
   workspaceId: string;
@@ -63,7 +63,8 @@ async function settings(records: WorkspaceRecords, agentId: string) {
     return choices;
   }
   const owner: ToolOwner = agent.kind === "public" ? { kind: "agent", agentId } : { kind: "me" };
-  for (const { choice, server, item, reason } of await chosenWith(records, owner, chosen)) {
+  const { bindings } = await chosenWith(records, owner, chosen);
+  for (const { choice, server, item, reason } of bindings) {
     choices.push({
       key: aliasOf(choice.serverId, choice.name),
       title: (server ?? "Removed server") + " · " + choice.name,
@@ -73,6 +74,34 @@ async function settings(records: WorkspaceRecords, agentId: string) {
     });
   }
   return choices;
+}
+
+/** People who use an agent can check requirements without seeing the account or its tools. */
+export function skillServers(
+  runtime: Runtime,
+  userId: string,
+  { workspaceId, agentId }: { workspaceId: string; agentId: string },
+) {
+  return enter(runtime.database, { workspaceId, userId, lock: "shared" }, async ({ records }) => {
+    const agent = await records.agents.find(agentId);
+    if (!agent?.canUse) {
+      throw new Problem("not_found");
+    }
+    const owner: ToolOwner = agent.kind === "public" ? { kind: "agent", agentId } : { kind: "me" };
+    const { accounts, bindings } = await chosenWith(
+      records,
+      owner,
+      chosenTools.parse(agent.newest.tools),
+      true,
+    );
+    const { rules } = await records.toolRules.of(agentId);
+    const active = bindings.flatMap(({ choice, server, reason }) =>
+      reason === null && settingOf(rules, aliasOf(choice.serverId, choice.name))?.rule !== "off"
+        ? [server]
+        : [],
+    );
+    return [...serverAccess(accounts, active)].map(([name, state]) => ({ name, state }));
+  });
 }
 
 export function listTools(

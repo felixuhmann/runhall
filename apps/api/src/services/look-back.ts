@@ -123,6 +123,7 @@ async function look({
       skills: last.skills,
       loads,
       serverSkills: [],
+      serverAccess: new Map(),
       signal,
     };
     const kept = withoutOldReasoning(last.saved, { runId, model: ask.picked });

@@ -218,10 +218,10 @@ export const noteQuery = (workspaceId: string, agentId: string) =>
     gcTime: 0,
   });
 
-export const connectedNamesQuery = (workspaceId: string, agentId: string) =>
+export const skillServersQuery = (workspaceId: string, agentId: string) =>
   queryOptions({
-    queryKey: [...workspaceKey(workspaceId), "connected-servers", agentId],
-    queryFn: ({ signal }) => call(endpoints.connectedNames, { workspaceId, agentId }, null, signal),
+    queryKey: [...workspaceKey(workspaceId), "skill-servers", agentId],
+    queryFn: ({ signal }) => call(endpoints.skillServers, { workspaceId, agentId }, null, signal),
   });
 
 export const serversQuery = (workspaceId: string, agentId?: string) =>

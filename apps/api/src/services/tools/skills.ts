@@ -1,6 +1,6 @@
 import { textOf } from "@company/shared";
 import type { z } from "zod";
-import { findSkillsTool, loadSkillTool, loadedSkill } from "../../domain/skill-use.ts";
+import { findSkillsTool, loadSkillTool, loadedSkill, skillNotes } from "../../domain/skill-use.ts";
 import { checkedBytes, filesOf, serverBody } from "../../domain/server-skills.ts";
 import { isScript, requiredServers } from "../../domain/skill-folder.ts";
 import { readResource } from "../tool-accounts.ts";
@@ -37,9 +37,6 @@ async function loadServerSkill(
     }
     const skill = { id: entry.name, name: manifest.frontmatter.name, server };
     const required = requiredServers(manifest.frontmatter);
-    const available = required.length
-      ? await inRecords(context, (records) => records.connections.connectedNames())
-      : [];
     const result =
       file === "SKILL.md"
         ? loadedSkill(
@@ -51,7 +48,7 @@ async function loadServerSkill(
                 .map(({ path, size }) => ({ path, size, isScript: isScript(path, 0) })),
             },
             from,
-            required.filter((server) => !available.includes(server)),
+            skillNotes(required, context.serverAccess, "agentId" in reader),
           )
         : { skill, file, ...partOf(text, from) };
     return {
@@ -72,7 +69,7 @@ async function loadServerSkill(
 
 async function loadSkill(
   { skills }: WorkspaceRecords,
-  { job: { runId, conversationId }, loads }: RunContext,
+  { job: { runId }, loads, reader, serverAccess }: RunContext,
   { name, file, from }: z.output<typeof loadSkillTool.input>,
 ): Promise<z.output<typeof loadSkillTool.output> | string> {
   const known = await skills.ofRun(runId);
@@ -90,7 +87,13 @@ async function loadSkill(
     : await skills.pin(runId, found.id);
   loads?.push(skill);
   if (file === undefined || file === "SKILL.md") {
-    return skills.load(conversationId, skill, from);
+    const folder = await skills.load(skill);
+    return loadedSkill(
+      skill,
+      folder,
+      from,
+      loads ? [] : skillNotes(folder.requires, serverAccess, "agentId" in reader),
+    );
   }
   const bytes = await skills.file(skill.id, skill.version, file);
   if (!bytes) {
