@@ -8,7 +8,6 @@ import type {
   SavePageInput,
   TrashedIssue,
 } from "@company/shared";
-import { workEvent } from "../domain/issue.ts";
 import { daysLeft, nextRevision } from "../domain/page.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { enter } from "./gate.ts";
@@ -58,7 +57,7 @@ const describeNow = async (entry: Entry, number: number) =>
   describe(entry, await liveIssue(entry, number));
 
 /** Needs either workspace lock, so that nobody chosen here can go in between. */
-async function checkAssignee({ records }: Entry, userId: string | null) {
+async function checkAssignee(records: WorkspaceRecords, userId: string | null) {
   if (userId !== null && !(await records.member(userId))) {
     throw new Problem("invalid");
   }
@@ -105,7 +104,7 @@ export function createIssue(
     if (known) {
       return describe(entry, known);
     }
-    await checkAssignee(entry, input.assigneeId);
+    await checkAssignee(entry.records, input.assigneeId);
     return describeNow(entry, await issues.create(actor.id, input));
   });
 }
@@ -143,23 +142,41 @@ export function saveIssueText(
   });
 }
 
-function valuesOf({ property, to }: ChangeIssueInput) {
-  switch (property) {
-    case "status":
-      return { status: to };
-    case "priority":
-      return { priority: to };
-    case "assignee":
-      return { assigneeId: to };
-    case "due":
-      return { dueOn: to };
+const COLUMNS = {
+  status: "status",
+  priority: "priority",
+  assignee: "assigneeId",
+  due: "dueOn",
+} as const;
+
+/**
+ * Compares and writes one property. Needs the lock of the issue and its row as it is under that lock,
+ * so of two changes to one property the second sees the first. The value and its line in the activity
+ * are saved together or not at all.
+ */
+async function applyChange(
+  records: WorkspaceRecords,
+  actor: Actor,
+  row: IssueRow,
+  { property, from, to }: ChangeIssueInput,
+) {
+  const column = COLUMNS[property];
+  if (row[column] === to) {
+    return;
+  }
+  if (row[column] !== from) {
+    throw new Problem("changed_elsewhere");
+  }
+  if (property === "assignee") {
+    await checkAssignee(records, to);
+  }
+  await records.issues.change(row.id, { [column]: to });
+  await records.issues.record(actor.id, row.id, { kind: property, detail: { from, to } });
+  if (property === "status" && isOpen(to) && !isOpen(from)) {
+    await releaseFormer(records, actor, row);
   }
 }
 
-/**
- * Compares and writes under the lock of the issue, so of two changes to one property the second sees
- * the first. The value and its line in the activity are saved together or not at all.
- */
 export function changeIssue(
   { database }: Runtime,
   actor: Actor,
@@ -167,42 +184,19 @@ export function changeIssue(
   input: ChangeIssueInput,
 ): Promise<Issue> {
   return enter(database, { userId: actor.id, workspaceId, lock: "shared" }, async (entry) => {
-    const { records } = entry;
-    await records.issues.lock(number);
-    const row = await liveIssue(entry, number);
-    const { property, from, to } = input;
-    const now = {
-      status: row.status,
-      priority: row.priority,
-      assignee: row.assignee?.userId ?? null,
-      due: row.dueOn,
-    }[property];
-    if (now === to) {
-      return describe(entry, row);
-    }
-    if (now !== from) {
-      throw new Problem("changed_elsewhere");
-    }
-    if (property === "assignee") {
-      await checkAssignee(entry, to);
-    }
-    await records.issues.change(row.id, valuesOf(input));
-    await records.issues.record(
-      actor.id,
-      row.id,
-      workEvent.parse({ kind: property, detail: { from, to } }),
-    );
-    if (property === "status" && isOpen(to) && !isOpen(from)) {
-      await releaseFormer(entry, actor, row);
-    }
+    await entry.records.issues.lock(number);
+    await applyChange(entry.records, actor, await liveIssue(entry, number), input);
     return describeNow(entry, number);
   });
 }
 
 /** Someone who left keeps closed issues. One that opens again needs somebody who is there. */
-async function releaseFormer({ records }: Entry, actor: Actor, { id, assignee }: IssueRow) {
-  if (assignee && !(await records.member(assignee.userId))) {
-    const { userId } = assignee;
+async function releaseFormer(
+  records: WorkspaceRecords,
+  actor: Actor,
+  { id, assigneeId: userId }: IssueRow,
+) {
+  if (userId !== null && !(await records.member(userId))) {
     await records.issues.change(id, { assigneeId: null });
     await records.issues.record(actor.id, id, { kind: "assignee_left", detail: { userId } });
   }

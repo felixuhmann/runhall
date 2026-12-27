@@ -27,6 +27,7 @@ interface SummaryRow extends Omit<Properties, "assigneeId"> {
 }
 
 interface IssueRow extends SummaryRow {
+  assigneeId: string | null;
   body: string;
   revision: number;
   savedBy: string;
@@ -53,7 +54,11 @@ const current = Prisma.sql`
 
 /** The issues of one workspace, inside one transaction. Everyone in it sees all of them. */
 export function issueRecords(tx: Transaction, workspaceId: string) {
-  const record = async (actorId: string, issueId: string, event: WorkEvent) => {
+  const record = async (
+    actorId: string,
+    issueId: string,
+    event: Pick<WorkEvent, "kind" | "detail">,
+  ) => {
     await tx.workEvent.createMany({ data: { workspaceId, issueId, actorId, ...event } });
   };
   return {
@@ -73,7 +78,7 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
     /** Also returns an issue in Trash. */
     find: async (key: { id: string } | { number: number }) => {
       const [row] = await tx.$queryRaw<Array<IssueRow>>`
-        SELECT ${summary}, r."body", i."revision", coalesce(account."name", author."name") AS "savedBy",
+        SELECT ${summary}, i."assignee_id" AS "assigneeId", r."body", i."revision", coalesce(account."name", author."name") AS "savedBy",
           author."face" AS "savedByFace", r."author_id" AS "savedById",
           r."created_at" AS "savedAt", r."started_at" AS "startedAt"
         FROM ${current}

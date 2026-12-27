@@ -394,6 +394,24 @@ describe("title and text", () => {
     await expect(read(sam, workspaceId, 1)).resolves.toMatchObject({ title: "Ana", revision: 2 });
   });
 
+  it("takes one of two saves at once, 20 times", async () => {
+    const workspaceId = await team();
+    await add(ana, workspaceId);
+    let revision = 1;
+    for (const round of ROUNDS) {
+      const base = revision;
+      const responses = await Promise.all([
+        save(ana, workspaceId, base, `Ana ${round}`),
+        save(sam, workspaceId, base, `Sam ${round}`),
+      ]);
+      const statuses = responses.map(({ status }) => status);
+      expect(statuses.toSorted((one, other) => one - other)).toEqual([200, 409]);
+      const issue = await read(ana, workspaceId, 1);
+      expect(issue.title).toBe(`${statuses[0] === 200 ? "Ana" : "Sam"} ${round}`);
+      ({ revision } = issue);
+    }
+  });
+
   it("leaves the properties alone", async () => {
     const workspaceId = await team();
     await add(ana, workspaceId);
@@ -448,6 +466,16 @@ describe("the list", () => {
     const third = await list(sam, workspaceId, second.cursor);
     expect(third.issues.map(({ id }) => id)).toContain(two.id);
     expect(third.gone).toEqual([]);
+  });
+
+  it("puts an issue in Trash once when two people do it at once, 20 times", async () => {
+    const workspaceId = await team();
+    for (const _ of ROUNDS) {
+      const { number } = await add(ana, workspaceId);
+      await Promise.all([trash(ana, workspaceId, number), trash(sam, workspaceId, number)]);
+      const { activity } = await ana.ask(endpoints.restoreIssue, at(workspaceId, number), null);
+      expect(said(activity).map(({ kind }) => kind)).toEqual(["created", "trashed", "restored"]);
+    }
   });
 
   it("does not miss a change that commits after a later one", async () => {
