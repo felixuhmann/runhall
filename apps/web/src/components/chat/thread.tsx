@@ -3,6 +3,7 @@ import type { AskModel, Conversation, Task } from "@company/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
+import { ComputerPanel } from "@/components/computer-panel";
 import { Audience } from "@/components/chat/audience";
 import { Chat } from "@/components/chat/chat";
 import { ModelName, ModelPicker } from "@/components/chat/model-picker";
@@ -172,7 +173,19 @@ export function Thread({
                 />
               ),
             }}
-            waiting={<WaitingRequests conversation={conversation} />}
+            waiting={
+              <>
+                {agent ? (
+                  <ComputerPanel
+                    key={conversationId}
+                    conversationId={conversationId}
+                    agent={agent}
+                    working={isWorking}
+                  />
+                ) : null}
+                <WaitingRequests conversation={conversation} />
+              </>
+            }
             error={
               conversation.model === null &&
               !picked &&

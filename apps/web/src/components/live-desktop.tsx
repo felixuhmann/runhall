@@ -1,0 +1,123 @@
+import { endpoints } from "@company/shared";
+import RFB from "@novnc/novnc";
+import { CornerDownLeft, Delete, RotateCcw } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Spinner } from "@/components/ui/spinner";
+import { fillPath } from "@/lib/api";
+import { useShell } from "@/routes/shell";
+
+/** Discard the canvas as soon as the connection ends, including when somebody takes over. */
+export default function Picture({
+  conversationId,
+  control,
+  small = false,
+}: {
+  conversationId: string;
+  control: boolean;
+  small?: boolean;
+}) {
+  const {
+    workspace: { id: workspaceId },
+  } = useShell();
+  const host = useRef<HTMLDivElement>(null);
+  const remote = useRef<RFB | null>(null);
+  const [state, setState] = useState<"connecting" | "live" | "ended">("connecting");
+  const url = new URL(
+    fillPath(endpoints.screen.path, { workspaceId, conversationId }),
+    location.href,
+  );
+  url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
+  const address = url.href;
+  const ended = state === "ended";
+  useEffect(() => {
+    const element = host.current;
+    if (!element || ended) {
+      return;
+    }
+    const client = new RFB(element, address);
+    remote.current = client;
+    client.viewOnly = !control;
+    client.scaleViewport = true;
+    client.focusOnClick = control;
+    const onConnect = () => {
+      setState("live");
+      if (control) {
+        client.focus();
+      }
+    };
+    const onDisconnect = () => setState("ended");
+    client.addEventListener("connect", onConnect);
+    client.addEventListener("disconnect", onDisconnect);
+    return () => {
+      client.removeEventListener("connect", onConnect);
+      client.removeEventListener("disconnect", onDisconnect);
+      client.disconnect();
+      remote.current = null;
+    };
+  }, [address, control, ended]);
+  if (ended) {
+    return small ? null : (
+      <div>
+        <Button variant="outline" onClick={() => setState("connecting")}>
+          <RotateCcw aria-hidden data-icon="inline-start" />
+          Reconnect
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <>
+      <div className="relative aspect-video max-h-200 w-full">
+        {state === "connecting" ? (
+          <div className="absolute inset-0 grid place-items-center">
+            <Spinner aria-label="Connecting" />
+          </div>
+        ) : null}
+        <div
+          ref={host}
+          className="absolute inset-0"
+          role="group"
+          aria-label="Live desktop"
+          inert={!control}
+        />
+      </div>
+      {control && state === "live" ? (
+        <div className="hidden items-center gap-2 pointer-coarse:flex">
+          <Input
+            type="password"
+            autoComplete="off"
+            placeholder="Type on the computer"
+            aria-label="Type on the computer"
+            onChange={(event) => {
+              for (const letter of event.target.value) {
+                const code = letter.codePointAt(0);
+                if (code) {
+                  remote.current?.sendKey(code < 256 ? code : 0x1_00_00_00 + code, null);
+                }
+              }
+              event.target.value = "";
+            }}
+          />
+          <Button
+            size="icon"
+            variant="outline"
+            aria-label="Backspace"
+            onClick={() => remote.current?.sendKey(0xff_08, "Backspace")}
+          >
+            <Delete />
+          </Button>
+          <Button
+            size="icon"
+            variant="outline"
+            aria-label="Enter"
+            onClick={() => remote.current?.sendKey(0xff_0d, "Enter")}
+          >
+            <CornerDownLeft />
+          </Button>
+        </div>
+      ) : null}
+    </>
+  );
+}
