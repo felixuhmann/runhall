@@ -14,6 +14,9 @@ export const agentSettingsPath = (workspaceId: string, agentId: string) =>
 export const agentNotePath = (workspaceId: string, agentId: string) =>
   `${agentPath(workspaceId, agentId)}/note`;
 
+export const agentComputerPath = (workspaceId: string, agentId: string) =>
+  `${agentSettingsPath(workspaceId, agentId)}/computer`;
+
 /** What someone edits. */
 export const inputOf = ({
   name,

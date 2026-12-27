@@ -267,6 +267,25 @@ const skillRow = (
   createdBy: userId,
 });
 
+/** Uploaded and not sent yet, unless it names a thread. */
+const file = (workspaceId: string, by: string, conversationId: string | null = null) => ({
+  workspaceId,
+  id: randomUUID(),
+  conversationId,
+  name: randomUUID() + ".csv",
+  size: 5,
+  content: Buffer.from("Jay,1"),
+  by,
+});
+
+/** That of a public agent belongs to no person. */
+const computer = (workspaceId: string, agentId: string, userId: string | null) => ({
+  workspaceId,
+  id: randomUUID(),
+  agentId,
+  agentKind: userId === null ? ("public" as const) : ("private" as const),
+  userId,
+});
 const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000);
 
 const invitation = (workspaceId: string, invitedBy: string) => ({
@@ -388,6 +407,10 @@ beforeAll(async () => {
       data: { workspaceId: juniper, runId, skillId, version: 1, listed: true },
     }),
   );
+  await inScope(db, scope, async (tx) => {
+    await tx.file.createMany({ data: file(juniper, jay) });
+    await tx.computer.createMany({ data: computer(juniper, shared, jay) });
+  });
 });
 afterAll(() => db.$disconnect());
 
@@ -423,11 +446,13 @@ describe("a function that reads past the policies", () => {
       { name: "can_use_agent", callers: ["company_app"] },
       { name: "clear_own_note_events", callers: ["company_app"] },
       { name: "events_with", callers: ["company_app"] },
+      { name: "existing_computers", callers: ["company_app"] },
       { name: "is_creating_agent", callers: ["company_app"] },
       { name: "is_page_reader", callers: ["company_app"] },
       { name: "is_page_within", callers: ["company_app"] },
       { name: "own_note_events", callers: ["company_app"] },
       { name: "purge_expired_pages", callers: ["company_app"] },
+      { name: "purge_unsent_files", callers: ["company_app"] },
       { name: "show_request", callers: null },
       { name: "task_threads_of", callers: ["company_app"] },
       { name: "thread_holds", callers: ["company_app"] },
@@ -2472,5 +2497,184 @@ describe("tool accounts", () => {
       expect((await tx.connection.deleteMany()).count).toBe(0);
       expect(await tx.oAuthAttempt.count()).toBe(0);
     });
+  });
+});
+
+describe("a file and a computer", () => {
+  let ana: string;
+  let kim: string;
+  let team: string;
+  let helpdesk: string;
+  let payroll: string;
+  const inTeam = (userId: string) => ({ userId, workspaceId: team });
+  const asAgent = (agentId: string, privateTo: string | null = null) => ({
+    agentId,
+    privateTo,
+    workspaceId: team,
+  });
+  type Scope = Parameters<typeof inScope>[1];
+  const countFiles = (scope: Scope) => inScope(db, scope, (tx) => tx.file.count());
+  const countComputers = (scope: Scope) => inScope(db, scope, (tx) => tx.computer.count());
+
+  beforeEach(async () => {
+    [ana, kim] = [await person(), await person()];
+    team = await workspace(mira);
+    await inScope(db, inTeam(mira), (tx) =>
+      addMembers(tx, team, [
+        { userId: ana, role: "member" },
+        { userId: kim, role: "admin" },
+      ]),
+    );
+    const finance = await role(inTeam(mira), [ana]);
+    helpdesk = await publicAgent(inTeam(ana), { reads: [finance] });
+    payroll = await agent(inTeam(ana));
+  });
+
+  it("shows a file to whoever uploaded it, and to nobody else before it is sent", async () => {
+    await inScope(db, inTeam(ana), (tx) => tx.file.createMany({ data: file(team, ana) }));
+    await expect(countFiles(inTeam(ana))).resolves.toBe(1);
+    for (const scope of [inTeam(mira), inTeam(kim), asAgent(helpdesk), asAgent(helpdesk, ana)]) {
+      await expect(countFiles(scope)).resolves.toBe(0);
+    }
+    await expect(
+      inScope(db, inTeam(kim), (tx) => tx.file.createMany({ data: file(team, ana) })),
+    ).rejects.toThrow(/row-level security/u);
+  });
+
+  it("shows a file of an agent to nobody else before a message names it", async () => {
+    await inScope(db, asAgent(helpdesk), (tx) =>
+      tx.file.createMany({ data: file(team, helpdesk) }),
+    );
+    await expect(countFiles(asAgent(helpdesk))).resolves.toBe(1);
+    for (const scope of [inTeam(ana), inTeam(mira), asAgent(payroll)]) {
+      await expect(countFiles(scope)).resolves.toBe(0);
+    }
+  });
+
+  it("shows a sent file to everyone who sees its thread", async () => {
+    const isPublic = { agentId: helpdesk, agentKind: "public" as const };
+    const [shared, onlyAna] = [
+      { ...thread(team, ana), ...isPublic, privateTo: null },
+      { ...thread(team, ana), ...isPublic },
+    ];
+    await inScope(db, inTeam(ana), async (tx) => {
+      await tx.conversation.createMany({ data: [shared, onlyAna] });
+      await tx.file.createMany({
+        data: [file(team, ana, shared.id), file(team, ana, onlyAna.id)],
+      });
+    });
+    await expect(countFiles(inTeam(ana))).resolves.toBe(2);
+    // The owner reads everything the agent does, but no Only me thread of someone else.
+    await expect(countFiles(inTeam(mira))).resolves.toBe(1);
+    await expect(countFiles(inTeam(kim))).resolves.toBe(0);
+    await expect(countFiles(asAgent(helpdesk))).resolves.toBe(1);
+    await expect(countFiles(asAgent(helpdesk, ana))).resolves.toBe(2);
+    await expect(
+      inScope(db, inTeam(kim), (tx) => tx.file.createMany({ data: file(team, kim, shared.id) })),
+    ).rejects.toThrow(/row-level security/u);
+  });
+
+  it("never changes what a file says, nor lets the API delete one", async () => {
+    await inScope(db, inTeam(ana), (tx) => tx.file.createMany({ data: file(team, ana) }));
+    for (const change of [
+      (tx: Transaction) => tx.file.updateMany({ data: { content: Buffer.from("Jay,2") } }),
+      (tx: Transaction) => tx.file.updateMany({ data: { by: kim } }),
+      (tx: Transaction) => tx.file.deleteMany(),
+    ]) {
+      await expect(inScope(db, inTeam(ana), change)).rejects.toThrow(/permission denied/u);
+    }
+  });
+
+  it("deletes a file that nobody sent for a day", async () => {
+    const [old, recent] = [file(team, ana), file(team, ana)];
+    const sentIn = await conversation(inTeam(ana));
+    const sent = file(team, ana, sentIn);
+    await inScope(db, inTeam(ana), (tx) => tx.file.createMany({ data: [old, recent, sent] }));
+    await unrestricted((tx) =>
+      tx.file.updateMany({
+        where: { id: { in: [old.id, sent.id] } },
+        data: { createdAt: daysAgo(1) },
+      }),
+    );
+    await db.$executeRaw`SELECT purge_unsent_files()`;
+    const left = await inScope(db, inTeam(ana), (tx) => tx.file.findMany({ select: { id: true } }));
+    expect(left.map(({ id }) => id).toSorted()).toEqual([recent.id, sent.id].toSorted());
+  });
+
+  it("shows the computer of a private agent to its person, and to nobody who runs the workspace", async () => {
+    await inScope(db, inTeam(ana), (tx) =>
+      tx.computer.createMany({ data: computer(team, payroll, ana) }),
+    );
+    await expect(countComputers(inTeam(ana))).resolves.toBe(1);
+    for (const scope of [inTeam(mira), inTeam(kim), asAgent(helpdesk, ana)]) {
+      await expect(countComputers(scope)).resolves.toBe(0);
+    }
+    await expect(
+      inScope(db, inTeam(kim), (tx) =>
+        tx.computer.createMany({ data: computer(team, payroll, kim) }),
+      ),
+    ).rejects.toThrow(/row-level security/u);
+  });
+
+  it("shows the computer of a public agent to the agent and to those who can use it", async () => {
+    const other = await publicAgent(inTeam(ana));
+    await inScope(db, inTeam(ana), (tx) =>
+      tx.computer.createMany({ data: computer(team, helpdesk, null) }),
+    );
+    for (const [scope, count] of [
+      [inTeam(ana), 1],
+      [inTeam(mira), 1],
+      [asAgent(helpdesk), 1],
+      [asAgent(helpdesk, ana), 1],
+      [inTeam(kim), 0],
+      [asAgent(other), 0],
+    ] as const) {
+      await expect(countComputers(scope)).resolves.toBe(count);
+    }
+  });
+
+  it("has one computer for a public agent and one for each person with a private one", async () => {
+    await inScope(db, inTeam(ana), (tx) => share(tx, team, payroll, kim));
+    const add = (userId: string, data: ReturnType<typeof computer>) =>
+      inScope(db, inTeam(userId), (tx) => tx.computer.createMany({ data }));
+    await add(ana, computer(team, payroll, ana));
+    await add(kim, computer(team, payroll, kim));
+    await add(ana, computer(team, helpdesk, null));
+    await expect(add(ana, computer(team, payroll, ana))).rejects.toThrow(/[Uu]nique/u);
+    await expect(add(mira, computer(team, helpdesk, null))).rejects.toThrow(/[Uu]nique/u);
+    await expect(
+      unrestricted((tx) =>
+        tx.computer.createMany({ data: { ...computer(team, helpdesk, null), userId: ana } }),
+      ),
+    ).rejects.toThrow(/computer_person/u);
+  });
+
+  it("tells the worker which computers are gone, whatever took them", async () => {
+    await inScope(db, inTeam(ana), (tx) => share(tx, team, payroll, kim));
+    const [anas, kims, ours] = [
+      computer(team, payroll, ana),
+      computer(team, payroll, kim),
+      computer(team, helpdesk, null),
+    ];
+    await inScope(db, inTeam(ana), (tx) => tx.computer.createMany({ data: [anas, ours] }));
+    await inScope(db, inTeam(kim), (tx) => tx.computer.createMany({ data: kims }));
+    const existing = async () => {
+      const ids = [anas.id, kims.id, ours.id, randomUUID()];
+      const rows = await db.$queryRaw<
+        Array<{ id: string }>
+      >`SELECT existing_computers(${ids}::uuid[]) AS id`;
+      return rows.map(({ id }) => id).toSorted();
+    };
+    await expect(existing()).resolves.toEqual([anas.id, kims.id, ours.id].toSorted());
+    await inScope(db, inTeam(mira), (tx) =>
+      tx.membership.deleteMany({ where: { workspaceId: team, userId: kim } }),
+    );
+    await expect(existing()).resolves.toEqual([anas.id, ours.id].toSorted());
+    await inScope(db, inTeam(mira), (tx) =>
+      tx.agent.deleteMany({ where: { workspaceId: team, id: payroll } }),
+    );
+    await expect(existing()).resolves.toEqual([ours.id]);
+    await inScope(db, inTeam(mira), (tx) => tx.workspace.deleteMany({ where: { id: team } }));
+    await expect(existing()).resolves.toEqual([]);
   });
 });

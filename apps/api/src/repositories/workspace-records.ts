@@ -5,6 +5,8 @@ import { actorFields } from "./actor-records.ts";
 import { agentRecords } from "./agent-records.ts";
 import { inboxRecords } from "./inbox-records.ts";
 import { connectionRecords } from "./connection-records.ts";
+import { computerRecords } from "./computer-records.ts";
+import { fileRecords } from "./file-records.ts";
 import { modelRecords } from "./model-records.ts";
 import { noteRecords } from "./note-records.ts";
 import { pageRecords } from "./page-records.ts";
@@ -95,6 +97,8 @@ export function workspaceRecords(
     agents: agentRecords(tx, workspaceId),
     notes: noteRecords(tx, workspaceId),
     skills,
+    computers: computerRecords(tx, workspaceId, queue),
+    files: fileRecords(tx, workspaceId),
 
     /**
      * Check access, read the owner's model settings, end work a person can no longer do, or let an

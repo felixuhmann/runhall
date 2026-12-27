@@ -2,7 +2,7 @@ import { randomInt, randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { connect } from "@company/db";
 import type { Transaction } from "@company/db";
-import { endpoints, isUnderWay } from "@company/shared";
+import { endpoints, FILE_NAME_HEADER, isUnderWay } from "@company/shared";
 import type {
   AskModel,
   Conversation,
@@ -17,6 +17,8 @@ import { createApp } from "../src/controllers/app.ts";
 import type { AppOptions } from "../src/controllers/app.ts";
 import { startWorker } from "../src/controllers/worker.ts";
 import { readEnv } from "../src/infra/env.ts";
+import { computerOptions } from "../src/services/computer-host.ts";
+import type { Docker } from "../src/services/computer-host.ts";
 import { runtimeOptions } from "../src/infra/options.ts";
 import { startGitHub } from "./github-server.ts";
 import { startModelServer } from "./model-server.ts";
@@ -58,6 +60,8 @@ export const options = {
   gitHubMirror: gitHub.origin,
   testToolOrigins: [modelServer.origin],
   answerDelay: 0,
+  // Nothing of it is there. Tests of computers bring their own.
+  computers: computerOptions({ image: "runhall-none", awake: 1 }),
 };
 
 export function startApp(overrides: Partial<AppOptions> = {}) {
@@ -66,8 +70,8 @@ export function startApp(overrides: Partial<AppOptions> = {}) {
   return app;
 }
 
-export async function work(overrides: Partial<AppOptions> = {}) {
-  afterAll(await startWorker({ ...options, ...overrides }));
+export async function work(overrides: Partial<AppOptions> = {}, docker: Docker | null = null) {
+  afterAll(await startWorker({ ...options, ...overrides }, docker));
 }
 
 /** Only for reading what the API stored. Tests change state through the API. */
@@ -100,11 +104,24 @@ const newAddress = () => ["10", randomInt(256), randomInt(256), randomInt(1, 255
 export function browser(target = app, address = newAddress()) {
   const cookies = new Map<string, string>();
 
-  async function send(
+  const send = (
     method: string,
     path: string,
     body: unknown = null,
     headers: Record<string, string> = {},
+  ) =>
+    body === null
+      ? deliver(method, path, null, headers)
+      : deliver(method, path, JSON.stringify(body), {
+          "content-type": "application/json",
+          ...headers,
+        });
+
+  async function deliver(
+    method: string,
+    path: string,
+    body: string | Uint8Array<ArrayBuffer> | null,
+    headers: Record<string, string>,
   ) {
     const response = await target.request(
       env.BASE_URL + path,
@@ -113,10 +130,9 @@ export function browser(target = app, address = newAddress()) {
         headers: {
           origin: env.BASE_URL,
           cookie: [...cookies].map((pair) => pair.join("=")).join("; "),
-          ...(body === null ? null : { "content-type": "application/json" }),
           ...headers,
         },
-        body: body === null ? null : JSON.stringify(body),
+        body,
       },
       { incoming: { socket: { remoteAddress: address } } },
     );
@@ -137,9 +153,29 @@ export function browser(target = app, address = newAddress()) {
     input: z.input<Input>,
   ) => send(endpoint.method, fill(endpoint.path, params), input);
 
+  const upload = (
+    params: { workspaceId: string; fileId: string },
+    name: string,
+    content: string | Uint8Array<ArrayBuffer>,
+  ) =>
+    deliver(endpoints.uploadFile.method, fill(endpoints.uploadFile.path, params), content, {
+      [FILE_NAME_HEADER]: encodeURIComponent(name),
+    });
+
   return {
     send,
     call,
+    tryUpload: upload,
+    /** Expects success and returns the file, which waits to be sent. */
+    upload: async (
+      workspaceId: string,
+      name: string,
+      content: string | Uint8Array<ArrayBuffer>,
+    ) => {
+      const response = await upload({ workspaceId, fileId: randomUUID() }, name, content);
+      expect(response.status).toBe(200);
+      return endpoints.uploadFile.output.parse(await response.json());
+    },
     /** Expects success and returns the parsed answer. */
     ask: async <Input extends z.ZodType, Output extends z.ZodType>(
       endpoint: Endpoint<Input, Output>,
@@ -339,9 +375,10 @@ export async function askNew(
   question: string,
   agentId: string | null = null,
   skills: Array<string> = [],
+  files: Array<string> = [],
 ) {
   const target = { workspaceId, conversationId: randomUUID() };
-  await asker.ask(endpoints.ask, target, { agentId, shared: false, question, skills });
+  await asker.ask(endpoints.ask, target, { agentId, shared: false, question, files, skills });
   return target;
 }
 
@@ -358,7 +395,7 @@ export const say = (
   text: string | null,
   id: string = randomUUID(),
   model?: AskModel,
-) => asker.ask(endpoints.say, target, { skills: [], id, text, ...(model && { model }) });
+) => asker.ask(endpoints.say, target, { files: [], skills: [], id, text, ...(model && { model }) });
 
 /** Stops the latest run. */
 export const stop = async (asker: Person, target: Target) =>
@@ -515,6 +552,12 @@ export function stored(workspaceId: string) {
       orderBy: [{ conversationId: "asc" }, { userId: "asc" }],
     }),
     runs: await tx.run.findMany({ where: { workspaceId }, orderBy: { createdAt: "asc" } }),
+    computers: await tx.computer.findMany({ where: { workspaceId }, orderBy: { id: "asc" } }),
+    files: await tx.file.findMany({
+      where: { workspaceId },
+      omit: { content: true },
+      orderBy: { id: "asc" },
+    }),
     log: await tx.event.findMany({
       where: { workspaceId },
       orderBy: [{ conversationId: "asc" }, { position: "asc" }],

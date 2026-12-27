@@ -1,4 +1,4 @@
-import { connect, inScope } from "@company/db";
+import { connect, inScope, withLock } from "@company/db";
 import type { Scope } from "@company/db";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { threadReader } from "./thread-reader.ts";
@@ -19,6 +19,7 @@ export type Reader =
 export function openDatabase(url: string, onQueueError: (error: Error) => void) {
   const db = connect(url);
   const queue = openQueue(url, onQueueError);
+  let lastTurn: Promise<unknown> = Promise.resolve();
   return {
     queue,
     authAdapter: prismaAdapter(db, { provider: "postgresql" }),
@@ -49,10 +50,53 @@ export function openDatabase(url: string, onQueueError: (error: Error) => void) 
     threadReader: (workspaceId: string, conversationId: string): Promise<Reader | null> =>
       inScope(db, { workspaceId }, (tx) => threadReader(tx, conversationId)),
 
-    /** Deletes what has been in Trash for more than 30 days, in every workspace. */
-    purgeExpiredPages: async () => {
-      await db.$executeRaw`SELECT purge_expired_pages()`;
+    /**
+     * Deletes what has been in Trash for more than 30 days and what was uploaded a day ago without
+     * being sent, in every workspace.
+     */
+    purge: async () => {
+      await db.$executeRaw`SELECT purge_expired_pages(), purge_unsent_files()`;
     },
+
+    /** Those of these computers that still exist, in any workspace. */
+    existingComputers: async (ids: Array<string>) => {
+      const rows = await db.$queryRaw<
+        Array<{ id: string }>
+      >`SELECT existing_computers(${ids}::uuid[]) AS "id"`;
+      return new Set(rows.map(({ id }) => id));
+    },
+
+    /**
+     * Only one worker at a time does this, whatever process it runs in and however long it takes.
+     * The signal aborts when the turn is lost. Within this process they wait here, so that waiting
+     * takes one connection. An error that `endsAll` accepts also goes to those who wait here now.
+     */
+    inTurn: <T>(
+      work: (held: AbortSignal) => Promise<T>,
+      endsAll: (error: unknown) => boolean,
+    ): Promise<T> => {
+      const mine = lastTurn.then(() => withLock(url, "runhall computers", work));
+      const turn = mine.then(
+        () => undefined,
+        (error: unknown) => {
+          if (endsAll(error)) {
+            throw error;
+          }
+        },
+      );
+      lastTurn = turn;
+      turn.catch(() => {
+        // Whoever comes later tries again.
+        if (lastTurn === turn) {
+          lastTurn = Promise.resolve();
+        }
+      });
+      return mine;
+    },
+
+    /** What marks this installation in Docker. Null until someone claims it. */
+    dockerLabel: async () =>
+      (await db.installation.findFirst({ select: { dockerLabel: true } }))?.dockerLabel ?? null,
 
     /** A reset link stores the user ID as its value. No other verification in use does. */
     forgetResetLinks: (userId: string) => db.verification.deleteMany({ where: { value: userId } }),

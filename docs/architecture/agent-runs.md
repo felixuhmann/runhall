@@ -251,7 +251,7 @@ flowchart LR
     classDef new stroke-width:3px,stroke-dasharray:6 4
 ```
 
-**Proposed as the slice after Ask. No story exists yet.** Ask reads text pages and needs no sandbox. Agents that work on spreadsheets, write documents or run code do.
+**Replaced by [one computer for each agent](agents.md#the-computer).** This was the first proposal. Ask reads text pages and needs no sandbox. Agents that work on spreadsheets, write documents or run code do.
 
 - **The loop stays outside.** The worker starts a sandbox only when the agent needs one. Losing the sandbox does not lose the run.
 - **One per conversation.** A folder shared by the whole company would let one person’s restricted page reach another person’s agent.

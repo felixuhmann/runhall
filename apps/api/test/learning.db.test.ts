@@ -59,7 +59,7 @@ const make = (
 /** Asks in a new thread, shared or not, and waits for the answer. */
 async function begin(asker: Person, agentId: string, question: string, shared = false) {
   const target = { workspaceId, conversationId: randomUUID() };
-  await asker.ask(endpoints.ask, target, { agentId, shared, question, skills: [] });
+  await asker.ask(endpoints.ask, target, { agentId, shared, question, files: [], skills: [] });
   return { target, ...(await untilRun(asker, target, "complete")) };
 }
 const skillOf = (reader: Person, skillId: string) =>
@@ -640,7 +640,13 @@ describe("its own settings", () => {
       () => promise,
     );
     const target = { workspaceId, conversationId: randomUUID() };
-    await jay.ask(endpoints.ask, target, { agentId, shared: true, question: words, skills: [] });
+    await jay.ask(endpoints.ask, target, {
+      agentId,
+      shared: true,
+      question: words,
+      files: [],
+      skills: [],
+    });
     await expect.poll(() => requestsOf(words).length, { timeout: 30_000 }).toBe(1);
     await say(mira, target, doing(settings({ instructions: [{ old: "Help.", new: "No." }] })));
     resolve();
@@ -668,7 +674,13 @@ describe("its own settings", () => {
     const change = doing(settings({ name: { old: name, new: "From Jay" } }));
     const noted = await begin(mira, agentId, "Hello", true);
     const mention = { kind: "person", id: mira.id } as const;
-    const note = { id: randomUUID(), text: "@Mira I would like another name", skills: [], mention };
+    const note = {
+      id: randomUUID(),
+      text: "@Mira I would like another name",
+      files: [],
+      skills: [],
+      mention,
+    };
     await jay.ask(endpoints.say, noted.target, note);
     const { events } = await tell(mira, noted.target, change);
 
@@ -702,7 +714,13 @@ describe("its own settings", () => {
     const target = { workspaceId, conversationId: randomUUID() };
     const change = settings({ name: { old: name, new: "Desk" } });
     const question = `${words} ${doing(change)}`;
-    await mira.ask(endpoints.ask, target, { agentId, shared: true, question, skills: [] });
+    await mira.ask(endpoints.ask, target, {
+      agentId,
+      shared: true,
+      question,
+      files: [],
+      skills: [],
+    });
     await expect.poll(() => requestsOf(words).length, { timeout: 30_000 }).toBe(1);
     const base = { version: 1, name, face };
     const saved = { name: "Billing", face, model, skillIds: [], instructions: "Help.", base };

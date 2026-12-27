@@ -35,6 +35,7 @@ const payroll = (model: AskModel | null) => ({
 });
 
 const question = (agentId: string): AskInput => ({
+  files: [],
   skills: [],
   agentId,
   shared: false,

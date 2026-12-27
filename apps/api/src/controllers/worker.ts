@@ -1,12 +1,19 @@
+import { workOnComputers } from "../services/computer-host.ts";
+import type { Docker } from "../services/computer-host.ts";
 import { workOnRuns } from "../services/runs.ts";
 import { closeRuntime, createRuntime } from "../services/runtime.ts";
 import type { RuntimeOptions } from "../services/runtime.ts";
 
-export async function startWorker(options: RuntimeOptions) {
+/** `docker` is null when this installation has none. */
+export async function startWorker(options: RuntimeOptions, docker: Docker | null) {
   const runtime = createRuntime(options);
-  const stopWork = await workOnRuns(runtime);
+  const { computers } = runtime;
+  const listener = await runtime.database.queue.listen();
+  await workOnRuns(runtime, listener);
+  const stopComputers =
+    docker && computers ? await workOnComputers({ ...runtime, docker, computers }, listener) : null;
   return async () => {
-    await stopWork();
+    await Promise.all([listener.stop(), stopComputers?.()]);
     await closeRuntime(runtime);
   };
 }

@@ -1,4 +1,4 @@
-import { CONNECTION_LIMIT, MODEL_LIMIT } from "@company/shared";
+import { CONNECTION_LIMIT, FILE_SIZE_LIMIT, MODEL_LIMIT } from "@company/shared";
 import type {
   Budget,
   Conversation,
@@ -7,6 +7,7 @@ import type {
   PauseReason,
   ProblemCode,
   Role,
+  WakeProblem,
   Workspace,
 } from "@company/shared";
 import { agentsOf, codeOf, detailOf, peopleOf, reasonOf, requestsOf } from "./api.ts";
@@ -60,6 +61,21 @@ const problems: Record<ProblemCode, string> = {
   skill_gone: "A skill here is archived or no longer available to you.",
   skill_pinned: "This skill comes from GitHub. Make a copy to change it.",
   skill_refused: "This skill cannot be used.",
+  file_too_large: `A file can have up to ${FILE_SIZE_LIMIT / 1_000_000} MB.`,
+  file_gone: "A file of this message is no longer there. Remove it and add it again.",
+};
+
+export const wakeProblems: Record<WakeProblem, string> = {
+  docker_away:
+    "It did not wake up, because Docker does not answer on this server. Whoever runs the server can start it again.",
+  docker_slow:
+    "It did not wake up, because Docker took longer than two minutes to start it. Try again, or ask whoever runs this server to look at it.",
+  no_image:
+    "It did not wake up, because the image for computers is missing on this server. Whoever runs the server can build it.",
+  too_many_awake:
+    "It did not wake up, because as many computers are awake as this server allows. Try again when another one is asleep.",
+  failed:
+    "It did not wake up. Try again, or ask whoever runs this server to look at the log of the worker.",
 };
 
 const reasons = new Map<string, string>([
@@ -169,21 +185,27 @@ export const roleAccess: Record<Role, string> = {
   member: "Works in this workspace. Cannot change people or settings.",
 };
 
+const sizes = ["byte", "kilobyte", "megabyte", "gigabyte", "terabyte"].map(
+  (unit) =>
+    new Intl.NumberFormat("en", {
+      style: "unit",
+      unit,
+      // Only this one gets a plural: 5 bytes, 1.2 MB.
+      unitDisplay: unit === "byte" ? "long" : "short",
+      maximumFractionDigits: 1,
+    }),
+);
+/** Such as 1.2 MB, with 1,000 bytes in a kilobyte like the file managers of most computers. */
+export function formatSize(bytes: number): string {
+  const step = Math.min(sizes.length - 1, Math.floor(Math.log10(Math.max(1, bytes)) / 3));
+  return sizes[step]?.format(bytes / 1000 ** step) ?? "";
+}
+
 const when = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short" });
 
 export function formatInstant(instant: string): string {
   return when.format(new Date(instant));
 }
-
-const bytes = new Intl.NumberFormat("en", { style: "unit", unit: "byte", unitDisplay: "long" });
-const kilobytes = new Intl.NumberFormat("en", {
-  style: "unit",
-  unit: "kilobyte",
-  maximumFractionDigits: 1,
-});
-
-export const formatSize = (size: number) =>
-  size < 1000 ? bytes.format(size) : kilobytes.format(size / 1000);
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;

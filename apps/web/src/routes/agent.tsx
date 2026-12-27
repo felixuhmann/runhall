@@ -1,6 +1,6 @@
 import type { Agent } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { Copy, NotebookPen, Settings2, SquarePen } from "lucide-react";
+import { Copy, Monitor, NotebookPen, Settings2, SquarePen } from "lucide-react";
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { Link, Navigate, useParams } from "react-router";
@@ -14,7 +14,13 @@ import { NewerVersion } from "@/components/newer-version";
 import { RowMenu } from "@/components/row-menu";
 import { Screen } from "@/components/screen";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
-import { agentNotePath, agentPath, agentSettingsPath, agentsPath } from "@/lib/agents";
+import {
+  agentComputerPath,
+  agentNotePath,
+  agentPath,
+  agentSettingsPath,
+  agentsPath,
+} from "@/lib/agents";
 import { codeOf } from "@/lib/api";
 import { conversationPath } from "@/lib/ask";
 import { agentQuery } from "@/lib/queries";
@@ -114,7 +120,16 @@ function AgentFrame({
                   >
                     Settings
                   </LinkButton>
-                ) : null}
+                ) : (
+                  <LinkButton
+                    icon={Monitor}
+                    to={agentComputerPath(workspace.id, agent.id)}
+                    variant="outline"
+                    size="sm"
+                  >
+                    Computer
+                  </LinkButton>
+                )}
                 <AgentMenu agent={agent} />
               </>
             }

@@ -71,7 +71,7 @@ export function useSay(
   // The same for every try, so that sending again says it once.
   const [id, setId] = useState(() => crypto.randomUUID());
   return useMutation({
-    mutationFn: (words: Pick<SayInput, "text" | "skills" | "mention">) =>
+    mutationFn: (words: Pick<SayInput, "text" | "files" | "skills" | "mention">) =>
       call(
         endpoints.say,
         { workspaceId, conversationId },

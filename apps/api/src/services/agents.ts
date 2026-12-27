@@ -413,6 +413,7 @@ export function stopSharingAgent(
       for (const { conversationId } of open) {
         await stopTree(records, conversationId);
       }
+      await records.actingAs(userId, () => records.computers.remove({ agentId, userId }));
       await records.agents.unshare(agentId, userId);
       await records.record(actor.id, {
         kind: "agent.unshared",

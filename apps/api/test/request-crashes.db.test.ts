@@ -49,7 +49,13 @@ async function asked(tool: { name: string; input: object }) {
   );
   const worker = await startWorkerProcess();
   const question = "Calls: " + JSON.stringify([tool]);
-  await owner.ask(endpoints.ask, target, { skills: [], agentId, shared: true, question });
+  await owner.ask(endpoints.ask, target, {
+    files: [],
+    skills: [],
+    agentId,
+    shared: true,
+    question,
+  });
   const { requests } = await untilRun(owner, target, "complete");
   await worker.end("SIGKILL");
   const requestId = requests[0]?.id ?? "";

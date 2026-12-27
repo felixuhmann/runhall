@@ -148,3 +148,25 @@ As a teammate, I want to assign myself alongside an existing owner so I can cove
 2. Show all unanswered requests and future requests to each owner. Two owners can see the same card, and the [first valid answer](inbox.md#dec-4-resolve-once-across-teammates) clears it for both.
 3. Check current membership, thread audience and agent access. Losing access removes pending entries and prevents stale submissions. No one can join another person’s private thread.
 4. Personal subscription sessions never have co-owners. Self-assignment is available on an eligible shared copy. It gives no access to the original private thread.
+
+## AGENT-13 Give an agent a computer
+
+Draft · First · [Source](../meetings/2026-12-26/decisions.md#agent)
+
+As a member, I want an agent to have a computer of its own so it can keep files and programs between threads.
+
+1. A public agent has one computer for everyone who uses it. A private agent has one for each person using it, and nobody else can see or wake that one. Its settings say which it is, and an Only me thread of a public agent says that its computer is shared.
+2. The settings show whether it is asleep, waking up or awake. I can wake it. It falls asleep after half an hour without use, or sooner when another computer needs its place. It keeps its files, also when its image is updated. While it is awake, the settings say how much space its files take.
+3. When its files are gone, the settings say so and it stays off. Only a person starts it with an empty home folder, after a question.
+4. When it cannot wake up, I read why: too many are awake, Docker does not answer or takes too long, or the image is missing. On a server without Docker everything else works.
+5. When I leave, when a private agent is no longer shared with me or when the agent is deleted, the computer and its files are removed for good.
+
+## AGENT-14 Send files to an agent
+
+Draft · First · [Source](../meetings/2026-12-26/decisions.md#agent)
+
+As a member, I want to send files with a message so an agent can work with them on its computer.
+
+1. I choose, paste or drop up to 10 files of 25 MB each, and can send them without words. Where a file cannot be added, I read why. I see each upload and can remove a file or try it again. A message that is not sent keeps its text and its files. While the first message of a thread is on its way, I cannot change it.
+2. Everyone who sees the thread can download its files, and nobody else. A second file with the same name gets a number.
+3. A file is always downloaded and never opened as a page of Runhall.

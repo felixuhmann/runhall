@@ -12,7 +12,7 @@ const log = (...rows: Array<[runId: string, event: RunEvent]>) =>
   rows.map(([runId, event], index) => ({ runId, event, position: index + 1 }));
 const asks = (by: string): RunEvent => ({
   kind: "question",
-  content: { text: "Go", by, for: null, delegateTo: null, skills: [] },
+  content: { text: "Go", by, for: null, delegateTo: null, files: [], skills: [] },
 });
 const step = (seen: number): RunEvent => ({
   kind: "step",
@@ -31,7 +31,15 @@ const step = (seen: number): RunEvent => ({
 });
 const says = (by: string): RunEvent => ({
   kind: "message",
-  content: { id: REQUEST, text: "Also this", by, for: null, delegateTo: null, skills: [] },
+  content: {
+    id: REQUEST,
+    text: "Also this",
+    by,
+    for: null,
+    delegateTo: null,
+    files: [],
+    skills: [],
+  },
 });
 const decides = (by: string, at: number, isAnswer: boolean): RunEvent => ({
   kind: "decided",
@@ -61,7 +69,7 @@ it("acts on the words of everyone who wrote in the run before the model answered
 it("counts a note that the model read for the first time, and no older or later one", () => {
   const note: RunEvent = {
     kind: "note",
-    content: { id: REQUEST, text: "Call yourself Desk", by: JAY, for: null, to: [MIRA] },
+    content: { id: REQUEST, text: "Call yourself Desk", by: JAY, for: null, to: [MIRA], files: [] },
   };
   type Row = [string, RunEvent];
   const answered: Array<Row> = [

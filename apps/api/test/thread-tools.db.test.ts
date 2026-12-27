@@ -100,7 +100,7 @@ async function team() {
     { agentId = research, shared = true, who = owner }: Partial<Asked> = {},
   ): Promise<Target> => {
     const target = { workspaceId, conversationId: randomUUID() };
-    await who.ask(endpoints.ask, target, { skills: [], question, agentId, shared });
+    await who.ask(endpoints.ask, target, { files: [], skills: [], question, agentId, shared });
     return target;
   };
   /** A thread that was asked something and is idle again. */
@@ -669,6 +669,7 @@ describe("the search", () => {
     await pickModel(owner, workspaceId, "writes-at-length");
     const target = { workspaceId, conversationId: randomUUID() };
     await owner.ask(endpoints.ask, target, {
+      files: [],
       skills: [],
       agentId: null,
       shared: false,

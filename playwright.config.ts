@@ -17,6 +17,7 @@ database.pathname = "/runhall_test_e2e";
 // Runs its own servers on a new, unclaimed installation, beside the one you develop against.
 export default defineConfig({
   testDir: "e2e",
+  globalTeardown: "./scripts/e2e.teardown.mjs",
   fullyParallel: true,
   // The longest journeys take over thirty seconds on the machines of GitHub.
   timeout: 90_000,
@@ -31,7 +32,7 @@ export default defineConfig({
   webServer: [
     {
       command:
-        "node scripts/fresh-database.mjs && pnpm exec turbo run @company/api#dev @company/api#dev:worker @company/web#preview --env-mode=loose",
+        "node scripts/remove-computers.mjs && node scripts/fresh-database.mjs && pnpm exec turbo run @company/api#dev @company/api#dev:worker @company/web#preview --env-mode=loose",
       env: {
         DATABASE_URL: database.href,
         API_PORT: E2E_API_PORT,

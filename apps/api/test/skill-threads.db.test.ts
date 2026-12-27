@@ -21,7 +21,7 @@ beforeAll(async () => {
 
 const ask = async (agentId: string, question: string, skills: Array<string> = []) => {
   const target = { workspaceId, conversationId: randomUUID() };
-  await jay.ask(endpoints.ask, target, { agentId, shared: false, question, skills });
+  await jay.ask(endpoints.ask, target, { agentId, shared: false, question, files: [], skills });
   await untilRun(jay, target, "complete");
   return target;
 };
@@ -35,7 +35,7 @@ it("starting a skill brings back a snoozed or settled thread, and one that is go
     const target = await ask(agentId, "Who? Continue.");
     const { place } = await organize(jay, target, move);
     expect(place.kind).not.toBe("active");
-    const say = { id: randomUUID(), text: `/${name} ${tag}`, skills: [skill.skillId] };
+    const say = { id: randomUUID(), text: `/${name} ${tag}`, files: [], skills: [skill.skillId] };
     await mira.ask(endpoints.archiveSkill, skill, null);
     await expect(outcome(jay.call(endpoints.say, target, say))).resolves.toEqual(
       problem(409, "skill_gone"),

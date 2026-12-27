@@ -772,6 +772,7 @@ async function askMail(person: Person, name: string, id: string = agentId) {
   await person.ask(endpoints.ask, thread, {
     agentId: id,
     shared: false,
+    files: [],
     question: "Use mail " + name,
     skills: [],
     model,
@@ -985,6 +986,7 @@ describe("connected tools in an agent run", () => {
       agentId,
       model,
       shared: true,
+      files: [],
       skills: [],
       question: doing(
         {
@@ -1016,6 +1018,7 @@ describe("connected tools in an agent run", () => {
         agentId,
         model,
         shared: true,
+        files: [],
         skills: [],
         question,
       });
@@ -1182,6 +1185,7 @@ describe("connected tools in an agent run", () => {
     await owner.ask(endpoints.ask, thread, {
       agentId,
       shared: false,
+      files: [],
       skills: [],
       model,
       question: "Calls: " + JSON.stringify([{ name: aliasOf(serverId, "send"), input }]),

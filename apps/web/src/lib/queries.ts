@@ -339,6 +339,13 @@ export const skillCheckQuery = (workspaceId: string, skillId: string) =>
     retry: false,
   });
 
+/** The computer this person works on with an agent. */
+export const computerQuery = (workspaceId: string, agentId: string) =>
+  queryOptions({
+    queryKey: [...workspaceKey(workspaceId), "computer", agentId],
+    queryFn: ({ signal }) => call(endpoints.computer, { workspaceId, agentId }, null, signal),
+  });
+
 /** What anyone may start a thread on. */
 export const modelChoicesQuery = (workspaceId: string) =>
   queryOptions({

@@ -21,6 +21,7 @@ const question = {
   for: null,
   delegateTo: null,
   text: "Why?",
+  files: [],
   by: mira,
   skills: [],
 };
@@ -176,6 +177,7 @@ describe("a thread", () => {
         delegateTo: null,
         text: "Who decided?",
         by: mira,
+        files: [],
         skills: [],
       },
       step(5, { lookups: [search] }),
@@ -187,6 +189,7 @@ describe("a thread", () => {
         delegateTo: null,
         text: "Well?",
         by: mira,
+        files: [],
         skills: [],
       },
     ];
@@ -218,6 +221,7 @@ describe("a long thread", () => {
     delegateTo: null,
     skills: [],
     text: "Only this year",
+    files: [],
     by: mira,
   };
   const summary = { position: 5, kind: "summary" as const, text: "So far", upTo: 4 };
@@ -288,6 +292,7 @@ describe("the messages of a conversation", () => {
     delegateTo: null,
     skills: [],
     text: "Only this year",
+    files: [],
     by: mira,
   };
 
@@ -306,6 +311,7 @@ describe("the messages of a conversation", () => {
       position,
       kind: "note" as const,
       for: null,
+      files: [],
       text: "@Mira see this",
       by: jay,
       to: [mira],
@@ -325,14 +331,31 @@ describe("the messages of a conversation", () => {
       position,
       kind: "note" as const,
       for: null,
+      files: [],
       text: "@Mira see this",
       by: jay,
       to: [mira],
     });
     const opening = { id: "opening", status: "complete" as const };
     expect(messages([note(1), note(2)], opening)).toEqual([
-      { id: "opening-1", role: "user", text: "@Mira see this", by: jay, for: null, to: [mira] },
-      { id: "opening-2", role: "user", text: "@Mira see this", by: jay, for: null, to: [mira] },
+      {
+        id: "opening-1",
+        role: "user",
+        text: "@Mira see this",
+        files: [],
+        by: jay,
+        for: null,
+        to: [mira],
+      },
+      {
+        id: "opening-2",
+        role: "user",
+        text: "@Mira see this",
+        files: [],
+        by: jay,
+        for: null,
+        to: [mira],
+      },
     ]);
     const events = [note(1), note(2), { ...question, position: 3 }, step(4, { text: "Because." })];
     const asked = {
@@ -394,6 +417,7 @@ describe("the messages of a conversation", () => {
       position: 3,
       kind: "continued" as const,
       delegateTo: null,
+      files: [],
       skills: [],
       by: mira,
       reason: "model_failed" as const,
@@ -424,6 +448,7 @@ describe("the messages of a conversation", () => {
         position: 3,
         kind: "note" as const,
         for: null,
+        files: [],
         text: "@Mira thanks",
         by: jay,
         to: [mira],
@@ -560,9 +585,9 @@ describe("what agents do in other threads", () => {
   it("keeps for whom an agent wrote, and that its note is for nobody", () => {
     const words = { by: research, for: mira, text: "June is ready." };
     const events: Conversation["events"] = [
-      { position: 1, kind: "question", delegateTo: null, skills: [], ...words },
+      { position: 1, kind: "question", delegateTo: null, files: [], skills: [], ...words },
       step(2, { text: "Thanks." }),
-      { position: 3, kind: "note", to: [], ...words },
+      { position: 3, kind: "note", to: [], files: [], ...words },
     ];
     expect(messages(events, { status: "complete" })).toMatchObject([
       { role: "user", by: research, for: mira },

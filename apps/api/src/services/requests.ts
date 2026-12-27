@@ -122,7 +122,7 @@ async function resume(
     if (run.status === "paused") {
       await runs.continue(
         { ...key, claim: run.claim, reason: run.reason },
-        { id: randomUUID(), text: null, by, delegateTo: null, skillIds: [] },
+        { id: randomUUID(), text: null, by, delegateTo: null, skillIds: [], files: [] },
         group,
       );
     } else {

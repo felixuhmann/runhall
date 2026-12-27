@@ -137,8 +137,8 @@ const inputs = (
     ["restoreRevision", { baseRevision: 1 }],
     ["setAgentTool", { rule: "off", base: "on" }],
     ["decide", { decision: "decline", reason: null }],
-    ["ask", { agentId: null, shared: false, question: "Who?", skills: [] }],
-    ["say", { id: randomUUID(), text: "Only 2026", skills: [] }],
+    ["ask", { agentId: null, shared: false, question: "Who?", files: [], skills: [] }],
+    ["say", { id: randomUUID(), text: "Only 2026", files: [], skills: [] }],
     ["createSkill", teamReport],
     ["saveSkill", { ...report, base: 1, reason: "", body: "Taken" }],
     ["restoreSkill", { base: 1 }],
@@ -210,6 +210,7 @@ async function world() {
       shared: false,
       question: "Pay them",
       skills: [],
+      files: [],
       model: { connectionId, model: "works" },
     },
   );
@@ -243,6 +244,7 @@ async function world() {
       agentId: publicAgentId,
       shared: true,
       question: "Who?",
+      files: [],
       skills: [],
       model: { connectionId, model: "works" },
     },
@@ -300,6 +302,8 @@ async function world() {
   if (!grantRevision) {
     throw new Error("Missing grant");
   }
+  const { id: fileId } = await owner.upload(workspaceId, "salaries.csv", "Jay,1");
+  await owner.ask(endpoints.wakeComputer, { workspaceId, agentId }, null);
   return {
     serverId,
     grantRevision,
@@ -320,6 +324,7 @@ async function world() {
     sharedThreadId,
     skillId,
     installedId,
+    fileId,
     number: "1",
   };
 }
@@ -342,6 +347,12 @@ function inputFor(
 
 let shared: World;
 
+/** An upload is the file itself. Every other request is JSON. */
+const request = (visitor: Person, name: string, endpoint: Endpoint, params: World) =>
+  name === "uploadFile"
+    ? visitor.tryUpload(params, "salaries.csv", "Jay,1")
+    : visitor.call(endpoint, params, inputFor(name, endpoint, params));
+
 beforeAll(async () => {
   [owner, bystander, removed, outsider] = await Promise.all([
     person("Owner"),
@@ -358,7 +369,6 @@ beforeAll(async () => {
 describe("from outside", () => {
   it.each(inWorkspace)("%s tells nothing and changes nothing", async (name, endpoint) => {
     const { workspaceId } = shared;
-    const input = inputFor(name, endpoint, shared);
     const watch = async () => ({
       stored: await stored(workspaceId),
       mail: mailTo(bystander.email).length,
@@ -374,7 +384,7 @@ describe("from outside", () => {
       [owner, { ...shared, workspaceId: randomUUID() }],
       [outsider, { ...shared, workspaceId: "not-an-id" }],
     ] as const) {
-      const response = await visitor.call(endpoint, scope, input);
+      const response = await request(visitor, name, endpoint, scope);
       answers.push({
         status: response.status,
         headers: [...response.headers],
@@ -403,7 +413,7 @@ describe.concurrent("from inside", () => {
       // Only a skill from GitHub has updates.
       ...(FROM_GITHUB.has(name) && { skillId: made.installedId }),
     };
-    const response = await owner.call(endpoint, params, inputFor(name, endpoint, params));
+    const response = await request(owner, name, endpoint, params);
     expect(response.status).toBe(200);
     // A stream would go on.
     await response.body?.cancel();
@@ -426,6 +436,7 @@ const anyParams = {
   position: "1",
   agentId: randomUUID(),
   skillId: randomUUID(),
+  fileId: randomUUID(),
   number: "1",
 };
 

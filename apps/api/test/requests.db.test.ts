@@ -80,6 +80,7 @@ it("closes an open question with a message to the agent, but no approval and not
     skills: [],
     id: randomUUID(),
     text: "@Jay look",
+    files: [],
     mention: { kind: "person", id: jay.id },
   });
   expect((await read(owner, target)).requests.map(({ state }) => state)).toEqual(["open", "open"]);

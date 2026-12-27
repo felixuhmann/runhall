@@ -1,4 +1,5 @@
 import { guardedFetch } from "guarded-fetch";
+import type { ComputerOptions } from "../domain/computer.ts";
 import { RUN_LIMITS } from "../domain/limits.ts";
 import { openDatabase } from "../repositories/database.ts";
 import type { Database } from "../repositories/database.ts";
@@ -27,6 +28,8 @@ export interface RuntimeOptions {
   limits?: Partial<typeof RUN_LIMITS>;
   /** Tests set it to answer in place of GitHub. */
   gitHubMirror?: string | undefined;
+  /** Null when this installation has no Docker. Then no agent has a computer. */
+  computers: ComputerOptions | null;
 }
 
 export interface Runtime {
@@ -42,6 +45,7 @@ export interface Runtime {
   /** Downloads repositories. It reaches nothing but GitHub. */
   gitHub: typeof guardedFetch;
   privateModelOrigins: Array<string>;
+  computers: ComputerOptions | null;
 }
 
 /** The signed-in person, as the current session states them. */
@@ -61,7 +65,7 @@ const mirrored =
     );
 
 export function createRuntime(options: RuntimeOptions): Runtime {
-  const { baseUrl, encryptionSecret, mailer, privateModelOrigins } = options;
+  const { baseUrl, encryptionSecret, mailer, privateModelOrigins, computers } = options;
   const database = openDatabase(options.databaseUrl, (error) => {
     logFailure("The queue of runs failed", error);
   });
@@ -87,6 +91,7 @@ export function createRuntime(options: RuntimeOptions): Runtime {
     limits,
     gitHub: options.gitHubMirror ? mirrored(options.gitHubMirror) : guardedFetch,
     privateModelOrigins,
+    computers,
   };
 }
 

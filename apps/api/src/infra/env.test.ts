@@ -47,6 +47,21 @@ it("allows private model origins only when each one is exact", () => {
   }
 });
 
+it("runs without computers, and needs both the socket and the image for them", () => {
+  const socket = { DOCKER_SOCKET: "/var/run/docker.sock" };
+  expect(readEnv(complete)).toMatchObject({ COMPUTERS_AWAKE: 8 });
+  expect(readEnv({ ...complete, ...socket, COMPUTER_IMAGE: "runhall-computer" })).toMatchObject(
+    socket,
+  );
+  expect(() => readEnv({ ...complete, ...socket })).toThrow("COMPUTER_IMAGE is missing");
+  expect(() => readEnv({ ...complete, COMPUTER_IMAGE: "runhall-computer" })).toThrow(
+    "COMPUTER_IMAGE: goes together with DOCKER_SOCKET",
+  );
+  expect(() =>
+    readEnv({ ...complete, DOCKER_SOCKET: "tcp://127.0.0.1", COMPUTER_IMAGE: "a" }),
+  ).toThrow("DOCKER_SOCKET: needs the path of a socket");
+});
+
 it("needs the proxy's client address header everywhere but in development", () => {
   const direct = { ...complete, CLIENT_IP_HEADER: "" };
   expect(() => readEnv(direct)).toThrow("CLIENT_IP_HEADER is missing");

@@ -1,3 +1,4 @@
+import { computerOptions } from "../services/computer-host.ts";
 import type { RuntimeOptions } from "../services/runtime.ts";
 import type { readEnv } from "./env.ts";
 import { smtpMailer } from "./smtp.ts";
@@ -16,5 +17,8 @@ export const runtimeOptions = (env: ReturnType<typeof readEnv>): RuntimeOptions 
   privateModelOrigins: env.PRIVATE_MODEL_ORIGINS,
   rateLimit: env.NODE_ENV !== "development",
   gitHubMirror: env.GITHUB_MIRROR,
+  computers: env.COMPUTER_IMAGE
+    ? computerOptions({ image: env.COMPUTER_IMAGE, awake: env.COMPUTERS_AWAKE })
+    : null,
   mailer: smtpMailer({ url: env.SMTP_URL, from: env.MAIL_FROM }),
 });

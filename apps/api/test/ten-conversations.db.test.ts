@@ -106,6 +106,7 @@ it.runIf(CONVERSATIONS_ADDRESS)(
               skills: [],
               agentId: agent.agentId,
               shared: true,
+              files: [],
               question: text,
             })
           : say(jay, target, text));

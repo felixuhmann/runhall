@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
 import { z } from "zod";
+import type { SentFile } from "../domain/file.ts";
 import { openCalls, readEvent, tokensOf, wordsIn } from "../domain/run.ts";
 import { actorFields, nameOf } from "./actor-records.ts";
 import { isLeftOut, withoutNote } from "../domain/remember.ts";
@@ -36,6 +37,7 @@ interface Said {
   by: string;
   /** The person an agent works for that says it. Null when a person does. */
   for: string | null;
+  files: Array<SentFile>;
 }
 
 /** Words for the teammates in `to`. Those of an agent name nobody. */
@@ -448,6 +450,7 @@ export function runRecords(
         question,
         delegateTo,
         skillIds,
+        files,
         note,
         picked,
       }: {
@@ -456,6 +459,7 @@ export function runRecords(
         question: string;
         delegateTo: string | null;
         skillIds: Array<string>;
+        files: Array<SentFile>;
         /** The ID of the words and whom they are for, when they open the thread as a note. */
         note: Pick<Note, "id" | "to"> | null;
         picked: PickedModel;
@@ -479,7 +483,7 @@ export function runRecords(
         if (isShared) {
           await threads.addOwner(conversationId, work.userId);
         }
-        const content = { text: question, by: work.userId, for: null };
+        const content = { text: question, by: work.userId, for: null, files };
         await start(
           work,
           run,

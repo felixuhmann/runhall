@@ -21,6 +21,9 @@ const schema = z
       ),
     SMTP_URL: z.url({ protocol: /^smtps?$/u }),
     MAIL_FROM: z.string(),
+    DOCKER_SOCKET: z.string().startsWith("/", "needs the path of a socket").optional(),
+    COMPUTER_IMAGE: z.string().optional(),
+    COMPUTERS_AWAKE: z.coerce.number().int().min(1).default(8),
     CLIENT_IP_HEADER: z.string().optional(),
     GITHUB_MIRROR: z.url({ protocol: /^http$/u, hostname: /^127\.0\.0\.1$/u }).optional(),
     TEST_TOOL_PORT: z.coerce.number().int().min(1).max(65_535).optional(),
@@ -31,6 +34,11 @@ const schema = z
   .refine((env) => env.NODE_ENV === "development" || env.CLIENT_IP_HEADER, {
     path: ["CLIENT_IP_HEADER"],
     error: "needs a value",
+    when: () => true,
+  })
+  .refine((env) => !env.DOCKER_SOCKET === !env.COMPUTER_IMAGE, {
+    path: ["COMPUTER_IMAGE"],
+    error: "goes together with DOCKER_SOCKET",
     when: () => true,
   });
 

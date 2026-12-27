@@ -3,6 +3,7 @@ import { chosenTools } from "./tool-contracts.ts";
 import { memberRole, role } from "./access.ts";
 import { lesson, undoneLesson } from "./learning-contracts.ts";
 import { agentSkillIds, startedSkillIds } from "./skill-contracts.ts";
+import { sentFileIds, threadFile } from "./computer-contracts.ts";
 
 /** Members plus unexpired invitations. */
 export const SEAT_LIMIT = 20;
@@ -320,14 +321,15 @@ export const connectionResult = z.discriminatedUnion("saved", [
 ]);
 
 export const QUESTION_LENGTH = 10_000;
-const words = (missing: string) =>
-  z
-    .string()
-    .trim()
-    .overwrite((text) => text.replaceAll(/\r\n?/gu, "\n"))
-    .min(1, missing)
-    .max(QUESTION_LENGTH, `Use ${QUESTION_LENGTH.toLocaleString("en")} characters or fewer.`)
-    .regex(printableLines, UNPRINTABLE);
+/** Empty for a message of files alone. */
+export const messageText = z
+  .string()
+  .trim()
+  .overwrite((text) => text.replaceAll(/\r\n?/gu, "\n"))
+  .max(QUESTION_LENGTH, `Use ${QUESTION_LENGTH.toLocaleString("en")} characters or fewer.`)
+  .regex(printableLines, UNPRINTABLE);
+const words = (missing: string) => messageText.refine((text) => text !== "", missing);
+const saysSomething = (text: string, files: Array<unknown>) => text !== "" || files.length > 0;
 
 export const INSTRUCTIONS_LENGTH = 20_000;
 /** The constructor, because the compiler targets a version without the flag. */
@@ -449,28 +451,37 @@ export const mentions = z.array(
 export type Mention = z.infer<typeof mention>;
 export type MentionChoice = z.infer<typeof mentions>[number];
 
-export const askInput = z.object({
-  mention: mention.optional(),
-  agentId: id.nullable(),
-  shared: z.boolean(),
-  question: words("Enter a question."),
-  /** Those the question starts with `/`, also ones that the agent has not switched on. */
-  skills: startedSkillIds,
-  model: askModel.optional(),
-});
-export const messageText = words("Enter a message.");
+export const askInput = z
+  .object({
+    mention: mention.optional(),
+    agentId: id.nullable(),
+    shared: z.boolean(),
+    question: messageText,
+    files: sentFileIds,
+    /** Those the question starts with `/`, also ones that the agent has not switched on. */
+    skills: startedSkillIds,
+    model: askModel.optional(),
+  })
+  .refine(({ question, files }) => saysSomething(question, files), "Enter a question.");
 /**
- * `id` is new for each thing someone says, and stays the same when they send the request again.
- * Without text, it only continues a paused run. `model` is for a thread whose model was removed.
+ * `id` is new for each thing someone says, and stays the same when they send the request again. When
+ * `text` is null, it only continues a paused run and brings no files. `model` is for a thread whose
+ * model was removed.
  */
-export const sayInput = z.object({
-  id,
-  mention: mention.optional(),
-  text: messageText.nullable(),
-  /** Those the text starts with `/`. */
-  skills: startedSkillIds,
-  model: askModel.optional(),
-});
+export const sayInput = z
+  .object({
+    id,
+    mention: mention.optional(),
+    text: messageText.nullable(),
+    files: sentFileIds,
+    /** Those the text starts with `/`. */
+    skills: startedSkillIds,
+    model: askModel.optional(),
+  })
+  .refine(
+    ({ text, files }) => (text === null ? files.length === 0 : saysSomething(text, files)),
+    "Enter a message.",
+  );
 
 /** Names the run, because a follow-up may have begun since. */
 export const stopInput = z.object({ runId: id });
@@ -534,6 +545,8 @@ export const change = z.discriminatedUnion("kind", [
   /** What became of a thread that it renamed, snoozed, settled, reopened or assigned, in words. */
   z.object({ kind: z.literal("organized"), text: z.string(), isDone: z.boolean() }),
 ]);
+/** What someone sent with their words. */
+const files = z.array(threadFile);
 const reply = z.object({ text: z.string(), lookups: z.array(lookup) });
 const position = z.int();
 export const pauseReason = z.enum([
@@ -575,6 +588,7 @@ export const conversationEvent = z.discriminatedUnion("kind", [
     for: id.nullable(),
     delegateTo: id.nullable(),
     skills: startedSkills,
+    files,
   }),
   /** Something a person added while the run was going on. */
   z.object({
@@ -585,6 +599,7 @@ export const conversationEvent = z.discriminatedUnion("kind", [
     for: id.nullable(),
     delegateTo: id.nullable(),
     skills: startedSkills,
+    files,
   }),
   /**
    * Words for the teammates in `to`, which begin with @ and their name, or a note of another agent,
@@ -597,6 +612,7 @@ export const conversationEvent = z.discriminatedUnion("kind", [
     by: id,
     for: id.nullable(),
     to: z.array(id),
+    files,
   }),
   /** A step without lookups is an answer. Another one can follow after a message or Continue. */
   reply.extend({ position, kind: z.literal("step") }),
@@ -611,6 +627,7 @@ export const conversationEvent = z.discriminatedUnion("kind", [
     reason: pauseReason,
     by: id,
     skills: startedSkills,
+    files,
   }),
   z.object({ position, kind: z.literal("stopped"), text: z.string() }),
   lesson.extend({ position, kind: z.literal("learned") }),
@@ -1061,6 +1078,8 @@ export const problemCode = z.enum([
   "skill_gone",
   "skill_pinned",
   "skill_refused",
+  "file_too_large",
+  "file_gone",
 ]);
 export type ProblemCode = z.infer<typeof problemCode>;
 /**

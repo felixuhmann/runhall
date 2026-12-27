@@ -84,6 +84,21 @@ export async function freshDatabase(url) {
   );
 }
 
+/** Makes a fresh database with an admin, and names it in DATABASE_URL. */
+export async function claimedDatabase(name) {
+  const url = databaseUrl(name);
+  await freshDatabase(url);
+  await runSql(
+    url,
+    `WITH admin AS (
+      INSERT INTO "user" ("name", "email", "emailVerified", "updatedAt")
+      VALUES ('Admin', 'admin@example.test', true, now()) RETURNING "id"
+    )
+    INSERT INTO "installation" ("admin_id", "open_sign_ups") SELECT "id", true FROM admin`,
+  );
+  process.env.DATABASE_URL = url;
+}
+
 if (process.argv[1] === import.meta.filename) {
   await freshDatabase(process.env.DATABASE_URL);
 }

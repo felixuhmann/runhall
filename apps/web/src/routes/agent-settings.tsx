@@ -25,6 +25,7 @@ import type { ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
 import { AgentForm } from "@/components/agent-form";
+import { ComputerSettings } from "@/components/computer-settings";
 import { AgentRolesFields, useAccessWith } from "@/components/agent-roles";
 import { AgentTools as ToolRules } from "@/components/agent-tools";
 import { LinkButton, PendingButton } from "@/components/buttons";
@@ -80,10 +81,23 @@ function Tools({ agent }: TabProps) {
 }
 const toolsTab = { path: "tools", label: "Tools", Content: Tools };
 const versions = { path: "versions", label: "Versions", Content: Versions };
+const computer = { path: "computer", label: "Computer", Content: ComputerSettings };
 /** A private agent is shared with people. A public one has roles instead. */
 const tabsOf = {
-  private: [general, { path: "sharing", label: "Sharing", Content: Sharing }, toolsTab, versions],
-  public: [general, { path: "roles", label: "Roles", Content: Roles }, toolsTab, versions],
+  private: [
+    general,
+    { path: "sharing", label: "Sharing", Content: Sharing },
+    toolsTab,
+    versions,
+    computer,
+  ],
+  public: [
+    general,
+    { path: "roles", label: "Roles", Content: Roles },
+    toolsTab,
+    versions,
+    computer,
+  ],
 };
 
 interface TabProps {
@@ -122,9 +136,10 @@ export function AgentSettings() {
       workspace={workspace}
     >
       {(agent) => {
-        const tabs = tabsOf[agent.access.kind];
+        // Whoever only uses it still has a computer to look after, and maybe text to copy.
+        const tabs = agent.canEdit || hasDraft ? tabsOf[agent.access.kind] : [computer];
         const open = tabs.find(({ path }) => path === tab);
-        const isGone = codeOf(query.error) === "not_found" || !agent.canEdit;
+        const isGone = codeOf(query.error) === "not_found" || (!agent.canEdit && open !== computer);
         if (!open || (isGone && !hasDraft)) {
           return <UnknownScreen />;
         }

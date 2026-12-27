@@ -15,7 +15,7 @@ import {
 } from "../domain/run.ts";
 import type { Draft, Reason } from "../domain/run.ts";
 import type { Reader } from "../repositories/database.ts";
-import type { Delivery } from "../repositories/queue.ts";
+import type { Delivery, Listener } from "../repositories/queue.ts";
 import type { Claim } from "../repositories/run-records.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { placeOf, settleCalls } from "./calls.ts";
@@ -393,17 +393,18 @@ async function unlessGone(work: Promise<void>, failure: string) {
   }
 }
 
-export async function workOnRuns(runtime: Runtime) {
+export async function workOnRuns(runtime: Runtime, listener: Listener) {
   await runtime.database.queue.ready();
-  return runtime.database.queue.work(
-    { runs: CONCURRENCY, lookBacks: LOOK_BACKS_AT_ONCE },
-    async (job, signal) => {
-      if (!(await workOnRun(runtime, job, signal))) {
-        // pg-boss stores what it catches with every cause, and those can quote a page.
-        throw new Error("Failed");
-      }
-    },
-    (job) => unlessGone(deliver(runtime, job), "Delivering task results failed"),
-    (job, signal) => unlessGone(lookBack(runtime, job, signal), "Looking back failed"),
+  await listener.runs(CONCURRENCY, async (job, signal) => {
+    if (!(await workOnRun(runtime, job, signal))) {
+      // pg-boss stores what it catches with every cause, and those can quote a page.
+      throw new Error("Failed");
+    }
+  });
+  await listener.threads((job) =>
+    unlessGone(deliver(runtime, job), "Delivering task results failed"),
+  );
+  await listener.lookBacks(LOOK_BACKS_AT_ONCE, (job, signal) =>
+    unlessGone(lookBack(runtime, job, signal), "Looking back failed"),
   );
 }

@@ -1,0 +1,45 @@
+import { ANSWER_HEADER, status } from "@company/computer";
+import { computerKey } from "../domain/computer.ts";
+import type { Runtime } from "./runtime.ts";
+
+/** Where the control server of a computer listens while it is awake. */
+export interface Address {
+  id: string;
+  port: number;
+}
+
+/** One attempt. Throws when no answer came back, and then it may still have arrived. */
+export const sendTo = (
+  { encryptionSecret }: Pick<Runtime, "encryptionSecret">,
+  { id, port }: Address,
+  method: string,
+  path: string,
+  {
+    json,
+    bytes,
+    signal = null,
+  }: { json?: unknown; bytes?: Uint8Array<ArrayBuffer>; signal?: AbortSignal | null } = {},
+): Promise<Response> =>
+  fetch(`http://127.0.0.1:${port}${path}`, {
+    method,
+    headers: { authorization: "Bearer " + computerKey(encryptionSecret, id) },
+    body: bytes ?? (json === undefined ? null : JSON.stringify(json)),
+    signal,
+  });
+
+/** Asleep, or another program has the port. Neither did anything. */
+export const isNobody = ({ headers, status: code }: Response) =>
+  !headers.has(ANSWER_HEADER) || code === 503;
+
+const about = status.pick({ idleSeconds: true, homeBytes: true });
+
+/** Null while it is not awake. This is no use of the computer, so it can still fall asleep. */
+export async function statusOf(runtime: Pick<Runtime, "encryptionSecret">, address: Address) {
+  try {
+    const signal = AbortSignal.timeout(2000);
+    const answer = await sendTo(runtime, address, "GET", "/status", { signal });
+    return isNobody(answer) ? null : about.parse(await answer.json());
+  } catch {
+    return null;
+  }
+}

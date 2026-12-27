@@ -1,3 +1,4 @@
+import { endpoints } from "@company/shared";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { createApp } from "../src/controllers/app.ts";
 import { addPage, DAY, found, options, person, trashedDaysAgo, unrestricted } from "./harness.ts";
@@ -36,6 +37,21 @@ it("deletes expired pages when the API starts and every day after", async () => 
   await stop();
 });
 
+it("deletes a file that nobody sent for a day", async () => {
+  const owner = await person("Owner");
+  const workspaceId = await found(owner);
+  const { id } = await owner.upload(workspaceId, "a.csv", "1");
+  await unrestricted((tx) =>
+    tx.file.updateMany({ where: { id }, data: { createdAt: new Date(Date.now() - DAY) } }),
+  );
+  const stop = start();
+  await vi.waitFor(async () => {
+    const file = { workspaceId, fileId: id };
+    expect((await owner.call(endpoints.downloadFile, file, null)).status).toBe(404);
+  });
+  await stop();
+});
+
 it("logs a failure and tries again the next day", async () => {
   const log = vi.spyOn(console, "error").mockReturnValue();
   const stop = start("postgresql://nobody@127.0.0.1:1/nowhere");
@@ -43,7 +59,7 @@ it("logs a failure and tries again the next day", async () => {
   vi.advanceTimersByTime(DAY);
   await vi.waitUntil(() => log.mock.calls.length === 2, { timeout: 30_000 });
   for (const [line] of log.mock.calls) {
-    expect(line).toBe("Deleting expired pages failed");
+    expect(line).toBe("Deleting expired pages and files failed");
   }
   await stop();
 });

@@ -7,6 +7,7 @@ import type {
   PauseReason,
   ReaderNames,
   Run,
+  ThreadFile,
 } from "@company/shared";
 import { agentPath } from "./agents.ts";
 import { formatNames, pauseText } from "./messages.ts";
@@ -158,6 +159,7 @@ function turnOf(
     by: asked?.by,
     for: asked?.for,
     skills: asked?.kind === "question" ? asked.skills : undefined,
+    files: asked?.kind === "question" ? asked.files : [],
     /** What teammates wrote to each other once the work had ended. */
     after: own.flatMap((event) => (event.kind === "note" && isAfter(event) ? [event] : [])),
     /** Someone can take one back much later, while the thread goes on. */
@@ -187,6 +189,7 @@ export type ChatMessage =
       by?: string | undefined;
       /** The person an agent works for that wrote it. */
       for?: string | null | undefined;
+      files?: Array<ThreadFile> | undefined;
       skills?: Array<Started> | undefined;
       /** The teammates it is for, or nobody when an agent left it. Then it started nothing. */
       to?: Array<string> | undefined;
@@ -208,14 +211,24 @@ export type ChatMessage =
 /** The conversation as people read it. What someone adds during the work splits it in two. */
 export const messagesOf = (turns: Array<Turn>): Array<ChatMessage> =>
   turns.flatMap((turn) => {
-    const { run, question, by, skills, after, entries, answer, partial } = turn;
+    const { run, question, by, files, skills, after, entries, answer, partial } = turn;
     if (question === undefined && !turn.isReport) {
       return entries.flatMap((entry) => (entry.kind === "note" ? [said(run, entry)] : []));
     }
     const messages: Array<ChatMessage> =
       question === undefined
         ? []
-        : [{ id: `${run.id}-question`, role: "user", text: question, by, for: turn.for, skills }];
+        : [
+            {
+              id: `${run.id}-question`,
+              role: "user",
+              text: question,
+              by,
+              for: turn.for,
+              files,
+              skills,
+            },
+          ];
     let work: Array<Work> = [];
     for (const entry of entries) {
       if (entry.kind === "step" || entry.kind === "summary" || entry.kind === "result") {
@@ -238,7 +251,7 @@ export const messagesOf = (turns: Array<Turn>): Array<ChatMessage> =>
       if (entry.kind === "results") {
         const id = `${run.id}-${entry.position}-results`;
         messages.push({ id, role: "user", text: "", results: entry });
-      } else if (entry.text) {
+      } else if (entry.text !== null) {
         messages.push(said(run, entry));
       }
     }
@@ -279,6 +292,7 @@ const said = (
   by: entry.by,
   for: entry.kind === "continued" ? null : entry.for,
   skills: entry.kind === "note" ? undefined : entry.skills,
+  files: entry.files,
   to: entry.kind === "note" ? entry.to : undefined,
 });
 

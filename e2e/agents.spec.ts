@@ -510,6 +510,7 @@ test("a thread opens with words for a teammate, roles survive another editor, an
   expect(await rolesOf()).toMatchObject({ reads: both, edits: both });
   await ana.getByRole("button", { name: "Save over it" }).click();
   await question.getByRole("button", { name: "Save roles" }).click();
+  // The words of the first save can still be there, so they do not tell when this one is done.
   await expect.poll(rolesOf).toMatchObject({ reads: [], edits: [finance] });
 
   await ana.goto(`${workspace}/agents/${helper.agentId}`);

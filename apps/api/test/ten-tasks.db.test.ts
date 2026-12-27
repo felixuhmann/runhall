@@ -50,6 +50,7 @@ it.runIf(TASKS_ADDRESS)("tries ten tasks with a real model", { timeout: 900_000 
       question,
       agentId,
       shared: true,
+      files: [],
       skills: [],
       ...(question.startsWith("@") && { mention: { kind: "agent", id: finance } }),
     });

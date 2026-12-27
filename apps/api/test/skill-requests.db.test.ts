@@ -35,7 +35,7 @@ const script = (word: "Calls" | "Then", value: Array<Call> | Array<Array<Call>>)
 
 const ask = async (agentId: string, question: string, skills: Array<string> = []) => {
   const target = { workspaceId, conversationId: randomUUID() };
-  await jay.ask(endpoints.ask, target, { agentId, shared: false, question, skills });
+  await jay.ask(endpoints.ask, target, { agentId, shared: false, question, files: [], skills });
   return target;
 };
 const setRule = (agentId: string, rule: ToolRule, base: ToolRule) =>

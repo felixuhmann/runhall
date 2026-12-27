@@ -42,7 +42,13 @@ export async function handOffs(owner: Person, count: number) {
   const start = () =>
     Promise.all(
       targets.map((target) =>
-        owner.ask(endpoints.ask, target, { agentId, shared: true, question, skills: [] }),
+        owner.ask(endpoints.ask, target, {
+          agentId,
+          shared: true,
+          question,
+          files: [],
+          skills: [],
+        }),
       ),
     );
   const finished = () =>

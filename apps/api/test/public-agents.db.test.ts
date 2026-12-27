@@ -80,7 +80,7 @@ const noteFor = (
   to: Person,
   text: string,
   id: string = randomUUID(),
-) => from.ask(endpoints.say, thread, { id, text, skills: [], mention: recipient(to) });
+) => from.ask(endpoints.say, thread, { id, text, files: [], skills: [], mention: recipient(to) });
 
 const byNumber = (one: unknown, other: unknown) => Number(one) - Number(other);
 
@@ -117,7 +117,7 @@ async function start(
   shared: boolean,
 ) {
   const thread = { workspaceId, conversationId: randomUUID() };
-  await asker.ask(endpoints.ask, thread, { skills: [], agentId, shared, question });
+  await asker.ask(endpoints.ask, thread, { files: [], skills: [], agentId, shared, question });
   return thread;
 }
 type Thread = Awaited<ReturnType<typeof start>>;
@@ -172,10 +172,10 @@ const attempts = (asker: Person, target: Target, thread: Thread) => [
   asker.call(
     endpoints.ask,
     { ...thread, conversationId: randomUUID() },
-    { skills: [], agentId: target.agentId, shared: true, question: "May I?" },
+    { files: [], skills: [], agentId: target.agentId, shared: true, question: "May I?" },
   ),
   asker.call(endpoints.conversation, thread, null),
-  asker.call(endpoints.say, thread, { skills: [], id: randomUUID(), text: "More" }),
+  asker.call(endpoints.say, thread, { files: [], skills: [], id: randomUUID(), text: "More" }),
   asker.call(endpoints.stopRun, thread, { runId: randomUUID() }),
   asker.call(endpoints.stepResults, { ...thread, position: "2" }, null),
   asker.send(
@@ -251,6 +251,7 @@ describe.concurrent("a public agent", () => {
           endpoints.ask,
           { workspaceId, conversationId: randomUUID() },
           {
+            files: [],
             skills: [],
             agentId: target.agentId,
             shared: true,
@@ -295,7 +296,12 @@ describe.concurrent("a public agent", () => {
       const tried = await Promise.all(
         [
           other.call(endpoints.conversation, mine, null),
-          other.call(endpoints.say, mine, { skills: [], id: randomUUID(), text: "More" }),
+          other.call(endpoints.say, mine, {
+            files: [],
+            skills: [],
+            id: randomUUID(),
+            text: "More",
+          }),
           other.call(endpoints.stopRun, mine, { runId: randomUUID() }),
           other.call(endpoints.stepResults, { ...mine, position: "2" }, null),
           other.send(
@@ -412,7 +418,7 @@ describe.concurrent("a public agent", () => {
     expect(result.events.at(-1)).toMatchObject({ kind: "note", to: [other.id] });
     for (const mention of [recipient(jay), undefined]) {
       await expect(
-        outcome(owner.call(endpoints.say, thread, { id, text, skills: [], mention })),
+        outcome(owner.call(endpoints.say, thread, { id, text, files: [], skills: [], mention })),
       ).resolves.toEqual(problem(409, "already_created"));
     }
     await expect(jobsOf(thread)).resolves.toHaveLength(1);
@@ -428,6 +434,7 @@ describe.concurrent("a public agent", () => {
       agentId: target.agentId,
       shared: true,
       question: note,
+      files: [],
       skills: [],
       mention: recipient(jay),
     };
@@ -490,7 +497,7 @@ describe.concurrent("a public agent", () => {
     const tag = workspaceId.slice(0, 6);
     // Alex and Ana Berg are not in Finance. Nothing is stored, and nobody is picked instead.
     const opening = { workspaceId, conversationId: randomUUID() };
-    const input = { agentId: target.agentId, shared: true, skills: [] };
+    const input = { agentId: target.agentId, shared: true, files: [], skills: [] };
     for (const [question, who] of [
       [`@Alex about ${tag}`, alex],
       [`@Ana about ${tag}`, outside],
@@ -510,6 +517,7 @@ describe.concurrent("a public agent", () => {
       outcome(
         jay.call(endpoints.say, thread, {
           id,
+          files: [],
           skills: [],
           mention: recipient(outside),
           text: `@Ana look ${tag}`,
@@ -541,13 +549,20 @@ describe.concurrent("a public agent", () => {
         jay.call(
           endpoints.ask,
           { workspaceId, conversationId: randomUUID() },
-          { agentId: target.agentId, shared: true, question: `More ${tag}?`, skills: [] },
+          {
+            agentId: target.agentId,
+            shared: true,
+            question: `More ${tag}?`,
+            files: [],
+            skills: [],
+          },
         ),
       ),
     ).resolves.toEqual(problem(409, "budget_used_up"));
     const thread = { workspaceId, conversationId: randomUUID() };
     await expect(
       jay.ask(endpoints.ask, thread, {
+        files: [],
         agentId: target.agentId,
         shared: true,
         skills: [],
@@ -557,7 +572,12 @@ describe.concurrent("a public agent", () => {
     ).resolves.toMatchObject({ model, run: { status: "complete" }, events: [{ kind: "note" }] });
     await expect(
       outcome(
-        jay.call(endpoints.say, thread, { id: randomUUID(), text: `And ${tag}?`, skills: [] }),
+        jay.call(endpoints.say, thread, {
+          id: randomUUID(),
+          text: `And ${tag}?`,
+          files: [],
+          skills: [],
+        }),
       ),
     ).resolves.toEqual(problem(409, "budget_used_up"));
     await setBudget(owner, workspaceId, null);
@@ -569,7 +589,13 @@ describe.concurrent("a public agent", () => {
     const { workspaceId, model } = await team();
     const target = await create(jay, workspaceId, model);
     const thread = { workspaceId, conversationId: randomUUID() };
-    const input = { skills: [], agentId: target.agentId, shared: true, question: "Shared?" };
+    const input = {
+      files: [],
+      skills: [],
+      agentId: target.agentId,
+      shared: true,
+      question: "Shared?",
+    };
     await jay.ask(endpoints.ask, thread, input);
     await expect(jay.ask(endpoints.ask, thread, input)).resolves.toMatchObject({ shared: true });
     for (const again of [
@@ -582,6 +608,7 @@ describe.concurrent("a public agent", () => {
     await expect(
       outcome(
         jay.call(endpoints.ask, withAsk, {
+          files: [],
           skills: [],
           agentId: null,
           shared: true,
@@ -885,7 +912,7 @@ describe.concurrent("the roles of a public agent", () => {
         kim.call(
           endpoints.ask,
           { workspaceId, conversationId: randomUUID() },
-          { skills: [], agentId: target.agentId, shared: true, question: "Kim?" },
+          { files: [], skills: [], agentId: target.agentId, shared: true, question: "Kim?" },
         ),
       ),
     ).resolves.toEqual(problem(404, "not_found"));

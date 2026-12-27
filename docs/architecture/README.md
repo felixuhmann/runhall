@@ -12,7 +12,7 @@ flowchart LR
   Web -. HTTP boundary .-> API
 ```
 
-Arrows show intended package boundaries. The [foundation](README.md#foundation), [shared pages](README.md#shared-pages), [model connections](README.md#model-connections), [questions on a worker](README.md#questions-on-a-worker), [private agents](README.md#private-agents), [public agents](README.md#public-agents), [tasks](README.md#agents-work-together), [skills](README.md#skills) and [learning](README.md#learning) are implemented. No deployment or scheduler exists.
+Arrows show intended package boundaries. The [foundation](README.md#foundation), [shared pages](README.md#shared-pages), [model connections](README.md#model-connections), [questions on a worker](README.md#questions-on-a-worker), [private agents](README.md#private-agents), [public agents](README.md#public-agents), [tasks](README.md#agents-work-together), [skills](README.md#skills), [learning](README.md#learning) and [computers](README.md#computers-of-agents) are implemented. No deployment or scheduler exists.
 
 The frontend uses React Router, TanStack Query, nuqs, React Hook Form with Zod resolvers, and [default shadcn components](README.md#screens) on Tailwind. The API has a Hono entry point and Better Auth installed. Prisma 7 is pinned to its migration workflow. Prisma 8 replaced those CLI commands. Strict TypeScript checks the packages separately. Fallow 4 uses the renamed flag `--fail-on-findings`.
 
@@ -350,6 +350,39 @@ flowchart LR
 **Secrets are kept out by the prompt alone.** It forbids passwords, keys, facts about a person, what a note about a person says, values of one task, guesses and that a tool is broken. Nothing checks the text. A person sees the line, and **Undo** takes the skill out of use. The earlier version stays in its history, as it does after an edit by hand.
 
 To try ten tasks with a real model, set `LESSONS_ADDRESS` to the base URL of an OpenAI-compatible endpoint, `LESSONS_MODEL` to its model and `LESSONS_KEY_FILE` to a file with the key. Run `pnpm run test:db ten-lessons --reporter=default`. It looks back at every thread there, not only at long ones. `LESSONS_REPORT` names a file for the report of what was saved. Without it the report is printed.
+
+## Computers of agents
+
+This is the part of step 13 of the [plan for agents](agents.md#the-computer) that works without the tools of step 4. A person sends files with a message, downloads them, and sees and wakes the computer of an agent. Running commands, stopping them and attaching a file are ready as functions, and no run calls them yet.
+
+```mermaid
+flowchart LR
+  W[Browser] --> A[API]
+  A --> P[(PostgreSQL)]
+  A -->|status, Stop| C
+  Q[Worker] --> P
+  Q -->|socket| D[Docker]
+  Q -->|commands, files| C[Control server in the container]
+  D --> C
+```
+
+**One row, one container, one volume, one network.** `computer` has one row for a public agent and one for each person with a private agent. The three things in Docker are named after its ID. Row-level security shows a row only to whoever works on that computer.
+
+**Only the worker speaks to Docker.** The API asks a computer for its status on a port of 127.0.0.1. Its key is worked out from `ENCRYPTION_KEY` and the ID of the computer, so it is stored nowhere.
+
+**Waking looks at what is there and adds what is missing.** Several workers can do it at once, and one goes on where another was lost. They take turns to put one together, which keeps the limit on awake ones exact. A turn is a lock on a connection of its own to PostgreSQL. It lasts as long as the work with Docker, at most two minutes, and the work ends when the connection breaks. When Docker does not answer, everyone who waits for a turn in this worker hears so at once, and the next request tries again. The container is replaced when its options or the image changed, and only while it is asleep.
+
+**When too many are awake, one makes room.** The worker asks the awake ones for how long nobody has used them, and sends the one that has rested longest to sleep. One that was used in the last minute stays, because its agent may only be thinking. If none can go, the next one waits.
+
+**A home folder is the same one or it is lost.** `home_created_at` says that a computer has one. Its volume carries two labels, `runhall.installation` and `runhall.computer`. They are checked before the container is made and again before it starts, because Docker makes an empty volume without labels when one is missing. Only an empty start, which a person asks for, makes another one. Whoever restores a copy of a volume creates it with the same name and both labels, and the computer is found again at its next use.
+
+**A request to wake names the computer.** The job carries the ID of the row and the time of the request. If the agent was unshared and shared again since, it wakes nothing.
+
+**Removing compares.** Twice a minute a worker lists what carries the label of this installation in Docker and removes whatever has no row any more. So it does not matter whether a person, a share, an agent or a workspace went away, or whether Docker was there at that moment. The label is a random ID in `installation`, so two installations on one server leave each other alone.
+
+**Files of a thread are read as its reader.** All threads of a public agent share one computer, also those that only one person sees, and the screen says so. Files that people sent are copied to `inputs/<short ID>/<name>` in the folder of the thread before its next command, once for each home folder. The model reads that path. A copy that is there already is never written again, so what an agent did with it stays.
+
+**A file is uploaded before its message is sent.** `file` holds the bytes. Until the message is sent only the person who uploaded it sees it, and after a day it is deleted. Sending locks its files first, so a file goes with one message only and none that is being deleted. Then it belongs to the thread, under a name that is free there, and everyone who sees the thread can download it. A download is always an attachment without a type, so the browser never opens it as a page of Runhall.
 
 ## Proposed first build
 

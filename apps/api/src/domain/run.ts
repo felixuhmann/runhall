@@ -1,10 +1,11 @@
-import { lesson, pauseReason, undoneLesson } from "@company/shared";
+import { lesson, pauseReason, threadFile, undoneLesson } from "@company/shared";
 import type { AskModel, Change, ConversationEvent, PauseReason, Reply, Run } from "@company/shared";
 import { modelMessageSchema } from "ai";
 import type { AssistantModelMessage, ModelMessage, ToolModelMessage } from "ai";
 import { z } from "zod";
 import { estimateTokens, summaryMessage } from "./compaction.ts";
 import type { Placed } from "./compaction.ts";
+import { filesText } from "./file.ts";
 import { CLAIM_LIMIT, HAND_OFFS, REPEATS } from "./limits.ts";
 import { assignment, reports, resultsMessage, taskMessage } from "./task.ts";
 import { forModel, lookupOf, resultOf, writtenBy } from "./lookup.ts";
@@ -27,8 +28,10 @@ import { keptText, loadedIn, startedSkill, startedText } from "./skill-use.ts";
 import type { StartedSkill } from "./skill-use.ts";
 
 const text = z.object({ text: z.string() });
+/** What came with the words, under the names it has in the thread. */
+const files = z.array(threadFile);
 /** What a person said, and the actor who said it. */
-const words = text.extend({ by: z.uuid() });
+const words = text.extend({ by: z.uuid(), files });
 /** `for` is the person an agent works for that wrote this. Null when a person wrote it. */
 const written = words.extend({ for: z.uuid().nullable() });
 /** `delegateTo` is the agent chosen with `@`, and `skills` are those started with `/`. */
@@ -118,6 +121,7 @@ const runEvent = z.discriminatedUnion("kind", [
       claim,
       by: z.uuid(),
       skills: z.array(startedSkill),
+      files,
     }),
   }),
 ]);
@@ -284,9 +288,9 @@ export const agentFor = (agent: string | undefined, person: string | undefined) 
   `Agent "${agent}", working for ${person}`;
 
 /**
- * What a person said, word for word, or that they undid something, and the skills they started with
- * it. In a shared thread their name stands before it, and before a note also the names of those it
- * is for. The words of another agent always say whose they are.
+ * What a person said, word for word, or that they undid something, and the files and skills that
+ * came with it. In a shared thread their name stands before it, and before a note also the names of
+ * those it is for. The words of another agent always say whose they are.
  */
 const wordsOf = (
   { position, event }: Saved,
@@ -325,8 +329,8 @@ const wordsOf = (
   const name = shared && names?.get(content.by);
   const to = "to" in content ? content.to.flatMap((id) => names?.get(id) ?? []) : [];
   const from = name && to.length > 0 ? `${name} to ${listed.format(to)}` : name;
-  const said = from ? `${from}: ${content.text}` : content.text;
-  return [user(said + started, position)];
+  const said = (content.text + filesText(content.files)).trimStart();
+  return [user((from ? `${from}: ${said}` : said) + started, position)];
 };
 
 /** The skills that people started and the model loaded in these events. */
@@ -571,6 +575,7 @@ export function toScreen({
         for: content.for,
         delegateTo: content.delegateTo,
         skills: named(content.skills),
+        files: content.files,
       };
     case "result":
       return { position, kind, change: changeOf(event, forId) };
@@ -608,6 +613,7 @@ export function toScreen({
         by: content.by,
         delegateTo: content.delegateTo,
         skills: named(content.skills),
+        files: content.files,
       };
     case "stopped":
       return { position, kind, text: content.text };
@@ -619,6 +625,7 @@ export function toScreen({
         by: content.by,
         for: content.for,
         to: content.to,
+        files: content.files,
       };
     case "learned":
       return { position, kind, ...content };

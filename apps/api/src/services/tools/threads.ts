@@ -163,7 +163,7 @@ async function prepareMessage(
   };
   const send = async (): Promise<Outcome> => {
     const thread = { conversationId: threadId, runId: latest.id };
-    const said = { id: randomUUID(), text, by, for: run.forId };
+    const said = { id: randomUUID(), text, by, for: run.forId, files: [] };
     if (!wake) {
       await runs.addNote(thread, { ...said, to: [] });
       return done("Left as a note. Nothing starts.");
@@ -258,7 +258,10 @@ async function prepareThread(
     await runs.start(
       { userId: run.forId, version: agent.number },
       { conversationId, runId },
-      { kind: "question", content: { text, by, for: run.forId, delegateTo: null, skills: [] } },
+      {
+        kind: "question",
+        content: { text, by, for: run.forId, delegateTo: null, skills: [], files: [] },
+      },
       { requestId: runId, handOffs, ...(reason && { reason }) },
     );
     const output: ChangedThread = {
