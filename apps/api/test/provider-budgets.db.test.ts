@@ -7,6 +7,8 @@ import {
   connectModels,
   found,
   holdAfter,
+  holdAnswer,
+  jobsOf,
   join,
   modelServer,
   outcome,
@@ -17,6 +19,7 @@ import {
   say,
   stored,
   unrestricted,
+  untilBlocked,
   untilRun,
   usedUp,
 } from "./harness.ts";
@@ -376,6 +379,31 @@ describe.concurrent("what was used", () => {
     const { actors } = await stored(workspaceId);
     expect(actors.find(({ id }) => id === agentId)?.name).toBe("Research");
     expect(actors.find(({ id }) => id === jay.id)).toBeDefined();
+  });
+
+  it("adds nothing for the answer of a worker that lost its run while it saved", async () => {
+    const place = await team();
+    const question = "Who saves this " + randomUUID();
+    const held = holdAnswer(question);
+    const target = await place.ask(question);
+    await held.entered;
+    // Its answer is there and waits for the workspace. Meanwhile another worker takes the run.
+    await unrestricted(async (tx) => {
+      await tx.$queryRaw`SELECT 1 FROM "workspace" WHERE "id" = ${place.workspaceId}::uuid FOR UPDATE`;
+      held.release();
+      await untilBlocked(tx);
+      await tx.run.updateMany({
+        where: { conversationId: target.conversationId },
+        data: { claim: { increment: 1 } },
+      });
+    });
+    await vi.waitFor(
+      async () => expect(await jobsOf(target)).toMatchObject([{ state: "completed" }]),
+      { timeout: 15_000, interval: 100 },
+    );
+    const { log, usage } = await stored(place.workspaceId);
+    expect(log.map(({ kind }) => kind)).toEqual(["question"]);
+    expect(usage).toEqual([]);
   });
 
   it("goes under the new name of a provider from its next request on", async () => {
