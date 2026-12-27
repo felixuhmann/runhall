@@ -5,7 +5,7 @@ import type { AssistantModelMessage, ModelMessage, ToolModelMessage } from "ai";
 import { z } from "zod";
 import { estimateTokens, summaryMessage } from "./compaction.ts";
 import type { Placed } from "./compaction.ts";
-import { CLAIM_LIMIT, REPEATS } from "./limits.ts";
+import { CLAIM_LIMIT, HAND_OFFS, REPEATS } from "./limits.ts";
 import { assignment, reports, resultsMessage, taskMessage } from "./task.ts";
 import { lookupOf, resultOf, writtenBy } from "./lookup.ts";
 import { withoutReasoning } from "./reasoning.ts";
@@ -26,7 +26,9 @@ import {
 const text = z.object({ text: z.string() });
 /** What a person said, and the actor who said it. */
 const words = text.extend({ by: z.uuid() });
-const addressed = words.extend({ delegateTo: z.uuid().nullable() });
+/** `for` is the person an agent works for that wrote this. Null when a person wrote it. */
+const written = words.extend({ for: z.uuid().nullable() });
+const addressed = written.extend({ delegateTo: z.uuid().nullable() });
 const claim = z.int();
 /** What one finished model request reported. */
 const request = z.object({
@@ -64,10 +66,13 @@ const runEvent = z.discriminatedUnion("kind", [
   }),
   /** Joins the run under way, which then goes on after its answer. */
   z.object({ kind: z.literal("message"), content: addressed.extend({ id: z.string() }) }),
-  /** Words for the teammates in `to`, in a shared thread. They start nothing and keep no run open. */
+  /**
+   * Words for the teammates in `to`, in a shared thread, or those of another agent, which name
+   * nobody. They start nothing and keep no run open.
+   */
   z.object({
     kind: z.literal("note"),
-    content: words.extend({ id: z.string(), to: z.array(z.uuid()).min(1) }),
+    content: written.extend({ id: z.string(), to: z.array(z.uuid()) }),
   }),
   z.object({
     kind: z.literal("step"),
@@ -120,7 +125,7 @@ export const namedIn = (saved: Array<Saved>): Array<string> => [
     saved.flatMap(({ event: { content } }) => [
       ...("by" in content ? [content.by] : []),
       ...("delegateTo" in content && content.delegateTo ? [content.delegateTo] : []),
-      ...("for" in content ? [content.for] : []),
+      ...("for" in content && content.for ? [content.for] : []),
       ...("done" in content ? [...content.done, ...content.waiting].map((it) => it.agent) : []),
       ...("to" in content ? content.to : []),
     ]),
@@ -213,12 +218,21 @@ export const stepsSinceContinue = (own: Array<Saved>) =>
     .slice(own.findLastIndex(({ event }) => event.kind === "continued") + 1)
     .filter(({ event }) => event.kind === "step").length;
 
+/** Reports of tasks do not count, because they end a hand-off instead of adding one. */
+const hasNewsFromAgent = (own: Array<Saved>) =>
+  own
+    .slice(own.findLastIndex(({ event }) => event.kind === "continued") + 1)
+    .some(({ event }) => event.kind === "message" && event.content.for !== null);
+
 /** Why a run must not go on, given its own events and the number of the claim that has it. */
 export function reasonToPause(
   own: Array<Saved>,
-  current: number,
+  { claim: current, handOffs }: { claim: number; handOffs: number },
   stepLimit: number,
 ): PauseReason | null {
+  if (handOffs > HAND_OFFS && hasNewsFromAgent(own)) {
+    return "too_many_hand_offs";
+  }
   if (stepsSinceContinue(own) >= stepLimit) {
     return "too_many_steps";
   }
@@ -242,9 +256,13 @@ type Names = ReadonlyMap<string, string> | undefined;
 
 const listed = new Intl.ListFormat("en", { type: "conjunction" });
 
+/** Who wrote something for a person, as another agent reads it. */
+export const agentFor = (agent: string | undefined, person: string | undefined) =>
+  `Agent "${agent}", working for ${person}`;
+
 /**
  * What a person said, word for word. In a shared thread their name stands before it, and before a
- * note also the names of those it is for.
+ * note also the names of those it is for. The words of another agent always say whose they are.
  */
 const wordsOf = ({ position, event }: Saved, names: Names, shared: boolean): Array<Placed> => {
   const { content } = event;
@@ -264,6 +282,10 @@ const wordsOf = ({ position, event }: Saved, names: Names, shared: boolean): Arr
         position,
       ),
     ];
+  }
+  if ("for" in content && content.for) {
+    const agent = agentFor(names?.get(content.by), names?.get(content.for));
+    return [user(`${agent}: ${content.text}`, position)];
   }
   const name = shared && names?.get(content.by);
   const to = "to" in content ? content.to.flatMap((id) => names?.get(id) ?? []) : [];
@@ -489,13 +511,16 @@ export function toScreen({
         kind,
         text: content.text,
         by: content.by,
+        for: content.for,
         delegateTo: content.delegateTo,
       };
     case "result":
       return { position, kind, change: changeOf(event, forId) };
     case "made": {
       const change = writtenBy(content);
-      return change?.kind === "page" && change.page ? { position, kind: "result", change } : null;
+      const isChanged =
+        (change?.kind === "page" && change.page) || (change?.kind === "thread" && change.thread);
+      return isChanged ? { position, kind: "result", change } : null;
     }
     case "closed":
       return null;
@@ -527,7 +552,14 @@ export function toScreen({
     case "stopped":
       return { position, kind, text: content.text };
     case "note":
-      return { position, kind, text: content.text, by: content.by, to: content.to };
+      return {
+        position,
+        kind,
+        text: content.text,
+        by: content.by,
+        for: content.for,
+        to: content.to,
+      };
   }
 }
 
@@ -553,6 +585,41 @@ export const replyOf = (messages: Array<ModelMessage>): Reply => ({
     .join(""),
   lookups: lookupsOf(messages).map(({ lookup }) => lookup),
 });
+
+/**
+ * What people and agents wrote, for the search and for agents that read a thread. Never what a tool
+ * was asked or answered: that would find every page an agent ever read, and what it noted about a
+ * person. A report stands in the thread it comes from.
+ */
+export function wordsIn({ kind, content }: RunEvent): string {
+  switch (kind) {
+    case "task":
+      return `${content.title}\n\n${content.text}`;
+    case "step":
+      return replyOf(content.messages).text;
+    case "question":
+    case "message":
+    case "note":
+    case "stopped":
+      return content.text;
+    case "continued":
+      return content.text ?? "";
+    case "decided": {
+      const { decision } = content;
+      return decision.kind === "answer"
+        ? decision.answers.map(({ question, text }) => `${question}\n${text}`).join("\n\n")
+        : decision.kind === "decline"
+          ? (decision.reason ?? "")
+          : "";
+    }
+    case "result":
+    case "made":
+    case "closed":
+    case "results":
+    case "summary":
+      return "";
+  }
+}
 
 /** What the lookups of a step gave the model, or a call that changed something. */
 export const resultsIn = ({ kind, content }: RunEvent): Array<string> =>

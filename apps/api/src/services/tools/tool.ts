@@ -54,6 +54,8 @@ type Shows<Shown extends Card = Card> = Does<Shown | string>;
 /** Without a card it always runs. A question has only the card. */
 export type Write = {
   exclusive: boolean;
+  /** Another thread that the call writes into. */
+  into: string | null;
   /** Those that the input names, and null for the calling one. They stay as they are until it is saved. */
   agentIds: Array<string | null>;
 } & (
@@ -86,6 +88,7 @@ interface Definition<Input> {
 export const unavailable = "This tool is unavailable. Nothing changed.";
 const refused: Write = {
   exclusive: false,
+  into: null,
   agentIds: [],
   card: null,
   run: async () => "The input was invalid. Nothing changed.",
@@ -122,7 +125,7 @@ export function reads<Input>({
 
 type With<Input, Result> = (call: Call, input: Input) => Promise<Result>;
 
-/** A saved call chooses its lock before entering the transaction that also saves the receipt. */
+/** A saved call chooses its locks before entering the transaction that also saves the receipt. */
 function saved<Input>(
   { description, input, offered }: Definition<Input>,
   setting: Setting | null,
@@ -144,6 +147,7 @@ function saved<Input>(
 export const writes = <Input>({
   setting,
   exclusive,
+  into,
   agentIds,
   card,
   run,
@@ -151,6 +155,7 @@ export const writes = <Input>({
 }: Definition<Input> & {
   setting: Setting;
   exclusive?: (input: Input) => boolean;
+  into?: (input: Input) => string;
   agentIds?: (input: Input) => Write["agentIds"];
   /** Takes the locks that a change of what it shows needs, so that nothing changes before `run`. */
   card: With<Input, Approvable | string>;
@@ -158,10 +163,22 @@ export const writes = <Input>({
 }): ToolSpec =>
   saved(definition, setting, (input) => ({
     exclusive: exclusive?.(input) ?? false,
+    into: into?.(input) ?? null,
     agentIds: agentIds?.(input) ?? [],
     card: (call) => card(call, input),
     run: (call) => run(call, input),
   }));
+
+export const refusal = (output: string): Outcome => ({ output, isDone: false });
+
+/** For a tool that looks at everything once, for its card and for what it then does. */
+export const prepared = <Input>(prepare: With<Input, Approvable | string>) => ({
+  card: prepare,
+  run: async (call: Call, input: Input): Promise<Outcome> => {
+    const found = await prepare(call, input);
+    return typeof found === "string" ? refusal(found) : found.run();
+  },
+});
 
 /** Part of how an agent works, so it always runs. */
 export const works = <Input>({
@@ -174,6 +191,7 @@ export const works = <Input>({
 }): ToolSpec =>
   saved(definition, null, (input) => ({
     exclusive: exclusive?.(input) ?? false,
+    into: null,
     agentIds: [],
     card: null,
     run: (call) => run(call, input),
@@ -186,6 +204,7 @@ export const asks = <Input>({
 }: Definition<Input> & { card: With<Input, Card | string> }): ToolSpec =>
   saved(definition, null, (input) => ({
     exclusive: false,
+    into: null,
     agentIds: [],
     card: (call) => card(call, input),
     run: null,

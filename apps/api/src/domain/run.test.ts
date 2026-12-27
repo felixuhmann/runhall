@@ -1,8 +1,16 @@
 import { randomUUID } from "node:crypto";
 import type { ModelMessage } from "ai";
 import { describe, expect, it } from "vite-plus/test";
-import { contextSize, reasonToPause, toMessages, usedBy, withoutOldReasoning } from "./run.ts";
+import {
+  contextSize,
+  reasonToPause,
+  toMessages,
+  usedBy,
+  withoutOldReasoning,
+  wordsIn,
+} from "./run.ts";
 import type { RunEvent, Step } from "./run.ts";
+import { HAND_OFFS } from "./limits.ts";
 
 /** The model that wrote every step, unless one says otherwise. */
 const SCRIPTED = { connectionId: randomUUID(), model: "scripted" };
@@ -14,15 +22,15 @@ const JAY = "00000000-0000-4000-8000-000000000001";
 const MIRA = "00000000-0000-4000-8000-000000000002";
 const question = (text = "Why?", by = JAY): RunEvent => ({
   kind: "question",
-  content: { text, by, delegateTo: null },
+  content: { text, by, for: null, delegateTo: null },
 });
 const message = (text: string, by = JAY): RunEvent => ({
   kind: "message",
-  content: { id: "m", text, by, delegateTo: null },
+  content: { id: "m", text, by, for: null, delegateTo: null },
 });
 const note = (text: string, by: string, to: Array<string>): RunEvent => ({
   kind: "note",
-  content: { id: "n", text, by, to },
+  content: { id: "n", text, by, for: null, to },
 });
 const continued = (text: string | null = null, claim = 1): RunEvent => ({
   kind: "continued",
@@ -43,6 +51,11 @@ const step = (messages: Array<ModelMessage>, reported: Partial<Step> = {}): RunE
     claim: 1,
     ...reported,
   },
+});
+type Decision = Extract<RunEvent, { kind: "decided" }>["content"]["decision"];
+const decision = (made: Decision): RunEvent => ({
+  kind: "decided",
+  content: { requestId: MIRA, step: 2, call: 1, tool: "ask_person", by: JAY, decision: made },
 });
 const summary = (text: string, upTo: number, reported: Partial<Step> = {}): RunEvent => ({
   kind: "summary",
@@ -98,7 +111,7 @@ describe("a run pauses", () => {
       "too_many_steps",
     ],
   ])("for too many steps: %s", (_, events, reason) => {
-    expect(reasonToPause(saved(...events), 1, 3)).toBe(reason);
+    expect(reasonToPause(saved(...events), { claim: 1, handOffs: 0 }, 3)).toBe(reason);
   });
 
   const same = search("again");
@@ -113,7 +126,9 @@ describe("a run pauses", () => {
     ["one of two calls differs", [...times(19, search("one", "two")), search("one", "2")], null],
     ["answers, which call nothing", times(20, answer("Yes.")), null],
   ])("for the same call: %s", (_, events, reason) => {
-    expect(reasonToPause(saved(question(), ...events), 1, 500)).toBe(reason);
+    expect(reasonToPause(saved(question(), ...events), { claim: 1, handOffs: 0 }, 500)).toBe(
+      reason,
+    );
   });
 
   it.each([
@@ -123,7 +138,7 @@ describe("a run pauses", () => {
     ["6 workers since a step", [question(), answer("", { claim: 3 })], 9, "worker_lost"],
     ["6 workers, but Continue in between", [question(), continued(null, 6)], 7, null],
   ])("for lost workers: %s", (_, events, claim, reason) => {
-    expect(reasonToPause(saved(...events), claim, 500)).toBe(reason);
+    expect(reasonToPause(saved(...events), { claim, handOffs: 0 }, 500)).toBe(reason);
   });
 });
 
@@ -256,6 +271,67 @@ describe("what the model gets in a shared thread", () => {
 
   it("has no names where only one person writes", () => {
     expect(toMessages(saved(question("Why?"))).map(({ content }) => content)).toEqual(["Why?"]);
+  });
+});
+
+const after = (handOffs: number, ...events: Array<RunEvent>) =>
+  reasonToPause(saved(...events), { claim: 1, handOffs }, 500);
+
+describe("words of another agent", () => {
+  const RESEARCH = "00000000-0000-4000-8000-000000000003";
+  const said = { id: "a", text: "June is ready.", by: RESEARCH, for: JAY };
+  const written: RunEvent = { kind: "message", content: { ...said, delegateTo: null } };
+  const people = new Map([
+    [JAY, "Jay"],
+    [RESEARCH, "Research"],
+  ]);
+
+  it.each([false, true])("say whose they are and for whom it works (shared: %s)", (shared) => {
+    const left: RunEvent = { kind: "note", content: { ...said, to: [] } };
+    const events = saved(question(), written, left);
+    expect(toMessages(events, people, shared).slice(1)).toMatchObject(
+      times(2, written).map(() => ({
+        content: 'Agent "Research", working for Jay: June is ready.',
+      })),
+    );
+  });
+
+  it("pause a run that agents handed on too often, until a person continues it", () => {
+    expect(after(HAND_OFFS + 1, question(), written)).toBe("too_many_hand_offs");
+    expect(after(HAND_OFFS, question(), written)).toBeNull();
+    expect(after(HAND_OFFS + 1, question(), message("Hurry"))).toBeNull();
+    expect(after(HAND_OFFS + 1, question(), written, continued())).toBeNull();
+  });
+});
+
+describe("the words the search looks in", () => {
+  it("are what people and agents wrote, never what a tool was asked or answered", () => {
+    const [asked, found] = searches("salaries");
+    const told: ModelMessage = { role: "assistant", content: "It is ready." };
+    const events = [
+      question("Why?"),
+      message("Hurry"),
+      note("@Mira look", JAY, [MIRA]),
+      continued("Go on"),
+      continued(),
+      step([...(asked && found ? [asked, found] : []), told]),
+      summary("So far", 2),
+      decision({ kind: "answer", answers: [{ question: "Which month?", text: "May" }] }),
+      decision({ kind: "decline", reason: "Too early" }),
+      decision({ kind: "allow" }),
+    ];
+    expect(events.map(wordsIn)).toEqual([
+      "Why?",
+      "Hurry",
+      "@Mira look",
+      "Go on",
+      "",
+      "It is ready.",
+      "",
+      "Which month?\nMay",
+      "Too early",
+      "",
+    ]);
   });
 });
 

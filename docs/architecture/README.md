@@ -93,7 +93,7 @@ The founder approved building this slice on 25 December 2026. It covers Markdown
 
 **Trash lasts 30 days.** A page in Trash leaves the sidebar, search and its own address at once. Restoring brings back the same page under its present access rule. After 30 days no query returns it, and a daily job deletes the rows. Child pages stay where they are.
 
-**Search is PostgreSQL text search over current revisions.** The index column is written with the revision, so a saved page is searchable in the same transaction. PostgreSQL does not use a text index behind row-level security here, so a search reads each page of one workspace.
+**Search is PostgreSQL text search over current revisions.** The index column is written with the revision, so a saved page is searchable in the same transaction. PostgreSQL does not use a text index behind row-level security here, so a search reads each page of one workspace. Threads are too many for that, so they are [found another way](README.md#threads-are-found-and-written-to).
 
 ## Model connections
 
@@ -214,6 +214,20 @@ A person can pick a name after `@` at the start of a message. The composer sends
 **One answer per group.** The worker [settles calls and delivers results](agent-runs.md#handing-over-work). It records the position of a finished answer, so later messages cannot replace it. The caller reads that event with its current access. If the role is gone it gets a notice instead. A deleted agent leaves its name and a stopped task. The `tasks` tool can list, stop or read more of a result in this thread. The reports share 16,000 characters, giving shorter results their space first.
 
 **Stop follows open tasks.** Under the workspace lock the server stops the latest run, marks all open children reported and visits their threads in each reader’s scope. Starting more tasks and delivering reports take the same lock. Stopping one row leaves that row unreported so the caller hears about it. Losing a private share or deleting an agent stops its open work before access disappears. Removing a member deletes that person’s Only me threads together. Shared work goes on.
+
+### Threads are found and written to
+
+An agent has `find_threads`, `read_thread`, `message_thread` and `start_thread`. People have the same search in the menu, under the pages. The two that read can be switched off, and the two that write can also [ask first](README.md#questions-and-approvals).
+
+**The search looks in what people and agents wrote.** Each event stores its `words` when it is saved, so a message, a note, an answer, what someone answered on a card and the title of a task are found. The title that someone gave a thread is searched too. What a tool was asked or answered is left out. Otherwise a search would find every page an agent ever read, and what it noted about a person. So clearing a note has nothing to change here. All words have to stand in one message, and the first 100,000 characters of each are searched. A task is marked as one.
+
+**The index says where, the policy says whether.** `events_with` returns the places of the words in this workspace, past row-level security and without any text. The query joins them to the threads, which the policy shows or hides. Whose turn it is and whether a thread is active, snoozed or settled comes from the same SQL as in the [lists](README.md#owners-snooze-and-settle).
+
+**An agent sees less than the policy allows.** From the thread it works in, it finds shared threads of agents it can ask. Every other **Only me** thread stays closed, also one of the same person, except a task it handed over from here. An unknown ID, a missing role and a closed thread give the same answer.
+
+**A message goes in with the call.** The worker locks both threads in the order of their IDs, writes the message and saves the result in one transaction. After a crash there is one message or none, and two agents who write to each other at once cannot block each other. With `wake`, an idle thread starts, a working one reads the message in its next step and a paused one waits for **Continue**. Without it, the message is a note. Its author is the agent, and `for` names the person it works for. It is in nobody’s [inbox](README.md#inbox), unless the work it starts then waits for a person. The card says which thread, what it starts and the whole message. If the thread has another name by the time someone allows it, or is closed to the agent, nothing is sent.
+
+**These count as hand-offs too.** A busy thread takes the higher count, and pauses before its next request once an agent’s message brings it over the limit. A thread from `start_thread` is a request of its own. It belongs to the person, who owns it if it is shared, is **Shared** or **Only me** like the thread it came from and reports nothing back.
 
 ## Pages and notes of agents
 
@@ -351,6 +365,7 @@ This is the sixth step of the [plan for agents](agents.md). It works for every t
 | Work pauses, here or in a task below                | Wakes this thread and all above it, because only a person can go on from there |
 | A card opens, here or in a task below               | Wakes this thread and all above it. The list marks them as waiting             |
 | Someone decides on a card                           | Wakes them too, because the work goes on                                       |
+| Another agent writes, also a note                   | Changes no place. The quiet days begin now                                     |
 | Work ends, or someone stops it                      | Changes no place. The quiet days begin now                                     |
 | The results of tasks come back                      | Changes no place. The time the tasks took is not quiet time                    |
 | A snooze ends                                       | The thread is active, stands in the list at that time, and is quiet from then  |

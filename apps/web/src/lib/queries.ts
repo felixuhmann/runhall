@@ -94,7 +94,7 @@ export const trashQuery = (workspaceId: string) =>
 export const searchQuery = (workspaceId: string, query: string) =>
   queryOptions({
     queryKey: [...workspaceKey(workspaceId), "search", query],
-    queryFn: ({ signal }) => call(endpoints.searchPages, { workspaceId }, { query }, signal),
+    queryFn: ({ signal }) => call(endpoints.search, { workspaceId }, { query }, signal),
   });
 
 /** Keeps what the stream added while this request was on its way. */

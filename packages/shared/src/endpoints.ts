@@ -41,7 +41,6 @@ import {
   timeZoneInput,
   page,
   pageListItem,
-  pageMatch,
   pageRevision,
   pageRevisionSummary,
   people,
@@ -58,7 +57,8 @@ import {
   savePageInput,
   saveReadRoleInput,
   sayInput,
-  searchPagesInput,
+  searchInput,
+  searchResults,
   stepResults,
   stopInput,
   setPageAccessInput,
@@ -296,12 +296,15 @@ export const endpoints = {
     input: rewriteInput,
     output: writtenText,
   },
-  /** Best match first. A POST keeps what people search for out of server logs. */
-  searchPages: {
+  /**
+   * The pages and threads the caller can open whose text has the words. A POST keeps what people
+   * search for out of server logs.
+   */
+  search: {
     method: "POST",
     path: `${workspacePath}/search`,
-    input: searchPagesInput,
-    output: z.array(pageMatch),
+    input: searchInput,
+    output: searchResults,
   },
 
   /** Those the caller can use or edit, by name. */

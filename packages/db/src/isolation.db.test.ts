@@ -333,6 +333,7 @@ describe("a function that reads past the policies", () => {
       { name: "can_edit_agent", callers: ["company_app"] },
       { name: "can_use_agent", callers: ["company_app"] },
       { name: "clear_own_note_events", callers: ["company_app"] },
+      { name: "events_with", callers: ["company_app"] },
       { name: "is_creating_agent", callers: ["company_app"] },
       { name: "is_page_reader", callers: ["company_app"] },
       { name: "is_page_within", callers: ["company_app"] },
@@ -869,6 +870,7 @@ const question = (workspaceId: string, id: string, position: number) => ({
   position,
   kind: "question",
   content: { text: "Why?" },
+  words: "Why?",
 });
 
 const conversationCounts = (scope: Parameters<typeof inScope>[1]) =>
@@ -1161,6 +1163,38 @@ describe("an agent", () => {
     await expect(
       unrestricted((tx) => tx.actor.count({ where: { workspaceId: team } })),
     ).resolves.toBe(0);
+  });
+});
+
+const places = (scope: Parameters<typeof inScope>[1], word: string) =>
+  inScope(
+    db,
+    scope,
+    (tx) =>
+      tx.$queryRaw`SELECT thread, place FROM events_with(websearch_to_tsquery('simple', ${word}))`,
+  );
+const writeWords = (id: string, words: string) =>
+  unrestricted((tx) => tx.event.updateMany({ where: { conversationId: id }, data: { words } }));
+
+describe("the words of a thread", () => {
+  it("are found in the workspace of the transaction only", async () => {
+    const id = await conversation(inForma(mira));
+    await writeWords(id, "Only zebras");
+    await expect(places(inForma(mira), "zebras")).resolves.toEqual([{ thread: id, place: 1 }]);
+    await expect(places({ userId: jay, workspaceId: juniper }, "zebras")).resolves.toEqual([]);
+    await expect(places({}, "zebras")).resolves.toEqual([]);
+  });
+
+  it("save at any length and are found by their beginning", async () => {
+    const id = await conversation(inForma(mira));
+    const numbers = Array.from({ length: 300_000 }, (_, index) => `w${index}`).join(" ");
+    for (const long of [numbers, "語言學".repeat(230_000), "語言 ".repeat(300_000)]) {
+      const words = `Foreword ${long} afterword`;
+      expect(Buffer.byteLength(words)).toBeGreaterThan(2_000_000);
+      await writeWords(id, words);
+      await expect(places(inForma(mira), "foreword")).resolves.toEqual([{ thread: id, place: 1 }]);
+      await expect(places(inForma(mira), "afterword")).resolves.toEqual([]);
+    }
   });
 });
 

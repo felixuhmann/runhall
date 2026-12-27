@@ -1,6 +1,7 @@
-import type { Prisma, Transaction } from "@company/db";
-import { HIT } from "../domain/page.ts";
+import { Prisma } from "@company/db";
+import type { Transaction } from "@company/db";
 import { actorFields } from "./actor-records.ts";
+import { queryOf, snippetOf } from "./snippet.ts";
 
 interface PageRow {
   id: string;
@@ -31,9 +32,6 @@ interface PageRow {
     roles: Array<{ id: string; name: string }>;
   } | null;
 }
-
-/** How many characters of a page one snippet is chosen from. */
-const SNIPPET_PART = 10_000;
 
 const revisionFields = {
   number: true,
@@ -250,44 +248,21 @@ export function pageRecords(tx: Transaction, workspaceId: string) {
         select: { ...revisionFields, body: true },
       }),
 
-    /**
-     * Matches codes as written or English word forms. A snippet comes from the best part of the page,
-     * because marking hits gets much slower as a text gets longer. It leaves out the Markdown of
-     * links, headings, bold text and code.
-     */
+    /** The best match first. */
     search: (query: string, limit: number) =>
       tx.$queryRaw<Array<{ id: string; title: string; revision: number; snippet: string }>>`
-        WITH wanted AS (
-          SELECT websearch_to_tsquery('simple', ${query}) || websearch_to_tsquery('english', ${query}) AS "query"
-        ), found AS MATERIALIZED (
-          SELECT p."id", p."revision", r."title", r."body", wanted."query", ts_rank(r."search", wanted."query") AS "rank"
-          FROM wanted, "page" p
+        WITH found AS MATERIALIZED (
+          SELECT p."id", p."revision", r."title", r."body", ts_rank(r."search", ${queryOf(query)}) AS "rank"
+          FROM "page" p
           JOIN "page_revision" r
             ON r."workspace_id" = p."workspace_id" AND r."page_id" = p."id" AND r."number" = p."revision"
           WHERE p."workspace_id" = ${workspaceId}::uuid AND p."trashed_at" IS NULL
-            AND r."search" @@ wanted."query"
+            AND r."search" @@ ${queryOf(query)}
           ORDER BY "rank" DESC, r."title", p."id"
           LIMIT ${limit}
         )
-        SELECT "id", "title", "revision", ts_headline(
-          'english',
-          regexp_replace(
-            regexp_replace(part."text", '!?\\[([^][\\n]*)\\]\\([^()\\s]*\\)', '\\1', 'g'),
-            '^#{1,6} |\\*\\*|\`|<page:[^>\\n]*>', '', 'gn'
-          ),
-          "query",
-          ${`StartSel=${HIT.start}, StopSel=${HIT.end}, MinWords=15, MaxWords=35`}
-        ) AS "snippet"
-        FROM found, LATERAL (
-          SELECT substr("body", start, ${SNIPPET_PART}::int) AS "text"
-          FROM generate_series(1, greatest(length("body"), 1), ${SNIPPET_PART}::int) start
-          ORDER BY ts_rank(
-            to_tsvector('simple', substr("body", start, ${SNIPPET_PART}::int))
-              || to_tsvector('english', substr("body", start, ${SNIPPET_PART}::int)),
-            "query"
-          ) DESC, start
-          LIMIT 1
-        ) part
+        SELECT "id", "title", "revision", ${snippetOf(Prisma.sql`"body"`, queryOf(query))} AS "snippet"
+        FROM found
         ORDER BY "rank" DESC, "title", "id"`,
   };
 }

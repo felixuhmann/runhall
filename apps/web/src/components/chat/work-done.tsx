@@ -7,8 +7,11 @@ import {
   History,
   ListCollapse,
   MessageSquareDot,
+  MessageSquareShare,
+  MessageSquareText,
   NotebookPen,
   Search,
+  TextSearch,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
@@ -20,11 +23,11 @@ import { Markdown } from "@/components/markdown";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Spinner } from "@/components/ui/spinner";
 import { agentNotePath } from "@/lib/agents";
-import { changeName, summaryOf } from "@/lib/ask";
+import { changeName, conversationPath, summaryOf } from "@/lib/ask";
 import type { Work } from "@/lib/ask";
 import { explain } from "@/lib/messages";
 import { pagePath } from "@/lib/pages";
-import { stepResultsQuery } from "@/lib/queries";
+import { agentsQuery, stepResultsQuery } from "@/lib/queries";
 import { useShell } from "@/routes/shell";
 
 const line =
@@ -49,7 +52,7 @@ export function WorkDone({ work, activity }: { work: Array<Work>; activity: stri
         <ChevronRight aria-hidden className={chevron} />
       </CollapsibleTrigger>
       <CollapsibleContent>
-        <ol aria-label="Steps" className="mt-3 grid gap-3 border-l pl-4">
+        <ol aria-label="Steps" className="mt-3 grid grid-cols-1 gap-3 border-l pl-4">
           {shown.map((entry, index) =>
             entry.kind === "summary" ? (
               <li key={index}>
@@ -69,7 +72,7 @@ export function WorkDone({ work, activity }: { work: Array<Work>; activity: stri
                 ) : null}
               </li>
             ) : (
-              <li key={index} className="grid gap-2">
+              <li key={index} className="grid grid-cols-1 gap-2">
                 {entry.text ? <Markdown workspaceId={workspace.id} text={entry.text} /> : null}
                 {entry.lookups.map((lookup, place) => (
                   <LookupLine
@@ -101,7 +104,7 @@ function Opens({
     <Collapsible>
       <CollapsibleTrigger className={line}>
         <Icon aria-hidden className="size-4 shrink-0" />
-        <span className="min-w-0 wrap-anywhere">{label}</span>
+        <span className="truncate">{label}</span>
         <ChevronRight aria-hidden className={chevron} />
       </CollapsibleTrigger>
       <CollapsibleContent className="mt-2 max-h-96 overflow-y-auto rounded-lg border bg-muted/40 px-4 py-3">
@@ -111,15 +114,22 @@ function Opens({
   );
 }
 
-const icons = { search: Search, read: FileText, step: History };
+const icons = {
+  search: Search,
+  read: FileText,
+  step: History,
+  threads: TextSearch,
+  thread: MessageSquareText,
+};
+const counted = (count: number | null, one: string, many: string, hasMore = false) =>
+  count === null
+    ? ""
+    : ` · ${count === 1 ? `1 ${one}` : `${count || "no"}${hasMore ? " or more" : ""} ${many}`}`;
 
 function labelOf(lookup: Lookup): string {
   switch (lookup.kind) {
-    case "search": {
-      const { query, found } = lookup;
-      const pages = found === null ? "" : ` · ${found === 1 ? "1 page" : `${found || "no"} pages`}`;
-      return `Searched for “${query}”${pages}`;
-    }
+    case "search":
+      return `Searched for “${lookup.query}”${counted(lookup.found, "page", "pages")}`;
     case "read":
       return lookup.page
         ? `Read ${lookup.page.title}`
@@ -128,6 +138,17 @@ function labelOf(lookup: Lookup): string {
           : "Opening a page";
     case "step":
       return "Read an earlier step again";
+    case "threads": {
+      const what =
+        lookup.query === null ? "Looked through threads" : `Searched threads for “${lookup.query}”`;
+      return `${what}${counted(lookup.found, "thread", "threads", lookup.hasMore)}`;
+    }
+    case "thread":
+      return lookup.thread
+        ? `Read “${lookup.thread.title}”`
+        : lookup.isDone
+          ? "Tried a thread that is not there"
+          : "Opening a thread";
   }
 }
 
@@ -151,8 +172,20 @@ function LookupLine({
       {lookup.kind === "read" && lookup.page ? (
         <OpenLink to={pagePath(workspace.id, lookup.page.id)}>Open {lookup.page.title}</OpenLink>
       ) : null}
+      {lookup.kind === "thread" && lookup.thread ? <ThreadLink {...lookup.thread} /> : null}
       <StepResult position={position} place={place} />
     </Opens>
+  );
+}
+
+/** What it read or wrote stays here for everyone, also without the roles of the other agent. */
+function ThreadLink({ id, agentId }: { id: string; agentId: string }) {
+  const { workspace } = useShell();
+  const { data: agents } = useQuery(agentsQuery(workspace.id));
+  return agents && !agents.some((it) => it.id === agentId && it.canUse) ? (
+    <p className="mb-3">You cannot open it</p>
+  ) : (
+    <OpenLink to={conversationPath(workspace.id, agentId, id)}>Open the thread</OpenLink>
   );
 }
 
@@ -181,6 +214,14 @@ function ChangeLine({ change, position }: { change: Change; position: number }) 
         {change.page ? (
           <OpenLink to={pagePath(workspace.id, change.page.id)}>Open {change.page.title}</OpenLink>
         ) : null}
+        <StepResult position={position} place={0} />
+      </Opens>
+    );
+  }
+  if (change.kind === "thread") {
+    return (
+      <Opens icon={MessageSquareShare} label={changeName(change, null, workspace.name)}>
+        {change.thread ? <ThreadLink {...change.thread} /> : null}
         <StepResult position={position} place={0} />
       </Opens>
     );

@@ -9,6 +9,7 @@ import { flagTools } from "./flag.ts";
 import { organizeTools } from "./organize.ts";
 import { pageTools } from "./pages.ts";
 import { peopleTools } from "./people.ts";
+import { threadTools } from "./threads.ts";
 import type { RunContext, ToolSpec } from "./tool.ts";
 import { writingTools } from "./writing.ts";
 
@@ -30,6 +31,7 @@ const families: Array<Family> = [
       ...writingTools,
       ...peopleTools,
       ...organizeTools,
+      ...threadTools,
       ...flagTools,
     },
   },
@@ -113,7 +115,7 @@ export function toolsFor(
 
 export function prepareWrite(context: RunContext, name: string, input: unknown) {
   if (isLeftOut(name, input)) {
-    return { exclusive: false, agentIds: [], card: null, run: async () => CLEARED };
+    return { exclusive: false, into: null, agentIds: [], card: null, run: async () => CLEARED };
   }
   const spec = tools.get(name)?.spec;
   return spec?.effect === "write" && spec.offered(context) ? spec.prepare(input) : null;

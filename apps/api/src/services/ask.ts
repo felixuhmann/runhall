@@ -322,7 +322,7 @@ export async function say(
     );
     if (text !== null && to.length > 0) {
       if (!said) {
-        await runs.addNote({ conversationId, runId }, { id, text, by: actor.id, to });
+        await runs.addNote({ conversationId, runId }, { id, text, by: actor.id, for: null, to });
       }
       return describe(records, conversationId);
     }
@@ -349,7 +349,7 @@ export async function say(
         await runs.setHandOffs(runId, 0);
         await runs.addMessage(
           { conversationId, runId },
-          { id, text, by: actor.id, delegateTo: handOff(mention) },
+          { id, text, by: actor.id, for: null, delegateTo: handOff(mention) },
         );
       } else {
         await checkAllowed(runtime, entry, conversationId, model);
@@ -438,24 +438,31 @@ export async function continueTask(
       edge?.callerConversationId === conversationId && edge.conversationId && !edge.endedAt
         ? [edge.conversationId]
         : [];
-    // All locks on runs come first, because whoever continues one also wakes the threads above it.
-    const paused: Array<[string, NonNullable<Awaited<ReturnType<typeof runs.hold>>>]> = [];
+    const paused: Array<string> = [];
     for (const id of threads) {
       await records.asThreadReader(id, async () => {
-        const run = await runs.hold(id);
-        if (run?.status === "paused") {
-          paused.push([id, run]);
-        } else {
-          const below = await tasks.open(id);
-          threads.push(
-            ...below.flatMap((it) =>
-              it.state === "waiting" && it.conversationId ? [it.conversationId] : [],
-            ),
-          );
+        if ((await runs.latest(id))?.run.status === "paused") {
+          paused.push(id);
+          return;
         }
+        const below = await tasks.open(id);
+        threads.push(
+          ...below.flatMap((it) =>
+            it.state === "waiting" && it.conversationId ? [it.conversationId] : [],
+          ),
+        );
       });
     }
-    for (const [id, run] of paused) {
+    // An agent that writes into another thread holds two as well, in the same order. All locks on runs
+    // come first, because whoever continues one also wakes the threads above it.
+    const held = [];
+    for (const id of paused.toSorted()) {
+      const run = await records.asThreadReader(id, () => runs.hold(id));
+      if (run?.status === "paused") {
+        held.push({ id, run });
+      }
+    }
+    for (const { id, run } of held) {
       const words = { id: randomUUID(), text: null, delegateTo: null, by: actor.id };
       await records.asThreadReader(id, () => continuePaused(runtime, entry, id, run, words));
     }

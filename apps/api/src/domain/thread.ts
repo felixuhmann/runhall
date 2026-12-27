@@ -1,6 +1,11 @@
 /** Where everyone in a thread has it. */
 export type Place = "active" | "snoozed" | "settled";
 
+/** How much of its first message names a thread without a title. */
+export const NAME_LENGTH = 200;
+/** A cut can halve a character, which PostgreSQL cannot store. */
+export const nameFrom = (text: string) => text.slice(0, NAME_LENGTH).toWellFormed();
+
 /** How far the clocks of a time zone are ahead of UTC at this moment, in milliseconds. */
 function offsetOf(timeZone: string, instant: number): number {
   const parts = new Intl.DateTimeFormat("en", {

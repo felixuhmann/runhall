@@ -205,9 +205,12 @@ export function Chat({
   );
 }
 
-/** In a shared thread, the name of its author stands above it, and a teammate's is on the left. */
+/**
+ * Where others write too, the name of its author stands above it, and only the reader's own is on
+ * the right.
+ */
 function UserMessage({
-  message: { text, by, to, results },
+  message: { text, by, for: person, to, results },
   authors,
   ref,
 }: {
@@ -219,18 +222,20 @@ function UserMessage({
     return <Results results={results} />;
   }
   const isMine = !authors || by === undefined || by === authors.me;
-  const name = authors && (by === undefined ? authors.names[authors.me] : authors.names[by]);
+  const author = authors && (by === undefined ? authors.names[authors.me] : authors.names[by]);
+  const name = person ? `${author}, working for ${authors?.names[person]}` : author;
   const isNote = to !== undefined;
   const readers = formatNames((to ?? []).flatMap((id) => authors?.names[id] ?? []));
+  const note = person
+    ? `${name} · starts no work`
+    : `${name ?? "You"} to ${readers || "a teammate"} · starts no work`;
   return (
     <MessagePrimitive.Root
       ref={ref}
       className={`flex scroll-mt-6 flex-col gap-1 ${isMine ? "items-end" : "items-start"}`}
     >
       {name || isNote ? (
-        <p className="px-2 text-xs text-muted-foreground wrap-anywhere">
-          {isNote ? `${name ?? "You"} to ${readers || "a teammate"} · starts no work` : name}
-        </p>
+        <p className="px-2 text-xs text-muted-foreground wrap-anywhere">{isNote ? note : name}</p>
       ) : null}
       <div
         className={`max-w-[85%] rounded-[22px] px-[18px] py-2.5 leading-relaxed whitespace-pre-wrap wrap-anywhere sm:max-w-[70%] ${isNote ? "border border-dashed" : "bg-muted"}`}

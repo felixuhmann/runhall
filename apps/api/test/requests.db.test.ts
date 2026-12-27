@@ -555,6 +555,10 @@ it("lets only editors change tools, one at a time, and never asks before reading
     ["write_page", "on"],
     ["edit_page", "on"],
     ["organize_thread", "on"],
+    ["find_threads", "on"],
+    ["read_thread", "on"],
+    ["message_thread", "on"],
+    ["start_thread", "on"],
   ]);
   for (const [tool, rule] of [
     ["read_page", "ask"],

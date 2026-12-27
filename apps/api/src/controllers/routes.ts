@@ -54,7 +54,6 @@ import {
   restorePage,
   restoreRevision,
   savePage,
-  searchPages,
   setPageAccess,
   trashPage,
 } from "../services/pages.ts";
@@ -74,6 +73,7 @@ import { isProblem, Problem } from "../services/problem.ts";
 import { deleteReadRole, saveReadRole } from "../services/read-roles.ts";
 import { askAgain, decide, readRequestContent } from "../services/requests.ts";
 import type { Actor, Runtime } from "../services/runtime.ts";
+import { search } from "../services/search.ts";
 import { listTools, setTool } from "../services/tool-rules.ts";
 import {
   createWorkspace,
@@ -292,8 +292,8 @@ export function registerRoutes(
   signedIn(endpoints.rewriteText, (actor, { input, params, signal }) =>
     rewrite(runtime, actor, { ...params, signal: AbortSignal.any([closing, signal]) }, input),
   );
-  signedIn(endpoints.searchPages, (actor, { input, params }) =>
-    searchPages(runtime, { userId: actor.id }, params.workspaceId, input.query),
+  signedIn(endpoints.search, (actor, { input, params }) =>
+    search(runtime, actor, params.workspaceId, input.query),
   );
 
   signedIn(endpoints.agents, (actor, { params }) => listAgents(runtime, actor, params.workspaceId));

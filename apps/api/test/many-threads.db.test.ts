@@ -8,7 +8,7 @@ import { cloned, countedNow, inTime, listOf, openCard, organize } from "./thread
  * Alone in its file, so that the database last counted one thread. Then it plans for one, as on a
  * day when many are added, and a lookup that reads every thread for each thread never ends.
  */
-it("lists and counts thousands of threads, whatever the database last counted", async () => {
+it("lists, counts and searches thousands of threads, whatever the database last counted", async () => {
   const [kim, mira] = await Promise.all([person("Kim"), person("Mira")]);
   await work();
   const workspaceId = await found(kim);
@@ -47,4 +47,6 @@ it("lists and counts thousands of threads, whatever the database last counted", 
   expect(first.conversations.some(({ isWaiting }) => isWaiting)).toBe(true);
   const settled = await listOf(mira, at, "settled");
   expect(settled).toEqual({ conversations: [], counts, next: null });
+  const { threads } = await mira.ask(endpoints.search, { workspaceId }, { query: "paid" });
+  expect(threads).toHaveLength(20);
 });

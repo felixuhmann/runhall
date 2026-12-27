@@ -1,4 +1,4 @@
-import type { Conversation } from "@company/shared";
+import type { Change, Conversation } from "@company/shared";
 import { describe, expect, it } from "vite-plus/test";
 import {
   activityOf,
@@ -18,6 +18,7 @@ const jay = "bbbbbbbb-6f0c-4d0e-9d3b-0a4a3c1f7e11";
 const question = {
   position: 1,
   kind: "question" as const,
+  for: null,
   delegateTo: null,
   text: "Why?",
   by: mira,
@@ -140,10 +141,24 @@ describe("a thread", () => {
       question,
       looked,
       step(3, { text: "Because." }),
-      { position: 4, kind: "question" as const, delegateTo: null, text: "Who decided?", by: mira },
+      {
+        position: 4,
+        kind: "question" as const,
+        for: null,
+        delegateTo: null,
+        text: "Who decided?",
+        by: mira,
+      },
       step(5, { lookups: [search] }),
       { position: 6, kind: "stopped" as const, text: "It was" },
-      { position: 7, kind: "question" as const, delegateTo: null, text: "Well?", by: mira },
+      {
+        position: 7,
+        kind: "question" as const,
+        for: null,
+        delegateTo: null,
+        text: "Well?",
+        by: mira,
+      },
     ];
     const complete = { ...first, status: "complete" as const };
     const stopped = { ...second, status: "stopped" as const };
@@ -169,6 +184,7 @@ describe("a long thread", () => {
   const message = {
     position: 3,
     kind: "message" as const,
+    for: null,
     delegateTo: null,
     text: "Only this year",
     by: mira,
@@ -237,6 +253,7 @@ describe("the messages of a conversation", () => {
   const added = {
     position: 3,
     kind: "message" as const,
+    for: null,
     delegateTo: null,
     text: "Only this year",
     by: mira,
@@ -256,6 +273,7 @@ describe("the messages of a conversation", () => {
     const note = (position: number) => ({
       position,
       kind: "note" as const,
+      for: null,
       text: "@Mira see this",
       by: jay,
       to: [mira],
@@ -274,14 +292,15 @@ describe("the messages of a conversation", () => {
     const note = (position: number) => ({
       position,
       kind: "note" as const,
+      for: null,
       text: "@Mira see this",
       by: jay,
       to: [mira],
     });
     const opening = { id: "opening", status: "complete" as const };
     expect(messages([note(1), note(2)], opening)).toEqual([
-      { id: "opening-1", role: "user", text: "@Mira see this", by: jay, to: [mira] },
-      { id: "opening-2", role: "user", text: "@Mira see this", by: jay, to: [mira] },
+      { id: "opening-1", role: "user", text: "@Mira see this", by: jay, for: null, to: [mira] },
+      { id: "opening-2", role: "user", text: "@Mira see this", by: jay, for: null, to: [mira] },
     ]);
     const events = [note(1), note(2), { ...question, position: 3 }, step(4, { text: "Because." })];
     const asked = {
@@ -371,6 +390,7 @@ describe("the messages of a conversation", () => {
       const note = {
         position: 3,
         kind: "note" as const,
+        for: null,
         text: "@Mira thanks",
         by: jay,
         to: [mira],
@@ -451,6 +471,71 @@ describe("the messages of a conversation", () => {
       text: "What it found so far stays here.",
     });
     expect(endingOf({ status: "paused", reason: "model_failed" })?.title).toBe("Paused");
+  });
+});
+
+const threads = (query: string | null, found: number | null = 2) => ({
+  kind: "threads" as const,
+  query,
+  found,
+  hasMore: false,
+});
+
+const done = (position: number, change: Change) => ({
+  kind: "result" as const,
+  position,
+  change,
+});
+
+describe("what agents do in other threads", () => {
+  const research = "cccccccc-6f0c-4d0e-9d3b-0a4a3c1f7e11";
+  const thread = { id: second.id, title: "Supplier prices", agentId: research };
+  const looked = (isDone = true) => ({
+    kind: "thread" as const,
+    thread: isDone ? thread : null,
+    isDone,
+  });
+  const wrote = (isNew: boolean, to: typeof thread | null = thread) => ({
+    kind: "thread" as const,
+    isNew,
+    thread: to,
+  });
+  it("sums it up and says what happens now", () => {
+    const work = [
+      step(2, { lookups: [search, threads("prices"), looked(), looked()] }),
+      ...[wrote(false), wrote(false), wrote(true), wrote(false, null)].map((it) => done(3, it)),
+    ];
+    expect(summaryOf(work)).toBe(
+      "Searched 2 times, read 1 thread, wrote to 1 thread, and started 1 thread",
+    );
+    expect(at({ text: "", lookups: [threads("prices", null)] })).toBe(
+      "Searching threads for “prices”",
+    );
+    expect(at({ text: "", lookups: [threads(null, null)] })).toBe("Looking through threads");
+    expect(at({ text: "", lookups: [looked(false)] })).toBe("Opening a thread");
+  });
+
+  it.each([
+    [wrote(false), "Wrote to “Supplier prices”"],
+    [wrote(true), "Started “Supplier prices”"],
+    [wrote(false, null), "Could not write to a thread"],
+    [wrote(true, null), "Could not start a thread"],
+  ])("names what became of a call", (change, name) => {
+    expect(changeName(change, null, "Forma")).toBe(name);
+  });
+
+  it("keeps for whom an agent wrote, and that its note is for nobody", () => {
+    const words = { by: research, for: mira, text: "June is ready." };
+    const events: Conversation["events"] = [
+      { position: 1, kind: "question", delegateTo: null, ...words },
+      step(2, { text: "Thanks." }),
+      { position: 3, kind: "note", to: [], ...words },
+    ];
+    expect(messages(events, { status: "complete" })).toMatchObject([
+      { role: "user", by: research, for: mira },
+      { role: "assistant", text: "Thanks." },
+      { role: "user", by: research, for: mira, to: [] },
+    ]);
   });
 });
 

@@ -161,8 +161,8 @@ describe.concurrent("a page that agents wrote", () => {
     const desk = await create(mira, workspaceId, model, reads());
     const id = idOf(await (await agentIn(await threadWith(mira, desk))).write({}));
     await expect(
-      jay.ask(endpoints.searchPages, { workspaceId }, { query: "zebra" }),
-    ).resolves.toMatchObject([{ id, title: "Report" }]);
+      jay.ask(endpoints.search, { workspaceId }, { query: "zebra" }),
+    ).resolves.toMatchObject({ pages: [{ id, title: "Report" }] });
   });
 
   it("is opened to others by whoever may edit the agent, by admins and by nobody else", async () => {

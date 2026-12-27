@@ -95,7 +95,9 @@ it.each(removals)("%s works while a run saves its first step", async (_, remove)
     await tx.modelUsage.deleteMany({ where: { workspaceId } });
     const place = { workspaceId, conversationId, position: 2 };
     const { runId } = await tx.event.findFirstOrThrow({ where: { workspaceId, conversationId } });
-    await tx.event.createMany({ data: { ...place, runId, kind: "message", content: {} } });
+    await tx.event.createMany({
+      data: { ...place, runId, kind: "message", content: {}, words: "" },
+    });
     held.release();
     await untilBlocked(tx);
     const request = remove(setup);

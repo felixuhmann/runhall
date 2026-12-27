@@ -167,7 +167,7 @@ export const rewriteInput = z.object({
 export const writtenText = z.object({ text: z.string() });
 /** `base` is the access the person saw when they made their choice. */
 export const setPageAccessInput = z.object({ access: pageAccessInput, base: pageAccessInput });
-export const searchPagesInput = z.object({
+export const searchInput = z.object({
   query: z.string().trim().min(1).max(200).regex(printable, UNPRINTABLE),
 });
 
@@ -209,11 +209,13 @@ export const page = z.object({
 export const trashedPage = z.object({ id, title: z.string(), daysLeft: z.int() });
 export const pageRevisionSummary = pageEdit.extend({ number: z.int(), title: z.string() });
 export const pageRevision = pageRevisionSummary.extend({ body: z.string() });
+/** The words around a hit, in segments. */
+const snippet = z.array(z.object({ text: z.string(), hit: z.boolean() }));
 export const pageMatch = z.object({
   id,
   title: z.string(),
   revision: z.int(),
-  snippet: z.array(z.object({ text: z.string(), hit: z.boolean() })),
+  snippet,
 });
 
 export const CONNECTION_LIMIT = 10;
@@ -460,7 +462,8 @@ export const sayInput = z.object({
 /** Names the run, because a follow-up may have begun since. */
 export const stopInput = z.object({ runId: id });
 
-/** What Ask looked at. `found` is null until it is known. A page is null until it opens. */
+const threadName = z.object({ id, title: z.string(), agentId: id });
+/** What Ask looked at. `found` is null until it is known. A page or thread is null until it opens. */
 export const lookup = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("search"), query: z.string(), found: z.int().nullable() }),
   z.object({
@@ -469,6 +472,14 @@ export const lookup = z.discriminatedUnion("kind", [
     isDone: z.boolean(),
   }),
   z.object({ kind: z.literal("step"), position: z.int() }),
+  /** `query` is null when it looked for threads by agent or status only. */
+  z.object({
+    kind: z.literal("threads"),
+    query: z.string().nullable(),
+    found: z.int().nullable(),
+    hasMore: z.boolean(),
+  }),
+  z.object({ kind: z.literal("thread"), thread: threadName.nullable(), isDone: z.boolean() }),
 ]);
 /** Who can open a page, by name. The owner always can. */
 export const readerNames = z.union([
@@ -484,6 +495,8 @@ export const change = z.discriminatedUnion("kind", [
     /** With who could open it when it was saved. */
     page: z.object({ id, title: z.string(), readers: readerNames }).nullable(),
   }),
+  /** Null when nothing was sent. `isNew` for one that it started. */
+  z.object({ kind: z.literal("thread"), isNew: z.boolean(), thread: threadName.nullable() }),
   /** Its note about this person. Nobody gets what it says from here. */
   z.object({ kind: z.literal("note"), about: id, isSaved: z.boolean() }),
   /** What became of a thread that it renamed, snoozed, settled, reopened or assigned, in words. */
@@ -503,7 +516,8 @@ export const pauseReason = z.enum([
 ]);
 /**
  * The part of an event that people in the thread see, in the order it happened. `by` is whoever
- * said it, `to` whoever a note is for, and `names` of the conversation has their names.
+ * said it, `to` whoever a note is for, and `names` of the conversation has their names. When an agent
+ * wrote into the thread, `for` is the person it works for. Otherwise it is null.
  */
 export const conversationEvent = z.discriminatedUnion("kind", [
   z.object({ position, kind: z.literal("task"), text: z.string(), by: id, for: id }),
@@ -524,6 +538,7 @@ export const conversationEvent = z.discriminatedUnion("kind", [
     kind: z.literal("question"),
     text: z.string(),
     by: id,
+    for: id.nullable(),
     delegateTo: id.nullable(),
   }),
   /** Something a person added while the run was going on. */
@@ -532,10 +547,21 @@ export const conversationEvent = z.discriminatedUnion("kind", [
     kind: z.literal("message"),
     text: z.string(),
     by: id,
+    for: id.nullable(),
     delegateTo: id.nullable(),
   }),
-  /** Words for the teammates in `to`, which begin with @ and their name. They start nothing. */
-  z.object({ position, kind: z.literal("note"), text: z.string(), by: id, to: z.array(id) }),
+  /**
+   * Words for the teammates in `to`, which begin with @ and their name, or a note of another agent,
+   * which names nobody. They start nothing.
+   */
+  z.object({
+    position,
+    kind: z.literal("note"),
+    text: z.string(),
+    by: id,
+    for: id.nullable(),
+    to: z.array(id),
+  }),
   /** A step without lookups is an answer. Another one can follow after a message or Continue. */
   reply.extend({ position, kind: z.literal("step") }),
   /** From here on, the model works with this text instead of the steps up to and with `upTo`. */
@@ -779,7 +805,8 @@ export const organizeInput = z.discriminatedUnion("action", [
 ]);
 export const threadPeople = z.array(threadPerson);
 
-const lastSeen = z.object({ at: instant, id });
+/** Where a page of threads ended. */
+export const lastSeen = z.object({ at: instant, id });
 /**
  * `agentId` is null for the threads with Ask. `after` is the `next` of the page before, or null for
  * the first page.
@@ -829,6 +856,22 @@ export const inbox = z.object({
   waiting: z.array(inboxRequest),
   /** The newest `NEWS_LIMIT` threads. */
   news: z.array(inboxNews),
+});
+
+export const threadMatch = z.object({
+  id,
+  /** How it begins, or what the task was called. */
+  title: z.string(),
+  /** Null for a thread with Ask. */
+  agent: namedAgent.nullable(),
+  snippet,
+  /** Whether an agent handed it over. */
+  isTask: z.boolean(),
+});
+/** Pages with the best match first, and threads with the newest activity first. */
+export const searchResults = z.object({
+  pages: z.array(pageMatch),
+  threads: z.array(threadMatch),
 });
 
 /** What each lookup of one step gave the model, or one change, as Markdown, in the order of the lookups. */
@@ -896,6 +939,7 @@ export type TrashedPage = z.infer<typeof trashedPage>;
 export type PageRevisionSummary = z.infer<typeof pageRevisionSummary>;
 export type PageRevision = z.infer<typeof pageRevision>;
 export type PageMatch = z.infer<typeof pageMatch>;
+export type SearchResults = z.infer<typeof searchResults>;
 
 export type PageEdit = z.infer<typeof pageEdit>;
 export type PersonNote = z.infer<typeof personNote>;

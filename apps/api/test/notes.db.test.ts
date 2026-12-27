@@ -156,7 +156,7 @@ describe.concurrent("the note about a person", () => {
           { workspaceId },
           { agentId, place: "active", after: null },
         ),
-        await reader.ask(endpoints.searchPages, { workspaceId }, { query: "quokka" }),
+        await reader.ask(endpoints.search, { workspaceId }, { query: "quokka" }),
         await reader.ask(endpoints.stepResults, { ...thread, position: "2" }, null),
       ]);
       expect(seen).not.toContain("Quokka");

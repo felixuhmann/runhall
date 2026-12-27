@@ -74,7 +74,7 @@ async function saveNow(page: Page) {
 
 async function search(page: Page, query: string) {
   await button(page, "Search").click();
-  await page.getByPlaceholder("Search pages or go to…").fill(query);
+  await page.getByPlaceholder("Search pages and threads, or go to…").fill(query);
 }
 
 const more = (page: Page, item: string) => choose(page, "More actions", item);
@@ -173,7 +173,7 @@ test("losing access empties the screen and the page list without a reload", asyn
   await restrict(mira, pay);
   await expect(mira.getByText(/^Only Mira Klein · Edited by/u)).toBeVisible();
   await search(ana, "spring");
-  await expect(ana.getByText("No page mentions “spring”.")).toBeVisible();
+  await expect(ana.getByText("No page or thread mentions “spring”.")).toBeVisible();
   await ana.keyboard.press("Escape");
   await inList(ana, "Home").click();
   await expect(heading(ana, "Home")).toBeVisible();
@@ -704,7 +704,7 @@ test("search opens a page from the keyboard", async ({ solo: { page: mira, works
   await inList(mira, "Home").click();
   await expect(heading(mira, "Home")).toBeVisible();
   await mira.keyboard.press("ControlOrMeta+k");
-  await expect(mira.getByPlaceholder("Search pages or go to…")).toBeFocused();
+  await expect(mira.getByPlaceholder("Search pages and threads, or go to…")).toBeFocused();
   await mira.keyboard.type("launching");
   await expect(mira.locator("mark")).toHaveText("launched");
   await mira.keyboard.press("Enter");
@@ -721,7 +721,7 @@ test("search keeps the keyboard when the editor loads behind it", async ({
   await page.goto(workspace + "/brain");
   await expect(heading(page, "Home")).toBeVisible();
   await page.keyboard.press("ControlOrMeta+k");
-  const box = page.getByPlaceholder("Search pages or go to…");
+  const box = page.getByPlaceholder("Search pages and threads, or go to…");
   await expect(box).toBeFocused();
   await expect.poll(() => held.length).toBeGreaterThan(0);
   await Promise.all(held.map((route) => route.continue()));
