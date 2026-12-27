@@ -1,14 +1,6 @@
 import { endpoints } from "@company/shared";
 import { expect, it, vi } from "vite-plus/test";
-import {
-  addPage,
-  found,
-  options,
-  person,
-  unrestricted,
-  untilRead,
-  work,
-} from "./harness.ts";
+import { addPage, found, options, person, unrestricted, untilRead, work } from "./harness.ts";
 
 it("reads on past a passage that someone changes, and one that the model fails on", async () => {
   const mira = await person("Mira");
