@@ -72,7 +72,7 @@ export function ThreadsSpace({ children }: { children: ReactNode }) {
   const list = <ThreadList key={agentId} agentId={agentId} />;
   return (
     <ThreadsContext value={hasThreads && !isInMiddle ? { isShown, toggle, setIsFolded } : null}>
-      <div className="flex min-h-0 flex-1">
+      <div ref={panel.space} className="flex min-h-0 flex-1">
         <div className="flex min-w-0 flex-1 flex-col">{children}</div>
         {isBeside ? (
           <aside

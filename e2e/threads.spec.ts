@@ -625,6 +625,38 @@ test("the threads can be made wider and hidden, which the browser remembers", as
   await expect(mira.getByRole("dialog").getByRole("button", { name: "Snoozed 1" })).toBeVisible();
 });
 
+test("two wide panels leave room for the chat, and get their width back in a wider window", async ({
+  team: { mira, workspace },
+}) => {
+  const cleo = await helpdesk(mira, workspace, "obeys", "Cleo");
+  const lunch = await thread(mira, workspace, cleo, "What is for lunch?");
+  await mira.setViewportSize({ width: 1600, height: 800 });
+  await mira.goto(lunch);
+  await expect(bar(mira)).toContainText("Done.");
+  const edges = [/sidebar/u, /threads/u].map((name) => mira.getByRole("separator", { name }));
+  const widths = () =>
+    Promise.all(edges.map(async (edge) => Number(await edge.getAttribute("aria-valuenow"))));
+  for (const edge of edges) {
+    await edge.focus();
+    await mira.keyboard.press("End");
+  }
+  await expect.poll(widths).toEqual([560, 480]);
+  const box = mira.getByRole("textbox", { name: "Message" });
+  for (const width of [1440, 1280, 1024]) {
+    await mira.setViewportSize({ width, height: 800 });
+    await mira.reload();
+    await expect(bar(mira)).toContainText("Done.");
+    await expect(sidebar(mira)).toBeVisible();
+    expect((await box.boundingBox())?.width).toBeGreaterThan(300);
+    // Nothing lies over it.
+    await mira.getByRole("button", { name: "Hide threads" }).click();
+    await mira.getByRole("button", { name: "Show threads" }).click();
+  }
+  await expect.poll(widths).toEqual([384, 240]);
+  await mira.setViewportSize({ width: 1600, height: 800 });
+  await expect.poll(widths).toEqual([560, 480]);
+});
+
 test("All agents opens on the threads on a phone", async ({ team: { mira, workspace } }) => {
   const cleo = await helpdesk(mira, workspace, "obeys", "Cleo");
   await thread(mira, workspace, cleo, "What is for lunch?");

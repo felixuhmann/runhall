@@ -12,7 +12,8 @@ import { Screen } from "@/components/screen";
 import { AppSidebar } from "@/components/shell/app-sidebar";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { ShellContext, useShell } from "@/hooks/use-shell";
-import { SIDEBAR, usePanel } from "@/lib/panel";
+import { useIsWide } from "@/hooks/use-wide";
+import { CHAT_PX, SIDEBAR, THREADS, usePanel } from "@/lib/panel";
 import { dropWorkspaces, workspaceQuery } from "@/lib/queries";
 
 /** Remounts for each workspace, so no state or data of the last one carries over. */
@@ -44,7 +45,8 @@ function Shell({ me, workspaceId }: { me: Me; workspaceId: string }) {
   const client = useQueryClient();
   const { pathname } = useLocation();
   const query = useQuery(workspaceQuery(workspaceId));
-  const panel = usePanel(SIDEBAR);
+  // Where the threads can stand beside the chat, they need room too.
+  const panel = usePanel(SIDEBAR, useIsWide() ? CHAT_PX + THREADS.min : CHAT_PX);
 
   useEffect(() => {
     dropWorkspaces(client, workspaceId);
@@ -68,6 +70,7 @@ function Shell({ me, workspaceId }: { me: Me; workspaceId: string }) {
       {(workspace) => (
         <ShellContext value={{ me, workspace }}>
           <SidebarProvider
+            ref={panel.space}
             open={panel.isOpen}
             onOpenChange={panel.setIsOpen}
             style={{ "--sidebar-width": `${panel.width}px`, "--sidebar-width-icon": "3.5rem" }}

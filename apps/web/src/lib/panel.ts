@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 
 interface Limits {
   /** What this browser remembers it by. */
@@ -12,6 +12,9 @@ interface Limits {
 /** The rail and the panel beside it together. */
 export const SIDEBAR: Limits = { name: "sidebar", width: 316, min: 280, max: 560 };
 export const THREADS: Limits = { name: "threads", width: 288, min: 240, max: 480 };
+
+/** What stays for the chat, however wide the panels beside it were made. */
+export const CHAT_PX = 400;
 
 function recall(key: string) {
   try {
@@ -31,17 +34,41 @@ function remember(key: string, value: string) {
 
 export type Panel = ReturnType<typeof usePanel>;
 
-/** How wide a panel is and whether it is open. This browser remembers both. */
-export function usePanel({ name, width: usual, min, max }: Limits) {
-  const clamp = (width: number) => Math.round(Math.min(max, Math.max(min, width)));
-  const [width, setWidth] = useState(() => clamp(Number(recall(`${name}-width`)) || usual));
+/**
+ * How wide a panel is and whether it is open. This browser remembers both. Where `space` is set on
+ * the element around the panel, at least `beside` pixels of it stay for the rest. The panel then
+ * shows narrower than it was made, and gets its own width back in a wider window.
+ */
+export function usePanel({ name, width: usual, min, max }: Limits, beside = CHAT_PX) {
+  // Never more than the window. Starting too wide, the sidebar would glide to its width.
+  const [room, setRoom] = useState(() => window.innerWidth);
+  const [wanted, setWanted] = useState(() => Number(recall(`${name}-width`)) || usual);
   const [isOpen, setIsOpen] = useState(() => recall(`${name}-open`) !== "false");
+  const most = Math.max(min, Math.min(max, Math.floor(room - beside)));
+  const clamp = (width: number) => Math.round(Math.min(most, Math.max(min, width)));
+  const space = useCallback((element: HTMLElement | null) => {
+    if (!element) {
+      return;
+    }
+    const measure = () => {
+      setRoom(element.clientWidth);
+    };
+    // Before the first paint, so that it never shows too wide.
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+    };
+  }, []);
   return {
+    space,
     min,
-    max,
-    width,
+    /** The most there is room for. */
+    max: most,
+    width: clamp(wanted),
     resize: (next: number) => {
-      setWidth(clamp(next));
+      setWanted(clamp(next));
       remember(`${name}-width`, String(clamp(next)));
     },
     isOpen,
