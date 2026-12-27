@@ -30,7 +30,6 @@ export const day = z.iso.date().refine((value) => !value.startsWith("0000"), "Ch
 /** What people call an issue. Its prefix can change and its number cannot. */
 export const issueKey = (prefix: string, number: number) => `${prefix}-${number}`;
 
-/** A label of a workspace, which its issues can have. */
 export const label = z.object({ id, name: z.string() });
 export type Label = z.infer<typeof label>;
 const labelName = z.string().trim().min(1, "Enter a name.").max(40, "Use 40 characters or fewer.");
