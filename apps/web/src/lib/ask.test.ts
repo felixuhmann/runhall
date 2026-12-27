@@ -54,6 +54,7 @@ const conversation = (
   model: null,
   events,
   earlier: [],
+  isLookingBack: false,
   run: { ...first, ...run },
 });
 const threadOf = (it: Conversation) => turnsOf(it)[0];

@@ -108,8 +108,8 @@ export function LearnedLine({
         <ErrorText>
           {codeOf(undo.error) === "changed_elsewhere" ? (
             <>
-              This was changed again since, so Undo would take that back too. Nothing was changed.
-              Choose what you want under <Link to={versions}>Versions</Link>.
+              Undo would overwrite later changes. Open <Link to={versions}>Versions</Link> to
+              compare.
             </>
           ) : (
             explain(undo.error)

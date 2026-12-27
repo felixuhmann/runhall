@@ -56,6 +56,7 @@ function merge(
     events: [...events.values()].toSorted((a, b) => a.position - b.position),
     earlier,
     run,
+    isLookingBack: update.isLookingBack,
   };
 }
 

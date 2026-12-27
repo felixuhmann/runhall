@@ -487,7 +487,11 @@ export function unarchiveSkill(
   return enter(database, shared(actor, workspaceId), async (entry) => {
     const row = await held(entry, skillId);
     if (row.archivedAt) {
-      await checkName(entry, row.newest.name, skillId, row.agentId);
+      // A changed copy that an agent made has the name of the team skill, and is used instead of it.
+      const isLearned = isOwned(row) && row.createdBy !== row.userId;
+      if (!isLearned) {
+        await checkName(entry, row.newest.name, skillId);
+      }
       if (!(await entry.records.skills.change(skillId, { archivedAt: null }))) {
         throw new Problem("skill_exists");
       }

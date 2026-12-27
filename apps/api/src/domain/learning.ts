@@ -25,7 +25,7 @@ export const changeSkillTool = {
 };
 export const changeSettingsTool = {
   input: z.object({
-    name: z.string().optional(),
+    name: z.object({ old: z.string(), new: z.string() }).optional(),
     instructions: z.array(z.object({ old: z.string(), new: z.string() })).optional(),
     skills: z
       .object({ on: z.array(z.string()).optional(), off: z.array(z.string()).optional() })
@@ -35,9 +35,10 @@ export const changeSettingsTool = {
 };
 
 /**
- * Whose words the agent acts on in this step: everyone who wrote in its run, as far as the model had
- * seen it. A run that begins with a decision goes on with what was asked before the card. Task
- * reports and other agents never count.
+ * Whose words the agent acts on in this step: everyone who wrote what the model read for the first
+ * time in its run, also in a note to a teammate or as the reason for a decision. A run that begins
+ * with a decision goes on with what was asked before the card. Task reports, other agents and a bare
+ * Allow never count.
  */
 export function askersOf(saved: Array<Saved & { runId: string }>, step: number): Array<string> {
   const at = (position: number) => saved.find((row) => row.position === position);
@@ -46,14 +47,24 @@ export function askersOf(saved: Array<Saved & { runId: string }>, step: number):
     return [];
   }
   const { seen } = made.event.content;
-  const own = saved.filter(({ runId, position }) => runId === made.runId && position <= seen);
-  const first = own[0]?.event;
+  const begins = saved.find(({ runId }) => runId === made.runId)?.position ?? 0;
+  const answered =
+    saved.findLast(({ event, position }) => event.kind === "step" && position < begins)?.position ??
+    0;
+  const first = at(begins)?.event;
+  const own = saved.filter(
+    ({ runId, event, position }) =>
+      position <= seen && (runId === made.runId || (event.kind === "note" && position > answered)),
+  );
   const before = first?.kind === "decided" ? askersOf(saved, first.content.step) : [];
   const now = own.flatMap(({ event: { kind, content } }) =>
     kind === "question" ||
     kind === "message" ||
+    kind === "note" ||
     (kind === "continued" && content.text !== null) ||
-    (kind === "decided" && content.decision.kind === "answer")
+    (kind === "decided" &&
+      (content.decision.kind === "answer" ||
+        (content.decision.kind === "decline" && content.decision.reason !== null)))
       ? [content.by]
       : [],
   );
@@ -62,6 +73,11 @@ export function askersOf(saved: Array<Saved & { runId: string }>, step: number):
 
 /** What an agent can do while it looks back. */
 export const LEARNS_WITH = ["create_skill", "change_skill"];
+/**
+ * What these save can be read by everyone who can use a public agent. So in an Only me thread of one
+ * they ask each time, whatever its settings say.
+ */
+export const asksEachTime: ReadonlySet<string> = new Set([...LEARNS_WITH, "change_own_settings"]);
 export const LOOK_BACK_TOOLS = new Set(["load_skill", ...LEARNS_WITH]);
 
 /** The last message of a look-back, behind the thread as the agent knows it. */

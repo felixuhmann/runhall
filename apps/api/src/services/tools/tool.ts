@@ -5,6 +5,7 @@ import type { z } from "zod";
 import { SWITCHED_OFF } from "../../domain/request.ts";
 import type { Reader } from "../../repositories/database.ts";
 import type { Plan } from "../agent-pages.ts";
+import type { UsedSkill } from "../../domain/skill-use.ts";
 import type { Job } from "../../repositories/queue.ts";
 import type { WorkspaceRecords } from "../../repositories/workspace-records.ts";
 import type { Runtime } from "../runtime.ts";
@@ -18,6 +19,8 @@ export interface RunContext {
   agentId: string | null;
   /** Those the run can use when its model is asked. */
   skills: RunSkills;
+  /** What a look back loaded, because the run it looks at has ended and keeps its skills. Null in a run. */
+  loads: Array<UsedSkill> | null;
 }
 
 export interface Call extends RunContext {

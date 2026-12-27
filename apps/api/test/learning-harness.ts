@@ -16,6 +16,7 @@ export const creating = (name: string, body: string, reason = "Asked to save it"
   name: "create_skill",
   input: { name, description: `Writes the ${name}`, body, reason },
 });
+export const loading = (name: string): Call => ({ name: "load_skill", input: { name } });
 export const changing = (
   name: string,
   old: string,

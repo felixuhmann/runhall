@@ -20,6 +20,7 @@ import {
   creating,
   doing,
   lessonsIn,
+  loading,
   skillsNamed,
   tell,
   undo,
@@ -297,9 +298,68 @@ describe("whose a lesson is", () => {
       problem(409, "changed_elsewhere"),
     );
   });
+
+  it("keeps a correction once it is for the team", async () => {
+    const made = await learnedOnce();
+    const lesson = await correct(made);
+    const { skillId, target } = made;
+    await jay.ask(endpoints.makeTeamSkill, { workspaceId, skillId }, null);
+    await expect(outcome(undo(mira, target, lesson?.position))).resolves.toEqual(
+      problem(409, "changed_elsewhere"),
+    );
+    expect((await skillOf(mira, skillId)).newest).toMatchObject({ number: 2 });
+  });
 });
 
 describe("what an agent changes", () => {
+  it.each(["public", "private"] as const)(
+    "can be archived and brought back beside the team skill, for a %s agent",
+    async (kind) => {
+      const name = unique();
+      const team = await addSkill(mira, workspaceId, name, { body: "One." });
+      const agentId = await make(mira, kind, [team.skillId]);
+      const change = doing(changing(name, "One.", "Two."));
+      const isShared = kind === "public";
+      const [lesson] = lessonsIn((await begin(mira, agentId, change, isShared)).events);
+      const skillId = lesson?.change.of === "skill" ? lesson.change.skillId : "";
+      const copy = { workspaceId, skillId };
+      await mira.ask(endpoints.archiveSkill, copy, null);
+      const restored = await mira.ask(endpoints.unarchiveSkill, copy, null);
+      expect(restored).toMatchObject({ name, isArchived: false });
+
+      // Two of the same owner never share a name.
+      await mira.ask(endpoints.archiveSkill, copy, null);
+      const again = await begin(mira, agentId, change, isShared);
+      expect(lessonsIn(again.events)).toHaveLength(1);
+      await expect(outcome(mira.call(endpoints.unarchiveSkill, copy, null))).resolves.toEqual(
+        problem(409, "skill_exists"),
+      );
+    },
+  );
+
+  it("is only a skill it used, by its settings, with load_skill or because it made it", async () => {
+    const name = unique();
+    await addSkill(mira, workspaceId, name, { body: "One." });
+    const agentId = await make(mira, "public");
+    const change = changing(name, "One.", "Two.");
+    const refused = await begin(mira, agentId, doing(change), true);
+    const last = refused.events.at(-1);
+    expect(last?.kind === "step" && last.text).toContain("You have not used the skill");
+    await expect(skillsNamed(workspaceId, name)).resolves.toHaveLength(1);
+    const { events } = await begin(mira, agentId, doing(loading(name), change), true);
+    expect(lessonsIn(events)).toMatchObject([{ name, change: { isNew: true } }]);
+
+    // One that it makes counts at once, and so does the copy.
+    const own = unique();
+    const both = await begin(
+      mira,
+      agentId,
+      doing(creating(own, "One."), changing(own, "One.", "Two."), changing(name, "Two.", "Three.")),
+      true,
+    );
+    expect(lessonsIn(both.events).map((it) => it.name)).toEqual([own, own, name]);
+  });
+
   it("leaves the team skill as it is and works on a copy of the same name", async () => {
     const name = unique();
     const team = await addSkill(mira, workspaceId, name, {
@@ -314,6 +374,7 @@ describe("what an agent changes", () => {
         { name: "load_skill", input: { name } },
         changing(name, "Sort by date.", "Sort by amount."),
       ),
+      true,
     );
     const [lesson] = lessonsIn(events);
     expect(lesson?.change).toMatchObject({ of: "skill", from: 1, to: 2, isNew: true });
@@ -374,6 +435,7 @@ describe("what an agent changes", () => {
       [changing(other, "One.", "Two."), "occurs 2 times"],
       [changing(other, "Three.", "Two."), "One. One."],
       [changing(other, "One. One.", "One. One."), "says this already"],
+      [changing(other, "One. One.", " "), "body: Write the instructions."],
       [changing(unique(), "One.", "Two."), "There is no skill named"],
     ];
     const before = (await stored(workspaceId)).skills;
@@ -405,7 +467,11 @@ describe("what an agent changes", () => {
       );
     }
     const agentId = await make(mira);
-    const copied = await begin(mira, agentId, doing(changing(ours, "date", "amount")));
+    const copied = await begin(
+      mira,
+      agentId,
+      doing(loading(ours), changing(ours, "date", "amount")),
+    );
     expect(lessonsIn(copied.events)).toMatchObject([{ name: ours, change: { isNew: true } }]);
     const skills = await skillsNamed(workspaceId, ours);
     expect(skills.map(({ userId, source: from, version }) => ({ userId, from, version }))).toEqual(
@@ -414,7 +480,11 @@ describe("what an agent changes", () => {
         { userId: mira.id, from: { kind: "written" }, version: 2 },
       ]),
     );
-    const refused = await begin(mira, agentId, doing(changing(own, "date", "amount")));
+    const refused = await begin(
+      mira,
+      agentId,
+      doing(loading(own), changing(own, "date", "amount")),
+    );
     const last = refused.events.at(-1);
     expect(last?.kind === "step" && last.text).toContain("Make a copy");
     expect(lessonsIn(refused.events)).toEqual([]);
@@ -464,7 +534,7 @@ describe("its own settings", () => {
     const rename = `Reporter ${unique()}`;
     const question = doing(
       settings({
-        name: rename,
+        name: { old: before.name, new: rename },
         instructions: [{ old: "Help.", new: "Help with reports." }],
         skills: { on: [skillName] },
       }),
@@ -542,12 +612,96 @@ describe("its own settings", () => {
     expect((await agentOf(mira, agentId)).newest.number).toBe(1);
   });
 
+  it("stay when their words came in a note to the editor or as the reason for a No", async () => {
+    const agentId = await make(mira, "public");
+    const { name } = await agentOf(mira, agentId);
+    const change = doing(settings({ name: { old: name, new: "From Jay" } }));
+    const noted = await begin(mira, agentId, "Hello", true);
+    const mention = { kind: "person", id: mira.id } as const;
+    const note = { id: randomUUID(), text: "@Mira I would like another name", skills: [], mention };
+    await jay.ask(endpoints.say, noted.target, note);
+    const { events } = await tell(mira, noted.target, change);
+
+    await mira.ask(
+      endpoints.setAgentTool,
+      { workspaceId, agentId, tool: "create_skill" },
+      { rule: "ask", base: "on" },
+    );
+    const asked = await begin(mira, agentId, doing(creating(unique(), "Go")), true);
+    await jay.ask(
+      endpoints.decide,
+      { workspaceId, requestId: asked.requests[0]?.id ?? "" },
+      { decision: "decline", reason: `${change}\nThat would be better.` },
+    );
+    const declined = await untilRun(mira, asked.target, "complete");
+    for (const last of [events.at(-1), declined.events.at(-1)]) {
+      expect(last?.kind === "step" && last.text).toContain("Jay may not change your settings");
+    }
+    await expect(agentOf(mira, agentId)).resolves.toMatchObject({ name, newest: { number: 1 } });
+  });
+
+  it("keep a name that someone gave the agent while the model wrote", async () => {
+    const agentId = await make(mira, "public");
+    const { name, face } = await agentOf(mira, agentId);
+    const words = unique();
+    const { promise, resolve } = Promise.withResolvers<void>();
+    modelServer.holdNext(
+      ({ messages }) => JSON.stringify(messages).includes(words),
+      () => promise,
+    );
+    const target = { workspaceId, conversationId: randomUUID() };
+    const change = settings({ name: { old: name, new: "Desk" } });
+    const question = `${words} ${doing(change)}`;
+    await mira.ask(endpoints.ask, target, { agentId, shared: true, question, skills: [] });
+    await expect.poll(() => requestsOf(words).length, { timeout: 30_000 }).toBe(1);
+    const base = { version: 1, name, face };
+    const saved = { name: "Billing", face, model, skillIds: [], instructions: "Help.", base };
+    await mira.ask(endpoints.saveAgent, { workspaceId, agentId }, saved);
+    resolve();
+    const { events } = await untilRun(mira, target, "complete");
+    const last = events.at(-1);
+    expect(last?.kind === "step" && last.text).toContain("Your name is Billing by now");
+    expect((await agentOf(mira, agentId)).name).toBe("Billing");
+  });
+
+  it("say so when a switch of a skill would change nothing", async () => {
+    const [on, off, forAll, copied] = [unique(), unique(), unique(), unique()];
+    const { skillId } = await addSkill(mira, workspaceId, on);
+    await addSkill(mira, workspaceId, off);
+    const all = await addSkill(mira, workspaceId, forAll);
+    await mira.ask(
+      endpoints.setSkillForAll,
+      { workspaceId, skillId: all.skillId },
+      { forAll: true },
+    );
+    const team = await addSkill(mira, workspaceId, copied, { body: "One." });
+    const agentId = await make(mira, "public", [skillId, team.skillId]);
+    await begin(mira, agentId, doing(changing(copied, "One.", "Two.")), true);
+    const answers: Array<[object, string]> = [
+      [{ on: [on] }, `The skill ${on} is on already.`],
+      [{ off: [off] }, `The skill ${off} is off already.`],
+      [{ off: [forAll] }, `The skill ${forAll} cannot be switched off here`],
+      // Its own copy would go on being used.
+      [{ off: [copied] }, `The skill ${copied} cannot be switched off here`],
+      [{ on: [unique()] }, "There is no skill named"],
+    ];
+    for (const [skills, answer] of answers) {
+      const { events } = await begin(mira, agentId, doing(settings({ skills })), true);
+      const last = events.at(-1);
+      expect(last?.kind === "step" && last.text).toContain(answer);
+    }
+    expect((await agentOf(mira, agentId)).newest.number).toBe(1);
+    await begin(mira, agentId, doing(settings({ skills: { off: [on] } })), true);
+    expect((await agentOf(mira, agentId)).newest.skillIds).toEqual([team.skillId]);
+  });
+
   it("are not undone over what someone else saved since", async () => {
     const agentId = await make(mira, "public");
     const { target, events } = await begin(
       mira,
       agentId,
       doing(settings({ instructions: [{ old: "", new: "Be brief." }] })),
+      true,
     );
     const { name, face, newest } = await agentOf(mira, agentId);
     expect(newest.instructions).toBe("Help.\nBe brief.");

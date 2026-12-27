@@ -79,7 +79,7 @@ test("corrects an agent, sees what it learned, looks at it and takes it back", a
     },
   );
   await costs.getByRole("button", { name: "Undo" }).click();
-  await expect(costs.getByText("This was changed again since")).toBeVisible();
+  await expect(costs.getByText("Undo would overwrite later changes.")).toBeVisible();
   await costs.getByRole("link", { name: "Versions" }).click();
   await expect(heading(page, "weekly-report")).toBeVisible();
   await expect(page.getByRole("button", { name: "Read version 5" })).toBeVisible();
@@ -94,7 +94,7 @@ test("lets only an editor take back what a public agent changed about itself", a
   const agent = await addAgent(mira, workspace, "public");
   await mira.goto(agent);
   await tell(mira, "change_own_settings", {
-    name: "Reporter",
+    name: { old: "Office", new: "Reporter" },
     instructions: [{ old: "Help the office.", new: "Write reports." }],
     reason: "Mira wants reports",
   });
@@ -134,4 +134,79 @@ test("lets only an editor take back what a public agent changed about itself", a
   await expect(learns).not.toBeChecked();
   await mira.reload();
   await expect(learns).not.toBeChecked();
+});
+
+test("asks first when an editor wants that, and then writes what the card shows", async ({
+  solo: { page, workspace },
+}) => {
+  const agent = await addAgent(page, workspace, "private");
+  await page.goto(agent + "/settings");
+  await page.getByRole("tab", { name: "Tools" }).click();
+  for (const name of ["Create skills", "Change its own settings"]) {
+    await page.getByRole("combobox", { name }).click();
+    await page.getByRole("option", { name: /^Ask/u }).click();
+    await expect(page.getByRole("combobox", { name })).toHaveText("Ask");
+  }
+  await page.goto(agent);
+  await tell(page, "create_skill", {
+    name: "minutes",
+    description: "Writes the minutes",
+    body: "Short lines.",
+    reason: "You asked for a skill",
+  });
+  const card = page.getByRole("group", { name: "Office: Save the skill “minutes”" });
+  await expect(card.getByText("Short lines.")).toBeVisible();
+  await expect(card.getByText(/^Only /u)).toBeVisible();
+  await expect(lessons(page, "Learned: minutes")).toBeHidden();
+  await card.getByRole("button", { name: "Allow once" }).click();
+  await expect(lessons(page, "Learned: minutes")).toBeVisible();
+
+  await tell(page, "change_own_settings", {
+    name: { old: "Office", new: "Reporter" },
+    instructions: [{ old: "Help the office.", new: "Write reports." }],
+    reason: "You want reports",
+  });
+  const own = page.getByRole("group", { name: "Office: Change its own settings" });
+  await expect(own.getByRole("list", { name: "Instructions" })).toContainText("Write reports.");
+  await own.getByRole("button", { name: "Allow once" }).click();
+  await expect(lessons(page, "Changed its own settings")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Reporter" }).first()).toBeVisible();
+});
+
+test("asks in an Only me thread of a public agent, and names who can read it", async ({
+  solo: { page, workspace },
+}) => {
+  const agent = await addAgent(page, workspace, "public");
+  await page.goto(agent);
+  await page.getByRole("button", { name: "Who sees this thread: Shared" }).click();
+  await page.getByRole("menuitemradio", { name: /^Only me/u }).click();
+  await tell(page, "create_skill", {
+    name: "minutes",
+    description: "Writes the minutes",
+    body: "Short lines.",
+    reason: "You asked for a skill",
+  });
+  const card = page.getByRole("group", { name: "Office: Save the skill “minutes”" });
+  await expect(card.getByText("Everyone who can use Office")).toBeVisible();
+  await expect(card.getByRole("button", { name: "Allow once" })).toBeEnabled();
+  await expect(card.getByRole("button", { name: "More" })).toBeHidden();
+  await card.getByRole("button", { name: "Allow once" }).click();
+  await expect(lessons(page, "Learned: minutes")).toBeVisible();
+});
+
+test("shows what a private agent learned when it looked back, without a reload", async ({
+  solo: { page, workspace },
+}) => {
+  await page.goto(await addAgent(page, workspace, "private"));
+  const search = { name: "search_pages", input: { query: "figures" } };
+  const skill = {
+    name: "create_skill",
+    input: { name: "figures", description: "Adds figures", body: "Go.", reason: "Comes up again" },
+  };
+  const work = Array.from({ length: 10 }, () => search);
+  const box = page.getByRole("textbox", { name: /^(?:Message|Question)/u });
+  await box.fill(`Do: ${JSON.stringify(work)}\nLater: ${JSON.stringify([skill])}`);
+  await page.keyboard.press("Enter");
+  // The agent waits for half a minute, because the person may go on writing.
+  await expect(lessons(page, "Learned: figures")).toBeVisible({ timeout: 75_000 });
 });

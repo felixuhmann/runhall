@@ -58,6 +58,48 @@ it("acts on the words of everyone who wrote in the run before the model answered
   expect(askersOf(log(...before, ["two", step(4)]), 5)).toEqual([MIRA, JAY]);
 });
 
+it("counts a note that the model read for the first time, and no older or later one", () => {
+  const note: RunEvent = {
+    kind: "note",
+    content: { id: REQUEST, text: "Call yourself Desk", by: JAY, for: null, to: [MIRA] },
+  };
+  type Row = [string, RunEvent];
+  const answered: Array<Row> = [
+    ["one", asks(MIRA)],
+    ["one", step(1)],
+  ];
+  const next: Row = ["two", asks(MIRA)];
+  const before: Row = ["one", note];
+  const during: Row = ["two", note];
+  expect(askersOf(log(...answered, before, next, ["two", step(4)]), 5)).toEqual([JAY, MIRA]);
+  expect(askersOf(log(...answered, next, during, ["two", step(4)]), 5)).toEqual([MIRA, JAY]);
+  expect(askersOf(log(...answered, next, during, ["two", step(3)]), 5)).toEqual([MIRA]);
+  expect(askersOf(log(...answered, before, ["one", step(3)], next, ["two", step(5)]), 6)).toEqual([
+    MIRA,
+  ]);
+});
+
+it("counts the reason of whoever declined, and not a bare No", () => {
+  const declines = (reason: string | null): RunEvent => ({
+    kind: "decided",
+    content: {
+      requestId: REQUEST,
+      step: 2,
+      call: 1,
+      tool: "create_skill",
+      by: JAY,
+      decision: { kind: "decline", reason },
+    },
+  });
+  const after = (reason: string | null) =>
+    askersOf(
+      log(["one", asks(MIRA)], ["one", step(1)], ["two", declines(reason)], ["two", step(3)]),
+      4,
+    );
+  expect(after("Change your name instead")).toEqual([MIRA, JAY]);
+  expect(after(null)).toEqual([MIRA]);
+});
+
 it("goes on with what was asked before a card, and hears an answer but not a permission", () => {
   const before = [
     ["one", asks(MIRA)],

@@ -11,6 +11,7 @@ import {
   setBudget,
   stored,
   unrestricted,
+  untilBlocked,
   untilRun,
   work,
 } from "./harness.ts";
@@ -21,8 +22,10 @@ import {
   doing,
   later,
   lessonsIn,
+  loading,
   skillsNamed,
   tell,
+  undo,
 } from "./learning-harness.ts";
 import type { Call } from "./learning-harness.ts";
 import { addAgent, addSkill, skillTeam, unique } from "./skill-harness.ts";
@@ -85,11 +88,7 @@ describe("looking back", () => {
     await tell(
       mira,
       target,
-      longer(
-        { name: "load_skill", input: { name } },
-        changing(name, "date", "amount"),
-        changing(name, "amount", "name"),
-      ),
+      longer(loading(name), changing(name, "date", "amount"), changing(name, "amount", "name")),
     );
     await settled(target);
     const { events, run } = await read(mira, target);
@@ -203,7 +202,10 @@ describe("looking back", () => {
       await make(mira),
       longer(
         { name: "delegate", input: { tasks: [{ title: words, task: "Go" }] } },
-        { name: "change_own_settings", input: { name: words, reason: "Better" } },
+        {
+          name: "change_own_settings",
+          input: { name: { old: "Helper", new: words }, reason: "Better" },
+        },
         search,
       ),
     );
@@ -298,7 +300,7 @@ describe("a look back and the rules of the tools", () => {
     ]);
     // The rule for everything it learns, also when a person asks.
     expect(JSON.stringify(requestsAbout(words)[0]?.body)).toContain(
-      "never put what it says into a skill or on a page that others can read",
+      "never put anything from it into a skill, a page or your settings",
     );
   });
 });
@@ -327,6 +329,108 @@ describe("a look back under way", () => {
     // The answer to the message was still longer work, so the agent looks back after that one.
     await settled(target, 2);
     await expect(skillsNamed(workspaceId, name)).resolves.toHaveLength(1);
+  });
+
+  it("ends without a word when someone undoes a lesson meanwhile", async () => {
+    const name = unique();
+    const target = await begin(mira, await make(mira), doing(creating(name, "Sort by weight.")));
+    const [lesson] = lessonsIn((await untilRun(mira, target, "complete")).events);
+    const release = holdLookBack(name);
+    await tell(mira, target, longer(creating(name, "Sort by weight.")));
+    await expect.poll(() => lookBacksAbout(name).length, { timeout: 30_000 }).toBe(1);
+    await undo(mira, target, lesson?.position);
+    release();
+    await settled(target);
+    const skills = await skillsNamed(workspaceId, name);
+    expect(skills.map(({ archivedAt }) => archivedAt === null)).toEqual([false]);
+  });
+
+  it("ends without a word when someone writes to a teammate meanwhile", async () => {
+    const name = unique();
+    const release = holdLookBack(name);
+    const target = await begin(mira, await make(mira), longer(creating(name, "Go")));
+    await expect.poll(() => lookBacksAbout(name).length, { timeout: 30_000 }).toBe(1);
+    const mention = { kind: "person", id: jay.id } as const;
+    const note = { id: randomUUID(), text: "@Jay Hold off", skills: [], mention };
+    await mira.ask(endpoints.say, target, note);
+    release();
+    await settled(target);
+    expect(lessonsIn((await read(mira, target)).events)).toEqual([]);
+    await expect(skillsNamed(workspaceId, name)).resolves.toEqual([]);
+  });
+
+  it("writes nothing after a note that is saved just before", async () => {
+    const name = unique();
+    const release = holdLookBack(name);
+    const target = await begin(mira, await make(mira), longer(creating(name, "Go")));
+    await expect.poll(() => lookBacksAbout(name).length, { timeout: 30_000 }).toBe(1);
+    const { conversationId } = target;
+    const { run, events } = await read(mira, target);
+    await unrestricted(async (tx) => {
+      await tx.$executeRaw`
+        SELECT 1 FROM "run" WHERE "conversation_id" = ${conversationId}::uuid FOR UPDATE`;
+      release();
+      // It has the answer of its model and waits for the thread.
+      await untilBlocked(tx);
+      await tx.event.create({
+        data: {
+          workspaceId,
+          conversationId,
+          runId: run.id,
+          position: (events.at(-1)?.position ?? 0) + 1,
+          kind: "note",
+          words: "Hold off",
+          content: { id: randomUUID(), text: "Hold off", by: mira.id, for: null, to: [jay.id] },
+        },
+      });
+    });
+    await settled(target);
+    expect(lessonsIn((await read(mira, target)).events)).toEqual([]);
+  });
+
+  it("leaves the run it looks at as it was", async () => {
+    const name = unique();
+    const { skillId } = await addSkill(mira, workspaceId, name, { body: "One." });
+    const found = longer(loading(name), changing(name, "One.", "Two."));
+    const target = await begin(mira, await make(mira), found);
+    await settled(target);
+    const { events, run } = await read(mira, target);
+    expect(lessonsIn(events)).toMatchObject([{ name, change: { isNew: true } }]);
+    const pinned = unrestricted((tx) => tx.runSkill.count({ where: { runId: run.id, skillId } }));
+    await expect(pinned).resolves.toBe(0);
+  });
+
+  it("changes no skill that nobody used", async () => {
+    const name = unique();
+    await addSkill(mira, workspaceId, name, { body: "One." });
+    const target = await begin(mira, await make(mira), longer(changing(name, "One.", "Two.")));
+    await settled(target);
+    expect(lessonsIn((await read(mira, target)).events)).toEqual([]);
+  });
+
+  it("is followed until it ends and not longer, also in a thread of one person", async () => {
+    const name = unique();
+    const release = holdLookBack(name);
+    const agentId = await make(mira, "private");
+    const target = await begin(mira, agentId, longer(creating(name, "Go")), false);
+    await expect.poll(() => lookBacksAbout(name).length, { timeout: 30_000 }).toBe(1);
+    expect((await read(mira, target)).isLookingBack).toBe(true);
+    const stream = await mira.call(endpoints.conversationStream, target, null);
+    const text = stream.text();
+    release();
+    // It ends by itself, with the lesson as its last word.
+    const updates = (await text).split("\n\n").filter(Boolean);
+    expect(updates.at(-1)).toContain('"kind":"learned"');
+    expect(updates.at(-1)).toContain('"isLookingBack":false');
+    expect((await read(mira, target)).isLookingBack).toBe(false);
+
+    const words = unique();
+    const releaseNothing = holdLookBack(words);
+    const quiet = await begin(mira, agentId, `${words} ${longer()}`, false);
+    await expect.poll(() => lookBacksAbout(words).length, { timeout: 30_000 }).toBe(1);
+    const nothing = (await mira.call(endpoints.conversationStream, quiet, null)).text();
+    releaseNothing();
+    expect((await nothing).split("\n\n").findLast(Boolean)).toContain('"isLookingBack":false');
   });
 
   it.each([
@@ -404,6 +508,29 @@ describe("a look back under way", () => {
 });
 
 describe("two workers with the same look back", () => {
+  it("ask a model once", async () => {
+    const name = unique();
+    const release = holdLookBack(name);
+    const target = await begin(mira, await make(mira), longer(creating(name, "Go")));
+    await expect.poll(() => lookBacksAbout(name).length, { timeout: 30_000 }).toBe(1);
+    await unrestricted(
+      (tx) => tx.$executeRaw`
+        INSERT INTO pgboss.job (name, data, policy)
+        SELECT name, data, policy FROM pgboss.job
+        WHERE name = 'look-backs' AND data->>'conversationId' = ${target.conversationId}`,
+    );
+    // The second one is over at once, while the first still waits for its model.
+    await expect
+      .poll(async () => (await lookBackJobs(target)).map(({ state }) => state).toSorted(), {
+        timeout: 30_000,
+      })
+      .toEqual(["active", "completed"]);
+    release();
+    await settled(target, 2);
+    expect(lookBacksAbout(name)).toHaveLength(1);
+    expect(lessonsIn((await read(mira, target)).events)).toHaveLength(1);
+  });
+
   it("save one lesson", async () => {
     const name = unique();
     const skill = await addSkill(mira, workspaceId, name, { body: "One." });

@@ -1,41 +1,22 @@
 import { randomUUID } from "node:crypto";
 import { agentInput, createSkillInput, saveSkillInput, textOf } from "@company/shared";
-import type { Lesson, RequestContent } from "@company/shared";
+import type { Lesson } from "@company/shared";
 import type { z } from "zod";
 import { applyEdits, explainRefusal } from "../domain/edits.ts";
 import { askersOf } from "../domain/learning.ts";
 import type { changeSettingsTool, changeSkillTool, createSkillTool } from "../domain/learning.ts";
 import { partOf } from "../domain/part.ts";
 import { changedFiles, checkWritten, SkillError } from "../domain/skill-folder.ts";
-import type { Reader } from "../repositories/database.ts";
 import { pickedModel } from "../repositories/picked-model.ts";
-import type { Job } from "../repositories/queue.ts";
 import type { Owner } from "../repositories/skill-records.ts";
-import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { changeAgent, editable, isSameWork } from "./agents.ts";
 import { folderOf, held, isOwned, saveVersion, versionOf } from "./skills.ts";
+import type { Approvable, Call, Outcome } from "./tools/tool.ts";
 
 /** An agent in a thread, inside the transaction that also saves what comes of its call. */
-interface Learner {
-  records: WorkspaceRecords;
-  reader: Reader;
-  job: Job;
-  agentId: string;
-  step: number;
-}
-
-/** What the model gets back, and whether something changed. */
-interface Outcome {
-  output: string;
-  isDone: boolean;
-}
-/**
- * What a call would do, as people see it on a card, and how to do exactly that. A string is an
- * answer for the model, when there is nothing to do.
- */
-export type Planned =
-  | { title: string; content: RequestContent; run: () => Promise<Outcome> }
-  | string;
+type Learner = Pick<Call, "records" | "reader" | "job" | "agentId" | "step" | "loads">;
+/** A string is an answer for the model, when there is nothing to do. */
+export type Planned = Approvable | string;
 
 const saved = (output: string): Outcome => ({ output, isDone: true });
 const unchanged = (output: string): Outcome => ({ output, isDone: false });
@@ -56,10 +37,12 @@ async function orTell(plan: () => Promise<Planned>): Promise<Planned> {
 const ownerOf = ({ reader, agentId }: Learner): Owner =>
   "userId" in reader ? { userId: reader.userId, agentId: null } : { userId: null, agentId };
 
-/** For whom a lesson counts, on the card. */
-async function reachOf({ records: { runs }, job }: Learner) {
+/** On the card, so that people decide with that before them. */
+async function readersOf({ records: { runs }, job }: Learner, what: "skill" | "settings") {
   const agent = await runs.agentOf(job.runId);
-  return agent?.kind === "private" ? `Only ${agent.person}` : `Everyone who uses ${agent?.name}`;
+  const isMine = what === "skill" && agent?.kind === "private";
+  const value = isMine ? `Only ${agent.person}` : `Everyone who can use ${agent?.name}`;
+  return { name: "Who can read it", value };
 }
 
 /** The line in the thread. From here on, the steps count anew that lead to a look back. */
@@ -109,7 +92,7 @@ export const plannedSkill = (
         kind: "fields",
         fields: [
           { name: "Why", value: reason.data },
-          { name: "Counts for", value: await reachOf(learner) },
+          await readersOf(learner, "skill"),
           { name: "Description", value: description },
           { name: "Instructions", value: body },
           ...files.map((file) => ({ name: file.path, value: file.text })),
@@ -141,7 +124,7 @@ export const plannedSkillChange = (
   { name, file, old, new: next, reason: why }: z.output<typeof changeSkillTool.input>,
 ): Promise<Planned> =>
   orTell(async () => {
-    const { records, job, agentId } = learner;
+    const { records, job, agentId, loads } = learner;
     const { skills } = records;
     const reason = reasonText.safeParse(why);
     if (reason.error) {
@@ -149,12 +132,19 @@ export const plannedSkillChange = (
     }
     const owner = ownerOf(learner);
     const wanted = name.trim().toLowerCase();
-    // The run keeps the skills it began with, so one that it copied before is not among them.
-    const found =
-      (await skills.ownNamed(owner, wanted)) ??
-      (await skills.ofRun(job.runId)).find((skill) => skill.name === wanted);
+    const known = (await skills.ofRun(job.runId)).find((skill) => skill.name === wanted);
+    // The run keeps the skills it began with, so one that it made or copied since is not among them.
+    const own = await skills.ownNamed(owner, wanted);
+    const found = own ?? known;
     if (!found) {
       return `There is no skill named ${name}. Nothing changed.`;
+    }
+    const isUsed =
+      own?.createdBy === agentId ||
+      typeof known?.listed === "boolean" ||
+      loads?.some((skill) => skill.name === wanted);
+    if (!isUsed) {
+      return `You have not used the skill ${name} here. Load it first and change it only if it led you wrong. Nothing changed.`;
     }
     const row = await held(learner, found.id);
     if (row.archivedAt) {
@@ -175,6 +165,12 @@ export const plannedSkillChange = (
     if ("refusal" in edited) {
       const now = partOf(text);
       return `${explainRefusal(edited.refusal, "skill")} Nothing changed. The text is now:\n${now.text}`;
+    }
+    if (path === null) {
+      const { error } = saveSkillInput.pick({ body: true }).safeParse({ body: edited.text });
+      if (error) {
+        return refuse(error);
+      }
     }
     const after = {
       ...checkWritten({ ...before, body: path === null ? edited.text : before.body }),
@@ -199,12 +195,12 @@ export const plannedSkillChange = (
         kind: "changes",
         fields: [
           { name: "Why", value: reason.data },
-          { name: "Counts for", value: await reachOf(learner) },
+          await readersOf(learner, "skill"),
           ...(isOwn
             ? []
             : [{ name: "Saved in", value: "A copy of its own. The skill of the team stays." }]),
-          ...(path === null ? [] : [{ name: "File", value: path }]),
         ],
+        text: path ?? "Instructions",
         edits: [{ old, new: next }],
         skillIds: [row.id],
       },
@@ -231,17 +227,52 @@ export const plannedSkillChange = (
     };
   });
 
-/** A team skill and one of the person can have the same name. The person's comes first then. */
-const skillsNamed = (
-  skills: Awaited<ReturnType<WorkspaceRecords["skills"]["all"]>>,
-  names: Array<string> = [],
-) =>
-  names.map((name) => {
-    const known = skills.filter((skill) => skill.newest.name === name.trim().toLowerCase());
-    return { name, ids: known.map(({ id }) => id), own: known.find(isOwned)?.id };
-  });
-const listed = (name: string, skills: ReturnType<typeof skillsNamed>) =>
-  skills.length > 0 ? [{ name, value: skills.map((skill) => skill.name).join(", ") }] : [];
+type Settings = Awaited<ReturnType<typeof editable>>["newest"];
+
+/**
+ * What the names stand for, in the way a run gets its skills: an own one is used instead of a team
+ * skill of the same name, and what the agent made is always on. A switch that would change nothing
+ * is an answer for the model.
+ */
+async function switched(
+  { records, agentId }: Learner,
+  settings: Settings,
+  { on = [], off = [] }: { on?: Array<string> | undefined; off?: Array<string> | undefined } = {},
+) {
+  const all = (await records.skills.all()).filter(
+    (skill) => !skill.archivedAt && (skill.agentId === null || skill.agentId === agentId),
+  );
+  const added: Array<string> = [];
+  const removed: Array<string> = [];
+  for (const [names, isOn] of [
+    [on, true],
+    [off, false],
+  ] as const) {
+    for (const name of names) {
+      const known = all.filter((skill) => skill.newest.name === name.trim().toLowerCase());
+      const used = known.find(isOwned) ?? known[0];
+      if (!used) {
+        return `There is no skill named ${name}. Nothing changed.`;
+      }
+      const isFixed = known.some((skill) => skill.forAll || skill.createdBy === agentId);
+      const isChosen = known.some(({ id }) => settings.skillIds.includes(id));
+      if (isOn === (isFixed || isChosen)) {
+        return `The skill ${name} is ${isOn ? "on" : "off"} already. Nothing changed.`;
+      }
+      if (isFixed) {
+        return `The skill ${name} cannot be switched off here, because you made it or every agent has it. A person can change that on the page of the skill. Nothing changed.`;
+      }
+      if (isOn) {
+        added.push(used.id);
+      } else {
+        removed.push(...known.map(({ id }) => id));
+      }
+    }
+  }
+  return { added, removed };
+}
+const listed = (name: string, skills: Array<string> = []) =>
+  skills.length > 0 ? [{ name, value: skills.join(", ") }] : [];
 
 /** Needs the same right as the settings on the screen. The run under way keeps its version. */
 export async function plannedSettings(
@@ -268,10 +299,6 @@ export async function plannedSettings(
       return `${who} may not change your settings. Nothing changed.`;
     }
   }
-  // Only what the agent itself can use, whatever else its editor sees.
-  const usable = (await records.skills.all()).filter(
-    ({ archivedAt, agentId: owner, forAll }) => !archivedAt && !owner && !forAll,
-  );
   const asEditor = <T>(work: () => Promise<T>) =>
     records.actingAs({ userId: asker, actorId: agentId }, work);
   const row = await asEditor(() => editable(learner, agentId));
@@ -280,20 +307,21 @@ export async function plannedSettings(
   if ("refusal" in edited) {
     return `${explainRefusal(edited.refusal, "instructions")} Nothing changed. Your instructions are now:\n${newest.instructions}`;
   }
-  const [on, off] = [skillsNamed(usable, skills?.on), skillsNamed(usable, skills?.off)];
-  const unknown = [...on, ...off].find(({ ids }) => ids.length === 0);
-  if (unknown) {
-    return `There is no skill named ${unknown.name} that can be switched on or off. Nothing changed.`;
-  }
-  const added = on.flatMap(({ ids, own }) => own ?? ids);
-  const removed = new Set(off.flatMap(({ ids }) => ids));
   const nameBefore = row.actor.name ?? "";
+  // Someone can change it while the model writes or a card waits.
+  if (name && name.old !== nameBefore) {
+    return `Your name is ${nameBefore} by now. Nothing changed.`;
+  }
+  const change = await switched(learner, newest, skills);
+  if (typeof change === "string") {
+    return change;
+  }
   const { data: input, error } = agentInput.safeParse({
-    name: name ?? nameBefore,
+    name: name?.new ?? nameBefore,
     face: row.actor.face,
     instructions: edited.text,
     model: pickedModel(newest),
-    skillIds: [...newest.skillIds, ...added].filter((id) => !removed.has(id)),
+    skillIds: [...newest.skillIds, ...change.added].filter((id) => !change.removed.includes(id)),
   });
   if (error) {
     return refuse(error);
@@ -307,20 +335,27 @@ export async function plannedSettings(
       kind: "changes",
       fields: [
         { name: "Why", value: reason.data },
-        ...(input.name === nameBefore ? [] : [{ name: "New name", value: input.name }]),
-        ...listed("Skills to switch on", on),
-        ...listed("Skills to switch off", off),
+        await readersOf(learner, "settings"),
+        ...(input.name === nameBefore
+          ? []
+          : [
+              { name: "Name now", value: nameBefore },
+              { name: "New name", value: input.name },
+            ]),
+        ...listed("Skills to switch on", skills?.on),
+        ...listed("Skills to switch off", skills?.off),
       ],
+      text: "Instructions",
       edits: instructions,
-      skillIds: [...added, ...removed],
+      skillIds: [...change.added, ...change.removed],
     },
     run: async () => {
       const to = await asEditor(async () => {
         await changeAgent(learner, agentId, row, input);
         return (await editable(learner, agentId)).newest.number;
       });
-      const change = { of: "settings", nameBefore, from: newest.number, to } as const;
-      const lesson = { name: input.name, reason: reason.data, change };
+      const saves = { of: "settings", nameBefore, from: newest.number, to } as const;
+      const lesson = { name: input.name, reason: reason.data, change: saves };
       await records.runs.append(job, { kind: "learned", content: lesson });
       return saved(
         "Saved. It counts from the next message on, and people can undo it in this thread.",

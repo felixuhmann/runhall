@@ -4,7 +4,7 @@ import { expect, it, vi } from "vite-plus/test";
 import { allow, calls, cards, onlyCard, owner, jay, team } from "./cards.ts";
 import { read, say, stored, unrestricted, untilBlocked, untilRun } from "./harness.ts";
 import type { Target } from "./harness.ts";
-import { changing, creating, lessonsIn, skillsNamed, undo } from "./learning-harness.ts";
+import { changing, creating, lessonsIn, loading, skillsNamed, undo } from "./learning-harness.ts";
 import type { Call } from "./learning-harness.ts";
 import { addSkill, edit, unique } from "./skill-harness.ts";
 
@@ -49,7 +49,7 @@ it("shows a new skill whole and saves exactly that, with View and Undo as always
     kind: "fields",
     fields: [
       { name: "Why", value: "Asked to save it" },
-      { name: "Counts for", value: "Everyone who uses Research" },
+      { name: "Who can read it", value: "Everyone who can use Research" },
       { name: "Description", value: `Writes the ${name}` },
       { name: "Instructions", value: "Sort by amount." },
       { name: "terms.md", value: "Net means after tax." },
@@ -82,8 +82,9 @@ it("changes the passage on the card, and keeps what someone wrote around it mean
     kind: "changes",
     fields: [
       { name: "Why", value: "The numbers come first" },
-      { name: "Counts for", value: "Everyone who uses Research" },
+      { name: "Who can read it", value: "Everyone who can use Research" },
     ],
+    text: "Instructions",
     edits: [{ old: "date", new: "amount" }],
     skillIds: [skillId],
   });
@@ -142,7 +143,7 @@ it("changes its own settings for the editor who asked, whoever allows it", async
   const name = unique();
   const skill = await addSkill(owner, workspaceId, name);
   const change = settings({
-    name: "Desk",
+    name: { old: "Research", new: "Desk" },
     instructions: [{ old: "report", new: "weekly report" }],
     skills: { on: [name] },
   });
@@ -157,9 +158,12 @@ it("changes its own settings for the editor who asked, whoever allows it", async
     kind: "changes",
     fields: [
       { name: "Why", value: "Mira asked" },
+      { name: "Who can read it", value: "Everyone who can use Research" },
+      { name: "Name now", value: "Research" },
       { name: "New name", value: "Desk" },
       { name: "Skills to switch on", value: name },
     ],
+    text: "Instructions",
     edits: [{ old: "report", new: "weekly report" }],
     skillIds: [skill.skillId],
   });
@@ -185,6 +189,90 @@ it("does not switch on another skill that took the name since", async () => {
   expect((await agentOf(workspaceId, agentId)).newest).toMatchObject({ number: 1, skillIds: [] });
 });
 
+it("keeps the name that someone gave the agent while the card waited", async () => {
+  const { workspaceId, agentId, ask } = await asking("change_own_settings");
+  const { face, newest } = await agentOf(workspaceId, agentId);
+  const target = await ask(calls(settings({ name: { old: "Research", new: "Desk" } })));
+  const card = await onlyCard(target);
+  const base = { version: 1, name: "Research", face };
+  const { instructions, model } = newest;
+  if (!model) {
+    throw new Error("The agent has no model");
+  }
+  await owner.ask(
+    endpoints.saveAgent,
+    { workspaceId, agentId },
+    { name: "Billing", face, model, instructions, skillIds: [], base },
+  );
+  await allow(owner, target, card);
+  const refused = await result(target, card.id);
+  expect(refused).toMatchObject({ isDone: false });
+  expect(refused?.result).toContain("Your name is Billing by now. Nothing changed.");
+  expect((await agentOf(workspaceId, agentId)).name).toBe("Billing");
+});
+
+it("does not switch on a team skill that a copy took the place of since", async () => {
+  const { workspaceId, agentId, ask } = await asking("change_own_settings");
+  const name = unique();
+  await addSkill(owner, workspaceId, name, { body: "One." });
+  const target = await ask(calls(settings({ skills: { on: [name] } })));
+  const card = await onlyCard(target);
+  await untilRun(
+    owner,
+    await ask(calls(loading(name), changing(name, "One.", "Two."))),
+    "complete",
+  );
+  await expect(skillsNamed(workspaceId, name)).resolves.toHaveLength(2);
+  await allow(owner, target, card);
+  const refused = await result(target, card.id);
+  expect(refused?.result).toContain(`The skill ${name} is on already. Nothing changed.`);
+  expect((await agentOf(workspaceId, agentId)).newest.number).toBe(1);
+});
+
+it("asks each time in an Only me thread, because everyone who can use the agent reads it", async () => {
+  const { workspaceId, agentId, ask } = await team();
+  const name = unique();
+  const readers = { name: "Who can read it", value: "Everyone who can use Research" };
+  const target = await ask(calls(creating(name, "My quote is 7319.")), agentId, owner, false);
+  const card = await onlyCard(target);
+  expect(card).toMatchObject({ tool: "Create skills", asksEachTime: true });
+  await expect(contentOf(target, card)).resolves.toMatchObject({
+    fields: expect.arrayContaining([readers, { name: "Instructions", value: "My quote is 7319." }]),
+  });
+  for (const allowance of ["thread", "always"] as const) {
+    await expect(allow(owner, target, card, allowance)).rejects.toThrow();
+  }
+  await expect(skillsNamed(workspaceId, name)).resolves.toEqual([]);
+  await allow(owner, target, card);
+  await expect(result(target, card.id)).resolves.toMatchObject({ isDone: true });
+
+  await say(owner, target, calls(changing(name, "7319", "7320")));
+  const [, second] = await cards(target, 2);
+  expect(second).toMatchObject({ title: `Change the skill “${name}”`, asksEachTime: true });
+  await say(owner, target, calls(settings({ instructions: [{ old: "", new: "Be brief." }] })));
+  const [, , third] = await cards(target, 3);
+  expect(third).toMatchObject({ title: "Change its own settings", asksEachTime: true });
+  await expect(contentOf(target, third ?? card)).resolves.toMatchObject({
+    fields: expect.arrayContaining([readers]),
+  });
+  expect((await agentOf(workspaceId, agentId)).newest.number).toBe(1);
+
+  // In a shared thread the settings count.
+  const shared = await ask(calls(creating(unique(), "Go")));
+  await expect(cards(shared, 0)).resolves.toEqual([]);
+  expect(lessonsIn((await read(owner, shared)).events)).toHaveLength(1);
+});
+
+it("asks in an Only me thread also after someone allowed it always", async () => {
+  const { ask, agentId } = await asking("create_skill");
+  const shared = await ask(calls(creating(unique(), "Go")));
+  const card = await onlyCard(shared);
+  expect(card.asksEachTime).toBe(false);
+  await allow(owner, shared, card, "always");
+  await cards(await ask(calls(creating(unique(), "Go"))), 0);
+  await onlyCard(await ask(calls(creating(unique(), "Go")), agentId, owner, false));
+});
+
 it("takes turns with a rule and a call that names the agent, without waiting in a circle", async () => {
   const { workspaceId, agentId, ask, create, setRule } = await team();
   const other = await create("Other");
@@ -198,7 +286,12 @@ it("takes turns with a rule and a call that names the agent, without waiting in 
     await say(
       owner,
       change,
-      calls(settings({ name: "Desk", instructions: [{ old: "", new: "Go." }] })),
+      calls(
+        settings({
+          name: { old: "Research", new: "Desk" },
+          instructions: [{ old: "", new: "Go." }],
+        }),
+      ),
     );
     await untilBlocked(tx);
     const task = { title: "Named", task: "Wait 100", agentId };

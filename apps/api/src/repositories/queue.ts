@@ -20,9 +20,11 @@ export interface Job {
   runId: string;
 }
 
-/** A job as a worker gets it. Each worker that gets the same run has a higher attempt. */
-export interface Delivery extends Job {
+/** A job as a worker gets it. Each worker that gets the same one again has a higher attempt. */
+export interface LookBack extends Job {
   attempt: number;
+}
+export interface Delivery extends LookBack {
   jobId: string;
 }
 
@@ -102,7 +104,7 @@ export function openQueue(connectionString: string, onError: (error: Error) => v
       atOnce: { runs: number; lookBacks: number },
       work: (job: Delivery, signal: AbortSignal) => Promise<void>,
       onThread: (job: ThreadJob) => Promise<void>,
-      onLookBack: (job: Job, signal: AbortSignal) => Promise<void>,
+      onLookBack: (job: LookBack, signal: AbortSignal) => Promise<void>,
     ) => {
       const boss = connect({
         max: 4,
@@ -130,7 +132,7 @@ export function openQueue(connectionString: string, onError: (error: Error) => v
         { ...polling, localConcurrency: atOnce.lookBacks },
         async ([job]) => {
           if (job) {
-            await track(onLookBack(job.data, job.signal));
+            await track(onLookBack({ ...job.data, attempt: job.retryCount + 1 }, job.signal));
           }
         },
       );

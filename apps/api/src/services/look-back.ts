@@ -2,7 +2,9 @@ import type { ModelMessage, ToolSet } from "ai";
 import { LEARNS_WITH, LOOK_BACK_PROMPT, LOOK_BACK_TOOLS } from "../domain/learning.ts";
 import { LOOK_BACK_REQUESTS } from "../domain/limits.ts";
 import { namedIn, openCalls, paired, toMessages, withoutOldReasoning } from "../domain/run.ts";
-import type { Job } from "../repositories/queue.ts";
+import type { UsedSkill } from "../domain/skill-use.ts";
+import type { LookBack } from "../repositories/queue.ts";
+import type { Reader } from "../repositories/database.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { placeOf, ruleFor } from "./calls.ts";
 import { enterAs } from "./gate.ts";
@@ -27,21 +29,57 @@ const whileLookingBack = (tools: ToolSet): ToolSet =>
 
 /**
  * After longer work, an agent reads the thread once more and changes at most one skill. Nobody asked
- * for it, so anything that comes up ends it: a new message, a used up budget, a model that fails,
- * an agent that is deleted or no longer learns. It does only what its tools may do without asking,
+ * for it, so anything that comes up ends it: whatever is added to the thread, an Undo included, a
+ * used up budget, a model that fails, an agent that is deleted or no longer learns. It does only what its tools may do without asking,
  * because nobody waits for a card, and it does not get the note about the person. Only what it
  * learned shows in the thread.
  */
-export async function lookBack(runtime: Runtime, job: Job, signal: AbortSignal) {
-  const { database, limits } = runtime;
-  const { workspaceId, conversationId, runId } = job;
-  const reader = await database.threadReader(workspaceId, conversationId);
+export async function lookBack(runtime: Runtime, job: LookBack, signal: AbortSignal) {
+  const { database } = runtime;
+  const reader = await database.threadReader(job.workspaceId, job.conversationId);
   if (!reader) {
     return;
   }
-  const inRecords = <T>(work: (records: WorkspaceRecords) => Promise<T>) =>
-    enterAs(database, workspaceId, reader, ({ records }) => work(records));
-  const isDue = ({ runs }: WorkspaceRecords) => runs.isLookBackDue(job, limits.lookBackSteps);
+  const inRecords: InRecords = (work) =>
+    enterAs(database, job.workspaceId, reader, ({ records }) => work(records));
+  // Of two workers with the same job, only one pays for a model.
+  const upTo = await inRecords(async ({ runs }) =>
+    (await runs.takeLookBack(job))
+      ? ((await runs.latest(job.conversationId))?.position ?? 0)
+      : null,
+  );
+  if (upTo === null) {
+    return;
+  }
+  await look({ runtime, reader, job, signal, upTo, inRecords });
+  // A worker that has to let go leaves it to the next one.
+  if (!signal.aborted) {
+    await inRecords(({ runs }) => runs.endLookBack(job));
+  }
+}
+
+type InRecords = <T>(work: (records: WorkspaceRecords) => Promise<T>) => Promise<T>;
+
+async function look({
+  runtime,
+  reader,
+  job,
+  signal,
+  upTo,
+  inRecords,
+}: {
+  runtime: Runtime;
+  reader: Reader;
+  job: LookBack;
+  signal: AbortSignal;
+  /** The last position when it began. */
+  upTo: number;
+  inRecords: InRecords;
+}) {
+  const { workspaceId, conversationId, runId } = job;
+  const isDue = ({ runs }: WorkspaceRecords) =>
+    runs.isLookingBack(job, upTo, runtime.limits.lookBackSteps);
+  const loads: Array<UsedSkill> = [];
   const looked: Array<ModelMessage> = [{ role: "user", content: LOOK_BACK_PROMPT }];
 
   for (let request = 1; request <= LOOK_BACK_REQUESTS && !signal.aborted; request += 1) {
@@ -77,7 +115,7 @@ export async function lookBack(runtime: Runtime, job: Job, signal: AbortSignal) 
     if (!isSame(last.picked, ask.picked)) {
       return;
     }
-    const context = { runtime, reader, job, agentId: thread.agent.id, skills: last.skills };
+    const context = { runtime, reader, job, agentId: thread.agent.id, skills: last.skills, loads };
     const kept = withoutOldReasoning(last.saved, { runId, model: ask.picked });
     const lost = new AbortController();
     const outcome = await requestModel({

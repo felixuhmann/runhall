@@ -79,6 +79,7 @@ export async function describe(
     events: screen,
     earlier: earlier.toReversed(),
     run,
+    isLookingBack: await runs.isLookBackPending(conversationId),
   });
 }
 
@@ -533,14 +534,19 @@ export async function* followConversation(
   const request = { userId: actor.id, workspaceId: target.workspaceId, isSnapshot: true };
   let position = after;
   let shown = "";
-  let quiet: Conversation["run"]["status"] | null = null;
+  let quiet: Pick<Conversation, "run" | "isLookingBack"> | null = null;
   while (!signal.aborted) {
     const conversation = await enter(runtime.database, request, async ({ records }) => {
       const latest = await records.runs.latest(target.conversationId);
       if (!latest) {
         throw new Problem("not_found");
       }
-      if (quiet && latest.position === position && latest.run.status === quiet) {
+      if (
+        quiet &&
+        latest.position === position &&
+        latest.run.status === quiet.run.status &&
+        (await records.runs.isLookBackPending(target.conversationId)) === quiet.isLookingBack
+      ) {
         return null;
       }
       const news = await describe(records, target.conversationId, position);
@@ -549,8 +555,8 @@ export async function* followConversation(
       return news;
     });
     if (conversation) {
-      const { events, run } = conversation;
-      const state = JSON.stringify([run, conversation.tasks, conversation.requests]);
+      const { events, run, isLookingBack } = conversation;
+      const state = JSON.stringify([run, conversation.tasks, conversation.requests, isLookingBack]);
       if (events.length > 0 || state !== shown) {
         shown = state;
         yield { position, conversation };
@@ -559,10 +565,10 @@ export async function* followConversation(
       }
       const active = isUnderWay(run.status) || conversation.tasks.some((it) => it.open);
       const waits = conversation.requests.some(({ state }) => state === "open");
-      if (!active && !waits && !conversation.shared) {
+      if (!active && !waits && !isLookingBack && !conversation.shared) {
         return;
       }
-      quiet = active ? null : run.status;
+      quiet = active ? null : conversation;
     } else {
       yield null;
     }

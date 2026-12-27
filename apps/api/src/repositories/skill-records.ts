@@ -141,6 +141,22 @@ export function skillRecords(tx: Transaction, workspaceId: string) {
           OR (c."agent_id" IS NOT NULL AND s."archived_at" IS NULL AND ${notOfOthers}))
       ORDER BY v."name" COLLATE "C", u."listed", ${ownFirst}`;
 
+  /** The version that the run has, or else the newest one. */
+  const usedBy = async (runId: string, id: string): Promise<UsedSkill> => {
+    const has = await tx.runSkill.findUnique({
+      where: { workspaceId_runId_skillId: { workspaceId, runId, skillId: id } },
+      select: { version: true, used: { select: { name: true } } },
+    });
+    if (has) {
+      return { id, name: has.used.name, version: has.version };
+    }
+    const { name, version } = await tx.skill.findUniqueOrThrow({
+      where: key(id),
+      select: { name: true, version: true },
+    });
+    return { id, name, version };
+  };
+
   /** Gives the run the newest version, unless it has one already. Returns the one it has. */
   const pin = async (runId: string, id: string) => {
     await tx.$executeRaw`
@@ -148,11 +164,7 @@ export function skillRecords(tx: Transaction, workspaceId: string) {
       SELECT "workspace_id", ${runId}::uuid, "id", "version", false FROM "skill"
       WHERE "workspace_id" = ${workspaceId}::uuid AND "id" = ${id}::uuid
       ON CONFLICT DO NOTHING`;
-    const { version, used } = await tx.runSkill.findUniqueOrThrow({
-      where: { workspaceId_runId_skillId: { workspaceId, runId, skillId: id } },
-      select: { version: true, used: { select: { name: true } } },
-    });
-    return { id, name: used.name, version };
+    return usedBy(runId, id);
   };
 
   /** The instructions of a version and its files. */
@@ -170,6 +182,7 @@ export function skillRecords(tx: Transaction, workspaceId: string) {
     files,
     ofRun,
     pin,
+    usedBy,
     load,
 
     all: async () =>
@@ -198,7 +211,7 @@ export function skillRecords(tx: Transaction, workspaceId: string) {
     ownNamed: (owner: Owner, name: string) =>
       tx.skill.findFirst({
         where: { workspaceId, ...owner, name, archivedAt: null },
-        select: { id: true },
+        select: { id: true, createdBy: true },
       }),
 
     /**

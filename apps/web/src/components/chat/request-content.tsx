@@ -35,7 +35,7 @@ export function CallContent({
           <p className="text-xs text-muted-foreground wrap-anywhere">
             {reachOf(content.readers, workspace.name)}
           </p>
-          <Edits edits={content.edits} />
+          <Edits label="Changes" edits={content.edits} />
         </div>
       );
     case "page":
@@ -46,7 +46,12 @@ export function CallContent({
       return (
         <div className="grid gap-3">
           <Fields fields={content.fields} />
-          {content.edits.length > 0 ? <Edits edits={content.edits} /> : null}
+          {content.edits.length > 0 ? (
+            <div className="grid gap-1">
+              <p className="text-xs text-muted-foreground wrap-anywhere">{content.text}</p>
+              <Edits label={content.text} edits={content.edits} />
+            </div>
+          ) : null}
         </div>
       );
   }
@@ -69,9 +74,9 @@ function Fields({ fields }: Pick<Changes, "fields">) {
   );
 }
 
-function Edits({ edits }: Pick<Changes, "edits">) {
+function Edits({ label, edits }: Pick<Changes, "edits"> & { label: string }) {
   return (
-    <ol aria-label="Changes" className="grid gap-3">
+    <ol aria-label={label} className="grid gap-3">
       {edits.map((edit, index) => (
         <li key={index} className="grid overflow-hidden rounded-lg border">
           {edit.old ? <Passage label="Now" sign="−" text={edit.old} /> : null}

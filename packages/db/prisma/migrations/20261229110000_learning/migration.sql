@@ -1,5 +1,6 @@
 ALTER TABLE "agent" ADD COLUMN "learns" BOOLEAN NOT NULL DEFAULT true;
 ALTER TABLE "conversation" ADD COLUMN "looked_back_to" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "run" ADD COLUMN "look_back" INTEGER;
 
 ALTER TABLE "skill" ADD COLUMN "agent_id" UUID, ADD COLUMN "agent_kind" "agent_kind" NOT NULL DEFAULT 'public',
   ADD CONSTRAINT "skill_agent_is_public" CHECK ("agent_kind" = 'public'),
@@ -12,6 +13,7 @@ ALTER TABLE "skill" ADD CONSTRAINT "skill_workspace_id_agent_id_agent_kind_fkey"
 
 GRANT UPDATE ("learns") ON "agent" TO company_app;
 GRANT UPDATE ("looked_back_to") ON "conversation" TO company_app;
+GRANT UPDATE ("look_back") ON "run" TO company_app;
 GRANT UPDATE ("agent_id") ON "skill" TO company_app;
 
 DROP INDEX "skill_team_name_key";

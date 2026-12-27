@@ -659,6 +659,8 @@ model Run {
   draft          Json?
   /// Whether a model request ended without saying what it used.
   cutOff         Boolean   @default(false) @map("cut_off")
+  /// The attempt that looks back at it, and 0 while that is only planned. Null without one.
+  lookBack       Int?      @map("look_back")
   createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   conversation Conversation   @relation(fields: [workspaceId, conversationId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)

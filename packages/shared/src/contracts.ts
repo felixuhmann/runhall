@@ -683,6 +683,8 @@ export const requestCard = z.object({
   isStillAllowed: z.boolean(),
   /** Whether the caller can allow it always, which needs the right to use the agent. */
   canAllowAlways: z.boolean(),
+  /** Whether it can be allowed only once, because it shows others something from an Only me thread. */
+  asksEachTime: z.boolean(),
   /** Whether a public agent asks, so that Always holds for everyone. */
   isPublic: z.boolean(),
   reason: z.string().nullable(),
@@ -718,10 +720,12 @@ export const requestContent = z.discriminatedUnion("kind", [
     kind: z.literal("fields"),
     fields: shownFields,
   }),
-  /** Passages of something other than a page. The fields say of what, and what else changes. */
+  /** Passages of something other than a page. The fields say what else changes. */
   z.object({
     kind: z.literal("changes"),
     fields: shownFields,
+    /** The text that the passages are in. */
+    text: z.string(),
     edits: shownEdits,
     /** The skills it names. Another one can have the same name by the time it runs. */
     skillIds: z.array(id),
@@ -790,6 +794,8 @@ export const conversation = z.object({
   earlier: z.array(run),
   /** The run of the newest question. */
   run,
+  /** Whether the agent looks back at its longer work, or is about to, and may add what it learned. */
+  isLookingBack: z.boolean(),
 });
 
 export const threadPlace = z.enum(["active", "snoozed", "settled"]);

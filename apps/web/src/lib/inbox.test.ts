@@ -22,6 +22,7 @@ const waiting = (id: string, threadId: string): Inbox["waiting"][number] => ({
     allowance: null,
     isStillAllowed: false,
     canAllowAlways: true,
+    asksEachTime: false,
     isPublic: true,
     reason: null,
     result: null,

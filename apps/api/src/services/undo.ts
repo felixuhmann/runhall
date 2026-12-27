@@ -49,7 +49,7 @@ async function undoSkill(
 ) {
   const row = await held(entry, skillId);
   // Once it is for the team, others rely on it too.
-  if (row.newest.number !== to || (isNew && !isOwned(row))) {
+  if (row.newest.number !== to || !isOwned(row)) {
     throw new Problem("changed_elsewhere");
   }
   if (isNew || from === null) {
