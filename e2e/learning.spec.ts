@@ -108,9 +108,14 @@ test("lets only an editor take back what a public agent changed about itself", a
   await expect(ana.getByText("+ Write reports.")).toBeVisible();
   await ana.keyboard.press("Escape");
 
+  const box = ana.getByRole("textbox", { name: "Message" });
+  await box.fill("Half a sentence");
   await changed(mira).getByRole("button", { name: "Undo" }).click();
   await expect(changed(mira)).toContainText("You undid this.");
   await expect(changed(ana)).toContainText("Mira Klein undid this.");
+  // The name on her screen changes while she writes, and the keyboard stays where it is.
+  await expect(heading(ana, "Office")).toBeVisible();
+  await expect(box).toBeFocused();
 
   await tell(ana, "create_skill", {
     name: "minutes",
