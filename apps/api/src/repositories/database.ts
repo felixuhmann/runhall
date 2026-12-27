@@ -91,6 +91,12 @@ export function openDatabase(url: string, onQueueError: (error: Error) => void) 
         return true;
       }),
 
+    setTimeZone: (userId: string, timeZone: string) =>
+      db.user.updateMany({
+        where: { id: userId, OR: [{ timeZone: null }, { timeZone: { not: timeZone } }] },
+        data: { timeZone },
+      }),
+
     /** Null until someone claims it. */
     installation: () => db.installation.findFirst({ select: { adminId: true, openSignUps: true } }),
 

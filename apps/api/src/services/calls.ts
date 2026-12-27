@@ -9,6 +9,7 @@ import type { Claim } from "../repositories/run-records.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { isSamePlan } from "./agent-pages.ts";
 import { enterAs } from "./gate.ts";
+import { wakeWithAbove } from "./threads.ts";
 import { prepareWrite, ruleOf } from "./tools/registry.ts";
 import { unavailable } from "./tools/tool.ts";
 import type { Call, Card, RunContext, Write } from "./tools/tool.ts";
@@ -131,6 +132,7 @@ async function settle(
     ...(card.plan && { plan: { readers: card.plan.readers && { ...card.plan.readers } } }),
     askedId: card.askedId ?? null,
   });
+  await wakeWithAbove(records, job.conversationId);
   return waitsFor({ requestId, step, call });
 }
 

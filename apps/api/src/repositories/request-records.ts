@@ -108,6 +108,16 @@ export function requestRecords(tx: Transaction, workspaceId: string) {
     isOpen: async (conversationId: string) =>
       (await tx.request.count({ where: { workspaceId, conversationId, state: "open" } })) > 0,
 
+    /** The titles of the open cards that show in this thread, also those of tasks below it. */
+    openIn: async (conversationId: string) => {
+      const rows = await tx.request.findMany({
+        where: { workspaceId, state: "open", threads: { some: { conversationId } } },
+        select: { title: true },
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      });
+      return rows.map(({ title }) => title);
+    },
+
     shown: (conversationId: string) =>
       tx.request.findMany({
         where: { workspaceId, threads: { some: { conversationId } } },

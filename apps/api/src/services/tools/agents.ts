@@ -89,6 +89,12 @@ async function handOver(
       },
       { requestId, handOffs, group: requestId, ...(reason && { reason }) },
     );
+    if (!privateTo) {
+      await records.threads.addOwner(conversationId, forId);
+    }
+    if (reason) {
+      await records.threads.wake(caller);
+    }
     accepted += 1;
     const pause =
       reason === "too_many_hand_offs"

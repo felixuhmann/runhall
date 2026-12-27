@@ -1,0 +1,246 @@
+import { Prisma } from "@company/db";
+import type { Transaction } from "@company/db";
+import type { Place } from "../domain/thread.ts";
+
+interface Person {
+  userId: string;
+  name: string;
+}
+
+/** A thread and where it stands right now. */
+export type ThreadRow = {
+  id: string;
+  title: string | null;
+  question: string;
+  shared: boolean;
+  starter: string;
+  isYours: boolean;
+  owners: Array<Person>;
+  status: Prisma.RunModel["status"];
+  at: Date;
+  settlesAt: Date;
+  isWaiting: boolean;
+  revision: number;
+} & (
+  | { place: "active" }
+  | { place: "snoozed"; by: string; snoozedUntil: Date }
+  /** `by` is null when it settled because it was quiet. */
+  | { place: "settled"; by: string | null }
+);
+
+/** How much of the first message names a thread without a title. */
+const QUESTION_START = 200;
+
+/** Not that of the transaction, which may have waited long for the lock. Cut like the columns. */
+const NOW = Prisma.sql`date_trunc('milliseconds', clock_timestamp())`;
+
+/** Since when the thread `c` is quiet. The end of a snooze counts like something that happened. */
+const QUIET_SINCE = Prisma.sql`
+  greatest(c."active_at", CASE WHEN c."snoozed_until" <= clock_timestamp() THEN c."snoozed_until" END)`;
+
+/** From when on the thread `c` is settled: since someone settled it, or after seven quiet days. */
+const SETTLES_AT = Prisma.sql`
+  CASE WHEN c."put_aside_at" IS NOT NULL AND c."snoozed_until" IS NULL THEN c."put_aside_at"
+    ELSE ${QUIET_SINCE} + interval '7 days' END`;
+
+/** Whether the thread `c` works, itself or through the tasks it handed over. */
+const IS_WORKING = Prisma.sql`(r."status" IN ('queued', 'running') OR coalesce(tasks."areWorking", false))`;
+
+/** Whether a card shows in the thread `c` that waits for a person. All of them are found only once. */
+const IS_WAITING = Prisma.sql`c."id" IN (
+  SELECT shown."conversation_id" FROM "request" q
+  JOIN "request_thread" shown ON shown."workspace_id" = q."workspace_id" AND shown."request_id" = q."id"
+  WHERE q."state" = 'open')`;
+
+/**
+ * The threads that match, each with its place, which is worked out here and nowhere else. Work that
+ * began before a thread settles keeps it active until it ends. So an agent can settle its own
+ * thread, and work in a settled one does not bring it back. A thread that waits for a person never
+ * settles by itself. Both lookups have a limit, so the
+ * database makes them by key for each thread. As a join, it compared every thread with every run
+ * when it last counted few of them.
+ */
+const threadsWhere = (which: Prisma.Sql) => Prisma.sql`
+  SELECT c."id", c."title", c."private_to" IS NULL AS "shared", c."started_by", c."put_aside_by",
+    c."snoozed_until" AS "snoozedUntil", c."revision", ${IS_WAITING} AS "isWaiting",
+    CASE WHEN r."status" <> 'complete' OR tasks."areWorking" IS NULL THEN r."status"::text
+      WHEN tasks."areWorking" THEN 'running' ELSE 'paused' END AS "status",
+    greatest(last."created_at", ${QUIET_SINCE}) AS "at", ${SETTLES_AT} AS "settlesAt",
+    CASE
+      WHEN c."snoozed_until" > clock_timestamp() THEN 'snoozed'
+      WHEN ${SETTLES_AT} <= clock_timestamp() AND NOT ${IS_WAITING}
+        AND NOT (${IS_WORKING} AND r."created_at" < ${SETTLES_AT}) THEN 'settled'
+      ELSE 'active'
+    END AS "place"
+  FROM "conversation" c
+  JOIN LATERAL (
+    SELECT e."run_id", e."created_at" FROM "event" e
+    WHERE e."workspace_id" = c."workspace_id" AND e."conversation_id" = c."id"
+    ORDER BY e."position" DESC LIMIT 1
+  ) last ON true
+  JOIN LATERAL (
+    SELECT * FROM "run"
+    WHERE "workspace_id" = c."workspace_id" AND "conversation_id" = c."id" AND "id" = last."run_id" LIMIT 1
+  ) r ON true
+  -- Null without open tasks. One that ended still counts as work until its result is back.
+  CROSS JOIN LATERAL (
+    SELECT bool_or(t."state" <> 'waiting') AS "areWorking" FROM "task" t
+    WHERE t."workspace_id" = c."workspace_id" AND t."caller_conversation_id" = c."id" AND t."reported_at" IS NULL
+  ) tasks
+  WHERE ${which}`;
+
+/**
+ * Where the threads stand that whoever acts can see, and who owns them, inside one transaction.
+ * Row-level security leaves out all others.
+ */
+export function threadRecords(tx: Transaction, workspaceId: string) {
+  const isThread = (conversationId: string) =>
+    Prisma.sql`c."workspace_id" = ${workspaceId}::uuid AND c."id" = ${conversationId}::uuid`;
+  /** Threads of tasks stand beside the one that handed them over, and in no list. */
+  const isWith = (agentId: string | null) =>
+    Prisma.sql`c."workspace_id" = ${workspaceId}::uuid AND c."agent_id" IS NOT DISTINCT FROM ${agentId}::uuid
+      AND NOT EXISTS (SELECT 1 FROM "task" t WHERE t."workspace_id" = c."workspace_id" AND t."conversation_id" = c."id")`;
+
+  /** Adds the names, only for the threads that are left. */
+  const described = (userId: string, threads: Prisma.Sql) => Prisma.sql`
+    SELECT t."id", t."title", t."shared", t."status", t."at", t."place", t."snoozedUntil",
+      t."settlesAt", t."isWaiting", t."revision", (
+        SELECT left(e."content"->>'text', ${QUESTION_START}) FROM "event" e
+        WHERE e."workspace_id" = ${workspaceId}::uuid AND e."conversation_id" = t."id" AND e."position" = 1
+      ) AS "question",
+      coalesce(starter."name", s."name", '') AS "starter", t."started_by" = ${userId}::uuid AS "isYours",
+      CASE WHEN t."place" = 'snoozed' OR t."snoozedUntil" IS NULL THEN coalesce(putter."name", p."name") END AS "by",
+      (
+        SELECT json_agg(json_build_object('userId', o."id", 'name', o."name") ORDER BY o."name", o."id")
+        FROM "user" o WHERE o."id" IN (SELECT thread_owners(t."id"))
+      ) AS "owners"
+    FROM (${threads}) t
+    JOIN "actor" s ON s."workspace_id" = ${workspaceId}::uuid AND s."id" = t."started_by"
+    LEFT JOIN "user" starter ON starter."id" = s."user_id"
+    LEFT JOIN "actor" p ON p."workspace_id" = ${workspaceId}::uuid AND p."id" = t."put_aside_by"
+    LEFT JOIN "user" putter ON putter."id" = p."user_id"
+    ORDER BY t."at" DESC, t."id" DESC`;
+
+  return {
+    /** Comes last, after every other lock. Whoever wakes the thread meanwhile waits for its turn. */
+    lock: async (conversationId: string) => {
+      await tx.$queryRaw`SELECT 1 FROM "conversation" c WHERE ${isThread(conversationId)} FOR NO KEY UPDATE`;
+    },
+
+    /**
+     * With one agent or with Ask. The latest activity first, and only what comes after `after`.
+     * Where each thread stands takes a look at all of them, so the same look counts them.
+     */
+    list: async (
+      userId: string,
+      { agentId, place }: { agentId: string | null; place: Place },
+      after: { at: string; id: string } | null,
+      limit: number,
+    ) => {
+      const page = Prisma.sql`
+        SELECT * FROM placed
+        WHERE "place" = ${place}
+          AND ${after ? Prisma.sql`("at", "id") < (${after.at}::timestamptz, ${after.id}::uuid)` : Prisma.sql`true`}
+        ORDER BY "at" DESC, "id" DESC LIMIT ${limit}`;
+      // An empty page is one row with the counts and no thread.
+      const rows = await tx.$queryRaw<
+        Array<{ counts: Record<Place, number> } & (ThreadRow | { id: null })>
+      >`
+        WITH placed AS MATERIALIZED (${threadsWhere(isWith(agentId))}), page AS (${described(userId, page)})
+        SELECT page.*, (
+          SELECT json_build_object(
+            'active', count(*) FILTER (WHERE "place" = 'active'),
+            'snoozed', count(*) FILTER (WHERE "place" = 'snoozed'),
+            'settled', count(*) FILTER (WHERE "place" = 'settled')
+          ) FROM placed
+        ) AS "counts"
+        FROM (SELECT 1) one LEFT JOIN page ON true
+        ORDER BY page."at" DESC, page."id" DESC`;
+      return {
+        threads: rows.filter((row) => row.id !== null),
+        counts: rows[0]?.counts ?? { active: 0, snoozed: 0, settled: 0 },
+      };
+    },
+
+    find: async (userId: string, conversationId: string) => {
+      const threads = described(userId, threadsWhere(isThread(conversationId)));
+      return (await tx.$queryRaw<Array<ThreadRow>>`${threads}`).at(0);
+    },
+
+    /**
+     * Something wakes the thread: a person wrote or woke it, or its work waits for one.
+     * Whatever put it aside is over, so an old snooze can never come back.
+     */
+    wake: async (conversationId: string) => {
+      await tx.$executeRaw`
+        UPDATE "conversation" c
+        SET "active_at" = ${NOW}, "put_aside_at" = NULL, "put_aside_by" = NULL, "snoozed_until" = NULL,
+          "revision" = "revision" + 1
+        WHERE ${isThread(conversationId)}`;
+    },
+
+    /**
+     * Work ended, which begins the quiet time, and whoever has not seen that sees an older thread.
+     * Not when it began in a thread that was settled.
+     */
+    rest: async (conversationId: string, runId: string) => {
+      await tx.$executeRaw`
+        UPDATE "conversation" c SET "active_at" = ${NOW}, "revision" = "revision" + 1
+        FROM "run" r
+        WHERE ${isThread(conversationId)} AND r."workspace_id" = c."workspace_id" AND r."id" = ${runId}::uuid
+          AND NOT (${SETTLES_AT} <= clock_timestamp() AND r."created_at" >= ${SETTLES_AT})`;
+    },
+
+    /** An agent settled its thread for when its reply ends, and this run never got there. */
+    unsettle: async (conversationId: string, runId: string) => {
+      await tx.$executeRaw`
+        UPDATE "conversation" c SET "put_aside_at" = NULL, "put_aside_by" = NULL
+        FROM "run" r
+        WHERE ${isThread(conversationId)} AND r."workspace_id" = c."workspace_id" AND r."id" = ${runId}::uuid
+          AND c."snoozed_until" IS NULL AND c."put_aside_at" > r."created_at"`;
+    },
+
+    /** Snoozes the thread until then, or settles it. A snooze that is over still counts as activity. */
+    putAside: async (conversationId: string, by: string, snoozedUntil: Date | null) => {
+      await tx.$executeRaw`
+        UPDATE "conversation" c
+        SET "active_at" = ${QUIET_SINCE}, "put_aside_at" = ${NOW}, "put_aside_by" = ${by}::uuid,
+          "snoozed_until" = ${snoozedUntil?.toISOString() ?? null}::timestamptz, "revision" = "revision" + 1
+        WHERE ${isThread(conversationId)}`;
+    },
+
+    /** Leaves the quiet time as it was before, unlike `wake`. */
+    takeBack: async (conversationId: string) => {
+      await tx.$executeRaw`
+        UPDATE "conversation" c
+        SET "put_aside_at" = NULL, "put_aside_by" = NULL, "snoozed_until" = NULL, "revision" = "revision" + 1
+        WHERE ${isThread(conversationId)}`;
+    },
+
+    rename: (conversationId: string, title: string | null) =>
+      tx.conversation.updateMany({ where: { workspaceId, id: conversationId }, data: { title } }),
+
+    /** Everyone who can use this public agent, and so open its shared threads. */
+    people: (agentId: string) => tx.$queryRaw<Array<Person>>`
+      SELECT u."id" AS "userId", u."name" FROM "user" u
+      WHERE u."id" IN (SELECT agent_people(${agentId}::uuid)) ORDER BY u."name", u."id"`,
+
+    /** Returns whether that made someone an owner. An agent can still work for someone who left. */
+    addOwner: async (conversationId: string, userId: string) => {
+      const count = await tx.$executeRaw`
+        INSERT INTO "thread_owner" ("workspace_id", "conversation_id", "user_id")
+        SELECT "workspace_id", ${conversationId}::uuid, "user_id" FROM "membership"
+        WHERE "workspace_id" = ${workspaceId}::uuid AND "user_id" = ${userId}::uuid
+        ON CONFLICT DO NOTHING`;
+      return count === 1;
+    },
+
+    /** Returns whether they were one. */
+    removeOwner: async (conversationId: string, userId: string) => {
+      const { count } = await tx.threadOwner.deleteMany({
+        where: { workspaceId, conversationId, userId },
+      });
+      return count === 1;
+    },
+  };
+}

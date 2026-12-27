@@ -59,7 +59,8 @@ export async function transition<T>(
   return result;
 }
 
-async function settleTask({ tasks, runs, requests }: WorkspaceRecords, conversationId: string) {
+async function settleTask(records: WorkspaceRecords, conversationId: string) {
+  const { tasks, runs, requests } = records;
   const edge = await tasks.of(conversationId);
   if (!edge || edge.endedAt) {
     return;
@@ -89,6 +90,12 @@ async function settleTask({ tasks, runs, requests }: WorkspaceRecords, conversat
     endedAt: ended ? new Date() : null,
     resultPosition: ended ? await tasks.lastReply(run.id) : null,
   });
+  // Nobody sees the thread of a task in a list. What waits for a person there wakes the caller. An
+  // open card did that when it opened, and someone can have snoozed the caller since.
+  if (next.state === "waiting" && next.waitingFor !== "request") {
+    const caller = edge.callerConversationId;
+    await records.asThreadReader(caller, () => records.threads.wake(caller));
+  }
   await tasks.notify(edge.callerConversationId);
 }
 
@@ -149,6 +156,8 @@ async function wake(
     throw new Problem("not_found");
   }
   const parent = await tasks.of(conversationId);
+  // Until now the thread was at work, however long the tasks took.
+  await records.threads.rest(conversationId, run.id);
   await runs.start(
     { userId: source.forId, version: agent.number },
     { conversationId, runId: randomUUID() },

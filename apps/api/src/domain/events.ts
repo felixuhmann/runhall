@@ -41,6 +41,11 @@ export type WorkspaceEvent =
       kind: "agent.roles_changed";
       detail: { agentId: string; reads: Array<string>; edits: Array<string> };
     }
+  /** `userId` owns the thread now. `from` gave up their place for that, or is null. */
+  | {
+      kind: "thread.assigned";
+      detail: { conversationId: string; userId: string; from: string | null };
+    }
   | { kind: "models.connection_saved"; detail: Connection }
   | { kind: "models.connection_removed"; detail: Connection }
   | {

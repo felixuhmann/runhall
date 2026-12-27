@@ -10,6 +10,7 @@ import { enter } from "./gate.ts";
 import { Problem } from "./problem.ts";
 import type { Actor, Runtime } from "./runtime.ts";
 import { transition } from "./tasks.ts";
+import { wakeWithAbove } from "./threads.ts";
 import { settingOf } from "./tools/registry.ts";
 
 interface Target {
@@ -229,6 +230,8 @@ export async function decide(
         return null;
       }
       const forId = await records.requests.forId(requestId);
+      const allowed =
+        input.decision === "allow" ? await grantFor(records, request, input, actor.id) : null;
       await transition(records, conversationId, () =>
         resume(
           records,
@@ -240,11 +243,12 @@ export async function decide(
           },
         ),
       );
-      return input.decision === "allow" ? grantFor(records, request, input, actor.id) : null;
+      return allowed;
     });
     if (grant) {
       await records.toolRules.allow(grant);
     }
+    await wakeWithAbove(records, conversationId);
     return describe(records, requestId);
   });
 }

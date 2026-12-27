@@ -20,7 +20,6 @@ import {
 import {
   ask,
   followConversation,
-  listConversations,
   listMentions,
   readConversation,
   readStepResults,
@@ -58,6 +57,7 @@ import {
   setPageAccess,
   trashPage,
 } from "../services/pages.ts";
+import { listThreadPeople, listThreads, organizeThread, readThread } from "../services/threads.ts";
 import {
   changeRole,
   invite,
@@ -205,6 +205,10 @@ export function registerRoutes(
   }
 
   signedIn(endpoints.me, (actor) => me(runtime, actor));
+  signedIn(endpoints.setTimeZone, async (actor, { input }) => {
+    await runtime.database.setTimeZone(actor.id, input.timeZone);
+    return null;
+  });
 
   open(endpoints.signUpPolicy, async () => ({ signUps: await signUpsOn(runtime.database) }));
   signedIn(endpoints.editInstallation, (actor, { input }) =>
@@ -328,7 +332,12 @@ export function registerRoutes(
   );
 
   signedIn(endpoints.conversations, (actor, { input, params }) =>
-    listConversations(runtime, actor, params.workspaceId, input),
+    listThreads(runtime, actor, params.workspaceId, input),
+  );
+  signedIn(endpoints.thread, (actor, { params }) => readThread(runtime, actor, params));
+  signedIn(endpoints.threadPeople, (actor, { params }) => listThreadPeople(runtime, actor, params));
+  signedIn(endpoints.organize, (actor, { input, params }) =>
+    organizeThread(runtime, actor, params, input),
   );
   signedIn(endpoints.modelChoices, (actor, { params }) =>
     listChoices(runtime, actor, params.workspaceId),

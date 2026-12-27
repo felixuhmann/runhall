@@ -5,8 +5,6 @@ import type {
   AskInput,
   AskModel,
   Conversation,
-  ConversationList,
-  ConversationsInput,
   SayInput,
   Mention,
   MentionChoice,
@@ -33,9 +31,6 @@ interface Target {
 const POLL_MS = 300;
 /** How often a shared thread is looked at while nothing runs, because someone else can write. */
 const IDLE_POLL_MS = 2000;
-
-/** How many conversations a list has at a time. */
-const LIST_LENGTH = 20;
 
 const beginsRun = new Set(["question", "results", "decided"]);
 
@@ -375,26 +370,6 @@ export async function say(
   });
 }
 
-/** Newest activity first. Row-level security leaves out what is only for others. */
-export function listConversations(
-  { database }: Runtime,
-  actor: Actor,
-  workspaceId: string,
-  { agentId, after }: ConversationsInput,
-): Promise<ConversationList> {
-  return enter(database, { userId: actor.id, workspaceId }, async ({ records }) => {
-    const found = await records.runs.conversations(actor.id, agentId, after, LIST_LENGTH + 1);
-    const conversations = found
-      .slice(0, LIST_LENGTH)
-      .map(({ at, ...rest }) => ({ ...rest, at: at.toISOString() }));
-    const last = conversations.at(-1);
-    return {
-      conversations,
-      next: last && found.length > LIST_LENGTH ? { at: last.at, id: last.id } : null,
-    };
-  });
-}
-
 export function readConversation(
   { database }: Runtime,
   actor: Actor,
@@ -463,6 +438,7 @@ export async function continueTask(
       edge?.callerConversationId === conversationId && edge.conversationId && !edge.endedAt
         ? [edge.conversationId]
         : [];
+    let isContinued = false;
     for (const id of threads) {
       await records.asThreadReader(id, async () => {
         const run = await runs.hold(id);
@@ -481,7 +457,11 @@ export async function continueTask(
           delegateTo: null,
           by: actor.id,
         });
+        isContinued = true;
       });
+    }
+    if (isContinued) {
+      await records.threads.wake(conversationId);
     }
     return describe(records, conversationId);
   });
