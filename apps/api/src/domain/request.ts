@@ -11,9 +11,11 @@ export const cardOf = z.object({
 });
 type Named = Omit<z.infer<typeof cardOf>, "requestId">;
 
-/** A person decided. An allowed call has not run yet. */
+/** Someone decided. An allowed call has not run yet. */
 export const decided = cardOf.extend({
   by: z.uuid(),
+  /** The person that an agent works for which answered. Null when a person decided. */
+  for: z.uuid().nullable(),
   decision: z.discriminatedUnion("kind", [
     z.object({
       kind: z.literal("answer"),
@@ -40,6 +42,17 @@ const NOTE = "Note from Runhall, not from a person: ";
 export const handedBackMessage =
   NOTE +
   "The person who took over has handed the computer back or was idle for five minutes. Check the page and continue.";
+
+/**
+ * Whether the agent asked someone by name. What it called the tool with says so, because the card
+ * forgets a person who left.
+ */
+export const isForPerson = (input: unknown) =>
+  z.object({ person: z.string().optional() }).parse(input).person !== undefined;
+
+/** Who said something for a person, as another agent reads it. */
+export const agentFor = (agent: string | undefined, person: string | undefined) =>
+  `Agent "${agent}", working for ${person}`;
 
 /** One step can call a tool several times, so its name alone would not say which call is meant. */
 const nameOf = ({ step, call }: Pick<Named, "step" | "call">) => `call ${call} in step ${step}`;
@@ -70,8 +83,10 @@ export function answersMessage(
   answers: ReadonlyArray<{ question: string; text: string }>,
   names: Names,
 ) {
+  const by = names?.get(card.by);
+  const who = card.for === null ? by : agentFor(by, names?.get(card.for));
   return [
-    `${names?.get(card.by)} answered your questions of ${nameOf(card)}:`,
+    `${who} answered your questions of ${nameOf(card)}:`,
     ...answers.flatMap(({ question, text }) => [`Question: ${question}`, `Answer: ${text}`]),
   ].join("\n");
 }

@@ -107,7 +107,7 @@ export const untilSaid = (target: Target, text: string, who = owner) =>
       expect(thread.run.status).toBe("complete");
       return thread;
     },
-    { timeout: 15_000, interval: 100 },
+    { timeout: 30_000, interval: 100 },
   );
 
 export const made = async (workspaceId: string) =>

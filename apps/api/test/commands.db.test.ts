@@ -29,6 +29,7 @@ import {
   stop,
   stored,
   unrestricted,
+  untilDelivered,
   untilRun,
   work,
 } from "./harness.ts";
@@ -98,6 +99,31 @@ async function left() {
 }
 
 describe.concurrent("a command of an agent", () => {
+  it("does not hide what a task asks meanwhile", async () => {
+    const { computer, ask } = await office();
+    const question = "Which month closes the books?";
+    const asks = { name: "ask_person", input: { questions: [{ question, choices: [] }] } };
+    const target = await ask([hand({ title: "Asks", task: steps([asks]) }), run("make")]);
+    await untilStarted(computer, "make");
+    await until(async () =>
+      expect((await read(mira, target)).tasks).toMatchObject([
+        { state: "waiting", reason: "request" },
+      ]),
+    );
+    // The question came while a call was open, so nobody heard it.
+    await untilDelivered(target);
+    const reports = async () =>
+      (await read(mira, target)).events.filter(({ kind }) => kind === "results");
+    await expect(reports()).resolves.toEqual([]);
+    computer.end("make");
+    await until(async () => expect(await reports()).toHaveLength(1));
+    await untilRun(mira, target, "complete");
+    await untilDelivered(target);
+    await expect(reports()).resolves.toHaveLength(1);
+    const heard = requestsAbout(`1. ${question}`);
+    expect(heard).toHaveLength(1);
+  });
+
   it("runs on its computer, and the model and the people read what came of it", async () => {
     const { computer, workspaceId, ask, home } = await office();
     const target = await ask([run("echo hi"), run("echo there")]);

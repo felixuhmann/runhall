@@ -27,7 +27,7 @@ export function isCounted(
   me: string,
   sent: DecideInput,
 ) {
-  if (by?.userId !== me) {
+  if (by?.id !== me) {
     return false;
   }
   switch (sent.decision) {

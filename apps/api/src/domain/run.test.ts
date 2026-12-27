@@ -64,7 +64,15 @@ const step = (messages: Array<ModelMessage>, reported: Partial<Step> = {}): RunE
 type Decision = Extract<RunEvent, { kind: "decided" }>["content"]["decision"];
 const decision = (made: Decision): RunEvent => ({
   kind: "decided",
-  content: { requestId: MIRA, step: 2, call: 1, tool: "ask_person", by: JAY, decision: made },
+  content: {
+    requestId: MIRA,
+    step: 2,
+    call: 1,
+    tool: "ask_person",
+    by: JAY,
+    for: null,
+    decision: made,
+  },
 });
 const summary = (text: string, upTo: number, reported: Partial<Step> = {}): RunEvent => ({
   kind: "summary",

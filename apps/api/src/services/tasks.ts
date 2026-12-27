@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { run as runContract, waitReason } from "@company/shared";
+import { requestContent, run as runContract, waitReason } from "@company/shared";
 import { commandId, stoppedReceipt } from "../domain/computer.ts";
 import { freeName } from "../domain/file.ts";
-import { STOPPED, UNKNOWN } from "../domain/request.ts";
+import { isForPerson, STOPPED, UNKNOWN } from "../domain/request.ts";
 import { attachedIn, replyOf } from "../domain/run.ts";
 import { stateOf } from "../domain/task.ts";
-import type { Reports } from "../domain/task.ts";
+import type { Question, Reports } from "../domain/task.ts";
 import type { ThreadJob } from "../repositories/queue.ts";
 import { OPEN } from "../repositories/run-records.ts";
 import type { RunKey } from "../repositories/run-records.ts";
@@ -134,6 +134,30 @@ async function filesOfTask({ runs, files }: WorkspaceRecords, task: Task, conver
   return sent;
 }
 
+/**
+ * What these tasks ask that whoever handed them over may answer, by the ID of the task. A person
+ * decides about approvals, and answers what the agent asked them by name. A task further down asks
+ * its own caller. Needs the access of the caller, who hears nothing of a task it can no longer open.
+ */
+export async function questionsOf({ requests, runs }: WorkspaceRecords, group: Array<Task>) {
+  const asked = new Map<string, Array<Question>>();
+  for (const { id, state, waitingFor, conversationId } of group) {
+    if (state === "waiting" && waitingFor === "request" && conversationId) {
+      const open = (await requests.questions(conversationId)).flatMap((it) => {
+        const shown = requestContent.parse(it.content);
+        return shown.kind === "questions" && !isForPerson(it.input)
+          ? [{ requestId: it.id, questions: shown.questions }]
+          : [];
+      });
+      if (open.length > 0 && (await runs.thread(conversationId))) {
+        asked.set(id, open);
+      }
+    }
+  }
+  return asked;
+}
+
+/** Once no task of the group works. A question wakes the caller too, but only once. */
 async function wake(
   records: WorkspaceRecords,
   conversationId: string,
@@ -143,8 +167,15 @@ async function wake(
 ) {
   const { tasks, runs } = records;
   const done = group.filter((task) => task.endedAt);
-  if (!done.length || group.some((task) => task.state === "working")) {
+  if (group.some((task) => task.state === "working")) {
     return;
+  }
+  const asked = await questionsOf(records, group);
+  if (!done.length) {
+    const told = asked.size > 0 && (await runs.questionsTold(conversationId));
+    if (!told || [...asked.values()].flat().every(({ requestId }) => told.has(requestId))) {
+      return;
+    }
   }
   const content: Reports = { done: [], waiting: [] };
   for (const task of group) {
@@ -154,6 +185,7 @@ async function wake(
         ...named,
         agent: task.waitingAgentId ?? task.agentId,
         reason: waitReason.parse(task.waitingFor),
+        questions: asked.get(task.id) ?? [],
       });
     } else {
       const state = task.conversationId && task.state === "complete" ? "complete" : "stopped";
@@ -169,7 +201,10 @@ async function wake(
   // A new question can finish before this group arrives. Its request has its own five places.
   const source =
     run.id === caller || OPEN.includes(run.status) ? run : await runs.requestOf(caller);
-  const handOffs = Math.max(source.handOffs, ...done.map((it) => it.handOffs));
+  const handOffs = Math.max(
+    source.handOffs,
+    ...group.flatMap((it) => (it.endedAt || asked.has(it.id) ? it.handOffs : [])),
+  );
   const event = { kind: "results" as const, content };
   if (OPEN.includes(run.status)) {
     await runs.setHandOffs(run.id, handOffs);

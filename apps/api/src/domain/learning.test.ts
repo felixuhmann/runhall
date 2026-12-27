@@ -49,6 +49,7 @@ const decides = (by: string, at: number, isAnswer: boolean): RunEvent => ({
     call: 1,
     tool: "ask_person",
     by,
+    for: null,
     decision: isAnswer
       ? { kind: "answer", answers: [{ question: "Which?", text: "May" }] }
       : { kind: "allow" },
@@ -96,6 +97,7 @@ it("counts the reason of whoever declined, and not a bare No", () => {
       call: 1,
       tool: "create_skill",
       by: JAY,
+      for: null,
       decision: { kind: "decline", reason },
     },
   });

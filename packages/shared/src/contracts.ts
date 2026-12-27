@@ -608,17 +608,20 @@ const startedSkills = z.array(runSkill);
  */
 export const conversationEvent = z.discriminatedUnion("kind", [
   z.object({ position, kind: z.literal("task"), text: z.string(), by: id, for: id, files }),
-  /** The tasks of the run `runId` whose results came back here, and those that still wait. */
+  /**
+   * The tasks of the run `runId` whose results came back here, and those that still wait: with a
+   * question that the agent here may answer, for the decision of a person, or paused.
+   */
   z.object({
     position,
     kind: z.literal("results"),
     runId: id,
     done: z.array(z.object({ taskId: id, state: z.enum(["complete", "stopped"]), files })),
-    waiting: z.array(id),
+    waiting: z.array(z.object({ taskId: id, state: z.enum(["asks", "undecided", "paused"]) })),
   }),
   /** A call that changes something has ended. Null when the change shows elsewhere or not at all. */
   z.object({ position, kind: z.literal("result"), change: change.nullable() }),
-  /** A person decided about a card. */
+  /** Someone decided about a card. */
   z.object({ position, kind: z.literal("decided"), runId: id, requestId: id }),
   z.object({
     position,
@@ -759,8 +762,11 @@ export const requestCard = z.object({
   asked: z.string().nullable(),
   since: instant,
   state: z.enum(["open", "answered", "allowed", "declined", "closed"]),
-  /** Null while it is open, and when a message or Stop closed it. */
-  by: z.object({ userId: id, name: z.string() }).nullable(),
+  /**
+   * A person, or for a question the agent that handed over the work. Null while it is open, and when
+   * a message or Stop closed it.
+   */
+  by: z.object({ id, name: z.string() }).nullable(),
   at: instant.nullable(),
   answers: z.array(z.string()).nullable(),
   allowance: allowance.nullable(),

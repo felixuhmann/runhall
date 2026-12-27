@@ -93,7 +93,9 @@ it("keeps short answers under their agents and explains who still waits", () => 
         { agent: "a", title: "Figures", taskId: "1", state: "complete", text: "Twelve.", files },
         { agent: "b", title: "Report", taskId: "2", state: "stopped", text: "", files: [] },
       ],
-      waiting: [{ agent: "c", title: "Review", taskId: "3", reason: "model_failed" }],
+      waiting: [
+        { agent: "c", title: "Review", taskId: "3", reason: "model_failed", questions: [] },
+      ],
     },
     new Map([
       ["a", "Finance"],
@@ -107,4 +109,39 @@ it("keeps short answers under their agents and explains who still waits", () => 
   expect(text).toContain("Writer · Report · stopped · task 2\nIt wrote nothing.");
   expect(text).toContain("Legal · Review (model failed)");
   expect(text).not.toContain("Read the rest");
+});
+
+it("shows what a task asks with its choices, and does not call the work done", () => {
+  const asking = {
+    agent: "a",
+    title: "Figures",
+    taskId: "1",
+    reason: "request" as const,
+    questions: [
+      {
+        requestId: "q",
+        questions: [
+          { question: "Which month?", choices: ["May", "June"] },
+          { question: "Which year?", choices: [] },
+        ],
+      },
+    ],
+  };
+  const text = resultsMessage({ done: [], waiting: [asking] }, new Map([["a", "Finance"]]));
+  expect(text).toContain(
+    "## Finance · Figures · asks · task 1 · question q\n1. Which month? (May / June)\n2. Which year?",
+  );
+  expect(text).toContain("The people here see these questions on a card too");
+  expect(text).not.toContain("Still waiting for a person");
+  expect(text).not.toContain("is done");
+  const done = { ...asking, state: "complete" as const, text: "42", files: [] };
+  const mixed = resultsMessage({ done: [done], waiting: [asking] }, new Map());
+  expect(mixed).toContain("Some tasks are still waiting.");
+  expect(resultsMessage({ done: [done], waiting: [] }, new Map())).not.toContain("still waiting");
+  const decision = resultsMessage(
+    { done: [], waiting: [{ ...asking, questions: [] }] },
+    new Map([["a", "Finance"]]),
+  );
+  expect(decision).toContain("Still waiting for a person: Finance · Figures (a card is open).");
+  expect(decision).not.toContain("give it with tasks");
 });

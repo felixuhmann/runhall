@@ -63,11 +63,11 @@ const result = (
 });
 const allows = (of: ReturnType<typeof card>): RunEvent => ({
   kind: "decided",
-  content: { ...of, by: JAY, decision: { kind: "allow" } },
+  content: { ...of, by: JAY, for: null, decision: { kind: "allow" } },
 });
 const declines = (of: ReturnType<typeof card>, reason: string | null = null): RunEvent => ({
   kind: "decided",
-  content: { ...of, by: JAY, decision: { kind: "decline", reason } },
+  content: { ...of, by: JAY, for: null, decision: { kind: "decline", reason } },
 });
 const made = (of: ReturnType<typeof card>, refusal?: string): RunEvent => ({
   kind: "made",
@@ -174,6 +174,7 @@ describe("a card in the history", () => {
       content: {
         ...card(ONE),
         by: JAY,
+        for: null,
         decision: { kind: "answer", answers: [{ question: "Which month?", text: "May" }] },
       },
     };

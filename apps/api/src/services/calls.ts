@@ -288,7 +288,7 @@ async function settleOne(
       kind: "result",
       content: { step, toolCallId, tool, output: answer.output, waitsFor },
     });
-    if (last && (await tasks.open(job.conversationId)).some((task) => task.endedAt)) {
+    if (last && (await tasks.open(job.conversationId)).some((it) => it.state !== "working")) {
       await tasks.notify(job.conversationId);
     }
   }

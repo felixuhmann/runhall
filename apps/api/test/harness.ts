@@ -418,6 +418,21 @@ export const jobsOf = ({ conversationId }: Target) =>
       SELECT data, state::text FROM pgboss.job WHERE singleton_key LIKE ${"%" + conversationId}`,
   );
 
+/** Waits until nothing that a task told this thread is on its way. */
+export const untilDelivered = ({ conversationId }: Target) =>
+  vi.waitFor(
+    async () => {
+      const jobs = await unrestricted(
+        (tx) => tx.$queryRaw<Array<{ state: string }>>`
+          SELECT state::text FROM pgboss.job WHERE name = 'threads' AND data->>'kind' = 'deliver'
+            AND data->>'conversationId' = ${conversationId}`,
+      );
+      expect(jobs.length).toBeGreaterThan(0);
+      expect(jobs.filter(({ state }) => state !== "completed")).toEqual([]);
+    },
+    { timeout: 40_000, interval: 100 },
+  );
+
 /** Fails at once when the run ends or pauses in another way. */
 export async function untilRun(
   asker: Person,

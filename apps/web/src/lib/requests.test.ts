@@ -2,7 +2,7 @@ import type { RequestCard } from "@company/shared";
 import { describe, expect, it } from "vite-plus/test";
 import { choiceOf, isCounted, mergeRequests, outcomeOf, stepIn } from "./requests.ts";
 
-const mira = { userId: "aaaaaaaa-6f0c-4d0e-9d3b-0a4a3c1f7e11", name: "Mira" };
+const mira = { id: "aaaaaaaa-6f0c-4d0e-9d3b-0a4a3c1f7e11", name: "Mira" };
 const task = "4d1c5a4e-6f0c-4d0e-9d3b-0a4a3c1f7e11";
 const top = "5d1c5a4e-6f0c-4d0e-9d3b-0a4a3c1f7e11";
 const card = (part: Partial<RequestCard> = {}): RequestCard => ({
@@ -70,13 +70,13 @@ describe("a decision", () => {
 
   it("counts only when the card has it from this person", () => {
     const declined = decided({ state: "declined", reason: "Not now" });
-    expect(isCounted(declined, mira.userId, no)).toBe(true);
-    expect(isCounted(declined, mira.userId, { ...no, reason: "Never" })).toBe(false);
-    expect(isCounted(declined, mira.userId, yes)).toBe(false);
+    expect(isCounted(declined, mira.id, no)).toBe(true);
+    expect(isCounted(declined, mira.id, { ...no, reason: "Never" })).toBe(false);
+    expect(isCounted(declined, mira.id, yes)).toBe(false);
     expect(isCounted(declined, top, no)).toBe(false);
     const answered = decided({ kind: "question", state: "answered", answers: ["May"] });
-    expect(isCounted(answered, mira.userId, { decision: "answer", answers: ["May"] })).toBe(true);
-    expect(isCounted(answered, mira.userId, { decision: "answer", answers: ["June"] })).toBe(false);
+    expect(isCounted(answered, mira.id, { decision: "answer", answers: ["May"] })).toBe(true);
+    expect(isCounted(answered, mira.id, { decision: "answer", answers: ["June"] })).toBe(false);
   });
 });
 

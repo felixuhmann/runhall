@@ -696,7 +696,7 @@ it("shows which tasks came back where the agent speaks again, also in the middle
       step(4, { text: "Asked." }),
       { ...back, runId: second.id, position: 5, waiting: [] },
       step(6, { lookups: [search] }),
-      { ...back, runId: second.id, position: 7, waiting: [taskId] },
+      { ...back, runId: second.id, position: 7, waiting: [{ taskId, state: "paused" as const }] },
       step(8, { text: "Together." }),
     ],
     { ...second, status: "complete" },
