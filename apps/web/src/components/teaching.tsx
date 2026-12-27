@@ -128,6 +128,8 @@ export function Teach({
             icon={Circle}
             variant="outline"
             pending={start.isPending}
+            // Cancel gives the computer back, and would take it from the next recording.
+            disabled={cancel.isPending}
             onClick={() => {
               forget();
               start.mutate();

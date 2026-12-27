@@ -478,6 +478,9 @@ python3 -m http.server 8809 --bind 127.0.0.1 2>/tmp/site.log`;
   await teach.click();
   await expect(recorded).toContainText("Recording 0:");
   await screen.getByRole("button", { name: "Cancel" }).click();
+  // Someone who has control already can type at once too.
+  await screen.getByRole("button", { name: "Take over" }).click();
+  await expect(screen.locator("canvas")).toBeFocused();
   await teach.click();
 
   await expect(recorded).toContainText("1 action");
