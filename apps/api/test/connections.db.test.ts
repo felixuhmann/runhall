@@ -390,25 +390,34 @@ it("does not repeat a dispatch, limits replies, propagates progress and stops", 
   expect(await call(run)).toEqual({ kind: "failed", text: "Refused [redacted]" });
   fixture.answer = "progress";
   const progress: Array<number> = [];
-  const brief = openToolCaller({ ...options, limits: { toolSilence: 300 } });
+  const brief = openToolCaller({ ...options, limits: { toolSilence: 2000 } });
   onTestFinished(brief.close);
   const ready = await proposal(run);
   const controller = new AbortController();
   const send = (target: typeof caller, stop = signal()) =>
     target.call(run, ready, hello, stop, commit, (n) => progress.push(n));
   expect(await send(brief)).toMatchObject({ kind: "success" });
-  expect(progress).toContain(5);
+  expect(progress).toContain(30);
   fixture.answer = "silent";
-  expect(await send(brief)).toMatchObject({ kind: "unknown" });
-  expect(fixture.calls).toHaveLength(7);
+  const received = (count: number) =>
+    vi.waitFor(() => expect(fixture.calls).toHaveLength(count), { timeout: 10_000 });
+  const silent = send(brief);
+  await received(7);
+  expect(await silent).toMatchObject({ kind: "unknown" });
   const stopped = send(caller, controller.signal);
-  await vi.waitFor(() => expect(fixture.calls).toHaveLength(8));
+  await received(8);
   controller.abort();
   expect(await stopped).toMatchObject({ kind: "unknown" });
-  fixture.answer = "progress";
-  const bounded = openToolCaller({ ...options, limits: { toolTotal: 240 } });
+  // A server that keeps reporting progress is still subject to the total limit.
+  fixture.answer = "busy";
+  progress.length = 0;
+  const bounded = openToolCaller({ ...options, limits: { toolTotal: 2000 } });
   onTestFinished(bounded.close);
-  expect(await send(bounded)).toMatchObject({ kind: "unknown" });
+  const busy = send(bounded);
+  await received(9);
+  expect(await busy).toMatchObject({ kind: "unknown" });
+  expect(progress).toContain(1);
+  expect(fixture.calls).toHaveLength(9);
 });
 
 it("uses the legacy session, refuses incomplete lists, and deletes grants with their owners", async () => {
@@ -882,7 +891,6 @@ describe("connected tools in an agent run", () => {
     const thread = { workspaceId, conversationId: randomUUID() };
     try {
       await owner.ask(endpoints.ask, thread, {
-        files: [],
         agentId: privateId,
         model,
         question,

@@ -385,9 +385,11 @@ export function mailServer() {
         return;
       case "silent":
         return;
+      case "busy":
       case "progress": {
+        const last = state.answer === "busy" ? Infinity : 30;
         response.writeHead(200, { "content-type": "text/event-stream" });
-        for (let progress = 1; progress <= 5 && !response.destroyed; progress++) {
+        for (let progress = 1; progress <= last && !response.destroyed; progress++) {
           response.write(
             "data: " +
               JSON.stringify({
