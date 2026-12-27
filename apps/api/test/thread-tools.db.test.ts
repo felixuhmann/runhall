@@ -372,9 +372,7 @@ it("says the same about every thread an agent may not open", async () => {
   }
   const { results } = await use({}, start("Hello", legal), start("Hello", randomUUID()));
   expect(results).toEqual(
-    Array.from({ length: 2 }, () =>
-      JSON.stringify("You cannot use that agent. No thread was started."),
-    ),
+    Array.from({ length: 2 }, () => "You cannot use that agent. No thread was started."),
   );
   const after = await stored(workspaceId);
   const written = (it: typeof after) =>

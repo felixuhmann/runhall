@@ -652,7 +652,7 @@ describe.concurrent("a skill with files", () => {
     const on = await addSkill(mira, workspaceId, listed, script);
     await mira.ask(endpoints.setSkillForAll, on, { forAll: true });
     const { skillId } = await addSkill(mira, workspaceId, started, script);
-    const question = steps([run("echo hi")]);
+    const question = steps([run("echo started")]);
     const target = await askNew(mira, workspaceId, question, agentId, [skillId]);
     await untilRun(mira, target, "complete");
     expect([...computer.folders.keys()]).toEqual([folder(target, { skillId }, started)]);
@@ -767,7 +767,7 @@ describe.concurrent("a computer that is off", () => {
   it("is what the model and the people read, and nothing ran", async () => {
     const { computer, ask } = await office();
     computer.close();
-    const target = await ask([run("echo hi")]);
+    const target = await ask([run("echo nowhere")]);
     await expect(changesOf(target)).resolves.toMatchObject([
       { outcome: { kind: "not_run", problem: "docker_away" } },
     ]);

@@ -13,10 +13,13 @@ describe("a loaded skill", () => {
       text: "Go",
       files: ["notes.md (1,200 bytes)", "scripts/check.sh (1,200 bytes, script)"],
       note: expect.stringMatching(
-        /^For run_command, they are in skills\/1-2\/report .* your own copy/u,
+        /^For run_command, its files are in skills\/1-2\/report .* your own copy/u,
       ),
     });
     expect(loadedSkill(report, { body: "Go", files: [] })).not.toHaveProperty("note");
+    expect(loadedSkill(report, { body: "Go", files }, 0, ["Needs Gmail."]).note).toMatch(
+      /^Needs Gmail\. .* its files are in skills\//u,
+    );
   });
 
   it("counts by folder what comes after the first 100 files", () => {
