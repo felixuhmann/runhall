@@ -6,7 +6,7 @@ import { LeaveGuard } from "@/components/leave-guard";
 import { useShell } from "@/hooks/use-shell";
 import { call, codeOf } from "@/lib/api";
 import { NEW_PAGE_TITLE, pagePath } from "@/lib/pages";
-import { pageQuery, pagesQuery, revisionsQuery } from "@/lib/queries";
+import { pageQuery, pagesQuery, revisionsQuery, sendAndShow } from "@/lib/queries";
 import { DocumentEditor } from "./document-editor.tsx";
 import { DraftNotice, useDraft } from "./draft.tsx";
 import { EditorItems } from "./menu.tsx";
@@ -81,13 +81,13 @@ function useSave(pageId: string) {
   const current = pageQuery(workspace.id, pageId);
   const { mutateAsync } = useMutation({
     mutationFn: ({ input, isLast }: { input: SavePageInput; isLast: boolean }) =>
-      call(endpoints.savePage, { workspaceId: workspace.id, pageId }, input, undefined, isLast),
-    onSuccess: async (saved) => {
-      // An answer still on its way could be older than this one.
-      await client.cancelQueries(current);
-      client.setQueryData(current.queryKey, saved);
+      sendAndShow(client, current, () =>
+        call(endpoints.savePage, { workspaceId: workspace.id, pageId }, input, undefined, isLast),
+      ),
+    onSuccess: (saved) => {
+      const { title } = client.getQueryData(current.queryKey) ?? saved;
       client.setQueryData(pagesQuery(workspace.id).queryKey, (pages) =>
-        pages?.map((listed) => (listed.id === pageId ? { ...listed, title: saved.title } : listed)),
+        pages?.map((listed) => (listed.id === pageId ? { ...listed, title } : listed)),
       );
       void client.invalidateQueries(revisionsQuery(workspace.id, pageId));
     },

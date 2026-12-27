@@ -20,6 +20,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
+import type { DataTag, QueryKey } from "@tanstack/react-query";
 import { call, codeOf, reasonOf, signIn, verifyEmail } from "./api.ts";
 import { mergeResponse } from "./conversations.ts";
 import { withoutSeen } from "./inbox.ts";
@@ -147,29 +148,47 @@ export function useTrashIssue(workspaceId: string, number: number) {
 }
 
 /**
- * Changes one issue without loading the whole workspace again. Changes to it run one after another, so
- * the last answer is the newest.
+ * Sends a change and shows its answer. When something else arrived meanwhile or is still loading,
+ * nobody can tell which of the two is newer, so it loads again instead.
  */
+export async function sendAndShow<Data>(
+  client: QueryClient,
+  { queryKey }: { queryKey: DataTag<QueryKey, Data, Error> },
+  send: () => Promise<Data>,
+): Promise<Data> {
+  const before = client.getQueryState(queryKey);
+  const saved = await send();
+  const now = client.getQueryState(queryKey);
+  if (now?.dataUpdateCount === before?.dataUpdateCount && now?.fetchStatus !== "fetching") {
+    client.setQueryData<Data>(queryKey, saved);
+  } else {
+    await client.invalidateQueries({ queryKey });
+  }
+  return saved;
+}
+
+/** Changes one issue without loading the whole workspace again. Changes to it run one after another. */
 export function useIssueChange<Input>(
   workspaceId: string,
   number: number,
   mutationFn: (input: Input) => Promise<Issue>,
+  /** Runs also when the screen is gone, and once the issue has loaded again. */
+  onRefused?: (error: Error) => void,
 ) {
   const client = useQueryClient();
   const current = issueQuery(workspaceId, String(number));
   return useMutation({
-    mutationFn,
+    mutationFn: (input: Input) => sendAndShow(client, current, () => mutationFn(input)),
     scope: { id: `issue ${workspaceId} ${number}` },
-    onSuccess: async (saved) => {
-      // An answer still on its way could be older than this one.
-      await client.cancelQueries(current);
-      client.setQueryData(current.queryKey, saved);
+    onSuccess: () => {
       void client.invalidateQueries(issuesQuery(workspaceId));
     },
     onError: async (error) => {
       if (codeOf(error)) {
-        await client.invalidateQueries(current);
+        // Also when its screen is gone, because the reason stands in the activity.
+        await client.invalidateQueries({ queryKey: current.queryKey, refetchType: "all" });
       }
+      onRefused?.(error);
     },
   });
 }

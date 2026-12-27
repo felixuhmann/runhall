@@ -7,6 +7,7 @@ import {
   choose,
   confirm,
   createWorkspace,
+  delayAnswer,
   heading,
   loseAnswer,
   newPerson,
@@ -472,6 +473,36 @@ test("a save that meets a newer version keeps the draft until its writer decides
   await expect(mira.getByRole("alert")).toContainText("Ana Rivera saved version");
   await button(mira, "Discard my changes").click();
   await expect(textOf(mira)).toHaveText("We launch on May 11. Or 12. Maybe.");
+});
+
+test("a save that is answered late never hides a newer version", async ({
+  team: { mira, ana, workspace },
+}) => {
+  await mira.goto(workspace + "/brain");
+  const plan = await seedPage(mira, "Plan", "We launch on May 4.");
+  await ana.goto(plan);
+  await expect(textOf(ana)).toHaveText("We launch on May 4.");
+  const url = `**/pages/${plan.split("/").at(-1)}`;
+  const save = await delayAnswer(ana, "PATCH", url);
+  await textOf(ana).fill("We launch in June.");
+  await ana.keyboard.press("ControlOrMeta+s");
+  await save.arrived;
+  await mira.goto(plan);
+  await expect(textOf(mira)).toHaveText("We launch in June.");
+  await textOf(mira).fill("We launch in July.");
+  await saveNow(mira);
+
+  // Coming back to a window loads what it shows again. This is still on its way when the save ends.
+  const reload = await delayAnswer(ana, "GET", url);
+  await ana.evaluate(() => {
+    document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+  });
+  await reload.arrived;
+  const answered = ana.waitForResponse((answer) => answer.request().method() === "PATCH");
+  save.release();
+  await answered;
+  reload.release();
+  await expect(textOf(ana)).toHaveText("We launch in July.");
 });
 
 test("leaving a page saves it first, and asks only when that fails", async ({ browser }) => {

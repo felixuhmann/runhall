@@ -4,7 +4,16 @@ import type { Page, Route } from "@playwright/test";
 import type { z } from "zod";
 import { endpoints } from "../packages/shared/src/index.ts";
 import type { createIssueInput } from "../packages/shared/src/index.ts";
-import { actOn, callApi, choose, confirm, heading, test, workspaceIn } from "./person.ts";
+import {
+  actOn,
+  callApi,
+  choose,
+  confirm,
+  delayAnswer,
+  heading,
+  test,
+  workspaceIn,
+} from "./person.ts";
 
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const textOf = (page: Page) => page.getByRole("textbox", { name: "Text", exact: true });
@@ -131,6 +140,81 @@ test("two people who change the same property at once both learn what happened",
   await expect(properties(ana).getByRole("alert")).toHaveCount(0);
   await expect(button(mira, "Priority: Low")).toBeVisible();
   await expect(button(mira, "Status: In progress")).toBeVisible();
+});
+
+test("an answer that comes late never hides what someone else did since", async ({
+  team: { mira, ana, workspace },
+}) => {
+  const address = await seed(mira, workspace, { body: "We launch on May 4." });
+  const url = "**/issues/1";
+  await mira.goto(address);
+  await ana.goto(address);
+  await expect(textOf(ana)).toHaveText("We launch on May 4.");
+
+  const change = await delayAnswer(ana, "PATCH", url);
+  await open(ana, "Priority");
+  await pick(ana, "High");
+  await change.arrived;
+  await set(mira, "Status", "In review");
+  await expect(button(ana, "Status: In review")).toBeVisible();
+  // Nothing repairs what the late answer does to the screen.
+  const later = await delayAnswer(ana, "GET", url);
+  change.release();
+  await later.arrived;
+  await expect(button(ana, "Status: In review")).toBeVisible();
+  later.release();
+  await expect(button(ana, "Priority: High")).toBeVisible();
+  await ana.unroute(url);
+
+  const save = await delayAnswer(ana, "PUT", "**/issues/1/text");
+  await textOf(ana).fill("We launch in June.");
+  await ana.keyboard.press("ControlOrMeta+s");
+  await save.arrived;
+  await expect(textOf(mira)).toHaveText("We launch in June.");
+  await textOf(mira).fill("We launch in July.");
+  await expect(saved(mira)).toBeVisible();
+  const line = activity(ana).getByText("Mira Klein changed the text");
+  await expect(line).toBeVisible();
+  const last = await delayAnswer(ana, "GET", url);
+  save.release();
+  await last.arrived;
+  await expect(line).toBeVisible();
+  last.release();
+  await expect(textOf(ana)).toHaveText("We launch in July.");
+});
+
+test("a change that is refused says so, wherever its author is by then", async ({
+  team: { mira, ana, workspace },
+}) => {
+  const address = await seed(mira, workspace, {});
+  await seed(mira, workspace, { title: "Second" });
+  await mira.goto(address);
+  await ana.goto(`${workspace}/issues/1`);
+  await open(ana, "Priority");
+  await set(mira, "Priority", "High");
+  await expect(activity(ana).getByRole("listitem")).toHaveCount(2);
+  const change = await delayAnswer(ana, "PATCH", "**/issues/1");
+  await pick(ana, "Low");
+  await change.arrived;
+  await open(ana, "Priority");
+  await ana.getByRole("menu").press("Escape");
+  await expect(ana.getByRole("menu")).toHaveCount(0);
+  change.release();
+  const refusal = "Mira Klein set priority to High. Your change was not saved.";
+  await expect(properties(ana).getByRole("alert")).toHaveText(refusal);
+
+  await open(ana, "Priority");
+  await set(mira, "Priority", "Urgent");
+  await expect(activity(ana).getByRole("listitem")).toHaveCount(3);
+  const next = await delayAnswer(ana, "PATCH", "**/issues/1");
+  await pick(ana, "Low");
+  await next.arrived;
+  await ana.getByRole("link", { name: "Previous issue" }).click();
+  await expect(titleOf(ana)).toHaveValue("Second");
+  next.release();
+  await expect(
+    ana.getByText("FOR-1: Mira Klein set priority to Urgent. Your change was not saved."),
+  ).toBeVisible();
 });
 
 test("a text that is not saved survives what others do", async ({

@@ -19,9 +19,9 @@ export type SaveState =
   | { kind: "failed"; error: unknown };
 
 /**
- * Saves a title and a text while someone writes them, one request at a time. A request that got no answer may still
- * have arrived, so it goes out again as it was before anything newer. The server answers a repeated
- * save the same way, and the writer never seems to compete with themselves.
+ * Saves a title and a text while someone writes them, one request at a time. A request that got no
+ * answer may still have arrived, so it goes out again as it was before anything newer. The server
+ * answers a repeated save the same way, and the writer never seems to compete with themselves.
  */
 export class Autosave<Saved extends PageTextInput & { revision: number }> {
   state: SaveState = { kind: "saved", at: null };
@@ -121,7 +121,11 @@ export class Autosave<Saved extends PageTextInput & { revision: number }> {
 
   /** Continues from a newer version, unless that would lose text. Returns whether it did. */
   adopt = (newer: Saved, isForced = false): boolean => {
-    if (newer.revision <= this.#saved.revision || (this.#isUnsaved && !isForced) || this.#running) {
+    if (
+      newer.revision <= this.#saved.revision ||
+      (this.#isUnsaved && !isForced) ||
+      this.state.kind === "saving"
+    ) {
       return false;
     }
     this.#stopTimers();

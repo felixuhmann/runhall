@@ -48,11 +48,12 @@ export function useDraft<Saved extends Version>({
   const state = useSyncExternalStore(autosave.subscribe, autosave.getState);
   const [start, setStart] = useState({ text: newest, caret });
 
+  // Also once a save has ended, because a version that arrives during it has to wait.
   useEffect(() => {
     if (autosave.adopt(newest)) {
       setStart({ text: newest, caret: handle.current?.caret() ?? null });
     }
-  }, [autosave, newest]);
+  }, [autosave, newest, state]);
 
   const isSaved = state.kind === "saved";
   useEffect(() => {

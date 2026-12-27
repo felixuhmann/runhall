@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { EventEmitter, once } from "node:events";
 import { expect, test as base } from "@playwright/test";
 import type { APIRequestContext, Browser, Page, PlaywrightWorkerArgs } from "@playwright/test";
 import type { z } from "zod";
@@ -245,6 +246,23 @@ export const loseAnswer = (page: Page, url: string) =>
     },
     { times: 1 },
   );
+
+/** Lets requests of this kind reach the server and keeps their answers until `release`. */
+export async function delayAnswer(page: Page, method: string, url: string) {
+  const signals = new EventEmitter();
+  const [arrived, released] = [once(signals, "arrived"), once(signals, "released")];
+  await page.route(url, async (route) => {
+    if (route.request().method() !== method) {
+      await route.fallback();
+      return;
+    }
+    const response = await route.fetch();
+    signals.emit("arrived");
+    await released;
+    await route.fulfill({ response });
+  });
+  return { arrived, release: () => signals.emit("released") };
+}
 
 /** Adds a page at the top level, or below another one, and returns its address. */
 export async function addPage(page: Page, title: string, text: string, parent?: string) {
