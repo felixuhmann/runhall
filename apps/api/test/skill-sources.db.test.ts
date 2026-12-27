@@ -321,7 +321,11 @@ it("requires confirmation to adopt a manually added server", async () => {
   const name = unique();
   const serverId = randomUUID();
   const address = modelServer.origin + "/mail";
-  await mira.ask(endpoints.addServer, { workspaceId, serverId }, { name, address, headers: {} });
+  await mira.ask(
+    endpoints.addServer,
+    { workspaceId, serverId },
+    { name, address, agentId: null, headers: {} },
+  );
   const from = upload(pluginFiles(name, address));
   const input = install(from, []);
   expect((await preview(from)).servers[0]?.previous).toEqual({ id: serverId, address });

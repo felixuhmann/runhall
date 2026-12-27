@@ -35,8 +35,20 @@ export interface Target {
   workspaceId: string;
   serverId: string;
 }
-type Installed = Server & { plugin: { id: string; name: string } | null };
+type Installed = Server & {
+  plugin: { id: string; name: string } | null;
+  agent: { id: string; actor: { name: string | null; face: string | null } } | null;
+};
 export type WithAccounts = Installed & { connections: Array<Grant> };
+
+/** An agent as far as its servers and accounts go. */
+interface Working {
+  id: string;
+  kind: "private" | "public";
+}
+/** A public agent has accounts of its own, and a private one uses those of its person. */
+const ownerIn = ({ id, kind }: Working): ToolOwner =>
+  kind === "public" ? { kind: "agent", agentId: id } : { kind: "me" };
 
 const ownerOf = (row: Grant): ToolOwner =>
   row.agentId
@@ -92,6 +104,11 @@ function view(runtime: Runtime, server: WithAccounts, owner?: ToolOwner): McpSer
     address,
     name,
     plugin: server.plugin,
+    agent: server.agent && {
+      id: server.agent.id,
+      name: server.agent.actor.name ?? "",
+      face: server.agent.actor.face ?? "",
+    },
     fallback: fallback ? summary(fallback) : null,
     accounts: accounts.map((row): ToolAccount => {
       const known = catalog.parse(row.catalog);
@@ -111,21 +128,27 @@ function view(runtime: Runtime, server: WithAccounts, owner?: ToolOwner): McpSer
   };
 }
 
-/** After checking edit access, read the accounts this agent would see. */
-export function serversFor(records: WorkspaceRecords, owner: ToolOwner, ids?: Array<string>) {
-  const list = () => records.connections.servers(ids);
+/** The servers one agent works with and the accounts it would use, after a check of access. */
+function serversFor(
+  records: WorkspaceRecords,
+  agent: Working,
+  owner: ToolOwner,
+  ids?: Array<string>,
+) {
+  const list = () => records.connections.servers({ agentId: agent.id, ...(ids && { ids }) });
   return owner.kind === "agent" ? records.actingAs(owner, list) : list();
 }
 
 /** Settings, the start of a run and the last check before sending use the same binding. */
 export async function chosenWith(
   records: WorkspaceRecords,
-  owner: ToolOwner,
+  agent: Working,
   chosen: ChosenTools,
   includeUnselected = false,
 ) {
+  const owner = ownerIn(agent);
   const ids = [...new Set(chosen.map((tool) => tool.serverId))];
-  const servers = await serversFor(records, owner, includeUnselected ? undefined : ids);
+  const servers = await serversFor(records, agent, owner, includeUnselected ? undefined : ids);
   const known = new Map(
     servers.map((server) => {
       const row = resolveConnection(server, owner);
@@ -192,8 +215,8 @@ export async function agentServers(runtime: Runtime, records: WorkspaceRecords, 
   if (!agent.canEdit) {
     throw new Problem("forbidden");
   }
-  const owner: ToolOwner = agent.kind === "public" ? { kind: "agent", agentId } : { kind: "me" };
-  const servers = await serversFor(records, owner);
+  const owner = ownerIn(agent);
+  const servers = await serversFor(records, agent, owner);
   return servers.map((server) => view(runtime, server, owner));
 }
 
@@ -211,23 +234,42 @@ export function listServers(
   });
 }
 
+/** Owners and admins manage what every agent has, and whoever can edit an agent what only it has. */
+async function checkManages({ records, role }: Entry, agentId: string | null) {
+  const allowed =
+    agentId === null
+      ? can(role, "servers.manage")
+      : (await records.agents.find(agentId))?.canEdit === true;
+  if (!allowed) {
+    throw new Problem("forbidden");
+  }
+}
+
 export async function addServer(
   runtime: Runtime,
   userId: string,
   { workspaceId, serverId }: Target,
-  input: { name: string; address: string; headers: Record<string, string> },
+  input: {
+    name: string;
+    address: string;
+    headers: Record<string, string>;
+    agentId: string | null;
+  },
 ) {
-  const request = { workspaceId, userId, action: "servers.manage" as const };
-  await enter(runtime.database, request, async () => undefined);
+  const request = { workspaceId, userId };
+  await enter(runtime.database, { ...request, lock: "shared" }, (entry) =>
+    checkManages(entry, input.agentId),
+  );
   const address = (
     await safeAddress(runtime, input.address).catch(() => {
       throw new Problem("server_unavailable");
     })
   ).href;
-  return enter(runtime.database, { ...request, lock: true }, async ({ records }) => {
+  return enter(runtime.database, { ...request, lock: true }, async (entry) => {
+    await checkManages(entry, input.agentId);
     return saveServer(
       runtime,
-      records,
+      entry.records,
       { workspaceId, serverId },
       { ...input, address, pluginId: null },
     );
@@ -239,7 +281,7 @@ async function saveServer(
   runtime: Runtime,
   records: WorkspaceRecords,
   { workspaceId, serverId }: Target,
-  input: Pick<Server, "address" | "name" | "pluginId"> & { headers: Record<string, string> },
+  input: Omit<Server, "workspaceId" | "id" | "headers"> & { headers: Record<string, string> },
 ) {
   const server = await records.connections.server(serverId);
   const data = {
@@ -248,17 +290,22 @@ async function saveServer(
     name: input.name,
     address: input.address,
     pluginId: input.pluginId,
+    agentId: input.agentId,
   };
   const headers = JSON.stringify(input.headers);
   if (!server) {
-    await records.connections.addServer({
+    const isNew = await records.connections.addServer({
       ...data,
       headers: sealKey(runtime.encryptionSecret, headerPlace(data), headers),
     });
+    if (!isNew) {
+      throw new Problem("already_created");
+    }
   } else if (
     server.name !== input.name ||
     server.address !== input.address ||
     server.pluginId !== input.pluginId ||
+    server.agentId !== input.agentId ||
     openKey(runtime.encryptionSecret, headerPlace(server), server.headers) !== headers
   ) {
     throw new Problem("already_created");
@@ -312,20 +359,21 @@ export async function installServer(
     runtime,
     records,
     { workspaceId, serverId: previous?.id ?? randomUUID() },
-    { name, address, pluginId: plugin.id, headers: {} },
+    { name, address, pluginId: plugin.id, agentId: null, headers: {} },
   );
 }
 
 export function removeServer(runtime: Runtime, userId: string, { workspaceId, serverId }: Target) {
-  return enter(
-    runtime.database,
-    { workspaceId, userId, action: "servers.manage", lock: true },
-    async ({ records }) => {
-      await records.connections.removeServer(serverId);
-      await records.plugins.removeEmpty();
-      return null;
-    },
-  );
+  return enter(runtime.database, { workspaceId, userId, lock: true }, async (entry) => {
+    const { connections, plugins } = entry.records;
+    const server = await connections.server(serverId);
+    if (server) {
+      await checkManages(entry, server.agentId);
+      await connections.removeServer(serverId);
+      await plugins.removeEmpty();
+    }
+    return null;
+  });
 }
 
 export async function checked(
@@ -346,6 +394,14 @@ export async function checked(
   const server = await records.connections.server(serverId);
   if (!server) {
     throw new Problem("not_found");
+  }
+  if (server.agentId) {
+    // Its own account when it is public, and that of the person when it is private.
+    const agent = await records.agents.find(server.agentId);
+    const only = agent && ownerIn(agent);
+    if (only?.kind !== owner.kind || (owner.kind === "agent" && owner.agentId !== agent?.id)) {
+      throw new Problem("forbidden");
+    }
   }
   const row = accountOf(server, owner);
   const repeated = !!(

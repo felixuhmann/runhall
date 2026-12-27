@@ -116,7 +116,7 @@ async function nextRequest(work: Work): Promise<boolean> {
     return {
       thread,
       agent,
-      connected: await toolsAtStart(records, reader, claim, agent),
+      connected: await toolsAtStart(records, claim, agent),
       open: {
         pending: await runs.pending(runId),
         due: await requests.due(claim.conversationId),

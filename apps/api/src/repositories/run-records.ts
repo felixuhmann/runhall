@@ -585,6 +585,7 @@ export function runRecords(
     agentOf: async (runId: string) => {
       const [found] = await tx.$queryRaw<
         Array<{
+          id: string;
           kind: "private" | "public";
           name: string;
           instructions: string;
@@ -598,7 +599,7 @@ export function runRecords(
           workspace: string;
         }>
       >`
-        SELECT c."agent_kind"::text AS "kind", a."name", v."instructions", v."number" AS version, v.tools, r.connected, r."for_id" AS "forId",
+        SELECT c."agent_id" AS "id", c."agent_kind"::text AS "kind", a."name", v."instructions", v."number" AS version, v.tools, r.connected, r."for_id" AS "forId",
           u."name" AS "person", coalesce(u."time_zone", w."time_zone") AS "timeZone",
           r."created_at" AS "beganAt",
           w."name" AS "workspace"

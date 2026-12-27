@@ -66,6 +66,7 @@ As a workspace operator, I want to add MCP servers so the framework can use new 
 2. Authenticate the runner and invoke the tool using the connection selected for this agent and connector. Only the workspace-scoped result can enter shared run history.
 3. A changed tool list refreshes discovery. An incompatible schema requires remapping. A tool-level error counts as a failed operation even if the transport succeeded.
 4. In Connections → Plugins, add a plugin from a public GitHub link or by upload. See each skill and server before choosing it, and each part that is left out with the reason. The list shows what every plugin brought. Removing one first names its skills, its servers and the agents that use them, then takes them all away.
+5. Add a server for every agent or for one agent only. Owners and admins add the first kind, and whoever can edit the agent the second, also in its **Settings → Tools**. The list names that agent. No other agent can list, choose or call the server, even one of the same person. Deleting the agent deletes its servers and their accounts.
 
 ## LINK-6 Expose memory through MCP
 
@@ -121,6 +122,7 @@ As an agent owner, I want Cleo to send from the sales mailbox and use the compan
 3. Set Cleo’s Gmail to sales@example.com and inherit the company calendar. Mira starts a shared draft and Jay answers Send. The customer sees sales@example.com. The same address applies after transfer and on a scheduled follow-up.
 4. If sales@example.com disconnects, fail the dependent step and identify the broken connection. Never silently substitute the workspace default or a teammate’s account. An authorized editor can explicitly remove the override to restore inheritance.
 5. Saving tools makes a version for subsequent runs. Changing an account applies at once. Revocation blocks further use by older versions. An agent-specific grant gives no unrelated agent, client or workspace direct access to that account.
+6. A server of one agent uses the account of this agent when it is public, and that of the person using it when it is private. The settings show which.
 
 ## LINK-11 Set default connections for shared work
 
@@ -133,3 +135,4 @@ As a workspace administrator, I want to configure company accounts once so share
 3. If no eligible connection exists, the affected operation fails with a setup or reconnect path. Other tools continue. A configured personal mailbox never fills the gap.
 4. If an account changes while a decision is open, invalidate the old send action and show the revised sender before accepting a new answer. A prior receipt keeps the original account. Reconcile uncertain delivery before retrying.
 5. An authorized administrator can replace or revoke a default without affecting other workspaces. Record the actor, changed account reference and time.
+6. A server of one agent has no default. Without an account of its own, its tools are unavailable and the settings offer to connect one.

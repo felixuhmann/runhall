@@ -754,7 +754,7 @@ export async function previewSkills(
   const found = await orRefuse(() => findSkills(runtime, input));
   const { commit, source, skills, skipped, plugin, servers } = found;
   return enter(runtime.database, shared(actor, workspaceId), async ({ records }) => {
-    const current = plugin ? await records.connections.servers() : [];
+    const current = plugin ? await records.connections.servers({ agentId: null }) : [];
     const rows = await records.skills.all();
     const choices: SkillPreview["skills"] = [];
     for (const item of skills) {
@@ -852,7 +852,7 @@ export async function installSkills(
     // Its servers are for everyone, also when its skills are Mine.
     const ours = servers.length || !isMine ? await save(null) : null;
     if (ours && servers.length) {
-      const current = await connections.servers();
+      const current = await connections.servers({ agentId: null });
       for (const server of servers) {
         await installServer(runtime, entry.records, workspaceId, current, ours, server);
       }

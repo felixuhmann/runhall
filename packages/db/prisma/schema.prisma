@@ -244,6 +244,7 @@ model Agent {
   toolRules   AgentToolRule[]
   grants      ToolGrant[]
   skills      Skill[]
+  servers     McpServer[]
   connections Connection[]
   attempts    OAuthAttempt[]
   computers   Computer[]
@@ -1095,11 +1096,14 @@ model Plugin {
 model McpServer {
   workspaceId String         @map("workspace_id") @db.Uuid
   id          String         @db.Uuid
+  /// The only agent that works with it. Null when it is for every agent.
+  agentId     String?        @map("agent_id") @db.Uuid
   name        String
   address     String
   headers     String
   pluginId    String?        @map("plugin_id") @db.Uuid
   workspace   Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  agent       Agent?         @relation(fields: [workspaceId, agentId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
   /// The migration makes this key deferrable.
   plugin      Plugin?        @relation(fields: [workspaceId, pluginId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
   connections Connection[]

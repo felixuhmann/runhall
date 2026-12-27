@@ -54,12 +54,15 @@ function Needs({ names, agentId }: { names: Array<string>; agentId: string | nul
   if ((agentId && (!agent || !access.data)) || (needAccounts && !servers.data)) {
     return null;
   }
+  const manage = can(workspace.role, "servers.manage");
   const owner: ToolOwner = publicId ? { kind: "agent", agentId: publicId } : { kind: "me" };
   return (
     <>
       {names.map((name) => {
         const matches = needAccounts
-          ? (servers.data?.filter((item) => item.name === name) ?? [])
+          ? (servers.data?.filter(
+              (item) => item.name === name && (!item.agent || item.agent.id === agentId),
+            ) ?? [])
           : [];
         const accounts = matches.flatMap((item) =>
           item.accounts.filter((account) => publicId || account.owner.kind === "me"),
@@ -104,14 +107,20 @@ function Needs({ names, agentId }: { names: Array<string>; agentId: string | nul
                 <Plug data-icon="inline-start" />
                 Connect
               </Button>
-            ) : !server && !can(workspace.role, "servers.manage") ? (
-              <span>Ask an admin to add this server.</span>
+            ) : !server && !manage && !agent?.canEdit ? (
+              <span>
+                {agent
+                  ? `Ask someone who can edit ${agent.name} to add this server.`
+                  : "Ask an admin to add this server."}
+              </span>
             ) : !server ? (
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => setSetup({ kind: "server", name })}
+                onClick={() =>
+                  setSetup({ kind: "server", name, agentId: manage ? null : agent?.id })
+                }
               >
                 <Plug data-icon="inline-start" />
                 Add server

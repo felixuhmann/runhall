@@ -214,13 +214,13 @@ export async function changeAccount(
     runtime.database,
     { workspaceId, userId, lock: action.kind === "refresh" ? "shared" : true },
     async (entry) => {
-      const { row } = await checked(entry, serverId, input);
+      const { row, server } = await checked(entry, serverId, input);
       if (!row) {
         throw new Problem("not_found");
       }
       const { connections } = entry.records;
       if (action.kind === "inherit") {
-        if (owner.kind !== "agent") {
+        if (owner.kind !== "agent" || server.agentId) {
           throw new Problem("invalid");
         }
         const agentServer = await entry.records.actingAs(owner, () => connections.server(serverId));
@@ -265,7 +265,7 @@ export interface AgentWork extends Target {
   agentId: string;
   version: number;
 }
-export const ownerFor = (reader: Reader): ToolOwner =>
+const ownerFor = (reader: Reader): ToolOwner =>
   "agentId" in reader ? { kind: "agent", agentId: reader.agentId } : { kind: "me" };
 
 function asAgent(work: AgentWork): Access {
@@ -337,7 +337,7 @@ export async function prepareCall(records: WorkspaceRecords, work: AgentWork, na
   const selected = tools.filter((tool) => tool.serverId === serverId && tool.name === name);
   const {
     bindings: [binding],
-  } = await chosenWith(records, asAgent(work).owner, selected);
+  } = await chosenWith(records, agent, selected);
   if (!binding?.server) {
     throw new Problem("changed_elsewhere");
   }

@@ -1,7 +1,7 @@
 import { endpoints } from "@company/shared";
 import type { Agent, ChosenTools, McpServer, ToolAccount } from "@company/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plug, Save, Server, X } from "lucide-react";
+import { Plug, Plus, Save, Server, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { LinkButton, PendingButton } from "@/components/buttons";
@@ -11,7 +11,14 @@ import { ToolSignIn } from "@/components/tool-sign-in";
 import type { Setup } from "@/components/tool-sign-in";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
+import {
+  Card,
+  CardAction,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+  CardContent,
+} from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import {
   Item,
@@ -27,7 +34,7 @@ import { formDraft } from "@/lib/leaving";
 import { explain } from "@/lib/messages";
 import { agentQuery, serversQuery, useChange } from "@/lib/queries";
 import { useShell } from "@/routes/shell";
-import { Account } from "@/routes/mcp-servers";
+import { Account, RemoveServer } from "@/routes/mcp-servers";
 
 export function AgentTools({ agent }: { agent: Agent }) {
   const { workspace } = useShell();
@@ -53,7 +60,7 @@ export function AgentTools({ agent }: { agent: Agent }) {
       {setup ? null : <LeaveGuard draft={draft} />}
       <p className="text-sm text-muted-foreground">
         {isPublic
-          ? "This agent uses the same account in Shared and Only me. It uses the workspace default until you connect an agent account."
+          ? "This agent uses the same account in Shared and Only me. It uses the workspace default until you connect an agent account. A server that only this agent has needs its own account."
           : "Each person uses their own accounts. You see the tools available to you."}
       </p>
       <Loaded query={query}>
@@ -72,7 +79,7 @@ export function AgentTools({ agent }: { agent: Agent }) {
                 <EmptyState
                   icon={Server}
                   title="No MCP servers yet"
-                  body="Add an MCP server in Connections."
+                  body="Add one for this agent here, or one for every agent under Connections."
                 />
               )}
               {tools.map((tool) => {
@@ -117,16 +124,26 @@ export function AgentTools({ agent }: { agent: Agent }) {
                 return (
                   <Card key={server.id}>
                     <CardHeader>
-                      <CardTitle className="wrap-anywhere">{server.name}</CardTitle>
+                      <CardTitle className="wrap-anywhere">
+                        <span className="flex flex-wrap items-center gap-2">
+                          {server.name}
+                          {server.agent ? <Badge variant="outline">Only this agent</Badge> : null}
+                        </span>
+                      </CardTitle>
                       <CardDescription className="wrap-anywhere">
                         {account?.owner.kind === "workspace"
                           ? "Workspace default · " +
                             account.label +
                             (account.status === "ready" ? "" : " · Reconnect needed")
-                          : !account && isPublic
+                          : !account && isPublic && !server.agent
                             ? "No workspace default"
                             : server.address}
                       </CardDescription>
+                      {server.agent && !edit ? (
+                        <CardAction>
+                          <RemoveServer server={server} />
+                        </CardAction>
+                      ) : null}
                     </CardHeader>
                     <CardContent>
                       <div className="grid gap-4">
@@ -189,13 +206,22 @@ export function AgentTools({ agent }: { agent: Agent }) {
             Discard changes
           </Button>
         ) : (
-          <LinkButton
-            icon={Plug}
-            variant="outline"
-            to={`/w/${workspaceId}/connections/mcp-servers`}
-          >
-            Connections
-          </LinkButton>
+          <>
+            <Button
+              variant="outline"
+              onClick={() => setSetup({ kind: "server", agentId: agent.id })}
+            >
+              <Plus data-icon="inline-start" />
+              Add MCP server
+            </Button>
+            <LinkButton
+              icon={Plug}
+              variant="outline"
+              to={`/w/${workspaceId}/connections/mcp-servers`}
+            >
+              Connections
+            </LinkButton>
+          </>
         )}
       </div>
       {setup ? <ToolSignIn setup={setup} close={() => setSetup(undefined)} /> : null}

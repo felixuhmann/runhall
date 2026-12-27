@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { pluginName } from "./skill-contracts.ts";
+import { namedAgent, pluginName } from "./skill-contracts.ts";
 
 const id = z.uuid().toLowerCase();
 const label = z.string().trim().min(1).max(80);
@@ -34,7 +34,8 @@ export const serverHeaders = z
       .regex(/^[ -~]{1,4096}$/u),
   )
   .refine((headers) => Object.keys(headers).length <= 8);
-export const serverInput = server.extend({ headers: serverHeaders });
+/** `agentId` names the only agent that works with it. Null makes it one for every agent. */
+export const serverInput = server.extend({ headers: serverHeaders, agentId: id.nullable() });
 export const accountTarget = z.object({ owner: toolOwner, revision: id.nullable() });
 export const toolSignInInput = accountTarget.extend({
   label,
@@ -81,6 +82,8 @@ const toolAccount = z.object({
 export const mcpServer = server.extend({
   /** The one that brought it, or null for a server that someone added by hand. */
   plugin: pluginName.nullable(),
+  /** The only one that works with it, or null for a server for every agent. */
+  agent: namedAgent.nullable(),
   id,
   accounts: z.array(toolAccount),
   fallback: toolAccount.pick({ label: true, revision: true, status: true }).nullable(),

@@ -2702,6 +2702,110 @@ describe("tool accounts", () => {
       expect(await tx.oAuthAttempt.count()).toBe(0);
     });
   });
+
+  it("keeps a server of one agent and its accounts from every other agent of the same people", async () => {
+    const owner = await person();
+    const [ana, kim, jo] = [await person(), await person(), await person()];
+    const workspaceId = await workspace(owner);
+    const as = (userId: string) => ({ workspaceId, userId });
+    await inScope(db, as(owner), (tx) =>
+      addMembers(tx, workspaceId, [
+        { userId: ana, role: "member" },
+        { userId: kim, role: "admin" },
+        { userId: jo, role: "member" },
+      ]),
+    );
+    const finance = await role(as(owner), [ana]);
+    const [payroll, cleo] = [await agent(as(ana)), await agent(as(ana))];
+    const [desk, other] = [
+      await publicAgent(as(owner), { edits: [finance] }),
+      await publicAgent(as(owner)),
+    ];
+    const row = (agentId: string | null) => ({
+      workspaceId,
+      id: randomUUID(),
+      agentId,
+      headers: "sealed",
+      name: "Payslips",
+      address: "https://payslips.example",
+    });
+    const [ofPayroll, ofDesk] = [row(payroll), row(desk)];
+    const add = (userId: string, data: ReturnType<typeof row>) =>
+      inScope(db, as(userId), (tx) => tx.mcpServer.createMany({ data }));
+    await add(ana, ofPayroll);
+    await add(ana, ofDesk);
+    for (const data of [row(payroll), row(desk), row(null)]) {
+      await expect(add(jo, data)).rejects.toThrow(/row-level security/u);
+    }
+    await expect(add(ana, row(null))).rejects.toThrow(/row-level security/u);
+    await expect(
+      inScope(db, { ...as(ana), actorId: cleo }, (tx) =>
+        tx.mcpServer.createMany({ data: row(payroll) }),
+      ),
+    ).rejects.toThrow(/row-level security/u);
+
+    const connect = (scope: Parameters<typeof inScope>[1], data: object) =>
+      inScope(db, scope, (tx) =>
+        tx.connection.createMany({
+          data: {
+            workspaceId,
+            serverId: ofPayroll.id,
+            id: randomUUID(),
+            revision: randomUUID(),
+            label: "Account",
+            sealed: "sealed",
+            checkedAt: new Date(),
+            scopes: [],
+            catalog: { tools: [], skills: [], skillProblem: null },
+            ...data,
+          },
+        }),
+      );
+    await connect(as(ana), { userId: ana });
+    await connect(as(ana), { serverId: ofDesk.id, agentId: desk });
+    for (const [userId, data] of [
+      [jo, { userId: jo }],
+      [ana, { serverId: ofDesk.id, userId: ana }],
+      [owner, {}],
+      [owner, { serverId: ofDesk.id }],
+      [owner, { serverId: ofDesk.id, agentId: other }],
+    ] as const) {
+      await expect(connect(as(userId), data)).rejects.toThrow(/row-level security/u);
+    }
+
+    const seen = (scope: Parameters<typeof inScope>[1]) =>
+      inScope(db, scope, async (tx) => [
+        (await tx.mcpServer.findMany()).map(({ id }) => id).toSorted(),
+        await tx.connection.count(),
+      ]);
+    const both = [ofPayroll.id, ofDesk.id].toSorted();
+    const publicly = (agentId: string) => ({ workspaceId, agentId, privateTo: ana });
+    for (const [scope, servers, accounts] of [
+      [as(ana), both, 2],
+      [as(owner), both, 1],
+      [as(kim), both, 1],
+      [as(jo), [ofDesk.id], 0],
+      [{ ...as(ana), actorId: payroll }, [ofPayroll.id], 1],
+      [{ ...as(ana), actorId: cleo }, [], 0],
+      [publicly(desk), [ofDesk.id], 1],
+      [publicly(other), [], 0],
+    ] as const) {
+      expect(await seen(scope)).toEqual([servers, accounts]);
+    }
+
+    await expect(
+      inScope(db, as(owner), (tx) => tx.mcpServer.updateMany({ data: { agentId: other } })),
+    ).rejects.toThrow(/permission denied/u);
+    for (const scope of [as(jo), { ...as(ana), actorId: cleo }, publicly(desk)]) {
+      expect((await inScope(db, scope, (tx) => tx.mcpServer.deleteMany())).count).toBe(0);
+    }
+    await inScope(db, as(owner), (tx) => tx.agent.deleteMany({ where: { workspaceId, id: desk } }));
+    expect(await seen(as(ana))).toEqual([[ofPayroll.id], 1]);
+    expect((await inScope(db, as(ana), (tx) => tx.mcpServer.deleteMany())).count).toBe(1);
+    await expect(
+      unrestricted((tx) => tx.connection.count({ where: { workspaceId } })),
+    ).resolves.toBe(0);
+  });
 });
 
 describe("a file and a computer", () => {

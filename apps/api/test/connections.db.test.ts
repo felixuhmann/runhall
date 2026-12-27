@@ -150,7 +150,12 @@ beforeEach(async () => {
     { workspaceId, agentId: privateId },
     { userIds: [alex.id] },
   );
-  await owner.ask(endpoints.addServer, target(), { name: "Mail", address, headers: {} });
+  await owner.ask(endpoints.addServer, target(), {
+    name: "Mail",
+    address,
+    agentId: null,
+    headers: {},
+  });
   await connect(workspace, "team-key");
   await choose(agentId, ["read", "send"]);
 });
@@ -172,7 +177,12 @@ it("starts a newly discovered tool on Ask and a read-only tool on On", async () 
 
 it("checks management before validating a private address", async () => {
   const params = { workspaceId, serverId: randomUUID() };
-  const input = { name: "Other", address: "https://127.0.0.1/mail", headers: {} };
+  const input = {
+    name: "Other",
+    address: "https://127.0.0.1/mail",
+    agentId: null,
+    headers: {},
+  };
   expect((await alex.call(endpoints.addServer, params, input)).status).toBe(403);
   expect((await owner.call(endpoints.addServer, params, input)).status).toBe(502);
   await expect(connect(agent, "agent-key", alex)).rejects.toThrow("forbidden");
@@ -358,6 +368,7 @@ it("keeps the previous grant on failed sign-in, and blocks changed grants, redir
   const redirect = { workspaceId, serverId: randomUUID() };
   await owner.ask(endpoints.addServer, redirect, {
     name: "Redirect",
+    agentId: null,
     headers: {},
     address: modelServer.origin + "/redirect",
   });
@@ -670,6 +681,7 @@ it("seals custom headers and redacts replies", async () => {
   await owner.ask(endpoints.addServer, target(), {
     name: "Mail",
     address: address + "/header",
+    agentId: null,
     headers: { "x-api-key": "invisible-header", "x-region": 'west"bay' },
   });
   await connect(workspace, "team-key");
@@ -1286,7 +1298,12 @@ describe("connected tools in an agent run", () => {
     await approve(result.requests[0]?.id ?? "", "always");
     await untilRun(owner, thread, "complete");
     const other = { workspaceId, serverId: randomUUID() };
-    await owner.ask(endpoints.addServer, other, { name: "Sales", address, headers: {} });
+    await owner.ask(endpoints.addServer, other, {
+      name: "Sales",
+      address,
+      agentId: null,
+      headers: {},
+    });
     await owner.ask(endpoints.connectAccount, other, {
       owner: workspace,
       returnTo: `/w/${workspaceId}/connections/mcp-servers`,

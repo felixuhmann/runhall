@@ -204,6 +204,7 @@ describe("looking back", () => {
     await mira.ask(endpoints.addServer, params, {
       name: "Mail",
       address: modelServer.origin + "/mail/skills",
+      agentId: null,
       headers: {},
     });
     await mira.ask(endpoints.connectAccount, params, {
