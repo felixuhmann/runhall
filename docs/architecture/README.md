@@ -427,6 +427,8 @@ The recording only says that something hidden was typed. The control server keep
 
 **Save adds a skill like any that someone writes.** `addWrittenSkill` in `services/skills.ts` serves both. The skill is added and the recording deleted in one transaction, so a name that is taken leaves the draft as it is. A repeated request finds the skill of the first one. The person chooses who it is for. The form begins with the team for a public agent, which cannot use a skill of one person, and with only this person for a private one.
 
+**Only a real model proves that a draft has the way that worked.** The tests check with a scripted model what is recorded, sent and saved. Whether a model leaves out detours and corrections, and names what differs each time, shows only in a draft that a person reads. [A shown task](../../apps/api/test/shown-task.json) has a detour, two corrections, a password and a page that gives orders. To run it, set `SHOWN_TASK_ADDRESS` to the base URL of an OpenAI-compatible endpoint, `SHOWN_TASK_MODEL` to its model and `SHOWN_TASK_KEY_FILE` to a file with the key. Run `pnpm run test:db shown-task --reporter=default`. `SHOWN_TASK_REPORT` names a file for the report with the draft and what to look for. Without it the report is printed. No real model has been measured yet.
+
 ## Proposed first build
 
 Start with one question two teammates can answer from shared company memory. This is a proposed sequence for building the first workflow. The [full catalog](../CATALOG.md) retains its scope.
