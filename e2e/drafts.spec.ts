@@ -72,3 +72,65 @@ test("a discarded draft is gone, and only text that was not saved stays to copy"
   await expect(mira.getByLabel("Your text")).toHaveValue(/Orders what the kitchen needs\./u);
   await expect(mira.getByRole("button", { name: "Save" })).toHaveCount(0);
 });
+
+test("a draft with long words fits a phone and says what to correct", async ({
+  team: { mira, workspace },
+}) => {
+  const { draft } = await taught(mira, workspace);
+  await mira.setViewportSize({ width: 390, height: 844 });
+  const long = "W".repeat(1024);
+  const asking = await draft(written, "Is it https://shop.example/" + long + "?");
+  const width = () => mira.evaluate(() => document.documentElement.scrollWidth);
+  const fits = async () => {
+    await expect(mira.getByRole("button", { name: "Discard" })).toBeInViewport();
+    expect(await width()).toBe(390);
+    const box = await mira.getByRole("textbox").first().boundingBox();
+    expect((box?.x ?? 0) + (box?.width ?? 999)).toBeLessThanOrEqual(390);
+  };
+  await mira.goto(asking.path);
+  await mira.getByRole("button", { name: "Discard" }).scrollIntoViewIfNeeded();
+  await fits();
+
+  const { path } = await draft({ ...written, description: long, body: "1. Send it.\n".repeat(80) });
+  await mira.goto(path);
+  const name = mira.getByLabel("Name");
+  await name.fill("Wrong name");
+  const save = mira.getByRole("button", { name: "Save" });
+  await save.focus();
+  await fits();
+  await save.press("Enter");
+  await expect(name).toBeFocused();
+  await expect(name).toBeInViewport();
+  await expect(mira.getByText(/^Use small letters and digits/u)).toBeInViewport();
+});
+
+test("an answer that was not sent is not lost on the way out", async ({
+  team: { mira, workspace },
+}) => {
+  const { thread, draft } = await taught(mira, workspace);
+  const { path } = await draft(written, "Which address do you use?");
+  await mira.goto(path);
+  const answer = mira.getByLabel("Which address do you use?");
+  await answer.fill("The office");
+  await mira.getByRole("link", { name: "Thread", exact: true }).click();
+  await mira.getByRole("button", { name: "Keep editing" }).click();
+  await expect(answer).toHaveValue("The office");
+  await mira.getByRole("button", { name: "Skip" }).click();
+  await expect(mira.getByLabel("Name")).toHaveValue("send-order");
+  await mira.getByRole("link", { name: "Thread", exact: true }).click();
+  await mira.waitForURL(thread);
+});
+
+test("many drafts stay behind one button", async ({ team: { mira, workspace } }) => {
+  const { thread, draft } = await taught(mira, workspace);
+  await mira.setViewportSize({ width: 390, height: 600 });
+  const drafts = await Promise.all(Array.from({ length: 18 }, () => draft()));
+  await mira.goto(thread);
+  await mira.getByRole("button", { name: "Drafts (18)" }).click();
+  await expect(mira.getByRole("menuitem")).toHaveCount(drafts.length);
+  await mira.keyboard.press("End");
+  await expect(mira.getByRole("menuitem").last()).toBeInViewport();
+  await mira.keyboard.press("Enter");
+  await mira.waitForURL(/\/drafts\/[^/]+$/u);
+  await expect(mira.getByLabel("Name")).toHaveValue("send-order");
+});

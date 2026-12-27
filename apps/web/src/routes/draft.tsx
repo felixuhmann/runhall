@@ -82,7 +82,7 @@ export function DraftScreen() {
             {(it) => (
               <div className="h-full overflow-y-auto lg:overflow-hidden">
                 <div className="mx-auto grid w-full max-w-6xl grid-cols-1 gap-10 px-4 pt-4 pb-16 md:px-7 lg:h-full lg:grid-cols-5 lg:grid-rows-1 lg:py-0">
-                  <div className="grid content-start gap-6 lg:col-span-3 lg:overflow-y-auto lg:px-1 lg:pt-4 lg:pb-16">
+                  <div className="grid grid-cols-1 content-start gap-6 wrap-anywhere lg:col-span-3 lg:overflow-y-auto lg:px-1 lg:pt-4 lg:pb-16">
                     <p className="text-sm text-muted-foreground">
                       Only you see this draft and what you recorded. Runhall deletes both when you
                       save or discard the draft, and at the latest on{" "}
@@ -196,7 +196,7 @@ function OneQuestion({
   return (
     <form
       noValidate
-      className="grid gap-4"
+      className="grid grid-cols-1 gap-4"
       onSubmit={(event) => {
         event.preventDefault();
         const checked = answerDraftInput.safeParse({ answer });
@@ -299,7 +299,7 @@ function DraftForm({
   return (
     <form
       noValidate
-      className="grid gap-6"
+      className="grid grid-cols-1 gap-6"
       onSubmit={(event) => {
         event.preventDefault();
         // STEP 15, SECOND HALF: the form of skills asks who can use it.
