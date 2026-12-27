@@ -9,7 +9,7 @@ An issue is one piece of work, such as `FOR-12`. Everyone in the workspace sees 
 - `shown` is a list or a board, filtered, grouped by status, priority, assignee or label and ordered by priority, by hand, by the newest or by the due day. The address keeps all of it.
 - `labels` are the same for the whole workspace. Anyone creates, renames and deletes them.
 - `move` drags a row or a card to another group, and with the order By hand to a place in it. The menu of the issue does the same.
-- `several` changes all selected issues at once. Those that someone else was faster with stay selected, and a notice names what happened to each.
+- `several` changes all selected issues at once. Only those that someone else was faster with stay selected, and a notice names what happened to each.
 - `keys` are `C` `J` `K` `X` `S` `P` `A` `L` `I` `F` `V` and Escape in a list, and `C` `J` `K` `S` `P` `A` `L` `I` on an issue.
 - `properties` apply at once, each alone. When someone else was faster, nothing is saved and the screen says who set what, or a notice does when the person went on to another issue.
 - `text` saves by itself, as on a [page](pages.md). Unsaved words stay when someone else saves or moves the issue to Trash.
@@ -61,6 +61,8 @@ set_property() { # person, property, choice
 ## Gotchas
 
 - An issue with two labels stands in both groups and counts once in `3 of 11`. With several labels it cannot be dragged to `No label`.
+- An issue that leaves the list, such as by a filter, is no longer selected, also when it comes back.
+- A label that someone deletes goes from a new issue that is still being written.
 - With an order other than By hand, a drop inside the same group does nothing.
 - A long list draws 100 issues and a column 50. Scroll or press `Show more` for the rest.
 - An address names an issue by its number alone. `Copy link` leaves out the view.
