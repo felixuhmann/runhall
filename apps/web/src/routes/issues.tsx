@@ -6,7 +6,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Confirm } from "@/components/confirm";
 import { EmptyState, Loaded } from "@/components/feedback";
-import { ChangeDialog } from "@/components/issues/change-dialog";
+import { ChangeDialog, changeKeys } from "@/components/issues/change-dialog";
 import type { Changed } from "@/components/issues/change-dialog";
 import { Hint } from "@/components/issues/hint";
 import { IssueBoard, IssueList, LIST } from "@/components/issues/issue-groups";
@@ -168,9 +168,6 @@ function IssueView({ list }: { list: ShownIssues }) {
       ),
     );
   };
-  const askTargets = (what: Changed) => () => {
-    ask(what, targets());
-  };
   const clear = () => {
     setChosen(new Set());
   };
@@ -191,10 +188,9 @@ function IssueView({ list }: { list: ShownIssues }) {
         toggle(issue);
       }
     },
-    s: askTargets("status"),
-    p: askTargets("priority"),
-    a: askTargets("assignee"),
-    l: askTargets("label"),
+    ...changeKeys((what) => {
+      ask(what, targets());
+    }),
     i: () => {
       assignToMe(targets());
     },

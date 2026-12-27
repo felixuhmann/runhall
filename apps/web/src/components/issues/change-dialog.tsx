@@ -1,5 +1,7 @@
 import { issueKey } from "@company/shared";
 import type { ChangeIssueInput, IssueSummary, Label, Member } from "@company/shared";
+import { ChartNoAxesColumnIncreasing, CircleDot, Tag, UserRound } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { LabelOptions } from "@/components/issues/labels";
 import { assigneeOptions, priorityOptions, statusOptions } from "@/components/issues/pickers";
@@ -18,12 +20,28 @@ import type { IssueEdit } from "@/lib/queries";
 
 export type Changed = "status" | "priority" | "assignee" | "label";
 
-const words: Record<Changed, string> = {
-  status: "status",
-  priority: "priority",
-  assignee: "assignee",
-  label: "labels",
-};
+interface Change {
+  what: Changed;
+  words: string;
+  shortcut: string;
+  icon: LucideIcon;
+}
+/** What a menu, the bar of a selection and a key can change, in their order. */
+export const changes: Array<Change> = [
+  { what: "status", words: "Status", shortcut: "S", icon: CircleDot },
+  { what: "priority", words: "Priority", shortcut: "P", icon: ChartNoAxesColumnIncreasing },
+  { what: "assignee", words: "Assignee", shortcut: "A", icon: UserRound },
+  { what: "label", words: "Labels", shortcut: "L", icon: Tag },
+];
+export const changeKeys = (ask: (what: Changed) => void) =>
+  Object.fromEntries(
+    changes.map(({ what, shortcut }) => [
+      shortcut.toLowerCase(),
+      () => {
+        ask(what);
+      },
+    ]),
+  );
 
 const byName = (_: string, search: string, [name = ""]: Array<string> = []) =>
   name.toLowerCase().includes(search.trim().toLowerCase()) ? 1 : 0;
@@ -54,7 +72,8 @@ export function ChangeDialog({
     issues.length === 1 && first
       ? issueKey(workspace.issuePrefix, first.number)
       : `${issues.length} issues`;
-  const title = `Change ${words[what]} of ${whose}`;
+  const words = changes.find((each) => each.what === what)?.words.toLowerCase();
+  const title = `Change ${words} of ${whose}`;
   const list = <Value extends string | null>(
     options: Array<Option<Value>>,
     valueOf: (issue: IssueSummary) => Value,

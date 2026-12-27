@@ -1,7 +1,6 @@
-import { endpoints, issueKey } from "@company/shared";
+import { issueKey } from "@company/shared";
 import type { ChangeIssueInput, Issue } from "@company/shared";
-import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
 import { LabelPicker } from "@/components/issues/labels";
@@ -12,9 +11,7 @@ import {
   StatusPicker,
 } from "@/components/issues/pickers";
 import type { PickerProps } from "@/components/issues/pickers";
-import { call } from "@/lib/api";
-import { describeRefusal } from "@/lib/issues";
-import { issueQuery, useIssueChange } from "@/lib/queries";
+import { useIssueEdits } from "@/lib/queries";
 import { useShell } from "@/hooks/use-shell";
 
 /** What is known about an issue beside its text. Each choice applies at once. */
@@ -70,6 +67,17 @@ export function Properties({ issue }: { issue: Issue }) {
   );
 }
 
+function useIsShown() {
+  const isShown = useRef(false);
+  useEffect(() => {
+    isShown.current = true;
+    return () => {
+      isShown.current = false;
+    };
+  }, []);
+  return () => isShown.current;
+}
+
 /**
  * Shows the choice while it is on its way. When someone else was faster it says so and shows what
  * they chose, or in a notice when its author is on another screen by then. It never sends a choice
@@ -89,39 +97,24 @@ function Property<Value>({
   children: (props: PickerProps<Value>) => ReactNode;
 }) {
   const { workspace } = useShell();
-  const target = { workspaceId: workspace.id, number: String(issue.number) };
-  const client = useQueryClient();
-  const isShown = useRef(false);
-  useEffect(() => {
-    isShown.current = true;
-    return () => {
-      isShown.current = false;
-    };
-  }, []);
-  const describe = (problem: Error, { from, to }: { from: Value; to: Value }, now: Issue) =>
-    describeRefusal(problem, change(from, to), now.activity);
-  const { mutate, reset, variables, isPending, error } = useIssueChange(
-    workspace.id,
-    issue.number,
-    ({ from, to }: { from: Value; to: Value }) =>
-      call(endpoints.changeIssue, target, change(from, to)),
-    (problem, sent) => {
-      if (!isShown.current) {
-        const now = client.getQueryData(issueQuery(workspace.id, target.number).queryKey) ?? issue;
-        const key = issueKey(workspace.issuePrefix, issue.number);
-        toast.error(`${key}: ${describe(problem, sent, now)}`);
-      }
-    },
-  );
+  const { mutateAsync, reset, isPending, data: refused } = useIssueEdits(workspace.id).edits;
+  const [chosen, setChosen] = useState(value);
+  const isShown = useIsShown();
+  const choose = async (to: Value, from: Value) => {
+    setChosen(to);
+    const [late] = await mutateAsync([{ issue, input: change(from, to) }]);
+    if (late && !isShown()) {
+      toast.error(`${issueKey(workspace.issuePrefix, issue.number)}: ${late.reason}`);
+    }
+  };
+  const [problem] = refused ?? [];
   return (
     <div className="grid gap-1">
       <div className="flex min-w-0 items-center gap-2">
         <span className="w-20 shrink-0 text-sm text-muted-foreground">{label}</span>
         {children({
-          value: isPending ? variables.to : value,
-          onChange: (to, from) => {
-            mutate({ from, to });
-          },
+          value: isPending ? chosen : value,
+          onChange: (to, from) => void choose(to, from),
           onOpen: () => {
             if (!isPending) {
               reset();
@@ -130,9 +123,9 @@ function Property<Value>({
           isPlain: true,
         })}
       </div>
-      {error ? (
+      {problem ? (
         <p role="alert" className="text-sm text-destructive wrap-anywhere">
-          {describe(error, variables, issue)}
+          {problem.reason}
         </p>
       ) : null}
     </div>

@@ -14,7 +14,7 @@ import { SaveStatus } from "@/components/editor/save-status";
 import { EmptyState, Loading, Unavailable } from "@/components/feedback";
 import { Heading } from "@/components/heading";
 import { Activity } from "@/components/issues/activity";
-import { ChangeDialog } from "@/components/issues/change-dialog";
+import { ChangeDialog, changeKeys } from "@/components/issues/change-dialog";
 import type { Changed } from "@/components/issues/change-dialog";
 import { copyLink } from "@/components/issues/copy-link";
 import { Hint } from "@/components/issues/hint";
@@ -193,9 +193,6 @@ function Actions({
   const [start, setStart] = useState<IssueStart | null>(null);
   const [asking, setAsking] = useState<{ what: Changed; issues: Array<Issue> } | null>(null);
   const { edit } = useEdits();
-  const ask = (what: Changed) => () => {
-    setAsking({ what, issues: [issue] });
-  };
   const add = () => {
     setStart(startIn(VIEW_FILTER[viewOf(address)], me.user.id));
   };
@@ -206,10 +203,9 @@ function Actions({
   };
   useKeys({
     c: add,
-    s: ask("status"),
-    p: ask("priority"),
-    a: ask("assignee"),
-    l: ask("label"),
+    ...changeKeys((what) => {
+      setAsking({ what, issues: [issue] });
+    }),
     i: () => {
       if (assignee?.userId !== me.user.id) {
         void edit([

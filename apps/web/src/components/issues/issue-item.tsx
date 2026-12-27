@@ -7,19 +7,16 @@ import {
   ArrowUp,
   ArrowUpToLine,
   ChevronsDown,
-  CircleDot,
   Link2,
   MoreHorizontal,
-  ChartNoAxesColumnIncreasing,
   SquareArrowOutUpRight,
-  Tag,
   Trash2,
-  UserRound,
   UserRoundCheck,
 } from "lucide-react";
 import { useEffect, useEffectEvent, useRef } from "react";
 import type { ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
+import { changes } from "@/components/issues/change-dialog";
 import type { Changed } from "@/components/issues/change-dialog";
 import { copyLink } from "@/components/issues/copy-link";
 import { AssigneeIcon, PriorityIcon, StatusIcon } from "@/components/issues/icons";
@@ -142,14 +139,7 @@ function Menu({ issue, index, group, items, name }: ItemProps & { name: string }
           <MoreHorizontal aria-hidden />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="min-w-56">
-          {(
-            [
-              ["status", "Status…", "S", CircleDot],
-              ["priority", "Priority…", "P", ChartNoAxesColumnIncreasing],
-              ["assignee", "Assignee…", "A", UserRound],
-              ["label", "Labels…", "L", Tag],
-            ] as const
-          ).map(([what, words, shortcut, Icon]) => (
+          {changes.map(({ what, words, shortcut, icon: Icon }) => (
             <DropdownMenuItem
               key={what}
               onClick={() => {
@@ -157,8 +147,7 @@ function Menu({ issue, index, group, items, name }: ItemProps & { name: string }
               }}
             >
               <Icon />
-              {words}
-              <DropdownMenuShortcut aria-hidden>{shortcut}</DropdownMenuShortcut>
+              {words}…<DropdownMenuShortcut aria-hidden>{shortcut}</DropdownMenuShortcut>
             </DropdownMenuItem>
           ))}
           <DropdownMenuItem

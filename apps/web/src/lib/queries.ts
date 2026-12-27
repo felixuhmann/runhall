@@ -9,6 +9,7 @@ import type {
   IssueList,
   IssueSummary,
   Me,
+  SavePageInput,
   SkillSummary,
   SpendingInput,
   ThreadPlace,
@@ -200,28 +201,24 @@ export async function sendAndShow<Data>(
   return saved;
 }
 
-/** Changes one issue without loading the whole workspace again. Changes to it run one after another. */
-export function useIssueChange<Input>(
+/** Saves the title and the text of an issue, one time after another. */
+export function useIssueText(
   workspaceId: string,
   number: number,
-  mutationFn: (input: Input) => Promise<Issue>,
-  /** Runs also when the screen is gone, and once the issue has loaded again. */
-  onRefused?: (error: Error, input: Input) => void,
+  save: (input: SavePageInput) => Promise<Issue>,
 ) {
   const client = useQueryClient();
   const current = issueQuery(workspaceId, String(number));
   return useMutation({
-    mutationFn: (input: Input) => sendAndShow(client, current, () => mutationFn(input)),
+    mutationFn: (input: SavePageInput) => sendAndShow(client, current, () => save(input)),
     scope: { id: `issue ${workspaceId} ${number}` },
     onSuccess: () => {
       void client.invalidateQueries(issuesQuery(workspaceId));
     },
-    onError: async (error, input) => {
+    onError: async (error) => {
       if (codeOf(error)) {
-        // Also when its screen is gone, because the reason stands in the activity.
-        await client.invalidateQueries({ queryKey: current.queryKey, refetchType: "all" });
+        await client.invalidateQueries(current);
       }
-      onRefused?.(error, input);
     },
   });
 }
@@ -232,7 +229,7 @@ const reloadIssues = (client: QueryClient, workspaceId: string) =>
     client.invalidateQueries({ queryKey: issueKeyOf(workspaceId) }),
   ]);
 
-/** What someone asks of one issue in a list. `issue` is what they saw. */
+/** What someone asks of one issue. `issue` is what they saw. */
 export interface IssueEdit {
   issue: IssueSummary;
   input: ChangeIssueInput | "trash";
@@ -247,8 +244,8 @@ const isEdits = (sent: unknown): sent is Array<IssueEdit> => Array.isArray(sent)
 const EDITS_AT_ONCE = 6;
 
 /**
- * Changes one issue or many, each alone. Gives back those that were refused and why, once the list
- * shows how all of them stand. Whatever comes after waits for it.
+ * Changes one issue or many, each alone. Gives back those that were refused and why, once every list
+ * and screen shows how all of them stand. Whatever comes after waits for it.
  */
 export function useIssueEdits(workspaceId: string) {
   const client = useQueryClient();
@@ -275,11 +272,11 @@ export function useIssueEdits(workspaceId: string) {
       );
     }
   };
-  const { mutateAsync } = useMutation({
+  const edits = useMutation({
     mutationKey,
     scope: { id: mutationKey.join(" ") },
-    mutationFn: async (edits: Array<IssueEdit>): Promise<Array<RefusedEdit>> => {
-      const waiting = edits.values();
+    mutationFn: async (asked: Array<IssueEdit>): Promise<Array<RefusedEdit>> => {
+      const waiting = asked.values();
       const refused: Array<RefusedEdit> = [];
       const work = async () => {
         for (const edit of waiting) {
@@ -299,7 +296,7 @@ export function useIssueEdits(workspaceId: string) {
     select: ({ state }) =>
       isEdits(state.variables) ? state.variables.map(({ issue }) => issue.id) : [],
   });
-  return { send: mutateAsync, running: new Set(running.flat()) };
+  return { edits, running: new Set(running.flat()) };
 }
 
 /** Creates, renames or deletes a label. Every list and issue that is open shows it afterwards. */

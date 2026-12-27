@@ -1,17 +1,9 @@
 import type { IssueSummary } from "@company/shared";
-import { CircleDot, ChartNoAxesColumnIncreasing, Tag, Trash2, UserRound, X } from "lucide-react";
-import type { LucideIcon } from "lucide-react";
-import type { Changed } from "@/components/issues/change-dialog";
+import { Trash2, X } from "lucide-react";
+import { changes } from "@/components/issues/change-dialog";
 import { Hint } from "@/components/issues/hint";
 import type { Items } from "@/components/issues/issue-item";
 import { Button } from "@/components/ui/button";
-
-const changes: Array<[Changed, string, string, LucideIcon]> = [
-  ["status", "Status", "S", CircleDot],
-  ["priority", "Priority", "P", ChartNoAxesColumnIncreasing],
-  ["assignee", "Assignee", "A", UserRound],
-  ["label", "Labels", "L", Tag],
-];
 
 export function SelectionBar({
   issues,
@@ -31,7 +23,7 @@ export function SelectionBar({
       <span role="status" className="mr-2 text-sm font-medium tabular-nums">
         {issues.length} selected
       </span>
-      {changes.map(([what, words, shortcut, Icon]) => (
+      {changes.map(({ what, words, shortcut, icon: Icon }) => (
         <Hint key={what} label={`Change ${words.toLowerCase()}`} shortcut={shortcut}>
           <Button
             variant="outline"
