@@ -156,14 +156,22 @@ function pluginServers(
   }
   for (const [name, value] of items) {
     const item = serverEntry.safeParse(value).data;
-    if (!item || !/^[a-zA-Z0-9._-]{1,80}$/u.test(name)) {
+    const path = "mcp.json · " + name;
+    if (!/^[a-zA-Z0-9._-]{1,80}$/u.test(name)) {
       skipped.push({
-        path: "mcp.json · " + name,
+        path,
+        reason: "Use up to 80 letters, numbers, dots, underscores or hyphens in a server name.",
+      });
+    } else if (!z.object({ type: serverEntry.shape.type }).safeParse(value).success) {
+      skipped.push({ path, reason: "Runhall connects only to Streamable HTTP servers." });
+    } else if (!item) {
+      skipped.push({
+        path,
         reason:
-          "Runhall connects only to Streamable HTTP servers. Add headers and sign-in details separately.",
+          "Use a server URL without extra fields. Add headers and sign-in details separately.",
       });
     } else if (servers.length >= 20) {
-      skipped.push({ path: "mcp.json · " + name, reason: "A plugin can add up to 20 servers." });
+      skipped.push({ path, reason: "A plugin can add up to 20 servers." });
     } else {
       servers.push({ name, address: item.url });
     }

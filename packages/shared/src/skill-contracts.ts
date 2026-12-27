@@ -190,14 +190,16 @@ export const previewSkillsInput = z.discriminatedUnion("kind", [
 ]);
 const placed = gitHubPlace.extend({ target: z.enum(["tree", "blob", "skill"]) });
 const skipped = z.object({ path: z.string(), reason: z.string() });
-const serverBase = z.object({ id, revision: versionNumber });
+const serverBase = z.object({ id, address: z.string().max(2048) });
 export const skillPreview = z.object({
   plugin: z.string().nullable(),
+  removed: z.array(z.string()),
   servers: z.array(
     z.object({
       name: z.string(),
       address: z.string(),
-      previous: serverBase.extend({ address: z.string(), manual: z.boolean() }).nullable(),
+      state: z.enum(["new", "same", "manual", "changed"]),
+      previous: serverBase.extend({ origin: z.string().nullable() }).nullable(),
     }),
   ),
   /** What to send back to install exactly what is shown. Null for an upload. */
@@ -245,7 +247,8 @@ export const installSkillsInput = z
     skills: z.array(z.object({ id, path: z.string(), base: versionNumber.nullable() })).max(100),
     servers: z.array(z.object({ name: z.string(), base: serverBase.nullable() })).max(20),
   })
-  .refine(({ skills, servers }) => skills.length + servers.length > 0);
+  .refine(({ skills, servers }) => skills.length + servers.length > 0)
+  .refine(({ servers }) => new Set(servers.map(({ name }) => name)).size === servers.length);
 
 export type CreateSkillInput = z.infer<typeof createSkillInput>;
 export type SaveSkillInput = z.infer<typeof saveSkillInput>;

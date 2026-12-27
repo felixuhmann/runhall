@@ -30,7 +30,7 @@ import { readZip, writeZip } from "../domain/skill-zip.ts";
 import { nameOf } from "../repositories/actor-records.ts";
 import type { NewVersion, Owner } from "../repositories/skill-records.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
-import { installServer, previousServer } from "./connections.ts";
+import { installServer, offeredServer } from "./connections.ts";
 import { addressOf, safeAddress } from "./tool-oauth.ts";
 import { switchSkill } from "./agents.ts";
 import { enter } from "./gate.ts";
@@ -680,7 +680,7 @@ export async function previewSkills(
     findSkills(runtime, input),
   );
   return enter(runtime.database, shared(actor, workspaceId), async (entry) => {
-    const current = servers.length ? await entry.records.connections.pluginServers() : [];
+    const current = plugin ? await entry.records.connections.servers() : [];
     const rows = skills.length ? await entry.records.skills.all() : [];
     const choices: SkillPreview["skills"] = [];
     for (const item of skills) {
@@ -713,10 +713,15 @@ export async function previewSkills(
     }
     return {
       plugin,
-      servers: servers.map((item) => ({
-        ...item,
-        previous: plugin ? previousServer(current, plugin, item.name) : null,
-      })),
+      servers: servers.map((item) => offeredServer(current, plugin, item)),
+      removed: current
+        .filter(
+          (it) =>
+            it.plugin === plugin &&
+            !servers.some(({ name }) => name === it.name) &&
+            !skipped.some(({ path }) => path === "mcp.json" || path === "mcp.json · " + it.name),
+        )
+        .map(({ name }) => name),
       gitHub: commit && source ? { commit, source } : null,
       skipped,
       skills: choices,
@@ -739,10 +744,9 @@ export async function installSkills(
   await enter(runtime.database, request, () => Promise.resolve());
   const { found, servers, plugin, commit } = await orRefuse(async () => {
     const { commit, skills, servers: offered, plugin, source } = await findSkills(runtime, from);
-    const origin =
-      source && commit
-        ? `${source.owner}/${source.repo}@${commit.slice(0, 7)}${source.path ? "/" + source.path : ""}`
-        : "Upload";
+    const origin = source
+      ? [source.owner, source.repo, source.path].filter(Boolean).join("/")
+      : "Upload";
     const servers = await Promise.all(
       selected.map(async ({ name, base }) => {
         const proposed = offered.find((item) => item.name === name);
@@ -765,8 +769,9 @@ export async function installSkills(
   found.sort((one, other) => one.item.folder.name.localeCompare(other.item.folder.name));
   return enter(runtime.database, { ...request, lock: plugin ? true : "shared" }, async (entry) => {
     const { skills } = entry.records;
+    const current = servers.length ? await entry.records.connections.servers() : [];
     for (const server of servers) {
-      await installServer(runtime, entry.records, workspaceId, server);
+      await installServer(runtime, entry.records, workspaceId, current, server);
     }
     const rows = found.length ? await skills.all() : [];
     const ids = new Set<string>();

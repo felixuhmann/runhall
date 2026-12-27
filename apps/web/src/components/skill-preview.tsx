@@ -32,10 +32,17 @@ import { skillsQuery, useChange } from "@/lib/queries";
 import { gitHubLink, shortCommit, skillPath } from "@/lib/skills";
 import { useShell } from "@/routes/shell";
 
+const status = {
+  new: "New",
+  changed: "Changed",
+  same: "Same",
+  manual: "Added by hand · Use the plugin instead",
+};
+
 /** What is behind a link or in an upload. Nothing is stored until someone installs it. */
 export function SkillPreview({
   from,
-  preview: { gitHub, skills, skipped, servers, plugin },
+  preview: { gitHub, skills, skipped, servers, plugin, removed },
   onInstalled,
 }: {
   from: InstallSkillsInput["from"];
@@ -79,7 +86,7 @@ export function SkillPreview({
           .filter(({ name }) => selected.includes(name))
           .map(({ name, previous }) => ({
             name,
-            base: previous && { id: previous.id, revision: previous.revision },
+            base: previous && { id: previous.id, address: previous.address },
           })),
         skills: ready.map(({ path, previous }) => ({
           id: previous?.id ?? ids.get(path) ?? "",
@@ -137,10 +144,10 @@ export function SkillPreview({
                     {previous?.archived
                       ? "Archived · Install to restore"
                       : !previous
-                        ? "New"
+                        ? status.new
                         : changed
-                          ? "Changed"
-                          : "Same"}
+                          ? status.changed
+                          : status.same}
                   </CardDescription>
                 ) : null}
                 {selectable ? (
@@ -231,28 +238,34 @@ export function SkillPreview({
             </Card>
           );
         })}
-        {servers.map(({ name, address, previous }) => {
-          const same = previous && !previous.manual && previous.address === address;
+        {removed.length ? (
+          <p className="text-sm wrap-anywhere">
+            No longer in this plugin: {removed.join(", ")}. Remove{" "}
+            {removed.length === 1 ? "it" : "them"} under{" "}
+            <Link className="underline" to={`/w/${workspace.id}/connections/servers`}>
+              Tool servers
+            </Link>
+            .
+          </p>
+        ) : null}
+        {servers.map(({ name, address, state, previous }) => {
           return (
             <Card key={name} role="group" aria-label={"Tool server " + name}>
               <CardHeader>
                 <CardTitle className="wrap-anywhere">Tool server · {name}</CardTitle>
                 <CardDescription className="wrap-anywhere">{address}</CardDescription>
-                <CardDescription>
-                  {!previous
-                    ? "New"
-                    : same
-                      ? "Same"
-                      : previous.manual
-                        ? "Added by hand · Use the plugin instead"
-                        : "Changed"}
-                </CardDescription>
+                <CardDescription>{status[state]}</CardDescription>
+                {previous?.origin ? (
+                  <CardDescription className="wrap-anywhere">
+                    Installed from {previous.origin}
+                  </CardDescription>
+                ) : null}
                 {previous && previous.address !== address ? (
                   <CardDescription className="wrap-anywhere">
                     Replaces {previous.address}. Everyone must sign in again.
                   </CardDescription>
                 ) : null}
-                {same ? null : can(workspace.role, "servers.manage") ? (
+                {state === "same" ? null : can(workspace.role, "servers.manage") ? (
                   <CardAction>
                     <Switch
                       aria-label={(previous ? "Update server " : "Add server ") + name}

@@ -8,7 +8,7 @@ export function connectionRecords(tx: Transaction, workspaceId: string) {
   const servers = (ids?: Array<string>) =>
     tx.toolServer.findMany({
       where: { workspaceId, ...(ids && { id: { in: ids } }) },
-      orderBy: { name: "asc" },
+      orderBy: [{ name: "asc" }, { id: "asc" }],
       include: { connections: true },
     });
   return {
@@ -28,7 +28,6 @@ export function connectionRecords(tx: Transaction, workspaceId: string) {
     },
     server: (id: string) =>
       tx.toolServer.findUnique({ where: key(id), include: { connections: true } }),
-    pluginServers: () => tx.toolServer.findMany({ where: { workspaceId } }),
     setPlugin: (id: string, plugin: string, origin: string) =>
       tx.toolServer.update({ where: key(id), data: { plugin, origin } }),
     addServer: (data: Server) => tx.toolServer.create({ data }),

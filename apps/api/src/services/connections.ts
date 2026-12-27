@@ -89,7 +89,7 @@ function view(runtime: Runtime, server: WithAccounts, owner?: ToolOwner): ToolSe
     id,
     address,
     name,
-    plugin: server.plugin && [server.plugin, server.origin].filter(Boolean).join(" · "),
+    plugin: server.plugin,
     fallback: fallback ? summary(fallback) : null,
     accounts: accounts.map((row): ToolAccount => {
       const known = catalog.parse(row.catalog);
@@ -219,7 +219,7 @@ export async function addServer(
       runtime,
       records,
       { workspaceId, serverId },
-      { ...input, address, plugin: null, origin: null, revision: 1 },
+      { ...input, address, plugin: null, origin: null },
     );
   });
 }
@@ -229,7 +229,7 @@ async function saveServer(
   runtime: Runtime,
   records: WorkspaceRecords,
   { workspaceId, serverId }: Target,
-  input: Pick<Server, "address" | "name" | "plugin" | "origin" | "revision"> & {
+  input: Pick<Server, "address" | "name" | "plugin" | "origin"> & {
     headers: Record<string, string>;
   },
 ) {
@@ -241,7 +241,6 @@ async function saveServer(
     address: input.address,
     plugin: input.plugin,
     origin: input.origin,
-    revision: input.revision,
   };
   const headers = JSON.stringify(input.headers);
   if (!server) {
@@ -260,19 +259,21 @@ async function saveServer(
   return null;
 }
 /** The manifest key is the server name. A manual entry needs explicit confirmation before adoption. */
-export function previousServer(servers: Array<Server>, plugin: string, name: string) {
+export function offeredServer(
+  servers: Array<Server>,
+  plugin: string | null,
+  offer: { name: string; address: string },
+) {
+  const { name, address } = offer;
   const server =
     servers.find((it) => it.plugin === plugin && it.name === name) ??
     servers.find((it) => it.plugin === null && it.name === name);
   if (!server) {
-    return null;
+    return { ...offer, state: "new", previous: null } as const;
   }
-  return {
-    id: server.id,
-    revision: server.revision,
-    address: server.address,
-    manual: server.plugin === null,
-  };
+  const previous = { id: server.id, address: server.address, origin: server.origin };
+  const state = !server.plugin ? "manual" : address === server.address ? "same" : "changed";
+  return { ...offer, state, previous } as const;
 }
 
 /** The workspace lock covers all selected components. A new host must never inherit any sign-ins. */
@@ -280,20 +281,21 @@ export async function installServer(
   runtime: Runtime,
   records: WorkspaceRecords,
   workspaceId: string,
+  current: Array<Server>,
   input: {
     plugin: string;
     origin: string;
     name: string;
     address: string;
-    base: { id: string; revision: number } | null;
+    base: { id: string; address: string } | null;
   },
 ) {
   const { plugin, origin, name, address, base } = input;
-  const previous = previousServer(await records.connections.pluginServers(), plugin, name);
-  if (previous && !previous.manual && previous.address === address) {
+  const { previous, state } = offeredServer(current, plugin, { name, address });
+  if (state === "same") {
     return;
   }
-  if (previous?.id !== base?.id || previous?.revision !== base?.revision) {
+  if (previous?.id !== base?.id || previous?.address !== base?.address) {
     throw new Problem("changed_elsewhere");
   }
   if (previous?.address === address) {
@@ -313,7 +315,6 @@ export async function installServer(
       address,
       plugin,
       origin,
-      revision: (previous?.revision ?? 0) + 1,
       headers: {},
     },
   );
