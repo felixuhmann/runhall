@@ -707,7 +707,7 @@ async function stateOf(entry: Records, { id, newest }: ListedRow, item: Offered)
 async function known(
   { plugins }: WorkspaceRecords,
   name: string,
-  { skills, servers, skipped }: Awaited<ReturnType<typeof findSkills>>,
+  { skills, servers, skipped, source: place }: Awaited<ReturnType<typeof findSkills>>,
   rows: Array<ListedRow>,
   current: Awaited<ReturnType<WorkspaceRecords["connections"]["servers"]>>,
 ): Promise<NonNullable<SkillPreview["plugin"]>> {
@@ -719,11 +719,16 @@ async function known(
     (row) =>
       isPart(row) && !row.archivedAt && !skills.some((item) => folderIn(item) === row.pluginFolder),
   );
+  const all = await plugins.all();
+  const others = all.filter(
+    (row) => row.name !== name && place && isDeepStrictEqual(row.source, placeOn(place)),
+  );
   return {
     name,
-    installed: (await plugins.all())
+    installed: all
       .filter((row) => row.name === name)
       .map(({ userId, source }) => ({ isMine: userId !== null, source })),
+    others: [...new Set(others.map((row) => row.name))],
     gone: [
       ...goneSkills.map(({ id, newest, userId }) => ({
         id,
@@ -766,7 +771,7 @@ export async function previewSkills(
             isMine,
             archived: !!row.archivedAt,
             version: row.newest.number,
-            isPart: plugin === null || row.plugin?.name === plugin,
+            plugin: row.plugin?.name ?? null,
             state: await stateOf({ records }, row, item),
           });
         }

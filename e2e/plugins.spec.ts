@@ -131,3 +131,27 @@ test("a long name wraps in a question on a phone", async ({ solo: { page, worksp
     expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(390);
   }
 });
+
+test("a plugin with a new name says so and moves nothing by itself", async ({
+  solo: { page, workspace },
+}) => {
+  const repo = newRepo();
+  await publish(page, repo, "office", ["letters"], true);
+  await lookAt(page, workspace, repo);
+  await page.getByRole("switch", { name: "Add server Mail" }).click();
+  await install(page);
+  await publish(page, repo, "bureau", ["letters"], true);
+  await page.getByRole("link", { name: "Look for updates" }).click();
+  await expect(page.getByText(/different plugin from office/u)).toBeVisible();
+  const move = page.getByRole("switch", { name: "Move letters here from office" });
+  await expect(move).not.toBeChecked();
+  await expect(page.getByRole("button", { name: "Install selected" })).toBeDisabled();
+  await move.click();
+  await install(page);
+  await expect(
+    page.getByRole("group", { name: "bureau" }).getByRole("link", { name: "letters" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("group", { name: "office" }).getByRole("link", { name: "Mail" }),
+  ).toBeVisible();
+});

@@ -332,14 +332,29 @@ it("makes a skill that came from the same place alone a part of the plugin", asy
   const [alone] = await add(link(`${repository}/tree/HEAD/skills/${skill}`));
   expect(alone?.plugin).toBeNull();
   expect((await preview(link(repository))).skills[0]?.installed).toMatchObject([
-    { id: alone?.id, isPart: false, state: "same" },
+    { id: alone?.id, plugin: null, state: "same" },
   ]);
   gitHub.push(repository, pluginFiles(plugin, { [skill]: "Next" }));
   await add(link(repository));
   expect(await one(plugin)).toMatchObject({ skills: [{ id: alone?.id }] });
   expect((await preview(link(repository))).skills[0]?.installed).toMatchObject([
-    { id: alone?.id, isPart: true, state: "review", version: 1 },
+    { id: alone?.id, plugin, state: "review", version: 1 },
   ]);
+});
+
+it("is another plugin once its name changes, and names the one its parts belong to", async () => {
+  const [plugin, renamed, skill, server] = [unique(), unique(), unique(), unique()];
+  const from = link("acme/" + plugin);
+  gitHub.push("acme/" + plugin, pluginFiles(plugin, { [skill]: "Go" }, [server]));
+  await add(from);
+  expect((await preview(from)).plugin?.others).toEqual([]);
+  gitHub.push("acme/" + plugin, pluginFiles(renamed, { [skill]: "Go" }, [server]));
+  const found = await preview(from);
+  expect(found.plugin).toMatchObject({ name: renamed, installed: [], others: [plugin] });
+  expect(found.skills[0]?.installed).toMatchObject([{ plugin, state: "same" }]);
+  await add(from, { only: [skill] });
+  expect(await one(renamed)).toMatchObject({ skills: [{ name: skill }], servers: [] });
+  expect(await one(plugin)).toMatchObject({ skills: [], servers: [{ name: server }] });
 });
 
 it("does not take a skill that someone wrote under the same name", async () => {

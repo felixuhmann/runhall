@@ -27,7 +27,7 @@ import {
 } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import { call, codeOf } from "@/lib/api";
-import { explainAdded } from "@/lib/messages";
+import { explainAdded, formatNames } from "@/lib/messages";
 import { skillsQuery, useChange } from "@/lib/queries";
 import { gitHubLink, placeOf, shortCommit, skillPath } from "@/lib/skills";
 import { useShell } from "@/routes/shell";
@@ -60,14 +60,17 @@ export function SkillPreview({
   // The same for every try, so that sending again after a lost answer installs once.
   const newIds = () => new Map(skills.map(({ path }) => [path, crypto.randomUUID()]));
   const [ids, setIds] = useState(newIds);
-  const [chosen, setChosen] = useState(() =>
-    skills.length === 1 && !plugin?.installed.length ? skills.map(({ path }) => path) : [],
-  );
-  const [selected, setSelected] = useState<Array<string>>([]);
   const installed = [
-    ...skills.flatMap((item) => item.installed).filter(({ isPart }) => isPart),
+    ...skills.flatMap((item) => item.installed),
     ...(plugin?.gone.filter(({ kind }) => kind === "skill") ?? []),
   ];
+  // An update adds and moves nothing by itself.
+  const isUpdate =
+    plugin !== null && plugin.installed.length + plugin.others.length + installed.length > 0;
+  const [chosen, setChosen] = useState(() =>
+    skills.length === 1 && !isUpdate ? skills.map(({ path }) => path) : [],
+  );
+  const [selected, setSelected] = useState<Array<string>>([]);
   // Whoever has it only for themselves updates that one.
   const [isMine, setIsMine] = useState(
     updates ? updates === "mine" : installed.length > 0 && installed.every((skill) => skill.isMine),
@@ -83,11 +86,12 @@ export function SkillPreview({
     const taken = known?.find(
       (skill) => skill.name === item.skill?.name && skill.id !== previous?.id,
     );
+    const isElsewhere = plugin !== null && !!previous && previous.plugin !== plugin.name;
     // It comes back, or into the plugin, as it is here.
-    const isReused = previous !== undefined && (previous.archived || !previous.isPart);
+    const isReused = !!previous?.archived || isElsewhere;
     const selectable =
       !!item.skill && !taken && (isReused || state === "new" || state === "changed");
-    return { ...item, previous, current, state, taken, selectable };
+    return { ...item, previous, current, state, taken, isElsewhere, selectable };
   });
   const ready = choices.filter(({ path, selectable }) => selectable && chosen.includes(path));
   const install = useChange(workspace.id, () =>
@@ -126,7 +130,9 @@ export function SkillPreview({
         });
       }}
     >
-      {plugin ? <InstalledPlugin plugin={plugin} isMine={isMine} /> : null}
+      {plugin ? (
+        <InstalledPlugin plugin={plugin} isMine={isMine} hasServers={servers.length > 0} />
+      ) : null}
       {skills.length + servers.length > 0 ? (
         <Alert>
           <TriangleAlert />
@@ -144,9 +150,10 @@ export function SkillPreview({
         </Alert>
       ) : null}
       <fieldset disabled={install.isPending} className="contents">
-        {choices.map(({ path, problem, skill, previous, current, state, taken, selectable }) => {
+        {choices.map((choice) => {
+          const { path, problem, skill, previous, current, state, taken } = choice;
+          const { isElsewhere, selectable } = choice;
           const name = skill?.name ?? (path || "This folder");
-
           return (
             <Card key={path} role="group" aria-label={name}>
               <CardHeader>
@@ -155,25 +162,29 @@ export function SkillPreview({
                   <CardDescription className="wrap-anywhere">{skill.description}</CardDescription>
                 ) : null}
                 {(plugin || previous) && skill ? (
-                  <CardDescription>
-                    {previous?.archived
-                      ? "Archived · Install to restore"
-                      : previous && !previous.isPart
-                        ? "Installed without this plugin"
-                        : status[state]}
+                  <CardDescription className="wrap-anywhere">
+                    {isElsewhere && previous?.plugin
+                      ? `Part of ${previous.plugin} · Switch on to move it here`
+                      : previous?.archived
+                        ? "Archived · Install to restore"
+                        : isElsewhere
+                          ? "Installed without this plugin"
+                          : status[state]}
                   </CardDescription>
                 ) : null}
                 {selectable ? (
                   <CardAction>
                     <Switch
                       aria-label={
-                        previous?.archived
-                          ? "Restore " + name
-                          : previous && !previous.isPart
-                            ? `Make ${name} part of this plugin`
-                            : previous
-                              ? "Apply update to " + name
-                              : `Install ${name}`
+                        isElsewhere && previous?.plugin
+                          ? `Move ${name} here from ${previous.plugin}`
+                          : previous?.archived
+                            ? "Restore " + name
+                            : isElsewhere
+                              ? `Make ${name} part of this plugin`
+                              : previous
+                                ? "Apply update to " + name
+                                : `Install ${name}`
                       }
                       checked={chosen.includes(path)}
                       onCheckedChange={(isOn) => {
@@ -317,11 +328,13 @@ export function SkillPreview({
 
 /** What is here of it already, and which parts its new version no longer has. */
 function InstalledPlugin({
-  plugin: { name, installed, gone },
+  plugin: { name, installed, others, gone },
   isMine,
+  hasServers,
 }: {
   plugin: NonNullable<Preview["plugin"]>;
   isMine: boolean;
+  hasServers: boolean;
 }) {
   const { workspace } = useShell();
   const here = installed.find((it) => it.isMine === isMine) ?? installed[0];
@@ -329,6 +342,16 @@ function InstalledPlugin({
   return (
     <div className="grid grid-cols-1 gap-3">
       <h2 className="font-medium wrap-anywhere">Plugin · {name}</h2>
+      {others.length > 0 ? (
+        <Alert>
+          <TriangleAlert />
+          <AlertDescription className="wrap-anywhere">
+            This is a different plugin from {formatNames(others)}, because its plugin.json has
+            another name. Nothing moves by itself.
+            {hasServers ? " A server that you add here comes in addition to the one there." : null}
+          </AlertDescription>
+        </Alert>
+      ) : null}
       {here ? (
         <p className="text-sm text-muted-foreground wrap-anywhere">
           You have this plugin already, from{" "}

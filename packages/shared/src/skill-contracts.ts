@@ -221,6 +221,8 @@ export const skillPreview = z.object({
       name: z.string(),
       /** Where it was added from before, for everyone and only for the caller. */
       installed: z.array(z.object({ isMine: z.boolean(), source: pluginSource })),
+      /** Other plugins from this same place, such as this one before it got another name. */
+      others: z.array(z.string()),
       /** What it brought before and no longer has. It stays until someone removes it. */
       gone: z.array(pluginName.extend({ kind: z.enum(["skill", "server"]), isMine: z.boolean() })),
     })
@@ -245,8 +247,8 @@ export const skillPreview = z.object({
           version: versionNumber,
           isMine: z.boolean(),
           archived: z.boolean(),
-          /** False for one that was installed from the same place, but without this plugin. */
-          isPart: z.boolean(),
+          /** The name of the plugin it is a part of now. Null for one that stands alone. */
+          plugin: z.string().nullable(),
           /**
            * `review`: its source has a newer version, which has its own review. `changed`: installing
            * replaces it.
