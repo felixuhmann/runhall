@@ -1,0 +1,398 @@
+import { randomUUID } from "node:crypto";
+import { expect } from "@playwright/test";
+import type { Page, Route } from "@playwright/test";
+import type { z } from "zod";
+import { endpoints } from "../packages/shared/src/index.ts";
+import type { createIssueInput } from "../packages/shared/src/index.ts";
+import { actOn, callApi, choose, confirm, heading, test, workspaceIn } from "./person.ts";
+
+const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
+const textOf = (page: Page) => page.getByRole("textbox", { name: "Text", exact: true });
+const titleOf = (page: Page) => page.getByLabel("Title", { exact: true });
+const group = (page: Page, status: string) =>
+  page.getByRole("main").getByRole("region", { name: status, exact: true });
+const row = (page: Page, title: string) =>
+  page.getByRole("main").getByRole("link", { name: title });
+const activity = (page: Page) => page.getByRole("region", { name: "Activity" });
+const properties = (page: Page) => page.getByRole("region", { name: "Properties" });
+const view = (page: Page, name: string) =>
+  page.getByRole("listitem").filter({ has: page.getByRole("link", { name, exact: true }) });
+const saved = (page: Page) => page.getByTitle("Saved", { exact: true });
+
+/** Adds an issue as an agent would. Returns the address of it. */
+async function seed(
+  page: Page,
+  workspace: string,
+  more: Partial<z.input<typeof createIssueInput>>,
+) {
+  const { number } = await callApi(
+    page,
+    endpoints.createIssue,
+    { workspaceId: workspaceIn(workspace) },
+    {
+      id: randomUUID(),
+      title: "Fix the invoice",
+      body: "",
+      status: "todo",
+      priority: "none",
+      assigneeId: null,
+      dueOn: null,
+      ...more,
+    },
+  );
+  return `${workspace}/issues/${number}`;
+}
+
+const idOf = async (page: Page) => (await callApi(page, endpoints.me, {}, null)).user.id;
+
+/** Opens the menu of a property, whatever its value is. */
+const open = (page: Page, property: string) =>
+  page.getByRole("button", { name: new RegExp(`^${property}: `, "u") }).click();
+const pick = (page: Page, item: string) =>
+  page.getByRole("menuitemradio", { name: item, exact: true }).click();
+
+async function set(page: Page, property: string, item: string) {
+  await open(page, property);
+  await pick(page, item);
+  await expect(button(page, `${property}: ${item}`)).toBeVisible();
+}
+
+test("a person adds an issue and changes what is known about it", async ({
+  team: { mira, ana, workspace },
+}) => {
+  await mira.goto(workspace + "/inbox");
+  await mira.getByRole("link", { name: "Issues", exact: true }).click();
+  await expect(heading(mira, "Active")).toBeVisible();
+  await expect(mira.getByText("No issues here")).toBeVisible();
+  await button(mira, "New issue").click();
+  const dialog = mira.getByRole("dialog", { name: "New issue" });
+  await dialog.getByRole("button", { name: "Create issue" }).click();
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  await dialog.getByLabel("Title").fill("Fix the invoice");
+  await dialog.getByLabel("Description").fill("The total is **wrong**.");
+  await set(mira, "Priority", "Urgent");
+  await open(mira, "Due");
+  await mira.getByLabel("Due day", { exact: true }).fill("2031-03-05");
+  await button(mira, "Set day").click();
+  await dialog.getByRole("button", { name: "Create issue" }).click();
+  await expect(mira.getByText("FOR-1 created")).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  await expect(group(mira, "To do").getByRole("link")).toHaveAccessibleName(
+    "Urgent FOR-1 To do Fix the invoice Due 5 Mar 2031 No assignee",
+  );
+
+  await ana.goto(workspace + "/issues");
+  await row(ana, "Fix the invoice").click();
+  await expect(heading(ana, "FOR-1")).toBeVisible();
+  await expect(textOf(ana).locator("strong")).toHaveText("wrong");
+
+  await row(mira, "Fix the invoice").click();
+  await set(mira, "Status", "In review");
+  await set(mira, "Priority", "Low");
+  await set(mira, "Assignee", "Ana Rivera");
+  await open(mira, "Due");
+  await button(mira, "Clear").click();
+  await expect(button(mira, "Due: No due day")).toBeVisible();
+  await expect(activity(mira).getByRole("listitem")).toContainText([
+    "Mira Klein created this issue",
+    "Mira Klein moved it from To do to In review",
+    "Mira Klein set priority to Low",
+    "Mira Klein assigned it to Ana Rivera",
+    "Mira Klein removed the due day",
+  ]);
+
+  // The other window follows without a reload, also the numbers in the sidebar.
+  await expect(button(ana, "Status: In review")).toBeVisible();
+  await expect(activity(ana).getByRole("listitem")).toHaveCount(5);
+  await ana.getByRole("link", { name: "My issues", exact: true }).click();
+  await expect(group(ana, "In review").getByRole("link")).toHaveCount(1);
+  await expect(view(ana, "My issues")).toContainText("1");
+  await expect(view(ana, "Backlog")).toContainText("0");
+});
+
+test("two people who change the same property at once both learn what happened", async ({
+  team: { mira, ana, workspace },
+}) => {
+  const issue = await seed(mira, workspace, {});
+  await mira.goto(issue);
+  await ana.goto(issue);
+  await open(ana, "Priority");
+  await set(mira, "Priority", "High");
+  await set(mira, "Status", "In progress");
+  // What Ana chooses from is still open when the news arrives.
+  await expect(activity(ana).getByRole("listitem")).toHaveCount(3);
+  await pick(ana, "Low");
+  await expect(properties(ana).getByRole("alert")).toHaveText(
+    "Mira Klein set priority to High. Your change was not saved.",
+  );
+  await expect(button(ana, "Priority: High")).toBeVisible();
+
+  await set(ana, "Priority", "Low");
+  await expect(properties(ana).getByRole("alert")).toHaveCount(0);
+  await expect(button(mira, "Priority: Low")).toBeVisible();
+  await expect(button(mira, "Status: In progress")).toBeVisible();
+});
+
+test("a text that is not saved survives what others do", async ({
+  team: { mira, ana, workspace },
+}) => {
+  const issue = await seed(mira, workspace, { body: "We launch on May 4." });
+  await mira.goto(issue);
+  await ana.goto(issue);
+  await expect(textOf(ana)).toHaveText("We launch on May 4.");
+  await textOf(mira).fill("We launch in June.");
+  await expect(saved(mira)).toBeVisible();
+  await expect(textOf(ana)).toHaveText("We launch in June.");
+
+  await ana.route("**/issues/1/text", (route) => route.abort());
+  await textOf(ana).fill("We launch on May 11.");
+  await expect(ana.getByRole("alert").first()).toBeVisible();
+  await set(mira, "Priority", "High");
+  await expect(button(ana, "Priority: High")).toBeVisible();
+  await expect(textOf(ana)).toHaveText("We launch on May 11.");
+  await textOf(mira).fill("We launch in July.");
+  await expect(saved(mira)).toBeVisible();
+  await expect(activity(ana).getByText("Mira Klein changed the text")).toBeVisible();
+  await expect(textOf(ana)).toHaveText("We launch on May 11.");
+  await ana.unroute("**/issues/1/text");
+  await ana.keyboard.press("ControlOrMeta+s");
+  const alert = ana.getByRole("alert");
+  await expect(alert).toContainText("Someone saved a newer version");
+  await alert.getByRole("button", { name: /^Save over version/u }).click();
+  await expect(alert).toHaveCount(0);
+  await expect(saved(ana)).toBeVisible();
+  await expect(textOf(mira)).toHaveText("We launch on May 11.");
+
+  // Someone else moves it to Trash while Ana has words that are not saved.
+  await ana.route("**/issues/1/text", (route) => route.abort());
+  await textOf(ana).fill("We never launch.");
+  await expect(alert).toBeVisible();
+  await choose(mira, "More actions", "Move to Trash");
+  // The list is right at once, before anything has loaded again.
+  const reads = /\/issues\/(?:list|1)$/u;
+  const held: Array<Route> = [];
+  await mira.route(reads, async (route) => {
+    if (route.request().method() === "DELETE") {
+      await route.continue();
+    } else {
+      held.push(route);
+    }
+  });
+  await confirm(mira, "Move to Trash");
+  await expect(heading(mira, "Active")).toBeVisible();
+  await expect(mira.getByText("No issues here")).toBeVisible();
+  await mira.unroute(reads);
+  await Promise.allSettled(held.map((route) => route.continue()));
+  await ana.unroute("**/issues/1/text");
+  await ana.keyboard.press("ControlOrMeta+s");
+  await expect(alert).toContainText("Someone moved this issue to Trash.");
+  await expect(textOf(ana)).toHaveText("We never launch.");
+  await mira.getByRole("link", { name: "Trash", exact: true }).click();
+  await expect(mira.getByRole("cell", { name: "30 days left" })).toBeVisible();
+  await button(mira, "Restore FOR-1").click();
+  await expect(mira.getByText("Trash is empty")).toBeVisible();
+  await textOf(ana).press("ControlOrMeta+s");
+  await expect(saved(ana)).toBeVisible();
+  await expect(ana.getByRole("alert")).toHaveCount(0);
+  await expect(activity(ana).getByText("Mira Klein restored it from Trash")).toBeVisible();
+});
+
+test("a link to an issue works alone, from Trash and not from another workspace", async ({
+  team: { mira, ana, workspace },
+}) => {
+  const issue = await seed(mira, workspace, { title: "Ask the bank" });
+  const { id: workspaceId } = await callApi(
+    ana,
+    endpoints.createWorkspace,
+    { workspaceId: randomUUID() },
+    { name: "Forma Berlin", timeZone: "UTC" },
+  );
+  const secret = await seed(ana, `/w/${workspaceId}`, { title: "Sell the company" });
+
+  // Nothing but the issue is there to load it from.
+  await ana.route("**/issues/list", (route) => route.abort());
+  await ana.goto(issue);
+  await expect(titleOf(ana)).toHaveValue("Ask the bank");
+  await ana.unroute("**/issues/list");
+
+  await mira.goto(secret);
+  await expect(heading(mira, "This item is unavailable")).toBeVisible();
+  await mira.goto(`${workspace}/issues/2`);
+  await expect(heading(mira, "This item is unavailable")).toBeVisible();
+  await mira.goto(`${workspace}/issues?view=all`);
+  await expect(row(mira, "Ask the bank")).toBeVisible();
+  await expect(view(mira, "All")).toContainText("1");
+  await expect(mira.getByText("Sell the company")).toHaveCount(0);
+
+  await callApi(
+    mira,
+    endpoints.trashIssue,
+    { workspaceId: workspaceIn(workspace), number: "1" },
+    null,
+  );
+  await mira.goto(issue);
+  await expect(heading(mira, "FOR-1 is in Trash")).toBeVisible();
+  await button(mira, "Restore FOR-1").click();
+  await expect(titleOf(mira)).toHaveValue("Ask the bank");
+  await expect(heading(mira, "FOR-1")).toBeVisible();
+});
+
+test("an issue leads to its neighbours, and its link opens with any prefix", async ({
+  browser,
+  solo: { page, workspace },
+}) => {
+  await seed(page, workspace, { title: "First" });
+  await seed(page, workspace, { title: "Second", status: "in_progress" });
+  await seed(page, workspace, { title: "Third" });
+  await seed(page, workspace, { title: "Later", status: "backlog" });
+  await page.goto(workspace + "/issues");
+  await expect(page.getByRole("main").getByRole("listitem").getByRole("link")).toContainText([
+    "Second",
+    "Third",
+    "First",
+  ]);
+  await row(page, "Second").click();
+  await expect(page.getByText("1 of 3")).toBeVisible();
+  await expect(button(page, "Previous issue")).toBeDisabled();
+  await page.getByRole("link", { name: "Next issue" }).click();
+  await expect(titleOf(page)).toHaveValue("Third");
+  await page.getByRole("link", { name: "Next issue" }).click();
+  await expect(titleOf(page)).toHaveValue("First");
+  await expect(button(page, "Next issue")).toBeDisabled();
+  await page.getByRole("link", { name: "Previous issue" }).click();
+  await expect(titleOf(page)).toHaveValue("Third");
+  await set(page, "Status", "Backlog");
+  await expect(page.getByText(/^\d of \d$/u)).toHaveCount(0);
+
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await button(page, "Copy link").click();
+  await expect(page.getByText("Link copied.")).toBeVisible();
+  const link = await page.evaluate(() => navigator.clipboard.readText());
+  expect(new URL(link).pathname + new URL(link).search).toBe(`${workspace}/issues/3`);
+
+  await page.goto(workspace + "/settings");
+  await page.getByLabel("Issue prefix").fill("frm");
+  await button(page, "Save changes").click();
+  await expect(page.getByText("Changes saved.")).toBeVisible();
+  const other = await browser.newContext({ storageState: await page.context().storageState() });
+  const window = await other.newPage();
+  await window.goto(link);
+  await expect(heading(window, "FRM-3")).toBeVisible();
+  await expect(titleOf(window)).toHaveValue("Third");
+});
+
+test("someone writes several issues with only the keyboard", async ({
+  solo: { page, workspace },
+}) => {
+  await page.goto(workspace + "/issues");
+  await button(page, "New issue").focus();
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "New issue" });
+  await expect(dialog.getByLabel("Title")).toBeFocused();
+  await page.keyboard.type("First");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await expect(button(page, "Status: To do")).toBeFocused();
+  await page.keyboard.press("Enter");
+  // Letters reach the menu only once one of its items has the focus.
+  await expect(page.getByRole("menuitemradio").and(page.locator(":focus"))).toHaveCount(1);
+  await page.keyboard.type("Back");
+  await expect(page.getByRole("menuitemradio", { name: "Backlog" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(button(page, "Status: Backlog")).toBeFocused();
+  await dialog.getByRole("switch", { name: "Create another" }).focus();
+  await page.keyboard.press("Space");
+  await dialog.getByLabel("Title").press("Enter");
+  await expect(page.getByText("FOR-1 created")).toBeVisible();
+  await expect(dialog.getByLabel("Title")).toBeFocused();
+  await expect(dialog.getByLabel("Title")).toHaveValue("");
+  await expect(button(page, "Status: Backlog")).toBeVisible();
+
+  await page.keyboard.type("Second");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("alertdialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await expect(dialog.getByLabel("Title")).toHaveValue("Second");
+  await dialog.getByLabel("Title").press("Enter");
+  await expect(page.getByText("FOR-2 created")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+
+  await page.getByRole("link", { name: "Backlog", exact: true }).press("Enter");
+  await expect(heading(page, "Backlog")).toBeVisible();
+  await row(page, "Second").press("Enter");
+  await titleOf(page).focus();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" try");
+  await page.keyboard.press("Enter");
+  await expect(textOf(page)).toBeFocused();
+  await page.keyboard.type("/bullet");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("One");
+  await page.keyboard.press("ControlOrMeta+s");
+  await expect(saved(page)).toBeVisible();
+  await expect(textOf(page).getByRole("listitem")).toHaveText("One");
+  await expect(activity(page).getByRole("listitem")).toContainText([
+    "Mira Klein created this issue",
+    "Mira Klein renamed it from “Second” to “Second try”",
+    "Mira Klein changed the text",
+  ]);
+});
+
+test("whoever leaves is told about their open issues, which keep no assignee", async ({
+  team: { mira, ana, workspace },
+}) => {
+  const assigneeId = await idOf(ana);
+  const owned = await seed(mira, workspace, { title: "Open", assigneeId });
+  const done = await seed(mira, workspace, { title: "Closed", status: "done", assigneeId });
+
+  await ana.goto(workspace + "/settings");
+  await button(ana, "Leave workspace").click();
+  await expect(ana.getByRole("alertdialog")).toContainText(
+    "You are assigned 1 open issue. It will have no assignee.",
+  );
+  await ana.keyboard.press("Escape");
+
+  await actOn(mira, workspace, "Ana Rivera", "Remove");
+  await expect(mira.getByRole("alertdialog")).toContainText(
+    "Ana Rivera is assigned 1 open issue. It will have no assignee.",
+  );
+  await confirm(mira, "Remove member");
+  await expect(mira.getByRole("alertdialog")).toHaveCount(0);
+  await mira.goto(owned);
+  await expect(button(mira, "Assignee: No assignee")).toBeVisible();
+  await expect(activity(mira)).toContainText(
+    "Ana Rivera left the workspace, so this issue has no assignee",
+  );
+  await mira.goto(done);
+  await expect(button(mira, "Assignee: Ana Rivera")).toBeVisible();
+  await set(mira, "Status", "To do");
+  await expect(button(mira, "Assignee: No assignee")).toBeVisible();
+});
+
+test("on a phone the properties stand between the text and the activity", async ({
+  solo: { page, workspace },
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const issue = await seed(page, workspace, {
+    title: "A title that is far too long for one line on a phone, and then some",
+    body: "Short.",
+  });
+  await page.goto(workspace + "/issues");
+  await button(page, "Toggle Sidebar").first().click();
+  await page.getByRole("link", { name: "All", exact: true }).click();
+  await expect(heading(page, "All")).toBeVisible();
+  await expect(page.getByRole("link", { name: "All", exact: true })).toHaveCount(0);
+  await row(page, "A title that is").click();
+  await expect(page).toHaveURL(issue + "?view=all");
+  await expect(textOf(page)).toBeVisible();
+  const tops = await Promise.all(
+    [textOf(page), properties(page), activity(page)].map(
+      async (part) => (await part.boundingBox())?.y ?? 0,
+    ),
+  );
+  expect(tops).toEqual(tops.toSorted((one, other) => one - other));
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await set(page, "Status", "Done");
+});
