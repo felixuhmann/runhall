@@ -132,7 +132,7 @@ const scripted = (text: string, word: "Calls" | "Then") => {
 
 /**
  * Scripted hand-offs. A task sees only its own instructions, so these work at any depth. It makes
- * the calls after “Then:” once the reports have arrived.
+ * the calls after “Then:” once the reports or the answers of a person have arrived.
  */
 function teammate({ messages }: ChatRequest): Reply {
   const last = messages.at(-1);
@@ -152,7 +152,7 @@ function teammate({ messages }: ChatRequest): Reply {
     );
   }
   if (text.includes(" answered your questions of call ")) {
-    return say("I used your answers. " + text);
+    return scripted(first, "Then") ?? say("I used your answers. " + text);
   }
   if (last?.role === "tool") {
     if (first.includes("Reuse IDs.") && messages.filter((it) => it.role === "tool").length === 1) {
