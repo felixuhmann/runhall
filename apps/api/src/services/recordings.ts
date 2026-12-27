@@ -6,6 +6,7 @@ import type {
   Recording,
   RecordingSummary,
   SaveDraftInput,
+  Skill,
 } from "@company/shared";
 import { isShown, linesOf, storable } from "../domain/recording.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
@@ -15,7 +16,7 @@ import { desktopFor, screenFor } from "./desktop.ts";
 import { enter } from "./gate.ts";
 import { Problem } from "./problem.ts";
 import type { Actor, Runtime } from "./runtime.ts";
-import { saveTaughtSkill } from "./taught-skill.ts";
+import { addWrittenSkill } from "./skills.ts";
 
 interface Target {
   workspaceId: string;
@@ -230,14 +231,15 @@ export const saveDraft = (
   { database }: Runtime,
   actor: Actor,
   { workspaceId, recordingId }: Saved,
-  skill: SaveDraftInput,
-): Promise<null> =>
+  { skillId, ...written }: SaveDraftInput,
+): Promise<Skill> =>
   enter(database, { userId: actor.id, workspaceId, lock: "shared" }, async (entry) => {
-    if (!(await entry.records.recordings.remove(recordingId))) {
+    const { recordings, skills } = entry.records;
+    // After a lost answer the recording is gone, and the skill of the first request is there.
+    if (!(await recordings.remove(recordingId)) && !(await skills.find(skillId))) {
       throw new Problem("not_found");
     }
-    await saveTaughtSkill(entry, actor, skill);
-    return null;
+    return addWrittenSkill(entry, actor, skillId, written);
   });
 
 export const discardRecording = (

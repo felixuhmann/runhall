@@ -28,7 +28,7 @@ export interface AppOptions extends RuntimeOptions {
 const MAX_BODY = 512 * 1024;
 /** Fits the largest folder of a skill in Base64. */
 const MAX_SKILL_BODY = 28 * 1024 * 1024;
-const SKILL_PATH = /^\/api\/workspaces\/[^/]+\/(?:skills|skill-sources)\//u;
+const SKILL_PATH = /^\/api\/workspaces\/[^/]+\/(?:skills|skill-sources|recordings)\//u;
 const FILE_PATH = /^\/api\/workspaces\/[^/]+\/files\/[^/]+$/u;
 
 const limitTo = (maxSize: number, code: ProblemCode) =>

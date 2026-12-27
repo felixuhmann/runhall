@@ -1139,7 +1139,6 @@ export const problemCode = z.enum([
   "already_recording",
   "recording_gone",
   "nothing_recorded",
-  "no_skills_yet",
 ]);
 export type ProblemCode = z.infer<typeof problemCode>;
 /**

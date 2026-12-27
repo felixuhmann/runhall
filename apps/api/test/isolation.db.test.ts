@@ -173,6 +173,7 @@ const inputs = (
         description: "Sends an order.",
         body: "1. Send it.",
         isMine: true,
+        files: [],
       },
     ],
   ]);
@@ -453,9 +454,7 @@ describe("from outside", () => {
 
 // Proves that the refusals above came from the gate and not from what the request says.
 describe.concurrent("from inside", () => {
-  // No draft can be saved before there are skills. drafts.db.test.ts tries.
-  const works = inWorkspace.filter(([name]) => name !== "saveDraft");
-  it.each(works)("%s succeeds", async (name, endpoint) => {
+  it.each(inWorkspace)("%s succeeds", async (name, endpoint) => {
     // A change can take away what the next request needs.
     const made = endpoint.method === "GET" ? shared : await world();
     const params = {

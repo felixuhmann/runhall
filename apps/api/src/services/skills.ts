@@ -270,25 +270,32 @@ async function addSkill(
   }
 }
 
-/** Everything happens in one transaction, so no version is ever there without all of its files. */
-export function createSkill(
-  { database }: Runtime,
+/** Adds a skill that someone wrote. Everything happens in the transaction of the caller, or nothing. */
+export const addWrittenSkill = (
+  entry: Entry,
   actor: Actor,
-  { workspaceId, skillId }: Target,
+  skillId: string,
   { isMine, files, name, description, body }: CreateSkillInput,
-): Promise<Skill> {
-  return orRefuse(() => {
+): Promise<Skill> =>
+  orRefuse(async () => {
     const folder = {
       ...checkWritten({ name, description, body, frontmatter: {} }),
       files: files.map((file) => ({ ...file, bytes: bytesOf(file.content) })),
     };
     const version = versionOf(folder, "", null);
-    return enter(database, shared(actor, workspaceId), async (entry) => {
-      await addSkill(entry, actor, skillId, { isMine, source: { kind: "written" } }, version);
-      return describe(entry, skillId);
-    });
+    await addSkill(entry, actor, skillId, { isMine, source: { kind: "written" } }, version);
+    return describe(entry, skillId);
   });
-}
+
+export const createSkill = (
+  { database }: Runtime,
+  actor: Actor,
+  { workspaceId, skillId }: Target,
+  written: CreateSkillInput,
+): Promise<Skill> =>
+  enter(database, shared(actor, workspaceId), (entry) =>
+    addWrittenSkill(entry, actor, skillId, written),
+  );
 
 /** Files without new bytes are taken over from the version the person started from. */
 export function saveSkill(

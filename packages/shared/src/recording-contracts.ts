@@ -41,8 +41,8 @@ export const answerDraftInput = z.object({
     .trim()
     .max(ANSWER_LENGTH, `Use ${ANSWER_LENGTH.toLocaleString("en")} characters or fewer.`),
 });
-/** The rules of every skill, and the ID that the browser chose for it. */
-export const saveDraftInput = createSkillInput.omit({ files: true }).extend({ skillId: id });
+/** A skill like any that someone writes, with the ID that the browser chose for it. */
+export const saveDraftInput = createSkillInput.extend({ skillId: id });
 
 export type Recording = z.infer<typeof recording>;
 export type SkillDraft = z.infer<typeof skillDraft>;

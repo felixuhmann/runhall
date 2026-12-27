@@ -740,7 +740,7 @@ export const endpoints = {
     method: "POST",
     path: `${recordingPath}/skill`,
     input: saveDraftInput,
-    output: nothing,
+    output: skill,
   },
   discardRecording: { method: "DELETE", path: recordingPath, input: nothing, output: nothing },
   /** What a finished step looked at, as it was then. */

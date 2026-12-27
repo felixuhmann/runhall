@@ -71,7 +71,6 @@ const problems: Record<ProblemCode, string> = {
   recording_gone: "The computer has already forgotten this recording. Show the task again.",
   nothing_recorded:
     "Nothing was recorded, because you did nothing on a page. Show the task in the browser.",
-  no_skills_yet: "Runhall cannot save skills yet. Your draft stays here for a day.",
 };
 
 export const wakeProblems: Record<WakeProblem, string> = {

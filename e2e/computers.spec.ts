@@ -432,7 +432,7 @@ python3 -m http.server 8808 --bind 127.0.0.1`;
   await expect(ana.getByRole("main")).not.toContainText("473928");
 });
 
-test("a person teaches a task and gets a draft without what was secret", async ({
+test("a person teaches a task, and the agent does it with other data", async ({
   team: { mira, ana, workspace },
 }) => {
   // oxlint-disable-next-line playwright/no-skipped-test -- Needs the real browser and desktop.
@@ -452,8 +452,9 @@ cat >order.html <<'HTML'
 <label>Amount<input autofocus></label>
 <button>Send order</button>
 <script>
-document.querySelector("#who").textContent = "Signed in with " + new URLSearchParams(location.search).get("password");
-document.querySelector("button").onclick = () => { document.body.textContent = "Order sent"; };
+const sent = new URLSearchParams(location.search);
+document.querySelector("#who").textContent = "Signed in with " + sent.get("password");
+document.querySelector("button").onclick = () => { document.body.textContent = "Order sent for " + sent.get("customer"); };
 </script>
 HTML
 python3 -m http.server 8809 --bind 127.0.0.1`;
@@ -471,7 +472,7 @@ python3 -m http.server 8809 --bind 127.0.0.1`;
   const thread = mira.url();
   await expect(mira.getByRole("region", { name: "Answer" })).toHaveCount(1, { timeout: 60_000 });
   await mira.getByRole("button", { name: "Computer", exact: true }).click();
-  const screen = mira.getByRole("dialog");
+  const screen = mira.getByRole("complementary", { name: "Payroll’s computer" });
   const teach = screen.getByRole("button", { name: "Teach a task" });
   const recorded = screen.getByRole("timer");
   await teach.click();
@@ -510,19 +511,47 @@ python3 -m http.server 8809 --bind 127.0.0.1`;
   await mira.getByLabel("Name").fill("Send Order");
   await mira.getByRole("button", { name: "Save" }).click();
   await expect(mira.getByText(/^Use small letters and digits/u)).toBeVisible();
-  await mira.getByLabel("Name").fill("send-order");
-  await mira.getByRole("button", { name: "Save" }).click();
-  await expect(mira.getByText(/^Runhall cannot save skills yet/u)).toBeVisible();
-
   await ana.goto(mira.url());
   await expect(ana.getByRole("heading", { name: "This item is unavailable" })).toBeVisible();
   await ana.goto(thread);
   await expect(ana.getByRole("button", { name: "Computer", exact: true })).toBeVisible();
   await expect(ana.getByRole("button", { name: /^Drafts/u })).toHaveCount(0);
 
-  await mira.getByRole("button", { name: "Discard" }).click();
-  await mira.getByRole("alertdialog").getByRole("button", { name: "Discard" }).click();
-  await mira.waitForURL(thread);
-  await expect(mira.getByText("Draft discarded.")).toBeVisible();
+  // The agent is public, so the skill is for the team unless its person says otherwise.
+  await expect(mira.getByRole("radio", { name: /^Team/u })).toBeChecked();
+  await mira.getByLabel("Name").fill("send-order");
+  await mira.getByRole("button", { name: "Save" }).click();
+  await expect(mira.getByText("send-order is ready.")).toBeVisible();
+  await mira.waitForURL(/\/connections\/skills\/[^/]+$/u);
+  await expect(mira.getByRole("main")).not.toContainText("hunter-4417");
+  await mira.goto(thread);
+  await expect(mira.getByRole("button", { name: "Computer", exact: true })).toBeVisible();
   await expect(mira.getByRole("button", { name: /^Drafts/u })).toHaveCount(0);
+
+  // Ana has the agent do it for another customer, and types the password.
+  await ana.goto(agent);
+  await ana
+    .getByLabel("Message")
+    .fill(
+      steps(
+        [{ name: "load_skill", input: { name: "send-order" } }],
+        [{ name: "browser_open", input: { url: "http://127.0.0.1:8809" } }],
+        [{ name: "browser_act", input: { action: "fill", ref: "first_field", text: "Kim" } }],
+        [{ name: "browser_act", input: { action: "press", text: "Tab" } }],
+        [{ name: "ask_to_take_over", input: { reason: "Type the password." } }],
+        [{ name: "browser_read", input: {} }],
+        [{ name: "browser_act", input: { action: "fill", ref: "first_field", text: "5" } }],
+        [{ name: "browser_act", input: { action: "press", text: "Tab" } }],
+        [{ name: "browser_act", input: { action: "press", text: "Enter" } }],
+      ),
+    );
+  await ana.getByRole("button", { name: "Send" }).click();
+  await openComputer(ana).click({ timeout: 60_000 });
+  const control = ana.getByRole("complementary", { name: "Payroll’s computer" });
+  await control.getByRole("button", { name: "Take over" }).click();
+  await expect(control.locator("canvas")).toBeFocused();
+  await ana.keyboard.type("hunter-4417");
+  await ana.keyboard.press("Enter");
+  await control.getByRole("button", { name: "Hand back" }).click();
+  await expect(ana.getByText("The order for Kim is sent.")).toBeVisible({ timeout: 60_000 });
 });

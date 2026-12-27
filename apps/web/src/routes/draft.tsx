@@ -1,11 +1,5 @@
-import {
-  ANSWER_LENGTH,
-  answerDraftInput,
-  endpoints,
-  saveDraftInput,
-  SKILL_BODY_LENGTH,
-} from "@company/shared";
-import type { DraftProblem, Recording, SaveDraftInput } from "@company/shared";
+import { ANSWER_LENGTH, answerDraftInput, endpoints } from "@company/shared";
+import type { DraftProblem, Recording } from "@company/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { MessageSquare, RotateCcw, Save, Send, SkipForward, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -19,16 +13,18 @@ import { FormField } from "@/components/form-field";
 import { KeptText } from "@/components/kept-text";
 import { LeaveGuard } from "@/components/leave-guard";
 import { Screen } from "@/components/screen";
+import { SkillAudience, SkillForm } from "@/components/skill-form";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { agentPath, agentsPath } from "@/lib/agents";
-import { call } from "@/lib/api";
+import { call, codeOf } from "@/lib/api";
 import { conversationPath } from "@/lib/ask";
 import { formDraft } from "@/lib/leaving";
 import { draftProblems, explain, formatInstant } from "@/lib/messages";
 import { agentQuery, recordingQuery, useChange } from "@/lib/queries";
+import { encodeText, isSameSkill, skillPath } from "@/lib/skills";
+import type { SkillValues } from "@/lib/skills";
 import { useShell } from "@/routes/shell";
 
 const KEPT_MS = 24 * 60 * 60 * 1000;
@@ -54,7 +50,7 @@ export function DraftScreen() {
         </Screen>
       )}
     >
-      {({ name }) => (
+      {({ name, access }) => (
         <Screen
           title="Draft skill"
           workspace={workspace.name}
@@ -89,7 +85,11 @@ export function DraftScreen() {
                       deletes them when you save or discard the draft, and otherwise within an hour
                       after that time.
                     </p>
-                    <DraftState recording={it} thread={thread} />
+                    <DraftState
+                      recording={it}
+                      thread={thread}
+                      isPrivate={access.kind === "private"}
+                    />
                   </div>
                   <Actions actions={it.actions} />
                 </div>
@@ -102,7 +102,15 @@ export function DraftScreen() {
   );
 }
 
-function DraftState({ recording, thread }: { recording: Recording; thread: string }) {
+function DraftState({
+  recording,
+  thread,
+  isPrivate,
+}: {
+  recording: Recording;
+  thread: string;
+  isPrivate: boolean;
+}) {
   const { draft } = recording;
   switch (draft.state) {
     case "writing":
@@ -122,7 +130,15 @@ function DraftState({ recording, thread }: { recording: Recording; thread: strin
     case "asking":
       return <OneQuestion recording={recording} question={draft.question} thread={thread} />;
     case "ready":
-      return <DraftForm key={recording.id} recording={recording} draft={draft} thread={thread} />;
+      return (
+        <DraftForm
+          key={recording.id}
+          recording={recording}
+          draft={draft}
+          thread={thread}
+          isPrivate={isPrivate}
+        />
+      );
   }
 }
 
@@ -262,126 +278,78 @@ function OneQuestion({
   );
 }
 
-/** From top to bottom. */
-const fields = ["name", "description", "body"];
-
 function DraftForm({
   recording,
-  draft,
+  draft: { name, description, body },
   thread,
+  isPrivate,
 }: {
   recording: Recording;
   draft: Extract<Recording["draft"], { state: "ready" }>;
   thread: string;
+  /** Whether the agent it was shown to can use a skill that only this person sees. */
+  isPrivate: boolean;
 }) {
   const { workspace } = useShell();
   const navigate = useNavigate();
-  const { name, description, body } = draft;
-  const [text, setText] = useState({ name, description, body });
+  const [written] = useState<SkillValues>({ name, description, body, files: [] });
+  const [values, setValues] = useState(written);
+  const [isMine, setIsMine] = useState(isPrivate);
+  // The same for every try, so that sending again after a lost answer adds one.
   const [skillId] = useState(() => crypto.randomUUID());
-  const [problems, setProblems] = useState<Partial<Record<string, string>>>({});
-  const isChanged = text.name !== name || text.description !== description || text.body !== body;
+  const isChanged = !isSameSkill(values, written);
   const [guard] = useState(formDraft);
   useEffect(() => {
-    guard.set(isChanged, [text.name, text.description, text.body].join("\n\n"));
-  }, [guard, isChanged, text]);
-  const save = useChange(workspace.id, async (input: SaveDraftInput) => {
+    guard.set(isChanged, [values.name, values.description, values.body].join("\n\n"));
+  }, [guard, isChanged, values]);
+  const save = useChange(workspace.id, async () => {
     const target = { workspaceId: workspace.id, recordingId: recording.id };
-    await call(endpoints.saveDraft, target, input);
+    const files = values.files.map((file) => ({
+      ...file,
+      content: file.content ?? encodeText(""),
+    }));
+    const skill = await call(endpoints.saveDraft, target, { ...values, skillId, isMine, files });
     guard.set(false);
     // Leaves before everything loads again, because the draft is gone.
-    await navigate(thread);
-    toast.success("Skill saved.");
+    await navigate(skillPath(workspace.id, skill.id));
+    toast.success(`${skill.name} is ready.`);
   });
-  const change = (part: Partial<typeof text>) => {
-    setProblems({});
-    setText({ ...text, ...part });
-  };
   return (
-    <form
-      noValidate
-      className="grid grid-cols-1 gap-6"
-      onSubmit={(event) => {
-        event.preventDefault();
-        // STEP 15, SECOND HALF: the form of skills asks who can use it.
-        const { data, error } = saveDraftInput.safeParse({ ...text, skillId, isMine: true });
-        const first = fields.find((field) => error?.issues.some(({ path }) => path[0] === field));
-        setProblems(
-          Object.fromEntries((error?.issues ?? []).map((it) => [String(it.path[0]), it.message])),
-        );
-        if (data) {
-          save.mutate(data);
-        } else {
-          event.currentTarget.querySelector<HTMLElement>(`[name=${first}]`)?.focus();
-        }
-      }}
-    >
-      <LeaveGuard draft={guard} />
-      <fieldset disabled={save.isPending} className="contents">
-        <FormField
-          label="Name"
-          hint="Small letters and digits, with a hyphen between words."
-          error={problems.name}
-        >
-          {(control) => (
-            <Input
-              {...control}
-              name="name"
-              value={text.name}
-              onChange={({ target: { value } }) => {
-                change({ name: value });
-              }}
-            />
-          )}
-        </FormField>
-        <FormField
-          label="Description"
-          hint="What it does and when an agent should use it."
-          error={problems.description}
-        >
-          {(control) => (
-            <Textarea
-              {...control}
-              name="description"
-              value={text.description}
-              onChange={({ target: { value } }) => {
-                change({ description: value });
-              }}
-            />
-          )}
-        </FormField>
-        <FormField
-          label="Instructions"
-          hint={`Check the steps against what you did. Up to ${SKILL_BODY_LENGTH.toLocaleString("en")} characters.`}
-          error={problems.body}
-        >
-          {(control) => (
-            <Textarea
-              {...control}
-              className="min-h-80"
-              name="body"
-              value={text.body}
-              onChange={({ target: { value } }) => {
-                change({ body: value });
-              }}
-            />
-          )}
-        </FormField>
-      </fieldset>
-      {save.error ? <ErrorText>{explain(save.error)}</ErrorText> : null}
-      <Buttons>
-        <PendingButton icon={Save} type="submit" pending={save.isPending}>
-          Save
-        </PendingButton>
-        <Discard
-          recording={recording}
-          thread={thread}
-          onDone={() => {
-            guard.set(false);
-          }}
-        />
-      </Buttons>
-    </form>
+    <>
+      <p>Check the steps against what you did before you save.</p>
+      <SkillForm
+        values={values}
+        isLocked={save.isPending}
+        onChange={(change) => {
+          setValues((now) => ({ ...now, ...change }));
+        }}
+        onSubmit={() => {
+          save.mutate();
+        }}
+        after={<SkillAudience isMine={isMine} onChange={setIsMine} />}
+      >
+        <LeaveGuard draft={guard} />
+        {save.error ? (
+          <ErrorText>
+            {codeOf(save.error) === "already_created"
+              ? "An earlier try already saved this draft, before you changed it. You find it under Skills."
+              : explain(save.error)}
+          </ErrorText>
+        ) : null}
+        <Buttons>
+          <PendingButton icon={Save} type="submit" pending={save.isPending}>
+            Save
+          </PendingButton>
+          <Discard
+            recording={recording}
+            thread={thread}
+            onDone={() => {
+              guard.set(false);
+            }}
+          />
+        </Buttons>
+      </SkillForm>
+    </>
   );
 }
 

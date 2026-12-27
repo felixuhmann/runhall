@@ -36,6 +36,7 @@ const skill = () => ({
   description: "Sends an order.",
   body: "1. Send it.",
   isMine: true,
+  files: [],
 });
 
 it("turns what someone showed into the draft of a skill, with one request", async () => {
@@ -204,13 +205,38 @@ it("drops what comes back for an attempt that is over", async () => {
   expect(draft).toEqual({ state: "writing" });
 });
 
-it("keeps the draft while there is no place to save skills", async () => {
+it("becomes a skill and deletes the recording, once when the request is repeated", async () => {
   const place = await quietShop();
-  const { owner, take } = place;
+  const { owner, take, workspaceId } = place;
+  await teach(place);
+  await untilDraft(owner, take, "ready");
+  // Larger than any other request may be.
+  const file = { path: "a.md", content: btoa("A".repeat(600_000)), isExecutable: false };
+  const input = { ...skill(), files: [file] };
+  const saved = await owner.ask(endpoints.saveDraft, take, input);
+  expect(saved).toMatchObject({
+    id: input.skillId,
+    name: "send-order",
+    isMine: true,
+    source: { kind: "written" },
+    newest: { body: "1. Send it.", files: [{ path: "a.md" }] },
+  });
+  await expect(recordingsLeft(take.recordingId)).resolves.toBe(0);
+  await expect(owner.ask(endpoints.saveDraft, take, input)).resolves.toEqual(saved);
+  const other = await owner.call(endpoints.saveDraft, take, { ...input, body: "2. Wait." });
+  expect(await other.json()).toEqual({ error: "already_created" });
+  await expect(owner.ask(endpoints.skills, { workspaceId }, null)).resolves.toHaveLength(1);
+});
+
+it("stays with its recording when the skill cannot be added", async () => {
+  const place = await quietShop();
+  const { owner, take, workspaceId } = place;
+  const { skillId, ...taken } = skill();
+  await owner.ask(endpoints.createSkill, { workspaceId, skillId }, taken);
   await teach(place);
   await untilDraft(owner, take, "ready");
   const saved = await owner.call(endpoints.saveDraft, take, skill());
-  expect(await saved.json()).toEqual({ error: "no_skills_yet" });
+  expect(await saved.json()).toEqual({ error: "skill_exists" });
   await untilDraft(owner, take, "ready");
 });
 

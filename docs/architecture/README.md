@@ -402,7 +402,7 @@ flowchart LR
 
 ### Teaching a task
 
-This is the first half of step 15. A person shows a task in the browser and gets a draft skill. Saving it waits for skills. `services/taught-skill.ts` is the one place that will create it, and until then it refuses and the draft stays.
+This is step 15 of the [plan for agents](agents.md#the-computer). A person shows a task in the browser, gets a draft and saves it as a [skill](README.md#skills).
 
 ```mermaid
 flowchart LR
@@ -412,6 +412,7 @@ flowchart LR
   A -->|ID| Q[Worker]
   Q -->|lines of the recording| M[Model of the thread]
   Q -->|draft| D
+  P -->|Save| S[Skill]
 ```
 
 **A recording lives in the memory of the computer until Done.** It belongs to the person who has control and to the thread. Cancel, sleep or a lost computer leave nothing behind. Handing back, 5 idle minutes, 10 minutes or 1,000 actions end it, and 5 minutes later the computer forgets it.
@@ -423,6 +424,8 @@ The recording only says that something hidden was typed. The control server keep
 **A recording is a list of lines.** Each has the address and one sentence, such as `Type “Jay” into the field “Customer”`. The person and the model read the same lines. The model also gets up to 8,000 characters of text from the last page, without the secrets that were recognised. The person does not see that text beside the draft, so the notice before the recording names it. Row-level security shows them only to the person who recorded them, and hides them after a day. An hourly job deletes them.
 
 **A draft is one tool call.** The model calls `save_draft` with parts, and Runhall writes the Markdown from them. It may ask one question first. The job carries only the ID. Each attempt has its own ID and only the newest one can save, so a worker that died and one that took over never write two drafts. An attempt that ends without a draft always leaves a problem, also when its person lost the thread while the model wrote. If it does not work, the screen says why and the person can try again.
+
+**Save adds a skill like any that someone writes.** `addWrittenSkill` in `services/skills.ts` serves both. The skill is added and the recording deleted in one transaction, so a name that is taken leaves the draft as it is. A repeated request finds the skill of the first one. The person chooses who it is for. The form begins with the team for a public agent, which cannot use a skill of one person, and with only this person for a private one.
 
 ## Proposed first build
 

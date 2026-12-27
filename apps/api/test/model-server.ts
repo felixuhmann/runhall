@@ -332,7 +332,16 @@ function follow(request: ChatRequest, isThinking: boolean): Reply {
     const ref = /textbox[^\n]*?\[ref=(\w+)\]/u.exec(String(page?.content))?.[1];
     return { ...call, input: { ...call.input, ref } };
   });
-  const reply = step ? callTools(step) : say(back && page ? told.parse(page.content) : "Done.");
+  const customer = /Order sent for (\w+)/u.exec(String(page?.content))?.[1];
+  const reply = step
+    ? callTools(step)
+    : say(
+        customer
+          ? `The order for ${customer} is sent.`
+          : back && page
+            ? told.parse(page.content)
+            : "Done.",
+      );
   if (!isThinking) {
     return reply;
   }
