@@ -20,7 +20,7 @@ const TRIES = 5;
 const LOOK_MS = 500;
 
 interface Request {
-  method: "GET" | "PUT" | "DELETE";
+  method: "GET" | "PUT" | "DELETE" | "POST";
   path: string;
   json?: unknown;
   bytes?: Uint8Array<ArrayBuffer>;

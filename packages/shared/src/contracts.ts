@@ -558,6 +558,7 @@ export type AwaitedCommand = z.infer<typeof awaitedCommand>;
 /** What a call of an agent changed. */
 export const change = z.discriminatedUnion("kind", [
   connectedChange,
+  z.object({ kind: z.literal("browser"), title: z.string() }),
   /** `page` is null when nothing was saved. */
   z.object({
     kind: z.literal("page"),

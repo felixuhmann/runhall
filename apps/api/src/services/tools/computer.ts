@@ -21,10 +21,11 @@ import { enterAs } from "../gate.ts";
 import { outside } from "./tool.ts";
 import type { Bringing, Dispatch, Outcome, RunContext } from "./tool.ts";
 
-const offered = ({ agentId, runtime }: RunContext) => agentId !== null && hostOf(runtime) !== null;
+export const onComputer = ({ agentId, runtime }: RunContext) =>
+  agentId !== null && hostOf(runtime) !== null;
 
-/** For a call of an agent on a server with computers. */
-function placeIn({ runtime, reader, job, agentId }: RunContext): {
+/** For a call of a tool offered on this computer. */
+export function placeIn({ runtime, reader, job, agentId }: RunContext): {
   host: Host;
   thread: AgentThread;
 } {
@@ -120,7 +121,7 @@ const id = z.string();
 /** What an agent does with its own computer. */
 export const computerTools = {
   run_command: outside({
-    offered,
+    offered: onComputer,
     setting: {
       title: "Run commands",
       about: "Runs programs on its own computer and uses the internet.",
@@ -160,7 +161,7 @@ export const computerTools = {
     },
   }),
   check_command: outside({
-    offered,
+    offered: onComputer,
     setting: null,
     follows: "run_command",
     card: null,
@@ -172,7 +173,7 @@ export const computerTools = {
       ),
   }),
   stop_command: outside({
-    offered,
+    offered: onComputer,
     setting: null,
     follows: "run_command",
     card: null,
@@ -184,7 +185,7 @@ export const computerTools = {
       ),
   }),
   attach_file: outside({
-    offered,
+    offered: onComputer,
     setting: {
       title: "Attach files",
       about: "Puts files from its computer below its answer.",

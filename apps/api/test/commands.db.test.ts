@@ -776,3 +776,48 @@ describe.concurrent("a computer that is off", () => {
     ]);
   });
 });
+
+describe.concurrent("the browser in a run", () => {
+  const open = { name: "browser_open", input: { url: "https://shop.example/order" } };
+  const click = { name: "browser_act", input: { action: "click", ref: "abc_e1" } };
+  const page = { name: "browser_read", input: { after: 345 } };
+  it("uses the thread's tab, gives the model the text and asks before a click", async () => {
+    const { computer, ask, setRule, workspaceId } = await office();
+    await setRule("browser_act", "ask");
+    const target = await ask([open], [page], [click]);
+    expect((await toldIn(target))[0]).toContain("Send order");
+    const { requests } = await read(mira, target);
+    expect(requests).toMatchObject([
+      { title: "Click “Send order” on shop.example", state: "open" },
+    ]);
+    expect(computer.pages).toEqual([
+      { action: "open", ...open.input },
+      { action: "read", after: 345 },
+    ]);
+    await mira.ask(
+      endpoints.decide,
+      { workspaceId, requestId: requests[0]?.id ?? "" },
+      { decision: "allow", allowance: "once" },
+    );
+    await until(() => expect(computer.pages.at(-1)).toEqual(click.input));
+    expect(computer.asked.filter((line) => line.endsWith("/page"))).toEqual(
+      Array(3).fill("POST /threads/" + target.conversationId + "/page"),
+    );
+  });
+  it("retries a lost read, never a lost action, and leaves a switched-off tool out", async () => {
+    const { computer, ask, setRule } = await office();
+    computer.loseNextPage();
+    const sent = await ask([open]);
+    expect((await toldIn(sent))[0]).toContain("no answer came back");
+    computer.loseNextPage();
+    const seen = await ask([page]);
+    expect((await toldIn(seen))[0]).toContain("Send order");
+    await setRule("browser_act", "off");
+    await untilRun(mira, await ask([click]), "complete");
+    expect(computer.pages).toEqual([
+      { action: "open", ...open.input },
+      { action: "read", after: 345 },
+      { action: "read", after: 345 },
+    ]);
+  });
+});

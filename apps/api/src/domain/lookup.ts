@@ -1,4 +1,5 @@
 import {
+  change,
   connectedChange,
   lastSeen,
   PAGE_BODY_LENGTH,
@@ -281,6 +282,10 @@ export function changeBy({ tool, output }: { tool: string; output: unknown }): C
     return typeof output === "string"
       ? { kind: "organized", text: output, isDone: false }
       : { kind: "organized", ...organized.parse(output) };
+  }
+  if (tool.startsWith("browser_") || tool.startsWith("screen_")) {
+    const shown = z.object({ shown: change }).safeParse(output).data?.shown;
+    return shown?.kind === "browser" ? shown : null;
   }
   if (isConnected(tool)) {
     return (

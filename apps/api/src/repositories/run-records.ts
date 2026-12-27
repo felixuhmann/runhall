@@ -411,6 +411,27 @@ export function runRecords(
         : null;
     },
 
+    /** A label for an approval comes from the same thread's page, never from the model. */
+    browserPage: async (conversationId: string, ref: string | null) => {
+      const row = await tx.event.findFirst({
+        where: {
+          workspaceId,
+          conversationId,
+          kind: { in: ["result", "made"] },
+          AND: [
+            { content: { path: ["output", "shown", "kind"], equals: "browser" } },
+            ...(ref
+              ? [{ content: { path: ["output", "text"], string_contains: "[ref=" + ref + "]" } }]
+              : []),
+          ],
+        },
+        orderBy: { position: "desc" },
+        select: { kind: true, content: true },
+      });
+      const event = row && readEvent(row);
+      return event && "output" in event.content ? event.content.output : null;
+    },
+
     /** A call that the model made in this step, by its place among the calls. */
     callOf: async (conversationId: string, { step, call }: { step: number; call: number }) => {
       const row = await tx.event.findUnique({

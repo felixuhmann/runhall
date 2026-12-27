@@ -11,6 +11,7 @@ import {
   MessageSquareDot,
   MessageSquareShare,
   MessageSquareText,
+  Monitor,
   NotebookPen,
   Paperclip,
   Plug,
@@ -367,6 +368,13 @@ function ChangeLine({
 }) {
   const { me, workspace } = useShell();
   const conversation = use(TaskContext)?.conversation;
+  if (change.kind === "browser") {
+    return (
+      <Opens icon={Monitor} label={change.title}>
+        <StepResult position={position} place={0} plain />
+      </Opens>
+    );
+  }
   if (change.kind === "connected") {
     return (
       <Opens icon={Plug} label={changeName(change, null, workspace.name)}>

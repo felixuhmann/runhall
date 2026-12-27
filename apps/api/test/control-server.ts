@@ -4,7 +4,7 @@ import { createServer } from "node:http";
 import { normalize } from "node:path/posix";
 import { buffer } from "node:stream/consumers";
 import { setTimeout as sleep } from "node:timers/promises";
-import { ANSWER_HEADER, newCommand, outputQuery } from "@company/computer";
+import { ANSWER_HEADER, newCommand, outputQuery, pageAction } from "@company/computer";
 import type { CommandState } from "@company/computer";
 import { endpoints } from "@company/shared";
 import { afterAll } from "vite-plus/test";
@@ -36,6 +36,8 @@ export async function controlServer() {
   /** The zips of folders. */
   const folders = new Map<string, Buffer>();
   const refusals: Array<number> = [];
+  const pages: Array<unknown> = [];
+  let losePage = false;
   let hold: { part: string; at: "before" | "after"; reached: () => void } | null = null;
 
   /** Never answers the held request. Its sender has to go. */
@@ -52,6 +54,26 @@ export async function controlServer() {
     const [, kind = "", run = "", , id] = url.pathname.split("/");
     const key = `${run} ${id}`;
     const stop = { state: "stopped", because: "asked", milliseconds: 1 } as const;
+    if (kind === "status") {
+      return [
+        200,
+        { idleSeconds: 0, homeBytes: null, viewers: 0, downloads: 0, driver: null, running: 0 },
+      ];
+    }
+    if (kind === "threads" && url.pathname.endsWith("/page")) {
+      const action = pageAction.parse(JSON.parse(body.toString()));
+      pages.push(action);
+      return [
+        200,
+        {
+          url: "https://shop.example/order",
+          title: "Order",
+          text: '- button "Send order" [ref=abc_e1]',
+          next: null,
+          notes: [],
+        },
+      ];
+    }
     if (kind === "files") {
       const path = normalize(url.searchParams.get("path") ?? "");
       if (method === "PUT") {
@@ -126,6 +148,11 @@ export async function controlServer() {
       if (isHeld(line, "after")) {
         return;
       }
+      if (losePage && url.endsWith("/page")) {
+        losePage = false;
+        response.destroy();
+        return;
+      }
       response.writeHead(status, { [ANSWER_HEADER]: "1" });
       response.end(Buffer.isBuffer(content) ? content : content && JSON.stringify(content));
     })();
@@ -147,6 +174,10 @@ export async function controlServer() {
   return {
     port,
     asked,
+    pages,
+    loseNextPage: () => {
+      losePage = true;
+    },
     started,
     files,
     folders,
