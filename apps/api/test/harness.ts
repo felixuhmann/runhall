@@ -190,7 +190,7 @@ export function tokenFor(email: string, path: string): Promise<string> {
       }
       throw new Error("No email to " + email + " with " + path);
     },
-    { timeout: 10_000, interval: 5 },
+    { timeout: 30_000, interval: 5 },
   );
 }
 
@@ -324,7 +324,7 @@ export async function askNew(
   agentId: string | null = null,
 ) {
   const target = { workspaceId, conversationId: randomUUID() };
-  await asker.ask(endpoints.ask, target, { agentId, question });
+  await asker.ask(endpoints.ask, target, { agentId, shared: false, question });
   return target;
 }
 
@@ -367,7 +367,7 @@ export async function untilRun(
   asker: Person,
   target: Target,
   status: RunStatus,
-  timeout = 15_000,
+  timeout = 45_000,
 ): Promise<Conversation> {
   const deadline = Date.now() + timeout;
   for (;;) {

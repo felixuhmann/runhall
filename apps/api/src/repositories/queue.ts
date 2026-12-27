@@ -6,10 +6,13 @@ const QUEUE = "ask";
 /** Seconds until a job that another worker lost or gave back is noticed. */
 const POLL_SECONDS = 2;
 
-/** Which run to work on, and as whom. A job never holds what someone asked. */
+/**
+ * Which run to work on. The thread decides as whom, so a job never names a person and never holds
+ * what someone asked.
+ */
 export interface Job {
   workspaceId: string;
-  userId: string;
+  conversationId: string;
   runId: string;
 }
 
@@ -58,11 +61,11 @@ export function openQueue(connectionString: string, onError: (error: Error) => v
     ready: () => (sender ??= startSender()),
 
     /** Saved and rolled back with everything else in the transaction. */
-    add: async (tx: Transaction, conversationId: string, job: StoredJob) => {
+    add: async (tx: Transaction, job: StoredJob) => {
       const boss = await (sender ??= startSender());
       const id = await boss.send(QUEUE, job, {
         db: fromPrisma(tx),
-        singletonKey: job.workspaceId + " " + conversationId,
+        singletonKey: job.workspaceId + " " + job.conversationId,
       });
       if (id === null) {
         throw new Error("The queue did not take the job");

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { endpoints } from "@company/shared";
-import type { Agent, AgentInput, AskModel } from "@company/shared";
+import type { Agent, AgentInput, AskModel, CreateAgentInput } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { z } from "zod";
 import {
@@ -43,11 +43,12 @@ async function team(model = "researcher") {
   return { owner, workspaceId, model: await pickModel(owner, workspaceId, model) };
 }
 
-const payroll = (model: AskModel | null): AgentInput => ({
+const payroll = (model: AskModel | null): CreateAgentInput => ({
   name: "Payroll",
   face: "🧮",
   instructions: "Prepare payroll. Version one.",
   model,
+  access: { kind: "private" },
 });
 
 async function create(maker: Person, workspaceId: string, model: AskModel | null) {
@@ -145,7 +146,9 @@ describe.concurrent("a shared agent", () => {
       { id: withAgent.conversationId },
     ]);
     await expect(
-      outcome(mira.call(endpoints.ask, withAgent, { agentId: null, question: "Agent?" })),
+      outcome(
+        mira.call(endpoints.ask, withAgent, { agentId: null, shared: false, question: "Agent?" }),
+      ),
     ).resolves.toEqual(problem(409, "already_created"));
   });
 
@@ -229,7 +232,11 @@ describe.concurrent("a shared agent", () => {
       const thread = { workspaceId, conversationId: randomUUID() };
       await expect(
         outcome(
-          visitor.call(endpoints.ask, thread, { agentId: target.agentId, question: "Mine?" }),
+          visitor.call(endpoints.ask, thread, {
+            agentId: target.agentId,
+            shared: false,
+            question: "Mine?",
+          }),
         ),
       ).resolves.toEqual(problem(404, "not_found"));
     }
@@ -320,7 +327,9 @@ describe.concurrent("losing an agent", () => {
     await share(mira, target, alex);
     const his = await askNew(alex, workspaceId, "Alex, long?", target.agentId);
     const hers = await askNew(mira, workspaceId, "Mira, long?", target.agentId);
-    await expect.poll(async () => (await read(alex, his)).events.length).toBeGreaterThan(1);
+    await expect
+      .poll(async () => (await read(alex, his)).events.length, { timeout: 45_000 })
+      .toBeGreaterThan(1);
 
     await expect(unshare(mira, target, alex)).resolves.toMatchObject({ status: 200 });
     for (const request of [
@@ -372,6 +381,7 @@ describe.concurrent("losing an agent", () => {
       const thread = { workspaceId, conversationId: randomUUID() };
       const asking = alex.call(endpoints.ask, thread, {
         agentId: target.agentId,
+        shared: false,
         question: "Now?",
       });
       await untilBlocked(tx, 2);
@@ -432,7 +442,7 @@ describe.concurrent("the model of an agent", () => {
 
     await expect(readAgent(mira, target)).resolves.toMatchObject({ newest: { model: null } });
     const thread = { workspaceId, conversationId: randomUUID() };
-    const input = { agentId: target.agentId, question: "Which model?" };
+    const input = { agentId: target.agentId, shared: false, question: "Which model?" };
     await expect(outcome(mira.call(endpoints.ask, thread, input))).resolves.toEqual(
       problem(409, "model_removed"),
     );

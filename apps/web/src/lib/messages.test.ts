@@ -1,5 +1,6 @@
 import { expect, it } from "vite-plus/test";
-import { describeUsed, formatAgo } from "./messages.ts";
+import { Refusal } from "./api.ts";
+import { describeUsed, explain, formatAgo } from "./messages.ts";
 
 it.each([
   [{ usd: 0.000625, tokens: 125, isAtLeast: false }, "Used $0.000625."],
@@ -22,4 +23,11 @@ it.each([
 ])("says that %i seconds have passed", (seconds, text) => {
   const instant = "2026-12-25T10:00:00.000Z";
   expect(formatAgo(instant, Date.parse(instant) + seconds * 1000)).toBe(text);
+});
+
+it("names who cannot open a thread when words for them were not sent", () => {
+  const refused = new Refusal("not_a_reader", { people: ["Ana Berg", "Alex"] });
+  expect(explain(refused)).toBe(
+    "Ana Berg and Alex cannot open this thread, so this was not sent. Write the whole name of someone who can, or leave out the @.",
+  );
 });

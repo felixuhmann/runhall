@@ -33,6 +33,8 @@ const inWorkspace = registry.filter(
   ([name, { path }]) => path.includes(":workspaceId") && name !== FOUNDING,
 );
 
+const payroll = { name: "Payroll", face: "🧮", instructions: "Prepare payroll", model: null };
+
 /** Valid input for each endpoint that takes any. An endpoint missing here fails its test. */
 const inputs = (memberId: string, connectionId: string) =>
   new Map<string, unknown>([
@@ -41,7 +43,7 @@ const inputs = (memberId: string, connectionId: string) =>
     ["changeRole", { role: "admin" }],
     ["invite", { email: newEmail(), role: "member" }],
     ["createPage", { title: "New", body: "", parentId: null, access: { kind: "everyone" } }],
-    ["saveReadRole", { name: "Taken", memberIds: [memberId] }],
+    ["saveReadRole", { name: "Taken", unrestricted: true, memberIds: [memberId] }],
     ["movePage", { parentId: null, afterId: null }],
     ["savePage", { title: "Taken", body: "Taken", baseRevision: 1 }],
     [
@@ -64,7 +66,7 @@ const inputs = (memberId: string, connectionId: string) =>
     ],
     ["addModel", { name: "needs-key" }],
     ["removeModel", { name: "works" }],
-    ["createAgent", { name: "Payroll", face: "🧮", instructions: "Prepare payroll", model: null }],
+    ["createAgent", { ...payroll, access: { kind: "private" } }],
     [
       "saveAgent",
       {
@@ -77,8 +79,9 @@ const inputs = (memberId: string, connectionId: string) =>
     ],
     ["restoreAgent", { base: 1 }],
     ["shareAgent", { userIds: [memberId] }],
+    ["setAgentRoles", { reads: [], edits: [], base: { reads: [], edits: [] } }],
     ["updateAgent", { version: 1 }],
-    ["ask", { agentId: null, question: "Who?" }],
+    ["ask", { agentId: null, shared: false, question: "Who?" }],
     ["say", { id: randomUUID(), text: "Only 2026" }],
     ["stopRun", { runId: randomUUID() }],
     ["conversations", { agentId: null, after: null }],
@@ -103,16 +106,21 @@ async function world() {
   await owner.ask(
     endpoints.saveReadRole,
     { workspaceId, roleId },
-    { name: "Finance", memberIds: [] },
+    { name: "Finance", unrestricted: false, memberIds: [] },
   );
   const connectionId = await connectModels(owner, workspaceId);
   await owner.ask(endpoints.setAskModel, { workspaceId }, { connectionId, model: "works" });
   const { conversationId } = await askNew(owner, workspaceId, "Who?");
-  const agentId = randomUUID();
+  const [agentId, publicAgentId] = [randomUUID(), randomUUID()];
   await owner.ask(
     endpoints.createAgent,
     { workspaceId, agentId },
-    { name: "Payroll", face: "🧮", instructions: "Prepare payroll", model: null },
+    { ...payroll, access: { kind: "private" } },
+  );
+  await owner.ask(
+    endpoints.createAgent,
+    { workspaceId, agentId: publicAgentId },
+    { ...payroll, access: { kind: "public", reads: [], edits: [] } },
   );
   return {
     workspaceId,
@@ -125,6 +133,7 @@ async function world() {
     conversationId,
     position: "1",
     agentId,
+    publicAgentId,
     number: "1",
   };
 }
@@ -190,7 +199,9 @@ describe("from outside", () => {
 describe.concurrent("from inside", () => {
   it.each(inWorkspace)("%s succeeds", async (name, endpoint) => {
     // A change can take away what the next request needs.
-    const params = endpoint.method === "GET" ? shared : await world();
+    const made = endpoint.method === "GET" ? shared : await world();
+    // Only a public agent has roles, and only a private one is shared with people.
+    const params = name === "setAgentRoles" ? { ...made, agentId: made.publicAgentId } : made;
     const response = await owner.call(endpoint, params, inputFor(name, endpoint, params));
     expect(response.status).toBe(200);
     // A stream would go on.

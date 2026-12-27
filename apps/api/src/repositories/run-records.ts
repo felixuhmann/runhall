@@ -2,6 +2,7 @@ import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
 import { z } from "zod";
 import { readEvent, tokensOf } from "../domain/run.ts";
+import { actorFields, nameOf } from "./actor-records.ts";
 import type { Draft, Reason, RunEvent, Step, Summary } from "../domain/run.ts";
 import { modelRecords } from "./model-records.ts";
 import { pickedModel, unlessModelRemoved } from "./picked-model.ts";
@@ -13,10 +14,22 @@ interface RunKey {
   runId: string;
 }
 
-/** Whom a new run works for, and the version of the agent it keeps. Null for Ask. */
+/** Whose words begin a new run, and the version of the agent it keeps. Null for Ask. */
 interface Work {
   userId: string;
   version: number | null;
+}
+
+/** What someone says, under the ID their browser gave it. */
+interface Said {
+  id: string;
+  text: string;
+  by: string;
+}
+
+/** Words for the teammates in `to`. */
+interface Note extends Said {
+  to: Array<string>;
 }
 
 /** The right to write a run, until another worker takes it. */
@@ -51,7 +64,11 @@ const storable = (content: object) =>
 /** What goes on, or could be continued. */
 export const OPEN: Array<RunStatus> = ["queued", "running", "paused"];
 
-/** One person's conversations inside one transaction. Row-level security leaves out all others. */
+/**
+ * The conversations that whoever acts can see, inside one transaction: a person's own and the
+ * shared ones of public agents they can use, or those a public agent works in. Row-level security
+ * leaves out all others.
+ */
 export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
   const held = ({ runId, claim }: Claim) =>
     ({ workspaceId, id: runId, claim, status: "running" }) satisfies Prisma.RunWhereInput;
@@ -100,8 +117,24 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
     await tx.$executeRaw`
       INSERT INTO "run" ("workspace_id", "id", "conversation_id", "for_id", "agent_version", "created_at")
       VALUES (${workspaceId}::uuid, ${runId}::uuid, ${conversationId}::uuid, ${userId}::uuid, ${version}::int, clock_timestamp())`;
-    await append({ conversationId, runId }, { kind: "question", content: question });
-    await queue.add(tx, conversationId, { workspaceId, userId, runId, claim: 0 });
+    const content = { ...question, by: userId };
+    await append({ conversationId, runId }, { kind: "question", content });
+    await queue.add(tx, { workspaceId, conversationId, runId, claim: 0 });
+  };
+
+  /**
+   * A thread that opens with words for a teammate. Every event belongs to a run, so this one is
+   * complete from the start: it has no question, no job and no work.
+   */
+  const startWithNote = async (
+    { userId, version }: Work,
+    { conversationId, runId }: RunKey,
+    note: Omit<Note, "by">,
+  ) => {
+    await tx.$executeRaw`
+      INSERT INTO "run" ("workspace_id", "id", "conversation_id", "for_id", "agent_version", "status", "created_at")
+      VALUES (${workspaceId}::uuid, ${runId}::uuid, ${conversationId}::uuid, ${userId}::uuid, ${version}::int, 'complete', clock_timestamp())`;
+    await append({ conversationId, runId }, { kind: "note", content: { ...note, by: userId } });
   };
 
   const lockRun = async (conversationId: string, which: "first" | "latest") => {
@@ -132,31 +165,43 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
     /** For a request that adds no event. The others count what they used themselves. */
     addUsage,
 
-    /** Returns false when the model was removed in the meantime. */
+    /** Returns false when the model was removed in the meantime. Only a public agent has shared threads. */
     ask: async (
       work: Work,
       { conversationId, runId }: RunKey,
       {
-        agentId,
+        agent,
+        isShared,
         question,
+        note,
         picked,
-      }: { agentId: string | null; question: string; picked: PickedModel },
+      }: {
+        agent: { id: string; kind: "private" | "public" } | null;
+        isShared: boolean;
+        question: string;
+        /** The ID of the words and whom they are for, when they open the thread as a note. */
+        note: Pick<Note, "id" | "to"> | null;
+        picked: PickedModel;
+      },
     ) => {
       const created = await unlessModelRemoved(
         tx.conversation.createMany({
           data: {
             workspaceId,
             id: conversationId,
-            privateTo: work.userId,
+            privateTo: isShared ? null : work.userId,
             startedBy: work.userId,
-            ...(agentId && { agentId, agentKind: "private" }),
+            ...(agent && { agentId: agent.id, agentKind: agent.kind }),
             ...picked,
           },
           skipDuplicates: true,
         }),
       );
       if (created?.count === 1) {
-        await start(work, { conversationId, runId }, { text: question });
+        const run = { conversationId, runId };
+        await (note
+          ? startWithNote(work, run, { ...note, text: question })
+          : start(work, run, { text: question }));
       }
       return created !== null;
     },
@@ -170,24 +215,35 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
         Array<{
           connectionId: string | null;
           model: string | null;
+          shared: boolean;
           agent: { id: string; name: string; face: string } | null;
         }>
       >`
-        SELECT c."connection_id" AS "connectionId", c."model",
+        SELECT c."connection_id" AS "connectionId", c."model", c."private_to" IS NULL AS "shared",
           CASE WHEN a."id" IS NOT NULL
             THEN json_build_object('id', a."id", 'name', a."name", 'face', a."face") END AS "agent"
         FROM "conversation" c
         LEFT JOIN "actor" a ON a."workspace_id" = c."workspace_id" AND a."id" = c."agent_id"
         WHERE c."workspace_id" = ${workspaceId}::uuid AND c."id" = ${conversationId}::uuid`;
-      return found ? { model: pickedModel(found), agent: found.agent } : null;
+      return found ? { model: pickedModel(found), shared: found.shared, agent: found.agent } : null;
     },
 
-    /** Who a run works as and for whom, on the version it began with. Undefined for Ask. */
+    /**
+     * Who a run works as, on the version it began with, and whose words began it. Undefined for
+     * Ask.
+     */
     agentOf: async (runId: string) => {
       const [found] = await tx.$queryRaw<
-        Array<{ name: string; instructions: string; person: string; workspace: string }>
+        Array<{
+          kind: "private" | "public";
+          name: string;
+          instructions: string;
+          person: string;
+          workspace: string;
+        }>
       >`
-        SELECT a."name", v."instructions", u."name" AS "person", w."name" AS "workspace"
+        SELECT c."agent_kind"::text AS "kind", a."name", v."instructions", u."name" AS "person",
+          w."name" AS "workspace"
         FROM "run" r
         JOIN "conversation" c ON c."workspace_id" = r."workspace_id" AND c."id" = r."conversation_id"
         JOIN "agent_version" v
@@ -224,16 +280,40 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
     /** Needs `hold`, and a run that has ended. */
     followUp: start,
 
+    /** The names of people and agents, also of those who left or were deleted. */
+    names: async (ids: Array<string>) => {
+      const found = await tx.actor.findMany({
+        where: { workspaceId, id: { in: ids } },
+        select: { id: true, ...actorFields },
+      });
+      return new Map(found.map(({ id, ...named }) => [id, nameOf(named)]));
+    },
+
     /** With one agent or with Ask. The latest activity first, and only what comes after `after`. */
     conversations: (
+      userId: string,
       agentId: string | null,
       after: { at: string; id: string } | null,
       limit: number,
     ) =>
-      tx.$queryRaw<Array<{ id: string; question: string; status: RunStatus; at: Date }>>`
+      tx.$queryRaw<
+        Array<{
+          id: string;
+          question: string;
+          shared: boolean;
+          starter: string;
+          isYours: boolean;
+          status: RunStatus;
+          at: Date;
+        }>
+      >`
         SELECT c."id", left(first."content"->>'text', ${QUESTION_START}) AS "question",
+          c."private_to" IS NULL AS "shared", coalesce(u."name", s."name", '') AS "starter",
+          c."started_by" = ${userId}::uuid AS "isYours",
           r."status"::text, last."created_at" AS "at"
         FROM "conversation" c
+        JOIN "actor" s ON s."workspace_id" = c."workspace_id" AND s."id" = c."started_by"
+        LEFT JOIN "user" u ON u."id" = s."user_id"
         JOIN LATERAL (
           SELECT e."run_id", e."created_at" FROM "event" e
           WHERE e."workspace_id" = c."workspace_id" AND e."conversation_id" = c."id"
@@ -254,6 +334,14 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
         where: { workspaceId, conversationId },
         select: { id: true, status: true, reason: true, draft: true, cutOff: true },
         orderBy: { createdAt: "asc" },
+      }),
+
+    /** Where a thread stands, without what it says. Null when it is not there for the reader. */
+    latest: (conversationId: string) =>
+      tx.event.findFirst({
+        where: { workspaceId, conversationId },
+        orderBy: { position: "desc" },
+        select: { position: true, run: { select: { status: true } } },
       }),
 
     events: async (conversationId: string, after = 0) => {
@@ -296,14 +384,15 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
     hasContinuedAfter: (run: RunKey, position: number) => hasAfter("continued", run, position),
 
     /** Needs `hold`, and a run that is under way. */
-    addMessage: (run: RunKey, message: { id: string; text: string }) =>
-      append(run, { kind: "message", content: message }),
+    addMessage: (run: RunKey, message: Said) => append(run, { kind: "message", content: message }),
+
+    /** Needs `hold`. The run stays as it is, whatever its state. */
+    addNote: (run: RunKey, note: Note) => append(run, { kind: "note", content: note }),
 
     /** Needs `hold`, and a paused run. */
     continue: async (
-      userId: string,
       { conversationId, runId, claim, reason }: Claim & { reason: string | null },
-      said: { id: string; text: string | null },
+      said: { id: string; text: string | null; by: string },
     ) => {
       await tx.run.updateMany({
         where: { workspaceId, id: runId },
@@ -311,7 +400,7 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
       });
       const content = { ...said, reason, claim };
       await append({ conversationId, runId }, readEvent({ kind: "continued", content }));
-      await queue.add(tx, conversationId, { workspaceId, userId, runId, claim });
+      await queue.add(tx, { workspaceId, conversationId, runId, claim });
     },
 
     /**

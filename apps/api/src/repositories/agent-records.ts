@@ -3,6 +3,13 @@ import { actorFields } from "./actor-records.ts";
 import { unlessModelRemoved } from "./picked-model.ts";
 import type { PickedModel } from "./picked-model.ts";
 
+/** The roles a public agent reads with, and the roles whose people can change it. */
+interface AgentRoles {
+  reads: Array<string>;
+  edits: Array<string>;
+}
+type AgentAccess = { kind: "private" } | ({ kind: "public" } & AgentRoles);
+
 const versionFields = {
   number: true,
   instructions: true,
@@ -14,7 +21,9 @@ const versionFields = {
 
 const agentFields = {
   id: true,
+  kind: true,
   createdBy: true,
+  roles: { select: { roleId: true, grants: true } },
   actor: { select: { name: true, face: true } },
   creator: { select: actorFields },
   newest: { select: versionFields },
@@ -43,6 +52,30 @@ export interface Told {
 export function agentRecords(tx: Transaction, workspaceId: string) {
   const key = (id: string) => ({ workspaceId_id: { workspaceId, id } });
 
+  /**
+   * Adds what the acting person may do with each agent, as the policies decide it. Needs a lock on
+   * the workspace, because this is a second query and access could end before it.
+   */
+  const withAccess = async <Row extends { id: string }>(rows: Array<Row>) => {
+    const allowed = await tx.$queryRaw<Array<{ id: string; canUse: boolean; canEdit: boolean }>>`
+      SELECT "id", can_use_agent("id") AS "canUse", can_edit_agent("id") AS "canEdit" FROM "agent"
+      WHERE "workspace_id" = ${workspaceId}::uuid AND "id" = ANY(${rows.map(({ id }) => id)}::uuid[])`;
+    return rows.flatMap((row) => {
+      const found = allowed.find(({ id }) => id === row.id);
+      return found ? [{ ...row, canUse: found.canUse, canEdit: found.canEdit }] : [];
+    });
+  };
+
+  const addRoles = async (agentId: string, { reads, edits }: AgentRoles) => {
+    await tx.agentRole.createMany({
+      data: [
+        ...reads.map((roleId) => ({ workspaceId, agentId, roleId, grants: "reads" as const })),
+        ...edits.map((roleId) => ({ workspaceId, agentId, roleId, grants: "edits" as const })),
+      ],
+      skipDuplicates: true,
+    });
+  };
+
   /** Returns false when the model was removed. */
   const addVersion = async (
     authorId: string,
@@ -57,9 +90,16 @@ export function agentRecords(tx: Transaction, workspaceId: string) {
     )) !== null;
 
   return {
-    all: () => tx.agent.findMany({ where: { workspaceId }, select: agentFields }),
+    all: async () =>
+      withAccess(await tx.agent.findMany({ where: { workspaceId }, select: agentFields })),
 
-    find: (id: string) => tx.agent.findUnique({ where: key(id), select: agentFields }),
+    find: async (id: string) => {
+      const row = await tx.agent.findUnique({ where: key(id), select: agentFields });
+      return row ? (await withAccess([row])).at(0) : undefined;
+    },
+
+    /** Whether the acting person or agent can see it. An agent sees itself until it is deleted. */
+    exists: async (id: string) => (await tx.agent.count({ where: { workspaceId, id } })) === 1,
 
     /** Holds until the transaction ends, so that edits of one agent take turns. */
     lock: async (id: string) => {
@@ -76,12 +116,36 @@ export function agentRecords(tx: Transaction, workspaceId: string) {
       return count === 1;
     },
 
-    /** Needs `reserve`. Returns false when the model was removed. */
-    create: async (creatorId: string, id: string, told: Told) => {
+    /**
+     * Needs `reserve`. Returns false when the model was removed. The roles come before the version,
+     * because whoever creates a public agent may not be able to edit it once it has one.
+     */
+    create: async (creatorId: string, id: string, told: Told, access: AgentAccess) => {
       await tx.agent.createMany({
-        data: { workspaceId, id, kind: "private", createdBy: creatorId, version: 1 },
+        data: { workspaceId, id, kind: access.kind, createdBy: creatorId, version: 1 },
       });
+      if (access.kind === "public") {
+        await addRoles(id, access);
+      }
       return addVersion(creatorId, id, 1, told);
+    },
+
+    /**
+     * Of a public agent. Applies at once, also to what it is doing. Adds before it removes, because
+     * removing can end the right to add.
+     */
+    setRoles: async (agentId: string, roles: AgentRoles) => {
+      await addRoles(agentId, roles);
+      await tx.agentRole.deleteMany({
+        where: {
+          workspaceId,
+          agentId,
+          NOT: [
+            { grants: "reads", roleId: { in: roles.reads } },
+            { grants: "edits", roleId: { in: roles.edits } },
+          ],
+        },
+      });
     },
 
     rename: (id: string, { name, face }: Named) =>

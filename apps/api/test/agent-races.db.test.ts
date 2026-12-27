@@ -30,9 +30,10 @@ const payroll = (model: AskModel | null) => ({
   face: "🧮",
   instructions: "Prepare payroll.",
   model,
+  access: { kind: "private" as const },
 });
 
-const question = (agentId: string): AskInput => ({ agentId, question: "Which?" });
+const question = (agentId: string): AskInput => ({ agentId, shared: false, question: "Which?" });
 
 it.each<
   [string, (alex: Person, target: { workspaceId: string; agentId: string }) => Promise<Response>]

@@ -21,7 +21,9 @@ Dashed boxes are new. Solid ones exist and stay the same.
 
 **The founder approved building all of it on 26 December 2026.** It follows the [decisions of 26 December](../meetings/2026-12-26/decisions.md) and uses what the [code of similar products](../research/agent-products.md) taught us. It covers parts of [AGENT-1, 2, 4 and 6 to 12](../requirements/agents.md), [WORK-5](../requirements/work.md#work-5-delegate-with-an-agent-mention), [DEC-1, 4, 5, 7 and 8](../requirements/inbox.md), [LINK-4, 5, 9, 10 and 11](../requirements/integrations.md) and [SKILL-1, 2 and 3](../requirements/skills.md).
 
-**Built so far.** Threads that [keep their own model](README.md#model-connections), and [private agents](README.md#private-agents).
+**Built so far.** Threads that [keep their own model](README.md#model-connections), [private agents](README.md#private-agents) and [public agents](README.md#public-agents).
+
+**What turned out different in step 3.** An Only me thread of someone who leaves is deleted with them, and only shared threads outlive their starter. Copy as public agent copies nothing on the server: it opens the form for a new public agent, filled in, and the person chooses the roles. A role cannot be deleted while an agent reads with it or is edited by it. `@` and a teammate’s name is matched on the server against the full or first names of members, and only in shared threads. A name that several people have makes a note for all of them. A first message can be such a note, and then starts no work. The agent reads a note in its next step, also during a run, so the label beside it says that it starts no work, not that it is hidden from the agent. A name of a member who cannot use the agent is refused before anything is stored. In someone’s Only me thread an agent sees its own threads with them and those it opened itself, not all of them.
 
 ## Private and public
 
@@ -37,7 +39,7 @@ Dashed boxes are new. Solid ones exist and stay the same.
 - **Anyone can create either kind**, as in [Grok Bot](https://docs.x.ai/grok-bot/team-bots). The kind is fixed at creation. **Copy as public agent** makes a public one from a private one.
 - **An Only me thread of a public agent keeps work out of others’ way.** It has the same access, accounts and computer as a shared thread. Work that needs your own accounts belongs in a private agent.
 - **An unrestricted role** reads every page. People can hold it too, so one rule covers agents and people.
-- **Every message in a shared thread goes to the agent**, unless it starts with `@` and a teammate’s name. The agent reads that one with the next message. `@` and another agent’s name asks this agent to hand work to it.
+- **Every message in a shared thread goes to the agent**, unless it starts with `@` and a teammate’s name. The agent reads that one in its next step, also during a run, and it starts no work of its own. `@` and another agent’s name asks this agent to hand work to it.
 - **Teammates update a private agent when they want.** They stay on their version and see that a newer one exists.
 
 ## Who reads what

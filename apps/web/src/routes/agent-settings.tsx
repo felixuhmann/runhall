@@ -1,10 +1,18 @@
 import { endpoints } from "@company/shared";
-import type { Agent, AgentInput, AgentVersion, SaveAgentInput } from "@company/shared";
+import type {
+  Agent,
+  AgentInput,
+  AgentRoles,
+  AgentVersion,
+  ReadRole,
+  SaveAgentInput,
+} from "@company/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { cn } from "cn";
 import {
   Check,
   ChevronRight,
+  Copy,
   History,
   MessageSquare,
   Save,
@@ -18,11 +26,13 @@ import type { ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
 import { AgentForm } from "@/components/agent-form";
+import { AgentRolesFields, useAccessWith } from "@/components/agent-roles";
 import { LinkButton, PendingButton } from "@/components/buttons";
 import { Confirm } from "@/components/confirm";
 import { ErrorText, Loaded } from "@/components/feedback";
 import { LeaveGuard } from "@/components/leave-guard";
 import { AgentFace, PersonAvatar } from "@/components/names";
+import { CopyAgentDialog } from "@/components/copy-agent-dialog";
 import { Screen } from "@/components/screen";
 import { ShareDialog } from "@/components/share-dialog";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -46,6 +56,7 @@ import {
   baseOf,
   inputOf,
   isSameInput,
+  isSameRoles,
   isSameWork,
 } from "@/lib/agents";
 import { call, codeOf } from "@/lib/api";
@@ -54,21 +65,24 @@ import { explain, formatInstant, formatNames } from "@/lib/messages";
 import { agentQuery, agentVersionsQuery, peopleQuery, useChange } from "@/lib/queries";
 import { LoadedScreen, UnknownScreen, useShell } from "@/routes/shell";
 
-const tabs = [
-  { path: "", label: "General", Content: General },
-  { path: "sharing", label: "Sharing", Content: Sharing },
-  { path: "versions", label: "Versions", Content: Versions },
-];
+const general = { path: "", label: "General", Content: General };
+const versions = { path: "versions", label: "Versions", Content: Versions };
+/** A private agent is shared with people. A public one has roles instead. */
+const tabsOf = {
+  private: [general, { path: "sharing", label: "Sharing", Content: Sharing }, versions],
+  public: [general, { path: "roles", label: "Roles", Content: Roles }, versions],
+};
 
 /** Each tab has an address, so that leaving one with unsaved changes asks like leaving the screen. */
 export function AgentSettings() {
   const { workspace } = useShell();
   const { agentId = "", tab = "" } = useParams();
   const query = useQuery(agentQuery(workspace.id, agentId));
-  const open = tabs.find(({ path }) => path === tab);
   return (
     <LoadedScreen query={query} workspace={workspace}>
       {(agent) => {
+        const tabs = tabsOf[agent.access.kind];
+        const open = tabs.find(({ path }) => path === tab);
         if (!open || !agent.canEdit) {
           return <UnknownScreen />;
         }
@@ -101,7 +115,8 @@ export function AgentSettings() {
               <div className="grid min-w-0 gap-0.5">
                 <h2 className="truncate text-lg font-semibold">{agent.name}</h2>
                 <p className="truncate text-sm text-muted-foreground">
-                  Made by {agent.creator.name}
+                  {agent.access.kind === "public" ? "Public" : "Private"} · Made by{" "}
+                  {agent.creator.name}
                 </p>
               </div>
             </div>
@@ -170,9 +185,13 @@ function General({ agent }: { agent: Agent }) {
           // Something written while it was being saved stays.
           setWritten((now) => (now && now.values !== values ? { ...now, on: saved } : null));
           toast.success(
-            saved.shares.length > 0 && saved.newest.number > agent.newest.number
-              ? "Changes saved. Teammates get them when they choose Update."
-              : "Changes saved.",
+            saved.newest.number === agent.newest.number
+              ? "Changes saved."
+              : saved.access.kind === "public"
+                ? "Changes saved. Every new message to it uses them."
+                : saved.shares.length > 0
+                  ? "Changes saved. Teammates get them when they choose Update."
+                  : "Changes saved.",
           );
         },
       },
@@ -217,6 +236,7 @@ function General({ agent }: { agent: Agent }) {
           </div>
         )}
       </AgentForm>
+      {agent.access.kind === "private" ? <CopyAsPublic agent={agent} /> : null}
       <DeleteAgent
         agent={agent}
         onDeleted={() => {
@@ -224,6 +244,41 @@ function General({ agent }: { agent: Agent }) {
         }}
       />
     </div>
+  );
+}
+
+function CopyAsPublic({ agent }: { agent: Agent }) {
+  const [isCopying, setIsCopying] = useState(false);
+  return (
+    <Item variant="outline">
+      <ItemContent className="basis-full sm:basis-0">
+        <ItemTitle>Copy as public agent</ItemTitle>
+        <ItemDescription>
+          Makes an agent for the team with these instructions. It reads with roles of its own
+          instead of each person’s access. This one stays as it is.
+        </ItemDescription>
+      </ItemContent>
+      <ItemActions>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => {
+            setIsCopying(true);
+          }}
+        >
+          <Copy aria-hidden data-icon="inline-start" />
+          Copy as public agent
+        </Button>
+      </ItemActions>
+      {isCopying ? (
+        <CopyAgentDialog
+          agent={agent}
+          onClose={() => {
+            setIsCopying(false);
+          }}
+        />
+      ) : null}
+    </Item>
   );
 }
 
@@ -306,9 +361,11 @@ function DeleteAgent({ agent, onDeleted }: { agent: Agent; onDeleted: () => void
         icon={Trash2}
         title={`Delete ${agent.name}?`}
         body={`Its instructions, its versions and every thread with it are deleted${
-          others > 0
-            ? `, also those of the ${others === 1 ? "teammate" : `${others} teammates`} who can use it`
-            : ""
+          agent.access.kind === "public"
+            ? ", also the threads of everyone else who uses it"
+            : others > 0
+              ? `, also those of the ${others === 1 ? "teammate" : `${others} teammates`} who can use it`
+              : ""
         }. What it is doing now stops. Nobody can undo this.`}
         action="Delete agent"
         mutation={remove}
@@ -319,6 +376,175 @@ function DeleteAgent({ agent, onDeleted }: { agent: Agent; onDeleted: () => void
         }}
       />
     </Item>
+  );
+}
+
+const NO_ROLES: AgentRoles = { reads: [], edits: [] };
+
+function Roles({ agent }: { agent: Agent }) {
+  const { workspace } = useShell();
+  return (
+    <Loaded query={useQuery(peopleQuery(workspace.id))}>
+      {({ readRoles }) => <RolesForm agent={agent} readRoles={readRoles} />}
+    </Loaded>
+  );
+}
+
+function RolesForm({ agent, readRoles }: { agent: Agent; readRoles: Array<ReadRole> }) {
+  const { workspace } = useShell();
+  const client = useQueryClient();
+  const navigate = useNavigate();
+  const { access } = agent;
+  const saved = access.kind === "public" ? access : NO_ROLES;
+  /** What someone chose, and the roles as they were when they began. */
+  const [written, setWritten] = useState<{ on: AgentRoles; roles: AgentRoles } | null>(null);
+  const edit = written && !isSameRoles(written.roles, saved) ? written : null;
+  const roles = edit?.roles ?? saved;
+  const isUnsaved = edit !== null;
+  /** Someone else changed the roles on screen. */
+  const isBehind = edit !== null && !isSameRoles(edit.on, saved);
+  const [draft] = useState(formDraft);
+  useEffect(() => {
+    draft.set(isUnsaved);
+  }, [draft, isUnsaved]);
+  const { missing, canEdit } = useAccessWith(roles, readRoles);
+  const isOutOfReach = missing.length > 0 && !canEdit;
+  const opensToAll = saved.reads.length > 0 && roles.reads.length === 0;
+  /**
+   * What the question about opening the agent to everyone was asked for. Once the saved roles are
+   * others, the question is gone, and someone has to choose Save over it first.
+   */
+  const [asked, setAsked] = useState<{ on: AgentRoles; roles: AgentRoles } | null>(null);
+  const asking = asked?.on === saved ? asked : null;
+  const isAsking = asking !== null;
+  const target = { workspaceId: workspace.id, agentId: agent.id };
+  const change = useChange(workspace.id, async () => {
+    const { reads, edits } = asking?.roles ?? roles;
+    try {
+      // Naming what is there now is how someone saves over the choice of another editor.
+      const base = asking?.on ?? saved;
+      const changed = await call(endpoints.setAgentRoles, target, { reads, edits, base });
+      client.setQueryData(agentQuery(workspace.id, agent.id).queryKey, changed);
+      draft.set(false);
+      setWritten(null);
+      return changed;
+    } catch (error) {
+      if (codeOf(error) === "changed_elsewhere") {
+        await client.refetchQueries(agentQuery(workspace.id, agent.id));
+      }
+      throw error;
+    }
+  });
+  const onSaved = (changed: Agent) => {
+    toast.success("Roles saved. They count from now on, also for what the agent is doing.");
+    if (!changed.canEdit) {
+      const next = changed.canUse ? agentPath(workspace.id, agent.id) : agentsPath(workspace.id);
+      void navigate(next, { replace: true });
+    }
+  };
+  const save = () => {
+    if (isOutOfReach || !isUnsaved) {
+      return;
+    }
+    if (opensToAll) {
+      change.reset();
+      setAsked({ on: saved, roles });
+    } else {
+      change.mutate(undefined, { onSuccess: onSaved });
+    }
+  };
+  const namesOf = (ids: Array<string>) =>
+    formatNames(readRoles.flatMap(({ id, name }) => (ids.includes(id) ? [name] : []))) || "no role";
+  return (
+    <form
+      noValidate
+      className="grid grid-cols-1 gap-6"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!isBehind) {
+          save();
+        }
+      }}
+    >
+      <LeaveGuard draft={draft} />
+      {isBehind ? (
+        <Alert ref={bringIntoView} variant="destructive">
+          <AlertTitle>Someone else changed these roles</AlertTitle>
+          <AlertDescription>
+            <p>
+              Your choices are still here and are not saved. Saved now: it reads with{" "}
+              {namesOf(saved.reads)}, and {namesOf(saved.edits)} can edit it.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  change.reset();
+                  setWritten(null);
+                }}
+              >
+                <Undo2 aria-hidden data-icon="inline-start" />
+                Discard my changes
+              </Button>
+              <Button type="button" variant="destructive" size="sm" onClick={save}>
+                <Save aria-hidden data-icon="inline-start" />
+                Save over it
+              </Button>
+            </div>
+          </AlertDescription>
+        </Alert>
+      ) : null}
+      <fieldset disabled={change.isPending} className="contents">
+        <AgentRolesFields
+          roles={roles}
+          readRoles={readRoles}
+          onChange={(next) => {
+            setWritten({ on: edit?.on ?? saved, roles: next });
+          }}
+        />
+      </fieldset>
+      {isOutOfReach ? (
+        <ErrorText>
+          You could neither use nor change this agent afterwards. Keep a role you are in among those
+          that can edit it.
+        </ErrorText>
+      ) : change.error && !isAsking && codeOf(change.error) !== "changed_elsewhere" ? (
+        <ErrorText>
+          {codeOf(change.error) === "invalid"
+            ? "This was not saved. A role may have changed meanwhile. Check the roles and try again."
+            : explain(change.error)}
+        </ErrorText>
+      ) : null}
+      {isBehind ? null : (
+        <div className="flex items-center justify-end gap-3">
+          {isUnsaved ? (
+            <span className="text-sm text-muted-foreground">Unsaved changes</span>
+          ) : null}
+          <PendingButton icon={Check} type="submit" pending={change.isPending && !isAsking}>
+            Save roles
+          </PendingButton>
+        </div>
+      )}
+      <Confirm
+        isOpen={isAsking}
+        onOpenChange={() => {
+          setAsked(null);
+        }}
+        icon={Check}
+        title={`Let everyone use ${agent.name}?`}
+        body={`Without a role to read with, everyone in ${workspace.name} can use this agent and read its shared threads, also what it answered from pages they cannot open.`}
+        action="Save roles"
+        mutation={change}
+        onDone={() => {
+          const changed = client.getQueryData(agentQuery(workspace.id, agent.id).queryKey);
+          if (changed) {
+            onSaved(changed);
+          }
+        }}
+      />
+    </form>
   );
 }
 

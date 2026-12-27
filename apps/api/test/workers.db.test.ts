@@ -43,7 +43,7 @@ describe("a worker process", () => {
       const frozen = await startWorkerProcess();
       const target = await askNew(owner, workspaceId, "Who answers?");
       await vi.waitFor(async () => expect(await claimsOf(workspaceId)).not.toEqual([]), {
-        timeout: 10_000,
+        timeout: 30_000,
       });
       frozen.freeze();
       const second = await startWorkerProcess();
@@ -105,7 +105,7 @@ describe("a worker process", () => {
         expect(text).toContain('"Failed"');
         return text;
       },
-      { timeout: 10_000 },
+      { timeout: 30_000 },
     );
     // As if four more tries had failed.
     await vi.waitFor(
@@ -117,7 +117,7 @@ describe("a worker process", () => {
         );
         expect(changed).toBe(1);
       },
-      { timeout: 10_000 },
+      { timeout: 30_000 },
     );
     const { run } = await untilRun(owner, target, "paused");
     await unrestricted((tx) => tx.$executeRaw`ALTER TABLE event DROP CONSTRAINT quotes`);

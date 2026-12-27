@@ -16,8 +16,9 @@ import type {
 import { canManageAccess } from "../domain/access.ts";
 import { daysLeft, isSameSitting, snippetSegments } from "../domain/page.ts";
 import { nameOf } from "../repositories/actor-records.ts";
+import type { Reader as ThreadReader } from "../repositories/database.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
-import { enter } from "./gate.ts";
+import { enter, enterAs } from "./gate.ts";
 import type { Entry } from "./gate.ts";
 import { Problem } from "./problem.ts";
 import type { Actor, Runtime } from "./runtime.ts";
@@ -119,15 +120,28 @@ export function readPage(
   );
 }
 
-/** With the names of the page above it and of the pages its text links to, as far as this person can read them. */
+/**
+ * For a run. With the names of the page above it and of the pages its text links to, as far as
+ * whoever reads in the thread can read them.
+ */
 export function readPageWithRelations(
   { database }: Runtime,
-  actor: Reader,
+  reader: ThreadReader,
   { workspaceId, pageId }: Target,
 ) {
-  return enter(database, { userId: actor.id, workspaceId }, async (entry) => {
-    const page = await describePage(entry, actor, pageId);
-    const pages = await entry.records.pages.live();
+  return enterAs(database, workspaceId, reader, async ({ records }) => {
+    const row = await records.pages.find(pageId);
+    if (!row || row.trashedAt) {
+      throw new Problem("not_found");
+    }
+    const page = {
+      id: row.id,
+      parentId: row.parentId,
+      title: row.title,
+      body: row.body,
+      lastEdit: { by: row.savedBy, at: row.savedAt.toISOString() },
+    };
+    const pages = await records.pages.live();
     const named = (ids: Array<string | null>) =>
       ids.flatMap((id) => {
         const found = pages.find((listed) => listed.id === id);
@@ -353,11 +367,11 @@ export function readRevision(
 
 export function searchPages(
   { database }: Runtime,
-  actor: Reader,
+  reader: ThreadReader,
   workspaceId: string,
   query: string,
 ): Promise<Array<PageMatch>> {
-  return enter(database, { userId: actor.id, workspaceId }, async ({ records }) =>
+  return enterAs(database, workspaceId, reader, async ({ records }) =>
     (await records.pages.search(query, SEARCH_LIMIT)).map(({ snippet, ...page }) => ({
       ...page,
       snippet: snippetSegments(snippet),

@@ -64,7 +64,7 @@ async function write(
   const { workspaceId, signal } = place;
   // Everyone who can read a page can write in it.
   await readPage(runtime, actor, place);
-  const found = await findDefaultModel(runtime, actor.id, workspaceId);
+  const found = await findDefaultModel(runtime, { userId: actor.id }, workspaceId);
   if ("refusal" in found) {
     return found;
   }

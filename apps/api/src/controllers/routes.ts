@@ -11,6 +11,7 @@ import {
   listAgentVersions,
   readAgent,
   restoreAgent,
+  setAgentRoles,
   saveAgent,
   shareAgent,
   stopSharingAgent,
@@ -273,7 +274,7 @@ export function registerRoutes(
     rewrite(runtime, actor, { ...params, signal: AbortSignal.any([closing, signal]) }, input),
   );
   signedIn(endpoints.searchPages, (actor, { input, params }) =>
-    searchPages(runtime, actor, params.workspaceId, input.query),
+    searchPages(runtime, { userId: actor.id }, params.workspaceId, input.query),
   );
 
   signedIn(endpoints.agents, (actor, { params }) => listAgents(runtime, actor, params.workspaceId));
@@ -296,6 +297,9 @@ export function registerRoutes(
   );
   signedIn(endpoints.stopSharingAgent, (actor, { params }) =>
     stopSharingAgent(runtime, actor, params, params.userId),
+  );
+  signedIn(endpoints.setAgentRoles, (actor, { input, params }) =>
+    setAgentRoles(runtime, actor, params, input),
   );
   signedIn(endpoints.updateAgent, (actor, { input, params }) =>
     updateAgent(runtime, actor, params, input.version),
@@ -338,8 +342,10 @@ export function registerRoutes(
           if (!(await isSignedIn(c))) {
             return;
           }
-          const { position, conversation } = update.value;
-          await stream.writeSSE({ id: String(position), data: JSON.stringify(conversation) });
+          if (update.value) {
+            const { position, conversation } = update.value;
+            await stream.writeSSE({ id: String(position), data: JSON.stringify(conversation) });
+          }
         }
       } catch (error) {
         if (!isProblem(error)) {

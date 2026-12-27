@@ -1,9 +1,10 @@
 import { endpoints } from "@company/shared";
-import type { Agent, AgentInput, AskModel } from "@company/shared";
+import type { Agent, AgentInput, AgentRoles, AskModel, CreateAgentInput } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { AgentForm } from "@/components/agent-form";
+import { AgentRolesFields, useAccessWith } from "@/components/agent-roles";
 import { PendingButton } from "@/components/buttons";
 import { startingModel } from "@/components/chat/model-picker";
 import { ErrorText } from "@/components/feedback";
@@ -18,23 +19,33 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldLabel,
+  FieldTitle,
+} from "@/components/ui/field";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { call, codeOf } from "@/lib/api";
 import { someFace } from "@/lib/faces";
 import { askToLeave, formDraft } from "@/lib/leaving";
 import { explain } from "@/lib/messages";
-import { modelChoicesQuery, useChange } from "@/lib/queries";
+import { modelChoicesQuery, peopleQuery, useChange } from "@/lib/queries";
 import { useShell } from "@/routes/shell";
+
+interface Props {
+  /** A private agent to copy as a public one, in the version this person has. It stays as it is. */
+  from?: Agent | undefined;
+  onCreated: (agent: Agent) => void;
+}
 
 /** Closing it asks first once someone wrote something. */
 export function NewAgentDialog({
   isOpen,
   onOpenChange,
-  onCreated,
-}: {
-  isOpen: boolean;
-  onOpenChange: (isOpen: boolean) => void;
-  onCreated: (agent: Agent) => void;
-}) {
+  ...props
+}: Props & { isOpen: boolean; onOpenChange: (isOpen: boolean) => void }) {
   return (
     <Dialog
       open={isOpen}
@@ -46,43 +57,63 @@ export function NewAgentDialog({
     >
       <DialogContent className="max-h-svh overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>New agent</DialogTitle>
+          <DialogTitle>{props.from ? "Copy as public agent" : "New agent"}</DialogTitle>
           <DialogDescription>
-            It knows how you want one kind of work done, and reads only the pages you can read. Only
-            you can use it until you share it. The owner and admins can see and change it.
+            {props.from
+              ? `${props.from.name} stays private and keeps its threads. The copy works with roles of its own and starts without threads.`
+              : "It knows how you want one kind of work done. Choose who it is for, and what it can read."}
           </DialogDescription>
         </DialogHeader>
-        <NewAgentForm onCreated={onCreated} />
+        <NewAgentForm {...props} />
       </DialogContent>
     </Dialog>
   );
 }
 
-function NewAgentForm({ onCreated }: { onCreated: (agent: Agent) => void }) {
+const NO_ROLES: AgentRoles = { reads: [], edits: [] };
+
+function NewAgentForm({ from, onCreated }: Props) {
   const { workspace } = useShell();
   const choices = useQuery(modelChoicesQuery(workspace.id));
+  const people = useQuery(peopleQuery(workspace.id));
+  const readRoles = people.data?.readRoles ?? [];
   // Sending it again after a lost answer must not add a second one.
   const [agentId, setAgentId] = useState(() => crypto.randomUUID());
-  const [start] = useState(() => ({ name: "", face: someFace(), instructions: "" }));
+  const copied = from && (from.yours ?? from.newest);
+  const [start] = useState(() => {
+    const { name, face } = from ?? { name: "", face: someFace() };
+    return { name, face, instructions: copied?.instructions ?? "" };
+  });
   const [written, setWritten] = useState(start);
-  const [picked, setPicked] = useState<AskModel | null>(null);
-  const values: AgentInput = { ...written, model: picked ?? startingModel(choices.data) };
+  const [picked, setPicked] = useState<AskModel | null>(copied?.model ?? null);
+  const [kind, setKind] = useState<"public" | "private">("public");
+  const [roles, setRoles] = useState(NO_ROLES);
+  const { missing, canEdit } = useAccessWith(roles, readRoles);
+  const isOutOfReach = kind === "public" && missing.length > 0 && !canEdit;
+  const told: AgentInput = { ...written, model: picked ?? startingModel(choices.data) };
   const [draft] = useState(formDraft);
   const isUnsaved =
-    written.name !== "" ||
-    written.instructions !== "" ||
+    written.name !== start.name ||
+    written.instructions !== start.instructions ||
     written.face !== start.face ||
-    picked !== null;
+    picked !== (copied?.model ?? null) ||
+    roles !== NO_ROLES;
   useEffect(() => {
     draft.set(isUnsaved);
   }, [draft, isUnsaved]);
-  const create = useChange(workspace.id, (input: AgentInput) =>
+  const create = useChange(workspace.id, (input: CreateAgentInput) =>
     call(endpoints.createAgent, { workspaceId: workspace.id, agentId }, input),
   );
   return (
     <AgentForm
-      values={values}
+      values={told}
       isLocked={create.isPending}
+      before={from ? null : <Kind value={kind} onChange={setKind} />}
+      after={
+        kind === "public" ? (
+          <AgentRolesFields roles={roles} readRoles={readRoles} onChange={setRoles} />
+        ) : null
+      }
       onChange={({ model, ...change }) => {
         if (model) {
           setPicked(model);
@@ -91,28 +122,42 @@ function NewAgentForm({ onCreated }: { onCreated: (agent: Agent) => void }) {
         }
       }}
       onSubmit={() => {
-        create.mutate(values, {
-          onSuccess: (agent) => {
-            draft.set(false);
-            onCreated(agent);
+        if (isOutOfReach) {
+          return;
+        }
+        const access = kind === "public" ? { kind, ...roles } : { kind };
+        create.mutate(
+          { ...told, access },
+          {
+            onSuccess: (agent) => {
+              draft.set(false);
+              onCreated(agent);
+            },
+            onError: (error) => {
+              if (codeOf(error) === "already_created") {
+                setAgentId(crypto.randomUUID());
+              }
+              if (codeOf(error) === "model_removed") {
+                setPicked(null);
+              }
+            },
           },
-          onError: (error) => {
-            if (codeOf(error) === "already_created") {
-              setAgentId(crypto.randomUUID());
-            }
-            if (codeOf(error) === "model_removed") {
-              setPicked(null);
-            }
-          },
-        });
+        );
       }}
     >
       <LeaveGuard draft={draft} />
-      {create.error ? (
+      {isOutOfReach ? (
+        <ErrorText>
+          You could neither use nor change this agent. Take away a role it reads with, or let a role
+          you are in edit it.
+        </ErrorText>
+      ) : create.error ? (
         <ErrorText>
           {codeOf(create.error) === "already_created"
             ? "An earlier try already created an agent. You find it under Agents. Create agent now adds this one too."
-            : explain(create.error)}
+            : codeOf(create.error) === "invalid"
+              ? "This was not created. A role may have changed meanwhile. Check the roles and try again."
+              : explain(create.error)}
         </ErrorText>
       ) : null}
       <DialogFooter>
@@ -122,5 +167,53 @@ function NewAgentForm({ onCreated }: { onCreated: (agent: Agent) => void }) {
         </PendingButton>
       </DialogFooter>
     </AgentForm>
+  );
+}
+
+const kinds = [
+  {
+    value: "public",
+    title: "Public",
+    text: "Works with roles of its own, the same for everyone who uses it. People can write in threads together.",
+  },
+  {
+    value: "private",
+    title: "Private",
+    text: "Works with the access of whoever talks to it. Only you use it until you share it, and nobody sees the threads of someone else.",
+  },
+] as const;
+
+function Kind({
+  value,
+  onChange,
+}: {
+  value: "public" | "private";
+  onChange: (kind: "public" | "private") => void;
+}) {
+  const id = useId();
+  return (
+    <Field>
+      <FieldTitle id={id}>Kind</FieldTitle>
+      <RadioGroup
+        aria-labelledby={id}
+        value={value}
+        onValueChange={(next) => {
+          onChange(next === "private" ? "private" : "public");
+        }}
+      >
+        {kinds.map((kind) => (
+          <FieldLabel key={kind.value} htmlFor={`${id}-${kind.value}`}>
+            <Field orientation="horizontal">
+              <FieldContent>
+                <FieldTitle>{kind.title}</FieldTitle>
+                <FieldDescription>{kind.text}</FieldDescription>
+              </FieldContent>
+              <RadioGroupItem id={`${id}-${kind.value}`} value={kind.value} />
+            </Field>
+          </FieldLabel>
+        ))}
+      </RadioGroup>
+      <FieldDescription>The kind cannot be changed later.</FieldDescription>
+    </Field>
   );
 }

@@ -1,11 +1,10 @@
 import { endpoints } from "@company/shared";
 import type { Member, Page, PageAccessInput, People } from "@company/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Eye, Globe, Lock, Tag } from "lucide-react";
-import { Checklist, ChecklistItem, PeopleGroup, toggled } from "@/components/checklist";
+import { Eye, Globe, Lock } from "lucide-react";
+import { Checklist, PeopleGroup, RolesGroup, toggled } from "@/components/checklist";
 import { ErrorText, Loaded } from "@/components/feedback";
 import { Button } from "@/components/ui/button";
-import { CommandGroup } from "@/components/ui/command";
 import {
   Popover,
   PopoverContent,
@@ -130,25 +129,13 @@ function Readers({ page, people: { members, readRoles } }: { page: Page; people:
       {access.kind === "selected" ? (
         <Checklist label="Roles and people" placeholder="Find roles and people…">
           {readRoles.length > 0 ? (
-            <CommandGroup heading="Roles">
-              {readRoles.map(({ id, name, memberIds }) => (
-                <ChecklistItem
-                  key={id}
-                  value={id}
-                  keywords={[name]}
-                  isChecked={access.roleIds.includes(id)}
-                  onSelect={() => {
-                    select(({ roleIds }) => ({ roleIds: toggled(roleIds, id) }));
-                  }}
-                >
-                  <Tag aria-hidden />
-                  <span className="truncate">{name}</span>
-                  <span className="shrink-0 text-xs text-muted-foreground">
-                    {memberIds.length === 1 ? "1 person" : `${memberIds.length} people`}
-                  </span>
-                </ChecklistItem>
-              ))}
-            </CommandGroup>
+            <RolesGroup
+              roles={readRoles}
+              chosen={access.roleIds}
+              onToggle={(id) => {
+                select(({ roleIds }) => ({ roleIds: toggled(roleIds, id) }));
+              }}
+            />
           ) : null}
           <PeopleGroup
             members={members}

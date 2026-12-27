@@ -9,7 +9,7 @@ import type {
   Role,
   Workspace,
 } from "@company/shared";
-import { codeOf, reasonOf } from "./api.ts";
+import { agentsOf, codeOf, peopleOf, reasonOf } from "./api.ts";
 
 export const pauseText: Record<PauseReason, string> = {
   model_failed: "The model did not finish its answer.",
@@ -31,6 +31,8 @@ const problems: Record<ProblemCode, string> = {
   owner_must_stay: "The owner cannot leave or be removed. Transfer ownership first.",
   seats_full: "Every seat is taken. Remove a teammate or revoke an invitation first.",
   role_exists: "Another role already has this name.",
+  role_held: "An agent still has this role. Take the role from the agent first.",
+  not_a_reader: "Someone you wrote to cannot open this thread, so this was not sent.",
   page_loop: "A page cannot go below itself.",
   wrong_account: "This invitation is for a different email address.",
   mail_failed: "The email was not sent. Try again.",
@@ -57,6 +59,14 @@ const reasons = new Map<string, string>([
 ]);
 
 export function explain(error: unknown): string {
+  const agents = agentsOf(error);
+  if (codeOf(error) === "role_held" && agents.length > 0) {
+    return `${formatNames(agents)} still ${agents.length === 1 ? "has" : "have"} this role. Open the settings of ${agents.length === 1 ? "this agent" : "these agents"} and take the role away first.`;
+  }
+  const people = peopleOf(error);
+  if (codeOf(error) === "not_a_reader" && people.length > 0) {
+    return `${formatNames(people)} cannot open this thread, so this was not sent. Write the whole name of someone who can, or leave out the @.`;
+  }
   return (
     reasons.get(reasonOf(error) ?? "") ?? "That did not work. Check your connection and try again."
   );

@@ -13,11 +13,15 @@ export function useConversation(workspaceId: string, conversationId: string) {
   const query = useQuery(conversationQuery(workspaceId, conversationId));
   const [attempt, setAttempt] = useState(0);
   const run = query.data?.run;
-  // Each run has its own stream.
+  // Each run has its own stream. A shared thread is followed all the time, because teammates write
+  // in it too.
   const openRunId = run && isUnderWay(run.status) ? run.id : undefined;
+  // Once the thread is gone for this person, nothing is tried again. Other failures pass.
+  const isGone = codeOf(query.error) === "not_found";
+  const isFollowed = !isGone && (openRunId !== undefined || query.data?.shared === true);
 
   useEffect(() => {
-    if (!openRunId) {
+    if (!isFollowed) {
       return;
     }
     const { queryKey } = conversationQuery(workspaceId, conversationId);
@@ -41,7 +45,7 @@ export function useConversation(workspaceId: string, conversationId: string) {
       source.close();
       clearTimeout(retry);
     };
-  }, [client, workspaceId, conversationId, openRunId, attempt]);
+  }, [client, workspaceId, conversationId, isFollowed, openRunId, attempt]);
 
   return query;
 }

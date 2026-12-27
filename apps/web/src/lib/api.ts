@@ -9,19 +9,42 @@ interface Endpoint<Path extends string, Input extends z.ZodType, Output extends 
   output: Output;
 }
 
-/** A request the server turned down. `error` is the contract's code or Better Auth's. */
+/**
+ * A request the server turned down. `error` is the contract's code or Better Auth's. `agents` names
+ * the agents that keep a role from being deleted, and `people` the teammates who cannot open the
+ * thread of words for them.
+ */
 export class Refusal extends Error {
   readonly error: string;
+  readonly agents: Array<string>;
+  readonly people: Array<string>;
 
-  constructor(error: string) {
+  constructor(error: string, { agents = [], people = [] }: Named = {}) {
     super(error);
     this.error = error;
+    this.agents = agents;
+    this.people = people;
   }
 }
 
-const contractBody = problem.transform(({ error }) => error);
-const authBody = z.object({ code: z.string() }).transform(({ code }) => code);
+interface Named {
+  agents?: Array<string> | undefined;
+  people?: Array<string> | undefined;
+}
+
+const contractBody = problem;
+const authBody = z.object({ code: z.string() }).transform(({ code }) => ({ error: code }));
 const refusal = z.object({ error: z.string() });
+
+/** The agents that keep a role from being deleted, when that is why the server refused. */
+export function agentsOf(error: unknown): Array<string> {
+  return refusal.extend({ agents: z.array(z.string()) }).safeParse(error).data?.agents ?? [];
+}
+
+/** The teammates who cannot open a thread, when that is why words for them were refused. */
+export function peopleOf(error: unknown): Array<string> {
+  return refusal.extend({ people: z.array(z.string()) }).safeParse(error).data?.people ?? [];
+}
 
 export function reasonOf(error: unknown): string | undefined {
   return refusal.safeParse(error).data?.error;
@@ -39,7 +62,9 @@ export function fillPath<Path extends string>(
   return path.replaceAll(/:(\w+)/g, (_, name: PathParam<Path>) => encodeURIComponent(params[name]));
 }
 
-function reasonIn(body: string): string | undefined {
+const TOO_MANY: { error: string } & Named = { error: "too_many_requests" };
+
+function reasonIn(body: string): ({ error: string } & Named) | undefined {
   try {
     return contractBody.or(authBody).safeParse(JSON.parse(body)).data;
   } catch {
@@ -64,8 +89,10 @@ async function send<Output extends z.ZodType>(
   if (response.ok) {
     return output.parse(text ? JSON.parse(text) : null);
   }
-  const reason = reasonIn(text) ?? (response.status === 429 ? "too_many_requests" : undefined);
-  throw reason ? new Refusal(reason) : new Error(`${method} ${path} answered ${response.status}`);
+  const refused = reasonIn(text) ?? (response.status === 429 ? TOO_MANY : undefined);
+  throw refused
+    ? new Refusal(refused.error, refused)
+    : new Error(`${method} ${path} answered ${response.status}`);
 }
 
 export async function call<Path extends string, Input extends z.ZodType, Output extends z.ZodType>(

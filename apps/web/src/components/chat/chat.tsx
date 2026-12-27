@@ -15,8 +15,11 @@ import { AssistantMessage } from "@/components/chat/assistant-message";
 import { Composer } from "@/components/chat/composer";
 import { ErrorText } from "@/components/feedback";
 import { Button } from "@/components/ui/button";
-import type { ChatMessage } from "@/lib/ask";
+import { latestAnswer } from "@/lib/ask";
+import type { Authors, ChatMessage } from "@/lib/ask";
+import { formatNames } from "@/lib/messages";
 
+/** Who wrote in a thread that several people share. Absent where only one person writes. */
 const toThreadMessage = ({ id, role, text }: ChatMessage): ThreadMessageLike => ({
   id,
   role,
@@ -35,6 +38,7 @@ export function Chat({
   activity,
   ending,
   welcome,
+  authors,
   composer,
   error,
   send,
@@ -48,7 +52,8 @@ export function Chat({
   ending?: string | undefined;
   /** Stands above the composer while there are no messages. */
   welcome?: ReactNode;
-  composer: { label: string; placeholder: string; model?: ReactNode };
+  authors?: Authors | undefined;
+  composer: { label: string; placeholder: string; model?: ReactNode; audience?: ReactNode };
   error?: ReactNode;
   send: (text: string) => Promise<Conversation>;
   stop?: () => Promise<Conversation>;
@@ -122,14 +127,19 @@ export function Chat({
                     if (own?.role === "user") {
                       const isLatest = own === shown.findLast(({ role }) => role === "user");
                       return (
-                        <UserMessage text={own.text} ref={isLatest ? latestQuestion : undefined} />
+                        <UserMessage
+                          message={own}
+                          authors={authors}
+                          ref={isLatest ? latestQuestion : undefined}
+                        />
                       );
                     }
                     return (
                       <AssistantMessage
                         message={own}
-                        isLatest={own === undefined || own === messages.at(-1)}
+                        isLatest={own === undefined || own === latestAnswer(messages)}
                         activity={activity}
+                        authors={authors}
                         resume={resume}
                       />
                     );
@@ -169,10 +179,33 @@ export function Chat({
   );
 }
 
-function UserMessage({ text, ref }: { text: string; ref: Ref<HTMLDivElement> | undefined }) {
+/** In a shared thread, the name of its author stands above it, and a teammate's is on the left. */
+function UserMessage({
+  message: { text, by, to },
+  authors,
+  ref,
+}: {
+  message: Extract<ChatMessage, { role: "user" }>;
+  authors: Authors | undefined;
+  ref: Ref<HTMLDivElement> | undefined;
+}) {
+  const isMine = !authors || by === undefined || by === authors.me;
+  const name = authors && (by === undefined ? authors.names[authors.me] : authors.names[by]);
+  const isNote = to !== undefined;
+  const readers = formatNames((to ?? []).flatMap((id) => authors?.names[id] ?? []));
   return (
-    <MessagePrimitive.Root ref={ref} className="flex scroll-mt-6 justify-end">
-      <div className="max-w-[85%] rounded-[22px] bg-muted px-[18px] py-2.5 leading-relaxed whitespace-pre-wrap wrap-anywhere sm:max-w-[70%]">
+    <MessagePrimitive.Root
+      ref={ref}
+      className={`flex scroll-mt-6 flex-col gap-1 ${isMine ? "items-end" : "items-start"}`}
+    >
+      {name || isNote ? (
+        <p className="px-2 text-xs text-muted-foreground wrap-anywhere">
+          {isNote ? `${name ?? "You"} to ${readers || "a teammate"} · starts no work` : name}
+        </p>
+      ) : null}
+      <div
+        className={`max-w-[85%] rounded-[22px] px-[18px] py-2.5 leading-relaxed whitespace-pre-wrap wrap-anywhere sm:max-w-[70%] ${isNote ? "border border-dashed" : "bg-muted"}`}
+      >
         {text}
       </div>
     </MessagePrimitive.Root>

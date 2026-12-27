@@ -3,6 +3,7 @@ import type { AskModel, Conversation } from "@company/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
+import { Audience } from "@/components/chat/audience";
 import { Chat } from "@/components/chat/chat";
 import { ModelName, ModelPicker } from "@/components/chat/model-picker";
 import { SendFailed } from "@/components/chat/send-failed";
@@ -15,10 +16,20 @@ import { conversationQuery, conversationsQuery, modelChoicesQuery } from "@/lib/
 import { useSay } from "@/lib/use-conversation";
 import { useShell } from "@/routes/shell";
 
-export function Thread({ conversation }: { conversation: Conversation }) {
-  const { workspace } = useShell();
+export function Thread({
+  conversation,
+  isPublic = false,
+}: {
+  conversation: Conversation;
+  /** Whether it is with a public agent, where a thread is shared or only for one person. */
+  isPublic?: boolean;
+}) {
+  const { me, workspace } = useShell();
   const client = useQueryClient();
   const { id: conversationId, agent, run } = conversation;
+  const authors = conversation.shared
+    ? { me: me.user.id, names: { [me.user.id]: me.user.name, ...conversation.names } }
+    : undefined;
   const agentId = agent?.id ?? null;
   const choices = useQuery(modelChoicesQuery(workspace.id));
   const isNoneLeft = choices.data?.endpoints.length === 0;
@@ -46,7 +57,14 @@ export function Thread({ conversation }: { conversation: Conversation }) {
     <Chat
       messages={messagesOf(turns)}
       activity={isWorking ? activityOf(run) : undefined}
-      ending={interruption ? `${interruption.title}. ${interruption.text}` : "The answer is ready."}
+      ending={
+        interruption
+          ? `${interruption.title}. ${interruption.text}`
+          : latest?.question === undefined
+            ? undefined
+            : "The answer is ready."
+      }
+      authors={authors}
       composer={{
         label: "Message",
         placeholder: isWorking
@@ -54,8 +72,11 @@ export function Thread({ conversation }: { conversation: Conversation }) {
           : run.status === "paused"
             ? "Add a message to continue with"
             : agent
-              ? `Write to ${agent.name}`
+              ? conversation.shared
+                ? `Write to ${agent.name}, or to a teammate with @ and their name`
+                : `Write to ${agent.name}`
               : "Ask a follow-up",
+        audience: isPublic ? <Audience isShared={conversation.shared} /> : null,
         model: !choices.data ? null : conversation.model ? (
           <ModelName choices={choices.data} value={conversation.model} />
         ) : (

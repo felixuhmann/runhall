@@ -12,11 +12,14 @@ export function Composer({
   label,
   placeholder,
   model,
+  audience,
   isWorking,
 }: {
   label: string;
   placeholder: string;
   model?: ReactNode;
+  /** Who sees the thread, where that is a choice. */
+  audience?: ReactNode;
   isWorking: boolean;
 }) {
   const input = useRef<HTMLTextAreaElement>(null);
@@ -38,7 +41,10 @@ export function Composer({
         className="min-h-[52px] w-full resize-none bg-transparent px-5 pt-3.5 pb-1 text-base leading-6 outline-none placeholder:text-muted-foreground md:text-[15px]"
       />
       <div className="flex items-center gap-1.5 px-2 pt-1 pb-2">
-        <div className="mr-auto flex min-w-0">{model}</div>
+        <div className="mr-auto flex min-w-0 items-center gap-0.5">
+          {model}
+          {audience}
+        </div>
         {isWorking ? (
           <ComposerPrimitive.Cancel asChild>
             <Button variant="secondary" size="icon-lg" aria-label="Stop" className="rounded-full">

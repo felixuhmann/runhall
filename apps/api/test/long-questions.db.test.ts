@@ -73,7 +73,7 @@ const untilSteps = (target: Target, count: number) =>
       const kinds = kindsOf(await read(member, target));
       expect(kinds.filter((kind) => kind === "step").length).toBeGreaterThanOrEqual(count);
     },
-    { timeout: 10_000, interval: 30 },
+    { timeout: 30_000, interval: 30 },
   );
 
 const untilRetrying = (target: Target) =>
@@ -81,7 +81,7 @@ const untilRetrying = (target: Target) =>
     async () => {
       expect((await read(member, target)).run.draft).toMatchObject({ doing: "retrying" });
     },
-    { timeout: 10_000, interval: 30 },
+    { timeout: 30_000, interval: 30 },
   );
 
 describe.concurrent("a message during a run", () => {
@@ -118,7 +118,7 @@ describe.concurrent("a message during a run", () => {
       () => {
         expect(sentTo(question)).toHaveLength(2);
       },
-      { timeout: 10_000, interval: 30 },
+      { timeout: 30_000, interval: 30 },
     );
     await say(member, target, "And in 2027?");
 
@@ -166,7 +166,9 @@ describe.concurrent("Continue", () => {
     const refused = problem(409, "budget_used_up");
     const other = { workspaceId, conversationId: randomUUID() };
     await expect(
-      outcome(member.call(endpoints.ask, other, { agentId: null, question: "Why?" })),
+      outcome(
+        member.call(endpoints.ask, other, { agentId: null, shared: false, question: "Why?" }),
+      ),
     ).resolves.toEqual(refused);
     const input = { id: randomUUID(), text: "Keep it short" };
     await expect(outcome(member.call(endpoints.say, target, input))).resolves.toEqual(refused);
@@ -265,7 +267,7 @@ describe.concurrent("a model that fails for a while", () => {
     expect(stopped.run).toMatchObject({ status: "stopped", used: { isAtLeast: true } });
     await vi.waitFor(
       () => expect(jobsOf(target)).resolves.toMatchObject([{ state: "completed" }]),
-      { timeout: 5000 },
+      { timeout: 30_000 },
     );
     expect(sentTo(question)).toHaveLength(1);
   });

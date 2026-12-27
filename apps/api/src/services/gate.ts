@@ -1,7 +1,7 @@
 import { can } from "@company/shared";
 import type { Action, Role } from "@company/shared";
 import { roleOf } from "../domain/access.ts";
-import type { Database } from "../repositories/database.ts";
+import type { Database, Reader } from "../repositories/database.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { Problem } from "./problem.ts";
 
@@ -45,5 +45,27 @@ export function enter<T>(
       throw new Problem("forbidden");
     }
     return work({ records, workspace, role });
+  });
+}
+
+/**
+ * The way in for work on a thread, with the access of whoever reads in it. A person has to be a
+ * member still, and a public agent has to exist still. Its starter may have left since.
+ */
+export function enterAs<T>(
+  database: Database,
+  workspaceId: string,
+  reader: Reader,
+  work: (entry: Pick<Entry, "records" | "workspace">) => Promise<T>,
+): Promise<T> {
+  if ("userId" in reader) {
+    return enter(database, { userId: reader.userId, workspaceId }, work);
+  }
+  return database.inWorkspace({ ...reader, workspaceId }, async (records) => {
+    const workspace = await records.workspace();
+    if (!workspace || !(await records.agents.exists(reader.agentId))) {
+      throw new Problem("not_found");
+    }
+    return work({ records, workspace });
   });
 }

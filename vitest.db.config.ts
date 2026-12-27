@@ -6,9 +6,11 @@ export default defineConfig({
     include: ["apps/**/*.db.test.ts", "packages/**/*.db.test.ts", "scripts/**/*.db.test.mjs"],
     globalSetup: "scripts/db-tests.template.mjs",
     setupFiles: "scripts/db-tests.setup.mjs",
-    // Tests that repeat a race pass five seconds on a busy computer. Dropping a database can pass ten.
-    testTimeout: 20_000,
+    // On a busy computer a test can take ten times as long. None of them measures speed by this.
+    // Dropping a database can pass ten seconds.
+    testTimeout: 60_000,
     hookTimeout: 30_000,
+    expect: { poll: { timeout: 20_000 } },
     // Most tests of questions wait for a scripted model or a retry, so more than five fit at once.
     maxConcurrency: 12,
   },

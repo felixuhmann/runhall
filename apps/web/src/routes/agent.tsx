@@ -1,15 +1,19 @@
 import type { Agent } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { Settings2, SquarePen } from "lucide-react";
+import { Copy, Settings2, SquarePen } from "lucide-react";
+import { useState } from "react";
 import type { ReactNode } from "react";
 import { Navigate, useParams } from "react-router";
 import { LinkButton } from "@/components/buttons";
 import { NewThread } from "@/components/chat/new-thread";
+import { CopyAgentDialog } from "@/components/copy-agent-dialog";
 import { Thread } from "@/components/chat/thread";
 import { Loaded } from "@/components/feedback";
 import { AgentFace } from "@/components/names";
 import { NewerVersion } from "@/components/newer-version";
+import { RowMenu } from "@/components/row-menu";
 import { Screen } from "@/components/screen";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { agentPath, agentSettingsPath, agentsPath } from "@/lib/agents";
 import { codeOf } from "@/lib/api";
 import { conversationPath } from "@/lib/ask";
@@ -44,11 +48,15 @@ export function AgentThreadScreen() {
   }
   return (
     <AgentFrame>
-      {() => (
+      {(agent) => (
         <Loaded query={query} workspace={workspace}>
           {(conversation) =>
             conversation.agent?.id === agentId ? (
-              <Thread key={conversation.id} conversation={conversation} />
+              <Thread
+                key={conversation.id}
+                conversation={conversation}
+                isPublic={agent.access.kind === "public"}
+              />
             ) : (
               <Navigate
                 to={conversationPath(workspace.id, conversation.agent?.id ?? null, conversation.id)}
@@ -107,6 +115,7 @@ function AgentFrame({
                     Settings
                   </LinkButton>
                 ) : null}
+                {agent.access.kind === "private" ? <AgentMenu agent={agent} /> : null}
               </>
             }
             tools={agent.isNewer ? <NewerVersion agent={agent} yours={agent.yours} /> : undefined}
@@ -122,7 +131,34 @@ function AgentFrame({
   );
 }
 
-function Welcome({ agent: { name, face, job, creator } }: { agent: Agent }) {
+/** What everyone who uses a private agent can do with it, also without its settings. */
+function AgentMenu({ agent }: { agent: Agent }) {
+  const [isCopying, setIsCopying] = useState(false);
+  return (
+    <>
+      <RowMenu name={agent.name}>
+        <DropdownMenuItem
+          onClick={() => {
+            setIsCopying(true);
+          }}
+        >
+          <Copy />
+          Copy as public agent
+        </DropdownMenuItem>
+      </RowMenu>
+      {isCopying ? (
+        <CopyAgentDialog
+          agent={agent}
+          onClose={() => {
+            setIsCopying(false);
+          }}
+        />
+      ) : null}
+    </>
+  );
+}
+
+function Welcome({ agent: { name, face, job, creator, access } }: { agent: Agent }) {
   const { me } = useShell();
   return (
     <div className="mb-8 grid justify-items-center gap-3 text-center">
@@ -130,8 +166,10 @@ function Welcome({ agent: { name, face, job, creator } }: { agent: Agent }) {
       <h2 className="text-2xl font-medium tracking-tight wrap-anywhere md:text-3xl">{name}</h2>
       <p className="line-clamp-3 max-w-xl text-sm wrap-anywhere">{job}</p>
       <p className="text-sm text-muted-foreground">
-        {creator.userId === me.user.id ? "You made it." : `${creator.name} made it.`} It reads only
-        the pages you can read, and only you see your threads.
+        {creator.userId === me.user.id ? "You made it." : `${creator.name} made it.`}{" "}
+        {access.kind === "public"
+          ? "It reads with roles of its own, the same for everyone who uses it. Everyone who can use it sees a shared thread."
+          : "It reads only the pages you can read, and only you see your threads."}
       </p>
     </div>
   );

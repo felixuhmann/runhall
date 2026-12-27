@@ -3,6 +3,7 @@ import type { Transaction } from "@company/db";
 interface ReadRoleRow {
   id: string;
   name: string;
+  unrestricted: boolean;
   memberIds: Array<string>;
 }
 
@@ -12,7 +13,12 @@ export function readRoleRecords(tx: Transaction, workspaceId: string) {
     all: async (): Promise<Array<ReadRoleRow>> => {
       const rows = await tx.readRole.findMany({
         where: { workspaceId },
-        select: { id: true, name: true, members: { select: { userId: true } } },
+        select: {
+          id: true,
+          name: true,
+          unrestricted: true,
+          members: { select: { userId: true } },
+        },
         orderBy: [{ name: "asc" }, { id: "asc" }],
       });
       return rows.map(({ members, ...role }) => ({
@@ -21,11 +27,11 @@ export function readRoleRecords(tx: Transaction, workspaceId: string) {
       }));
     },
 
-    save: async ({ id: roleId, name, memberIds }: ReadRoleRow) => {
+    save: async ({ id: roleId, name, unrestricted, memberIds }: ReadRoleRow) => {
       await tx.readRole.upsert({
         where: { workspaceId_id: { workspaceId, id: roleId } },
-        create: { workspaceId, id: roleId, name },
-        update: { name },
+        create: { workspaceId, id: roleId, name, unrestricted },
+        update: { name, unrestricted },
       });
       await tx.readRoleMember.deleteMany({
         where: { workspaceId, roleId, userId: { notIn: memberIds } },
@@ -36,6 +42,17 @@ export function readRoleRecords(tx: Transaction, workspaceId: string) {
       });
     },
 
+    /** The names of the agents that read with a role or are edited by it. */
+    agentsWith: async (id: string) => {
+      const held = await tx.agentRole.findMany({
+        where: { workspaceId, roleId: id },
+        select: { agent: { select: { actor: { select: { name: true } } } } },
+        distinct: ["agentId"],
+      });
+      return held.map(({ agent }) => agent.actor.name ?? "").toSorted();
+    },
+
+    /** Fails while an agent has the role. */
     remove: (id: string) => tx.readRole.deleteMany({ where: { workspaceId, id } }),
   };
 }
