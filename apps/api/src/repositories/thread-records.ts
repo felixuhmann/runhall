@@ -41,7 +41,7 @@ const QUIET_SINCE = Prisma.sql`
   greatest(c."active_at", CASE WHEN c."snoozed_until" <= clock_timestamp() THEN c."snoozed_until" END)`;
 
 /** From when on the thread `c` is settled: since someone settled it, or after seven quiet days. */
-const SETTLES_AT = Prisma.sql`
+export const SETTLES_AT = Prisma.sql`
   CASE WHEN c."put_aside_at" IS NOT NULL AND c."snoozed_until" IS NULL THEN c."put_aside_at"
     ELSE ${QUIET_SINCE} + interval '7 days' END`;
 

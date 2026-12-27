@@ -47,6 +47,7 @@ export function Chat({
   activity,
   ending,
   welcome,
+  below,
   authors,
   composer,
   waiting,
@@ -61,8 +62,9 @@ export function Chat({
   activity: string | undefined;
   /** How it ended, for people who do not see the screen. */
   ending?: string | undefined;
-  /** Stands above the composer while there are no messages. */
+  /** Stands above the composer while there are no messages, and `below` under it. */
   welcome?: ReactNode;
+  below?: ReactNode;
   authors?: Authors | undefined;
   composer: Pick<
     ComponentProps<typeof Composer>,
@@ -237,6 +239,7 @@ export function Chat({
                 isLocked={messages.length === 0 && sending !== undefined}
               />
             </ThreadPrimitive.ViewportFooter>
+            {isEmpty ? below : null}
           </div>
         </ThreadPrimitive.Viewport>
         <p role="status" className="sr-only">

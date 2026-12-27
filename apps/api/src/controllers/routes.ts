@@ -13,6 +13,7 @@ import {
   listAgents,
   listAgentVersions,
   readAgent,
+  readAgentChanges,
   restoreAgent,
   setAgentRoles,
   setAgentTools,
@@ -410,6 +411,7 @@ export function registerRoutes(
     createAgent(runtime, actor, params, input),
   );
   signedIn(endpoints.agent, (actor, { params }) => readAgent(runtime, actor, params));
+  signedIn(endpoints.agentChanges, (actor, { params }) => readAgentChanges(runtime, actor, params));
   signedIn(endpoints.saveAgent, (actor, { input, params }) =>
     saveAgent(runtime, actor, params, input),
   );

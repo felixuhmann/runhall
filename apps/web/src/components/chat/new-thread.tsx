@@ -21,11 +21,14 @@ export function NewThread({
   label,
   placeholder,
   welcome,
+  below,
 }: {
   agent: Agent | null;
   label: string;
   placeholder: string;
   welcome: ReactNode;
+  /** Stands under the message box. */
+  below?: ReactNode;
 }) {
   const { workspace } = useShell();
   const client = useQueryClient();
@@ -65,6 +68,7 @@ export function NewThread({
       messages={[]}
       activity={undefined}
       welcome={welcome}
+      below={below}
       composer={{
         label,
         agentId,

@@ -4,6 +4,7 @@ import { Copy, Monitor, NotebookPen, Settings2, SquarePen } from "lucide-react";
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { Link, Navigate, useParams } from "react-router";
+import { AgentChanges, AgentState } from "@/components/agent-activity";
 import { LinkButton } from "@/components/buttons";
 import { NewThread } from "@/components/chat/new-thread";
 import { CopyAgentDialog } from "@/components/copy-agent-dialog";
@@ -38,6 +39,7 @@ export function AgentScreen() {
           label="Message"
           placeholder={`Write to ${agent.name}`}
           welcome={<Welcome agent={agent} />}
+          below={<AgentChanges agentId={agent.id} />}
         />
       )}
     </AgentFrame>
@@ -87,8 +89,13 @@ function AgentFrame({
 }) {
   const { workspace } = useShell();
   const { agentId = "" } = useParams();
+  // The page for a new message says what the agent does right now.
+  const query = useQuery({
+    ...agentQuery(workspace.id, agentId),
+    refetchInterval: isNew ? 5000 : false,
+  });
   return (
-    <LoadedScreen query={useQuery(agentQuery(workspace.id, agentId))} workspace={workspace}>
+    <LoadedScreen query={query} workspace={workspace}>
       {(agent) =>
         agent.yours ? (
           <Screen
@@ -180,12 +187,13 @@ function AgentMenu({ agent }: { agent: Agent }) {
   );
 }
 
-function Welcome({ agent: { id, name, face, job, creator, access } }: { agent: Agent }) {
+function Welcome({ agent: { id, name, face, job, creator, access, state } }: { agent: Agent }) {
   const { me, workspace } = useShell();
   return (
     <div className="mb-8 grid justify-items-center gap-3 text-center">
       <AgentFace face={face} isLarge />
       <h2 className="text-2xl font-medium tracking-tight wrap-anywhere md:text-3xl">{name}</h2>
+      <AgentState state={state} />
       <p className="line-clamp-3 max-w-xl text-sm wrap-anywhere">{job}</p>
       <p className="text-sm text-muted-foreground">
         {creator.userId === me.user.id ? "You made it." : `${creator.name} made it.`}{" "}

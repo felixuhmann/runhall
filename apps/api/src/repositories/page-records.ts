@@ -248,6 +248,41 @@ export function pageRecords(tx: Transaction, workspaceId: string) {
         select: { ...revisionFields, body: true },
       }),
 
+    /**
+     * The pages that this author changed last, each once and with the title it has now. With `forId`
+     * only what it did for this person counts.
+     */
+    changedBy: (authorId: string, forId: string | null, limit: number) => {
+      const counts = (revision: string) =>
+        forId === null
+          ? Prisma.sql`true`
+          : Prisma.sql`EXISTS (
+              SELECT 1 FROM "run" own WHERE own."workspace_id" = ${workspaceId}::uuid
+                AND own."id" = ${Prisma.raw(revision)}."run_id" AND own."for_id" = ${forId}::uuid
+            )`;
+      return tx.$queryRaw<Array<{ id: string; title: string; at: Date } & Pick<PageRow, "thread">>>`
+        SELECT p."id", now."title", r."created_at" AS "at",
+          CASE WHEN thread."agent_id" IS NOT NULL THEN json_build_object(
+            'agentId', thread."agent_id", 'conversationId', thread."id"
+          ) END AS "thread"
+        FROM "page_revision" r
+        JOIN "page" p ON p."workspace_id" = r."workspace_id" AND p."id" = r."page_id"
+        JOIN "page_revision" now
+          ON now."workspace_id" = p."workspace_id" AND now."page_id" = p."id" AND now."number" = p."revision"
+        LEFT JOIN "run" ON "run"."workspace_id" = r."workspace_id" AND "run"."id" = r."run_id"
+        LEFT JOIN "conversation" thread
+          ON thread."workspace_id" = "run"."workspace_id" AND thread."id" = "run"."conversation_id"
+        WHERE r."workspace_id" = ${workspaceId}::uuid AND r."author_id" = ${authorId}::uuid
+          AND p."trashed_at" IS NULL AND ${counts("r")} AND NOT EXISTS (
+            SELECT 1 FROM "page_revision" later
+            WHERE later."workspace_id" = r."workspace_id" AND later."page_id" = r."page_id"
+              AND later."author_id" = r."author_id" AND later."number" > r."number"
+              AND ${counts("later")}
+          )
+        ORDER BY r."created_at" DESC, p."id"
+        LIMIT ${limit}`;
+    },
+
     /** The best match first. */
     search: (query: string, limit: number) =>
       tx.$queryRaw<Array<{ id: string; title: string; revision: number; snippet: string }>>`

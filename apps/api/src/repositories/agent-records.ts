@@ -2,6 +2,7 @@ import type { Prisma, Transaction } from "@company/db";
 import { actorFields } from "./actor-records.ts";
 import { unlessModelRemoved } from "./picked-model.ts";
 import type { PickedModel } from "./picked-model.ts";
+import { SETTLES_AT } from "./thread-records.ts";
 
 /** The roles a public agent reads with, and the roles whose people can change it. */
 interface AgentRoles {
@@ -59,16 +60,41 @@ export function agentRecords(tx: Transaction, workspaceId: string) {
   const lockName = (id: string) => `agent:${workspaceId}:${id}`;
 
   /**
-   * Adds what the acting person may do with each agent, as the policies decide it. Needs a lock on
-   * the workspace, because this is a second query and access could end before it.
+   * Adds what the acting person may do with each agent, as the policies decide it, and what it does
+   * in the threads they can open. A paused run waits for a person until its thread is settled. Needs
+   * a lock on the workspace, because this is a second query and access could end before it.
    */
   const withAccess = async <Row extends { id: string }>(rows: Array<Row>) => {
-    const allowed = await tx.$queryRaw<Array<{ id: string; canUse: boolean; canEdit: boolean }>>`
-      SELECT "id", "id" IN (SELECT usable_agents()) AS "canUse", can_edit_agent("id") AS "canEdit" FROM "agent"
-      WHERE "workspace_id" = ${workspaceId}::uuid AND "id" = ANY(${rows.map(({ id }) => id)}::uuid[])`;
+    const allowed = await tx.$queryRaw<
+      Array<{
+        id: string;
+        canUse: boolean;
+        canEdit: boolean;
+        state: "working" | "waiting" | "idle";
+      }>
+    >`
+      WITH work AS (
+        SELECT c."agent_id" AS "agent", r."status" <> 'paused' AS "isWorking" FROM "run" r
+        JOIN "conversation" c ON c."workspace_id" = r."workspace_id" AND c."id" = r."conversation_id"
+        WHERE r."workspace_id" = ${workspaceId}::uuid AND (
+          r."status" IN ('queued', 'running') OR (r."status" = 'paused' AND ${SETTLES_AT} > clock_timestamp())
+        )
+        UNION ALL
+        SELECT q."agent_id", false FROM "request" q
+        WHERE q."workspace_id" = ${workspaceId}::uuid AND q."state" = 'open'
+      )
+      SELECT a."id", a."id" IN (SELECT usable_agents()) AS "canUse", can_edit_agent(a."id") AS "canEdit",
+        CASE busy."isWorking" WHEN true THEN 'working' WHEN false THEN 'waiting' ELSE 'idle' END AS "state"
+      FROM "agent" a
+      LEFT JOIN (SELECT "agent", bool_or("isWorking") AS "isWorking" FROM work GROUP BY "agent") busy
+        ON busy."agent" = a."id"
+      WHERE a."workspace_id" = ${workspaceId}::uuid AND a."id" = ANY(${rows.map(({ id }) => id)}::uuid[])`;
+    const byId = new Map(allowed.map((it) => [it.id, it]));
     return rows.flatMap((row) => {
-      const found = allowed.find(({ id }) => id === row.id);
-      return found ? [{ ...row, canUse: found.canUse, canEdit: found.canEdit }] : [];
+      const found = byId.get(row.id);
+      return found
+        ? [{ ...row, canUse: found.canUse, canEdit: found.canEdit, state: found.state }]
+        : [];
     });
   };
 

@@ -413,6 +413,15 @@ export const agentSummary = namedAgent.extend({
   canUse: z.boolean(),
   /** Whether a version waits that is newer than the one the caller uses. */
   isNewer: z.boolean(),
+  /** What it does in the threads that the caller can open. Waiting means for a person. */
+  state: z.enum(["working", "waiting", "idle"]),
+});
+/** The last change that an agent made to a page, under the title that the page has now. */
+export const agentChange = z.object({
+  page: z.object({ id, title: z.string() }),
+  at: instant,
+  /** Where it did that. Null for someone who cannot open the thread. */
+  thread: z.object({ agentId: id, conversationId: id }).nullable(),
 });
 export const agentVersion = z.object({
   tools: chosenTools,
@@ -1088,6 +1097,7 @@ export type PageMatch = z.infer<typeof pageMatch>;
 export type SearchResults = z.infer<typeof searchResults>;
 
 export type PageEdit = z.infer<typeof pageEdit>;
+export type AgentChange = z.infer<typeof agentChange>;
 export type PersonNote = z.infer<typeof personNote>;
 export type SaveNoteInput = z.infer<typeof saveNoteInput>;
 
