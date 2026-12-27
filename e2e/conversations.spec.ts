@@ -330,6 +330,8 @@ test("the list marks what goes on, shows more and fits a narrow screen", async (
   });
   await page.getByRole("button", { name: "Show more" }).click();
   await expect(links).toHaveCount(21, { timeout: 10_000 });
+  // No row moves while the pointer is on the list.
+  await message(page).hover();
   await expect(links.first()).toContainText("Oldest question");
 
   await pickModel(page, workspace, "refuses-429-for-60");

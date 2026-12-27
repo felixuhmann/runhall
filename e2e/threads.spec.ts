@@ -522,6 +522,43 @@ test("a row that leaves keeps its place empty until the pointer is gone", async 
   await expect.poll(async () => (await second.boundingBox())?.y).toBe((before?.y ?? 0) - 82);
 });
 
+test("a new thread waits while someone chooses one of the settled", async ({
+  team: { mira, workspace },
+}) => {
+  const cleo = await helpdesk(mira, workspace, "obeys", "Cleo");
+  for (const question of ["First?", "Second?"]) {
+    const conversationId = (await thread(mira, workspace, cleo, question)).split("/").at(-1) ?? "";
+    const target = { workspaceId: workspaceIn(workspace), conversationId };
+    const { revision: base } = await callApi(mira, endpoints.thread, target, null);
+    await callApi(mira, endpoints.organize, target, { action: "settle", base });
+  }
+  await mira.goto(`${workspace}/agents`);
+  await expect(group(mira, "Active")).toHaveText("Nothing active");
+  const settled = threads(mira).getByRole("button", { name: "Settled 2" });
+  await settled.click();
+  const first = group(mira, "Settled 2").getByRole("listitem").filter({ hasText: "First?" });
+  await first.hover();
+  const before = await first.boundingBox();
+  const seen = mira.waitForResponse(async (answer) => (await answer.text()).includes("Third?"));
+  await thread(mira, workspace, cleo, "Third?");
+  await seen;
+  await expect(group(mira, "Active")).toHaveText("Nothing active");
+  expect(await first.boundingBox()).toEqual(before);
+  await bar(mira).hover();
+  await expect(group(mira, "Active").getByRole("link")).toHaveText(/Third\?/u);
+
+  // The same by keyboard.
+  await first.getByRole("link").focus();
+  await mira.keyboard.press("Shift+Tab");
+  await mira.keyboard.press("Tab");
+  await thread(mira, workspace, cleo, "Fourth?");
+  await expect(first.getByRole("link")).toBeFocused();
+  await expect(group(mira, "Active").getByRole("link")).toHaveCount(1);
+  await settled.click();
+  await mira.getByRole("button", { name: "New thread" }).first().focus();
+  await expect(group(mira, "Active").getByRole("link")).toHaveText([/Fourth\?/u, /Third\?/u]);
+});
+
 test("an open thread that is older than the first page of the list is marked in it", async ({
   team: { mira, workspace },
 }) => {

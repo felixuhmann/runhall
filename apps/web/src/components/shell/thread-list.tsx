@@ -35,6 +35,7 @@ export function ThreadList({ agentId }: { agentId: string | null }) {
   const [dialog, setDialog] = useState<{ form: ThreadForm; thread: Thread }>();
   const list = useRef<HTMLElement>(null);
   const { isInUse, ...using } = useInUse();
+  const { isInUse: isAsideInUse, ...usingAside } = useInUse();
   // Only once the screen shows the change, which often moves the row to a group that is closed.
   useEffect(() => {
     const nav = list.current;
@@ -49,6 +50,7 @@ export function ThreadList({ agentId }: { agentId: string | null }) {
     agentId,
     now,
     isInUse,
+    isAsideInUse,
     open: (form: ThreadForm, thread: Thread) => {
       setDialog({ form, thread });
     },
@@ -63,11 +65,18 @@ export function ThreadList({ agentId }: { agentId: string | null }) {
         {...using}
       >
         <Rows {...rows} place="active" label="Active" query={active} />
-        {aside.map(({ place, label }) =>
-          active.counts?.[place] ? (
-            <Aside key={place} {...rows} place={place} label={`${label} ${active.counts[place]}`} />
-          ) : null,
-        )}
+        <div className="grid gap-2" {...usingAside}>
+          {aside.map(({ place, label }) =>
+            active.counts?.[place] ? (
+              <Aside
+                key={place}
+                {...rows}
+                place={place}
+                label={`${label} ${active.counts[place]}`}
+              />
+            ) : null,
+          )}
+        </div>
       </nav>
       {/* Outside, so that pointing at it is not pointing at the list. */}
       {dialog ? (
@@ -119,6 +128,8 @@ interface RowsProps {
   agentId: string | null;
   now: number;
   isInUse: boolean;
+  /** Then no thread is added above, because it would push the groups below away. */
+  isAsideInUse: boolean;
   open: (form: ThreadForm, thread: Thread) => void;
 }
 
@@ -167,16 +178,17 @@ function Rows({
   agentId,
   now,
   isInUse,
+  isAsideInUse,
   open,
 }: RowsProps & { place: ThreadPlace; label: string; query: ReturnType<typeof useThreads> }) {
   const { me, workspace } = useShell();
-  const shown = useHeldOrder(threads, isInUse);
+  const shown = useHeldOrder(threads, isInUse && data !== undefined, isAsideInUse);
   const height = place === "active" ? "h-19.5" : "h-9";
   return (
     <>
       <ul aria-label={label} className="grid grid-cols-1 gap-1">
         {isPending ? <Skeleton className={height} /> : null}
-        {data && threads.length === 0 ? (
+        {data && shown.length === 0 ? (
           <li className="px-2.5 py-1 text-sm text-muted-foreground">
             {counts?.snoozed || counts?.settled ? "Nothing active" : "No threads yet"}
           </li>
@@ -221,9 +233,9 @@ function Rows({
  * Every row stays where it is while someone uses the list. Otherwise something elsewhere would move
  * another thread under the pointer, and a row that moves loses the focus.
  */
-function useHeldOrder(threads: Array<Thread>, isInUse: boolean) {
+function useHeldOrder(threads: Array<Thread>, isInUse: boolean, isFixed: boolean) {
   const [held, setHeld] = useState<Array<string> | null>(null);
-  const shown = inOrder(threads, held);
+  const shown = inOrder(threads, held, isFixed);
   if (isInUse && held?.length !== shown.length) {
     setHeld(shown.map(({ id }) => id));
   } else if (!isInUse && held) {
