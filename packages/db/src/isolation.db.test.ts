@@ -102,6 +102,21 @@ async function issue(
   return id;
 }
 
+const numberOf = (id: string) =>
+  unrestricted(async (tx) => (await tx.issue.findFirstOrThrow({ where: { id } })).number);
+
+/** Adds a second issue that is related to the first one. */
+async function relation(scope: { userId: string; workspaceId: string }, id: string) {
+  const other = await issue(scope);
+  const [source, target] = [await numberOf(id), await numberOf(other)];
+  await inScope(db, scope, (tx) =>
+    tx.issueRelation.createMany({
+      data: { workspaceId: scope.workspaceId, source, kind: "related", target },
+    }),
+  );
+  return other;
+}
+
 const issueText = (
   { userId, workspaceId }: { userId: string; workspaceId: string },
   issueId: string,
@@ -428,6 +443,7 @@ beforeAll(async () => {
   await page({ userId: jay, workspaceId: juniper });
   secret = await page({ userId: jay, workspaceId: juniper }, { readers: [jay] });
   secretIssue = await issue({ userId: jay, workspaceId: juniper });
+  await relation({ userId: jay, workspaceId: juniper }, secretIssue);
   await unrestricted((tx) =>
     tx.word.createMany({ data: { workspaceId: juniper, word: "salaries" } }),
   );
@@ -1305,6 +1321,55 @@ describe("an issue", () => {
       );
     await expect(stop(mira)).resolves.toEqual({ count: 0 });
     await expect(stop(ana)).resolves.toEqual({ count: 1 });
+  });
+
+  it("is related to another one in its workspace, once and in one direction", async () => {
+    const ids = [
+      await issue(inForma(mira)),
+      await issue(inForma(mira)),
+      await issue(inForma(mira)),
+    ];
+    const [one, two, three] = await Promise.all(ids.map(numberOf));
+    const relate = (
+      kind: "parent" | "blocks" | "related" | "duplicate",
+      source = 0,
+      target = 0,
+      workspaceId = forma,
+    ) =>
+      inScope(db, inForma(ana), (tx) =>
+        tx.issueRelation.createMany({ data: { workspaceId, source, kind, target } }),
+      );
+    for (const [kind, source, target] of [
+      ["parent", two, one],
+      ["duplicate", two, one],
+      ["blocks", two, one],
+      ["blocks", two, three],
+      ["related", one, two],
+    ] as const) {
+      await expect(relate(kind, source, target)).resolves.toEqual({ count: 1 });
+    }
+    await expect(relate("blocks", two, one)).rejects.toThrow(/[Uu]nique/u);
+    await expect(relate("parent", two, three)).rejects.toThrow(/[Uu]nique/u);
+    await expect(relate("duplicate", two, three)).rejects.toThrow(/[Uu]nique/u);
+    await expect(relate("related", two, one)).rejects.toThrow(/issue_relation_ends/u);
+    await expect(relate("blocks", one, one)).rejects.toThrow(/issue_relation_ends/u);
+    await expect(relate("blocks", one, 999_999)).rejects.toThrow(/[Ff]oreign ?[Kk]ey/u);
+    await expect(relate("blocks", 2, 1, juniper)).rejects.toThrow(/row-level security/u);
+    await expect(
+      inScope(db, inForma(ana), (tx) => tx.issueRelation.updateMany({ data: { target: 1 } })),
+    ).rejects.toThrow(/permission denied/u);
+
+    const relations = (tx: Transaction) =>
+      tx.issueRelation.count({
+        where: { workspaceId: forma, OR: [{ source: two! }, { target: two! }] },
+      });
+    await trashIssue(ids[0]!, 29.99);
+    await db.$queryRaw`SELECT purge_expired_issues()::text`;
+    await expect(inScope(db, inForma(ana), relations)).resolves.toBe(5);
+    await trashIssue(ids[0]!, 30.01);
+    await db.$queryRaw`SELECT purge_expired_issues()::text`;
+    await expect(inScope(db, inForma(ana), relations)).resolves.toBe(1);
+    await expect(storedOfIssue(ids[1]!)).resolves.toEqual([1, 1, 1, 1, 1]);
   });
 
   it("belongs to someone of its own workspace", async () => {
