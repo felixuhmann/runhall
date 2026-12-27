@@ -176,12 +176,16 @@ CREATE FUNCTION unread_passages(most integer) RETURNS TABLE (id uuid, written te
   BEGIN ATOMIC
     SELECT p.id, p.heading || E'\n' || p.text FROM public."passage" p WHERE p.meaning IS NULL LIMIT most;
   END;
--- What changed since then has another ID and waits for its own turn.
+-- What changed since then has another ID and waits for its own turn. So does what someone changes at
+-- this moment, because waiting for one passage with the lock of another could end in a deadlock.
 CREATE FUNCTION keep_meanings(ids uuid[], meanings public.halfvec[]) RETURNS void
   LANGUAGE sql SECURITY DEFINER SET search_path = '' AS $$
-    WITH kept AS (
-      UPDATE public."passage" p SET meaning = m.meaning FROM unnest(ids, meanings) m(id, meaning)
-      WHERE p.id = m.id AND p.meaning IS NULL RETURNING p.workspace_id, p.heading, p.text
+    WITH free AS MATERIALIZED (
+      SELECT p.workspace_id, p.id, m.meaning FROM public."passage" p JOIN unnest(ids, meanings) m(id, meaning) ON p.id = m.id
+      WHERE p.meaning IS NULL FOR UPDATE OF p SKIP LOCKED
+    ), kept AS (
+      UPDATE public."passage" p SET meaning = free.meaning FROM free
+      WHERE p.workspace_id = free.workspace_id AND p.id = free.id RETURNING p.workspace_id, p.heading, p.text
     )
     INSERT INTO public."word" (workspace_id, word)
       SELECT DISTINCT kept.workspace_id, l.lexeme

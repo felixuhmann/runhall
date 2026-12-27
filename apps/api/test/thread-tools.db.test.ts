@@ -651,7 +651,7 @@ describe("the search", () => {
     const [handed] = await threadsWith(owner, workspaceId, "handed over");
     expect(handed?.id).toBe(reading.conversationId);
     await expect(
-      owner.ask(endpoints.search, { workspaceId }, { query: "zwieback" }),
+      owner.ask(endpoints.search, { workspaceId }, { query: '"zwieback"' }),
     ).resolves.toMatchObject({ pages: [{ id: page.id }], threads: [] });
   });
 

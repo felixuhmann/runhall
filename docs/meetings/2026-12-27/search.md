@@ -46,8 +46,8 @@ Measured on an Apple M5 without other tests running. The rows for 79,000 passage
 | ------------------------------------------------------------- | ----------------------------------- |
 | Search in 5,000 pages and 5,000 threads with one passage each | 44 ms, 57 ms at the 95th percentile |
 | The same with 79,000 passages                                 | 125 ms, 220 ms                      |
-| Meaning of a query                                            | 4 ms                                |
-| Meaning of passages in the worker                             | about 50 long ones a second         |
+| Meaning of a query                                            | 4 to 9 ms                           |
+| Meaning of passages in the worker                             | about 45 long ones a second         |
 | Memory of the API and of each worker                          | 620 to 670 MB, 150 to 200 MB before |
 | Download                                                      | 234 MB once for a machine           |
 | `onnxruntime-node`, which runs the model                      | 293 MB on disk                      |
@@ -61,10 +61,11 @@ The instructions used to say that search matches words, so models joined many wo
 
 ## What a second review found
 
-GPT-6.3 Astra reviewed the first version. Fixed: a passage that the model cannot read no longer stops the others, numbers and dates come first as written, quoted words match only as written and in their order, a failed first download no longer leaves PostgreSQL with an unknown password, forgotten spellings leave the list of words, and a new name for a thread sends only its first message to the model again.
+GPT-6.3 Astra reviewed the first version. Fixed: a passage that the model cannot read no longer stops the others, numbers and dates come first as written, quoted words match only as written and in their order, a failed first download no longer leaves PostgreSQL with an unknown password, forgotten spellings leave the list of words, a new name for a thread sends only its first message to the model again, and the model has a thread of its own. Before that, twenty long queries at the same moment kept other requests waiting up to 150 ms. Now it is about 1 ms, also while the worker reads.
+
+The tests of the whole product found one more: renaming a thread while the worker saved meanings for it could end in a deadlock. The worker now skips what someone is changing and comes back to it.
 
 Left as it is:
 
 - A thread that changes between two calls of `find_threads` can appear twice or be skipped, because the next 20 are counted from the start.
 - Quoted words are not found where a passage of 900 characters without the end of a sentence is cut between them.
-- The model runs on the thread of the API. Twenty long queries at the same moment kept other requests waiting up to 150 ms with the smaller model.
