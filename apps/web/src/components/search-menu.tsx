@@ -1,8 +1,11 @@
-import { searchPagesInput } from "@company/shared";
+import { searchInput } from "@company/shared";
+import type { SearchResults } from "@company/shared";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Bot, FileText, Inbox, MessageCircleQuestion, Plus, Settings, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
+import { AgentFace } from "@/components/names";
+import { Badge } from "@/components/ui/badge";
 import {
   Command,
   CommandDialog,
@@ -13,7 +16,7 @@ import {
   CommandList,
 } from "@/components/ui/command";
 import { agentsPath } from "@/lib/agents";
-import { askPath } from "@/lib/ask";
+import { askPath, conversationPath } from "@/lib/ask";
 import { explain } from "@/lib/messages";
 import { useNewPage } from "@/lib/new-page";
 import { pagePath } from "@/lib/pages";
@@ -48,7 +51,7 @@ export function SearchMenu({
       open={isOpen}
       onOpenChange={onOpenChange}
       title="Search"
-      description="Find a page by its words, or go to a screen."
+      description="Find a page or a thread by its words, or go to a screen."
     >
       <SearchPanel
         workspaceId={workspaceId}
@@ -62,6 +65,18 @@ export function SearchMenu({
     </CommandDialog>
   );
 }
+
+/** Only the last words before the first hit, so that the hit stays in view on one line. */
+const Marked = ({ parts }: { parts: SearchResults["threads"][number]["snippet"] }) =>
+  parts.map(({ text, hit }, index) =>
+    hit ? (
+      <mark key={index}>{text}</mark>
+    ) : index === 0 && parts.length > 1 ? (
+      text.replace(/^.+(?=\s\S.{15,}$)/su, "…")
+    ) : (
+      text
+    ),
+  );
 
 const TYPING_MS = 200;
 
@@ -86,13 +101,13 @@ function SearchPanel({
     };
   }, [text]);
 
-  const input = searchPagesInput.safeParse({ query });
+  const input = searchInput.safeParse({ query });
   const search = useQuery({
     ...searchQuery(workspaceId, input.data?.query ?? ""),
     enabled: input.success,
     placeholderData: keepPreviousData,
   });
-  const matches = text.trim() ? (search.data ?? []) : [];
+  const { pages, threads } = (text.trim() && search.data) || { pages: [], threads: [] };
   const isSettled = query === text && !search.isFetching;
 
   const base = `/w/${workspaceId}`;
@@ -112,19 +127,19 @@ function SearchPanel({
         value={text}
         onValueChange={setText}
         maxLength={200}
-        placeholder="Search pages or go to…"
+        placeholder="Search pages and threads, or go to…"
       />
       <CommandList>
         <CommandEmpty>
           {search.error
             ? explain(search.error)
             : isSettled
-              ? `No page mentions “${query}”.`
+              ? `No page or thread mentions “${query}”.`
               : "Searching…"}
         </CommandEmpty>
-        {matches.length > 0 ? (
+        {pages.length > 0 ? (
           <CommandGroup heading="Pages">
-            {matches.map(({ id, title, snippet }) => (
+            {pages.map(({ id, title, snippet }) => (
               <CommandItem
                 key={id}
                 value={id}
@@ -137,11 +152,38 @@ function SearchPanel({
                 <span className="grid min-w-0">
                   <span className="truncate">{title}</span>
                   <span className="truncate text-xs text-muted-foreground">
-                    {snippet.map(({ text: part, hit }, index) =>
-                      hit ? <mark key={index}>{part}</mark> : part,
-                    )}
+                    <Marked parts={snippet} />
                   </span>
                 </span>
+              </CommandItem>
+            ))}
+          </CommandGroup>
+        ) : null}
+        {threads.length > 0 ? (
+          <CommandGroup heading="Threads">
+            {threads.map(({ id, title, agent, snippet, isTask }) => (
+              <CommandItem
+                key={id}
+                value={id}
+                onSelect={() => {
+                  onDone();
+                  void navigate(conversationPath(workspaceId, agent?.id ?? null, id));
+                }}
+              >
+                {agent ? <AgentFace face={agent.face} /> : <MessageCircleQuestion aria-hidden />}
+                <span className="grid min-w-0 flex-1 grid-cols-1">
+                  <span className="truncate">{title}</span>
+                  <span className="flex text-xs text-muted-foreground">
+                    <span className="max-w-2/5 shrink-0 truncate">{agent?.name ?? "Ask"}</span>
+                    {snippet.length > 0 ? (
+                      <span className="truncate whitespace-pre">
+                        {" · "}
+                        <Marked parts={snippet} />
+                      </span>
+                    ) : null}
+                  </span>
+                </span>
+                {isTask ? <Badge variant="outline">Task</Badge> : null}
               </CommandItem>
             ))}
           </CommandGroup>

@@ -1,5 +1,6 @@
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
+import { NAME_LENGTH } from "../domain/thread.ts";
 import type { Place } from "../domain/thread.ts";
 
 interface Person {
@@ -28,9 +29,6 @@ export type ThreadRow = {
   | { place: "settled"; by: string | null }
 );
 
-/** How much of the first message names a thread without a title. */
-const QUESTION_START = 200;
-
 /** Not that of the transaction, which may have waited long for the lock. Cut like the columns. */
 const NOW = Prisma.sql`date_trunc('milliseconds', clock_timestamp())`;
 
@@ -50,7 +48,7 @@ const SETTLES_AT = Prisma.sql`
  * makes them by key for each thread. As a join, it compared every thread with every run when it last
  * counted few of them.
  */
-const threadsWhere = (which: Prisma.Sql) => Prisma.sql`
+export const threadsWhere = (which: Prisma.Sql) => Prisma.sql`
   SELECT c."id", c."title", c."private_to" IS NULL AS "shared", c."started_by", c."put_aside_by",
     c."snoozed_until" AS "snoozedUntil", c."revision", coalesce(held."isWaiting", false) AS "isWaiting",
     CASE WHEN r."status" <> 'complete' OR NOT tasks."areOpen" THEN r."status"::text
@@ -97,7 +95,7 @@ export function threadRecords(tx: Transaction, workspaceId: string) {
   const described = (userId: string, threads: Prisma.Sql) => Prisma.sql`
     SELECT t."id", t."title", t."shared", t."status", t."at", t."place", t."snoozedUntil",
       t."settlesAt", t."isWaiting", t."revision", (
-        SELECT left(e."content"->>'text', ${QUESTION_START}) FROM "event" e
+        SELECT left(e."content"->>'text', ${NAME_LENGTH}) FROM "event" e
         WHERE e."workspace_id" = ${workspaceId}::uuid AND e."conversation_id" = t."id" AND e."position" = 1
       ) AS "question",
       coalesce(starter."name", s."name", '') AS "starter", t."started_by" = ${userId}::uuid AS "isYours",
@@ -178,6 +176,16 @@ export function threadRecords(tx: Transaction, workspaceId: string) {
           "revision" = "revision" + 1
         WHERE ${isThread(conversationId)}`;
       await tx.$executeRaw`SELECT wake_above(${conversationId}::uuid)`;
+    },
+
+    /**
+     * Another agent wrote something. The quiet time begins, but only a person or what waits for one
+     * brings back a thread that was put aside.
+     */
+    stir: async (conversationId: string) => {
+      await tx.$executeRaw`
+        UPDATE "conversation" c SET "active_at" = ${NOW}, "revision" = "revision" + 1
+        WHERE ${isThread(conversationId)} AND ${SETTLES_AT} > clock_timestamp()`;
     },
 
     /**

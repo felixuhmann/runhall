@@ -149,6 +149,7 @@ function turnOf(
     question: asked?.text,
     isReport: own[0] !== undefined && beginsRun(own[0]),
     by: asked?.by,
+    for: asked?.for,
     /** What teammates wrote to each other once the work had ended. */
     after: own.flatMap((event) => (event.kind === "note" && isAfter(event) ? [event] : [])),
     entries: isDraftWork ? [...entries, { ...draft, kind: "step" as const }] : entries,
@@ -166,7 +167,9 @@ export type ChatMessage =
       text: string;
       /** Who wrote it. Absent while it is being sent. */
       by?: string | undefined;
-      /** The teammates it is for. Then it started nothing. */
+      /** The person an agent works for that wrote it. */
+      for?: string | null | undefined;
+      /** The teammates it is for, or nobody when an agent left it. Then it started nothing. */
       to?: Array<string> | undefined;
       /** The tasks whose results came back here, instead of words. The agent goes on with them. */
       results?: Extract<ConversationEvent, { kind: "results" }> | undefined;
@@ -193,7 +196,7 @@ export const messagesOf = (turns: Array<Turn>): Array<ChatMessage> =>
     const messages: Array<ChatMessage> =
       question === undefined
         ? []
-        : [{ id: `${run.id}-question`, role: "user", text: question, by }];
+        : [{ id: `${run.id}-question`, role: "user", text: question, by, for: turn.for }];
     let work: Array<Work> = [];
     for (const entry of entries) {
       if (entry.kind === "step" || entry.kind === "summary" || entry.kind === "result") {
@@ -255,6 +258,7 @@ const said = (
   role: "user",
   text: entry.text ?? "",
   by: entry.by,
+  for: entry.kind === "continued" ? null : entry.for,
   to: entry.kind === "note" ? entry.to : undefined,
 });
 
@@ -263,9 +267,12 @@ const listed = new Intl.ListFormat("en", { type: "conjunction" });
 /** What was done, in a few words. */
 export function summaryOf(work: Array<Work>): string {
   const lookups = work.flatMap((entry) => (entry.kind === "step" ? entry.lookups : []));
-  const searches = lookups.filter(({ kind }) => kind === "search").length;
+  const searches = lookups.filter(({ kind }) => kind === "search" || kind === "threads").length;
   const pages = new Set(
     lookups.flatMap((lookup) => (lookup.kind === "read" && lookup.page ? [lookup.page.id] : [])),
+  ).size;
+  const read = new Set(
+    lookups.flatMap((it) => (it.kind === "thread" && it.thread ? [it.thread.id] : [])),
   ).size;
   const changes = work.flatMap((entry) =>
     entry.kind === "result" && entry.change ? [entry.change] : [],
@@ -273,10 +280,22 @@ export function summaryOf(work: Array<Work>): string {
   const written = new Set(
     changes.flatMap((change) => (change.kind === "page" && change.page ? [change.page.id] : [])),
   ).size;
+  const threads = (isNew: boolean) =>
+    new Set(
+      changes.flatMap((change) =>
+        change.kind === "thread" && change.isNew === isNew && change.thread
+          ? [change.thread.id]
+          : [],
+      ),
+    ).size;
+  const [wroteTo, started] = [threads(false), threads(true)];
   const parts = [
     searches > 0 && `searched ${searches === 1 ? "once" : `${searches} times`}`,
     pages > 0 && `read ${pages === 1 ? "1 page" : `${pages} pages`}`,
+    read > 0 && `read ${read === 1 ? "1 thread" : `${read} threads`}`,
     written > 0 && `wrote ${written === 1 ? "1 page" : `${written} pages`}`,
+    wroteTo > 0 && `wrote to ${wroteTo === 1 ? "1 thread" : `${wroteTo} threads`}`,
+    started > 0 && `started ${started === 1 ? "1 thread" : `${started} threads`}`,
     changes.some((change) => change.kind === "note" && change.isSaved) && "updated a note",
     changes.some((change) => change.kind === "organized" && change.isDone) && "organized a thread",
   ].filter((part) => part !== false);
@@ -292,6 +311,12 @@ export function changeName(change: Change, person: string | null, workspace: str
   }
   if (change.kind === "organized") {
     return change.text;
+  }
+  if (change.kind === "thread") {
+    const { isNew, thread } = change;
+    return thread
+      ? `${isNew ? "Started" : "Wrote to"} “${thread.title}”`
+      : `Could not ${isNew ? "start" : "write to"} a thread`;
   }
   const { isNew, page } = change;
   return page
@@ -318,6 +343,12 @@ export function nameOf(lookup: Lookup): string {
       return lookup.page ? `Opening “${lookup.page.title}”` : "Opening a page";
     case "step":
       return "Reading an earlier step again";
+    case "threads":
+      return lookup.query === null
+        ? "Looking through threads"
+        : `Searching threads for “${lookup.query}”`;
+    case "thread":
+      return lookup.thread ? `Opening “${lookup.thread.title}”` : "Opening a thread";
   }
 }
 
@@ -357,8 +388,8 @@ export function activityOf({ status, draft }: Run): string {
   }
   const current = draft?.lookups.at(-1);
   if (
-    (current?.kind === "search" && current.found === null) ||
-    (current?.kind === "read" && !current.isDone)
+    ((current?.kind === "search" || current?.kind === "threads") && current.found === null) ||
+    ((current?.kind === "read" || current?.kind === "thread") && !current.isDone)
   ) {
     return nameOf(current);
   }

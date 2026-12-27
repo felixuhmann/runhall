@@ -1,4 +1,4 @@
-import { searchPagesInput } from "@company/shared";
+import { searchInput } from "@company/shared";
 import { z } from "zod";
 import { transcript } from "../../domain/compaction.ts";
 import {
@@ -29,7 +29,7 @@ export const pageTools = {
       { runtime, reader, job: { workspaceId } },
       input,
     ): Promise<z.output<typeof searchPagesTool.output>> => {
-      const { data } = searchPagesInput.safeParse(input);
+      const { data } = searchInput.safeParse(input);
       const pages = data ? await searchPages(runtime, reader, workspaceId, data.query) : [];
       return {
         pages: pages.map(({ id, title, snippet }) => ({

@@ -82,8 +82,8 @@ const restore = (actor: Person, workspaceId: string, { id }: { id: string }) =>
   actor.call(endpoints.restorePage, { workspaceId, pageId: id }, null);
 const list = (reader: Person, workspaceId: string) =>
   reader.ask(endpoints.pages, { workspaceId }, null);
-const search = (reader: Person, workspaceId: string, query: string) =>
-  reader.ask(endpoints.searchPages, { workspaceId }, { query });
+const search = async (reader: Person, workspaceId: string, query: string) =>
+  (await reader.ask(endpoints.search, { workspaceId }, { query })).pages;
 /** The kept versions of a page, newest first. */
 const history = async (reader: Person, workspaceId: string, { id }: { id: string }) =>
   (await reader.ask(endpoints.pageRevisions, { workspaceId, pageId: id }, null)).map(

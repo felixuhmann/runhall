@@ -35,7 +35,7 @@ export async function placeOf(
  */
 function underClaim(
   context: Settling,
-  { step, toolCallId, exclusive }: { step: number; toolCallId: string; exclusive: boolean },
+  { step, toolCallId, write }: { step: number; toolCallId: string; write: Write | null },
   work: (call: Call) => Promise<void>,
 ): Promise<boolean> {
   const { runtime, job, reader, claim } = context;
@@ -44,14 +44,14 @@ function underClaim(
     job.workspaceId,
     reader,
     async ({ records }) => {
-      const run = await records.runs.hold(job.conversationId);
+      const run = await records.runs.holdBoth(job.conversationId, write?.into ?? null);
       if (!run || run.id !== job.runId || run.claim !== claim.claim || run.status !== "running") {
         return false;
       }
       await work({ ...context, records, run, step, toolCallId });
       return true;
     },
-    exclusive ? true : "shared",
+    write?.exclusive ? true : "shared",
   );
 }
 
@@ -179,20 +179,16 @@ async function runDue(call: Call, due: Due, write: Write | null) {
 function settleDue(context: Settling, due: Due) {
   const { id: requestId, step, call, toolCallId, tool, input, decidedBy } = due;
   const write = prepareWrite(context, tool, input);
-  return underClaim(
-    context,
-    { step, toolCallId, exclusive: write?.exclusive ?? false },
-    async (entered) => {
-      const { output, isDone, hasRun } = await runDue(entered, due, write);
-      if (!decidedBy || !(await entered.records.requests.finish(requestId, output, isDone))) {
-        throw new Error("An allowed call was handled twice");
-      }
-      await entered.records.runs.append(context.claim, {
-        kind: "made",
-        content: { requestId, step, call, toolCallId, tool, by: decidedBy, hasRun, output },
-      });
-    },
-  );
+  return underClaim(context, { step, toolCallId, write }, async (entered) => {
+    const { output, isDone, hasRun } = await runDue(entered, due, write);
+    if (!decidedBy || !(await entered.records.requests.finish(requestId, output, isDone))) {
+      throw new Error("An allowed call was handled twice");
+    }
+    await entered.records.runs.append(context.claim, {
+      kind: "made",
+      content: { requestId, step, call, toolCallId, tool, by: decidedBy, hasRun, output },
+    });
+  });
 }
 
 /** Finishes the calls of the last step, and then those that a person allowed since. */
@@ -207,24 +203,20 @@ export async function settleCalls(
     }
     const { step, toolCallId, toolName, input } = call;
     const write = prepareWrite(context, toolName, input);
-    const isSaved = await underClaim(
-      context,
-      { step, toolCallId, exclusive: write?.exclusive ?? false },
-      async (entered) => {
-        const { runs, tasks } = entered.records;
-        const outcome = await settle(entered, call, write);
-        await runs.append(claim, {
-          kind: "result",
-          content: { step, toolCallId, tool: toolName, ...outcome },
-        });
-        if (
-          call === pending.at(-1) &&
-          (await tasks.open(job.conversationId)).some((task) => task.endedAt)
-        ) {
-          await tasks.notify(job.conversationId);
-        }
-      },
-    );
+    const isSaved = await underClaim(context, { step, toolCallId, write }, async (entered) => {
+      const { runs, tasks } = entered.records;
+      const outcome = await settle(entered, call, write);
+      await runs.append(claim, {
+        kind: "result",
+        content: { step, toolCallId, tool: toolName, ...outcome },
+      });
+      if (
+        call === pending.at(-1) &&
+        (await tasks.open(job.conversationId)).some((task) => task.endedAt)
+      ) {
+        await tasks.notify(job.conversationId);
+      }
+    });
     if (!isSaved) {
       return false;
     }

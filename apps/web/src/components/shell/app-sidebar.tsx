@@ -152,7 +152,7 @@ function BrainPanel({ workspace, onSearch }: { workspace: Workspace; onSearch: (
             <SidebarMenuItem>
               <SidebarMenuButton aria-label="Search" onClick={onSearch}>
                 <Search aria-hidden />
-                <span className="flex-1">Search pages</span>
+                <span className="flex-1">Search</span>
                 <Kbd aria-hidden>⌘K</Kbd>
               </SidebarMenuButton>
             </SidebarMenuItem>

@@ -40,7 +40,7 @@ export function Thread({
   const [task, setTask] = useState<Task & { from: string }>();
   const isTask = conversation.events[0]?.kind === "task";
   const authors =
-    conversation.shared || isTask
+    conversation.shared || conversation.events.some((event) => "for" in event && event.for)
       ? { me: me.user.id, names: { [me.user.id]: me.user.name, ...conversation.names } }
       : undefined;
   const agentId = agent?.id ?? null;

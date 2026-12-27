@@ -1,8 +1,8 @@
-import { PAGE_BODY_LENGTH, readerNames } from "@company/shared";
+import { lastSeen, PAGE_BODY_LENGTH, readerNames, searchInput, threadPlace } from "@company/shared";
 import type { Change, Lookup } from "@company/shared";
 import { z } from "zod";
 
-const PART_LENGTH = 20_000;
+export const PART_LENGTH = 20_000;
 
 export const searchPagesTool = {
   input: z.object({ query: z.string() }),
@@ -29,6 +29,69 @@ const MAX_POSITION = 2_147_483_647;
 export const readStepTool = {
   input: z.object({ step: z.int().positive().max(MAX_POSITION), from: z.int().min(0).optional() }),
 };
+
+const threadStatus = z.enum(["working", "waiting", "idle"]);
+export type ThreadStatus = z.infer<typeof threadStatus>;
+/** Lower case, because threads are locked in the order of their IDs. */
+const threadId = z.uuid().toLowerCase();
+const threadName = z.object({ id: z.string(), title: z.string(), agentId: z.string() });
+export const findThreadsTool = {
+  input: z.object({
+    words: searchInput.shape.query.optional(),
+    agentId: z.uuid().optional(),
+    status: threadStatus.optional(),
+    place: threadPlace.optional(),
+    before: lastSeen.optional(),
+  }),
+  output: z.object({
+    threads: z.array(
+      z.object({
+        id: z.string(),
+        title: z.string(),
+        agent: z.object({ id: z.string(), name: z.string() }),
+        status: threadStatus,
+        place: threadPlace,
+        lastActivity: z.string(),
+        /** The agent whose task it is. */
+        handedOverBy: z.string().optional(),
+        found: z.object({ position: z.int(), text: z.string() }).optional(),
+      }),
+    ),
+    next: lastSeen.optional(),
+  }),
+};
+export const readThreadTool = {
+  input: z.object({
+    threadId,
+    before: z.int().positive().max(MAX_POSITION).optional(),
+    from: z
+      .int()
+      .min(0)
+      .max(MAX_POSITION - 1)
+      .optional(),
+  }),
+  output: z.object({
+    thread: threadName,
+    status: threadStatus,
+    place: threadPlace,
+    messages: z.array(
+      z.object({ position: z.int(), by: z.string(), at: z.string(), text: z.string() }),
+    ),
+    more: z.string().optional(),
+  }),
+};
+const message = z.string().trim().min(1);
+export const messageThreadTool = {
+  input: z.object({ threadId, text: message, wake: z.boolean() }),
+};
+export const startThreadTool = {
+  input: z.object({ agentId: z.uuid().optional(), text: message }),
+};
+/** What both of them answer when they did something. Otherwise it is a sentence. */
+const changedThread = z.object({ thread: threadName, text: z.string() });
+export type ChangedThread = z.infer<typeof changedThread>;
+
+export const NO_THREAD = "There is no thread with this ID.";
 /** What `write_page` and `edit_page` give back. The page is null when nothing was saved. */
 export const written = z.object({
   text: z.string(),
@@ -55,18 +118,32 @@ export function partOf(text: string, from = 0) {
 
 const escaped = (text: string) => text.replaceAll(/[\\[\]]/gu, String.raw`\$&`);
 
+const oneLine = (text: string) => text.replaceAll(/\s+/gu, " ").trim();
+
 /** A tool result as Markdown for the person who asked. */
 export function resultOf(output: unknown): string {
   const { data: found } = searchPagesTool.output.safeParse(output);
   if (found) {
     return (
       found.pages
-        .map(
-          ({ id, title, snippet }) =>
-            `- [${escaped(title)}](page:${id}) ${snippet.replaceAll(/\s+/gu, " ")}`,
-        )
+        .map(({ id, title, snippet }) => `- [${escaped(title)}](page:${id}) ${oneLine(snippet)}`)
         .join("\n") || "It found no pages."
     );
+  }
+  const { data: list } = findThreadsTool.output.safeParse(output);
+  if (list) {
+    return (
+      list.threads
+        .map(
+          ({ title, agent, found: hit }) =>
+            `- **${escaped(oneLine(title))}** · ${escaped(agent.name)}${hit ? `: ${oneLine(hit.text)}` : ""}`,
+        )
+        .join("\n") || "It found no threads."
+    );
+  }
+  const { data: opened } = readThreadTool.output.safeParse(output);
+  if (opened) {
+    return opened.messages.map(({ by, text }) => `**${escaped(by)}**\n\n${text}`).join("\n\n");
   }
   const { data: part } = z.object({ text: z.string() }).safeParse(output);
   return part?.text ?? (typeof output === "string" ? output : "");
@@ -93,6 +170,23 @@ export function lookupOf(
     const { data: call } = readStepTool.input.safeParse(input);
     return call ? { kind: "step", position: call.step } : null;
   }
+  if (toolName === "find_threads") {
+    const { data: call } = findThreadsTool.input.safeParse(input);
+    const { data: result } = findThreadsTool.output.safeParse(output);
+    return (
+      (call && {
+        kind: "threads",
+        query: call.words ?? null,
+        found: isDone ? (result?.threads.length ?? 0) : null,
+        hasMore: result?.next !== undefined,
+      }) ??
+      null
+    );
+  }
+  if (toolName === "read_thread") {
+    const { data: opened } = readThreadTool.output.safeParse(output);
+    return { kind: "thread", thread: opened?.thread ?? null, isDone };
+  }
   const { data: page } = pageName.safeParse(output);
   return toolName === "read_page"
     ? { kind: "read", page: page ? { id: page.id, title: page.title } : null, isDone }
@@ -101,6 +195,10 @@ export function lookupOf(
 
 /** What a call did to a page or a thread. Null for calls that do something else. */
 export function writtenBy({ tool, output }: { tool: string; output: unknown }): Change | null {
+  if (tool === "message_thread" || tool === "start_thread") {
+    const thread = changedThread.safeParse(output).data?.thread ?? null;
+    return { kind: "thread", isNew: tool === "start_thread", thread };
+  }
   if (tool === "organize_thread") {
     // Words alone say why it never ran.
     return typeof output === "string"

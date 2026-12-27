@@ -1,12 +1,13 @@
 import { threadTitle } from "@company/shared";
 import type { OrganizeInput, Thread } from "@company/shared";
 import { z } from "zod";
-import { instantOf, shownIn } from "../../domain/thread.ts";
+import { NO_THREAD } from "../../domain/lookup.ts";
 import type { Organized } from "../../domain/lookup.ts";
+import { instantOf, shownIn } from "../../domain/thread.ts";
 import { isProblem } from "../problem.ts";
 import { checkSettles, organize, peopleOf } from "../threads.ts";
-import { writes } from "./tool.ts";
-import type { Approvable, Call, Outcome } from "./tool.ts";
+import { prepared, refusal, writes } from "./tool.ts";
+import type { Approvable, Call } from "./tool.ts";
 
 const input = z.object({
   threadId: z.uuid().toLowerCase().optional(),
@@ -149,11 +150,6 @@ function whyNot(error: unknown): string {
   }
 }
 
-const outcome = (text: string, isDone: boolean): Outcome => {
-  const output: Organized = { text, isDone };
-  return { output, isDone };
-};
-
 /**
  * What a call would do now, and a way to do it. A string says why it would do nothing. A thread
  * other than its own is locked here, after the rule, because the call has the workspace for itself.
@@ -166,7 +162,7 @@ async function prepare(call: Call, given: Input): Promise<Approvable | string> {
   const run = isElsewhere ? await records.runs.hold(conversationId) : own;
   const thread = await records.threads.find(own.forId, conversationId);
   if (!run || !thread || !timeZone) {
-    return "There is no thread with this ID.";
+    return NO_THREAD;
   }
   const about = ({ title, question }: Pick<Thread, "title" | "question">, words: string) =>
     isElsewhere ? `“${title ?? question}”: ${words}` : words;
@@ -189,9 +185,11 @@ async function prepare(call: Call, given: Input): Promise<Approvable | string> {
         try {
           const organizer = { actorId: agentId, userId: own.forId, ownRunId: own.id };
           const changed = await organize(records, organizer, conversationId, run, plan.changeOf);
-          return outcome(about(changed, became(changed, given.action, timeZone)), true);
+          const text = about(changed, became(changed, given.action, timeZone));
+          const output: Organized = { text, isDone: true };
+          return { output, isDone: true };
         } catch (error) {
-          return outcome(whyNot(error), false);
+          return refusal(whyNot(error));
         }
       },
     };
@@ -213,10 +211,6 @@ export const organizeTools = {
     description:
       "Renames, snoozes, wakes, settles, reopens or assigns a thread for everyone in it. Use it only when a person asks. Leave out threadId for this thread. title is the new name, and an empty one takes the name away. until is a local time such as 2027-01-04T09:00, in the time zone of the person you work for. person is the name of the new owner. Settling this thread takes effect when your reply ends, and a new message cancels it. A thread where an agent still works, a request is open or a person wrote something you have not seen cannot be settled, and the result says so.",
     input,
-    card: prepare,
-    run: async (call, given) => {
-      const prepared = await prepare(call, given);
-      return typeof prepared === "string" ? outcome(prepared, false) : prepared.run();
-    },
+    ...prepared(prepare),
   }),
 };

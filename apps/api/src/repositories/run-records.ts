@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
 import { z } from "zod";
-import { openCalls, readEvent, tokensOf } from "../domain/run.ts";
+import { openCalls, readEvent, tokensOf, wordsIn } from "../domain/run.ts";
 import { actorFields, nameOf } from "./actor-records.ts";
 import { isLeftOut, withoutNote } from "../domain/remember.ts";
 import type { Draft, Reason, RunEvent, Step, Summary } from "../domain/run.ts";
@@ -31,9 +31,11 @@ interface Said {
   id: string;
   text: string;
   by: string;
+  /** The person an agent works for that says it. Null when a person does. */
+  for: string | null;
 }
 
-/** Words for the teammates in `to`. */
+/** Words for the teammates in `to`. Those of an agent name nobody. */
 interface Note extends Omit<Said, "delegateTo"> {
   to: Array<string>;
 }
@@ -86,7 +88,7 @@ const storable = (content: object) =>
     ),
   );
 
-/** What people add to a thread. Each of these wakes it for everyone. */
+/** What people add to a thread, which wakes it for everyone. An agent can write the same. */
 const WAKING = new Set<RunEvent["kind"]>(["question", "message", "note", "continued"]);
 
 /** What goes on, or could be continued. */
@@ -104,7 +106,7 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
     ({ workspaceId, id: runId, claim, status: "running" }) satisfies Prisma.RunWhereInput;
 
   /** Needs the lock on the run that changing it gives, so that two events never get the same position. */
-  const append = async ({ conversationId, runId }: RunKey, { kind, content }: RunEvent) => {
+  const append = async ({ conversationId, runId }: RunKey, event: RunEvent) => {
     const { _max: last } = await tx.event.aggregate({
       where: { workspaceId, conversationId },
       _max: { position: true },
@@ -115,12 +117,14 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
         conversationId,
         runId,
         position: (last.position ?? 0) + 1,
-        kind,
-        content: storable(content),
+        kind: event.kind,
+        content: storable(event.content),
+        words: storableText(wordsIn(event)),
       },
     });
-    if (WAKING.has(kind)) {
-      await threads.wake(conversationId);
+    if (WAKING.has(event.kind)) {
+      const isFromAgent = "for" in event.content && event.content.for !== null;
+      await (isFromAgent ? threads.stir(conversationId) : threads.wake(conversationId));
     }
   };
 
@@ -189,6 +193,13 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
     return run;
   };
 
+  /** The latest run. It stays as it is until the transaction ends. */
+  const hold = async (conversationId: string) => {
+    // The first run never changes, so everyone who wants to add one waits here for their turn.
+    await lockRun(conversationId, "first");
+    return lockRun(conversationId, "latest");
+  };
+
   const hasAfter = async (kinds: Array<string>, { conversationId }: RunKey, position: number) =>
     (await tx.event.count({
       where: { workspaceId, conversationId, kind: { in: kinds }, position: { gt: position } },
@@ -214,6 +225,9 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
         where: { workspaceId_id: { workspaceId, id: runId } },
         select: { requestId: true, forId: true, handOffs: true },
       }),
+    /** A thread that an agent starts. Needs `start`, because every thread has a run. */
+    open: (thread: Omit<Prisma.ConversationCreateManyInput, "workspaceId">) =>
+      tx.conversation.createMany({ data: { workspaceId, ...thread } }),
     setHandOffs: (id: string, handOffs: number) =>
       tx.run.updateMany({ where: { workspaceId, id }, data: { handOffs } }),
 
@@ -316,7 +330,7 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
         if (isShared) {
           await threads.addOwner(conversationId, work.userId);
         }
-        const content = { text: question, by: work.userId };
+        const content = { text: question, by: work.userId, for: null };
         await start(
           work,
           run,
@@ -435,11 +449,11 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
       )) !== null,
 
     /** Needs `hold`, and a run that has ended. */
-    followUp: (work: Work, key: RunKey, question: Omit<Said, "by">, group?: string) =>
+    followUp: (work: Work, key: RunKey, question: Omit<Said, "by" | "for">, group?: string) =>
       start(
         work,
         key,
-        { kind: "question", content: { ...question, by: work.userId } },
+        { kind: "question", content: { ...question, by: work.userId, for: null } },
         { requestId: group ?? key.runId, handOffs: 0, ...(group && { group }) },
       ),
 
@@ -529,11 +543,21 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
         SELECT clear_own_note_events(${agentId}::uuid, ${JSON.stringify(cleared)}::jsonb)`;
     },
 
-    /** The latest run. It stays as it is until the transaction ends. */
-    hold: async (conversationId: string) => {
-      // The first run never changes, so everyone who wants to add one waits here for their turn.
-      await lockRun(conversationId, "first");
-      return lockRun(conversationId, "latest");
+    hold,
+
+    /**
+     * Like `hold`, for a run that also writes into another thread. Always in the order of the IDs,
+     * because two agents can write into each other's thread at the same moment.
+     */
+    holdBoth: async (conversationId: string, other: string | null) => {
+      if (other && other < conversationId) {
+        await hold(other);
+      }
+      const run = await hold(conversationId);
+      if (other && other > conversationId) {
+        await hold(other);
+      }
+      return run;
     },
 
     /**
@@ -554,7 +578,7 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
           WHERE step."workspace_id" = ${workspaceId}::uuid
             AND step."conversation_id" = ${own.conversationId}::uuid AND step."position" = ${own.step}::int
             AND words."kind" IN ('question', 'message', 'note', 'continued')
-            AND words."content"->>'text' IS NOT NULL
+            AND words."content"->>'text' IS NOT NULL AND words."content"->>'for' IS NULL
         ) AS "hasNew"`;
       return found.hasNew;
     },
@@ -621,6 +645,11 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
     },
 
     holds: async (claim: Claim) => (await tx.run.count({ where: held(claim) })) === 1,
+
+    /** Null when the run was stopped or taken by another worker. */
+    handOffsOf: async (claim: Claim) =>
+      (await tx.run.findFirst({ where: held(claim), select: { handOffs: true } }))?.handOffs ??
+      null,
 
     /** Returns false when the run was stopped or taken by another worker, and changes nothing. */
     saveDraft: async (claim: Claim, draft: Draft, isCutOff = false) => {

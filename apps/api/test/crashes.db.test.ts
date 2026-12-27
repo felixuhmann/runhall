@@ -294,3 +294,102 @@ it(
     console.info(JSON.stringify({ requests: count, tasks: 2 * count, kills, takeovers }));
   },
 );
+
+it(
+  "writes one message into another thread when the worker dies before and after it is saved",
+  { timeout: 90_000 },
+  async () => {
+    const workspaceId = await found(owner);
+    const model = await pickModel(owner, workspaceId, "teammate");
+    const agentId = randomUUID();
+    await owner.ask(
+      endpoints.createAgent,
+      { workspaceId, agentId },
+      {
+        name: "Research",
+        model,
+        instructions: "Prepare the report.",
+        face: "📊",
+        access: { kind: "public", reads: [], edits: [] },
+      },
+    );
+    const thread = async (question: string) => {
+      const conversationId = randomUUID();
+      await owner.ask(
+        endpoints.ask,
+        { workspaceId, conversationId },
+        { agentId, shared: true, question },
+      );
+      return conversationId;
+    };
+    const complete = (count: number) =>
+      vi.waitFor(
+        async () => {
+          const { runs } = await stored(workspaceId);
+          expect(runs.map((it) => it.status)).toEqual(
+            Array.from({ length: count }, () => "complete"),
+          );
+        },
+        { timeout: 25_000, interval: 200 },
+      );
+    await noticeLostWorkersAfter(3);
+    const first = await startWorkerProcess();
+    const target = await thread("Task about May");
+    await complete(1);
+
+    // The first worker stops while it writes the message, before anything is saved.
+    await unrestricted(async (tx) => {
+      await tx.$executeRaw`CREATE FUNCTION checkpoint() RETURNS trigger LANGUAGE plpgsql AS $$
+     BEGIN PERFORM pg_advisory_xact_lock(4710); RETURN NEW; END $$`;
+      await tx.$executeRaw`CREATE TRIGGER checkpoint BEFORE INSERT ON event FOR EACH ROW WHEN (NEW.kind = 'result') EXECUTE FUNCTION checkpoint()`;
+    });
+    // The second one stops once it is saved, while the model reads the result.
+    const entered = Promise.withResolvers<void>();
+    modelServer.holdNext(
+      ({ messages }) =>
+        messages.at(-1)?.role === "tool" && JSON.stringify(messages).includes("June is ready."),
+      () => {
+        entered.resolve();
+        return new Promise(() => {});
+      },
+    );
+    const input = { threadId: target, text: "June is ready.", wake: true };
+    await db.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(4710)`;
+        await thread("Calls: " + JSON.stringify([{ name: "message_thread", input }]));
+        await vi.waitFor(
+          async () => {
+            const rows = await tx.$queryRaw<
+              Array<{ pid: number }>
+            >`SELECT pid FROM pg_locks WHERE NOT granted AND pg_backend_pid()=ANY(pg_blocking_pids(pid))`;
+            expect(rows.length).toBeGreaterThan(0);
+          },
+          { timeout: 20_000 },
+        );
+        await first.end("SIGKILL");
+      },
+      { timeout: 30_000 },
+    );
+    const written = async () =>
+      (await stored(workspaceId)).log.filter(
+        ({ conversationId, kind }) => conversationId === target && kind !== "step",
+      );
+    await expect(written()).resolves.toHaveLength(1);
+
+    const second = await startWorkerProcess();
+    await entered.promise;
+    await expect(written()).resolves.toHaveLength(2);
+    await second.end("SIGKILL");
+    await unrestricted((tx) => tx.$executeRaw`DROP FUNCTION checkpoint() CASCADE`);
+
+    await startWorkerProcess();
+    await complete(3);
+    const { log } = await stored(workspaceId);
+    expect(log.filter(({ kind }) => kind === "result")).toHaveLength(1);
+    await expect(written()).resolves.toMatchObject([
+      { content: { text: "Task about May" } },
+      { kind: "question", content: { text: "June is ready.", by: agentId, for: owner.id } },
+    ]);
+  },
+);

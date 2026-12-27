@@ -127,15 +127,18 @@ async function nextRequest(work: Work): Promise<boolean> {
   // to a model that was removed.
   const last = await enterAs(runtime.database, workspaceId, reader, async ({ records }) => {
     const { runs, requests, toolRules } = records;
-    if (!(await runs.holds(claim))) {
-      return null;
-    }
     // Before the events, so that a note cleared in between shows below.
     const noteVersion = await runs.noteVersion(runId);
     const saved = await runs.events(claim.conversationId, {
       personId: agent?.forId ?? null,
     });
+    // After the events, so that a message never counts without the hand-off it came with.
+    const handOffs = await runs.handOffsOf(claim);
+    if (handOffs === null) {
+      return null;
+    }
     return {
+      handOffs,
       picked: (await runs.thread(claim.conversationId))?.model,
       saved,
       noteVersion,
@@ -158,7 +161,11 @@ async function nextRequest(work: Work): Promise<boolean> {
     return true;
   }
   const own = saved.filter((row) => row.runId === runId);
-  const reason = reasonToPause(own, claim.claim, runtime.limits.steps);
+  const reason = reasonToPause(
+    own,
+    { claim: claim.claim, handOffs: last.handOffs },
+    runtime.limits.steps,
+  );
   if (reason) {
     return pause(work, reason);
   }

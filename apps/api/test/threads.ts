@@ -146,11 +146,17 @@ export const cloned = ({ workspaceId, conversationId }: Target, count: number) =
       });
       const name = Prisma.raw(`"${table}"`);
       const thread = Prisma.raw(table === "conversation" ? 'o."id"' : 'o."conversation_id"');
+      // The database fills in generated columns itself and refuses a value for them.
+      const [{ kept }] = await tx.$queryRaw<[{ kept: string }]>`
+        SELECT string_agg(quote_ident(column_name), ', ') AS "kept" FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = ${table} AND is_generated = 'NEVER'`;
       await tx.$executeRaw`
-        INSERT INTO ${name}
-        SELECT (jsonb_populate_record(o, jsonb_build_object(${Prisma.join(ids)}))).*
-        FROM ${name} o, generate_series(1, ${count}::int) AS copy
-        WHERE o."workspace_id" = ${workspaceId}::uuid AND ${thread} = ${conversationId}::uuid`;
+        INSERT INTO ${name} (${Prisma.raw(kept)})
+        SELECT ${Prisma.raw(kept)} FROM (
+          SELECT (jsonb_populate_record(o, jsonb_build_object(${Prisma.join(ids)}))).*
+          FROM ${name} o, generate_series(1, ${count}::int) AS copy
+          WHERE o."workspace_id" = ${workspaceId}::uuid AND ${thread} = ${conversationId}::uuid
+        ) copied`;
     }
   });
 

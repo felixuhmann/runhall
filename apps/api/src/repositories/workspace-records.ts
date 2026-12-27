@@ -10,6 +10,7 @@ import { pageRecords } from "./page-records.ts";
 import type { Queue } from "./queue.ts";
 import { readRoleRecords } from "./read-role-records.ts";
 import { requestRecords } from "./request-records.ts";
+import { searchRecords } from "./search-records.ts";
 import { taskRecords } from "./task-records.ts";
 import { threadReader } from "./thread-reader.ts";
 import { toolRuleRecords } from "./tool-rule-records.ts";
@@ -61,6 +62,7 @@ export function workspaceRecords(
     models: modelRecords(tx, workspaceId),
     runs: runRecords(tx, workspaceId, queue),
     tasks: taskRecords(tx, workspaceId, queue),
+    search: searchRecords(tx, workspaceId),
     requests: requestRecords(tx, workspaceId),
     toolRules: toolRuleRecords(tx, workspaceId),
     /**

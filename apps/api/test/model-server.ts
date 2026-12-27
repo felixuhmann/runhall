@@ -39,6 +39,7 @@ const models = [
   { id: "outgrows" },
   { id: "writer" },
   { id: "thinks" },
+  { id: "writes-at-length" },
   { id: "draws", architecture: { output_modalities: ["image"] } },
   { id: "lists-no-tools", supported_parameters: ["temperature"] },
 ];
@@ -165,6 +166,17 @@ function teammate({ messages }: ChatRequest): Reply {
   if (script) {
     return callTools(toolCalls.parse(JSON.parse(script, repeated)), text.includes("Reuse IDs."));
   }
+  // Another message can arrive behind this one before the model reads either.
+  const news = messages.slice(messages.findLastIndex(({ role }) => role !== "user") + 1);
+  const flooded = /Write 100 times into ([a-f0-9-]+)/u.exec(JSON.stringify(news))?.[1];
+  if (flooded) {
+    return callTools(
+      Array.from({ length: 100 }, (_, index) => ({
+        name: "message_thread",
+        input: { threadId: flooded, text: `Word ${index}.`, wake: index % 2 === 0 },
+      })),
+    );
+  }
   if (text.includes("Circle")) {
     const [one, two] =
       text
@@ -175,7 +187,8 @@ function teammate({ messages }: ChatRequest): Reply {
       tasks: [{ agentId: one, title: "Next", task: `Circle ${two} ${one}` }],
     });
   }
-  if (text.startsWith("Task ")) {
+  // In a shared thread the name of whoever wrote it stands before it.
+  if (/^(?:[^:\n]+: )?Task /u.test(text)) {
     if (text.includes("Pause here")) {
       return failure(400, "Paused.");
     }
@@ -452,6 +465,9 @@ function work(request: ChatRequest, authorization: string): Reply | null {
     }
     case "thinks":
       return think(messages);
+    case "writes-at-length":
+      // Close to the most one reply may have, with three bytes for most characters.
+      return say("The foreword. ", "語言 ".repeat(160_000), "The afterword.");
     case "writer":
       return writeFor(messages);
     case "obeys":

@@ -102,6 +102,7 @@ describe.concurrent("asking", () => {
         {
           position: 1,
           kind: "question",
+          for: null,
           delegateTo: null,
           text: "Why did the launch move?",
           by: member.id,
@@ -169,7 +170,9 @@ describe.concurrent("asking", () => {
       { text: "The pages do not say." },
       { text: "The pages do not say." },
     ]);
-    const sent = JSON.stringify([requestsAbout(open), requestsAbout(search)]);
+    const sent = JSON.stringify(
+      [open, search].flatMap((question) => requestsAbout(question).map(({ body }) => body)),
+    );
     expect(sent).toContain("There is no page with this ID.");
     expect(sent).not.toMatch(/Pricing|1350|Quillfeather/u);
 
@@ -541,6 +544,7 @@ describe.concurrent("a follow-up", () => {
       {
         position: events.length + 1,
         kind: "question",
+        for: null,
         delegateTo: null,
         text: second,
         by: member.id,

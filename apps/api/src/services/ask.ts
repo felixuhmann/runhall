@@ -322,7 +322,7 @@ export async function say(
     );
     if (text !== null && to.length > 0) {
       if (!said) {
-        await runs.addNote({ conversationId, runId }, { id, text, by: actor.id, to });
+        await runs.addNote({ conversationId, runId }, { id, text, by: actor.id, for: null, to });
       }
       return describe(records, conversationId);
     }
@@ -349,7 +349,7 @@ export async function say(
         await runs.setHandOffs(runId, 0);
         await runs.addMessage(
           { conversationId, runId },
-          { id, text, by: actor.id, delegateTo: handOff(mention) },
+          { id, text, by: actor.id, for: null, delegateTo: handOff(mention) },
         );
       } else {
         await checkAllowed(runtime, entry, conversationId, model);

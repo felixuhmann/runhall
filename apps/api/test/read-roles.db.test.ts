@@ -56,7 +56,11 @@ const canRead = async (reader: Person, workspaceId: string, pageId: string) => {
   const listed = (await reader.ask(endpoints.pages, { workspaceId }, null)).some(
     ({ id }) => id === pageId,
   );
-  const matches = await reader.ask(endpoints.searchPages, { workspaceId }, { query: "salaries" });
+  const { pages: matches } = await reader.ask(
+    endpoints.search,
+    { workspaceId },
+    { query: "salaries" },
+  );
   expect([listed, matches.length === 1]).toEqual([status === 200, status === 200]);
   return status === 200;
 };

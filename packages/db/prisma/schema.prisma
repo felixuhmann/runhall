@@ -670,6 +670,11 @@ model Event {
   runId          String   @map("run_id") @db.Uuid
   kind           String
   content        Json
+  /// What people and agents wrote in it, for search and for agents that read the thread. Never what
+  /// a tool was asked or answered.
+  words          String
+  /// Generated from how `words` begins, because PostgreSQL limits the size of an index entry.
+  search         Unsupported("tsvector")? @default(dbgenerated())
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   run Run @relation(fields: [workspaceId, conversationId, runId], references: [workspaceId, conversationId, id], onDelete: Cascade, onUpdate: NoAction)

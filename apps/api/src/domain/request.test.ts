@@ -21,7 +21,7 @@ const reported = {
 };
 const question = (text = "Go"): RunEvent => ({
   kind: "question",
-  content: { text, by: JAY, delegateTo: null },
+  content: { text, by: JAY, for: null, delegateTo: null },
 });
 const step = (messages: Array<ModelMessage>, seen = 1_000_000): RunEvent => {
   const content: Step = { ...reported, instructions: 1, messages, seen, note: null };

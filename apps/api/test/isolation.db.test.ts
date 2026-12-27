@@ -57,7 +57,7 @@ const inputs = (memberId: string, connectionId: string) =>
     ],
     ["completeText", { before: "Salaries are", after: "" }],
     ["rewriteText", { text: "Taken", instruction: "Make it shorter" }],
-    ["searchPages", { query: "salaries" }],
+    ["search", { query: "salaries" }],
     [
       "saveConnection",
       {
