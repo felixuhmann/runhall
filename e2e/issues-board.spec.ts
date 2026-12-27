@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { endpoints } from "../packages/shared/src/index.ts";
 import type { ChangeIssueInput } from "../packages/shared/src/index.ts";
 import {
@@ -27,6 +27,11 @@ const item = (page: Page, key: string) =>
 const numbersIn = (page: Page, name: string) => group(page, name).getByText(/^FOR-\d+$/u);
 const dialog = (page: Page) => page.getByRole("dialog");
 const selection = (page: Page) => page.getByRole("group", { name: "Selection" });
+
+const edgesOf = async (target: Locator) => {
+  const { y = 0, height = 0 } = (await target.boundingBox()) ?? {};
+  return { top: y, bottom: y + height };
+};
 
 async function filterBy(page: Page, field: string, ...values: Array<string>) {
   await button(page, "Filter").click();
@@ -374,6 +379,115 @@ test("a label is made, put on, renamed and deleted for everyone", async ({
   await expect(mira.getByText("Ana Rivera removed the label Defect")).toBeVisible();
 });
 
+test("a card dropped between two others lands there, also at the edges and in a list", async ({
+  solo: { page, workspace },
+}) => {
+  for (const title of ["One", "Two", "Three", "Four"]) {
+    await addIssue(page, workspace, { title });
+  }
+  await page.goto(`${workspace}/issues?layout=board&order=manual`);
+  const numbers = numbersIn(page, "To do");
+  const drop = async (key: string, y: number) => {
+    const { top } = await edgesOf(group(page, "To do"));
+    const targetPosition = { x: 100, y: y - top };
+    await item(page, key).dragTo(group(page, "To do"), { targetPosition });
+  };
+  await expect(numbers).toHaveText(["FOR-4", "FOR-3", "FOR-2", "FOR-1"]);
+  const [above, below] = [await edgesOf(item(page, "FOR-4")), await edgesOf(item(page, "FOR-3"))];
+  expect(below.top - above.bottom).toBeGreaterThan(4);
+  await drop("FOR-1", (above.bottom + below.top) / 2);
+  await expect(numbers).toHaveText(["FOR-4", "FOR-1", "FOR-3", "FOR-2"]);
+  await drop("FOR-2", (await edgesOf(item(page, "FOR-4"))).top - 2);
+  await expect(numbers).toHaveText(["FOR-2", "FOR-4", "FOR-1", "FOR-3"]);
+  await drop("FOR-4", (await edgesOf(item(page, "FOR-3"))).bottom + 40);
+  await expect(numbers).toHaveText(["FOR-2", "FOR-1", "FOR-3", "FOR-4"]);
+
+  await button(page, "List").click();
+  await drop("FOR-4", (await edgesOf(item(page, "FOR-1"))).top + 1);
+  await expect(numbers).toHaveText(["FOR-2", "FOR-4", "FOR-1", "FOR-3"]);
+  await drop("FOR-1", (await edgesOf(item(page, "FOR-2"))).top - 10);
+  await expect(numbers).toHaveText(["FOR-1", "FOR-2", "FOR-4", "FOR-3"]);
+});
+
+test("only what was refused stays selected, and nothing that left the list comes back", async ({
+  team: { mira, ana, workspace },
+}) => {
+  await addIssue(mira, workspace, { priority: "high", assigneeId: await idOf(ana) });
+  await addIssue(mira, workspace, {});
+  await addIssue(mira, workspace, { priority: "low" });
+  const choice = (key: string) => ana.getByRole("checkbox", { name: `Select ${key}` });
+  const select = async (...keys: Array<string>) => {
+    for (const key of keys) {
+      await item(ana, key).hover();
+      await choice(key).click();
+    }
+    await expect(selection(ana)).toContainText(`${keys.length} selected`);
+  };
+  await ana.goto(`${workspace}/issues`);
+  await select("FOR-2");
+  await filterBy(ana, "Priority", "Low");
+  await expect(numbersIn(ana, "To do")).toHaveText(["FOR-3"]);
+  await button(ana, "Clear filters").click();
+  await expect(item(ana, "FOR-2")).toBeVisible();
+  await expect(choice("FOR-2")).not.toBeChecked();
+  await expect(selection(ana)).toHaveCount(0);
+
+  // FOR-1 is High already, so nothing is sent for it.
+  await select("FOR-1", "FOR-2", "FOR-3");
+  await ana.keyboard.press("p");
+  await change(mira, workspace, 2, { property: "priority", from: "none", to: "urgent" });
+  await expect(ana.locator("main").getByText("Urgent", { exact: true })).toHaveCount(1);
+  await answer(ana, "high");
+  await expect(ana.getByText("1 of 2 saved")).toBeVisible();
+  await expect(selection(ana)).toContainText("1 selected");
+  await expect(choice("FOR-2")).toBeChecked();
+  await ana.keyboard.press("Escape");
+
+  await select("FOR-1", "FOR-3");
+  await ana.keyboard.press("i");
+  await expect(item(ana, "FOR-3")).toContainText("Ana Rivera");
+  await expect(selection(ana)).toHaveCount(0);
+});
+
+test("a label that is removed or deleted is let go of", async ({
+  team: { mira, ana, workspace },
+}) => {
+  const bug = await addLabel(mira, workspace, "Bug");
+  await addIssue(mira, workspace, { labelIds: [bug] });
+  await ana.goto(`${workspace}/issues?label=${bug}`);
+  await item(ana, "FOR-1").getByRole("link").focus();
+  await ana.keyboard.press("l");
+  const option = dialog(ana).getByRole("option", { name: "Bug" });
+  await expect(option).toHaveAttribute("aria-checked", "true");
+  await option.click();
+  // It left the list, and can still get the label back.
+  await expect(ana.getByText("No issues match these filters")).toBeAttached();
+  await expect(option).toHaveAttribute("aria-checked", "false");
+  await option.click();
+  await expect(option).toHaveAttribute("aria-checked", "true");
+  await ana.keyboard.press("Escape");
+  await expect(item(ana, "FOR-1")).toContainText("Bug");
+
+  await ana.goto(`${workspace}/issues`);
+  await button(ana, "New issue").click();
+  await dialog(ana).getByLabel("Title").fill("Pay the bill");
+  await dialog(ana).getByRole("button", { name: "Labels: No label" }).click();
+  await ana.getByRole("option", { name: "Bug" }).click();
+  await ana.keyboard.press("Escape");
+  const chosen = dialog(ana).getByRole("button", { name: /^Labels: /u });
+  await expect(chosen).toHaveAccessibleName("Labels: Bug");
+  await callApi(
+    mira,
+    endpoints.deleteLabel,
+    { workspaceId: workspaceIn(workspace), labelId: bug },
+    null,
+  );
+  await expect(chosen).toHaveAccessibleName("Labels: No label");
+  await dialog(ana).getByRole("button", { name: "Create issue" }).click();
+  await expect(dialog(ana)).toHaveCount(0);
+  await expect(item(ana, "FOR-2")).toBeVisible();
+});
+
 test("a long column draws more for the mouse and for the keyboard", async ({
   solo: { page, workspace },
 }) => {
@@ -407,5 +521,22 @@ test.describe("on a phone", () => {
     await answer(page, "In review");
     await expect(numbersIn(page, "In review")).toHaveText(["FOR-1"]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  });
+
+  test("a card shows a whole label and how many more there are", async ({
+    solo: { page, workspace },
+  }) => {
+    const names = [
+      "Amber",
+      "Blocked by a decision of the whole team",
+      "Customer asked for it in a call",
+    ];
+    const labelIds = await Promise.all(names.map((name) => addLabel(page, workspace, name)));
+    await addIssue(page, workspace, { labelIds, dueOn: "2030-10-20" });
+    await page.goto(`${workspace}/issues?layout=board`);
+    const label = item(page, "FOR-1").getByText("Amber", { exact: true });
+    await expect(label).toBeVisible();
+    expect(await label.evaluate((text) => text.scrollWidth - text.clientWidth)).toBe(0);
+    await expect(item(page, "FOR-1").getByText("+1")).toBeVisible();
   });
 });

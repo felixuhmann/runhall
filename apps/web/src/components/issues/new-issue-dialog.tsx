@@ -86,6 +86,8 @@ function NewIssueForm({ start, labels, pathOf, onClose }: Props) {
     ...start,
     dueOn: null,
   });
+  // Someone can delete a label while this is open.
+  const labelIds = chosen.labelIds.filter((label) => labels.some((known) => known.id === label));
   const [isAnother, setIsAnother] = useState(false);
   const [problem, setProblem] = useState<{ title?: string; form?: string }>({});
   const titleBox = useRef<HTMLInputElement>(null);
@@ -123,7 +125,7 @@ function NewIssueForm({ start, labels, pathOf, onClose }: Props) {
     }
   };
   const submit = () => {
-    const input = createIssueInput.safeParse({ id, ...text, ...chosen });
+    const input = createIssueInput.safeParse({ id, ...text, ...chosen, labelIds });
     if (!input.success) {
       const [issue] = input.error.issues;
       setProblem(
@@ -213,9 +215,9 @@ function NewIssueForm({ start, labels, pathOf, onClose }: Props) {
         />
         <LabelPicker
           labels={labels}
-          value={chosen.labelIds}
-          onChange={(labelIds) => {
-            setChosen({ ...chosen, labelIds });
+          value={labelIds}
+          onChange={(next) => {
+            setChosen({ ...chosen, labelIds: next });
           }}
         />
       </fieldset>

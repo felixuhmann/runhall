@@ -55,11 +55,14 @@ function IssueView({ list }: { list: ShownIssues }) {
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [asking, setAsking] = useState<{ what: Changed; issues: Array<IssueSummary> } | null>(null);
   const [trashing, setTrashing] = useState<Array<IssueSummary>>([]);
-  const [isTrashing, setIsTrashing] = useState(false);
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
   const all = flat(groups);
-  // Whatever left the list is no longer chosen.
   const selection = all.filter(({ id }) => chosen.has(id));
+  const isLabelling = asking?.what === "label";
+  // Whatever leaves the list is let go of. While someone puts on labels, one can come right back.
+  if (selection.length < chosen.size && !isLabelling) {
+    setChosen(new Set(selection.map(({ id }) => id)));
+  }
 
   const isBoard = address.layout === "board";
   const shown = useShown(JSON.stringify(address), isBoard ? 50 : 100);
@@ -91,16 +94,12 @@ function IssueView({ list }: { list: ShownIssues }) {
     onDrop: place,
   });
 
-  /** Those that were refused stay chosen, and so does everything while labels are put on. */
-  const change = async (edits: Array<IssueEdit>, isMore = false) => {
+  /** Afterwards only those of `issues` that were refused stay chosen. Some may need no edit. */
+  const change = async (issues: Array<IssueSummary>, edits: Array<IssueEdit>) => {
     const refused = await edit(edits);
-    if (!isMore) {
-      setChosen((known) => {
-        const done = new Set(edits.map(({ issue }) => issue.id));
-        const kept = new Set(refused.map(({ issue }) => issue.id));
-        return new Set([...known].filter((id) => !done.has(id) || kept.has(id)));
-      });
-    }
+    const kept = new Set(refused.map(({ issue }) => issue.id));
+    const done = new Set(issues.flatMap(({ id }) => (kept.has(id) ? [] : [id])));
+    setChosen((known) => new Set([...known].filter((id) => !done.has(id))));
     return refused;
   };
   const toggle = ({ id }: IssueSummary) => {
@@ -110,6 +109,7 @@ function IssueView({ list }: { list: ShownIssues }) {
   };
   const assignToMe = (issues: Array<IssueSummary>) => {
     void change(
+      issues,
       issues.flatMap((issue): Array<IssueEdit> => {
         const from = issue.assignee?.userId ?? null;
         const to = me.user.id;
@@ -133,10 +133,7 @@ function IssueView({ list }: { list: ShownIssues }) {
     toggle,
     ask,
     assignToMe,
-    trash: (issues) => {
-      setTrashing(issues);
-      setIsTrashing(true);
-    },
+    trash: setTrashing,
     place: (issue, group, index) => {
       place(issue, group.key, group, index);
     },
@@ -147,7 +144,11 @@ function IssueView({ list }: { list: ShownIssues }) {
       ? [issueKey(workspace.issuePrefix, first.number), "It leaves", "is", "it"]
       : [`${trashing.length} issues`, "They leave", "are", "them"];
   const trash = useMutation({
-    mutationFn: () => change(trashing.map((issue) => ({ issue, input: "trash" }))),
+    mutationFn: () =>
+      change(
+        trashing,
+        trashing.map((issue) => ({ issue, input: "trash" })),
+      ),
     onSuccess: (refused) => {
       if (refused.length === 0) {
         toast.success(`${trashed} ${are} in Trash.`);
@@ -289,27 +290,33 @@ function IssueView({ list }: { list: ShownIssues }) {
       {asking ? (
         <ChangeDialog
           {...asking}
-          current={asking.issues.map((seen) => all.find(({ id }) => id === seen.id) ?? seen)}
+          current={asking.issues.map(
+            (seen) => query.data?.issues.find(({ id }) => id === seen.id) ?? seen,
+          )}
           members={members}
           labels={labels}
           onClose={() => {
             setAsking(null);
           }}
-          onEdit={(edits) => void change(edits, asking.what === "label")}
+          onEdit={(edits) => void (isLabelling ? edit(edits) : change(asking.issues, edits))}
         />
       ) : null}
-      <Confirm
-        isOpen={isTrashing}
-        onOpenChange={setIsTrashing}
-        icon={Trash2}
-        title={`Move ${trashed} to Trash?`}
-        body={`${leave} every list right away. You can restore ${them} for ${TRASH_DAYS} days.`}
-        action="Move to Trash"
-        mutation={trash}
-        onDone={() => {
-          setIsTrashing(false);
-        }}
-      />
+      {first ? (
+        <Confirm
+          isOpen
+          onOpenChange={() => {
+            setTrashing([]);
+          }}
+          icon={Trash2}
+          title={`Move ${trashed} to Trash?`}
+          body={`${leave} every list right away. You can restore ${them} for ${TRASH_DAYS} days.`}
+          action="Move to Trash"
+          mutation={trash}
+          onDone={() => {
+            setTrashing([]);
+          }}
+        />
+      ) : null}
     </>
   );
 }

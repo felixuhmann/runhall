@@ -315,7 +315,7 @@ export function IssueCard(props: ItemProps) {
               </span>
             </span>
             <span className="line-clamp-2 wrap-anywhere">{issue.title}</span>
-            <span className="flex min-w-0 items-center gap-2">
+            <span className="flex min-w-0 flex-wrap items-center gap-2">
               <Priority priority={issue.priority} />
               <LabelChips names={labelNames} most={2} />
               {issue.dueOn ? <Due day={issue.dueOn} /> : null}

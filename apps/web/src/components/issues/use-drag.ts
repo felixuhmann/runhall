@@ -14,14 +14,15 @@ interface Mark {
   side: "above" | "below";
 }
 
-/** The upper half of a row or a card means above it, and the lower half below. */
-function markAt({ clientX, clientY }: DragEvent): Mark | null {
-  const item = document.elementFromPoint(clientX, clientY)?.closest<HTMLElement>("[data-row]");
-  if (!item?.dataset.row) {
-    return null;
-  }
-  const { top, height } = item.getBoundingClientRect();
-  return { id: item.dataset.row, side: clientY < top + height / 2 ? "above" : "below" };
+/** Above the first one whose middle is further down, wherever in the group that is, or below the last. */
+function markAt({ currentTarget, clientY }: DragEvent): Mark | null {
+  const rows = [...currentTarget.querySelectorAll<HTMLElement>("[data-row]")];
+  const next = rows.find((row) => {
+    const { top, height } = row.getBoundingClientRect();
+    return clientY < top + height / 2;
+  });
+  const id = (next ?? rows.at(-1))?.dataset.row;
+  return id ? { id, side: next ? "above" : "below" } : null;
 }
 
 /** Dragging one issue into a group, and with the order by hand to a place in it. */
