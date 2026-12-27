@@ -63,7 +63,11 @@ const STATUSES: ReadonlyArray<IssueStatus> = [
   "duplicate",
 ];
 
-const fits = (view: View, { status, assignee }: IssueSummary, userId: string) => {
+export const fits = (
+  view: View,
+  { status, assignee }: Pick<IssueSummary, "status" | "assignee">,
+  userId: string,
+) => {
   switch (view) {
     case "mine":
       return assignee?.userId === userId && isOpen(status);
@@ -149,7 +153,8 @@ export function formatDay(day: string, isLong = false, now = new Date()): string
   return (isThisYear ? (isLong ? long : short) : withYear).format(new Date(day));
 }
 
-export function describeActivity(line: IssueActivity): string {
+/** With `isShort` only what a property became, and not what it was. */
+export function describeActivity(line: IssueActivity, isShort = false): string {
   const who = line.by.name;
   switch (line.kind) {
     case "created":
@@ -159,19 +164,30 @@ export function describeActivity(line: IssueActivity): string {
     case "text":
       return `${who} changed the text`;
     case "status":
-      return `${who} moved it from ${statusName[line.from]} to ${statusName[line.to]}`;
+      return isShort
+        ? `${who} moved it to ${statusName[line.to]}`
+        : `${who} moved it from ${statusName[line.from]} to ${statusName[line.to]}`;
     case "priority":
-      return line.to === "none"
-        ? `${who} removed the priority ${priorityName[line.from]}`
-        : `${who} set priority to ${priorityName[line.to]}`;
+      if (line.to === "none") {
+        return `${who} removed the priority ${priorityName[line.from]}`;
+      }
+      return isShort || line.from === "none"
+        ? `${who} set priority to ${priorityName[line.to]}`
+        : `${who} changed priority from ${priorityName[line.from]} to ${priorityName[line.to]}`;
     case "assignee":
-      return line.to
+      if (!line.to) {
+        return `${who} took it from ${line.from?.name ?? ""}`;
+      }
+      return isShort || !line.from
         ? `${who} assigned it to ${line.to.name}`
-        : `${who} took it from ${line.from?.name ?? ""}`;
+        : `${who} changed the assignee from ${line.from.name} to ${line.to.name}`;
     case "due":
-      return line.to
+      if (!line.to) {
+        return `${who} removed the due day`;
+      }
+      return isShort || !line.from
         ? `${who} set the due day to ${formatDay(line.to, true)}`
-        : `${who} removed the due day`;
+        : `${who} changed the due day from ${formatDay(line.from, true)} to ${formatDay(line.to, true)}`;
     case "assignee_left":
       return `${line.who.name} left the workspace, so this issue has no assignee`;
     case "trashed":
@@ -189,5 +205,5 @@ export function describeConflict(
   const line = activity.findLast(
     ({ kind }) => kind === property || (property === "assignee" && kind === "assignee_left"),
   );
-  return `${line ? describeActivity(line) : "This changed elsewhere"}. Your change was not saved.`;
+  return `${line ? describeActivity(line, true) : "This changed elsewhere"}. Your change was not saved.`;
 }

@@ -27,7 +27,8 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { call, codeOf } from "@/lib/api";
-import { issuePath } from "@/lib/issues";
+import { fits, issuePath } from "@/lib/issues";
+import type { View } from "@/lib/issues";
 import { askToLeave, formDraft } from "@/lib/leaving";
 import { explain } from "@/lib/messages";
 import { useChange } from "@/lib/queries";
@@ -36,7 +37,14 @@ import { useShell } from "@/hooks/use-shell";
 /** What a list already knows about an issue that is added in it. */
 export type IssueStart = Pick<CreateIssueInput, "status" | "assigneeId">;
 
-export function NewIssueDialog({ start, onClose }: { start: IssueStart; onClose: () => void }) {
+interface Props {
+  start: IssueStart;
+  /** The list it is added in. */
+  view: View;
+  onClose: () => void;
+}
+
+export function NewIssueDialog({ start, view, onClose }: Props) {
   return (
     <Dialog
       open
@@ -51,7 +59,7 @@ export function NewIssueDialog({ start, onClose }: { start: IssueStart; onClose:
             It gets the next number. Everyone in this workspace sees it.
           </DialogDescription>
         </DialogHeader>
-        <NewIssueForm start={start} onClose={onClose} />
+        <NewIssueForm start={start} view={view} onClose={onClose} />
       </DialogContent>
     </Dialog>
   );
@@ -68,8 +76,8 @@ const isAsSent = (made: Issue, sent: CreateIssueInput) =>
   (made.assignee?.userId ?? null) === sent.assigneeId &&
   made.dueOn === sent.dueOn;
 
-function NewIssueForm({ start, onClose }: { start: IssueStart; onClose: () => void }) {
-  const { workspace } = useShell();
+function NewIssueForm({ start, view, onClose }: Props) {
+  const { me, workspace } = useShell();
   const navigate = useNavigate();
   // The same for every try, so that sending again after a lost answer makes one.
   const [id, setId] = useState(() => crypto.randomUUID());
@@ -100,10 +108,15 @@ function NewIssueForm({ start, onClose }: { start: IssueStart; onClose: () => vo
       });
       return;
     }
+    const path = issuePath(
+      workspace.id,
+      made.number,
+      fits(view, made, me.user.id) ? view : undefined,
+    );
     toast.success(`${key} created`, {
       action: {
         label: "Open",
-        onClick: () => void navigate(issuePath(workspace.id, made.number)),
+        onClick: () => void navigate(path),
       },
     });
     setText(empty);
@@ -178,7 +191,7 @@ function NewIssueForm({ start, onClose }: { start: IssueStart; onClose: () => vo
           />
         )}
       </FormField>
-      <div className="flex flex-wrap gap-2">
+      <fieldset disabled={create.isPending} className="flex min-w-0 flex-wrap gap-2">
         <StatusPicker
           value={chosen.status}
           onChange={(status) => {
@@ -203,11 +216,16 @@ function NewIssueForm({ start, onClose }: { start: IssueStart; onClose: () => vo
             setChosen({ ...chosen, dueOn });
           }}
         />
-      </div>
+      </fieldset>
       {problem.form ? <ErrorText>{problem.form}</ErrorText> : null}
       <DialogFooter>
         <div className="flex flex-1 items-center gap-2">
-          <Switch id={switchId} checked={isAnother} onCheckedChange={setIsAnother} />
+          <Switch
+            id={switchId}
+            checked={isAnother}
+            disabled={create.isPending}
+            onCheckedChange={setIsAnother}
+          />
           <Label htmlFor={switchId}>Create another</Label>
         </div>
         <PendingButton icon={Plus} type="submit" pending={create.isPending}>

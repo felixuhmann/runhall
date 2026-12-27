@@ -105,7 +105,7 @@ test("a person adds an issue and changes what is known about it", async ({
   await expect(activity(mira).getByRole("listitem")).toContainText([
     "Mira Klein created this issue",
     "Mira Klein moved it from To do to In review",
-    "Mira Klein set priority to Low",
+    "Mira Klein changed priority from Urgent to Low",
     "Mira Klein assigned it to Ana Rivera",
     "Mira Klein removed the due day",
   ]);
@@ -424,6 +424,63 @@ test("someone writes several issues with only the keyboard", async ({
   ]);
 });
 
+test("nothing in the dialog changes while it creates, and Open keeps the list", async ({
+  solo: { page, workspace },
+}) => {
+  await page.goto(workspace + "/issues?view=backlog");
+  await button(page, "New issue").click();
+  const dialog = page.getByRole("dialog", { name: "New issue" });
+  await dialog.getByLabel("Title").fill("First");
+  const create = await delayAnswer(page, "POST", "**/issues");
+  await dialog.getByRole("button", { name: "Create issue" }).click();
+  await create.arrived;
+  for (const name of ["Status: Backlog", "Priority: No priority", "Due: No due day"]) {
+    await expect(button(page, name)).toBeDisabled();
+  }
+  await expect(button(page, "Assignee: No assignee")).toBeDisabled();
+  await expect(dialog.getByRole("switch", { name: "Create another" })).toBeDisabled();
+  create.release();
+  await button(page, "Open").click();
+  await expect(page).toHaveURL(`${workspace}/issues/1?view=backlog`);
+  await expect(page.getByText("1 of 1")).toBeVisible();
+
+  // One that is not in that list has no place there.
+  await page.goto(workspace + "/issues?view=backlog");
+  await button(page, "New issue").click();
+  await dialog.getByLabel("Title").fill("Second");
+  await set(page, "Status", "To do");
+  await dialog.getByRole("button", { name: "Create issue" }).click();
+  await button(page, "Open").click();
+  await expect(page).toHaveURL(`${workspace}/issues/2`);
+});
+
+test("the list calls an assignee by the name they have now", async ({
+  team: { mira, ana, workspace },
+}) => {
+  await seed(mira, workspace, { assigneeId: await idOf(ana) });
+  const rename = async (name: string) => {
+    const { origin } = new URL(ana.url());
+    const answer = await ana.request.post("/api/auth/update-user", {
+      headers: { origin },
+      data: { name },
+    });
+    expect(answer.status()).toBe(200);
+  };
+  await ana.goto(workspace + "/issues");
+  await mira.goto(workspace + "/issues");
+  await expect(row(mira, "Fix the invoice")).toHaveAccessibleName(/Ana Rivera$/u);
+  await rename("Ana Moreno");
+  try {
+    await row(mira, "Fix the invoice").click();
+    await expect(button(mira, "Assignee: Ana Moreno")).toBeVisible();
+    await mira.goBack();
+    await expect(row(mira, "Fix the invoice")).toHaveAccessibleName(/Ana Moreno$/u);
+  } finally {
+    // Other tests share this account.
+    await rename("Ana Rivera");
+  }
+});
+
 test("whoever leaves is told about their open issues, which keep no assignee", async ({
   team: { mira, ana, workspace },
 }) => {
@@ -504,6 +561,22 @@ test("nobody leaves before it is known how many issues they have", async ({
     await expect(dialog).toContainText(count);
     await expect(go).toBeEnabled();
   }
+});
+
+test("a long number is never cut off", async ({ solo: { page, workspace } }) => {
+  await callApi(
+    page,
+    endpoints.editWorkspace,
+    { workspaceId: workspaceIn(workspace) },
+    { name: "Forma Studio", timeZone: "UTC", issuePrefix: "WWWWW" },
+  );
+  await seed(page, workspace, { title: "A title that is far too long for one line on a phone" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(workspace + "/issues");
+  const number = row(page, "A title that is").getByText("WWWWW-1", { exact: true });
+  await expect(number).toBeVisible();
+  expect(await number.evaluate((part) => part.scrollWidth - part.clientWidth)).toBe(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 });
 
 test("on a phone the properties stand between the text and the activity", async ({
