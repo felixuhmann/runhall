@@ -264,11 +264,9 @@ describe("the skills of a run", () => {
     const { skillId } = await addSkill(mira, workspaceId, name, {
       files: { "a.md": "Say “By the team”." },
     });
-    for (const agentId of [undefined, await addAgent(jay, workspaceId, model)]) {
-      const question = `load ${name} file a.md for ${unique()}`;
-      const target = await askNew(jay, workspaceId, question, agentId, [skillId]);
-      expect(answerIn(await answered(jay, target))).toContain("By the team");
-    }
+    const question = `load ${name} file a.md for ${unique()}`;
+    const target = await askNew(jay, workspaceId, question, undefined, [skillId]);
+    expect(answerIn(await answered(jay, target))).toContain("By the team");
   });
 
   it("can be read when the first one joins a run that began without any", async () => {
@@ -348,18 +346,16 @@ describe("starting a skill with /", () => {
       body: "Say “By the book”.",
       files: { "a.md": "A" },
     });
-    for (const agentId of [undefined, await addAgent(jay, workspaceId, model)]) {
-      const question = "For June " + unique();
-      const target = await askNew(jay, workspaceId, question, agentId, [skill.skillId]);
-      const thread = await answered(jay, target);
-      expect(answerIn(thread)).toContain("By the book");
-      expect(thread[0]).toMatchObject({
-        skills: [{ id: skill.skillId, name, version: 1 }],
-      });
-      const content = String(requestsOf(question)[0]?.messages.at(-1)?.content);
-      expect(content.indexOf(question)).toBeLessThan(content.indexOf(`<skill name="${name}"`));
-      expect(content).toContain("- a.md (1 bytes)");
-    }
+    const question = "For June " + unique();
+    const target = await askNew(jay, workspaceId, question, undefined, [skill.skillId]);
+    const thread = await answered(jay, target);
+    expect(answerIn(thread)).toContain("By the book");
+    expect(thread[0]).toMatchObject({
+      skills: [{ id: skill.skillId, name, version: 1 }],
+    });
+    const content = String(requestsOf(question)[0]?.messages.at(-1)?.content);
+    expect(content.indexOf(question)).toBeLessThan(content.indexOf(`<skill name="${name}"`));
+    expect(content).toContain("- a.md (1 bytes)");
   });
 
   it("keeps the text it started with when the skill changes, and takes the new one next time", async () => {

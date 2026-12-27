@@ -33,7 +33,7 @@ sequenceDiagram
     A->>D: Mark delivered and append results together
 ```
 
-**Adding a tool.** Put a `reads` or `writes` entry in its family under `services/tools`. Each entry gives its description, input schema, `offered` rule and `run` function. Add a new family once in `registry.ts`. The worker checks `offered` when listing tools and again when carrying out a call. A saved write has the step and call ID. The worker parses it before choosing the lock. A task the agent stops is marked reported together with the receipt. The delivery job still checks the remaining siblings.
+**Adding a tool.** Put a `reads` or `writes` entry in its family under `services/tools`. Each entry gives its description, input schema and `run` function. Add `offered` only when it depends on the run whether the tool is there. Add a new family once in `registry.ts`. The worker checks `offered` when listing tools and again when carrying out a call. A saved write has the step and call ID. The worker parses it before choosing the lock. A task the agent stops is marked reported together with the receipt. The delivery job still checks the remaining siblings.
 
 **Lock order.** Everyone takes locks in this order and skips what they do not need: workspace, thread, agent, rule, then page, note or skill, then place.
 
@@ -243,7 +243,7 @@ The worker’s one operation is “do the next step of this run from what is sav
 
 ## Files and code
 
-Agents that work on spreadsheets, write documents or run code do so on [one computer for each agent](agents.md#the-computer), which replaced the sandbox for each conversation first proposed here. The loop itself stays in the worker, which starts a computer only when a run needs one, so losing the computer does not lose the run. A [long command](README.md#computers-of-agents) gets an ID, and the next worker looks it up instead of starting it again. No keys are inside. Ask reads text pages and has no computer.
+Agents that work on spreadsheets, write documents or run code do so on [one computer for each agent](agents.md#the-computer), which replaced the sandbox for each conversation first proposed here. The loop itself stays in the worker, which starts a computer only when a run needs one, so losing the computer does not lose the run. A [long command](README.md#computers-of-agents) gets an ID, and the next worker looks it up instead of starting it again. No keys are inside.
 
 ## Open
 

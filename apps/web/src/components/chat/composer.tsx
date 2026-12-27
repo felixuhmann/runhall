@@ -60,12 +60,12 @@ export function Composer({
   const [index, highlight] = useState(0);
   const menu = useId();
   const picked = choice && isFor(text, choice, shared) ? choice : undefined;
-  const show = !!agentId && !picked && !isDismissed && text.startsWith("@");
+  const show = !picked && !isDismissed && text.startsWith("@");
   const { data, error } = useQuery({
-    ...mentionsQuery(workspaceId, agentId ?? "", shared),
+    ...mentionsQuery(workspaceId, agentId, shared),
     enabled: show,
   });
-  const matches = agentId ? offeredFor(text, data ?? [], agentId) : [];
+  const matches = offeredFor(text, data ?? [], agentId);
   const active = index < matches.length ? index : 0;
   const isLoading = !data && !error;
   const isOpen = show && (matches.length > 0 || isLoading || !/\s/u.test(text));

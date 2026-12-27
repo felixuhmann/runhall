@@ -899,14 +899,12 @@ export function runRecords(
      * allowed a call that has not run. Returns whether there is more to do. If the note that the
      * request showed was cleared since, it saves none of its words either.
      */
-    saveStep: async (claim: Claim, step: Step, isAnswer: boolean, note: NoteKey | null) => {
+    saveStep: async (claim: Claim, step: Step, isAnswer: boolean, note: NoteKey) => {
       if (!(await finishStep(claim))) {
         return null;
       }
       const isCleared =
-        note !== null &&
-        step.note !== null &&
-        !(await noteRecords(tx, workspaceId).holds(note, step.note));
+        step.note !== null && !(await noteRecords(tx, workspaceId).holds(note, step.note));
       const isComplete =
         isAnswer &&
         !(await hasAfter(["message", "results", "decided"], claim, step.seen)) &&

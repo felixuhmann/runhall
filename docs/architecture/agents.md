@@ -15,7 +15,7 @@ flowchart LR
     R <--> N[Skills, MCP tools, computer]
 ```
 
-**Change.** People create named agents that keep their job, memory, tools and computer between conversations. Agents hand work to each other, start and read threads, and sign what they do with their own name. An agent’s kind decides whose access it uses, and nothing in a thread can change that. Ask, pages and [durable runs](agent-runs.md) keep working as they do.
+**Change.** People create named agents that keep their job, memory, tools and computer between conversations. Agents hand work to each other, start and read threads, and sign what they do with their own name. An agent’s kind decides whose access it uses, and nothing in a thread can change that. Pages and [durable runs](agent-runs.md) keep working as they do.
 
 **The founder approved building all of it on 26 December 2026.** It follows the [decisions of 26 December](../meetings/2026-12-26/decisions.md) and uses what the [code of similar products](../research/agent-products.md) taught us. It covers parts of [AGENT-1, 2, 4 and 6 to 12](../requirements/agents.md), [WORK-5](../requirements/work.md#work-5-delegate-with-an-agent-mention), [DEC-1, 4, 5, 7 and 8](../requirements/inbox.md), [LINK-4, 5, 9, 10 and 11](../requirements/integrations.md) and [SKILL-1, 2 and 3](../requirements/skills.md).
 
@@ -254,7 +254,7 @@ erDiagram
     CONVERSATION ||--o{ RECORDING : "gets a draft from"
 ```
 
-A version of an agent holds instructions, default model, skills and tools. Saving adds one, and the next run of a public agent uses it. Roles, sharing and tool rules are not part of it and apply at once, also to a run under way. The text of skills is not part of it either, but a run keeps the one it began with. Skills keep their history, and each run records which version it used. Ask’s conversations have no agent.
+A version of an agent holds instructions, default model, skills and tools. Saving adds one, and the next run of a public agent uses it. Roles, sharing and tool rules are not part of it and apply at once, also to a run under way. The text of skills is not part of it either, but a run keeps the one it began with. Skills keep their history, and each run records which version it used. Every thread has an agent.
 
 A database transaction has the access of a person or of an agent, never of both. Row-level security decides what either one sees. The name on the work is the agent’s in both cases.
 
