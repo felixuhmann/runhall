@@ -254,7 +254,9 @@ export function registerRoutes(
   signedIn(endpoints.plugins, (actor, { params }) =>
     listPlugins(runtime, actor, params.workspaceId),
   );
-  signedIn(endpoints.removePlugin, (actor, { params }) => removePlugin(runtime, actor, params));
+  signedIn(endpoints.removePlugin, (actor, { input, params }) =>
+    removePlugin(runtime, actor, params, input),
+  );
   signedIn(endpoints.changeAccount, (actor, { params, input, signal }) =>
     changeAccount(runtime, actor.id, params, input, signal),
   );

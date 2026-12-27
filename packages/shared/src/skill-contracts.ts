@@ -138,6 +138,9 @@ export const plugin = pluginName.extend({
   agents: z.array(namedAgent),
 });
 
+/** What someone loses with a plugin, as the question named it: skills in use and servers. */
+export const removePluginInput = z.object({ parts: z.array(id) });
+
 export const skillSummary = z.object({
   requires: z.array(z.string()),
   id,
@@ -298,5 +301,6 @@ export type SkillVersion = z.infer<typeof skillVersion>;
 export type Skill = z.infer<typeof skill>;
 export type SkillUpdate = z.infer<typeof skillUpdate>;
 export type SkillPreview = z.infer<typeof skillPreview>;
+export type RemovePluginInput = z.infer<typeof removePluginInput>;
 export type Plugin = z.infer<typeof plugin>;
 export type PluginSource = z.infer<typeof pluginSource>;

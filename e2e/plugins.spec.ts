@@ -1,0 +1,68 @@
+import { expect } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { MODELS, test } from "./person.ts";
+
+const schema = "https://agent-plugins.org/schemas/1.1.0/";
+const newRepo = () => "test/plugin-" + crypto.randomUUID();
+const text = (name: string) => `---\nname: ${name}\ndescription: Write ${name}\n---\nBegin.`;
+
+/** Puts a plugin with these skills and maybe the server Mail on GitHub, in place of what was there. */
+async function publish(
+  page: Page,
+  repo: string,
+  name: string,
+  skills: Array<string>,
+  mail = false,
+) {
+  const url = MODELS + "/mail/skills";
+  const mcpServers = { Mail: { type: "streamable-http", url } };
+  const response = await page.request.put(
+    "http://127.0.0.1:" + process.env.E2E_GITHUB_PORT + "/" + repo + "/main",
+    {
+      data: {
+        "plugin.json": JSON.stringify({ name, $schema: schema + "plugin.schema.json" }),
+        ...(mail && {
+          "mcp.json": JSON.stringify({ $schema: schema + "mcp.schema.json", mcpServers }),
+        }),
+        ...Object.fromEntries(skills.map((skill) => [`skills/${skill}/SKILL.md`, text(skill)])),
+      },
+    },
+  );
+  expect(response.ok()).toBe(true);
+}
+
+const lookAt = (page: Page, workspace: string, repo: string) =>
+  page.goto(
+    `${workspace}/connections/plugins/new?${new URLSearchParams({ link: "https://github.com/" + repo }).toString()}`,
+  );
+async function install(page: Page) {
+  await page.getByRole("button", { name: "Install selected" }).click();
+  await page.waitForURL(/\/connections\/plugins$/u);
+}
+
+test("asks again when a plugin got another part since the question", async ({
+  solo: { page, workspace },
+}) => {
+  const repo = newRepo();
+  await publish(page, repo, "office", ["letters"], true);
+  await lookAt(page, workspace, repo);
+  await install(page);
+  await page.getByRole("button", { name: "Remove office" }).click();
+  const question = page.getByRole("alertdialog");
+  await expect(question.getByText("Everyone loses 1 skill.")).toBeVisible();
+
+  const other = await page.context().newPage();
+  await lookAt(other, workspace, repo);
+  await other.getByRole("switch", { name: "Add server Mail" }).click();
+  await install(other);
+
+  await question.getByRole("button", { name: "Remove plugin" }).press("Enter");
+  await expect(question.getByText("This changed in another tab")).toBeVisible();
+  await expect(question.getByText("Everyone loses 1 skill and 1 MCP server.")).toBeVisible();
+  // A second Enter must not go ahead without a look at the new question.
+  await expect(question.getByRole("button", { name: "Remove plugin" })).not.toBeFocused();
+  await other.reload();
+  await expect(other.getByRole("link", { name: "Mail", exact: true })).toBeVisible();
+  await question.getByRole("button", { name: "Remove plugin" }).click();
+  await expect(page.getByText("No plugins yet")).toBeVisible();
+});

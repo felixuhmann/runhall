@@ -91,6 +91,7 @@ import {
   installSkillsInput,
   plugin,
   previewSkillsInput,
+  removePluginInput,
   restoreSkillInput,
   saveSkillInput,
   setSkillForAllInput,
@@ -171,13 +172,14 @@ export const endpoints = {
     output: z.array(plugin),
   },
   /**
-   * Archives its skills and removes its servers with all their accounts. Answers `forbidden` when it
-   * has a server that the caller may not remove.
+   * Archives its skills and removes its servers with all their accounts. Answers `changed_elsewhere`
+   * when these are not the parts that the person saw, and `forbidden` when it has a server that the
+   * caller may not remove.
    */
   removePlugin: {
     method: "DELETE",
     path: `${workspacePath}/plugins/:pluginId`,
-    input: nothing,
+    input: removePluginInput,
     output: nothing,
   },
   connectAccount: {

@@ -175,10 +175,11 @@ function RemovePlugin({ plugin }: { plugin: Plugin }) {
   const { workspace } = useShell();
   const [isAsking, setIsAsking] = useState(false);
   const { id, name, isMine, servers, agents } = plugin;
-  const remove = useChange(workspace.id, () =>
-    call(endpoints.removePlugin, { workspaceId: workspace.id, pluginId: id }, null),
-  );
   const skills = plugin.skills.filter(({ isArchived }) => !isArchived);
+  const parts = [...skills, ...servers].map((part) => part.id);
+  const remove = useChange(workspace.id, () =>
+    call(endpoints.removePlugin, { workspaceId: workspace.id, pluginId: id }, { parts }),
+  );
   const forAll = skills.filter((skill) => skill.forAll);
   const lines = [
     { title: "Skills", items: skills, text: "Archived. You can bring them back one by one." },
@@ -198,6 +199,8 @@ function RemovePlugin({ plugin }: { plugin: Plugin }) {
         <Trash2 aria-hidden />
       </Button>
       <Confirm
+        // Other parts make it another question, which begins with Cancel again.
+        key={parts.join()}
         icon={Trash2}
         isOpen={isAsking}
         onOpenChange={setIsAsking}

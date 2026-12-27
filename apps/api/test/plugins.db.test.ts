@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { endpoints } from "@company/shared";
-import type { PickedModel, InstallSkillsInput, PreviewSkillsInput } from "@company/shared";
+import type { InstallSkillsInput, PickedModel, Plugin, PreviewSkillsInput } from "@company/shared";
 import { beforeAll, expect, it } from "vite-plus/test";
 import { gitHub, outcome, problem } from "./harness.ts";
 import type { Person } from "./harness.ts";
@@ -69,8 +69,15 @@ const one = async (name: string, person = mira) => {
   }
   return plugin;
 };
-const remove = (pluginId: string, person = mira) =>
-  person.call(endpoints.removePlugin, { workspaceId, pluginId }, null);
+/** The parts that someone loses with it. */
+const partsOf = ({ skills, servers }: Plugin) =>
+  [...skills.filter(({ isArchived }) => !isArchived), ...servers].map(({ id }) => id);
+const remove = (plugin: Plugin, person = mira) =>
+  person.call(
+    endpoints.removePlugin,
+    { workspaceId, pluginId: plugin.id },
+    { parts: partsOf(plugin) },
+  );
 const names = (parts: Array<{ name: string }>) => parts.map(({ name }) => name);
 const serversNow = async () => names(await mira.ask(endpoints.mcpServers, { workspaceId }, null));
 
@@ -104,10 +111,10 @@ it("adds a plugin from GitHub with its parts, and takes all of them away togethe
   expect((await one(plugin)).agents).toMatchObject([{ id: agentId }]);
   expect((await one(plugin, jay)).agents).toEqual([]);
 
-  await expect(outcome(remove(found.id, jay))).resolves.toEqual(problem(403, "forbidden"));
+  await expect(outcome(remove(found, jay))).resolves.toEqual(problem(403, "forbidden"));
   expect(await one(plugin)).toMatchObject({ skills: [{ isArchived: false }] });
   for (let attempt = 0; attempt < 2; attempt++) {
-    expect((await remove(found.id)).status).toBe(200);
+    expect((await remove(found)).status).toBe(200);
   }
   expect(await named(plugin)).toEqual([]);
   expect(await listed(mira, workspaceId)).not.toContain(skill);
@@ -265,15 +272,37 @@ it("keeps the rest when one part is removed alone, and goes with its last part",
   expect(await named(only)).toEqual([]);
 });
 
+it("removes only what the person was shown", async () => {
+  const [plugin, skill, server] = [unique(), unique(), unique()];
+  const from = upload(pluginFiles(plugin, { [skill]: "Go" }, [server]));
+  await add(from, { only: [skill] });
+  const shown = await one(plugin);
+  const skillId = shown.skills[0]!.id;
+  await add(from);
+  const changed = problem(409, "changed_elsewhere");
+  await expect(outcome(remove(shown))).resolves.toEqual(changed);
+  await expect(outcome(remove(shown, jay))).resolves.toEqual(changed);
+  expect(await serversNow()).toContain(server);
+
+  await mira.ask(endpoints.archiveSkill, { workspaceId, skillId }, null);
+  const less = await one(plugin);
+  await mira.ask(endpoints.unarchiveSkill, { workspaceId, skillId }, null);
+  await expect(outcome(remove(less))).resolves.toEqual(changed);
+  expect(await listed(mira, workspaceId)).toContain(skill);
+  const now = await one(plugin);
+  expect((await remove(now)).status).toBe(200);
+  expect((await remove(shown)).status).toBe(200);
+});
+
 it("lets a member update and remove a plugin that has only skills", async () => {
   const [plugin, skill] = [unique(), unique()];
   await add(upload(pluginFiles(plugin, { [skill]: "One" })));
   await add(upload(pluginFiles(plugin, { [skill]: "Two" })), { person: jay });
-  const { id, skills } = await one(plugin);
+  const updated = await one(plugin);
   await expect(
-    jay.ask(endpoints.skill, { workspaceId, skillId: skills[0]!.id }, null),
+    jay.ask(endpoints.skill, { workspaceId, skillId: updated.skills[0]!.id }, null),
   ).resolves.toMatchObject({ version: 2 });
-  expect((await remove(id, jay)).status).toBe(200);
+  expect((await remove(updated, jay)).status).toBe(200);
   expect(await named(plugin)).toEqual([]);
 });
 
@@ -289,7 +318,7 @@ it("keeps a Mine plugin to its person, and its servers in one for everyone", asy
   expect(await named(plugin, jay)).toEqual([ours]);
 
   // For somebody else there is nothing to remove.
-  expect((await remove(mine!.id, jay)).status).toBe(200);
+  expect((await remove(mine!, jay)).status).toBe(200);
   expect(await named(plugin)).toEqual(both);
   await mira.ask(endpoints.makeTeamSkill, { workspaceId, skillId: mine!.skills[0]!.id }, null);
   expect(await named(plugin)).toEqual([ours]);

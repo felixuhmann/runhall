@@ -73,10 +73,12 @@ const inputs = (
   connectionId: string,
   grantRevision: string,
   helperId: string,
+  pluginPart: string,
 ) =>
   new Map<string, unknown>([
     ["readThread", { through: "2026-12-27T09:00:00.000Z" }],
     ["addServer", mail],
+    ["removePlugin", { parts: [pluginPart] }],
     [
       "connectAccount",
       {
@@ -315,7 +317,8 @@ async function world() {
     },
   );
   const [plugin] = await owner.ask(endpoints.plugins, { workspaceId }, null);
-  if (!plugin) {
+  const pluginPart = plugin?.skills[0]?.id;
+  if (!plugin || !pluginPart) {
     throw new Error("Missing plugin");
   }
   // The computer it went to is gone.
@@ -381,6 +384,7 @@ async function world() {
   return {
     serverId,
     pluginId: plugin.id,
+    pluginPart,
     grantRevision,
     workspaceId,
     userId: bystander.id,
@@ -412,12 +416,12 @@ type World = Awaited<ReturnType<typeof world>>;
 function inputFor(
   name: string,
   endpoint: Endpoint,
-  { workspaceId, userId, connectionId, grantRevision, helperId }: World,
+  { workspaceId, userId, connectionId, grantRevision, helperId, pluginPart }: World,
 ) {
   const input =
     endpoint.input.type === "null"
       ? null
-      : inputs(workspaceId, userId, connectionId, grantRevision, helperId).get(name);
+      : inputs(workspaceId, userId, connectionId, grantRevision, helperId, pluginPart).get(name);
   if (input === undefined) {
     throw new Error("Add a valid input for " + name);
   }
