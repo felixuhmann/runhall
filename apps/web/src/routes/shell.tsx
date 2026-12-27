@@ -35,9 +35,9 @@ function useSignInNotice() {
       return;
     }
     if (status === "connected") {
-      toast.success("Account connected.");
+      toast.success("Account connected.", { id: "tool-sign-in" });
     } else {
-      toast.error("Sign-in did not finish. Your account has not changed.");
+      toast.error("Sign-in did not finish. Your account has not changed.", { id: "tool-sign-in" });
     }
     const next = new URLSearchParams(params);
     next.delete("sign-in");
