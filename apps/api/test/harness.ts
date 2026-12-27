@@ -608,6 +608,10 @@ export function stored(workspaceId: string) {
       where: { workspaceId },
       orderBy: [{ issueId: "asc" }, { userId: "asc" }],
     }),
+    relations: await tx.issueRelation.findMany({
+      where: { workspaceId },
+      orderBy: [{ source: "asc" }, { kind: "asc" }, { target: "asc" }],
+    }),
     issueCounter: await tx.issueCounter.findUnique({ where: { workspaceId } }),
     skills: await tx.skill.findMany({
       where: { workspaceId },

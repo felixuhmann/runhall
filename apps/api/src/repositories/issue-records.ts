@@ -1,7 +1,7 @@
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
-import { OPEN_STATUSES, peopleIn, toActivity, workEvent } from "../domain/issue.ts";
-import type { TextLine, WorkEvent } from "../domain/issue.ts";
+import { OPEN_STATUSES, peopleIn, sideAt, toActivity, workEvent } from "../domain/issue.ts";
+import type { Edge, TextLine, WorkEvent } from "../domain/issue.ts";
 import { actorFields, authorOf, namesOf } from "./actor-records.ts";
 import { commentRecords } from "./comment-records.ts";
 
@@ -24,6 +24,8 @@ interface SummaryRow extends Omit<Properties, "assigneeId"> {
   number: number;
   title: string;
   assignee: { userId: string; name: string } | null;
+  parent: number | null;
+  links: Array<{ kind: Exclude<Edge["kind"], "parent">; number: number }>;
   trashedAt: Date | null;
 }
 
@@ -43,13 +45,22 @@ interface IssueRow extends SummaryRow {
   follower: { following: boolean; seen: number } | null;
 }
 
-// The day is read as text, because a `Date` would be a moment in some time zone.
-const summary = Prisma.sql`
-  i."id", i."number", r."title", i."status"::text AS "status", i."priority"::text AS "priority",
+const short = Prisma.sql`
+  i."id", i."number", r."title", i."status"::text AS "status",
   CASE WHEN i."assignee_id" IS NOT NULL THEN json_build_object(
     'userId', i."assignee_id", 'name', person."name"
-  ) END AS "assignee",
-  to_char(i."due_on", 'YYYY-MM-DD') AS "dueOn", i."trashed_at" AS "trashedAt"`;
+  ) END AS "assignee"`;
+// The day is read as text, because a `Date` would be a moment in some time zone.
+const summary = Prisma.sql`${short}, i."priority"::text AS "priority",
+  to_char(i."due_on", 'YYYY-MM-DD') AS "dueOn", i."trashed_at" AS "trashedAt", (
+    SELECT e."target" FROM "issue_relation" e
+    WHERE e."workspace_id" = i."workspace_id" AND e."source" = i."number" AND e."kind" = 'parent'
+  ) AS "parent", (
+    SELECT coalesce(
+      json_agg(json_build_object('kind', e."kind", 'number', e."target") ORDER BY e."kind", e."target"), '[]'
+    ) FROM "issue_relation" e
+    WHERE e."workspace_id" = i."workspace_id" AND e."source" = i."number" AND e."kind" <> 'parent'
+  ) AS "links"`;
 const current = Prisma.sql`
   "issue" i
   JOIN "issue_revision" r
@@ -75,10 +86,14 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
         ON CONFLICT ("workspace_id") DO UPDATE SET "last" = "issue_counter"."last"`;
     },
 
-    /** Holds until the transaction ends, so that changes to one issue take turns. */
-    lock: async (number: number) => {
+    /**
+     * Holds until the transaction ends, so that changes to one issue take turns. Whoever needs
+     * several takes them at once, and always in the order of their numbers.
+     */
+    lock: async (...numbers: Array<number>) => {
       await tx.$queryRaw`
-        SELECT 1 FROM "issue" WHERE "workspace_id" = ${workspaceId}::uuid AND "number" = ${number} FOR UPDATE`;
+        SELECT 1 FROM "issue" WHERE "workspace_id" = ${workspaceId}::uuid AND "number" = ANY(${numbers}::int[])
+        ORDER BY "number" FOR UPDATE`;
     },
 
     /** Also returns an issue in Trash. */
@@ -180,6 +195,62 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
         where: { workspaceId, id },
         data: { ...values, ...(dueOn !== undefined && { dueOn: dueOn && new Date(dueOn) }) },
       });
+    },
+
+    /**
+     * Marks issues as changed, so that every list hears of it. For whatever the short form of an issue
+     * shows and its row does not hold. Needs the lock of each issue, or the workspace alone.
+     */
+    touch: async (ids: Array<string>) => {
+      await tx.$executeRaw`
+        UPDATE "issue" SET "revision" = "revision"
+        WHERE "workspace_id" = ${workspaceId}::uuid AND "id" = ANY(${ids}::uuid[])`;
+    },
+
+    relate: async (edge: Edge) => {
+      await tx.issueRelation.createMany({ data: { workspaceId, ...edge } });
+    },
+
+    unrelate: async (edge: Edge) => {
+      await tx.issueRelation.deleteMany({ where: { workspaceId, ...edge } });
+    },
+
+    isRelated: async (edge: Edge) =>
+      (await tx.issueRelation.count({ where: { workspaceId, ...edge } })) > 0,
+
+    /**
+     * Whether relations of one kind lead from an issue to another. Also through Trash, because an
+     * issue there can come back, but not through one whose 30 days are over.
+     */
+    leads: async (kind: Edge["kind"], from: number, to: number) => {
+      const [{ leads }] = await tx.$queryRaw<[{ leads: boolean }]>`
+        WITH RECURSIVE reached("number") AS (
+          SELECT ${from}::int
+          UNION
+          SELECT e."target" FROM "issue_relation" e
+          JOIN reached ON reached."number" = e."source"
+          JOIN "issue" i ON i."workspace_id" = e."workspace_id" AND i."number" = e."target"
+          WHERE e."workspace_id" = ${workspaceId}::uuid AND e."kind" = ${kind}::issue_relation_kind
+        )
+        SELECT EXISTS (SELECT 1 FROM reached WHERE "number" = ${to}) AS "leads"`;
+      return leads;
+    },
+
+    /** Both directions, without issues in Trash. */
+    related: async (number: number) => {
+      const rows = await tx.$queryRaw<
+        Array<Pick<SummaryRow, "id" | "number" | "title" | "status" | "assignee"> & Edge>
+      >`
+        SELECT ${short}, e."source", e."kind"::text AS "kind", e."target" FROM ${current}
+        JOIN "issue_relation" e ON e."workspace_id" = i."workspace_id"
+          AND i."number" = CASE WHEN e."source" = ${number} THEN e."target" ELSE e."source" END
+        WHERE e."workspace_id" = ${workspaceId}::uuid AND ${number} IN (e."source", e."target")
+          AND i."trashed_at" IS NULL
+        ORDER BY i."number", e."kind"`;
+      return rows.map(({ source, kind, target, ...issue }) => ({
+        side: sideAt(number, { source, kind, target }),
+        issue,
+      }));
     },
 
     setTrashedAt: async (id: string, trashedAt: Date | null) => {

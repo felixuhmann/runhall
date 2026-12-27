@@ -9,6 +9,8 @@ import type {
   TrashedIssue,
 } from "@company/shared";
 import { daysLeft, nextRevision } from "../domain/page.ts";
+import { edgeAt, sideAt } from "../domain/issue.ts";
+import type { Edge } from "../domain/issue.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { enter } from "./gate.ts";
 import type { Entry } from "./gate.ts";
@@ -31,7 +33,19 @@ const toSummary = ({
   priority,
   assignee,
   dueOn,
-}: SummaryRow): IssueSummary => ({ id, number, title, status, priority, assignee, dueOn });
+  parent,
+  links,
+}: SummaryRow): IssueSummary => ({
+  id,
+  number,
+  title,
+  status,
+  priority,
+  assignee,
+  dueOn,
+  parent,
+  links,
+});
 
 const describe = async ({ records }: Entry, row: IssueRow): Promise<Issue> => ({
   ...toSummary(row),
@@ -42,6 +56,7 @@ const describe = async ({ records }: Entry, row: IssueRow): Promise<Issue> => ({
     at: row.savedAt.toISOString(),
   },
   activity: await records.issues.activity(row.id),
+  related: await records.issues.related(row.number),
   news: row.news,
   following: row.follower?.following ?? false,
   seen: row.follower?.seen ?? null,
@@ -89,7 +104,9 @@ export function listIssues(
 
 /**
  * Takes the counter before it looks for the ID. So of two requests with one ID the second finds the
- * issue, and a request that fails gives its number back.
+ * issue, and a request that fails gives its number back. The parent is locked before the counter,
+ * because nobody waits for an issue while others wait for a number. No loop is possible, because
+ * nothing points to a new issue.
  */
 export function createIssue(
   { database }: Runtime,
@@ -99,6 +116,9 @@ export function createIssue(
 ): Promise<Issue> {
   return enter(database, { userId: actor.id, workspaceId, lock: "shared" }, async (entry) => {
     const { issues, comments } = entry.records;
+    if (input.parent !== null) {
+      await issues.lock(input.parent);
+    }
     await issues.lockCounter();
     const known = await issues.find({ id: input.id });
     if (known?.trashedAt) {
@@ -108,6 +128,9 @@ export function createIssue(
       return describe(entry, known);
     }
     await checkAssignee(entry.records, input.assigneeId);
+    if (input.parent !== null) {
+      await checkOther(entry.records, input.parent);
+    }
     const number = await issues.create(actor.id, input);
     await comments.follow(input.id, [actor.id], 0);
     if (input.assigneeId !== null && input.assigneeId !== actor.id) {
@@ -116,6 +139,9 @@ export function createIssue(
         from: null,
         to: input.assigneeId,
       });
+    }
+    if (input.parent !== null) {
+      await saveEdge(entry.records, actor, parentOf(number, input.parent), true);
     }
     return describeNow(entry, number);
   });
@@ -156,6 +182,58 @@ export function saveIssueText(
   });
 }
 
+/** What an issue is linked to has to be there, and not in Trash. */
+async function checkOther({ issues }: WorkspaceRecords, number: number) {
+  const other = await issues.find({ number });
+  if (!other || other.trashedAt) {
+    throw new Problem("invalid");
+  }
+}
+
+const parentOf = (number: number, parent: number): Edge => ({
+  source: number,
+  kind: "parent",
+  target: parent,
+});
+
+/**
+ * Adds or removes a relation and says so on both issues, except on one that is about to be purged.
+ * Needs the lock of both.
+ */
+async function saveEdge({ issues }: WorkspaceRecords, actor: Actor, edge: Edge, added: boolean) {
+  await (added ? issues.relate(edge) : issues.unrelate(edge));
+  const { source, target } = edge;
+  for (const [number, other] of [
+    [source, target],
+    [target, source],
+  ] as const) {
+    const issue = await issues.find({ number });
+    if (issue) {
+      const detail = { side: sideAt(number, edge), number: other, added };
+      await issues.record(actor.id, issue.id, { kind: "link", detail });
+      if (number === source) {
+        await issues.touch([issue.id]);
+      }
+    }
+  }
+}
+
+/**
+ * Needs the workspace alone. Two changes that each look fine can close a loop together, also when
+ * they have no issue in common.
+ */
+async function addEdge(records: WorkspaceRecords, actor: Actor, edge: Edge, other: number) {
+  const { source, kind, target } = edge;
+  if (await records.issues.leads(kind, target, source)) {
+    throw new Problem("issue_loop");
+  }
+  await checkOther(records, other);
+  await saveEdge(records, actor, edge, true);
+}
+
+type LinkChange = Extract<ChangeIssueInput, { property: "parent" | "relation" }>;
+type ValueChange = Exclude<ChangeIssueInput, LinkChange>;
+
 const COLUMNS = {
   status: "status",
   priority: "priority",
@@ -171,7 +249,7 @@ async function recordChange(
   { issues, comments }: WorkspaceRecords,
   actor: Actor,
   issueId: string,
-  { property, from, to }: ChangeIssueInput,
+  { property, from, to }: ValueChange,
 ) {
   const event = { kind: property, detail: { from, to } };
   const assigneeId = property === "assignee" ? to : null;
@@ -187,16 +265,18 @@ async function recordChange(
   }
 }
 
+const originalOf = ({ links }: IssueRow) => links.find(({ kind }) => kind === "duplicate")?.number;
+
 /**
  * Compares and writes one property. Needs the lock of the issue and its row as it is under that lock,
  * so of two changes to one property the second sees the first. The value and its line in the activity
- * are saved together or not at all.
+ * are saved together or not at all. An issue that is no duplicate any more loses its original.
  */
 async function applyChange(
   records: WorkspaceRecords,
   actor: Actor,
   row: IssueRow,
-  input: ChangeIssueInput,
+  input: ValueChange,
 ) {
   const { property, from, to } = input;
   const column = COLUMNS[property];
@@ -214,6 +294,78 @@ async function applyChange(
   if (property === "status" && isOpen(to) && !isOpen(from)) {
     await releaseFormer(records, actor, row);
   }
+  const original = originalOf(row);
+  if (property === "status" && original !== undefined) {
+    await saveEdge(records, actor, edgeAt(row.number, "duplicate_of", original), false);
+  }
+}
+
+/** As `applyChange`, for what links two issues. Needs the workspace alone and the lock of both. */
+async function applyLink(
+  records: WorkspaceRecords,
+  actor: Actor,
+  row: IssueRow,
+  input: LinkChange,
+) {
+  const { number } = row;
+  if (input.property === "parent") {
+    const { from, to } = input;
+    if (row.parent === to) {
+      return;
+    }
+    if (row.parent !== from) {
+      throw new Problem("changed_elsewhere");
+    }
+    if (from !== null) {
+      await saveEdge(records, actor, parentOf(number, from), false);
+    }
+    if (to !== null) {
+      await addEdge(records, actor, parentOf(number, to), to);
+    }
+    return;
+  }
+  const { side, other, from, to } = input;
+  const edge = edgeAt(number, side, other);
+  const isThere = await records.issues.isRelated(edge);
+  if (isThere === to) {
+    return;
+  }
+  const isDuplicate = to && side === "duplicate_of";
+  if (isThere !== from || (isDuplicate && originalOf(row) !== undefined)) {
+    throw new Problem("changed_elsewhere");
+  }
+  if (!to) {
+    await saveEdge(records, actor, edge, false);
+    return;
+  }
+  await addEdge(records, actor, edge, other);
+  if (isDuplicate) {
+    await applyChange(records, actor, row, {
+      property: "status",
+      from: row.status,
+      to: "duplicate",
+    });
+  }
+}
+
+const isLink = (input: ChangeIssueInput): input is LinkChange =>
+  input.property === "parent" || input.property === "relation";
+
+/** Every issue that a change writes to. */
+async function involved({ issues }: WorkspaceRecords, number: number, input: ChangeIssueInput) {
+  switch (input.property) {
+    case "parent":
+      return [number, input.from, input.to].filter((each) => each !== null);
+    case "relation":
+      return [number, input.other];
+    case "status": {
+      const row = input.from === "duplicate" ? await issues.find({ number }) : undefined;
+      const original = row && originalOf(row);
+      return original === undefined ? [number] : [number, original];
+    }
+    default:
+      return [number];
+  }
 }
 
 export function changeIssue(
@@ -222,9 +374,16 @@ export function changeIssue(
   { workspaceId, number }: Target,
   input: ChangeIssueInput,
 ): Promise<Issue> {
-  return enter(database, { userId: actor.id, workspaceId, lock: "shared" }, async (entry) => {
-    await entry.records.issues.lock(number);
-    await applyChange(entry.records, actor, await liveIssue(entry, number), input);
+  const isAlone =
+    isLink(input) || (input.property === "status" && [input.from, input.to].includes("duplicate"));
+  const lock = isAlone ? true : "shared";
+  return enter(database, { userId: actor.id, workspaceId, lock }, async (entry) => {
+    const { records } = entry;
+    await records.issues.lock(...(await involved(records, number, input)));
+    const row = await liveIssue(entry, number);
+    await (isLink(input)
+      ? applyLink(records, actor, row, input)
+      : applyChange(records, actor, row, input));
     return describeNow(entry, number);
   });
 }

@@ -19,6 +19,8 @@ const issue = (number: number, rest: Partial<IssueSummary> = {}): IssueSummary =
   priority: "none",
   assignee: null,
   dueOn: null,
+  parent: null,
+  links: [],
   ...rest,
 });
 const mira = { userId: "mira", name: "Mira" };
@@ -132,8 +134,10 @@ it("says what a property was, if it was anything", () => {
     { ...line("Mira"), kind: "due" as const, from: null, to: `${now}-01-05` },
     { ...line("Mira"), kind: "due" as const, from: `${now}-01-05`, to: `${now}-02-07` },
     { ...line("Mira"), kind: "due" as const, from: "2020-03-19", to: null },
+    { ...line("Mira"), kind: "link" as const, side: "parent" as const, number: 2, added: true },
+    { ...line("Mira"), kind: "link" as const, side: "blocks" as const, number: 3, added: false },
   ];
-  expect(lines.map((each) => describeActivity(each))).toEqual([
+  expect(lines.map((each) => describeActivity(each, "FOR"))).toEqual([
     "Mira moved it from To do to Done",
     "Mira set priority to High",
     "Mira changed priority from High to Medium",
@@ -143,6 +147,8 @@ it("says what a property was, if it was anything", () => {
     "Mira set the due day to 5 January",
     "Mira changed the due day from 5 January to 7 February",
     "Mira removed the due day of 19 Mar 2020",
+    "Mira made this a sub-issue of FOR-2",
+    "Mira marked this as no longer blocking FOR-3",
   ]);
 });
 
@@ -154,17 +160,32 @@ it("says who changed the same property last", () => {
     { ...line("Sam"), kind: "status" as const, from: "todo" as const, to: "done" as const },
     { ...line("Ana"), kind: "assignee_left" as const, who: { userId: "sam", name: "Sam" } },
     { ...line("Kim"), kind: "due" as const, from: "2020-03-19", to: null },
+    { ...line("Ana"), kind: "link" as const, side: "parent" as const, number: 2, added: true },
+    { ...line("Sam"), kind: "link" as const, side: "child" as const, number: 3, added: true },
+    {
+      ...line("Kim"),
+      kind: "link" as const,
+      side: "duplicate_of" as const,
+      number: 4,
+      added: true,
+    },
   ];
-  expect(describeConflict("priority", activity)).toBe(
+  expect(describeConflict("priority", activity, "FOR")).toBe(
     "Ana set priority to High. Your change was not saved.",
   );
-  expect(describeConflict("status", activity)).toBe(
+  expect(describeConflict("status", activity, "FOR")).toBe(
     "Sam moved it to Done. Your change was not saved.",
   );
-  expect(describeConflict("assignee", activity)).toBe(
+  expect(describeConflict("assignee", activity, "FOR")).toBe(
     "Sam left the workspace, so this issue has no assignee. Your change was not saved.",
   );
-  expect(describeConflict("due", activity)).toBe(
+  expect(describeConflict("due", activity, "FOR")).toBe(
     "Kim removed the due day. Your change was not saved.",
+  );
+  expect(describeConflict("parent", activity, "FOR")).toBe(
+    "Ana made this a sub-issue of FOR-2. Your change was not saved.",
+  );
+  expect(describeConflict("relation", activity, "FOR")).toBe(
+    "Kim marked this as a duplicate of FOR-4. Your change was not saved.",
   );
 });

@@ -86,6 +86,7 @@ function NewIssueForm({ start, view, onClose }: Props) {
     ...start,
     priority: "none",
     dueOn: null,
+    parent: null,
   });
   const [isAnother, setIsAnother] = useState(false);
   const [problem, setProblem] = useState<{ title?: string; form?: string }>({});

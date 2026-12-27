@@ -52,6 +52,7 @@ async function add(
       priority: "none",
       assigneeId: null,
       dueOn: null,
+      parent: null,
       ...input,
     },
   );

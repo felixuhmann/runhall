@@ -44,6 +44,7 @@ async function seed(page: Page, workspace: string, title = "Fix the invoice") {
       priority: "none",
       assigneeId: null,
       dueOn: null,
+      parent: null,
     },
   );
   const target = { workspaceId, number: String(number) };

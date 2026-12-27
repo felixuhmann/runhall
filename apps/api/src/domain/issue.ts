@@ -1,5 +1,13 @@
-import { day, isOpen, issuePriority, issueStatus, mentionedIn, uuid } from "@company/shared";
-import type { IssueActivity, IssueComment } from "@company/shared";
+import {
+  day,
+  isOpen,
+  issuePriority,
+  issueSide,
+  issueStatus,
+  mentionedIn,
+  uuid,
+} from "@company/shared";
+import type { IssueActivity, IssueComment, IssueSide, RelationSide } from "@company/shared";
 import { z } from "zod";
 
 /** What stands before the numbers of a new workspace: the first letters of its name. */
@@ -13,6 +21,36 @@ export function prefixFor(name: string): string {
 
 export const OPEN_STATUSES = issueStatus.options.filter(isOpen);
 
+const SIDES = {
+  parent: ["parent", "child"],
+  blocks: ["blocks", "blocked_by"],
+  related: ["related", "related"],
+  duplicate: ["duplicate_of", "duplicated_by"],
+} as const;
+/** One relation as it is stored, by the numbers of the issue that points and the one it points to. */
+export interface Edge {
+  source: number;
+  kind: keyof typeof SIDES;
+  target: number;
+}
+
+export function edgeAt(number: number, side: RelationSide, other: number): Edge {
+  switch (side) {
+    case "blocks":
+      return { source: number, kind: "blocks", target: other };
+    case "blocked_by":
+      return { source: other, kind: "blocks", target: number };
+    case "related":
+      return { source: Math.min(number, other), kind: "related", target: Math.max(number, other) };
+    case "duplicate_of":
+      return { source: number, kind: "duplicate", target: other };
+  }
+}
+
+/** What the other issue of a relation is to this one. */
+export const sideAt = (number: number, { source, kind }: Edge): IssueSide =>
+  SIDES[kind][source === number ? 0 : 1];
+
 const change = <Value extends z.ZodType>(value: Value) => z.object({ from: value, to: value });
 /** What is kept of a change. Titles and texts have versions, and the first one says who began. */
 export const workEvent = z.discriminatedUnion("kind", [
@@ -21,6 +59,10 @@ export const workEvent = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("assignee"), detail: change(uuid.nullable()) }),
   z.object({ kind: z.literal("due"), detail: change(day.nullable()) }),
   z.object({ kind: z.literal("assignee_left"), detail: z.object({ userId: uuid }) }),
+  z.object({
+    kind: z.literal("link"),
+    detail: z.object({ side: issueSide, number: z.int(), added: z.boolean() }),
+  }),
   z.object({ kind: z.enum(["trashed", "restored"]), detail: z.object({}) }),
 ]);
 export type WorkEvent = z.infer<typeof workEvent>;
@@ -69,6 +111,8 @@ function ofEvent(
     case "priority":
       return { kind, by, at, ...detail };
     case "due":
+      return { kind, by, at, ...detail };
+    case "link":
       return { kind, by, at, ...detail };
     default:
       return { kind, by, at };

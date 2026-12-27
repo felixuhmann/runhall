@@ -94,7 +94,7 @@ function Property<Value>({
   }, []);
   const describe = (problem: Error, { activity }: Issue) =>
     codeOf(problem) === "changed_elsewhere"
-      ? describeConflict(property, activity)
+      ? describeConflict(property, activity, workspace.issuePrefix)
       : explain(problem);
   const { mutate, reset, variables, isPending, error } = useIssueChange(
     workspace.id,

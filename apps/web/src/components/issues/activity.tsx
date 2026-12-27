@@ -4,6 +4,7 @@ import {
   Bell,
   BellRing,
   Calendar,
+  Link2,
   Pencil,
   Plus,
   Send,
@@ -36,6 +37,7 @@ const icons: Record<Exclude<IssueEvent["kind"], "status" | "priority">, LucideIc
   assignee: UserRound,
   due: Calendar,
   assignee_left: UserMinus,
+  link: Link2,
   trashed: Trash2,
   restored: Undo2,
 };
@@ -52,13 +54,14 @@ function LineIcon({ line }: { line: IssueEvent }) {
 }
 
 function EventLine({ line }: { line: IssueEvent }) {
+  const { workspace } = useShell();
   return (
     <div className="flex gap-3">
       <span className="flex h-5 w-6 shrink-0 items-center justify-center">
         <LineIcon line={line} />
       </span>
       <span className="min-w-0 wrap-anywhere">
-        {describeActivity(line)}
+        {describeActivity(line, workspace.issuePrefix)}
         {" · "}
         <time dateTime={line.at} title={formatInstant(line.at)}>
           {formatAgo(line.at)}

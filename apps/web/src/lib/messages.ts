@@ -47,6 +47,7 @@ const problems: Record<Exclude<ProblemCode, BudgetUsedUp["kind"]>, string> = {
   request_open: "A request is still open in this thread. Answer it first.",
   still_working: "Agents still work in this thread. Settle it when they are done.",
   page_loop: "A page cannot go below itself.",
+  issue_loop: "This would link an issue back to itself.",
   wrong_account: "This invitation is for a different email address.",
   mail_failed: "The email was not sent. Try again.",
   invite_only: "Only invited people can create an account here. Ask for an invitation.",

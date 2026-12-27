@@ -74,6 +74,7 @@ const newIssue = () => ({
   priority: "none" as const,
   assigneeId: null,
   dueOn: null,
+  parent: null,
 });
 
 /** Valid input for each endpoint that takes any. An endpoint missing here fails its test. */

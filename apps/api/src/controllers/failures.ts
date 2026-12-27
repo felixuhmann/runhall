@@ -18,6 +18,7 @@ const statuses = {
   still_working: 409,
   request_open: 409,
   page_loop: 409,
+  issue_loop: 409,
   wrong_account: 409,
   mail_failed: 502,
   invite_only: 403,
