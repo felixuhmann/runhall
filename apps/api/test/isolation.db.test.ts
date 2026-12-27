@@ -219,8 +219,10 @@ async function world() {
       model: { connectionId, model: "works" },
     },
   );
-  const [skillId, installedId] = [randomUUID(), randomUUID()];
+  const [skillId, learnedId, installedId] = [randomUUID(), randomUUID(), randomUUID()];
   await owner.ask(endpoints.createSkill, { workspaceId, skillId }, teamReport);
+  const learned = { ...report, name: "learned", isMine: true };
+  await owner.ask(endpoints.createSkill, { workspaceId, skillId: learnedId }, learned);
   // As if an agent had saved the version that is there.
   const { run } = await owner.ask(endpoints.conversation, { workspaceId, conversationId }, null);
   await unrestricted((tx) =>
@@ -233,9 +235,9 @@ async function world() {
         kind: "learned",
         words: "",
         content: {
-          name: report.name,
+          name: learned.name,
           reason: "Asked",
-          change: { of: "skill", skillId, file: null, from: 1, to: 1, isNew: false },
+          change: { of: "skill", skillId: learnedId, file: null, from: 1, to: 1, isNew: false },
         },
       },
     }),

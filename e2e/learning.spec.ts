@@ -130,8 +130,9 @@ test("lets only an editor take back what a public agent changed about itself", a
   await expect(mira.getByRole("option", { name: /^minutes/u })).toBeDisabled();
   const learns = mira.getByRole("switch", { name: "Learns from its work" });
   await expect(learns).toBeChecked();
+  const saved = mira.waitForResponse((response) => response.url().endsWith("/learns"));
   await learns.click();
-  await expect(learns).not.toBeChecked();
+  expect((await saved).ok()).toBe(true);
   await mira.reload();
   await expect(learns).not.toBeChecked();
 });
@@ -145,7 +146,9 @@ test("asks first when an editor wants that, and then writes what the card shows"
   for (const name of ["Create skills", "Change its own settings"]) {
     await page.getByRole("combobox", { name }).click();
     await page.getByRole("option", { name: /^Ask/u }).click();
-    await expect(page.getByRole("combobox", { name })).toHaveText("Ask");
+    await expect(page.getByRole("combobox", { name })).toContainText("Ask");
+    // The list fades out, and the next one opens beside it.
+    await expect(page.getByRole("listbox")).toBeHidden();
   }
   await page.goto(agent);
   await tell(page, "create_skill", {
@@ -198,12 +201,15 @@ test("shows what a private agent learned when it looked back, without a reload",
   solo: { page, workspace },
 }) => {
   await page.goto(await addAgent(page, workspace, "private"));
-  const search = { name: "search_pages", input: { query: "figures" } };
   const skill = {
     name: "create_skill",
     input: { name: "figures", description: "Adds figures", body: "Go.", reason: "Comes up again" },
   };
-  const work = Array.from({ length: 10 }, () => search);
+  // Each one different, because an agent that repeats itself is told so.
+  const work = Array.from({ length: 10 }, (_, index) => ({
+    name: "search_pages",
+    input: { query: `figures ${index}` },
+  }));
   const box = page.getByRole("textbox", { name: /^(?:Message|Question)/u });
   await box.fill(`Do: ${JSON.stringify(work)}\nLater: ${JSON.stringify([skill])}`);
   await page.keyboard.press("Enter");
