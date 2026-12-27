@@ -198,6 +198,8 @@ export function mailServer() {
             ...result,
             resultType: "complete",
             _meta: {
+              ...(method === "resources/read" &&
+                state.answer === "huge-resource" && { unused: "x".repeat(70_000) }),
               "io.modelcontextprotocol/serverInfo": serverInfo,
               "io.modelcontextprotocol/protocolVersion": "2026-07-28",
             },

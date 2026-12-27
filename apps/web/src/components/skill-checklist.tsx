@@ -1,3 +1,4 @@
+import { SkillNeeds } from "@/components/skill-needs";
 import { useQuery } from "@tanstack/react-query";
 import { Blocks } from "lucide-react";
 import { Link } from "react-router";
@@ -70,6 +71,18 @@ export function SkillChecklist({
           </CommandGroup>
         </Checklist>
       ) : null}
+      {isPublic && !agentId ? null : (
+        <SkillNeeds
+          agentId={agentId}
+          names={shown
+            .filter(
+              (skill) =>
+                !skill.isArchived &&
+                (chosen.includes(skill.id) || skill.forAll || isMaker(skill.maker)),
+            )
+            .flatMap((skill) => skill.requires)}
+        />
+      )}
       <FieldDescription>
         {shown.length > 0 ? (
           "The agent knows these from the start and loads one when a task needs it. It can also find other team skills by searching, and people can start any of them with /."

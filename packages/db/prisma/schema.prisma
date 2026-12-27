@@ -1008,7 +1008,7 @@ model RunSkill {
   @@map("run_skill")
 }
 
-/// Addresses never change. Removing a server removes its sign-ins and any unfinished exchanges.
+/// Changing a plugin address replaces the server under the same ID and drops every sign-in.
 model ToolServer {
   workspaceId String         @map("workspace_id") @db.Uuid
   id          String         @db.Uuid
@@ -1016,11 +1016,14 @@ model ToolServer {
   address     String
   headers     String
   plugin      String?
+  origin      String?
+  revision    Int            @default(1)
   workspace   Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   connections Connection[]
   attempts    OAuthAttempt[]
 
   @@id([workspaceId, id])
+  @@unique([workspaceId, plugin, name])
   @@map("tool_server")
 }
 

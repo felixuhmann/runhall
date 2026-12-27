@@ -12,7 +12,7 @@ import type { NoteKey } from "./note-records.ts";
 import { pickedModel, unlessModelRemoved } from "./picked-model.ts";
 import type { PickedModel } from "./picked-model.ts";
 import type { LookBack, Queue } from "./queue.ts";
-import { skillRecords } from "./skill-records.ts";
+import type { skillRecords } from "./skill-records.ts";
 import { threadRecords } from "./thread-records.ts";
 
 export interface RunKey {
@@ -102,9 +102,13 @@ export const OPEN: Array<RunStatus> = ["queued", "running", "paused"];
  * shared ones of public agents they can use, or those a public agent works in. Row-level security
  * leaves out all others.
  */
-export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
+export function runRecords(
+  tx: Transaction,
+  workspaceId: string,
+  queue: Queue,
+  skills: ReturnType<typeof skillRecords>,
+) {
   const threads = threadRecords(tx, workspaceId);
-  const skills = skillRecords(tx, workspaceId);
 
   const held = ({ runId, claim }: Claim) =>
     ({ workspaceId, id: runId, claim, status: "running" }) satisfies Prisma.RunWhereInput;
@@ -185,7 +189,7 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
         ${status === "paused" ? new Date() : null}, ${jobId}::uuid)`;
     await (goesOnFrom ? skills.goOn(runId, goesOnFrom) : skills.begin(runId));
     if (first.kind === "question") {
-      first.content.skills = await skills.start(runId, skillIds);
+      first.content.skills = await skills.start(conversationId, runId, skillIds);
     }
     await append({ conversationId, runId }, first);
     if (jobId) {
@@ -758,7 +762,10 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
 
     /** Needs `hold`, and a run that is under way. */
     addMessage: async (run: RunKey, { skillIds, ...message }: Said) => {
-      const content = { ...message, skills: await skills.start(run.runId, skillIds) };
+      const content = {
+        ...message,
+        skills: await skills.start(run.conversationId, run.runId, skillIds),
+      };
       await append(run, { kind: "message", content });
     },
 
@@ -776,7 +783,12 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
         where: { workspaceId, id: runId },
         data: { jobId, handOffs: 0, status: "queued", reason: null, draft: Prisma.DbNull },
       });
-      const content = { ...said, skills: await skills.start(runId, skillIds), reason, claim };
+      const content = {
+        ...said,
+        skills: await skills.start(conversationId, runId, skillIds),
+        reason,
+        claim,
+      };
       await append({ conversationId, runId }, readEvent({ kind: "continued", content }));
       await queue.add(tx, { workspaceId, conversationId, runId, claim }, jobId, group);
     },

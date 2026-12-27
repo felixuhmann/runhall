@@ -72,7 +72,9 @@ const toolAccount = z.object({
   checkedAt: z.iso.datetime(),
   status: z.enum(["ready", "reconnect"]),
   tools: z.array(toolSummary),
-  skills: z.array(z.object({ name: z.string(), description: z.string() })),
+  skills: z.array(
+    z.object({ name: z.string(), description: z.string(), requires: z.array(z.string()) }),
+  ),
   skillProblem: z.string().nullable(),
 });
 export const toolServer = server.extend({

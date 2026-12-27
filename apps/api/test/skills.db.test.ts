@@ -120,7 +120,7 @@ describe("a skill written by hand", () => {
     const [created, copied, installed] = [unique(), unique(), unique()];
     const target = { workspaceId, skillId: randomUUID() };
     const copy = copyOf(copied);
-    const chosen = [{ id: randomUUID(), path: "" }];
+    const chosen = [{ id: randomUUID(), base: null, path: "" }];
     const from = upload({ "SKILL.md": markdown(installed) });
     for (const send of [
       () =>

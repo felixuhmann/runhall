@@ -4,7 +4,7 @@ import { useMutation } from "@tanstack/react-query";
 import { FileUp, FolderUp, Plus, Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { PendingButton } from "@/components/buttons";
 import { ErrorText, Loading } from "@/components/feedback";
@@ -33,25 +33,33 @@ const ways = [
 export function AddSkill() {
   const { workspace } = useShell();
   const { way = "" } = useParams();
-  const open = ways.find(({ path }) => path === way);
+  const [params] = useSearchParams();
+  const plugin = params.has("plugin");
+  const tabs = plugin ? ways.filter(({ path }) => path !== "write") : ways;
+  const open = tabs.find(({ path }) => path === way);
   if (!open) {
     return <UnknownScreen />;
   }
   const base = `${skillsPath(workspace.id)}/new`;
   return (
     <Screen
-      title="Add skill"
+      title={plugin ? "Add plugin" : "Add skill"}
       workspace={workspace.name}
       trail={[{ label: "Skills", to: skillsPath(workspace.id) }]}
     >
       <Tabs value={open.path}>
         <TabsList>
-          {ways.map(({ path, label }) => (
+          {tabs.map(({ path, label }) => (
             <TabsTrigger
               key={path}
               value={path}
               nativeButton={false}
-              render={<Link to={path ? `${base}/${path}` : base} replace />}
+              render={
+                <Link
+                  to={(path ? `${base}/${path}` : base) + (plugin ? "?plugin=1" : "")}
+                  replace
+                />
+              }
             >
               {label}
             </TabsTrigger>
@@ -99,7 +107,9 @@ function Found({ look }: { look: ReturnType<typeof usePreview> }) {
       preview={preview}
       onInstalled={(skills: Array<SkillSummary>, servers) => {
         if (servers.length) {
-          toast.success("Installed. Connect an account to use each server.");
+          toast.success(
+            `Installed ${formatNames([...skills.map(({ name }) => name), ...servers])}. Connect an account to use each server.`,
+          );
           void navigate(`/w/${workspace.id}/connections/servers`);
           return;
         }
@@ -122,6 +132,7 @@ const Explained = ({ children }: { children: ReactNode }) => (
 );
 
 function FromGitHub() {
+  const [params] = useSearchParams();
   const [link, setLink] = useState("");
   const look = usePreview();
   return (
@@ -162,7 +173,7 @@ function FromGitHub() {
               pending={look.isPending}
               disabled={link.trim() === ""}
             >
-              Show skills
+              {params.has("plugin") ? "Show plugin" : "Show skills"}
             </PendingButton>
           </div>
         </fieldset>

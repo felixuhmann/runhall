@@ -151,7 +151,7 @@ const inputs = (memberId: string, connectionId: string, grantRevision: string) =
         from: { kind: "github", source: { ...place, repo: "other" }, commit: otherCommit },
         isMine: false,
         servers: [],
-        skills: [{ id: randomUUID(), path: "" }],
+        skills: [{ id: randomUUID(), base: null, path: "" }],
       },
     ],
     ["stopRun", { runId: randomUUID() }],
@@ -272,7 +272,7 @@ async function world() {
       from: { kind: "github", source: place, commit: firstCommit },
       isMine: false,
       servers: [],
-      skills: [{ id: installedId, path: "" }],
+      skills: [{ id: installedId, base: null, path: "" }],
     },
   );
   await owner.ask(endpoints.checkSkill, { workspaceId, skillId: installedId }, { isAsked: true });

@@ -160,6 +160,12 @@ export const endpoints = {
     input: accountAction,
     output: nothing,
   },
+  connectedNames: {
+    method: "GET",
+    path: `${agentPath}/connected-servers`,
+    input: nothing,
+    output: z.array(z.string()),
+  },
   agentServers: {
     method: "GET",
     path: `${agentPath}/servers`,

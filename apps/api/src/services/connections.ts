@@ -10,6 +10,7 @@ import type {
   ToolServer,
 } from "@company/shared";
 import { z } from "zod";
+import { requiredServers } from "../domain/skill-folder.ts";
 import { openKey, sealKey } from "../domain/sealed-key.ts";
 import type { Grant, Server } from "../repositories/connection-records.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
@@ -17,7 +18,7 @@ import { enter } from "./gate.ts";
 import type { Entry } from "./gate.ts";
 import { Problem } from "./problem.ts";
 import type { Runtime } from "./runtime.ts";
-import { catalog, headerPlace, isRefused, requestTools } from "./tool-gateway.ts";
+import { catalog, headerPlace, isRefused, listCatalog } from "./tool-gateway.ts";
 import {
   authorize,
   callbackPath,
@@ -88,7 +89,7 @@ function view(runtime: Runtime, server: WithAccounts, owner?: ToolOwner): ToolSe
     id,
     address,
     name,
-    plugin: server.plugin,
+    plugin: server.plugin && [server.plugin, server.origin].filter(Boolean).join(" · "),
     fallback: fallback ? summary(fallback) : null,
     accounts: accounts.map((row): ToolAccount => {
       const known = catalog.parse(row.catalog);
@@ -97,9 +98,10 @@ function view(runtime: Runtime, server: WithAccounts, owner?: ToolOwner): ToolSe
         owner: ownerOf(row),
         checkedAt: row.checkedAt.toISOString(),
         tools: z.array(toolSummary).parse(known.tools),
-        skills: known.skills.map(({ frontmatter: { name, description } }) => ({
-          name,
-          description,
+        skills: known.skills.map(({ frontmatter }) => ({
+          name: frontmatter.name,
+          description: frontmatter.description,
+          requires: requiredServers(frontmatter),
         })),
         skillProblem: known.skillProblem,
       };
@@ -168,6 +170,23 @@ export async function agentServers(runtime: Runtime, records: WorkspaceRecords, 
   return servers.map((server) => view(runtime, server, owner));
 }
 
+/** People who use an agent can check requirements without seeing the account or its tools. */
+export function connectedNames(
+  runtime: Runtime,
+  userId: string,
+  { workspaceId, agentId }: { workspaceId: string; agentId: string },
+) {
+  return enter(runtime.database, { workspaceId, userId, lock: "shared" }, async ({ records }) => {
+    const agent = await records.agents.find(agentId);
+    if (!agent?.canUse) {
+      throw new Problem("not_found");
+    }
+    return agent.kind === "public"
+      ? records.actingAs({ agentId }, records.connections.connectedNames)
+      : records.connections.connectedNames();
+  });
+}
+
 export function listServers(
   runtime: Runtime,
   userId: string,
@@ -200,17 +219,19 @@ export async function addServer(
       runtime,
       records,
       { workspaceId, serverId },
-      { ...input, address, plugin: null },
+      { ...input, address, plugin: null, origin: null, revision: 1 },
     );
   });
 }
 
 /** The workspace lock serializes installation with adding or removing a server. */
-export async function saveServer(
+async function saveServer(
   runtime: Runtime,
   records: WorkspaceRecords,
   { workspaceId, serverId }: Target,
-  input: Pick<Server, "address" | "name" | "plugin"> & { headers: Record<string, string> },
+  input: Pick<Server, "address" | "name" | "plugin" | "origin" | "revision"> & {
+    headers: Record<string, string>;
+  },
 ) {
   const server = await records.connections.server(serverId);
   const data = {
@@ -219,6 +240,8 @@ export async function saveServer(
     name: input.name,
     address: input.address,
     plugin: input.plugin,
+    origin: input.origin,
+    revision: input.revision,
   };
   const headers = JSON.stringify(input.headers);
   if (!server) {
@@ -236,6 +259,66 @@ export async function saveServer(
   }
   return null;
 }
+/** The manifest key is the server name. A manual entry needs explicit confirmation before adoption. */
+export function previousServer(servers: Array<Server>, plugin: string, name: string) {
+  const server =
+    servers.find((it) => it.plugin === plugin && it.name === name) ??
+    servers.find((it) => it.plugin === null && it.name === name);
+  if (!server) {
+    return null;
+  }
+  return {
+    id: server.id,
+    revision: server.revision,
+    address: server.address,
+    manual: server.plugin === null,
+  };
+}
+
+/** The workspace lock covers all selected components. A new host must never inherit any sign-ins. */
+export async function installServer(
+  runtime: Runtime,
+  records: WorkspaceRecords,
+  workspaceId: string,
+  input: {
+    plugin: string;
+    origin: string;
+    name: string;
+    address: string;
+    base: { id: string; revision: number } | null;
+  },
+) {
+  const { plugin, origin, name, address, base } = input;
+  const previous = previousServer(await records.connections.pluginServers(), plugin, name);
+  if (previous && !previous.manual && previous.address === address) {
+    return;
+  }
+  if (previous?.id !== base?.id || previous?.revision !== base?.revision) {
+    throw new Problem("changed_elsewhere");
+  }
+  if (previous?.address === address) {
+    await records.connections.setPlugin(previous.id, plugin, origin);
+    return;
+  }
+  if (previous) {
+    // Cascades to all accounts and pending sign-ins, including a different person's private rows.
+    await records.connections.removeServer(previous.id);
+  }
+  await saveServer(
+    runtime,
+    records,
+    { workspaceId, serverId: previous?.id ?? randomUUID() },
+    {
+      name,
+      address,
+      plugin,
+      origin,
+      revision: (previous?.revision ?? 0) + 1,
+      headers: {},
+    },
+  );
+}
+
 export function removeServer(runtime: Runtime, userId: string, { workspaceId, serverId }: Target) {
   return enter(
     runtime.database,
@@ -300,13 +383,20 @@ async function publish(
   scopes: Array<string>,
   signal: AbortSignal,
 ) {
-  const tools = await requestTools(runtime, server, grant.token, signal);
+  const tools = await listCatalog(runtime, server, grant.token, signal);
   const { workspaceId, serverId } = target;
   return enter(runtime.database, { workspaceId, userId, lock: true }, async (entry) => {
-    const { row, repeated } = await checked(entry, serverId, input, {
+    const {
+      row,
+      repeated,
+      server: current,
+    } = await checked(entry, serverId, input, {
       runtime,
       requestId: input.requestId,
     });
+    if (current.headers !== server.headers) {
+      throw new Problem("changed_elsewhere");
+    }
     if (repeated) {
       return;
     }
@@ -396,7 +486,9 @@ export async function beginSignIn(
     JSON.stringify({ ...details, exchange: signIn.exchange }),
   );
   await enter(runtime.database, { workspaceId, userId, lock: true }, async (entry) => {
-    await checked(entry, serverId, input);
+    if ((await checked(entry, serverId, input)).server.headers !== server.headers) {
+      throw new Problem("changed_elsewhere");
+    }
     await entry.records.connections.remember({
       workspaceId,
       serverId,

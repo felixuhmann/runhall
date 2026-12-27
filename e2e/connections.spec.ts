@@ -1,6 +1,7 @@
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { confirm, MODELS, pickModel, test } from "./person.ts";
+import { endpoints } from "../packages/shared/src/index.ts";
+import { callApi, workspaceIn, confirm, MODELS, pickModel, test } from "./person.ts";
 
 async function signIn(page: Page, name: string) {
   const dialog = page.getByRole("dialog");
@@ -124,28 +125,35 @@ test("previews a plugin, adds the selected server and shows its skills separatel
   const repo = "test/plugin-" + crypto.randomUUID();
   const schema = "https://agent-plugins.org/schemas/1.1.0/";
   const url = MODELS + "/mail/skills";
-  const response = await page.request.put(
-    "http://127.0.0.1:" + process.env.E2E_GITHUB_PORT + "/" + repo + "/main",
-    {
-      data: {
-        "plugin.json": JSON.stringify({
-          name: "post-office",
-          $schema: schema + "plugin.schema.json",
-        }),
-        "mcp.json": JSON.stringify({
-          $schema: schema + "mcp.schema.json",
-          mcpServers: { Mail: { type: "streamable-http", url }, Unsupported: { type: "stdio" } },
-        }),
-        "skills/letters/SKILL.md":
-          "---\nname: letters\ndescription: Write letters\n---\nWrite the address.",
+  const publish = async (text: string) => {
+    const response = await page.request.put(
+      "http://127.0.0.1:" + process.env.E2E_GITHUB_PORT + "/" + repo + "/main",
+      {
+        data: {
+          "plugin.json": JSON.stringify({
+            name: "post-office",
+            $schema: schema + "plugin.schema.json",
+          }),
+          "mcp.json": JSON.stringify({
+            $schema: schema + "mcp.schema.json",
+            mcpServers: { Mail: { type: "streamable-http", url }, Unsupported: { type: "stdio" } },
+          }),
+          "skills/letters/SKILL.md":
+            "---\nname: letters\ndescription: Write letters\nrequires: [Mail]\n---\n" + text,
+        },
       },
-    },
-  );
-  expect(response.ok()).toBe(true);
-  await page.goto(workspace + "/connections/servers");
-  await page.getByRole("link", { name: "Add plugin" }).click();
-  await page.getByLabel("Link", { exact: true }).fill("https://github.com/" + repo);
-  await page.getByRole("button", { name: "Show skills" }).click();
+    );
+    expect(response.ok()).toBe(true);
+  };
+  const preview = async () => {
+    await page.goto(workspace + "/connections/servers");
+    await page.getByRole("link", { name: "Add plugin" }).click();
+    await page.getByLabel("Link", { exact: true }).fill("https://github.com/" + repo);
+    await page.getByRole("button", { name: "Show plugin" }).click();
+  };
+  await publish("Write the address.");
+  await preview();
+  await expect(page.getByRole("heading", { name: "Add plugin" })).toBeVisible();
   await expect(page.getByText("Write the address.")).toBeVisible();
   await expect(page.getByText(url)).toBeVisible();
   await expect(page.getByText(/Unsupported/u)).toBeVisible();
@@ -155,12 +163,29 @@ test("previews a plugin, adds the selected server and shows its skills separatel
   await page.getByRole("button", { name: "Install selected" }).click();
   await page.waitForURL(workspace + "/connections/servers");
   await expect(page.getByText(/Plugin · post-office/u)).toBeVisible();
-  await page.getByRole("button", { name: "Connect", exact: true }).first().click();
+  await expect(page.getByText(/Installed letters and Mail/u)).toBeVisible();
+  await preview();
+  await expect(page.getByText("Same", { exact: true })).toHaveCount(2);
+  await expect(page.getByRole("switch", { name: /server Mail/u })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Install selected" })).toBeDisabled();
+  await publish("Write the address and date.");
+  await preview();
+  await expect(page.getByText("Changed", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "See what changes" }).click();
+  await expect(page.getByRole("dialog").getByText(/Write the address and date/u)).toBeVisible();
+  await page.getByRole("button", { name: "Apply update" }).click();
+  await expect(page.getByText("Same", { exact: true })).toHaveCount(2);
+  await page.getByRole("link", { name: "Skills", exact: true }).first().click();
+  await expect(page.getByText("Needs Mail", { exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "letters", exact: true }).click();
+  await expect(page.getByText("Needs Mail", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Connect", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Account name").fill("Personal mail");
   await dialog.getByRole("button", { name: "Continue", exact: true }).click();
-  await expect(page.getByText(/Personal mail/u)).toBeVisible();
-  await page.getByRole("link", { name: "Skills", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText("Needs Mail", { exact: true })).toHaveCount(0);
+  await page.getByRole("link", { name: "Skills", exact: true }).first().click();
   await expect(page.getByRole("link", { name: "letters" })).toBeVisible();
   const server = page.getByRole("region", { name: "From servers" });
   await expect(server.getByText("postage")).toBeVisible();
@@ -171,4 +196,71 @@ test("previews a plugin, adds the selected server and shows its skills separatel
   await page.getByRole("searchbox").fill("rates");
   await expect(server.getByText("postage")).toBeVisible();
   await expect(page.getByRole("link", { name: "letters" })).toHaveCount(0);
+});
+
+test("someone who uses a public agent sees whom to ask for a missing server account", async ({
+  team: { mira, ana, workspace },
+}) => {
+  const workspaceId = workspaceIn(workspace);
+  const serverId = crypto.randomUUID();
+  const agentId = crypto.randomUUID();
+  const id = crypto.randomUUID();
+  await callApi(
+    mira,
+    endpoints.addServer,
+    { workspaceId, serverId },
+    { name: "Gmail", address: MODELS + "/mail/guest", headers: {} },
+  );
+  await callApi(
+    mira,
+    endpoints.installSkills,
+    { workspaceId },
+    {
+      from: {
+        kind: "upload",
+        files: [
+          {
+            path: "SKILL.md",
+            content: btoa(
+              "---\nname: letters\ndescription: Write letters\nmetadata:\n  requires: Gmail\n---\nPost a letter.",
+            ),
+          },
+        ],
+      },
+      skills: [{ id, path: "", base: null }],
+      servers: [],
+      isMine: false,
+    },
+  );
+  await callApi(
+    mira,
+    endpoints.createAgent,
+    { workspaceId, agentId },
+    {
+      name: "Finance",
+      face: "📬",
+      instructions: "Prepare payroll",
+      model: null,
+      skillIds: [id],
+      access: { kind: "public", reads: [], edits: [] },
+    },
+  );
+  const url = workspace + "/connections/skills/" + id + "/agents";
+  await ana.goto(url);
+  await expect(ana.getByText("Needs Gmail")).toBeVisible();
+  await expect(ana.getByText("Ask someone who can edit Finance to connect it.")).toBeVisible();
+  await expect(ana.getByRole("button", { name: "Connect", exact: true })).toHaveCount(0);
+  await mira.goto(url);
+  await mira.getByRole("button", { name: "Connect", exact: true }).click();
+  const dialog = mira.getByRole("dialog", { name: "Connect for Finance" });
+  await dialog.getByLabel("Account name").fill("Finance mail");
+  await dialog.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(mira.getByText("Needs Gmail")).toHaveCount(0);
+  await ana.reload();
+  await expect(ana.getByRole("switch", { name: "Finance" })).toBeVisible();
+  await expect(ana.getByText("Needs Gmail")).toHaveCount(0);
+  await expect(ana.getByText("Finance mail")).toHaveCount(0);
+  await ana.goto(workspace + "/connections/skills/" + id);
+  await expect(ana.getByText("Needs Gmail")).toBeVisible();
 });

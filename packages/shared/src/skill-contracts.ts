@@ -121,6 +121,7 @@ export const skillSource = z.discriminatedUnion("kind", [
 
 const namedAgent = z.object({ id, name: z.string(), face: z.string() });
 export const skillSummary = z.object({
+  requires: z.array(z.string()),
   id,
   name: z.string(),
   description: z.string(),
@@ -189,15 +190,31 @@ export const previewSkillsInput = z.discriminatedUnion("kind", [
 ]);
 const placed = gitHubPlace.extend({ target: z.enum(["tree", "blob", "skill"]) });
 const skipped = z.object({ path: z.string(), reason: z.string() });
+const serverBase = z.object({ id, revision: versionNumber });
 export const skillPreview = z.object({
   plugin: z.string().nullable(),
-  servers: z.array(z.object({ name: z.string(), address: z.string() })),
+  servers: z.array(
+    z.object({
+      name: z.string(),
+      address: z.string(),
+      previous: serverBase.extend({ address: z.string(), manual: z.boolean() }).nullable(),
+    }),
+  ),
   /** What to send back to install exactly what is shown. Null for an upload. */
   gitHub: z.object({ source: placed, commit }).nullable(),
   skills: z.array(
     z.object({
       /** The folder it is in. Empty at the top. */
       path: z.string(),
+      installed: z.array(
+        z.object({
+          id,
+          version: versionNumber,
+          isMine: z.boolean(),
+          archived: z.boolean(),
+          changed: z.boolean(),
+        }),
+      ),
       /** Why it cannot be installed, or null. */
       problem: z.string().nullable(),
       /** Null when it could not be read. */
@@ -205,6 +222,7 @@ export const skillPreview = z.object({
         .object({
           name: z.string(),
           description: z.string(),
+          requires: z.array(z.string()),
           body: z.string(),
           details,
           files: z.array(skillFile),
@@ -223,9 +241,9 @@ export const installSkillsInput = z
       z.object({ kind: z.literal("upload"), files: uploadedFiles }),
     ]),
     isMine: z.boolean(),
-    /** The folders to install, each with a new ID. */
-    skills: z.array(z.object({ id, path: z.string() })).max(100),
-    servers: z.array(z.string()).max(20),
+    /** A fresh ID per folder, or the ID and version of an installed plugin skill. */
+    skills: z.array(z.object({ id, path: z.string(), base: versionNumber.nullable() })).max(100),
+    servers: z.array(z.object({ name: z.string(), base: serverBase.nullable() })).max(20),
   })
   .refine(({ skills, servers }) => skills.length + servers.length > 0);
 

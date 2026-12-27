@@ -464,7 +464,7 @@ describe("what an agent changes", () => {
           from: { kind: "github", source: { ...source, path: "" }, commit },
           isMine: path === own,
           servers: [],
-          skills: [{ id: randomUUID(), path }],
+          skills: [{ id: randomUUID(), base: null, path }],
         },
       );
     }
@@ -507,7 +507,7 @@ describe("what an agent changes", () => {
       const [installed] = await mira.ask(
         endpoints.installSkills,
         { workspaceId },
-        { from, isMine, skills: [{ id: randomUUID(), path }], servers: [] },
+        { from, isMine, skills: [{ id: randomUUID(), base: null, path }], servers: [] },
       );
       const skillId = installed?.id ?? "";
       const agentId = await make(mira, "private", [skillId]);

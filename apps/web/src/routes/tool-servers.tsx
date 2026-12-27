@@ -42,7 +42,7 @@ export function ToolServers() {
               size="sm"
               variant="outline"
               icon={Blocks}
-              to={skillsPath(workspace.id) + "/new"}
+              to={skillsPath(workspace.id) + "/new?plugin=1"}
             >
               Add plugin
             </LinkButton>

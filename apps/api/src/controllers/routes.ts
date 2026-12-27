@@ -31,6 +31,7 @@ import {
   stopTask,
 } from "../services/ask.ts";
 import {
+  connectedNames,
   listServers,
   addServer,
   removeServer,
@@ -215,6 +216,9 @@ export function registerRoutes(
 
   signedIn(endpoints.toolServers, (actor, { params }) =>
     listServers(runtime, actor.id, params.workspaceId),
+  );
+  signedIn(endpoints.connectedNames, (actor, { params }) =>
+    connectedNames(runtime, actor.id, params),
   );
   signedIn(endpoints.agentServers, (actor, { params }) =>
     listServers(runtime, actor.id, params.workspaceId, params.agentId),

@@ -1,5 +1,11 @@
+import { isIP } from "node:net";
 import { createHash, randomBytes } from "node:crypto";
-import { assertUrlIsSafeToFetch, readBodyAsJson, isGuardedFetchError } from "guarded-fetch";
+import {
+  isSafeIpAddress,
+  assertUrlIsSafeToFetch,
+  readBodyAsJson,
+  isGuardedFetchError,
+} from "guarded-fetch";
 import { z } from "zod";
 import { Problem } from "./problem.ts";
 import type { Runtime } from "./runtime.ts";
@@ -26,11 +32,23 @@ export type Credentials = z.infer<typeof credentials>;
 export const digest = (text: string) => createHash("sha256").update(text).digest("base64url");
 const random = () => randomBytes(32).toString("base64url");
 
-export async function safeAddress(runtime: Runtime, address: string) {
+/** A preview must not contact a plugin's hosts, even for DNS. */
+export function addressOf(runtime: Runtime, address: string) {
   const url = new URL(address);
   if (url.username || url.password || url.search || url.hash) {
     throw missing();
   }
+  const host = url.hostname.replaceAll(/^\[|\]$/gu, "");
+  if (
+    !runtime.testToolOrigins.includes(url.origin) &&
+    (url.protocol !== "https:" || (isIP(host) && !isSafeIpAddress(host)))
+  ) {
+    throw missing();
+  }
+  return url;
+}
+export async function safeAddress(runtime: Runtime, address: string) {
+  const url = addressOf(runtime, address);
   if (!runtime.testToolOrigins.includes(url.origin)) {
     await assertUrlIsSafeToFetch(url.href, { httpsOnly: true });
   }

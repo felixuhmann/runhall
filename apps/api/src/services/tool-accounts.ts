@@ -19,7 +19,13 @@ import type { Target, WithAccounts } from "./connections.ts";
 import { enter, enterAs } from "./gate.ts";
 import { Problem, isProblem } from "./problem.ts";
 import type { Runtime } from "./runtime.ts";
-import { catalog, isRefused, requestTools } from "./tool-gateway.ts";
+import {
+  catalog,
+  isRefused,
+  listCatalog,
+  readSkillFile,
+  callTool as sendTool,
+} from "./tool-gateway.ts";
 import type { Outcome, ToolInput } from "./tool-gateway.ts";
 import { issue, requestedScopes } from "./tool-oauth.ts";
 
@@ -237,10 +243,10 @@ export async function changeAccount(
   if (initial) {
     const access = { ...target, reader: { userId }, owner };
     const tools = await withAccount(runtime, access, initial, signal, (server, token) =>
-      requestTools(runtime, server, token, signal),
+      listCatalog(runtime, server, token, signal),
     ).catch(async (error: unknown) => {
       if (isProblem(error) && error.code === "server_unavailable") {
-        await noteOutage(runtime, access, initial);
+        await noteAvailability(runtime, access, initial, false);
       }
       throw error;
     });
@@ -273,14 +279,21 @@ function asAgent(work: AgentWork): Access {
   };
 }
 
-async function noteOutage(runtime: Runtime, target: Access, expected: Expected) {
+const away = "Server unavailable. Refresh its account to try again.";
+
+async function noteAvailability(
+  runtime: Runtime,
+  target: Access,
+  expected: Expected,
+  available: boolean,
+) {
   await locked(runtime, target, expected, async ({ connections }, _server, row) => {
     const saved = catalog.parse(row.catalog);
-    if (saved.skills.length) {
+    if (saved.skills.length && (available ? saved.skillProblem === away : !saved.skillProblem)) {
       await connections.update(row, {
         catalog: {
           ...saved,
-          skillProblem: "Server unavailable. Refresh its account to try again.",
+          skillProblem: available ? null : away,
         },
       });
     }
@@ -296,12 +309,14 @@ export async function readResource(
 ) {
   const access = { ...target, owner: ownerFor(target.reader) };
   try {
-    return await withAccount(runtime, access, expected, signal, (server, token) =>
-      requestTools(runtime, server, token, signal, file),
+    const bytes = await withAccount(runtime, access, expected, signal, (server, token) =>
+      readSkillFile(runtime, server, token, signal, file),
     );
+    await noteAvailability(runtime, access, expected, true);
+    return bytes;
   } catch (error) {
     if (isProblem(error) && error.code === "server_unavailable") {
-      await noteOutage(runtime, access, expected);
+      await noteAvailability(runtime, access, expected, false);
     }
     throw error;
   }
@@ -348,7 +363,7 @@ export async function callTool(
   const expected = { id: proposal.connectionId, revision: proposal.revision };
   try {
     return await withAccount(runtime, target, expected, signal, (server, token) =>
-      requestTools(runtime, server, token, signal, {
+      sendTool(runtime, server, token, signal, {
         name: proposal.name,
         fingerprint: proposal.fingerprint,
         input,

@@ -68,7 +68,7 @@ function field(
 }
 
 export type Setup =
-  | { kind: "server" }
+  | { kind: "server"; name?: string }
   | {
       kind: "account";
       server: ToolServer;
@@ -81,7 +81,7 @@ export function ToolSignIn({ setup, close }: { setup: Setup; close: () => void }
   const { workspace } = useShell();
   const workspaceId = workspace.id;
   const [id] = useState(() => crypto.randomUUID());
-  const original = setup.kind === "account" ? (setup.account?.label ?? "") : "";
+  const original = setup.kind === "account" ? (setup.account?.label ?? "") : (setup.name ?? "");
   const [name, setName] = useState(original);
   const [address, setAddress] = useState("");
   const { agentId } = useParams();
@@ -179,6 +179,8 @@ export function ToolSignIn({ setup, close }: { setup: Setup; close: () => void }
             className="grid gap-4"
             onSubmit={(event) => {
               event.preventDefault();
+              // A skill can open this dialog from another form, including the message composer.
+              event.stopPropagation();
               if (invalid || save.isPending) {
                 return;
               }

@@ -15,7 +15,7 @@ import {
 } from "vite-plus/test";
 import { noticeLostWorkersAfter, startWorkerProcess } from "./worker-process.ts";
 import { changing, doing, lessonsIn, loading, undo } from "./learning-harness.ts";
-import { addSkill } from "./skill-harness.ts";
+import { addSkill, upload } from "./skill-harness.ts";
 import { aliasOf } from "../src/domain/connected.ts";
 import { openToolCaller } from "./tool-calls.ts";
 import {
@@ -152,6 +152,21 @@ beforeEach(async () => {
   await owner.ask(endpoints.addServer, target(), { name: "Mail", address, headers: {} });
   await connect(workspace, "team-key");
   await choose(agentId, ["read", "send"]);
+});
+
+it("starts a newly discovered tool on Ask and a read-only tool on On", async () => {
+  fixture.count = 3;
+  await connect(me, "private-key");
+  await choose(privateId, ["read", "mail_2"]);
+  const settings = await owner.ask(endpoints.agentTools, { workspaceId, agentId: privateId }, null);
+  expect(settings.find((item) => item.title === "Mail · mail_2")).toMatchObject({
+    rule: "ask",
+    set: null,
+  });
+  expect(settings.find((item) => item.title === "Mail · read")).toMatchObject({
+    rule: "on",
+    set: null,
+  });
 });
 
 it("checks management before validating a private address", async () => {
@@ -803,6 +818,84 @@ describe("connected tools in an agent run", () => {
     expect((await run("guide")).result.events.at(-1)).toMatchObject({ text: "No server skill." });
   });
 
+  it("reports missing accounts to the acting reader on a slash start and load_skill", async () => {
+    const id = randomUUID();
+    const [made] = await owner.ask(
+      endpoints.installSkills,
+      { workspaceId },
+      {
+        isMine: false,
+        servers: [],
+        skills: [{ id, path: "", base: null }],
+        from: upload({
+          "SKILL.md":
+            "---\nname: letters\ndescription: Write letters\nrequires: [Mail]\n---\nPost the letter.",
+        }),
+      },
+    );
+    expect(made?.requires).toEqual(["Mail"]);
+    const model = await pickModel(owner, workspaceId, "skilled");
+    const names = (id: string) =>
+      alex.ask(endpoints.connectedNames, { workspaceId, agentId: id }, null);
+    const messages = async (agentId: string, start: boolean) => {
+      const question = (start ? "/letters" : "load letters") + " for " + randomUUID();
+      const thread = { workspaceId, conversationId: randomUUID() };
+      await owner.ask(endpoints.ask, thread, {
+        agentId,
+        model,
+        question,
+        shared: false,
+        skills: start ? [id] : [],
+      });
+      await untilRun(owner, thread, "complete");
+      const text = JSON.stringify(requestsAbout(question).map((item) => item.body));
+      expect(text).toContain("Post the letter.");
+      return text;
+    };
+    expect(await names(agentId)).toEqual(["Mail"]);
+    expect(await messages(agentId, true)).not.toContain("Needs Mail");
+    expect(await messages(privateId, true)).toContain("Needs Mail");
+    expect(await messages(privateId, false)).toContain("Needs Mail");
+    await connect(me, "private-key");
+    expect(await messages(privateId, false)).not.toContain("Needs Mail");
+    expect(await messages(privateId, true)).not.toContain("Needs Mail");
+    expect(await names(privateId)).toEqual([]);
+    await connect(agent, "agent-key");
+    await change({ kind: "revoke" });
+    expect(await names(agentId)).toEqual([]);
+    expect(await messages(agentId, false)).toContain("Needs Mail");
+  });
+
+  it("hides server skills when every tool is off", async () => {
+    fixture.skills = true;
+    await connect(agent, "agent-key");
+    const settings = await owner.ask(endpoints.agentTools, { workspaceId, agentId }, null);
+    const mail = settings.filter((it) => it.title.startsWith("Mail · "));
+    expect(mail).toHaveLength(2);
+    for (const { tool, rule } of mail) {
+      await owner.ask(
+        endpoints.setAgentTool,
+        { workspaceId, agentId, tool },
+        { base: rule, rule: "off" },
+      );
+    }
+    const start = modelServer.requests.length;
+    expect((await run("guide")).result.events.at(-1)).toMatchObject({ text: "No server skill." });
+    expect(JSON.stringify(modelServer.requests.slice(start).map((it) => it.body))).not.toContain(
+      "postage@",
+    );
+  });
+
+  it("bounds a resource reply by its advertised file size even with extra metadata", async () => {
+    fixture.skills = true;
+    await connect(agent, "agent-key");
+    fixture.answer = "huge-resource";
+    expect((await run("guide")).result.events.at(-1)).toMatchObject({
+      text: expect.stringContaining("Could not verify"),
+    });
+    expect(fixture.skillReads).toHaveLength(1);
+  });
+
   it("keeps connected tools when the agent changes and undoes its own settings", async () => {
     const model = await pickModel(owner, workspaceId, "learner");
     const params = { workspaceId, agentId };
@@ -875,7 +968,9 @@ describe("connected tools in an agent run", () => {
       { name: "report" },
     ]);
     fixture.answer = "ok";
-    await change({ kind: "refresh" });
+    expect((await run("guide")).result.events.at(-1)).toMatchObject({
+      text: expect.stringContaining("See rates.md"),
+    });
     expect(
       (await server()).accounts.find((a) => a.owner.kind === "agent")?.skillProblem,
     ).toBeNull();

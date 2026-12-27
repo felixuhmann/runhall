@@ -37,6 +37,25 @@ export const frontmatterFields = z
     "allowed-tools": z.union([z.string(), z.array(z.string())]).optional(),
   })
   .catchall(z.json());
+/** Server names are hints only. A skill cannot choose an address or grant access. */
+const requirement = z.union([z.string(), z.array(z.string())]);
+export function requiredServers(frontmatter: unknown) {
+  const fields = z
+    .object({ requires: z.unknown(), metadata: z.unknown() })
+    .partial()
+    .safeParse(frontmatter).data;
+  const metadata = z.object({ requires: z.string() }).safeParse(fields?.metadata).data;
+  const value = requirement.safeParse(fields?.requires ?? metadata?.requires).data;
+  const names = typeof value === "string" ? value.split(",") : (value ?? []);
+  return [
+    ...new Set(
+      names
+        .map((name) => name.trim())
+        .filter((name) => name.length > 0 && name.length <= 80 && !/[\r\n]/u.test(name)),
+    ),
+  ].slice(0, 20);
+}
+
 const fields = frontmatterFields.extend({
   name: z.string().min(1),
   description: z.string().trim().min(1).max(limits.installedDescription),

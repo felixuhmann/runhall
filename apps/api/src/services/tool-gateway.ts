@@ -30,7 +30,11 @@ const pageSchema = z.object({
   nextCursor: z.string().optional(),
 });
 
-async function listSkills(client: Client, signal: AbortSignal, redact: (text: string) => string) {
+async function listServerSkills(
+  client: Client,
+  signal: AbortSignal,
+  redact: (text: string) => string,
+) {
   const skills: Array<Manifest> = [];
   let skillProblem = null;
   const seen = new Set<string>();
@@ -192,18 +196,23 @@ interface Call {
   progress?: (value: number) => void;
 }
 
-type Session = [runtime: Runtime, server: Server, token: string | null, signal: AbortSignal];
+interface Session {
+  client: Client;
+  signal: AbortSignal;
+  supportsSkills: boolean;
+  redact: (text: string) => string;
+  prepare: (check: Call["beforeSend"]) => void;
+  afterSend: (error: unknown) => Outcome;
+  fileLimit: (size: number) => void;
+}
 
-export function requestTools(...session: Session): Promise<z.infer<typeof catalog>>;
-export function requestTools(...request: [...Session, call: Call]): Promise<Outcome>;
-export function requestTools(...request: [...Session, file: Resource]): Promise<Uint8Array>;
-export async function requestTools(
+async function session<T>(
   runtime: Runtime,
   server: Server,
   token: string | null,
   stop: AbortSignal,
-  call?: Call | Resource,
-): Promise<z.infer<typeof catalog> | Outcome | Uint8Array> {
+  work: (session: Session) => Promise<T>,
+): Promise<T> {
   const { address } = server;
   const opened = openKey(runtime.encryptionSecret, headerPlace(server), server.headers);
   if (!opened) {
@@ -233,6 +242,8 @@ export async function requestTools(
   const cancel = new AbortController();
   const signal = AbortSignal.any([stop, cancel.signal]);
   let timeout = setTimeout(() => cancel.abort(), runtime.limits.discovery);
+  let beforeSend: Call["beforeSend"] | undefined;
+  let resourceLimit = 0;
   let sent = false;
   let bytes = 0;
   let refused: Refused | undefined;
@@ -255,11 +266,14 @@ export async function requestTools(
           : null;
       const sending = method === "tools/call";
       if (sending) {
-        if (!call || !("beforeSend" in call) || sent || !(await call.beforeSend())) {
+        if (!beforeSend || sent || !(await beforeSend())) {
           throw new Problem("changed_elsewhere");
         }
         signal.throwIfAborted();
         sent = true;
+        bytes = 0;
+      }
+      if (method === "resources/read") {
         bytes = 0;
       }
       const response = await runtime.toolFetch(url, {
@@ -296,7 +310,7 @@ export async function requestTools(
         new TransformStream<Uint8Array, Uint8Array>({
           transform(chunk, controller) {
             bytes += chunk.byteLength;
-            if (bytes > (method === "resources/read" ? 100 * 1024 * 1024 : MAX_BYTES)) {
+            if (bytes > (method === "resources/read" ? resourceLimit : MAX_BYTES)) {
               throw new Problem("server_unavailable");
             }
             controller.enqueue(chunk);
@@ -311,101 +325,34 @@ export async function requestTools(
     const supportsSkills =
       client.getProtocolEra() === "modern" &&
       !!client.getServerCapabilities()?.extensions?.[extension];
-    if (call && "uri" in call) {
-      if (!supportsSkills) {
-        throw new Problem("server_unavailable");
-      }
-      const result = await client.readResource({ uri: call.uri }, { signal });
-      const [file] = result.contents;
-      if (!file || file.uri !== call.uri || result.contents.length !== 1) {
-        throw new Problem("server_unavailable");
-      }
-      const content = "text" in file ? Buffer.from(file.text) : Buffer.from(file.blob, "base64");
-      const text = content.toString();
-      if (redact(text) !== text) {
-        throw new Problem("server_unavailable");
-      }
-      return content;
-    }
-    const tools = new Map<string, Tool>();
-    const seen = new Set<string>();
-    let cursor: string | undefined;
-    do {
-      if (seen.size >= 128 || seen.has(cursor ?? "")) {
-        throw new Problem("server_unavailable");
-      }
-      seen.add(cursor ?? "");
-      const page = await client.request(
-        { method: "tools/list", params: cursor ? { cursor } : {} },
-        { signal },
-      );
-      for (const tool of page.tools) {
-        const definition = JSON.stringify(tool);
-        if (
-          tools.size >= 16_384 ||
-          tools.has(tool.name) ||
-          encoded.some((secret) => definition.includes(secret))
-        ) {
-          throw new Problem("server_unavailable");
+    const result = await work({
+      client,
+      signal,
+      supportsSkills,
+      redact,
+      prepare(check) {
+        beforeSend = check;
+        clearTimeout(timeout);
+        timeout = setTimeout(() => cancel.abort(), runtime.limits.toolTotal);
+      },
+      afterSend(error) {
+        if (!sent || refused?.answer) {
+          throw error;
         }
-        tools.set(tool.name, tool);
-      }
-      cursor = page.nextCursor;
-    } while (cursor !== undefined);
-    if (!call) {
-      const listed = supportsSkills
-        ? await listSkills(client, signal, redact).catch(() => {
-            if (refused) {
-              throw refused;
-            }
-            return {
-              skills: [],
-              skillProblem:
-                "The server could not list its skills. Refresh its account to try again.",
-            };
-          })
-        : { skills: [], skillProblem: null };
-      return catalog.parse({ tools: [...tools.values()].map(describe), ...listed });
+        return (
+          answer ?? (ProtocolError.isInstance(error) ? failure(error.message) : unknownOutcome)
+        );
+      },
+      fileLimit(size) {
+        // Base64 plus the JSON envelope.
+        resourceLimit = Math.ceil(size / 3) * 4 + 65_536;
+      },
+    });
+    if (refused) {
+      throw refused;
     }
-    const tool = tools.get(call.name);
-    if (!tool || describe(tool).fingerprint !== call.fingerprint) {
-      return { kind: "blocked", text: "Not sent. This tool changed or is no longer available." };
-    }
-    const invalid = invalidInput(schema.parse(tool.inputSchema), call.input);
-    if (invalid) {
-      return { kind: "blocked", text: redact(invalid) };
-    }
-    clearTimeout(timeout);
-    timeout = setTimeout(() => cancel.abort(), runtime.limits.toolTotal);
-    let last = -1;
-    const silence = setTimeout(() => cancel.abort(), runtime.limits.toolSilence);
-    try {
-      const result = await client.callTool(
-        { name: call.name, arguments: call.input },
-        {
-          signal,
-          toolDefinition: tool,
-          timeout: runtime.limits.toolTotal,
-          onprogress: ({ progress }) => {
-            if (progress > last) {
-              last = progress;
-              silence.refresh();
-              call.progress?.(progress);
-            }
-          },
-        },
-      );
-      return output(result, redact);
-    } finally {
-      clearTimeout(silence);
-    }
+    return result;
   } catch (error) {
-    if (sent) {
-      if (refused?.answer) {
-        throw refused;
-      }
-      return answer ?? (ProtocolError.isInstance(error) ? failure(error.message) : unknownOutcome);
-    }
     if (refused) {
       throw refused;
     }
@@ -418,4 +365,132 @@ export async function requestTools(
     cancel.abort();
     await client.close().catch(() => undefined);
   }
+}
+
+async function listTools({ client, signal, redact }: Session) {
+  const tools = new Map<string, Tool>();
+  const seen = new Set<string>();
+  let cursor: string | undefined;
+  do {
+    if (seen.size >= 128 || seen.has(cursor ?? "")) {
+      throw new Problem("server_unavailable");
+    }
+    seen.add(cursor ?? "");
+    const page = await client.request(
+      { method: "tools/list", params: cursor ? { cursor } : {} },
+      { signal },
+    );
+    for (const tool of page.tools) {
+      const definition = JSON.stringify(tool);
+      if (tools.size >= 16_384 || tools.has(tool.name) || redact(definition) !== definition) {
+        throw new Problem("server_unavailable");
+      }
+      tools.set(tool.name, tool);
+    }
+    cursor = page.nextCursor;
+  } while (cursor !== undefined);
+  return tools;
+}
+
+export function listCatalog(
+  runtime: Runtime,
+  server: Server,
+  token: string | null,
+  stop: AbortSignal,
+) {
+  return session(runtime, server, token, stop, async (context) => {
+    const tools = await listTools(context);
+    const { client, signal, supportsSkills, redact } = context;
+    const listed = supportsSkills
+      ? await listServerSkills(client, signal, redact).catch((error: unknown) => {
+          if (isRefused(error)) {
+            throw error;
+          }
+          return {
+            skills: [],
+            skillProblem: "The server could not list its skills. Refresh its account to try again.",
+          };
+        })
+      : { skills: [], skillProblem: null };
+    return catalog.parse({ tools: [...tools.values()].map(describe), ...listed });
+  });
+}
+
+export function readSkillFile(
+  runtime: Runtime,
+  server: Server,
+  token: string | null,
+  stop: AbortSignal,
+  resource: Resource,
+) {
+  return session(
+    runtime,
+    server,
+    token,
+    stop,
+    async ({ supportsSkills, fileLimit, client, signal, redact }) => {
+      if (!supportsSkills) {
+        throw new Problem("server_unavailable");
+      }
+      fileLimit(resource.size);
+      const result = await client.readResource({ uri: resource.uri }, { signal });
+      const [file] = result.contents;
+      if (!file || file.uri !== resource.uri || result.contents.length !== 1) {
+        throw new Problem("server_unavailable");
+      }
+      const content = "text" in file ? Buffer.from(file.text) : Buffer.from(file.blob, "base64");
+      const text = content.toString();
+      if (redact(text) !== text) {
+        throw new Problem("server_unavailable");
+      }
+      return content;
+    },
+  );
+}
+
+export function callTool(
+  runtime: Runtime,
+  server: Server,
+  token: string | null,
+  stop: AbortSignal,
+  call: Call,
+): Promise<Outcome> {
+  return session<Outcome>(runtime, server, token, stop, async (context) => {
+    const tools = await listTools(context);
+    const { client, signal, redact, prepare, afterSend } = context;
+    const tool = tools.get(call.name);
+    if (!tool || describe(tool).fingerprint !== call.fingerprint) {
+      return { kind: "blocked", text: "Not sent. This tool changed or is no longer available." };
+    }
+    const invalid = invalidInput(schema.parse(tool.inputSchema), call.input);
+    if (invalid) {
+      return { kind: "blocked", text: redact(invalid) };
+    }
+    prepare(call.beforeSend);
+    let last = -1;
+    const idle = new AbortController();
+    const silence = setTimeout(() => idle.abort(), runtime.limits.toolSilence);
+    try {
+      const result = await client.callTool(
+        { name: call.name, arguments: call.input },
+        {
+          signal: AbortSignal.any([signal, idle.signal]),
+          toolDefinition: tool,
+          timeout: runtime.limits.toolTotal,
+          onprogress: ({ progress }) => {
+            if (progress > last) {
+              last = progress;
+              silence.refresh();
+              call.progress?.(progress);
+            }
+          },
+        },
+      );
+      return output(result, redact);
+    } catch (error) {
+      return afterSend(error);
+    } finally {
+      clearTimeout(silence);
+    }
+  });
 }

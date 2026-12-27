@@ -3,7 +3,7 @@ import type { Transaction } from "@company/db";
 import { z } from "zod";
 import { loadedSkill, startSkill } from "../domain/skill-use.ts";
 import type { FileFacts, StartedSkill, UsedSkill } from "../domain/skill-use.ts";
-import { isScript } from "../domain/skill-folder.ts";
+import { isScript, requiredServers } from "../domain/skill-folder.ts";
 import { storedSource } from "../domain/skill-source.ts";
 import type { StoredSource } from "../domain/skill-source.ts";
 import { actorFields } from "./actor-records.ts";
@@ -19,8 +19,8 @@ const summaryFields = {
 } satisfies Prisma.SkillVersionSelect;
 const versionFields = {
   ...summaryFields,
-  body: true,
   frontmatter: true,
+  body: true,
 } satisfies Prisma.SkillVersionSelect;
 
 const skillFields = {
@@ -83,7 +83,11 @@ const read = <Row extends { source: unknown }>({ source, ...row }: Row) => ({
  * inside one transaction. Row-level security leaves out the Mine skills of others, and all of them
  * for a public agent.
  */
-export function skillRecords(tx: Transaction, workspaceId: string) {
+export function skillRecords(
+  tx: Transaction,
+  workspaceId: string,
+  connected: (conversationId: string) => Promise<Array<string>>,
+) {
   const key = (id: string) => ({ workspaceId_id: { workspaceId, id } });
   const addVersion = async (
     authorId: string,
@@ -168,14 +172,21 @@ export function skillRecords(tx: Transaction, workspaceId: string) {
   };
 
   /** The instructions of a version and its files. */
-  const load = async ({ id, name, version }: UsedSkill, from?: number) => {
-    const { body } = await tx.skillVersion.findUniqueOrThrow({
+  const load = async (conversationId: string, { id, name, version }: UsedSkill, from?: number) => {
+    const { body, frontmatter } = await tx.skillVersion.findUniqueOrThrow({
       where: {
         workspaceId_skillId_number: { workspaceId, skillId: id, number: version },
       },
-      select: { body: true },
+      select: { body: true, frontmatter: true },
     });
-    return loadedSkill({ id, name, version }, { body, files: await files(id, version) }, from);
+    const required = requiredServers(frontmatter);
+    const available = required.length ? await connected(conversationId) : [];
+    return loadedSkill(
+      { id, name, version },
+      { body, files: await files(id, version) },
+      from,
+      required.filter((server) => !available.includes(server)),
+    );
   };
 
   return {
@@ -189,7 +200,7 @@ export function skillRecords(tx: Transaction, workspaceId: string) {
       (
         await tx.skill.findMany({
           where: { workspaceId },
-          select: { ...skillFields, newest: { select: summaryFields } },
+          select: { ...skillFields, newest: { select: { ...summaryFields, frontmatter: true } } },
         })
       ).map(read),
 
@@ -357,10 +368,14 @@ export function skillRecords(tx: Transaction, workspaceId: string) {
     },
 
     /** The skills that a person starts with their words, in the versions that the run has. */
-    start: async (runId: string, skillIds: Array<string>): Promise<Array<StartedSkill>> => {
+    start: async (
+      conversationId: string,
+      runId: string,
+      skillIds: Array<string>,
+    ): Promise<Array<StartedSkill>> => {
       const started = [];
       for (const id of skillIds) {
-        started.push(startSkill(await load(await pin(runId, id))));
+        started.push(startSkill(await load(conversationId, await pin(runId, id))));
       }
       return started;
     },

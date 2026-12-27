@@ -7,6 +7,7 @@ A skill says how one kind of task is done, with the files that belong to it. Peo
 - `write` makes a skill by hand, with files. Leaving asks first once something was written.
 - `upload` shows what is in a zip, a folder or a `SKILL.md` before it is installed.
 - [Plugins and server skills](connections.md) use the same picker and list.
+- `requires` names the servers a skill needs. Open a skill or type its slash command to connect your account. On the Agents tab, check the account the agent uses, including a public agent’s workspace default. A person who cannot edit the agent sees whom to ask.
 - `github` shows what is behind a link, marks scripts and installs the commit it showed.
 - `update` looks for a newer commit, shows what changes and applies it when someone says so.
 - `team` and `mine` decide who sees it. Mine can become a team skill, not the other way round.

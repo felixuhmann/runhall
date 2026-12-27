@@ -58,13 +58,17 @@ export function loadedSkill<T extends Loaded["skill"]>(
   skill: T,
   { body, files }: { body: string; files: Array<FileFacts> },
   start = 0,
+  missing: Array<string> = [],
 ): Loaded & { skill: T } {
+  const notes = missing.map((server) => "Needs " + server + ". Ask the person to connect it.");
+  if (start === 0 && files.some((file) => file.isScript)) {
+    notes.push("Scripts cannot run yet.");
+  }
   return {
     skill,
     ...partOf(body, start),
     ...(start === 0 && { files: nameFiles(files) }),
-    ...(start === 0 &&
-      files.some(({ isScript }) => isScript) && { note: "Scripts cannot run yet." }),
+    ...(notes.length && { note: notes.join(" ") }),
   };
 }
 

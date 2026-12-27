@@ -159,7 +159,8 @@ function pluginServers(
     if (!item || !/^[a-zA-Z0-9._-]{1,80}$/u.test(name)) {
       skipped.push({
         path: "mcp.json · " + name,
-        reason: "Use a server name and a Streamable HTTP URL without headers or sign-in details.",
+        reason:
+          "Runhall connects only to Streamable HTTP servers. Add headers and sign-in details separately.",
       });
     } else if (servers.length >= 20) {
       skipped.push({ path: "mcp.json · " + name, reason: "A plugin can add up to 20 servers." });
