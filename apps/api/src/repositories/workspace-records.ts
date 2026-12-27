@@ -61,7 +61,7 @@ export function workspaceRecords(
   return {
     pages: pageRecords(tx, workspaceId),
     readRoles: readRoleRecords(tx, workspaceId),
-    connections: connectionRecords(tx, scope),
+    connections: connectionRecords(tx, workspaceId),
     models: modelRecords(tx, workspaceId),
     runs: runRecords(tx, workspaceId, queue),
     tasks: taskRecords(tx, workspaceId, queue),

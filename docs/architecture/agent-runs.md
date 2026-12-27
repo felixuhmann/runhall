@@ -228,7 +228,7 @@ The worker’s one operation is “do the next step of this run from what is sav
 
 ## Later, on the same runs
 
-[Connected tools](README.md#tool-identity) have a separate dispatch service. Before the one outbound call it asks the caller to record the send in the transaction that checks the account, selected tool and agent. The run loop still needs to supply that write and record the result. The call’s own result, protocol error or HTTP 4xx decides the outcome. A lost reply, HTTP 5xx or crash after the mark leaves the effect unknown. A blocked result means nothing was sent, even when Stop arrived just after the mark. Never repeat the call on recovery.
+[Connected tools](README.md#tool-identity) keep the definitions and account revisions of their first step on the run. A later approval uses the original run’s snapshot. The gateway lists tools again before dispatch. The transaction that records `sent` checks the account revision and selected tool under the account lock. The call’s own result, protocol error or HTTP 4xx decides the outcome. A lost reply, HTTP 5xx or crash after the mark leaves the effect unknown. A blocked result means nothing was sent, even when Stop arrived just after the mark. Never repeat the call on recovery.
 
 | Next                        | How it fits                                                            |
 | --------------------------- | ---------------------------------------------------------------------- |
@@ -245,7 +245,7 @@ The worker’s one operation is “do the next step of this run from what is sav
 flowchart LR
     W[Worker] -->|start, read, stop| S[Sandbox service]:::new
     S --> C[One sandbox per conversation]:::new
-    W <-->|pages and connected tools| T[Tools, as the person who asked]
+    W <-->|pages and connected tools| T[Tools, as the agent or its person]
     C -->|finished files| F[(Files kept with the conversation)]:::new
     C -. no keys, no internet by default .-> X[Outside world]
     classDef new stroke-width:3px,stroke-dasharray:6 4

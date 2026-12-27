@@ -135,10 +135,41 @@ const scripted = (text: string, word: "Calls" | "Then") => {
  * Scripted hand-offs. A task sees only its own instructions, so these work at any depth. It makes
  * the calls after “Then:” once the reports or the answers of a person have arrived.
  */
-function teammate({ messages }: ChatRequest): Reply {
+function teammate({ messages, tools }: ChatRequest): Reply {
   const last = messages.at(-1);
   const text = String(last?.content);
   const first = String(messages[1]?.content);
+  const mail = /Use mail (\w+)/u.exec(first)?.[1];
+  if (mail) {
+    const args = { subject: "May figures", copies: ["Finance", "Sales"], draft: false };
+    if (last?.role === "user" && !text.startsWith("Note from Runhall")) {
+      if (tools.some((it) => it.function.name === "mcp_search")) {
+        return callTool("mcp_search", { query: mail });
+      }
+      const direct = tools.find((it) => it.function.name.startsWith("mcp_" + mail + "_"));
+      return direct
+        ? callTool(direct.function.name, args)
+        : say("Unavailable. " + String(messages[0]?.content).slice(-200));
+    }
+    const next =
+      /The text has (\d+) characters.*Use read_step with step (\d+) and toolCallId (\S+)\./u.exec(
+        text,
+      );
+    if (last?.role === "tool" && next) {
+      return callTool("read_step", {
+        step: Number(next[2]),
+        toolCallId: next[3],
+        from: Number(next[1]) - 48,
+      });
+    }
+    if (last?.role === "tool" && text.includes("inputSchema")) {
+      const result = z
+        .object({ tools: z.array(z.object({ name: z.string() })) })
+        .parse(JSON.parse(text));
+      return callTool("mcp_call", { name: result.tools[0]?.name, arguments: args });
+    }
+    return say(text.slice(0, 2000));
+  }
   if (text.startsWith("Note from Runhall")) {
     const then = scripted(first, "Then");
     if (then) {

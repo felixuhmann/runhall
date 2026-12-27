@@ -15,7 +15,7 @@ import {
 import { use, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { PendingButton } from "@/components/buttons";
-import { CallContent } from "@/components/chat/request-content";
+import { CallContent, Whole } from "@/components/chat/request-content";
 import { noAnswers, Questions } from "@/components/chat/request-questions";
 import type { AnswerDraft } from "@/components/chat/request-questions";
 import { TaskContext } from "@/components/chat/task-group";
@@ -494,7 +494,9 @@ function Outcome({ card, children }: { card: Card; children: ReactNode }) {
           </p>
           {reason ? <p className="whitespace-pre-wrap text-muted-foreground">{reason}</p> : null}
           {isDone ? <p className="text-muted-foreground">Done.</p> : null}
-          {isDone === false ? (
+          {card.isConnected && result !== null ? (
+            <Whole label="Server reply" text={result} />
+          ) : isDone === false ? (
             <>
               <p className="font-medium">Nothing was changed.</p>
               <p className="whitespace-pre-wrap text-muted-foreground">

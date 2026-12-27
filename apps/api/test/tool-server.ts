@@ -306,6 +306,9 @@ export function mailServer() {
         response.writeHead(307, { location: origin + "/blocked" });
         response.end();
         return;
+      case "image":
+        reply({ content: [{ type: "image", mimeType: "image/png", data: "YWJjZA==" }] });
+        return;
       case "large":
         reply({ content: [{ type: "text", text: "x".repeat(1_100_000) }] });
         return;

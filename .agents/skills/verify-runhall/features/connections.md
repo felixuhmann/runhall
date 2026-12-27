@@ -19,10 +19,11 @@ Choose **Connections → Tool servers**. In an agent’s chat choose **Settings 
 3. As a member, check that only **Your account** appears. Add another server as Mira with the path `/mail/key`. Connect as the member, choose **Continue**, then enter an invented **Key**. A second member must see neither that name nor its tools.
 4. Open a public agent’s **Tools**. Check the inherited name, choose **send**, save and reload. Connect an agent account and check you return to **Tools**. Revoke it and check **Reconnect** names the account and the tool. Reconnect, then choose **Use workspace default** and check the name before confirming.
 5. For a server with headers, use `/mail/header`, choose **Add header** and enter `X-API-Key` with the scripted value `invisible-header`. After **Continue**, it connects without another prompt. The value stays hidden. Use `/mail/guest` to check a server that needs nothing.
-6. Save proof with `app proof mira connections/tools`. Repeat at phone width and in dark mode.
+6. Set the scripted default model to `teammate`. Select **read** and **send**. Check **On** and **Ask** respectively. As another member, send `Use mail send`. Check the account, subject, copies and draft flag on the card. Choose **Allow once** and reload. The card still says **Delivered**. In a new thread, send `Use mail read` and expand the work and the tool reply. No card appears.
+7. Save proof with `app proof mira connections/tools`. Repeat at phone width and in dark mode.
 
 ## Gotchas
 
 - The scripted server works only on this throwaway installation or in tests. Real servers need public HTTPS.
 - A public agent keeps its account in **Only me**. A private agent uses your account, including when someone shared the agent.
-- Connecting and selecting tools do not start a run. Model calls and approval cards are still to come.
+- Reconnecting while a card waits leaves it tied to the previous account. Approving it sends nothing.

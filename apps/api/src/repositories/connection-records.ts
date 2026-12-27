@@ -1,29 +1,18 @@
-import { enterScope } from "@company/db";
-import type { Prisma, Scope, Transaction } from "@company/db";
+import type { Prisma, Transaction } from "@company/db";
 
 export type Grant = Prisma.ConnectionGetPayload<object>;
 export type Server = Prisma.ToolServerGetPayload<object>;
 
-export function connectionRecords(tx: Transaction, scope: Scope & { workspaceId: string }) {
-  const { workspaceId } = scope;
+export function connectionRecords(tx: Transaction, workspaceId: string) {
   const key = (id: string) => ({ workspaceId_id: { workspaceId, id } });
-  const servers = () =>
+  const servers = (ids?: Array<string>) =>
     tx.toolServer.findMany({
-      where: { workspaceId },
+      where: { workspaceId, ...(ids && { id: { in: ids } }) },
       orderBy: { name: "asc" },
       include: { connections: true },
     });
   return {
     servers,
-    /** After checking access, show the accounts the public agent would see, including its default. */
-    forPublicAgent: async (agentId: string) => {
-      await enterScope(tx, { workspaceId, agentId, privateTo: null });
-      try {
-        return await servers();
-      } finally {
-        await enterScope(tx, scope);
-      }
-    },
     server: (id: string) =>
       tx.toolServer.findUnique({ where: key(id), include: { connections: true } }),
     addServer: (data: Server) => tx.toolServer.create({ data }),

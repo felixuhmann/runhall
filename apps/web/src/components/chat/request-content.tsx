@@ -155,7 +155,7 @@ function NewPage({
   );
 }
 
-function Whole({
+export function Whole({
   label,
   text,
   children = <p className="whitespace-pre-wrap wrap-anywhere">{text}</p>,

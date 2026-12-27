@@ -17,6 +17,7 @@ export async function startWorkerProcess(preload?: string) {
       BASE_URL: env.BASE_URL,
       NODE_ENV: "development",
       PRIVATE_MODEL_ORIGINS: modelServer.origin,
+      TEST_TOOL_PORT: new URL(modelServer.origin).port,
     },
     stdio: ["ignore", "pipe", "pipe"],
   });

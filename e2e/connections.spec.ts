@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { endpoints } from "../packages/shared/src/index.ts";
-import { callApi, confirm, MODELS, test, workspaceIn } from "./person.ts";
+import { callApi, confirm, MODELS, pickModel, test, workspaceIn } from "./person.ts";
 
 async function signIn(page: Page, name: string) {
   const dialog = page.getByRole("dialog");
@@ -21,6 +21,7 @@ test("connect mail, choose the agent's tools, revoke and reconnect", async ({
 }) => {
   const workspaceId = workspaceIn(workspace);
   const agentId = randomUUID();
+  await pickModel(mira, workspace, "teammate");
   await callApi(
     mira,
     endpoints.createAgent,
@@ -29,7 +30,7 @@ test("connect mail, choose the agent's tools, revoke and reconnect", async ({
       name: "Finance",
       face: "📬",
       instructions: "Prepare payroll",
-      model: null,
+      model: (await callApi(mira, endpoints.modelChoices, { workspaceId }, null)).default,
       access: { kind: "public", reads: [], edits: [] },
     },
   );
@@ -58,6 +59,19 @@ test("connect mail, choose the agent's tools, revoke and reconnect", async ({
   await mira.getByRole("button", { name: "Connect", exact: true }).click();
   await signIn(mira, "Finance mail");
   await expect(mira).toHaveURL(workspace + "/agents/" + agentId + "/settings/tools");
+  await expect(mira.getByRole("combobox", { name: "Mail · send" })).toContainText("Ask");
+  await ana.goto(workspace + "/agents/" + agentId);
+  const message = ana.getByRole("textbox", { name: "Message" });
+  await message.fill("Use mail send");
+  await message.press("Enter");
+  const card = ana.getByRole("group", { name: "Finance: Mail · send" });
+  await expect(card.getByText("Finance mail")).toBeVisible();
+  await expect(card.getByText("May figures")).toBeVisible();
+  await expect(card.getByText(/Sales/u)).toBeVisible();
+  await card.getByRole("button", { name: "Allow once" }).press("Enter");
+  await expect(card.getByText("Delivered")).toBeVisible();
+  await ana.reload();
+  await expect(card.getByText("Delivered")).toBeVisible();
   await mira.getByRole("button", { name: "Revoke" }).click();
   await confirm(mira, "Revoke");
   await expect(mira.getByText(/Reconnect needed/u)).toBeVisible();

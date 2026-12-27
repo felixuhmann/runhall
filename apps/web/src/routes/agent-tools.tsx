@@ -242,7 +242,9 @@ function ToolList({
             <ItemContent className="min-w-0">
               <ItemTitle className="wrap-anywhere">
                 {name}
-                <Badge variant="secondary">{readOnly ? "Read-only" : "Ask"}</Badge>
+                <Badge variant="secondary">
+                  {readOnly ? "Server says read-only" : "Changes possible"}
+                </Badge>
               </ItemTitle>
               <ItemDescription className="wrap-anywhere">{description}</ItemDescription>
             </ItemContent>

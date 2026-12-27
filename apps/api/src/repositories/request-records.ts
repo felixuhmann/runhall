@@ -95,6 +95,7 @@ export function requestRecords(tx: Transaction, workspaceId: string) {
           step: true,
           call: true,
           toolCallId: true,
+          run: { select: { connected: true } },
           tool: true,
           input: true,
           title: true,

@@ -97,6 +97,12 @@ function view(runtime: Runtime, server: WithAccounts, owner?: ToolOwner): ToolSe
   };
 }
 
+/** After checking edit access, read the accounts this agent would see. */
+export function serversFor(records: WorkspaceRecords, owner: ToolOwner, ids?: Array<string>) {
+  const list = () => records.connections.servers(ids);
+  return owner.kind === "agent" ? records.actingAs(owner, list) : list();
+}
+
 export async function agentServers(runtime: Runtime, records: WorkspaceRecords, agentId: string) {
   const agent = await records.agents.find(agentId);
   if (!agent) {
@@ -105,13 +111,9 @@ export async function agentServers(runtime: Runtime, records: WorkspaceRecords, 
   if (!agent.canEdit) {
     throw new Problem("forbidden");
   }
-  const servers =
-    agent.kind === "public"
-      ? await records.connections.forPublicAgent(agentId)
-      : await records.connections.servers();
-  return servers.map((server) =>
-    view(runtime, server, agent.kind === "public" ? { kind: "agent", agentId } : { kind: "me" }),
-  );
+  const owner: ToolOwner = agent.kind === "public" ? { kind: "agent", agentId } : { kind: "me" };
+  const servers = await serversFor(records, owner);
+  return servers.map((server) => view(runtime, server, owner));
 }
 
 export function listServers(

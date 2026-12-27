@@ -7,7 +7,7 @@ import { SendFailed } from "@/components/chat/send-failed";
 import { AgentFace } from "@/components/names";
 import { Button } from "@/components/ui/button";
 import { call, codeOf } from "@/lib/api";
-import { mergeResponse, nameOf } from "@/lib/ask";
+import { connectedActivity, mergeResponse, nameOf } from "@/lib/ask";
 import type { Work } from "@/lib/ask";
 import { pauseText } from "@/lib/messages";
 import { conversationQuery } from "@/lib/queries";
@@ -83,6 +83,9 @@ function labelOf({ state, reason, activity, agent, waitingOn }: Task) {
   }
   if (activity.doing === "summarizing") {
     return "Summarizing";
+  }
+  if (activity.doing) {
+    return connectedActivity(activity.doing);
   }
   if (activity.lookup) {
     return nameOf(activity.lookup);

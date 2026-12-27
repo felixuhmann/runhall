@@ -2,6 +2,7 @@ import { searchInput } from "@company/shared";
 import { z } from "zod";
 import { transcript } from "../../domain/compaction.ts";
 import {
+  connectedResult,
   NOT_FOUND,
   partOf,
   readPageTool,
@@ -69,15 +70,30 @@ export const pageTools = {
     offered: () => true,
     setting: null,
     description:
-      "Returns an earlier step of this conversation as it was, by its number. Use it when a summary has replaced the step and you need its exact words.",
+      "Returns an earlier step of this conversation as it was, by its number. Use it when a summary has replaced the step and you need its exact words. Give toolCallId for the saved reply from a connected tool.",
     input: readStepTool.input,
-    run: async ({ runtime, reader, job: { workspaceId, conversationId } }, { step, from }) => {
+    run: async (
+      { runtime, reader, job: { workspaceId, conversationId } },
+      { step, from, toolCallId },
+    ) => {
       return enterAs(runtime.database, workspaceId, reader, async ({ records: { runs } }) => {
         const event = await runs.event(conversationId, step);
         if (event?.kind !== "step") {
           return "There is no step with this number.";
         }
-        const messages = paired(event.content.messages, await runs.resultsOf(conversationId, step));
+        const results = await runs.resultsOf(conversationId, step);
+        if (toolCallId !== undefined) {
+          for (const result of results) {
+            if (result.toolCallId === toolCallId && "output" in result) {
+              const reply = connectedResult.safeParse(result.output).data;
+              if (reply) {
+                return partOf(reply.text, from);
+              }
+            }
+          }
+          return "No connected tool reply has that ID in this step.";
+        }
+        const messages = paired(event.content.messages, results);
         return partOf(
           transcript(messages.map((message) => ({ ...message, position: step }))),
           from,

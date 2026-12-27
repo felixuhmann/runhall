@@ -36,7 +36,7 @@ export function AgentTools({ agent }: { agent: Agent }) {
     <div className="grid grid-cols-1 gap-4">
       <p className="text-sm text-muted-foreground">
         With Ask, {agent.name} shows a card with what it wants to do and waits until someone allows
-        it. Reading never asks.
+        it. Connected tools start on Ask unless the server marks them as read-only.
       </p>
       <Loaded query={useQuery(agentToolsQuery(workspace.id, agent.id))}>
         {(tools) => (
@@ -114,8 +114,8 @@ function ToolRow({
   return (
     <Item role="listitem" variant="outline">
       <ItemContent className="basis-0">
-        <ItemTitle>{title}</ItemTitle>
-        <ItemDescription>{about}</ItemDescription>
+        <ItemTitle className="wrap-anywhere">{title}</ItemTitle>
+        <ItemDescription className="wrap-anywhere">{about}</ItemDescription>
         {set ? (
           <ItemDescription>
             {ruleName[rule]} since {formatInstant(set.at)}, chosen by {set.by}

@@ -1,9 +1,12 @@
-import { lastSeen, PAGE_BODY_LENGTH, readerNames, searchInput, threadPlace } from "@company/shared";
+import { connectedChange, lastSeen, PAGE_BODY_LENGTH, readerNames, searchInput, threadPlace } from "@company/shared";
 import type { Change, Lookup } from "@company/shared";
 import { z } from "zod";
 import { foundSkills, skillLookup } from "./skill-use.ts";
+import { UNKNOWN } from "./request.ts";
 
-export { PART_LENGTH, partOf } from "./part.ts";
+import { partOf } from "./part.ts";
+export { partOf };
+export { PART_LENGTH } from "./part.ts";
 
 export const searchPagesTool = {
   input: z.object({ query: z.string() }),
@@ -28,7 +31,11 @@ export const readPageTool = {
 /** The largest INTEGER in PostgreSQL. Looking up a larger position fails instead of finding nothing. */
 const MAX_POSITION = 2_147_483_647;
 export const readStepTool = {
-  input: z.object({ step: z.int().positive().max(MAX_POSITION), from: z.int().min(0).optional() }),
+  input: z.object({
+    step: z.int().positive().max(MAX_POSITION),
+    toolCallId: z.string().optional(),
+    from: z.int().min(0).optional(),
+  }),
 };
 
 const threadStatus = z.enum(["working", "waiting", "idle"]);
@@ -105,6 +112,37 @@ const organized = z.object({ text: z.string(), isDone: z.boolean() });
 export type Organized = z.infer<typeof organized>;
 
 export const NOT_FOUND = "There is no page with this ID.";
+
+export const connectedResult = connectedChange.extend({ text: z.string() });
+
+/** Store the complete receipt once. The model pages through it without making the call again. */
+export function forModel({
+  output,
+  step,
+  toolCallId,
+}: {
+  output: z.core.util.JSONType;
+  step: number;
+  toolCallId: string;
+}) {
+  const receipt = connectedResult.safeParse(output).data;
+  if (!receipt) {
+    return output;
+  }
+  const { text, more } = partOf(receipt.text);
+  if (!more) return output;
+  return {
+    ...receipt,
+    text,
+    more:
+      more +
+      " Use read_step with step " +
+      step +
+      " and toolCallId " +
+      toolCallId +
+      ". Do not make the call again.",
+  };
+}
 
 const escaped = (text: string) => text.replaceAll(/[\\[\]]/gu, String.raw`\$&`);
 
@@ -198,6 +236,15 @@ export function writtenBy({ tool, output }: { tool: string; output: unknown }): 
     return typeof output === "string"
       ? { kind: "organized", text: output, isDone: false }
       : { kind: "organized", ...organized.parse(output) };
+  }
+  if (tool.startsWith("mcp_")) {
+    return (
+      connectedChange.safeParse(output).data ?? {
+        kind: "connected",
+        title: "Connected tool",
+        status: output === UNKNOWN ? "unknown" : "blocked",
+      }
+    );
   }
   if (tool !== "write_page" && tool !== "edit_page") {
     return null;

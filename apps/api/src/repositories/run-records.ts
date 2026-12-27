@@ -421,14 +421,16 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
         where: {
           workspaceId,
           conversationId,
-          kind: { in: ["result", "sent"] },
+          kind: { in: ["result", "sent", "made"] },
           content: { path: ["step"], equals: step },
         },
         select: eventFields,
       });
       return rows.flatMap((row) => {
         const { event } = readable(row, null);
-        return event.kind === "result" || event.kind === "sent" ? [event.content] : [];
+        return event.kind === "result" || event.kind === "sent" || event.kind === "made"
+          ? [event.content]
+          : [];
       });
     },
 
@@ -508,6 +510,13 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
       return found ? { model: pickedModel(found), shared: found.shared, agent: found.agent } : null;
     },
 
+    /** Only the first worker with a live claim can choose the tools of this run. */
+    pinTools: (claim: Claim, connected: Prisma.InputJsonValue) =>
+      tx.run.updateMany({
+        where: { ...held(claim), connected: { equals: Prisma.DbNull } },
+        data: { connected },
+      }),
+
     /**
      * Who a run works as, on the version it began with, whose words began it and what time zone
      * they are in. Undefined for Ask.
@@ -518,6 +527,9 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
           kind: "private" | "public";
           name: string;
           instructions: string;
+          version: number;
+          tools: unknown;
+          connected: unknown;
           forId: string;
           person: string;
           timeZone: string;
@@ -525,7 +537,7 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
           workspace: string;
         }>
       >`
-        SELECT c."agent_kind"::text AS "kind", a."name", v."instructions", r."for_id" AS "forId",
+        SELECT c."agent_kind"::text AS "kind", a."name", v."instructions", v."number" AS version, v.tools, r.connected, r."for_id" AS "forId",
           u."name" AS "person", coalesce(u."time_zone", w."time_zone") AS "timeZone",
           r."created_at" AS "beganAt",
           w."name" AS "workspace"

@@ -11,7 +11,7 @@ import { Problem, isProblem } from "./problem.ts";
 import type { Runtime } from "./runtime.ts";
 
 const MAX_BYTES = 10 * 1024 * 1024;
-const schema = z
+export const schema = z
   .record(z.string(), z.json())
   .refine((value) => Buffer.byteLength(JSON.stringify(value)) <= 65_536);
 export const catalog = z.array(toolSummary.extend({ inputSchema: schema }));
@@ -75,12 +75,14 @@ function output(result: CallToolResult, redact: (text: string) => string): Outco
     if (block.type === "resource_link") {
       return block.uri;
     }
-    return "[Binary data omitted]";
+    return block.type === "image"
+      ? "[Image omitted: " + block.mimeType + "]"
+      : "[Binary data omitted]";
   });
   if (result.structuredContent !== undefined) {
     parts.unshift(JSON.stringify(result.structuredContent));
   }
-  const text = redact(parts.join("\n"));
+  const text = redact(parts.join("\n")).replaceAll("\0", "").toWellFormed();
   const truncated = Buffer.byteLength(text) > 1024 * 1024;
   const body = truncated
     ? Buffer.from(text)
@@ -119,6 +121,17 @@ async function errorText(response: Response) {
     );
   } catch {
     return text;
+  }
+}
+
+export function invalidInput(inputSchema: ToolInput, input: ToolInput) {
+  try {
+    const check = new AjvJsonSchemaValidator().getValidator(inputSchema)(input);
+    return check.valid
+      ? null
+      : "Not sent. Invalid arguments. " + (check.errorMessage ?? "").slice(0, 1000);
+  } catch {
+    return "Not sent. The tool has an invalid input schema.";
   }
 }
 
@@ -273,13 +286,9 @@ export async function requestTools(
     if (!tool || describe(tool).fingerprint !== call.fingerprint) {
       return { kind: "blocked", text: "Not sent. This tool changed or is no longer available." };
     }
-    const validator = new AjvJsonSchemaValidator().getValidator(schema.parse(tool.inputSchema));
-    const check = validator(call.input);
-    if (!check.valid) {
-      return {
-        kind: "blocked",
-        text: "Not sent. Invalid arguments. " + redact(check.errorMessage ?? "").slice(0, 1000),
-      };
+    const invalid = invalidInput(schema.parse(tool.inputSchema), call.input);
+    if (invalid) {
+      return { kind: "blocked", text: redact(invalid) };
     }
     clearTimeout(timeout);
     timeout = setTimeout(() => cancel.abort(), runtime.limits.toolTotal);

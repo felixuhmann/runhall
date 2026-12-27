@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { setTimeout as wait } from "node:timers/promises";
 import { chosenTools } from "@company/shared";
 import type { AccountAction, ChosenTools, ToolOwner } from "@company/shared";
+import { defaultRule } from "../domain/connected.ts";
 import { sealKey } from "../domain/sealed-key.ts";
 import type { Grant } from "../repositories/connection-records.ts";
 import type { Reader } from "../repositories/database.ts";
@@ -37,7 +38,6 @@ function locked<T>(
   work: (records: WorkspaceRecords, server: WithAccounts, row: Grant, now: Date) => Promise<T>,
 ) {
   return enterAs(runtime.database, target.workspaceId, target.reader, async ({ records }) => {
-    await records.lockShared();
     const now = await records.connections.lock(expected.id);
     const server = await records.connections.server(target.serverId);
     const row = server && resolveConnection(server, target.owner);
@@ -176,6 +176,9 @@ async function withAccount<T>(
         }).catch((error_: unknown) => {
           throw error.answer ? error : error_;
         });
+        if (error.answer) {
+          error.answer.text += " Reconnect " + server.name + " to use this account again.";
+        }
       }
       if (error.answer) {
         throw error;
@@ -207,9 +210,7 @@ export async function changeAccount(
         if (owner.kind !== "agent") {
           throw new Problem("invalid");
         }
-        const agentServer = (await connections.forPublicAgent(owner.agentId)).find(
-          (item) => item.id === serverId,
-        );
+        const agentServer = await entry.records.actingAs(owner, () => connections.server(serverId));
         if (
           !agentServer ||
           (accountOf(agentServer, { kind: "workspace" })?.revision ?? null) !==
@@ -246,6 +247,9 @@ export interface AgentWork extends Target {
   agentId: string;
   version: number;
 }
+export const ownerFor = (reader: Reader): ToolOwner =>
+  "agentId" in reader ? { kind: "agent", agentId: reader.agentId } : { kind: "me" };
+
 function asAgent(work: AgentWork): Access {
   const { reader } = work;
   if ("agentId" in reader && reader.agentId !== work.agentId) {
@@ -253,7 +257,7 @@ function asAgent(work: AgentWork): Access {
   }
   return {
     ...work,
-    owner: "agentId" in reader ? { kind: "agent", agentId: work.agentId } : { kind: "me" },
+    owner: ownerFor(reader),
   };
 }
 
@@ -292,7 +296,7 @@ export async function prepareCall(records: WorkspaceRecords, work: AgentWork, na
     revision: row.revision,
     connectionId: row.id,
     fingerprint: tool.fingerprint,
-    rule: tool.readOnly ? "on" : "ask",
+    rule: defaultRule(tool.readOnly),
   } as const;
 }
 type Prepared = Extract<Awaited<ReturnType<typeof prepareCall>>, { kind: "ready" }>;
@@ -301,10 +305,10 @@ type Prepared = Extract<Awaited<ReturnType<typeof prepareCall>>, { kind: "ready"
 export async function callTool(
   runtime: Runtime,
   work: AgentWork,
-  proposal: Prepared,
+  proposal: Omit<Prepared, "kind" | "rule">,
   input: ToolInput,
   signal: AbortSignal,
-  markSent: (records: WorkspaceRecords) => Promise<boolean>,
+  markSent: (check: (records: WorkspaceRecords) => Promise<boolean>) => Promise<boolean>,
   progress?: (value: number) => void,
 ): Promise<Outcome> {
   const target = asAgent(work);
@@ -317,13 +321,17 @@ export async function callTool(
         input,
         ...(progress ? { progress } : null),
         beforeSend: () =>
-          locked(runtime, target, expected, async (records) => {
+          markSent(async (records) => {
+            if (!(await records.connections.lock(expected.id))) {
+              return false;
+            }
             const fresh = await prepareCall(records, work, proposal.name);
             return (
               fresh.kind === "ready" &&
+              fresh.revision === expected.revision &&
+              fresh.connectionId === expected.id &&
               fresh.fingerprint === proposal.fingerprint &&
-              !signal.aborted &&
-              markSent(records)
+              !signal.aborted
             );
           }),
       }),

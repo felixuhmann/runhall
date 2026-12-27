@@ -1,0 +1,73 @@
+import { createHash } from "node:crypto";
+import { z } from "zod";
+
+/** The same name in settings, cards, search and calls, even if discovery order changes. */
+export function aliasOf(serverId: string, name: string) {
+  const suffix = createHash("sha256")
+    .update(serverId + name)
+    .digest("hex")
+    .slice(0, 20);
+  return "mcp_" + name.replaceAll(/[^a-zA-Z0-9_-]/gu, "_").slice(0, 39) + "_" + suffix;
+}
+
+export const searchInput = z.object({
+  query: z.string(),
+  server: z.string().optional(),
+  from: z.int().nonnegative().optional(),
+});
+
+interface Listed {
+  alias: string;
+  name: string;
+  description: string;
+  server: string;
+  inputSchema: object;
+}
+
+const words = (value: string) =>
+  value
+    .replaceAll(/([a-z])([A-Z])/gu, "$1 $2")
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean);
+
+export function searchTools(
+  tools: Array<Listed>,
+  { query, server, from = 0 }: z.infer<typeof searchInput>,
+) {
+  const terms = words(query);
+  const hits = tools
+    .flatMap((item) => {
+      if (server && item.server.toLowerCase() !== server.toLowerCase()) {
+        return [];
+      }
+      const name = words(item.name);
+      const all = new Set([...name, ...words(item.description + " " + item.server)]);
+      const score =
+        item.alias === query
+          ? 4
+          : item.name === query
+            ? 3
+            : terms.every((term) => name.includes(term))
+              ? 2
+              : terms.every((term) => all.has(term))
+                ? 1
+                : 0;
+      return score ? [{ item, score }] : [];
+    })
+    .sort((a, b) => b.score - a.score || a.item.alias.localeCompare(b.item.alias));
+  const next = from + 8;
+  return {
+    total: hits.length,
+    ...(hits.length > next && { next }),
+    tools: hits.slice(from, next).map(({ item }, index) => ({
+      name: item.alias,
+      server: item.server,
+      tool: item.name,
+      description: item.description.slice(0, 200),
+      ...(index === 0 && { inputSchema: item.inputSchema }),
+    })),
+  };
+}
+
+export const defaultRule = (readOnly: boolean): "on" | "ask" => (readOnly ? "on" : "ask");

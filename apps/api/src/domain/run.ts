@@ -7,7 +7,7 @@ import { estimateTokens, summaryMessage } from "./compaction.ts";
 import type { Placed } from "./compaction.ts";
 import { CLAIM_LIMIT, HAND_OFFS, REPEATS } from "./limits.ts";
 import { assignment, reports, resultsMessage, taskMessage } from "./task.ts";
-import { lookupOf, resultOf, writtenBy } from "./lookup.ts";
+import { forModel, lookupOf, resultOf, writtenBy } from "./lookup.ts";
 import { withoutReasoning } from "./reasoning.ts";
 import { isAboutNote, isLeftOut, remembered } from "./remember.ts";
 import {
@@ -189,7 +189,7 @@ export function openCalls(messages: Array<ModelMessage>) {
 /** The model must always see the call and its reply together, even across a Stop or a summary. */
 export function paired(
   messages: Array<ModelMessage>,
-  results: Array<ContentOf<"result" | "sent">>,
+  results: Array<ContentOf<"result" | "sent" | "made">>,
 ): Array<ModelMessage> {
   const calls = openCalls(messages);
   if (!calls.length) {
@@ -198,13 +198,13 @@ export function paired(
   const content: ToolModelMessage["content"] = calls.map(({ toolName, toolCallId }) => {
     const matching = results.filter((it) => it.toolCallId === toolCallId);
     // An approval's sent can follow the waiting result. The waiting text still belongs here.
-    const result = matching.find((it) => "output" in it);
+    const result = matching.find((it) => "waitsFor" in it);
     return {
       type: "tool-result",
       toolName,
       toolCallId,
       output: result
-        ? { type: "json", value: result.output }
+        ? { type: "json", value: forModel(result) }
         : {
             type: "text",
             value: matching.length ? UNKNOWN : STOPPED,
@@ -364,7 +364,15 @@ function messagesOf(
     return [{ ...user(declinedMessage(event.content, reason, names), position), isReport: true }];
   }
   if (event.kind === "made") {
-    return [{ ...user(madeMessage(event.content, names), position), isReport: true }];
+    return [
+      {
+        ...user(
+          madeMessage({ ...event.content, output: forModel(event.content) }, names),
+          position,
+        ),
+        isReport: true,
+      },
+    ];
   }
   if (event.kind === "closed") {
     return [{ ...user(closedMessage(event.content), position), isReport: true }];

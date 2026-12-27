@@ -647,6 +647,8 @@ model Run {
   forId          String    @map("for_id") @db.Uuid
   /// The version of the agent it began with and keeps. Null for Ask.
   agentVersion   Int?      @map("agent_version")
+  /// Connected tools and account revisions at the first step, without credentials.
+  connected      Json?
   /// The first run of the request, shared by every task it starts.
   requestId      String    @map("request_id") @db.Uuid
   handOffs       Int       @default(0) @map("hand_offs")

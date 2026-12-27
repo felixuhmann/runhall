@@ -11,12 +11,14 @@ import {
   MessageSquareShare,
   MessageSquareText,
   NotebookPen,
+  Plug,
   Search,
   TextSearch,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { use } from "react";
+import { Whole } from "@/components/chat/request-content";
 import { TaskContext } from "@/components/chat/task-group";
 import { Link } from "react-router";
 import { ErrorText } from "@/components/feedback";
@@ -226,6 +228,13 @@ const OpenLink = ({ to, children }: { to: string; children: ReactNode }) => (
 function ChangeLine({ change, position }: { change: Change; position: number }) {
   const { me, workspace } = useShell();
   const conversation = use(TaskContext)?.conversation;
+  if (change.kind === "connected") {
+    return (
+      <Opens icon={Plug} label={changeName(change, null, workspace.name)}>
+        <StepResult position={position} place={0} plain />
+      </Opens>
+    );
+  }
   if (change.kind === "page") {
     return (
       <Opens icon={FilePen} label={changeName(change, null, workspace.name)}>
@@ -261,12 +270,23 @@ function ChangeLine({ change, position }: { change: Change; position: number }) 
   );
 }
 
-function StepResult({ position, place }: { position: number; place: number }) {
+function StepResult({
+  position,
+  place,
+  plain,
+}: {
+  position: number;
+  place: number;
+  plain?: boolean;
+}) {
   const { workspace } = useShell();
   const conversationId = use(TaskContext)?.conversation.id ?? "";
   const { data, error } = useQuery(stepResultsQuery(workspace.id, conversationId, position));
   if (error && !data) {
     return <ErrorText>{explain(error)}</ErrorText>;
+  }
+  if (data && plain) {
+    return <Whole label="Server reply" text={data.results[place] ?? ""} />;
   }
   return data ? (
     <Markdown workspaceId={workspace.id} text={data.results[place] ?? ""} />

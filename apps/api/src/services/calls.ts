@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { requestContent } from "@company/shared";
 import { z } from "zod";
+import { defaultRule } from "../domain/connected.ts";
 import {
   asked,
   decidedMeanwhile,
@@ -17,6 +18,8 @@ import type { Claim } from "../repositories/run-records.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { isSamePlan } from "./agent-pages.ts";
 import { enterAs } from "./gate.ts";
+import { connectedCall, snapshot, unwrap } from "./tools/connected.ts";
+import type { Connected } from "./tools/connected.ts";
 import { prepareWrite, ruleOf } from "./tools/registry.ts";
 import { unavailable } from "./tools/tool.ts";
 import type { Call, Card, Dispatch, Outside, Outcome, RunContext, Write } from "./tools/tool.ts";
@@ -45,6 +48,7 @@ export async function ruleFor(
   { records, reader, job, agentId }: Call,
   tool: string,
   write: Write | Outside | null,
+  connected?: Connected,
 ) {
   if (write && "agentIds" in write) {
     if (write.savesAgent) {
@@ -54,7 +58,12 @@ export async function ruleFor(
   }
   await records.toolRules.lockShared(agentId);
   const saved = await records.toolRules.of(agentId);
-  const rule = ruleOf(saved, tool, await placeOf(records, reader, job.conversationId));
+  const rule = ruleOf(
+    saved,
+    tool,
+    await placeOf(records, reader, job.conversationId),
+    connected && defaultRule(connected.readOnly),
+  );
   const isOnlyMe = "agentId" in reader && reader.privateTo !== null;
   return rule === "on" && isOnlyMe && asksEachTime.has(tool) ? "ask" : rule;
 }
@@ -74,12 +83,13 @@ async function settle(
   context: Call,
   { toolName: tool, input, step, call, toolCallId, seen }: Pending,
   write: Write | Outside | null,
+  connected: Connected | undefined,
 ): Promise<Settled | Outside> {
   const { records, job, agentId } = context;
   if (!write) {
     return told(unavailable);
   }
-  const rule = await ruleFor(context, tool, write);
+  const rule = await ruleFor(context, tool, write, connected);
   if (rule === "off") {
     return told(SWITCHED_OFF);
   }
@@ -183,12 +193,19 @@ type Answer = Outcome & { hasRun: boolean };
 const unknown: Answer = { output: UNKNOWN, isDone: false, hasRun: true };
 
 /** A call and an approved card have different receipts. Both share the dispatch boundary. */
-async function settleOne(context: Settling, item: Pending | Due, last: boolean) {
+async function settleOne(
+  context: Settling,
+  item: Pending | Due,
+  last: boolean,
+  connected: Connected | undefined,
+) {
   const { runtime, reader, job, claim, signal } = context;
   const { step, toolCallId, input } = item;
   const approved = "id" in item;
   const tool = approved ? item.tool : item.toolName;
-  const write = prepareWrite(context, tool, input);
+  const write = connected
+    ? connectedCall(connected, input, claim)
+    : prepareWrite(context, tool, input);
   const state = (records: WorkspaceRecords) =>
     records.runs.callState(job.conversationId, item, approved);
 
@@ -255,7 +272,7 @@ async function settleOne(context: Settling, item: Pending | Due, last: boolean) 
         const entered = { ...context, records, run, step, toolCallId };
         const next = approved
           ? await runDue(entered, item, write)
-          : await settle(entered, item, write);
+          : await settle(entered, item, write, connected);
         if (!("send" in next)) {
           await save(records, next);
           return "saved" as const;
@@ -328,9 +345,21 @@ async function settleOne(context: Settling, item: Pending | Due, last: boolean) 
 export async function settleCalls(
   context: Settling,
   { pending, due }: { pending: Array<Pending>; due: Array<Due> },
+  connected: Array<Connected>,
 ) {
-  for (const item of [...pending, ...due]) {
-    if (context.signal.aborted || !(await settleOne(context, item, item === pending.at(-1)))) {
+  for (const original of [...pending, ...due]) {
+    const approved = "id" in original;
+    const tools =
+      approved && original.run.connected ? snapshot.parse(original.run.connected).tools : connected;
+    const call = approved
+      ? { name: original.tool, input: original.input }
+      : unwrap(original.toolName, original.input, tools);
+    const item = approved ? original : { ...original, toolName: call.name, input: call.input };
+    const found = tools.find((it) => it.alias === call.name);
+    if (
+      context.signal.aborted ||
+      !(await settleOne(context, item, original === pending.at(-1), found))
+    ) {
       return false;
     }
   }

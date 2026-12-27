@@ -510,8 +510,14 @@ export const readerNames = z.union([
   z.literal("everyone"),
   z.object({ people: z.array(z.string()), roles: z.array(z.string()) }),
 ]);
+export const connectedChange = z.object({
+  kind: z.literal("connected"),
+  title: z.string(),
+  status: z.enum(["success", "failed", "blocked", "unknown"]),
+});
 /** What a call of an agent changed. */
 export const change = z.discriminatedUnion("kind", [
+  connectedChange,
   /** `page` is null when nothing was saved. */
   z.object({
     kind: z.literal("page"),
@@ -613,6 +619,12 @@ export const isUnderWay = (status: z.infer<typeof runStatus>) =>
   status === "queued" || status === "running";
 /** A thread can wait for its next run, or for a person who decides about a card. */
 export const waitReason = z.enum([...pauseReason.options, "request"]);
+const doing = z
+  .union([
+    z.enum(["retrying", "summarizing"]),
+    z.object({ title: z.string(), progress: z.number().nullable() }),
+  ])
+  .nullable();
 /** The work on one question. */
 export const run = z.object({
   id,
@@ -620,7 +632,7 @@ export const run = z.object({
   /** Null unless the run is paused. */
   reason: pauseReason.nullable(),
   /** The step in progress, or the one that was cut off when the run paused. */
-  draft: reply.extend({ doing: z.enum(["retrying", "summarizing"]).nullable() }).nullable(),
+  draft: reply.extend({ doing }).nullable(),
   /**
    * What it used, or null while it is under way. `usd` is null unless every request reported its
    * charge. `isAtLeast` says that a request ended without reporting.
@@ -645,7 +657,7 @@ export const task = z.object({
   activity: z
     .object({
       status: runStatus,
-      doing: z.enum(["retrying", "summarizing"]).nullable(),
+      doing,
       lookup: lookup.nullable(),
       writing: z.boolean(),
     })
@@ -683,6 +695,7 @@ export const requestCard = z.object({
   allowance: allowance.nullable(),
   /** Whether what someone allowed for the thread or always still holds. */
   isStillAllowed: z.boolean(),
+  isConnected: z.boolean(),
   /** Whether the caller can allow it always, which needs the right to use the agent. */
   canAllowAlways: z.boolean(),
   /** Whether it can be allowed only once, because it shows others something from an Only me thread. */

@@ -3,9 +3,25 @@ import { resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 import { endpoints } from "@company/shared";
 import type { ToolOwner, AccountAction } from "@company/shared";
-import { afterAll, beforeAll, beforeEach, expect, it, vi, onTestFinished } from "vite-plus/test";
+import {
+  describe,
+  afterAll,
+  beforeAll,
+  beforeEach,
+  expect,
+  it,
+  vi,
+  onTestFinished,
+} from "vite-plus/test";
+import { noticeLostWorkersAfter, startWorkerProcess } from "./worker-process.ts";
 import { openToolCaller } from "./tool-calls.ts";
 import {
+  pickModel,
+  untilRun,
+  work as serve,
+  requestsAbout,
+  stop,
+  read,
   browser,
   env,
   found,
@@ -702,4 +718,273 @@ it("returns a cancelled sign-in to private agent settings", async () => {
   expect(response.headers.get("location")).toBe(
     "/w/" + workspaceId + "/agents/" + privateId + "/settings/tools?sign-in=failed",
   );
+});
+
+async function askMail(person: Person, name: string, id: string = agentId) {
+  const thread = { workspaceId, conversationId: randomUUID() };
+  const model =
+    (await owner.ask(endpoints.modelChoices, { workspaceId }, null)).default ??
+    (await pickModel(owner, workspaceId, "teammate"));
+  await person.ask(endpoints.ask, thread, {
+    agentId: id,
+    shared: false,
+    question: "Use mail " + name,
+    model,
+  });
+  return thread;
+}
+
+it(
+  "never repeats a mail call after the worker dies once the server accepted it",
+  { timeout: 90_000 },
+  async () => {
+    await noticeLostWorkersAfter(3);
+    fixture.answer = "silent";
+    const worker = await startWorkerProcess();
+    const thread = await askMail(owner, "read");
+    await vi.waitFor(() => expect(fixture.calls).toHaveLength(1), { timeout: 10_000 });
+    await worker.end("SIGKILL");
+    fixture.answer = "ok";
+    await startWorkerProcess();
+    const result = await untilRun(owner, thread, "complete");
+    expect(result.events.at(-1)).toMatchObject({
+      text: expect.stringContaining("It may have worked"),
+    });
+    expect(fixture.calls).toHaveLength(1);
+  },
+);
+
+const run = async (name: string, person = owner, id: string = agentId) => {
+  const thread = await askMail(person, name, id);
+  const result = await untilRun(person, thread, "complete");
+  return { thread, result };
+};
+const approve = async (requestId: string, allowance: "once" | "always" = "once") =>
+  owner.ask(endpoints.decide, { workspaceId, requestId }, { decision: "allow", allowance });
+
+describe("connected tools in an agent run", () => {
+  beforeAll(async () => serve());
+
+  it("shares one refresh between two runs", async () => {
+    await signedIn(0);
+    await pickModel(owner, workspaceId, "teammate");
+    await Promise.all([run("read"), run("read", alex)]);
+    expect(fixture.refreshes).toBe(1);
+    expect(fixture.calls.map((it) => it.account)).toEqual(["new-token", "new-token"]);
+  });
+
+  it("uses only the acting account, even in Only me, and names a revoked override", async () => {
+    await connect(me, "private-key");
+    await connect(me, "reader-key", alex);
+    await choose(privateId, ["read"]);
+    await alex.ask(endpoints.updateAgent, { workspaceId, agentId: privateId }, { version: 2 });
+    await run("read", owner, privateId);
+    await run("read", alex, privateId);
+    await run("read");
+    await connect(agent, "agent-key");
+    await run("read", alex);
+    await change({ kind: "revoke" });
+    const { result } = await run("read");
+    expect(result.events.at(-1)).toMatchObject({ text: expect.stringContaining("agent mailbox") });
+    expect(fixture.calls.map((it) => it.account)).toEqual([
+      "private-key",
+      "reader-key",
+      "team-key",
+      "agent-key",
+    ]);
+  });
+
+  it("shows all fields, remembers an approval and respects Off afterwards", async () => {
+    const params = { workspaceId, agentId };
+    const settings = await owner.ask(endpoints.agentTools, params, null);
+    const send = settings.find((it) => it.title === "Mail · send");
+    expect(send?.rule).toBe("ask");
+    expect(settings.find((it) => it.title === "Mail · read")?.rule).toBe("on");
+    const { thread, result } = await run("send");
+    const requestId = result.requests[0]?.id ?? "";
+    expect(fixture.calls).toHaveLength(0);
+    expect(await owner.ask(endpoints.requestContent, { workspaceId, requestId }, null)).toEqual({
+      kind: "fields",
+      fields: expect.arrayContaining([
+        { name: "Server", value: "Mail" },
+        { name: "Workspace default", value: "workspace mailbox" },
+        { name: "Tool", value: "send" },
+        { name: "subject", value: "May figures" },
+        { name: "draft", value: "false" },
+        { name: "copies", value: JSON.stringify(["Finance", "Sales"], null, 2) },
+      ]),
+    });
+    await approve(requestId, "always");
+    expect((await untilRun(owner, thread, "complete")).requests[0]).toMatchObject({
+      result: "Delivered",
+      isDone: true,
+    });
+    await run("send");
+    expect(fixture.calls).toHaveLength(2);
+    await owner.ask(
+      endpoints.setAgentTool,
+      { ...params, tool: send?.tool ?? "" },
+      { base: "ask", rule: "off" },
+    );
+    expect((await run("send")).result.events.at(-1)).toMatchObject({
+      text: expect.stringContaining("Unavailable"),
+    });
+    expect(fixture.calls).toHaveLength(2);
+  });
+
+  it("asks again for the same action on another server", async () => {
+    const { thread, result } = await run("send");
+    await approve(result.requests[0]?.id ?? "", "always");
+    await untilRun(owner, thread, "complete");
+    const other = { workspaceId, serverId: randomUUID() };
+    await owner.ask(endpoints.addServer, other, { name: "Sales", address, headers: {} });
+    await owner.ask(endpoints.connectAccount, other, {
+      owner: workspace,
+      fromAgentId: null,
+      revision: null,
+      label: "Sales mailbox",
+      requestId: randomUUID(),
+      method: { kind: "key", key: "sales-key" },
+    });
+    const servers = await owner.ask(endpoints.agentServers, { workspaceId, agentId }, null);
+    const tools = servers
+      .find((item) => item.id === other.serverId)
+      ?.accounts[0]?.tools.map((item) => ({ ...item, serverId: other.serverId }));
+    await owner.ask(
+      endpoints.setAgentTools,
+      { workspaceId, agentId },
+      { base: 2, tools: tools ?? [] },
+    );
+    expect((await run("send")).result.requests[0]).toMatchObject({
+      title: "Sales · send",
+      tool: "Sales · send",
+    });
+    expect(fixture.calls).toEqual([{ name: "send", account: "team-key" }]);
+  });
+
+  it.each(["tool", "account", "off", "removed"])(
+    "blocks an old approval after a change to %s",
+    async (what) => {
+      const { thread, result } = await run("send");
+      const params = { workspaceId, agentId };
+      if (what === "tool") {
+        fixture.description = "Changed";
+      }
+      if (what === "account") {
+        await connect(workspace, "another-key");
+      }
+      if (what === "removed") {
+        await owner.ask(endpoints.removeServer, target(), null);
+      }
+      if (what === "off") {
+        const tools = await owner.ask(endpoints.agentTools, params, null);
+        const tool = tools.find((it) => it.title === "Mail · send")?.tool ?? "";
+        await owner.ask(endpoints.setAgentTool, { ...params, tool }, { base: "ask", rule: "off" });
+      }
+      await approve(result.requests[0]?.id ?? "");
+      const done = await untilRun(owner, thread, "complete");
+      expect(done.requests[0]).toMatchObject({
+        isDone: false,
+        result: expect.stringMatching(/changed|off|no longer|not sent/iu),
+      });
+      expect(fixture.calls).toEqual([]);
+    },
+  );
+
+  it("keeps the offered tools but never switches accounts while the model writes", async () => {
+    modelServer.holdNext(
+      ({ tools }) => tools.some((it) => it.function.name.startsWith("mcp_read_")),
+      async () => {
+        await connect(agent, "reader-key");
+      },
+    );
+    const first = modelServer.requests.length;
+    const { result } = await run("read");
+    expect(fixture.calls).toHaveLength(0);
+    expect(result.events.at(-1)).toMatchObject({
+      text: expect.stringContaining("account or tool changed"),
+    });
+    const requests = modelServer.requests
+      .slice(first)
+      .filter((it) => JSON.stringify(it.body).includes("Use mail read"));
+    expect(requests).toHaveLength(2);
+    for (const request of requests) {
+      expect(JSON.stringify(request.body)).toContain("mcp_send_");
+    }
+    await run("read");
+    expect(fixture.calls).toEqual([{ name: "read", account: "reader-key" }]);
+  });
+
+  it("searches 200 tools, pins the list, and asks only for the chosen action", async () => {
+    fixture.count = 200;
+    await connect(workspace, "team-key");
+    const tools = (await server()).accounts[0]?.tools.map((item) => ({ ...item, serverId })) ?? [];
+    await owner.ask(endpoints.setAgentTools, { workspaceId, agentId }, { base: 2, tools });
+    const { thread, result } = await run("mail_199");
+    expect(result.requests[0]?.title).toBe("Mail · mail_199");
+    expect(fixture.calls).toHaveLength(0);
+    const requests = requestsAbout("Use mail mail_199");
+    expect(requests.length).toBeGreaterThanOrEqual(3);
+    for (const request of requests) {
+      const body = JSON.stringify(request.body);
+      expect(body).toContain("mcp_search");
+      expect(body).toContain("mcp_call");
+      expect(body).not.toContain("team-key");
+      expect(body).not.toContain("mail_198");
+    }
+    await approve(result.requests[0]?.id ?? "");
+    await untilRun(owner, thread, "complete");
+    expect(fixture.calls).toEqual([{ name: "mail_199", account: "team-key" }]);
+  });
+
+  it.each([
+    ["drop", "It may have worked"],
+    ["image", "Image omitted"],
+    ["large", "Use read_step"],
+    ["error", "Refused [redacted]"],
+    ["unauthorized", "Reconnect Mail"],
+  ])("handles %s without repeating the call", async (answer, expected) => {
+    fixture.answer = answer;
+    const { result } = await run("read");
+    expect(result.events).toContainEqual(
+      expect.objectContaining({
+        kind: "result",
+        change: expect.objectContaining({ kind: "connected" }),
+      }),
+    );
+    const body = JSON.stringify(requestsAbout("Use mail read").at(-1)?.body);
+    expect(body).toContain(expected);
+    expect(result.events.at(-1)).toMatchObject({
+      text: expect.stringContaining(answer === "large" ? "Response cut short" : expected),
+    });
+    expect(body.length).toBeLessThan(80_000);
+    expect(body).not.toContain("team-key");
+    expect(fixture.calls).toHaveLength(1);
+  });
+
+  it("stops a silent call and keeps its uncertain outcome", async () => {
+    fixture.answer = "silent";
+    const thread = await askMail(owner, "read");
+    await vi.waitFor(() => expect(fixture.calls).toHaveLength(1), { timeout: 10_000 });
+    await vi.waitFor(
+      async () =>
+        expect((await read(owner, thread)).run.draft?.doing).toEqual({
+          title: "Mail · read",
+          progress: null,
+        }),
+      { timeout: 5000 },
+    );
+    await stop(owner, thread);
+    await vi.waitFor(
+      async () =>
+        expect((await read(owner, thread)).events).toContainEqual(
+          expect.objectContaining({
+            kind: "result",
+            change: expect.objectContaining({ status: "unknown" }),
+          }),
+        ),
+      { timeout: 5000 },
+    );
+    expect(fixture.calls).toHaveLength(1);
+  });
 });
