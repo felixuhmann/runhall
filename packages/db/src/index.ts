@@ -45,7 +45,8 @@ export async function enterScope(tx: Transaction, scope: Scope): Promise<void> {
 
 /**
  * Runs `work` in one transaction whose row-level security scope ends with it. With `isSnapshot` all
- * its queries see the same moment. That is only for reading, because a write can then fail.
+ * its queries see the same moment. The database then refuses writes and row locks, which could fail
+ * on a row that changed since.
  */
 export function inScope<T>(
   db: Database,
@@ -55,6 +56,9 @@ export function inScope<T>(
 ): Promise<T> {
   return db.$transaction(
     async (tx) => {
+      if (isSnapshot) {
+        await tx.$executeRaw`SET TRANSACTION READ ONLY`;
+      }
       await enterScope(tx, scope);
       return work(tx);
     },

@@ -1,10 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { endpoints } from "@company/shared";
 import type { AskModel, CreateAgentInput } from "@company/shared";
-import { beforeAll, expect, it, vi } from "vite-plus/test";
+import { afterAll, beforeAll, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
+import { followConversation, readConversation } from "../src/services/ask.ts";
+import { createRuntime } from "../src/services/runtime.ts";
 import {
+  holdAfter,
   holdAnswer,
+  options,
   addPage,
   found,
   holdDeliveries,
@@ -142,7 +146,69 @@ it("delivers a waiting sibling by name, then its result after Continue", async (
   expect(done.events.at(-1)).toMatchObject({ text: expect.stringContaining("Continued.") });
 });
 
-it("queues later readers behind Stop while a shared workspace lock is held", async () => {
+const runtime = createRuntime(options);
+afterAll(() => Promise.all([runtime.database.close(), runtime.modelFetch.close()]));
+
+/** The first look at a thread waits for `change` once it has read the runs, before all the rest. */
+function changingMeanwhile(change: () => Promise<void>): typeof runtime {
+  let changed: Promise<void> | undefined;
+  const inWorkspace: typeof runtime.database.inWorkspace = (scope, work, settings) =>
+    runtime.database.inWorkspace(
+      scope,
+      (records) => {
+        const thread: typeof records.runs.thread = async (id) => {
+          await (changed ??= change());
+          return records.runs.thread(id);
+        };
+        return work({ ...records, runs: { ...records.runs, thread } });
+      },
+      settings,
+    );
+  return { ...runtime, database: { ...runtime.database, inWorkspace } };
+}
+
+it("shows a step once, also when it is saved during a look", async () => {
+  const { ask } = await team();
+  const target = await ask(calls({ name: "search_pages", input: { query: "May" } }));
+  await untilRun(owner, target, "complete");
+  const words = "One more thing " + randomUUID();
+  const answer = "I read your message.";
+  const held = holdAfter(words, answer);
+  await say(owner, target, words);
+  await vi.waitFor(
+    async () => {
+      expect((await read(owner, target)).run.draft?.text).toBe(answer);
+    },
+    { timeout: 15_000, interval: 50 },
+  );
+  const during = changingMeanwhile(async () => {
+    held.release();
+    await untilRun(owner, target, "complete");
+  });
+  const { events, run } = await readConversation(during, owner, target);
+  const steps = events.flatMap((it) => (it.kind === "step" ? [it.text] : []));
+  expect([...steps, run.draft?.text].filter((text) => text === answer)).toHaveLength(1);
+});
+
+it("follows a thread to its end, also when a task reports during a look", async () => {
+  const { ask } = await team();
+  const words = "Figures " + randomUUID();
+  const held = holdAnswer(words, "task");
+  const target = await ask(calls(delegate(task(words))), false);
+  await untilRun(owner, target, "complete");
+  const during = changingMeanwhile(async () => {
+    held.release();
+    await received(target);
+  });
+  const seen = [];
+  const { signal } = new AbortController();
+  for await (const look of followConversation(during, owner, target, { after: 0, signal })) {
+    seen.push(...(look?.conversation.events ?? []));
+  }
+  expect(seen.map(({ kind }) => kind)).toContain("results");
+});
+
+it("queues whoever comes later behind Stop while a shared workspace lock is held", async () => {
   const { ask, workspaceId } = await team();
   const target = await ask(calls(delegate(task("Wait forever"))));
   const { run } = await untilRun(owner, target, "complete");
@@ -150,8 +216,8 @@ it("queues later readers behind Stop while a shared workspace lock is held", asy
     await tx.$queryRaw`SELECT id FROM workspace WHERE id = ${workspaceId}::uuid FOR SHARE`;
     const stopping = owner.ask(endpoints.stopRun, target, { runId: run.id });
     await untilBlocked(tx);
-    // Without a queue, this reader can join the existing holder ahead of Stop.
-    const later = read(jay, target);
+    // Without a queue, these words can join the existing holder ahead of Stop.
+    const later = say(jay, target, "Go on");
     await untilBlocked(tx, 2);
     return [stopping, later] as const;
   });

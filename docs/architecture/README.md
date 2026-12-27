@@ -129,7 +129,7 @@ This is the second part of [Ask](ask.md). A member asks a question on the brain 
 
 **Each tool call checks access again.** `search_pages` and `read_page` call the same page services as the website, as the person who asked. No transaction stays open while the model works.
 
-**The browser follows a stream.** The API looks for news every 300 milliseconds and checks membership each time. It also checks the session before it sends anything. After a lost connection, the browser continues from the last event it saw.
+**The browser follows a stream.** The API looks for news every 300 milliseconds and checks membership each time. All queries of one look see the same moment of the database, so a step never shows both saved and as a draft. It also checks the session before it sends anything. After a lost connection, the browser continues from the last event it saw.
 
 **A run that cannot continue pauses and says why.** The reasons are no model, or one that was removed, a model that did not finish its answer, a conversation too long for the model, a used-up budget, a repeated tool call, 500 steps, or a step that lost its worker more than five times. [Long questions](README.md#long-questions) explains the limits.
 

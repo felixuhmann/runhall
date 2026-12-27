@@ -18,7 +18,7 @@ interface Request {
    * interleave. `"shared"` for writing pages, so that nobody is removed halfway through.
    */
   lock?: true | "shared";
-  /** Several queries that have to agree with each other. Only for reading. */
+  /** Several queries that have to agree with each other. Only for reading, and without a lock. */
   isSnapshot?: boolean;
 }
 
