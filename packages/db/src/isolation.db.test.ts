@@ -1828,7 +1828,7 @@ describe("a public agent", () => {
     const owners = (scope: Parameters<typeof inScope>[1]) =>
       inScope(db, scope, async (tx) => {
         const rows = await tx.$queryRaw<Array<{ userId: string }>>`
-          SELECT thread_owners(${shared}::uuid) AS "userId"`;
+          SELECT "user_id" AS "userId" FROM owners_of(ARRAY[${shared}::uuid])`;
         return [await tx.threadOwner.count(), rows.map(({ userId }) => userId)];
       });
     // Ana made the agent, and Mira owns the workspace.
@@ -1849,7 +1849,7 @@ describe("a public agent", () => {
     await expect(owners(inTeam(mira))).resolves.toEqual([2, [mira]]);
     const alone = await inScope(db, inTeam(mira), async (tx) => {
       await tx.threadOwner.deleteMany({ where: { userId: mira } });
-      return tx.$queryRaw`SELECT thread_owners(${shared}::uuid) AS "userId"`;
+      return tx.$queryRaw`SELECT "user_id" AS "userId" FROM owners_of(ARRAY[${shared}::uuid])`;
     });
     expect(alone).toEqual([{ userId: mira }]);
   });

@@ -15,9 +15,9 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
+import { useShell } from "@/hooks/use-shell";
 import { addressFrom, isOutside, linkedPageId, pagePath } from "@/lib/pages";
 import { pagesQuery } from "@/lib/queries";
-import { useShell } from "@/routes/shell";
 import type { Session } from "./commands.ts";
 import { attributesOf, pageLink } from "./schema.ts";
 import { elementAt } from "./view.ts";

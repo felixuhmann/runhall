@@ -27,13 +27,13 @@ import {
   FieldTitle,
 } from "@/components/ui/field";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { useShell } from "@/hooks/use-shell";
 import { isSameSkills, writtenIn } from "@/lib/agents";
 import { call, codeOf } from "@/lib/api";
 import { someFace } from "@/lib/faces";
 import { askToLeave, formDraft } from "@/lib/leaving";
 import { explain } from "@/lib/messages";
 import { modelChoicesQuery, peopleQuery, skillsQuery, useChange } from "@/lib/queries";
-import { useShell } from "@/routes/shell";
 
 interface Props {
   /** A private agent to copy as a public one, in the version this person has. It stays as it is. */

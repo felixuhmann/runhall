@@ -18,6 +18,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { useShell } from "@/hooks/use-shell";
 import { agentSettingsPath } from "@/lib/agents";
 import { call, codeOf } from "@/lib/api";
 import { mergeResponse, nameFor } from "@/lib/conversations";
@@ -33,7 +34,6 @@ import {
   useChange,
 } from "@/lib/queries";
 import { skillPath } from "@/lib/skills";
-import { useShell } from "@/routes/shell";
 
 type Change<Of> = Extract<Learned["change"], { of: Of }>;
 

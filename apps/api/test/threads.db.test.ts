@@ -26,6 +26,7 @@ import {
 import type { Person, Target } from "./harness.ts";
 import {
   ago,
+  cloned,
   HOUR,
   inTime,
   listOf,
@@ -479,6 +480,61 @@ describe("where a thread stands", () => {
     const [counts] = lists.map((list) => list.counts);
     for (const place of PLACES) {
       expect(counts?.[place]).toBe(cases.filter((one) => one.place === place).length);
+    }
+  });
+
+  it("is in one list for all agents, with the agent, its model and only what the person sees", async () => {
+    const helpdesk = await team();
+    const payroll = {
+      ...helpdesk,
+      agentId: await addAgent(helpdesk.workspaceId, helpdesk.model, { name: "Payroll" }),
+    };
+    const shared = await finished(mira, helpdesk, { question: "Shared" });
+    const own = await finished(mira, payroll, { question: "Hers", shared: false });
+    const his = await finished(jay, helpdesk, { question: "His", shared: false });
+    await organize(jay, his, { action: "settle" });
+    const all = { workspaceId: helpdesk.workspaceId, agentId: null };
+    const hers = await listOf(mira, all, "active");
+    expect(
+      hers.conversations.map(({ id, agent, model, shared: isShared, owners }) => [
+        id,
+        agent.name,
+        model,
+        isShared,
+        owners.map(({ name }) => name),
+      ]),
+    ).toEqual([
+      [own.conversationId, "Payroll", "steps-0", false, ["Mira"]],
+      [shared.conversationId, "Helpdesk", "steps-0", true, ["Mira"]],
+    ]);
+    expect(hers.counts).toEqual({ active: 2, snoozed: 0, settled: 0 });
+    expect((await listOf(jay, all, "active")).counts).toEqual({
+      active: 1,
+      snoozed: 0,
+      settled: 1,
+    });
+  });
+
+  it("is the same in the whole answer when snoozes end while it is read", async () => {
+    const at = await team();
+    const target = await finished(mira, at);
+    await organize(mira, target, { action: "snooze", until: inTime(DAY) });
+    await cloned(target, 299);
+    for (let round = 0; round < 10; round += 1) {
+      // One ends in every half millisecond, also while the database reads them.
+      await unrestricted(
+        (tx) => tx.$executeRaw`
+          UPDATE "conversation" c SET "snoozed_until" = clock_timestamp() + n * interval '0.5 ms'
+          FROM (SELECT "id", row_number() OVER () AS n FROM "conversation"
+            WHERE "workspace_id" = ${at.workspaceId}::uuid) numbered
+          WHERE c."workspace_id" = ${at.workspaceId}::uuid AND c."id" = numbered."id"`,
+      );
+      const { conversations, counts } = await listOf(mira, at, "snoozed");
+      expect(conversations.map(({ place }) => place.kind)).toEqual(
+        conversations.map(() => "snoozed"),
+      );
+      expect(conversations).toHaveLength(Math.min(20, counts.snoozed));
+      expect(counts.active + counts.snoozed).toBe(300);
     }
   });
 

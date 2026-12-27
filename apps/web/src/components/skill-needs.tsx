@@ -8,8 +8,8 @@ import { Link } from "react-router";
 import { ToolSignIn } from "@/components/tool-sign-in";
 import type { Setup } from "@/components/tool-sign-in";
 import { Button } from "@/components/ui/button";
+import { useShell } from "@/hooks/use-shell";
 import { agentsQuery, serversQuery, skillServersQuery } from "@/lib/queries";
-import { useShell } from "@/routes/shell";
 
 export function SkillNeeds({
   names,

@@ -22,12 +22,13 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useShell } from "@/hooks/use-shell";
 import { call, codeOf } from "@/lib/api";
 import { explain, formatInstant } from "@/lib/messages";
 import { pagePath } from "@/lib/pages";
 import { revisionQuery, revisionsQuery, useChange } from "@/lib/queries";
 import { PageBody, usePage, useTrail } from "@/routes/page";
-import { LoadedScreen, useShell } from "@/routes/shell";
+import { LoadedScreen } from "@/routes/shell";
 
 export function History() {
   const { workspace } = useShell();

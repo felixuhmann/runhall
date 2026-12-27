@@ -72,6 +72,7 @@ test("long names fit a narrow screen, and the table keeps its headings", async (
     [written]: LONG,
     [written + "/history"]: "History",
     [workspace + "/brain/trash"]: "Trash",
+    [workspace + "/agents"]: "All agents",
     [`${workspace}/agents/${agent.agentId}/note`]: `What ${LONG.slice(40)} knows about you`,
     [skills]: "Skills",
     [skills + "/new"]: "Add skill",

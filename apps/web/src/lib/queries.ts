@@ -116,8 +116,12 @@ export const conversationQuery = (workspaceId: string, conversationId: string) =
 /** Whatever shows where threads stand, so that a change to one reloads all of it. */
 export const threadsKey = (workspaceId: string) => [...workspaceKey(workspaceId), "threads"];
 
-/** Those in one place with one agent. Newest activity first. */
-export const conversationsQuery = (workspaceId: string, agentId: string, place: ThreadPlace) =>
+/** Those in one place with one agent, or with all. Newest activity first. */
+export const conversationsQuery = (
+  workspaceId: string,
+  agentId: string | null,
+  place: ThreadPlace,
+) =>
   infiniteQueryOptions({
     queryKey: [...threadsKey(workspaceId), "list", agentId, place],
     queryFn: ({ pageParam: after, signal }) =>
@@ -460,6 +464,21 @@ export const verifyQuery = (token: string) =>
     retry: (count, error) => reasonOf(error) === undefined && count < 2,
   });
 
+/**
+ * Nothing of a thread stays in memory once it or its agent is gone for this person. An open one is
+ * asked for again, and then says so itself.
+ */
+function dropThreadsOf(client: QueryClient, workspaceId: string, goneId: string) {
+  const threads = client.getQueriesData<Conversation>({
+    queryKey: conversationQuery(workspaceId, "").queryKey.slice(0, -1),
+  });
+  for (const [queryKey, thread] of threads) {
+    if (thread && [thread.id, thread.agent.id].includes(goneId)) {
+      void client.resetQueries({ queryKey });
+    }
+  }
+}
+
 /** Forgets every workspace, or every workspace except `keep`. */
 export function dropWorkspaces(client: QueryClient, keep?: string) {
   client.removeQueries({
@@ -519,6 +538,9 @@ export function createClient(): QueryClient {
           // Someone may have stopped sharing the agent, or deleted it.
           if (what === "agent" || what === "conversation") {
             void client.invalidateQueries({ queryKey: [scope, id, "agents"] });
+          }
+          if (what === "agent" || (what === "threads" && queryKey[3] === "one")) {
+            dropThreadsOf(client, String(id), String(queryKey.at(-1)));
           }
         }
       },

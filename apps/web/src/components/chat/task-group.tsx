@@ -6,12 +6,12 @@ import { createContext, use, useEffect, useState } from "react";
 import { SendFailed } from "@/components/chat/send-failed";
 import { AgentFace } from "@/components/names";
 import { Button } from "@/components/ui/button";
+import { useShell } from "@/hooks/use-shell";
 import { call, codeOf } from "@/lib/api";
 import { connectedActivity, mergeResponse, nameOf, shortCommand } from "@/lib/conversations";
 import type { Work } from "@/lib/conversations";
 import { pauseText } from "@/lib/messages";
 import { conversationQuery } from "@/lib/queries";
-import { useShell } from "@/routes/shell";
 
 type Open = (task: Task, from: string) => void;
 

@@ -18,6 +18,7 @@ import { Composer } from "@/components/chat/composer";
 import { SentFiles } from "@/components/chat/files";
 import { ErrorText } from "@/components/feedback";
 import { Button } from "@/components/ui/button";
+import { useShell } from "@/hooks/use-shell";
 import { codeOf } from "@/lib/api";
 import { latestAnswer } from "@/lib/conversations";
 import type { Authors, ChatMessage, Started } from "@/lib/conversations";
@@ -27,7 +28,6 @@ import { useStartable } from "@/lib/queries";
 import { showCard } from "@/lib/requests";
 import { namesIn, skillPath, startedIn } from "@/lib/skills";
 import { useUploads } from "@/lib/uploads";
-import { useShell } from "@/routes/shell";
 
 /** Who wrote in a thread that several people share. Absent where only one person writes. */
 const toThreadMessage = ({ id, role, text }: ChatMessage): ThreadMessageLike => ({

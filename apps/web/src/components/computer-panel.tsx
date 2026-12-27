@@ -9,10 +9,12 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { AspectRatio } from "@/components/ui/aspect-ratio";
 import { Card } from "@/components/ui/card";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { useShell } from "@/hooks/use-shell";
 import { agentComputerPath } from "@/lib/agents";
 import { PendingButton } from "@/components/buttons";
 import { TaskContext } from "@/components/chat/task-group";
 import { EmptyState, ErrorText, Loaded } from "@/components/feedback";
+import { useFoldedThreads } from "@/components/shell/threads-sidebar";
 import { OpenDrafts, Teach } from "@/components/teaching";
 import { Button } from "@/components/ui/button";
 import {
@@ -26,7 +28,6 @@ import { Spinner } from "@/components/ui/spinner";
 import { call } from "@/lib/api";
 import { explain, wakeProblems } from "@/lib/messages";
 import { computerQuery, desktopQuery } from "@/lib/queries";
-import { useShell } from "@/routes/shell";
 
 const Picture = lazy(() => import("./live-desktop.tsx"));
 
@@ -48,6 +49,7 @@ export function ComputerSpace({ children }: { children: ReactNode }) {
   const [current, open] = useState<View | null>(null);
   const [watched, setWatched] = useState<string | null>(null);
   const mobile = useIsMobile();
+  useFoldedThreads(current !== null && !mobile);
   const close = () => open(null);
   const title = current?.agent.name + "’s computer";
   const body = current && <DesktopView key={current.conversationId} {...current} />;

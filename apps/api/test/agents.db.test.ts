@@ -185,7 +185,7 @@ describe.concurrent("a shared agent", () => {
       shares: [],
     });
     await expect(alex.ask(endpoints.agents, { workspaceId }, null)).resolves.toMatchObject([
-      { isNewer: true, canUse: true, canEdit: false, creator: { name: "Mira" } },
+      { isNewer: true, canUse: true, canEdit: false },
     ]);
 
     const updated = await alex.ask(endpoints.updateAgent, target, { version: 2 });

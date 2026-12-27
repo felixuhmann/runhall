@@ -15,10 +15,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api";
 import { explain } from "@/lib/messages";
 import { useChange } from "@/lib/queries";
-import { useShell } from "@/routes/shell";
 
 interface Props {
   agent: Agent;

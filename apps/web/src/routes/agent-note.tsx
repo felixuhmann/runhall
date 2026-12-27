@@ -15,12 +15,13 @@ import { Screen } from "@/components/screen";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { useShell } from "@/hooks/use-shell";
 import { agentPath, agentsPath } from "@/lib/agents";
 import { call, codeOf } from "@/lib/api";
 import { formDraft } from "@/lib/leaving";
 import { explain, formatInstant } from "@/lib/messages";
 import { agentQuery, noteQuery, useChange } from "@/lib/queries";
-import { LoadedScreen, useShell } from "@/routes/shell";
+import { LoadedScreen } from "@/routes/shell";
 
 /** What an agent knows about whoever opens this. */
 export function AgentNote() {

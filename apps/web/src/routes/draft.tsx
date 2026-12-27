@@ -18,6 +18,7 @@ import { SkillForm } from "@/components/skill-form";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
+import { useShell } from "@/hooks/use-shell";
 import { agentPath, agentsPath } from "@/lib/agents";
 import { call, codeOf } from "@/lib/api";
 import { conversationPath } from "@/lib/conversations";
@@ -26,7 +27,6 @@ import { draftProblems, explain, formatInstant } from "@/lib/messages";
 import { agentQuery, recordingQuery, useChange } from "@/lib/queries";
 import { encodeText, isChosen, isSameSkill, skillPath } from "@/lib/skills";
 import type { AudienceChoice, SkillValues } from "@/lib/skills";
-import { useShell } from "@/routes/shell";
 
 const KEPT_MS = 24 * 60 * 60 * 1000;
 

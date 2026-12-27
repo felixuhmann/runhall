@@ -33,6 +33,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
+import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api";
 import type { Work } from "@/lib/conversations";
 import { explain, formatInstant } from "@/lib/messages";
@@ -44,7 +45,6 @@ import {
   threadsKey,
 } from "@/lib/queries";
 import { isCounted, outcomeOf, placeOf, showCard, stepIn } from "@/lib/requests";
-import { useShell } from "@/routes/shell";
 
 /** The cards that these steps, or the tasks they handed over, put in front of people. */
 export function Requests({ work }: { work: Array<Work> }) {

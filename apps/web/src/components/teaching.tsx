@@ -13,11 +13,11 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api";
 import { draftPath } from "@/lib/agents";
 import { explain, formatClock, formatInstant } from "@/lib/messages";
 import { desktopQuery, recordingsQuery } from "@/lib/queries";
-import { useShell } from "@/routes/shell";
 
 type Awake = Extract<Desktop, { state: "awake" }>;
 

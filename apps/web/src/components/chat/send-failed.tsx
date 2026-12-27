@@ -1,9 +1,9 @@
 import { can } from "@company/shared";
 import { Link } from "react-router";
 import { ErrorText } from "@/components/feedback";
+import { useShell } from "@/hooks/use-shell";
 import { codeOf } from "@/lib/api";
 import { explain } from "@/lib/messages";
-import { useShell } from "@/routes/shell";
 
 /** Why a message did not arrive, and what to do about it. */
 export function SendFailed({ error }: { error: Error }) {

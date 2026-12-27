@@ -21,10 +21,10 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
+import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api";
 import { formatNames } from "@/lib/messages";
 import { agentsQuery, peopleQuery, useChange } from "@/lib/queries";
-import { useShell } from "@/routes/shell";
 
 /** Groups of people by what they may read. */
 export function Roles() {

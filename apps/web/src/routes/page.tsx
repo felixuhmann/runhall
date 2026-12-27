@@ -23,11 +23,12 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api";
 import { describeReaders } from "@/lib/messages";
 import { pagePath, pagesAbove } from "@/lib/pages";
 import { pageQuery, pagesQuery, useChange } from "@/lib/queries";
-import { LoadedScreen, useShell } from "@/routes/shell";
+import { LoadedScreen } from "@/routes/shell";
 
 export function Home() {
   const { workspace } = useShell();

@@ -317,10 +317,10 @@ test("the list marks what goes on, shows more and fits a narrow screen", async (
   };
   // The list on the screen asks again only every five seconds.
   await expect.poll(isWorking).toBe(false);
-  const links = page.getByRole("navigation", { name: "Your conversations" }).getByRole("link");
+  const links = page.getByRole("navigation", { name: "Threads" }).getByRole("link");
   await page.goto(helper);
   await expect(links).toHaveCount(20);
-  await expect(page.getByRole("img", { name: "Working" })).toHaveCount(0);
+  await expect(links.filter({ hasText: "Working" })).toHaveCount(0);
   // Moves from the part that is not loaded to the top.
   await callApi(page, endpoints.say, oldest, {
     id: crypto.randomUUID(),
@@ -330,6 +330,8 @@ test("the list marks what goes on, shows more and fits a narrow screen", async (
   });
   await page.getByRole("button", { name: "Show more" }).click();
   await expect(links).toHaveCount(21, { timeout: 10_000 });
+  // No row moves while the pointer is on the list.
+  await message(page).hover();
   await expect(links.first()).toContainText("Oldest question");
 
   await pickModel(page, workspace, "refuses-429-for-60");
@@ -342,7 +344,7 @@ test("the list marks what goes on, shows more and fits a narrow screen", async (
   await expect(page.getByRole("status")).toContainText("Trying again");
   await page.getByRole("link", { name: "New message" }).click();
   await expect(links.first()).toContainText("Will it answer?");
-  await expect(links.first()).toHaveAccessibleName(/Working/u);
+  await expect(links.first()).toHaveAccessibleDescription(/Working/u);
   await page.reload();
   await expect(links).toHaveCount(20);
   await page.getByRole("button", { name: "Show more" }).click();

@@ -21,10 +21,10 @@ import {
 import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api";
 import { explain } from "@/lib/messages";
 import { useChange } from "@/lib/queries";
-import { useShell } from "@/routes/shell";
 
 interface Props {
   /** Absent for a new one. */

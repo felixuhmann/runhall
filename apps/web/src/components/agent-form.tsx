@@ -10,9 +10,9 @@ import { SkillChecklist } from "@/components/skill-checklist";
 import { Field, FieldDescription, FieldTitle } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useShell } from "@/hooks/use-shell";
 import { problemsOf } from "@/lib/agents";
 import { modelChoicesQuery } from "@/lib/queries";
-import { useShell } from "@/routes/shell";
 
 /** Everything that someone writes about an agent. `children` holds the buttons. */
 export function AgentForm({

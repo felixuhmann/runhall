@@ -7,9 +7,9 @@ import { LinkButton } from "@/components/buttons";
 import { Checklist, ChecklistItem, toggled } from "@/components/checklist";
 import { CommandGroup } from "@/components/ui/command";
 import { Field, FieldDescription, FieldTitle } from "@/components/ui/field";
+import { useShell } from "@/hooks/use-shell";
 import { skillsQuery } from "@/lib/queries";
 import { audienceSearch, pluginsPath, skillsPath } from "@/lib/skills";
-import { useShell } from "@/routes/shell";
 
 /** The skills that an agent knows from the start. */
 export function SkillChecklist({

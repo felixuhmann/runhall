@@ -67,27 +67,27 @@ const accessOf = (row: AgentRow): AgentAccess =>
   row.kind === "public" ? { kind: "public", ...rolesOf(row) } : { kind: "private" };
 
 function toSummary(row: AgentRow, actor: Actor): AgentSummary {
-  const { id, actor: named, creator, createdBy, newest, canEdit, state } = row;
+  const { id, actor: named, newest, canEdit } = row;
   const yours = versionOf(row, actor);
   return {
     id,
     name: named.name ?? "",
     face: named.face ?? "",
-    job: jobOf((yours ?? newest).instructions),
     access: accessOf(row),
-    creator: { userId: createdBy, name: nameOf(creator) },
     canEdit,
     canUse: yours !== undefined,
     isNewer: yours !== undefined && yours.number < newest.number,
-    state,
   };
 }
 
-function toAgent(row: AgentRow, actor: Actor): Agent {
+async function toAgent({ records }: Records, row: AgentRow, actor: Actor): Promise<Agent> {
   const summary = toSummary(row, actor);
   const yours = versionOf(row, actor);
   return {
     ...summary,
+    job: jobOf((yours ?? row.newest).instructions),
+    creator: { userId: row.createdBy, name: nameOf(row.creator) },
+    state: await records.agents.state(row.id),
     learns: row.learns,
     newest: toVersion(row.newest),
     yours: yours ? toVersion(yours) : null,
@@ -199,7 +199,7 @@ export function readAgent(
   { workspaceId, agentId }: Target,
 ): Promise<Agent> {
   return enter(database, { userId: actor.id, workspaceId, lock: "shared" }, async (entry) =>
-    toAgent(await existing(entry, agentId), actor),
+    toAgent(entry, await existing(entry, agentId), actor),
   );
 }
 
@@ -262,7 +262,7 @@ export function createAgent(
     ) {
       throw new Problem("already_created");
     }
-    return toAgent(row, actor);
+    return toAgent(entry, row, actor);
   });
 }
 
@@ -314,7 +314,7 @@ export function saveAgent(
       }
       await changeAgent(entry, actor.id, row, input);
     }
-    return toAgent(await existing(entry, agentId), actor);
+    return toAgent(entry, await existing(entry, agentId), actor);
   });
 }
 
@@ -358,7 +358,7 @@ export function restoreAgent(
         detail: { agentId, name: row.actor.name ?? "" },
       });
     }
-    return toAgent(await existing(entry, agentId), actor);
+    return toAgent(entry, await existing(entry, agentId), actor);
   });
 }
 
@@ -413,7 +413,7 @@ export function shareAgent(
     if (count > 0) {
       await records.record(actor.id, { kind: "agent.shared", detail: { agentId, userIds } });
     }
-    return toAgent(await existing(entry, agentId), actor);
+    return toAgent(entry, await existing(entry, agentId), actor);
   });
 }
 
@@ -445,7 +445,7 @@ export function stopSharingAgent(
         detail: { agentId, userIds: [userId] },
       });
     }
-    return toAgent(await existing(entry, agentId), actor);
+    return toAgent(entry, await existing(entry, agentId), actor);
   });
 }
 
@@ -470,7 +470,7 @@ export function setAgentRoles(
     const wanted = distinct(roles);
     const held = rolesOf(row);
     if (sameRoles(held, wanted)) {
-      return toAgent(row, actor);
+      return toAgent(entry, row, actor);
     }
     if (!sameRoles(held, distinct(base))) {
       throw new Problem("changed_elsewhere");
@@ -485,7 +485,7 @@ export function setAgentRoles(
     if (!changed) {
       throw new Problem("invalid");
     }
-    return toAgent(changed, actor);
+    return toAgent(entry, changed, actor);
   });
 }
 
@@ -499,7 +499,7 @@ export function setLearns(
   return enter(database, { userId: actor.id, workspaceId, lock: "shared" }, async (entry) => {
     await editable(entry, agentId);
     await entry.records.agents.setLearns(agentId, learns);
-    return toAgent(await existing(entry, agentId), actor);
+    return toAgent(entry, await existing(entry, agentId), actor);
   });
 }
 
@@ -515,7 +515,7 @@ export function updateAgent(
       throw new Problem("not_found");
     }
     await entry.records.agents.take(agentId, actor.id, version);
-    return toAgent(await existing(entry, agentId), actor);
+    return toAgent(entry, await existing(entry, agentId), actor);
   });
 }
 
@@ -551,7 +551,7 @@ export function setAgentTools(
     async (entry) => {
       const row = await editable(entry, agentId);
       if (sameTools(row.newest, tools)) {
-        return toAgent(row, actor);
+        return toAgent(entry, row, actor);
       }
       if (row.newest.number !== base) {
         throw new Problem("changed_elsewhere");
@@ -582,7 +582,7 @@ export function setAgentTools(
         kind: "agent.changed",
         detail: { agentId, name: row.actor.name ?? "" },
       });
-      return toAgent(await existing(entry, agentId), actor);
+      return toAgent(entry, await existing(entry, agentId), actor);
     },
   );
 }

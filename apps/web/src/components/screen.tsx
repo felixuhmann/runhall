@@ -2,6 +2,7 @@ import { Fragment } from "react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { Heading } from "@/components/heading";
+import { ThreadsButton } from "@/components/shell/threads-sidebar";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -76,7 +77,10 @@ export function Screen({
             ) : null}
           </BreadcrumbList>
         </Breadcrumb>
-        <div className="flex shrink-0 items-center gap-2">{actions}</div>
+        <div className="flex shrink-0 items-center gap-2">
+          {actions}
+          <ThreadsButton />
+        </div>
       </header>
       {tools}
       {isFilled ? (

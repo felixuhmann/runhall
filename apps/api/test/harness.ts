@@ -519,11 +519,14 @@ export async function accessOf(
 }
 
 /** Runs as the role that owns the tables, past every policy. */
-export const unrestricted = <T>(work: (tx: Transaction) => Promise<T>) =>
+export const unrestricted = <T>(
+  work: (tx: Transaction) => Promise<T>,
+  limit: { timeout?: number } = {},
+) =>
   db.$transaction(async (tx) => {
     await tx.$executeRaw`SET LOCAL ROLE NONE`;
     return work(tx);
-  });
+  }, limit);
 
 /**
  * Waits until this many requests need a row that this transaction has locked, or one that such a

@@ -23,6 +23,7 @@ import { SkillForm } from "@/components/skill-form";
 import { SkillPreview } from "@/components/skill-preview";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useShell } from "@/hooks/use-shell";
 import { call, codeOf } from "@/lib/api";
 import { formDraft } from "@/lib/leaving";
 import { explain, explainAdded, formatNames } from "@/lib/messages";
@@ -39,7 +40,7 @@ import {
   skillsPath,
 } from "@/lib/skills";
 import type { AudienceChoice } from "@/lib/skills";
-import { UnknownScreen, useShell } from "@/routes/shell";
+import { UnknownScreen } from "@/routes/shell";
 
 const ways = [
   { path: "", label: "From GitHub", Content: FromGitHub },

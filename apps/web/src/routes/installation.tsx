@@ -8,10 +8,11 @@ import { Screen } from "@/components/screen";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Switch } from "@/components/ui/switch";
+import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api";
 import { explain } from "@/lib/messages";
 import { meQuery } from "@/lib/queries";
-import { UnknownScreen, useShell } from "@/routes/shell";
+import { UnknownScreen } from "@/routes/shell";
 
 /** Settings for everyone on this server, not for one workspace. */
 export function InstallationSettings() {

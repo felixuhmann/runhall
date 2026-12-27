@@ -21,11 +21,11 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
+import { useShell } from "@/hooks/use-shell";
 import { call, codeOf } from "@/lib/api";
 import { explain } from "@/lib/messages";
 import { accessInput } from "@/lib/pages";
 import { pageQuery, peopleQuery, useChange } from "@/lib/queries";
-import { useShell } from "@/routes/shell";
 
 type Selected = Extract<PageAccessInput, { kind: "selected" }>;
 

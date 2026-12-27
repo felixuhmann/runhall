@@ -10,8 +10,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useShell } from "@/hooks/use-shell";
 import { agentsQuery } from "@/lib/queries";
-import { useShell } from "@/routes/shell";
 
 const EVERY = "every";
 

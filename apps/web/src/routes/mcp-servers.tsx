@@ -21,11 +21,11 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api";
 import { explain, formatInstant } from "@/lib/messages";
 import { agentsQuery, serversQuery, useChange } from "@/lib/queries";
 import { pluginsPath } from "@/lib/skills";
-import { useShell } from "@/routes/shell";
 
 export function McpServers() {
   const { workspace } = useShell();

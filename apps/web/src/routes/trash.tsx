@@ -14,10 +14,10 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api";
 import { explain } from "@/lib/messages";
 import { trashQuery, useChange } from "@/lib/queries";
-import { useShell } from "@/routes/shell";
 
 const lifetime = `Pages are deleted for good ${TRASH_DAYS} days after they were moved here.`;
 

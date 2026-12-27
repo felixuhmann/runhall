@@ -54,7 +54,7 @@ test("questions are answered with a key, a click and own words", async ({
   await mira.goto(path);
   await write(mira, askPerson({ question: "Which month?", choices: ["May", "June"] }));
   await expect(mira.getByText("1 request is waiting")).toBeVisible();
-  await expect(mira.getByRole("img", { name: "Waiting for someone" })).toBeVisible();
+  await expect(mira.getByRole("navigation", { name: "Threads" })).toContainText("Waiting");
   const card = question(mira);
   // Digits are text in the composer, and choices only inside the card.
   await mira.getByRole("textbox", { name: "Message" }).press("2");

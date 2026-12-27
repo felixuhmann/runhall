@@ -22,10 +22,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useShell } from "@/hooks/use-shell";
 import { call, codeOf } from "@/lib/api";
 import { explain, formatInstant } from "@/lib/messages";
 import { agentToolsQuery, useChange } from "@/lib/queries";
-import { useShell } from "@/routes/shell";
 
 const ruleName: Record<ToolRule, string> = { on: "On", ask: "Ask", off: "Off" };
 

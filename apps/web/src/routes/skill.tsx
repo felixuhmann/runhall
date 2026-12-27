@@ -49,6 +49,7 @@ import {
 } from "@/components/ui/item";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useShell } from "@/hooks/use-shell";
 import { call, codeOf } from "@/lib/api";
 import { askToLeave, formDraft } from "@/lib/leaving";
 import { explain, formatInstant } from "@/lib/messages";
@@ -71,7 +72,7 @@ import {
   valuesOf,
 } from "@/lib/skills";
 import type { SkillValues } from "@/lib/skills";
-import { LoadedScreen, UnknownScreen, useShell } from "@/routes/shell";
+import { LoadedScreen, UnknownScreen } from "@/routes/shell";
 
 const tabs = [
   { path: "", label: "Skill", Content: General },

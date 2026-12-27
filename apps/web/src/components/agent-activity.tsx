@@ -1,14 +1,14 @@
-import type { AgentSummary } from "@company/shared";
+import type { Agent } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { ThreadLink } from "@/components/author";
 import { Loaded } from "@/components/feedback";
 import { Badge } from "@/components/ui/badge";
 import { Item, ItemContent, ItemGroup, ItemTitle } from "@/components/ui/item";
+import { useShell } from "@/hooks/use-shell";
 import { formatInstant } from "@/lib/messages";
 import { pagePath } from "@/lib/pages";
 import { agentChangesQuery } from "@/lib/queries";
-import { useShell } from "@/routes/shell";
 
 const STATES = {
   working: { label: "Working", variant: "default" },
@@ -17,7 +17,7 @@ const STATES = {
 } as const;
 
 /** What an agent does right now, in the threads that this person can open. */
-export function AgentState({ state }: Pick<AgentSummary, "state">) {
+export function AgentState({ state }: Pick<Agent, "state">) {
   const { label, variant } = STATES[state];
   return <Badge variant={variant}>{label}</Badge>;
 }

@@ -659,8 +659,8 @@ export const endpoints = {
   },
 
   /**
-   * The caller's own and the shared ones of a public agent, in one place, newest activity first. The
-   * input holds where the page before ended.
+   * The caller's own and the shared ones, of one agent or of all, in one place, newest activity
+   * first. The input holds where the page before ended.
    */
   conversations: {
     method: "POST",

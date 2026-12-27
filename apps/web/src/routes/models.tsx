@@ -42,10 +42,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api";
 import { explain, formatAmount } from "@/lib/messages";
 import { modelsQuery, useChange } from "@/lib/queries";
-import { UnknownScreen, useShell } from "@/routes/shell";
+import { UnknownScreen } from "@/routes/shell";
 
 export function Models() {
   const { workspace } = useShell();

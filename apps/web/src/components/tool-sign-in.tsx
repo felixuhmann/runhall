@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { useLocation } from "react-router";
 import { toast } from "sonner";
 import { LeaveGuard } from "@/components/leave-guard";
+import { useShell } from "@/hooks/use-shell";
 import { formDraft } from "@/lib/leaving";
 import { PendingButton } from "@/components/buttons";
 import { AgentChoice } from "@/components/agent-choice";
@@ -23,7 +24,6 @@ import { Input } from "@/components/ui/input";
 import { call } from "@/lib/api";
 import { explain } from "@/lib/messages";
 import { useChange } from "@/lib/queries";
-import { useShell } from "@/routes/shell";
 
 function field(
   label: string,

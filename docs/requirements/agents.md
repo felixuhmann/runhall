@@ -79,7 +79,7 @@ Draft · First · [Source](../meetings/2026-12-25/decisions.md#agent)
 
 As a teammate, I want to open an agent’s conversation and steer its work in context.
 
-1. The same chat layout is used across personal and company workspaces. The roster and sidebar open the selected agent’s thread, identifying its role and who can read the thread.
+1. The same chat layout is used across personal and company workspaces. The list of agents stays beside every screen of Agents. The threads stand on the right, of the open agent or of all. Each shows its agent, what goes on, its owners or **Only me**, and the icon of its model. A thread opened between all of them leads on to its agent.
 2. The composer shows the model alongside the device. I can override the default for my next message without changing anyone else’s settings. A follow-up retains the working context and identifies evidence or the related draft, decision or task.
 3. Teammates can follow an active run directly in the main thread and continue it without opening a separate panel.
 
@@ -101,7 +101,7 @@ As a teammate, I want to explore one topic with an agent in a separate thread wi
 
 1. A public agent has no single main thread. It opens on a new message with its threads beside it. Everyone who holds its roles can follow active work, earlier steps and the names of who wrote, and reply without an invitation.
 2. A new thread of a public agent shows **Shared** or **Only me** before the first message, and the choice is fixed from then on. Shared is the default. Threads of a private agent are always Only me. Selecting a personal plan requires Only me. A shared draft cannot start on that plan. Never expose a private source through a link.
-3. An Only me thread is visible only to its creator and the responding agent, which has the same access as in a shared thread. Its title, existence, messages, tool results and derived facts stay out of teammates’ views, also those of the owner, out of company search and out of later shared runs. The creator can reopen it from the agent’s thread list, where a lock marks it. It is deleted when its creator leaves the workspace.
+3. An Only me thread is visible only to its creator and the responding agent, which has the same access as in a shared thread. Its title, existence, messages, tool results and derived facts stay out of teammates’ views, also those of the owner, out of company search and out of later shared runs. The creator can reopen it from the thread list, where a lock marks it. It is deleted when its creator leaves the workspace.
 
 ## AGENT-9 Organize shared threads
 
@@ -109,11 +109,11 @@ Draft · First · [Source](../meetings/2026-12-25/decisions.md#agent)
 
 As a teammate, I want to snooze, wake, settle and reopen a shared conversation for all its participants so we see the same work queue.
 
-1. Working and Paused describe activity. Active, Snoozed and Settled describe how the team has organized the conversation. The list shows them in this order. Show who changed it and when it will wake.
+1. Working and Paused describe activity. Active, Snoozed and Settled describe how the team has organized the conversation. The list shows them in this order, with one agent and with all of them. Active threads always show, and the other two groups open with a click. Show who changed it and when it will wake.
 2. Snoozing changes the shared thread for every participant, including members reconnecting later. It does not stop active work. Anyone in the conversation can rename, snooze, wake, settle and reopen it for everyone, or ask the agent to. An agent reads times in the time zone of the person it works for. Only the owner can see or change a private thread.
 3. A wake deadline, new human message, new question for a person or paused run, also in a task below, brings the conversation back for everyone. Progress and results of an agent do not wake it. A settled conversation stays searchable and reopens on reply. A conversation settles by itself after seven quiet days, not counting the time that tasks still work, and a snooze that ends begins them again.
 4. The web app and MCP gateway use the same thread state. An old timer cannot undo a later snooze. Repeated requests apply once. When two people change it at the same moment, one change counts and the other person hears that the thread has moved on.
-5. Settle is available only in the thread sidebar. Use the checkmark on the intended row. It is refused while an agent works in it or in a task of it or a request is open, and says which. Undo puts the thread back where it was, also into an earlier snooze. Reopening restores the same conversation, audience and environment.
+5. Settle is available only in the list of threads. Use the checkmark on the intended row, or the menu of a snoozed one. It is refused while an agent works in it or in a task of it or a request is open, and says which. Undo puts the thread back where it was, also into an earlier snooze. Reopening restores the same conversation, audience and environment.
 
 ## AGENT-10 Transfer responsibility for a thread
 
@@ -194,7 +194,7 @@ As a member, I want to watch an agent use a website and sign in myself so I can 
 
 1. The agent can open and read a website, fill in a form and use a button. Each thread has its own tab and downloads. A model that can read pictures can also look at the page and use the desktop. The model settings say which it can do.
 2. Each of these tools starts on On. I can set it to Ask or Off. When asked, I can see what the action will do. If an action might already have happened, the agent is told to check.
-3. I see a small live picture while the agent works. I can open the screen beside the thread, also on a phone. Losing access to the thread ends the picture.
+3. I see a small live picture while the agent works. I can open the screen beside the thread, also on a phone. It takes the place of the list of threads until I close it. Losing access to the thread ends the picture.
 4. Anyone who can write in the thread can take over. When two people try, one gets control and the other sees who has it. A public agent warns me that everyone who uses it can use accounts I sign in to.
 5. The agent can ask me to take over with a card that explains why and opens the computer. During takeover only I see the screen. My clicks and typing stay out of the thread, the model’s input and the recording.
 6. I hand back the computer or it goes back after five minutes without a click or a keypress, even if I close my laptop. The agent that asked goes on. Sign-ins survive sleep.

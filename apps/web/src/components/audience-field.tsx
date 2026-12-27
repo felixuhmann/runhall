@@ -10,9 +10,9 @@ import {
   FieldTitle,
 } from "@/components/ui/field";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { useShell } from "@/hooks/use-shell";
 import { agentsQuery } from "@/lib/queries";
 import type { AudienceChoice } from "@/lib/skills";
-import { useShell } from "@/routes/shell";
 
 const audiences = [
   {

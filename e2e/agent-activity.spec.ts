@@ -4,7 +4,9 @@ import { endpoints } from "../packages/shared/src/index.ts";
 import { callApi, holdAnswer, pickModel, test, workspaceIn } from "./person.ts";
 
 const main = (page: Page) => page.getByRole("main");
-const state = (page: Page, text: string) => main(page).getByText(text, { exact: true });
+/** Below the name of the agent, and not in a row of its threads. */
+const state = (page: Page, text: string) =>
+  main(page).locator("[data-slot=badge]", { hasText: text });
 
 /** Two public agents whose model makes the calls that a message names. */
 async function withAgents(mira: Page, workspace: string) {
@@ -58,29 +60,22 @@ test("the page of an agent says how it is and what it changed, without a reload"
 
   const long = `Report ${"about costs ".repeat(12)}`.trim();
   await ask(research, calls("write_page", { title: long, body: "Fell.", readers: "everyone" }));
-  await expect(main(ana).getByRole("link", { name: long })).toBeVisible();
+  await expect(main(ana).getByRole("link", { name: long, exact: true })).toBeVisible();
   await ask(research, calls("ask_person", MONTH));
   await expect(state(ana, "Waiting for a person")).toBeVisible();
   await ana.setViewportSize({ width: 320, height: 640 });
   expect(await ana.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
-  await main(ana).getByRole("link", { name: long }).click();
+  await main(ana).getByRole("link", { name: long, exact: true }).click();
   await expect(ana.getByRole("textbox", { name: "Text", exact: true })).toHaveText("Fell.");
 
-  await mira.goto(`${workspace}/agents`);
-  const row = mira.getByRole("link", { name: /Research/u }).filter({ hasText: "Public" });
-  await expect(row).toContainText("Waiting for a person");
-  await mira.setViewportSize({ width: 390, height: 820 });
-  const [badge, maker] = await Promise.all([
-    row.getByText("Waiting for a person").boundingBox(),
-    row.getByText("Made by you").boundingBox(),
-  ]);
-  expect((badge?.x ?? 0) + (badge?.width ?? 0)).toBeLessThanOrEqual(maker?.x ?? 0);
+  await mira.goto(`${workspace}/agents/${research}`);
+  await expect(state(mira, "Waiting for a person")).toBeVisible();
   const work = `Task ${crypto.randomUUID()}`;
   const held = await holdAnswer(work, {});
   await ask(research, work);
-  await expect(row).toContainText("Working");
+  await expect(state(mira, "Working")).toBeVisible();
   await held.release();
-  await expect(row).toContainText("Waiting for a person");
+  await expect(state(mira, "Waiting for a person")).toBeVisible();
 });
 
 test("an agent answers a question of its task, and the card says so", async ({

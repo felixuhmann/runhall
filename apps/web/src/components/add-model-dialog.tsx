@@ -21,10 +21,10 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Spinner } from "@/components/ui/spinner";
+import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api";
 import { explain, explainModel } from "@/lib/messages";
 import { offeredQuery, useChange } from "@/lib/queries";
-import { useShell } from "@/routes/shell";
 
 /** Picks a model from what the endpoint lists, or takes any name that is typed. */
 export function AddModelDialog({

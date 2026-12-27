@@ -6,15 +6,8 @@ import { holdAnswer, outcome, problem, untilRun } from "./harness.ts";
 import type { Person, Target } from "./harness.ts";
 import { organize } from "./threads.ts";
 
-/** In the list of agents and on the page of this one. */
-async function stateFor(who: Person, workspaceId: string, agentId: string) {
-  const [listed, { state }] = await Promise.all([
-    who.ask(endpoints.agents, { workspaceId }, null),
-    who.ask(endpoints.agent, { workspaceId, agentId }, null),
-  ]);
-  expect(listed.find(({ id }) => id === agentId)?.state).toBe(state);
-  return state;
-}
+const stateFor = async (who: Person, workspaceId: string, agentId: string) =>
+  (await who.ask(endpoints.agent, { workspaceId, agentId }, null)).state;
 
 const changesFor = (who: Person, workspaceId: string, agentId: string) =>
   who.ask(endpoints.agentChanges, { workspaceId, agentId }, null);

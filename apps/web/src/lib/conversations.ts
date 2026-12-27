@@ -10,12 +10,16 @@ import type {
   Run,
   ThreadFile,
 } from "@company/shared";
-import { agentPath } from "./agents.ts";
+import { agentPath, agentsPath } from "./agents.ts";
 import { commandProblems, formatNames, pauseText } from "./messages.ts";
 import { mergeRequests } from "./requests.ts";
 
 export const conversationPath = (workspaceId: string, agentId: string, conversationId: string) =>
   `${agentPath(workspaceId, agentId)}/threads/${conversationId}`;
+
+/** The same thread between the threads of all agents. */
+export const threadAmongAllPath = (workspaceId: string, conversationId: string) =>
+  `${agentsPath(workspaceId)}/threads/${conversationId}`;
 
 const hasEnded = ({ status }: Run) => status === "complete" || status === "stopped";
 

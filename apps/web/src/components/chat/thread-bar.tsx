@@ -7,9 +7,9 @@ import { RowMenu } from "@/components/row-menu";
 import { ThreadDialog } from "@/components/thread-forms";
 import type { ThreadForm } from "@/components/thread-forms";
 import { ThreadMenuItems, describeOwners, describePlace } from "@/components/thread-menu";
+import { useShell } from "@/hooks/use-shell";
 import { threadQuery } from "@/lib/queries";
 import { nameOf, useOrganize } from "@/lib/threads";
-import { useShell } from "@/routes/shell";
 
 /**
  * The line above a thread: who owns it, whether someone put it aside, and what can be done about

@@ -77,7 +77,7 @@ sequenceDiagram
 
 **What an agent does carries its name.** A page that the Finance agent wrote says “Finance agent”, in its byline, its history and every list. The person who asked is not named as the author. This holds for private agents too, although they read and write with that person’s access. An entry in the history links to the thread it came from, for those who can open it. It stores the run, which leads to the thread.
 
-One `actor` table holds people and agents. Pages, revisions, messages, tasks and workspace events point to it. A deleted agent keeps its name and face there. An agent’s own page shows its job, its threads, the five pages it changed last and whether it is working, waiting for a person or idle. Both count only what the reader can open. The list of agents shows who works or waits.
+One `actor` table holds people and agents. Pages, revisions, messages, tasks and workspace events point to it. A deleted agent keeps its name and face there. An agent’s own page shows its job, its threads, the five pages it changed last and whether it is working, waiting for a person or idle. Both count only what the reader can open.
 
 ## Agents and threads together
 

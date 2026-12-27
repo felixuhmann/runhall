@@ -10,10 +10,10 @@ import { EmptyState, ErrorText, Loaded } from "@/components/feedback";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api";
 import { explain, formatSize, wakeProblems } from "@/lib/messages";
 import { computerQuery } from "@/lib/queries";
-import { useShell } from "@/routes/shell";
 
 /** The computer that this person works on with an agent. */
 export function ComputerSettings({ agent }: { agent: Agent }) {
