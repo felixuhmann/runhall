@@ -270,7 +270,9 @@ test("a person formats a page with the keyboard and finds it the same after a re
 
   await keyboard.type("/table");
   await keyboard.press("Enter");
-  await expect(page.getByRole("dialog", { name: "Insert a table" })).toBeVisible();
+  // The dialog is there a moment before it has the keyboard.
+  const sizes = page.getByRole("dialog", { name: "Insert a table" });
+  await expect(sizes.locator(":focus")).toHaveCount(1);
   await keyboard.press("ArrowLeft");
   await keyboard.press("ArrowUp");
   await keyboard.press("Enter");

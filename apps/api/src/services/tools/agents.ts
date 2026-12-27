@@ -1,12 +1,15 @@
 import { randomUUID } from "node:crypto";
+import { decideInput } from "@company/shared";
 import { z } from "zod";
 import { jobOf } from "../../domain/agent.ts";
 import { handedOver } from "../../domain/computer.ts";
 import { HAND_OFFS } from "../../domain/limits.ts";
 import { partOf } from "../../domain/lookup.ts";
+import { isForPerson } from "../../domain/request.ts";
+import { answersTo, carryOn } from "../decisions.ts";
 import { sendAsAgent } from "../files.ts";
 import { enterAs } from "../gate.ts";
-import { resultOfTask, stopTree } from "../tasks.ts";
+import { questionsOf, resultOfTask, stopTree } from "../tasks.ts";
 import { bringFiles, fileIdOf } from "./computer.ts";
 import { reads, works, writes } from "./tool.ts";
 import type { Call, Outcome, RunContext } from "./tool.ts";
@@ -170,11 +173,57 @@ const delegate = writes({
   run: async (call, input) => handOver(call, input, await call.records.agents.usable()),
 });
 
+const { answers } = decideInput.options[0].shape;
+
+/**
+ * Only what a task asks while it works for this thread, because only then the card shows here too.
+ * Needs the exclusive workspace lock, because it holds the run of another thread.
+ */
+async function answerTask(
+  { records, run, job, agentId: by }: Call,
+  own: Array<{ conversationId: string | null }>,
+  { questionId, answers: given }: { questionId: string; answers: Array<string> },
+) {
+  const found = await records.requests.find(questionId);
+  if (
+    !found ||
+    !own.some(({ conversationId }) => conversationId === found.conversationId) ||
+    !found.threads.some(({ conversationId }) => conversationId === job.conversationId) ||
+    !(await records.runs.thread(found.conversationId))
+  ) {
+    return "None of your tasks asks a question with that ID.";
+  }
+  if (found.kind !== "question") {
+    return "Only a person decides about that. Nothing was changed.";
+  }
+  if (isForPerson(found.input)) {
+    return "The question is for a person by name, so only people answer it. Nothing was changed.";
+  }
+  const answered = answersTo(found, given);
+  if (!answered) {
+    return "Give one answer for each question, in their order. Nothing was answered.";
+  }
+  const { saved, told } = answered;
+  const waits = await records.asThreadReader(found.conversationId, async () => {
+    const latest = await records.runs.hold(found.conversationId);
+    if (!latest || !(await records.requests.decide(questionId, by, saved))) {
+      return null;
+    }
+    const handOffs = run.handOffs + 1;
+    return carryOn(records, latest, found, { by, for: run.forId, decision: told, handOffs });
+  });
+  return waits === null
+    ? "The question is closed already, because someone answered or stopped it. Your answer was not sent."
+    : waits
+      ? "Answered, but the task is paused until a person continues it. Its result comes to you by itself."
+      : "Answered. The task goes on, and its result comes to you by itself. End your answer.";
+}
+
 const tasks = works({
   offered,
-  exclusive: ({ action }) => action === "stop",
+  exclusive: ({ action }) => action === "stop" || action === "answer",
   description:
-    "List tasks you handed over in this thread, read a result that was cut, or stop a task that is no longer needed. Use taskId to read or stop. A task you stop will not report back. Do not use this to wait.",
+    "List tasks you handed over in this thread, read a result that was cut, answer a question that a task asked, or stop a task that is no longer needed. Use taskId to read or stop. Use questionId to answer, with one answer for each of its questions. Answer only what you know, and leave the rest to the people, who see the question too. You cannot decide about an approval. A task you stop will not report back. Do not use this to wait.",
   input: z.discriminatedUnion("action", [
     z.object({ action: z.literal("list") }),
     z.object({
@@ -182,17 +231,27 @@ const tasks = works({
       taskId: z.uuid(),
       from: z.int().nonnegative().optional(),
     }),
+    z.object({ action: z.literal("answer"), questionId: z.uuid(), answers }),
     z.object({ action: z.literal("stop"), taskId: z.uuid() }),
   ]),
-  run: async ({ records, job }, input) => {
+  run: async (call, input) => {
+    const { records, job } = call;
     const own = await records.tasks.from(job.conversationId);
     if (input.action === "list") {
+      const asked = await questionsOf(records, own);
       return own.map(({ id, title, state, waitingFor }) => ({
         taskId: id,
         title,
         state,
         waitingFor,
+        questions: (asked.get(id) ?? []).map(({ requestId, questions }) => ({
+          questionId: requestId,
+          questions,
+        })),
       }));
+    }
+    if (input.action === "answer") {
+      return answerTask(call, own, input);
     }
     const task = own.find(({ id }) => id === input.taskId);
     if (!task) {

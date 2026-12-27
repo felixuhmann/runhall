@@ -14,6 +14,7 @@ import { changeBy, forModel, lookupOf, resultOf } from "./lookup.ts";
 import { withoutReasoning } from "./reasoning.ts";
 import { isAboutNote, isLeftOut, remembered } from "./remember.ts";
 import {
+  agentFor,
   answersMessage,
   cardOf,
   closed,
@@ -271,7 +272,10 @@ export const stepsSinceContinue = (own: Array<Saved>) =>
 const hasNewsFromAgent = (own: Array<Saved>) =>
   own
     .slice(own.findLastIndex(({ event }) => event.kind === "continued") + 1)
-    .some(({ event }) => event.kind === "message" && event.content.for !== null);
+    .some(
+      ({ event }) =>
+        (event.kind === "message" || event.kind === "decided") && event.content.for !== null,
+    );
 
 /** Why a run must not go on, given its own events and the number of the claim that has it. */
 export function reasonToPause(
@@ -304,10 +308,6 @@ const user = (content: string, position: number): Placed => ({ role: "user", con
 type Names = ReadonlyMap<string, string> | undefined;
 
 const listed = new Intl.ListFormat("en", { type: "conjunction" });
-
-/** Who wrote something for a person, as another agent reads it. */
-export const agentFor = (agent: string | undefined, person: string | undefined) =>
-  `Agent "${agent}", working for ${person}`;
 
 /**
  * What a person said, word for word, or that they undid something, and the files and skills that
@@ -627,7 +627,10 @@ export function toScreen({
         kind,
         runId,
         done: content.done.map(({ taskId, state, files }) => ({ taskId, state, files })),
-        waiting: content.waiting.map(({ taskId }) => taskId),
+        waiting: content.waiting.map(({ taskId, reason, questions }) => ({
+          taskId,
+          state: questions.length > 0 ? "asks" : reason === "request" ? "undecided" : "paused",
+        })),
       };
     case "task":
       return {

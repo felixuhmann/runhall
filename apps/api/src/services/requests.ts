@@ -1,14 +1,14 @@
-import { randomUUID } from "node:crypto";
 import { requestCard, requestContent } from "@company/shared";
 import type { DecideInput, RequestCard, RequestContent } from "@company/shared";
-import type { RunEvent } from "../domain/run.ts";
-import { isConnected } from "../domain/connected.ts";
-import { resultOf, changeBy } from "../domain/lookup.ts";
 import { asksEachTime } from "../domain/learning.ts";
+import { isConnected } from "../domain/connected.ts";
+import type { RunEvent } from "../domain/run.ts";
+import { resultOf, changeBy } from "../domain/lookup.ts";
 import { nameOf } from "../repositories/actor-records.ts";
 import type { HandBack } from "../repositories/queue.ts";
 import type { RunKey } from "../repositories/run-records.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
+import { answersTo, carryOn, resume } from "./decisions.ts";
 import { enter } from "./gate.ts";
 import { Problem } from "./problem.ts";
 import type { Actor, Runtime } from "./runtime.ts";
@@ -44,7 +44,7 @@ export async function toCards(
       tool: isConnected(row.tool) ? row.title : (settingOf([], row.tool)?.title ?? row.tool),
       asked: row.asked && nameOf(row.asked),
       since: row.createdAt.toISOString(),
-      by: decidedBy && decider ? { userId: decidedBy, name: nameOf(decider) } : null,
+      by: decidedBy && decider ? { id: decidedBy, name: nameOf(decider) } : null,
       at: row.decidedAt?.toISOString() ?? null,
       isStillAllowed: allowed.has(id),
       connected: change?.kind === "connected" ? change.status : null,
@@ -86,73 +86,21 @@ export function readRequestContent(
   );
 }
 
-/**
- * Brings a decision to the agent. Needs `hold` and the access of whoever reads in the thread. A run
- * under way takes it in its next step, a paused one goes on, and otherwise a new one begins.
- */
-async function resume(
-  records: WorkspaceRecords,
-  run: NonNullable<Awaited<ReturnType<WorkspaceRecords["runs"]["hold"]>>>,
-  {
-    conversationId,
-    askedIn,
-    forId,
-    by,
-  }: { conversationId: string; askedIn: string; forId: string; by: string },
-  event: RunEvent,
-) {
-  const { runs, tasks, agents } = records;
-  const key = { conversationId, runId: run.id };
-  const edge = await tasks.of(conversationId);
-  const group = edge && !edge.endedAt ? run.requestId : undefined;
-  if (run.status === "complete" || run.status === "stopped") {
-    const thread = await runs.thread(conversationId);
-    const [agent] = thread?.agent ? await agents.usable(thread.agent.id) : [];
-    if (!agent) {
-      throw new Problem("not_found");
-    }
-    key.runId = randomUUID();
-    await runs.start({ userId: forId, version: agent.number }, key, event, {
-      requestId: group ?? key.runId,
-      handOffs: 0,
-      goesOnFrom: askedIn,
-      ...(group && { group }),
-    });
-  } else {
-    await runs.append(key, event);
-    if (run.status === "paused") {
-      await runs.continue(
-        { ...key, claim: run.claim, reason: run.reason },
-        { id: randomUUID(), text: null, by, delegateTo: null, skillIds: [], files: [] },
-        group,
-      );
-    } else {
-      await runs.setHandOffs(run.id, 0);
-    }
-  }
-  return key;
-}
-
 /** What the row and the history keep of a decision. Refuses one that does not fit the card. */
-function outcomeOf({ kind, content }: Found, input: DecideInput) {
-  if (kind === "takeover" || (kind === "question") !== (input.decision === "answer")) {
+function outcomeOf(request: Found, input: DecideInput) {
+  if (
+    request.kind === "takeover" ||
+    (request.kind === "question") !== (input.decision === "answer")
+  ) {
     throw new Problem("invalid");
   }
   switch (input.decision) {
     case "answer": {
-      const shown = requestContent.parse(content);
-      const { answers } = input;
-      if (shown.kind !== "questions" || shown.questions.length !== answers.length) {
+      const answered = answersTo(request, input.answers);
+      if (!answered) {
         throw new Problem("invalid");
       }
-      const said = shown.questions.map(({ question }, index) => ({
-        question,
-        text: answers[index] ?? "",
-      }));
-      return {
-        saved: { state: "answered" as const, answers },
-        told: { kind: "answer" as const, answers: said },
-      };
+      return answered;
     }
     case "allow":
       return {
@@ -238,7 +186,7 @@ export async function decide(
   await database.queue.ready();
   return enter(database, { userId: actor.id, workspaceId, lock: "shared" }, async ({ records }) => {
     const request = await existing(records, requestId);
-    const { conversationId, step, call, tool } = request;
+    const { conversationId } = request;
     const { saved, told } = outcomeOf(request, input);
     if (input.decision === "allow") {
       await checkAllowance(records, request, input);
@@ -251,22 +199,10 @@ export async function decide(
       if (!(await records.requests.decide(requestId, actor.id, saved))) {
         return null;
       }
-      const forId = await records.requests.forId(requestId);
       const allowed =
         input.decision === "allow" ? await grantFor(records, request, input, actor.id) : null;
-      await transition(records, conversationId, () =>
-        resume(
-          records,
-          latest,
-          { conversationId, askedIn: request.runId, forId, by: actor.id },
-          {
-            kind: "decided",
-            content: { requestId, step, call, tool, by: actor.id, decision: told },
-          },
-        ),
-      );
-      // Last, because it changes threads above this one without the lock on their runs.
-      await records.threads.wake(conversationId);
+      const decided = { by: actor.id, for: null, decision: told, handOffs: null };
+      await carryOn(records, latest, request, decided);
       return allowed;
     });
     if (grant) {
@@ -323,14 +259,14 @@ async function answerTakeovers(records: WorkspaceRecords, conversationId: string
     }
     const event: RunEvent = {
       kind: "decided",
-      content: { requestId, step, call, tool, by, decision: { kind: "handed_back" } },
+      content: { requestId, step, call, tool, by, for: null, decision: { kind: "handed_back" } },
     };
     if (resumed) {
       await records.runs.append(resumed, event);
     } else {
       const forId = await records.requests.forId(requestId);
       resumed = await transition(records, conversationId, () =>
-        resume(records, latest, { conversationId, askedIn, forId, by }, event),
+        resume(records, latest, { conversationId, askedIn, forId, by, handOffs: null }, event),
       );
     }
   }

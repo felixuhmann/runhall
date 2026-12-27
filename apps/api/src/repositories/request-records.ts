@@ -149,6 +149,19 @@ export function requestRecords(tx: Transaction, workspaceId: string) {
       return rows.map(({ title }) => title);
     },
 
+    /** The open questions that the agent of this thread asked. */
+    questions: (conversationId: string) =>
+      tx.request.findMany({
+        where: {
+          workspaceId,
+          conversationId,
+          state: "open",
+          kind: "question",
+        },
+        select: { id: true, input: true, content: true },
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      }),
+
     shown: (conversationId: string) =>
       tx.request.findMany({
         where: { workspaceId, threads: { some: { conversationId } } },
@@ -167,7 +180,7 @@ export function requestRecords(tx: Transaction, workspaceId: string) {
     find: (id: string) =>
       tx.request.findUnique({
         where: { workspaceId_id: { workspaceId, id } },
-        select: { ...shown, runId: true, toolCallId: true, content: true },
+        select: { ...shown, runId: true, toolCallId: true, input: true, content: true },
       }),
 
     /** Whom the work is for. Needs the access of whoever reads in the thread. */

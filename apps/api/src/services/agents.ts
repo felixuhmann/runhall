@@ -2,6 +2,7 @@ import { AGENT_SKILL_LIMIT, chosenTools } from "@company/shared";
 import type {
   Agent,
   AgentAccess,
+  AgentChange,
   AgentInput,
   AgentRoles,
   AgentSummary,
@@ -66,7 +67,7 @@ const accessOf = (row: AgentRow): AgentAccess =>
   row.kind === "public" ? { kind: "public", ...rolesOf(row) } : { kind: "private" };
 
 function toSummary(row: AgentRow, actor: Actor): AgentSummary {
-  const { id, actor: named, creator, createdBy, newest, canEdit } = row;
+  const { id, actor: named, creator, createdBy, newest, canEdit, state } = row;
   const yours = versionOf(row, actor);
   return {
     id,
@@ -78,6 +79,7 @@ function toSummary(row: AgentRow, actor: Actor): AgentSummary {
     canEdit,
     canUse: yours !== undefined,
     isNewer: yours !== undefined && yours.number < newest.number,
+    state,
   };
 }
 
@@ -199,6 +201,26 @@ export function readAgent(
   return enter(database, { userId: actor.id, workspaceId, lock: "shared" }, async (entry) =>
     toAgent(await existing(entry, agentId), actor),
   );
+}
+
+const CHANGES = 5;
+
+export function readAgentChanges(
+  { database }: Runtime,
+  actor: Actor,
+  { workspaceId, agentId }: Target,
+): Promise<Array<AgentChange>> {
+  return enter(database, { userId: actor.id, workspaceId, lock: "shared" }, async (entry) => {
+    const { kind } = await existing(entry, agentId);
+    // Each person has a private agent for themselves, so nobody sees what it did for another one.
+    const forId = kind === "private" ? actor.id : null;
+    const changes = await entry.records.pages.changedBy(agentId, forId, CHANGES);
+    return changes.map(({ id, title, at, thread }) => ({
+      page: { id, title },
+      at: at.toISOString(),
+      thread,
+    }));
+  });
 }
 
 /**

@@ -6,6 +6,7 @@ import { z } from "zod";
 import {
   addPage,
   found,
+  holdAnswer,
   join,
   modelServer,
   person,
@@ -13,6 +14,7 @@ import {
   read,
   requestsAbout,
   say,
+  stop,
   stored,
   untilRun,
   work,
@@ -479,6 +481,26 @@ it("starts a thread that belongs to the person the agent works for and does not 
     expect((await read(jay, target)).events.some(({ kind }) => kind === "results")).toBe(false);
   }
   expect((await stored(workspaceId)).tasks).toEqual([]);
+});
+
+it("lets a thread that an agent started go on after Stop of its starter", async () => {
+  const { workspaceId, finance, ask } = await team();
+  // Only the started thread has the word twice in a row, and only its starter a result behind it.
+  const goesOn = holdAnswer("quarterquarter");
+  const goesOnToo = holdAnswer("quarterquarter", "tool");
+  const target = await ask(calls(start("Task about the {quarter x2}", finance)));
+  await Promise.all([goesOn.entered, goesOnToo.entered]);
+  const [event] = (await stored(workspaceId)).log.filter(({ kind }) => kind === "result");
+  const { output } = z.object({ output: changed }).parse(event?.content);
+  const started = { workspaceId, conversationId: output.thread.id };
+  await untilRun(owner, target, "running");
+  await stop(owner, target);
+  expect((await read(owner, target)).run.status).toBe("stopped");
+  expect((await read(owner, started)).run.status).toBe("running");
+  goesOn.release();
+  const { events } = await untilRun(owner, started, "complete");
+  expect(events.at(-1)).toMatchObject({ kind: "step", text: "The task is done." });
+  goesOnToo.release();
 });
 
 const threadsWith = async (who: Person, workspaceId: string, query: string) =>

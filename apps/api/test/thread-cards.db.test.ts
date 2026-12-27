@@ -255,6 +255,29 @@ describe.concurrent("words of an agent", () => {
     });
   });
 
+  it("allow nothing on a card of that thread", async () => {
+    const { workspaceId, finance, ask, setRule } = await team();
+    await setRule("ask", "on", finance, "start_thread");
+    const target = await ask(
+      calls({ name: "start_thread", input: { text: "Task about June" } }),
+      finance,
+    );
+    const card = await onlyCard(target);
+    const { conversationId } = target;
+    const both = calls(
+      write(conversationId, "Allowed", false),
+      write(conversationId, "Allowed", true),
+    );
+    await untilRun(owner, await ask(both), "complete");
+    await untilRun(owner, target, "complete");
+    await expect(written(target)).resolves.toHaveLength(2);
+    await expect(onlyCard(target)).resolves.toEqual(card);
+    expect(card.state).toBe("open");
+    const { conversations, log } = await stored(workspaceId);
+    expect(conversations).toHaveLength(2);
+    expect(log.filter(({ kind }) => kind === "decided" || kind === "made")).toEqual([]);
+  });
+
   it("are not in the inbox by themselves", async () => {
     const { workspaceId, ask, earlier } = await team();
     const target = await earlier("about May");

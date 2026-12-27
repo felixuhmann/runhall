@@ -11,7 +11,7 @@ import {
 } from "../../domain/lookup.ts";
 import type { ChangedThread } from "../../domain/lookup.ts";
 import { snippetSegments } from "../../domain/page.ts";
-import { agentFor } from "../../domain/run.ts";
+import { agentFor } from "../../domain/request.ts";
 import type { Reason } from "../../domain/run.ts";
 import { nameFrom } from "../../domain/thread.ts";
 import { OPEN } from "../../repositories/run-records.ts";

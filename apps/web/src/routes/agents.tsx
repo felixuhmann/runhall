@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Bot, Plus } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
+import { AgentState } from "@/components/agent-activity";
 import { EmptyState, Loaded } from "@/components/feedback";
 import { AgentFace } from "@/components/names";
 import { NewAgentDialog } from "@/components/new-agent-dialog";
@@ -39,7 +40,7 @@ export function Agents() {
   );
   return (
     <Screen title="Agents" workspace={workspace.name} actions={newAgent}>
-      <Loaded query={useQuery(agentsQuery(workspace.id))}>
+      <Loaded query={useQuery({ ...agentsQuery(workspace.id), refetchInterval: 5000 })}>
         {(agents) => {
           const usable = agents.filter(({ canUse }) => canUse);
           const others = agents.filter(({ canUse }) => !canUse);
@@ -91,7 +92,7 @@ function AgentList({ agents }: { agents: Array<AgentSummary> }) {
 }
 
 function AgentItem({
-  agent: { id, name, face, job, access, creator, canUse, isNewer },
+  agent: { id, name, face, job, access, creator, canUse, isNewer, state },
 }: {
   agent: AgentSummary;
 }) {
@@ -108,10 +109,11 @@ function AgentItem({
         <AgentFace face={face} />
       </ItemMedia>
       <ItemContent className="min-w-0">
-        <ItemTitle>
-          <span className="truncate">{name}</span>
+        <ItemTitle className="max-w-full flex-wrap">
+          <span className="max-w-full truncate">{name}</span>
           <Badge variant="outline">{access.kind === "public" ? "Public" : "Private"}</Badge>
           {isNewer ? <Badge variant="secondary">New version</Badge> : null}
+          {canUse && state !== "idle" ? <AgentState state={state} /> : null}
         </ItemTitle>
         <ItemDescription>
           <span className="block truncate">{job}</span>

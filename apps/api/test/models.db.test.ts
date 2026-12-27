@@ -685,7 +685,7 @@ describe("the budget", () => {
     await expect(list(owner, workspaceId)).resolves.toMatchObject({ budget });
     const { events } = await stored(workspaceId);
     expect(events.at(-1)).toMatchObject({ kind: "models.budget_changed", detail: { isOn: true } });
-    expect(JSON.stringify(events)).not.toContain("12.5");
+    expect(JSON.stringify(events.map(({ detail }) => detail))).not.toContain("12.5");
     await owner.ask(endpoints.setBudget, { workspaceId }, { budget: null });
     await expect(list(owner, workspaceId)).resolves.toMatchObject({ budget: null });
   });

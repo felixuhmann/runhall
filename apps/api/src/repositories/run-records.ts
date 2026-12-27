@@ -446,6 +446,22 @@ export function runRecords(
         : undefined;
     },
 
+    /** The questions of tasks that this thread was woken for before. */
+    questionsTold: async (conversationId: string) => {
+      const rows = await tx.event.findMany({
+        where: { workspaceId, conversationId, kind: "results" },
+      });
+      return new Set(
+        rows
+          .map(readEvent)
+          .flatMap((event) =>
+            event.kind === "results"
+              ? event.content.waiting.flatMap((it) => it.questions.map((asked) => asked.requestId))
+              : [],
+          ),
+      );
+    },
+
     /** The cards that were decided or closed after this position. */
     decidedSince: async (conversationId: string, position: number) => {
       const rows = await tx.event.findMany({

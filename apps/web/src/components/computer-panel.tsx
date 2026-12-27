@@ -98,9 +98,13 @@ export function ComputerPanel({ working = false, ...view }: View & { working?: b
     ...desktopQuery(workspace.id, conversationId),
     enabled: !open && !reason,
     refetchInterval: ({ state: { data } }) => {
+      if (data?.state === "unavailable") {
+        return false;
+      }
       const desktop = data?.state === "awake" ? data : null;
-      const isWatched = working || desktop?.driver?.isYou || desktop?.recording;
-      return isWatched && data?.state !== "unavailable" ? 2000 : false;
+      const isBusy = working || desktop?.driver?.isYou || desktop?.recording;
+      // A teammate can take control or give it back at any time.
+      return isBusy ? 2000 : 5000;
     },
   });
   const current = query.data;

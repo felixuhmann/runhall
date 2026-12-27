@@ -206,7 +206,7 @@ function DangerZone() {
         onOpenChange={close}
         icon={LogOut}
         title={`Leave ${workspace.name}?`}
-        body="You lose access right away, and your threads are deleted. Agents you shared stay with whoever has them. You need a new invitation to return."
+        body="You lose access right away. Threads that only you could read are deleted, and shared threads stay. Agents you shared stay with whoever has them. You need a new invitation to return."
         action="Leave workspace"
         mutation={leave}
         onDone={done}

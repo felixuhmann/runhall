@@ -71,6 +71,24 @@ it("asks with choices, and the next run has the answers under their questions", 
   expect(thread.requests).toMatchObject([{ state: "answered" }]);
 });
 
+it("asks at most four questions with four choices each", async () => {
+  const { ask } = await team();
+  const months = ["May", "June", "July", "August"];
+  const four = months.map((month) => ({ question: `How was ${month}?`, choices: months }));
+  const one = { question: "Which month?", choices: months };
+  for (const { questions, count } of [
+    { questions: [...four, one], count: 0 },
+    { questions: [{ ...one, choices: [...months, "September"] }], count: 0 },
+    { questions: four, count: 1 },
+  ]) {
+    const target = await ask(calls(askPerson(...questions)) + "\nShow tools");
+    const { events } = await untilRun(owner, target, "complete");
+    await cards(target, count);
+    const last = events.at(-1);
+    expect(last?.kind === "step" && last.text).toMatch(count ? /on a card/u : /invalid/iu);
+  }
+});
+
 it("closes an open question with a message to the agent, but no approval and not with a note", async () => {
   const { ask, setRule, workspaceId } = await team();
   await setRule("ask");

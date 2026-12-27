@@ -221,6 +221,14 @@ export const agentQuery = (workspaceId: string, agentId: string) =>
     queryFn: ({ signal }) => call(endpoints.agent, { workspaceId, agentId }, null, signal),
   });
 
+/** What the agent changed lately, while its page is open. */
+export const agentChangesQuery = (workspaceId: string, agentId: string) =>
+  queryOptions({
+    queryKey: [...workspaceKey(workspaceId), "agent-changes", agentId],
+    queryFn: ({ signal }) => call(endpoints.agentChanges, { workspaceId, agentId }, null, signal),
+    refetchInterval: 5000,
+  });
+
 /** What the agent knows about this person. Opening it never shows a note that was cleared since. */
 export const noteQuery = (workspaceId: string, agentId: string) =>
   queryOptions({
@@ -377,6 +385,16 @@ export const computerQuery = (workspaceId: string, agentId: string) =>
   queryOptions({
     queryKey: [...workspaceKey(workspaceId), "computer", agentId],
     queryFn: ({ signal }) => call(endpoints.computer, { workspaceId, agentId }, null, signal),
+  });
+
+/** Who can get a message after `@`. In an Only me thread these are only agents. */
+export const mentionsQuery = (workspaceId: string, agentId: string, isShared: boolean) =>
+  queryOptions({
+    queryKey: ["mentions", workspaceId, agentId, isShared],
+    queryFn: async ({ signal }) => {
+      const all = await call(endpoints.mentions, { workspaceId, agentId }, null, signal);
+      return all.filter(({ kind }) => isShared || kind === "agent");
+    },
   });
 
 /** What anyone may start a thread on. */

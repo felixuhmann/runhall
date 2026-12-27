@@ -71,6 +71,19 @@ for (const width of [1280, 390]) {
     await expect(mira.getByText(/to Ana Rivera · starts no work/u)).toBeVisible();
     await mira.reload();
     await expect(mira.getByText(/to Ana Rivera · starts no work/u)).toBeVisible();
+    // A pasted name opens the list too, and the composer says who was picked before anything is sent.
+    await box.fill("@Ana Rivera Thanks.");
+    await expect(mira.getByRole("option", { name: /Ana Rivera.*Note/u })).toBeVisible();
+    await box.press("Enter");
+    await expect(box).toHaveValue("@Ana Rivera Thanks.");
+    await expect(mira.getByText("A note to Ana Rivera. It starts no work.")).toBeVisible();
+    await box.press("Enter");
+    await expect(mira.getByText(/to Ana Rivera · starts no work/u)).toHaveCount(2);
+    // The buttons beside the name of the agent leave room for all of it.
+    const hidden = await mira
+      .getByRole("heading", { level: 1 })
+      .evaluate((it) => it.scrollWidth - it.clientWidth);
+    expect(hidden).toBe(0);
     expect(await mira.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
   });
 }

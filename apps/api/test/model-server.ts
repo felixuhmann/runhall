@@ -200,6 +200,16 @@ function teammate({ messages, tools }: ChatRequest): Reply {
     }
     return say(text.slice(0, 2000));
   }
+  // `Reply ["May"]` on a line of its own answers what a task asks.
+  const [, answers] = /^Reply (\[.+\])$/mu.exec(first) ?? [];
+  const questionId = /· asks · .+ question ([a-f0-9-]+)/u.exec(text)?.[1];
+  if (answers && questionId && text.startsWith("Note from Runhall")) {
+    return callTool("tasks", {
+      action: "answer",
+      questionId,
+      answers: z.array(z.string()).parse(JSON.parse(answers)),
+    });
+  }
   if (text.startsWith("Note from Runhall")) {
     const then = scripted(first, "Then");
     if (then) {
@@ -214,6 +224,9 @@ function teammate({ messages, tools }: ChatRequest): Reply {
     );
   }
   if (text.includes(" answered your questions of call ")) {
+    if (first.includes("Ask again.")) {
+      return callTool("ask_person", { questions: [{ question: `And ${++calls}?`, choices: [] }] });
+    }
     return scripted(first, "Then") ?? say("I used your answers. " + text);
   }
   if (last?.role === "tool") {

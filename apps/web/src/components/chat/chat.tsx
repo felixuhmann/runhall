@@ -8,7 +8,7 @@ import {
 import type { AppendMessage, ThreadMessageLike } from "@assistant-ui/react";
 import { messageText } from "@company/shared";
 import type { Conversation, MentionChoice, SayInput } from "@company/shared";
-import { ArrowDown, Blocks, Check, CirclePause, X } from "lucide-react";
+import { ArrowDown, Blocks, Check, CirclePause, MessageCircleQuestion, X } from "lucide-react";
 import { use, useEffect, useRef, useState } from "react";
 import type { ComponentProps, ReactNode, Ref } from "react";
 import { Link } from "react-router";
@@ -22,6 +22,7 @@ import { codeOf } from "@/lib/api";
 import { latestAnswer } from "@/lib/ask";
 import type { Authors, ChatMessage, Started } from "@/lib/ask";
 import { explain, formatNames } from "@/lib/messages";
+import { isFor } from "@/lib/mentions";
 import { useStartable } from "@/lib/queries";
 import { showCard } from "@/lib/requests";
 import { namesIn, skillPath, startedIn } from "@/lib/skills";
@@ -47,6 +48,7 @@ export function Chat({
   activity,
   ending,
   welcome,
+  below,
   authors,
   composer,
   waiting,
@@ -61,8 +63,9 @@ export function Chat({
   activity: string | undefined;
   /** How it ended, for people who do not see the screen. */
   ending?: string | undefined;
-  /** Stands above the composer while there are no messages. */
+  /** Stands above the composer while there are no messages, and `below` under it. */
   welcome?: ReactNode;
+  below?: ReactNode;
   authors?: Authors | undefined;
   composer: Pick<
     ComponentProps<typeof Composer>,
@@ -106,18 +109,18 @@ export function Chat({
         throw new Error("Not sent");
       }
       setSending({ text, files });
-      const selected =
-        choice &&
-        (choice.kind === "agent" || composer.shared) &&
-        (text === "@" + choice.name || text.startsWith("@" + choice.name + " "));
       const known = namesIn(text).length > 0 ? await latest().catch(explained) : [];
       await send({
         text,
         files: files.map(({ id }) => id),
         skills: startedIn(text, known, chosen),
-        mention: selected ? { id: choice.id, kind: choice.kind } : undefined,
+        mention:
+          choice && isFor(text, choice, composer.shared)
+            ? { id: choice.id, kind: choice.kind }
+            : undefined,
       });
-      choose(undefined);
+      // Someone may have picked another for their next message meanwhile.
+      choose((now) => (now === choice ? undefined : now));
     } catch (error_) {
       restoreFiles?.();
       if (codeOf(error_) !== "skill_gone") {
@@ -237,6 +240,7 @@ export function Chat({
                 isLocked={messages.length === 0 && sending !== undefined}
               />
             </ThreadPrimitive.ViewportFooter>
+            {isEmpty ? below : null}
           </div>
         </ThreadPrimitive.Viewport>
         <p role="status" className="sr-only">
@@ -310,30 +314,42 @@ function UserMessage({
   );
 }
 
-/** Why the agent speaks again: the tasks it handed over are back. It reads their results and goes on. */
+const STANDS = {
+  complete: "",
+  stopped: " · stopped",
+  asks: " · asks a question",
+  undecided: " · waits for a decision",
+  paused: " · Paused",
+};
+
+/** Why the agent speaks again: its tasks are back with results or with a question. */
 function Results({
   results: { done, waiting },
 }: {
   results: NonNullable<Extract<ChatMessage, { role: "user" }>["results"]>;
 }) {
   const tasks = use(TaskContext)?.conversation.tasks ?? [];
-  const rows = [
-    ...done.map((it) => ({ ...it, task: tasks.find(({ id }) => id === it.taskId) })),
-    ...waiting.map((taskId) => ({
-      taskId,
-      state: "waiting" as const,
-      task: tasks.find(({ id }) => id === taskId),
-    })),
-  ];
+  const rows = [...done, ...waiting].map((it) => ({
+    ...it,
+    task: tasks.find(({ id }) => id === it.taskId),
+  }));
+  const title = done.length > 0 ? "Results came back" : "A question came back";
   return (
     <MessagePrimitive.Root className="flex flex-col items-start gap-1">
-      <p className="px-2 text-xs text-muted-foreground">Results came back</p>
+      <p className="px-2 text-xs text-muted-foreground">{title}</p>
       <ul
-        aria-label="Results came back"
+        aria-label={title}
         className="flex max-w-[85%] flex-col gap-1 rounded-[22px] border px-[18px] py-2.5 text-sm sm:max-w-[70%]"
       >
         {rows.map(({ taskId, state, task }) => {
-          const Icon = state === "complete" ? Check : state === "stopped" ? X : CirclePause;
+          const Icon =
+            state === "complete"
+              ? Check
+              : state === "stopped"
+                ? X
+                : state === "asks"
+                  ? MessageCircleQuestion
+                  : CirclePause;
           return (
             <li
               key={taskId}
@@ -342,7 +358,7 @@ function Results({
               <Icon aria-hidden className="mt-1 size-3.5 shrink-0" />
               <span>
                 {task ? `${task.agent.name} · ${task.title}` : "A task"}
-                {state === "stopped" ? " · stopped" : state === "waiting" ? " · Paused" : ""}
+                {STANDS[state]}
               </span>
             </li>
           );

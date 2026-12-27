@@ -19,6 +19,7 @@ import {
   say,
   setBudget,
   stored,
+  unrestricted,
   untilRun,
   work,
 } from "./harness.ts";
@@ -868,6 +869,43 @@ describe.concurrent("the roles of a public agent", () => {
     expect((await save(kim, [finance, legal], { reads: [kept ?? ""], edits: [] }))[0]).toBe(200);
     const { events } = await stored(workspaceId);
     expect(events.filter(({ kind }) => kind === "agent.roles_changed")).toHaveLength(2);
+  });
+
+  it("never come to a private agent, and no agent changes its kind", async () => {
+    const { workspaceId, owner, finance, model } = await team();
+    const desk = await create(owner, workspaceId, model, { reads: [finance] });
+    const mine = { workspaceId, agentId: randomUUID() };
+    await owner.ask(endpoints.createAgent, mine, {
+      ...helpdesk(model, {}),
+      access: { kind: "private" },
+    });
+    const kindOf = async (target: typeof mine) =>
+      (await owner.ask(endpoints.agent, target, null)).access.kind;
+    const roles = { reads: [finance], edits: [], base: NO_ROLES };
+    await expect(outcome(owner.call(endpoints.setAgentRoles, mine, roles))).resolves.toEqual(
+      problem(400, "invalid"),
+    );
+    // Editing takes the rest of what creating does, so someone could send the access too.
+    for (const [target, kind] of [
+      [desk, "private"],
+      [mine, "public"],
+    ] as const) {
+      const { name, face, newest } = await owner.ask(endpoints.agent, target, null);
+      const edit = {
+        ...helpdesk(model, {}),
+        instructions: "Version two.",
+        access: { kind, reads: [], edits: [] },
+        base: { version: newest.number, name, face },
+      };
+      await owner.ask(endpoints.saveAgent, target, edit);
+      await expect(
+        unrestricted(async (tx) => {
+          await tx.$executeRaw`SET LOCAL ROLE company_app`;
+          await tx.$executeRaw`UPDATE "agent" SET "kind" = ${kind}::agent_kind WHERE "id" = ${target.agentId}::uuid`;
+        }),
+      ).rejects.toThrow("permission denied");
+    }
+    await expect(Promise.all([kindOf(desk), kindOf(mine)])).resolves.toEqual(["public", "private"]);
   });
 
   it("are part of what a repeated creation has to say again", async () => {

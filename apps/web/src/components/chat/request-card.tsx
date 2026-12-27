@@ -324,7 +324,7 @@ export function RequestCard({
         <Unsent
           isQuestion={isQuestion}
           isLate={isLate}
-          by={card.by?.userId === me.user.id ? null : card.by?.name}
+          by={card.by?.id === me.user.id ? null : card.by?.name}
           text={[...draft.answers.answers.map((it) => it.text), draft.reason ?? ""]
             .filter((it) => it.trim())
             .join("\n")}

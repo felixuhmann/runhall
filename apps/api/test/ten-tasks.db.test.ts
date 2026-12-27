@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { endpoints } from "@company/shared";
 import { expect, it } from "vite-plus/test";
 import { connectModels, found, person, read, startApp, work } from "./harness.ts";
 
-const { TASKS_ADDRESS, TASKS_MODEL = "" } = process.env;
+const { TASKS_ADDRESS, TASKS_MODEL = "", TASKS_KEY_FILE } = process.env;
 const jobs = [
   "Write a short subject line for an invitation to Friday's office lunch.",
   "Summarize in one sentence. We moved to floor 3 in June and the old floor is now closed.",
@@ -18,14 +19,18 @@ const jobs = [
   "@Finance Add a 10% tip to a lunch bill of 50 and return the total.",
 ];
 
-/** For a local OpenAI-compatible endpoint. Inspect the answers and judge every hand-off. */
+/** Costs money, unless the model is on this computer. Inspect the answers and judge every hand-off. */
 it.runIf(TASKS_ADDRESS)("tries ten tasks with a real model", { timeout: 900_000 }, async () => {
   const address = TASKS_ADDRESS ?? "";
   const options = { privateModelOrigins: [new URL(address).origin] };
   const owner = await person("Mira", startApp(options));
   await work(options);
   const workspaceId = await found(owner);
-  const connectionId = await connectModels(owner, workspaceId, { address, models: [TASKS_MODEL] });
+  const connectionId = await connectModels(owner, workspaceId, {
+    address,
+    key: TASKS_KEY_FILE ? readFileSync(TASKS_KEY_FILE, "utf8").trim() : null,
+    models: [TASKS_MODEL],
+  });
   const make = async (name: string, instructions: string) => {
     const agentId = randomUUID();
     await owner.ask(

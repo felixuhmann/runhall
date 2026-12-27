@@ -8,6 +8,7 @@ import {
 } from "./recording-contracts.ts";
 import {
   agent,
+  agentChange,
   agentSummary,
   agentTool,
   agentVersion,
@@ -406,6 +407,13 @@ export const endpoints = {
    */
   createAgent: { method: "PUT", path: agentPath, input: createAgentInput, output: agent },
   agent: { method: "GET", path: agentPath, input: nothing, output: agent },
+  /** The five pages it changed last, without those that the caller cannot open. */
+  agentChanges: {
+    method: "GET",
+    path: `${agentPath}/changes`,
+    input: nothing,
+    output: z.array(agentChange),
+  },
   /**
    * New instructions or another model make a new version. A new name or face applies to everyone at
    * once. Answers `changed_elsewhere` when someone saved after `base`. Saving what the agent already

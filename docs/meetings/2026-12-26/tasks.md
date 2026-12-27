@@ -27,4 +27,4 @@ On Qwen3 1.7B, eight short office jobs needed no hand-off and two asked for Fina
 
 On the final pass the agent handed both Finance requests over exactly once and got both totals right. It did the other eight jobs itself on all three passes. This tests when the model delegates. The model still translated “see you tomorrow” poorly and looked for a tracking code in pages when it was already in the question.
 
-To repeat with a local OpenAI-compatible endpoint, set `TASKS_ADDRESS` to its base URL including `/v1` and `TASKS_MODEL` to its model name. Run `pnpm run test:db apps/api/test/ten-tasks.db.test.ts --reporter=default`. The test checks completion. Read the ten answers and task titles to judge the model.
+To repeat with a local OpenAI-compatible endpoint, set `TASKS_ADDRESS` to its base URL including `/v1` and `TASKS_MODEL` to its model name. `TASKS_KEY_FILE` names a file with the key, if it needs one. Run `pnpm run test:db apps/api/test/ten-tasks.db.test.ts --reporter=default`. The test checks completion. Read the ten answers and task titles to judge the model.

@@ -246,10 +246,6 @@ async function nextRequest(work: Work): Promise<boolean> {
     now: work.now,
     computerIn: runtime.computers && claim.conversationId,
   });
-  // No lock is held over a request, so what this one says about the note may be cleared by now.
-  if (agent && (await run((runs) => runs.noteVersion(runId))) !== last.noteVersion) {
-    return true;
-  }
   const picture =
     readsPictures &&
     agent &&
@@ -258,6 +254,10 @@ async function nextRequest(work: Work): Promise<boolean> {
     (await pictureFor(runtime, reader, workspaceId, own));
   if (picture) {
     messages.push(picture);
+  }
+  // No lock is held over a request, so what this one says about the note may be cleared by now.
+  if (agent && (await run((runs) => runs.noteVersion(runId))) !== last.noteVersion) {
+    return true;
   }
   const lost = new AbortController();
   let draft: Draft = { text: "", lookups: [], doing: null, command: null };
