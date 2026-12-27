@@ -46,6 +46,7 @@ const conversation = (
   id: "4d1c5a4e-6f0c-4d0e-9d3b-0a4a3c1f7e11",
   agent: null,
   tasks: [],
+  requests: [],
   shared: false,
   names: {},
   model: null,
@@ -293,6 +294,48 @@ describe("the messages of a conversation", () => {
       { role: "user", text: "Why?", by: mira },
       { role: "assistant", text: "Because." },
     ]);
+  });
+
+  it("goes on below the answer once someone decided, and shows nothing else for a card", () => {
+    const requestId = "44444444-6f0c-4d0e-9d3b-0a4a3c1f7e11";
+    const decided = (position: number, runId: string) => ({
+      position,
+      kind: "decided" as const,
+      runId,
+      requestId,
+    });
+    const events = [
+      question,
+      before,
+      { position: 3, kind: "result" as const, change: null },
+      // This one came while the first run was still at work.
+      decided(4, first.id),
+      step(5, { text: "It waits." }),
+      decided(6, second.id),
+      { position: 7, kind: "result" as const, change: null },
+      step(8, { text: "Done." }),
+    ];
+    const complete = { ...first, status: "complete" as const };
+    const went = {
+      ...conversation(events),
+      earlier: [complete],
+      run: { ...second, status: "complete" as const },
+    };
+    expect(messagesOf(turnsOf(went))).toMatchObject([
+      { role: "user", text: "Why?" },
+      { id: first.id, role: "assistant", work: [before], text: "It waits." },
+      { id: second.id, role: "assistant", work: [], text: "Done." },
+    ]);
+  });
+
+  it("keeps the answer of a finished task whose card was closed with Stop", () => {
+    const events = [
+      question,
+      before,
+      { position: 3, kind: "result" as const, change: null },
+      step(4, { text: "It waits." }),
+    ];
+    expect(threadOf(conversation(events, { status: "stopped" }))?.answer).toBe("It waits.");
   });
 
   it("says where it paused, also when nothing was added", () => {

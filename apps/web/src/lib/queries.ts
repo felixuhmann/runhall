@@ -127,6 +127,22 @@ export const stepResultsQuery = (workspaceId: string, conversationId: string, po
     staleTime: Infinity,
   });
 
+/** Never changes, so that people decide about what they saw. */
+export const requestContentQuery = (workspaceId: string, requestId: string) =>
+  queryOptions({
+    queryKey: [...workspaceKey(workspaceId), "request", requestId],
+    queryFn: ({ signal }) =>
+      call(endpoints.requestContent, { workspaceId, requestId }, null, signal),
+    staleTime: Infinity,
+  });
+
+/** What an agent may do, for whoever can edit it. */
+export const agentToolsQuery = (workspaceId: string, agentId: string) =>
+  queryOptions({
+    queryKey: [...workspaceKey(workspaceId), "agent-tools", agentId],
+    queryFn: ({ signal }) => call(endpoints.agentTools, { workspaceId, agentId }, null, signal),
+  });
+
 /** Every agent this person can use or edit. */
 export const agentsQuery = (workspaceId: string) =>
   queryOptions({

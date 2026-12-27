@@ -41,6 +41,7 @@ export function Chat({
   welcome,
   authors,
   composer,
+  waiting,
   error,
   send,
   stop,
@@ -62,6 +63,8 @@ export function Chat({
     model?: ReactNode;
     audience?: ReactNode;
   };
+  /** Says that a card waits for a person. */
+  waiting?: ReactNode;
   error?: ReactNode;
   send: (text: string, mention?: Mention) => Promise<Conversation>;
   stop?: () => Promise<Conversation>;
@@ -180,6 +183,7 @@ export function Chat({
                   </Button>
                 </ThreadPrimitive.ScrollToBottom>
               </AuiIf>
+              {waiting}
               {problem ? <ErrorText>{problem}</ErrorText> : error}
               <Composer
                 {...composer}
