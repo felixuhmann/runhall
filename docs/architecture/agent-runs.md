@@ -134,7 +134,7 @@ sequenceDiagram
     X->>D: Save the answer
 ```
 
-A claim carries a number that rises each time a run changes hands. A write with an old number changes nothing, so a frozen worker cannot come back and overwrite the new one. A deploy hands runs over the same way, without waiting for the queue to notice.
+A claim carries a number that rises each time a run changes hands. A step with an old number is not saved, so a frozen worker cannot come back and overwrite the new one. A deploy hands runs over the same way, without waiting for the queue to notice.
 
 ## States
 
@@ -210,7 +210,7 @@ The trace has the same readers as its conversation and is deleted with it. Nothi
 
 Calculating would be wrong. OpenRouter picks a provider for each request, and one of the two test requests cost about seven times what the model’s listed price gives. Its charge is in credits, which are US dollars. With a workspace’s own provider key, `usage.cost` leaves out the provider’s bill, so add `upstream_inference_cost` when `is_byok` is set.
 
-A request cut off by a crash reports nothing. Its run shows “at least” before the amount, and the lost amount is missing in the budget too.
+A request cut off by a crash reports nothing. Its run shows “at least” before the amount, and the lost amount is missing in the budget too. So is that of an answer whose worker lost the run before it could save it. A failed request that reports its charge counts, also from such a worker.
 
 The transaction that saves a step also adds what it used to the row in `model_usage` for this day, person, agent, provider and model. A crash before it loses the amount, and a crash after it cannot count it twice. The row comes last in the transaction, because other threads of the same person and agent wait for it.
 
