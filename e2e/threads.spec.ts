@@ -515,6 +515,24 @@ test("a row that leaves keeps its place empty until the pointer is gone", async 
   await expect.poll(async () => (await second.boundingBox())?.y).toBe((before?.y ?? 0) - 82);
 });
 
+test("an open thread that is older than the first page of the list is marked in it", async ({
+  team: { mira, workspace },
+}) => {
+  const cleo = await helpdesk(mira, workspace, "obeys", "Cleo");
+  const oldest = await thread(mira, workspace, cleo, "The oldest?");
+  await Promise.all(
+    Array.from({ length: 21 }, (_, number) => thread(mira, workspace, cleo, `Later ${number}`)),
+  );
+  await mira.goto(`${workspace}/agents/threads/${oldest.split("/").at(-1)}`);
+  const rows = group(mira, "Active").getByRole("link");
+  await expect(rows).toHaveCount(21);
+  await expect(rows.last()).toContainText("The oldest?");
+  await expect(rows.last()).toHaveAttribute("aria-current", "page");
+  await threads(mira).getByRole("button", { name: "Show more" }).click();
+  await expect(rows).toHaveCount(22);
+  await expect(group(mira, "Active").locator("[aria-current]")).toHaveText(/The oldest\?/u);
+});
+
 test("nothing of a thread stays once its agent is no longer shared", async ({
   team: { mira, ana, workspace },
 }) => {

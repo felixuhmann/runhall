@@ -1,9 +1,10 @@
 import type { ConversationList, Thread, ThreadPlace } from "@company/shared";
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import type { InfiniteData } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { FocusEvent, SyntheticEvent } from "react";
+import { useParams } from "react-router";
 import { PendingButton } from "@/components/buttons";
 import { ErrorText } from "@/components/feedback";
 import { ThreadRow } from "@/components/shell/thread-row";
@@ -14,7 +15,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useShell } from "@/hooks/use-shell";
 import { conversationPath, threadAmongAllPath } from "@/lib/conversations";
 import { explain } from "@/lib/messages";
-import { conversationsQuery } from "@/lib/queries";
+import { conversationQuery, conversationsQuery, threadQuery } from "@/lib/queries";
 import { inOrder } from "@/lib/threads";
 
 const aside = [
@@ -90,8 +91,28 @@ const threadsIn = (data: InfiniteData<ConversationList> | undefined) =>
 function useThreads(agentId: string | null, place: ThreadPlace) {
   const { workspace } = useShell();
   const query = useInfiniteQuery(conversationsQuery(workspace.id, agentId, place));
+  const threads = threadsIn(query.data);
+  const open = useOpenThread();
+  const last = threads.at(-1);
+  // An open thread that is older than what is loaded stands at the end until its own page is there.
+  if (query.hasNextPage && open?.place.kind === place && last && open.at < last.at) {
+    threads.push(open);
+  }
   // Each answer counts the threads in every place.
-  return { ...query, threads: threadsIn(query.data), counts: query.data?.pages.at(-1)?.counts };
+  return { ...query, threads, counts: query.data?.pages.at(-1)?.counts };
+}
+
+/** Undefined for a task, which stands in no list. The screen of the thread loads the messages. */
+function useOpenThread() {
+  const { workspace } = useShell();
+  const { conversationId = "" } = useParams();
+  const { data: isListed = false } = useQuery({
+    ...conversationQuery(workspace.id, conversationId),
+    enabled: false,
+    select: ({ events }) => events[0]?.kind !== "task",
+  });
+  const { data } = useQuery({ ...threadQuery(workspace.id, conversationId), enabled: isListed });
+  return isListed ? data : undefined;
 }
 
 interface RowsProps {
