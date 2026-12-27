@@ -55,7 +55,7 @@ test("the owner sets a weekly budget for themselves, in dollars or tokens", asyn
   const dollars = dialog.getByLabel("Weekly budget in US dollars");
   const save = dialog.getByRole("button", { name: "Save budget" });
   await expect(dollars).toHaveAccessibleDescription(
-    "Used $0.00 this week. Leave it empty for no limit.",
+    "Reported costs this week: $0.00. Leave it empty for no limit.",
   );
   await dollars.fill("0");
   await save.click();

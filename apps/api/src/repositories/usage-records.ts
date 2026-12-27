@@ -32,19 +32,24 @@ export function usageRecords(tx: Transaction, workspaceId: string) {
           GROUP BY "day", "person_id"
         ) days GROUP BY 1, 2`,
 
-    /** For each agent and model in a month. A provider goes by the last name it had there. */
+    /** For each agent and model in a month. A provider goes by one name, the last it had there. */
     byModel: (month: string, personIds: Array<string> | null) =>
       tx.$queryRaw<
         Array<
           Sums & { agentId: string | null; connectionId: string; provider: string; model: string }
         >
       >`
-        SELECT "agent_id" AS "agentId", "connection_id" AS "connectionId", "model",
-          (array_agg("connection_name" ORDER BY "day" DESC))[1] AS "provider", ${sums}
-        FROM "model_usage"
-        WHERE "workspace_id" = ${workspaceId}::uuid AND "day" >= ${first(month)}
-          AND "day" < ${first(month)} + interval '1 month' ${of(personIds)}
-        GROUP BY "agent_id", "connection_id", "model"`,
+        WITH shown AS (
+          SELECT * FROM "model_usage"
+          WHERE "workspace_id" = ${workspaceId}::uuid AND "day" >= ${first(month)}
+            AND "day" < ${first(month)} + interval '1 month' ${of(personIds)}
+        ), names AS (
+          SELECT DISTINCT ON ("connection_id") "connection_id", "connection_name" AS "provider"
+          FROM shown ORDER BY "connection_id", "day" DESC, "connection_name"
+        )
+        SELECT "agent_id" AS "agentId", "connection_id" AS "connectionId", "model", "provider", ${sums}
+        FROM shown JOIN names USING ("connection_id")
+        GROUP BY "agent_id", "connection_id", "model", "provider"`,
 
     /** People and agents, also those who left or were deleted. */
     actors: async (ids: Array<string>) => {

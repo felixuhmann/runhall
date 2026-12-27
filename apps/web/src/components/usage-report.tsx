@@ -21,13 +21,17 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { UsageChart } from "@/components/usage-chart";
+import { formatAmount } from "@/lib/messages";
 import { costOf, formatMonth, formatSum, formatTokens, withoutPrice } from "@/lib/spending";
 
 export function MonthSelect({
-  report: { month, months },
+  months,
+  month,
   onChange,
 }: {
-  report: UsageReport;
+  months: UsageReport["months"];
+  /** Null for the current one. */
+  month: string | null;
   /** Null for the current month, so that the address stays right next month. */
   onChange: (month: string | null) => void;
 }) {
@@ -38,7 +42,7 @@ export function MonthSelect({
   return (
     <Select
       items={items}
-      value={month}
+      value={month ?? current ?? null}
       onValueChange={(value) => {
         onChange(value === current ? null : value);
       }}
@@ -63,12 +67,14 @@ export function UsageSummary({ report: { month, months } }: { report: UsageRepor
   return (
     <>
       {usage ? (
-        <section aria-label={formatMonth(month)} className="grid gap-4 sm:grid-cols-3">
-          <Figure label="Cost" note={withoutPrice(usage)}>
-            {costOf(usage) ?? "Unknown"}
-          </Figure>
-          <Figure label="Tokens in">{formatTokens(usage.tokensIn)}</Figure>
-          <Figure label="Tokens out">{formatTokens(usage.tokensOut)}</Figure>
+        <section aria-label={formatMonth(month)} className="@container">
+          <div className="grid gap-4 @md:grid-cols-2 @2xl:grid-cols-3">
+            <Figure label="Cost" note={withoutPrice(usage)}>
+              {costOf(usage) ?? "Unknown"}
+            </Figure>
+            <Figure label="Tokens in">{formatTokens(usage.tokensIn)}</Figure>
+            <Figure label="Tokens out">{formatTokens(usage.tokensOut)}</Figure>
+          </div>
         </section>
       ) : null}
       <UsageChart months={months} />
@@ -90,7 +96,7 @@ function Figure({
       <CardHeader>
         <CardDescription>{label}</CardDescription>
         <CardTitle>
-          <span className="text-2xl tabular-nums">{children}</span>
+          <span className="text-2xl wrap-anywhere tabular-nums">{children}</span>
         </CardTitle>
       </CardHeader>
       {note ? (
@@ -245,8 +251,9 @@ export function TableSection({
   );
 }
 
+/** The limit stands as someone entered it, and what is left of it like every other sum. */
 export const leftOf = ({ budget: { unit, amount }, used }: UsedBudget) =>
-  `${formatSum(unit, Math.max(0, amount - used[unit]))} of ${formatSum(unit, amount)}`;
+  `${formatSum(unit, Math.max(0, amount - used[unit]))} of ${formatAmount(unit, amount)}`;
 
 export const isUsedUp = ({ budget: { unit, amount }, used }: UsedBudget) => used[unit] >= amount;
 

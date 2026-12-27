@@ -153,7 +153,11 @@ function PersonBudgetForm({
         period="Weekly"
         unit={unit}
         budget={budget}
-        note={`Used ${formatAmount(unit, used[unit])} this week. `}
+        note={
+          unit === "usd"
+            ? `Reported costs this week: ${formatAmount(unit, used.usd)}. `
+            : `Used ${formatAmount(unit, used.tokens)} this week. `
+        }
         save={(next) =>
           call(endpoints.setPersonBudget, { workspaceId: workspace.id, userId }, { budget: next })
         }

@@ -5,7 +5,7 @@ import { TriangleAlert, Wallet } from "lucide-react";
 import { parseAsString, useQueryState } from "nuqs";
 import { useState } from "react";
 import { PersonBudgetDialog } from "@/components/budget-dialog";
-import { Loaded } from "@/components/feedback";
+import { Loaded, Loading } from "@/components/feedback";
 import { PersonAvatar } from "@/components/names";
 import { Screen } from "@/components/screen";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -60,18 +60,28 @@ function WorkspaceSpending() {
         {(spending) => (
           <>
             <div className="flex flex-wrap gap-2">
-              <MonthSelect report={spending.report} onChange={(next) => void setMonth(next)} />
+              <MonthSelect
+                months={spending.report.months}
+                month={month}
+                onChange={(next) => void setMonth(next)}
+              />
               <WhoseSelect
                 spending={spending}
                 whose={whose}
                 onChange={(next) => void setWhose(next)}
               />
             </div>
-            <UsageSummary report={spending.report} />
-            <ProviderBudgets spending={spending} />
-            <PeopleTable spending={spending} whose={whose} />
-            {whose.kind === "everyone" ? <RolesTable spending={spending} /> : null}
-            <UsageSplits report={spending.report} />
+            {query.isPlaceholderData ? (
+              <Loading />
+            ) : (
+              <>
+                <UsageSummary report={spending.report} />
+                <ProviderBudgets spending={spending} />
+                <PeopleTable spending={spending} whose={whose} />
+                {whose.kind === "everyone" ? <RolesTable spending={spending} /> : null}
+                <UsageSplits report={spending.report} />
+              </>
+            )}
           </>
         )}
       </Loaded>
@@ -118,7 +128,7 @@ function WhoseSelect({
               <SelectLabel>{label}</SelectLabel>
               {items.map((item) => (
                 <SelectItem key={item.value} value={item.value}>
-                  {item.label}
+                  <span className="whitespace-normal wrap-anywhere">{item.label}</span>
                 </SelectItem>
               ))}
             </SelectGroup>
@@ -182,16 +192,15 @@ function PeopleTable({
           <>
             <PersonAvatar name={name} />
             {name}
-            {isMember ? null : <Badge variant="secondary">Left</Badge>}
+            {isMember ? (
+              <SetBudget member={{ userId: id, name }} />
+            ) : (
+              <Badge variant="secondary">Left</Badge>
+            )}
           </>
         ),
         usage,
-        more: isMember ? (
-          <span className="flex items-center justify-between gap-2">
-            <BudgetLeft budget={week} />
-            <SetBudget member={{ userId: id, name }} />
-          </span>
-        ) : null,
+        more: isMember ? <BudgetLeft budget={week} /> : null,
       }))}
     />
   );
@@ -250,10 +259,20 @@ export function YourUsage() {
               </Alert>
             ))}
             <div className="flex">
-              <MonthSelect report={report} onChange={(next) => void setMonth(next)} />
+              <MonthSelect
+                months={report.months}
+                month={month}
+                onChange={(next) => void setMonth(next)}
+              />
             </div>
-            <UsageSummary report={report} />
-            <UsageSplits report={report} />
+            {query.isPlaceholderData ? (
+              <Loading />
+            ) : (
+              <>
+                <UsageSummary report={report} />
+                <UsageSplits report={report} />
+              </>
+            )}
           </>
         )}
       </Loaded>

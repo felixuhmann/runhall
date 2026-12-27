@@ -77,6 +77,7 @@ export function UsageChart({ months }: Pick<UsageReport, "months">) {
               dataKey="month"
               tickLine={false}
               axisLine={false}
+              tick={{ fill: "var(--muted-foreground)" }}
               interval="equidistantPreserveEnd"
               tickFormatter={formatShortMonth}
             />
@@ -84,6 +85,7 @@ export function UsageChart({ months }: Pick<UsageReport, "months">) {
               width="auto"
               tickLine={false}
               axisLine={false}
+              tick={{ fill: "var(--muted-foreground)" }}
               tickFormatter={(value: number) => formatAxis(shown, value)}
             />
             <ChartTooltip

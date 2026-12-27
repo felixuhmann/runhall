@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
-import type { Page } from "@playwright/test";
+import type { Page, Route } from "@playwright/test";
 import { endpoints } from "../packages/shared/src/index.ts";
 import { addAgent, callApi, choose, pickModel, test, workspaceIn } from "./person.ts";
 
@@ -50,13 +50,21 @@ test("the owner sees what everyone used, by person and by role", async ({
 
   // The dialog of Teammates sets the budget here too, and the table follows.
   await mira.getByRole("button", { name: "Set budget of Ana Rivera" }).press("Enter");
-  await mira.getByLabel("Weekly budget in US dollars").fill("20");
+  await mira.getByLabel("Weekly budget in US dollars").fill("20.004");
   await mira.keyboard.press("Enter");
-  await expect(row(mira, "People", "Ana Rivera")).toContainText("$20.00 of $20.00 left");
+  await expect(row(mira, "People", "Ana Rivera")).toContainText("$20.00 of $20.004 left");
   await expect(mira.getByRole("button", { name: "Set budget of Ana Rivera" })).toBeFocused();
 
+  // While the next report loads, nothing of the last one stands under the new name.
+  const asked = new Promise<Route>((resolve) => {
+    void mira.route("**/api/workspaces/*/spending", resolve, { times: 1 });
+  });
   await mira.getByRole("combobox", { name: "Person or role" }).press("Enter");
   await mira.getByRole("option", { name: "Mira Klein" }).press("Enter");
+  await expect(mira.getByRole("combobox", { name: "Person or role" })).toContainText("Mira Klein");
+  await expect(mira.getByRole("table")).toHaveCount(0);
+  await expect(mira.getByRole("main")).not.toContainText(COST);
+  await (await asked).continue();
   await expect(mira.getByText(/^Nothing was used in/u)).toHaveCount(3);
   await expect(row(mira, "People", "Ana Rivera")).toHaveCount(0);
   await expect(table(mira, "Roles")).toHaveCount(0);

@@ -192,7 +192,12 @@ describe("spending", () => {
     const { workspaceId, hosted, add, agent, asking, spending } = await team();
     const [kept, deleted] = [await agent(sam, "Kept"), await agent(sam, "Deleted")];
     const removed = { connectionId: randomUUID() };
-    await add(sam, "2026-12-02", { cost: 1 }, { ...removed, connectionName: "Old name" });
+    await add(
+      sam,
+      "2026-12-02",
+      { cost: 1 },
+      { ...removed, connectionName: "Old name", model: "alpha" },
+    );
     await add(sam, "2026-12-03", { cost: 2 }, { ...removed, connectionName: "Gone" });
     await add(sam, "2026-12-03", { cost: 5 }, { agentId: deleted, connectionName: "Before" });
     await add(sam, "2026-12-03", { cost: 4 }, { agentId: kept });
@@ -213,6 +218,11 @@ describe("spending", () => {
       expect(report.providers).toMatchObject([
         { id: hosted, name: "Hosted", isRemoved: false, usage: { cost: 9 } },
         { id: removed.connectionId, name: "Gone", isRemoved: true, usage: { cost: 3 } },
+      ]);
+      expect(report.models.map(({ name, provider }) => [name, provider])).toEqual([
+        ["works", "Hosted"],
+        ["works", "Gone"],
+        ["alpha", "Gone"],
       ]);
       expect(people).toMatchObject([
         { name: sam.name, isMember: false, week: null },
