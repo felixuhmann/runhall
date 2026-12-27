@@ -69,16 +69,21 @@ export function inboxRecords(tx: Transaction, workspaceId: string) {
         -- Work that waits is news again when a snooze ends.
         SELECT w."thread", 'paused', w."agent", NULL, w."reason", greatest(w."since", w."snoozed_until")
         FROM waits w WHERE w."request" IS NULL
+      ), seen AS MATERIALIZED (
+        -- One value for all threads. Looked up in the table for each, this read all of it every time
+        -- when the database had counted no rows.
+        SELECT jsonb_object_agg(r."conversation_id", r."read_at") AS "until" FROM "thread_read" r
+        WHERE r."workspace_id" = ${workspaceId}::uuid AND r."user_id" = ${userId}::uuid
       ), fresh AS MATERIALIZED (
-        SELECT h.*, c."agent_id" FROM happened h
-        JOIN "conversation" c ON c."workspace_id" = ${workspaceId}::uuid AND c."id" = h."thread"
-        WHERE NOT coalesce(c."snoozed_until" > clock_timestamp(), false)
-          AND h."at" > coalesce(greatest(news_done(c), (
-            -- By key for each, because a join compared every thread with every other one.
-            SELECT seen."read_at" FROM "thread_read" seen
-            WHERE seen."workspace_id" = c."workspace_id" AND seen."conversation_id" = c."id"
-              AND seen."user_id" = ${userId}::uuid
-          )), '-infinity')
+        SELECT h.*, c."agent_id" FROM happened h CROSS JOIN LATERAL (
+          -- Without the offset, this became a join that compared every thread with every other one.
+          SELECT own."agent_id", news_done(own) AS "done" FROM "conversation" own
+          WHERE own."workspace_id" = ${workspaceId}::uuid AND own."id" = h."thread"
+            AND NOT coalesce(own."snoozed_until" > clock_timestamp(), false) OFFSET 0
+        ) c
+        WHERE h."at" > coalesce(
+          greatest(c."done", ((SELECT "until" FROM seen) ->> h."thread"::text)::timestamptz), '-infinity'
+        )
       ), owned AS MATERIALIZED (
         SELECT o."conversation_id" FROM owners_of(ARRAY(SELECT "thread" FROM waits UNION SELECT "thread" FROM fresh)) o
         WHERE o."user_id" = ${userId}::uuid
