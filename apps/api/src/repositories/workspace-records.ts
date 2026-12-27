@@ -91,12 +91,20 @@ export function workspaceRecords(
     notes: noteRecords(tx, workspaceId),
     skills: skillRecords(tx, workspaceId),
 
-    /** Check access, read the owner's model settings, or end work a person can no longer do. */
-    actingAs: <T>(who: string | { agentId: string }, work: () => Promise<T>) =>
+    /**
+     * Check access, read the owner's model settings, end work a person can no longer do, or let an
+     * agent change itself for a person who may. It signs that with `actorId`.
+     */
+    actingAs: <T>(
+      who: string | { agentId: string } | { userId: string; actorId: string },
+      work: () => Promise<T>,
+    ) =>
       as(
         typeof who === "string"
           ? { userId: who, workspaceId }
-          : { workspaceId, agentId: who.agentId, privateTo: null },
+          : "userId" in who
+            ? { workspaceId, ...who }
+            : { workspaceId, agentId: who.agentId, privateTo: null },
         work,
       ),
 

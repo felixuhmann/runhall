@@ -25,6 +25,7 @@ const card = (part: Partial<RequestCard> = {}): RequestCard => ({
   allowance: null,
   isStillAllowed: false,
   canAllowAlways: true,
+  asksEachTime: false,
   isPublic: true,
   reason: null,
   result: null,

@@ -216,6 +216,8 @@ model Agent {
   createdBy   String    @map("created_by") @db.Uuid
   /// The newest one. The migration makes this key deferrable.
   version     Int
+  /// Whether it looks back on longer work and improves its skills. It learns when asked either way.
+  learns      Boolean   @default(true)
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   workspace Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
@@ -229,6 +231,7 @@ model Agent {
   notes     PersonNote[]
   toolRules AgentToolRule[]
   grants    ToolGrant[]
+  skills    Skill[]
 
   @@id([workspaceId, id])
   @@unique([workspaceId, id, actorKind])
@@ -564,6 +567,8 @@ model Conversation {
   /// Rises when a person writes, when work ends or pauses and when someone snoozes, settles or wakes
   /// it. So nobody puts aside what they have not seen.
   revision     Int        @default(1)
+  /// The position up to which its agent looked back for something to learn.
+  lookedBackTo Int        @default(0) @map("looked_back_to")
   createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
 
   person   Membership?     @relation(fields: [workspaceId, privateTo], references: [workspaceId, userId], onDelete: Cascade, onUpdate: NoAction)
@@ -654,6 +659,8 @@ model Run {
   draft          Json?
   /// Whether a model request ended without saying what it used.
   cutOff         Boolean   @default(false) @map("cut_off")
+  /// The attempt that looks back at it, and 0 while that is only planned. Null without one.
+  lookBack       Int?      @map("look_back")
   createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   conversation Conversation   @relation(fields: [workspaceId, conversationId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
@@ -900,8 +907,13 @@ model ToolGrant {
 model Skill {
   workspaceId String    @map("workspace_id") @db.Uuid
   id          String    @db.Uuid
-  /// The only person who sees a Mine skill, which ends with their membership. Null for a team skill.
+  /// The only person who sees a Mine skill, which ends with their membership. Null for a team skill
+  /// and for one of an agent.
   userId      String?   @map("user_id") @db.Uuid
+  /// The public agent that learned it and whose own it is. It ends with the agent.
+  agentId     String?   @map("agent_id") @db.Uuid
+  /// Always `public`, so that the key to Agent cannot name a private one.
+  agentKind   AgentKind @default(public) @map("agent_kind")
   /// The name that its newest version has. The migration makes it unique among the skills in use.
   name        String
   /// The newest one. The migration makes this key deferrable.
@@ -916,6 +928,7 @@ model Skill {
 
   workspace Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   person    Membership?    @relation(fields: [workspaceId, userId], references: [workspaceId, userId], onDelete: Cascade, onUpdate: NoAction)
+  agent     Agent?         @relation(fields: [workspaceId, agentId, agentKind], references: [workspaceId, id, kind], onDelete: Cascade, onUpdate: NoAction)
   creator   Actor          @relation(fields: [workspaceId, createdBy], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
   newest    SkillVersion   @relation("newest", fields: [workspaceId, id, version], references: [workspaceId, skillId, number], onDelete: NoAction, onUpdate: NoAction)
   versions  SkillVersion[] @relation("history")

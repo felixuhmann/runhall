@@ -3,6 +3,7 @@ import { requestCard, requestContent } from "@company/shared";
 import type { DecideInput, RequestCard, RequestContent } from "@company/shared";
 import type { RunEvent } from "../domain/run.ts";
 import { resultOf } from "../domain/lookup.ts";
+import { asksEachTime } from "../domain/learning.ts";
 import { nameOf } from "../repositories/actor-records.ts";
 import type { RunKey } from "../repositories/run-records.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
@@ -33,7 +34,7 @@ export async function toCards(
   const allowed = await toolRules.stillAllowed(ids);
   return rows.map((row) => {
     const { id, agentId, agent, decidedBy, decider, result } = row;
-    const { canUse = false, isPublic = false } = access.get(id) ?? {};
+    const { canUse = false, isPublic = false, isOnlyMe = false } = access.get(id) ?? {};
     return requestCard.parse({
       ...row,
       agent: { id: agentId, name: agent.name, face: agent.face },
@@ -44,6 +45,7 @@ export async function toCards(
       at: row.decidedAt?.toISOString() ?? null,
       isStillAllowed: allowed.has(id),
       canAllowAlways: canUse,
+      asksEachTime: isPublic && isOnlyMe && asksEachTime.has(row.tool),
       isPublic,
       result: result === null ? null : resultOf(result),
     });
@@ -190,19 +192,29 @@ async function grantFor(
   };
 }
 
-/** Where they allow it has to show them the card, and Always needs the right to use the agent. */
+/**
+ * Where they allow it has to show them the card, and Always needs the right to use the agent. What
+ * would show others something from an Only me thread is allowed one by one.
+ */
 async function checkAllowance(
   { requests }: WorkspaceRecords,
-  { id, threads }: Found,
+  { id, threads, tool }: Found,
   input: Extract<DecideInput, { decision: "allow" }>,
 ) {
+  if (input.allowance === "once") {
+    return;
+  }
+  const access = (await requests.access([id])).get(id);
+  if (access?.isPublic && access.isOnlyMe && asksEachTime.has(tool)) {
+    throw new Problem("invalid");
+  }
   if (
     input.allowance === "thread" &&
     !threads.some(({ conversationId }) => conversationId === input.conversationId)
   ) {
     throw new Problem("invalid");
   }
-  if (input.allowance === "always" && !(await requests.access([id])).get(id)?.canUse) {
+  if (input.allowance === "always" && !access?.canUse) {
     throw new Problem("forbidden");
   }
 }

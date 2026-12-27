@@ -44,9 +44,9 @@ const SETTLES_AT = Prisma.sql`
 /**
  * The threads that match, each with its place, which is worked out here and nowhere else. Whatever
  * holds a thread keeps it active, so a settled one never works or waits. An agent can settle its own
- * thread, which counts once nothing holds it any more. Both lookups have a limit, so the database
- * makes them by key for each thread. As a join, it compared every thread with every run when it last
- * counted few of them.
+ * thread, which counts once nothing holds it any more. What an agent learned moves no thread up,
+ * because nobody wrote. Both lookups have a limit, so the database makes them by key for each
+ * thread. As a join, it compared every thread with every run when it last counted few of them.
  */
 export const threadsWhere = (which: Prisma.Sql) => Prisma.sql`
   SELECT c."id", c."title", c."private_to" IS NULL AS "shared", c."started_by", c."put_aside_by",
@@ -63,6 +63,7 @@ export const threadsWhere = (which: Prisma.Sql) => Prisma.sql`
   JOIN LATERAL (
     SELECT e."run_id", e."created_at" FROM "event" e
     WHERE e."workspace_id" = c."workspace_id" AND e."conversation_id" = c."id"
+      AND e."kind" NOT IN ('learned', 'undone')
     ORDER BY e."position" DESC LIMIT 1
   ) last ON true
   JOIN LATERAL (

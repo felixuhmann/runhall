@@ -88,7 +88,10 @@ export function applyEdits(
 }
 
 /** What the model is told. `place` is where the passages should have been. */
-export function explainRefusal(refusal: EditRefusal, place: "page" | "note"): string {
+export function explainRefusal(
+  refusal: EditRefusal,
+  place: "page" | "note" | "skill" | "instructions",
+): string {
   const { edit } = refusal;
   switch (refusal.reason) {
     case "missing":

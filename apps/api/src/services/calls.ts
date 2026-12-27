@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 import { requestContent } from "@company/shared";
 import { z } from "zod";
 import { asked, decidedMeanwhile, DIFFERS, SWITCHED_OFF, waiting } from "../domain/request.ts";
+import { asksEachTime } from "../domain/learning.ts";
 import type { Place } from "../domain/tool-rule.ts";
 import type { Reader } from "../repositories/database.ts";
 import type { Claim } from "../repositories/run-records.ts";
@@ -59,11 +60,20 @@ function underClaim(
  * Until the call is saved, nobody can change the rule, take back what allows it or change the agents
  * that it names.
  */
-async function ruleFor({ records, reader, job, agentId }: Call, tool: string, write: Write | null) {
+export async function ruleFor(
+  { records, reader, job, agentId }: Call,
+  tool: string,
+  write: Write | null,
+) {
+  if (write?.savesAgent) {
+    await records.agents.lock(agentId);
+  }
   await records.agents.lockShared((write?.agentIds ?? []).map((id) => id ?? agentId));
   await records.toolRules.lockShared(agentId);
   const saved = await records.toolRules.of(agentId);
-  return ruleOf(saved, tool, await placeOf(records, reader, job.conversationId));
+  const rule = ruleOf(saved, tool, await placeOf(records, reader, job.conversationId));
+  const isOnlyMe = "agentId" in reader && reader.privateTo !== null;
+  return rule === "on" && isOnlyMe && asksEachTime.has(tool) ? "ask" : rule;
 }
 
 interface Settled {

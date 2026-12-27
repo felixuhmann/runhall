@@ -1,0 +1,175 @@
+import type { ModelMessage, ToolSet } from "ai";
+import { LEARNS_WITH, LOOK_BACK_PROMPT, LOOK_BACK_TOOLS } from "../domain/learning.ts";
+import { LOOK_BACK_REQUESTS } from "../domain/limits.ts";
+import { namedIn, openCalls, paired, toMessages, withoutOldReasoning } from "../domain/run.ts";
+import type { UsedSkill } from "../domain/skill-use.ts";
+import type { LookBack } from "../repositories/queue.ts";
+import type { Reader } from "../repositories/database.ts";
+import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
+import { placeOf, ruleFor } from "./calls.ts";
+import { enterAs } from "./gate.ts";
+import { instructionsFor, requestModel } from "./model-request.ts";
+import { findModel, isSame } from "./models.ts";
+import type { Runtime } from "./runtime.ts";
+import { prepareWrite, ruleOf, toolsFor } from "./tools/registry.ts";
+
+const REFUSED = "You are only looking back. Nothing was done.";
+
+/**
+ * All tools of the thread, because a provider reads what it has cached only while they stay the
+ * same. Those that do not belong here answer that they do nothing.
+ */
+const whileLookingBack = (tools: ToolSet): ToolSet =>
+  Object.fromEntries(
+    Object.entries(tools).map(([name, tool]) => [
+      name,
+      LOOK_BACK_TOOLS.has(name) || !tool.execute ? tool : { ...tool, execute: async () => REFUSED },
+    ]),
+  );
+
+/**
+ * After longer work, an agent reads the thread once more and changes at most one skill. Nobody asked
+ * for it, so anything that comes up ends it: whatever is added to the thread, an Undo included, a
+ * used up budget, a model that fails, an agent that is deleted or no longer learns. It does only what its tools may do without asking,
+ * because nobody waits for a card, and it does not get the note about the person. Only what it
+ * learned shows in the thread.
+ */
+export async function lookBack(runtime: Runtime, job: LookBack, signal: AbortSignal) {
+  const { database } = runtime;
+  const reader = await database.threadReader(job.workspaceId, job.conversationId);
+  if (!reader) {
+    return;
+  }
+  const inRecords: InRecords = (work) =>
+    enterAs(database, job.workspaceId, reader, ({ records }) => work(records));
+  // Of two workers with the same job, only one pays for a model.
+  const upTo = await inRecords(async ({ runs }) =>
+    (await runs.takeLookBack(job))
+      ? ((await runs.latest(job.conversationId))?.position ?? 0)
+      : null,
+  );
+  if (upTo === null) {
+    return;
+  }
+  await look({ runtime, reader, job, signal, upTo, inRecords });
+  // A worker that has to let go leaves it to the next one.
+  if (!signal.aborted) {
+    await inRecords(({ runs }) => runs.endLookBack(job));
+  }
+}
+
+type InRecords = <T>(work: (records: WorkspaceRecords) => Promise<T>) => Promise<T>;
+
+async function look({
+  runtime,
+  reader,
+  job,
+  signal,
+  upTo,
+  inRecords,
+}: {
+  runtime: Runtime;
+  reader: Reader;
+  job: LookBack;
+  signal: AbortSignal;
+  /** The last position when it began. */
+  upTo: number;
+  inRecords: InRecords;
+}) {
+  const { workspaceId, conversationId, runId } = job;
+  const isDue = ({ runs }: WorkspaceRecords) =>
+    runs.isLookingBack(job, upTo, runtime.limits.lookBackSteps);
+  const loads: Array<UsedSkill> = [];
+  const looked: Array<ModelMessage> = [{ role: "user", content: LOOK_BACK_PROMPT }];
+
+  for (let request = 1; request <= LOOK_BACK_REQUESTS && !signal.aborted; request += 1) {
+    const thread = await inRecords((records) => records.runs.thread(conversationId));
+    const found = await findModel(runtime, reader, workspaceId, thread?.model ?? null);
+    const last = await inRecords(async (records) => {
+      const { runs, skills, toolRules } = records;
+      const agent = await runs.agentOf(runId);
+      if (!agent || !thread?.agent || !(await isDue(records))) {
+        return null;
+      }
+      const allowed = {
+        saved: await toolRules.of(thread.agent.id),
+        place: await placeOf(records, reader, conversationId),
+      };
+      if (LEARNS_WITH.every((tool) => ruleOf(allowed.saved, tool, allowed.place) !== "on")) {
+        return null;
+      }
+      const saved = await runs.events(conversationId);
+      return {
+        agent,
+        saved,
+        allowed,
+        names: await runs.names(namedIn(saved)),
+        skills: await skills.ofRun(runId),
+        picked: (await runs.thread(conversationId))?.model,
+      };
+    });
+    if (!last?.picked || !thread?.agent || "refusal" in found) {
+      return;
+    }
+    const { ask } = found;
+    if (!isSame(last.picked, ask.picked)) {
+      return;
+    }
+    const context = { runtime, reader, job, agentId: thread.agent.id, skills: last.skills, loads };
+    const kept = withoutOldReasoning(last.saved, { runId, model: ask.picked });
+    const lost = new AbortController();
+    const outcome = await requestModel({
+      ask,
+      instructions: instructionsFor(last.agent, last.skills, {
+        isShared: thread.shared,
+        // As in the run, because a provider reads what it has cached for less.
+        now: last.agent.beganAt.toISOString(),
+      }).text,
+      messages: [...toMessages(kept, last.names, thread.shared), ...looked],
+      tools: whileLookingBack(toolsFor(context, last.allowed)),
+      signal: AbortSignal.any([signal, lost.signal]),
+      onProgress: async () => {
+        if (!(await inRecords(isDue))) {
+          lost.abort();
+        }
+      },
+    });
+    const { spent } = "spent" in outcome ? outcome : {};
+    if (spent) {
+      await inRecords((records) => records.runs.addUsage(spent));
+    }
+    if (outcome.kind !== "done") {
+      return;
+    }
+    const calls = openCalls(outcome.messages);
+    const isLast = outcome.isAnswer || request === LOOK_BACK_REQUESTS;
+    const results = [];
+    for (const { toolCallId, toolName: tool, input } of calls) {
+      const write = LOOK_BACK_TOOLS.has(tool) ? prepareWrite(context, tool, input) : null;
+      // What it learned is saved together with the mark that the thread was looked at, and only
+      // while there is none. So a second worker with the same job, or one that comes back, changes
+      // nothing.
+      const output = await inRecords(async (records) => {
+        const run = await records.runs.hold(conversationId);
+        const call = run && { ...context, records, run, step: 0, toolCallId };
+        return call &&
+          write?.card &&
+          write.run &&
+          (await isDue(records)) &&
+          (await ruleFor(call, tool, write)) === "on"
+          ? (await write.run(call)).output
+          : REFUSED;
+      });
+      results.push({ step: 0, toolCallId, tool, output, waitsFor: null });
+    }
+    if (isLast) {
+      await inRecords(async (records) => {
+        if ((await records.runs.hold(conversationId)) && (await isDue(records))) {
+          await records.runs.markLookedBack(conversationId);
+        }
+      });
+      return;
+    }
+    looked.push(...paired(outcome.messages, results));
+  }
+}

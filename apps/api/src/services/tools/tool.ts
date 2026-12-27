@@ -5,6 +5,7 @@ import type { z } from "zod";
 import { SWITCHED_OFF } from "../../domain/request.ts";
 import type { Reader } from "../../repositories/database.ts";
 import type { Plan } from "../agent-pages.ts";
+import type { UsedSkill } from "../../domain/skill-use.ts";
 import type { Job } from "../../repositories/queue.ts";
 import type { WorkspaceRecords } from "../../repositories/workspace-records.ts";
 import type { Runtime } from "../runtime.ts";
@@ -18,6 +19,8 @@ export interface RunContext {
   agentId: string | null;
   /** Those the run can use when its model is asked. */
   skills: RunSkills;
+  /** What a look back loaded, because the run it looks at has ended and keeps its skills. Null in a run. */
+  loads: Array<UsedSkill> | null;
 }
 
 export interface Call extends RunContext {
@@ -62,6 +65,8 @@ export type Write = {
   into: string | null;
   /** Those that the input names, and null for the calling one. They stay as they are until it is saved. */
   agentIds: Array<string | null>;
+  /** Whether it saves the calling agent, which takes the lock on it alone, ahead of that on its rule. */
+  savesAgent: boolean;
 } & (
   | { card: Shows<Approvable>; run: Does<Outcome> }
   | { card: null; run: Does<Output> }
@@ -94,6 +99,7 @@ const refused: Write = {
   exclusive: false,
   into: null,
   agentIds: [],
+  savesAgent: false,
   card: null,
   run: async () => "The input was invalid. Nothing changed.",
 };
@@ -153,6 +159,7 @@ export const writes = <Input>({
   exclusive,
   into,
   agentIds,
+  savesAgent = false,
   card,
   run,
   ...definition
@@ -161,6 +168,7 @@ export const writes = <Input>({
   exclusive?: (input: Input) => boolean;
   into?: (input: Input) => string;
   agentIds?: (input: Input) => Write["agentIds"];
+  savesAgent?: boolean;
   /** Takes the locks that a change of what it shows needs, so that nothing changes before `run`. */
   card: With<Input, Approvable | string>;
   run: With<Input, Outcome>;
@@ -169,6 +177,7 @@ export const writes = <Input>({
     exclusive: exclusive?.(input) ?? false,
     into: into?.(input) ?? null,
     agentIds: agentIds?.(input) ?? [],
+    savesAgent,
     card: (call) => card(call, input),
     run: (call) => run(call, input),
   }));
@@ -197,6 +206,7 @@ export const works = <Input>({
     exclusive: exclusive?.(input) ?? false,
     into: null,
     agentIds: [],
+    savesAgent: false,
     card: null,
     run: (call) => run(call, input),
   }));
@@ -210,6 +220,7 @@ export const asks = <Input>({
     exclusive: false,
     into: null,
     agentIds: [],
+    savesAgent: false,
     card: (call) => card(call, input),
     run: null,
   }));

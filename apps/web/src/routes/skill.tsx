@@ -100,6 +100,7 @@ export function SkillScreen() {
               <h2 className="flex flex-wrap items-center gap-2 text-lg font-semibold wrap-anywhere">
                 {skill.name}
                 {skill.isMine ? <Badge variant="outline">Mine</Badge> : null}
+                {skill.owner ? <Badge variant="outline">Only {skill.owner.name}</Badge> : null}
                 {skill.isArchived ? <Badge variant="secondary">Archived</Badge> : null}
               </h2>
               <p className="text-sm text-muted-foreground wrap-anywhere">
@@ -233,7 +234,7 @@ function General({ skill }: { skill: Skill }) {
       {skill.isArchived ? null : (
         <div className="grid gap-3">
           <CopyItem skill={skill} />
-          {skill.isMine ? <TeamItem skill={skill} /> : null}
+          {skill.isMine || skill.owner ? <TeamItem skill={skill} /> : null}
           <ArchiveItem
             skill={skill}
             onArchived={() => {
@@ -544,7 +545,7 @@ function TeamItem({ skill }: { skill: Skill }) {
         onOpenChange={setIsAsking}
         icon={Users}
         title={`Show ${skill.name} to the team?`}
-        body={`Everyone in ${workspace.name} can then read it with all its versions and files, start it and change it. It cannot become yours alone again.`}
+        body={`Everyone in ${workspace.name} can then read it with all its versions and files, start it and change it. It cannot ${skill.owner ? `belong to ${skill.owner.name} alone` : "become yours alone"} again.`}
         action="Make team skill"
         mutation={share}
         onDone={() => toast.success(`${skill.name} is now a team skill.`)}
@@ -609,11 +610,13 @@ function Agents({ skill }: { skill: Skill }) {
   return (
     <div className="grid grid-cols-1 gap-4">
       <p className="text-sm text-muted-foreground">
-        {skill.isMine
-          ? "An agent with this skill switched on knows it in your own threads. Threads of others go on without it."
-          : "An agent with this skill switched on knows it from the start and loads it when a task needs it. Any other agent can still find it by searching, and people can start it with /."}
+        {skill.owner
+          ? `${skill.owner.name} learned this, and no other agent works with it. Make it a team skill to switch it on for others.`
+          : skill.isMine
+            ? "An agent with this skill switched on knows it in your own threads. Threads of others go on without it."
+            : "An agent with this skill switched on knows it from the start and loads it when a task needs it. Any other agent can still find it by searching, and people can start it with /."}
       </p>
-      {skill.isMine ? null : (
+      {skill.isMine || skill.owner ? null : (
         <Item variant="outline">
           <ItemContent>
             <ItemTitle>Every agent</ItemTitle>
@@ -634,7 +637,8 @@ function Agents({ skill }: { skill: Skill }) {
       <Loaded query={query}>
         {(agents) => {
           const shown = agents.filter(
-            ({ id, canEdit }) => canEdit || skill.agents.some((agent) => agent.id === id),
+            ({ id, canEdit }) =>
+              skill.agents.some((agent) => agent.id === id) || (canEdit && !skill.owner),
           );
           return shown.length > 0 ? (
             <ItemGroup>
@@ -663,15 +667,18 @@ function AgentSwitch({ skill, agent }: { skill: Skill; agent: AgentSummary }) {
   const isOn = skill.agents.some(({ id }) => id === agent.id);
   const isPublic = agent.access.kind === "public";
   const isRefused = skill.isMine && isPublic;
+  const isMaker = skill.maker === agent.id;
   const note = isRefused
-    ? "A public agent uses team skills only."
-    : agent.canEdit
-      ? skill.forAll && !isOn
-        ? "Has it, because every agent does."
-        : isPublic
-          ? "Public"
-          : "Private"
-      : "You cannot change this agent.";
+    ? "A public agent uses no skill that is only yours."
+    : isMaker
+      ? "Learned it, so it always has it. Archive the skill to take it away."
+      : agent.canEdit
+        ? skill.forAll && !isOn
+          ? "Has it, because every agent does."
+          : isPublic
+            ? "Public"
+            : "Private"
+        : "You cannot change this agent.";
   return (
     <Item variant="outline" size="xs" role="listitem">
       <ItemMedia>
@@ -686,7 +693,10 @@ function AgentSwitch({ skill, agent }: { skill: Skill; agent: AgentSummary }) {
           aria-label={agent.name}
           checked={change.isPending ? change.variables : isOn}
           disabled={
-            !agent.canEdit || change.isPending || (!isOn && (isRefused || skill.isArchived))
+            isMaker ||
+            !agent.canEdit ||
+            change.isPending ||
+            (!isOn && (isRefused || skill.isArchived))
           }
           onCheckedChange={(next) => {
             change.mutate(next, { onError: (error) => toast.error(explain(error)) });

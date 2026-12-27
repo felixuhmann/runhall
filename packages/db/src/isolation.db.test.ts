@@ -2140,6 +2140,11 @@ describe("a skill", () => {
   let hers: string;
 
   const inTeam = (userId: string) => ({ userId, workspaceId: team });
+  const as = (agentId: string, privateTo: string | null = null) => ({
+    workspaceId: team,
+    agentId,
+    privateTo,
+  });
 
   beforeAll(async () => {
     [ana, kim] = [await person(), await person()];
@@ -2181,7 +2186,7 @@ describe("a skill", () => {
     }
   });
 
-  it("is written by people only, as themselves, and a Mine one by its person only", async () => {
+  it("of the team is written by people only, as themselves, and a Mine one by its person only", async () => {
     const helpdesk = await publicAgent(inTeam(mira));
     const asAgent = { workspaceId: team, agentId: helpdesk, privateTo: null };
     for (const [scope, row] of [
@@ -2211,6 +2216,84 @@ describe("a skill", () => {
       (tx: Transaction) => tx.skillFile.createMany({ data: skillFile(team, hers, "a.md") }),
     ]) {
       await expect(inScope(db, inTeam(kim), add)).rejects.toThrow(/row-level security/u);
+    }
+  });
+
+  it("of a public agent is written by it and shown to whoever can use it", async () => {
+    const payroll = await role(inTeam(mira), [ana]);
+    const helpdesk = await publicAgent(inTeam(mira), { reads: [payroll] });
+    const other = await publicAgent(inTeam(mira));
+    /** Signed by `by`, and belonging to `owner`, to the person or to the team. */
+    const learn = async (
+      scope: Parameters<typeof inScope>[1],
+      by: string,
+      owner: { agentId?: string; userId?: string },
+    ) => {
+      const id = randomUUID();
+      const author = { userId: by, workspaceId: team };
+      await inScope(db, scope, async (tx) => {
+        await tx.skill.createMany({ data: { ...skillRow(author, id, null), ...owner } });
+        await tx.skillVersion.createMany({ data: skillVersion(author, id, 1) });
+        await tx.skillFile.createMany({ data: skillFile(team, id, "notes.md") });
+      });
+      return id;
+    };
+    const own = await learn(as(helpdesk), helpdesk, { agentId: helpdesk });
+    for (const scope of [inTeam(ana), as(helpdesk), as(helpdesk, kim)]) {
+      await expect(counts(scope, own)).resolves.toEqual([1, 1, 1]);
+    }
+    for (const scope of [inTeam(kim), as(other), inForma(mira)]) {
+      await expect(counts(scope, own)).resolves.toEqual([0, 0, 0]);
+    }
+
+    for (const [scope, by, owner] of [
+      // Not for the team, a person or another agent.
+      [as(helpdesk), helpdesk, {}],
+      [as(helpdesk, ana), helpdesk, { userId: ana }],
+      [as(helpdesk), helpdesk, { agentId: other }],
+      // Nobody writes in its name.
+      [inTeam(ana), ana, { agentId: helpdesk }],
+    ] as const) {
+      await expect(learn(scope, by, owner)).rejects.toThrow(/row-level security/u);
+    }
+    await expect(
+      inScope(db, as(other), (tx) =>
+        tx.skillVersion.createMany({
+          data: skillVersion({ userId: other, workspaceId: team }, own, 2),
+        }),
+      ),
+    ).rejects.toThrow(/row-level security/u);
+    const archive = (scope: Parameters<typeof inScope>[1], id: string) =>
+      inScope(db, scope, (tx) =>
+        tx.skill.updateMany({ where: { id }, data: { archivedAt: new Date() } }),
+      );
+    for (const [scope, id] of [
+      [as(other), own],
+      [inTeam(kim), own],
+      [as(helpdesk), ours],
+    ] as const) {
+      await expect(archive(scope, id)).resolves.toEqual({ count: 0 });
+    }
+    await expect(archive(inTeam(ana), own)).resolves.toEqual({ count: 1 });
+
+    // It goes with its agent.
+    await inScope(db, inTeam(mira), (tx) => tx.agent.deleteMany({ where: { id: helpdesk } }));
+    await expect(filesLeft(own)).resolves.toBe(0);
+  });
+
+  it("cannot belong to a private agent, or to an agent and a person", async () => {
+    const helper = await agent(inTeam(ana));
+    const id = randomUUID();
+    for (const [owner, refused] of [
+      [{ agentId: helper }, /[Ff]oreign ?[Kk]ey/u],
+      [{ agentId: helper, userId: ana }, /skill_has_one_owner/u],
+      [{ agentId: helper, agentKind: "private" }, /skill_agent_is_public/u],
+    ] as const) {
+      await expect(
+        unrestricted((tx) =>
+          tx.skill.createMany({ data: { ...skillRow(inTeam(ana), id, null), ...owner } }),
+        ),
+      ).rejects.toThrow(refused);
     }
   });
 

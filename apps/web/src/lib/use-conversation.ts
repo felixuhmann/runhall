@@ -14,10 +14,11 @@ export function useConversation(workspaceId: string, conversationId: string) {
   const [attempt, setAttempt] = useState(0);
   const run = query.data?.run;
   // Each run has its own stream, which goes on while a card waits, because someone can decide in
-  // another thread. A shared thread is followed all the time, because teammates write in it too.
+  // another thread, and while the agent looks back, because what it learns still shows. A shared thread is followed all the time, because teammates write in it too.
   const openRunId =
     run &&
     (isUnderWay(run.status) ||
+      query.data?.isLookingBack ||
       query.data?.tasks.some((it) => it.open) ||
       query.data?.requests.some((it) => it.state === "open"))
       ? run.id

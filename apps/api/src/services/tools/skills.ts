@@ -9,7 +9,7 @@ import type { RunContext } from "./tool.ts";
 
 async function loadSkill(
   { skills }: WorkspaceRecords,
-  runId: string,
+  { job: { runId }, loads }: RunContext,
   { name, file, from }: z.output<typeof loadSkillTool.input>,
 ): Promise<z.output<typeof loadSkillTool.output> | string> {
   const known = await skills.ofRun(runId);
@@ -22,7 +22,10 @@ async function loadSkill(
       ...(known.length > names.length ? ["Find others with find_skills."] : []),
     ].join(" ");
   }
-  const skill = await skills.pin(runId, found.id);
+  const skill = loads
+    ? (loads.find(({ id }) => id === found.id) ?? (await skills.usedBy(runId, found.id)))
+    : await skills.pin(runId, found.id);
+  loads?.push(skill);
   if (file === undefined || file === "SKILL.md") {
     return skills.load(skill, from);
   }
@@ -69,8 +72,7 @@ export const skillTools = {
     description:
       "Returns the instructions of one of your skills and the names of its files. Call it before a task the skill covers. To read a file, call it again with file. A long text comes in parts.",
     input: loadSkillTool.input,
-    run: (context, input) =>
-      inRecords(context, (records) => loadSkill(records, context.job.runId, input)),
+    run: (context, input) => inRecords(context, (records) => loadSkill(records, context, input)),
   }),
   find_skills: reads({
     offered: ({ agentId, skills }) => agentId !== null && skills.length > 0,

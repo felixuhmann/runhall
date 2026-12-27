@@ -35,40 +35,60 @@ export function CallContent({
           <p className="text-xs text-muted-foreground wrap-anywhere">
             {reachOf(content.readers, workspace.name)}
           </p>
-          <ol aria-label="Changes" className="grid gap-3">
-            {content.edits.map((edit, index) => (
-              <li key={index} className="grid overflow-hidden rounded-lg border">
-                {edit.old ? <Passage label="Now" sign="−" text={edit.old} /> : null}
-                {edit.new ? (
-                  <Passage
-                    label={edit.old ? "Then" : "Added at the end"}
-                    sign="+"
-                    text={edit.new}
-                  />
-                ) : (
-                  <p className="px-3 py-2 text-muted-foreground">Nothing takes its place.</p>
-                )}
-              </li>
-            ))}
-          </ol>
+          <Edits label="Changes" edits={content.edits} />
         </div>
       );
     case "page":
       return <NewPage content={content} workspace={workspace} />;
     case "fields":
+      return <Fields fields={content.fields} />;
+    case "changes":
       return (
-        <dl className="grid gap-3">
-          {content.fields.map(({ name, value }, index) => (
-            <div key={index} className="grid gap-1">
-              <dt className="text-xs text-muted-foreground wrap-anywhere">{name}</dt>
-              <dd>
-                <Whole label={name} text={value} />
-              </dd>
+        <div className="grid gap-3">
+          <Fields fields={content.fields} />
+          {content.edits.length > 0 ? (
+            <div className="grid gap-1">
+              <p className="text-xs text-muted-foreground wrap-anywhere">{content.text}</p>
+              <Edits label={content.text} edits={content.edits} />
             </div>
-          ))}
-        </dl>
+          ) : null}
+        </div>
       );
   }
+}
+
+type Changes = Extract<RequestContent, { kind: "changes" }>;
+
+function Fields({ fields }: Pick<Changes, "fields">) {
+  return (
+    <dl className="grid gap-3">
+      {fields.map(({ name, value }, index) => (
+        <div key={index} className="grid gap-1">
+          <dt className="text-xs text-muted-foreground wrap-anywhere">{name}</dt>
+          <dd>
+            <Whole label={name} text={value} />
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function Edits({ label, edits }: Pick<Changes, "edits"> & { label: string }) {
+  return (
+    <ol aria-label={label} className="grid gap-3">
+      {edits.map((edit, index) => (
+        <li key={index} className="grid overflow-hidden rounded-lg border">
+          {edit.old ? <Passage label="Now" sign="−" text={edit.old} /> : null}
+          {edit.new ? (
+            <Passage label={edit.old ? "Then" : "Added at the end"} sign="+" text={edit.new} />
+          ) : (
+            <p className="px-3 py-2 text-muted-foreground">Nothing takes its place.</p>
+          )}
+        </li>
+      ))}
+    </ol>
+  );
 }
 
 function Passage({ label, sign, text }: { label: string; sign: "+" | "−"; text: string }) {

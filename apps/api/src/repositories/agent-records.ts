@@ -24,6 +24,7 @@ const agentFields = {
   id: true,
   kind: true,
   createdBy: true,
+  learns: true,
   roles: { select: { roleId: true, grants: true } },
   actor: { select: { name: true, face: true } },
   creator: { select: actorFields },
@@ -202,6 +203,9 @@ export function agentRecords(tx: Transaction, workspaceId: string) {
         },
       });
     },
+
+    setLearns: (id: string, learns: boolean) =>
+      tx.agent.updateMany({ where: { workspaceId, id }, data: { learns } }),
 
     rename: (id: string, { name, face }: Named) =>
       tx.actor.updateMany({ where: { workspaceId, id }, data: { name, face } }),

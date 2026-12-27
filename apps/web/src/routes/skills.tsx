@@ -20,7 +20,7 @@ import { skillsQuery } from "@/lib/queries";
 import { describeSource, matching, skillPath, skillsPath } from "@/lib/skills";
 import { useShell } from "@/routes/shell";
 
-/** The team's skills and this person's own. */
+/** The team's skills, this person's own and what public agents learned. */
 export function Skills() {
   const { workspace } = useShell();
   const [query, setQuery] = useState("");
@@ -58,8 +58,9 @@ export function Skills() {
                   setQuery(target.value);
                 }}
               />
-              <Group title="Team" skills={inUse.filter(({ isMine }) => !isMine)} />
+              <Group title="Team" skills={inUse.filter((it) => !it.isMine && !it.owner)} />
               <Group title="Mine" skills={inUse.filter(({ isMine }) => isMine)} />
+              <Group title="Learned by agents" skills={inUse.filter(({ owner }) => owner)} />
               <Group title="Archived" skills={found.filter(({ isArchived }) => isArchived)} />
               {found.length === 0 ? (
                 <p className="text-sm text-muted-foreground">Nothing matches.</p>
@@ -89,11 +90,13 @@ function Group({ title, skills }: { title: string; skills: Array<SkillSummary> }
 }
 
 function SkillItem({ skill }: { skill: SkillSummary }) {
-  const { id, name, description, forAll, agents, source, isArchived } = skill;
+  const { id, name, description, forAll, agents, source, isArchived, owner } = skill;
   const { workspace } = useShell();
-  const usedBy = forAll
-    ? "Every agent"
-    : agents.length > 0 && (agents.length === 1 ? "1 agent" : `${agents.length} agents`);
+  const usedBy = owner
+    ? `Only ${owner.name}`
+    : forAll
+      ? "Every agent"
+      : agents.length > 0 && (agents.length === 1 ? "1 agent" : `${agents.length} agents`);
   const hasUpdate = source.kind === "github" && source.latest !== null && !isArchived;
   return (
     <Item

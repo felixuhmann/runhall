@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { memberRole, role } from "./access.ts";
+import { lesson, undoneLesson } from "./learning-contracts.ts";
 import { agentSkillIds, startedSkillIds } from "./skill-contracts.ts";
 
 /** Members plus unexpired invitations. */
@@ -419,6 +420,8 @@ export const agentVersion = z.object({
   at: instant,
 });
 export const agent = agentSummary.extend({
+  /** Whether it looks back on longer work and improves its skills. */
+  learns: z.boolean(),
   newest: agentVersion,
   /**
    * The version the caller uses, which is always the newest for a public agent. Null for someone
@@ -600,6 +603,8 @@ export const conversationEvent = z.discriminatedUnion("kind", [
     skills: startedSkills,
   }),
   z.object({ position, kind: z.literal("stopped"), text: z.string() }),
+  lesson.extend({ position, kind: z.literal("learned") }),
+  undoneLesson.extend({ position, kind: z.literal("undone") }),
 ]);
 export const runStatus = z.enum(["queued", "running", "complete", "stopped", "paused"]);
 export const isUnderWay = (status: z.infer<typeof runStatus>) =>
@@ -678,6 +683,8 @@ export const requestCard = z.object({
   isStillAllowed: z.boolean(),
   /** Whether the caller can allow it always, which needs the right to use the agent. */
   canAllowAlways: z.boolean(),
+  /** Whether it can be allowed only once, because it shows others something from an Only me thread. */
+  asksEachTime: z.boolean(),
   /** Whether a public agent asks, so that Always holds for everyone. */
   isPublic: z.boolean(),
   reason: z.string().nullable(),
@@ -689,14 +696,16 @@ export type RequestCard = z.infer<typeof requestCard>;
 
 /** The names of the people and roles that can read a page, or null for everyone. */
 const askedQuestion = z.object({ question: z.string(), choices: z.array(z.string()) });
+const shownFields = z.array(z.object({ name: z.string(), value: z.string() }));
+/** Each `new` takes the place of its `old`. An empty `old` adds to the end. */
+const shownEdits = z.array(z.object({ old: z.string(), new: z.string() }));
 /** Everything the call will do, whole and in words for people. */
 export const requestContent = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("questions"), questions: z.array(askedQuestion) }),
   z.object({
     kind: z.literal("edits"),
     page: z.object({ id, title: z.string() }),
-    /** Each `new` takes the place of its `old`. An empty `old` adds to the end. */
-    edits: z.array(z.object({ old: z.string(), new: z.string() })),
+    edits: shownEdits,
     readers: readerNames,
   }),
   z.object({
@@ -709,7 +718,17 @@ export const requestContent = z.discriminatedUnion("kind", [
   }),
   z.object({
     kind: z.literal("fields"),
-    fields: z.array(z.object({ name: z.string(), value: z.string() })),
+    fields: shownFields,
+  }),
+  /** Passages of something other than a page. The fields say what else changes. */
+  z.object({
+    kind: z.literal("changes"),
+    fields: shownFields,
+    /** The text that the passages are in. */
+    text: z.string(),
+    edits: shownEdits,
+    /** The skills it names. Another one can have the same name by the time it runs. */
+    skillIds: z.array(id),
   }),
 ]);
 export type RequestContent = z.infer<typeof requestContent>;
@@ -775,6 +794,8 @@ export const conversation = z.object({
   earlier: z.array(run),
   /** The run of the newest question. */
   run,
+  /** Whether the agent looks back at its longer work, or is about to, and may add what it learned. */
+  isLookingBack: z.boolean(),
 });
 
 export const threadPlace = z.enum(["active", "snoozed", "settled"]);

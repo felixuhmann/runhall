@@ -355,7 +355,7 @@ function Shown({
 }
 
 function Decision({
-  card: { agent, tool, canAllowAlways, isPublic },
+  card: { agent, tool, canAllowAlways, asksEachTime, isPublic },
   isReady,
   isSending,
   reason,
@@ -422,32 +422,36 @@ function Decision({
         <Ban aria-hidden data-icon="inline-start" />
         Don’t allow
       </Button>
-      <DropdownMenu>
-        <DropdownMenuTrigger render={<Button variant="outline" size="sm" disabled={isOff} />}>
-          More
-          <ChevronDown aria-hidden data-icon="inline-end" />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-72">
-          <Choice
-            title="Allow in this thread"
-            about={`${free}, here and in the tasks of this thread.`}
-            onClick={() => {
-              allow("thread");
-            }}
-          />
-          {canAllowAlways ? (
+      {asksEachTime ? null : (
+        <DropdownMenu>
+          <DropdownMenuTrigger render={<Button variant="outline" size="sm" disabled={isOff} />}>
+            More
+            <ChevronDown aria-hidden data-icon="inline-end" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-72">
             <Choice
-              title="Always allow"
-              about={
-                isPublic ? `${free}, for everyone who uses it.` : `${free}, when it works for you.`
-              }
+              title="Allow in this thread"
+              about={`${free}, here and in the tasks of this thread.`}
               onClick={() => {
-                allow("always");
+                allow("thread");
               }}
             />
-          ) : null}
-        </DropdownMenuContent>
-      </DropdownMenu>
+            {canAllowAlways ? (
+              <Choice
+                title="Always allow"
+                about={
+                  isPublic
+                    ? `${free}, for everyone who uses it.`
+                    : `${free}, when it works for you.`
+                }
+                onClick={() => {
+                  allow("always");
+                }}
+              />
+            ) : null}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
       <PendingButton
         icon={Check}
         size="sm"

@@ -73,6 +73,7 @@ import {
   workspaceSummary,
   writtenText,
 } from "./contracts.ts";
+import { setLearnsInput } from "./learning-contracts.ts";
 import {
   applySkillUpdateInput,
   checkSkillInput,
@@ -409,6 +410,8 @@ export const endpoints = {
     input: setAgentToolInput,
     output: z.array(agentTool),
   },
+  /** Whether it looks back on longer work. It applies at once, also to a look that is under way. */
+  setLearns: { method: "PUT", path: `${agentPath}/learns`, input: setLearnsInput, output: agent },
   /** Moves the caller to this version, never back to an older one. Its creator always has the newest. */
   updateAgent: {
     method: "POST",
@@ -427,7 +430,7 @@ export const endpoints = {
    */
   saveNote: { method: "PUT", path: `${agentPath}/note`, input: saveNoteInput, output: personNote },
 
-  /** Team skills and the caller's own, with archived ones, by name. */
+  /** Team skills, the caller's own and those of agents they can use, with archived ones, by name. */
   skills: {
     method: "GET",
     path: `${workspacePath}/skills`,
@@ -499,9 +502,9 @@ export const endpoints = {
     input: copySkillInput,
     output: skill,
   },
-  /** Shows a Mine skill to everyone, for good. Answers `skill_exists`. */
+  /** Shows a Mine skill or one of an agent to everyone, for good. Answers `skill_exists`. */
   makeTeamSkill: { method: "POST", path: `${skillPath}/team`, input: nothing, output: skill },
-  /** Answers `invalid` for a Mine skill. */
+  /** Answers `invalid` for all but team skills. */
   setSkillForAll: {
     method: "PUT",
     path: `${skillPath}/for-all`,
@@ -510,7 +513,7 @@ export const endpoints = {
   },
   /**
    * Saves a version of the agent with this skill switched on or off, whatever else changed in it.
-   * Answers `invalid` for a Mine skill and a public agent.
+   * Answers `skill_gone` for a Mine skill and a public agent, and for the own skill of an agent.
    */
   switchSkill: {
     method: "PUT",
@@ -687,6 +690,17 @@ export const endpoints = {
   continueTask: {
     method: "POST",
     path: `${conversationPath}/tasks/:taskId/continue`,
+    input: nothing,
+    output: conversation,
+  },
+  /**
+   * Takes back what an agent learned at this position. The text before it comes back as a new
+   * version, and a skill that came with it is archived. Answers `changed_elsewhere` when someone
+   * changed it since, and changes nothing then. Repeating it does nothing.
+   */
+  undoLesson: {
+    method: "POST",
+    path: `${conversationPath}/events/:position/undo`,
     input: nothing,
     output: conversation,
   },

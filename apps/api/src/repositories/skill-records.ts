@@ -26,6 +26,7 @@ const versionFields = {
 const skillFields = {
   id: true,
   userId: true,
+  agentId: true,
   source: true,
   forAll: true,
   createdBy: true,
@@ -43,11 +44,13 @@ export interface NewVersion {
   files: Array<{ path: string; bytes: Uint8Array; isExecutable: boolean }>;
 }
 
-interface Owned {
-  /** Null for a team skill. */
+/** The person of a Mine skill, or the public agent whose own it is. A team skill has neither. */
+export interface Owner {
   userId: string | null;
-  source: StoredSource;
+  agentId: string | null;
 }
+/** A public agent works with team skills and its own, and a private one also with Mine ones. */
+type Agent = { id: string; kind: "private" | "public" } | null;
 
 /** How Prisma reports a value that has to be unique and is not. */
 const taken = z.object({ code: z.literal("P2002") });
@@ -66,7 +69,9 @@ async function unlessTaken(write: Promise<unknown>): Promise<boolean> {
 }
 
 /** Whoever has a skill of their own prefers it to a team skill of the same name. */
-const mineFirst = Prisma.sql`s."user_id" IS NULL`;
+const ownFirst = Prisma.sql`num_nonnulls(s."user_id", s."agent_id") = 0`;
+/** What another agent learned stays with that agent, also for people who can use both. */
+const notOfOthers = Prisma.sql`(s."agent_id" IS NULL OR s."agent_id" = c."agent_id")`;
 
 const read = <Row extends { source: unknown }>({ source, ...row }: Row) => ({
   ...row,
@@ -74,8 +79,9 @@ const read = <Row extends { source: unknown }>({ source, ...row }: Row) => ({
 });
 
 /**
- * The team skills of one workspace and those of the acting person, inside one transaction.
- * Row-level security leaves out the skills of others, and all but team skills for a public agent.
+ * The team skills of one workspace, those of the acting person and those of agents they can use,
+ * inside one transaction. Row-level security leaves out the Mine skills of others, and all of them
+ * for a public agent.
  */
 export function skillRecords(tx: Transaction, workspaceId: string) {
   const key = (id: string) => ({ workspaceId_id: { workspaceId, id } });
@@ -131,8 +137,25 @@ export function skillRecords(tx: Transaction, workspaceId: string) {
         ON v."workspace_id" = s."workspace_id" AND v."skill_id" = s."id"
           AND v."number" = COALESCE(u."version", s."version")
       WHERE r."workspace_id" = ${workspaceId}::uuid AND r."id" = ${runId}::uuid
-        AND (u."skill_id" IS NOT NULL OR (c."agent_id" IS NOT NULL AND s."archived_at" IS NULL))
-      ORDER BY v."name" COLLATE "C", u."listed", ${mineFirst}`;
+        AND (u."skill_id" IS NOT NULL
+          OR (c."agent_id" IS NOT NULL AND s."archived_at" IS NULL AND ${notOfOthers}))
+      ORDER BY v."name" COLLATE "C", u."listed", ${ownFirst}`;
+
+  /** The version that the run has, or else the newest one. */
+  const usedBy = async (runId: string, id: string): Promise<UsedSkill> => {
+    const has = await tx.runSkill.findUnique({
+      where: { workspaceId_runId_skillId: { workspaceId, runId, skillId: id } },
+      select: { version: true, used: { select: { name: true } } },
+    });
+    if (has) {
+      return { id, name: has.used.name, version: has.version };
+    }
+    const { name, version } = await tx.skill.findUniqueOrThrow({
+      where: key(id),
+      select: { name: true, version: true },
+    });
+    return { id, name, version };
+  };
 
   /** Gives the run the newest version, unless it has one already. Returns the one it has. */
   const pin = async (runId: string, id: string) => {
@@ -141,11 +164,7 @@ export function skillRecords(tx: Transaction, workspaceId: string) {
       SELECT "workspace_id", ${runId}::uuid, "id", "version", false FROM "skill"
       WHERE "workspace_id" = ${workspaceId}::uuid AND "id" = ${id}::uuid
       ON CONFLICT DO NOTHING`;
-    const { version, used } = await tx.runSkill.findUniqueOrThrow({
-      where: { workspaceId_runId_skillId: { workspaceId, runId, skillId: id } },
-      select: { version: true, used: { select: { name: true } } },
-    });
-    return { id, name: used.name, version };
+    return usedBy(runId, id);
   };
 
   /** The instructions of a version and its files. */
@@ -163,6 +182,7 @@ export function skillRecords(tx: Transaction, workspaceId: string) {
     files,
     ofRun,
     pin,
+    usedBy,
     load,
 
     all: async () =>
@@ -187,23 +207,39 @@ export function skillRecords(tx: Transaction, workspaceId: string) {
         SELECT 1 FROM "skill" WHERE "workspace_id" = ${workspaceId}::uuid AND "id" = ${id}::uuid FOR UPDATE`;
     },
 
+    /** The skill in use that this owner has under the name. */
+    ownNamed: (owner: Owner, name: string) =>
+      tx.skill.findFirst({
+        where: { workspaceId, ...owner, name, archivedAt: null },
+        select: { id: true, createdBy: true },
+      }),
+
     /**
-     * Whether another skill that the acting person sees has the name and is in use. The database
-     * keeps the names of the team and of each person apart, so only this compares the two.
+     * Whether another skill in use has the name, among those of the team and of this owner that the
+     * acting person sees. The database keeps the names of each owner apart, so only this compares
+     * them.
      */
-    isNameTaken: async (name: string, exceptId: string) =>
+    isNameTaken: async (name: string, agentId: string | null, exceptId?: string) =>
       (await tx.skill.count({
-        where: { workspaceId, name, archivedAt: null, id: { not: exceptId } },
+        where: {
+          workspaceId,
+          name,
+          archivedAt: null,
+          ...(exceptId && { id: { not: exceptId } }),
+          ...(agentId ? { userId: null, OR: [{ agentId: null }, { agentId }] } : { agentId: null }),
+        },
       })) > 0,
 
-    /** Whether all of these can be used, by a public agent if it is one. */
-    areInUse: async (ids: Array<string>, kind: "private" | "public" | undefined) =>
+    /** Whether this agent can use all of these. Null for Ask, where a person starts them. */
+    areInUse: async (ids: Array<string>, agent: Agent) =>
       (await tx.skill.count({
         where: {
           workspaceId,
           id: { in: ids },
           archivedAt: null,
-          ...(kind === "public" && { userId: null }),
+          ...(agent?.kind === "public"
+            ? { userId: null, OR: [{ agentId: null }, { agentId: agent.id }] }
+            : { agentId: null }),
         },
       })) === ids.length,
 
@@ -211,7 +247,12 @@ export function skillRecords(tx: Transaction, workspaceId: string) {
      * Returns false when the ID or the name is taken. Of two requests at once, the second waits for
      * the first.
      */
-    create: async (creatorId: string, id: string, owned: Owned, version: NewVersion) => {
+    create: async (
+      creatorId: string,
+      id: string,
+      owned: Owner & { source: StoredSource },
+      version: NewVersion,
+    ) => {
       const { count } = await tx.skill.createMany({
         data: { workspaceId, id, ...owned, name: version.name, version: 1, createdBy: creatorId },
         skipDuplicates: true,
@@ -247,6 +288,7 @@ export function skillRecords(tx: Transaction, workspaceId: string) {
       id: string,
       values: {
         userId?: null;
+        agentId?: null;
         forAll?: boolean;
         source?: StoredSource;
         archivedAt?: Date | null;
@@ -285,10 +327,10 @@ export function skillRecords(tx: Transaction, workspaceId: string) {
     },
 
     /**
-     * Gives a new run the skills that its agent has switched on, in their newest versions, or the
-     * person's own of the same name. It keeps those to its end, so its instructions stay the same
-     * whatever people change meanwhile. A public agent works with team skills only. A thread with
-     * Ask has no agent and gets none.
+     * Gives a new run the skills that its agent has switched on and those it made itself, in their
+     * newest versions, or its own or the person's of the same name. It keeps those to its end, so
+     * its instructions stay the same whatever people change meanwhile. A public agent never works
+     * with a Mine skill. A thread with Ask has no agent and gets none.
      */
     begin: async (runId: string) => {
       await tx.$executeRaw`
@@ -299,11 +341,11 @@ export function skillRecords(tx: Transaction, workspaceId: string) {
         JOIN "agent_version" v
           ON v."workspace_id" = r."workspace_id" AND v."agent_id" = c."agent_id" AND v."number" = r."agent_version"
         JOIN "skill" chosen ON chosen."workspace_id" = r."workspace_id" AND chosen."archived_at" IS NULL
-          AND (chosen."for_all" OR chosen."id" = ANY(v."skill_ids"))
+          AND (chosen."for_all" OR chosen."id" = ANY(v."skill_ids") OR chosen."created_by" = c."agent_id")
         JOIN "skill" s ON s."workspace_id" = r."workspace_id" AND s."archived_at" IS NULL
-          AND s."name" = chosen."name" AND (s."user_id" IS NULL OR c."agent_kind" = 'private')
+          AND s."name" = chosen."name" AND (s."user_id" IS NULL OR c."agent_kind" = 'private') AND ${notOfOthers}
         WHERE r."workspace_id" = ${workspaceId}::uuid AND r."id" = ${runId}::uuid
-        ORDER BY s."name", ${mineFirst}`;
+        ORDER BY s."name", ${ownFirst}`;
     },
 
     /** Gives a run that goes on with the request of `from` the same skills, in the same versions. */

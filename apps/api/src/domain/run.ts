@@ -1,4 +1,4 @@
-import { pauseReason } from "@company/shared";
+import { lesson, pauseReason, undoneLesson } from "@company/shared";
 import type { AskModel, Change, ConversationEvent, PauseReason, Reply, Run } from "@company/shared";
 import { modelMessageSchema } from "ai";
 import type { AssistantModelMessage, ModelMessage, ToolModelMessage } from "ai";
@@ -98,6 +98,10 @@ const runEvent = z.discriminatedUnion("kind", [
     content: request.extend({ text: z.string(), upTo: z.int() }),
   }),
   z.object({ kind: z.literal("stopped"), content: text }),
+  /** The agent hears about it as the result of its call, or never when it only looked back. */
+  z.object({ kind: z.literal("learned"), content: lesson }),
+  /** `name` is that of the lesson. */
+  z.object({ kind: z.literal("undone"), content: undoneLesson.extend({ name: z.string() }) }),
   z.object({
     kind: z.literal("continued"),
     content: z.object({
@@ -148,7 +152,7 @@ function asLearned(saved: Array<Saved>): Array<Saved> {
       const { seen } = row.event.content;
       ordered.push(...unseen.filter(({ position }) => position <= seen), row);
       unseen = unseen.filter(({ position }) => position > seen);
-    } else if (row.event.kind !== "summary" && row.event.kind !== "result") {
+    } else if (!["summary", "result", "learned"].includes(row.event.kind)) {
       unseen.push(row);
     }
   }
@@ -268,9 +272,9 @@ export const agentFor = (agent: string | undefined, person: string | undefined) 
   `Agent "${agent}", working for ${person}`;
 
 /**
- * What a person said, word for word, and the skills they started with it. In a shared thread their
- * name stands before it, and before a note also the names of those it is for. The words of another
- * agent always say whose they are.
+ * What a person said, word for word, or that they undid something, and the skills they started with
+ * it. In a shared thread their name stands before it, and before a note also the names of those it
+ * is for. The words of another agent always say whose they are.
  */
 const wordsOf = (
   { position, event }: Saved,
@@ -278,6 +282,11 @@ const wordsOf = (
   shared: boolean,
   isSummarized = false,
 ): Array<Placed> => {
+  if (event.kind === "undone") {
+    const { by, name } = event.content;
+    const who = names?.get(by) ?? "The person";
+    return [user(`${NOTE}${who} undid your change to ${name}. Do not make it again.`, position)];
+  }
   const { content } = event;
   if (event.kind === "decided") {
     const { decision } = event.content;
@@ -588,6 +597,10 @@ export function toScreen({
         for: content.for,
         to: content.to,
       };
+    case "learned":
+      return { position, kind, ...content };
+    case "undone":
+      return { position, kind, lesson: content.lesson, by: content.by };
   }
 }
 
@@ -645,6 +658,8 @@ export function wordsIn({ kind, content }: RunEvent): string {
     case "closed":
     case "results":
     case "summary":
+    case "learned":
+    case "undone":
       return "";
   }
 }

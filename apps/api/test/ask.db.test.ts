@@ -99,6 +99,7 @@ describe.concurrent("asking", () => {
       requests: [],
       names: { [member.id]: "Member" },
       model: { connectionId: expect.any(String), model: "researcher" },
+      isLookingBack: false,
       events: [
         {
           position: 1,

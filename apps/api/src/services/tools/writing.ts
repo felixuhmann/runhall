@@ -47,7 +47,7 @@ export const writingTools = {
     offered,
     setting: { title: "Write pages", about: "Creates pages under its own name." },
     description:
-      "Creates a page under your name. You must choose who can open it: everyone, or the people who hold any of the roles you name. If what you write comes from restricted pages, choose the readers of those pages or fewer. body is Markdown without the title. parentId places the page below another one.",
+      "Creates a page under your name. You must choose who can open it: everyone, or the people who hold any of the roles you name. If what you write comes from restricted pages, choose the readers of those pages or fewer. body is Markdown without the title. parentId places the page below another one. Nothing from your note about a person goes on a page.",
     input: z.object({
       title: z.string(),
       body: z.string(),
@@ -81,7 +81,7 @@ export const writingTools = {
     offered,
     setting: { title: "Change pages", about: "Changes passages of pages it has access to." },
     description:
-      "Changes passages of a page. old is copied exactly from read_page and must occur once, so take a longer passage if it occurs more often. An empty old adds new as a line at the end, and an empty new removes old. All edits of one call are saved together or not at all. If the page changed and a passage is gone, nothing is saved: read it again.",
+      "Changes passages of a page. old is copied exactly from read_page and must occur once, so take a longer passage if it occurs more often. An empty old adds new as a line at the end, and an empty new removes old. All edits of one call are saved together or not at all. If the page changed and a passage is gone, nothing is saved: read it again. Nothing from your note about a person goes on a page.",
     input: z.object({ pageId: z.uuid(), edits }),
     card: async (call, input) => {
       const { records } = call;

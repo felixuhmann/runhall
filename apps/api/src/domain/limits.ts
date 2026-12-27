@@ -15,7 +15,15 @@ export const RUN_LIMITS = {
   privateSilence: 5 * 60_000,
   /** The milliseconds before a step is tried again. After the last try the run pauses. */
   retries: [2000, 10_000, 30_000, 60_000],
+  /** Steps in a thread since its agent last learned something or looked back. Then it looks back. */
+  lookBackSteps: 10,
+  /** Milliseconds after an answer. Whoever writes before that gets no look back. */
+  quiet: 30_000,
 };
+/** Model requests of one look back. */
+export const LOOK_BACK_REQUESTS = 8;
+/** At once for each worker, beside the runs. */
+export const LOOK_BACKS_AT_ONCE = 2;
 /** Tasks of one request across all workers. */
 export const TASKS_AT_ONCE = 5;
 export const HAND_OFFS = 8;

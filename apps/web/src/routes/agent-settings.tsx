@@ -49,6 +49,7 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
+import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   agentPath,
@@ -246,6 +247,7 @@ function General({ agent, isGone, onDraft }: TabProps) {
       ) : null}
       <AgentForm
         isReadOnly={isGone}
+        agentId={agent.id}
         values={values}
         isPublic={agent.access.kind === "public"}
         onChange={(part) => {
@@ -272,6 +274,7 @@ function General({ agent, isGone, onDraft }: TabProps) {
           </div>
         )}
       </AgentForm>
+      {isGone ? null : <Learns agent={agent} />}
       {agent.access.kind === "private" && !isGone ? <CopyAsPublic agent={agent} /> : null}
       {isGone ? null : (
         <DeleteAgent
@@ -282,6 +285,36 @@ function General({ agent, isGone, onDraft }: TabProps) {
         />
       )}
     </div>
+  );
+}
+
+/** Applies at once and makes no version, because it changes nothing about how the agent works. */
+function Learns({ agent }: { agent: Agent }) {
+  const { workspace } = useShell();
+  const change = useChange(workspace.id, (learns: boolean) =>
+    call(endpoints.setLearns, { workspaceId: workspace.id, agentId: agent.id }, { learns }),
+  );
+  return (
+    <Item variant="outline">
+      <ItemContent className="min-w-0">
+        <ItemTitle>Learns from its work</ItemTitle>
+        <p className="text-sm text-muted-foreground">
+          After longer work it looks back by itself and may improve one of its skills. The thread
+          shows what it learned, with Undo. It still saves what someone asks it to save when this is
+          off.
+        </p>
+      </ItemContent>
+      <ItemActions>
+        <Switch
+          aria-label="Learns from its work"
+          checked={change.isPending ? change.variables : agent.learns}
+          disabled={change.isPending}
+          onCheckedChange={(next) => {
+            change.mutate(next, { onError: (error) => toast.error(explain(error)) });
+          }}
+        />
+      </ItemActions>
+    </Item>
   );
 }
 

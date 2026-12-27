@@ -106,6 +106,9 @@ export const requestsOf = (question: string) =>
     .filter(({ body }) => (JSON.stringify(body) ?? "").includes(question))
     .map(({ body }) => sent.parse(body))
     .filter(({ messages }) => messages[0]?.role === "system");
+/** The tools that the first request about this offered. */
+export const toolsFor = (question: string) =>
+  requestsOf(question)[0]?.tools.map(({ function: { name } }) => name);
 export const lastTool = (question: string) =>
   String(
     requestsOf(question)

@@ -7,6 +7,7 @@ import { enterAs } from "../gate.ts";
 import { agentTools } from "./agents.ts";
 import { flagTools } from "./flag.ts";
 import { organizeTools } from "./organize.ts";
+import { learningTools } from "./learning.ts";
 import { pageTools } from "./pages.ts";
 import { peopleTools } from "./people.ts";
 import { skillTools } from "./skills.ts";
@@ -35,6 +36,7 @@ const families: Array<Family> = [
       ...threadTools,
       ...flagTools,
       ...skillTools,
+      ...learningTools,
     },
   },
 ];
@@ -117,7 +119,14 @@ export function toolsFor(
 
 export function prepareWrite(context: RunContext, name: string, input: unknown) {
   if (isLeftOut(name, input)) {
-    return { exclusive: false, into: null, agentIds: [], card: null, run: async () => CLEARED };
+    return {
+      exclusive: false,
+      into: null,
+      agentIds: [],
+      savesAgent: false,
+      card: null,
+      run: async () => CLEARED,
+    };
   }
   const spec = tools.get(name)?.spec;
   return spec?.effect === "write" && spec.offered(context) ? spec.prepare(input) : null;

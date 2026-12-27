@@ -3,7 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   activityOf,
   changeName,
-  continuedBy,
+  nameFor,
   interruptionOf,
   latestAnswer,
   mergeConversation,
@@ -54,6 +54,7 @@ const conversation = (
   model: null,
   events,
   earlier: [],
+  isLookingBack: false,
   run: { ...first, ...run },
 });
 const threadOf = (it: Conversation) => turnsOf(it)[0];
@@ -135,6 +136,32 @@ describe("a thread", () => {
     const thread = threadOf(conversation([question, looked], { draft }));
     expect(thread?.entries).toEqual([looked, { ...draft, kind: "step" }]);
     expect(thread?.partial).toBeUndefined();
+  });
+
+  it("shows what was learned with its question, and who took it back later on", () => {
+    const change = { of: "settings" as const, nameBefore: "Office", from: 1, to: 2 };
+    const lesson = (position: number) => ({
+      position,
+      kind: "learned" as const,
+      name: "Office",
+      reason: "Asked",
+      change,
+    });
+    const answer = step(4, { text: "Because." });
+    const undone = { position: 8, kind: "undone" as const, lesson: 3, by: jay };
+    // The second one came from a look back, after the answer.
+    const events = [question, looked, lesson(3), answer, lesson(5)];
+    const later = [{ ...question, position: 6 }, step(7, { text: "Fine." }), undone];
+    const [one, two] = turnsOf({
+      ...conversation([...events, ...later], { id: second.id, status: "complete" }),
+      earlier: [{ ...first, status: "complete" }],
+    });
+    expect(one).toMatchObject({ entries: [looked], answer: "Because." });
+    expect(one?.learned).toEqual([
+      { ...lesson(3), undoneBy: jay },
+      { ...lesson(5), undoneBy: null },
+    ]);
+    expect(two).toMatchObject({ entries: [], answer: "Fine.", learned: [] });
   });
 
   it("keeps each question with its own steps and answer", () => {
@@ -381,9 +408,9 @@ describe("the messages of a conversation", () => {
 
   it("names whoever continued to everyone else, and says You to the one who did", () => {
     const authors = { me: mira, names: { [mira]: "Mira Klein", [jay]: "Jay Patel" } };
-    expect(continuedBy(mira, authors)).toBe("You");
-    expect(continuedBy(jay, authors)).toBe("Jay Patel");
-    expect(continuedBy(jay, undefined)).toBe("You");
+    expect(nameFor(mira, authors)).toBe("You");
+    expect(nameFor(jay, authors)).toBe("Jay Patel");
+    expect(nameFor(jay, undefined)).toBe("You");
   });
 
   it.each([

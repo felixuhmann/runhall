@@ -132,7 +132,8 @@ const lineClass = {
   removed: "bg-red-500/15",
 } as const;
 
-function ChangedFile({
+/** The lines that one text lost and got. Also for what an agent learned. */
+export function ChangedFile({
   file: { path, isScript, before, after },
 }: {
   file: Update["files"][number];

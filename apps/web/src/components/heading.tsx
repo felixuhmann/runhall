@@ -1,7 +1,11 @@
 import { useEffect, useRef } from "react";
 
-/** Where someone is busy: in the text of a page, or in what they opened over the screen. */
-const BUSY = "[data-writing], [data-open]:is([role=dialog], [role=alertdialog], [role=menu])";
+/**
+ * Where someone is busy: in a field or the text of a page, or in what they opened over the screen. A
+ * title also changes while they write, when an agent gets another name.
+ */
+const BUSY =
+  "input, textarea, [data-writing], [data-open]:is([role=dialog], [role=alertdialog], [role=menu])";
 
 /**
  * Names the screen in the tab and takes focus when the screen appears. Looks like its parent. If two

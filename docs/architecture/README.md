@@ -12,7 +12,7 @@ flowchart LR
   Web -. HTTP boundary .-> API
 ```
 
-Arrows show intended package boundaries. The [foundation](README.md#foundation), [shared pages](README.md#shared-pages), [model connections](README.md#model-connections), [questions on a worker](README.md#questions-on-a-worker), [private agents](README.md#private-agents), [public agents](README.md#public-agents), [tasks](README.md#agents-work-together) and [skills](README.md#skills) are implemented. No deployment or scheduler exists.
+Arrows show intended package boundaries. The [foundation](README.md#foundation), [shared pages](README.md#shared-pages), [model connections](README.md#model-connections), [questions on a worker](README.md#questions-on-a-worker), [private agents](README.md#private-agents), [public agents](README.md#public-agents), [tasks](README.md#agents-work-together), [skills](README.md#skills) and [learning](README.md#learning) are implemented. No deployment or scheduler exists.
 
 The frontend uses React Router, TanStack Query, nuqs, React Hook Form with Zod resolvers, and [default shadcn components](README.md#screens) on Tailwind. The API has a Hono entry point and Better Auth installed. Prisma 7 is pinned to its migration workflow. Prisma 8 replaced those CLI commands. Strict TypeScript checks the packages separately. Fallow 4 uses the renamed flag `--fail-on-findings`.
 
@@ -296,7 +296,7 @@ flowchart LR
 
 **A skill is a folder, and every version holds all of it.** `skill` names the newest version, `skill_version` holds the text and what else `SKILL.md` says, and `skill_file` holds the bytes of each file. Versions are only added. Restoring an old one adds it again as the newest. Saving, restoring, copying and updating name the version the person saw. An ID that the browser chose is taken by one skill only, so a repeated request finds it, and one that says something else is refused. The limits are checked once, on the whole folder with its `SKILL.md`, before any version is stored.
 
-**Team or Mine.** Everyone in the workspace sees, starts and changes a team skill. A Mine skill has a `user_id`, and the policies hide it from everyone else, the owner of the workspace included. **Make team skill** goes one way. Nobody can give a skill a name that another one they see has. The database keeps the names of the team and of each person apart, so a team skill can still get the name of a Mine skill that its maker cannot see. Then the person’s own counts wherever the name stands alone. `/` lists both and says whose each is, and the one chosen there is used.
+**Team or Mine.** Everyone in the workspace sees, starts and changes a team skill. A Mine skill has a `user_id`, and the policies hide it from everyone else, the owner of the workspace included. **Make team skill** goes one way. Nobody can give a skill a name that another one they see has. The database keeps the names of the team and of each person apart, so a team skill can still get the name of a Mine skill that its maker cannot see. Then the person’s own counts wherever the name stands alone. A public agent can also have skills of its own, which it [learned](README.md#learning). `/` lists both and says whose each is, and the one chosen there is used.
 
 **Agents know those that are switched on.** The version of an agent holds skill IDs, never versions of skills, so an edit reaches every agent. `for_all` switches a team skill on for every agent, also later ones. A public agent never gets a Mine skill: saving refuses it, and its runs cannot see one. A shared private agent can have a Mine skill of its maker. It works in the maker’s threads, and the others go on without it. Any agent can find other team skills with `find_skills`.
 
@@ -315,6 +315,41 @@ flowchart LR
 **Nothing is half installed.** The download and all checks come before the transaction that adds the chosen skills, all or none. Private and missing repositories, broken frontmatter, folders over the limits and names in use each have their own message. Downloads go through `guarded-fetch` and reach only GitHub.
 
 **An archived skill is gone from lists and requests.** Agents keep it switched on, so bringing it back restores what was. Runs and threads still name it.
+
+## Learning
+
+This is the eleventh step of the [plan for agents](agents.md). An agent saves how work is done as a skill, corrects a skill that led it wrong and changes its own settings when someone asks.
+
+```mermaid
+flowchart LR
+    P[A person asks or corrects] --> T[create_skill, change_skill<br>change_own_settings]
+    A[Answer after longer work] -->|30 seconds of quiet| L[Look back]
+    L -->|one change, usually none| T
+    T -->|one transaction| V[(New version<br>signed by the agent)]
+    T --> E[Learned, with the reason]
+    E -->|View| D[What changed]
+    E -->|Undo| O[(The old text<br>as another version)]
+```
+
+**An agent changes only what is its own.** What a public agent learns belongs to it. The skill has an `agent_id`, only this agent uses it, and whoever can use the agent can read and edit it. What a private agent learns is **Mine** of the person it worked for. When the agent is told to correct a team skill or one from GitHub that it uses, it gets a changed copy of the same name, and the others keep theirs. A person can make either one a team skill. A changed copy can be archived and brought back while the team skill of its name is in use. The policies let an agent write no skill of anyone else.
+
+**It uses the services of the website.** The tools call the same checks for names, limits and versions and leave the same history. A correction names the words to replace and applies to the newest text. So nothing that someone else changed in between is lost, and words that no longer stand there are refused with the reason. It changes only a skill it has used: one that is switched on for it, was started with `/`, was loaded, or that it made itself.
+
+**Each change is one line in the thread.** The change, its receipt and the event `learned` are saved in one transaction under the claim of the run, so a second worker finds the receipt and does nothing. The event says which skill, from which version to which, and why. **View** shows both texts. **Undo** adds the old text as another version, or archives a skill that did not exist before. It names the version that the agent made. If someone has changed the skill since or made it a team skill, nothing happens and the line leads to its versions. Everyone who can write in the thread and edit the skill can undo.
+
+**An editor can have it ask first.** The three tools are On at first and can be set to Ask or Off like the others. The card and the call come from one plan. It shows the reason, who can read the lesson, and the whole new skill or each passage before and after. If the words are gone by the time someone allows it, or a named skill is another one, nothing is written and the agent hears why. What someone wrote around the passage meanwhile stays.
+
+**What others can read is decided by the person.** Everyone who can use a public agent reads its skills and its instructions. So in an **Only me** thread of a public agent the three tools always show the card, whatever the settings say, and it can be allowed only once. The person decides with the full text and its readers before them. The note about a person is kept out in another way. The agent has it before it when it writes, and its instructions say that nothing from it goes into a skill, a page or a setting. That is an instruction and not a lock, so a model can break it.
+
+**Settings need the right person.** `change_own_settings` changes the name, the instructions and which skills are switched on. Everyone who wrote what the model read for the first time in this run must be allowed to edit the agent, also in a note to a teammate or as the reason for a **Don’t allow**. So in a shared thread nobody can add words to the request of an editor. A run that a task or its results began changes nothing. One that goes on after a card counts everyone who wrote before it, whoever allowed the call. The agent gives its old name with the new one, so a name that someone else saved meanwhile stays. The names of skills mean what they mean at the start of a run, where an own skill comes before a team skill. A switch that would change nothing is refused with the reason. The run under way keeps its version, and the next one has the new one.
+
+**After longer work it looks back.** When an answer is saved and the thread has 10 more steps than at the last look, the same transaction adds a job to the queue `look-backs` for 30 seconds later. The agent then reads its thread once more, with up to eight requests, and makes one change or none. The change and the mark on the thread are one transaction that first checks everything again, so a worker that dies or comes back late repeats nothing that was saved. The run says which attempt looks back (`look_back`), so of two workers with the same job only one asks a model. What the agent loads meanwhile is not added to the run, which has ended. It asks for the same tools as the thread so that the provider can use its cache. All but the three for skills answer that they do nothing.
+
+**A look back never stands in the way.** It has its own queue with two places in each worker and never takes one from an answer. Anything new in the thread, also a note to a teammate or an **Undo**, a deleted agent, a lost share or the switch **Learns from its work** ends it, also in the middle of a request. So does a model that fails or a used up budget. Nobody hears of that, because nobody asked for it. An open thread is followed until the look back is over, so a late lesson shows without a reload. A lesson moves no thread up, wakes no snoozed or settled one and is no news in the inbox. What it used counts in the budget of the workspace. It opens no card, because nobody waits for one, so a tool on Ask or Off stays unused, and with both skill tools like that no model is asked. It does not get the note about the person. A task does not look back, nor a thread with an open card, nor a thread with open tasks, nor an Only me thread of a public agent, because everyone who uses the agent would read what it learned there.
+
+**Secrets are kept out by the prompt alone.** It forbids passwords, keys, facts about a person, what a note about a person says, values of one task, guesses and that a tool is broken. Nothing checks the text. A person sees the line, and **Undo** takes the skill out of use. The earlier version stays in its history, as it does after an edit by hand.
+
+To try ten tasks with a real model, set `LESSONS_ADDRESS` to the base URL of an OpenAI-compatible endpoint, `LESSONS_MODEL` to its model and `LESSONS_KEY_FILE` to a file with the key. Run `pnpm run test:db ten-lessons --reporter=default`. It looks back at every thread there, not only at long ones. `LESSONS_REPORT` names a file for the report of what was saved. Without it the report is printed.
 
 ## Proposed first build
 

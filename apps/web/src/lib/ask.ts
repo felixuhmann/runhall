@@ -56,6 +56,7 @@ function merge(
     events: [...events.values()].toSorted((a, b) => a.position - b.position),
     earlier,
     run,
+    isLookingBack: update.isLookingBack,
   };
 }
 
@@ -76,6 +77,11 @@ export const mergeResponse = (saved: Conversation | undefined, response: Convers
 /** Runhall wakes the agent with these. Each also comes in the middle of a run. */
 const beginsRun = (event: ConversationEvent) =>
   event.kind === "results" || event.kind === "decided";
+/** What the agent learned, and who took it back. */
+export type Learned = Extract<ConversationEvent, { kind: "learned" }> & { undoneBy: string | null };
+type Said = Exclude<ConversationEvent, { kind: "learned" | "undone" }>;
+const isSaid = (event: ConversationEvent): event is Said =>
+  event.kind !== "learned" && event.kind !== "undone";
 
 export type Turn = ReturnType<typeof turnsOf>[number];
 type Entry = Turn["entries"][number];
@@ -106,10 +112,11 @@ export function turnsOf({ events, earlier, run }: Conversation) {
 const later = new Set<ConversationEvent["kind"]>(["note", "decided"]);
 
 function turnOf(
-  own: Array<ConversationEvent>,
+  happened: Array<ConversationEvent>,
   { status, reason, draft }: Run,
   all: Array<ConversationEvent>,
 ) {
+  const own = happened.filter(isSaid);
   // The last step before the limit answers with what it has.
   const isAnswered =
     status === "complete" ||
@@ -120,7 +127,7 @@ function turnOf(
   const answer = isAnswered ? own.findLast((event) => event.kind === "step") : undefined;
   const asked = own.find((event) => event.kind === "question" || event.kind === "task");
   const end = answer ?? own.find((event) => event.kind === "stopped");
-  const isAfter = (event: ConversationEvent) =>
+  const isAfter = (event: Said) =>
     event.kind === "note" && end !== undefined && event.position > end.position;
   const entries = own.flatMap((event) => {
     if (
@@ -153,6 +160,14 @@ function turnOf(
     skills: asked?.kind === "question" ? asked.skills : undefined,
     /** What teammates wrote to each other once the work had ended. */
     after: own.flatMap((event) => (event.kind === "note" && isAfter(event) ? [event] : [])),
+    /** Someone can take one back much later, while the thread goes on. */
+    learned: happened.flatMap((event): Array<Learned> => {
+      if (event.kind !== "learned") {
+        return [];
+      }
+      const undone = all.find((it) => it.kind === "undone" && it.lesson === event.position);
+      return [{ ...event, undoneBy: undone?.kind === "undone" ? undone.by : null }];
+    }),
     entries: isDraftWork ? [...entries, { ...draft, kind: "step" as const }] : entries,
     answer: answer?.text,
     partial:
@@ -250,8 +265,8 @@ export interface Authors {
   names: Record<string, string>;
 }
 
-/** Who continued, for one reader. Only a shared thread has names. */
-export const continuedBy = (by: string, authors: Authors | undefined) =>
+/** Who did something, for one reader. Only a shared thread has names. */
+export const nameFor = (by: string, authors: Authors | undefined) =>
   !authors || by === authors.me ? "You" : (authors.names[by] ?? "Someone");
 
 const said = (

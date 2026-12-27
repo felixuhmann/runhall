@@ -171,7 +171,9 @@ function SkillMenu({
         >
           <span className="flex justify-between gap-2">
             <span className="truncate font-medium">/{skill.name}</span>
-            <span className="text-xs text-muted-foreground">{skill.isMine ? "Mine" : "Team"}</span>
+            <span className="text-xs text-muted-foreground">
+              {skill.isMine ? "Mine" : skill.owner ? "This agent" : "Team"}
+            </span>
           </span>
           <span className="truncate text-muted-foreground">{skill.description}</span>
         </div>

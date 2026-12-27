@@ -120,6 +120,7 @@ function NewAgentForm({ from, onCreated }: Props) {
   );
   return (
     <AgentForm
+      agentId={null}
       values={told}
       isPublic={kind === "public"}
       isLocked={create.isPending}
