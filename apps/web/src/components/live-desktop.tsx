@@ -1,6 +1,7 @@
 import { endpoints } from "@company/shared";
 import RFB from "@novnc/novnc";
 import { useQueryClient } from "@tanstack/react-query";
+import { cn } from "cn";
 import { CornerDownLeft, Delete, RotateCcw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -16,12 +17,15 @@ export default function Picture({
   conversationId,
   control,
   small = false,
+  isCovering = false,
   leave,
   next,
 }: {
   conversationId: string;
   control: boolean;
   small?: boolean;
+  /** Whether it has the window to itself. It takes what the rest leaves, but never less than most of the window. */
+  isCovering?: boolean;
   leave?: () => void;
   /** The button that `leave` goes to. */
   next?: string;
@@ -85,6 +89,8 @@ export default function Picture({
   useEffect(() => {
     if (control && state === "live") {
       remote.current?.focus({ preventScroll: true });
+      // In a low window it is below the notes.
+      host.current?.scrollIntoView({ block: "nearest" });
     }
   }, [control, state, next]);
   useEffect(() => {
@@ -106,10 +112,14 @@ export default function Picture({
     );
   }
   return (
-    <>
+    <div className={cn("group/picture flex flex-col gap-3", isCovering && "min-h-0")}>
       <div
-        className="peer/picture relative aspect-8/5 w-full overflow-hidden"
-        style={{ maxHeight: "calc(100dvh - 14rem)" }}
+        className="relative aspect-8/5 w-full overflow-hidden"
+        style={
+          isCovering
+            ? { minHeight: "min(62.5vw - 1.25rem, max(60dvh, 20rem))" }
+            : { maxHeight: "calc(100dvh - 14rem)" }
+        }
       >
         {state === "connecting" ? (
           <div className="absolute inset-0 grid place-items-center">
@@ -149,7 +159,8 @@ export default function Picture({
         />
       </div>
       {!small && state === "live" ? (
-        <div className="flex flex-wrap items-center gap-2">
+        // In a low window it stays in sight below the picture.
+        <div className="sticky -bottom-3 -mb-3 flex flex-wrap items-center gap-2 bg-background pb-3">
           <ToggleGroup
             variant="outline"
             size="sm"
@@ -168,12 +179,12 @@ export default function Picture({
           {control ? (
             <p className="text-xs text-muted-foreground">Only you can see this screen.</p>
           ) : null}
+          {control ? (
+            <p className="hidden text-xs text-muted-foreground group-has-[canvas:focus]/picture:block">
+              Press Esc twice to reach {next}.
+            </p>
+          ) : null}
         </div>
-      ) : null}
-      {control ? (
-        <p className="hidden text-xs text-muted-foreground peer-focus-within/picture:block">
-          Press Esc twice to reach {next}.
-        </p>
       ) : null}
       {control && state === "live" ? (
         <div className="hidden items-center gap-2 pointer-coarse:flex">
@@ -210,6 +221,6 @@ export default function Picture({
           </Button>
         </div>
       ) : null}
-    </>
+    </div>
   );
 }

@@ -1,4 +1,5 @@
 import { useCallback, useState } from "react";
+import { flushSync } from "react-dom";
 
 interface Limits {
   /** What this browser remembers it by. */
@@ -12,6 +13,13 @@ interface Limits {
 /** The rail and the panel beside it together. */
 export const SIDEBAR: Limits = { name: "sidebar", width: 316, min: 280, max: 560 };
 export const THREADS: Limits = { name: "threads", width: 288, min: 240, max: 480 };
+/** Starts with about half of what the left panel leaves. */
+export const COMPUTER: Limits = {
+  name: "computer",
+  width: window.innerWidth * 0.4,
+  min: 280,
+  max: Infinity,
+};
 
 /** What stays for the chat, however wide the panels beside it were made. */
 export const CHAT_PX = 400;
@@ -55,7 +63,9 @@ export function usePanel({ name, width: usual, min, max }: Limits, beside = CHAT
     };
     // Before the first paint, so that it never shows too wide.
     measure();
-    const observer = new ResizeObserver(measure);
+    const observer = new ResizeObserver(() => {
+      flushSync(measure);
+    });
     observer.observe(element);
     return () => {
       observer.disconnect();
@@ -64,6 +74,8 @@ export function usePanel({ name, width: usual, min, max }: Limits, beside = CHAT
   return {
     space,
     min,
+    /** Whether the rest keeps its pixels beside the panel at its narrowest. */
+    hasRoom: room - beside >= min,
     /** The most there is room for. */
     max: most,
     width: clamp(wanted),
