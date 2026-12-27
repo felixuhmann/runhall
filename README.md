@@ -56,6 +56,8 @@ docker run --rm --volume runhall-<ID>:/to --volume "$PWD":/from:ro debian:13-sli
 
 In **Connections → MCP servers**, an owner or admin adds a name and the public HTTPS address of an MCP server. Add any custom headers the provider requires. Choose **Connect** and name the account. Runhall checks whether to ask for a key or send you to the provider to sign in. A provider without dynamic registration needs a public client ID with the callback `BASE_URL/api/tool-oauth/callback`. In an agent’s **Settings → Tools**, choose the tools it may use. [Account selection](docs/architecture/README.md#tool-identity) explains whose account a call uses.
 
+A [plugin](docs/architecture/README.md#plugins) brings skills and MCP servers together. Add one from a public GitHub repository or upload it under **Connections → Plugins**.
+
 ## Explore the prototype
 
 [Story-to-frame map and guided paths](docs/PROTOTYPE.md) · [Editable FigCraft file](design/Runhall.figcraft) · [Offline walkthrough](design/Runhall.html)

@@ -317,7 +317,7 @@ flowchart LR
 
 ## Skills
 
-This is the tenth step of the [plan for agents](agents.md). A skill says how one kind of task is done. People write one, upload one or install one from GitHub, under **Connections**.
+This is the tenth step of the [plan for agents](agents.md). A skill says how one kind of task is done. People write one, upload one or install one from GitHub, under **Connections**. A [plugin](README.md#plugins) brings several, together with MCP servers.
 
 ```mermaid
 flowchart LR
@@ -650,11 +650,29 @@ A revoked or broken override still counts. **Use workspace default** checks the 
 
 The pinned definitions decide how the model reaches tools for the entire run, even if an editor switches some off. Up to 40,000 characters of serialized definitions go directly to the model. Beyond that, `mcp_search` returns eight matches at a time and the first match’s complete input schema. `mcp_call` takes its exact name and arguments. Both paths use the same [dispatch checks](agent-runs.md). The model can page through long replies with `read_step`. The card and the work shown in the thread give the first 20,000 characters and say when there is more. Only an answer from the server is labelled as a server reply. Stop marks a sent approval as uncertain immediately. A reply still on its way from the original worker can settle it.
 
-**Plugins** use the same preview as skills. An owner or admin can add the Streamable HTTP servers of a plugin. The preview checks the form of each address without resolving hosts and leaves out servers with headers or sign-in details. The workspace lock protects one transaction for every chosen skill and server. A workspace identifies a server by plugin name and server key. The preview names the installed source and lists servers the plugin no longer offers. Removing those is a separate choice. Replacing a manual entry needs a choice in the preview. Changing an address keeps the server ID and removes all accounts and pending sign-ins. Skills match by source folder and audience, ignoring the wrapping folder of an uploaded plugin. The hash of the last installed folder distinguishes an upstream change from a local edit. Installing an archived skill restores it. A changed GitHub skill waits for **Apply update**.
-
 **Required accounts.** A skill can name servers in `requires: [Mail, Calendar]` or in a comma-separated `metadata.requires` string. These names grant no access. **Needs Mail** leads to sign-in for the person or public agent. An agent with an account and no enabled tool shows **Choose its tools**. People without edit access see whom to ask, without seeing the account. Skills started with `/` and `load_skill` use the accounts pinned in the first step and the tools allowed in this step, including in Only me. A revoked agent account still takes precedence over the workspace default.
 
 **Server skills** come from the skills extension advertised by the server. An account keeps its list of files and digests. A run keeps those of the servers it uses. It reads a file only on request, through the same account, and checks its length and digest. The reply may take six times the file size for JSON escapes, plus 64 KiB. Its text is outside information, including when a summary brings it back. A look back uses only local skills and never calls connected tools. Learning leaves a server skill on its server. A correction to a team plugin skill goes to a separate copy. A private installation already occupies the personal name, so the person first chooses a new name with **Make a copy**.
+
+### Plugins
+
+**Connections → Plugins** lists each plugin with the skills and servers it brought. A row in `plugin` has its name, whose it is and where its newest version came from: a place on GitHub or an upload. `skill` and `mcp_server` point to it, and a skill also keeps its folder in the plugin. Both keep working like any other skill or server.
+
+| Question                                 | Rule                                                                                                                                                  |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| What makes two plugins the same?         | The name in `plugin.json`, once for everyone and once for each person who has it as **Mine**                                                          |
+| Adding it again                          | Updates it, also from another repository, tag or an upload. The new place counts from then on                                                         |
+| Mine                                     | Its skills are only for that person. Its servers are always for everyone, so they stand under a second record for everyone                            |
+| A new version has more parts             | They are offered as **New** and stay out until someone chooses them                                                                                   |
+| A new version has fewer parts            | The preview names them. They stay until someone archives the skill or removes the server                                                              |
+| Archiving one skill, removing one server | The rest stays. The skill remains a part and can be restored. The plugin goes with its last part                                                      |
+| **Make team skill** on a Mine skill      | The skill leaves the plugin and stands alone                                                                                                          |
+| Who adds, updates and removes it         | Everyone, as with skills. Whatever adds, changes or removes a server needs an owner or admin                                                          |
+| Removing the plugin                      | Archives its skills, because earlier runs name them, and removes its servers with every account. The question names all of it and the agents using it |
+
+**The preview shows each part before anything is stored.** It is the same as for skills. It checks the form of each server address without resolving hosts. It names every part it leaves out and why: hooks, servers that run as a local program, servers with fixed headers and those that do not use Streamable HTTP. A folder says which skill it is, also when the skill gets another name. The wrapping folder of an upload does not count. The hash of the last installed folder tells a change in the plugin from an edit made here. A change at the place a GitHub skill came from waits for **Apply update**. The same skill from another place, or from an upload, replaces the text once it is chosen. A skill that was installed from the same place without its plugin becomes a part when it is chosen. A server that someone added by hand under the same name is taken over only after a choice in the preview. A new address keeps the ID of the server and removes all accounts and pending sign-ins.
+
+**Installing and removing hold the lock of the workspace**, so two requests cannot add one plugin twice, and no part arrives while its plugin goes. One transaction adds everything that was chosen, or nothing.
 
 ### Share after a private run
 

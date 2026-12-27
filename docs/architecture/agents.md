@@ -35,7 +35,7 @@ flowchart LR
 
 **What turned out different in step 11.** An agent never edits a team skill in place. It gets a changed copy that only it uses, because a correction in one thread would otherwise change the work of everyone. What a public agent learns belongs to the agent, so **Mine** and **Team** were not enough. A look back is not a run. It has its own queue, shows nothing unless it learned something, and leaves out tasks and Only me threads of public agents. It never asks for permission: a tool on Ask is not used there. In an Only me thread of a public agent the learning tools always ask, because everyone who can use the agent reads what they save.
 
-**Step 12.** [MCP servers and accounts](README.md#tool-identity) work in runs, including search, approvals and recovery. Each run keeps the tools chosen in its agent version and the accounts available at the first step. The skill picker also installs plugins. A server’s skills are read-only and use the same account as its tools.
+**Step 12.** [MCP servers and accounts](README.md#tool-identity) work in runs, including search, approvals and recovery. Each run keeps the tools chosen in its agent version and the accounts available at the first step. [Plugins](README.md#plugins) bring skills and servers together. A server’s skills are read-only and use the same account as its tools.
 
 ## Private and public
 
@@ -225,7 +225,7 @@ flowchart LR
 - **Agents write and improve skills.** “Save this as a skill” works in every thread with an agent. [Learning](README.md#learning) describes how. After longer work an agent looks back on its own and makes at most one change, usually none. It applies at once and the thread shows “Learned: Weekly report”, with **View** and **Undo**. It never saves that a tool is broken. OpenClaw and agentes-chat both began with approvals for this and dropped them. Each agent has a switch for it.
 - **A GitHub skill is fixed to one commit** and is not edited in place. **Make a copy** creates your own. Runhall shows a new version with its changes, and a person applies it. It looks when someone opens the skill, at most once an hour. A daily look for skills nobody opens would only add work.
 - **There is no public directory to browse.** In December about 10,000 malicious skills [reached the top of skills.sh](https://research.jfrog.com/post/leaderboardcoup-skills-sh-campaign-windows-infostealer). Runhall installs from links you choose, shows every file, marks scripts and runs nothing during the install.
-- **[Plugins](https://agent-plugins.org/specification)** bundle skills with MCP servers. Some [MCP servers bring skills](https://modelcontextprotocol.io/extensions/skills/overview) of their own. Both are installed under **Connections**.
+- **[Plugins](https://agent-plugins.org/specification)** bundle skills with MCP servers. Some [MCP servers bring skills](https://modelcontextprotocol.io/extensions/skills/overview) of their own. Plugins are added under **Connections → Plugins**, and servers under **MCP servers**.
 - **What it needs is shown.** “Needs Gmail” comes with a **Connect** button.
 - **A skill can contain a key.** Nothing checks its text or files for one. A key in them goes to the model and to everyone who can open the skill, and stays in its history. The prompts tell agents to save none, and that is all. A key belongs in a connection, which never shows it again.
 
