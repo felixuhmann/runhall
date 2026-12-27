@@ -33,6 +33,8 @@ Agents get computers of their own once you have built their image with `pnpm run
 
 Set `DOCKER_SOCKET` and `COMPUTER_IMAGE` for the API and every worker. All of them and Docker must run on one machine, because they reach a computer on a port of 127.0.0.1. After a new image, each computer gets a new container the next time it wakes up and keeps its home folder. Software outside of it is gone until `~/setup.sh` installs it again.
 
+**What was tried.** Everything was tested on one ARM Mac with Docker through OrbStack. The image also builds for Intel and passed a [short check](docs/research/computer-measurements.md#intel) under emulation on such a Mac, not on an Intel processor. No Linux server has run it yet, neither Intel nor ARM. Before you rely on one, check there that a command cannot reach your private network, because that depends on the kernel and the firewall of the server.
+
 The home folders are Docker volumes named `runhall-<ID>`. A backup of PostgreSQL does not hold them, and without them every computer says that its files are gone. Back up each one while its container is stopped, together with its labels:
 
 ```sh

@@ -7,11 +7,13 @@ import { dockerClient } from "../src/infra/docker.ts";
 import { computerOptions, removeLeftovers } from "../src/services/computer-host.ts";
 import { createRuntime } from "../src/services/runtime.ts";
 import { run, steps } from "./control-server.ts";
+import { MODEL_KEY } from "./model-server.ts";
 import {
   askNew,
   env,
   found,
   jobsOf,
+  modelServer,
   options,
   person,
   pickModel,
@@ -40,32 +42,37 @@ beforeAll(async () => {
   await work({ computers }, docker);
 });
 
-afterAll(async () => {
+/** Removes the computers that are there, because only two may be awake. */
+async function clear() {
   await unrestricted((tx) => tx.computer.deleteMany());
   const { database, modelFetch } = createRuntime(options);
   await removeLeftovers({ database, docker });
   await Promise.all([database.close(), modelFetch.close()]);
-});
+}
+afterAll(clear);
 
-async function agent() {
+async function agent(key: string | null = null) {
   const workspaceId = await found(mira);
-  const model = await pickModel(mira, workspaceId, "follows");
-  const agentId = randomUUID();
-  await mira.ask(
-    endpoints.createAgent,
-    { workspaceId, agentId },
-    {
-      name: "Payroll",
-      face: "🧮",
-      instructions: "Prepare payroll.",
-      model,
-      skillIds: [],
-      access: { kind: "private" },
-    },
-  );
-  const ask = (calls: Parameters<typeof steps>, files: Array<string> = []) =>
-    askNew(mira, workspaceId, steps(...calls), agentId, [], files);
-  return { workspaceId, ask };
+  const model = await pickModel(mira, workspaceId, "follows", { key });
+  const add = async (name: string) => {
+    const agentId = randomUUID();
+    await mira.ask(
+      endpoints.createAgent,
+      { workspaceId, agentId },
+      {
+        name,
+        face: "🧮",
+        instructions: "Prepare payroll.",
+        model,
+        skillIds: [],
+        access: { kind: "private" },
+      },
+    );
+    const ask = (calls: Parameters<typeof steps>, files: Array<string> = []) =>
+      askNew(mira, workspaceId, steps(...calls), agentId, [], files);
+    return { agentId, ask };
+  };
+  return { workspaceId, add, ...(await add("Payroll")) };
 }
 
 const changes = ({ events }: Conversation) =>
@@ -171,5 +178,90 @@ describe("an agent with a computer", () => {
     expect(changes(await untilRun(mira, target, "complete"))).toMatchObject([
       { outcome: { kind: "ended", exitCode: 0 } },
     ]);
+  });
+});
+
+/** What the last command of a thread wrote. */
+async function lastOutput(target: Target) {
+  const { events } = await untilRun(mira, target, "complete");
+  const position = String(events.findLast(({ kind }) => kind === "result")?.position);
+  const { results } = await mira.ask(endpoints.stepResults, { ...target, position }, null);
+  return results.join("");
+}
+
+describe("the computer of an agent", () => {
+  beforeAll(clear);
+
+  it("never has the keys of the model and the connection that its run used", async () => {
+    const accountKey = "mail-key-5e1f0c2a";
+    const { workspaceId, agentId, ask } = await agent(MODEL_KEY);
+    const server = { workspaceId, serverId: randomUUID() };
+    const { mail } = modelServer;
+    mail.reset();
+    await mira.ask(endpoints.addServer, server, {
+      name: "Mail",
+      address: modelServer.origin + "/mail",
+      headers: {},
+    });
+    await mira.ask(endpoints.connectAccount, server, {
+      owner: { kind: "me" },
+      fromAgentId: null,
+      revision: null,
+      label: "My mail",
+      requestId: randomUUID(),
+      method: { kind: "key", key: accountKey },
+    });
+    const place = { workspaceId, agentId };
+    const [connected] = await mira.ask(endpoints.agentServers, place, null);
+    const tools = (connected?.accounts[0]?.tools ?? []).map((tool) => ({
+      ...tool,
+      serverId: server.serverId,
+    }));
+    await mira.ask(endpoints.setAgentTools, place, { base: 1, tools });
+    const read = (await mira.ask(endpoints.agentTools, place, null)).find(
+      ({ title }) => title === "Mail · read",
+    );
+    // No pattern matches itself, and the note proves that the search finds what is there.
+    const patterns = [MODEL_KEY, accountKey, "note-7c1"].map((it) => `[${it[0]}]${it.slice(1)}`);
+    const target = await ask([
+      [{ name: read?.tool ?? "", input: { subject: "Hello" } }],
+      [run("printf 'note-%s' 7c1 > /tmp/note")],
+      [
+        run(
+          `sudo grep -rlsaE -D skip '${patterns.join("|")}' /home /root /etc /opt /run /tmp /var /proc/[0-9]*/environ /proc/[0-9]*/cmdline; true`,
+        ),
+      ],
+    ]);
+    await expect(lastOutput(target)).resolves.toBe("/tmp/note\n");
+    expect(mail.calls).toEqual([{ name: "read", account: accountKey }]);
+    const { authorization } = requestsAbout(target.conversationId).at(-1) ?? {};
+    expect(authorization).toBe("Bearer " + MODEL_KEY);
+  });
+
+  it("gets the files sent to a task, and the computer of the agent that handed it over does not", async () => {
+    await clear();
+    const { workspaceId, add, ask } = await agent();
+    const other = await add("Research");
+    const look = [run("echo here; find ~ -name sales.csv | xargs --no-run-if-empty basename")];
+    const task = { agentId: other.agentId, title: "Sales", task: steps(look) };
+    const target = await ask([[{ name: "delegate", input: { tasks: [task] } }]]);
+    const { tasks } = await vi.waitFor(
+      async () => {
+        const thread = await read(mira, target);
+        expect(thread.tasks).toMatchObject([{ state: "complete" }]);
+        return thread;
+      },
+      { timeout: 30_000, interval: 100 },
+    );
+    const below = { workspaceId, conversationId: tasks[0]?.conversationId ?? "" };
+    const file = await mira.upload(workspaceId, "sales.csv", Buffer.from("a,1\n"));
+    const text = steps(look);
+    await mira.ask(endpoints.say, below, { id: randomUUID(), text, skills: [], files: [file.id] });
+    await vi.waitFor(async () => expect(await lastOutput(below)).toBe("here\nsales.csv\n"), {
+      timeout: 30_000,
+      interval: 100,
+    });
+    await untilRun(mira, target, "complete");
+    await expect(lastOutput(await ask([look]))).resolves.toBe("here\n");
   });
 });

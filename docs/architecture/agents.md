@@ -340,7 +340,7 @@ stateDiagram-v2
 - **Sleep.** The container stops after 30 idle minutes and starts with the next command. A running command, a takeover or someone watching keeps it awake. Files and sign-ins stay, running programs do not. Looking at its status never wakes it.
 - **Threads share it.** Each thread has a folder and a browser tab. Commands run side by side. One run at a time has the mouse, and others are told that it is busy.
 - **Agents install what they need.** What belongs to the system goes into a setup script in the home folder, which runs again after an update of the image.
-- **Files move both ways.** Attachments from the chat land in `inputs` in the thread’s folder with its next command, once for each home folder, so what the agent does with its copy stays. An agent attaches files to its answer. Files for another agent go to that agent’s computer. A file has at most 25 MB, and a message at most 10 files.
+- **Files move both ways.** Attachments from the chat land in `inputs` in the thread’s folder with its next command, once for each home folder, so what the agent does with its copy stays. An agent attaches files to its answer. A person who sends files to a task sends them to the computer of the agent that has the task. An agent cannot hand a file over with a task yet. A file has at most 25 MB, and a message at most 10 files.
 - **A long command goes on by itself.** The agent waits up to 2 minutes, or as long as it chooses up to 10. Then it can look again or stop the command, also in a later answer. Runhall does not wake it when the command ends.
 - **Not too many at once.** At most 8 computers are awake, or as many as `COMPUTERS_AWAKE` says. When another one is needed, the one that nobody has used for the longest time falls asleep, if that is at least a minute. Otherwise the next one waits up to 10 minutes and says so.
 - **Takeover** begins after the current action. The agent can ask for it with a card, for example to sign in. Until it ends, the agent gets no clicks and no screenshots, while its commands go on. It ends when the person hands back or does nothing for 5 minutes.
@@ -348,7 +348,7 @@ stateDiagram-v2
 - **A lost computer is never replaced by an empty one in silence.** The agent and its settings say so, and only a person can start with an empty one.
 - **Without Docker** Runhall works and agents have no computer. Commands never run on the server itself.
 
-**PR 13 begins with a day of measuring** on a Mac and a small Linux server: image size, wake time, memory with four computers, and sign-ins after an update. agentes-chat measured about 780 MB for a desktop with two tabs. [Our first measurements](../research/computer-measurements.md) are from one Mac. A Linux server is still to be measured. Runhall has no image of its own either, so the first version expects the API and the worker to run beside Docker. Files are kept in PostgreSQL first, and their size is measured.
+**PR 13 begins with a day of measuring** on a Mac and a small Linux server: image size, wake time, memory with four computers, and sign-ins after an update. agentes-chat measured about 780 MB for a desktop with two tabs. [Our first measurements](../research/computer-measurements.md) are from one Mac. They also say what was tried on which processor: an ARM Mac, and Intel only under emulation. A Linux server is still to be measured. Runhall has no image of its own either, so the first version expects the API and the worker to run beside Docker. Files are kept in PostgreSQL first, and their size is measured.
 
 ## Verification
 

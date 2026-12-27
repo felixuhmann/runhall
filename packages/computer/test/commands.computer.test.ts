@@ -4,7 +4,7 @@ import { networkInterfaces } from "node:os";
 import { dirname } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { describe, expect, vi } from "vite-plus/test";
-import { command as commandAnswer, status } from "../src/contract.ts";
+import { command as commandAnswer, defaultLimits, status } from "../src/contract.ts";
 import { NEXT_IMAGE } from "./docker-setup.ts";
 import { test } from "./harness.ts";
 import type { Computer } from "./harness.ts";
@@ -74,6 +74,22 @@ describe.concurrent("commands and files", () => {
     expect(output).not.toContain("COMPUTER_KEY");
     const inside = await computer.run("curl -s -w '%{http_code}' localhost:4400/status");
     expect(inside.output).toBe("401");
+  });
+
+  test("its limits hold inside", async ({ createComputer }) => {
+    const computer = await createComputer();
+    const { output } = await computer.run(
+      "cd /sys/fs/cgroup && cat cpu.max memory.max memory.swap.max pids.max; df --block-size=1 --output=size /dev/shm | tail -1",
+    );
+    const [quota = 0, period, ...rest] = output.trim().split(/\s+/u).map(Number);
+    const { processors, memory, processes, sharedMemory } = defaultLimits;
+    expect([quota / (period ?? 0), ...rest]).toEqual([
+      processors,
+      memory,
+      0,
+      processes,
+      sharedMemory,
+    ]);
   });
 
   test("a command is started once, continues without a listener and is read by offset", async ({
