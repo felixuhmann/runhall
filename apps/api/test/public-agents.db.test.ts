@@ -282,8 +282,8 @@ describe.concurrent("a public agent", () => {
     const target = await create(jay, workspaceId, model, { reads: [finance] });
     const secret = `Okapi ${workspaceId.slice(0, 6)}`;
     const mine = await start(jay, target, `${secret}, only for me?`, false);
-    const ours = await start(jay, target, "Zebra, for all of us?", true);
     await untilRun(jay, mine, "complete");
+    const ours = await start(jay, target, "Zebra, for all of us?", true);
     await untilRun(jay, ours, "complete");
 
     for (const other of [alex, kim, owner]) {

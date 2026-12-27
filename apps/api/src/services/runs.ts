@@ -1,6 +1,8 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { findOlder, SUMMARY_INSTRUCTIONS, summaryPrompt } from "../domain/compaction.ts";
 import { CONTEXT_SHARE, LONGEST_WAIT_MS } from "../domain/limits.ts";
+import { withNote } from "../domain/note.ts";
+import { newestShown, withoutNote } from "../domain/remember.ts";
 import {
   namedIn,
   contextSize,
@@ -117,10 +119,16 @@ async function nextRequest(work: Work): Promise<boolean> {
     if (!(await runs.holds(claim))) {
       return null;
     }
-    const saved = await runs.events(claim.conversationId);
+    // Before the events, so that a note cleared in between shows below.
+    const noteVersion = await runs.noteVersion(runId);
+    const saved = await runs.events(claim.conversationId, {
+      personId: agent?.forId ?? null,
+    });
     return {
       picked: (await runs.thread(claim.conversationId))?.model,
       saved,
+      noteVersion,
+      note: await runs.noteOf(runId),
       // Where several people write, the model has to know who said what.
       names: agent ? await runs.names(namedIn(saved)) : undefined,
     };
@@ -128,7 +136,7 @@ async function nextRequest(work: Work): Promise<boolean> {
   if (!last) {
     return false;
   }
-  const { saved } = last;
+  const { saved, note } = last;
   if (!last.picked || !isSame(last.picked, ask.picked)) {
     return true;
   }
@@ -139,9 +147,18 @@ async function nextRequest(work: Work): Promise<boolean> {
   }
 
   const kept = withoutOldReasoning(saved, { runId, model: ask.picked });
-  const messages = toMessages(kept, last.names, thread?.shared ?? false);
+  const inOrder = (rows: typeof kept) => toMessages(rows, last.names, thread?.shared ?? false);
+  const history = inOrder(kept);
+  // Whoever writes next in a shared thread gets the summary too.
+  const older = hasNewSummary(saved)
+    ? null
+    : findOlder(inOrder(kept.map((row) => ({ ...row, event: withoutNote(row.event) }))));
+  const [first] = own;
+  const messages =
+    agent && first && note
+      ? withNote(history, first.position, { person: agent.person, text: note.text })
+      : history;
   const { contextWindow } = ask;
-  const older = hasNewSummary(saved) ? null : findOlder(messages);
   const isFull =
     contextWindow !== null && contextSize(saved, kept, messages) >= contextWindow * CONTEXT_SHARE;
   const toSummarize = work.isTooLong || isFull ? older : null;
@@ -152,6 +169,10 @@ async function nextRequest(work: Work): Promise<boolean> {
     : agent.kind === "public"
       ? publicAgentInstructions({ ...agent, person: thread?.shared ? null : agent.person })
       : agentInstructions(agent);
+  // No lock is held over a request, so what this one says about the note may be cleared by now.
+  if (agent && (await run((runs) => runs.noteVersion(runId))) !== last.noteVersion) {
+    return true;
+  }
   const lost = new AbortController();
   let draft: Draft = { text: "", lookups: [], doing: null };
   const outcome = await requestModel({
@@ -209,14 +230,16 @@ async function nextRequest(work: Work): Promise<boolean> {
     ...spent,
     messages: outcome.messages,
     instructions: instructions.version,
+    note: newestShown(saved, note?.revision ?? null),
     seen: saved.at(-1)?.position ?? 0,
     claim: claim.claim,
   };
   return enterAs(runtime.database, workspaceId, reader, async ({ records }) => {
+    const key = agent && agentId ? { agentId, userId: agent.forId } : null;
     const more = await transition(
       records,
       job.conversationId,
-      () => records.runs.saveStep(claim, step, isAnswer && !isLast),
+      () => records.runs.saveStep(claim, step, isAnswer && !isLast, key),
       (next) => !!agent && next === false,
     );
     // Writers in the same workspace share one usage row. Take it last.

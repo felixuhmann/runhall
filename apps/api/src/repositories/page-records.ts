@@ -13,7 +13,15 @@ interface PageRow {
   title: string;
   body: string;
   savedBy: string;
+  /** Null when a person saved it. */
+  savedByFace: string | null;
   savedById: string;
+  /** In which an agent saved it. */
+  runId: string | null;
+  /** The thread of that run, when the acting person can open it. */
+  thread: { agentId: string; conversationId: string } | null;
+  /** Whether the acting person may edit the agent that created the page. */
+  canEditCreator: boolean;
   savedAt: Date;
   /** When its author began the current version. */
   startedAt: Date;
@@ -32,7 +40,15 @@ const revisionFields = {
   title: true,
   createdAt: true,
   author: { select: actorFields },
+  // Row-level security leaves out the run of a thread that the acting person cannot open.
+  run: { select: { conversation: { select: { id: true, agentId: true } } } },
 } satisfies Prisma.PageRevisionSelect;
+
+/** Who saves a page. An agent does it in a run. */
+export interface PageAuthor {
+  id: string;
+  runId: string | null;
+}
 
 /**
  * The pages of one workspace that the acting person can read, inside one transaction. Row-level
@@ -54,8 +70,12 @@ export function pageRecords(tx: Transaction, workspaceId: string) {
         SELECT p."id", parent."id" AS "parentId", p."parent_id" AS "storedParentId",
           p."created_by" AS "createdBy", p."trashed_at" AS "trashedAt", p."revision",
           r."title", r."body", coalesce(account."name", author."name") AS "savedBy",
-          r."author_id" AS "savedById", r."created_at" AS "savedAt",
-          r."started_at" AS "startedAt",
+          author."face" AS "savedByFace", r."author_id" AS "savedById", r."run_id" AS "runId",
+          CASE WHEN thread."agent_id" IS NOT NULL THEN json_build_object(
+            'agentId', thread."agent_id", 'conversationId', thread."id"
+          ) END AS "thread",
+          can_edit_agent(p."created_by") AS "canEditCreator",
+          r."created_at" AS "savedAt", r."started_at" AS "startedAt",
           CASE p."access" WHEN 'selected' THEN json_build_object(
             'readers', (
               SELECT coalesce(json_agg(json_build_object('userId', u."id", 'name', u."name") ORDER BY u."name", u."id"), '[]')
@@ -74,6 +94,9 @@ export function pageRecords(tx: Transaction, workspaceId: string) {
           ON r."workspace_id" = p."workspace_id" AND r."page_id" = p."id" AND r."number" = p."revision"
         JOIN "actor" author ON author."workspace_id" = r."workspace_id" AND author."id" = r."author_id"
         LEFT JOIN "user" account ON account."id" = author."user_id"
+        LEFT JOIN "run" ON "run"."workspace_id" = r."workspace_id" AND "run"."id" = r."run_id"
+        LEFT JOIN "conversation" thread
+          ON thread."workspace_id" = "run"."workspace_id" AND thread."id" = "run"."conversation_id"
         LEFT JOIN "page" parent
           ON parent."workspace_id" = p."workspace_id" AND parent."id" = p."parent_id" AND parent."trashed_at" IS NULL
         WHERE p."workspace_id" = ${workspaceId}::uuid AND p."id" = ${id}::uuid`;
@@ -134,7 +157,7 @@ export function pageRecords(tx: Transaction, workspaceId: string) {
 
     /** Open to everyone at first. */
     create: async (
-      authorId: string,
+      { id: authorId, runId }: PageAuthor,
       {
         id,
         parentId,
@@ -152,13 +175,13 @@ export function pageRecords(tx: Transaction, workspaceId: string) {
         },
       });
       await tx.pageRevision.createMany({
-        data: { workspaceId, pageId: id, number: 1, authorId, ...text },
+        data: { workspaceId, pageId: id, number: 1, authorId, runId, ...text },
       });
     },
 
     /** Stamped here because the transaction may have started long before it got the lock. */
     addRevision: async (
-      authorId: string,
+      { id: authorId, runId }: PageAuthor,
       {
         pageId,
         startedAt,
@@ -171,6 +194,7 @@ export function pageRecords(tx: Transaction, workspaceId: string) {
           workspaceId,
           pageId,
           authorId,
+          runId,
           createdAt,
           startedAt: startedAt ?? createdAt,
           ...revision,

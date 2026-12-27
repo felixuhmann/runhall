@@ -4,8 +4,11 @@ import type { Transaction } from "@company/db";
 import { z } from "zod";
 import { openCalls, readEvent, tokensOf } from "../domain/run.ts";
 import { actorFields, nameOf } from "./actor-records.ts";
+import { isLeftOut, withoutNote } from "../domain/remember.ts";
 import type { Draft, Reason, RunEvent, Step, Summary } from "../domain/run.ts";
 import { modelRecords } from "./model-records.ts";
+import { noteRecords } from "./note-records.ts";
+import type { NoteKey } from "./note-records.ts";
 import { pickedModel, unlessModelRemoved } from "./picked-model.ts";
 import type { PickedModel } from "./picked-model.ts";
 import type { Queue } from "./queue.ts";
@@ -34,10 +37,32 @@ interface Note extends Omit<Said, "delegateTo"> {
   to: Array<string>;
 }
 
+const eventFields = {
+  position: true,
+  runId: true,
+  kind: true,
+  content: true,
+  run: { select: { forId: true } },
+} satisfies Prisma.EventSelect;
+
 /** The right to write a run, until another worker takes it. */
 export interface Claim extends RunKey {
   claim: number;
 }
+
+/** Null and everyone but the person whose words began a run read it without the note about them. */
+const readable = (
+  { run: { forId }, ...stored }: Prisma.EventGetPayload<{ select: typeof eventFields }>,
+  personId: string | null,
+) => {
+  const event = readEvent(stored);
+  return {
+    position: stored.position,
+    runId: stored.runId,
+    forId,
+    event: forId === personId ? event : withoutNote(event),
+  };
+};
 
 type RunStatus = Prisma.RunModel["status"];
 
@@ -204,6 +229,7 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
         .map((it) => ({ ...it, step: row.position }));
     },
 
+    /** Without what was said about a note, because others can read the answer later. */
     resultsOf: async (conversationId: string, step: number) => {
       const rows = await tx.event.findMany({
         where: {
@@ -212,9 +238,10 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
           kind: "result",
           content: { path: ["step"], equals: step },
         },
+        select: eventFields,
       });
       return rows.flatMap((row) => {
-        const event = readEvent(row);
+        const { event } = readable(row, null);
         return event.kind === "result" ? [event.content] : [];
       });
     },
@@ -300,12 +327,13 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
           kind: "private" | "public";
           name: string;
           instructions: string;
+          forId: string;
           person: string;
           workspace: string;
         }>
       >`
-        SELECT c."agent_kind"::text AS "kind", a."name", v."instructions", u."name" AS "person",
-          w."name" AS "workspace"
+        SELECT c."agent_kind"::text AS "kind", a."name", v."instructions", r."for_id" AS "forId",
+          u."name" AS "person", w."name" AS "workspace"
         FROM "run" r
         JOIN "conversation" c ON c."workspace_id" = r."workspace_id" AND c."id" = r."conversation_id"
         JOIN "agent_version" v
@@ -315,6 +343,33 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
         JOIN "workspace" w ON w."id" = r."workspace_id"
         WHERE r."workspace_id" = ${workspaceId}::uuid AND r."id" = ${runId}::uuid`;
       return found;
+    },
+
+    /**
+     * What its agent knew about the person whose words began the run, when the run began. Undefined
+     * without a note, and when they cleared it since.
+     */
+    noteOf: async (runId: string) => {
+      const [found] = await tx.$queryRaw<Array<{ revision: number; text: string }>>`
+        SELECT n."revision", n."text" FROM "run" r
+        JOIN "conversation" c ON c."workspace_id" = r."workspace_id" AND c."id" = r."conversation_id"
+        JOIN "person_note" n
+          ON n."workspace_id" = r."workspace_id" AND n."agent_id" = c."agent_id"
+          AND n."user_id" = r."for_id" AND n."revision" = r."note_revision"
+        WHERE r."workspace_id" = ${workspaceId}::uuid AND r."id" = ${runId}::uuid`;
+      return found;
+    },
+
+    /** Goes up with each change of the note that the run works with, also when someone clears it. */
+    noteVersion: async (runId: string) => {
+      const [found] = await tx.$queryRaw<Array<{ version: number | null }>>`
+        SELECT max(n."revision") AS "version" FROM "run" r
+        JOIN "conversation" c ON c."workspace_id" = r."workspace_id" AND c."id" = r."conversation_id"
+        JOIN "person_note" n
+          ON n."workspace_id" = r."workspace_id" AND n."agent_id" = c."agent_id"
+          AND n."user_id" = r."for_id"
+        WHERE r."workspace_id" = ${workspaceId}::uuid AND r."id" = ${runId}::uuid`;
+      return found?.version ?? null;
     },
 
     /** Also includes finished callers whose tasks are still open. */
@@ -418,25 +473,62 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
         },
       }),
 
-    events: async (conversationId: string, after = 0) => {
+    /** Only a request gets what was said about a note, and names the person it works for. */
+    events: async (
+      conversationId: string,
+      { after = 0, personId = null }: { after?: number; personId?: string | null } = {},
+    ) => {
       const rows = await tx.event.findMany({
         where: { workspaceId, conversationId, position: { gt: after } },
-        select: { position: true, runId: true, kind: true, content: true },
+        select: eventFields,
         orderBy: { position: "asc" },
       });
-      return rows.map(({ position, runId, ...stored }) => ({
-        position,
-        runId,
-        event: readEvent(stored),
-      }));
+      return rows.map((row) => readable(row, personId));
     },
 
     event: async (conversationId: string, position: number) => {
       const stored = await tx.event.findUnique({
         where: { workspaceId_conversationId_position: { workspaceId, conversationId, position } },
+        select: eventFields,
+      });
+      return stored ? readable(stored, null).event : undefined;
+    },
+
+    /** Whether the note was cleared since the model made this call. Needs the lock on the note. */
+    isCleared: async (conversationId: string, step: number, toolCallId: string) => {
+      const stored = await tx.event.findUniqueOrThrow({
+        where: {
+          workspaceId_conversationId_position: { workspaceId, conversationId, position: step },
+        },
         select: { kind: true, content: true },
       });
-      return stored && readEvent(stored);
+      const event = readEvent(stored);
+      return (
+        event.kind === "step" &&
+        openCalls(event.content.messages).some(
+          (call) => call.toolCallId === toolCallId && isLeftOut(call.toolName, call.input),
+        )
+      );
+    },
+
+    /**
+     * Takes every word about the notes on whoever acts out of what agents did for them, or one agent.
+     * It reaches the threads that they can no longer open too. Needs the lock on the note, or the
+     * workspace for itself.
+     */
+    clearNotes: async (agentId: string | null) => {
+      const rows = await tx.$queryRaw<
+        Array<{ conversationId: string; position: number; kind: string; content: unknown }>
+      >`
+        SELECT "conversation_id" AS "conversationId", "position", "kind", "content"
+        FROM own_note_events(${agentId}::uuid)`;
+      const cleared = rows.map(({ conversationId, position, ...stored }) => ({
+        conversationId,
+        position,
+        content: withoutNote(readEvent(stored)).content,
+      }));
+      await tx.$executeRaw`
+        SELECT clear_own_note_events(${agentId}::uuid, ${JSON.stringify(cleared)}::jsonb)`;
     },
 
     /** The latest run. It stays as it is until the transaction ends. */
@@ -480,15 +572,27 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
     },
 
     /**
-     * Makes the caller the only one who may write. Null when there is nothing left to do, or when a
-     * later attempt already has the run, because a frozen worker can get its job late.
+     * Makes the caller the only one who may write. The first one also fixes the note about the person
+     * that the whole run gets, because whoever began the run may not see it. Null when there is
+     * nothing left to do, or when a later attempt already has the run, because a frozen worker can get
+     * its job late.
      */
     take: async (runId: string, jobId: string, attempt: number): Promise<Claim | null> => {
       // A run that is still marked as running lost its worker, perhaps during a model request.
       const [run] = await tx.$queryRaw<Array<{ conversationId: string }>>`
         UPDATE "run"
         SET "claim" = ${attempt}, "status" = 'running', "draft" = NULL,
-            "cut_off" = "cut_off" OR "status" = 'running'
+            "cut_off" = "cut_off" OR "status" = 'running',
+            "note_revision" = CASE WHEN "claim" > 0 THEN "note_revision" ELSE (
+              SELECT newest."revision" FROM (
+                SELECT n."revision", n."text" FROM "person_note" n
+                JOIN "conversation" c ON c."workspace_id" = n."workspace_id" AND c."agent_id" = n."agent_id"
+                WHERE c."workspace_id" = "run"."workspace_id" AND c."id" = "run"."conversation_id"
+                  AND n."user_id" = "run"."for_id"
+                ORDER BY n."revision" DESC LIMIT 1
+              ) newest
+              WHERE newest."text" <> ''
+            ) END
         WHERE "workspace_id" = ${workspaceId}::uuid AND "id" = ${runId}::uuid
           AND "job_id" = ${jobId}::uuid AND "status" IN ('queued', 'running') AND "claim" < ${attempt}
         RETURNING "conversation_id" AS "conversationId"`;
@@ -508,17 +612,23 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
 
     /**
      * An answer completes the run unless the person said something it did not see. Returns whether
-     * there is more to do.
+     * there is more to do. If the note that the request showed was cleared since, it saves none of
+     * its words either.
      */
-    saveStep: async (claim: Claim, step: Step, isAnswer: boolean) => {
+    saveStep: async (claim: Claim, step: Step, isAnswer: boolean, note: NoteKey | null) => {
       if (!(await finishStep(claim))) {
         return null;
       }
+      const isCleared =
+        note !== null &&
+        step.note !== null &&
+        !(await noteRecords(tx, workspaceId).holds(note, step.note));
       const isComplete = isAnswer && !(await hasAfter(["message", "results"], claim, step.seen));
       if (isComplete) {
         await tx.run.updateMany({ where: held(claim), data: { status: "complete" } });
       }
-      await append(claim, { kind: "step", content: step });
+      const event: RunEvent = { kind: "step", content: step };
+      await append(claim, isCleared ? withoutNote(event) : event);
       return !isComplete;
     },
 

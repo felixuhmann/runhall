@@ -37,7 +37,7 @@ export default function PageEditor({
   /** Tells whether something here is not saved. */
   onDraft: (isUnsaved: boolean) => void;
   trail: Array<{ label: string; to: string }>;
-  description: string;
+  description: ReactNode;
   /** What can be done with the page. Its menu begins with the items of the editor. */
   actions: (items: ReactNode) => ReactNode;
 }) {
@@ -166,7 +166,7 @@ function Conflict({
       <AlertDescription>
         <p className="wrap-anywhere">
           {newer
-            ? `${newer.lastEdit.by} saved version ${newer.revision} on ${formatInstant(newer.lastEdit.at)}. `
+            ? `${newer.lastEdit.by.name} saved version ${newer.revision} on ${formatInstant(newer.lastEdit.at)}. `
             : null}
           Your text is still here and is not saved. Compare the two, and copy over what you want to
           keep.

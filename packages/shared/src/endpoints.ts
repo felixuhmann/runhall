@@ -37,11 +37,14 @@ import {
   pageRevision,
   pageRevisionSummary,
   people,
+  personNote,
   readRole,
   restoreAgentInput,
+  restoreRevisionInput,
   rewriteInput,
   saveAgentInput,
   saveConnectionInput,
+  saveNoteInput,
   savePageInput,
   saveReadRoleInput,
   sayInput,
@@ -246,6 +249,13 @@ export const endpoints = {
     input: nothing,
     output: pageRevision,
   },
+  /** Saves a new revision that says what this one did. Refuses like `savePage`. */
+  restoreRevision: {
+    method: "POST",
+    path: `${pagePath}/revisions/:revision/restore`,
+    input: restoreRevisionInput,
+    output: page,
+  },
   /**
    * Suggests how the text goes on, with the model of Ask. The text is empty when there is nothing
    * to suggest, no model or no budget left.
@@ -343,6 +353,16 @@ export const endpoints = {
     input: updateAgentInput,
     output: agent,
   },
+  /**
+   * What the agent knows about the caller, whom nobody else can ask about. Answers `not_found` for
+   * an agent the caller cannot use.
+   */
+  note: { method: "GET", path: `${agentPath}/note`, input: nothing, output: personNote },
+  /**
+   * Answers `changed_elsewhere` when someone saved after `baseRevision`. Saving what the note
+   * already says changes nothing. An empty text also deletes every earlier revision.
+   */
+  saveNote: { method: "PUT", path: `${agentPath}/note`, input: saveNoteInput, output: personNote },
 
   /**
    * The caller's own and the shared ones of a public agent, newest activity first. The input holds

@@ -6,6 +6,7 @@ import { Outlet, useLocation, useOutletContext, useParams } from "react-router";
 import { AccountFrame } from "@/components/account-frame";
 import { Boundary } from "@/components/boundary";
 import { Broken, Loaded, Unavailable } from "@/components/feedback";
+import { KeptText } from "@/components/kept-text";
 import { Screen } from "@/components/screen";
 import { AppSidebar } from "@/components/shell/app-sidebar";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
@@ -41,7 +42,15 @@ function Shell({ me, workspaceId }: { me: Me; workspaceId: string }) {
   }, [client, workspaceId, pathname]);
 
   return (
-    <Loaded query={query} frame={(state) => <AccountFrame me={me}>{state}</AccountFrame>}>
+    <Loaded
+      query={query}
+      frame={(state) => (
+        <AccountFrame me={me}>
+          {state}
+          <KeptText />
+        </AccountFrame>
+      )}
+    >
       {(workspace) => (
         <SidebarProvider
           defaultOpen={!document.cookie.includes("sidebar_state=false")}

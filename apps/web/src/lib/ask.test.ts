@@ -2,6 +2,7 @@ import type { Conversation } from "@company/shared";
 import { describe, expect, it } from "vite-plus/test";
 import {
   activityOf,
+  changeName,
   continuedBy,
   interruptionOf,
   latestAnswer,
@@ -359,6 +360,38 @@ describe("the messages of a conversation", () => {
     expect(summaryOf([{ kind: "summary", text: "So far", count: 2 }])).toBe("Worked on this");
   });
 
+  it("names what was changed, and whom a note is about", () => {
+    const page = { id: first.id, title: "Launch plan", readers: "everyone" as const };
+    const wrote = { kind: "page" as const, isNew: true, page };
+    const readers = { people: ["Jay"], roles: ["Finance"] };
+    const changed = { ...wrote, isNew: false, page: { ...page, readers } };
+    const nobody = { ...wrote, page: { ...page, readers: { people: [], roles: [] } } };
+    const refused = { ...changed, page: null };
+    const note = { kind: "note" as const, about: mira, isSaved: true };
+    const results = [wrote, changed, refused, note].map((change, index) => ({
+      position: index + 3,
+      kind: "result" as const,
+      call: 0,
+      text: "",
+      change,
+    }));
+    expect(summaryOf([step(2, { lookups: [search] }), ...results])).toBe(
+      "Searched once, wrote 1 page, and updated a note",
+    );
+    expect(results.map(({ change }) => changeName(change, null, "Forma Studio"))).toEqual([
+      "Wrote Launch plan · Everyone at Forma Studio",
+      "Changed Launch plan · Shared with Finance and Jay",
+      "Could not change a page",
+      "Updated its note about you",
+    ]);
+    expect(changeName(nobody, null, "Forma Studio")).toBe(
+      "Wrote Launch plan · Only the owner and roles that read every page",
+    );
+    expect(changeName({ ...note, isSaved: false }, "Jay", "Forma Studio")).toBe(
+      "Did not change its note about Jay",
+    );
+  });
+
   it("says how a question ended without an answer", () => {
     expect(endingOf({ status: "complete" })).toBeNull();
     expect(endingOf({ status: "stopped" })).toEqual({
@@ -376,7 +409,7 @@ it("shows which tasks came back where the agent speaks again, also in the middle
     [
       question,
       step(2, {}),
-      { kind: "result", position: 3 },
+      { kind: "result", position: 3, change: null },
       step(4, { text: "Asked." }),
       { ...back, runId: second.id, position: 5, waiting: [] },
       step(6, { lookups: [search] }),

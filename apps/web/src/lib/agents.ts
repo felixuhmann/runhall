@@ -10,6 +10,10 @@ export const agentPath = (workspaceId: string, agentId: string) =>
 export const agentSettingsPath = (workspaceId: string, agentId: string) =>
   `${agentPath(workspaceId, agentId)}/settings`;
 
+/** What the agent knows about whoever opens it. */
+export const agentNotePath = (workspaceId: string, agentId: string) =>
+  `${agentPath(workspaceId, agentId)}/note`;
+
 /** What someone edits. */
 export const inputOf = ({ name, face, newest: { instructions, model } }: Agent): AgentInput => ({
   name,
@@ -17,6 +21,10 @@ export const inputOf = ({ name, face, newest: { instructions, model } }: Agent):
   instructions,
   model,
 });
+
+/** The words in it, as text to copy. */
+export const writtenIn = ({ name, instructions }: Pick<AgentInput, "name" | "instructions">) =>
+  `${name}\n\n${instructions}`;
 
 export const baseOf = ({ name, face, newest }: Agent) => ({ version: newest.number, name, face });
 

@@ -58,6 +58,7 @@ import {
   isSameInput,
   isSameRoles,
   isSameWork,
+  writtenIn,
 } from "@/lib/agents";
 import { call, codeOf } from "@/lib/api";
 import { formDraft } from "@/lib/leaving";
@@ -73,17 +74,46 @@ const tabsOf = {
   public: [general, { path: "roles", label: "Roles", Content: Roles }, versions],
 };
 
+interface TabProps {
+  agent: Agent;
+  /** The agent is out of reach, so what is written here can only be copied. */
+  isGone: boolean;
+  /** Tells whether something here is not saved. */
+  onDraft: (isUnsaved: boolean) => void;
+}
+
+/** Tells the guard and the screen around a form whether something in it is not saved. */
+function useDraft(isUnsaved: boolean, onDraft: TabProps["onDraft"], text = "") {
+  const [draft] = useState(formDraft);
+  useEffect(() => {
+    draft.set(isUnsaved, text);
+  }, [draft, isUnsaved, text]);
+  useEffect(() => {
+    onDraft(isUnsaved);
+    return () => {
+      onDraft(false);
+    };
+  }, [isUnsaved, onDraft]);
+  return draft;
+}
+
 /** Each tab has an address, so that leaving one with unsaved changes asks like leaving the screen. */
 export function AgentSettings() {
   const { workspace } = useShell();
   const { agentId = "", tab = "" } = useParams();
   const query = useQuery(agentQuery(workspace.id, agentId));
+  const [hasDraft, setHasDraft] = useState(false);
   return (
-    <LoadedScreen query={query} workspace={workspace}>
+    // Losing the agent must not take away text that is saved nowhere. Its writer can still copy it.
+    <LoadedScreen
+      query={hasDraft && query.data ? { ...query, error: null } : query}
+      workspace={workspace}
+    >
       {(agent) => {
         const tabs = tabsOf[agent.access.kind];
         const open = tabs.find(({ path }) => path === tab);
-        if (!open || !agent.canEdit) {
+        const isGone = codeOf(query.error) === "not_found" || !agent.canEdit;
+        if (!open || (isGone && !hasDraft)) {
           return <UnknownScreen />;
         }
         const base = agentSettingsPath(workspace.id, agent.id);
@@ -98,7 +128,7 @@ export function AgentSettings() {
                 : []),
             ]}
             actions={
-              agent.yours ? (
+              agent.yours && !isGone ? (
                 <LinkButton
                   icon={MessageSquare}
                   to={agentPath(workspace.id, agent.id)}
@@ -134,7 +164,7 @@ export function AgentSettings() {
                 ))}
               </TabsList>
               <TabsContent value={open.path} className="mt-4">
-                <open.Content key={agent.id} agent={agent} />
+                <open.Content key={agent.id} agent={agent} isGone={isGone} onDraft={setHasDraft} />
               </TabsContent>
             </Tabs>
           </Screen>
@@ -144,7 +174,7 @@ export function AgentSettings() {
   );
 }
 
-function General({ agent }: { agent: Agent }) {
+function General({ agent, isGone, onDraft }: TabProps) {
   const { workspace } = useShell();
   const client = useQueryClient();
   /** What someone writes, and the agent as it was when they began. */
@@ -157,10 +187,7 @@ function General({ agent }: { agent: Agent }) {
   const isUnsaved = edit !== null;
   /** Someone else changed what is on screen. A restore of the same text is no conflict. */
   const isBehind = edit !== null && !isSameInput(inputOf(agent), inputOf(edit.on));
-  const [draft] = useState(formDraft);
-  useEffect(() => {
-    draft.set(isUnsaved);
-  }, [draft, isUnsaved]);
+  const draft = useDraft(isUnsaved, onDraft, writtenIn(values));
   const change = useChange(workspace.id, async (input: SaveAgentInput) => {
     try {
       return await call(
@@ -200,7 +227,11 @@ function General({ agent }: { agent: Agent }) {
   return (
     <div className="grid grid-cols-1 gap-8">
       <LeaveGuard draft={draft} />
-      {isBehind ? (
+      {isGone ? (
+        <ErrorText>
+          You can no longer change this agent, so your text cannot be saved. You can still copy it.
+        </ErrorText>
+      ) : isBehind ? (
         <Conflict
           agent={agent}
           onDiscard={() => {
@@ -211,21 +242,22 @@ function General({ agent }: { agent: Agent }) {
         />
       ) : null}
       <AgentForm
+        isReadOnly={isGone}
         values={values}
         onChange={(part) => {
           setWritten({ on: edit?.on ?? agent, values: { ...values, ...part } });
         }}
         onSubmit={() => {
           // Enter must not save over what someone else wrote.
-          if (!isBehind) {
+          if (!isBehind && !isGone) {
             save();
           }
         }}
       >
-        {change.error && !(isBehind && codeOf(change.error) === "changed_elsewhere") ? (
+        {change.error && !isGone && !(isBehind && codeOf(change.error) === "changed_elsewhere") ? (
           <ErrorText>{explain(change.error)}</ErrorText>
         ) : null}
-        {isBehind ? null : (
+        {isBehind || isGone ? null : (
           <div className="flex items-center justify-end gap-3">
             {isUnsaved ? (
               <span className="text-sm text-muted-foreground">Unsaved changes</span>
@@ -236,13 +268,15 @@ function General({ agent }: { agent: Agent }) {
           </div>
         )}
       </AgentForm>
-      {agent.access.kind === "private" ? <CopyAsPublic agent={agent} /> : null}
-      <DeleteAgent
-        agent={agent}
-        onDeleted={() => {
-          draft.set(false);
-        }}
-      />
+      {agent.access.kind === "private" && !isGone ? <CopyAsPublic agent={agent} /> : null}
+      {isGone ? null : (
+        <DeleteAgent
+          agent={agent}
+          onDeleted={() => {
+            draft.set(false);
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -381,16 +415,21 @@ function DeleteAgent({ agent, onDeleted }: { agent: Agent; onDeleted: () => void
 
 const NO_ROLES: AgentRoles = { reads: [], edits: [] };
 
-function Roles({ agent }: { agent: Agent }) {
+function Roles(tab: TabProps) {
   const { workspace } = useShell();
   return (
     <Loaded query={useQuery(peopleQuery(workspace.id))}>
-      {({ readRoles }) => <RolesForm agent={agent} readRoles={readRoles} />}
+      {({ readRoles }) => <RolesForm {...tab} readRoles={readRoles} />}
     </Loaded>
   );
 }
 
-function RolesForm({ agent, readRoles }: { agent: Agent; readRoles: Array<ReadRole> }) {
+function RolesForm({
+  agent,
+  isGone,
+  onDraft,
+  readRoles,
+}: TabProps & { readRoles: Array<ReadRole> }) {
   const { workspace } = useShell();
   const client = useQueryClient();
   const navigate = useNavigate();
@@ -403,10 +442,7 @@ function RolesForm({ agent, readRoles }: { agent: Agent; readRoles: Array<ReadRo
   const isUnsaved = edit !== null;
   /** Someone else changed the roles on screen. */
   const isBehind = edit !== null && !isSameRoles(edit.on, saved);
-  const [draft] = useState(formDraft);
-  useEffect(() => {
-    draft.set(isUnsaved);
-  }, [draft, isUnsaved]);
+  const draft = useDraft(isUnsaved, onDraft);
   const { missing, canEdit } = useAccessWith(roles, readRoles);
   const isOutOfReach = missing.length > 0 && !canEdit;
   const opensToAll = saved.reads.length > 0 && roles.reads.length === 0;
@@ -461,13 +497,15 @@ function RolesForm({ agent, readRoles }: { agent: Agent; readRoles: Array<ReadRo
       className="grid grid-cols-1 gap-6"
       onSubmit={(event) => {
         event.preventDefault();
-        if (!isBehind) {
+        if (!isBehind && !isGone) {
           save();
         }
       }}
     >
       <LeaveGuard draft={draft} />
-      {isBehind ? (
+      {isGone ? (
+        <ErrorText>You can no longer change this agent, so your choices cannot be saved.</ErrorText>
+      ) : isBehind ? (
         <Alert ref={bringIntoView} variant="destructive">
           <AlertTitle>Someone else changed these roles</AlertTitle>
           <AlertDescription>
@@ -496,7 +534,7 @@ function RolesForm({ agent, readRoles }: { agent: Agent; readRoles: Array<ReadRo
           </AlertDescription>
         </Alert>
       ) : null}
-      <fieldset disabled={change.isPending} className="contents">
+      <fieldset disabled={change.isPending || isGone} className="contents">
         <AgentRolesFields
           roles={roles}
           readRoles={readRoles}
@@ -505,7 +543,7 @@ function RolesForm({ agent, readRoles }: { agent: Agent; readRoles: Array<ReadRo
           }}
         />
       </fieldset>
-      {isOutOfReach ? (
+      {isGone ? null : isOutOfReach ? (
         <ErrorText>
           You could neither use nor change this agent afterwards. Keep a role you are in among those
           that can edit it.
@@ -517,7 +555,7 @@ function RolesForm({ agent, readRoles }: { agent: Agent; readRoles: Array<ReadRo
             : explain(change.error)}
         </ErrorText>
       ) : null}
-      {isBehind ? null : (
+      {isBehind || isGone ? null : (
         <div className="flex items-center justify-end gap-3">
           {isUnsaved ? (
             <span className="text-sm text-muted-foreground">Unsaved changes</span>
@@ -528,7 +566,7 @@ function RolesForm({ agent, readRoles }: { agent: Agent; readRoles: Array<ReadRo
         </div>
       )}
       <Confirm
-        isOpen={isAsking}
+        isOpen={isAsking && !isGone}
         onOpenChange={() => {
           setAsked(null);
         }}

@@ -1,5 +1,16 @@
 import { expect } from "@playwright/test";
-import { addPage, createWorkspace, heading, invite, newPerson, signUp, test } from "./person.ts";
+import { endpoints } from "../packages/shared/src/index.ts";
+import {
+  addPage,
+  callApi,
+  createWorkspace,
+  heading,
+  invite,
+  newPerson,
+  signUp,
+  test,
+  workspaceIn,
+} from "./person.ts";
 
 const LONG = "W".repeat(80);
 
@@ -25,6 +36,14 @@ test("long names fit a narrow screen, and the table keeps its headings", async (
     LONG,
     ["# " + LONG, "`" + LONG + "`", "| " + LONG + " | " + LONG + " |\n| - | - |"].join("\n\n"),
   );
+  const agent = { workspaceId: workspaceIn(workspace), agentId: crypto.randomUUID() };
+  await callApi(page, endpoints.createAgent, agent, {
+    name: LONG.slice(40),
+    face: "🧮",
+    instructions: LONG,
+    model: null,
+    access: { kind: "public", reads: [], edits: [] },
+  });
   const screens = {
     "/workspaces": "Your workspaces",
     "/workspaces/new": "Create workspace",
@@ -39,6 +58,7 @@ test("long names fit a narrow screen, and the table keeps its headings", async (
     [written]: LONG,
     [written + "/history"]: "History",
     [workspace + "/brain/trash"]: "Trash",
+    [`${workspace}/agents/${agent.agentId}/note`]: `What ${LONG.slice(40)} knows about you`,
   };
   for (const [path, title] of Object.entries(screens)) {
     await page.goto(path);

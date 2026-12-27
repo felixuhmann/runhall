@@ -115,6 +115,7 @@ const inputFor = (name: string) =>
   new Map<string, unknown>([
     ["savePage", { title: "Taken", body: "Taken", baseRevision: 1 }],
     ["movePage", { parentId: null, afterId: null }],
+    ["restoreRevision", { baseRevision: 1 }],
     ["setPageAccess", { access: everyone, base: only(ana) }],
     ["completeText", { before: "Pay", after: "" }],
     ["rewriteText", { text: "Pay", instruction: "Shorter" }],
@@ -128,7 +129,7 @@ describe.concurrent("a new workspace", () => {
       title: "Home",
       parentId: null,
       revision: 1,
-      lastEdit: { by: "Owner" },
+      lastEdit: { by: { name: "Owner", face: null }, thread: null },
       access: { kind: "everyone" },
       canManageAccess: false,
     });
@@ -161,7 +162,7 @@ describe.concurrent("a page", () => {
       title: "Refunds",
       body: "One\nTwo\ttabs\nThree",
       revision: 1,
-      lastEdit: { by: "Ana" },
+      lastEdit: { by: { name: "Ana" } },
       access: { kind: "selected", readers: [{ name: "Ana" }, { name: "Kim" }], roles: [] },
       canManageAccess: true,
     });
@@ -222,7 +223,7 @@ describe.concurrent("a page", () => {
       title: "Wages",
       body: "",
       revision: 2,
-      lastEdit: { by: "Ana" },
+      lastEdit: { by: { name: "Ana" } },
       canManageAccess: false,
     });
     const revisions = await kim.ask(
@@ -231,14 +232,14 @@ describe.concurrent("a page", () => {
       null,
     );
     expect(revisions).toMatchObject([
-      { number: 2, title: "Wages", by: "Ana" },
-      { number: 1, title: "Pay", by: "Owner" },
+      { number: 2, title: "Wages", by: { name: "Ana" } },
+      { number: 1, title: "Pay", by: { name: "Owner" } },
     ]);
     const first = { workspaceId, pageId: page.id, revision: "1" };
     await expect(kim.ask(endpoints.pageRevision, first, null)).resolves.toMatchObject({
       title: "Pay",
       body: "Salaries",
-      by: "Owner",
+      by: { name: "Owner" },
     });
     for (const revision of ["3", "0", "-1", "1.5", "9999999999", "one"]) {
       await expect(

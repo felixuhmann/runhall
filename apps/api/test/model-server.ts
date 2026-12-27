@@ -22,6 +22,7 @@ const models = [
   { id: "hangs-up" },
   { id: "researcher" },
   { id: "teammate" },
+  { id: "scribe" },
   { id: "slow-researcher" },
   { id: "silent" },
   { id: "stalls" },
@@ -148,12 +149,7 @@ function teammate({ messages }: ChatRequest): Reply {
   }
   const script = /Calls: (.+)/u.exec(text)?.[1];
   if (script) {
-    return callTools(
-      z
-        .array(z.object({ name: z.string(), input: z.record(z.string(), z.unknown()) }))
-        .parse(JSON.parse(script)),
-      text.includes("Reuse IDs."),
-    );
+    return callTools(toolCalls.parse(JSON.parse(script)), text.includes("Reuse IDs."));
   }
   if (text.includes("Circle")) {
     const [one, two] =
@@ -182,6 +178,65 @@ function teammate({ messages }: ChatRequest): Reply {
       { title: "Write the outline", task: "Write the outline for May." },
     ],
   });
+}
+
+const toolCalls = z.array(z.object({ name: z.string(), input: z.record(z.string(), z.unknown()) }));
+
+/**
+ * Follows a script in the last message: "Calls: " and a list of steps, each a list of calls. It then
+ * repeats what the tools said. A message with "Too long" is one until there is a summary.
+ */
+function follow(request: ChatRequest, isThinking: boolean): Reply {
+  const { messages } = request;
+  if (isSummarizing(request)) {
+    return say("Summary so far.");
+  }
+  const asked = messages.findLastIndex(({ role }) => role === "user");
+  const text = String(messages[asked]?.content);
+  if (text.includes("Too long") && !JSON.stringify(messages).includes("Summary so far.")) {
+    return failure(400, "prompt is too long");
+  }
+  const since = messages.slice(asked + 1);
+  const script = /Calls: (.+)/u.exec(text)?.[1];
+  const steps = script ? z.array(toolCalls).parse(JSON.parse(script)) : [];
+  const done = since.filter(({ role }) => role === "assistant").length;
+  const step = steps[done];
+  const reply = step ? callTools(step) : say("Done.");
+  if (!isThinking) {
+    return reply;
+  }
+  const thought = chunk({ role: "assistant", reasoning_content: `Thought ${done + 1}.` });
+  return { ...reply, chunks: [thought, ...reply.chunks] };
+}
+
+/** The words for the model in what a tool that writes returned. */
+const told = z.string().transform((result) => {
+  try {
+    return z.object({ text: z.string() }).parse(JSON.parse(result)).text;
+  } catch {
+    return result;
+  }
+});
+
+/** Writes a page, changes the page it wrote last and remembers a wish, when asked in plain words. */
+function scribe({ messages }: ChatRequest): Reply {
+  const last = messages.at(-1);
+  if (last?.role === "tool") {
+    return say(told.parse(last.content));
+  }
+  const text = String(last?.content);
+  const wish = /Remember that (.+)/u.exec(text)?.[1];
+  if (wish) {
+    return callTool("remember", { edits: [{ old: "", new: wish }] });
+  }
+  if (text.includes("Write")) {
+    const page = { title: "Report", body: "Costs fell.", readers: "everyone" };
+    return callTool("write_page", page);
+  }
+  const pageId = [...JSON.stringify(messages).matchAll(/page:([\da-f-]{36})/gu)].at(-1)?.[1];
+  return text.includes("Change") && pageId
+    ? callTool("edit_page", { pageId, edits: [{ old: "fell", new: "rose" }] })
+    : say("I read your message.");
 }
 
 /** Thinks before each reply, and signs its tool call as Gemini does. */
@@ -333,6 +388,11 @@ function work(request: ChatRequest, authorization: string): Reply | null {
   switch (model) {
     case "teammate":
       return isSummarizing(request) ? say("Kept the earlier work.") : teammate(request);
+    case "scribe":
+      return scribe(request);
+    case "follows":
+    case "follows-thinking":
+      return follow(request, model === "follows-thinking");
     case "byok":
       return using(say("Paid twice."), {
         prompt_tokens: 20,

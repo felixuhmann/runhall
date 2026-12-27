@@ -35,6 +35,7 @@ const step = (messages: Array<ModelMessage>, reported: Partial<Step> = {}): RunE
     messages,
     ...SCRIPTED,
     instructions: 1,
+    note: null,
     seen: 1_000_000,
     tokens: { input: 20, output: 5 },
     cost: 0.25,

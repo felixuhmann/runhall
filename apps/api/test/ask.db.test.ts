@@ -143,6 +143,7 @@ describe.concurrent("asking", () => {
       tokens: { input: 20, output: 5 },
       cost: 0.000125,
       milliseconds: expect.any(Number),
+      note: null,
       claim: 1,
     });
   });
@@ -816,6 +817,8 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
     },
   );
   await owner.ask(endpoints.shareAgent, { workspaceId, agentId }, { userIds: [member.id] });
+  const note = { text: "Likes short answers", baseRevision: 0 };
+  await member.ask(endpoints.saveNote, { workspaceId, agentId }, note);
   const question =
     'Calls: [{"name":"delegate","input":{"tasks":[{"title":"Check","task":"Check."}]}}]';
   await untilRun(member, await askNew(member, workspaceId, question, agentId), "complete");

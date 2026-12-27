@@ -3,6 +3,7 @@ import { endpoints } from "@company/shared";
 import type { Agent, AgentInput, AskModel, CreateAgentInput } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { z } from "zod";
+import { agentIn } from "./agent-work.ts";
 import {
   addPage,
   askNew,
@@ -295,7 +296,7 @@ describe.concurrent("a run", () => {
 
     // The text around those of an agent has a number that Ask never used for its own.
     const steps = (await stored(workspaceId)).log.filter(({ kind }) => kind === "step");
-    expect(steps[0]?.content).toMatchObject({ instructions: 6 });
+    expect(steps[0]?.content).toMatchObject({ instructions: 9 });
   });
 });
 
@@ -397,21 +398,8 @@ describe.concurrent("losing an agent", () => {
     const target = await create(mira, workspaceId, model);
     await share(mira, target, alex);
     const { id: pageId } = await addPage(mira, workspaceId);
-    // Agents cannot write pages yet, so this puts one there the way they will.
-    await unrestricted(async (tx) => {
-      await tx.pageRevision.createMany({
-        data: {
-          workspaceId,
-          pageId,
-          number: 2,
-          title: "Pay",
-          body: "By the agent",
-          authorId: target.agentId,
-        },
-      });
-      await tx.page.updateMany({ where: { workspaceId, id: pageId }, data: { revision: 2 } });
-    });
     const his = await askNew(alex, workspaceId, "Long?", target.agentId);
+    await (await agentIn(his)).edit(pageId, { old: "Salaries", new: "By the agent" });
     await askNew(mira, workspaceId, "Long too?", target.agentId);
 
     await mira.ask(endpoints.deleteAgent, target, null);
@@ -422,9 +410,9 @@ describe.concurrent("losing an agent", () => {
     expect([conversations, runs, log, agents]).toEqual([[], [], [], []]);
 
     const page = await alex.ask(endpoints.page, { workspaceId, pageId }, null);
-    expect(page.lastEdit.by).toBe("Payroll");
+    expect(page.lastEdit).toMatchObject({ by: { name: "Payroll", face: "🧮" }, thread: null });
     const history = await alex.ask(endpoints.pageRevisions, { workspaceId, pageId }, null);
-    expect(history.map(({ by }) => by)).toEqual(["Payroll", "Mira"]);
+    expect(history.map(({ by }) => by.name)).toEqual(["Payroll", "Mira"]);
     // Its ID stays taken, so nobody can write under its name.
     await expect(
       outcome(alex.call(endpoints.createAgent, target, payroll(model))),

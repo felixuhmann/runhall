@@ -6,6 +6,7 @@ import { AccountFrame } from "@/components/account-frame";
 import { Loaded, Unavailable } from "@/components/feedback";
 import { accountPath, useAccountSearch } from "@/lib/next";
 import { dropWorkspaces, followOtherWindows, meQuery } from "@/lib/queries";
+import { AgentNote } from "@/routes/agent-note";
 import { AgentSettings } from "@/routes/agent-settings";
 import { Agents } from "@/routes/agents";
 import { InboxScreen, Welcome } from "@/routes/inbox";
@@ -92,6 +93,7 @@ function Screens({ me }: { me: Me | null }) {
             <Route index element={<Agents />} />
             <Route path=":agentId" element={<AgentScreen />} />
             <Route path=":agentId/threads/:conversationId" element={<AgentThreadScreen />} />
+            <Route path=":agentId/note" element={<AgentNote />} />
             <Route path=":agentId/settings/:tab?" element={<AgentSettings />} />
           </Route>
           <Route path="*" element={<UnknownScreen />} />

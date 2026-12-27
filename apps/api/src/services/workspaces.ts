@@ -45,11 +45,14 @@ export function createWorkspace(
   return database.inWorkspace({ userId: actor.id, workspaceId }, async (records) => {
     if (await records.create(actor.id, input)) {
       await records.addMember(actor.id, "admin");
-      await records.pages.create(actor.id, {
-        id: workspaceId,
-        parentId: null,
-        ...HOME_PAGE,
-      });
+      await records.pages.create(
+        { id: actor.id, runId: null },
+        {
+          id: workspaceId,
+          parentId: null,
+          ...HOME_PAGE,
+        },
+      );
       await records.record(actor.id, { kind: "workspace.created", detail: input });
     }
     const workspace = await records.workspace();

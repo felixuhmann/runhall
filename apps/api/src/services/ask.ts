@@ -48,7 +48,7 @@ async function describe(
   if (!latest || !thread) {
     throw new Problem("not_found");
   }
-  const news = await runs.events(conversationId, after);
+  const news = await runs.events(conversationId, { after });
   // What a run used is added up from all its events, so only when one has begun or ended.
   const isGoingOn =
     after > 0 &&
@@ -67,12 +67,19 @@ async function describe(
   // A follow-up can arrive between reading the runs and reading the events.
   const known = new Set(all.map(({ id }) => id));
   const shown = news.filter(({ runId }) => known.has(runId));
+  const screen = shown.map(toScreen);
+  const named = [
+    ...namedIn(shown),
+    ...screen.flatMap((event) =>
+      event.kind === "result" && event.change?.kind === "note" ? [event.change.about] : [],
+    ),
+  ];
   return conversationContract.parse({
     id: conversationId,
     ...thread,
     tasks: thread.agent ? await visibleTasks(records, conversationId) : [],
-    names: Object.fromEntries(await runs.names(namedIn(shown))),
-    events: shown.map(toScreen),
+    names: Object.fromEntries(await runs.names(named)),
+    events: screen,
     earlier: earlier.toReversed(),
     run,
   });

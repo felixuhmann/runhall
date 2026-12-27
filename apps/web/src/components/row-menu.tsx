@@ -16,7 +16,7 @@ export function RowMenu({ name, children }: { name: string; children: ReactNode 
       >
         <MoreHorizontal aria-hidden />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-48">
+      <DropdownMenuContent align="end" className="min-w-56">
         {children}
       </DropdownMenuContent>
     </DropdownMenu>

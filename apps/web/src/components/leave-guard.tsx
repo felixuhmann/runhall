@@ -15,6 +15,8 @@ import { guardLeaving } from "@/lib/leaving";
 
 interface Draft {
   isUnsaved: () => boolean;
+  /** What is not saved, as text to copy. */
+  unsavedText: () => string;
   /** Resolves to whether everything is saved. */
   flush: () => Promise<boolean>;
   /** Sends the text of a window that closes. Returns whether that works. */
@@ -45,6 +47,7 @@ export function LeaveGuard({ draft }: { draft: Draft }) {
       guardLeaving(
         (next) => void saveOrAsk(next),
         () => draft.saveLast(),
+        () => draft.unsavedText(),
       ),
     [draft],
   );

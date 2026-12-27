@@ -108,6 +108,8 @@ export function removeMember(
         throw new Problem("owner_must_stay");
       }
       await withdrawInvitations(records, actor, target.userId);
+      // Their notes end with the membership. If they come back, no thread knows them either.
+      await records.actingAs(target.userId, () => records.runs.clearNotes(null));
       const { count } = await records.removeMember(target.userId);
       if (count === 0) {
         throw new Problem("not_found");

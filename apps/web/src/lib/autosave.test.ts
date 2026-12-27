@@ -9,7 +9,11 @@ const page = (revision: number, body: string): Page => ({
   title: "Plan",
   body,
   revision,
-  lastEdit: { by: "Mira Klein", at: "2026-12-25T10:00:00.000Z" },
+  lastEdit: {
+    by: { name: "Mira Klein", face: null },
+    at: "2026-12-25T10:00:00.000Z",
+    thread: null,
+  },
   access: { kind: "everyone" },
   canManageAccess: true,
 });

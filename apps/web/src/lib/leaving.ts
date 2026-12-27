@@ -1,37 +1,43 @@
 type Ask = (leave: () => void) => void;
 
-let ask: Ask | null = null;
+/** One for each form on screen, the newest last. A dialog has its own above the form that opened it. */
+const guards = new Set<{ ask: Ask; text: () => string }>();
 
 /**
- * While a draft is unsaved, `next` asks its writer before anything calls `leave`. A window that closes
- * asks by itself, unless `canClose` says that nothing gets lost.
+ * While a draft is unsaved, `ask` asks its writer before anything calls `leave`. A window that closes
+ * asks by itself, unless `canClose` says that nothing gets lost. `text` is what nobody has saved.
  */
-export function guardLeaving(next: Ask, canClose: () => boolean): () => void {
+export function guardLeaving(ask: Ask, canClose: () => boolean, text: () => string): () => void {
+  const guard = { ask, text };
   const warn = (event: BeforeUnloadEvent) => {
-    if (ask && !canClose()) {
+    if (guards.has(guard) && !canClose()) {
       event.preventDefault();
     }
   };
-  ask = next;
+  guards.add(guard);
   window.addEventListener("beforeunload", warn);
   return () => {
-    ask = null;
+    guards.delete(guard);
     window.removeEventListener("beforeunload", warn);
   };
 }
 
+/** What the forms on screen hold and nobody has saved, as text to copy. */
+export const unsavedText = () => [...guards].flatMap(({ text }) => text() || []).join("\n\n");
+
 /** Runs `leave`, after asking if there is an unsaved draft. For exits the router does not see. */
 export function askToLeave(leave: () => void) {
-  if (ask) {
-    ask(leave);
+  const newest = [...guards].at(-1);
+  if (newest) {
+    newest.ask(leave);
   } else {
     leave();
   }
 }
 
-/** The draft is given up, so closing the window needs no second question. */
+/** The drafts are given up, so closing the window needs no second question. */
 export function stopAsking() {
-  ask = null;
+  guards.clear();
 }
 
 /**
@@ -40,10 +46,14 @@ export function stopAsking() {
  */
 export function formDraft() {
   let isUnsaved = false;
+  let written = "";
   return {
-    set: (next: boolean) => {
+    /** `text` is what someone wrote in it, if they should be able to copy it. */
+    set: (next: boolean, text = "") => {
       isUnsaved = next;
+      written = text;
     },
+    unsavedText: () => (isUnsaved ? written : ""),
     isUnsaved: () => isUnsaved,
     flush: () => Promise.resolve(!isUnsaved),
     saveLast: () => !isUnsaved,

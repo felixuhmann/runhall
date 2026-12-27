@@ -1,6 +1,14 @@
-import type { Lookup } from "@company/shared";
+import type { Change, Lookup } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronRight, FileText, History, ListCollapse, Search } from "lucide-react";
+import {
+  ChevronRight,
+  FilePen,
+  FileText,
+  History,
+  ListCollapse,
+  NotebookPen,
+  Search,
+} from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { use } from "react";
@@ -10,7 +18,8 @@ import { ErrorText } from "@/components/feedback";
 import { Markdown } from "@/components/markdown";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Spinner } from "@/components/ui/spinner";
-import { summaryOf } from "@/lib/ask";
+import { agentNotePath } from "@/lib/agents";
+import { changeName, summaryOf } from "@/lib/ask";
 import type { Work } from "@/lib/ask";
 import { explain } from "@/lib/messages";
 import { pagePath } from "@/lib/pages";
@@ -19,12 +28,13 @@ import { useShell } from "@/routes/shell";
 
 const line =
   "group/line flex w-fit max-w-full items-center gap-2 rounded-sm text-left outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50";
+const link = "font-medium text-foreground underline underline-offset-4";
 const chevron = "size-3.5 shrink-0 transition-transform group-data-panel-open/line:rotate-90";
 
 /** One line that says what Ask does or did. It opens to every step. */
 export function WorkDone({ work, activity }: { work: Array<Work>; activity: string | undefined }) {
   const { workspace } = useShell();
-  const shown = work.filter((it) => it.kind === "summary" || it.text || it.lookups.length);
+  const shown = work.filter((it) => it.kind !== "step" || it.text || it.lookups.length);
   if (!shown.length) {
     return null;
   }
@@ -50,6 +60,12 @@ export function WorkDone({ work, activity }: { work: Array<Work>; activity: stri
                 >
                   <Markdown workspaceId={workspace.id} text={entry.text} />
                 </Opens>
+              </li>
+            ) : entry.kind === "result" ? (
+              <li key={index}>
+                {entry.change ? (
+                  <ChangeLine change={entry.change} position={entry.position} />
+                ) : null}
               </li>
             ) : (
               <li key={index} className="grid gap-2">
@@ -127,27 +143,58 @@ function LookupLine({
   const { workspace } = useShell();
   const Icon = icons[lookup.kind];
   if (position === undefined) {
-    return (
-      <p className="flex items-center gap-2">
-        <Icon aria-hidden className="size-4 shrink-0" />
-        <span className="min-w-0 wrap-anywhere">{labelOf(lookup)}</span>
-      </p>
-    );
+    return <PlainLine icon={Icon} label={labelOf(lookup)} />;
   }
   return (
     <Opens icon={Icon} label={labelOf(lookup)}>
       {lookup.kind === "read" && lookup.page ? (
-        <p className="mb-3">
-          <Link
-            to={pagePath(workspace.id, lookup.page.id)}
-            className="font-medium text-foreground underline underline-offset-4"
-          >
-            Open {lookup.page.title}
-          </Link>
-        </p>
+        <OpenLink to={pagePath(workspace.id, lookup.page.id)}>Open {lookup.page.title}</OpenLink>
       ) : null}
       <StepResult position={position} place={place} />
     </Opens>
+  );
+}
+
+const PlainLine = ({ icon: Icon, label }: { icon: LucideIcon; label: string }) => (
+  <p className="flex items-center gap-2">
+    <Icon aria-hidden className="size-4 shrink-0" />
+    <span className="min-w-0 wrap-anywhere">{label}</span>
+  </p>
+);
+
+const OpenLink = ({ to, children }: { to: string; children: ReactNode }) => (
+  <p className="mb-3">
+    <Link to={to} className={link}>
+      {children}
+    </Link>
+  </p>
+);
+
+/** What an agent changed. A thread never shows what a note says, only the way to it for its person. */
+function ChangeLine({ change, position }: { change: Change; position: number }) {
+  const { me, workspace } = useShell();
+  const conversation = use(TaskContext)?.conversation;
+  if (change.kind === "page") {
+    return (
+      <Opens icon={FilePen} label={changeName(change, null, workspace.name)}>
+        {change.page ? (
+          <OpenLink to={pagePath(workspace.id, change.page.id)}>Open {change.page.title}</OpenLink>
+        ) : null}
+        <StepResult position={position} place={0} />
+      </Opens>
+    );
+  }
+  const isYours = change.about === me.user.id;
+  const name = isYours ? null : (conversation?.names[change.about] ?? "someone");
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      <PlainLine icon={NotebookPen} label={changeName(change, name, workspace.name)} />
+      {isYours && conversation?.agent ? (
+        <Link to={agentNotePath(workspace.id, conversation.agent.id)} className={link}>
+          Open the note
+        </Link>
+      ) : null}
+    </div>
   );
 }
 

@@ -4,6 +4,7 @@ import type { WorkspaceEvent } from "../domain/events.ts";
 import { actorFields } from "./actor-records.ts";
 import { agentRecords } from "./agent-records.ts";
 import { modelRecords } from "./model-records.ts";
+import { noteRecords } from "./note-records.ts";
 import { pageRecords } from "./page-records.ts";
 import type { Queue } from "./queue.ts";
 import { readRoleRecords } from "./read-role-records.ts";
@@ -70,6 +71,7 @@ export function workspaceRecords(
       );
     },
     agents: agentRecords(tx, workspaceId),
+    notes: noteRecords(tx, workspaceId),
 
     /** Check access, read the owner's model settings, or end work a person can no longer do. */
     actingAs: <T>(who: string | { agentId: string }, work: () => Promise<T>) =>

@@ -160,6 +160,15 @@ async function role(
 const share = (tx: Transaction, workspaceId: string, agentId: string, userId: string) =>
   tx.agentShare.createMany({ data: { workspaceId, agentId, userId, version: 1 } });
 
+/** What an agent knows about someone. That person wrote it unless `authorId` says otherwise. */
+const note = (workspaceId: string, agentId: string, userId: string, authorId = userId) => ({
+  workspaceId,
+  agentId,
+  userId,
+  text: "Likes short answers",
+  authorId,
+});
+
 const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000);
 
 const invitation = (workspaceId: string, invitedBy: string) => ({
@@ -232,6 +241,7 @@ beforeAll(async () => {
     });
   });
   await expect(inScope(db, { ...scope, userId: nia }, (tx) => tx.task.count())).resolves.toBe(0);
+  await inScope(db, scope, (tx) => tx.personNote.createMany({ data: note(juniper, shared, jay) }));
 });
 afterAll(() => db.$disconnect());
 
@@ -264,9 +274,11 @@ describe("a function that reads past the policies", () => {
     expect(functions).toEqual([
       { name: "can_edit_agent", callers: ["company_app"] },
       { name: "can_use_agent", callers: ["company_app"] },
+      { name: "clear_own_note_events", callers: ["company_app"] },
       { name: "is_creating_agent", callers: ["company_app"] },
       { name: "is_page_reader", callers: ["company_app"] },
       { name: "is_page_within", callers: ["company_app"] },
+      { name: "own_note_events", callers: ["company_app"] },
       { name: "purge_expired_pages", callers: ["company_app"] },
       { name: "task_threads_of", callers: ["company_app"] },
       { name: "thread_reader", callers: ["company_app"] },
@@ -869,6 +881,7 @@ describe("a conversation", () => {
   it("keeps what happened in it", async () => {
     await conversation({ userId: ana, workspaceId: team });
     for (const change of [
+      (tx: Transaction) => tx.event.updateMany({ data: { kind: "step" } }),
       (tx: Transaction) => tx.event.updateMany({ data: { content: {} } }),
       (tx: Transaction) => tx.event.deleteMany(),
       (tx: Transaction) => tx.run.updateMany({ data: { createdAt: new Date() } }),
@@ -1536,6 +1549,144 @@ describe("a public agent", () => {
     await expect(
       db.$queryRaw`SELECT * FROM thread_reader(${threads[0][0]}::uuid)`,
     ).resolves.toEqual([]);
+  });
+
+  it("knows its own notes about people, which only each of them sees too", async () => {
+    const reader = await publicAgent(inTeam(kim), { reads: [finance] });
+    const mine = await agent(inTeam(ana));
+    const add = (scope: Parameters<typeof inScope>[1], data: ReturnType<typeof note>) =>
+      inScope(db, scope, (tx) => tx.personNote.createMany({ data }));
+    await add(asAgent(helpdesk), note(team, helpdesk, ana, helpdesk));
+    await add(inTeam(mira), note(team, helpdesk, mira, mira));
+    await add({ ...inTeam(ana), actorId: mine }, note(team, mine, ana, mine));
+    for (const [scope, data] of [
+      [asAgent(reader), note(team, helpdesk, kim, reader)],
+      [asAgent(helpdesk), note(team, helpdesk, kim, mira)],
+      [inTeam(mira), note(team, helpdesk, kim, mira)],
+      [{ ...inTeam(ana), actorId: mine }, note(team, mine, mira, mine)],
+    ] as const) {
+      await expect(add(scope, data)).rejects.toThrow(/row-level security/u);
+    }
+
+    const sees = (scope: Parameters<typeof inScope>[1]) =>
+      inScope(db, scope, (tx) => tx.personNote.count());
+    const removes = (scope: Parameters<typeof inScope>[1]) =>
+      inScope(db, scope, (tx) => tx.personNote.deleteMany());
+    for (const [scope, count] of [
+      [asAgent(helpdesk), 2],
+      [asAgent(helpdesk, ana), 2],
+      [inTeam(ana), 2],
+      [inTeam(mira), 1],
+      [inTeam(kim), 0],
+      [asAgent(reader), 0],
+    ] as const) {
+      await expect(sees(scope)).resolves.toBe(count);
+    }
+    await expect(removes(inTeam(kim))).resolves.toEqual({ count: 0 });
+    await expect(removes(inTeam(mira))).resolves.toEqual({ count: 1 });
+    await expect(
+      inScope(db, inTeam(ana), (tx) => tx.personNote.updateMany({ data: { text: "Other" } })),
+    ).rejects.toThrow(/permission denied/u);
+    const [last] = await inScope(db, inTeam(ana), (tx) =>
+      tx.personNote.findMany({ where: { agentId: helpdesk } }),
+    );
+    await inScope(db, inTeam(mira), (tx) =>
+      tx.membership.deleteMany({ where: { workspaceId: team, userId: ana } }),
+    );
+    await expect(sees(asAgent(helpdesk))).resolves.toBe(0);
+
+    // The first note of someone who comes back is no version of the one that is gone.
+    await inScope(db, inTeam(mira), (tx) =>
+      tx.membership.createMany({ data: { workspaceId: team, userId: ana, role: "member" } }),
+    );
+    await add(inTeam(ana), note(team, helpdesk, ana));
+    const [first] = await inScope(db, inTeam(ana), (tx) => tx.personNote.findMany());
+    expect(first?.revision).toBeGreaterThan(last?.revision ?? Infinity);
+  });
+
+  it("loses what it said about the notes on a person only to that person, also in a hidden thread", async () => {
+    const other = await publicAgent(inTeam(kim));
+    const [mine, hers, elsewhere] = [
+      await publicThread(inTeam(ana), helpdesk, true),
+      await publicThread(inTeam(mira), helpdesk, true),
+      await publicThread(inTeam(ana), other, false),
+    ];
+    const work = [
+      { kind: "result", content: { tool: "remember" } },
+      { kind: "step", content: { note: 3, messages: [] } },
+      { kind: "result", content: { tool: "write_page" } },
+      { kind: "step", content: { note: null, messages: [] } },
+    ];
+    await unrestricted((tx) =>
+      tx.event.createMany({
+        data: [mine, hers, elsewhere].flatMap((id) =>
+          work.map((event, index) => ({ ...question(team, id, index + 2), ...event })),
+        ),
+      }),
+    );
+    // Ana cannot open the thread any more.
+    await inScope(db, inTeam(mira), (tx) => tx.readRoleMember.deleteMany());
+    const all = JSON.stringify(
+      [mine, hers, elsewhere].flatMap((conversationId) =>
+        [1, 2, 3, 4, 5].map((position) => ({ conversationId, position, content: { left: "out" } })),
+      ),
+    );
+    const clear = (scope: Parameters<typeof inScope>[1], agentId: string | null) =>
+      inScope(
+        db,
+        scope,
+        (tx) => tx.$executeRaw`SELECT clear_own_note_events(${agentId}::uuid, ${all}::jsonb)`,
+      );
+    const cleared = async () => {
+      const events = await unrestricted((tx) =>
+        tx.event.findMany({
+          where: { workspaceId: team, content: { equals: { left: "out" } } },
+          orderBy: { position: "asc" },
+        }),
+      );
+      return [mine, hers, elsewhere].map((id) =>
+        events.flatMap((event) => (event.conversationId === id ? [event.position] : [])),
+      );
+    };
+    await clear(inTeam(kim), null);
+    await clear(asAgent(helpdesk), null);
+    await clear({ userId: ana, workspaceId: forma }, null);
+    await expect(cleared()).resolves.toEqual([[], [], []]);
+    await clear(inTeam(ana), helpdesk);
+    await expect(cleared()).resolves.toEqual([[2, 3], [], []]);
+    await clear(inTeam(ana), null);
+    await expect(cleared()).resolves.toEqual([[2, 3], [], [2, 3]]);
+  });
+
+  it("leaves what it wrote on a page when its thread is deleted, and goes with the workspace", async () => {
+    const run = await publicThread(inTeam(ana), helpdesk, true);
+    const id = await page(inTeam(ana));
+    await inScope(db, asAgent(helpdesk), (tx) =>
+      tx.pageRevision.createMany({
+        data: { ...revision(inTeam(ana), id, 2), authorId: helpdesk, runId: run },
+      }),
+    );
+    const saved = () =>
+      unrestricted((tx) =>
+        tx.pageRevision.findMany({
+          where: { pageId: id, number: 2 },
+          select: { authorId: true, runId: true },
+        }),
+      );
+    await expect(saved()).resolves.toEqual([{ authorId: helpdesk, runId: run }]);
+    await inScope(db, inTeam(mira), (tx) => tx.agent.deleteMany({ where: { id: helpdesk } }));
+    await expect(saved()).resolves.toEqual([{ authorId: helpdesk, runId: null }]);
+
+    const other = await publicAgent(inTeam(ana));
+    const next = await publicThread(inTeam(ana), other, true);
+    await inScope(db, asAgent(other), async (tx) => {
+      await tx.pageRevision.createMany({
+        data: { ...revision(inTeam(ana), id, 3), authorId: other, runId: next },
+      });
+      await tx.personNote.createMany({ data: note(team, other, ana, other) });
+    });
+    await inScope(db, inTeam(mira), (tx) => tx.workspace.deleteMany({ where: { id: team } }));
+    await expect(saved()).resolves.toEqual([]);
   });
 
   it("locks its workspace like a person does", async () => {

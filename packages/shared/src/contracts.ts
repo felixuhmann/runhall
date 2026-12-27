@@ -150,6 +150,8 @@ export const movePageInput = z.object({
 });
 /** `baseRevision` is the revision the writer started from. */
 export const savePageInput = pageTextInput.extend({ baseRevision: z.int().positive() });
+/** `baseRevision` is the newest revision the person saw. */
+export const restoreRevisionInput = savePageInput.pick({ baseRevision: true });
 /** How much of a page around the caret a suggestion is made from. */
 export const NEARBY_LENGTH = { before: 6000, after: 800 };
 export const completeInput = z.object({
@@ -183,23 +185,28 @@ export const pageListItem = z.object({
   title: z.string(),
   restricted: z.boolean(),
 });
+/** Who saved something, and when. */
+const lastEdit = z.object({
+  /** `face` is the emoji of an agent, and null for a person. */
+  by: z.object({ name: z.string(), face: z.string().nullable() }),
+  at: instant,
+});
+/** The thread in which an agent saved a page. Null unless the caller can open it. */
+const pageEdit = lastEdit.extend({
+  thread: z.object({ agentId: id, conversationId: id }).nullable(),
+});
 export const page = z.object({
   id,
   parentId: id.nullable(),
   title: z.string(),
   body: z.string(),
   revision: z.int(),
-  lastEdit: z.object({ by: z.string(), at: instant }),
+  lastEdit: pageEdit,
   access: pageAccess,
   canManageAccess: z.boolean(),
 });
 export const trashedPage = z.object({ id, title: z.string(), daysLeft: z.int() });
-export const pageRevisionSummary = z.object({
-  number: z.int(),
-  title: z.string(),
-  by: z.string(),
-  at: instant,
-});
+export const pageRevisionSummary = pageEdit.extend({ number: z.int(), title: z.string() });
 export const pageRevision = pageRevisionSummary.extend({ body: z.string() });
 export const pageMatch = z.object({
   id,
@@ -366,6 +373,23 @@ export const shareAgentInput = z.object({ userIds: z.array(id).min(1).max(SEAT_L
 /** The newest version the person saw. */
 export const updateAgentInput = z.object({ version: versionNumber });
 
+export const NOTE_LENGTH = 2000;
+const noteText = z
+  .string()
+  .overwrite((text) => text.replaceAll(/\r\n?/gu, "\n"))
+  .trim()
+  .max(NOTE_LENGTH, `Use ${NOTE_LENGTH.toLocaleString("en")} characters or fewer.`)
+  .regex(printableLines, UNPRINTABLE);
+/** `baseRevision` is the revision the writer started from. An empty text clears the note. */
+export const saveNoteInput = z.object({ text: noteText, baseRevision: z.int().min(0) });
+/** What an agent knows about the caller. The revision is 0 before the first note. */
+export const personNote = z.object({
+  revision: z.int(),
+  text: z.string(),
+  /** Null while the note is empty. */
+  lastEdit: lastEdit.nullable(),
+});
+
 /** What names an agent on a thread. */
 const namedAgent = z.object({ id, name: z.string(), face: z.string() });
 export const agentSummary = namedAgent.extend({
@@ -445,6 +469,23 @@ export const lookup = z.discriminatedUnion("kind", [
   }),
   z.object({ kind: z.literal("step"), position: z.int() }),
 ]);
+/** Who can open a page, by name. The owner always can. */
+export const readerNames = z.union([
+  z.literal("everyone"),
+  z.object({ people: z.array(z.string()), roles: z.array(z.string()) }),
+]);
+/** What a call of an agent changed. */
+export const change = z.discriminatedUnion("kind", [
+  /** `page` is null when nothing was saved. */
+  z.object({
+    kind: z.literal("page"),
+    isNew: z.boolean(),
+    /** With who could open it when it was saved. */
+    page: z.object({ id, title: z.string(), readers: readerNames }).nullable(),
+  }),
+  /** Its note about this person. Nobody gets what it says from here. */
+  z.object({ kind: z.literal("note"), about: id, isSaved: z.boolean() }),
+]);
 const reply = z.object({ text: z.string(), lookups: z.array(lookup) });
 const position = z.int();
 export const pauseReason = z.enum([
@@ -471,7 +512,8 @@ export const conversationEvent = z.discriminatedUnion("kind", [
     done: z.array(z.object({ taskId: id, state: z.enum(["complete", "stopped"]) })),
     waiting: z.array(id),
   }),
-  z.object({ position, kind: z.literal("result") }),
+  /** A call that changes something has ended. Null when the change shows elsewhere or not at all. */
+  z.object({ position, kind: z.literal("result"), change: change.nullable() }),
   z.object({
     position,
     kind: z.literal("question"),
@@ -591,7 +633,7 @@ export const conversationList = z.object({
   next: place.nullable(),
 });
 
-/** What each lookup of one step gave the model, as Markdown, in the order of the lookups. */
+/** What each lookup of one step gave the model, or one change, as Markdown, in the order of the lookups. */
 export const stepResults = z.object({ results: z.array(z.string()) });
 
 export type AgentInput = z.infer<typeof agentInput>;
@@ -607,6 +649,8 @@ export type AskInput = z.infer<typeof askInput>;
 export type SayInput = z.infer<typeof sayInput>;
 export type StopInput = z.infer<typeof stopInput>;
 export type Lookup = z.infer<typeof lookup>;
+export type ReaderNames = z.infer<typeof readerNames>;
+export type Change = z.infer<typeof change>;
 export type Reply = z.infer<typeof reply>;
 export type ConversationEvent = z.infer<typeof conversationEvent>;
 export type RunStatus = z.infer<typeof runStatus>;
@@ -643,6 +687,10 @@ export type TrashedPage = z.infer<typeof trashedPage>;
 export type PageRevisionSummary = z.infer<typeof pageRevisionSummary>;
 export type PageRevision = z.infer<typeof pageRevision>;
 export type PageMatch = z.infer<typeof pageMatch>;
+
+export type PageEdit = z.infer<typeof pageEdit>;
+export type PersonNote = z.infer<typeof personNote>;
+export type SaveNoteInput = z.infer<typeof saveNoteInput>;
 
 export type Me = z.infer<typeof me>;
 export type WorkspaceSummary = z.infer<typeof workspaceSummary>;
