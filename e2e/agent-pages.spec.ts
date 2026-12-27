@@ -84,7 +84,7 @@ test("an agent writes and changes a page, which leads to its thread, and an earl
   await choose(mira, "More actions", "History");
   await link(mira, "Open thread").first().click();
   await expect(heading(mira, "Finance desk")).toBeVisible();
-  await expect(mira.getByRole("main").getByText("Write the report")).toBeVisible();
+  await expect(mira.getByRole("main").getByText("Write the report").last()).toBeVisible();
 
   await link(ana, "Version 1").click();
   await expect(ana.getByText(/^This is version 1, not the current one\./u)).toBeVisible();
