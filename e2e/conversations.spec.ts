@@ -229,6 +229,42 @@ test("a person adds messages, continues a paused question and sees what it cost"
   await expect(page.getByText("Be brief")).toBeVisible();
 });
 
+test("a question paused for one provider goes on with a model of another one", async ({
+  solo: { page, workspace },
+}) => {
+  await pickModel(page, workspace, "steps-2", "Local");
+  const hosted = await pickModel(page, workspace, "steps-2", "Hosted");
+  const helper = await addAgent(page, workspace, "Helper", hosted);
+  const target = {
+    workspaceId: workspaceIn(workspace),
+    connectionId: hosted.connectionId,
+  };
+  const question = `How far? ${newMark()}`;
+  const held = await holdAnswer(question, { until: "step 1" });
+  await ask(page, helper, question);
+  await expect(page.getByText("steps-2 · Hosted")).toBeVisible();
+  // The thread keeps its model as long as nothing is wrong with it.
+  await expect(page.getByRole("button", { name: /^Model: /u })).toHaveCount(0);
+  await callApi(page, endpoints.setBudget, target, { budget: { unit: "usd", amount: 0.0001 } });
+  await held.release();
+  await expect(page.getByRole("status")).toContainText(
+    "Hosted has used its budget for this month. The owner can raise it in Models. You can also go on with a model of another provider.",
+  );
+
+  const picker = page.getByRole("button", { name: "Model: steps-2 · Hosted" });
+  await picker.press("Enter");
+  await page.getByRole("combobox").fill("local");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: "Model: steps-2 · Local" })).toBeVisible();
+  await page.getByRole("button", { name: "Continue" }).press("Enter");
+  await expect(page.getByRole("region", { name: "Answer" })).toHaveText("Done after 2 steps.", {
+    timeout: 20_000,
+  });
+  await expect(page.getByText("steps-2 · Local")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Model: /u })).toHaveCount(0);
+  await expect(page.getByText(/^Hosted has used its budget.* You continued\.$/u)).toBeVisible();
+});
+
 test("a long question shows every step and where a summary took over", async ({
   solo: { page, workspace },
 }) => {

@@ -655,7 +655,7 @@ export function runRecords(
       return runs.map(({ id, conversationId }) => ({ runId: id, conversationId }));
     },
 
-    /** Needs `hold`, and a conversation whose model was removed. Returns false when this one is gone too. */
+    /** Needs `hold`, and a thread that may get another model. Returns false when this one is gone too. */
     pickModel: async (conversationId: string, picked: PickedModel) =>
       (await unlessModelRemoved(
         tx.conversation.updateMany({

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { endpoints } from "@company/shared";
 import type { PickedModel } from "@company/shared";
 import { describe, expect, it, vi } from "vite-plus/test";
-import { calls, delegate, jay, owner } from "./cards.ts";
+import { calls, delegate, jay, owner, untilSaid } from "./cards.ts";
 import {
   connectModels,
   found,
@@ -10,10 +10,13 @@ import {
   join,
   modelServer,
   outcome,
+  problem,
   read,
   refusedBy,
+  requestsAbout,
   say,
   stored,
+  unrestricted,
   untilRun,
   usedUp,
 } from "./harness.ts";
@@ -71,13 +74,14 @@ async function team({ hosted = ["steps-0"], local = ["steps-0"] } = {}) {
   return { workspaceId, agentId, hostedId, localId, onHosted, onLocal, create, ask, allow };
 }
 
-const continuing = (target: Target) =>
+const continuing = (target: Target, model?: PickedModel, who = owner, text: string | null = null) =>
   outcome(
-    owner.call(endpoints.say, target, {
+    who.call(endpoints.say, target, {
       files: [],
       skills: [],
       id: randomUUID(),
-      text: null,
+      text,
+      ...(model && { model }),
     }),
   );
 
@@ -96,8 +100,8 @@ const used = async (workspaceId: string) =>
   }));
 
 /** A thread at work on Hosted that pauses after its first step, because the budget is used up. */
-async function pausedOnHosted() {
-  const place = await team({ hosted: ["steps-2"], local: ["steps-2"] });
+async function pausedOnHosted(local: Array<string> = ["steps-2"]) {
+  const place = await team({ hosted: ["steps-2"], local });
   const question = "How far " + place.workspaceId;
   const held = holdAfter(question, "step 1");
   const target = await place.ask(question);
@@ -105,7 +109,7 @@ async function pausedOnHosted() {
   await place.allow(place.hostedId, COST);
   held.release();
   const paused = await untilRun(owner, target, "paused");
-  return { ...place, target, paused };
+  return { ...place, target, question, paused };
 }
 
 describe.concurrent("when one provider has used its budget", () => {
@@ -127,9 +131,84 @@ describe.concurrent("when one provider has used its budget", () => {
     );
   });
 
+  it("goes on in the same thread with a model of another one", async () => {
+    const { workspaceId, target, question, hostedId, onLocal } = await pausedOnHosted();
+    await expect(continuing(target, onLocal("unknown"))).resolves.toEqual(
+      problem(409, "model_removed"),
+    );
+    // Another person can do it too, and the thread stays with the new model.
+    await expect(continuing(target, onLocal(), jay)).resolves.toMatchObject([
+      200,
+      expect.anything(),
+    ]);
+    const done = await untilRun(owner, target, "complete");
+    expect(done.model).toEqual(onLocal());
+    const sent = requestsAbout(question);
+    expect(sent.map(({ path }) => path.split("/")[1])).toEqual(["v1", "second", "second"]);
+
+    // The reason names the provider as it was called then.
+    const input = { name: "Renamed", address: modelServer.address, key: null };
+    await owner.ask(endpoints.saveConnection, { workspaceId, connectionId: hostedId }, input);
+    const { events } = await read(owner, target);
+    expect(events.find(({ kind }) => kind === "continued")).toMatchObject({
+      reason: usedUp("Hosted"),
+    });
+  });
+
+  it("takes one of two models that arrive together", async () => {
+    const { target, onLocal } = await pausedOnHosted(["steps-2-every-300", "steps-3-every-300"]);
+    const picks = [onLocal("steps-2-every-300"), onLocal("steps-3-every-300")];
+    const answers = await Promise.all(
+      picks.map((model) => continuing(target, model, owner, "Go on")),
+    );
+    expect(answers.filter(([status]) => status === 200)).toHaveLength(1);
+    expect(answers).toContainEqual(problem(409, "changed_elsewhere"));
+    const winner = picks[answers.findIndex(([status]) => status === 200)];
+    await expect(untilRun(owner, target, "complete")).resolves.toMatchObject({ model: winner });
+  });
+
+  it("summarizes first when the other model reads less at once", async () => {
+    const place = await team({
+      hosted: ["notes-20-within-32000"],
+      local: ["notes-20-within-32000"],
+    });
+    await unrestricted((tx) =>
+      tx.model.updateMany({
+        where: { workspaceId: place.workspaceId, connectionId: place.localId },
+        data: { contextWindow: 1000 },
+      }),
+    );
+    const question = "List the notes of " + place.workspaceId;
+    const held = holdAfter(question, "note 15");
+    const target = await place.ask(question);
+    await held.entered;
+    await place.allow(place.hostedId, 0.001);
+    held.release();
+    await untilRun(owner, target, "paused");
+
+    await continuing(target, place.onLocal());
+    const { events } = await untilRun(owner, target, "complete");
+    const since = events.slice(events.findIndex(({ kind }) => kind === "continued"));
+    expect(since[1]).toMatchObject({ kind: "summary" });
+    expect(events.at(-1)).toMatchObject({ text: "Done after 20 notes." });
+  });
+
+  it("sends the other model no reasoning of the first one within an answer", async () => {
+    const place = await team({ hosted: ["thinks"], local: ["researcher"] });
+    const question = "Think it over " + place.workspaceId;
+    await place.allow(place.hostedId, COST);
+    const target = await place.ask(question);
+    await untilRun(owner, target, "paused");
+    await continuing(target, place.onLocal());
+    await untilRun(owner, target, "complete");
+    const sent = JSON.stringify(requestsAbout(question).at(-1)?.body);
+    expect(sent).toContain("search_pages");
+    expect(sent).not.toMatch(/reasoning|Thought about|signed-/u);
+  });
+
   it("names the provider on the task, and in what continuing the task answers", async () => {
     const place = await team({ hosted: ["steps-2"], local: ["teammate"] });
-    const { hostedId, onHosted, onLocal } = place;
+    const { workspaceId, hostedId, onHosted, onLocal } = place;
     const lead = await place.create("Lead", onLocal());
     const helper = await place.create("Helper", onHosted());
     await place.allow(hostedId, COST);
@@ -150,6 +229,48 @@ describe.concurrent("when one provider has used its budget", () => {
     await expect(outcome(owner.call(endpoints.continueTask, key, null))).resolves.toEqual(
       refusedBy("Hosted"),
     );
+    // Its own thread can go on elsewhere, and then the lead hears about it.
+    const leaf = { workspaceId, conversationId: row?.conversationId ?? "" };
+    await untilSaid(target, "I handed over the work.");
+    await continuing(leaf, { ...onLocal(), model: "teammate" });
+    await untilRun(owner, leaf, "complete");
+    await vi.waitFor(
+      async () => expect((await read(owner, target)).tasks).toMatchObject([{ state: "complete" }]),
+      { timeout: 15_000, interval: 100 },
+    );
+  });
+});
+
+describe.concurrent("a thread keeps its model", () => {
+  it("while it works, once it is done, and when it paused for something else", async () => {
+    const place = await team({ hosted: ["steps-2-every-300"], local: ["steps-0"] });
+    const target = await place.ask("Work " + place.workspaceId);
+    const other = { files: [], skills: [], text: "Go on", model: place.onLocal() };
+    const saying = () => outcome(owner.call(endpoints.say, target, { ...other, id: randomUUID() }));
+    await expect(saying()).resolves.toEqual(problem(409, "changed_elsewhere"));
+    await untilRun(owner, target, "complete");
+    await expect(saying()).resolves.toEqual(problem(409, "changed_elsewhere"));
+
+    await unrestricted((tx) =>
+      tx.run.updateMany({
+        where: { conversationId: target.conversationId },
+        data: { status: "paused", pausedAt: new Date(), reason: "too_many_steps" },
+      }),
+    );
+    await expect(continuing(target, place.onLocal())).resolves.toEqual(
+      problem(409, "changed_elsewhere"),
+    );
+    await expect(read(owner, target)).resolves.toMatchObject({ model: place.onHosted() });
+  });
+
+  it("until its model fails", async () => {
+    const { ask, onLocal } = await team({ hosted: ["refuses-401"], local: ["steps-0"] });
+    const target = await ask("Will it fail?");
+    await expect(untilRun(owner, target, "paused")).resolves.toMatchObject({
+      run: { reason: "model_failed" },
+    });
+    await continuing(target, onLocal());
+    await expect(untilRun(owner, target, "complete")).resolves.toMatchObject({ model: onLocal() });
   });
 });
 

@@ -1,7 +1,7 @@
-import { endpoints } from "@company/shared";
+import { endpoints, mayChangeModel } from "@company/shared";
 import type { Conversation, Task } from "@company/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, Play, Square } from "lucide-react";
+import { ChevronRight, Cpu, Play, Square } from "lucide-react";
 import { createContext, use, useEffect, useState } from "react";
 import { SendFailed } from "@/components/chat/send-failed";
 import { AgentFace } from "@/components/names";
@@ -133,6 +133,8 @@ function TaskRow({ caller, task, open }: { caller: Conversation; task: Task; ope
       );
     },
   });
+  // Continue can work again next month, so this only offers another model beside it.
+  const isUsedUp = codeOf(change.error) === "budget_used_up";
   const needsModel = reason === "model_removed" || codeOf(change.error) === "model_removed";
   const pick = useMutation({
     // Follow the visible rows. Copies of the same agent can occupy several levels.
@@ -143,7 +145,7 @@ function TaskRow({ caller, task, open }: { caller: Conversation; task: Task; ope
         const child: Conversation = await client.fetchQuery(
           conversationQuery(workspaceId, next.conversationId),
         );
-        if (child.run.status === "paused" && !child.model) {
+        if (child.run.status === "paused" && (!child.model || mayChangeModel(child.run.reason))) {
           open(next, parent.agent.name);
           return true;
         }
@@ -156,7 +158,8 @@ function TaskRow({ caller, task, open }: { caller: Conversation; task: Task; ope
     },
   });
   const needsHelp =
-    needsModel && (!conversationId || pick.data === false || codeOf(pick.error) === "not_found");
+    (needsModel || isUsedUp) &&
+    (!conversationId || pick.data === false || codeOf(pick.error) === "not_found");
   return (
     <li className="flex flex-wrap items-center gap-1 p-2">
       <button
@@ -178,7 +181,10 @@ function TaskRow({ caller, task, open }: { caller: Conversation; task: Task; ope
         ) : null}
       </button>
       <span className="ml-auto flex gap-1">
-        {state === "waiting" && reason !== "deleted" && reason !== "request" && !needsHelp ? (
+        {state === "waiting" &&
+        reason !== "deleted" &&
+        reason !== "request" &&
+        !(needsModel && needsHelp) ? (
           <Button
             size="sm"
             variant="outline"
@@ -203,6 +209,7 @@ function TaskRow({ caller, task, open }: { caller: Conversation; task: Task; ope
           </Button>
         ) : null}
       </span>
+      {isUsedUp && change.error ? <SendFailed error={change.error} /> : null}
       {needsHelp ? (
         <p className="text-sm text-muted-foreground">
           Ask someone who can open the thread with {task.waitingOn?.name ?? agent.name} to pick a
@@ -210,6 +217,11 @@ function TaskRow({ caller, task, open }: { caller: Conversation; task: Task; ope
         </p>
       ) : pick.error ? (
         <SendFailed error={pick.error} />
+      ) : isUsedUp ? (
+        <Button size="sm" variant="outline" disabled={pick.isPending} onClick={() => pick.mutate()}>
+          <Cpu aria-hidden data-icon="inline-start" />
+          Pick another model
+        </Button>
       ) : change.error ? (
         <SendFailed error={change.error} />
       ) : null}

@@ -809,7 +809,8 @@ export const endpoints = {
    * message. Repeating the request does it once. Repeating it with another text or files answers
    * `already_created`, and a file that is gone answers `file_gone`. Continuing and following up
    * refuse like `ask`, and with `model_removed` as long as the thread has no model. Answers
-   * `skill_gone` like `ask`. A model other than the thread's answers `changed_elsewhere`.
+   * `skill_gone` like `ask`. A model other than the thread's answers `changed_elsewhere`, unless the
+   * thread is paused for its model, as `mayChangeModel` says. Then it goes on with that one.
    */
   say: {
     method: "POST",

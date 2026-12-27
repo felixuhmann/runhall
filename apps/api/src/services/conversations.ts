@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
-import { conversation as conversationContract, isUnderWay } from "@company/shared";
+import { conversation as conversationContract, isUnderWay, mayChangeModel } from "@company/shared";
 import type {
   AskInput,
   Conversation,
@@ -254,12 +254,16 @@ export async function ask(
   });
 }
 
-/** Under the thread lock, check the owner's model and budget without leaving this transaction. */
+/**
+ * Under the thread lock, check the owner's model and budget without leaving this transaction. A
+ * thread without a model takes the one that comes along, and so does one that `mayChange` it.
+ */
 async function checkAllowed(
   runtime: Runtime,
   { records, workspace }: Entry,
   conversationId: string,
   model?: PickedModel,
+  mayChange = false,
 ) {
   const { runs } = records;
   const current = (await runs.thread(conversationId))?.model;
@@ -273,10 +277,13 @@ async function checkAllowed(
   if ("refusal" in found) {
     throw refuse(found.refusal);
   }
-  if (current && !isSame(current, picked)) {
+  if (current && isSame(current, picked)) {
+    return;
+  }
+  if (current && !mayChange) {
     throw new Problem("changed_elsewhere");
   }
-  if (!current && !(await runs.pickModel(conversationId, picked))) {
+  if (!(await runs.pickModel(conversationId, picked))) {
     throw new Problem("model_removed");
   }
 }
@@ -289,7 +296,7 @@ async function continuePaused(
   words: Parameters<WorkspaceRecords["runs"]["continue"]>[1],
   model?: PickedModel,
 ) {
-  await checkAllowed(runtime, entry, conversationId, model);
+  await checkAllowed(runtime, entry, conversationId, model, mayChangeModel(run.reason));
   const { records } = entry;
   const edge = await records.tasks.of(conversationId);
   await transition(records, conversationId, () =>

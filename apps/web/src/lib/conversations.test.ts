@@ -268,6 +268,18 @@ describe("a long thread", () => {
       "It did the same thing 20 times in a row. Searching for “launch”. What it found so far stays here.",
     );
   });
+
+  it("names the provider without a budget left, and offers the way around it", () => {
+    const [turn] = turnsOf(
+      conversation([question], {
+        status: "paused",
+        reason: { kind: "budget_used_up", provider: "Hosted" },
+      }),
+    );
+    expect(turn && interruptionOf(turn)?.text).toMatch(
+      /^Hosted has used its budget for this month\. .* You can also go on with a model of another provider\./u,
+    );
+  });
 });
 
 const at = (draft: Omit<Draft, "doing"> | null, doing: Draft["doing"] = null) =>

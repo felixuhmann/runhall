@@ -59,7 +59,7 @@ export function useConversation(workspaceId: string, conversationId: string) {
 
 /**
  * Adds to a question that is under way, continues a paused one, or asks the next one. `model` goes
- * along when the thread's own was removed. `onTaken` runs once the thread has it, or cannot have it.
+ * along when the thread takes another one. `onTaken` runs once the thread has it, or cannot have it.
  */
 export function useSay(
   workspaceId: string,

@@ -615,6 +615,13 @@ export const pauseReason = z.union([
   ]),
   budgetUsedUp,
 ]);
+/**
+ * A thread keeps its model. Only when it pauses because of that model or its provider, whoever goes
+ * on may pick another one.
+ */
+export const mayChangeModel = (reason: z.infer<typeof pauseReason> | null) =>
+  reason !== null &&
+  (typeof reason === "object" || ["model_removed", "model_failed", "too_long"].includes(reason));
 /** The skills that someone started with their words. */
 const startedSkills = z.array(runSkill);
 /**

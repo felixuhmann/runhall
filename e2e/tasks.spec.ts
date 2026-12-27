@@ -210,6 +210,41 @@ test("Continue opens the model picker in the paused thread or tells a teammate w
   });
 });
 
+test("a task whose provider has used its budget goes on with another model from its row", async ({
+  solo: { page, workspace },
+}) => {
+  const local = await pickModel(page, workspace, "teammate", "Local");
+  const { workspaceId, connectionId, create } = await prepare(page, workspace);
+  const lead = await create("Research", local);
+  const legal = await create("Legal");
+  await callApi(
+    page,
+    endpoints.setBudget,
+    { workspaceId, connectionId },
+    { budget: { unit: "usd", amount: 0.0001 } },
+  );
+  // The first request of the task uses it up, and the second one finds nothing left.
+  const nested = calls([task("Overview", lead, "Overview")]);
+  await page.goto(`${workspace}/agents/${lead}`);
+  await tell(page, calls([task(nested, legal, "Ask Legal")]));
+  const row = page
+    .getByRole("listitem")
+    .filter({ hasText: "Legal · Ask Legal", has: page.getByRole("button") });
+  await expect(row).toContainText("Paused. Scripted has used its budget for this month.", {
+    timeout: 20_000,
+  });
+  await row.getByRole("button", { name: "Continue Ask Legal" }).press("Enter");
+  await row.getByRole("button", { name: "Pick another model" }).press("Enter");
+  const sheet = page.getByRole("dialog");
+  await sheet.getByRole("button", { name: "Model: teammate · Scripted" }).click();
+  await page.getByRole("option", { name: /^Local/u }).click();
+  await page.getByRole("option", { name: /^teammate/u }).click();
+  await sheet.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(sheet.getByText("teammate · Local")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(row).toContainText("Done", { timeout: 25_000 });
+});
+
 test("twenty rows with long names fit a phone, and a row whose agent was deleted says so", async ({
   solo: { page, workspace },
 }) => {
