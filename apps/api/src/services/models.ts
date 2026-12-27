@@ -28,7 +28,7 @@ interface Target {
 
 type ConnectionRow = NonNullable<Awaited<ReturnType<WorkspaceRecords["models"]["connection"]>>>;
 
-const budgetOf = ({ budgetUnit: unit, budgetAmount: amount }: ConnectionRow) =>
+export const budgetOf = ({ budgetUnit: unit, budgetAmount: amount }: ConnectionRow) =>
   unit && amount !== null ? { unit, amount } : null;
 
 const toConnection = async (

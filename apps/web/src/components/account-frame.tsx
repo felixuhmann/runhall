@@ -1,6 +1,6 @@
 import type { Me } from "@company/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, ChevronsUpDown, LogOut } from "lucide-react";
+import { ArrowRight, ChartColumn, ChevronsUpDown, LogOut } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
 import { Link } from "react-router";
 import { toast } from "sonner";
@@ -59,10 +59,13 @@ export function SignOutButton({ next }: { next: string }) {
 export function AccountMenu({
   me,
   trigger,
+  usagePath,
   isCompact = false,
 }: {
   me: Me;
   trigger: ReactElement;
+  /** Usage belongs to a workspace, so there is none outside of one. */
+  usagePath?: string;
   /** Shows only the initials. */
   isCompact?: boolean;
 }) {
@@ -82,6 +85,12 @@ export function AccountMenu({
         <DropdownMenuGroup>
           <DropdownMenuLabel className="truncate">{me.user.email}</DropdownMenuLabel>
           <DropdownMenuSeparator />
+          {usagePath ? (
+            <DropdownMenuItem render={<Link to={usagePath} />}>
+              <ChartColumn />
+              Your usage
+            </DropdownMenuItem>
+          ) : null}
           <DropdownMenuItem onClick={signOut.start}>
             <LogOut />
             Sign out

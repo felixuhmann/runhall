@@ -16,6 +16,7 @@ The owner and admins of a workspace invite people by email, change roles, set we
 ## How to get to it (user POV)
 
 - Choose `Settings` in the sidebar, then `Teammates`. `Invite` is at the top, and `…` beside a person has the rest.
+- The budget of a person can also be set in the table of people under [`Spending`](spending.md).
 - Choose `Invite people` in the menu of the workspace name, or on the `Welcome` screen of a new team.
 - Open the link in an invitation email.
 - Choose `Leave workspace` in the danger zone, at the end of `General` in the settings. The owner sees why they cannot.

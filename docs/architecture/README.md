@@ -199,6 +199,12 @@ This began as the third part of [Ask](ask.md). A question can take hundreds of s
 
 **Usage is saved by day, person, agent, provider and model.** `model_usage` has one row for each, with the reported cost, tokens in, tokens out, and the tokens of requests without a reported charge. The person is the one whose words began the work, also with a public agent, in its tasks and when it looks back. Help with writing counts for the writer and has no agent. A request adds to its row once, in the transaction that saves its step. The owner and admins can read all rows, everyone else their own, and a public agent those of its own work. Rows stay when an agent, a person or a provider goes. The person and the agent keep their names as `actor`, and the row keeps the name of the provider and the model.
 
+**Spending and Your usage show the same report.** The owner and admins open **Spending** in Settings, and everyone finds **Your usage** behind their picture. The report has cost and tokens of a month, the last 12 months as bars, and the month by agent, provider and model. Spending adds people and roles, and one filter narrows it down to a person or a role. `spending` asks for the action `spending.read`. `ownUsage` takes no person and answers about the caller alone, also for the owner. Months are calendar months in UTC, and one in which nothing was used stays in the list.
+
+**Budgets there are for now, whatever month someone looks at.** A month of usage and what is left of a week are never one number. The table of people has a column of its own for this week, and the budgets of providers have a table of their own for the current month. The dialog from Teammates sets a person’s budget there too.
+
+**A role counts everyone who has it today.** Someone with several roles counts in each, so the roles can add up to more than the total, and the page says so. People without a role, also those who left, stand under **No role**. Someone who left, a deleted agent and a removed provider keep their names in the report. Tokens without a reported price stand beside the cost. Where nothing else was used, no cost is shown instead of $0.
+
 **Continue goes on from the last finished step.** Every pause says why and keeps the work. Continue can carry a message, and it starts the counts of steps and repeated calls again.
 
 **A finished question shows what it used.** The amount says “at least” when a request ended without a report, for example because its worker died.

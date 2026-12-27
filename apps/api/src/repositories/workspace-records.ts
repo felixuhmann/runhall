@@ -22,6 +22,7 @@ import { toolRuleRecords } from "./tool-rule-records.ts";
 import { runRecords } from "./run-records.ts";
 import { threadRecords } from "./thread-records.ts";
 import { skillRecords } from "./skill-records.ts";
+import { usageRecords } from "./usage-records.ts";
 
 export type WorkspaceRecords = ReturnType<typeof workspaceRecords>;
 
@@ -84,6 +85,7 @@ export function workspaceRecords(
     readRoles: readRoleRecords(tx, workspaceId),
     connections,
     models: modelRecords(tx, workspaceId),
+    usage: usageRecords(tx, workspaceId),
     runs: runRecords(tx, workspaceId, queue, skills, asThreadReader),
     tasks: taskRecords(tx, workspaceId, queue),
     search: searchRecords(tx, workspaceId),
