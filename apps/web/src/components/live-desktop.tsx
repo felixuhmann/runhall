@@ -92,7 +92,7 @@ export default function Picture({
   return (
     <>
       <div
-        className="relative aspect-8/5 w-full overflow-hidden"
+        className="peer/picture relative aspect-8/5 w-full overflow-hidden"
         style={{ maxHeight: "calc(100dvh - 14rem)" }}
       >
         {state === "connecting" ? (
@@ -106,8 +106,15 @@ export default function Picture({
           role="group"
           aria-label="Live desktop"
           inert={!control && !actual}
+          onBlur={() => {
+            escape.current = -Infinity;
+          }}
           onKeyDownCapture={(event) => {
-            if (!control || event.key !== "Escape" || event.repeat) {
+            if (!control || event.repeat) {
+              return;
+            }
+            if (event.key !== "Escape") {
+              escape.current = -Infinity;
               return;
             }
             if (event.timeStamp - escape.current <= 500) {
@@ -115,6 +122,7 @@ export default function Picture({
               event.preventDefault();
               remote.current?.blur();
               leave?.();
+              return;
             }
             escape.current = event.timeStamp;
           }}
@@ -138,11 +146,14 @@ export default function Picture({
           </ToggleGroup>
           {actual ? <p className="text-xs text-muted-foreground">Drag to move around.</p> : null}
           {control ? (
-            <p className="text-xs text-muted-foreground">
-              Only you can see this screen. Press Esc twice to reach Hand back.
-            </p>
+            <p className="text-xs text-muted-foreground">Only you can see this screen.</p>
           ) : null}
         </div>
+      ) : null}
+      {control ? (
+        <p className="hidden text-xs text-muted-foreground peer-focus-within/picture:block">
+          Press Esc twice to reach Hand back.
+        </p>
       ) : null}
       {control && state === "live" ? (
         <div className="hidden items-center gap-2 pointer-coarse:flex">
