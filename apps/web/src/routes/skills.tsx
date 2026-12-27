@@ -27,18 +27,23 @@ export function Skills() {
   const [query, setQuery] = useState("");
   const servers = useQuery(serversQuery(workspace.id));
   const accounts = (servers.data ?? []).flatMap((server) =>
-    server.accounts.map((account) => ({ ...account, title: server.name + " · " + account.label })),
+    server.accounts.map((account) => ({
+      ...account,
+      title: server.name + " · " + account.label,
+      agentId: server.agent?.id ?? null,
+    })),
   );
   const matches = (text: string) => text.toLowerCase().includes(query.trim().toLowerCase());
   const problems = accounts.filter(
     ({ title, skillProblem }) => skillProblem && matches(title + " " + skillProblem),
   );
-  const remote = accounts.flatMap(({ skills, revision, title }) =>
+  const remote = accounts.flatMap(({ skills, revision, title, agentId }) =>
     skills.map(({ name, description, requires }) => ({
       name,
       description,
       requires,
       title,
+      agentId,
       id: revision + name,
     })),
   );
@@ -110,7 +115,7 @@ export function Skills() {
                     </p>
                   ))}
                   <ItemGroup>
-                    {shown.map(({ id, name, description, title, requires }) => (
+                    {shown.map(({ id, name, description, title, requires, agentId }) => (
                       <div key={id} role="listitem">
                         <Item variant="outline" size="xs">
                           <ItemMedia>
@@ -127,7 +132,7 @@ export function Skills() {
                             <p className="text-xs wrap-anywhere text-muted-foreground">{title}</p>
                           </ItemContent>
                         </Item>
-                        <SkillNeeds names={requires} />
+                        <SkillNeeds names={requires} agentId={agentId} />
                       </div>
                     ))}
                   </ItemGroup>

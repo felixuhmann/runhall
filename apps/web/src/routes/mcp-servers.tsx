@@ -1,5 +1,5 @@
 import { can, endpoints } from "@company/shared";
-import type { McpServer, ToolAccount, ToolOwner } from "@company/shared";
+import type { AgentSummary, McpServer, ToolAccount, ToolOwner } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Plug, Plus, RefreshCw, Server, Trash2, Unplug, Users } from "lucide-react";
 import { useId, useState } from "react";
@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { PendingButton } from "@/components/buttons";
 import { Confirm } from "@/components/confirm";
 import { EmptyState, ErrorText, Loaded } from "@/components/feedback";
+import { AgentFace } from "@/components/names";
 import { Screen } from "@/components/screen";
 import { ToolSignIn } from "@/components/tool-sign-in";
 import type { Setup } from "@/components/tool-sign-in";
@@ -20,26 +21,32 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { agentSettingsPath } from "@/lib/agents";
 import { call } from "@/lib/api";
 import { explain, formatInstant } from "@/lib/messages";
-import { serversQuery, useChange } from "@/lib/queries";
+import { agentsQuery, serversQuery, useChange } from "@/lib/queries";
 import { pluginsPath } from "@/lib/skills";
 import { useShell } from "@/routes/shell";
 
 export function McpServers() {
   const { workspace } = useShell();
   const query = useQuery(serversQuery(workspace.id));
+  const agents = useQuery(agentsQuery(workspace.id));
   const [setup, setSetup] = useState<Setup>();
   const manage = can(workspace.role, "servers.manage");
+  const canAdd = manage || agents.data?.some(({ canEdit }) => canEdit);
   return (
     <Screen
       title="MCP servers"
       workspace={workspace.name}
       actions={
-        manage ? (
-          <Button size="sm" onClick={() => setSetup({ kind: "server" })}>
+        canAdd ? (
+          <Button
+            size="sm"
+            onClick={() => setSetup({ kind: "server", agentId: manage ? null : undefined })}
+          >
             <Plus data-icon="inline-start" />
-            Add server
+            Add MCP server
           </Button>
         ) : null
       }
@@ -50,61 +57,32 @@ export function McpServers() {
       <Loaded query={query}>
         {(servers) =>
           servers.length ? (
-            <>
-              <p className="text-sm text-muted-foreground">
-                Private agents use your account. Choose tools and connect a public agent’s account
-                in its settings.
-              </p>
-              {servers.map((server) => (
-                <Card key={server.id}>
-                  <CardHeader>
-                    <CardTitle className="wrap-anywhere">{server.name}</CardTitle>
-                    <CardDescription className="wrap-anywhere">{server.address}</CardDescription>
-                    {server.plugin ? (
-                      <CardDescription className="wrap-anywhere">
-                        <Link
-                          className="underline underline-offset-3"
-                          to={pluginsPath(workspace.id)}
-                        >
-                          Plugin · {server.plugin.name}
-                        </Link>
-                      </CardDescription>
-                    ) : null}
-                    {manage ? (
-                      <CardAction>
-                        <RemoveServer server={server} />
-                      </CardAction>
-                    ) : null}
-                  </CardHeader>
-                  <CardContent>
-                    <div className="grid gap-6">
-                      <Account
-                        server={server}
-                        owner={{ kind: "me" }}
-                        title="Your account"
-                        onConnect={setSetup}
-                      />
-                      {manage ? (
-                        <Account
-                          server={server}
-                          owner={{ kind: "workspace" }}
-                          title="Workspace default"
-                          onConnect={setSetup}
-                        />
-                      ) : null}
-                    </div>
-                  </CardContent>
-                </Card>
-              ))}
-            </>
+            <Loaded query={agents}>
+              {(known) => (
+                <>
+                  <p className="text-sm text-muted-foreground">
+                    Private agents use your account. Choose tools and connect a public agent’s
+                    account in its settings.
+                  </p>
+                  {servers.map((server) => (
+                    <ServerCard
+                      key={server.id}
+                      server={server}
+                      agent={known.find(({ id }) => id === server.agent?.id)}
+                      onConnect={setSetup}
+                    />
+                  ))}
+                </>
+              )}
+            </Loaded>
           ) : (
             <EmptyState
               icon={Server}
               title="No MCP servers yet"
               body={
-                manage
-                  ? "Add a server to connect accounts and choose tools for agents."
-                  : "An admin can add a server. Then you can connect your account."
+                canAdd
+                  ? "Add one to connect accounts and choose tools for agents."
+                  : "An admin can add one for every agent. Then you can connect your account."
               }
             />
           )
@@ -115,7 +93,92 @@ export function McpServers() {
   );
 }
 
-function RemoveServer({ server }: { server: McpServer }) {
+function ServerCard({
+  server,
+  agent,
+  onConnect,
+}: {
+  server: McpServer;
+  /** The only one that works with it. */
+  agent: AgentSummary | undefined;
+  onConnect: (setup: Setup) => void;
+}) {
+  const { workspace } = useShell();
+  const manage = server.agent ? agent?.canEdit : can(workspace.role, "servers.manage");
+  const isPublic = agent?.access.kind === "public";
+  return (
+    <Card role="group" aria-label={server.name}>
+      <CardHeader>
+        <CardTitle className="wrap-anywhere">{server.name}</CardTitle>
+        <CardDescription className="wrap-anywhere">{server.address}</CardDescription>
+        {server.plugin ? (
+          <CardDescription className="wrap-anywhere">
+            <Link className="underline underline-offset-3" to={pluginsPath(workspace.id)}>
+              Plugin · {server.plugin.name}
+            </Link>
+          </CardDescription>
+        ) : null}
+        {server.agent ? (
+          <CardDescription className="wrap-anywhere">
+            <span className="flex items-center gap-1.5">
+              <AgentFace face={server.agent.face} />
+              {manage ? (
+                <Link
+                  className="min-w-0 underline underline-offset-3"
+                  to={agentSettingsPath(workspace.id, server.agent.id) + "/tools"}
+                >
+                  Only for {server.agent.name}
+                </Link>
+              ) : (
+                <span className="min-w-0">Only for {server.agent.name}</span>
+              )}
+            </span>
+          </CardDescription>
+        ) : null}
+        {manage ? (
+          <CardAction>
+            <RemoveServer server={server} />
+          </CardAction>
+        ) : null}
+      </CardHeader>
+      <CardContent>
+        <div className="grid gap-6">
+          {isPublic ? (
+            manage ? (
+              <Account
+                server={server}
+                owner={{ kind: "agent", agentId: agent.id }}
+                title={"Account of " + agent.name}
+                onConnect={onConnect}
+              />
+            ) : (
+              <p className="text-sm text-muted-foreground wrap-anywhere">
+                {agent.name} uses an account of its own. Whoever can edit it connects that account.
+              </p>
+            )
+          ) : (
+            <Account
+              server={server}
+              owner={{ kind: "me" }}
+              title="Your account"
+              onConnect={onConnect}
+            />
+          )}
+          {manage && !server.agent ? (
+            <Account
+              server={server}
+              owner={{ kind: "workspace" }}
+              title="Workspace default"
+              onConnect={onConnect}
+            />
+          ) : null}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+export function RemoveServer({ server }: { server: McpServer }) {
   const { workspace } = useShell();
   const [open, setOpen] = useState(false);
   const remove = useChange(workspace.id, () =>
@@ -133,7 +196,10 @@ function RemoveServer({ server }: { server: McpServer }) {
       </Button>
       <Confirm
         title={"Remove " + server.name + "?"}
-        body="Everyone loses access to this server and all its saved accounts."
+        body={
+          (server.agent ? server.agent.name + " loses" : "Everyone loses") +
+          " access to this server and all its saved accounts."
+        }
         icon={Trash2}
         action="Remove server"
         isOpen={open}
@@ -232,7 +298,7 @@ export function Account({
             </Button>
           </>
         ) : null}
-        {owner.kind === "agent" && account ? (
+        {owner.kind === "agent" && account && !server.agent ? (
           <Button
             size="sm"
             variant="outline"

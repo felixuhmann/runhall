@@ -390,7 +390,8 @@ function DeleteAgent({ agent, onDeleted }: { agent: Agent; onDeleted: () => void
       <ItemContent className="basis-full sm:basis-0">
         <ItemTitle>Delete agent</ItemTitle>
         <ItemDescription>
-          Deletes its instructions, its versions and every thread with it. Nobody can undo it.
+          Deletes its instructions, its versions, every thread with it and the MCP servers only it
+          has. Nobody can undo it.
         </ItemDescription>
       </ItemContent>
       <ItemActions>
@@ -416,7 +417,7 @@ function DeleteAgent({ agent, onDeleted }: { agent: Agent; onDeleted: () => void
             : others > 0
               ? `, also those of the ${others === 1 ? "teammate" : `${others} teammates`} who can use it`
               : ""
-        }. What it is doing now stops. Nobody can undo this.`}
+        }. So are the MCP servers that only it has, with their accounts. What it is doing now stops. Nobody can undo this.`}
         action="Delete agent"
         mutation={remove}
         onDone={() => {
@@ -715,7 +716,7 @@ function StopSharing({ agent, share }: { agent: Agent; share: Agent["shares"][nu
         onOpenChange={setIsAsking}
         icon={UserMinus}
         title={`Stop sharing with ${share.name}?`}
-        body={`${agent.name} stops what it is doing for ${share.name}. They lose access to their threads with it until you share it again.`}
+        body={`${agent.name} stops what it is doing for ${share.name}. They lose access to their threads with it until you share it again. The accounts they connected to its own MCP servers are removed.`}
         action="Stop sharing"
         mutation={stop}
         onDone={() => toast.success(`${share.name} can no longer use ${agent.name}.`)}

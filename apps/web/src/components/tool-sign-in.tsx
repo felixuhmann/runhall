@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { LeaveGuard } from "@/components/leave-guard";
 import { formDraft } from "@/lib/leaving";
 import { PendingButton } from "@/components/buttons";
+import { AgentChoice } from "@/components/agent-choice";
 import { ErrorText } from "@/components/feedback";
 import { FormField } from "@/components/form-field";
 import { Button } from "@/components/ui/button";
@@ -50,7 +51,8 @@ function field(
 }
 
 export type Setup =
-  | { kind: "server"; name?: string }
+  /** `agentId` is chosen already. It is null for every agent, and undefined to ask. */
+  | { kind: "server"; name?: string; agentId: string | null | undefined }
   | {
       kind: "account";
       server: McpServer;
@@ -66,6 +68,7 @@ export function ToolSignIn({ setup, close }: { setup: Setup; close: () => void }
   const original = setup.kind === "account" ? (setup.account?.label ?? "") : (setup.name ?? "");
   const [name, setName] = useState(original);
   const [address, setAddress] = useState("");
+  const [agentId, setAgentId] = useState(setup.kind === "server" ? setup.agentId : null);
   const { pathname, search } = useLocation();
   const [headers, setHeaders] = useState<Array<{ id: string; name: string; value: string }>>([]);
   const [prompt, setPrompt] = useState<"key" | "client">();
@@ -79,10 +82,13 @@ export function ToolSignIn({ setup, close }: { setup: Setup; close: () => void }
     Object.keys(fields).length !== headers.length || !serverHeaders.safeParse(fields).success;
   const save = useChange(workspaceId, async () => {
     if (setup.kind === "server") {
+      if (agentId === undefined) {
+        return null;
+      }
       return call(
         endpoints.addServer,
         { workspaceId, serverId: id },
-        { name, address, agentId: null, headers: fields },
+        { name, address, agentId, headers: fields },
       );
     }
     const { server, account, owner } = setup;
@@ -121,7 +127,7 @@ export function ToolSignIn({ setup, close }: { setup: Setup; close: () => void }
       <LeaveGuard draft={draft} />
       <DialogContent className="max-h-svh overflow-y-auto" showCloseButton={!save.isPending}>
         <DialogHeader>
-          <DialogTitle>{setup.kind === "server" ? "Add server" : setup.title}</DialogTitle>
+          <DialogTitle>{setup.kind === "server" ? "Add MCP server" : setup.title}</DialogTitle>
           <DialogDescription className="wrap-anywhere">
             {setup.kind === "server"
               ? "Enter the address your tool provider gave you."
@@ -183,6 +189,7 @@ export function ToolSignIn({ setup, close }: { setup: Setup; close: () => void }
             <fieldset className="grid min-w-0 gap-4" disabled={save.isPending}>
               {setup.kind === "server" ? (
                 <>
+                  <AgentChoice value={agentId} onChange={setAgentId} />
                   {field("Server name", name, setName, { maxLength: 80 })}
                   {field("Server address", address, setAddress, {
                     type: "url",
@@ -257,7 +264,7 @@ export function ToolSignIn({ setup, close }: { setup: Setup; close: () => void }
                 type="submit"
                 icon={setup.kind === "server" ? Plus : Plug}
                 pending={save.isPending}
-                disabled={invalid}
+                disabled={invalid || agentId === undefined}
               >
                 {setup.kind === "server" ? "Add server" : prompt === "key" ? "Connect" : "Continue"}
               </PendingButton>

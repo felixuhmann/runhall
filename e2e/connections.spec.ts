@@ -29,7 +29,7 @@ test("connect mail, choose the agent's tools, revoke and reconnect", async ({
   await mira.goto(workspace + "/inbox");
   await mira.getByRole("link", { name: "Connections", exact: true }).click();
   await mira.getByRole("link", { name: "MCP servers" }).click();
-  await mira.getByRole("button", { name: "Add server" }).click();
+  await mira.getByRole("button", { name: "Add MCP server" }).click();
   const dialog = mira.getByRole("dialog");
   await dialog.getByLabel("Server name").fill("Mail");
   await dialog.getByLabel("Server address").fill(MODELS + "/mail");
@@ -39,7 +39,7 @@ test("connect mail, choose the agent's tools, revoke and reconnect", async ({
   await ana.goto(workspace + "/connections/mcp-servers");
   await expect(ana.getByRole("heading", { name: "Your account" })).toBeVisible();
   await expect(ana.getByText(/Team mail/u)).toHaveCount(0);
-  await expect(ana.getByRole("button", { name: "Add server" })).toHaveCount(0);
+  await expect(ana.getByRole("button", { name: "Add MCP server" })).toHaveCount(0);
   await ana.getByRole("button", { name: "Connect", exact: true }).click();
   await signIn(ana, "Personal mail");
   await mira.goto(agentPath + "/settings/tools");
@@ -90,7 +90,7 @@ test("asks for a key only when needed and sends saved headers", async ({
   await page.goto(workspace + "/connections/mcp-servers");
   const dialog = page.getByRole("dialog");
   const add = async (kind: string) => {
-    await page.getByRole("button", { name: "Add server" }).click();
+    await page.getByRole("button", { name: "Add MCP server" }).click();
     await dialog.getByLabel("Server name").fill(kind);
     await dialog.getByLabel("Server address").fill(MODELS + "/mail/" + kind);
   };
@@ -331,4 +331,112 @@ test("someone who uses a public agent sees whom to ask for a missing server acco
   await ana.goto(workspace + "/connections/skills/" + id);
   await expect(ana.getByText("Needs Gmail")).toBeVisible();
   await expect(ana.getByText("More from its SKILL.md")).toHaveCount(0);
+});
+
+test("an MCP server for one agent stays with it, from its settings and from Connections", async ({
+  team: { mira, ana, workspace },
+}) => {
+  const workspaceId = workspaceIn(workspace);
+  await pickModel(mira, workspace, "teammate");
+  const { default: model } = await callApi(ana, endpoints.modelChoices, { workspaceId }, null);
+  const make = async (page: Page, name: string, kind: "private" | "public") => {
+    const agentId = crypto.randomUUID();
+    await callApi(
+      page,
+      endpoints.createAgent,
+      { workspaceId, agentId },
+      {
+        name,
+        face: "🧮",
+        instructions: "Prepare payroll",
+        model,
+        skillIds: [],
+        access: kind === "public" ? { kind, reads: [], edits: [] } : { kind },
+      },
+    );
+    return workspace + "/agents/" + agentId;
+  };
+  const payroll = await make(ana, "Payroll", "private");
+  const cleo = await make(ana, "Cleo", "private");
+  await make(mira, "Desk", "public");
+  const dialog = ana.getByRole("dialog");
+  const who = dialog.getByRole("combobox", { name: "Who it is for" });
+
+  await ana.goto(payroll + "/settings/tools");
+  await ana.getByRole("button", { name: "Add MCP server" }).click();
+  await expect(who).toContainText("Payroll");
+  await expect(
+    dialog.getByText("Only Payroll can work with it, with the account of whoever talks to it."),
+  ).toBeVisible();
+  await dialog.getByLabel("Server name").fill("Payslips");
+  await dialog.getByLabel("Server address").fill(MODELS + "/mail");
+  await dialog.getByRole("button", { name: "Add server" }).click();
+  await expect(ana.getByText("Only this agent")).toBeVisible();
+  await ana.getByRole("button", { name: "Connect", exact: true }).click();
+  await signIn(ana, "Ana’s payslips");
+  await ana.getByRole("switch", { name: "read", exact: true }).click();
+  await ana.getByRole("button", { name: "Save tools" }).click();
+  await expect(ana.getByText("Tools saved.")).toBeVisible();
+  await expect(ana.getByRole("combobox", { name: "Payslips · read" })).toBeVisible();
+  await ana.goto(payroll);
+  const message = ana.getByRole("textbox", { name: "Message" });
+  await message.fill("Use mail read");
+  await message.press("Enter");
+  await expect(ana.getByText("Delivered").first()).toBeVisible();
+
+  await ana.goto(cleo + "/settings/tools");
+  await expect(ana.getByText("No MCP servers yet")).toBeVisible();
+  await expect(ana.getByText("Payslips")).toHaveCount(0);
+
+  // Ana is a member, so she adds one only for an agent that she can edit.
+  await ana.goto(workspace + "/connections/mcp-servers");
+  const card = ana.getByRole("group", { name: "Payslips" });
+  await expect(card.getByRole("link", { name: "Only for Payroll" })).toBeVisible();
+  await expect(card.getByRole("heading", { name: "Your account" })).toBeVisible();
+  await expect(card.getByRole("heading", { name: "Workspace default" })).toHaveCount(0);
+  await ana.getByRole("button", { name: "Add MCP server" }).click();
+  await dialog.getByLabel("Server name").fill("Files");
+  await dialog.getByLabel("Server address").fill(MODELS + "/mail/guest");
+  await expect(dialog.getByRole("button", { name: "Add server" })).toBeDisabled();
+  await who.press("Enter");
+  await expect(ana.getByRole("option")).toHaveText([/Cleo/u, /Payroll/u]);
+  await ana.getByRole("option", { name: "Cleo" }).click();
+  await dialog.getByRole("button", { name: "Add server" }).click();
+  await expect(ana.getByRole("link", { name: "Only for Cleo" })).toBeVisible();
+
+  // Mira owns the workspace, so she can change every agent and choose every agent.
+  await mira.goto(workspace + "/connections/mcp-servers");
+  await mira.getByRole("button", { name: "Add MCP server" }).click();
+  const miras = mira.getByRole("dialog");
+  const whose = miras.getByRole("combobox", { name: "Who it is for" });
+  await expect(whose).toContainText("Every agent");
+  await whose.click();
+  await mira.getByRole("option", { name: "Desk" }).click();
+  await expect(
+    miras.getByText("Only Desk can work with it, with an account of its own."),
+  ).toBeVisible();
+  await miras.getByLabel("Server name").fill("Tickets");
+  await miras.getByLabel("Server address").fill(MODELS + "/mail/guest");
+  await miras.getByRole("button", { name: "Add server" }).click();
+  const tickets = mira.getByRole("group", { name: "Tickets" });
+  await tickets.getByRole("button", { name: "Connect", exact: true }).click();
+  await miras.getByLabel("Account name").fill("Desk tickets");
+  await miras.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(tickets.getByText(/Desk tickets/u)).toBeVisible();
+  await expect(tickets.getByRole("heading", { name: "Account of Desk" })).toBeVisible();
+  await expect(tickets.getByRole("button", { name: "Use workspace default" })).toHaveCount(0);
+
+  await ana.reload();
+  const seen = ana.getByRole("group", { name: "Tickets" });
+  await expect(seen.getByText("Desk uses an account of its own.", { exact: false })).toBeVisible();
+  await expect(seen.getByRole("button")).toHaveCount(0);
+
+  await ana.goto(payroll + "/settings/tools");
+  await ana.getByRole("button", { name: "Remove Payslips" }).click();
+  await expect(
+    ana.getByText("Payroll loses access to this server", { exact: false }),
+  ).toBeVisible();
+  await confirm(ana, "Remove server");
+  await expect(ana.getByText("Only this agent")).toHaveCount(0);
+  await expect(ana.getByText("read · Changed or unavailable")).toBeVisible();
 });
