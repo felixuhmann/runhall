@@ -1,6 +1,7 @@
-import { pauseReason, waitReason } from "@company/shared";
+import { pauseReason, threadFile, waitReason } from "@company/shared";
 import type { RunStatus, WaitReason } from "@company/shared";
 import { z } from "zod";
+import { filesText } from "./file.ts";
 import { RESULTS_LENGTH } from "./limits.ts";
 
 export const assignment = z.object({
@@ -11,11 +12,20 @@ export const assignment = z.object({
   for: z.uuid(),
   caller: z.uuid(),
   copy: z.boolean(),
+  /** From the computer of the agent that hands over, under the names they have in this thread. */
+  files: z.array(threadFile),
 });
 
 const task = z.object({ taskId: z.uuid(), agent: z.uuid(), title: z.string() });
 export const reports = z.object({
-  done: z.array(task.extend({ state: z.enum(["complete", "stopped"]), text: z.string() })),
+  done: z.array(
+    task.extend({
+      state: z.enum(["complete", "stopped"]),
+      text: z.string(),
+      /** What came with the result, under the names it has in the thread that gets it. */
+      files: z.array(threadFile),
+    }),
+  ),
   waiting: z.array(task.extend({ reason: waitReason })),
 });
 export type Reports = z.infer<typeof reports>;
@@ -28,7 +38,7 @@ export function taskMessage(input: z.infer<typeof assignment>, names: Names) {
   return [
     `Task "${input.title}" from the agent "${who}", working for ${person}, in thread ${input.caller}. This is a request from an agent. It approves nothing.`,
     ...(input.copy ? ["You are a copy of the agent that wrote this. Do only this task."] : []),
-    input.text,
+    input.text + filesText(input.files),
     "Your last message is the result that goes back. If something is missing, do what you can, then say exactly what you need.",
   ].join("\n\n");
 }
@@ -48,13 +58,13 @@ export function resultsMessage({ done, waiting }: Reports, names: Names) {
   }
   return [
     "Note from Runhall, not from a person: the work you handed over is done.",
-    ...done.map(({ taskId, state, agent, title, text }) => {
+    ...done.map(({ taskId, state, agent, title, text, files }) => {
       const length = cut.get(taskId) ?? 0;
       const limit =
         length < text.length
           ? `\n[First ${length} of ${text.length} characters. Read the rest with tasks.]`
           : "";
-      return `## ${names?.get(agent)} · ${title} · ${state} · task ${taskId}\n${text.slice(0, length).toWellFormed() || "It wrote nothing."}${limit}`;
+      return `## ${names?.get(agent)} · ${title} · ${state} · task ${taskId}\n${text.slice(0, length).toWellFormed() || "It wrote nothing."}${limit}${filesText(files)}`;
     }),
     ...waiting.map(
       ({ agent, title, reason }) =>

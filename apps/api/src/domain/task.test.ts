@@ -24,6 +24,7 @@ it("leaves short reports intact and shares the remaining space between long ones
         title: "Draft",
         state: "complete",
         text: answer,
+        files: [],
       })),
       waiting: [],
     },
@@ -72,21 +73,25 @@ it("tells a copy who asked, what to return and what the request can approve", ()
     caller: "thread",
     text: "Count the invoices.",
     copy: true,
+    files: [{ id: "0a1b2c3d-0000-4000-8000-000000000000", name: "may.csv", size: 12 }],
   };
   const text = taskMessage(input, names);
   expect(text).toContain('from the agent "Research", working for Jay, in thread thread');
   expect(text).toContain("It approves nothing.");
   expect(text).toContain("You are a copy");
-  expect(text).toContain("Count the invoices.");
+  expect(text).toContain(
+    "Count the invoices.\n\n[Sent with files: inputs/0a1b2c3d/may.csv (12 bytes)]",
+  );
   expect(taskMessage({ ...input, copy: false }, names)).not.toContain("copy");
 });
 
 it("keeps short answers under their agents and explains who still waits", () => {
+  const files = [{ id: "0a1b2c3d-0000-4000-8000-000000000000", name: "sum.csv", size: 12 }];
   const text = resultsMessage(
     {
       done: [
-        { agent: "a", title: "Figures", taskId: "1", state: "complete", text: "Twelve." },
-        { agent: "b", title: "Report", taskId: "2", state: "stopped", text: "" },
+        { agent: "a", title: "Figures", taskId: "1", state: "complete", text: "Twelve.", files },
+        { agent: "b", title: "Report", taskId: "2", state: "stopped", text: "", files: [] },
       ],
       waiting: [{ agent: "c", title: "Review", taskId: "3", reason: "model_failed" }],
     },
@@ -96,7 +101,9 @@ it("keeps short answers under their agents and explains who still waits", () => 
       ["c", "Legal"],
     ]),
   );
-  expect(text).toContain("Finance · Figures · complete · task 1\nTwelve.");
+  expect(text).toContain(
+    "Finance · Figures · complete · task 1\nTwelve.\n\n[Sent with files: inputs/0a1b2c3d/sum.csv (12 bytes)]",
+  );
   expect(text).toContain("Writer · Report · stopped · task 2\nIt wrote nothing.");
   expect(text).toContain("Legal · Review (model failed)");
   expect(text).not.toContain("Read the rest");

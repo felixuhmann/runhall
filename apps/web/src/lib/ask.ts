@@ -164,7 +164,7 @@ function turnOf(
     by: asked?.by,
     for: asked?.for,
     skills: asked?.kind === "question" ? asked.skills : undefined,
-    files: asked?.kind === "question" ? asked.files : [],
+    files: asked?.files ?? [],
     /** What teammates wrote to each other once the work had ended. */
     after: own.flatMap((event) => (event.kind === "note" && isAfter(event) ? [event] : [])),
     /** Someone can take one back much later, while the thread goes on. */

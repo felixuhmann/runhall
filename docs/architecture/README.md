@@ -396,6 +396,8 @@ flowchart LR
 
 **A file is uploaded before its message is sent.** `file` holds the bytes. Until the message is sent only the person who uploaded it sees it, and after a day it is deleted. Sending locks its files first, so a file goes with one message only and none that is being deleted. Then it belongs to the thread, under a name that is free there, and everyone who sees the thread can download it. A download is always an attachment without a type, so the browser never opens it as a page of Runhall.
 
+**A file for another agent is a sent file too.** `delegate` takes paths from the computer of the agent that calls it, and so does `message_thread` when it writes to a task that was handed over in the same thread. Before the transaction that saves the call, `bring` keeps the files as unsent ones of that agent, under IDs made from the call. The transaction then hands over the task and sends the files into its thread, so a call that is repeated after a crash leaves one task and each file once. A card names the files, and what was there when it was made is what goes. When one file is missing, nothing is handed over. With the result, the files that the other agent attached are copied into the thread of the agent that asked. From there, both ways are like files that a person sent.
+
 ## Proposed first build
 
 Start with one question two teammates can answer from shared company memory. This is a proposed sequence for building the first workflow. The [full catalog](../CATALOG.md) retains its scope.

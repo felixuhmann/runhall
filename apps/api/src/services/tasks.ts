@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { run as runContract, waitReason } from "@company/shared";
 import { commandId, stoppedReceipt } from "../domain/computer.ts";
+import { freeName } from "../domain/file.ts";
 import { STOPPED, UNKNOWN } from "../domain/request.ts";
-import { replyOf } from "../domain/run.ts";
+import { attachedIn, replyOf } from "../domain/run.ts";
 import { stateOf } from "../domain/task.ts";
 import type { Reports } from "../domain/task.ts";
 import type { ThreadJob } from "../repositories/queue.ts";
@@ -110,6 +111,29 @@ export async function resultOfTask({ runs }: WorkspaceRecords, task: Task) {
   return event?.kind === "stopped" ? event.content.text : "You can no longer read this task.";
 }
 
+/**
+ * What the agent of a task attached until its result, as files of the thread that gets the result.
+ * Stays empty when that thread's agent can no longer open the task.
+ */
+async function filesOfTask({ runs, files }: WorkspaceRecords, task: Task, conversationId: string) {
+  const { conversationId: from, resultPosition } = task;
+  if (!from || !resultPosition) {
+    return [];
+  }
+  const saved = await runs.events(from);
+  const attached = attachedIn(saved.filter(({ position }) => position < resultPosition));
+  const taken = await files.names(conversationId);
+  const sent = [];
+  for (const file of attached) {
+    const copy = { ...file, id: randomUUID(), name: freeName(file.name, taken) };
+    if (await files.copy(file.id, copy, conversationId)) {
+      taken.add(copy.name);
+      sent.push(copy);
+    }
+  }
+  return sent;
+}
+
 async function wake(
   records: WorkspaceRecords,
   conversationId: string,
@@ -133,7 +157,12 @@ async function wake(
       });
     } else {
       const state = task.conversationId && task.state === "complete" ? "complete" : "stopped";
-      content.done.push({ ...named, state, text: await resultOfTask(records, task) });
+      content.done.push({
+        ...named,
+        state,
+        text: await resultOfTask(records, task),
+        files: await filesOfTask(records, task, conversationId),
+      });
     }
   }
   await tasks.report(done.map(({ id }) => id));

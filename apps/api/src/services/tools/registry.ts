@@ -16,7 +16,7 @@ import { pageTools } from "./pages.ts";
 import { peopleTools } from "./people.ts";
 import { skillTools } from "./skills.ts";
 import { threadTools } from "./threads.ts";
-import type { RunContext, ToolSpec } from "./tool.ts";
+import type { Outside, RunContext, ToolSpec, Write } from "./tool.ts";
 import { writingTools } from "./writing.ts";
 
 /** Tools that come from one place and share the rule that holds until an editor chooses another. */
@@ -127,10 +127,14 @@ export function toolsFor(
   return offered;
 }
 
-export function prepareWrite(context: RunContext, name: string, input: unknown) {
+export function prepareWrite(
+  context: RunContext,
+  name: string,
+  input: unknown,
+): Write | Outside | null {
   if (isLeftOut(name, input)) {
     return {
-      kind: "write" as const,
+      kind: "write",
       exclusive: false,
       into: null,
       agentIds: [],

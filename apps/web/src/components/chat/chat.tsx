@@ -348,6 +348,7 @@ function Results({
           );
         })}
       </ul>
+      <SentFiles files={done.flatMap(({ files }) => files)} isMine={false} />
     </MessagePrimitive.Root>
   );
 }

@@ -3,7 +3,7 @@ import { BlockList } from "node:net";
 import type { NetworkInterfaceInfo } from "node:os";
 import { stripVTControlCharacters } from "node:util";
 import type { Command, CommandOutput, CommandState, defaultLimits } from "@company/computer";
-import { commandOutcome, threadFile } from "@company/shared";
+import { commandOutcome, FILE_LIMIT, threadFile } from "@company/shared";
 import type { AwaitedCommand, Change, CommandOutcome, ComputerProblem } from "@company/shared";
 import { z } from "zod";
 
@@ -280,6 +280,9 @@ export const WAIT = 600;
 export const wait = z.int().min(0).max(WAIT).default(120);
 /** A person who allows a call sees every character of it, in the order it has. */
 export const visible = /^(?:[^\p{Cc}\p{Cf}\p{Cs}]|[\t\n])*$/u;
+export const filePath = z.string().min(1).max(4000).regex(visible);
+/** Those that go to another agent with one message. */
+export const handedOver = z.array(filePath).max(FILE_LIMIT).default([]);
 export const runInput = z.object({
   command: z.string().min(1).max(100_000).regex(visible),
   wait,

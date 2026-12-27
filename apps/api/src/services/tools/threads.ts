@@ -15,8 +15,10 @@ import { agentFor } from "../../domain/run.ts";
 import type { Reason } from "../../domain/run.ts";
 import { nameFrom } from "../../domain/thread.ts";
 import { OPEN } from "../../repositories/run-records.ts";
+import { sendAsAgent } from "../files.ts";
 import { enterAs } from "../gate.ts";
 import { transition } from "../tasks.ts";
+import { bringFiles, fileIdOf } from "./computer.ts";
 import { prepared, reads, writes } from "./tool.ts";
 import type { Approvable, Call, Outcome, RunContext } from "./tool.ts";
 
@@ -139,7 +141,7 @@ const reasonToWait = (handOffs: number, hasModel: boolean): keyof typeof PAUSED 
  */
 async function prepareMessage(
   call: Call,
-  { threadId, text, wake }: z.output<typeof messageThreadTool.input>,
+  { threadId, text, wake, files }: z.output<typeof messageThreadTool.input>,
 ): Promise<Approvable | string> {
   const { records, job, run, agentId: by } = call;
   if (threadId === job.conversationId) {
@@ -153,6 +155,10 @@ async function prepareMessage(
   if (!found || !latest || !agent) {
     return NO_THREAD;
   }
+  const edge = await tasks.of(threadId);
+  if (files.length > 0 && edge?.callerConversationId !== job.conversationId) {
+    return "Files can only go to a task that you handed over in this thread. Nothing was sent.";
+  }
   const { name } = agent;
   const done = (said: string): Outcome => {
     const output: ChangedThread = {
@@ -163,7 +169,9 @@ async function prepareMessage(
   };
   const send = async (): Promise<Outcome> => {
     const thread = { conversationId: threadId, runId: latest.id };
-    const said = { id: randomUUID(), text, by, for: run.forId, files: [] };
+    const ids = files.map((_, index) => fileIdOf(call, 0, index));
+    const sent = await sendAsAgent(records, by, threadId, ids);
+    const said = { id: randomUUID(), text, by, for: run.forId, files: sent };
     if (!wake) {
       await runs.addNote(thread, { ...said, to: [] });
       return done("Left as a note. Nothing starts.");
@@ -182,7 +190,6 @@ async function prepareMessage(
     }
     const reason = reasonToWait(handOffs, !!(await runs.thread(threadId))?.model);
     // A task that has not ended keeps its request, because its places are counted by it.
-    const edge = await tasks.of(threadId);
     const isTask = edge && !edge.endedAt;
     const requestId = isTask ? latest.requestId : run.requestId;
     await transition(records, threadId, () =>
@@ -210,6 +217,7 @@ async function prepareMessage(
         { name: "Thread", value: found.title },
         { name: "What it starts", value: wake ? `${name} works on it` : "Nothing" },
         { name: "Message", value: text },
+        ...(files.length > 0 ? [{ name: "Files from its computer", value: files.join("\n") }] : []),
       ],
     },
     run: send,
@@ -224,8 +232,9 @@ const messageThread = writes({
   },
   into: ({ threadId }) => threadId,
   description:
-    "Writes into another thread under your name. wake true gives its agent something to do: it starts, or reads this in its next step. wake false leaves a note that starts nothing, for news, reports and thanks. No answer comes back here. For work whose result you need, use delegate. The agent there sees nothing of this conversation, so write a message that stands alone.",
+    "Writes into another thread under your name. wake true gives its agent something to do: it starts, or reads this in its next step. wake false leaves a note that starts nothing, for news, reports and thanks. No answer comes back here. For work whose result you need, use delegate. The agent there sees nothing of this conversation, so write a message that stands alone. To a task that you handed over in this thread, files adds files from your computer, by their paths.",
   input: messageThreadTool.input,
+  bring: (context, { files }) => bringFiles(context, [files]),
   ...prepared(prepareMessage),
 });
 

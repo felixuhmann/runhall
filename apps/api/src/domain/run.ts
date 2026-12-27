@@ -7,6 +7,7 @@ import { estimateTokens, summaryMessage } from "./compaction.ts";
 import type { Placed } from "./compaction.ts";
 import { stoppedReceipt, toldOf } from "./computer.ts";
 import { filesText } from "./file.ts";
+import type { SentFile } from "./file.ts";
 import { CLAIM_LIMIT, HAND_OFFS, REPEATS } from "./limits.ts";
 import { assignment, reports, resultsMessage, taskMessage } from "./task.ts";
 import { changeBy, forModel, lookupOf, resultOf } from "./lookup.ts";
@@ -621,11 +622,18 @@ export function toScreen({
         position,
         kind,
         runId,
-        done: content.done.map(({ taskId, state }) => ({ taskId, state })),
+        done: content.done.map(({ taskId, state, files }) => ({ taskId, state, files })),
         waiting: content.waiting.map(({ taskId }) => taskId),
       };
     case "task":
-      return { position, kind, text: content.text, by: content.by, for: content.for };
+      return {
+        position,
+        kind,
+        text: content.text,
+        by: content.by,
+        for: content.for,
+        files: content.files,
+      };
     case "step":
       return { position, kind, ...replyOf(content.messages) };
     case "summary":
@@ -725,6 +733,14 @@ export function wordsIn({ kind, content }: RunEvent): string {
       return "";
   }
 }
+
+/** What the agent attached to its answers. */
+export const attachedIn = (saved: Array<Saved>): Array<SentFile> =>
+  saved.flatMap(({ event }) => {
+    const change =
+      event.kind === "result" || event.kind === "made" ? changeBy(event.content) : null;
+    return change?.kind === "file" ? [change.file] : [];
+  });
 
 /** What the lookups of a step gave the model, or a call that changed something. */
 export const resultsIn = ({ kind, content }: RunEvent): Array<string> =>

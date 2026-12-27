@@ -172,6 +172,7 @@ As a member, I want to send files with a message so an agent can work with them 
 3. A file is always downloaded and never opened as a page of Runhall.
 4. The agent finds the files in the folder of the thread before its first command and knows where they are.
 5. An agent can attach files from its computer. They stand below its answer, and everyone who sees the thread can download them.
+6. An agent can hand over files from its computer with a task and with a later message to it. I see them in the thread of the task, and the other agent finds them on its own computer. Files that it attaches come back with the result, to me and to the agent that asked.
 
 ## AGENT-15 See and stop what an agent runs on its computer
 

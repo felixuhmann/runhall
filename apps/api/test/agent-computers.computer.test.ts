@@ -264,4 +264,49 @@ describe("the computer of an agent", () => {
     await untilRun(mira, target, "complete");
     await expect(lastOutput(await ask([look]))).resolves.toBe("here\n");
   });
+
+  it("gets files with a task, and the agent that handed it over gets files back", async () => {
+    await clear();
+    const { add, ask, workspaceId } = await agent();
+    const other = await add("Research");
+    const task = {
+      agentId: other.agentId,
+      title: "Count",
+      task: steps(
+        [run("wc -l < inputs/*/sales.csv > lines.txt")],
+        [{ name: "attach_file", input: { path: "lines.txt" } }],
+      ),
+      files: ["sales.csv"],
+    };
+    const target = await ask([
+      [run(String.raw`printf 'a,1\nb,2\n' > sales.csv`)],
+      [{ name: "delegate", input: { tasks: [task] } }],
+    ]);
+    await vi.waitFor(
+      async () => {
+        const { events, run: now } = await read(mira, target);
+        expect(now.status).toBe("complete");
+        expect(events.find(({ kind }) => kind === "results")).toMatchObject({
+          done: [{ state: "complete", files: [{ name: "lines.txt" }] }],
+        });
+      },
+      { timeout: 30_000, interval: 100 },
+    );
+    const look = steps([run("cat inputs/*/lines.txt")]);
+    await mira.ask(endpoints.say, target, { id: randomUUID(), text: look, skills: [], files: [] });
+    await vi.waitFor(async () => expect((await lastOutput(target)).trim()).toBe("2"), {
+      timeout: 30_000,
+      interval: 100,
+    });
+    const third = await askNew(
+      mira,
+      workspaceId,
+      steps([run("ls ~/threads/*/inputs")]),
+      other.agentId,
+    );
+    expect((await lastOutput(third)).trim().split("\n")).toHaveLength(1);
+    await expect(
+      lastOutput(await askNew(mira, workspaceId, steps([run("ls -A")]), other.agentId)),
+    ).resolves.toBe("");
+  });
 });

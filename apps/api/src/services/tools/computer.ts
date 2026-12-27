@@ -3,10 +3,10 @@ import { z } from "zod";
 import {
   commandId,
   commandReceipt,
+  filePath,
   fileReceipt,
   fileRefusal,
   runInput,
-  visible,
   wait,
   WAIT,
 } from "../../domain/computer.ts";
@@ -16,14 +16,14 @@ import { findCommand } from "../computer-commands.ts";
 import { hostOf } from "../computer-host.ts";
 import type { AgentThread, Host } from "../computer-host.ts";
 import { checkCommand, runCommand, stopCommand } from "../computer-work.ts";
-import { attachFile } from "../files.ts";
+import { attachFile, keepFile } from "../files.ts";
 import { enterAs } from "../gate.ts";
 import { outside } from "./tool.ts";
-import type { Dispatch, Outcome, RunContext } from "./tool.ts";
+import type { Bringing, Dispatch, Outcome, RunContext } from "./tool.ts";
 
 const offered = ({ agentId, runtime }: RunContext) => agentId !== null && hostOf(runtime) !== null;
 
-/** For a call of a tool that is `offered`. */
+/** For a call of an agent on a server with computers. */
 function placeIn({ runtime, reader, job, agentId }: RunContext): {
   host: Host;
   thread: AgentThread;
@@ -67,9 +67,14 @@ async function withCommand(
   return outcomeOf(id, command, await work(placeIn(context), key, watching(context, id, command)));
 }
 
-/** Repeating the call attaches the same file and no second one. */
-function fileIdOf({ job, step, call }: Dispatch): string {
-  const hash = createHash("sha256").update(`${job.conversationId} ${step} ${call}`).digest("hex");
+/** Repeating the call uses the same file and no second one. `parts` tell several of a call apart. */
+export function fileIdOf(
+  { job, step, call }: Pick<Dispatch, "job" | "step" | "call">,
+  ...parts: Array<number>
+): string {
+  const hash = createHash("sha256")
+    .update([job.conversationId, step, call, ...parts].join(" "))
+    .digest("hex");
   return z
     .uuid()
     .parse(
@@ -81,6 +86,33 @@ function fileIdOf({ job, step, call }: Dispatch): string {
         hash.slice(20, 32),
       ].join("-"),
     );
+}
+
+/**
+ * Keeps the files of each message that this call sends to other agents, or says which one is missing.
+ * The call finds them by `fileIdOf` with the place of the message and that of the file in it.
+ */
+export async function bringFiles(
+  context: Bringing,
+  messages: Array<Array<string>>,
+): Promise<string | null> {
+  const wanted = messages.flatMap((paths, message) =>
+    paths.map((path, index) => ({ id: fileIdOf(context, message, index), path })),
+  );
+  if (wanted.length === 0) {
+    return null;
+  }
+  if (!hostOf(context.runtime)) {
+    return "You have no computer, so you have no files to send. Nothing was sent.";
+  }
+  const { host, thread } = placeIn(context);
+  for (const file of wanted) {
+    const refused = await keepFile(host, thread, file, context.signal);
+    if (refused !== null) {
+      return `${file.path}: ${refused} Nothing was sent.`;
+    }
+  }
+  return null;
 }
 
 const id = z.string();
@@ -159,7 +191,7 @@ export const computerTools = {
     },
     description:
       "Attaches a file from your computer to your answer, up to 25 MB. A path starts in this thread's folder, like a command. Say in your answer what it is.",
-    input: z.object({ path: z.string().min(1).max(4000).regex(visible) }),
+    input: z.object({ path: filePath }),
     repeats: true,
     card: async (_, { path }) => ({
       title: "Attach a file",

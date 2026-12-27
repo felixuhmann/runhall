@@ -684,7 +684,10 @@ describe("what agents do in other threads", () => {
 
 it("shows which tasks came back where the agent speaks again, also in the middle of its work", () => {
   const taskId = "cccccccc-6f0c-4d0e-9d3b-0a4a3c1f7e11";
-  const back = { kind: "results" as const, done: [{ taskId, state: "complete" as const }] };
+  const back = {
+    kind: "results" as const,
+    done: [{ taskId, state: "complete" as const, files: [] }],
+  };
   const thread = conversation(
     [
       question,

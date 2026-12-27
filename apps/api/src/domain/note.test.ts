@@ -70,7 +70,16 @@ it.each<[string, RunEvent, string]>([
       kind: "results",
       content: {
         waiting: [],
-        done: [{ taskId: JAY, title: "Q4", agent: JAY, state: "complete", text: "Costs fell" }],
+        done: [
+          {
+            taskId: JAY,
+            title: "Q4",
+            agent: JAY,
+            state: "complete",
+            text: "Costs fell",
+            files: [],
+          },
+        ],
       },
     },
     "summary",

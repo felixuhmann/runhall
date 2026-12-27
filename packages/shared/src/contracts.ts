@@ -604,13 +604,13 @@ const startedSkills = z.array(runSkill);
  * wrote into the thread, `for` is the person it works for. Otherwise it is null.
  */
 export const conversationEvent = z.discriminatedUnion("kind", [
-  z.object({ position, kind: z.literal("task"), text: z.string(), by: id, for: id }),
+  z.object({ position, kind: z.literal("task"), text: z.string(), by: id, for: id, files }),
   /** The tasks of the run `runId` whose results came back here, and those that still wait. */
   z.object({
     position,
     kind: z.literal("results"),
     runId: id,
-    done: z.array(z.object({ taskId: id, state: z.enum(["complete", "stopped"]) })),
+    done: z.array(z.object({ taskId: id, state: z.enum(["complete", "stopped"]), files })),
     waiting: z.array(id),
   }),
   /** A call that changes something has ended. Null when the change shows elsewhere or not at all. */

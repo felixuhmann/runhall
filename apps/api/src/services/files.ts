@@ -93,19 +93,27 @@ async function readUpTo(answer: Response, limit: number): Promise<Buffer<ArrayBu
   return Buffer.concat(chunks);
 }
 
-/**
- * Takes a file from the computer of an agent into its thread, where everyone who sees the thread can
- * download it. `id` is new for each file and stays the same when this is repeated. Then the first one
- * is kept, also when the file has changed since.
- */
-export async function attachFile(
+/** Puts files that an agent added into a thread and says their names there. */
+export const sendAsAgent = (
+  records: WorkspaceRecords,
+  agentId: string,
+  conversationId: string,
+  ids: Array<string>,
+): Promise<Array<ThreadFile>> =>
+  records.signingAs(agentId, async () => {
+    const sent = await filesToSend(records, agentId, conversationId, ids);
+    await records.files.send(conversationId, sent);
+    return sent;
+  });
+
+/** A path starts in the folder of the thread, like a command. */
+async function readFile(
   host: Host,
   thread: AgentThread,
-  { id, path }: { id: string; path: string },
+  path: string,
   signal: AbortSignal,
-): Promise<{ file: ThreadFile } | { refused: string }> {
-  const { agentId, conversationId } = thread;
-  const query = new URLSearchParams({ path: pathIn(conversationId, path) }).toString();
+): Promise<{ name: string; content: Buffer<ArrayBuffer>; home: Date } | { refused: string }> {
+  const query = new URLSearchParams({ path: pathIn(thread.conversationId, path) }).toString();
   const request = { method: "GET", path: "/files?" + query } as const;
   const reached = await reach(host, placeOf(thread), request, signal);
   if ("off" in reached) {
@@ -119,17 +127,60 @@ export async function attachFile(
   if (!content) {
     return { refused: "This file is larger than 25 MB, so it cannot be attached." };
   }
-  return inThread(host, thread, (records) =>
-    records.signingAs(agentId, async () => {
-      const { files } = records;
-      await files.add({ id, name: safeName(path), content, by: agentId, copiedTo: computer.home });
-      const attached = await filesToSend(records, agentId, conversationId, [id]);
-      await files.send(conversationId, attached);
-      const [file] = attached;
-      if (!file) {
-        throw new Problem("not_found");
-      }
-      return { file };
-    }),
-  );
+  return { name: safeName(path), content, home: computer.home };
+}
+
+/**
+ * Takes a file from the computer of an agent into its thread, where everyone who sees the thread can
+ * download it. `id` is new for each file and stays the same when this is repeated. Then the first one
+ * is kept, also when the file has changed since.
+ */
+export async function attachFile(
+  host: Host,
+  thread: AgentThread,
+  { id, path }: { id: string; path: string },
+  signal: AbortSignal,
+): Promise<{ file: ThreadFile } | { refused: string }> {
+  const { agentId, conversationId } = thread;
+  const found = await readFile(host, thread, path, signal);
+  if ("refused" in found) {
+    return found;
+  }
+  const { name, content, home } = found;
+  return inThread(host, thread, async (records) => {
+    await records.signingAs(agentId, () =>
+      records.files.add({ id, name, content, by: agentId, copiedTo: home }),
+    );
+    const [file] = await sendAsAgent(records, agentId, conversationId, [id]);
+    if (!file) {
+      throw new Problem("not_found");
+    }
+    return { file };
+  });
+}
+
+/**
+ * Keeps a file from the computer of an agent until it is sent to another thread, and returns why it
+ * cannot. Repeating this with the same `id` keeps the first one, also when the file has changed or
+ * is gone.
+ */
+export async function keepFile(
+  host: Host,
+  thread: AgentThread,
+  { id, path }: { id: string; path: string },
+  signal: AbortSignal,
+): Promise<string | null> {
+  const { agentId } = thread;
+  const inFiles = <T>(work: (files: WorkspaceRecords["files"]) => Promise<T>) =>
+    inThread(host, thread, (records) => records.signingAs(agentId, () => work(records.files)));
+  if (await inFiles((files) => files.find(id))) {
+    return null;
+  }
+  const found = await readFile(host, thread, path, signal);
+  if ("refused" in found) {
+    return found.refused;
+  }
+  const { name, content } = found;
+  await inFiles((files) => files.add({ id, name, content, by: agentId }));
+  return null;
 }

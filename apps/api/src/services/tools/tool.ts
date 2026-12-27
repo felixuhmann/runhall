@@ -33,6 +33,8 @@ export interface Call extends RunContext {
   records: WorkspaceRecords;
   run: NonNullable<Awaited<ReturnType<WorkspaceRecords["runs"]["hold"]>>>;
   step: number;
+  /** Which call of its step it is, from 1. */
+  call: number;
   toolCallId: string;
 }
 
@@ -81,12 +83,20 @@ type Does<Result> = (call: Call) => Promise<Result>;
 /** A string instead of a card is an answer for the model, when there is nothing to decide about. */
 type Shows<Shown extends Card = Card> = Does<Shown | string>;
 
+/** What a call can know before the transaction that saves it. */
+export type Bringing = RunContext & Pick<Dispatch, "step" | "call" | "signal">;
+
 /** Without a card it always runs. A question has only the card. */
 export type Write = {
   kind: "write";
   exclusive: boolean;
   /** Another thread that the call writes into. */
   into: string | null;
+  /**
+   * Gets what the call needs from a computer, before its card or its transaction. It can happen more
+   * than once for one call. A string is an answer for the model, and then the call does nothing.
+   */
+  bring?: ((context: Bringing) => Promise<string | null>) | undefined;
   /** Those that the input names, and null for the calling one. They stay as they are until it is saved. */
   agentIds: Array<string | null>;
   /** Whether it saves the calling agent, which takes the lock on it alone, ahead of that on its rule. */
@@ -202,6 +212,7 @@ export const writes = <Input>({
   into,
   agentIds,
   savesAgent = false,
+  bring,
   card,
   run,
   ...definition
@@ -211,6 +222,7 @@ export const writes = <Input>({
   into?: (input: Input) => string;
   agentIds?: (input: Input) => Write["agentIds"];
   savesAgent?: boolean;
+  bring?: (context: Bringing, input: Input) => Promise<string | null>;
   /** Takes the locks that a change of what it shows needs, so that nothing changes before `run`. */
   card: With<Input, Approvable | string>;
   run: With<Input, Outcome>;
@@ -221,6 +233,7 @@ export const writes = <Input>({
     into: into?.(input) ?? null,
     agentIds: agentIds?.(input) ?? [],
     savesAgent,
+    bring: bring && ((context) => bring(context, input)),
     card: (call) => card(call, input),
     run: (call) => run(call, input),
   }));

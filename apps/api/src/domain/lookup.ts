@@ -9,7 +9,7 @@ import {
 import type { Change, Lookup } from "@company/shared";
 import { z } from "zod";
 import { foundSkills, skillLookup } from "./skill-use.ts";
-import { changeIn, receiptIn } from "./computer.ts";
+import { changeIn, handedOver, receiptIn } from "./computer.ts";
 import { isConnected } from "./connected.ts";
 import { DIFFERS, UNKNOWN } from "./request.ts";
 
@@ -99,7 +99,12 @@ export const readThreadTool = {
 };
 const message = z.string().trim().min(1);
 export const messageThreadTool = {
-  input: z.object({ threadId, text: message, wake: z.boolean() }),
+  input: z.object({
+    threadId,
+    text: message,
+    wake: z.boolean(),
+    files: handedOver,
+  }),
 };
 export const startThreadTool = {
   input: z.object({ agentId: z.uuid().optional(), text: message }),

@@ -12,7 +12,7 @@ import {
   untilBlocked,
   untilRun,
 } from "./harness.ts";
-import type { Person } from "./harness.ts";
+import type { Person, Target } from "./harness.ts";
 import { noticeLostWorkersAfter, startWorkerProcess } from "./worker-process.ts";
 
 let mira: Person;
@@ -64,21 +64,22 @@ it.each([
   },
 );
 
-it("a worker that dies after it attached a file leaves one file", { timeout: 90_000 }, async () => {
-  const { computer, first, workspaceId, ask, kinds } = await office();
-  computer.files.set("report.csv", Buffer.from("a,b"));
-  // The file is in the thread, and the result that says so waits for this lock.
+/** Makes the worker wait right before it saves the result of a call, and ends it there. */
+async function dieBeforeResult(
+  { first, workspaceId }: Pick<Awaited<ReturnType<typeof office>>, "first" | "workspaceId">,
+  ask: () => Promise<Target>,
+): Promise<Target> {
   await unrestricted(async (tx) => {
-    await tx.$executeRaw`CREATE FUNCTION attached() RETURNS trigger LANGUAGE plpgsql AS $$
+    await tx.$executeRaw`CREATE FUNCTION before_result() RETURNS trigger LANGUAGE plpgsql AS $$
       BEGIN PERFORM pg_advisory_xact_lock(4900); RETURN NEW; END $$`;
-    await tx.$executeRaw`CREATE TRIGGER attached BEFORE INSERT ON event FOR EACH ROW
-      WHEN (NEW.kind = 'result') EXECUTE FUNCTION attached()`;
+    await tx.$executeRaw`CREATE TRIGGER before_result BEFORE INSERT ON event FOR EACH ROW
+      WHEN (NEW.kind = 'result') EXECUTE FUNCTION before_result()`;
   });
   try {
-    const target = await db.$transaction(
+    return await db.$transaction(
       async (tx) => {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(4900)`;
-        const asked = await ask([{ name: "attach_file", input: { path: "~/report.csv" } }]);
+        const asked = await ask();
         await vi.waitFor(() => untilBlocked(tx), 30_000);
         expect((await stored(workspaceId)).files).toHaveLength(1);
         await first.end("SIGKILL");
@@ -86,20 +87,58 @@ it("a worker that dies after it attached a file leaves one file", { timeout: 90_
       },
       { timeout: 40_000 },
     );
-    await vi.waitFor(() => expect(kinds()).resolves.toEqual(["sent"]));
-    await startWorkerProcess();
-    expect(changes(await untilRun(mira, target, "complete"))).toMatchObject([
-      { kind: "file", file: { name: "report.csv" } },
-    ]);
-    expect((await stored(workspaceId)).files).toHaveLength(1);
-    await expect(kinds()).resolves.toEqual(["sent", "result"]);
   } finally {
     await unrestricted(async (tx) => {
-      await tx.$executeRaw`DROP TRIGGER attached ON event`;
-      await tx.$executeRaw`DROP FUNCTION attached()`;
+      await tx.$executeRaw`DROP TRIGGER before_result ON event`;
+      await tx.$executeRaw`DROP FUNCTION before_result()`;
     });
   }
+}
+
+it("a worker that dies after it attached a file leaves one file", { timeout: 90_000 }, async () => {
+  const its = await office();
+  const { computer, workspaceId, ask, kinds } = its;
+  computer.files.set("report.csv", Buffer.from("a,b"));
+  const target = await dieBeforeResult(its, () =>
+    ask([{ name: "attach_file", input: { path: "~/report.csv" } }]),
+  );
+  await vi.waitFor(() => expect(kinds()).resolves.toEqual(["sent"]));
+  await startWorkerProcess();
+  expect(changes(await untilRun(mira, target, "complete"))).toMatchObject([
+    { kind: "file", file: { name: "report.csv" } },
+  ]);
+  expect((await stored(workspaceId)).files).toHaveLength(1);
+  await expect(kinds()).resolves.toEqual(["sent", "result"]);
 });
+
+it(
+  "a worker that dies while it hands over a file leaves one task with one file",
+  { timeout: 90_000 },
+  async () => {
+    const its = await office();
+    const { computer, workspaceId, ask } = its;
+    computer.files.set("report.csv", Buffer.from("a,b"));
+    const task = { title: "Sum", task: "Sum it up.", files: ["~/report.csv"] };
+    const target = await dieBeforeResult(its, () =>
+      ask([{ name: "delegate", input: { tasks: [task] } }]),
+    );
+    expect((await stored(workspaceId)).tasks).toEqual([]);
+    // The next worker does not need the computer for it again.
+    computer.files.delete("report.csv");
+    await startWorkerProcess();
+    await vi.waitFor(
+      async () => {
+        const { tasks, run: now } = await read(mira, target);
+        expect(tasks).toMatchObject([{ state: "complete" }]);
+        expect(now.status).toBe("complete");
+      },
+      { timeout: 60_000, interval: 100 },
+    );
+    const { tasks, files, log } = await stored(workspaceId);
+    expect(files).toMatchObject([{ name: "report.csv", conversationId: tasks[0]?.conversationId }]);
+    expect(log.filter(({ kind }) => kind === "task")).toHaveLength(1);
+  },
+);
 
 it("Stop ends a command whose worker is gone", { timeout: 90_000 }, async () => {
   const { computer, first, ask } = await office();

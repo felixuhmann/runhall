@@ -628,7 +628,14 @@ describe("tool results saved after a step", () => {
     kind: "results",
     content: {
       done: [
-        { taskId: "one", agent: JAY, state: "complete", title: "Figures", text: "Sales rose." },
+        {
+          taskId: "one",
+          agent: JAY,
+          state: "complete",
+          title: "Figures",
+          text: "Sales rose.",
+          files: [],
+        },
       ],
       waiting: [],
     },

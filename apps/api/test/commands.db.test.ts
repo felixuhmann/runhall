@@ -448,6 +448,150 @@ describe.concurrent("the settings of an agent", () => {
   });
 });
 
+/** Two agents of Mira, each with a computer of its own. */
+async function two() {
+  const its = await office();
+  const { workspaceId, model } = its;
+  const other = { computer: await controlServer(), agentId: randomUUID() };
+  await mira.ask(
+    endpoints.createAgent,
+    { workspaceId, agentId: other.agentId },
+    {
+      name: "Research",
+      face: "📊",
+      instructions: "Count.",
+      model,
+      skillIds: [],
+      access: { kind: "private" },
+    },
+  );
+  const place = { workspaceId, agentId: other.agentId, userId: mira.id };
+  await giveComputer(place, other.computer.port);
+  its.computer.files.set("may.csv", Buffer.from("a,1"));
+  return { ...its, other };
+}
+/** The files that a computer has in the folder of a thread, without the short ID of each. */
+const inputs = ({ files }: ControlServer, { conversationId }: Target) =>
+  [...files.keys()].flatMap((path) => {
+    const name = new RegExp(`^threads/${conversationId}/inputs/[^/]+/(.*)$`, "u").exec(path)?.[1];
+    return name === undefined ? [] : [name];
+  });
+
+const write = ({ conversationId: threadId }: Target) => {
+  const text = steps([run("echo more")]);
+  return { name: "message_thread", input: { threadId, text, wake: true, files: ["~/may.csv"] } };
+};
+/** What a task brought back. */
+const untilBack = (target: Target) =>
+  vi.waitFor(
+    async () => {
+      const { events, run: now } = await read(mira, target);
+      const back = events.flatMap((it) => (it.kind === "results" ? it.done : []));
+      expect([now.status, back.length]).toEqual(["complete", 1]);
+      return back.flatMap(({ files }) => files);
+    },
+    { timeout: 15_000, interval: 50 },
+  );
+const firstTask = async (target: Target) => ({
+  workspaceId: target.workspaceId,
+  conversationId: (await read(mira, target)).tasks[0]?.conversationId ?? "",
+});
+
+describe.concurrent("files for another agent", () => {
+  it("go with the task and come back with its result, and no other thread has them", async () => {
+    const { computer, workspaceId, ask, other } = await two();
+    other.computer.files.set("sum.csv", Buffer.from("sum"));
+    const task = {
+      agentId: other.agentId,
+      title: "Sum",
+      task: steps([run("echo sum")], [attach("~/sum.csv")]),
+      files: ["~/may.csv", "~/may.csv"],
+    };
+    const target = await ask([hand(task)]);
+    const back = await untilBack(target);
+    const below = await firstTask(target);
+    const given = (await read(mira, below)).events[0];
+    const sent = given?.kind === "task" ? given.files : [];
+    expect(sent.map(({ name }) => name)).toEqual(["may.csv", "may 2.csv"]);
+    expect(back.map(({ name }) => name)).toEqual(["sum.csv"]);
+    expect(inputs(other.computer, below)).toEqual(["may.csv", "may 2.csv"]);
+    expect(JSON.stringify(requestsAbout(below.conversationId).at(-1)?.body)).toContain(
+      `inputs/${sent[0]?.id.slice(0, 8)}/may.csv (3 bytes)`,
+    );
+
+    await say(mira, target, steps([run("echo more")]));
+    await until(() => expect(inputs(computer, target)).toEqual(["sum.csv"]));
+    const third = await askNew(mira, workspaceId, steps([run("echo third")]), other.agentId);
+    await untilRun(mira, third, "complete");
+    expect(inputs(other.computer, third)).toEqual([]);
+
+    await join(mira, workspaceId, ana);
+    for (const { id: fileId } of [...sent, ...back]) {
+      const place = { workspaceId, fileId };
+      expect((await mira.call(endpoints.downloadFile, place, null)).status).toBe(200);
+      expect((await ana.call(endpoints.downloadFile, place, null)).status).toBe(404);
+    }
+  });
+
+  it("stop the whole call when one is missing, and the agent reads which", async () => {
+    const { ask, other } = await two();
+    const task = { agentId: other.agentId, title: "Sum", task: "Sum it up." };
+    const tasks = [
+      { ...task, files: ["~/may.csv"] },
+      { ...task, files: ["~/june.csv"] },
+    ];
+    const target = await ask([{ name: "delegate", input: { tasks } }]);
+    await expect(toldIn(target)).resolves.toEqual([
+      "~/june.csv: No file june.csv. Nothing was sent.",
+    ]);
+    expect((await read(mira, target)).tasks).toEqual([]);
+  });
+
+  it("stand on the card, and what was there then is what goes", async () => {
+    const { computer, workspaceId, ask, other, setRule } = await two();
+    await setRule("delegate", "ask");
+    const task = { agentId: other.agentId, title: "Sum", task: "Sum it up.", files: ["~/may.csv"] };
+    const target = await ask([hand(task)]);
+    const { requests } = await untilRun(mira, target, "complete");
+    const requestId = requests[0]?.id ?? "";
+    const place = { workspaceId, requestId };
+    await expect(mira.ask(endpoints.requestContent, place, null)).resolves.toMatchObject({
+      fields: [{ value: "Sum it up.\n\nFiles from its computer:\n~/may.csv" }],
+    });
+    computer.files.set("may.csv", Buffer.from("changed"));
+    await mira.ask(endpoints.decide, place, { decision: "allow", allowance: "once" });
+    await until(async () => {
+      const [file] = (await stored(workspaceId)).files;
+      expect(file).toMatchObject({ name: "may.csv", size: 3 });
+      expect(file?.conversationId).toBe((await read(mira, target)).tasks[0]?.conversationId);
+    });
+  });
+
+  it("go with a message into the task too, and into no other thread", async () => {
+    const { workspaceId, ask, other } = await two();
+    const task = { agentId: other.agentId, title: "Sum", task: steps([run("echo sum")]) };
+    const target = await ask([hand(task)]);
+    await untilBack(target);
+    const below = await firstTask(target);
+    const others = await askNew(mira, workspaceId, "Hello", other.agentId);
+    await untilRun(mira, others, "complete");
+
+    await say(mira, target, steps([write(below)], [write(others)]));
+    await until(() => expect(inputs(other.computer, below)).toEqual(["may.csv"]));
+    await until(async () =>
+      expect((await toldIn(target)).at(-1)).toBe(
+        "Files can only go to a task that you handed over in this thread. Nothing was sent.",
+      ),
+    );
+    const { events } = await read(mira, below);
+    const sent = events.flatMap((it) => (it.kind === "question" ? it.files : []));
+    expect(sent).toMatchObject([{ name: "may.csv", size: 3 }]);
+    expect(
+      (await read(mira, others)).events.filter(({ kind }) => kind === "question"),
+    ).toHaveLength(1);
+  });
+});
+
 describe.concurrent("a file that an agent attaches", () => {
   it("stands below its answer, and everyone in the thread can download it", async () => {
     const { computer, workspaceId, ask } = await office();

@@ -171,6 +171,17 @@ const isAsShown = (card: Card, shown: Pick<Due, "title" | "content" | "plan">) =
   (!card.plan || isSame(approvedPlan.parse(shown.plan), card.plan)) &&
   isDeepStrictEqual(requestContent.parse(card.content), requestContent.parse(shown.content));
 
+/** Says why the call cannot do anything, instead of a card too. */
+const answering = (output: string): Write => ({
+  kind: "write",
+  exclusive: false,
+  into: null,
+  agentIds: [],
+  savesAgent: false,
+  card: async () => output,
+  run: async () => ({ output, isDone: false }),
+});
+
 const refuse = (output: string): Answer => ({ kind: "made", output, isDone: false, hasRun: false });
 
 /** Runs an allowed call, or says why it does not run. */
@@ -221,9 +232,20 @@ async function settleOne(
   const approved = item.kind === "approved";
   const tool = approved ? item.tool : item.toolName;
   const version = approved ? item.run.agentVersion : context.version;
-  const write = connected
+  const planned = connected
     ? connectedCall(connected, input, claim, version)
     : prepareWrite(context, tool, input);
+  const missing =
+    planned?.kind === "write" && planned.bring
+      ? await planned.bring({ ...context, step, call }).catch((error: unknown) => {
+          // Nothing is done below once the run is lost.
+          if (signal.aborted) {
+            return null;
+          }
+          throw error;
+        })
+      : null;
+  const write = missing === null ? planned : answering(missing);
   const repeats = write?.kind === "outside" && write.repeats;
   const state = (records: WorkspaceRecords) =>
     records.runs.callState(job.conversationId, item, approved);
@@ -306,7 +328,7 @@ async function settleOne(
           await save(records, unknown);
           return "saved" as const;
         }
-        const entered = { ...context, records, run, step, toolCallId };
+        const entered = { ...context, records, run, step, call, toolCallId };
         const next = approved
           ? await runDue(entered, item, write)
           : await settle(entered, item, write, connected);

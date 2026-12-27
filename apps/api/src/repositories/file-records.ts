@@ -74,6 +74,13 @@ export function fileRecords(tx: Transaction, workspaceId: string) {
       }
     },
 
+    /** Adds the same bytes to another thread, for whoever acts. False when they cannot see the file. */
+    copy: async (from: string, { id, name }: Omit<SentFile, "size">, conversationId: string) =>
+      (await tx.$executeRaw`
+        INSERT INTO "file" ("workspace_id", "id", "conversation_id", "name", "size", "content", "by")
+        SELECT "workspace_id", ${id}::uuid, ${conversationId}::uuid, ${name}, "size", "content", scope_actor()
+        FROM "file" WHERE "workspace_id" = ${workspaceId}::uuid AND "id" = ${from}::uuid`) === 1,
+
     /** Those in a thread that the computer with this home folder has no copy of, oldest first. */
     uncopied: (conversationId: string, home: Date) =>
       tx.file.findMany({

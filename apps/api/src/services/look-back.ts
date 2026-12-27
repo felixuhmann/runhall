@@ -162,7 +162,14 @@ async function look({
       // nothing.
       const output = await inRecords(async (records) => {
         const run = await records.runs.hold(conversationId);
-        const call = run && { ...context, records, run, step: 0, toolCallId };
+        const call = run && {
+          ...context,
+          records,
+          run,
+          step: 0,
+          call: results.length + 1,
+          toolCallId,
+        };
         return call &&
           write?.kind === "write" &&
           write.card &&
