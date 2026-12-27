@@ -188,6 +188,7 @@ export async function pickModel(page: Page, workspace: string, model: string) {
   expect(added.saved).toBe(true);
   const choice = { connectionId: target.connectionId, model };
   await callApi(page, endpoints.setAskModel, target, choice);
+  return choice;
 }
 
 /** Tells what one test writes from the same words in another. Too short to be what a model searches for. */

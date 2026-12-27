@@ -1,3 +1,4 @@
+import { guardedFetch } from "guarded-fetch";
 import { RUN_LIMITS } from "../domain/limits.ts";
 import { openDatabase } from "../repositories/database.ts";
 import type { Database } from "../repositories/database.ts";
@@ -22,6 +23,8 @@ export interface RuntimeOptions {
   /** The least milliseconds an answer takes that could otherwise reveal an account by its speed. */
   answerDelay?: number;
   limits?: Partial<typeof RUN_LIMITS>;
+  /** Tests set it to answer in place of GitHub. */
+  gitHubMirror?: string | undefined;
 }
 
 export interface Runtime {
@@ -32,6 +35,8 @@ export interface Runtime {
   encryptionSecret: string;
   modelFetch: ModelFetch;
   limits: typeof RUN_LIMITS;
+  /** Downloads repositories. It reaches nothing but GitHub. */
+  gitHub: typeof guardedFetch;
   privateModelOrigins: Array<string>;
 }
 
@@ -41,6 +46,15 @@ export interface Actor {
   name: string;
   email: string;
 }
+
+/** Sends what would go to GitHub to another server. */
+const mirrored =
+  (origin: string): typeof guardedFetch =>
+  (url, options) =>
+    fetch(
+      new URL(new URL(url).pathname, origin),
+      options?.signal ? { signal: options.signal } : {},
+    );
 
 export function createRuntime(options: RuntimeOptions): Runtime {
   const { baseUrl, encryptionSecret, mailer, privateModelOrigins } = options;
@@ -65,6 +79,7 @@ export function createRuntime(options: RuntimeOptions): Runtime {
     encryptionSecret,
     modelFetch,
     limits,
+    gitHub: options.gitHubMirror ? mirrored(options.gitHubMirror) : guardedFetch,
     privateModelOrigins,
   };
 }

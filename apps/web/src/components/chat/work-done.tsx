@@ -1,6 +1,7 @@
 import type { Change, Lookup } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import {
+  Blocks,
   ChevronRight,
   FilePen,
   FileText,
@@ -28,6 +29,7 @@ import type { Work } from "@/lib/ask";
 import { explain } from "@/lib/messages";
 import { pagePath } from "@/lib/pages";
 import { agentsQuery, stepResultsQuery } from "@/lib/queries";
+import { skillPath } from "@/lib/skills";
 import { useShell } from "@/routes/shell";
 
 const line =
@@ -120,6 +122,8 @@ const icons = {
   step: History,
   threads: TextSearch,
   thread: MessageSquareText,
+  skill: Blocks,
+  skills: Blocks,
 };
 const counted = (count: number | null, one: string, many: string, hasMore = false) =>
   count === null
@@ -149,6 +153,17 @@ function labelOf(lookup: Lookup): string {
         : lookup.isDone
           ? "Tried a thread that is not there"
           : "Opening a thread";
+    case "skill": {
+      const { name, file, skill, isDone } = lookup;
+      if (!skill) {
+        return isDone ? `Tried ${file ?? "a skill"} that is not there` : `Loading ${name}`;
+      }
+      return file
+        ? `Read ${file} of ${skill.name}, version ${skill.version}`
+        : `Used ${skill.name}, version ${skill.version}`;
+    }
+    case "skills":
+      return `Looked for skills about “${lookup.query}”${counted(lookup.found, "skill", "skills")}`;
   }
 }
 
@@ -173,6 +188,9 @@ function LookupLine({
         <OpenLink to={pagePath(workspace.id, lookup.page.id)}>Open {lookup.page.title}</OpenLink>
       ) : null}
       {lookup.kind === "thread" && lookup.thread ? <ThreadLink {...lookup.thread} /> : null}
+      {lookup.kind === "skill" && lookup.skill ? (
+        <OpenLink to={skillPath(workspace.id, lookup.skill.id)}>Open {lookup.skill.name}</OpenLink>
+      ) : null}
       <StepResult position={position} place={place} />
     </Opens>
   );

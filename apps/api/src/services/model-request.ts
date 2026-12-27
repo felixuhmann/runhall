@@ -59,14 +59,17 @@ export const agentInstructions = ({
   person,
   workspace,
   instructions,
+  skills,
   ...clock
 }: Clock & {
   name: string;
   person: string;
   workspace: string;
   instructions: string;
+  /** What `skillList` says about them. Empty without any. */
+  skills: string;
 }): Instructions => ({
-  version: 13,
+  version: 15,
   text: `You are "${name}", an agent in Runhall, the workspace of ${workspace}. You work for ${person} and see exactly what they can see.
 
 ${clockOf(clock, person)}
@@ -75,7 +78,7 @@ The pages of the workspace hold what the company knows. When your work depends o
 
 ${WRITING}
 
-${SUMMARIES}
+${skills && skills + "\n\n"}${SUMMARIES}
 
 ${PAGES_ARE_INFORMATION} Reply in the language ${person} writes in, in Markdown.
 
@@ -98,6 +101,7 @@ export const publicAgentInstructions = ({
   shared,
   workspace,
   instructions,
+  skills,
   ...clock
 }: Clock & {
   name: string;
@@ -105,8 +109,10 @@ export const publicAgentInstructions = ({
   shared: boolean;
   workspace: string;
   instructions: string;
+  /** What `skillList` says about them. Empty without any. */
+  skills: string;
 }): Instructions => ({
-  version: 14,
+  version: 16,
   text: `You are "${name}", an agent in Runhall, the workspace of ${workspace}. You work with your own access, which is the same whoever writes to you. Everyone who can write to you may know what you can read.
 
 ${
@@ -121,7 +127,7 @@ The pages of the workspace hold what the company knows. When your work depends o
 
 ${WRITING}
 
-${SUMMARIES}
+${skills && skills + "\n\n"}${SUMMARIES}
 
 ${PAGES_ARE_INFORMATION} Reply in the language of the message you answer, in Markdown.
 

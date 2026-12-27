@@ -8,7 +8,6 @@ import type {
   SaveAgentInput,
 } from "@company/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { cn } from "cn";
 import {
   Check,
   ChevronRight,
@@ -30,6 +29,7 @@ import { AgentRolesFields, useAccessWith } from "@/components/agent-roles";
 import { AgentTools } from "@/components/agent-tools";
 import { LinkButton, PendingButton } from "@/components/buttons";
 import { Confirm } from "@/components/confirm";
+import { bringIntoView, Conflict } from "@/components/conflict";
 import { ErrorText, Loaded } from "@/components/feedback";
 import { LeaveGuard } from "@/components/leave-guard";
 import { AgentFace, PersonAvatar } from "@/components/names";
@@ -38,7 +38,7 @@ import { Screen } from "@/components/screen";
 import { ShareDialog } from "@/components/share-dialog";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
   Item,
@@ -235,7 +235,8 @@ function General({ agent, isGone, onDraft }: TabProps) {
         </ErrorText>
       ) : isBehind ? (
         <Conflict
-          agent={agent}
+          what="agent"
+          path={agentSettingsPath(workspace.id, agent.id)}
           onDiscard={() => {
             change.reset();
             setWritten(null);
@@ -246,6 +247,7 @@ function General({ agent, isGone, onDraft }: TabProps) {
       <AgentForm
         isReadOnly={isGone}
         values={values}
+        isPublic={agent.access.kind === "public"}
         onChange={(part) => {
           setWritten({ on: edit?.on ?? agent, values: { ...values, ...part } });
         }}
@@ -315,51 +317,6 @@ function CopyAsPublic({ agent }: { agent: Agent }) {
         />
       ) : null}
     </Item>
-  );
-}
-
-/** Save is below the form and the conflict above it, so the screen moves to it once. */
-const bringIntoView = (alert: HTMLElement | null) => alert?.scrollIntoView({ block: "center" });
-
-/** Saving over a newer version names what is on screen, so a later one is never lost unseen. */
-function Conflict({
-  agent,
-  onDiscard,
-  onOverwrite,
-}: {
-  agent: Agent;
-  onDiscard: () => void;
-  onOverwrite: () => void;
-}) {
-  const { workspace } = useShell();
-  return (
-    <Alert ref={bringIntoView} variant="destructive">
-      <AlertTitle>Someone else changed this agent</AlertTitle>
-      <AlertDescription>
-        <p>
-          Your changes are still here and are not saved. Compare the two, and copy over what you
-          want to keep.
-        </p>
-        <div className="flex flex-wrap gap-2">
-          <a
-            href={agentSettingsPath(workspace.id, agent.id)}
-            target="_blank"
-            rel="noreferrer"
-            className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
-          >
-            Open the newer one in a new tab
-          </a>
-          <Button variant="outline" size="sm" onClick={onDiscard}>
-            <Undo2 aria-hidden data-icon="inline-start" />
-            Discard my changes
-          </Button>
-          <Button variant="destructive" size="sm" onClick={onOverwrite}>
-            <Save aria-hidden data-icon="inline-start" />
-            Save over it
-          </Button>
-        </div>
-      </AlertDescription>
-    </Alert>
   );
 }
 
@@ -716,8 +673,8 @@ function Versions({ agent }: { agent: Agent }) {
   return (
     <div className="grid gap-4">
       <p className="text-sm text-muted-foreground">
-        New instructions or another model make a new version. Restoring an old one adds it again as
-        the newest, so nothing is lost.
+        New instructions, another model or other skills make a new version. Restoring an old one
+        adds it again as the newest, so nothing is lost.
       </p>
       <Loaded query={query}>
         {(versions) => (
@@ -741,7 +698,7 @@ function Versions({ agent }: { agent: Agent }) {
 
 function VersionItem({
   agent,
-  version: { number, instructions, model, by, at },
+  version: { number, instructions, model, skillIds, by, at },
   same,
 }: {
   agent: Agent;
@@ -767,6 +724,9 @@ function VersionItem({
         </ItemTitle>
         <ItemDescription className="wrap-anywhere">
           {by}, {formatInstant(at)} · {model?.model ?? "No model"}
+          {skillIds.length > 0
+            ? ` · ${skillIds.length === 1 ? "1 skill" : `${skillIds.length} skills`}`
+            : null}
           {same ? ` · Same as version ${same.number}` : null}
         </ItemDescription>
       </ItemContent>

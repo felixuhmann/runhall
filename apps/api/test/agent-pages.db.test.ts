@@ -77,6 +77,7 @@ async function create(
 ) {
   const target = { workspaceId, agentId: randomUUID() };
   await maker.ask(endpoints.createAgent, target, {
+    skillIds: [],
     name,
     face,
     instructions: "Write reports.",
@@ -93,7 +94,12 @@ async function threadWith(
   shared = false,
 ) {
   const target = { workspaceId, conversationId: randomUUID() };
-  await asker.ask(endpoints.ask, target, { agentId, shared, question: "Write a report" });
+  await asker.ask(endpoints.ask, target, {
+    skills: [],
+    agentId,
+    shared,
+    question: "Write a report",
+  });
   await untilRun(asker, target, "complete");
   return target;
 }

@@ -15,11 +15,16 @@ export const agentNotePath = (workspaceId: string, agentId: string) =>
   `${agentPath(workspaceId, agentId)}/note`;
 
 /** What someone edits. */
-export const inputOf = ({ name, face, newest: { instructions, model } }: Agent): AgentInput => ({
+export const inputOf = ({
+  name,
+  face,
+  newest: { instructions, model, skillIds },
+}: Agent): AgentInput => ({
   name,
   face,
   instructions,
   model,
+  skillIds,
 });
 
 /** The words in it, as text to copy. */
@@ -31,11 +36,16 @@ export const baseOf = ({ name, face, newest }: Agent) => ({ version: newest.numb
 export const isSameModel = (one: AskModel | null, other: AskModel | null) =>
   one?.connectionId === other?.connectionId && one?.model === other?.model;
 
-/** Whether two versions make an agent work the same way. */
-export const isSameWork = (
-  one: Pick<AgentInput, "instructions" | "model">,
-  other: Pick<AgentInput, "instructions" | "model">,
-) => one.instructions === other.instructions && isSameModel(one.model, other.model);
+type AgentWork = Pick<AgentInput, "instructions" | "model" | "skillIds">;
+
+/** Whether two versions make an agent work the same way. The order of skills says nothing. */
+export const isSameWork = (one: AgentWork, other: AgentWork) =>
+  one.instructions === other.instructions &&
+  isSameModel(one.model, other.model) &&
+  isSameSkills(one.skillIds, other.skillIds);
+
+export const isSameSkills = (one: Array<string>, other: Array<string>) =>
+  one.length === other.length && one.every((id) => other.includes(id));
 
 export const isSameInput = (one: AgentInput, other: AgentInput) =>
   one.name === other.name && one.face === other.face && isSameWork(one, other);

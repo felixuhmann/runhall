@@ -131,7 +131,14 @@ const agentVersion = (
   { userId, workspaceId }: { userId: string; workspaceId: string },
   agentId: string,
   number: number,
-) => ({ workspaceId, agentId, number, instructions: "Prepare payroll", createdBy: userId });
+) => ({
+  workspaceId,
+  agentId,
+  number,
+  instructions: "Prepare payroll",
+  skillIds: [],
+  createdBy: userId,
+});
 
 /** Adds a private agent the way the API does. */
 async function agent(scope: { userId: string; workspaceId: string }) {
@@ -206,6 +213,57 @@ const note = (workspaceId: string, agentId: string, userId: string, authorId = u
   userId,
   text: "Likes short answers",
   authorId,
+});
+
+const skillVersion = (
+  { userId, workspaceId }: { userId: string; workspaceId: string },
+  skillId: string,
+  number: number,
+) => ({
+  workspaceId,
+  skillId,
+  number,
+  name: skillId,
+  description: "Check it",
+  body: "Go",
+  frontmatter: {},
+  reason: "",
+  createdBy: userId,
+});
+
+const skillFile = (workspaceId: string, skillId: string, path: string) => ({
+  workspaceId,
+  skillId,
+  number: 1,
+  path,
+  bytes: Buffer.from("echo ok"),
+  executable: true,
+});
+
+/** Adds a skill with one file the way the API does: for the team, or as Mine of the person. */
+async function skill(scope: { userId: string; workspaceId: string }, isMine = false) {
+  const { userId, workspaceId } = scope;
+  const id = randomUUID();
+  await inScope(db, scope, async (tx) => {
+    await tx.skill.createMany({ data: skillRow(scope, id, isMine ? userId : null) });
+    await tx.skillVersion.createMany({ data: skillVersion(scope, id, 1) });
+    await tx.skillFile.createMany({ data: skillFile(workspaceId, id, "scripts/check.sh") });
+  });
+  return id;
+}
+
+const skillRow = (
+  { userId, workspaceId }: { userId: string; workspaceId: string },
+  id: string,
+  mineOf: string | null,
+) => ({
+  workspaceId,
+  id,
+  userId: mineOf,
+  name: id,
+  version: 1,
+  source: { kind: "written" },
+  createdBy: userId,
 });
 
 const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000);
@@ -299,6 +357,13 @@ beforeAll(async () => {
     });
     await tx.toolGrant.createMany({ data: grant(card, jay, { conversationId: caller }) });
   });
+  const runId = await conversation({ userId: jay, workspaceId: juniper }, shared);
+  const skillId = await skill({ userId: jay, workspaceId: juniper });
+  await inScope(db, { userId: jay, workspaceId: juniper }, (tx) =>
+    tx.runSkill.createMany({
+      data: { workspaceId: juniper, runId, skillId, version: 1, listed: true },
+    }),
+  );
 });
 afterAll(() => db.$disconnect());
 
@@ -2054,5 +2119,182 @@ describe("a public agent", () => {
         (tx) => tx.$queryRaw`SELECT 1 AS held FROM "workspace" WHERE id = ${team}::uuid FOR SHARE`,
       ),
     ).resolves.toEqual([{ held: 1 }]);
+  });
+});
+
+const counts = (scope: Parameters<typeof inScope>[1], skillId: string) =>
+  inScope(db, scope, async (tx) => [
+    await tx.skill.count({ where: { id: skillId } }),
+    await tx.skillVersion.count({ where: { skillId } }),
+    await tx.skillFile.count({ where: { skillId } }),
+  ]);
+
+const filesLeft = (skillId: string) =>
+  unrestricted((tx) => tx.skillFile.count({ where: { skillId } }));
+
+describe("a skill", () => {
+  let team: string;
+  let ana: string;
+  let kim: string;
+  let ours: string;
+  let hers: string;
+
+  const inTeam = (userId: string) => ({ userId, workspaceId: team });
+
+  beforeAll(async () => {
+    [ana, kim] = [await person(), await person()];
+    team = await workspace(mira);
+    await inScope(db, inTeam(mira), (tx) =>
+      addMembers(tx, team, [
+        { userId: ana, role: "member" },
+        { userId: kim, role: "admin" },
+      ]),
+    );
+    ours = await skill(inTeam(ana));
+    hers = await skill(inTeam(ana), true);
+  });
+
+  it("shows a team one to everyone and to agents, with its versions and files", async () => {
+    const helpdesk = await publicAgent(inTeam(mira));
+    for (const scope of [
+      inTeam(ana),
+      inTeam(kim),
+      inTeam(mira),
+      { workspaceId: team, agentId: helpdesk, privateTo: null },
+    ]) {
+      await expect(counts(scope, ours)).resolves.toEqual([1, 1, 1]);
+    }
+    await expect(counts(inForma(mira), ours)).resolves.toEqual([0, 0, 0]);
+  });
+
+  it("shows a Mine one to its person and to nobody else, not even the owner or an agent", async () => {
+    const helpdesk = await publicAgent(inTeam(mira));
+    await expect(counts(inTeam(ana), hers)).resolves.toEqual([1, 1, 1]);
+    // A private agent reads as its person.
+    await expect(counts({ ...inTeam(ana), actorId: helpdesk }, hers)).resolves.toEqual([1, 1, 1]);
+    for (const scope of [
+      inTeam(mira),
+      inTeam(kim),
+      { workspaceId: team, agentId: helpdesk, privateTo: ana },
+    ]) {
+      await expect(counts(scope, hers)).resolves.toEqual([0, 0, 0]);
+    }
+  });
+
+  it("is written by people only, as themselves, and a Mine one by its person only", async () => {
+    const helpdesk = await publicAgent(inTeam(mira));
+    const asAgent = { workspaceId: team, agentId: helpdesk, privateTo: null };
+    for (const [scope, row] of [
+      [asAgent, skillRow({ userId: helpdesk, workspaceId: team }, randomUUID(), null)],
+      [inTeam(kim), skillRow(inTeam(ana), randomUUID(), null)],
+      [inTeam(kim), skillRow(inTeam(kim), randomUUID(), ana)],
+      [inForma(mira), skillRow(inTeam(mira), randomUUID(), null)],
+    ] as const) {
+      await expect(inScope(db, scope, (tx) => tx.skill.createMany({ data: row }))).rejects.toThrow(
+        /row-level security/u,
+      );
+    }
+    for (const [scope, id] of [
+      [asAgent, ours],
+      [inTeam(kim), hers],
+      [inForma(mira), ours],
+    ] as const) {
+      await expect(
+        inScope(db, scope, (tx) =>
+          tx.skill.updateMany({ where: { id }, data: { archivedAt: new Date() } }),
+        ),
+      ).resolves.toEqual({ count: 0 });
+    }
+    for (const add of [
+      (tx: Transaction) => tx.skillVersion.createMany({ data: skillVersion(inTeam(kim), hers, 2) }),
+      (tx: Transaction) => tx.skillVersion.createMany({ data: skillVersion(inTeam(ana), ours, 2) }),
+      (tx: Transaction) => tx.skillFile.createMany({ data: skillFile(team, hers, "a.md") }),
+    ]) {
+      await expect(inScope(db, inTeam(kim), add)).rejects.toThrow(/row-level security/u);
+    }
+  });
+
+  it("cannot be given to another person", async () => {
+    await expect(
+      inScope(db, inTeam(ana), (tx) =>
+        tx.skill.updateMany({ where: { id: hers }, data: { userId: kim } }),
+      ),
+    ).rejects.toThrow(/row-level security/u);
+  });
+
+  it("keeps its versions and files as they were, and itself", async () => {
+    for (const work of [
+      (tx: Transaction) => tx.skillVersion.updateMany({ data: { body: "Rewritten" } }),
+      (tx: Transaction) => tx.skillFile.updateMany({ data: { executable: false } }),
+      (tx: Transaction) => tx.runSkill.updateMany({ data: { version: 1 } }),
+      (tx: Transaction) => tx.skillVersion.deleteMany(),
+      (tx: Transaction) => tx.skillFile.deleteMany(),
+      (tx: Transaction) => tx.skill.deleteMany(),
+    ]) {
+      await expect(inScope(db, inTeam(ana), work)).rejects.toThrow(/permission denied/u);
+    }
+  });
+
+  it("needs a newest version that exists", async () => {
+    await expect(
+      inScope(db, inTeam(ana), (tx) =>
+        tx.skill.updateMany({ where: { id: ours }, data: { version: 2 } }),
+      ),
+    ).rejects.toThrow(/[Ff]oreign ?[Kk]ey/u);
+  });
+
+  it("is on for every agent only if it is a team one", async () => {
+    await expect(
+      inScope(db, inTeam(ana), (tx) =>
+        tx.skill.updateMany({ where: { id: hers }, data: { forAll: true } }),
+      ),
+    ).rejects.toThrow(/skill_for_all_is_team/u);
+  });
+
+  it("has a name of its own among those in use: of the team, and of each person", async () => {
+    const named = (userId: string, isMine: boolean, name: string) => {
+      const id = randomUUID();
+      return inScope(db, inTeam(userId), async (tx) => {
+        const row = skillRow(inTeam(userId), id, isMine ? userId : null);
+        await tx.skill.createMany({ data: { ...row, name } });
+        await tx.skillVersion.createMany({ data: skillVersion(inTeam(userId), id, 1) });
+        return id;
+      });
+    };
+    const first = await named(ana, false, "report");
+    await expect(named(kim, false, "report")).rejects.toThrow(/[Uu]nique constraint/u);
+    await named(ana, true, "report");
+    await named(kim, true, "report");
+    await expect(named(kim, true, "report")).rejects.toThrow(/[Uu]nique constraint/u);
+    await inScope(db, inTeam(kim), (tx) =>
+      tx.skill.updateMany({ where: { id: first }, data: { archivedAt: new Date() } }),
+    );
+    await named(kim, false, "report");
+  });
+
+  it("is recorded for a run by whoever sees both, and goes with its workspace", async () => {
+    const runId = await conversation(inTeam(ana));
+    const use = (userId: string, skillId: string) =>
+      inScope(db, inTeam(userId), (tx) =>
+        tx.runSkill.createMany({
+          data: { workspaceId: team, runId, skillId, version: 1, listed: false },
+        }),
+      );
+    const kims = await skill(inTeam(kim), true);
+    await expect(use(kim, ours)).rejects.toThrow(/row-level security/u);
+    await expect(use(ana, kims)).rejects.toThrow(/row-level security/u);
+    await use(ana, hers);
+    await use(ana, ours);
+    const seen = (userId: string) => inScope(db, inTeam(userId), (tx) => tx.runSkill.count());
+    await expect(seen(ana)).resolves.toBe(2);
+    await expect(seen(mira)).resolves.toBe(0);
+
+    await inScope(db, inTeam(mira), (tx) =>
+      tx.membership.deleteMany({ where: { workspaceId: team, userId: ana } }),
+    );
+    await expect(filesLeft(hers)).resolves.toBe(0);
+    await expect(filesLeft(ours)).resolves.toBe(1);
+    await inScope(db, inTeam(mira), (tx) => tx.workspace.deleteMany({ where: { id: team } }));
+    await expect(filesLeft(ours)).resolves.toBe(0);
   });
 });

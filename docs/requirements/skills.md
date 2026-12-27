@@ -2,7 +2,7 @@
 
 ```mermaid
 flowchart LR
-  A[Install or write skill] --> B[Run pinned version]
+  A[Install or write skill] --> B[Runs keep their version]
   B --> C[Observe outcome and edits]
   C --> D[Replay on examples]
   D --> E[Publish or roll back]
@@ -10,14 +10,17 @@ flowchart LR
 
 ## SKILL-1 Install a skill
 
-Draft · Next · [Source](../meetings/2026-12-25/decisions.md#skill)
+Draft · Next · [Source](../meetings/2026-12-26/decisions.md#skill)
 
-As a builder, I want to reuse an existing playbook so teams can bring their own methods.
+As a teammate, I want to reuse an existing playbook so teams can bring their own methods.
 
-1. Import a versioned skill with instructions, inputs, outputs and tool requirements.
-2. Show unmet dependencies before scheduling a run.
-3. Existing jobs retain their recorded version across upgrades.
-4. In Connections → Skills, edit instructions, choose which agents can use the skill, review its tool requirements and preview the next version before publishing.
+1. In Connections → Skills, I add a skill from a public GitHub link, by upload or by hand. Before it is installed I see its instructions, every file, which files are scripts and what else it says it needs.
+2. A skill is for the team or only mine. Nobody else finds mine, and a public agent never uses it.
+3. I switch a skill on for some agents or for all. An agent loads it when a task matches, and finds other team skills by searching. I start any skill I can see with `/`, with my words after it.
+4. A run keeps the version it began with. The next one takes the newest.
+5. A skill from GitHub stays at its commit. When there is a newer one, I see what changes before I apply it. To change it myself, I make a copy.
+6. An archived skill is no longer used. It can be brought back, and earlier threads still name it.
+7. Before a run, show which connections a skill lacks. This follows with [connections](../architecture/agents.md#implementation).
 
 ## SKILL-2 Improve from outcomes
 
@@ -35,6 +38,6 @@ Draft · Next · [Source](../meetings/2026-12-24/decisions.md#skill)
 
 As a team lead, I want to undo a bad revision so future jobs recover.
 
-1. Switching to a previous version changes the next run and records the reason.
-2. Historical receipts still identify the version actually used.
+1. Every edit adds a version with its author, the time and what changed, if someone says it. Restoring an old one adds it again as the newest, and the next run uses it.
+2. Each run and thread still names the version it used, also after an edit or an archive.
 3. A private example cannot become a shared training fixture through promotion.

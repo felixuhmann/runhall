@@ -46,6 +46,7 @@ async function team(model = "researcher") {
 }
 
 const payroll = (model: AskModel | null): CreateAgentInput => ({
+  skillIds: [],
   name: "Payroll",
   face: "🧮",
   instructions: "Prepare payroll. Version one.",
@@ -74,8 +75,8 @@ const baseOf = ({ name, face, newest }: Agent) => ({ version: newest.number, nam
 async function edit(editor: Person, target: Target, change: Partial<AgentInput>) {
   const agent = await readAgent(editor, target);
   const { name, face, newest } = agent;
-  const { instructions, model } = newest;
-  const input = { name, face, instructions, model, ...change, base: baseOf(agent) };
+  const { instructions, model, skillIds } = newest;
+  const input = { name, face, instructions, model, skillIds, ...change, base: baseOf(agent) };
   return editor.ask(endpoints.saveAgent, target, input);
 }
 
@@ -116,7 +117,7 @@ describe.concurrent("a shared agent", () => {
 
     const { events, agent } = await untilRun(mira, hers, "complete");
     expect(JSON.stringify(events)).toContain("Zebra");
-    expect(agent).toEqual({ id: target.agentId, name: "Payroll", face: "🧮" });
+    expect(agent).toEqual({ id: target.agentId, kind: "private", name: "Payroll", face: "🧮" });
     expect(JSON.stringify(await untilRun(alex, his, "complete"))).not.toContain("Zebra");
     const sent = requestsAbout(`${asked} for Alex?`);
     expect(sent.length).toBeGreaterThan(1);
@@ -154,7 +155,12 @@ describe.concurrent("a shared agent", () => {
     ]);
     await expect(
       outcome(
-        mira.call(endpoints.ask, withAgent, { agentId: null, shared: false, question: "Agent?" }),
+        mira.call(endpoints.ask, withAgent, {
+          skills: [],
+          agentId: null,
+          shared: false,
+          question: "Agent?",
+        }),
       ),
     ).resolves.toEqual(problem(409, "already_created"));
   });
@@ -240,6 +246,7 @@ describe.concurrent("a shared agent", () => {
       await expect(
         outcome(
           visitor.call(endpoints.ask, thread, {
+            skills: [],
             agentId: target.agentId,
             shared: false,
             question: "Mine?",
@@ -305,7 +312,7 @@ describe.concurrent("a run", () => {
 
     // The text around those of an agent has a number that Ask never used for its own.
     const steps = (await stored(workspaceId)).log.filter(({ kind }) => kind === "step");
-    expect(steps[0]?.content).toMatchObject({ instructions: 13 });
+    expect(steps[0]?.content).toMatchObject({ instructions: 15 });
   });
 });
 
@@ -345,7 +352,7 @@ describe.concurrent("losing an agent", () => {
     await expect(unshare(mira, target, alex)).resolves.toMatchObject({ status: 200 });
     for (const request of [
       alex.call(endpoints.conversation, his, null),
-      alex.call(endpoints.say, his, { id: randomUUID(), text: "More" }),
+      alex.call(endpoints.say, his, { skills: [], id: randomUUID(), text: "More" }),
       alex.call(endpoints.agent, target, null),
       alex.call(endpoints.agentVersions, target, null),
     ]) {
@@ -391,6 +398,7 @@ describe.concurrent("losing an agent", () => {
       await untilBlocked(tx);
       const thread = { workspaceId, conversationId: randomUUID() };
       const asking = alex.call(endpoints.ask, thread, {
+        skills: [],
         agentId: target.agentId,
         shared: false,
         question: "Now?",
@@ -440,7 +448,7 @@ describe.concurrent("the model of an agent", () => {
 
     await expect(readAgent(mira, target)).resolves.toMatchObject({ newest: { model: null } });
     const thread = { workspaceId, conversationId: randomUUID() };
-    const input = { agentId: target.agentId, shared: false, question: "Which model?" };
+    const input = { skills: [], agentId: target.agentId, shared: false, question: "Which model?" };
     await expect(outcome(mira.call(endpoints.ask, thread, input))).resolves.toEqual(
       problem(409, "model_removed"),
     );

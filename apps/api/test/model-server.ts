@@ -115,7 +115,6 @@ const callTools = (tools: Array<{ name: string; input: object }>, reuse = false)
 });
 const callTool = (name: string, input: object = {}) => callTools([{ name, input }]);
 
-/** Scripted hand-offs. A task sees only its own instructions, so these work at any depth. */
 /** A message is too short for a long page, so "{Words x100}" stands for the words 100 times. */
 const repeated = (_: string, value: unknown) =>
   typeof value === "string"
@@ -124,11 +123,26 @@ const repeated = (_: string, value: unknown) =>
       )
     : value;
 
+const scripted = (text: string, word: "Calls" | "Then") => {
+  const script = new RegExp(`${word}: (.+)`, "u").exec(text)?.[1];
+  return script
+    ? callTools(toolCalls.parse(JSON.parse(script, repeated)), text.includes("Reuse IDs."))
+    : null;
+};
+
+/**
+ * Scripted hand-offs. A task sees only its own instructions, so these work at any depth. It makes
+ * the calls after “Then:” once the reports or the answers of a person have arrived.
+ */
 function teammate({ messages }: ChatRequest): Reply {
   const last = messages.at(-1);
   const text = String(last?.content);
   const first = String(messages[1]?.content);
   if (text.startsWith("Note from Runhall")) {
+    const then = scripted(first, "Then");
+    if (then) {
+      return then;
+    }
     return say(
       first.includes("Calls:") || first.includes("Circle")
         ? "I used the reports. " + text
@@ -138,7 +152,7 @@ function teammate({ messages }: ChatRequest): Reply {
     );
   }
   if (text.includes(" answered your questions of call ")) {
-    return say("I used your answers. " + text);
+    return scripted(first, "Then") ?? say("I used your answers. " + text);
   }
   if (last?.role === "tool") {
     if (first.includes("Reuse IDs.") && messages.filter((it) => it.role === "tool").length === 1) {
@@ -162,9 +176,9 @@ function teammate({ messages }: ChatRequest): Reply {
   if (text.includes("Continue.")) {
     return say("Continued.");
   }
-  const script = /Calls: (.+)/u.exec(text)?.[1];
+  const script = scripted(text, "Calls");
   if (script) {
-    return callTools(toolCalls.parse(JSON.parse(script, repeated)), text.includes("Reuse IDs."));
+    return script;
   }
   // Another message can arrive behind this one before the model reads either.
   const news = messages.slice(messages.findLastIndex(({ role }) => role !== "user") + 1);
@@ -382,6 +396,30 @@ function recover(cause: string, question: string): Reply {
   }
 }
 
+/**
+ * Loads a skill when it is asked to, as in “load weekly-report 2 times” or “load weekly-report file
+ * notes.md”, and answers with what the skill tells it to say. Finds one with “find reports”.
+ */
+function workWithSkills(messages: ChatRequest["messages"]): Reply {
+  const asked = messages.findLastIndex(({ role }) => role === "user");
+  const question = String(messages[asked]?.content);
+  const last = String(messages.at(-1)?.content);
+  const wait = question.startsWith("slowly") ? { first: 1500 } : {};
+  const [, name, file, times = "1"] =
+    /\bload ([\w-]+)(?: file (\S+))?(?: (\d+) times)?/u.exec(question) ?? [];
+  if (
+    name &&
+    messages.slice(asked + 1).filter(({ role }) => role === "tool").length < Number(times)
+  ) {
+    return { ...callTool("load_skill", { name, ...(file && { file }) }), wait };
+  }
+  const [, query] = /\bfind (\w+)/u.exec(question) ?? [];
+  if (query && asked === messages.length - 1) {
+    return { ...callTool("find_skills", { query }), wait };
+  }
+  return say(/Say “(.+?)”/u.exec(last)?.[1] ?? last);
+}
+
 function work(request: ChatRequest, authorization: string): Reply | null {
   const { model, messages, tools } = request;
   const last = messages.at(-1);
@@ -470,6 +508,8 @@ function work(request: ChatRequest, authorization: string): Reply | null {
       return say("The foreword. ", "語言 ".repeat(160_000), "The afterword.");
     case "writer":
       return writeFor(messages);
+    case "skilled":
+      return workWithSkills(messages);
     case "obeys":
       // Its answer shows which instructions it was given.
       return say(/Say “(.+?)”/u.exec(String(messages[0]?.content))?.[1] ?? "Nothing to say.");

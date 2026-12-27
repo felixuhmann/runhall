@@ -10,14 +10,21 @@ async function research(mira: Page, workspace: string) {
   const { default: model } = await callApi(mira, endpoints.modelChoices, { workspaceId }, null);
   const agentId = crypto.randomUUID();
   const access = { kind: "public" as const, reads: [], edits: [] };
-  const agent = { name: "Research", face: "📊", instructions: "Prepare a report.", model, access };
+  const agent = {
+    skillIds: [],
+    name: "Research",
+    face: "📊",
+    instructions: "Prepare a report.",
+    model,
+    access,
+  };
   await callApi(mira, endpoints.createAgent, { workspaceId, agentId }, agent);
   const tool = { workspaceId, agentId, tool: "delegate" };
   await callApi(mira, endpoints.setAgentTool, tool, { rule: "ask", base: "on" });
   /** Starts a thread and waits until the agent has said all it can say. */
   const ask = async (question: string, status = "complete", who = mira) => {
     const target = { workspaceId, conversationId: crypto.randomUUID() };
-    await callApi(who, endpoints.ask, target, { agentId, shared: true, question });
+    await callApi(who, endpoints.ask, target, { skills: [], agentId, shared: true, question });
     const path = `${workspace}/agents/${agentId}/threads/${target.conversationId}`;
     const read = () => callApi(who, endpoints.thread, target, null);
     await expect.poll(async () => (await read()).status).toBe(status);
@@ -188,7 +195,7 @@ test("a result that comes in after the list was loaded is not read with the othe
   const happened = list(page, "What happened");
   await expect(happened).toContainText("The first is ready");
   await page.route("**/inbox", (route) => route.abort());
-  const message = { id: crypto.randomUUID(), text: flag("The second is ready") };
+  const message = { skills: [], id: crypto.randomUUID(), text: flag("The second is ready") };
   await callApi(page, endpoints.say, { workspaceId, conversationId }, message);
   const inbox = () => callApi(page, endpoints.inbox, { workspaceId }, null);
   await expect.poll(async () => (await inbox()).news[0]?.items.length).toBe(2);
@@ -388,7 +395,7 @@ test("someone who reads the news of a thread hears about a new request in it", a
   await expect(list(page, "What happened")).toContainText("The report is ready");
   await page.getByRole("button", { name: "Notify me" }).click();
   await expect(page.getByRole("button", { name: "Stop notifying me" })).toBeVisible();
-  const message = { id: crypto.randomUUID(), text: askMonth("Which invoice?") };
+  const message = { skills: [], id: crypto.randomUUID(), text: askMonth("Which invoice?") };
   await callApi(page, endpoints.say, { workspaceId, conversationId }, message);
   const question = "Research asks you something | Forma Studio";
   await expect.poll(() => logOf(page)).toContain(question);

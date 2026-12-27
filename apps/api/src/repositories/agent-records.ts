@@ -13,6 +13,7 @@ type AgentAccess = { kind: "private" } | ({ kind: "public" } & AgentRoles);
 const versionFields = {
   number: true,
   instructions: true,
+  skillIds: true,
   connectionId: true,
   model: true,
   createdAt: true,
@@ -43,6 +44,7 @@ interface Named {
 export interface Told {
   instructions: string;
   model: PickedModel | null;
+  skillIds: Array<string>;
 }
 
 /**
@@ -82,11 +84,19 @@ export function agentRecords(tx: Transaction, workspaceId: string) {
     authorId: string,
     agentId: string,
     number: number,
-    { instructions, model }: Told,
+    { instructions, model, skillIds }: Told,
   ) =>
     (await unlessModelRemoved(
       tx.agentVersion.createMany({
-        data: { workspaceId, agentId, number, instructions, ...model, createdBy: authorId },
+        data: {
+          workspaceId,
+          agentId,
+          number,
+          instructions,
+          skillIds,
+          ...model,
+          createdBy: authorId,
+        },
       }),
     )) !== null;
 

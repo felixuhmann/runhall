@@ -52,6 +52,7 @@ async function start(question = "Go") {
     face: "🧮",
     instructions: "Look it up.",
     model,
+    skillIds: [],
     access: { kind: "private" as const },
   };
   await mira.ask(endpoints.createAgent, target, agent);

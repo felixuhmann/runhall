@@ -1,0 +1,229 @@
+import { endpoints } from "@company/shared";
+import type {
+  InstallSkillsInput,
+  SkillPreview as Preview,
+  SkillSummary,
+  SkillVersion,
+} from "@company/shared";
+import { useQuery } from "@tanstack/react-query";
+import { Download, TriangleAlert } from "lucide-react";
+import { useState } from "react";
+import type { ReactNode } from "react";
+import { Link } from "react-router";
+import { PendingButton } from "@/components/buttons";
+import { ErrorText } from "@/components/feedback";
+import { OfferedFiles } from "@/components/skill-files";
+import { SkillAudience } from "@/components/skill-form";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Switch } from "@/components/ui/switch";
+import { call, codeOf } from "@/lib/api";
+import { explainAdded } from "@/lib/messages";
+import { skillsQuery, useChange } from "@/lib/queries";
+import { gitHubLink, shortCommit, skillPath } from "@/lib/skills";
+import { useShell } from "@/routes/shell";
+
+/** What is behind a link or in an upload. Nothing is stored until someone installs it. */
+export function SkillPreview({
+  from,
+  preview: { gitHub, skills, skipped },
+  onInstalled,
+}: {
+  from: InstallSkillsInput["from"];
+  preview: Preview;
+  onInstalled: (skills: Array<SkillSummary>) => void;
+}) {
+  const { workspace } = useShell();
+  const known = useQuery(skillsQuery(workspace.id)).data?.filter(({ isArchived }) => !isArchived);
+  // The same for every try, so that sending again after a lost answer installs once.
+  const newIds = () => new Map(skills.map(({ path }) => [path, crypto.randomUUID()]));
+  const [ids, setIds] = useState(newIds);
+  const [chosen, setChosen] = useState(() =>
+    skills.length === 1 ? skills.map(({ path }) => path) : [],
+  );
+  const [isMine, setIsMine] = useState(false);
+  const takenBy = (name: string | undefined) => known?.find((skill) => skill.name === name);
+  const ready = skills.filter(
+    ({ path, problem, skill }) => chosen.includes(path) && !problem && !takenBy(skill?.name),
+  );
+  const install = useChange(workspace.id, () =>
+    call(
+      endpoints.installSkills,
+      { workspaceId: workspace.id },
+      {
+        from,
+        isMine,
+        skills: ready.map(({ path }) => ({ id: ids.get(path) ?? "", path })),
+      },
+    ),
+  );
+  return (
+    <form
+      className="grid grid-cols-1 gap-6"
+      onSubmit={(event) => {
+        event.preventDefault();
+        install.mutate(undefined, {
+          onSuccess: onInstalled,
+          onError: (error) => {
+            if (codeOf(error) === "already_created") {
+              setIds(newIds());
+            }
+          },
+        });
+      }}
+    >
+      <Alert>
+        <TriangleAlert />
+        <AlertDescription>
+          Agents follow what a skill says. Read it before you install it, and its scripts most of
+          all.{" "}
+          {gitHub
+            ? `You see commit ${shortCommit(gitHub.commit)}, and that is what gets installed.`
+            : null}
+        </AlertDescription>
+      </Alert>
+      <fieldset disabled={install.isPending} className="contents">
+        {skills.map(({ path, problem, skill }) => {
+          const name = skill?.name ?? (path || "This folder");
+          const taken = takenBy(skill?.name);
+          return (
+            <Card key={path} role="group" aria-label={name}>
+              <CardHeader>
+                <CardTitle className="wrap-anywhere">{name}</CardTitle>
+                {skill ? (
+                  <CardDescription className="wrap-anywhere">{skill.description}</CardDescription>
+                ) : null}
+                {skill && !problem && !taken ? (
+                  <CardAction>
+                    <Switch
+                      aria-label={`Install ${name}`}
+                      checked={chosen.includes(path)}
+                      onCheckedChange={(isOn) => {
+                        setChosen(
+                          isOn ? [...chosen, path] : chosen.filter((other) => other !== path),
+                        );
+                      }}
+                    />
+                  </CardAction>
+                ) : null}
+              </CardHeader>
+              <CardContent>
+                <div className="grid grid-cols-1 gap-4">
+                  {problem ? <ErrorText>{problem}</ErrorText> : null}
+                  {taken ? (
+                    <ErrorText>
+                      There already is a skill with this name.{" "}
+                      <Link to={skillPath(workspace.id, taken.id)}>Open it</Link>
+                    </ErrorText>
+                  ) : null}
+                  {skill?.warnings.map((warning) => (
+                    <Alert key={warning}>
+                      <TriangleAlert />
+                      <AlertDescription>{warning}</AlertDescription>
+                    </Alert>
+                  ))}
+                  {skill ? (
+                    <>
+                      <Part title="Instructions">
+                        <Instructions text={skill.body} />
+                      </Part>
+                      {skill.files.length > 0 ? (
+                        <Part
+                          title={
+                            skill.files.length === 1
+                              ? "1 more file"
+                              : `${skill.files.length} more files`
+                          }
+                        >
+                          <OfferedFiles
+                            files={skill.files}
+                            linkTo={
+                              gitHub &&
+                              ((file) =>
+                                gitHubLink({ ...gitHub.source, path }, gitHub.commit, file))
+                            }
+                          />
+                        </Part>
+                      ) : null}
+                      <Details details={skill.details} />
+                      <Skipped files={skill.skipped} />
+                    </>
+                  ) : null}
+                </div>
+              </CardContent>
+            </Card>
+          );
+        })}
+        <Skipped files={skipped} />
+        <SkillAudience isMine={isMine} onChange={setIsMine} />
+      </fieldset>
+      {install.error ? (
+        <ErrorText>
+          {codeOf(install.error) === "skill_exists"
+            ? "Nothing was installed. Two of these have one name, or another skill has it already."
+            : explainAdded(install.error)}
+        </ErrorText>
+      ) : null}
+      <div className="flex justify-end">
+        <PendingButton
+          icon={Download}
+          type="submit"
+          pending={install.isPending}
+          disabled={ready.length === 0}
+        >
+          {ready.length > 1 ? `Install ${ready.length} skills` : "Install skill"}
+        </PendingButton>
+      </div>
+    </form>
+  );
+}
+
+function Skipped({ files }: { files: Array<{ path: string; reason: string }> }) {
+  return files.length > 0 ? (
+    <p className="text-sm text-muted-foreground wrap-anywhere">
+      Left out: {files.map(({ path, reason }) => `${path} (${reason})`).join(", ")}
+    </p>
+  ) : null;
+}
+
+/** What a `SKILL.md` says besides its name, description and instructions. */
+export function Details({ details }: { details: SkillVersion["details"] }) {
+  return details.length > 0 ? (
+    <Part title="More from its SKILL.md">
+      <dl className="grid gap-1 text-sm">
+        {details.map(({ name, value }) => (
+          <div key={name} className="flex flex-wrap gap-x-2 wrap-anywhere">
+            <dt className="text-muted-foreground">{name}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </Part>
+  ) : null;
+}
+
+export const Part = ({ title, children }: { title: string; children: ReactNode }) => (
+  <section aria-label={title} className="grid grid-cols-1 gap-2">
+    <h3 className="text-sm font-medium">{title}</h3>
+    {children}
+  </section>
+);
+
+/** The text exactly as an agent gets it, not as the formatted page it could be. */
+export const Instructions = ({ text }: { text: string }) => (
+  <pre
+    // The keyboard can scroll it too.
+    // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+    tabIndex={0}
+    className="max-h-96 overflow-auto rounded-lg border bg-muted/40 p-3 font-sans text-sm whitespace-pre-wrap wrap-anywhere outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+  >
+    {text}
+  </pre>
+);

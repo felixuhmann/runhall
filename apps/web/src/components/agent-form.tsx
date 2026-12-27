@@ -6,6 +6,7 @@ import { ModelPicker, offeredBy } from "@/components/chat/model-picker";
 import { NoModels } from "@/components/chat/send-failed";
 import { FacePicker } from "@/components/face-picker";
 import { FormField } from "@/components/form-field";
+import { SkillChecklist } from "@/components/skill-checklist";
 import { Field, FieldDescription, FieldTitle } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -16,6 +17,7 @@ import { useShell } from "@/routes/shell";
 /** Everything that someone writes about an agent. `children` holds the buttons. */
 export function AgentForm({
   values,
+  isPublic,
   onChange,
   onSubmit,
   isLocked = false,
@@ -25,6 +27,7 @@ export function AgentForm({
   children,
 }: {
   values: AgentInput;
+  isPublic: boolean;
   onChange: (change: Partial<AgentInput>) => void;
   onSubmit: () => void;
   /** Nothing can be written meanwhile. The buttons stay as they are. */
@@ -134,6 +137,13 @@ export function AgentForm({
             )}
           </FieldDescription>
         </Field>
+        <SkillChecklist
+          chosen={values.skillIds}
+          isPublic={isPublic}
+          onChange={(skillIds) => {
+            onChange({ skillIds });
+          }}
+        />
         {after}
       </fieldset>
       {children}

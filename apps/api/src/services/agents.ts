@@ -1,3 +1,4 @@
+import { AGENT_SKILL_LIMIT } from "@company/shared";
 import type {
   Agent,
   AgentAccess,
@@ -32,6 +33,7 @@ const toVersion = (row: VersionRow): AgentVersion => ({
   number: row.number,
   instructions: row.instructions,
   model: pickedModel(row),
+  skillIds: row.skillIds,
   by: nameOf(row.author),
   at: row.createdAt.toISOString(),
 });
@@ -140,8 +142,25 @@ const distinct = ({ reads, edits }: AgentRoles): AgentRoles => ({
   edits: [...new Set(edits)],
 });
 
-const isSameWork = (row: VersionRow, { instructions, model }: Told) =>
+/**
+ * A skill that is switched on now has to be there for the agent. One that was on stays, also when
+ * it is archived or a Mine skill of someone else, so that nobody switches it off unseen.
+ */
+async function checkSkills(
+  { records }: Entry,
+  kind: AgentRow["kind"],
+  wanted: Array<string>,
+  held: Array<string> = [],
+) {
+  const added = wanted.filter((id) => !held.includes(id));
+  if (!(await records.skills.areInUse(added, kind))) {
+    throw new Problem("skill_gone");
+  }
+}
+
+const isSameWork = (row: VersionRow, { instructions, model, skillIds }: Told) =>
   row.instructions === instructions &&
+  sameIds(row.skillIds, skillIds) &&
   row.connectionId === (model?.connectionId ?? null) &&
   row.model === (model?.model ?? null);
 
@@ -187,6 +206,7 @@ export function createAgent(
       if (access.kind === "public") {
         await checkRoles(entry, access);
       }
+      await checkSkills(entry, access.kind, input.skillIds);
       if (!(await agents.create(actor.id, agentId, input, access))) {
         throw new Problem("model_removed");
       }
@@ -234,6 +254,7 @@ export function saveAgent(
       if (row.newest.number !== base.version || !hasSameName(row, base)) {
         throw new Problem("changed_elsewhere");
       }
+      await checkSkills(entry, row.kind, input.skillIds, row.newest.skillIds);
       await entry.records.agents.rename(agentId, input);
       await saveVersion(entry, actor, row, input);
       await entry.records.record(actor.id, {
@@ -269,7 +290,8 @@ export function restoreAgent(
     if (!old) {
       throw new Problem("not_found");
     }
-    const told = { instructions: old.instructions, model: pickedModel(old) };
+    const { instructions, skillIds } = old;
+    const told = { instructions, skillIds, model: pickedModel(old) };
     if (!isSameWork(row.newest, told)) {
       if (row.newest.number !== base) {
         throw new Problem("changed_elsewhere");
@@ -282,6 +304,29 @@ export function restoreAgent(
     }
     return toAgent(await existing(entry, agentId), actor);
   });
+}
+
+/**
+ * Switches one skill on or off in the newest version, and leaves everything else in it as it is. So
+ * nothing that someone else changed meanwhile can get lost.
+ */
+export async function switchSkill(
+  entry: Entry,
+  actor: Actor,
+  { agentId, skillId }: { agentId: string; skillId: string },
+  isOn: boolean,
+) {
+  const row = await editable(entry, agentId);
+  const { instructions, skillIds: held } = row.newest;
+  const others = held.filter((id) => id !== skillId);
+  const skillIds = isOn ? [...others, skillId] : others;
+  if (skillIds.length > AGENT_SKILL_LIMIT) {
+    throw new Problem("skill_refused", {
+      detail: `An agent can have at most ${AGENT_SKILL_LIMIT} skills switched on. Switch another one off first.`,
+    });
+  }
+  await checkSkills(entry, row.kind, skillIds, held);
+  await saveVersion(entry, actor, row, { instructions, skillIds, model: pickedModel(row.newest) });
 }
 
 /** Takes the lock alone, so that nobody leaves in between and no two people share at once. */

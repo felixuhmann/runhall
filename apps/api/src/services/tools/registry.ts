@@ -9,6 +9,7 @@ import { flagTools } from "./flag.ts";
 import { organizeTools } from "./organize.ts";
 import { pageTools } from "./pages.ts";
 import { peopleTools } from "./people.ts";
+import { skillTools } from "./skills.ts";
 import { threadTools } from "./threads.ts";
 import type { RunContext, ToolSpec } from "./tool.ts";
 import { writingTools } from "./writing.ts";
@@ -33,6 +34,7 @@ const families: Array<Family> = [
       ...organizeTools,
       ...threadTools,
       ...flagTools,
+      ...skillTools,
     },
   },
 ];

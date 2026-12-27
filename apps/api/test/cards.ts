@@ -27,14 +27,14 @@ export async function team() {
     await who.ask(
       endpoints.createAgent,
       { workspaceId, agentId },
-      { name, access, face: "📊", instructions: "Prepare the report.", model },
+      { skillIds: [], name, access, face: "📊", instructions: "Prepare the report.", model },
     );
     return agentId;
   };
   const agentId = await create("Research");
   const ask = async (question: string, agent = agentId, who = owner, shared = true) => {
     const target = { workspaceId, conversationId: randomUUID() };
-    await who.ask(endpoints.ask, target, { question, agentId: agent, shared });
+    await who.ask(endpoints.ask, target, { skills: [], question, agentId: agent, shared });
     return target;
   };
   const setRule = (rule: ToolRule, base: ToolRule = "on", agent = agentId, tool = "delegate") =>

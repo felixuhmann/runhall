@@ -31,13 +31,13 @@ app() { node scripts/verify-app.mjs "$@"; }
 app up
 ```
 
-`up` returns once the app answers. It prints the address, the scripted models and the evidence folder. The app has its own ports and a new database that nobody has claimed, so it never touches the data behind `pnpm run dev`. It serves the working tree and reloads on edits. It can run beside `pnpm run dev` and `pnpm run test:e2e`. One throwaway copy runs per checkout, so use another worktree to run a second one.
+`up` returns once the app answers. It prints the address, the scripted models, the stand-in for GitHub and the evidence folder. The app has its own ports and a new database that nobody has claimed, so it never touches the data behind `pnpm run dev`. It serves the working tree and reloads on edits. It can run beside `pnpm run dev` and `pnpm run test:e2e`. One throwaway copy runs per checkout, so use another worktree to run a second one.
 
-The [scripted models](../../../apps/api/test/model-server.ts) are an endpoint in the OpenAI chat format with fixed replies, so nothing here needs a provider or a real key. This copy of the app may use them although they are on a private address. `pnpm run test:db` and `pnpm run test:e2e` start their own.
+The [scripted models](../../../apps/api/test/model-server.ts) are an endpoint in the OpenAI chat format with fixed replies, so nothing here needs a provider or a real key. This copy of the app may use them although they are on a private address. A [stand-in for GitHub](../../../apps/api/test/github-server.ts) answers the downloads of skills, so nothing here reaches the internet. `pnpm run test:db` and `pnpm run test:e2e` start their own.
 
 ## Doctor
 
-`app doctor` changes nothing. It fails unless both ports belong to this run, a worker is running, and the API, its database, the test inbox and the scripted models answer. `Sign-ups` shows `first` on an unclaimed installation, then `invited` or `open`. Run it whenever something looks off, and read `.local/verify/app.log`.
+`app doctor` changes nothing. It fails unless both ports belong to this run, a worker is running, and the API, its database, the test inbox, the scripted models and the stand-in for GitHub answer. `Sign-ups` shows `first` on an unclaimed installation, then `invited` or `open`. Run it whenever something looks off, and read `.local/verify/app.log`.
 
 ## Drive
 

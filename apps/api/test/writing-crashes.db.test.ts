@@ -31,6 +31,7 @@ it(
     const workspaceId = await found(owner);
     const agent = { workspaceId, agentId: randomUUID() };
     await owner.ask(endpoints.createAgent, agent, {
+      skillIds: [],
       name: "Desk",
       face: "🧾",
       instructions: "Write reports.",
@@ -58,6 +59,7 @@ it(
     ];
     const words = `Work ${randomUUID()}`;
     await owner.ask(endpoints.ask, target, {
+      skills: [],
       agentId: agent.agentId,
       shared: true,
       question: `${words} Calls: ${JSON.stringify([calls])}`,

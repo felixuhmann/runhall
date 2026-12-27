@@ -33,6 +33,7 @@ import {
   work,
 } from "./harness.ts";
 import type { Person, Target } from "./harness.ts";
+import { addSkill } from "./skill-harness.ts";
 
 let owner: Person;
 let member: Person;
@@ -106,6 +107,7 @@ describe.concurrent("asking", () => {
           delegateTo: null,
           text: "Why did the launch move?",
           by: member.id,
+          skills: [],
         },
         {
           position: 2,
@@ -211,7 +213,7 @@ describe.concurrent("asking", () => {
     const { id } = await addPage(owner, workspaceId, { body: "x".repeat(19_999) + "🙂end" });
     await untilRun(owner, await askNew(owner, workspaceId, `Open ${id}`), "complete");
     const sent = JSON.stringify(requestsAbout(id).at(-1)?.body);
-    expect(sent).toContain("The text has 20004 characters. Read on with from: 20000.");
+    expect(sent).toContain("The text has 20004 characters. Read on with from: 19999.");
     expect(sent).not.toContain("end");
   });
 
@@ -219,7 +221,7 @@ describe.concurrent("asking", () => {
     const workspaceId = await team("researcher");
     const target = { workspaceId, conversationId: randomUUID() };
     const send = (asker: Person, question: string) =>
-      asker.call(endpoints.ask, target, { agentId: null, shared: false, question });
+      asker.call(endpoints.ask, target, { skills: [], agentId: null, shared: false, question });
     const twice = await Promise.all([send(member, "Which one?"), send(member, "Which one?")]);
     expect(twice.map(({ status }) => status)).toEqual([200, 200]);
     await untilRun(member, target, "complete");
@@ -254,7 +256,14 @@ describe.concurrent("asking", () => {
     for (const question of [" \n", "x".repeat(10_001), "nul \0"]) {
       const target = { workspaceId, conversationId: randomUUID() };
       await expect(
-        outcome(member.call(endpoints.ask, target, { agentId: null, shared: false, question })),
+        outcome(
+          member.call(endpoints.ask, target, {
+            skills: [],
+            agentId: null,
+            shared: false,
+            question,
+          }),
+        ),
       ).resolves.toEqual(problem(400, "invalid"));
     }
   });
@@ -277,12 +286,17 @@ describe.concurrent("asking", () => {
     expect(run.reason).toBe("model_removed");
 
     await expect(
-      member.ask(endpoints.ask, target, { agentId: null, shared: false, question }),
+      member.ask(endpoints.ask, target, { skills: [], agentId: null, shared: false, question }),
     ).resolves.toMatchObject({ run });
     const other = { workspaceId, conversationId: randomUUID() };
     await expect(
       outcome(
-        member.call(endpoints.ask, other, { agentId: null, shared: false, question: "Why?" }),
+        member.call(endpoints.ask, other, {
+          skills: [],
+          agentId: null,
+          shared: false,
+          question: "Why?",
+        }),
       ),
     ).resolves.toEqual(problem(409, "no_model"));
     expect((await stored(workspaceId)).conversations).toHaveLength(1);
@@ -412,6 +426,7 @@ describe("asking when the database refuses", () => {
       });
       const target = { workspaceId, conversationId: randomUUID() };
       const response = await member.call(endpoints.ask, target, {
+        skills: [],
         agentId: null,
         shared: false,
         question: "Together?",
@@ -548,6 +563,7 @@ describe.concurrent("a follow-up", () => {
         delegateTo: null,
         text: second,
         by: member.id,
+        skills: [],
       },
     ]);
     const complete = await untilRun(member, target, "complete");
@@ -605,7 +621,7 @@ describe.concurrent("a follow-up", () => {
       say(member, target, "Third?"),
     ]);
     await expect(
-      outcome(member.call(endpoints.say, target, { id, text: "Fourth?" })),
+      outcome(member.call(endpoints.say, target, { skills: [], id, text: "Fourth?" })),
     ).resolves.toEqual(problem(409, "already_created"));
     held.release();
     const complete = await untilRun(member, target, "complete");
@@ -668,7 +684,7 @@ describe.concurrent("a follow-up", () => {
       { workspaceId, connectionId: connections[0]?.id ?? "" },
       null,
     );
-    const input = { id: randomUUID(), text: "And now?" };
+    const input = { skills: [], id: randomUUID(), text: "And now?" };
     await expect(outcome(member.call(endpoints.say, target, input))).resolves.toEqual(
       problem(409, "model_removed"),
     );
@@ -862,10 +878,12 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
   const model = await pickModel(owner, workspaceId, "teammate");
   await setBudget(owner, workspaceId, { unit: "usd", amount: 5 });
   const agentId = randomUUID();
+  const { skillId } = await addSkill(owner, workspaceId, "payroll", { files: { "a.md": "A" } });
   await owner.ask(
     endpoints.createAgent,
     { workspaceId, agentId },
     {
+      skillIds: [skillId],
       name: "Finance",
       face: "🧮",
       instructions: "Prepare payroll.",
@@ -890,6 +908,7 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
   await untilRun(member, asks, "complete");
   const helpdesk = { workspaceId, agentId: randomUUID() };
   await owner.ask(endpoints.createAgent, helpdesk, {
+    skillIds: [],
     name: "Helpdesk",
     face: "🛟",
     instructions: "Help.",
@@ -897,7 +916,7 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
     access: { kind: "public", reads: [], edits: [] },
   });
   const thread = { workspaceId, conversationId: randomUUID() };
-  const words = { agentId: helpdesk.agentId, shared: true, question: "Who? Continue." };
+  const words = { agentId: helpdesk.agentId, shared: true, question: "Who? Continue.", skills: [] };
   await member.ask(endpoints.ask, thread, words);
   await untilRun(member, thread, "complete");
   const { revision: base } = await member.ask(endpoints.thread, thread, null);

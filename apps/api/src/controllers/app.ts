@@ -1,5 +1,6 @@
 import type { HttpBindings } from "@hono/node-server";
 import { getConnInfo } from "@hono/node-server/conninfo";
+import { SKILL_MEGABYTES } from "@company/shared";
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -24,6 +25,9 @@ export interface AppOptions extends RuntimeOptions {
 
 /** Fits the longest page a browser can send, with three bytes for each character. */
 const MAX_BODY = 512 * 1024;
+/** Fits the largest folder of a skill in Base64. */
+const MAX_SKILL_BODY = 28 * 1024 * 1024;
+const SKILL_PATH = /^\/api\/workspaces\/[^/]+\/(?:skills|skill-sources)\//u;
 
 export function createApp({ clientIpHeader, ...options }: AppOptions) {
   const runtime = createRuntime(options);
@@ -32,14 +36,21 @@ export function createApp({ clientIpHeader, ...options }: AppOptions) {
   app.notFound(() => {
     throw new Problem("not_found");
   });
-  app.use(
-    bodyLimit({
-      maxSize: MAX_BODY,
-      onError: () => {
-        throw new Problem("invalid");
-      },
-    }),
-  );
+  const limitBody = bodyLimit({
+    maxSize: MAX_BODY,
+    onError: () => {
+      throw new Problem("invalid");
+    },
+  });
+  const limitSkill = bodyLimit({
+    maxSize: MAX_SKILL_BODY,
+    onError: () => {
+      throw new Problem("skill_refused", {
+        detail: `These files are larger than ${SKILL_MEGABYTES} MB together.`,
+      });
+    },
+  });
+  app.use((c, next) => (SKILL_PATH.test(c.req.path) ? limitSkill : limitBody)(c, next));
 
   const clientAddress = (c: Context<AppEnv>) =>
     clientIpHeader ? c.req.header(clientIpHeader) : getConnInfo(c).remote.address;

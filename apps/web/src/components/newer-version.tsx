@@ -1,5 +1,6 @@
 import { endpoints } from "@company/shared";
 import type { Agent, AgentVersion } from "@company/shared";
+import { useQuery } from "@tanstack/react-query";
 import { FileDiff, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -15,10 +16,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { isSameModel } from "@/lib/agents";
+import { isSameModel, isSameSkills } from "@/lib/agents";
 import { call } from "@/lib/api";
 import { explain, formatInstant } from "@/lib/messages";
-import { useChange } from "@/lib/queries";
+import { skillsQuery, useChange } from "@/lib/queries";
 import { useShell } from "@/routes/shell";
 
 /** For a teammate who still uses `yours`. They see what is new before they take it. */
@@ -26,6 +27,14 @@ export function NewerVersion({ agent, yours }: { agent: Agent; yours: AgentVersi
   const { workspace } = useShell();
   const [isLooking, setIsLooking] = useState(false);
   const { name, newest } = agent;
+  const { data: skills = [] } = useQuery(skillsQuery(workspace.id));
+  const namesOf = (ids: Array<string>) =>
+    ids
+      .map(
+        (id) => skills.find((skill) => skill.id === id)?.name ?? "A skill that only its owner sees",
+      )
+      .toSorted()
+      .join("\n") || "No skills";
   const update = useChange(workspace.id, () =>
     call(
       endpoints.updateAgent,
@@ -96,6 +105,12 @@ export function NewerVersion({ agent, yours }: { agent: Agent; yours: AgentVersi
             isSame={isSameModel(yours.model, newest.model)}
             yours={yours.model?.model ?? "No model"}
             newest={newest.model?.model ?? "No model"}
+          />
+          <Difference
+            label="Skills"
+            isSame={isSameSkills(yours.skillIds, newest.skillIds)}
+            yours={namesOf(yours.skillIds)}
+            newest={namesOf(newest.skillIds)}
           />
           <DialogFooter>
             <DialogClose render={<Button variant="outline" />}>Not now</DialogClose>

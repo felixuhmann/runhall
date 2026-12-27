@@ -32,6 +32,7 @@ it("lets a call, a finished task, a rule, an agent, Stop and a removal take turn
       await untilBlocked(tx, 2);
       const off = setRule("off", "ask");
       const saved = owner.ask(endpoints.saveAgent, address, {
+        skillIds: [],
         name: "Marketing",
         face,
         instructions: "Write a post.",

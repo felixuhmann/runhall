@@ -55,6 +55,7 @@ async function up() {
   }
   mkdirSync(evidence, { recursive: true });
   const [webPort, apiPort, modelPort] = [await freePort(), await freePort(), await freePort()];
+  const gitHubPort = await freePort();
   const baseUrl = "http://127.0.0.1:" + webPort;
   await freshDatabase(databaseUrl(DATABASE));
   const output = openSync(log, "w");
@@ -63,6 +64,11 @@ async function up() {
     stdio: ["ignore", output, output],
   });
   models.unref();
+  const gitHub = spawn("node", ["apps/api/test/github-server.ts", gitHubPort], {
+    detached: true,
+    stdio: ["ignore", output, output],
+  });
+  gitHub.unref();
   const app = spawn("pnpm", ["run", "dev"], {
     detached: true,
     env: {
@@ -72,14 +78,25 @@ async function up() {
       API_PORT: apiPort,
       BASE_URL: baseUrl,
       PRIVATE_MODEL_ORIGINS: "http://127.0.0.1:" + modelPort,
+      GITHUB_MIRROR: "http://127.0.0.1:" + gitHubPort,
     },
     stdio: ["ignore", output, output],
   });
   app.unref();
   const modelUrl = "http://127.0.0.1:" + modelPort + "/v1";
+  const gitHubUrl = "http://127.0.0.1:" + gitHubPort;
   writeFileSync(
     stateFile,
-    JSON.stringify({ pid: app.pid, modelPid: models.pid, baseUrl, webPort, apiPort, modelUrl }),
+    JSON.stringify({
+      pid: app.pid,
+      modelPid: models.pid,
+      gitHubPid: gitHub.pid,
+      baseUrl,
+      webPort,
+      apiPort,
+      modelUrl,
+      gitHubUrl,
+    }),
   );
   writeFileSync(
     browserConfig,
@@ -91,7 +108,8 @@ async function up() {
   // Answers 401 once both the web server and the API behind it are up.
   for (let tries = 0; tries < 120; tries += 1) {
     if ((await status(baseUrl + "/api/me")).code === 401) {
-      say("App       " + baseUrl + "\nModels    " + modelUrl + "\nEvidence  " + evidence);
+      say("App       " + baseUrl + "\nModels    " + modelUrl + "\nGitHub    " + gitHubUrl);
+      say("Evidence  " + evidence);
       return;
     }
     if (!isAlive(app.pid)) {
@@ -104,7 +122,7 @@ async function up() {
 }
 
 async function doctor() {
-  const { pid: root, baseUrl, webPort, apiPort, modelUrl } = requireInstance();
+  const { pid: root, baseUrl, webPort, apiPort, modelUrl, gitHubUrl } = requireInstance();
   const tree = processTree(root);
   const ownsPort = (port) =>
     lines(quiet("lsof", ["-nP", "-t", "-iTCP:" + port, "-sTCP:LISTEN"])).some((pid) =>
@@ -125,6 +143,7 @@ async function doctor() {
       (await status(process.env.MAILPIT_URL + "/api/v1/info")).code === 200,
     ],
     ["the scripted models answer", (await status(modelUrl + "/models")).code === 200],
+    ["the stand-in for GitHub answers", (await status(gitHubUrl)).code === 200],
   ];
   for (const [name, isGood] of checks) {
     say((isGood ? "ok    " : "FAIL  ") + name);
@@ -230,7 +249,9 @@ async function down() {
   if (instance) {
     closeBrowsers(instance);
   }
-  const roots = instance ? [instance.pid, instance.modelPid].filter(isAlive) : [];
+  const roots = instance
+    ? [instance.pid, instance.modelPid, instance.gitHubPid].filter(isAlive)
+    : [];
   const tree = roots.flatMap(processTree);
   for (const pid of roots) {
     process.kill(pid, "SIGTERM");

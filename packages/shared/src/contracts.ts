@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { memberRole, role } from "./access.ts";
+import { agentSkillIds, startedSkillIds } from "./skill-contracts.ts";
 
 /** Members plus unexpired invitations. */
 export const SEAT_LIMIT = 20;
@@ -346,6 +347,8 @@ export const agentInput = z.object({
     )
     .regex(printableLines, UNPRINTABLE),
   model: askModel.nullable(),
+  /** The skills switched on. Someone else’s Mine skill can be among them. It works only for them. */
+  skillIds: agentSkillIds,
 });
 /** More roles than a workspace of this size ever has. */
 const roleIds = z.array(id).max(100);
@@ -411,6 +414,7 @@ export const agentVersion = z.object({
   instructions: z.string(),
   /** Null when it has none, also because that model was removed. */
   model: askModel.nullable(),
+  skillIds: agentSkillIds,
   by: z.string(),
   at: instant,
 });
@@ -445,6 +449,8 @@ export const askInput = z.object({
   agentId: id.nullable(),
   shared: z.boolean(),
   question: words("Enter a question."),
+  /** Those the question starts with `/`, also ones that the agent has not switched on. */
+  skills: startedSkillIds,
   model: askModel.optional(),
 });
 export const messageText = words("Enter a message.");
@@ -456,6 +462,8 @@ export const sayInput = z.object({
   id,
   mention: mention.optional(),
   text: messageText.nullable(),
+  /** Those the text starts with `/`. */
+  skills: startedSkillIds,
   model: askModel.optional(),
 });
 
@@ -463,6 +471,8 @@ export const sayInput = z.object({
 export const stopInput = z.object({ runId: id });
 
 const threadName = z.object({ id, title: z.string(), agentId: id });
+/** A skill, in the version that a run works with. */
+const runSkill = z.object({ id, name: z.string(), version: versionNumber });
 /** What Ask looked at. `found` is null until it is known. A page or thread is null until it opens. */
 export const lookup = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("search"), query: z.string(), found: z.int().nullable() }),
@@ -480,6 +490,15 @@ export const lookup = z.discriminatedUnion("kind", [
     hasMore: z.boolean(),
   }),
   z.object({ kind: z.literal("thread"), thread: threadName.nullable(), isDone: z.boolean() }),
+  /** `file` is null for its instructions. `skill` is null until it loads, and when there is none. */
+  z.object({
+    kind: z.literal("skill"),
+    name: z.string(),
+    file: z.string().nullable(),
+    skill: runSkill.nullable(),
+    isDone: z.boolean(),
+  }),
+  z.object({ kind: z.literal("skills"), query: z.string(), found: z.int().nullable() }),
 ]);
 /** Who can open a page, by name. The owner always can. */
 export const readerNames = z.union([
@@ -514,6 +533,8 @@ export const pauseReason = z.enum([
   "budget_used_up",
   "too_long",
 ]);
+/** The skills that someone started with their words. */
+const startedSkills = z.array(runSkill);
 /**
  * The part of an event that people in the thread see, in the order it happened. `by` is whoever
  * said it, `to` whoever a note is for, and `names` of the conversation has their names. When an agent
@@ -540,6 +561,7 @@ export const conversationEvent = z.discriminatedUnion("kind", [
     by: id,
     for: id.nullable(),
     delegateTo: id.nullable(),
+    skills: startedSkills,
   }),
   /** Something a person added while the run was going on. */
   z.object({
@@ -549,6 +571,7 @@ export const conversationEvent = z.discriminatedUnion("kind", [
     by: id,
     for: id.nullable(),
     delegateTo: id.nullable(),
+    skills: startedSkills,
   }),
   /**
    * Words for the teammates in `to`, which begin with @ and their name, or a note of another agent,
@@ -574,6 +597,7 @@ export const conversationEvent = z.discriminatedUnion("kind", [
     text: z.string().nullable(),
     reason: pauseReason,
     by: id,
+    skills: startedSkills,
   }),
   z.object({ position, kind: z.literal("stopped"), text: z.string() }),
 ]);
@@ -738,7 +762,7 @@ export const conversation = z.object({
   requests: z.array(requestCard),
   id,
   /** Null for a thread with Ask. */
-  agent: namedAgent.nullable(),
+  agent: namedAgent.extend({ kind: z.enum(["private", "public"]) }).nullable(),
   /** Whether everyone who can use the agent sees it and can write in it. */
   shared: z.boolean(),
   /** The names of those who said something in `events`, by their ID. */
@@ -987,17 +1011,23 @@ export const problemCode = z.enum([
   "model_removed",
   "budget_used_up",
   "model_failed",
+  "skill_exists",
+  "skill_gone",
+  "skill_pinned",
+  "skill_refused",
 ]);
 export type ProblemCode = z.infer<typeof problemCode>;
 /**
  * `agents` comes with `role_held` and names the agents that have the role, and with `still_working`
  * the one that works in the thread, unless it is Ask. `people` comes with `not_a_reader` and names
  * the teammates who cannot open the thread that a note or a place as its owner is for. `requests`
- * comes with `request_open` and has the titles of the cards that wait for a person.
+ * comes with `request_open` and has the titles of the cards that wait for a person. `detail` comes
+ * with `skill_refused` and says what is wrong with the folder or its source.
  */
 export const problem = z.object({
   error: problemCode,
   agents: z.array(z.string()).optional(),
   people: z.array(z.string()).optional(),
   requests: z.array(z.string()).optional(),
+  detail: z.string().optional(),
 });

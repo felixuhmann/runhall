@@ -8,11 +8,13 @@ import { useShell } from "@/routes/shell";
 import { ArrowUp, Square, UserRound } from "lucide-react";
 import { useEffect, useRef, useState, useId } from "react";
 import type { ReactNode } from "react";
+import { SlashButton, useSkillMenu } from "@/components/chat/skill-menu";
+import type { Offer } from "@/components/chat/skill-menu";
 import { Button } from "@/components/ui/button";
 
 /**
  * Enter sends and Shift + Enter starts a line. During the work, Stop stands next to Send. `model`
- * stands on the other side.
+ * stands on the other side. Typing `/` shows the `offer`.
  */
 export function Composer({
   agentId,
@@ -21,6 +23,7 @@ export function Composer({
   choose,
   label,
   placeholder,
+  offer,
   model,
   audience,
   isWorking,
@@ -31,6 +34,7 @@ export function Composer({
   choose: (choice: MentionChoice | undefined) => void;
   label: string;
   placeholder: string;
+  offer: Offer;
   model?: ReactNode;
   /** Who sees the thread, where that is a choice. */
   audience?: ReactNode;
@@ -72,6 +76,7 @@ export function Composer({
     }
   }, [active, isOpen, menu]);
   const input = useRef<HTMLTextAreaElement>(null);
+  const skills = useSkillMenu(offer, input);
   useEffect(() => {
     // On a touch screen this would open the keyboard over the conversation.
     if (matchMedia("(pointer: fine)").matches) {
@@ -125,11 +130,15 @@ export function Composer({
           </div>
         </div>
       ) : null}
+      {skills.menu}
       <ComposerPrimitive.Input
-        aria-autocomplete={agentId ? "list" : undefined}
-        aria-controls={isOpen ? menu : undefined}
-        aria-activedescendant={isOpen && matches.length ? menu + active : undefined}
+        {...skills.inputProps}
+        {...(isOpen && {
+          "aria-controls": menu,
+          "aria-activedescendant": matches.length ? menu + active : undefined,
+        })}
         onChange={(event) => {
+          skills.inputProps.onChange(event);
           highlight(0);
           dismiss(undefined);
           if (choice && !event.target.value.startsWith("@" + choice.name + " ")) {
@@ -170,6 +179,7 @@ export function Composer({
         <div className="mr-auto flex min-w-0 items-center gap-0.5">
           {model}
           {audience}
+          {offer.skills.length > 0 ? <SlashButton onClick={skills.begin} /> : null}
         </div>
         {isWorking ? (
           <ComposerPrimitive.Cancel asChild>

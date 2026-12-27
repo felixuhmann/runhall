@@ -136,7 +136,7 @@ export function requestRecords(tx: Transaction, workspaceId: string) {
     find: (id: string) =>
       tx.request.findUnique({
         where: { workspaceId_id: { workspaceId, id } },
-        select: { ...shown, toolCallId: true, content: true },
+        select: { ...shown, runId: true, toolCallId: true, content: true },
       }),
 
     /** Whom the work is for. Needs the access of whoever reads in the thread. */

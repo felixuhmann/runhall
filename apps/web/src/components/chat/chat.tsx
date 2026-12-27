@@ -8,18 +8,23 @@ import {
 import type { AppendMessage, ThreadMessageLike } from "@assistant-ui/react";
 import { messageText } from "@company/shared";
 import type { Conversation, Mention, MentionChoice } from "@company/shared";
-import { ArrowDown, Check, CirclePause, X } from "lucide-react";
+import { ArrowDown, Blocks, Check, CirclePause, X } from "lucide-react";
 import { use, useEffect, useRef, useState } from "react";
-import type { ReactNode, Ref } from "react";
+import type { ComponentProps, ReactNode, Ref } from "react";
+import { Link } from "react-router";
 import { AssistantMessage } from "@/components/chat/assistant-message";
 import { TaskContext } from "@/components/chat/task-group";
 import { Composer } from "@/components/chat/composer";
 import { ErrorText } from "@/components/feedback";
 import { Button } from "@/components/ui/button";
+import { codeOf } from "@/lib/api";
 import { latestAnswer } from "@/lib/ask";
-import type { Authors, ChatMessage } from "@/lib/ask";
-import { formatNames } from "@/lib/messages";
+import type { Authors, ChatMessage, Started } from "@/lib/ask";
+import { explain, formatNames } from "@/lib/messages";
+import { useStartable } from "@/lib/queries";
 import { showCard } from "@/lib/requests";
+import { namesIn, skillPath, startedIn } from "@/lib/skills";
+import { useShell } from "@/routes/shell";
 
 /** Who wrote in a thread that several people share. Absent where only one person writes. */
 const toThreadMessage = ({ id, role, text }: ChatMessage): ThreadMessageLike => ({
@@ -43,6 +48,7 @@ export function Chat({
   authors,
   composer,
   waiting,
+  isPublic,
   error,
   send,
   stop,
@@ -56,18 +62,14 @@ export function Chat({
   /** Stands above the composer while there are no messages. */
   welcome?: ReactNode;
   authors?: Authors | undefined;
-  composer: {
-    agentId: string | null;
-    shared: boolean;
-    label: string;
-    placeholder: string;
-    model?: ReactNode;
-    audience?: ReactNode;
-  };
+  composer: Omit<ComponentProps<typeof Composer>, "isWorking" | "offer" | "choice" | "choose">;
   /** Says that a card waits for a person. */
   waiting?: ReactNode;
+  /** With a public agent, a message can start team skills only. */
+  isPublic: boolean;
   error?: ReactNode;
-  send: (text: string, mention?: Mention) => Promise<Conversation>;
+  /** `skills` are the IDs of those that the text starts. */
+  send: (text: string, skills: Array<string>, mention?: Mention) => Promise<Conversation>;
   stop?: () => Promise<Conversation>;
   /** Continues a paused run without a message. */
   resume?: (() => void) | undefined;
@@ -75,14 +77,24 @@ export function Chat({
   const [choice, choose] = useState<MentionChoice>();
   const [sending, setSending] = useState<string>();
   const [problem, setProblem] = useState<string>();
+  const { workspace } = useShell();
+  const { latest, ...offer } = useStartable(workspace.id, isPublic);
+  const [picked] = useState(() => new Map<string, string>());
   const shown: Array<ChatMessage> =
     sending === undefined
       ? messages
       : [...messages, { id: "sending", role: "user", text: sending }];
+  const explained = (failure: unknown) => {
+    setProblem(explain(failure));
+    throw failure;
+  };
   const onNew = async (message: AppendMessage) => {
     const text = textOf(message).trim();
     const refused = messageText.safeParse(text).error?.issues[0]?.message;
     setProblem(refused);
+    // What someone writes meanwhile chooses for itself.
+    const chosen = new Map(picked);
+    picked.clear();
     try {
       if (refused) {
         throw new Error(refused);
@@ -92,9 +104,14 @@ export function Chat({
         choice &&
         (choice.kind === "agent" || composer.shared) &&
         (text === "@" + choice.name || text.startsWith("@" + choice.name + " "));
-      await send(text, selected ? { id: choice.id, kind: choice.kind } : undefined);
+      const mention = selected ? { id: choice.id, kind: choice.kind } : undefined;
+      const known = namesIn(text).length > 0 ? await latest().catch(explained) : [];
+      await send(text, startedIn(text, known, chosen), mention);
       choose(undefined);
-    } catch {
+    } catch (error_) {
+      if (codeOf(error_) !== "skill_gone") {
+        chosen.forEach((id, name) => picked.set(name, id));
+      }
       const { composer: box } = runtime.thread;
       box.setText([text, box.getState().text].filter(Boolean).join("\n"));
     } finally {
@@ -192,6 +209,7 @@ export function Chat({
                 {...composer}
                 choice={choice}
                 choose={choose}
+                offer={{ ...offer, picked }}
                 isWorking={activity !== undefined}
               />
             </ThreadPrimitive.ViewportFooter>
@@ -205,12 +223,28 @@ export function Chat({
   );
 }
 
+/** The version stays, also when the skill has changed since. */
+function StartedSkill({ skill: { id, name, version } }: { skill: Started }) {
+  const { workspace } = useShell();
+  return (
+    <Link
+      to={skillPath(workspace.id, id)}
+      className="flex max-w-[85%] items-center gap-1.5 rounded-sm px-2 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+    >
+      <Blocks aria-hidden className="size-3.5 shrink-0" />
+      <span className="truncate">
+        Started {name}, version {version}
+      </span>
+    </Link>
+  );
+}
+
 /**
  * Where others write too, the name of its author stands above it, and only the reader's own is on
  * the right.
  */
 function UserMessage({
-  message: { text, by, for: person, to, results },
+  message: { text, by, for: person, to, results, skills },
   authors,
   ref,
 }: {
@@ -242,6 +276,9 @@ function UserMessage({
       >
         {text}
       </div>
+      {skills?.map((skill) => (
+        <StartedSkill key={skill.id} skill={skill} />
+      ))}
     </MessagePrimitive.Root>
   );
 }

@@ -1,8 +1,9 @@
 import { lastSeen, PAGE_BODY_LENGTH, readerNames, searchInput, threadPlace } from "@company/shared";
 import type { Change, Lookup } from "@company/shared";
 import { z } from "zod";
+import { foundSkills, skillLookup } from "./skill-use.ts";
 
-export const PART_LENGTH = 20_000;
+export { PART_LENGTH, partOf } from "./part.ts";
 
 export const searchPagesTool = {
   input: z.object({ query: z.string() }),
@@ -105,17 +106,6 @@ export type Organized = z.infer<typeof organized>;
 
 export const NOT_FOUND = "There is no page with this ID.";
 
-export function partOf(text: string, from = 0) {
-  const end = from + PART_LENGTH;
-  return {
-    // A cut can halve a character, which PostgreSQL cannot store.
-    text: text.slice(from, end).toWellFormed(),
-    ...(end < text.length && {
-      more: `The text has ${text.length} characters. Read on with from: ${end}.`,
-    }),
-  };
-}
-
 const escaped = (text: string) => text.replaceAll(/[\\[\]]/gu, String.raw`\$&`);
 
 const oneLine = (text: string) => text.replaceAll(/\s+/gu, " ").trim();
@@ -144,6 +134,10 @@ export function resultOf(output: unknown): string {
   const { data: opened } = readThreadTool.output.safeParse(output);
   if (opened) {
     return opened.messages.map(({ by, text }) => `**${escaped(by)}**\n\n${text}`).join("\n\n");
+  }
+  const skills = foundSkills(output);
+  if (skills !== null) {
+    return skills;
   }
   const { data: part } = z.object({ text: z.string() }).safeParse(output);
   return part?.text ?? (typeof output === "string" ? output : "");
@@ -190,7 +184,7 @@ export function lookupOf(
   const { data: page } = pageName.safeParse(output);
   return toolName === "read_page"
     ? { kind: "read", page: page ? { id: page.id, title: page.title } : null, isDone }
-    : null;
+    : skillLookup(toolName, input, output);
 }
 
 /** What a call did to a page or a thread. Null for calls that do something else. */

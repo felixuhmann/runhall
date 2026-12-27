@@ -23,10 +23,17 @@ it("lists, counts and searches thousands of threads, whatever the database last 
   );
   const at = { workspaceId, agentId: randomUUID() };
   const access = { kind: "public" as const, reads: [roleId], edits: [] };
-  const agent = { name: "Helpdesk", face: "🛟", instructions: "Help.", model, access };
+  const agent = {
+    skillIds: [],
+    name: "Helpdesk",
+    face: "🛟",
+    instructions: "Help.",
+    model,
+    access,
+  };
   await kim.ask(endpoints.createAgent, at, agent);
   const target = { workspaceId, conversationId: randomUUID() };
-  const question = { agentId: at.agentId, shared: true, question: "Who gets paid?" };
+  const question = { agentId: at.agentId, shared: true, question: "Who gets paid?", skills: [] };
   await mira.ask(endpoints.ask, target, question);
   await untilRun(mira, target, "complete");
   await countedNow();

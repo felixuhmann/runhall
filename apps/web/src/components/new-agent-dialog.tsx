@@ -27,12 +27,12 @@ import {
   FieldTitle,
 } from "@/components/ui/field";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { isSameSkills, writtenIn } from "@/lib/agents";
 import { call, codeOf } from "@/lib/api";
 import { someFace } from "@/lib/faces";
-import { writtenIn } from "@/lib/agents";
 import { askToLeave, formDraft } from "@/lib/leaving";
 import { explain } from "@/lib/messages";
-import { modelChoicesQuery, peopleQuery, useChange } from "@/lib/queries";
+import { modelChoicesQuery, peopleQuery, skillsQuery, useChange } from "@/lib/queries";
 import { useShell } from "@/routes/shell";
 
 interface Props {
@@ -86,12 +86,22 @@ function NewAgentForm({ from, onCreated }: Props) {
     return { name, face, instructions: copied?.instructions ?? "" };
   });
   const [written, setWritten] = useState(start);
+  const known = useQuery(skillsQuery(workspace.id)).data ?? [];
+  const [skillIds, setSkillIds] = useState(copied?.skillIds ?? []);
   const [picked, setPicked] = useState<AskModel | null>(copied?.model ?? null);
   const [kind, setKind] = useState<"public" | "private">("public");
   const [roles, setRoles] = useState(NO_ROLES);
   const { missing, canEdit } = useAccessWith(roles, readRoles);
   const isOutOfReach = kind === "public" && missing.length > 0 && !canEdit;
-  const told: AgentInput = { ...written, model: picked ?? startingModel(choices.data) };
+  const told: AgentInput = {
+    ...written,
+    model: picked ?? startingModel(choices.data),
+    // A public agent works for everyone, so it gets no skill that only one person sees.
+    skillIds:
+      kind === "public"
+        ? skillIds.filter((id) => known.some((skill) => skill.id === id && !skill.isMine))
+        : skillIds,
+  };
   // Created before the default is known, it would have no model.
   const isLoading = !picked && choices.isPending;
   const [draft] = useState(formDraft);
@@ -100,6 +110,7 @@ function NewAgentForm({ from, onCreated }: Props) {
     written.instructions !== start.instructions ||
     written.face !== start.face ||
     picked !== (copied?.model ?? null) ||
+    !isSameSkills(skillIds, copied?.skillIds ?? []) ||
     roles !== NO_ROLES;
   useEffect(() => {
     draft.set(isUnsaved, writtenIn(written));
@@ -110,6 +121,7 @@ function NewAgentForm({ from, onCreated }: Props) {
   return (
     <AgentForm
       values={told}
+      isPublic={kind === "public"}
       isLocked={create.isPending}
       before={from ? null : <Kind value={kind} onChange={setKind} />}
       after={
@@ -117,9 +129,11 @@ function NewAgentForm({ from, onCreated }: Props) {
           <AgentRolesFields roles={roles} readRoles={readRoles} onChange={setRoles} />
         ) : null
       }
-      onChange={({ model, ...change }) => {
+      onChange={({ model, skillIds: chosen, ...change }) => {
         if (model) {
           setPicked(model);
+        } else if (chosen) {
+          setSkillIds(chosen);
         } else {
           setWritten({ ...written, ...change });
         }

@@ -77,6 +77,7 @@ it("hands nothing over when the agent on the card is another one by now", async 
     endpoints.saveAgent,
     { workspaceId, agentId: lawyer },
     {
+      skillIds: [],
       name: "Marketing",
       face,
       instructions: "Write a post.",
@@ -208,6 +209,7 @@ it("hands over to the agent it compared with the card, and a change of that one 
       held.release();
       await untilBlocked(tx);
       const save = owner.ask(endpoints.saveAgent, address, {
+        skillIds: [],
         name: "Marketing",
         face,
         instructions: "Write a post.",

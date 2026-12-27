@@ -8,6 +8,7 @@ import {
   browser,
   connectModels,
   found,
+  gitHub,
   invite,
   join,
   mailTo,
@@ -34,7 +35,27 @@ const inWorkspace = registry.filter(
   ([name, { path }]) => path.includes(":workspaceId") && name !== FOUNDING,
 );
 
-const payroll = { name: "Payroll", face: "🧮", instructions: "Prepare payroll", model: null };
+const payroll = {
+  name: "Payroll",
+  face: "🧮",
+  instructions: "Prepare payroll",
+  model: null,
+  skillIds: [],
+};
+const report = { name: "report", description: "Writes it", body: "Write it.", files: [] };
+const teamReport = {
+  ...report,
+  isMine: false,
+  files: [{ path: "notes.md", content: btoa("Notes"), isExecutable: false }],
+};
+const repository = "team/isolation";
+const place = { owner: "team", repo: "isolation", ref: "main", path: "", target: "tree" } as const;
+const skillFile = (text: string, name = "installed") => ({
+  "SKILL.md": `---\nname: ${name}\ndescription: ${text}\n---\n${text}`,
+});
+const firstCommit = gitHub.push(repository, skillFile("One"));
+const secondCommit = gitHub.push(repository, skillFile("Two"));
+const otherCommit = gitHub.push("team/other", skillFile("Other", "other"));
 
 /** Valid input for each endpoint that takes any. An endpoint missing here fails its test. */
 const inputs = (memberId: string, connectionId: string) =>
@@ -76,6 +97,7 @@ const inputs = (memberId: string, connectionId: string) =>
         face: "🧮",
         instructions: "Taken",
         model: null,
+        skillIds: [],
         base: { version: 1, name: "Payroll", face: "🧮" },
       },
     ],
@@ -87,14 +109,35 @@ const inputs = (memberId: string, connectionId: string) =>
     ["restoreRevision", { baseRevision: 1 }],
     ["setAgentTool", { rule: "off", base: "on" }],
     ["decide", { decision: "decline", reason: null }],
-    ["ask", { agentId: null, shared: false, question: "Who?" }],
-    ["say", { id: randomUUID(), text: "Only 2026" }],
+    ["ask", { agentId: null, shared: false, question: "Who?", skills: [] }],
+    ["say", { id: randomUUID(), text: "Only 2026", skills: [] }],
+    ["createSkill", teamReport],
+    ["saveSkill", { ...report, base: 1, reason: "", body: "Taken" }],
+    ["restoreSkill", { base: 1 }],
+    ["copySkill", { id: randomUUID(), version: 1, name: "copied", isMine: false }],
+    ["setSkillForAll", { forAll: true }],
+    ["switchSkill", { isOn: true }],
+    ["checkSkill", { isAsked: true }],
+    ["skillUpdate", { base: 1, commit: secondCommit }],
+    ["applySkillUpdate", { base: 1, commit: secondCommit }],
+    ["skillFile", { path: "notes.md" }],
+    ["previewSkills", { kind: "github", link: `https://github.com/${repository}` }],
+    [
+      "installSkills",
+      {
+        from: { kind: "github", source: { ...place, repo: "other" }, commit: otherCommit },
+        isMine: false,
+        skills: [{ id: randomUUID(), path: "" }],
+      },
+    ],
     ["stopRun", { runId: randomUUID() }],
     ["conversations", { agentId: null, place: "active", after: null }],
     ["organize", { action: "rename", title: "Taken", base: null }],
     ["setAskModel", { connectionId, model: "works" }],
     ["setBudget", { budget: { unit: "usd", amount: 20 } }],
   ]);
+
+const FROM_GITHUB = new Set(["skillUpdate", "applySkillUpdate"]);
 
 let owner: Person;
 let bystander: Person;
@@ -133,7 +176,13 @@ async function world() {
   await owner.ask(
     endpoints.ask,
     { workspaceId, conversationId: asked },
-    { agentId, shared: false, question: "Pay them", model: { connectionId, model: "works" } },
+    {
+      agentId,
+      shared: false,
+      question: "Pay them",
+      skills: [],
+      model: { connectionId, model: "works" },
+    },
   );
   const requestId = randomUUID();
   // No worker runs here, and only an agent opens a card.
@@ -165,9 +214,22 @@ async function world() {
       agentId: publicAgentId,
       shared: true,
       question: "Who?",
+      skills: [],
       model: { connectionId, model: "works" },
     },
   );
+  const [skillId, installedId] = [randomUUID(), randomUUID()];
+  await owner.ask(endpoints.createSkill, { workspaceId, skillId }, teamReport);
+  await owner.ask(
+    endpoints.installSkills,
+    { workspaceId },
+    {
+      from: { kind: "github", source: place, commit: firstCommit },
+      isMine: false,
+      skills: [{ id: installedId, path: "" }],
+    },
+  );
+  await owner.ask(endpoints.checkSkill, { workspaceId, skillId: installedId }, { isAsked: true });
   return {
     workspaceId,
     userId: bystander.id,
@@ -184,6 +246,8 @@ async function world() {
     agentId,
     publicAgentId,
     sharedThreadId,
+    skillId,
+    installedId,
     number: "1",
   };
 }
@@ -250,14 +314,15 @@ describe.concurrent("from inside", () => {
   it.each(inWorkspace)("%s succeeds", async (name, endpoint) => {
     // A change can take away what the next request needs.
     const made = endpoint.method === "GET" ? shared : await world();
-    // Only a public agent has roles, and only a private one is shared with people. Only a shared
-    // thread has people who could own it.
-    const params =
-      name === "setAgentRoles"
-        ? { ...made, agentId: made.publicAgentId }
-        : name === "threadPeople"
-          ? { ...made, conversationId: made.sharedThreadId }
-          : made;
+    const params = {
+      ...made,
+      // Only a public agent has roles, and only a private one is shared with people.
+      ...(name === "setAgentRoles" && { agentId: made.publicAgentId }),
+      // Only a shared thread has people who could own it.
+      ...(name === "threadPeople" && { conversationId: made.sharedThreadId }),
+      // Only a skill from GitHub has updates.
+      ...(FROM_GITHUB.has(name) && { skillId: made.installedId }),
+    };
     const response = await owner.call(endpoint, params, inputFor(name, endpoint, params));
     expect(response.status).toBe(200);
     // A stream would go on.
@@ -279,6 +344,7 @@ const anyParams = {
   tool: "delegate",
   position: "1",
   agentId: randomUUID(),
+  skillId: randomUUID(),
   number: "1",
 };
 

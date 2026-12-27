@@ -22,13 +22,19 @@ import {
   stillWaitingMessage,
   STOPPED,
 } from "./request.ts";
+import { keptText, loadedIn, startedSkill, startedText } from "./skill-use.ts";
+import type { StartedSkill } from "./skill-use.ts";
 
 const text = z.object({ text: z.string() });
 /** What a person said, and the actor who said it. */
 const words = text.extend({ by: z.uuid() });
 /** `for` is the person an agent works for that wrote this. Null when a person wrote it. */
 const written = words.extend({ for: z.uuid().nullable() });
-const addressed = written.extend({ delegateTo: z.uuid().nullable() });
+/** `delegateTo` is the agent chosen with `@`, and `skills` are those started with `/`. */
+const addressed = written.extend({
+  delegateTo: z.uuid().nullable(),
+  skills: z.array(startedSkill),
+});
 const claim = z.int();
 /** What one finished model request reported. */
 const request = z.object({
@@ -102,6 +108,7 @@ const runEvent = z.discriminatedUnion("kind", [
       reason: pauseReason,
       claim,
       by: z.uuid(),
+      skills: z.array(startedSkill),
     }),
   }),
 ]);
@@ -261,10 +268,16 @@ export const agentFor = (agent: string | undefined, person: string | undefined) 
   `Agent "${agent}", working for ${person}`;
 
 /**
- * What a person said, word for word. In a shared thread their name stands before it, and before a
- * note also the names of those it is for. The words of another agent always say whose they are.
+ * What a person said, word for word, and the skills they started with it. In a shared thread their
+ * name stands before it, and before a note also the names of those it is for. The words of another
+ * agent always say whose they are.
  */
-const wordsOf = ({ position, event }: Saved, names: Names, shared: boolean): Array<Placed> => {
+const wordsOf = (
+  { position, event }: Saved,
+  names: Names,
+  shared: boolean,
+  isSummarized = false,
+): Array<Placed> => {
   const { content } = event;
   if (event.kind === "decided") {
     const { decision } = event.content;
@@ -275,10 +288,11 @@ const wordsOf = ({ position, event }: Saved, names: Names, shared: boolean): Arr
   if (!("text" in content) || !("by" in content) || "taskId" in content || content.text === null) {
     return [];
   }
+  const started = "skills" in content && !isSummarized ? startedText(content.skills) : "";
   if ("delegateTo" in content && content.delegateTo) {
     return [
       user(
-        `${names?.get(content.by)} chose "${names?.get(content.delegateTo)}" (agent ID ${content.delegateTo}). First call delegate exactly once with this agentId and the request below, even for a simple task. Once you have a task ID, end your answer. Use the report when it arrives.\n${content.text}`,
+        `${names?.get(content.by)} chose "${names?.get(content.delegateTo)}" (agent ID ${content.delegateTo}). First call delegate exactly once with this agentId and the request below, even for a simple task. Once you have a task ID, end your answer. Use the report when it arrives.\n${content.text}${started}`,
         position,
       ),
     ];
@@ -290,7 +304,16 @@ const wordsOf = ({ position, event }: Saved, names: Names, shared: boolean): Arr
   const name = shared && names?.get(content.by);
   const to = "to" in content ? content.to.flatMap((id) => names?.get(id) ?? []) : [];
   const from = name && to.length > 0 ? `${name} to ${listed.format(to)}` : name;
-  return [user(from ? `${from}: ${content.text}` : content.text, position)];
+  const said = from ? `${from}: ${content.text}` : content.text;
+  return [user(said + started, position)];
+};
+
+/** The skills that people started and the model loaded in these events. */
+const skillsIn = ({ event: { content } }: Saved) => {
+  if ("messages" in content) {
+    return loadedIn(content.messages);
+  }
+  return "skills" in content ? content.skills : [];
 };
 
 function messagesOf(
@@ -402,17 +425,17 @@ export function toMessages(saved: Array<Saved>, names?: Names, shared = !!names)
   const { position } = latest;
   const { text: summary, upTo } = latest.event.content;
   const end = ordered.findIndex((row) => row.position === upTo);
-  const replaced = new Set(ordered.slice(0, end + 1).map((row) => row.position));
-  const waiting = waitingIn(saved, replaced, position);
+  const covered = ordered.slice(0, end + 1);
+  const kept = keptText(covered.flatMap(skillsIn));
+  const waiting = waitingIn(saved, new Set(covered.map((row) => row.position)), position);
   return [
-    ...ordered
-      .slice(0, end)
-      .flatMap((row) =>
-        row.event.kind === "task"
-          ? [user(taskMessage(row.event.content, names), row.position)]
-          : wordsOf(row, names, shared),
-      ),
+    ...covered.flatMap((row) =>
+      row.event.kind === "task"
+        ? [user(taskMessage(row.event.content, names), row.position)]
+        : wordsOf(row, names, shared, true),
+    ),
     { ...summaryMessage(summary), position },
+    ...(kept === null ? [] : [user(NOTE + kept, position)]),
     ...(waiting.length > 0 ? [user(stillWaitingMessage(waiting), position)] : []),
     ...ordered.flatMap((row, index) =>
       index > end ? messagesOf(row, index, ordered, names, shared) : [],
@@ -484,6 +507,9 @@ export function usedBy(own: Array<Saved>, isCutOff: boolean): Run["used"] {
   };
 }
 
+const named = (skills: Array<StartedSkill>) =>
+  skills.map(({ id, name, version }) => ({ id, name, version }));
+
 function changeOf(event: Extract<RunEvent, { kind: "result" }>, forId: string): Change | null {
   if (event.content.waitsFor) {
     return null;
@@ -513,6 +539,7 @@ export function toScreen({
         by: content.by,
         for: content.for,
         delegateTo: content.delegateTo,
+        skills: named(content.skills),
       };
     case "result":
       return { position, kind, change: changeOf(event, forId) };
@@ -548,6 +575,7 @@ export function toScreen({
         reason: content.reason,
         by: content.by,
         delegateTo: content.delegateTo,
+        skills: named(content.skills),
       };
     case "stopped":
       return { position, kind, text: content.text };

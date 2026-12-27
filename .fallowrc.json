@@ -49,7 +49,7 @@
       },
       {
         "name": "scripted-models",
-        "patterns": ["apps/api/test/model-server.ts"]
+        "patterns": ["apps/api/test/model-server.ts", "apps/api/test/github-server.ts"]
       },
       {
         "name": "api-tests",

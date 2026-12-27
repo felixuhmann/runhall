@@ -73,6 +73,27 @@ import {
   workspaceSummary,
   writtenText,
 } from "./contracts.ts";
+import {
+  applySkillUpdateInput,
+  checkSkillInput,
+  copySkillInput,
+  createSkillInput,
+  installSkillsInput,
+  previewSkillsInput,
+  restoreSkillInput,
+  saveSkillInput,
+  setSkillForAllInput,
+  skill,
+  skillFileInput,
+  skillFileText,
+  skillPreview,
+  skillSummary,
+  skillUpdate,
+  skillVersion,
+  skillVersionSummary,
+  skillZip,
+  switchSkillInput,
+} from "./skill-contracts.ts";
 
 interface Endpoint {
   method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
@@ -95,6 +116,7 @@ const readRolePath = `${workspacePath}/roles/:roleId` as const;
 const conversationPath = `${workspacePath}/conversations/:conversationId` as const;
 const requestPath = `${workspacePath}/requests/:requestId` as const;
 const agentPath = `${workspacePath}/agents/:agentId` as const;
+const skillPath = `${workspacePath}/skills/:skillId` as const;
 const connectionPath = `${workspacePath}/models/:connectionId` as const;
 
 /**
@@ -405,6 +427,134 @@ export const endpoints = {
    */
   saveNote: { method: "PUT", path: `${agentPath}/note`, input: saveNoteInput, output: personNote },
 
+  /** Team skills and the caller's own, with archived ones, by name. */
+  skills: {
+    method: "GET",
+    path: `${workspacePath}/skills`,
+    input: nothing,
+    output: z.array(skillSummary),
+  },
+  /**
+   * The client picks the ID, so repeating the request returns the same skill. A repeat that says
+   * something else answers `already_created`. Answers `skill_exists` when one in use has the name,
+   * and `skill_refused` with what is wrong.
+   */
+  createSkill: { method: "PUT", path: skillPath, input: createSkillInput, output: skill },
+  skill: { method: "GET", path: skillPath, input: nothing, output: skill },
+  /**
+   * Adds a version with the whole folder. Runs under way keep theirs. Answers `changed_elsewhere`
+   * when someone saved after `base`, `skill_pinned` for a skill from GitHub, and otherwise refuses
+   * like `createSkill`. Saving what it already says changes nothing.
+   */
+  saveSkill: { method: "PATCH", path: skillPath, input: saveSkillInput, output: skill },
+  /** Takes it out of every list and frees its name. Runs, agents and its history still name it. */
+  archiveSkill: { method: "DELETE", path: skillPath, input: nothing, output: nothing },
+  /** Brings an archived one back, where it was switched on too. Answers `skill_exists`. */
+  unarchiveSkill: {
+    method: "POST",
+    path: `${skillPath}/unarchive`,
+    input: nothing,
+    output: skill,
+  },
+  /** Newest first. */
+  skillVersions: {
+    method: "GET",
+    path: `${skillPath}/versions`,
+    input: nothing,
+    output: z.array(skillVersionSummary),
+  },
+  skillVersion: {
+    method: "GET",
+    path: `${skillPath}/versions/:number`,
+    input: nothing,
+    output: skillVersion,
+  },
+  /** The path travels in the body, because it can contain slashes. */
+  skillFile: {
+    method: "POST",
+    path: `${skillPath}/versions/:number/file`,
+    input: skillFileInput,
+    output: skillFileText,
+  },
+  skillZip: {
+    method: "GET",
+    path: `${skillPath}/versions/:number/zip`,
+    input: nothing,
+    output: skillZip,
+  },
+  /** Adds a new version with the folder of this one. Refuses like `saveSkill`, also from GitHub. */
+  restoreSkill: {
+    method: "POST",
+    path: `${skillPath}/versions/:number/restore`,
+    input: restoreSkillInput,
+    output: skill,
+  },
+  /**
+   * A skill of its own that people can edit. Its first version names where it comes from. Repeats
+   * and refuses like `createSkill`.
+   */
+  copySkill: {
+    method: "POST",
+    path: `${skillPath}/copy`,
+    input: copySkillInput,
+    output: skill,
+  },
+  /** Shows a Mine skill to everyone, for good. Answers `skill_exists`. */
+  makeTeamSkill: { method: "POST", path: `${skillPath}/team`, input: nothing, output: skill },
+  /** Answers `invalid` for a Mine skill. */
+  setSkillForAll: {
+    method: "PUT",
+    path: `${skillPath}/for-all`,
+    input: setSkillForAllInput,
+    output: skill,
+  },
+  /**
+   * Saves a version of the agent with this skill switched on or off, whatever else changed in it.
+   * Answers `invalid` for a Mine skill and a public agent.
+   */
+  switchSkill: {
+    method: "PUT",
+    path: `${skillPath}/agents/:agentId`,
+    input: switchSkillInput,
+    output: skill,
+  },
+  /**
+   * Looks at the source on GitHub for other contents, at most once an hour unless a person asks.
+   * It changes nothing that agents use. Answers `skill_refused` when the source cannot be read.
+   */
+  checkSkill: { method: "POST", path: `${skillPath}/check`, input: checkSkillInput, output: skill },
+  /** What applying that commit to that version changes. The answer to one input never changes. */
+  skillUpdate: {
+    method: "POST",
+    path: `${skillPath}/update/changes`,
+    input: applySkillUpdateInput,
+    output: skillUpdate,
+  },
+  /** Installs exactly the commit that was shown, as a new version. Refuses like `saveSkill`. */
+  applySkillUpdate: {
+    method: "POST",
+    path: `${skillPath}/update`,
+    input: applySkillUpdateInput,
+    output: skill,
+  },
+  /** Lists what is there, runs nothing and stores nothing. Answers `skill_refused`. */
+  previewSkills: {
+    method: "POST",
+    path: `${workspacePath}/skill-sources/preview`,
+    input: previewSkillsInput,
+    output: skillPreview,
+  },
+  /**
+   * Installs all chosen folders or none. From GitHub, it reads the commit of the preview again.
+   * Repeats and refuses like `createSkill`.
+   */
+  installSkills: {
+    method: "POST",
+    path: `${workspacePath}/skill-sources/install`,
+    input: installSkillsInput,
+    output: z.array(skillSummary),
+  },
+
   /**
    * The caller's own and the shared ones of a public agent, in one place, newest activity first. The
    * input holds where the page before ended.
@@ -458,7 +608,8 @@ export const endpoints = {
   },
   /**
    * The client picks the ID, so repeating the request returns the same conversation. Repeating it
-   * with another question or agent answers `already_created`. Answers `invalid` for a shared thread
+   * with another question or agent answers `already_created`. Answers `skill_gone` when a skill it
+   * starts is archived or not for this agent. Answers `invalid` for a shared thread
    * with anything but a public agent, `no_model` when it names none
    * and the owner picked no default, `model_removed` when the one it names is gone or the agent has
    * none, and `budget_used_up` when the workspace has used what the owner allows in a month.
@@ -491,7 +642,7 @@ export const endpoints = {
    * workspace is for them. It starts and continues nothing, and the agent reads it with the next
    * message. Repeating the request does it once. Repeating it with another text answers
    * `already_created`. Continuing and following up refuse like `ask`, and with `model_removed` as
-   * long as the thread has no model. A model other than the thread's answers `changed_elsewhere`.
+   * long as the thread has no model. Answers `skill_gone` like `ask`. A model other than the thread's answers `changed_elsewhere`.
    */
   say: {
     method: "POST",

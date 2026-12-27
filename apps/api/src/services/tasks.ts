@@ -159,6 +159,7 @@ async function wake(
     {
       requestId: source.requestId,
       handOffs,
+      goesOnFrom: caller,
       ...(parent && !parent.endedAt && { group: source.requestId }),
     },
   );

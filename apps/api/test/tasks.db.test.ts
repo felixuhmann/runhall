@@ -54,14 +54,21 @@ async function team() {
     await owner.ask(
       endpoints.createAgent,
       { workspaceId, agentId },
-      { name, access, face: "📊", instructions: "Prepare the report.", model: picked },
+      {
+        name,
+        access,
+        face: "📊",
+        instructions: "Prepare the report.",
+        model: picked,
+        skillIds: [],
+      },
     );
     return agentId;
   };
   const agentId = await create("Research");
   const ask = async (question: string, shared = true, agent = agentId, who = owner) => {
     const target = { workspaceId, conversationId: randomUUID() };
-    await who.ask(endpoints.ask, target, { question, agentId: agent, shared });
+    await who.ask(endpoints.ask, target, { question, agentId: agent, shared, skills: [] });
     return target;
   };
   return { workspaceId, agentId, ask, create };
@@ -300,7 +307,9 @@ it.each(["budget_used_up", "model_removed"] as const)(
       );
     }
     const before = await jobsOf(leaf);
-    const inThread = await outcome(jay.call(endpoints.say, leaf, { id: randomUUID(), text: null }));
+    const inThread = await outcome(
+      jay.call(endpoints.say, leaf, { skills: [], id: randomUUID(), text: null }),
+    );
     expect(inThread).toEqual(problem(409, reason));
     expect(await outcome(jay.call(endpoints.continueTask, key, null))).toEqual(inThread);
     expect(await jobsOf(leaf)).toHaveLength(before.length);
@@ -536,7 +545,7 @@ it("checks both readers for @ and runs the task as the agent asked", async () =>
   expect(await choices(owner)).toContain(finance);
   expect((await jay.call(endpoints.mentions, target, null)).status).toBe(404);
   const mention = { kind: "agent" as const, id: finance };
-  const input = { agentId, mention, question: "@Finance " + script, shared: false };
+  const input = { agentId, mention, question: "@Finance " + script, shared: false, skills: [] };
   const thread = { workspaceId, conversationId: randomUUID() };
   expect((await jay.call(endpoints.ask, thread, input)).status).toBe(404);
   await owner.ask(endpoints.ask, thread, input);

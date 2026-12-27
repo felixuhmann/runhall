@@ -294,7 +294,12 @@ test("the list marks what goes on, shows more and fits a narrow screen", async (
   const workspaceId = workspaceIn(workspace);
   const askNew = async (question: string) => {
     const target = { workspaceId, conversationId: crypto.randomUUID() };
-    await callApi(page, endpoints.ask, target, { agentId: null, shared: false, question });
+    await callApi(page, endpoints.ask, target, {
+      agentId: null,
+      shared: false,
+      question,
+      skills: [],
+    });
     return target;
   };
   const oldest = await askNew("Oldest question");
@@ -317,7 +322,11 @@ test("the list marks what goes on, shows more and fits a narrow screen", async (
   await expect(links).toHaveCount(20);
   await expect(page.getByRole("img", { name: "Working" })).toHaveCount(0);
   // Moves from the part that is not loaded to the top.
-  await callApi(page, endpoints.say, oldest, { id: crypto.randomUUID(), text: "And now?" });
+  await callApi(page, endpoints.say, oldest, {
+    id: crypto.randomUUID(),
+    text: "And now?",
+    skills: [],
+  });
   await page.getByRole("button", { name: "Show more" }).click();
   await expect(links).toHaveCount(21, { timeout: 10_000 });
   await expect(links.first()).toContainText("Oldest question");

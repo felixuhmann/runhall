@@ -83,7 +83,14 @@ async function team() {
     await owner.ask(
       endpoints.createAgent,
       { workspaceId, agentId },
-      { name, access, face: "📊", instructions: "Prepare the report.", model: picked },
+      {
+        skillIds: [],
+        name,
+        access,
+        face: "📊",
+        instructions: "Prepare the report.",
+        model: picked,
+      },
     );
     return agentId;
   };
@@ -93,7 +100,7 @@ async function team() {
     { agentId = research, shared = true, who = owner }: Partial<Asked> = {},
   ): Promise<Target> => {
     const target = { workspaceId, conversationId: randomUUID() };
-    await who.ask(endpoints.ask, target, { question, agentId, shared });
+    await who.ask(endpoints.ask, target, { skills: [], question, agentId, shared });
     return target;
   };
   /** A thread that was asked something and is idle again. */
@@ -659,7 +666,12 @@ describe("the search", () => {
     const workspaceId = await found(owner);
     await pickModel(owner, workspaceId, "writes-at-length");
     const target = { workspaceId, conversationId: randomUUID() };
-    await owner.ask(endpoints.ask, target, { agentId: null, shared: false, question: "Write." });
+    await owner.ask(endpoints.ask, target, {
+      skills: [],
+      agentId: null,
+      shared: false,
+      question: "Write.",
+    });
     const { events } = await untilRun(owner, target, "complete");
     const answer = events.at(-1);
     expect(Buffer.byteLength(answer?.kind === "step" ? answer.text : "")).toBeGreaterThan(

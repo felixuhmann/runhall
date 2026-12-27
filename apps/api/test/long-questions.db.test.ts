@@ -95,7 +95,7 @@ describe.concurrent("a message during a run", () => {
     const id = randomUUID();
     await Promise.all([1, 2].map(() => say(member, target, "Only look at 2026", id)));
     await expect(
-      outcome(member.call(endpoints.say, target, { id, text: "Another" })),
+      outcome(member.call(endpoints.say, target, { skills: [], id, text: "Another" })),
     ).resolves.toEqual(problem(409, "already_created"));
     held.release();
 
@@ -144,7 +144,7 @@ describe.concurrent("a message during a run", () => {
     await expect(say(member, target, "In time", id)).resolves.toEqual(complete);
     // Continue in a window that has not heard of the answer yet.
     await expect(say(member, target, null)).resolves.toEqual(complete);
-    const late = { id: randomUUID(), text: "Late" };
+    const late = { skills: [], id: randomUUID(), text: "Late" };
     await expect(outcome(owner.call(endpoints.say, target, late))).resolves.toEqual(
       problem(404, "not_found"),
     );
@@ -170,10 +170,15 @@ describe.concurrent("Continue", () => {
     const other = { workspaceId, conversationId: randomUUID() };
     await expect(
       outcome(
-        member.call(endpoints.ask, other, { agentId: null, shared: false, question: "Why?" }),
+        member.call(endpoints.ask, other, {
+          skills: [],
+          agentId: null,
+          shared: false,
+          question: "Why?",
+        }),
       ),
     ).resolves.toEqual(refused);
-    const input = { id: randomUUID(), text: "Keep it short" };
+    const input = { skills: [], id: randomUUID(), text: "Keep it short" };
     await expect(outcome(member.call(endpoints.say, target, input))).resolves.toEqual(refused);
     await expect(read(member, target)).resolves.toEqual(paused);
 
@@ -195,7 +200,7 @@ describe.concurrent("Continue", () => {
     const workspaceId = await team("refuses-429-for-1");
     const target = await askNew(member, workspaceId, "Did it arrive?");
     await untilRetrying(target);
-    const input = { id: randomUUID(), text: "Only 2026" };
+    const input = { skills: [], id: randomUUID(), text: "Only 2026" };
     await say(member, target, input.text, input.id);
     await untilRun(member, target, "paused");
     const model = await replaceModel(owner, member, target, "steps-1");

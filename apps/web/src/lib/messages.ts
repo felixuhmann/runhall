@@ -9,7 +9,7 @@ import type {
   Role,
   Workspace,
 } from "@company/shared";
-import { agentsOf, codeOf, peopleOf, reasonOf, requestsOf } from "./api.ts";
+import { agentsOf, codeOf, detailOf, peopleOf, reasonOf, requestsOf } from "./api.ts";
 
 export const pauseText: Record<PauseReason, string> = {
   model_failed: "The model did not finish its answer.",
@@ -53,6 +53,10 @@ const problems: Record<ProblemCode, string> = {
   model_removed: "This model was removed. Pick another one.",
   budget_used_up: pauseText.budget_used_up,
   model_failed: "The model did not finish its answer. Try again.",
+  skill_exists: "Another skill already has this name. Choose another name, or archive that one.",
+  skill_gone: "A skill here is archived or no longer available to you.",
+  skill_pinned: "This skill comes from GitHub. Make a copy to change it.",
+  skill_refused: "This skill cannot be used.",
 };
 
 const reasons = new Map<string, string>([
@@ -70,6 +74,10 @@ export function explain(error: unknown): string {
   const people = peopleOf(error);
   if (codeOf(error) === "not_a_reader" && people.length > 0) {
     return `${formatNames(people)} cannot open this thread, so this was not sent. Write the whole name of someone who can, or leave out the @.`;
+  }
+  const detail = codeOf(error) === "skill_refused" ? detailOf(error) : undefined;
+  if (detail) {
+    return detail;
   }
   return (
     reasons.get(reasonOf(error) ?? "") ?? "That did not work. Check your connection and try again."
@@ -108,6 +116,12 @@ export function explainInvite(error: unknown): string {
     ? "The invitation was saved, but the email was not sent. Send it again."
     : explain(error);
 }
+
+/** Why a skill was not made. An earlier try can have worked, although its answer got lost. */
+export const explainAdded = (error: unknown): string =>
+  codeOf(error) === "already_created"
+    ? "An earlier try already added a skill, before you changed this. You find it under Skills. Trying again adds this one too."
+    : explain(error);
 
 /** What went wrong with a draft that is still on screen. */
 export function explainPage(error: unknown): string {
@@ -157,6 +171,16 @@ const when = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "sh
 export function formatInstant(instant: string): string {
   return when.format(new Date(instant));
 }
+
+const bytes = new Intl.NumberFormat("en", { style: "unit", unit: "byte", unitDisplay: "long" });
+const kilobytes = new Intl.NumberFormat("en", {
+  style: "unit",
+  unit: "kilobyte",
+  maximumFractionDigits: 1,
+});
+
+export const formatSize = (size: number) =>
+  size < 1000 ? bytes.format(size) : kilobytes.format(size / 1000);
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;

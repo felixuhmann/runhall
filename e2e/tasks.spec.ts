@@ -14,6 +14,7 @@ async function prepare(page: Page, workspace: string) {
       endpoints.createAgent,
       { workspaceId, agentId },
       {
+        skillIds: [],
         name,
         face: "📊",
         instructions: "Prepare a report.",

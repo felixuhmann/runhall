@@ -46,6 +46,11 @@ export type WorkspaceEvent =
       kind: "thread.assigned";
       detail: { conversationId: string; userId: string; from: string | null };
     }
+  /** Without its name, because a Mine skill is hidden from everyone else. */
+  | {
+      kind: "skill.archived" | "skill.unarchived" | "skill.shared";
+      detail: { skillId: string };
+    }
   | { kind: "models.connection_saved"; detail: Connection }
   | { kind: "models.connection_removed"; detail: Connection }
   | {

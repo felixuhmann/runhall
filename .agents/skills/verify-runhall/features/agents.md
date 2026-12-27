@@ -19,7 +19,8 @@ A member makes an agent for one kind of work, gives it a name, a face, instructi
 - `copy` makes a public agent from a private one.
 - `face` is one emoji, from a searchable list or typed.
 - `talk` starts a thread with it. Threads of an agent stay beside it and never appear in `Ask`. Everything in [Ask](ask.md) about steps, `Stop`, `Continue` and models works here too.
-- `edit` saves a new version for new instructions or another model. A new name or face applies to everyone at once.
+- `skills` chooses what it knows how to do. [Skills](skills.md) says more.
+- `edit` saves a new version for new instructions, another model or other skills. A new name or face applies to everyone at once.
 - `conflict` keeps both texts when two people edit at the same time.
 - `share` gives a private agent to teammates. `stop-sharing` ends its work for one of them and hides the agent and their threads until it is shared again.
 - `update` lets a teammate look at what a newer version changes, and take it when they want.

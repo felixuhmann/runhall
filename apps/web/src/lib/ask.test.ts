@@ -22,6 +22,7 @@ const question = {
   delegateTo: null,
   text: "Why?",
   by: mira,
+  skills: [],
 };
 const search = { kind: "search" as const, query: "launch", found: 1 };
 type Draft = NonNullable<Conversation["run"]["draft"]>;
@@ -148,6 +149,7 @@ describe("a thread", () => {
         delegateTo: null,
         text: "Who decided?",
         by: mira,
+        skills: [],
       },
       step(5, { lookups: [search] }),
       { position: 6, kind: "stopped" as const, text: "It was" },
@@ -158,6 +160,7 @@ describe("a thread", () => {
         delegateTo: null,
         text: "Well?",
         by: mira,
+        skills: [],
       },
     ];
     const complete = { ...first, status: "complete" as const };
@@ -186,6 +189,7 @@ describe("a long thread", () => {
     kind: "message" as const,
     for: null,
     delegateTo: null,
+    skills: [],
     text: "Only this year",
     by: mira,
   };
@@ -255,6 +259,7 @@ describe("the messages of a conversation", () => {
     kind: "message" as const,
     for: null,
     delegateTo: null,
+    skills: [],
     text: "Only this year",
     by: mira,
   };
@@ -362,6 +367,7 @@ describe("the messages of a conversation", () => {
       position: 3,
       kind: "continued" as const,
       delegateTo: null,
+      skills: [],
       by: mira,
       reason: "model_failed" as const,
       text: null,
@@ -527,7 +533,7 @@ describe("what agents do in other threads", () => {
   it("keeps for whom an agent wrote, and that its note is for nobody", () => {
     const words = { by: research, for: mira, text: "June is ready." };
     const events: Conversation["events"] = [
-      { position: 1, kind: "question", delegateTo: null, ...words },
+      { position: 1, kind: "question", delegateTo: null, skills: [], ...words },
       step(2, { text: "Thanks." }),
       { position: 3, kind: "note", to: [], ...words },
     ];

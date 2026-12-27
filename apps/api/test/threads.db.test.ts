@@ -72,7 +72,7 @@ async function addAgent(
 ) {
   const agentId = randomUUID();
   const access = { kind: "public" as const, reads, edits: [] };
-  const input = { name, face: "🛟", instructions: "Help.", model, access };
+  const input = { skillIds: [], name, face: "🛟", instructions: "Help.", model, access };
   await (reads.length > 0 ? kim : alex).ask(endpoints.createAgent, { workspaceId, agentId }, input);
   return agentId;
 }
@@ -83,7 +83,7 @@ async function start(
   { shared = true, question = "Who gets paid?" } = {},
 ): Promise<Target> {
   const target = { workspaceId, conversationId: randomUUID() };
-  await asker.ask(endpoints.ask, target, { agentId, shared, question });
+  await asker.ask(endpoints.ask, target, { skills: [], agentId, shared, question });
   return target;
 }
 
@@ -561,7 +561,8 @@ describe.concurrent("two people at the same moment", () => {
     const { revision: base } = await threadOf(mira, target);
     const answers = await together(target, [
       () => mira.call(endpoints.organize, target, { action: "settle", base }),
-      () => jay.call(endpoints.say, target, { id: randomUUID(), text: "One more thing" }),
+      () =>
+        jay.call(endpoints.say, target, { skills: [], id: randomUUID(), text: "One more thing" }),
     ]);
     expect(answers[1]?.[0]).toBe(200);
     await expect(placeOf(alex, at, target)).resolves.toEqual({ kind: "active" });

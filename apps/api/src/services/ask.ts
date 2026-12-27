@@ -164,11 +164,22 @@ async function addressed(
 
 const handOff = (mention: Mention | undefined) => (mention?.kind === "agent" ? mention.id : null);
 
+/** Whether a person can start these with a public agent, a private one or Ask. */
+async function checkStarted(
+  { skills }: WorkspaceRecords,
+  skillIds: Array<string>,
+  kind: "private" | "public" | undefined,
+) {
+  if (!(await skills.areInUse(skillIds, kind))) {
+    throw new Problem("skill_gone");
+  }
+}
+
 export async function ask(
   runtime: Runtime,
   actor: Actor,
   { workspaceId, conversationId }: Target,
-  { agentId, shared, question, model, mention }: AskInput,
+  { agentId, shared, question, skills, model, mention }: AskInput,
 ): Promise<Conversation> {
   const { database } = runtime;
   const request = { userId: actor.id, workspaceId };
@@ -201,6 +212,9 @@ export async function ask(
         throw new Problem("refusal" in found ? found.refusal : "changed_elsewhere");
       }
     } else {
+      if (skills.length > 0 && (await runs.list(conversationId)).length === 0) {
+        await checkStarted(records, skills, current?.kind);
+      }
       const isAsked = await runs.ask(
         { userId: actor.id, version: current?.number ?? null },
         { conversationId, runId: randomUUID() },
@@ -209,6 +223,7 @@ export async function ask(
           isShared: shared,
           question,
           delegateTo: handOff(mention),
+          skillIds: skills,
           note: recipients.length > 0 ? { id: randomUUID(), to: recipients } : null,
           picked: found.ask.picked,
         },
@@ -286,7 +301,7 @@ export async function say(
   runtime: Runtime,
   actor: Actor,
   { workspaceId, conversationId }: Target,
-  { id, text, model, mention }: SayInput,
+  { id, text, skills, model, mention }: SayInput,
 ): Promise<Conversation> {
   const { database } = runtime;
   const request = { userId: actor.id, workspaceId };
@@ -332,10 +347,15 @@ export async function say(
       (said.kind === "message" &&
         said.runId === runId &&
         !(await runs.hasContinuedAfter({ conversationId, runId }, said.position)));
+    if (!said && skills.length > 0) {
+      const agent = thread?.agent;
+      const kind = agent ? (await agentFor(entry, agent.id)).kind : undefined;
+      await checkStarted(records, skills, kind);
+    }
     if (status === "paused" && isContinue) {
       const words = said
-        ? { id: randomUUID(), text: null, delegateTo: null }
-        : { id, text, delegateTo: handOff(mention) };
+        ? { id: randomUUID(), text: null, delegateTo: null, skillIds: [] }
+        : { id, text, delegateTo: handOff(mention), skillIds: skills };
       if (words.text !== null) {
         await closeQuestions(records, { conversationId, runId });
       }
@@ -349,7 +369,14 @@ export async function say(
         await runs.setHandOffs(runId, 0);
         await runs.addMessage(
           { conversationId, runId },
-          { id, text, by: actor.id, for: null, delegateTo: handOff(mention) },
+          {
+            id,
+            text,
+            by: actor.id,
+            for: null,
+            delegateTo: handOff(mention),
+            skillIds: skills,
+          },
         );
       } else {
         await checkAllowed(runtime, entry, conversationId, model);
@@ -360,7 +387,7 @@ export async function say(
           runs.followUp(
             { userId: actor.id, version },
             { conversationId, runId: randomUUID() },
-            { id, text, delegateTo: handOff(mention) },
+            { id, text, delegateTo: handOff(mention), skillIds: skills },
             edge && !edge.endedAt ? run.requestId : undefined,
           ),
         );
@@ -463,7 +490,13 @@ export async function continueTask(
       }
     }
     for (const { id, run } of held) {
-      const words = { id: randomUUID(), text: null, delegateTo: null, by: actor.id };
+      const words = {
+        id: randomUUID(),
+        text: null,
+        delegateTo: null,
+        skillIds: [],
+        by: actor.id,
+      };
       await records.asThreadReader(id, () => continuePaused(runtime, entry, id, run, words));
     }
     return describe(records, conversationId);

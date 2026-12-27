@@ -22,11 +22,11 @@ const JAY = "00000000-0000-4000-8000-000000000001";
 const MIRA = "00000000-0000-4000-8000-000000000002";
 const question = (text = "Why?", by = JAY): RunEvent => ({
   kind: "question",
-  content: { text, by, for: null, delegateTo: null },
+  content: { text, by, for: null, delegateTo: null, skills: [] },
 });
 const message = (text: string, by = JAY): RunEvent => ({
   kind: "message",
-  content: { id: "m", text, by, for: null, delegateTo: null },
+  content: { id: "m", text, by, for: null, delegateTo: null, skills: [] },
 });
 const note = (text: string, by: string, to: Array<string>): RunEvent => ({
   kind: "note",
@@ -34,7 +34,15 @@ const note = (text: string, by: string, to: Array<string>): RunEvent => ({
 });
 const continued = (text: string | null = null, claim = 1): RunEvent => ({
   kind: "continued",
-  content: { id: "c", text, delegateTo: null, reason: "worker_lost", claim, by: JAY },
+  content: {
+    id: "c",
+    text,
+    delegateTo: null,
+    skills: [],
+    reason: "worker_lost",
+    claim,
+    by: JAY,
+  },
 });
 /** Began after everything before it, unless `seen` says otherwise. */
 const step = (messages: Array<ModelMessage>, reported: Partial<Step> = {}): RunEvent => ({
@@ -139,6 +147,85 @@ describe("a run pauses", () => {
     ["6 workers, but Continue in between", [question(), continued(null, 6)], 7, null],
   ])("for lost workers: %s", (_, events, claim, reason) => {
     expect(reasonToPause(saved(...events), { claim, handOffs: 0 }, 500)).toBe(reason);
+  });
+});
+
+const started = (name: string, version = 1) => ({
+  id: name,
+  name,
+  version,
+  text: `<skill name="${name}" version="${version}">Do ${name}</skill>`,
+});
+const asks = (text: string, ...skills: Array<ReturnType<typeof started>>): RunEvent => ({
+  kind: "question",
+  content: { text, by: JAY, for: null, delegateTo: null, skills },
+});
+/** A step that loaded a skill, or one of its files. */
+const loads = (name: string, version = 1, file?: string) =>
+  step([
+    {
+      role: "assistant",
+      content: [
+        { type: "tool-call", toolCallId: name, toolName: "load_skill", input: { name, file } },
+      ],
+    },
+    {
+      role: "tool",
+      content: [
+        {
+          type: "tool-result",
+          toolCallId: name,
+          toolName: "load_skill",
+          output: {
+            type: "json",
+            value: {
+              skill: { id: name, name, version },
+              text: `Do ${name}`,
+              ...(file ? { file } : { files: [] }),
+            },
+          },
+        },
+      ],
+    },
+  ]);
+
+describe("the skills in a thread", () => {
+  it("follow the words of whoever started them", () => {
+    const [message] = toMessages(saved(asks("/report for May", started("report", 3))));
+    expect(message?.content).toMatch(
+      /^\/report for May\n\nFollow this skill.*<skill name="report" version="3">Do report<\/skill>$/su,
+    );
+  });
+
+  it("stay word for word when a summary covers them, each once and in the newest version", () => {
+    const events = saved(
+      asks("/report for May", started("report")),
+      loads("travel"),
+      loads("notes", 1, "guide.md"),
+      asks("/report again", started("report", 2)),
+      answer("Done."),
+      search("one"),
+      summary("Did both.", 5),
+      search("two"),
+    );
+    const messages = toMessages(events);
+    expect(messages.slice(0, 2).map(({ content }) => content)).toEqual([
+      "/report for May",
+      "/report again",
+    ]);
+    const kept = String(messages[3]?.content);
+    expect(kept.match(/<skill name="[a-z]+" version="\d">/gu)).toEqual([
+      '<skill name="travel" version="1">',
+      '<skill name="report" version="2">',
+    ]);
+    expect(kept).not.toContain("guide.md");
+  });
+
+  it("are the newest five after a summary", () => {
+    const names = ["a", "b", "c", "d", "e", "f"];
+    const events = saved(question(), ...names.map((name) => loads(name)), summary("All.", 7));
+    const sent = JSON.stringify(toMessages(events));
+    expect(names.filter((name) => sent.includes(`Do ${name}`))).toEqual(names.slice(1));
   });
 });
 
@@ -280,7 +367,7 @@ const after = (handOffs: number, ...events: Array<RunEvent>) =>
 describe("words of another agent", () => {
   const RESEARCH = "00000000-0000-4000-8000-000000000003";
   const said = { id: "a", text: "June is ready.", by: RESEARCH, for: JAY };
-  const written: RunEvent = { kind: "message", content: { ...said, delegateTo: null } };
+  const written: RunEvent = { kind: "message", content: { ...said, delegateTo: null, skills: [] } };
   const people = new Map([
     [JAY, "Jay"],
     [RESEARCH, "Research"],
