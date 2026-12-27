@@ -1,6 +1,7 @@
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { MODELS, test } from "./person.ts";
+import { endpoints } from "../packages/shared/src/index.ts";
+import { callApi, MODELS, test, workspaceIn } from "./person.ts";
 
 const schema = "https://agent-plugins.org/schemas/1.1.0/";
 const newRepo = () => "test/plugin-" + crypto.randomUUID();
@@ -106,4 +107,27 @@ test("adds a plugin only under Plugins", async ({ solo: { page, workspace } }) =
   await expect(page.getByRole("heading", { name: "Add plugin" })).toBeVisible();
   await expect(page.getByLabel("Link", { exact: true })).toHaveValue("https://github.com/" + repo);
   await expect(page.getByRole("switch", { name: "Add server Mail" })).toBeVisible();
+});
+
+test("a long name wraps in a question on a phone", async ({ solo: { page, workspace } }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const name = "w".repeat(64);
+  await callApi(
+    page,
+    endpoints.createSkill,
+    { workspaceId: workspaceIn(workspace), skillId: crypto.randomUUID() },
+    { name, description: "Write", body: "Begin.", isMine: false, files: [] },
+  );
+  await page.goto(workspace + "/connections/skills");
+  await page.getByRole("link", { name }).click();
+  await page.getByRole("button", { name: "Archive" }).click();
+  const question = page.getByRole("alertdialog");
+  await expect(question).toBeVisible();
+  const boxes = await Promise.all(
+    [question, ...(await question.getByRole("button").all())].map((part) => part.boundingBox()),
+  );
+  for (const box of boxes) {
+    expect(box?.x).toBeGreaterThanOrEqual(0);
+    expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(390);
+  }
 });

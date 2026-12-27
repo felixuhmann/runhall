@@ -57,7 +57,7 @@ export function Confirm({
         onOpenChange(next);
       }}
     >
-      <AlertDialogContent>
+      <AlertDialogContent className="wrap-anywhere">
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription>{body}</AlertDialogDescription>
