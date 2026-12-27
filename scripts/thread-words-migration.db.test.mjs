@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vite-plus/test";
 import { databaseUrl, dropDatabase, runSql } from "./fresh-database.mjs";
 
-const MIGRATION = "20261229100000_thread_words";
+const MIGRATION = "20261229102000_thread_words";
 const folder = resolve(import.meta.dirname, "../packages/db/prisma/migrations");
 const url = databaseUrl("runhall_test_thread_words_" + process.pid);
 
