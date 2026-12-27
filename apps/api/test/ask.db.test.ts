@@ -94,6 +94,7 @@ describe.concurrent("asking", () => {
       agent: null,
       shared: false,
       tasks: [],
+      requests: [],
       names: { [member.id]: "Member" },
       model: { connectionId: expect.any(String), model: "researcher" },
       events: [
@@ -666,7 +667,7 @@ describe.concurrent("the list of conversations", () => {
     const two = await askNew(member, workspaceId, "Two?");
     await untilRun(member, two, "paused");
     const at = expect.any(String);
-    const mine = { shared: false, starter: "Member", isYours: true, at };
+    const mine = { shared: false, starter: "Member", isYours: true, isWaiting: false, at };
     const second = { id: two.conversationId, question: "Two?", status: "paused", ...mine };
     const first = { id: one.conversationId, question: long.slice(0, 200), ...mine };
     await expect(list(member, workspaceId)).resolves.toEqual({
@@ -822,6 +823,15 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
   const question =
     'Calls: [{"name":"delegate","input":{"tasks":[{"title":"Check","task":"Check."}]}}]';
   await untilRun(member, await askNew(member, workspaceId, question, agentId), "complete");
+  const delegate = { workspaceId, agentId, tool: "delegate" };
+  await owner.ask(endpoints.setAgentTool, delegate, { rule: "ask", base: "on" });
+  const asks = await askNew(member, workspaceId, question, agentId);
+  await untilRun(member, asks, "complete");
+  for (const { id: requestId } of (await read(member, asks)).requests) {
+    const always = { decision: "allow", allowance: "always" } as const;
+    await member.ask(endpoints.decide, { workspaceId, requestId }, always);
+  }
+  await untilRun(member, asks, "complete");
   await addPage(owner, other);
   const untouched = await stored(other);
   const before = Object.entries(await stored(workspaceId));
