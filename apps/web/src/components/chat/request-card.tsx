@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { use, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
+import { ComputerPanel } from "@/components/computer-panel";
 import { PendingButton } from "@/components/buttons";
 import { CallContent, Whole } from "@/components/chat/request-content";
 import { noAnswers, Questions } from "@/components/chat/request-questions";
@@ -130,7 +131,7 @@ export function RequestCard({
   const [isExpanded, setIsExpanded] = useState(isOpen);
   const content = useQuery({
     ...requestContentQuery(workspace.id, card.id),
-    enabled: isOpen || isExpanded || card.kind === "question",
+    enabled: card.kind !== "takeover" && (isOpen || isExpanded || card.kind === "question"),
   });
   const show = (decided: Card) => {
     for (const { conversationId } of card.threads) {
@@ -190,6 +191,7 @@ export function RequestCard({
   const isLate = decide.data !== undefined && !isCounted(decide.data, me.user.id, decide.variables);
   const { agent, kind, title, asked } = card;
   const isQuestion = kind === "question";
+  const takeover = kind === "takeover";
   return (
     <section
       ref={box}
@@ -209,16 +211,28 @@ export function RequestCard({
         <AgentFace face={agent.face} />
         <div className="min-w-0 flex-1 wrap-anywhere">
           <p className="text-xs text-muted-foreground">
-            {isQuestion
-              ? `${agent.name} asks${asked ? ` ${asked}` : ""}`
-              : isOpen
-                ? `${agent.name} needs your permission`
-                : `${agent.name} asked for permission`}
+            {takeover
+              ? agent.name + " asked you to take over"
+              : isQuestion
+                ? `${agent.name} asks${asked ? ` ${asked}` : ""}`
+                : isOpen
+                  ? `${agent.name} needs your permission`
+                  : `${agent.name} asked for permission`}
           </p>
           {isQuestion && content.data ? null : <p className="font-medium">{title}</p>}
         </div>
       </header>
-      {content.data?.kind === "questions" ? (
+      {takeover ? (
+        isOpen ? (
+          card.threads.some((row) => row.conversationId === card.conversationId) ? (
+            <ComputerPanel agent={agent} conversationId={card.conversationId} reason={title} />
+          ) : (
+            <p className="text-muted-foreground">
+              Someone who can open the task needs to take over.
+            </p>
+          )
+        ) : null
+      ) : content.data?.kind === "questions" ? (
         isOpen ? (
           <Questions
             questions={content.data.questions}
@@ -267,7 +281,7 @@ export function RequestCard({
         <ErrorText>{problem ?? explain(decide.error)}</ErrorText>
       ) : null}
       {isOpen ? (
-        isQuestion ? null : (
+        isQuestion || takeover ? null : (
           <Decision
             card={card}
             isReady={content.data !== undefined}

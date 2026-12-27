@@ -29,6 +29,9 @@ import { closeOtherViewers } from "./viewers.ts";
  */
 const inTurn = createQueue();
 
+// The last key or click travels through the viewer separately from the HTTP request.
+const waitForInput = () => sleep(300);
+
 function refuseOthers(person: string) {
   const current = currentDriver();
   if (current && current.person !== person) {
@@ -40,10 +43,11 @@ function refuseOthers(person: string) {
 /** Agents get nothing from the first moment on. The person gets the screen once their actions are over. */
 export const takeOver = ({ person, name, thread }: Takeover) =>
   inTurn(async () => {
-    if (refuseOthers(person)) {
-      return;
+    const current = refuseOthers(person);
+    if (current) {
+      return current;
     }
-    setDriver({ person, name });
+    setDriver({ person, name, thread });
     closeOtherViewers(person);
     try {
       // Let a short action finish. Close an unresponsive tab before accepting input.
@@ -60,34 +64,40 @@ export const takeOver = ({ person, name, thread }: Takeover) =>
       throw error;
     }
     keepDriving();
+    return currentDriver();
   });
 
 export const handBack = (person: string) =>
   inTurn(async () => {
-    if (refuseOthers(person)) {
-      await endTakeover();
+    const previous = refuseOthers(person);
+    if (previous) {
+      await endTakeover("hand-back");
     }
+    return previous;
   });
 
 /** Called every second. Someone may have pressed a key again before its turn comes. */
 export const endOverdueTakeover = () =>
   inTurn(async () => {
     if (isOverdue()) {
-      await endTakeover();
+      await endTakeover("idle");
     }
   });
 
 /** Also ends a recording, which keeps what it has. */
-async function endTakeover() {
+async function endTakeover(reason: "hand-back" | "idle") {
+  await waitForInput();
+  if (reason === "idle" && !isOverdue()) {
+    return;
+  }
   setInput(false);
   try {
-    await finishRecording();
     await releaseKeys();
     await dismissDialogs();
     await clearClipboard();
     await driveBrowser(false);
   } finally {
-    setDriver(null);
+    await finishRecording().finally(() => setDriver(null));
   }
 }
 
@@ -108,14 +118,13 @@ export const startRecording = (id: string, person: string) =>
 export const stopRecording = (id: string) =>
   inTurn(async () => {
     if (runningRecording() === id) {
+      await waitForInput();
       await finishRecording();
     }
   });
 
 async function finishRecording() {
   if (runningRecording() !== null) {
-    // A last click can still be on its way through the screen to the page.
-    await sleep(300);
     try {
       await flushFields();
     } finally {

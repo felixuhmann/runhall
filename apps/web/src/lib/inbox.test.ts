@@ -75,5 +75,6 @@ it("says what was decided and how much is left", () => {
 
 it("says what a card wants without its title", () => {
   expect(wants({ agent, kind: "question" })).toBe("Finance asks you something");
+  expect(wants({ agent, kind: "takeover" })).toBe("Finance asks you to take over");
   expect(wants({ agent, kind: "approval" })).toBe("Finance needs your permission");
 });

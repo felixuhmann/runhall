@@ -4,10 +4,11 @@ import { createServer } from "node:http";
 import { normalize } from "node:path/posix";
 import { buffer } from "node:stream/consumers";
 import { setTimeout as sleep } from "node:timers/promises";
-import { ANSWER_HEADER, newCommand, outputQuery } from "@company/computer";
-import type { CommandState } from "@company/computer";
+import { ANSWER_HEADER, takeover, newCommand, outputQuery, pageAction } from "@company/computer";
+import type { Driver, CommandState } from "@company/computer";
 import { endpoints } from "@company/shared";
 import { afterAll } from "vite-plus/test";
+import { WebSocketServer } from "ws";
 import { z } from "zod";
 import { found, pickModel, unrestricted } from "./harness.ts";
 import type { Person } from "./harness.ts";
@@ -36,6 +37,11 @@ export async function controlServer() {
   /** The zips of folders. */
   const folders = new Map<string, Buffer>();
   const refusals: Array<number> = [];
+  const pages: Array<unknown> = [];
+  let driver: Driver | null = null;
+  let idle = 300_000;
+  let deadline = 0;
+  let losePage = false;
   let hold: { part: string; at: "before" | "after"; reached: () => void } | null = null;
 
   /** Never answers the held request. Its sender has to go. */
@@ -52,6 +58,48 @@ export async function controlServer() {
     const [, kind = "", run = "", , id] = url.pathname.split("/");
     const key = `${run} ${id}`;
     const stop = { state: "stopped", because: "asked", milliseconds: 1 } as const;
+    if (kind === "driver") {
+      const next = method === "PUT" ? takeover.parse(JSON.parse(body.toString())) : null;
+      if (driver && driver.person !== (next?.person ?? url.searchParams.get("person"))) {
+        return [409, null];
+      }
+      const previous = driver;
+      if (!next) {
+        driver = null;
+        return [200, previous];
+      }
+      if (!driver) {
+        deadline = Date.now() + idle;
+        driver = { ...next, id: randomUUID(), remainingMs: idle };
+      }
+      return [200, driver];
+    }
+    if (kind === "status") {
+      if (driver) {
+        driver = deadline > Date.now() ? { ...driver, remainingMs: deadline - Date.now() } : null;
+      }
+      return [
+        200,
+        { idleSeconds: 0, homeBytes: null, viewers: 0, downloads: 0, driver, running: 0 },
+      ];
+    }
+    if (url.pathname.endsWith("/picture") || url.pathname.endsWith("/screen")) {
+      return [200, Buffer.from("picture-" + url.pathname.split("/").at(-1))];
+    }
+    if (kind === "threads" && url.pathname.endsWith("/page")) {
+      const action = pageAction.parse(JSON.parse(body.toString()));
+      pages.push(action);
+      return [
+        200,
+        {
+          url: "https://shop.example/order",
+          title: "Order",
+          text: '- button "Send order" [active] [ref=abc_e1]',
+          next: null,
+          notes: [],
+        },
+      ];
+    }
     if (kind === "files") {
       const path = normalize(url.searchParams.get("path") ?? "");
       if (method === "PUT") {
@@ -64,6 +112,9 @@ export async function controlServer() {
     if (kind === "folders") {
       const path = normalize(url.searchParams.get("path") ?? "");
       folders.set(path, folders.get(path) ?? body);
+      return [204, null];
+    }
+    if (url.pathname.endsWith("/mouse")) {
       return [204, null];
     }
     if (method === "DELETE") {
@@ -126,12 +177,31 @@ export async function controlServer() {
       if (isHeld(line, "after")) {
         return;
       }
+      if (losePage && url.endsWith("/page")) {
+        losePage = false;
+        response.destroy();
+        return;
+      }
       response.writeHead(status, { [ANSWER_HEADER]: "1" });
-      response.end(Buffer.isBuffer(content) ? content : content && JSON.stringify(content));
+      response.end(
+        Buffer.isBuffer(content) ? content : status === 204 ? null : JSON.stringify(content),
+      );
     })();
+  });
+  const viewers = new WebSocketServer({ server });
+  viewers.on("connection", (client, request) => {
+    if (request.headers.origin || !request.headers.authorization) {
+      return client.terminate();
+    }
+    client.send(Buffer.from(request.url ?? ""));
+    client.on("message", (bytes) => client.send(bytes));
   });
   await once(server.listen(0, "127.0.0.1"), "listening");
   const close = () => {
+    for (const client of viewers.clients) {
+      client.terminate();
+    }
+    viewers.close();
     server.close();
     server.closeAllConnections();
   };
@@ -146,7 +216,15 @@ export async function controlServer() {
   };
   return {
     port,
+    driver: () => driver,
+    idleAfter: (ms: number) => {
+      idle = ms;
+    },
     asked,
+    pages,
+    loseNextPage: () => {
+      losePage = true;
+    },
     started,
     files,
     folders,
@@ -172,9 +250,13 @@ export async function controlServer() {
 export type ControlServer = Awaited<ReturnType<typeof controlServer>>;
 
 /** A private agent that follows scripts, and its computer, which is awake. */
-export async function agentWithComputer(owner: Person, computer: { port: number }) {
+export async function agentWithComputer(
+  owner: Person,
+  computer: { port: number },
+  name = "follows",
+) {
   const workspaceId = await found(owner);
-  const model = await pickModel(owner, workspaceId, "follows");
+  const model = await pickModel(owner, workspaceId, name);
   const agentId = randomUUID();
   await owner.ask(
     endpoints.createAgent,

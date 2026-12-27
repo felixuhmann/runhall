@@ -7,7 +7,12 @@ import type { Wake } from "./computer-records.ts";
 const QUEUE = "ask";
 const THREADS = "threads";
 const LOOK_BACKS = "look-backs";
-export type ThreadJob = { workspaceId: string; conversationId: string; kind: "deliver" };
+interface Thread {
+  workspaceId: string;
+  conversationId: string;
+}
+export type HandBack = Thread & { kind: "hand_back"; by: string; id: string };
+export type ThreadJob = (Thread & { kind: "deliver" }) | HandBack;
 const WAKE_QUEUE = "wake";
 const ENDINGS = "end_commands";
 /** The commands of runs that were stopped, and where the computer they went to answers. */
@@ -155,11 +160,24 @@ export function openQueue(connectionString: string, onError: (error: Error) => v
       }
     },
 
-    addThreadJob: async (tx: Transaction, job: ThreadJob) => {
+    addThreadJob: async (tx: Transaction, job: ThreadJob, startAfter?: Date) => {
       const boss = await (sender ??= startSender());
-      if (!(await boss.send(THREADS, job, { db: fromPrisma(tx) }))) {
+      const id = await boss.send(THREADS, job, {
+        db: fromPrisma(tx),
+        ...(job.kind === "hand_back" && { id: job.id }),
+        ...(startAfter && { startAfter }),
+      });
+      // Repeating a takeover keeps its existing timer.
+      if (!id && job.kind !== "hand_back") {
         throw new Error("The queue did not take the thread job");
       }
+    },
+
+    /** Only the first of a hand-back and its timer may answer the cards. A late timer
+     * must never answer a request opened after that hand-back. */
+    removeHandBack: async (tx: Transaction, id: string) => {
+      const boss = await (sender ??= startSender());
+      return (await boss.deleteJob(THREADS, id, { db: fromPrisma(tx) })).affected > 0;
     },
 
     addLookBack: async (tx: Transaction, job: Job, delay: number) => {

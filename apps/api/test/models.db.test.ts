@@ -115,7 +115,7 @@ describe("connecting models", () => {
         name: "Local",
         address: modelServer.address,
         hasKey: false,
-        models: [{ name: "works", reportsCost: true }],
+        models: [{ name: "works", reportsCost: true, readsPictures: false }],
       },
       {
         id: keyed,
@@ -123,8 +123,8 @@ describe("connecting models", () => {
         address: modelServer.address,
         hasKey: true,
         models: [
-          { name: "needs-key", reportsCost: true },
-          { name: "works", reportsCost: true },
+          { name: "needs-key", reportsCost: true, readsPictures: false },
+          { name: "works", reportsCost: true, readsPictures: false },
         ],
       },
     ];
@@ -148,6 +148,12 @@ describe("connecting models", () => {
       { path: "/v1/models" },
       { body: { stream: true, stream_options: { include_usage: true }, tool_choice: "auto" } },
       { body: { stream: true, messages: [{}, {}, { role: "tool" }] } },
+      {
+        body: {
+          stream: true,
+          messages: [{ role: "user", content: [{ type: "text" }, { type: "image_url" }] }],
+        },
+      },
     ]);
   });
 
@@ -470,7 +476,7 @@ describe("a key", () => {
       rows.push(await stored(workspaceId));
     });
     expect(modelServer.requests.slice(requests).map((sent) => sent.authorization)).toEqual(
-      Array.from({ length: 9 }, () => "Bearer " + MODEL_KEY),
+      Array.from({ length: 10 }, () => "Bearer " + MODEL_KEY),
     );
     expect(JSON.stringify([answers, rows, output])).not.toContain(MODEL_KEY);
     const sealedKey = z.string().parse(rows[0]?.connections[0]?.sealedKey);
@@ -702,4 +708,14 @@ describe("the budget", () => {
       await expect(set(unit, amount)).resolves.toEqual(problem(400, "invalid"));
     }
   });
+});
+
+it("offers pictures only when the model reads the code in the image", async () => {
+  const workspaceId = await found(owner);
+  await connectModels(owner, workspaceId, { models: ["follows", "works"] });
+  const { connections } = await list(owner, workspaceId);
+  expect(connections[0]?.models).toMatchObject([
+    { name: "follows", readsPictures: true },
+    { name: "works", readsPictures: false },
+  ]);
 });

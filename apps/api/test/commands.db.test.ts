@@ -779,3 +779,260 @@ describe.concurrent("a computer that is off", () => {
     ]);
   });
 });
+
+describe.concurrent("the browser in a run", () => {
+  const open = { name: "browser_open", input: { url: "https://shop.example/order" } };
+  const click = { name: "browser_act", input: { action: "click", ref: "abc_e1" } };
+  const page = { name: "browser_read", input: { after: 345 } };
+  it("uses the thread's tab, gives the model the text and asks before a click", async () => {
+    const { computer, ask, setRule, workspaceId } = await office();
+    await setRule("browser_act", "ask");
+    const target = await ask([open], [page], [click]);
+    expect((await toldIn(target))[0]).toContain("Send order");
+    const { requests } = await read(mira, target);
+    expect(requests).toMatchObject([
+      { title: "On shop.example: click “Send order”", state: "open" },
+    ]);
+    expect(computer.pages).toEqual([
+      { action: "open", ...open.input },
+      { action: "read", after: 345 },
+    ]);
+    await mira.ask(
+      endpoints.decide,
+      { workspaceId, requestId: requests[0]?.id ?? "" },
+      { decision: "allow", allowance: "once" },
+    );
+    await until(() =>
+      expect(computer.pages.at(-1)).toEqual({
+        ...click.input,
+        expect: '- button "Send order" [active] [ref=abc_e1]',
+      }),
+    );
+    expect(computer.asked.filter((line) => line.endsWith("/page"))).toEqual(
+      Array(3).fill("POST /threads/" + target.conversationId + "/page"),
+    );
+  });
+  it("retries a lost read, never a lost action, and leaves a switched-off tool out", async () => {
+    const { computer, ask, setRule } = await office();
+    computer.loseNextPage();
+    const sent = await ask([open]);
+    expect((await toldIn(sent))[0]).toContain("no answer came back");
+    computer.loseNextPage();
+    const seen = await ask([page]);
+    expect((await toldIn(seen))[0]).toContain("Send order");
+    await setRule("browser_act", "off");
+    await untilRun(mira, await ask([click]), "complete");
+    expect(computer.pages).toEqual([
+      { action: "open", ...open.input },
+      { action: "read", after: 345 },
+      { action: "read", after: 345 },
+    ]);
+  });
+});
+
+it("sends both pictures from one step in order and leaves them out of a new home", async () => {
+  const { workspaceId, ask, computer } = await office();
+  const thread = await ask([
+    { name: "browser_look", input: {} },
+    { name: "screen_look", input: { area: null } },
+  ]);
+  await untilRun(mira, thread, "complete");
+  const page = Buffer.from("picture-picture").toString("base64");
+  const desktop = Buffer.from("picture-screen").toString("base64");
+  const body = JSON.stringify(requestsAbout(desktop).at(-1)?.body);
+  expect(body).toContain(page);
+  expect(body.indexOf(page)).toBeLessThan(body.indexOf(desktop));
+  expect(body).toContain("kept in this thread");
+  await unrestricted((tx) =>
+    tx.computer.updateMany({ where: { workspaceId }, data: { homeCreatedAt: new Date() } }),
+  );
+  await say(mira, thread, steps([run("echo new home")]));
+  await untilRun(mira, thread, "complete");
+  expect(computer.started).toContain("echo new home");
+  expect(computer.files.size).toBe(0);
+});
+
+it("summarizes older steps before dropping a picture to fit the context", async () => {
+  const { workspaceId, agentId } = await office();
+  const marker = "Summarize for a picture " + randomUUID();
+  const question =
+    marker +
+    "\n" +
+    steps(
+      [run("echo first")],
+      [run("echo second")],
+      [run("echo third")],
+      [{ name: "browser_look", input: {} }],
+    );
+  const thread = await askNew(mira, workspaceId, question, agentId);
+  await untilRun(mira, thread, "complete");
+  const sent = JSON.stringify(requestsAbout(marker).at(-1)?.body);
+  expect(sent).toContain("Summary so far.");
+  expect(sent).toContain(Buffer.from("picture-picture").toString("base64"));
+});
+
+it("releases the mouse at the end of the run and leaves commands running", async () => {
+  const { computer, ask } = await office();
+  const thread = await ask(
+    [run("sleep 30", 0)],
+    [{ name: "screen_act", input: { action: "press", keys: "Return" } }],
+  );
+  const {
+    run: { id },
+  } = await untilRun(mira, thread, "complete");
+  await until(() => expect(computer.asked).toContain("DELETE /runs/" + id + "/mouse"));
+  expect(computer.stateOf("sleep 30")).toBe("running");
+});
+
+it("sends a picture only to the next model step and saves bytes only in thread files", async () => {
+  const { workspaceId, ask, computer } = await office();
+  const target = await ask(
+    [{ name: "browser_look", input: {} }],
+    [{ name: "screen_look", input: { area: null } }],
+    [{ name: "screen_act", input: { action: "press", keys: "Return" } }],
+    [run("echo done with pictures")],
+  );
+  const changes = await changesOf(target);
+  expect(changes.map((it) => it.kind)).toEqual(["picture", "picture", "picture", "command"]);
+  const { log, files } = await stored(workspaceId);
+  expect(files).toHaveLength(3);
+  const bytes = Buffer.from("picture-picture").toString("base64");
+  expect(JSON.stringify(log)).not.toContain(bytes);
+  const messages = requestsAbout("echo done with pictures").map(({ body }) => JSON.stringify(body));
+  expect(messages.filter((it) => it.includes(bytes))).toHaveLength(1);
+  expect(messages.at(-1)).not.toContain("image_url");
+  expect(
+    computer.asked.filter((it) => it.includes("/screen?thread=" + target.conversationId)),
+  ).toHaveLength(2);
+});
+
+it("a text model has the browser but no picture or desktop actions", async () => {
+  const computer = await controlServer();
+  const { workspaceId, agentId } = await agentWithComputer(mira, computer, "follows-thinking");
+  const question = "Show tools. " + randomUUID();
+  await untilRun(mira, await askNew(mira, workspaceId, question, agentId), "complete");
+  const request = requestsAbout(question).at(-1)?.body;
+  const offered = z
+    .object({ tools: z.array(z.object({ function: z.object({ name: z.string() }) })) })
+    .parse(request)
+    .tools.map(({ function: fn }) => fn.name);
+  expect(offered).toContain("browser_read");
+  for (const name of ["browser_look", "screen_look", "screen_act"]) {
+    expect(offered).not.toContain(name);
+  }
+});
+
+describe("a person takes over", () => {
+  const signIn = {
+    name: "ask_to_take_over",
+    input: { reason: "Please sign in on the order page." },
+  };
+  it("waits for a real hand-back and continues only once, even from a second thread", async () => {
+    const { workspaceId, ask } = await office();
+    const thread = await ask([signIn]);
+    const {
+      requests: [card],
+    } = await untilRun(mira, thread, "complete");
+    expect(card).toMatchObject({ kind: "takeover", state: "open", title: signIn.input.reason });
+    for (const input of [
+      { decision: "allow", allowance: "once" },
+      { decision: "answer", answers: ["Done"] },
+    ] as const) {
+      const response = await mira.call(
+        endpoints.decide,
+        { workspaceId, requestId: card?.id ?? "" },
+        input.decision === "answer" ? { decision: "answer", answers: [...input.answers] } : input,
+      );
+      expect(response.status).toBe(400);
+    }
+    await mira.ask(endpoints.handBack, thread, null);
+    expect((await read(mira, thread)).requests[0]?.state).toBe("open");
+    await mira.ask(endpoints.takeOver, thread, null);
+    const also = await ask([signIn]);
+    await untilRun(mira, also, "complete");
+    await Promise.all([also, thread].map((target) => mira.ask(endpoints.handBack, target, null)));
+    const done = await untilRun(mira, thread, "complete");
+    expect(done.requests).toMatchObject([{ state: "answered", by: { name: "Mira" }, answers: [] }]);
+    expect(done.events.filter((event) => event.kind === "decided")).toHaveLength(1);
+    expect(done.earlier).toHaveLength(1);
+    expect((await read(mira, also)).requests[0]?.state).toBe("open");
+  });
+  it("answers requests made during control once and never needs a status read to hand back", async () => {
+    const { computer, ask } = await office();
+    const thread = await ask();
+    await untilRun(mira, thread, "complete");
+    await mira.ask(endpoints.takeOver, thread, null);
+    await say(
+      mira,
+      thread,
+      steps([signIn, { ...signIn, input: { reason: "Please enter the code." } }]),
+    );
+    expect((await untilRun(mira, thread, "complete")).requests).toHaveLength(2);
+    const start = computer.asked.length;
+    await mira.ask(endpoints.handBack, thread, null);
+    expect(computer.asked.slice(start)).not.toContain("GET /status");
+    const done = await untilRun(mira, thread, "complete");
+    expect(done.requests.map(({ state }) => state)).toEqual(["answered", "answered"]);
+    expect(done.events.filter(({ kind }) => kind === "decided")).toHaveLength(2);
+    expect(done.earlier).toHaveLength(2);
+  });
+
+  it("answers a task that needs the same computer when the person hands back in the parent", async () => {
+    const { ask } = await office();
+    const parent = await ask([
+      { name: "delegate", input: { tasks: [{ title: "Order", task: steps([signIn]) }] } },
+    ]);
+    await until(async () =>
+      expect((await read(mira, parent)).tasks).toMatchObject([
+        { state: "waiting", reason: "request" },
+      ]),
+    );
+    await mira.ask(endpoints.takeOver, parent, null);
+    await mira.ask(endpoints.handBack, parent, null);
+    expect((await read(mira, parent)).requests).toMatchObject([{ state: "answered" }]);
+    await until(async () =>
+      expect((await read(mira, parent)).tasks).toMatchObject([{ state: "complete", open: false }]),
+    );
+  });
+
+  it("watches for a request even when someone takes over before a task asks", async () => {
+    const { computer, ask, workspaceId } = await office();
+    const parent = await ask([
+      { name: "delegate", input: { tasks: [{ title: "Order", task: steps([signIn]) }] } },
+    ]);
+    const task = await vi.waitFor(async () => {
+      const current = await read(mira, parent);
+      expect(current.tasks).toMatchObject([{ state: "waiting", reason: "request" }]);
+      const [card] = current.requests;
+      if (!card) {
+        throw new Error("Missing task request");
+      }
+      return { workspaceId, conversationId: card.conversationId };
+    }, 15_000);
+    expect(task.conversationId).not.toBe(parent.conversationId);
+    computer.idleAfter(4000);
+    await mira.ask(endpoints.takeOver, task, null);
+    await say(mira, task, steps([signIn]));
+    await untilRun(mira, task, "complete");
+    await until(async () =>
+      expect((await read(mira, parent)).tasks).toMatchObject([{ state: "complete", open: false }]),
+    );
+    expect((await read(mira, task)).requests.map(({ state }) => state)).toEqual([
+      "closed",
+      "answered",
+    ]);
+  });
+
+  it("runs again after idle expiry with no browser left to tell it", async () => {
+    const { computer, ask } = await office();
+    const thread = await ask([signIn]);
+    await untilRun(mira, thread, "complete");
+    computer.idleAfter(700);
+    expect(await mira.ask(endpoints.takeOver, thread, null)).toMatchObject({
+      driver: { isYou: true },
+    });
+    expect((await read(mira, thread)).requests[0]?.state).toBe("open");
+    await until(async () => expect((await read(mira, thread)).requests[0]?.state).toBe("answered"));
+    expect((await untilRun(mira, thread, "complete")).earlier).toHaveLength(1);
+  });
+});

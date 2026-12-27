@@ -176,6 +176,19 @@ async function startComputer(
     run,
     stop: () => docker("POST", `/containers/${name}/stop`),
     kill: () => docker("POST", `/containers/${name}/kill`),
+    /**
+     * Asks again after a refusal, as the worker does. A viewer or a request that just ended still
+     * counts until the computer has seen its connection close.
+     */
+    async goToSleep() {
+      const until = Date.now() + 5000;
+      while ((await call("POST", "/sleep")).status !== 204) {
+        if (Date.now() > until) {
+          throw new Error("The computer stays in use.");
+        }
+        await sleep(100);
+      }
+    },
     sleeps: async () => {
       while (await isRunning()) {
         await sleep(50);

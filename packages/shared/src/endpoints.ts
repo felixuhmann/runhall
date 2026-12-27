@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { computer, threadFile } from "./computer-contracts.ts";
+import { computer, desktop, threadFile } from "./computer-contracts.ts";
 import {
   agent,
   agentSummary,
@@ -673,6 +673,26 @@ export const endpoints = {
    */
   ask: { method: "PUT", path: conversationPath, input: askInput, output: conversation },
   conversation: { method: "GET", path: conversationPath, input: nothing, output: conversation },
+  desktop: { method: "GET", path: `${conversationPath}/computer`, input: nothing, output: desktop },
+  /** Binary VNC over WebSocket. The API checks the thread and the session throughout. */
+  screen: {
+    method: "GET",
+    path: `${conversationPath}/computer/screen`,
+    input: nothing,
+    output: nothing,
+  },
+  takeOver: {
+    method: "PUT",
+    path: `${conversationPath}/computer/driver`,
+    input: nothing,
+    output: desktop,
+  },
+  handBack: {
+    method: "DELETE",
+    path: `${conversationPath}/computer/driver`,
+    input: nothing,
+    output: desktop,
+  },
   /** What a finished step looked at, as it was then. */
   stepResults: {
     method: "GET",

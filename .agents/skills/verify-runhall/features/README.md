@@ -93,4 +93,4 @@ An H1 and one paragraph on what a person can do, then exactly these sections: `S
 10. [Inbox](inbox.md) covers deciding what waits in the threads someone owns, one entry after another, news of flagged results and paused work, and browser notifications.
 11. [Skills](skills.md) covers writing, uploading and installing skills, switching them on, starting them with `/`, their versions and updates, and archiving them.
 12. [Connections](connections.md) covers tool servers, accounts and the tools of an agent.
-13. [Computers](computers.md) covers sending files to an agent, downloading them, the computer of an agent, its commands and the files it attaches.
+13. [Computers](computers.md) covers sending files to an agent, downloading them, the computer of an agent, its commands, the files it attaches, watching its screen and taking over.

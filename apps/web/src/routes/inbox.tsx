@@ -16,6 +16,7 @@ import { Navigate, useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
 import { LinkButton, PendingButton } from "@/components/buttons";
 import { RequestCard } from "@/components/chat/request-card";
+import { ComputerSpace } from "@/components/computer-panel";
 import { EmptyState, ErrorText } from "@/components/feedback";
 import { AgentFace } from "@/components/names";
 import { Screen } from "@/components/screen";
@@ -121,7 +122,7 @@ function RequestEntry({ request: { card, thread, isOrigin } }: { request: InboxR
   const client = useQueryClient();
   const { next, goOn } = useNext(requestPath(workspace.id, card.id));
   const path = conversationPath(workspace.id, thread.agentId, thread.id);
-  return (
+  const entry = (
     <Screen
       title={card.title}
       workspace={workspace.name}
@@ -157,6 +158,13 @@ function RequestEntry({ request: { card, thread, isOrigin } }: { request: InboxR
         </LinkButton>
       </div>
     </Screen>
+  );
+  return card.kind === "takeover" ? (
+    <ComputerSpace>
+      <div className="flex h-full flex-col">{entry}</div>
+    </ComputerSpace>
+  ) : (
+    entry
   );
 }
 

@@ -18,6 +18,10 @@ import type { Reader } from "../repositories/database.ts";
 import type { Delivery, Listener } from "../repositories/queue.ts";
 import type { Claim } from "../repositories/run-records.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
+import { sendTo } from "./computer-client.ts";
+import type { Address } from "./computer-client.ts";
+import { checkHandBack } from "./desktop.ts";
+import { pictureFor } from "./pictures.ts";
 import { placeOf, settleCalls } from "./calls.ts";
 import { deliver, transition } from "./tasks.ts";
 import { skillNotes } from "../domain/skill-use.ts";
@@ -57,6 +61,8 @@ interface Work {
   tries: number;
   /** Whether the endpoint refused the next step because of its length. */
   isTooLong: boolean;
+  withoutPicture: boolean;
+  mouse: { computer: Address | null };
 }
 
 /** Returns true when the run cannot pause yet, because an allowed call has to run first. */
@@ -122,30 +128,33 @@ async function nextRequest(work: Work): Promise<boolean> {
     },
   );
   const agentId = thread?.agent?.id ?? null;
-  if (
-    agentId &&
-    agent &&
-    !(await settleCalls(
-      {
-        ...work,
-        agentId,
-        version: agent.version,
-        skills: [],
-        loads: null,
-        serverSkills: [],
-        serverAccess: new Map(),
-      },
-      open,
-      connected.tools,
-    ))
-  ) {
-    return false;
+  if (agentId && agent && (open.pending.length || open.due.length)) {
+    // The model was offered these tools when it made the calls, even if it has changed since.
+    if (
+      !(await settleCalls(
+        {
+          ...work,
+          agentId,
+          version: agent.version,
+          skills: [],
+          loads: null,
+          serverSkills: [],
+          serverAccess: new Map(),
+          readsPictures: true,
+        },
+        open,
+        connected.tools,
+      ))
+    ) {
+      return false;
+    }
   }
   const found = await findModel(runtime, reader, workspaceId, thread?.model ?? null);
   if ("refusal" in found) {
     return pause(work, found.refusal);
   }
   const { ask } = found;
+  const { readsPictures } = ask;
   // The last look before the request, so that nothing more goes out after Stop, without access or
   // to a model that was removed.
   const last = await enterAs(runtime.database, workspaceId, reader, async ({ records }) => {
@@ -241,6 +250,15 @@ async function nextRequest(work: Work): Promise<boolean> {
   if (agent && (await run((runs) => runs.noteVersion(runId))) !== last.noteVersion) {
     return true;
   }
+  const picture =
+    readsPictures &&
+    agent &&
+    !toSummarize &&
+    !work.withoutPicture &&
+    (await pictureFor(runtime, reader, workspaceId, own));
+  if (picture) {
+    messages.push(picture);
+  }
   const lost = new AbortController();
   let draft: Draft = { text: "", lookups: [], doing: null, command: null };
   const outcome = await requestModel({
@@ -289,6 +307,7 @@ async function nextRequest(work: Work): Promise<boolean> {
                   {
                     ...work,
                     agentId,
+                    readsPictures,
                     skills: last.skills,
                     loads: null,
                     serverSkills,
@@ -314,6 +333,10 @@ async function nextRequest(work: Work): Promise<boolean> {
     case "retry":
       return waitToRetry(work, draft, outcome.after);
     case "too_long":
+      if (picture && !older) {
+        work.withoutPicture = true;
+        return true;
+      }
       if (toSummarize || !older) {
         return pause(work, "too_long");
       }
@@ -328,6 +351,7 @@ async function nextRequest(work: Work): Promise<boolean> {
     return run((runs) => runs.saveSummary(claim, { ...spent, text, upTo, claim: claim.claim }));
   }
   work.isTooLong = false;
+  work.withoutPicture = false;
   const step = {
     ...spent,
     messages: outcome.messages,
@@ -365,11 +389,29 @@ async function workOnRun(runtime: Runtime, job: Delivery, signal: AbortSignal) {
         runs.take(job.runId, job.jobId, job.attempt),
       ));
     if (claim) {
-      const now = new Date().toISOString();
-      const work: Work = { runtime, job, reader, claim, signal, now, tries: 0, isTooLong: false };
+      const work: Work = {
+        runtime,
+        job,
+        reader,
+        claim,
+        signal,
+        now: new Date().toISOString(),
+        tries: 0,
+        isTooLong: false,
+        withoutPicture: false,
+        mouse: { computer: null },
+      };
       let isOpen = true;
       while (isOpen && !signal.aborted) {
         isOpen = await nextRequest(work);
+      }
+      // A missed release expires after a minute. Commands may still be running.
+      if (work.mouse.computer && !signal.aborted) {
+        await sendTo(runtime, work.mouse.computer, "DELETE", "/runs/" + job.runId + "/mouse", {
+          signal: AbortSignal.timeout(2000),
+        })
+          .then((response) => response.body?.cancel())
+          .catch(() => null);
       }
     }
     return true;
@@ -403,7 +445,10 @@ export async function workOnRuns(runtime: Runtime, listener: Listener) {
     }
   });
   await listener.threads((job) =>
-    unlessGone(deliver(runtime, job), "Delivering task results failed"),
+    unlessGone(
+      job.kind === "hand_back" ? checkHandBack(runtime, job) : deliver(runtime, job),
+      "Delivering a thread update failed",
+    ),
   );
   await listener.lookBacks(LOOK_BACKS_AT_ONCE, (job, signal) =>
     unlessGone(lookBack(runtime, job, signal), "Looking back failed"),

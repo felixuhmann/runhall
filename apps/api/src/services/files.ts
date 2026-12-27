@@ -80,7 +80,10 @@ export async function filesToSend(
 }
 
 /** Reads until the end or until it is too much. A computer can say any length and send more. */
-async function readUpTo(answer: Response, limit: number): Promise<Buffer<ArrayBuffer> | null> {
+export async function readUpTo(
+  answer: Response,
+  limit: number,
+): Promise<Buffer<ArrayBuffer> | null> {
   const chunks: Array<Uint8Array> = [];
   let size = 0;
   for await (const chunk of answer.body ?? []) {
@@ -141,21 +144,27 @@ export async function attachFile(
   { id, path }: { id: string; path: string },
   signal: AbortSignal,
 ): Promise<{ file: ThreadFile } | { refused: string }> {
-  const { agentId, conversationId } = thread;
   const found = await readFile(host, thread, path, signal);
-  if ("refused" in found) {
-    return found;
-  }
-  const { name, content, home } = found;
+  return "refused" in found ? found : saveComputerFile(host, thread, { id, ...found });
+}
+
+/** The same for contents that are here already. */
+export function saveComputerFile(
+  host: Host,
+  thread: AgentThread,
+  file: { id: string; name: string; content: Buffer<ArrayBuffer>; home: Date },
+): Promise<{ file: ThreadFile }> {
+  const { agentId, conversationId } = thread;
+  const { home, ...kept } = file;
   return inThread(host, thread, async (records) => {
     await records.signingAs(agentId, () =>
-      records.files.add({ id, name, content, by: agentId, copiedTo: home }),
+      records.files.add({ ...kept, by: agentId, copiedTo: home }),
     );
-    const [file] = await sendAsAgent(records, agentId, conversationId, [id]);
-    if (!file) {
+    const [sent] = await sendAsAgent(records, agentId, conversationId, [file.id]);
+    if (!sent) {
       throw new Problem("not_found");
     }
-    return { file };
+    return { file: sent };
   });
 }
 

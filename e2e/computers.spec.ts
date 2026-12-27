@@ -331,3 +331,103 @@ test("an agent works with a file, gives one back, and finds its own again after 
   await expect(mira.getByRole("button", { name: /^Ran echo on.*· Stopped$/u })).toBeVisible();
   await expect(mira.getByRole("button", { name: /^Stop echo on/u })).toHaveCount(0);
 });
+
+const openComputer = (page: Page) =>
+  page.getByRole("button", { name: "Open computer", exact: true });
+
+test("the agent fills a form and a person takes over to sign in", async ({
+  team: { mira, ana, workspace },
+}) => {
+  // oxlint-disable-next-line playwright/no-skipped-test -- Needs the real browser and desktop.
+  test.skip(!hasImage(), "Run pnpm run computer first.");
+  const agent = await publicAgent(mira, workspace, "follows");
+  const site = `cat >index.html <<'HTML'
+<title>Payroll</title>
+<style>body {font: 24px system-ui; margin: 8%} input, button {font:inherit; display:block; margin-bottom:18px}</style>
+<h1>Payroll</h1>
+<form>
+<label>Month<input id="month"></label>
+<label>Sign-in code<input id="code" type="password"></label>
+<button>Sign in</button>
+</form>
+<script>
+document.onkeydown = event => {
+ if (event.key !== "Escape") return;
+ const code = document.querySelector("#code");
+ if (code) code.value = "";
+ else document.body.textContent = "Report closed";
+};
+document.querySelector("form").onsubmit = event => {
+ event.preventDefault();
+ if (document.querySelector("#code").value.length === 6) {
+   document.body.textContent = "Payroll for " + document.querySelector("#month").value;
+ }
+};
+</script>
+HTML
+python3 -m http.server 8808 --bind 127.0.0.1`;
+  await mira.goto(agent);
+  const task = steps(
+    [{ name: "run_command", input: { command: site, wait: 1 } }],
+    [{ name: "browser_open", input: { url: "http://127.0.0.1:8808" } }],
+    [{ name: "browser_act", input: { action: "fill", ref: "first_field", text: "April" } }],
+    [{ name: "browser_act", input: { action: "press", text: "Tab" } }],
+    [{ name: "ask_to_take_over", input: { reason: "Sign in to Payroll to open the report." } }],
+    [{ name: "browser_read", input: {} }],
+  );
+  await mira.getByLabel("Message").fill(task);
+  await mira.getByRole("button", { name: "Send" }).click();
+  await mira.waitForURL(/\/threads\/[^/]+$/u);
+  await expect(openComputer(mira)).toBeVisible({ timeout: 60_000 });
+  await ana.goto(mira.url());
+  await mira.goto(workspace + "/inbox");
+  await openComputer(mira).click();
+  await expect(mira.getByRole("complementary", { name: "Payroll’s computer" })).toContainText(
+    "Only me threads",
+  );
+  await mira.getByRole("link", { name: "Open thread" }).click();
+  await openComputer(ana).click();
+  const watch = ana.getByRole("complementary", { name: "Payroll’s computer" });
+  await expect(watch).toContainText("Only me threads");
+  await expect(watch.locator("canvas")).toHaveCount(0);
+  await watch.getByRole("button", { name: "Watch the computer" }).click();
+  await expect(watch.locator("canvas")).toBeVisible();
+  await ana.getByLabel("Message").fill("I can write while I watch.");
+  await expect(watch.locator("canvas")).toBeVisible();
+  await ana.setViewportSize({ width: 390, height: 820 });
+  const phone = ana.getByRole("dialog", { name: "Payroll’s computer" });
+  await phone.getByText("Actual size", { exact: true }).click();
+  await expect(phone.getByText("Drag to move around.")).toBeVisible();
+  await phone.getByText("Fit", { exact: true }).click();
+  await openComputer(mira).click();
+  const screen = mira.getByRole("complementary", { name: "Payroll’s computer" });
+  await expect(screen).toContainText("share signed-in accounts");
+  await screen.getByRole("button", { name: "Take over" }).click();
+  await expect(screen).toContainText("Goes back in 5 min");
+  await expect(phone).toContainText("is using this computer");
+  await expect(phone.locator("canvas")).toHaveCount(0);
+  const picture = screen.locator("canvas");
+  const hint = screen.getByText("Press Esc twice to reach Hand back.");
+  await expect(picture).toBeFocused();
+  await expect(hint).toBeVisible();
+  await mira.keyboard.press("Tab");
+  await expect(picture).toBeFocused();
+  await mira.keyboard.press("Shift+Tab");
+  await expect(picture).toBeFocused();
+  // One Esc clears a mistake on the computer. Two must leave the report open.
+  await mira.keyboard.type("0");
+  await mira.keyboard.press("Escape");
+  await mira.keyboard.type("473928");
+  await mira.keyboard.press("Enter");
+  await mira.keyboard.press("Escape");
+  await mira.keyboard.press("Escape");
+  const back = screen.getByRole("button", { name: "Hand back" });
+  await expect(back).toBeFocused();
+  await expect(hint).toBeHidden();
+  await expect(back).toBeInViewport();
+  await mira.keyboard.press("Enter");
+  await expect(mira.getByText(/Payroll for April/u)).toBeVisible({ timeout: 30_000 });
+  await ana.reload();
+  await expect(ana.getByText(/Payroll for April/u)).toBeVisible();
+  await expect(ana.getByRole("main")).not.toContainText("473928");
+});

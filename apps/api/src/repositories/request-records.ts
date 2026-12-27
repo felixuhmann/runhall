@@ -108,6 +108,34 @@ export function requestRecords(tx: Transaction, workspaceId: string) {
         orderBy: [{ step: "asc" }, { createdAt: "asc" }],
       }),
 
+    /** A card from a task may be visible here but ask about a different computer. */
+    takeoverTasks: (conversationId: string, agentId: string) =>
+      tx.request.findMany({
+        where: {
+          workspaceId,
+          agentId,
+          threads: { some: { conversationId } },
+          conversationId: { not: conversationId },
+          state: "open",
+          kind: "takeover",
+        },
+        distinct: ["conversationId"],
+        select: { conversationId: true },
+        orderBy: { conversationId: "asc" },
+      }),
+
+    takeovers: (conversationId: string) =>
+      tx.request.findMany({
+        where: {
+          workspaceId,
+          conversationId,
+          state: "open",
+          kind: "takeover",
+        },
+        select: { id: true, step: true, call: true, tool: true, runId: true },
+        orderBy: { step: "desc" },
+      }),
+
     isOpen: async (conversationId: string) =>
       (await tx.request.count({ where: { workspaceId, conversationId, state: "open" } })) > 0,
 
@@ -175,9 +203,14 @@ export function requestRecords(tx: Transaction, workspaceId: string) {
         { ...storable({ result }), isDone },
       ),
 
-    close: (conversationId: string, kind?: "question") =>
+    close: (conversationId: string, keep?: "approval") =>
       tx.request.updateManyAndReturn({
-        where: { workspaceId, conversationId, state: "open", ...(kind && { kind }) },
+        where: {
+          workspaceId,
+          conversationId,
+          state: "open",
+          ...(keep && { kind: { not: keep } }),
+        },
         data: { state: "closed", decidedAt: new Date() },
         select: { id: true, step: true, call: true, tool: true },
       }),

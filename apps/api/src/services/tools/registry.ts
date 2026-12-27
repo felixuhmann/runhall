@@ -6,6 +6,7 @@ import { effectiveRule } from "../../domain/tool-rule.ts";
 import type { Grant, Place, SavedRule } from "../../domain/tool-rule.ts";
 import { enterAs } from "../gate.ts";
 import { agentTools } from "./agents.ts";
+import { browserTools } from "./browser.ts";
 import { computerTools } from "./computer.ts";
 import { flagTools } from "./flag.ts";
 import { organizeTools } from "./organize.ts";
@@ -17,6 +18,7 @@ import { peopleTools } from "./people.ts";
 import { skillTools } from "./skills.ts";
 import { threadTools } from "./threads.ts";
 import type { Outside, RunContext, ToolSpec, Write } from "./tool.ts";
+import { screenTools } from "./screen.ts";
 import { writingTools } from "./writing.ts";
 
 /** Tools that come from one place and share the rule that holds until an editor chooses another. */
@@ -36,6 +38,8 @@ export function registerFamily({ rule, tools: own }: Family) {
   }
 }
 
+const onComputer = { ...computerTools, ...browserTools, ...screenTools };
+
 registerFamily({
   rule: "on",
   tools: {
@@ -48,14 +52,14 @@ registerFamily({
     ...flagTools,
     ...skillTools,
     ...learningTools,
-    ...computerTools,
+    ...onComputer,
   },
 });
 
 /** The tools of an agent whose rule people can change, with the rule that holds until they do. */
 export const changeableTools = (hasComputers: boolean) =>
   [...tools].flatMap(([key, { spec, rule }]) =>
-    spec.setting && (hasComputers || !(key in computerTools))
+    spec.setting && (hasComputers || !(key in onComputer))
       ? [{ key, rule, isRead: spec.effect === "read", ...spec.setting }]
       : [],
   );

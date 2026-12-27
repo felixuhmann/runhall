@@ -297,17 +297,42 @@ function follow(request: ChatRequest, isThinking: boolean): Reply {
   if (isSummarizing(request)) {
     return say("Summary so far.");
   }
-  const asked = messages.findLastIndex(({ role }) => role === "user");
+  const asked = messages.findLastIndex(
+    ({ role, content }) => role === "user" && typeof content === "string",
+  );
   const text = String(messages[asked]?.content);
   if (text.includes("Too long") && !JSON.stringify(messages).includes("Summary so far.")) {
     return failure(400, "prompt is too long");
   }
   const since = messages.slice(asked + 1);
-  const script = /Calls: (.+)/u.exec(text)?.[1];
+  if (
+    text.includes("Summarize for a picture") &&
+    Array.isArray(messages.at(-1)?.content) &&
+    !JSON.stringify(messages).includes("Summary so far.")
+  ) {
+    return failure(400, "prompt is too long");
+  }
+  const back = text.includes("The person who took over has handed the computer back");
+  const source = back
+    ? messages
+        .slice(0, asked)
+        .findLast((it) => it.role === "user" && typeof it.content === "string")?.content
+    : text;
+  const script = /Calls: (.+)/u.exec(String(source))?.[1];
   const steps = script ? z.array(toolCalls).parse(JSON.parse(script)) : [];
-  const done = since.filter(({ role }) => role === "assistant").length;
-  const step = steps[done];
-  const reply = step ? callTools(step) : say("Done.");
+  const offset = back
+    ? steps.findIndex((calls) => calls.some(({ name }) => name === "ask_to_take_over")) + 1
+    : 0;
+  const done = since.filter(({ role }) => role === "assistant").length + offset;
+  const page = since.findLast((it) => it.role === "tool");
+  const step = steps[done]?.map((call) => {
+    if (call.input.ref !== "first_field") {
+      return call;
+    }
+    const ref = /textbox[^\n]*?\[ref=(\w+)\]/u.exec(String(page?.content))?.[1];
+    return { ...call, input: { ...call.input, ref } };
+  });
+  const reply = step ? callTools(step) : say(back && page ? told.parse(page.content) : "Done.");
   if (!isThinking) {
     return reply;
   }
@@ -639,6 +664,15 @@ function answer(input: unknown, authorization = ""): Reply {
   const request = chatRequest.parse(input);
   const { messages, tools } = request;
   const last = messages.at(-1);
+  if (
+    messages.length === 1 &&
+    Array.isArray(last?.content) &&
+    JSON.stringify(last.content).includes("data:image/png;base64,")
+  ) {
+    return request.model === "follows"
+      ? say("The code is river27.")
+      : failure(400, "Pictures are unsupported");
+  }
   const [tool] = tools;
   const withTool = (reply: (result: string) => string) =>
     last?.role === "tool" || !tool

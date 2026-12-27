@@ -81,17 +81,21 @@ export function fileRecords(tx: Transaction, workspaceId: string) {
         SELECT "workspace_id", ${id}::uuid, ${conversationId}::uuid, ${name}, "size", "content", scope_actor()
         FROM "file" WHERE "workspace_id" = ${workspaceId}::uuid AND "id" = ${from}::uuid`) === 1,
 
-    /** Those in a thread that the computer with this home folder has no copy of, oldest first. */
+    /**
+     * Those in a thread that the computer with this home folder has no copy of, oldest first. Pictures
+     * stay in the thread even when a reset gives the computer a new home folder.
+     */
     uncopied: (conversationId: string, home: Date) =>
-      tx.file.findMany({
-        where: {
-          workspaceId,
-          conversationId,
-          OR: [{ copiedTo: null }, { copiedTo: { not: home } }],
-        },
-        select: { id: true, name: true },
-        orderBy: { createdAt: "asc" },
-      }),
+      tx.$queryRaw<Array<{ id: string; name: string }>>`
+        SELECT f.id, f.name FROM "file" f
+        WHERE f.workspace_id = ${workspaceId}::uuid AND f.conversation_id = ${conversationId}::uuid
+          AND f.copied_to IS DISTINCT FROM ${home}
+          AND NOT EXISTS (
+            SELECT 1 FROM "event" e
+            WHERE e.workspace_id = f.workspace_id AND e.conversation_id = f.conversation_id
+              AND e.kind IN ('result', 'made') AND e.content->'output'->'picture'->>'id' = f.id::text
+          )
+        ORDER BY f.created_at`,
 
     setCopied: (id: string, home: Date) =>
       tx.file.updateMany({ where: { workspaceId, id }, data: { copiedTo: home } }),

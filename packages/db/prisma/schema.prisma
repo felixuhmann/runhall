@@ -498,6 +498,7 @@ model Model {
   contextWindow Int?    @map("context_window")
   /// Whether its test came back with a charge.
   reportsCost   Boolean @default(false) @map("reports_cost")
+  readsPictures Boolean @default(false) @map("reads_pictures")
 
   connection ModelConnection @relation(fields: [workspaceId, connectionId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
   askedBy    AskModel[]
@@ -777,6 +778,7 @@ model PersonNote {
 }
 
 enum RequestKind {
+  takeover
   question
   approval
 
@@ -801,7 +803,7 @@ enum Allowance {
   @@map("allowance")
 }
 
-/// Something that waits for a person: a question of an agent, or a call that needs an approval.
+/// Something that waits for a person: a takeover, a question or a call that needs an approval.
 /// The application role can insert and read, and record what became of it.
 model Request {
   workspaceId    String       @map("workspace_id") @db.Uuid

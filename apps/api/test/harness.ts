@@ -104,6 +104,7 @@ const newAddress = () => ["10", randomInt(256), randomInt(256), randomInt(1, 255
 export function browser(target = app, address = newAddress()) {
   const cookies = new Map<string, string>();
 
+  const cookie = () => [...cookies].map((pair) => pair.join("=")).join("; ");
   const send = (
     method: string,
     path: string,
@@ -129,7 +130,7 @@ export function browser(target = app, address = newAddress()) {
         method,
         headers: {
           origin: env.BASE_URL,
-          cookie: [...cookies].map((pair) => pair.join("=")).join("; "),
+          cookie: cookie(),
           ...headers,
         },
         body,
@@ -164,6 +165,7 @@ export function browser(target = app, address = newAddress()) {
 
   return {
     send,
+    cookie,
     call,
     tryUpload: upload,
     /** Expects success and returns the file, which waits to be sent. */

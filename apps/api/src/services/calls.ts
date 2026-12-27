@@ -25,11 +25,12 @@ import { prepareWrite, ruleOf } from "./tools/registry.ts";
 import { unavailable } from "./tools/tool.ts";
 import type { Call, Card, Dispatch, Outside, Outcome, RunContext, Write } from "./tools/tool.ts";
 
-type Settling = RunContext & {
-  version: number;
-  agentId: string;
-  claim: Claim;
-};
+type Settling = RunContext &
+  Pick<Dispatch, "mouse"> & {
+    version: number;
+    agentId: string;
+    claim: Claim;
+  };
 type Pending = Awaited<ReturnType<WorkspaceRecords["runs"]["pending"]>>[number];
 type Due = Awaited<ReturnType<WorkspaceRecords["requests"]["due"]>>[number];
 
@@ -137,7 +138,7 @@ async function settle(
     call,
     toolCallId,
     tool,
-    kind: approval ? "approval" : "question",
+    kind: approval ? "approval" : card.content.kind === "takeover" ? "takeover" : "question",
     input: exact,
     title: card.title,
     content: card.content,
@@ -369,6 +370,7 @@ async function settleOne(
       call,
       toolCallId,
       sent,
+      approved: approved ? requestContent.parse(item.content) : null,
       show: (command) =>
         enterAs(runtime.database, job.workspaceId, reader, ({ records }) =>
           records.runs.saveDraft(claim, { ...NO_REPLY, command }),

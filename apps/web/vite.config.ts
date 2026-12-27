@@ -12,7 +12,7 @@ export default defineConfig({
     host: "127.0.0.1",
     port,
     strictPort: true,
-    proxy: { "/api": "http://127.0.0.1:" + (process.env.API_PORT ?? 4300) },
+    proxy: { "/api": { target: "http://127.0.0.1:" + (process.env.API_PORT ?? 4300), ws: true } },
   },
   // Takes the rest from `server`.
   preview: { port },

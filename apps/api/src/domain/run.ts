@@ -20,6 +20,7 @@ import {
   closedMessage,
   decided,
   declinedMessage,
+  handedBackMessage,
   made,
   madeMessage,
   stillWaitingMessage,
@@ -383,6 +384,9 @@ function messagesOf(
   }
   if (event.kind === "results") {
     return [{ ...user(resultsMessage(event.content, names), position), isReport: true }];
+  }
+  if (event.kind === "decided" && event.content.decision.kind === "handed_back") {
+    return [{ ...user(handedBackMessage, position), isReport: true }];
   }
   if (event.kind === "decided" && event.content.decision.kind === "decline") {
     const { reason } = event.content.decision;

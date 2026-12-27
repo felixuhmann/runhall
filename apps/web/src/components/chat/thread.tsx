@@ -3,6 +3,7 @@ import type { AskModel, Conversation, Task } from "@company/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
+import { ComputerPanel, ComputerSpace } from "@/components/computer-panel";
 import { Audience } from "@/components/chat/audience";
 import { Chat } from "@/components/chat/chat";
 import { ModelName, ModelPicker } from "@/components/chat/model-picker";
@@ -133,7 +134,7 @@ export function Thread({
     <TaskContext value={{ conversation, open: (row, from) => setTask({ ...row, from }) }}>
       <div className="flex h-full min-h-0 flex-col">
         {isTask ? null : <ThreadBar conversationId={conversationId} />}
-        <div className="min-h-0 flex-1">
+        <ComputerSpace>
           <Chat
             messages={messagesOf(turns)}
             activity={isWorking ? activityOf(run) : hasTasks ? "Waiting for tasks" : undefined}
@@ -172,7 +173,19 @@ export function Thread({
                 />
               ),
             }}
-            waiting={<WaitingRequests conversation={conversation} />}
+            waiting={
+              <>
+                {agent ? (
+                  <ComputerPanel
+                    key={conversationId}
+                    conversationId={conversationId}
+                    agent={agent}
+                    working={isWorking}
+                  />
+                ) : null}
+                <WaitingRequests conversation={conversation} />
+              </>
+            }
             error={
               conversation.model === null &&
               !picked &&
@@ -202,7 +215,7 @@ export function Thread({
                 : undefined
             }
           />
-        </div>
+        </ComputerSpace>
       </div>
       <Sheet
         open={!!task}
@@ -213,7 +226,7 @@ export function Thread({
         }}
       >
         {task?.conversationId ? (
-          <SheetContent className="bg-background data-[side=right]:w-full data-[side=right]:sm:max-w-xl">
+          <SheetContent className="bg-background data-[side=right]:w-full data-[side=right]:sm:max-w-xl md:has-[aside]:data-[side=right]:max-w-6xl">
             <SheetHeader className="border-b pr-12 wrap-anywhere">
               <SheetTitle>
                 {task.agent.name} · {task.title}

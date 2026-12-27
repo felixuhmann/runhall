@@ -10,6 +10,7 @@ import type { ServerAccess, UsedSkill } from "../../domain/skill-use.ts";
 import type { Job } from "../../repositories/queue.ts";
 import type { WorkspaceRecords } from "../../repositories/workspace-records.ts";
 import type { ServerSkill } from "./connected.ts";
+import type { Address } from "../computer-client.ts";
 import type { Runtime } from "../runtime.ts";
 
 type RunSkills = Awaited<ReturnType<WorkspaceRecords["skills"]["ofRun"]>>;
@@ -26,6 +27,7 @@ export interface RunContext {
   serverSkills: Array<ServerSkill>;
   serverAccess: ServerAccess;
   signal: AbortSignal;
+  readsPictures: boolean;
 }
 
 export interface Call extends RunContext {
@@ -40,6 +42,8 @@ export interface Call extends RunContext {
 
 /** Do any preparation first. Only send after markSent returns true, once. */
 export interface Dispatch extends RunContext {
+  approved: RequestContent | null;
+  mouse: { computer: Address | null };
   step: number;
   /** Which call of its step it is, from 1. */
   call: number;

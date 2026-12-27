@@ -20,14 +20,15 @@ import { z } from "zod";
  * | `GET /runs/:run/commands/:id?after=&wait=`    |               | `commandOutput`                 | yes    |
  * | `DELETE /runs/:run/commands/:id`              |               | 204 when its processes are gone | yes    |
  * | `DELETE /runs/:run`                           |               | 204, for all commands of a run  | yes    |
+ * | `DELETE /runs/:run/mouse`                     |               | 204, releases the mouse         | yes    |
  * | `GET /files?path=`                            |               | the bytes                       | yes    |
  * | `PUT /files?path=&overwrite=`                 | the bytes     | 204 or `exists`                 | yes    |
  * | `PUT /folders?path=`                          | a zip         | 204                             | yes    |
  * | `POST /threads/:thread/page`                  | `pageAction`  | `page` or `busy`                | `read` |
  * | `GET /threads/:thread/picture`                |               | a tab JPEG or `busy`            | yes    |
  * | `POST /runs/:run/screen?thread=`              | `screenAction`| a screen JPEG or `busy`         | `look` |
- * | `PUT /driver`                                 | `takeover`    | 204 or `busy`                   | yes    |
- * | `DELETE /driver?person=`                      |               | 204 or `busy`                   | yes    |
+ * | `PUT /driver`                                 | `takeover`    | `driver` or `busy`              | yes    |
+ * | `DELETE /driver?person=`                      |               | `driver`, null or `busy`        | yes    |
  * | `PUT /recordings/:id?person=`                 |               | `recording` or `busy`           | yes    |
  * | `GET /recordings/:id?after=`                  |               | `recording`                     | yes    |
  * | `POST /recordings/:id/stop`                   |               | `recording`                     | yes    |
@@ -46,7 +47,7 @@ import { z } from "zod";
  * too, because the agent may have changed its copy.
  *
  * A busy tab is still doing the previous action. Read again shortly. Screen input also answers
- * `busy` when another run has the mouse or another thread has the front tab.
+ * `busy` when another run has the mouse or the thread cannot bring its tab to the front in Chromium.
  *
  * The relay checks the Origin and access to the thread, then opens a new connection without an Origin.
  * It sends `watch` for readers or `act` for writers, and closes the socket if the session or access ends.
@@ -150,6 +151,8 @@ export const commandOutput = command.extend({
 export const fileQuery = z.object({ path });
 export const uploadQuery = fileQuery.extend({ overwrite: z.enum(["true", "false"]) });
 
+/** The element line on the approved card, or null when no approval was needed. */
+const expect = z.string().min(1).nullable();
 const ref = z.string().regex(/^\w{1,30}$/u);
 
 /** Each thread has a tab of its own. `ref` lasts until the document changes or the element disappears, as in `[ref=7a6df903_e3]`. */
@@ -157,13 +160,18 @@ export const pageAction = z.discriminatedUnion("action", [
   z.object({ action: z.literal("open"), url: z.string().min(1).max(4000) }),
   /** Reads on from `after`, a character offset, on a long page. */
   z.object({ action: z.literal("read"), after: z.number().int().min(0) }),
-  z.object({ action: z.literal("click"), ref }),
-  z.object({ action: z.literal("hover"), ref }),
-  z.object({ action: z.literal("fill"), ref, text }),
+  z.object({ action: z.literal("click"), ref, expect }),
+  z.object({ action: z.literal("hover"), ref, expect }),
+  z.object({ action: z.literal("fill"), ref, expect, text }),
   /** By the label or the value of the option. */
-  z.object({ action: z.literal("select"), ref, text }),
+  z.object({ action: z.literal("select"), ref, expect, text }),
   /** Such as `Enter` or `Control+a`, in an element or in the page. */
-  z.object({ action: z.literal("press"), ref: ref.nullable(), key: z.string().min(1).max(50) }),
+  z.object({
+    action: z.literal("press"),
+    ref: ref.nullable(),
+    expect,
+    key: z.string().min(1).max(50),
+  }),
 ]);
 
 export const page = z.object({
@@ -229,7 +237,7 @@ export const takeover = z.object({
 });
 
 /** Moves on with each key and pressed button of the driver. */
-export const driver = takeover.omit({ thread: true }).extend({ until: z.iso.datetime() });
+export const driver = takeover.extend({ id: z.uuid(), remainingMs: z.int().nonnegative() });
 
 export const personQuery = z.object({ person });
 export const viewerQuery = personQuery.extend({ access: z.enum(["watch", "act"]) });

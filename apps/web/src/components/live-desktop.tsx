@@ -1,0 +1,209 @@
+import { endpoints } from "@company/shared";
+import RFB from "@novnc/novnc";
+import { useQueryClient } from "@tanstack/react-query";
+import { CornerDownLeft, Delete, RotateCcw } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { Spinner } from "@/components/ui/spinner";
+import { fillPath } from "@/lib/api";
+import { desktopQuery } from "@/lib/queries";
+import { useShell } from "@/routes/shell";
+
+/** Discard the canvas as soon as the connection ends, including when somebody takes over. */
+export default function Picture({
+  conversationId,
+  control,
+  small = false,
+  leave,
+}: {
+  conversationId: string;
+  control: boolean;
+  small?: boolean;
+  leave?: () => void;
+}) {
+  const {
+    workspace: { id: workspaceId },
+  } = useShell();
+  const queries = useQueryClient();
+  const host = useRef<HTMLDivElement>(null);
+  const [actual, setActual] = useState(false);
+  const escape = useRef<number | undefined>(undefined);
+  const remote = useRef<RFB | null>(null);
+  // Sending the first Esc of the shortcut to Chromium can cancel a form submission.
+  function sendEscape() {
+    if (escape.current !== undefined) {
+      window.clearTimeout(escape.current);
+      escape.current = undefined;
+      remote.current?.sendKey(0xff_1b, "Escape");
+    }
+  }
+  const [state, setState] = useState<"connecting" | "live" | "ended">("connecting");
+  const url = new URL(
+    fillPath(endpoints.screen.path, { workspaceId, conversationId }),
+    location.href,
+  );
+  url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
+  const address = url.href;
+  const ended = state === "ended";
+  useEffect(() => {
+    const element = host.current;
+    if (!element || ended) {
+      return;
+    }
+    const client = new RFB(element, address);
+    remote.current = client;
+    client.viewOnly = !control;
+    client.scaleViewport = true;
+    client.focusOnClick = control;
+    const onConnect = () => {
+      setState("live");
+      if (control) {
+        client.focus({ preventScroll: true });
+      }
+    };
+    const onDisconnect = () => {
+      remote.current = null;
+      setState("ended");
+      void queries.invalidateQueries({
+        queryKey: desktopQuery(workspaceId, conversationId).queryKey,
+      });
+    };
+    client.addEventListener("connect", onConnect);
+    client.addEventListener("disconnect", onDisconnect);
+    return () => {
+      window.clearTimeout(escape.current);
+      escape.current = undefined;
+      client.removeEventListener("connect", onConnect);
+      client.removeEventListener("disconnect", onDisconnect);
+      remote.current?.disconnect();
+      remote.current = null;
+    };
+  }, [address, control, ended, queries, workspaceId, conversationId]);
+  useEffect(() => {
+    const client = remote.current;
+    if (client && state === "live") {
+      client.scaleViewport = !actual;
+      client.clipViewport = actual;
+      client.dragViewport = actual;
+    }
+  }, [actual, state]);
+  if (ended) {
+    return small ? null : (
+      <div>
+        <Button variant="outline" onClick={() => setState("connecting")}>
+          <RotateCcw aria-hidden data-icon="inline-start" />
+          Reconnect
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <>
+      <div
+        className="peer/picture relative aspect-8/5 w-full overflow-hidden"
+        style={{ maxHeight: "calc(100dvh - 14rem)" }}
+      >
+        {state === "connecting" ? (
+          <div className="absolute inset-0 grid place-items-center">
+            <Spinner aria-label="Connecting" />
+          </div>
+        ) : null}
+        <div
+          ref={host}
+          className="absolute inset-0"
+          role="group"
+          aria-label="Live desktop"
+          inert={!control && !actual}
+          onBlur={sendEscape}
+          onPointerDownCapture={sendEscape}
+          onKeyDownCapture={(event) => {
+            if (!control) {
+              return;
+            }
+            if (event.key !== "Escape") {
+              sendEscape();
+              return;
+            }
+            event.stopPropagation();
+            event.preventDefault();
+            if (event.repeat) {
+              return;
+            }
+            if (escape.current === undefined) {
+              escape.current = window.setTimeout(sendEscape, 500);
+              return;
+            }
+            window.clearTimeout(escape.current);
+            escape.current = undefined;
+            remote.current?.blur();
+            leave?.();
+          }}
+        />
+      </div>
+      {!small && state === "live" ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <ToggleGroup
+            variant="outline"
+            size="sm"
+            aria-label="Picture size"
+            value={[actual ? "actual" : "fit"]}
+            onValueChange={([next]) => {
+              if (next) {
+                setActual(next === "actual");
+              }
+            }}
+          >
+            <ToggleGroupItem value="fit">Fit</ToggleGroupItem>
+            <ToggleGroupItem value="actual">Actual size</ToggleGroupItem>
+          </ToggleGroup>
+          {actual ? <p className="text-xs text-muted-foreground">Drag to move around.</p> : null}
+          {control ? (
+            <p className="text-xs text-muted-foreground">Only you can see this screen.</p>
+          ) : null}
+        </div>
+      ) : null}
+      {control ? (
+        <p className="hidden text-xs text-muted-foreground peer-focus-within/picture:block">
+          Press Esc twice to reach Hand back.
+        </p>
+      ) : null}
+      {control && state === "live" ? (
+        <div className="hidden items-center gap-2 pointer-coarse:flex">
+          <Input
+            type="password"
+            autoComplete="off"
+            placeholder="Type on the computer"
+            aria-label="Type on the computer"
+            onChange={(event) => {
+              for (const letter of event.target.value) {
+                const code = letter.codePointAt(0);
+                if (code) {
+                  remote.current?.sendKey(code < 256 ? code : 0x1_00_00_00 + code, null);
+                }
+              }
+              event.target.value = "";
+            }}
+          />
+          <Button
+            size="icon"
+            variant="outline"
+            aria-label="Backspace"
+            onClick={() => remote.current?.sendKey(0xff_08, "Backspace")}
+          >
+            <Delete />
+          </Button>
+          <Button
+            size="icon"
+            variant="outline"
+            aria-label="Enter"
+            onClick={() => remote.current?.sendKey(0xff_0d, "Enter")}
+          >
+            <CornerDownLeft />
+          </Button>
+        </div>
+      ) : null}
+    </>
+  );
+}

@@ -267,6 +267,7 @@ export const modelConnection = z.object({
       name: z.string(),
       /** Whether its endpoint says what a request costs. */
       reportsCost: z.boolean(),
+      readsPictures: z.boolean(),
     }),
   ),
 });
@@ -558,6 +559,8 @@ export type AwaitedCommand = z.infer<typeof awaitedCommand>;
 /** What a call of an agent changed. */
 export const change = z.discriminatedUnion("kind", [
   connectedChange,
+  z.object({ kind: z.literal("browser"), title: z.string() }),
+  z.object({ kind: z.literal("picture"), file: threadFile }),
   /** `page` is null when nothing was saved. */
   z.object({
     kind: z.literal("page"),
@@ -740,7 +743,7 @@ export const allowance = z.enum(["once", "thread", "always"]);
  */
 export const requestCard = z.object({
   id,
-  kind: z.enum(["question", "approval"]),
+  kind: z.enum(["question", "approval", "takeover"]),
   /** The thread whose agent asked. */
   conversationId: id,
   /**
@@ -784,6 +787,7 @@ const shownFields = z.array(z.object({ name: z.string(), value: z.string() }));
 const shownEdits = z.array(z.object({ old: z.string(), new: z.string() }));
 /** Everything the call will do, whole and in words for people. */
 export const requestContent = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("takeover") }),
   z.object({ kind: z.literal("questions"), questions: z.array(askedQuestion) }),
   z.object({
     kind: z.literal("edits"),

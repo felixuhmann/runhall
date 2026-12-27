@@ -20,6 +20,8 @@ export function CallContent({
   workspace: Pick<Workspace, "id" | "name">;
 }) {
   switch (content.kind) {
+    case "takeover":
+      return null;
     case "edits":
       return (
         <div className="grid gap-3">

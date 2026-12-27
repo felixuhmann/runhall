@@ -76,12 +76,50 @@ describe.concurrent("takeover", () => {
     const [winner, loser, name] = mira.ok
       ? ([mira, jay, "mira"] as const)
       : ([jay, mira, "jay"] as const);
-    expect(winner.status).toBe(204);
+    expect(winner.status).toBe(200);
     expect(loser.status).toBe(409);
     expect(await problemOf(loser)).toMatchObject({
       reason: "busy",
       message: expect.stringContaining(name),
     });
+  });
+
+  test.for([false, true])(
+    "a form submitted just before hand-back has reached the next page on the first read (recording %s)",
+    async (recording, { createComputer }) => {
+      const { computer } = await withPage(await createComputer(), "/order");
+      const mira = await computer.connect("mira");
+      await computer.takeOver("mira", "a");
+      if (recording) {
+        expect((await computer.call("PUT", "/recordings/one?person=mira&thread=a")).ok).toBe(true);
+      }
+      await mira.write("paper");
+      const start = performance.now();
+      const [, back] = await Promise.all([mira.pressKey(KEYS.enter), computer.handBack("mira")]);
+      expect(back.status).toBe(200);
+      // The response takes 1.5 seconds and its deferred script another half second.
+      expect(performance.now() - start).toBeGreaterThanOrEqual(1900);
+      expect(await textOf(computer)).toContain("Order received for paper");
+      expect((await computer.run("curl -s localhost:8000/orders")).output).toBe("1");
+    },
+  );
+
+  test("hand-back waits only eight seconds for a form that never answers", async ({
+    createComputer,
+  }) => {
+    const { computer } = await withPage(await createComputer(), "/order");
+    const mira = await computer.connect("mira");
+    await computer.takeOver("mira", "a");
+    await mira.write("hang");
+    const start = performance.now();
+    const [, back] = await Promise.all([
+      mira.pressKey(KEYS.enter),
+      computer.send("DELETE", "/driver?person=mira", null, AbortSignal.timeout(11_000)),
+    ]);
+    expect(back.status).toBe(200);
+    expect(performance.now() - start).toBeGreaterThanOrEqual(7500);
+    expect((await computer.run("curl -s localhost:8000/orders")).output).toBe("1");
+    expect(status.parse(await (await computer.call("GET", "/status")).json()).driver).toBeNull();
   });
 
   test("a frozen page cannot keep a person from taking over or handing back", async ({
@@ -91,7 +129,7 @@ describe.concurrent("takeover", () => {
     await computer.usePage("b", { action: "open", url: SITE + "/form" });
     const mira = await computer.connect("mira");
     const pending = computer
-      .usePage("a", { action: "press", ref: null, key: "a" })
+      .usePage("a", { action: "press", expect: null, ref: null, key: "a" })
       .catch(() => null);
     await vi.waitFor(
       async () =>
@@ -104,16 +142,16 @@ describe.concurrent("takeover", () => {
       { person: "mira", name: "Mira", thread: "b" },
       AbortSignal.timeout(6000),
     );
-    expect(takeover.status).toBe(204);
+    expect(takeover.status).toBe(200);
     expect(await pending).toMatchObject({ reason: "taken_over" });
     await mira.write("back");
-    expect((await computer.handBack("mira")).status).toBe(204);
+    expect((await computer.handBack("mira")).status).toBe(200);
     expect(await computer.usePage("b", { action: "read", after: 0 })).toMatchObject({
       text: expect.stringContaining("back"),
     });
     mira.socket.close();
     await mira.closed;
-    expect((await computer.call("POST", "/sleep")).status).toBe(204);
+    await computer.goToSleep();
     await computer.sleeps();
   });
 
@@ -124,7 +162,7 @@ describe.concurrent("takeover", () => {
     const press = await computer.send(
       "POST",
       "/threads/a/page",
-      { action: "press", ref: null, key: "a" },
+      { action: "press", expect: null, ref: null, key: "a" },
       AbortSignal.timeout(35_000),
     );
     expect(await problemOf(press)).toMatchObject({
@@ -132,7 +170,7 @@ describe.concurrent("takeover", () => {
       message: expect.stringContaining("closed"),
     });
     expect(await textOf(computer)).toContain("no open page");
-    expect((await computer.call("POST", "/sleep")).status).toBe(204);
+    await computer.goToSleep();
   });
 
   test("a busy tab tells a reader to try reading again", async ({ createComputer }) => {
@@ -172,10 +210,11 @@ describe.concurrent("takeover", () => {
   }) => {
     const { computer } = await withPage(await createComputer(), "/form");
     const jay = await computer.connect("jay");
-    expect((await computer.takeOver("mira", "a")).status).toBe(204);
+    expect((await computer.takeOver("mira", "a")).status).toBe(200);
     await jay.closed;
     const { driver } = status.parse(await (await computer.call("GET", "/status")).json());
-    const remaining = Date.parse(driver?.until ?? "") - Date.now();
+    expect(driver?.thread).toBe("a");
+    const remaining = driver?.remainingMs;
     expect(remaining).toBeGreaterThan(290_000);
     expect(remaining).toBeLessThanOrEqual(300_000);
     await expect(computer.connect("jay")).rejects.toThrow("409");
@@ -193,7 +232,9 @@ describe.concurrent("takeover", () => {
     );
     expect((await computer.run("echo goes on")).output).toBe("goes on\n");
 
-    expect((await computer.handBack("mira")).status).toBe(204);
+    const back = await computer.handBack("mira");
+    expect(await back.json()).toMatchObject({ id: driver?.id, person: "mira", thread: "a" });
+    expect(await (await computer.handBack("mira")).json()).toBeNull();
     expect(await textOf(computer)).toContain("Customer");
   });
 
@@ -220,7 +261,7 @@ describe.concurrent("takeover", () => {
     const { status, at } = await overtaken;
     expect(status).toBe(423);
     for (const answer of await Promise.all([first, second, back])) {
-      expect(answer.status).toBe(204);
+      expect(answer.status).toBe(200);
       // Answers that are sent together can arrive in any order.
       expect(answer.at).toBeGreaterThan(at - 100);
     }
@@ -252,7 +293,7 @@ describe.concurrent("takeover", () => {
       "/sign-in",
     );
     const ref = refOf(await textOf(computer), "User");
-    const filled = await computer.usePage("a", { action: "fill", ref, text: "mira" });
+    const filled = await computer.usePage("a", { action: "fill", expect: null, ref, text: "mira" });
     expect(filled).toMatchObject({ text: expect.stringContaining("mira") });
     const mira = await computer.connect("mira");
     await computer.takeOver("mira", "a");
@@ -273,7 +314,7 @@ describe.concurrent("takeover", () => {
     const welcome = await textOf(computer);
     expect(welcome).toContain("Welcome");
     expect(welcome).not.toContain("hunter2");
-    expect((await computer.call("POST", "/sleep")).status).toBe(204);
+    await computer.goToSleep();
     await computer.sleeps();
     await computer.startSite();
     await open(computer, "/account");

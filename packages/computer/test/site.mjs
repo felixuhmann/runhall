@@ -30,6 +30,8 @@ const signIn = `<form action="/welcome">
 const pages = {
   "/": () => page(`<h1>Größe 你好 😀</h1><a href="/form">Form</a>`),
   "/sign-in": () => page(signIn),
+  "/order": () =>
+    page(`<form action="/submit"><label>Item <input name="item" autofocus></label></form>`),
   "/form": () =>
     page(`<p><label>Customer <input id="customer" autofocus></label></p>
       <p><label>Country <select id="country"><option>Austria</option><option>Italy</option></select></label></p>
@@ -91,6 +93,7 @@ const pages = {
     </script>`),
 };
 
+let orders = 0;
 let frozen = false;
 createServer((request, response) => {
   const { pathname, search, searchParams } = new URL(request.url, "http://site");
@@ -114,6 +117,25 @@ createServer((request, response) => {
       () => response.end(Buffer.alloc(3 * 1024 * 1024)),
       pathname === "/slow.bin" ? 6000 : 500,
     );
+  }
+  if (pathname === "/orders") {
+    return response.end(String(orders));
+  }
+  if (pathname === "/submit") {
+    orders++;
+    if (searchParams.get("item") === "hang") {
+      return;
+    }
+    return setTimeout(() => {
+      response.setHeader("content-type", "text/html");
+      response.end('<!doctype html><body><script defer src="/receipt.js"></script>');
+    }, 1500);
+  }
+  if (pathname === "/receipt.js") {
+    response.setHeader("content-type", "text/javascript");
+    const receipt =
+      'document.body.textContent = "Order received for " + new URLSearchParams(location.search).get("item")';
+    return setTimeout(() => response.end(receipt), 500);
   }
   if (pathname === "/slow") {
     response.writeHead(200, { "content-type": "text/html" });

@@ -6,7 +6,7 @@ const connectionFields = {
   address: true,
   sealedKey: true,
   models: {
-    select: { name: true, contextWindow: true, reportsCost: true },
+    select: { name: true, contextWindow: true, reportsCost: true, readsPictures: true },
     orderBy: { name: "asc" },
   },
 } satisfies Prisma.ModelConnectionSelect;
@@ -15,6 +15,7 @@ export interface TestedModel {
   name: string;
   contextWindow: number | null;
   reportsCost: boolean;
+  readsPictures: boolean;
 }
 
 export function modelRecords(tx: Transaction, workspaceId: string) {

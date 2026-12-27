@@ -286,7 +286,7 @@ describe.concurrent("commands and files", () => {
     );
     await computer.start("run", "a", "echo result");
     await computer.read("run", "a", "wait=10");
-    expect((await computer.call("POST", "/sleep")).status).toBe(204);
+    await computer.goToSleep();
     await computer.sleeps();
     await computer.replaceContainer(NEXT_IMAGE);
 
