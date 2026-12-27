@@ -83,13 +83,13 @@ import {
   workspaceSummary,
   writtenText,
 } from "./contracts.ts";
+import { inbox } from "./inbox-contracts.ts";
 import {
   changeIssueInput,
   createCommentInput,
   createIssueInput,
   editCommentInput,
   followInput,
-  inbox,
   issue,
   issueList,
   issuesInput,
@@ -409,8 +409,8 @@ export const endpoints = {
   restoreIssue: { method: "POST", path: `${issuePath}/restore`, input: nothing, output: issue },
   /**
    * A repeated request gives the issue as it is now, also once the comment was edited or deleted.
-   * Answers `not_found` for a reply to a deleted comment, and `invalid` for one to a reply or when it
-   * names someone who is no member.
+   * Answers `not_found` for a reply to a deleted comment, `invalid` for one to a reply or when it
+   * names someone who is no member, and `already_created` when someone else used the ID.
    */
   createComment: {
     method: "POST",
