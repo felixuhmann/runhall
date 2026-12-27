@@ -37,6 +37,15 @@ if (process.argv[2] === "down") {
   });
 } else {
   compose("up", "-d", "--wait");
+  // The image used to be another one, which sorted text in another way. An index from then misses rows.
+  const sql = (query) =>
+    compose("exec", "-T", "db", "psql", "-U", "postgres", "-v", "ON_ERROR_STOP=1", "-Atc", query);
+  if (sql("SELECT datcollversion IS NULL FROM pg_database WHERE datname = 'postgres'") === "t") {
+    sql("REINDEX DATABASE postgres");
+    sql(
+      "UPDATE pg_database SET datcollversion = pg_database_collation_actual_version(oid) WHERE datname = 'postgres'",
+    );
+  }
   const webPort = saved.WEB_PORT || (await freePort());
   const env = {
     ...saved,
