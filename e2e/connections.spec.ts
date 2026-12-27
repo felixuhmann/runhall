@@ -262,7 +262,7 @@ test("someone who uses a public agent sees whom to ask for a missing server acco
     mira,
     endpoints.addServer,
     { workspaceId, serverId },
-    { name: "Gmail", address: MODELS + "/mail", headers: {} },
+    { name: "Gmail", address: MODELS + "/mail", agentId: null, headers: {} },
   );
   await callApi(
     mira,

@@ -6,13 +6,12 @@ import type { ToolSet } from "ai";
 import { z } from "zod";
 import { aliasOf, searchInput, searchTools } from "../../domain/connected.ts";
 import { manifest } from "../../domain/server-skills.ts";
-import type { Reader } from "../../repositories/database.ts";
 import type { Claim } from "../../repositories/run-records.ts";
 import type { WorkspaceRecords } from "../../repositories/workspace-records.ts";
 import { enterAs } from "../gate.ts";
 import { TICK_MS } from "../model-request.ts";
 import { chosenWith } from "../connections.ts";
-import { callTool, ownerFor } from "../tool-accounts.ts";
+import { callTool } from "../tool-accounts.ts";
 import { catalog, invalidInput, schema } from "../tool-gateway.ts";
 import type { Outside, Write } from "./tool.ts";
 
@@ -43,12 +42,7 @@ export type Connected = z.infer<typeof connected>;
 type Agent = NonNullable<Awaited<ReturnType<WorkspaceRecords["runs"]["agentOf"]>>>;
 
 /** Discovery is per account. A restart or a later step must never substitute another account. */
-export async function toolsAtStart(
-  records: WorkspaceRecords,
-  reader: Reader,
-  claim: Claim,
-  agent: Agent,
-) {
+export async function toolsAtStart(records: WorkspaceRecords, claim: Claim, agent: Agent) {
   if (agent.connected !== null) {
     return snapshot.parse(agent.connected);
   }
@@ -57,7 +51,7 @@ export async function toolsAtStart(
   const tools: Array<Connected> = [];
   const unavailable = new Set<string>();
   const listed = new Set<string>();
-  const { bindings, accounts } = await chosenWith(records, ownerFor(reader), chosen, true);
+  const { bindings, accounts } = await chosenWith(records, agent, chosen, true);
   for (const binding of bindings) {
     if (binding.reason !== null) {
       unavailable.add(binding.reason);

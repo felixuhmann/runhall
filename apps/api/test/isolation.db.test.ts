@@ -66,7 +66,12 @@ const pluginCommit = gitHub.push("team/plugin", {
 });
 
 /** Valid input for each endpoint that takes any. An endpoint missing here fails its test. */
-const mail = { name: "Mail", address: modelServer.origin + "/mail/guest", headers: {} };
+const mail = {
+  name: "Mail",
+  address: modelServer.origin + "/mail/guest",
+  agentId: null,
+  headers: {},
+};
 const inputs = (
   workspaceId: string,
   memberId: string,

@@ -82,7 +82,7 @@ export function ToolSignIn({ setup, close }: { setup: Setup; close: () => void }
       return call(
         endpoints.addServer,
         { workspaceId, serverId: id },
-        { name, address, headers: fields },
+        { name, address, agentId: null, headers: fields },
       );
     }
     const { server, account, owner } = setup;

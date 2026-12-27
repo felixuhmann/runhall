@@ -201,6 +201,7 @@ describe("the computer of an agent", () => {
     await mira.ask(endpoints.addServer, server, {
       name: "Mail",
       address: modelServer.origin + "/mail",
+      agentId: null,
       headers: {},
     });
     await mira.ask(endpoints.connectAccount, server, {

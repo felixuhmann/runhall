@@ -151,12 +151,17 @@ const connectionPath = `${workspacePath}/models/:connectionId` as const;
  * a payload twice. Every workspace request names its workspace in the path.
  */
 export const endpoints = {
+  /** Those for every agent, and those of one agent that the caller can use or edit. */
   mcpServers: {
     method: "GET",
     path: `${workspacePath}/mcp-servers`,
     input: nothing,
     output: z.array(mcpServer),
   },
+  /**
+   * Owners and admins add one for every agent. Whoever can edit an agent adds one for it. The same
+   * people remove it.
+   */
   addServer: { method: "PUT", path: serverPath, input: serverInput, output: nothing },
   removeServer: {
     method: "DELETE",

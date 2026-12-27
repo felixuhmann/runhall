@@ -5,14 +5,23 @@ export type Server = Prisma.McpServerGetPayload<object>;
 
 const included = {
   connections: true,
+  agent: { select: { id: true, actor: { select: { name: true, face: true } } } },
   plugin: { select: { id: true, name: true } },
 } satisfies Prisma.McpServerInclude;
 
 export function connectionRecords(tx: Transaction, workspaceId: string) {
   const key = (id: string) => ({ workspaceId_id: { workspaceId, id } });
-  const servers = (ids?: Array<string>) =>
+  /**
+   * All that the acting person can see. With `agentId` those that this agent works with, and with null
+   * those for every agent.
+   */
+  const servers = ({ agentId, ids }: { agentId?: string | null; ids?: Array<string> } = {}) =>
     tx.mcpServer.findMany({
-      where: { workspaceId, ...(ids && { id: { in: ids } }) },
+      where: {
+        workspaceId,
+        ...(ids && { id: { in: ids } }),
+        ...(agentId !== undefined && { OR: [{ agentId: null }, { agentId }] }),
+      },
       orderBy: [{ name: "asc" }, { id: "asc" }],
       include: included,
     });
@@ -21,7 +30,9 @@ export function connectionRecords(tx: Transaction, workspaceId: string) {
     server: (id: string) => tx.mcpServer.findUnique({ where: key(id), include: included }),
     setPlugin: (id: string, pluginId: string) =>
       tx.mcpServer.update({ where: key(id), data: { pluginId } }),
-    addServer: (data: Server) => tx.mcpServer.create({ data }),
+    /** Returns false when the ID is taken, also by a server that the acting person cannot see. */
+    addServer: async (data: Server) =>
+      (await tx.mcpServer.createMany({ data, skipDuplicates: true })).count === 1,
     removeServer: (id: string) => tx.mcpServer.deleteMany({ where: { workspaceId, id } }),
     lock: async (id: string) => {
       const [row] = await tx.$queryRaw<
@@ -47,6 +58,9 @@ export function connectionRecords(tx: Transaction, workspaceId: string) {
         },
       }),
     remove: (id: string) => tx.connection.deleteMany({ where: { workspaceId, id } }),
+    /** The accounts of one person with the servers of one agent. */
+    removeOf: (userId: string, agentId: string) =>
+      tx.connection.deleteMany({ where: { workspaceId, userId, server: { agentId } } }),
     update: ({ id, revision, startedAt }: Grant, data: Prisma.ConnectionUpdateManyMutationInput) =>
       tx.connection.updateMany({ where: { workspaceId, id, revision, startedAt }, data }),
     remember: async (data: Prisma.OAuthAttemptUncheckedCreateInput) => {

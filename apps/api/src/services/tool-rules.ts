@@ -1,5 +1,5 @@
 import { chosenTools } from "@company/shared";
-import type { AgentTool, ToolOwner, ToolRule } from "@company/shared";
+import type { AgentTool, ToolRule } from "@company/shared";
 import { aliasOf, defaultRule } from "../domain/connected.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { chosenWith, serverAccess } from "./connections.ts";
@@ -62,8 +62,7 @@ async function settings({ computers }: Runtime, records: WorkspaceRecords, agent
   if (!chosen.length) {
     return choices;
   }
-  const owner: ToolOwner = agent.kind === "public" ? { kind: "agent", agentId } : { kind: "me" };
-  const { bindings } = await chosenWith(records, owner, chosen);
+  const { bindings } = await chosenWith(records, agent, chosen);
   for (const { choice, server, item, reason } of bindings) {
     choices.push({
       key: aliasOf(choice.serverId, choice.name),
@@ -87,10 +86,9 @@ export function skillServers(
     if (!agent?.canUse) {
       throw new Problem("not_found");
     }
-    const owner: ToolOwner = agent.kind === "public" ? { kind: "agent", agentId } : { kind: "me" };
     const { accounts, bindings } = await chosenWith(
       records,
-      owner,
+      agent,
       chosenTools.parse(agent.newest.tools),
       true,
     );
