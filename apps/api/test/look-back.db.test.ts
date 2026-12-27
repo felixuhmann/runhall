@@ -457,7 +457,14 @@ describe("a look back under way", () => {
           position: (events.at(-1)?.position ?? 0) + 1,
           kind: "note",
           words: "Hold off",
-          content: { id: randomUUID(), text: "Hold off", by: mira.id, for: null, to: [jay.id] },
+          content: {
+            id: randomUUID(),
+            text: "Hold off",
+            files: [],
+            by: mira.id,
+            for: null,
+            to: [jay.id],
+          },
         },
       });
     });
