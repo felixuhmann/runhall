@@ -8,7 +8,6 @@ const defaults = () => ({
   calls: [] as Array<{ name: string; account: string }>,
   refreshes: 0,
   exchanges: 0,
-  challenge: "",
   discovery: "modern",
   answer: "ok",
   count: 2,
@@ -80,9 +79,9 @@ export function mailServer() {
         return;
       case "/authorize": {
         const target = new URL(url.searchParams.get("redirect_uri") ?? origin);
-        state.challenge = url.searchParams.get("code_challenge") ?? "";
+        // The code carries the challenge, so that sign-ins at the same time do not mix.
         target.search = new URLSearchParams({
-          code: "code",
+          code: url.searchParams.get("code_challenge") ?? "",
           state: url.searchParams.get("state") ?? "",
           iss: origin,
         }).toString();
@@ -122,7 +121,7 @@ export function mailServer() {
         if (
           createHash("sha256")
             .update(fields.get("code_verifier") ?? "")
-            .digest("base64url") !== state.challenge
+            .digest("base64url") !== fields.get("code")
         ) {
           send(400, {});
           return;
