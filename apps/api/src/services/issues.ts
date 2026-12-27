@@ -1,16 +1,20 @@
-import { isOpen } from "@company/shared";
+import { SEARCH_LIMIT, isOpen, readIssueKey } from "@company/shared";
 import type {
   ChangeIssueInput,
   CreateIssueInput,
   Issue,
   IssueList,
+  IssueMatch,
   IssueSummary,
   SavePageInput,
   TrashedIssue,
 } from "@company/shared";
 import { daysLeft, nextRevision } from "../domain/page.ts";
+import { snippetOf } from "../domain/search.ts";
+import type { Reader as ThreadReader } from "../repositories/database.ts";
+import type { Wanted } from "../repositories/passages.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
-import { enter } from "./gate.ts";
+import { enter, enterAs } from "./gate.ts";
 import type { Entry } from "./gate.ts";
 import { Problem } from "./problem.ts";
 import type { Actor, Runtime } from "./runtime.ts";
@@ -55,6 +59,37 @@ async function liveIssue({ records }: Entry, number: number): Promise<IssueRow> 
 
 const describeNow = async (entry: Entry, number: number) =>
   describe(entry, await liveIssue(entry, number));
+
+/** What a person or an agent that reads in a thread finds. FOR-12 puts that issue first. */
+export function searchIssues(
+  { database }: Runtime,
+  reader: ThreadReader,
+  workspaceId: string,
+  query: string,
+  wanted: Wanted,
+  length: number,
+): Promise<Array<IssueMatch>> {
+  return enterAs(database, workspaceId, reader, async ({ records: { issues }, workspace }) => {
+    const key = readIssueKey(query);
+    const isKey = key?.prefix === workspace.issuePrefix || query.trim().startsWith("#");
+    const named = key && isKey ? await issues.find({ number: key.number }) : null;
+    const exact = named?.trashedAt ? null : named;
+    const found = (await issues.search(wanted, SEARCH_LIMIT)).map((row) => ({
+      ...toSummary(row),
+      snippet: snippetOf(row.text, row.found, length),
+      isExact: row.id === exact?.id,
+    }));
+    if (!exact) {
+      return found;
+    }
+    const first = found.find(({ isExact }) => isExact) ?? {
+      ...toSummary(exact),
+      snippet: snippetOf(exact.body, [], length),
+      isExact: true,
+    };
+    return [first, ...found.filter(({ isExact }) => !isExact)].slice(0, SEARCH_LIMIT);
+  });
+}
 
 /** Needs either workspace lock, so that nobody chosen here can go in between. */
 async function checkAssignee(records: WorkspaceRecords, userId: string | null) {

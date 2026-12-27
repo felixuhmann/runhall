@@ -6,6 +6,7 @@ import { endpoints, FILE_NAME_HEADER, isUnderWay } from "@company/shared";
 import type {
   Blocked,
   Conversation,
+  CreateIssueInput,
   MemberRole,
   PageAccessInput,
   PickedModel,
@@ -307,6 +308,27 @@ export const addPage = (
     endpoints.createPage,
     { workspaceId },
     { title: "Pay", body: "Salaries", parentId: null, access: { kind: "everyone" }, ...input },
+  );
+
+/** Adds an issue and returns it. */
+export const addIssue = (
+  author: Person,
+  workspaceId: string,
+  input: Partial<CreateIssueInput> = {},
+) =>
+  author.ask(
+    endpoints.createIssue,
+    { workspaceId },
+    {
+      id: randomUUID(),
+      title: "Invoice",
+      body: "Send it.",
+      status: "todo",
+      priority: "none",
+      assigneeId: null,
+      dueOn: null,
+      ...input,
+    },
   );
 
 export async function connectModels(

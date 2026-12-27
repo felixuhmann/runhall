@@ -1,9 +1,10 @@
-import { searchInput } from "@company/shared";
-import type { SearchResults } from "@company/shared";
+import { issueKey, searchInput } from "@company/shared";
+import type { IssueMatch, SearchResults } from "@company/shared";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Bot, CircleDot, FileText, Inbox, Plus, Settings, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
+import { StatusIcon } from "@/components/issues/icons";
 import { AgentFace } from "@/components/names";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -15,9 +16,10 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
+import { useShell } from "@/hooks/use-shell";
 import { agentsPath } from "@/lib/agents";
 import { conversationPath } from "@/lib/conversations";
-import { issuesPath } from "@/lib/issues";
+import { issuePath, issuesPath } from "@/lib/issues";
 import { explain } from "@/lib/messages";
 import { useNewPage } from "@/lib/new-page";
 import { pagePath } from "@/lib/pages";
@@ -52,7 +54,7 @@ export function SearchMenu({
       open={isOpen}
       onOpenChange={onOpenChange}
       title="Search"
-      description="Find a page or a thread by its words or by what it says, or go to a screen."
+      description="Find a page, an issue or a thread by its words or by what it says, or go to a screen."
     >
       <SearchPanel
         workspaceId={workspaceId}
@@ -78,6 +80,44 @@ const Marked = ({ parts }: { parts: SearchResults["threads"][number]["snippet"] 
       text
     ),
   );
+
+function IssueResults({
+  issues,
+  onOpen,
+}: {
+  issues: Array<IssueMatch>;
+  onOpen: (path: string) => void;
+}) {
+  const { workspace } = useShell();
+  return issues.length > 0 ? (
+    <CommandGroup heading="Issues">
+      {issues.map(({ id, number, title, status, snippet }) => (
+        <CommandItem
+          key={id}
+          value={id}
+          onSelect={() => {
+            onOpen(issuePath(workspace.id, number, "all"));
+          }}
+        >
+          <StatusIcon status={status} />
+          <span className="grid min-w-0">
+            <span className="truncate">
+              <span className="text-muted-foreground">
+                {issueKey(workspace.issuePrefix, number)}
+              </span>{" "}
+              {title}
+            </span>
+            {snippet.length > 0 ? (
+              <span className="truncate text-xs text-muted-foreground">
+                <Marked parts={snippet} />
+              </span>
+            ) : null}
+          </span>
+        </CommandItem>
+      ))}
+    </CommandGroup>
+  ) : null;
+}
 
 const TYPING_MS = 200;
 
@@ -108,14 +148,19 @@ function SearchPanel({
     enabled: input.success,
     placeholderData: keepPreviousData,
   });
-  const { pages, threads } = (text.trim() && search.data) || { pages: [], threads: [] };
+  const { pages, issues, threads } = (text.trim() && search.data) || {
+    pages: [],
+    issues: [],
+    threads: [],
+  };
+  const isNamed = issues[0]?.isExact === true;
   const isSettled = query === text && !search.isFetching;
   // Enter opens the best match, not the one that was selected among the results before.
   const [chosen, setChosen] = useState<{ id: string; among: SearchResults | undefined }>({
     id: "",
     among: undefined,
   });
-  const best = pages[0]?.id ?? threads[0]?.id;
+  const best = ((isNamed ? issues[0] : pages[0]) ?? issues[0] ?? threads[0])?.id;
   const selected = chosen.among === search.data ? chosen.id : (best ?? chosen.id);
 
   const base = `/w/${workspaceId}`;
@@ -129,6 +174,15 @@ function SearchPanel({
     { label: "Settings", icon: Settings, run: goTo(`${base}/settings`) },
   ].filter(({ label }) => label.toLowerCase().includes(text.trim().toLowerCase()));
 
+  const issueResults = (
+    <IssueResults
+      issues={issues}
+      onOpen={(path) => {
+        onDone();
+        void navigate(path);
+      }}
+    />
+  );
   return (
     <Command
       shouldFilter={false}
@@ -142,7 +196,7 @@ function SearchPanel({
         value={text}
         onValueChange={setText}
         maxLength={200}
-        placeholder="Search pages and threads, or go to…"
+        placeholder="Search pages, issues and threads, or go to…"
       />
       <CommandList>
         <CommandEmpty>
@@ -152,6 +206,7 @@ function SearchPanel({
               ? `Nothing found for “${query}”.`
               : "Searching…"}
         </CommandEmpty>
+        {isNamed ? issueResults : null}
         {pages.length > 0 ? (
           <CommandGroup heading="Pages">
             {pages.map(({ id, title, snippet }) => (
@@ -174,6 +229,7 @@ function SearchPanel({
             ))}
           </CommandGroup>
         ) : null}
+        {isNamed ? null : issueResults}
         {threads.length > 0 ? (
           <CommandGroup heading="Threads">
             {threads.map(({ id, title, agent, snippet, isTask }) => (

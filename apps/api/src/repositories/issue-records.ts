@@ -3,6 +3,8 @@ import type { Transaction } from "@company/db";
 import { OPEN_STATUSES, peopleIn, toActivity, workEvent } from "../domain/issue.ts";
 import type { TextLine, WorkEvent } from "../domain/issue.ts";
 import { actorFields, authorOf, nameOf } from "./actor-records.ts";
+import { closeToBest, foundIn, ranked, rankedBy } from "./passages.ts";
+import type { Wanted } from "./passages.ts";
 
 /** What someone chooses for an issue, beside its text. */
 interface Properties {
@@ -109,6 +111,28 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
         ORDER BY i."number" DESC`;
       return { cursor, rows };
     },
+
+    /** The best match first, with its best passage and the words found in it. */
+    search: (wanted: Wanted, limit: number) =>
+      rankedBy(
+        tx,
+        () => tx.$queryRaw<Array<SummaryRow & { text: string; found: Array<string> }>>`
+        WITH ${ranked(wanted, {
+          seen: Prisma.sql`SELECT "id" FROM "issue"
+            WHERE "workspace_id" = ${workspaceId}::uuid AND "trashed_at" IS NULL`,
+          of: "issue_id",
+        })}
+        SELECT ${summary}, p."text", ${foundIn} AS "found"
+        FROM (
+          SELECT * FROM best WHERE ${closeToBest(Prisma.sql`best`)}
+          ORDER BY "fit" DESC, "owner" LIMIT ${limit}
+        ) best
+        JOIN (${current}) ON i."workspace_id" = ${workspaceId}::uuid AND i."id" = best."owner"
+        CROSS JOIN LATERAL (
+          SELECT * FROM "passage" p WHERE p."workspace_id" = i."workspace_id" AND p."id" = best."passage" LIMIT 1
+        ) p
+        ORDER BY best."fit" DESC, i."id"`,
+      ),
 
     trashed: () =>
       tx.$queryRaw<Array<{ id: string; number: number; title: string; trashedAt: Date }>>`

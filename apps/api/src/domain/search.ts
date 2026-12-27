@@ -55,7 +55,7 @@ export type Snippet = Array<{ text: string; hit: boolean }>;
 const plain = (markdown: string) =>
   markdown
     .replaceAll(/!?\[([^\][\n]*)\]\([^()\s]*\)/gu, "$1")
-    .replaceAll(/^#{1,6} |^\|[\s|:-]+\|$|\*\*|`|<page:[^>\n]*>/gmu, "")
+    .replaceAll(/^#{1,6} |^\|[\s|:-]+\|$|\*\*|`|<(?:page|issue):[^>\n]*>/gmu, "")
     .replaceAll(/\s+/gu, " ")
     .trim();
 

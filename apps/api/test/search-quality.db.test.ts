@@ -1,6 +1,6 @@
 import { endpoints } from "@company/shared";
 import { beforeAll, expect, it } from "vite-plus/test";
-import { addPage, found, person, untilRead, work } from "./harness.ts";
+import { addIssue, addPage, found, person, untilRead, work } from "./harness.ts";
 import type { Person } from "./harness.ts";
 import { PAGES } from "./questions.ts";
 import { DISTRACTORS } from "./search-pages.ts";
@@ -22,6 +22,10 @@ beforeAll(async () => {
         .slice(at, at + 20)
         .map(({ title, body }) => addPage(owner, workspaceId, { title, body })),
     );
+  }
+  // Issues with the same words, which must not change what comes first among the pages.
+  for (const { title, body } of DISTRACTORS.slice(0, 60)) {
+    await addIssue(owner, workspaceId, { title, body });
   }
   await untilRead();
 }, 60_000);

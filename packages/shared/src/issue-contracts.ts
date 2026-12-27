@@ -29,6 +29,11 @@ export const day = z.iso.date().refine((value) => !value.startsWith("0000"), "Ch
 
 /** What people call an issue. Its prefix can change and its number cannot. */
 export const issueKey = (prefix: string, number: number) => `${prefix}-${number}`;
+/** Reads FOR-12, for-12, #12 and 12. The prefix is null when there is none. */
+export function readIssueKey(text: string) {
+  const [, prefix, digits] = /^\s*(?:([a-z][a-z\d]{1,4})-|#)?(\d{1,9})\s*$/iu.exec(text) ?? [];
+  return digits ? { prefix: prefix?.toUpperCase() ?? null, number: Number(digits) } : null;
+}
 
 const issuePerson = z.object({ userId: id, name: z.string() });
 export const issueSummary = z.object({

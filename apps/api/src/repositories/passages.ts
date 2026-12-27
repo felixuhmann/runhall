@@ -35,13 +35,13 @@ export const vector = (meaning: Array<number>) =>
   "[" + meaning.map((value) => value.toPrecision(5)).join() + "]";
 
 /**
- * Common table expressions that end with `best`: the best passage of each page or thread, with its
- * `fit`. `seen` selects the IDs of those that whoever acts can see, and only these are counted, so
+ * Common table expressions that end with `best`: the best passage of each page, thread or issue, with
+ * its `fit`. `seen` selects the IDs of those that whoever acts can see, and only these are counted, so
  * that the order says nothing about the others. `of` is the column of the passage that names them.
  */
 export const ranked = (
   { terms, said, meaning, isReadable }: Wanted,
-  { seen, of }: { seen: Prisma.Sql; of: "page_id" | "conversation_id" },
+  { seen, of }: { seen: Prisma.Sql; of: "page_id" | "conversation_id" | "issue_id" },
 ) => {
   const owner = Prisma.raw(`p."${of}"`);
   /** The passages of `mine` that have `query` of `from`, where each match counts by its "factor". */

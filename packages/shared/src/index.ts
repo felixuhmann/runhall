@@ -6,6 +6,7 @@ export * from "./issue-contracts.ts";
 export * from "./learning-contracts.ts";
 export * from "./pages.ts";
 export * from "./recording-contracts.ts";
+export * from "./search-contracts.ts";
 export * from "./skill-contracts.ts";
 export * from "./spending-contracts.ts";
 export * from "./text.ts";
