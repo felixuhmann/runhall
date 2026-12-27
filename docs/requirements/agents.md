@@ -194,8 +194,8 @@ As a member, I want to watch an agent use a website and sign in myself so I can 
 
 1. The agent can open and read a website, fill in a form and use a button. Each thread has its own tab and downloads. A model that can read pictures can also look at the page and use the desktop. The model settings say which it can do.
 2. Each of these tools starts on On. I can set it to Ask or Off. When asked, I can see what the action will do. If an action might already have happened, the agent is told to check.
-3. I see a small live picture while the agent works. I can open the screen beside the thread, also on a phone. It takes the place of the list of threads until I close it. Losing access to the thread ends the picture.
-4. Anyone who can write in the thread can take over. When two people try, one gets control and the other sees who has it. A public agent warns me that everyone who uses it can use accounts I sign in to.
+3. I see a small live picture while the agent works. I can open the screen beside the thread, where I drag its edge to the width I want, or in full screen. On a phone it always fills the screen. It takes the place of the list of threads until I close it. When something else in the thread waits for me meanwhile, full screen says so. Losing access to the thread ends the picture.
+4. Anyone who can write in the thread can take over. That opens full screen, and handing back closes it again. I can leave and enter it without losing control. When two people try, one gets control and the other sees who has it. A public agent warns me that everyone who uses it can use accounts I sign in to.
 5. The agent can ask me to take over with a card that explains why and opens the computer. During takeover only I see the screen. My clicks and typing stay out of the thread, the model’s input and the recording.
 6. I hand back the computer or it goes back after five minutes without a click or a keypress, even if I close my laptop. The agent that asked goes on. Sign-ins survive sleep.
 

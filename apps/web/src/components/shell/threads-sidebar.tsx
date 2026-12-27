@@ -1,8 +1,8 @@
 import type { AgentSummary } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { MessagesSquare, PanelRight, Plus } from "lucide-react";
-import { createContext, use, useEffect, useState } from "react";
-import type { ReactNode } from "react";
+import { createContext, use, useLayoutEffect, useState } from "react";
+import type { Dispatch, ReactNode, SetStateAction } from "react";
 import { Link, useLocation, useParams } from "react-router";
 import { AgentFace } from "@/components/names";
 import { PanelEdge } from "@/components/shell/panel-edge";
@@ -32,7 +32,7 @@ import { agentsQuery } from "@/lib/queries";
 interface Threads {
   isShown: boolean;
   toggle: () => void;
-  setIsFolded: (isFolded: boolean) => void;
+  setFolds: Dispatch<SetStateAction<number>>;
 }
 const ThreadsContext = createContext<Threads | null>(null);
 
@@ -46,7 +46,9 @@ export function ThreadsSpace({ children }: { children: ReactNode }) {
   const { pathname, key } = useLocation();
   const isWide = useIsWide();
   const panel = usePanel(THREADS);
-  const [isFolded, setIsFolded] = useState(false);
+  /** How many wide things are open in the middle. A task can open one above that of its thread. */
+  const [folds, setFolds] = useState(0);
+  const isFolded = folds > 0;
   /** The visit on which they opened over the content, so that choosing anything closes them. */
   const [openedAt, setOpenedAt] = useState<string | null>(null);
   if (openedAt !== null && openedAt !== key) {
@@ -62,8 +64,7 @@ export function ThreadsSpace({ children }: { children: ReactNode }) {
   const isBeside = isWide && hasThreads && panel.isOpen;
   const isShown = isBeside && !isFolded;
   const toggle = () => {
-    if (isWide) {
-      setIsFolded(false);
+    if (isWide && !isFolded) {
       panel.setIsOpen(!isShown);
     } else {
       setOpenedAt(key);
@@ -71,7 +72,7 @@ export function ThreadsSpace({ children }: { children: ReactNode }) {
   };
   const list = <ThreadList key={agentId} agentId={agentId} />;
   return (
-    <ThreadsContext value={hasThreads && !isInMiddle ? { isShown, toggle, setIsFolded } : null}>
+    <ThreadsContext value={hasThreads && !isInMiddle ? { isShown, toggle, setFolds } : null}>
       <div ref={panel.space} className="flex min-h-0 flex-1">
         <div className="flex min-w-0 flex-1 flex-col">{children}</div>
         {isBeside ? (
@@ -92,7 +93,7 @@ export function ThreadsSpace({ children }: { children: ReactNode }) {
         ) : null}
       </div>
       <Sheet
-        open={!isWide && openedAt === key}
+        open={(!isWide || isFolded) && openedAt === key}
         onOpenChange={() => {
           setOpenedAt(null);
         }}
@@ -137,15 +138,15 @@ export function ThreadsButton() {
 
 /** Makes room for something wide in the middle for as long as it is there. */
 export function useFoldedThreads(isFolded: boolean) {
-  const setIsFolded = use(ThreadsContext)?.setIsFolded;
-  useEffect(() => {
-    if (isFolded && setIsFolded) {
-      setIsFolded(true);
+  const setFolds = use(ThreadsContext)?.setFolds;
+  useLayoutEffect(() => {
+    if (isFolded && setFolds) {
+      setFolds((folds) => folds + 1);
       return () => {
-        setIsFolded(false);
+        setFolds((folds) => folds - 1);
       };
     }
-  }, [isFolded, setIsFolded]);
+  }, [isFolded, setFolds]);
 }
 
 /** Starts a message to the open agent, or asks to which one. */

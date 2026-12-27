@@ -28,7 +28,7 @@ interface Target {
 
 type ConnectionRow = NonNullable<Awaited<ReturnType<WorkspaceRecords["models"]["connection"]>>>;
 
-const budgetOf = ({ budgetUnit: unit, budgetAmount: amount }: ConnectionRow) =>
+export const budgetOf = ({ budgetUnit: unit, budgetAmount: amount }: ConnectionRow) =>
   unit && amount !== null ? { unit, amount } : null;
 
 const toConnection = async (
@@ -359,18 +359,25 @@ export const isSame = (one: PickedModel, other: PickedModel) =>
 type Found<Refusal> = { ask: ModelInUse } | { refusal: Refusal };
 type Unusable = "model_removed" | "model_failed" | BudgetUsedUp;
 
-export const refuse = (refusal: ProblemCode | BudgetUsedUp) =>
-  typeof refusal === "string"
-    ? new Problem(refusal)
-    : new Problem(refusal.kind, { provider: refusal.provider });
+export function refuse(refusal: ProblemCode | BudgetUsedUp) {
+  if (typeof refusal === "string") {
+    return new Problem(refusal);
+  }
+  return refusal.kind === "budget_used_up"
+    ? new Problem(refusal.kind, { provider: refusal.provider })
+    : new Problem(refusal.kind, { people: [refusal.person] });
+}
 
-/** The one place that decides whether there is room for a request. */
+/**
+ * The one place that decides whether there is room for a request. Needs the view of the owner.
+ * `personId` is whom it counts for. Null when nothing asks the model, so that no budget counts.
+ */
 export async function openModel(
   { encryptionSecret, modelFetch, limits, privateModelOrigins }: Runtime,
   models: WorkspaceRecords["models"],
   workspaceId: string,
   picked: PickedModel,
-  isFree = false,
+  personId: string | null,
 ): Promise<Found<Unusable>> {
   const connection = await models.connection(picked.connectionId);
   const found = connection?.models.find(({ name }) => name === picked.model);
@@ -383,9 +390,16 @@ export async function openModel(
   if (sealedKey && !key) {
     return { refusal: "model_failed" };
   }
-  const budget = isFree ? null : budgetOf(connection);
-  if (budget && (await models.used(connection.id))[budget.unit] >= budget.amount) {
-    return { refusal: { kind: "budget_used_up", provider } };
+  if (personId !== null) {
+    // The person first, because a model of another provider would not help them.
+    const own = await models.budgetOf(personId);
+    if (own && (await models.usedBy(personId))[own.unit] >= own.amount) {
+      return { refusal: { kind: "weekly_budget_used_up", person: own.member.user.name } };
+    }
+    const budget = budgetOf(connection);
+    if (budget && (await models.used(connection.id))[budget.unit] >= budget.amount) {
+      return { refusal: { kind: "budget_used_up", provider } };
+    }
   }
   return {
     ask: {
@@ -401,28 +415,29 @@ export async function openModel(
   };
 }
 
-/**
- * A model that someone picked, or why nobody can use it right now. `isFree` is for a thread that
- * opens with words for a teammate: it keeps this model and asks it nothing, so no budget counts.
- */
+/** A model that someone picked, or why it cannot work for `personId` right now, as in `openModel`. */
 export const findModel = (
   runtime: Runtime,
   reader: Reader,
   workspaceId: string,
   picked: PickedModel | null,
-  isFree = false,
+  personId: string | null,
 ): Promise<Found<Unusable>> =>
   asOwner(runtime, reader, workspaceId, async (models) =>
-    picked ? openModel(runtime, models, workspaceId, picked, isFree) : { refusal: "model_removed" },
+    picked
+      ? openModel(runtime, models, workspaceId, picked, personId)
+      : { refusal: "model_removed" },
   );
 
-/** The model that the owner picked for everyone. */
+/** The model that the owner picked for everyone, for work that counts for `userId`. */
 export const findDefaultModel = (
   runtime: Runtime,
-  reader: Reader,
+  userId: string,
   workspaceId: string,
 ): Promise<Found<Unusable | "no_model">> =>
-  asOwner(runtime, reader, workspaceId, async (models) => {
+  asOwner(runtime, { userId }, workspaceId, async (models) => {
     const picked = await models.picked();
-    return picked ? openModel(runtime, models, workspaceId, picked) : { refusal: "no_model" };
+    return picked
+      ? openModel(runtime, models, workspaceId, picked, userId)
+      : { refusal: "no_model" };
   });

@@ -17,7 +17,9 @@ import {
   problem,
   requestsAbout,
   refusedBy,
+  refusedFor,
   setBudget,
+  setPersonBudget,
   startApp,
   stored,
 } from "./harness.ts";
@@ -85,6 +87,17 @@ describe.concurrent("writing with the default model", () => {
     await expect(rewrite(place, question)).resolves.toEqual(refusedBy());
     await expect(complete(place, question)).resolves.toEqual({ text: "" });
     expect(requestsAbout(question)).toHaveLength(0);
+  });
+
+  it("stops for a writer whose own budget is used up, and for nobody else", async () => {
+    const place = await pageWith("writer");
+    await setPersonBudget(owner, place.workspaceId, member, { unit: "usd", amount: 0.0001 });
+    await complete(place, "Late");
+    const question = "Late " + randomUUID();
+    await expect(rewrite(place, question)).resolves.toEqual(refusedFor(member));
+    await expect(complete(place, question)).resolves.toEqual({ text: "" });
+    expect(requestsAbout(question)).toHaveLength(0);
+    await owner.ask(endpoints.rewriteText, place, { text: question, instruction: "Shorter" });
   });
 
   it.each(["says-nothing", "ends-with-length", "refuses-401"])(

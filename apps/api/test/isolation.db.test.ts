@@ -181,6 +181,9 @@ const inputs = (
     ["organize", { action: "rename", title: "Taken", base: null }],
     ["setDefaultModel", { connectionId, model: "works" }],
     ["setBudget", { budget: { unit: "usd", amount: 20 } }],
+    ["setPersonBudget", { budget: { unit: "usd", amount: 20 } }],
+    ["spending", { month: null, whose: { kind: "person", id: memberId } }],
+    ["ownUsage", { month: null }],
     ["answerDraft", { answer: "Ours" }],
     [
       "saveDraft",

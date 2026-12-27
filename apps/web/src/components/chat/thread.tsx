@@ -7,7 +7,7 @@ import { ComputerPanel, ComputerSpace } from "@/components/computer-panel";
 import { Audience } from "@/components/chat/audience";
 import { Chat } from "@/components/chat/chat";
 import { ModelName, ModelPicker } from "@/components/chat/model-picker";
-import { WaitingRequests } from "@/components/chat/request-card";
+import { WaitingRequests } from "@/components/chat/waiting-requests";
 import { SendFailed } from "@/components/chat/send-failed";
 import {
   Sheet,
@@ -180,7 +180,7 @@ export function Thread({
                   agent={agent}
                   working={isWorking}
                 />
-                <WaitingRequests conversation={conversation} />
+                <WaitingRequests threadId={conversationId} requests={conversation.requests} />
               </>
             }
             error={

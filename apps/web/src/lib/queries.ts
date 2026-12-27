@@ -6,6 +6,7 @@ import type {
   InboxRequest,
   Me,
   SkillSummary,
+  SpendingInput,
   ThreadPlace,
 } from "@company/shared";
 import {
@@ -13,6 +14,7 @@ import {
   QueryCache,
   QueryClient,
   infiniteQueryOptions,
+  keepPreviousData,
   queryOptions,
   useMutation,
   useQuery,
@@ -62,6 +64,28 @@ export const peopleQuery = (workspaceId: string) =>
   queryOptions({
     queryKey: [...workspaceKey(workspaceId), "people"],
     queryFn: ({ signal }) => call(endpoints.people, { workspaceId }, null, signal),
+  });
+
+export const personBudgetQuery = (workspaceId: string, userId: string) =>
+  queryOptions({
+    queryKey: [...workspaceKey(workspaceId), "budget", userId],
+    queryFn: ({ signal }) => call(endpoints.personBudget, { workspaceId, userId }, null, signal),
+    // A form begins with it, so every dialog asks again.
+    gcTime: 0,
+  });
+
+export const spendingQuery = (workspaceId: string, input: SpendingInput) =>
+  queryOptions({
+    queryKey: [...workspaceKey(workspaceId), "spending", input],
+    queryFn: ({ signal }) => call(endpoints.spending, { workspaceId }, input, signal),
+    placeholderData: keepPreviousData,
+  });
+
+export const ownUsageQuery = (workspaceId: string, month: string | null) =>
+  queryOptions({
+    queryKey: [...workspaceKey(workspaceId), "usage", month],
+    queryFn: ({ signal }) => call(endpoints.ownUsage, { workspaceId }, { month }, signal),
+    placeholderData: keepPreviousData,
   });
 
 /** Every page this person can read. */

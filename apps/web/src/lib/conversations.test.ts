@@ -280,6 +280,16 @@ describe("a long thread", () => {
       /^Hosted has used its budget for this month\. .* If another provider is available, you can pick one of its models\./u,
     );
   });
+
+  it("offers no other model when the person has no budget left", () => {
+    const [turn] = turnsOf(
+      conversation([question], {
+        status: "paused",
+        reason: { kind: "weekly_budget_used_up", person: "Sam" },
+      }),
+    );
+    expect(turn && interruptionOf(turn)?.text).toMatch(/^Sam has used .* on Monday\.$/u);
+  });
 });
 
 const at = (draft: Omit<Draft, "doing"> | null, doing: Draft["doing"] = null) =>

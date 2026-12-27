@@ -53,7 +53,7 @@ async function writeDraft(runtime: Runtime, job: DraftJob, signal: AbortSignal) 
       return;
     }
     const { row, thread } = work;
-    const found = await findModel(runtime, { userId }, workspaceId, thread.model);
+    const found = await findModel(runtime, { userId }, workspaceId, thread.model, userId);
     if ("refusal" in found) {
       await fail(found.refusal);
       return;

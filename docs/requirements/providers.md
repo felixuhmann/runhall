@@ -26,12 +26,15 @@ As a self-hosting operator, I want to set a model, base URL and key so the compa
 
 Draft · First · [Source](../meetings/2026-12-24/decisions.md#model)
 
-As a founder, I want to see usage by function and limit it for each provider so I know what recurring work costs.
+As a founder, I want to see usage by function and limit it for each provider and person so I know what recurring work costs.
 
 1. Attribute model, measured tokens, latency and available cost to each job. Attribute them to the person it was for, the agent and the provider too, also after one of them is gone.
 2. An unavailable price is shown as unknown, never zero.
 3. An exhausted provider marks the run resumable without changing billing identities. This also applies to a provider whose monthly budget is used up. Work with other providers goes on, and the person can continue with one of them.
 4. The owner can set a monthly budget for each provider. Nothing limits a provider without one, and its card says so.
+5. The owner and admins can set a weekly budget for each person, in dollars or tokens. It covers all their work and starts again on Monday. When it is used up, that work pauses and says to ask the owner or an admin. Everyone else goes on. Only the person, the owner and admins see the amount.
+6. The owner and admins can see cost and tokens for each of the last 12 calendar months, and by person, role, agent, provider and model. Someone with several roles counts in each of them, and the page says so.
+7. I can see my own usage and what is left of my weekly budget behind my picture, and nobody else’s.
 
 ## MODEL-3 Use a personal client
 

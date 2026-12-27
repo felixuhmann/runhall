@@ -44,6 +44,12 @@ set_budget() { # person on the Models screen, provider, US dollars, or "" for no
   app as "$1" fill "getByLabel('Monthly budget in US dollars')" "$3"
   app as "$1" click "getByRole('button', { name: 'Save budget' })"
 }
+set_weekly_budget() { # person, path of the workspace, for whom, US dollars, or "" for no limit
+  app as "$1" goto "$2/settings/members"
+  choose "$1" "Actions for $3" "Set budget"
+  app as "$1" fill "getByLabel('Weekly budget in US dollars')" "$4"
+  app as "$1" click "getByRole('button', { name: 'Save budget' })"
+}
 invite() { # person, path of the workspace, address
   app as "$1" goto "$2/settings/members?invite=true"
   app as "$1" fill "getByLabel('Email')" "$3"
@@ -84,7 +90,7 @@ An H1 and one paragraph on what a person can do, then exactly these sections: `S
 1. [Installation](installation.md) covers the first admin, invitation-only sign-ups and opening them.
 2. [Accounts](accounts.md) covers signing up, confirming an address, signing in and out, and password resets.
 3. [Workspaces](workspaces.md) covers creating, switching and editing them, and keeping them apart.
-4. [Members](members.md) covers invitations, joining, roles, ownership, leaving and removal.
+4. [Members](members.md) covers invitations, joining, roles, weekly budgets, ownership, leaving and removal.
 5. [Pages](pages.md) covers writing, linking, restricting, searching, deleting and restoring pages, and two people editing one.
 6. [Roles](roles.md) covers grouping people by what they can read, and opening pages to them.
 7. [Models](models.md) covers connecting, testing, picking and removing the models that answer questions, and a monthly budget for each provider.
@@ -94,3 +100,4 @@ An H1 and one paragraph on what a person can do, then exactly these sections: `S
 11. [Skills](skills.md) covers writing, uploading and installing skills, switching them on, starting them with `/`, their versions and updates, and archiving them.
 12. [Connections](connections.md) covers MCP servers, plugins, accounts and the tools of an agent.
 13. [Computers](computers.md) covers sending files to an agent, downloading them, the computer of an agent, its commands, the files it attaches, watching its screen, taking over and teaching a task.
+14. [Spending](spending.md) covers what everyone used in a month, by person and role, and what one person finds about themselves behind their picture.

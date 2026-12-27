@@ -6,8 +6,14 @@ const id = z.uuid().toLowerCase();
 /** One thing that a person did, in words, and the page it happened on. */
 export const recordedLine = z.object({ url: z.string(), text: z.string() });
 
-/** `provider` is what it was called then, because it can be renamed or removed. */
-export const budgetUsedUp = z.object({ kind: z.literal("budget_used_up"), provider: z.string() });
+/**
+ * The monthly budget of a provider or the weekly one of a person. Both are named as they were called
+ * then, because they can be renamed or removed.
+ */
+export const budgetUsedUp = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("budget_used_up"), provider: z.string() }),
+  z.object({ kind: z.literal("weekly_budget_used_up"), person: z.string() }),
+]);
 /** Why no draft was written. */
 export const draftProblem = z.union([
   z.enum(["model_removed", "model_failed", "too_long"]),

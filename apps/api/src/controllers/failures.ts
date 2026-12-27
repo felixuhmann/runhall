@@ -31,6 +31,7 @@ const statuses = {
   no_model: 409,
   model_removed: 409,
   budget_used_up: 409,
+  weekly_budget_used_up: 409,
   server_unavailable: 502,
   sign_in_failed: 422,
   model_failed: 502,

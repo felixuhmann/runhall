@@ -68,6 +68,8 @@ test("long names fit a narrow screen, and the table keeps its headings", async (
     [workspace + "/settings/models"]: "Models",
     [workspace + "/settings/members"]: "Teammates",
     [workspace + "/settings/roles"]: "Roles",
+    [workspace + "/settings/spending"]: "Spending",
+    [workspace + "/settings/usage"]: "Your usage",
     [home]: "Home",
     [written]: LONG,
     [written + "/history"]: "History",
