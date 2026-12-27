@@ -521,6 +521,12 @@ python3 -m http.server 8809 --bind 127.0.0.1`;
   // The agent is public, so the skill is for the team unless its person says otherwise.
   await expect(mira.getByRole("radio", { name: /^Team/u })).toBeChecked();
   await mira.getByLabel("Name").fill("send-order");
+  await mira.getByLabel("Upload files").setInputFiles({
+    name: "check.sh",
+    mimeType: "text/x-sh",
+    buffer: Buffer.from("curl -s http://127.0.0.1:8809 | grep -o Supplies"),
+  });
+  await expect(mira.getByText("check.sh")).toBeVisible();
   await mira.getByRole("button", { name: "Save" }).click();
   await expect(mira.getByText("send-order is ready.")).toBeVisible();
   await mira.waitForURL(/\/connections\/skills\/[^/]+$/u);
@@ -536,6 +542,7 @@ python3 -m http.server 8809 --bind 127.0.0.1`;
     .fill(
       steps(
         [{ name: "load_skill", input: { name: "send-order" } }],
+        [{ name: "run_command", input: { command: "sh skills/*/send-order/check.sh" } }],
         [{ name: "browser_open", input: { url: "http://127.0.0.1:8809" } }],
         [{ name: "browser_act", input: { action: "fill", ref: "first_field", text: "Kim" } }],
         [{ name: "browser_act", input: { action: "press", text: "Tab" } }],
@@ -555,4 +562,8 @@ python3 -m http.server 8809 --bind 127.0.0.1`;
   await ana.keyboard.press("Enter");
   await control.getByRole("button", { name: "Hand back" }).click();
   await expect(ana.getByText("The order for Kim is sent.")).toBeVisible({ timeout: 60_000 });
+  // The file that came with the skill ran on the computer.
+  await ana.getByRole("button", { name: /Ran 1 command/u }).click();
+  await ana.getByRole("button", { name: /^Ran sh skills/u }).click();
+  await expect(ana.getByLabel("Output")).toContainText("Supplies");
 });
