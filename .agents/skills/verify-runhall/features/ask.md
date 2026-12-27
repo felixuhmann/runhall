@@ -14,6 +14,7 @@ A member asks a question and watches Ask search and read the pages they can open
 - `message` adds something while Ask works. The next step takes it into account.
 - `long` summarizes earlier steps for the model. Every step stays on the screen, with where each summary took over.
 - `retrying` says that the model is not answering and tries again.
+- `skill` starts a [skill](skills.md) with `/`.
 - `follow-up` asks the next question in the same conversation, with what came before.
 - `list` shows a person their own conversations in the sidebar, the latest first, and marks those that are working or paused. They can be renamed, snoozed and settled like the [threads of an agent](agents.md).
 - `used` shows what the question cost, or its tokens when the endpoint reports no charge.
