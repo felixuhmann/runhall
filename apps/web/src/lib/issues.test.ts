@@ -131,6 +131,7 @@ it("says what a property was, if it was anything", () => {
     { ...line("Mira"), kind: "assignee" as const, from: ana, to: sam },
     { ...line("Mira"), kind: "due" as const, from: null, to: `${now}-01-05` },
     { ...line("Mira"), kind: "due" as const, from: `${now}-01-05`, to: `${now}-02-07` },
+    { ...line("Mira"), kind: "due" as const, from: "2020-03-19", to: null },
   ];
   expect(lines.map((each) => describeActivity(each))).toEqual([
     "Mira moved it from To do to Done",
@@ -141,6 +142,7 @@ it("says what a property was, if it was anything", () => {
     "Mira changed the assignee from Ana to Sam",
     "Mira set the due day to 5 January",
     "Mira changed the due day from 5 January to 7 February",
+    "Mira removed the due day of 19 Mar 2020",
   ]);
 });
 
@@ -151,6 +153,7 @@ it("says who changed the same property last", () => {
     { ...line("Ana"), kind: "priority" as const, from: "low" as const, to: "high" as const },
     { ...line("Sam"), kind: "status" as const, from: "todo" as const, to: "done" as const },
     { ...line("Ana"), kind: "assignee_left" as const, who: { userId: "sam", name: "Sam" } },
+    { ...line("Kim"), kind: "due" as const, from: "2020-03-19", to: null },
   ];
   expect(describeConflict("priority", activity)).toBe(
     "Ana set priority to High. Your change was not saved.",
@@ -160,5 +163,8 @@ it("says who changed the same property last", () => {
   );
   expect(describeConflict("assignee", activity)).toBe(
     "Sam left the workspace, so this issue has no assignee. Your change was not saved.",
+  );
+  expect(describeConflict("due", activity)).toBe(
+    "Kim removed the due day. Your change was not saved.",
   );
 });

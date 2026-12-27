@@ -183,7 +183,9 @@ export function describeActivity(line: IssueActivity, isShort = false): string {
         : `${who} changed the assignee from ${line.from.name} to ${line.to.name}`;
     case "due":
       if (!line.to) {
-        return `${who} removed the due day`;
+        return isShort || !line.from
+          ? `${who} removed the due day`
+          : `${who} removed the due day of ${formatDay(line.from, true)}`;
       }
       return isShort || !line.from
         ? `${who} set the due day to ${formatDay(line.to, true)}`
