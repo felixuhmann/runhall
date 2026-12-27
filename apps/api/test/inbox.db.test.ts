@@ -314,6 +314,18 @@ describe("news", () => {
     await expect(newsFor(jay, target)).resolves.toEqual([]);
   });
 
+  it("stays done when work below brings the settled thread back", async () => {
+    const { ask } = await team();
+    const target = await ask(calls(flag("First"), delegate("Pause here")));
+    await untilWaiting(target, "model_failed");
+    await organize(owner, target, { action: "settle" });
+    await expect(newsFor(owner, target)).resolves.toEqual([]);
+    const [task] = (await read(owner, target)).tasks;
+    await say(owner, { ...target, conversationId: task?.conversationId ?? "" }, "Go on");
+    await expect(threadOf(owner, target)).resolves.toMatchObject({ place: { kind: "active" } });
+    expect((await newsFor(owner, target)).flat()).not.toContain("First");
+  });
+
   it("goes with a snoozed thread, and with one that a person settled but not its agent", async () => {
     const { ask } = await team();
     const target = await ask(calls(flag("Ready")));
