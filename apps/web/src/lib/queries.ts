@@ -302,39 +302,33 @@ export function markSeen(
 
 /**
  * Tells the server that this person has seen the news of an issue up to `through`, and takes them out
- * of the inbox at once, also out of a list that is still on its way. If telling fails, the next list
- * brings back what the server does not know.
+ * of the inbox at once, also out of a list that is still on its way. A list from after the answer is
+ * right by itself, so a failed request only forgets what it said, unless a newer one is on its way.
  */
-export async function readIssue(
+export async function markIssueSeen(
   client: QueryClient,
   workspaceId: string,
   { id, number }: Pick<Issue, "id" | "number">,
   through: number,
 ) {
-  const key = seenIssuesKey(workspaceId);
-  const update = (change: (known: SeenIssues[string]) => Partial<SeenIssues[string]>) => {
-    const all = client.getQueryData<SeenIssues>(key);
-    const known = all?.[id] ?? { shown: 0, confirmed: 0 };
-    const seen = { ...all, [id]: { ...known, ...change(known) } };
-    client.setQueryData<SeenIssues>(key, seen);
-    client.setQueryData(
-      inboxQuery(workspaceId).queryKey,
-      (inbox) => inbox && withoutSeenIssues(inbox, seen),
-    );
-  };
-  update(({ shown }) => ({ shown: Math.max(shown, through) }));
+  const { queryKey } = inboxQuery(workspaceId);
+  const known = () => client.getQueryData<SeenIssues>(seenIssuesKey(workspaceId)) ?? {};
+  const set = (position: number) =>
+    client.setQueryData<SeenIssues>(seenIssuesKey(workspaceId), { ...known(), [id]: position });
+  const seen = Math.max(known()[id] ?? 0, through);
+  set(seen);
+  client.setQueryData(queryKey, (inbox) => inbox && withoutSeenIssues(inbox, known()));
   try {
     const target = { workspaceId, number: String(number) };
     await call(endpoints.readIssueNews, target, { through });
   } catch (error) {
-    update(({ confirmed }) => ({ shown: confirmed }));
+    if (known()[id] === seen) {
+      set(0);
+    }
     throw error;
+  } finally {
+    await client.invalidateQueries({ queryKey });
   }
-  update(({ shown, confirmed }) => ({
-    shown: Math.max(shown, through),
-    confirmed: Math.max(confirmed, through),
-  }));
-  await client.invalidateQueries({ queryKey: inboxQuery(workspaceId).queryKey });
 }
 
 /** One card, which stays after someone decided. An answer from before that never opens it again. */

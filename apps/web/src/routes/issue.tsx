@@ -37,7 +37,7 @@ import { allOf } from "@/lib/leaving";
 import {
   issueQuery,
   issuesQuery,
-  readIssue,
+  markIssueSeen,
   trashedIssuesQuery,
   useTrashIssue,
 } from "@/lib/queries";
@@ -106,7 +106,7 @@ function MissingIssue({ number }: { number: string }) {
  * Whoever looks at an issue has seen its news. Only up to what is on the screen, so what came since
  * stays news. Each time the issue loads it tries again what failed.
  */
-function MarkSeen({ issue: { id, number, news, seen } }: { issue: Issue }) {
+function SeeNews({ issue: { id, number, news, seen } }: { issue: Issue }) {
   const { workspace } = useShell();
   const client = useQueryClient();
   const { dataUpdatedAt } = useQuery(issueQuery(workspace.id, String(number)));
@@ -117,7 +117,7 @@ function MarkSeen({ issue: { id, number, news, seen } }: { issue: Issue }) {
     }
     const look = () => {
       if (document.visibilityState === "visible") {
-        readIssue(client, workspace.id, { id, number }, news).catch(() => undefined);
+        markIssueSeen(client, workspace.id, { id, number }, news).catch(() => undefined);
       }
     };
     look();
@@ -181,7 +181,7 @@ function IssueView({
       }
     >
       <LeaveGuard draft={unsaved} />
-      <MarkSeen issue={issue} />
+      <SeeNews issue={issue} />
       <IssueLayout
         text={
           <Boundary

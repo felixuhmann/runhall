@@ -51,7 +51,7 @@ import {
 } from "@/lib/inbox";
 import { issuePath } from "@/lib/issues";
 import { explain, formatAgo } from "@/lib/messages";
-import { inboxQuery, inboxRequestQuery, readIssue, threadQuery } from "@/lib/queries";
+import { inboxQuery, inboxRequestQuery, markIssueSeen, threadQuery } from "@/lib/queries";
 import { placeOf } from "@/lib/requests";
 import { useOrganize } from "@/lib/threads";
 import { LoadedScreen } from "@/routes/shell";
@@ -297,7 +297,7 @@ function NewsOfIssue({ inbox, number }: { inbox: Entries; number: number }) {
   const findIn = ({ issues }: Entries) => issues.find(({ issue }) => issue.number === number);
   const read = useMutation({
     mutationFn: ({ issue, through }: { issue: { id: string; number: number }; through: number }) =>
-      readIssue(client, workspace.id, issue, through),
+      markIssueSeen(client, workspace.id, issue, through),
   });
   const news = findIn(inbox);
   const key = issueKey(workspace.issuePrefix, number);
