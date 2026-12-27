@@ -185,6 +185,35 @@ test("news are flagged results and paused work, until their thread was open", as
   await expect(mira.getByText("You are all caught up")).toBeVisible();
 });
 
+test("a list from before a thread was read does not bring its news back", async ({
+  solo: { page, workspace },
+}) => {
+  const { ask } = await research(page, workspace);
+  await ask(flag("The first is ready"));
+  await ask(flag("The second is ready"));
+  await page.goto(workspace + "/inbox");
+  const happened = list(page, "What happened");
+  await expect(happened).toContainText("The second is ready");
+  const held = new Promise<() => Promise<void>>((resolve) => {
+    void page.route("**/read", (route) => {
+      resolve(() => route.continue());
+    });
+  });
+  await page.getByRole("link", { name: "Open thread" }).click();
+  const release = await held;
+  await page.getByRole("link", { name: "Company brain", exact: true }).click();
+  await expect(page).toHaveURL(/\/brain/u);
+  // Of two loads, the last one began and ended before the server knew that the thread was read.
+  await page.waitForResponse("**/inbox");
+  await page.waitForResponse("**/inbox");
+  await rail(page, 0).click();
+  await expect(happened).toContainText("The first is ready");
+  await expect(list(page, "News").getByRole("link")).toHaveCount(1);
+  await release();
+  await page.waitForResponse("**/inbox");
+  await expect(happened).toContainText("The first is ready");
+});
+
 test("news leave the screen of someone who can no longer open the thread", async ({
   team: { mira, ana, workspace },
 }) => {
