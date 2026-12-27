@@ -35,7 +35,13 @@ import { Textarea } from "@/components/ui/textarea";
 import { call } from "@/lib/api";
 import type { Work } from "@/lib/ask";
 import { explain, formatInstant } from "@/lib/messages";
-import { conversationQuery, requestContentQuery } from "@/lib/queries";
+import {
+  conversationQuery,
+  inboxQuery,
+  inboxRequestQuery,
+  requestContentQuery,
+  threadsKey,
+} from "@/lib/queries";
 import { isCounted, outcomeOf, stepIn } from "@/lib/requests";
 import { useShell } from "@/routes/shell";
 
@@ -96,8 +102,19 @@ const nothingWritten: Draft = { answers: noAnswers, reason: null };
 /** What someone wrote on a card stays while they look at something else. Like a message, not after a reload. */
 const drafts = new Map<string, Draft>();
 
-/** `threadId` is where the person sees the card, and so what “in this thread” means. */
-export function RequestCard({ card, threadId }: { card: Card; threadId: string }) {
+/**
+ * `threadId` is where the person sees the card, and so what “in this thread” means. `onDecided`
+ * hears only of a decision that counts.
+ */
+export function RequestCard({
+  card,
+  threadId,
+  onDecided,
+}: {
+  card: Card;
+  threadId: string;
+  onDecided?: (decided: Card) => void;
+}) {
   const { me, workspace } = useShell();
   const client = useQueryClient();
   const box = useRef<HTMLElement>(null);
@@ -126,6 +143,16 @@ export function RequestCard({ card, threadId }: { card: Card; threadId: string }
       // The run that goes on with it is news too.
       void client.invalidateQueries({ queryKey });
     }
+    client.setQueryData(
+      inboxRequestQuery(workspace.id, decided.id).queryKey,
+      (saved) => saved && { ...saved, card: decided },
+    );
+    client.setQueryData(
+      inboxQuery(workspace.id).queryKey,
+      (saved) =>
+        saved && { ...saved, waiting: saved.waiting.filter((it) => it.card.id !== decided.id) },
+    );
+    void client.invalidateQueries({ queryKey: threadsKey(workspace.id) });
   };
   const target = { workspaceId: workspace.id, requestId: card.id };
   const decide = useMutation({
@@ -143,6 +170,9 @@ export function RequestCard({ card, threadId }: { card: Card; threadId: string }
         setShownDraft(nothingWritten);
       }
       show(decided);
+      if (isCounted(decided, me.user.id, sent)) {
+        onDecided?.(decided);
+      }
     },
   });
   /** What the server would refuse, in words that people can act on. */

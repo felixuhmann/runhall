@@ -110,7 +110,7 @@ export function ThreadMenuItems({
 }
 
 /** The times are those of the moment the menu opens. */
-function SnoozeItems({
+export function SnoozeItems({
   onChoose,
   onOther,
 }: {

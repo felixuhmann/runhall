@@ -1,0 +1,191 @@
+import { NEWS_LIMIT } from "@company/shared";
+import type { InboxNews, InboxRequest, Me, Workspace } from "@company/shared";
+import { useQuery } from "@tanstack/react-query";
+import { Bell, BellOff, MessagesSquare } from "lucide-react";
+import type { ReactNode } from "react";
+import { Link, useMatch } from "react-router";
+import { ErrorText } from "@/components/feedback";
+import { AgentFace } from "@/components/names";
+import { Button } from "@/components/ui/button";
+import {
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarGroupLabel,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarMenuSkeleton,
+} from "@/components/ui/sidebar";
+import { describeItem, newsPath, requestPath } from "@/lib/inbox";
+import { explain, formatAgo } from "@/lib/messages";
+import { turnOff, turnOn, useNotifyState } from "@/lib/notifications";
+import { inboxQuery } from "@/lib/queries";
+
+/** Everything in the inbox of this person. The open entry stands beside it. */
+export function InboxPanel({ me, workspace }: { me: Me; workspace: Workspace }) {
+  const { data, error, isPending } = useQuery(inboxQuery(workspace.id));
+  return (
+    <>
+      <SidebarContent>
+        {isPending ? (
+          <SidebarGroup className="py-1">
+            <SidebarMenuSkeleton />
+          </SidebarGroup>
+        ) : null}
+        {error && !data ? (
+          <div className="px-2">
+            <ErrorText>{explain(error)}</ErrorText>
+          </div>
+        ) : null}
+        {data && data.waiting.length + data.news.length === 0 ? (
+          <p className="px-4 text-sm text-muted-foreground">Nothing new.</p>
+        ) : null}
+        {data && data.waiting.length > 0 ? (
+          <Group label="Waiting for you">
+            {data.waiting.map((request) => (
+              <WaitingRow key={request.card.id} workspaceId={workspace.id} request={request} />
+            ))}
+          </Group>
+        ) : null}
+        {data && data.news.length > 0 ? (
+          <Group label="News">
+            {data.news.map((news) => (
+              <NewsRow key={news.thread.id} workspaceId={workspace.id} news={news} />
+            ))}
+            {data.news.length === NEWS_LIMIT ? (
+              <li className="px-2 py-1 text-xs text-sidebar-foreground/60">
+                These are the {NEWS_LIMIT} newest. Older ones follow once you have read some.
+              </li>
+            ) : null}
+          </Group>
+        ) : null}
+      </SidebarContent>
+      <Notifications userId={me.user.id} />
+    </>
+  );
+}
+
+function Group({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <SidebarGroup className="py-1">
+      <SidebarGroupLabel>{label}</SidebarGroupLabel>
+      <SidebarMenu aria-label={label}>{children}</SidebarMenu>
+    </SidebarGroup>
+  );
+}
+
+function WaitingRow({
+  workspaceId,
+  request: { card, thread },
+}: {
+  workspaceId: string;
+  request: InboxRequest;
+}) {
+  return (
+    <Row
+      to={requestPath(workspaceId, card.id)}
+      face={card.agent.face}
+      title={card.title}
+      about={`${card.agent.name} · ${thread.name}`}
+      at={card.since}
+    />
+  );
+}
+
+function NewsRow({
+  workspaceId,
+  news: { thread, items },
+}: {
+  workspaceId: string;
+  news: InboxNews;
+}) {
+  const [latest] = items;
+  if (!latest) {
+    return null;
+  }
+  return (
+    <Row
+      to={newsPath(workspaceId, thread.id)}
+      face={latest.agent?.face ?? null}
+      title={describeItem(latest)}
+      about={`${latest.agent?.name ?? "Ask"} · ${thread.name}`}
+      at={latest.at}
+    />
+  );
+}
+
+function Row({
+  to,
+  face,
+  title,
+  about,
+  at,
+}: {
+  to: string;
+  /** Null for Ask. */
+  face: string | null;
+  title: string;
+  about: string;
+  at: string;
+}) {
+  const isActive = useMatch(to) !== null;
+  return (
+    <SidebarMenuItem>
+      <SidebarMenuButton
+        size="lg"
+        isActive={isActive}
+        render={
+          <Link
+            to={to}
+            title={`${title} · ${about}`}
+            aria-current={isActive ? "page" : undefined}
+          />
+        }
+      >
+        {face === null ? <MessagesSquare aria-hidden /> : <AgentFace face={face} />}
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="truncate">{title}</span>
+          <span className="flex gap-2 text-xs text-sidebar-foreground/60">
+            <span className="min-w-0 flex-1 truncate">{about}</span>
+            <span className="shrink-0">{formatAgo(at)}</span>
+          </span>
+        </span>
+      </SidebarMenuButton>
+    </SidebarMenuItem>
+  );
+}
+
+const notifyText = {
+  on: "New requests notify you while Runhall is open.",
+  off: "Hear about new requests while Runhall is open.",
+  blocked: "Your browser blocks notifications from Runhall. You can allow them in its settings.",
+  unsupported: "This browser cannot show notifications from Runhall.",
+};
+
+function Notifications({ userId }: { userId: string }) {
+  const state = useNotifyState(userId);
+  return (
+    <SidebarFooter className="gap-2 border-t p-4 text-xs text-muted-foreground">
+      <p>{notifyText[state]}</p>
+      {state === "off" ? (
+        <Button variant="outline" size="sm" onClick={() => void turnOn(userId)}>
+          <Bell aria-hidden data-icon="inline-start" />
+          Notify me
+        </Button>
+      ) : null}
+      {state === "on" ? (
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => {
+            turnOff(userId);
+          }}
+        >
+          <BellOff aria-hidden data-icon="inline-start" />
+          Stop notifying me
+        </Button>
+      ) : null}
+    </SidebarFooter>
+  );
+}

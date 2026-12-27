@@ -54,6 +54,7 @@ export function ThreadDialog({
   form,
   thread: opened,
   onClose,
+  onSaved,
   finalFocus,
 }: {
   workspaceId: string;
@@ -62,6 +63,8 @@ export function ThreadDialog({
   form: ThreadForm;
   thread: Thread;
   onClose: () => void;
+  /** After it closed, once everything on the screen shows the change. */
+  onSaved?: () => void;
   /** Where the focus goes afterwards, or false if whoever opens it sees to that. */
   finalFocus: false | (() => HTMLElement | null);
 }) {
@@ -95,7 +98,10 @@ export function ThreadDialog({
             organize.mutate(
               { thread: seen, change },
               {
-                onSuccess: onClose,
+                onSuccess: () => {
+                  onClose();
+                  onSaved?.();
+                },
                 // It says how the thread stands now, and saving again goes on from there.
                 onError: () => {
                   void latest.refetch().then(({ data }) => {

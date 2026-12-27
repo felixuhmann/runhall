@@ -22,7 +22,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { call, codeOf } from "@/lib/api";
 import { activityOf, interruptionOf, mergeResponse, messagesOf, turnsOf } from "@/lib/ask";
 import { explain, pauseText } from "@/lib/messages";
-import { conversationQuery, modelChoicesQuery, threadsKey } from "@/lib/queries";
+import { conversationQuery, inboxQuery, modelChoicesQuery, threadsKey } from "@/lib/queries";
 import { useConversation, useSay } from "@/lib/use-conversation";
 import { useShell } from "@/routes/shell";
 
@@ -56,6 +56,33 @@ export function Thread({
   useEffect(() => {
     void client.invalidateQueries({ queryKey: threadsKey(workspace.id) });
   }, [client, workspace.id, run.id, run.status, hasTasks, isWaiting]);
+  const last = isUnderWay(run.status) ? null : conversation.events.at(-1)?.position;
+  const states = conversation.tasks.map((it) => it.state).join();
+  // Whoever looks at the thread has seen what happened in it, so it is no news in their inbox.
+  useEffect(() => {
+    const { queryKey } = inboxQuery(workspace.id);
+    const read = () => {
+      if (document.visibilityState === "visible") {
+        client.setQueryData(
+          queryKey,
+          (inbox) =>
+            inbox && {
+              ...inbox,
+              news: inbox.news.filter(({ thread }) => thread.id !== conversationId),
+            },
+        );
+        call(endpoints.readThread, { workspaceId: workspace.id, conversationId }, null)
+          // If this fails, the news come back and stay until the next look.
+          .catch(() => undefined)
+          .finally(() => void client.invalidateQueries({ queryKey }));
+      }
+    };
+    read();
+    document.addEventListener("visibilitychange", read);
+    return () => {
+      document.removeEventListener("visibilitychange", read);
+    };
+  }, [client, workspace.id, conversationId, run.id, run.status, last, states]);
   const stop = useMutation({
     mutationFn: () =>
       call(endpoints.stopRun, { workspaceId: workspace.id, conversationId }, { runId: run.id }),
