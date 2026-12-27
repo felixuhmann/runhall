@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import { formatLeft, formatUntil, snoozeChoices, toLocalInput } from "./snooze.ts";
+import { formatLeft, snoozeChoices, toLocalInput } from "./snooze.ts";
 
 /** Node knows some zones by another name. */
 const nameOf = (timeZone?: string) =>
@@ -92,8 +92,11 @@ it.each([
   ["2027-01-09T08:00:00Z", "Sat 9:00 AM"],
   ["2027-01-14T22:59:00Z", "Thu 11:59 PM"],
   ["2027-01-15T08:00:00Z", "Jan 15, 9:00 AM"],
-])("shows %s as %s", (until, text) => {
+])("shows %s as %s", async (until, text) => {
   inZone("Europe/Vienna");
+  // The formats take the zone that is set while the file loads.
+  vi.resetModules();
+  const { formatUntil } = await import("./snooze.ts");
   expect(formatUntil(until, new Date("2027-01-08T08:10:00Z")).replaceAll(" ", " ")).toBe(text);
 });
 
