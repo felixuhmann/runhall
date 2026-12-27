@@ -119,6 +119,7 @@ test("a recording belongs to one person in one thread, and is gone five minutes 
     }
     vi.advanceTimersByTime(83_000);
     endRecording(null);
+    expect(() => beginRecording("next", { person: "jay", thread: "a" })).toThrow("waits");
     vi.advanceTimersByTime(299_000);
     forgetOldRecording();
     expect(currentRecording()).toEqual({

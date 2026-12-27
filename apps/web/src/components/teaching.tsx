@@ -16,16 +16,21 @@ type Awake = Extract<Desktop, { state: "awake" }>;
 
 const actionsDone = (count: number) => `${count} ${count === 1 ? "action" : "actions"}`;
 
-/** Records a task that someone shows on this computer. Done opens the draft that comes from it. */
+/**
+ * Records a task that someone shows on this computer. Done opens the draft that comes from it. A
+ * recording that ended stays here for its person, whoever has control by then.
+ */
 export function Teach({
   agentId,
   conversationId,
   recording,
+  canStart,
   done,
 }: {
   agentId: string;
   conversationId: string;
   recording: Awake["recording"];
+  canStart: boolean;
   done: Ref<HTMLButtonElement>;
 }) {
   const {
@@ -74,7 +79,7 @@ export function Teach({
       {recording ? (
         <div className="flex flex-wrap items-center gap-3">
           <p className="mr-auto" role="timer">
-            {recording.isOver ? "Recording ended at " : "Recording "}
+            {recording.isOver ? "Recording ended. Choose Done within five minutes. " : "Recording "}
             {formatClock(recording.milliseconds)}, {actionsDone(recording.actions)}
           </p>
           <div className="flex gap-3">
@@ -104,7 +109,7 @@ export function Teach({
             </PendingButton>
           </div>
         </div>
-      ) : (
+      ) : canStart ? (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="max-w-prose text-muted-foreground">
             Show a task once in the browser and get a draft skill from it. Runhall records the pages
@@ -123,7 +128,7 @@ export function Teach({
             Teach a task
           </PendingButton>
         </div>
-      )}
+      ) : null}
       {error ? <ErrorText>{explain(error)}</ErrorText> : null}
     </>
   );

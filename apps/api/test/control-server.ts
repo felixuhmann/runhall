@@ -106,7 +106,11 @@ export async function controlServer() {
       const isOwn =
         recording?.id === run && recording.person === person && recording.thread === thread;
       if (method === "PUT") {
-        if (driver?.person !== person || (recording?.state === "recording" && !isOwn)) {
+        const isTheirs = recording?.person === person && recording.thread === thread;
+        if (
+          driver?.person !== person ||
+          (recording && !isOwn && (recording.state === "recording" || !isTheirs))
+        ) {
           return [409, null];
         }
         recording = {

@@ -34,8 +34,9 @@ export function beginRecording(id: string, { person, thread }: RecordingOwner) {
     checkOwner(id, { person, thread });
     return false;
   }
-  if (runningRecording() !== null) {
-    throw new Problem("busy", "Another recording is running.");
+  const isOwn = recording?.person === person && recording.thread === thread;
+  if (runningRecording() !== null || (recording && !isOwn)) {
+    throw new Problem("busy", "Another recording is running or waits for its person.");
   }
   recording = {
     id,

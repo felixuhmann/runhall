@@ -266,7 +266,8 @@ const recordingState = z.enum(["recording", "ended"]);
 
 /**
  * Only in memory. It ends with the takeover, after 10 minutes or 1,000 actions, and is gone 5 minutes
- * later, with the next recording or with sleep.
+ * later, with sleep or when its person begins another one in the same thread. Nobody else can begin
+ * one before that.
  */
 export const recording = z.object({
   state: recordingState,

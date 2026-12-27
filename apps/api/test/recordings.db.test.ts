@@ -153,7 +153,20 @@ it("is only for whoever recorded it, also in a shared thread", async () => {
   await other.ask(endpoints.cancelRecording, take, null);
   expect(computer.recording()).not.toBeNull();
 
+  // Mira finds what they recorded also after Alex has taken over, and leaves Alex the screen.
+  await owner.ask(endpoints.handBack, thread, null);
+  await other.ask(endpoints.takeOver, thread, null);
+  expect(await owner.ask(endpoints.desktop, thread, null)).toMatchObject({
+    driver: { name: "Alex", isYou: false },
+    recording: { id: take.recordingId, isOver: true },
+  });
+  const refused = await other.call(endpoints.startRecording, alex, null);
+  expect(await refused.json()).toEqual({ error: "already_recording" });
   await owner.ask(endpoints.finishRecording, take, null);
+  expect(await other.ask(endpoints.desktop, thread, null)).toMatchObject({
+    driver: { isYou: true },
+    recording: null,
+  });
   expect(await other.ask(endpoints.recordings, thread, null)).toEqual([]);
   expect((await other.call(endpoints.recording, take, null)).status).toBe(404);
   await other.ask(endpoints.discardRecording, take, null);
