@@ -1,3 +1,6 @@
+import { upgradeWebSocket } from "@hono/node-server";
+import { WebSocket } from "ws";
+import { desktopFor, relay, screenFor } from "../services/desktop.ts";
 import { endpoints, FILE_NAME_HEADER, uuid } from "@company/shared";
 import type { PathParam } from "@company/shared";
 import type { Context, Hono, MiddlewareHandler } from "hono";
@@ -519,6 +522,27 @@ export function registerRoutes(
   signedIn(endpoints.stopRun, (actor, { input, params }) => stopRun(runtime, actor, params, input));
   signedIn(endpoints.command, (actor, { params }) => readCommand(runtime, actor, params));
   signedIn(endpoints.stopCommand, (actor, { params }) => stopCommand(runtime, actor, params));
+  signedIn(endpoints.desktop, (actor, { params }) => desktopFor(runtime, actor, params, "look"));
+  signedIn(endpoints.takeOver, (actor, { params }) => desktopFor(runtime, actor, params, "take"));
+  signedIn(endpoints.handBack, (actor, { params }) => desktopFor(runtime, actor, params, "give"));
+  const { screen } = endpoints;
+  app.get(screen.path, authenticate, async (c, next) => {
+    if (c.req.header("origin") !== runtime.baseUrl) {
+      throw new Problem("forbidden");
+    }
+    const { params } = await readCall<typeof screen.path, z.ZodNull>(c, screen.input);
+    const actor = c.get("actor");
+    const address = await screenFor(runtime, actor, params);
+    if (!address) {
+      throw new Problem("server_unavailable");
+    }
+    return upgradeWebSocket(() => ({
+      onOpen: (_, socket) => {
+        const client = z.instanceof(WebSocket).parse(socket.raw);
+        relay(runtime, actor, params, address, client, () => isSignedIn(c), closing);
+      },
+    }))(c, next);
+  });
   signedIn(endpoints.computer, (actor, { params }) => readComputer(runtime, actor, params));
   signedIn(endpoints.wakeComputer, (actor, { params }) => wakeComputer(runtime, actor, params));
   signedIn(endpoints.resetComputer, (actor, { params }) => resetComputer(runtime, actor, params));

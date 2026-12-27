@@ -50,3 +50,16 @@ export type ThreadFile = z.infer<typeof threadFile>;
 export type WakeProblem = z.infer<typeof wakeProblem>;
 export type ComputerProblem = z.infer<typeof computerProblem>;
 export type Computer = z.infer<typeof computer>;
+
+/** What people in one thread may see about its desktop. */
+export const desktop = z.discriminatedUnion("state", [
+  z.object({ state: z.literal("unavailable") }),
+  z.object({ state: z.literal("asleep") }),
+  z.object({
+    state: z.literal("awake"),
+    isPublic: z.boolean(),
+    canDrive: z.boolean(),
+    driver: z.object({ name: z.string(), isYou: z.boolean(), until: z.iso.datetime() }).nullable(),
+  }),
+]);
+export type Desktop = z.infer<typeof desktop>;

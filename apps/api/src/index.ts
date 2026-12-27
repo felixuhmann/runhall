@@ -1,3 +1,4 @@
+import { screenServer } from "./controllers/screen-server.ts";
 import { serve } from "@hono/node-server";
 import { createApp } from "./controllers/app.ts";
 import { readEnv } from "./infra/env.ts";
@@ -8,8 +9,14 @@ const { app, startJobs, endStreams, close } = createApp({
   ...runtimeOptions(env),
   clientIpHeader: env.CLIENT_IP_HEADER,
 });
-const server = serve({ fetch: app.fetch, port: env.API_PORT, hostname: "127.0.0.1" }, ({ port }) =>
-  console.info("API listening on 127.0.0.1:" + port),
+const server = serve(
+  {
+    fetch: app.fetch,
+    websocket: { server: screenServer() },
+    port: env.API_PORT,
+    hostname: "127.0.0.1",
+  },
+  ({ port }) => console.info("API listening on 127.0.0.1:" + port),
 );
 const stopJobs = startJobs();
 

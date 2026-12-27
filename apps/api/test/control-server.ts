@@ -4,10 +4,11 @@ import { createServer } from "node:http";
 import { normalize } from "node:path/posix";
 import { buffer } from "node:stream/consumers";
 import { setTimeout as sleep } from "node:timers/promises";
-import { ANSWER_HEADER, newCommand, outputQuery, pageAction } from "@company/computer";
-import type { CommandState } from "@company/computer";
+import { ANSWER_HEADER, takeover, newCommand, outputQuery, pageAction } from "@company/computer";
+import type { Driver, CommandState } from "@company/computer";
 import { endpoints } from "@company/shared";
 import { afterAll } from "vite-plus/test";
+import { WebSocketServer } from "ws";
 import { z } from "zod";
 import { found, pickModel, unrestricted } from "./harness.ts";
 import type { Person } from "./harness.ts";
@@ -37,6 +38,7 @@ export async function controlServer() {
   const folders = new Map<string, Buffer>();
   const refusals: Array<number> = [];
   const pages: Array<unknown> = [];
+  let driver: Driver | null = null;
   let losePage = false;
   let hold: { part: string; at: "before" | "after"; reached: () => void } | null = null;
 
@@ -54,10 +56,18 @@ export async function controlServer() {
     const [, kind = "", run = "", , id] = url.pathname.split("/");
     const key = `${run} ${id}`;
     const stop = { state: "stopped", because: "asked", milliseconds: 1 } as const;
+    if (kind === "driver") {
+      const next = method === "PUT" ? takeover.parse(JSON.parse(body.toString())) : null;
+      if (driver && driver.person !== (next?.person ?? url.searchParams.get("person"))) {
+        return [409, null];
+      }
+      driver = next && { ...next, until: new Date(Date.now() + 300_000).toISOString() };
+      return [204, null];
+    }
     if (kind === "status") {
       return [
         200,
-        { idleSeconds: 0, homeBytes: null, viewers: 0, downloads: 0, driver: null, running: 0 },
+        { idleSeconds: 0, homeBytes: null, viewers: 0, downloads: 0, driver, running: 0 },
       ];
     }
     if (url.pathname.endsWith("/picture") || url.pathname.endsWith("/screen")) {
@@ -160,8 +170,20 @@ export async function controlServer() {
       response.end(Buffer.isBuffer(content) ? content : content && JSON.stringify(content));
     })();
   });
+  const viewers = new WebSocketServer({ server });
+  viewers.on("connection", (client, request) => {
+    if (request.headers.origin || !request.headers.authorization) {
+      return client.terminate();
+    }
+    client.send(Buffer.from(request.url ?? ""));
+    client.on("message", (bytes) => client.send(bytes));
+  });
   await once(server.listen(0, "127.0.0.1"), "listening");
   const close = () => {
+    for (const client of viewers.clients) {
+      client.terminate();
+    }
+    viewers.close();
     server.close();
     server.closeAllConnections();
   };
