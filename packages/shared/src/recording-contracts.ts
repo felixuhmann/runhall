@@ -11,7 +11,12 @@ export const draftProblem = z.enum(["model_removed", "budget_used_up", "model_fa
 
 export const ANSWER_LENGTH = 2000;
 
-const draft = z.object({ name: z.string(), description: z.string(), body: z.string() });
+/** What a model wrote. Its person makes it fit the rules of a skill before they save it. */
+export const skillDraft = z.object({
+  name: z.string(),
+  description: z.string(),
+  body: z.string(),
+});
 
 /** A task that someone showed. Only they see it, for a day at most. */
 export const recording = z.object({
@@ -24,7 +29,7 @@ export const recording = z.object({
     z.object({ state: z.literal("failed"), problem: draftProblem }),
     /** The one thing that the recording leaves open. */
     z.object({ state: z.literal("asking"), question: z.string() }),
-    draft.extend({ state: z.literal("ready") }),
+    skillDraft.extend({ state: z.literal("ready") }),
   ]),
 });
 export const recordingSummary = recording.omit({ actions: true, draft: true });
@@ -40,6 +45,7 @@ export const answerDraftInput = z.object({
 export const saveDraftInput = createSkillInput.omit({ files: true }).extend({ skillId: id });
 
 export type Recording = z.infer<typeof recording>;
+export type SkillDraft = z.infer<typeof skillDraft>;
 export type RecordingSummary = z.infer<typeof recordingSummary>;
 export type DraftProblem = z.infer<typeof draftProblem>;
 export type AnswerDraftInput = z.infer<typeof answerDraftInput>;

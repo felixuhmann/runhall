@@ -10,13 +10,16 @@ const MAX_MILLISECONDS = 10 * 60 * 1000;
 const KEEP_MILLISECONDS = 5 * 60 * 1000;
 const PAGE_LENGTH = 8000;
 
+type Kept = Omit<Recording, "state"> &
+  RecordingOwner & { id: string; startedAt: number; endedAt: number | null };
+
 /** The last recording, in memory only. */
-let recording:
-  | (Recording & RecordingOwner & { id: string; startedAt: number; endedAt: number | null })
-  | null = null;
+let recording: Kept | null = null;
+
+const stateOf = ({ endedAt }: Kept) => (endedAt === null ? "recording" : "ended");
 
 /** Its ID, or null while nothing is recorded. */
-export const runningRecording = () => (recording?.state === "recording" ? recording.id : null);
+export const runningRecording = () => (recording?.endedAt === null ? recording.id : null);
 
 /** The ID of a running recording that has reached its limit. */
 export const fullRecording = () =>
@@ -38,7 +41,6 @@ export function beginRecording(id: string, { person, thread }: RecordingOwner) {
     id,
     person,
     thread,
-    state: "recording",
     startedAt: Date.now(),
     endedAt: null,
     actions: [],
@@ -53,7 +55,6 @@ export function beginRecording(id: string, { person, thread }: RecordingOwner) {
  */
 export function endRecording(page: string | null) {
   if (recording) {
-    recording.state = "ended";
     recording.endedAt = Date.now();
     recording.actions = recording.actions.map((action) =>
       cut({ ...action, url: hideSecrets(action.url) }, false),
@@ -85,17 +86,17 @@ export function currentRecording(): ComputerStatus["recording"] {
   if (!recording) {
     return null;
   }
-  const { id, person, thread, state, startedAt, endedAt, actions } = recording;
+  const { id, person, thread, startedAt, endedAt, actions } = recording;
   const milliseconds = (endedAt ?? Date.now()) - startedAt;
-  return { id, person, thread, state, milliseconds, actions: actions.length };
+  return { id, person, thread, state: stateOf(recording), milliseconds, actions: actions.length };
 }
 
 export function readRecording(id: string, after: number): Recording {
   if (recording?.id !== id) {
     throw new Problem("not_found", "There is no recording with this ID.");
   }
-  const { state, actions, page } = recording;
-  return { state, actions: actions.slice(after), page };
+  const { actions, page } = recording;
+  return { state: stateOf(recording), actions: actions.slice(after), page };
 }
 
 /** A page can show a new password or a code that nobody typed. */

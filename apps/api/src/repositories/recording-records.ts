@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Prisma, Transaction } from "@company/db";
-import { draft } from "../domain/draft.ts";
-import type { Draft } from "../domain/draft.ts";
+import { readStoredDraft } from "../domain/draft.ts";
 import { readLines } from "../domain/recording.ts";
 import type { Lines } from "../domain/recording.ts";
 import type { Queue } from "./queue.ts";
@@ -49,7 +48,7 @@ export function recordingRecords(tx: Transaction, workspaceId: string, queue: Qu
         row && {
           ...row,
           actions: readLines(row.actions),
-          draft: row.draft === null ? null : draft.parse(row.draft),
+          draft: row.draft === null ? null : readStoredDraft(row.draft),
         }
       );
     },
@@ -79,7 +78,11 @@ export function recordingRecords(tx: Transaction, workspaceId: string, queue: Qu
       beginDraft(recording, { problem: { not: null } }),
 
     /** Changes nothing when this attempt is over. */
-    saveDraft: (id: string, attempt: string, written: { draft: Draft; question: string | null }) =>
+    saveDraft: (
+      id: string,
+      attempt: string,
+      written: { draft: ReturnType<typeof readStoredDraft>; question: string | null },
+    ) =>
       tx.recording.updateMany({
         where: ofAttempt(id, attempt),
         data: { ...written, drafting: null },

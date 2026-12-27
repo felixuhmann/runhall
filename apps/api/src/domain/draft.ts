@@ -1,4 +1,10 @@
-import { SKILL_BODY_LENGTH, SKILL_DESCRIPTION_LENGTH, SKILL_NAME_LENGTH } from "@company/shared";
+import {
+  SKILL_BODY_LENGTH,
+  SKILL_DESCRIPTION_LENGTH,
+  SKILL_NAME_LENGTH,
+  skillDraft,
+} from "@company/shared";
+import type { SkillDraft } from "@company/shared";
 import type { ModelMessage } from "ai";
 import { z } from "zod";
 import type { Lines } from "./recording.ts";
@@ -46,8 +52,7 @@ export const draftInput = z.object({
     .describe("One question to the person who showed the task, or null. Null after an answer."),
 });
 
-export const draft = z.object({ name: z.string(), description: z.string(), body: z.string() });
-export type Draft = z.infer<typeof draft>;
+export const readStoredDraft = (stored: unknown) => skillDraft.parse(stored);
 
 /** Enough of a long entry to see what it is. */
 const VALUE_LENGTH = 500;
@@ -134,7 +139,7 @@ export function readDraft(messages: Array<ModelMessage>) {
       name: nameFrom(data.name),
       description: printable(data.description).slice(0, SKILL_DESCRIPTION_LENGTH).toWellFormed(),
       body: printable(body).slice(0, SKILL_BODY_LENGTH).toWellFormed(),
-    } satisfies Draft,
+    } satisfies SkillDraft,
     question: question ? printable(question) : null,
   };
 }
