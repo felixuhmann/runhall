@@ -285,10 +285,15 @@ export function changeName(change: Change, person: string | null, workspace: str
     : `Could not ${isNew ? "write" : "change"} a page`;
 }
 
-const reachOf = (readers: ReaderNames, workspace: string) =>
-  readers === "everyone"
-    ? `Everyone at ${workspace}`
-    : `Shared with ${formatNames([...readers.roles, ...readers.people])}`;
+function reachOf(readers: ReaderNames, workspace: string): string {
+  if (readers === "everyone") {
+    return `Everyone at ${workspace}`;
+  }
+  const names = [...readers.roles, ...readers.people];
+  return names.length > 0
+    ? `Shared with ${formatNames(names)}`
+    : "Only the owner and roles that read every page";
+}
 
 export function nameOf(lookup: Lookup): string {
   switch (lookup.kind) {

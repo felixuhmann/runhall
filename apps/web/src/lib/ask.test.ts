@@ -365,6 +365,7 @@ describe("the messages of a conversation", () => {
     const wrote = { kind: "page" as const, isNew: true, page };
     const readers = { people: ["Jay"], roles: ["Finance"] };
     const changed = { ...wrote, isNew: false, page: { ...page, readers } };
+    const nobody = { ...wrote, page: { ...page, readers: { people: [], roles: [] } } };
     const refused = { ...changed, page: null };
     const note = { kind: "note" as const, about: mira, isSaved: true };
     const results = [wrote, changed, refused, note].map((change, index) => ({
@@ -383,6 +384,9 @@ describe("the messages of a conversation", () => {
       "Could not change a page",
       "Updated its note about you",
     ]);
+    expect(changeName(nobody, null, "Forma Studio")).toBe(
+      "Wrote Launch plan · Only the owner and roles that read every page",
+    );
     expect(changeName({ ...note, isSaved: false }, "Jay", "Forma Studio")).toBe(
       "Did not change its note about Jay",
     );

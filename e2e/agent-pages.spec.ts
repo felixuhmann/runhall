@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
-import type { Page } from "@playwright/test";
+import type { Page, Route } from "@playwright/test";
 import { endpoints } from "../packages/shared/src/index.ts";
 import { callApi, choose, confirm, heading, pickModel, test, workspaceIn } from "./person.ts";
 
@@ -314,6 +314,50 @@ for (const [form, open] of [
     await expect(kept).toHaveCount(0);
   });
 }
+
+test("what someone writes in settings stays to copy after a dialog above them closed", async ({
+  team: { mira, ana, workspace },
+}) => {
+  const target = { workspaceId: workspaceIn(workspace), agentId: randomUUID() };
+  await callApi(ana, endpoints.createAgent, target, {
+    name: "Assistant",
+    face: "🦊",
+    instructions: "Help.",
+    model: null,
+    access: { kind: "private" },
+  });
+  await ana.goto(`${workspace}/agents/${target.agentId}/settings`);
+  await ana.getByLabel("Instructions").fill("An unfinished draft");
+  await button(ana, "Copy as public agent").click();
+  await ana.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
+  await expect(ana.getByRole("dialog")).toHaveCount(0);
+  const userId = await callApi(ana, endpoints.me, {}, null).then(({ user }) => user?.id ?? "");
+  const { workspaceId } = target;
+  await callApi(mira, endpoints.removeMember, { workspaceId, userId }, null);
+  await button(ana, "Save changes").click();
+  await expect(ana.getByLabel("Your text")).toHaveValue(/An unfinished draft$/u);
+});
+
+test("a note that was cleared elsewhere is not shown again while it loads", async ({
+  solo: { page, workspace },
+}) => {
+  const target = await withDesk(page, workspace);
+  await changeNote(page, target, "Quokka");
+  await page.goto(`${workspace}/agents/${target.agentId}/note`);
+  await expect(note(page)).toHaveValue("Quokka");
+  await link(page, "Finance desk").click();
+  await expect(page.getByLabel("Message")).toBeVisible();
+  await changeNote(page, target, "");
+  const held = new Promise<Route>((resolve) => {
+    void page.route("**/agents/*/note", resolve, { times: 1 });
+  });
+  await page.goBack();
+  const route = await held;
+  await expect(heading(page, "What Finance desk knows about you")).toBeVisible();
+  await expect(note(page)).toHaveCount(0);
+  await route.continue();
+  await expect(note(page)).toHaveValue("");
+});
 
 test("restoring a version asks again when someone saved a newer one meanwhile", async ({
   team: { mira, ana, workspace },
