@@ -154,8 +154,8 @@ describe("what waits", () => {
     await expect(waitingFor(owner, target)).resolves.toHaveLength(2);
   });
 
-  it("names the thread of the task to whoever cannot open the one above", async () => {
-    const { ask, create, workspaceId, agentId } = await team();
+  it("names the thread of the task to whoever the agent named and cannot open the one above", async () => {
+    const { ask, create, workspaceId } = await team();
     const roleId = randomUUID();
     await owner.ask(
       endpoints.saveReadRole,
@@ -163,6 +163,8 @@ describe("what waits", () => {
       { name: "Legal", unrestricted: false, memberIds: [] },
     );
     const boss = await create("Boss", { kind: "public", reads: [roleId], edits: [] });
+    // The threads of an agent that nobody opened belong to whoever made it.
+    const agentId = await create("Desk", undefined, jay);
     const { name, input } = askPerson(MONTH);
     const target = await ask(
       calls(delegate(calls({ name, input: { ...input, person: "Jay" } }), agentId)),
@@ -170,10 +172,16 @@ describe("what waits", () => {
     );
     await untilWaiting(target, "request");
     const [mine] = (await inboxOf(owner, target)).waiting;
-    const [his] = (await inboxOf(jay, target)).waiting;
-    expect(his?.card.id).toBe(mine?.card.id);
+    const named = (await inboxOf(jay, target)).waiting;
     expect(mine?.thread).toMatchObject({ id: target.conversationId, agentId: boss });
-    expect(his?.thread).toMatchObject({ id: his?.card.conversationId, agentId });
+    expect(named).toMatchObject([
+      { card: { id: mine?.card.id }, thread: { id: mine?.card.conversationId, agentId } },
+    ]);
+
+    const other = await ask(calls(delegate(calls(askPerson(MONTH)), agentId)), boss);
+    await untilWaiting(other, "request");
+    await expect(waitingFor(owner, target)).resolves.toHaveLength(2);
+    await expect(waitingFor(jay, target)).resolves.toEqual([mine?.card.id]);
   });
 });
 
