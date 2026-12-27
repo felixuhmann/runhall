@@ -107,22 +107,30 @@ describe.concurrent("tools for issues", () => {
     const { workspaceId, start } = await team();
     await addIssue(mira, workspaceId, { title: "Checkout is late", body: "The bank waits." });
     await addIssue(mira, workspaceId, { title: "New logo", assigneeId: jay.id });
-    const target = await start(true, [find("checkout"), find("#2"), find(), find("zeppelin")]);
+    const target = await start(true, [
+      find("checkout"),
+      find("#2"),
+      find(" "),
+      find("zeppelin"),
+      find("check\u0007out"),
+    ]);
     await expect(results(target)).resolves.toEqual([
       "- [FOR-1 Checkout is late](issue:1) The bank waits.",
       "- [FOR-2 New logo](issue:2) Send it.",
       expect.stringMatching(/^- \[FOR-2 New logo\].*\n- \[FOR-1 Checkout is late\]/u),
       "It found no issues.",
+      "This contains characters that cannot be saved.",
     ]);
     await expect(lookupsIn(target)).resolves.toEqual([
       { kind: "issues", query: "checkout", found: 1 },
       { kind: "issues", query: "#2", found: 1 },
       { kind: "issues", query: null, found: 2 },
       { kind: "issues", query: "zeppelin", found: 0 },
+      { kind: "issues", query: "check\u0007out", found: 0 },
     ]);
   });
 
-  it("read an issue by any spelling of its key, also with an old prefix, and none in Trash", async () => {
+  it("read an issue by any spelling of its key, and say why there is none", async () => {
     const { workspaceId, start } = await team();
     await addIssue(jay, workspaceId, {
       title: "Checkout is late",
@@ -132,11 +140,17 @@ describe.concurrent("tools for issues", () => {
     });
     await addIssue(mira, workspaceId);
     await mira.ask(endpoints.trashIssue, { workspaceId, number: "2" }, null);
-    const names = ["FOR-1", "for-1", "OLD-1", "#1", "1", "FOR-2", "FOR-99", "Checkout"];
-    const target = await start(true, names.map(open));
+    const names = ["FOR-1", " for-1", "#1", "1"];
+    const missing = ["for-2", "99"];
+    const unknown = ["ENG-1", "Q3-2027", "Checkout", ""];
+    const target = await start(true, [...names, ...missing, ...unknown].map(open));
     await expect(results(target)).resolves.toEqual([
-      ...names.slice(0, 5).map(() => "The bank waits."),
-      ...names.slice(5).map((name) => `There is no issue “${name}”. Name it like FOR-12.`),
+      ...names.map(() => "The bank waits."),
+      "There is no issue FOR-2. It may be in Trash.",
+      "There is no issue FOR-99. It may be in Trash.",
+      ...unknown.map(
+        (name) => `“${name}” is not a key. Name the issue like FOR-12, or look with find_issues.`,
+      ),
     ]);
     const log = JSON.stringify((await stored(workspaceId)).log);
     for (const part of [`"createdBy":"Jay Park"`, `"priority":"high"`, `"due":"2027-01-05"`]) {
@@ -184,16 +198,16 @@ describe.concurrent("tools for issues", () => {
     );
     const name = { number: 1, key: "FOR-1", title: "Send the invoice" };
     await expect(changesIn(target)).resolves.toEqual([
-      { kind: "issue", isNew: true, text: "Created FOR-1 “Send the invoice”.", issue: name },
+      { kind: "issue", did: "created", text: "Created FOR-1 “Send the invoice”.", issue: name },
       {
         kind: "issue",
-        isNew: false,
+        did: "changed",
         text: "Changed FOR-1: status To do → In review, priority No priority → High, assignee Jay Park → Nobody, description.",
         issue: name,
       },
       {
         kind: "issue",
-        isNew: false,
+        did: "changed",
         text: "FOR-1 is already so. Nothing was changed.",
         issue: null,
       },
@@ -209,12 +223,16 @@ describe.concurrent("tools for issues", () => {
 
   it("save nothing of a call when one thing in it is wrong", async () => {
     const { workspaceId, start } = await team();
-    await addIssue(mira, workspaceId, { title: "Invoice", body: "Send it." });
+    await addIssue(mira, workspaceId, { assigneeId: jay.id });
     const status = { status: "done", priority: "high" };
     const wrong: Array<[object, string]> = [
       [
         { ...status, assignee: "Kim" },
         "There is no member called “Kim”. The members are Mira, Jay Park, and Sam. Nothing was saved.",
+      ],
+      [
+        { ...status, assignee: "" },
+        "There is no member called “”. The members are Mira, Jay Park, and Sam. Nothing was saved.",
       ],
       [{ ...status, due: "soon" }, "due must be a day such as 2027-01-05. Nothing was saved."],
       [{ ...status, title: " " }, "Enter a title. Nothing was saved."],
@@ -222,7 +240,7 @@ describe.concurrent("tools for issues", () => {
         { ...status, edits: [{ old: "Sent", new: "Paid" }] },
         "The old text of edit 1 is not in the issue, which may have changed since you read it. An old text has to be exact, with its quotes, dashes and spaces. Read the issue again. Nothing was saved.",
       ],
-      [{}, "Give at least one thing to change. Nothing was saved."],
+      [{}, "FOR-1 is already so. Nothing was changed."],
     ];
     const target = await start(true, [
       ...wrong.map(([input]) => change("FOR-1", input)),
@@ -233,10 +251,15 @@ describe.concurrent("tools for issues", () => {
     const said = (await changesIn(target)).map((it) => it?.kind === "issue" && it.text);
     expect(said.slice(0, wrong.length + 1)).toEqual([
       ...wrong.map(([, sentence]) => sentence),
-      "There is no issue “FOR-9”. Name it like FOR-12. Nothing was saved.",
+      "There is no issue FOR-9. It may be in Trash. Nothing was saved.",
     ]);
     const issue = await issueNow(mira, workspaceId, 1);
-    expect(issue).toMatchObject({ title: "Invoice", status: "todo", priority: "none" });
+    expect(issue).toMatchObject({
+      title: "Invoice",
+      status: "todo",
+      priority: "none",
+      assignee: { name: "Jay Park" },
+    });
     expect(kindsOf(issue)).toEqual(["created"]);
     const { issues } = await mira.ask(endpoints.issues, { workspaceId }, { since: null });
     expect(issues).toHaveLength(1);

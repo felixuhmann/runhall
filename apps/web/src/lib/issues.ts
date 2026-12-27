@@ -122,6 +122,7 @@ export function mergeIssues(known: IssueList | undefined, answer: IssueList): Is
   return {
     cursor: answer.cursor,
     all: true,
+    issuePrefix: answer.issuePrefix,
     issues: [...issues.values()].toSorted((one, other) => other.number - one.number),
     gone: [],
   };

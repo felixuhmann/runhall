@@ -297,8 +297,8 @@ export function changeBy({ tool, output }: { tool: string; output: unknown }): C
   }
   if (tool === "create_issue" || tool === "change_issue") {
     const saved = changedIssue.safeParse(output).data;
-    const isNew = tool === "create_issue";
-    return { kind: "issue", isNew, ...(saved ?? { text: String(output), issue: null }) };
+    const did = tool === "create_issue" ? "created" : "changed";
+    return { kind: "issue", did, ...(saved ?? { text: String(output), issue: null }) };
   }
   if (tool === "organize_thread") {
     // Words alone say why it never ran.

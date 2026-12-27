@@ -18,7 +18,7 @@ import type {
 import { canManageAccess } from "../domain/access.ts";
 import { daysLeft, nextRevision } from "../domain/page.ts";
 import { snippetOf } from "../domain/search.ts";
-import { authorOf } from "../repositories/actor-records.ts";
+import { authorOf, byPerson } from "../repositories/actor-records.ts";
 import type { Reader as ThreadReader } from "../repositories/database.ts";
 import type { Signer } from "../repositories/actor-records.ts";
 import type { Wanted } from "../repositories/passages.ts";
@@ -225,8 +225,6 @@ export function movePage(
     return listed(entry);
   });
 }
-
-export const byPerson = ({ id }: Reader): Signer => ({ id, runId: null });
 
 /** Needs the lock on the page, and the row as it is under it. */
 export async function saveText(

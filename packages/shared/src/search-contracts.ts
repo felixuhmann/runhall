@@ -9,6 +9,7 @@ export type IssueMatch = z.infer<typeof issueMatch>;
 /** The best match first in each list. */
 export const searchResults = z.object({
   pages: z.array(pageMatch),
+  issuePrefix: z.string(),
   issues: z.array(issueMatch),
   threads: z.array(threadMatch),
 });

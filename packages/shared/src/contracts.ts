@@ -603,7 +603,7 @@ export const change = z.discriminatedUnion("kind", [
   /** `issue` is null when nothing was saved. The words say what was, or why not. */
   z.object({
     kind: z.literal("issue"),
-    isNew: z.boolean(),
+    did: z.enum(["created", "changed"]),
     text: z.string(),
     issue: issueName.nullable(),
   }),

@@ -5,6 +5,7 @@ export interface Signer {
   id: string;
   runId: string | null;
 }
+export const byPerson = ({ id }: { id: string }): Signer => ({ id, runId: null });
 
 export const actorFields = {
   name: true,

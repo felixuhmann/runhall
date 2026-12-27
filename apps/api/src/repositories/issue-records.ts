@@ -115,6 +115,23 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
       return { cursor, rows };
     },
 
+    prefix: async () => {
+      const { issuePrefix } = await tx.workspace.findUniqueOrThrow({
+        where: { id: workspaceId },
+        select: { issuePrefix: true },
+      });
+      return issuePrefix;
+    },
+
+    /** Whoever wrote the first version, which is never replaced. */
+    createdBy: async (issueId: string) => {
+      const { author } = await tx.issueRevision.findFirstOrThrow({
+        where: { workspaceId, issueId, number: 1 },
+        select: { author: { select: actorFields } },
+      });
+      return nameOf(author);
+    },
+
     newest: (limit: number) =>
       tx.$queryRaw<Array<SummaryRow>>`
         SELECT ${summary} FROM ${current}

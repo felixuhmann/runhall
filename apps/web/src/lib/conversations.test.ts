@@ -545,15 +545,20 @@ describe("the messages of a conversation", () => {
       { kind: "issues" as const, query: "checkout", found: 1 },
       { kind: "issue" as const, issue, isDone: true },
     ];
-    const saved = (isNew: boolean, isSaved = true) => ({
+    const saved = (did: "created" | "changed", isSaved = true) => ({
       kind: "result" as const,
       position: 4,
-      change: { kind: "issue" as const, isNew, text: "Saved.", issue: isSaved ? issue : null },
+      change: { kind: "issue" as const, did, text: "Saved.", issue: isSaved ? issue : null },
     });
     expect(
-      summaryOf([step(3, { lookups: looked }), saved(true), saved(false), saved(false, false)]),
+      summaryOf([
+        step(3, { lookups: looked }),
+        saved("created"),
+        saved("changed"),
+        saved("changed", false),
+      ]),
     ).toBe("Searched once, read 1 issue, created 1 issue, and changed 1 issue");
-    expect(summaryOf([saved(false, false)])).toBe("Worked on this");
+    expect(summaryOf([saved("changed", false)])).toBe("Worked on this");
     expect(summaryOf([{ kind: "summary", text: "So far", count: 2 }])).toBe("Worked on this");
   });
 

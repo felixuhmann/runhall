@@ -346,15 +346,13 @@ export function summaryOf(work: Array<Work>): string {
   const written = new Set(
     changes.flatMap((change) => (change.kind === "page" && change.page ? [change.page.id] : [])),
   ).size;
-  const saved = (isNew: boolean) =>
+  const saved = (did: "created" | "changed") =>
     new Set(
       changes.flatMap((change) =>
-        change.kind === "issue" && change.isNew === isNew && change.issue
-          ? [change.issue.number]
-          : [],
+        change.kind === "issue" && change.did === did && change.issue ? [change.issue.number] : [],
       ),
     ).size;
-  const [created, changed] = [saved(true), saved(false)];
+  const [created, changed] = [saved("created"), saved("changed")];
   const threads = (isNew: boolean) =>
     new Set(
       changes.flatMap((change) =>

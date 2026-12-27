@@ -14,13 +14,13 @@ import { workEvent } from "../domain/issue.ts";
 import type { WorkEvent } from "../domain/issue.ts";
 import { daysLeft, nextRevision } from "../domain/page.ts";
 import { snippetOf } from "../domain/search.ts";
+import { byPerson } from "../repositories/actor-records.ts";
 import type { Signer } from "../repositories/actor-records.ts";
 import type { Reader as ThreadReader } from "../repositories/database.ts";
 import type { Wanted } from "../repositories/passages.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { enter, enterAs } from "./gate.ts";
 import type { Entry } from "./gate.ts";
-import { byPerson } from "./pages.ts";
 import { Problem } from "./problem.ts";
 import type { Actor, Runtime } from "./runtime.ts";
 
@@ -32,7 +32,7 @@ interface Target {
 export type IssueRow = NonNullable<Awaited<ReturnType<WorkspaceRecords["issues"]["find"]>>>;
 type SummaryRow = Awaited<ReturnType<WorkspaceRecords["issues"]["changed"]>>["rows"][number];
 
-export const toSummary = ({
+const toSummary = ({
   id,
   number,
   title,
@@ -42,7 +42,7 @@ export const toSummary = ({
   dueOn,
 }: SummaryRow): IssueSummary => ({ id, number, title, status, priority, assignee, dueOn });
 
-export const describeIssue = async (
+const describeIssue = async (
   { records }: Pick<Entry, "records">,
   row: IssueRow,
 ): Promise<Issue> => ({
@@ -76,11 +76,11 @@ export function searchIssues(
   query: string,
   wanted: Wanted,
   length: number,
-): Promise<Array<IssueMatch>> {
+): Promise<{ issuePrefix: string; issues: Array<IssueMatch> }> {
   return enterAs(database, workspaceId, reader, async ({ records: { issues }, workspace }) => {
-    const key = readIssueKey(query);
-    const isKey = key?.prefix === workspace.issuePrefix || query.trim().startsWith("#");
-    const named = key && isKey ? await issues.find({ number: key.number }) : null;
+    const { issuePrefix } = workspace;
+    const number = readIssueKey(query, issuePrefix);
+    const named = number === null ? null : await issues.find({ number });
     const exact = named?.trashedAt ? null : named;
     const found = (await issues.search(wanted, SEARCH_LIMIT)).map((row) => ({
       ...toSummary(row),
@@ -88,20 +88,21 @@ export function searchIssues(
       isExact: row.id === exact?.id,
     }));
     if (!exact) {
-      return found;
+      return { issuePrefix, issues: found };
     }
     const first = found.find(({ isExact }) => isExact) ?? {
       ...toSummary(exact),
       snippet: snippetOf(exact.body, [], length),
       isExact: true,
     };
-    return [first, ...found.filter(({ isExact }) => !isExact)].slice(0, SEARCH_LIMIT);
+    const others = found.filter(({ isExact }) => !isExact);
+    return { issuePrefix, issues: [first, ...others].slice(0, SEARCH_LIMIT) };
   });
 }
 
 /** Needs either workspace lock, so that nobody chosen here can go in between. */
-async function checkAssignee(records: WorkspaceRecords, userId: string | null) {
-  if (userId !== null && !(await records.member(userId))) {
+async function checkAssignee(records: WorkspaceRecords, userId: string) {
+  if (!(await records.member(userId))) {
     throw new Problem("invalid");
   }
 }
@@ -115,11 +116,12 @@ export function listIssues(
   return enter(
     database,
     { userId: actor.id, workspaceId, isSnapshot: true },
-    async ({ records }) => {
+    async ({ records, workspace: { issuePrefix } }) => {
       const { cursor, rows } = await records.issues.changed(since);
       return {
         cursor,
         all: since === null,
+        issuePrefix,
         issues: rows.filter(({ trashedAt }) => !trashedAt).map(toSummary),
         gone: rows.filter(({ trashedAt }) => trashedAt).map(({ id }) => id),
       };
@@ -147,7 +149,9 @@ export function createIssue(
     if (known) {
       return describeIssue(entry, known);
     }
-    await checkAssignee(entry.records, input.assigneeId);
+    if (input.assigneeId !== null) {
+      await checkAssignee(entry.records, input.assigneeId);
+    }
     return describeNow(entry, await issues.create(byPerson(actor), input));
   });
 }
@@ -235,7 +239,9 @@ function changeAsSeen(
     if (isStale(row)) {
       throw new Problem("changed_elsewhere");
     }
-    await checkAssignee(records, wished.assigneeId ?? null);
+    if (wished.assigneeId) {
+      await checkAssignee(records, wished.assigneeId);
+    }
     await savePlannedChange(records, byPerson(actor), plan);
     return describeNow(entry, number);
   });

@@ -74,10 +74,15 @@ describe.concurrent("search", () => {
   it("follows a new prefix, and leaves the old one to the words", async () => {
     const workspaceId = await found(ana);
     await addIssue(ana, workspaceId, LATE);
+    const list = (since: string | null) => ana.ask(endpoints.issues, { workspaceId }, { since });
+    const { cursor, issuePrefix: before } = await list(null);
+    expect(before).toBe("FOR");
     const { name, timeZone } = await ana.ask(endpoints.workspace, { workspaceId }, null);
     await ana.ask(endpoints.editWorkspace, { workspaceId }, { name, timeZone, issuePrefix: "FRM" });
-    const { issues } = await search(workspaceId, "FRM-1");
+    await expect(list(cursor)).resolves.toMatchObject({ issuePrefix: "FRM" });
+    const { issues, issuePrefix } = await search(workspaceId, "FRM-1");
     expect(issues).toMatchObject([{ number: 1, isExact: true }]);
+    expect(issuePrefix).toBe("FRM");
     // Without words that fit, it says how the text begins.
     expect(issues.map(words)).toEqual([LATE.body]);
     await expect(issuesFor(workspaceId, "FOR-1")).resolves.toEqual([]);

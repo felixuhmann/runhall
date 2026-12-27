@@ -27,6 +27,7 @@ const mira = { userId: "mira", name: "Mira" };
 const answer = (rest: Partial<IssueList>): IssueList => ({
   cursor: "20",
   all: false,
+  issuePrefix: "FOR",
   issues: [],
   gone: [],
   ...rest,
@@ -38,14 +39,18 @@ describe("the list", () => {
   it("puts what changed in its place, adds what is new and drops what is gone", () => {
     const merged = mergeIssues(
       known,
-      answer({ issues: [issue(4), issue(2, { title: "New" })], gone: ["id-1", "id-9"] }),
+      answer({
+        issuePrefix: "FRM",
+        issues: [issue(4), issue(2, { title: "New" })],
+        gone: ["id-1", "id-9"],
+      }),
     );
     expect(merged.issues.map(({ number, title }) => [number, title])).toEqual([
       [4, "Issue 4"],
       [3, "Issue 3"],
       [2, "New"],
     ]);
-    expect(merged).toMatchObject({ cursor: "20", all: true, gone: [] });
+    expect(merged).toMatchObject({ cursor: "20", all: true, issuePrefix: "FRM", gone: [] });
   });
 
   it("does not change when the same rows come again", () => {
