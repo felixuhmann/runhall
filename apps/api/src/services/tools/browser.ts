@@ -22,6 +22,22 @@ export async function contactComputer(
   const { host, thread } = placeIn(context);
   const place = placeOf(thread);
   const { signal, markSent } = context;
+  const finish = async (answer: Response, home: Date) =>
+    answer.ok ? receive(answer, home) : failed(await refusalIn(answer));
+  if (!action || action.action === "read" || action.action === "look") {
+    if (!(await markSent(null))) {
+      return null;
+    }
+    const reached = await reach(
+      host,
+      place,
+      action ? { method: "POST", path, json: action } : { method: "GET", path },
+      signal,
+    );
+    return "off" in reached
+      ? failed(whyOffText(reached.off))
+      : finish(reached.answer, reached.computer.home);
+  }
   const computer = await wake(host, place, signal);
   if ("problem" in computer) {
     return failed(whyOffText(computer.problem));
@@ -29,31 +45,15 @@ export async function contactComputer(
   if (!(await markSent({ computerId: computer.id }))) {
     return null;
   }
-  let answer: Response;
-  let home = computer.home;
-  if (!action || action.action === "read" || action.action === "look") {
-    const reached = await reach(
-      host,
-      place,
-      action ? { method: "POST", path, json: action } : { method: "GET", path },
-      signal,
-    );
-    if ("off" in reached) {
-      return failed(whyOffText(reached.off));
-    }
-    answer = reached.answer;
-    home = reached.computer.home;
-  } else {
-    if (path.startsWith("/runs/")) {
-      context.mouse.computer = computer;
-    }
-    answer = await sendTo(host, computer, "POST", path, { json: action, signal });
-    if (isNobody(answer)) {
-      await answer.body?.cancel();
-      return failed("The computer went to sleep. Nothing happened. Open the page again.");
-    }
+  if (path.startsWith("/runs/")) {
+    context.mouse.computer = computer;
   }
-  return answer.ok ? receive(answer, home) : failed(await refusalIn(answer));
+  const answer = await sendTo(host, computer, "POST", path, { json: action, signal });
+  if (isNobody(answer)) {
+    await answer.body?.cancel();
+    return failed("The computer went to sleep. Nothing happened. Open the page again.");
+  }
+  return finish(answer, computer.home);
 }
 
 function site(url: string) {
