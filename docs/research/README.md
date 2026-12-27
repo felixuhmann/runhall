@@ -10,6 +10,8 @@ See [Conductor’s multiplayer chats and subscriptions](conductor.md) for the AP
 
 See [sharing completed threads and moving between computers](thread-sharing.md) for the Codex, Claude Code, Gemini and T3 Code review.
 
+See [what other agent products teach us](agent-products.md) for approvals, notes, connections and computers in the code of 16 projects.
+
 See [one workspace gateway for local harnesses](mcp-gateway.md) for the comparison with T3 Code and the proposed access model.
 
 ## The first thing to prove
