@@ -19,8 +19,15 @@ const ROLES: Record<string, string> = {
 
 const nameOf = ({ role, name }: { role: string; name: string }) => {
   const what = ROLES[role] ?? role;
-  return name ? `the ${what} “${name}”` : `a ${what} without a name`;
+  return name
+    ? `the ${what} “${name}”`
+    : `${/^[aeiou]/u.test(what) ? "an" : "a"} ${what} without a name`;
 };
+
+/** Enough of a long entry to see what it is. */
+const VALUE_LENGTH = 500;
+const quoted = (value: string) =>
+  value.length > VALUE_LENGTH ? `“${value.slice(0, VALUE_LENGTH)}…” (shortened)` : `“${value}”`;
 
 function describe(action: RecordedAction): string {
   if (action.kind === "navigate") {
@@ -35,15 +42,15 @@ function describe(action: RecordedAction): string {
         ? `Type something hidden into ${target}`
         : action.value === ""
           ? `Empty ${target}`
-          : `Type “${action.value}” into ${target}`;
+          : `Type ${quoted(action.value)} into ${target}`;
     case "choose":
       return action.value === null
         ? `Choose something hidden in ${target}`
-        : `Choose “${action.value}” in ${target}`;
+        : `Choose ${quoted(action.value)} in ${target}`;
     case "check":
       return `${action.checked ? "Tick" : "Untick"} ${target}`;
     case "upload":
-      return `Upload “${action.value}” with ${target}`;
+      return `Upload ${quoted(action.value)} with ${target}`;
     case "press":
       return `Press ${action.key} on ${target}`;
   }

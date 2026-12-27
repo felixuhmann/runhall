@@ -54,10 +54,10 @@ export const draftInput = z.object({
 
 export const readStoredDraft = (stored: unknown) => skillDraft.parse(stored);
 
-/** Enough of a long entry to see what it is. */
-const VALUE_LENGTH = 500;
-
-/** In JSON, so that no text from a page can look like the end of the recording. */
+/**
+ * In JSON, so that no text from a page can look like the end of the recording. The address of a page
+ * stands once, before the first thing done there or in the line that opens it.
+ */
 export const draftPrompt = ({
   actions,
   page,
@@ -72,8 +72,8 @@ export const draftPrompt = ({
   JSON.stringify(
     {
       recording: actions.map(({ url, text: did }, index) => ({
-        ...(url !== actions[index - 1]?.url && { page: url }),
-        did: did.slice(0, VALUE_LENGTH).toWellFormed(),
+        ...(url !== actions[index - 1]?.url && did !== "Open " + url && { page: url }),
+        did,
       })),
       lastPage: page,
       ...(answer && { question, answer }),

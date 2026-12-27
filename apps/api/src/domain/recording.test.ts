@@ -19,6 +19,7 @@ it("says what someone did by what the elements say", () => {
     { kind: "upload", url, target: { role: "input", name: "" }, value: "a.csv" },
     { kind: "press", url, target: field, key: "Enter" },
     { kind: "click", url, target: { role: "a", name: "Help" } },
+    { kind: "click", url, target: { role: "div", name: "" } },
     { kind: "navigate", url: "chrome-error:" },
   ];
   expect(linesOf(actions).map(({ text }) => text)).toEqual([
@@ -33,8 +34,17 @@ it("says what someone did by what the elements say", () => {
     "Upload “a.csv” with a field without a name",
     "Press Enter on the field “Name”",
     "Click the link “Help”",
+    "Click an element without a name",
     "Open a page without an address",
   ]);
+});
+
+it("cuts a long entry, says so and still names the field", () => {
+  const target = { role: "input", name: "Shipping directions" };
+  const [line] = linesOf([{ kind: "type", url, target, value: "x".repeat(1200) }]);
+  expect(line?.text).toBe(
+    `Type “${"x".repeat(500)}…” (shortened) into the field “Shipping directions”`,
+  );
 });
 
 it("counts pages that open by themselves as nothing shown", () => {
