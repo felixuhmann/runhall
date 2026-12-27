@@ -196,9 +196,12 @@ test("a change that is refused says so, wherever its author is by then", async (
   const change = await delayAnswer(ana, "PATCH", "**/issues/1");
   await pick(ana, "Low");
   await change.arrived;
+  const menu = ana.getByRole("menu");
+  await expect(menu).toHaveCount(0);
   await open(ana, "Priority");
-  await ana.getByRole("menu").press("Escape");
-  await expect(ana.getByRole("menu")).toHaveCount(0);
+  await expect(menu).toBeFocused();
+  await ana.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
   change.release();
   const refusal = "Mira Klein set priority to High. Your change was not saved.";
   await expect(properties(ana).getByRole("alert")).toHaveText(refusal);
