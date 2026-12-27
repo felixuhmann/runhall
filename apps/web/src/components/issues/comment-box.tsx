@@ -3,20 +3,18 @@ import type { Issue } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import type { LucideIcon } from "lucide-react";
 import { X } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
-import type { KeyboardEvent, ReactNode, RefObject } from "react";
-import { flushSync } from "react-dom";
+import { useEffect, useRef, useState } from "react";
+import type { RefObject } from "react";
 import { PendingButton } from "@/components/buttons";
+import { useTypedMenu } from "@/components/chat/typed-menu";
 import { ErrorText } from "@/components/feedback";
 import { PersonAvatar } from "@/components/names";
 import { Button } from "@/components/ui/button";
-import { Command, CommandItem, CommandList } from "@/components/ui/command";
 import { InputGroup, InputGroupAddon, InputGroupTextarea } from "@/components/ui/input-group";
-import { Popover, PopoverContent } from "@/components/ui/popover";
 import { useShell } from "@/hooks/use-shell";
 import { codeOf } from "@/lib/api";
-import { mentionAt, newDraft, offered, toStored, withPick } from "@/lib/comments";
-import type { CommentDraft, CommentDrafts, Named } from "@/lib/comments";
+import { mentionAt, newDraft, offered, rewrite, toStored, wordsFor } from "@/lib/comments";
+import type { CommentDraft, CommentDrafts } from "@/lib/comments";
 import { explain } from "@/lib/messages";
 import { peopleQuery, useIssueChange } from "@/lib/queries";
 
@@ -74,7 +72,7 @@ export function CommentBox({
     setProblem(null);
     drafts.set(name, next.text.trim() && next.text !== first.text ? next : null);
   };
-  const mentions = useMentions(draft, write, input);
+  const { inputProps, menu } = useMentionMenu(draft, write, input);
   const save = useIssueChange(workspace.id, number, ({ id, body }: { id: string; body: string }) =>
     send(id, body),
   );
@@ -107,26 +105,31 @@ export function CommentBox({
   const refused = problem ?? (save.error ? explainComment(save.error) : null);
   return (
     <form
-      className="grid gap-2 text-foreground"
+      className="relative grid gap-2 text-foreground"
       onSubmit={(event) => {
         event.preventDefault();
         submit();
       }}
     >
+      {menu}
       <InputGroup>
         <InputGroupTextarea
-          {...mentions.inputProps}
+          {...inputProps}
           ref={input}
           aria-label={label}
           placeholder="Write a comment, or @ to mention a teammate"
           value={draft.text}
           readOnly={save.isPending}
+          onChange={(event) => {
+            inputProps.onChange(event);
+            write(rewrite(draft, event.target.value));
+          }}
           onKeyDown={(event) => {
             if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
               event.preventDefault();
               submit();
             } else {
-              mentions.onKeyDown(event);
+              inputProps.onKeyDown(event);
             }
           }}
         />
@@ -151,170 +154,48 @@ export function CommentBox({
           </PendingButton>
         </InputGroupAddon>
       </InputGroup>
-      {mentions.list}
       {refused ? <ErrorText>{refused}</ErrorText> : null}
     </form>
   );
 }
 
-/** Offers teammates while someone types `@` and a name. The name stays in the text. */
-function useMentions(
+/** Offers teammates while someone types `@` and a name. */
+function useMentionMenu(
   draft: CommentDraft,
   write: (draft: CommentDraft) => void,
   input: RefObject<HTMLTextAreaElement | null>,
 ) {
   const { me, workspace } = useShell();
-  const id = useId();
-  const [caret, setCaret] = useState(0);
-  const [isFocused, setIsFocused] = useState(false);
-  const [chosen, setChosen] = useState("");
-  /** Where the @ is whose list someone closed with Escape. */
-  const [closed, setClosed] = useState<number | null>(null);
-  const at = isFocused ? mentionAt(draft.text, caret) : null;
-  const typed = at && at.start !== closed ? at : null;
-  const { data, error } = useQuery({
-    ...peopleQuery(workspace.id),
-    enabled: typed !== null,
-  });
-  const people = typed
-    ? offered(
-        typed.letters,
-        (data?.members ?? []).filter(({ userId }) => userId !== me.user.id),
-      )
-    : null;
-  const current = people?.find(({ userId }) => userId === chosen) ?? people?.[0];
-  const pick = (person: Named) => {
-    if (!typed) {
-      return;
-    }
-    const { caret: end, ...next } = withPick(draft, typed, person);
-    // The next key can come at once, so the text and the caret change together.
-    flushSync(() => {
-      write({ ...draft, ...next });
-      setCaret(end);
-    });
-    input.current?.focus();
-    input.current?.setSelectionRange(end, end);
-  };
-  return {
-    inputProps: {
-      onChange: ({ target }: { target: HTMLTextAreaElement }) => {
-        write({ ...draft, text: target.value });
-        setCaret(target.selectionStart);
-        setChosen("");
-        if (closed !== null && target.value[closed] !== "@") {
-          setClosed(null);
-        }
-      },
-      onSelect: ({ currentTarget }: { currentTarget: HTMLTextAreaElement }) => {
-        setCaret(currentTarget.selectionStart);
-      },
-      onFocus: () => {
-        setIsFocused(true);
-      },
-      onBlur: () => {
-        setIsFocused(false);
-      },
-      "aria-autocomplete": "list" as const,
-      ...(people && { "aria-controls": id }),
-    },
-    onKeyDown: (event: KeyboardEvent) => {
-      if (!people || event.nativeEvent.isComposing) {
-        return;
+  const { data, isPending, error } = useQuery(peopleQuery(workspace.id));
+  const members = data?.members ?? [];
+  return useTypedMenu({
+    input,
+    text: draft.text,
+    typedAt: mentionAt,
+    label: "Teammates",
+    isPending,
+    find: (letters) => {
+      const others = members.filter(({ userId }) => userId !== me.user.id);
+      const people = offered(letters, others)?.map((person) => ({ ...person, id: person.userId }));
+      if (people?.length === 0) {
+        return error ? explain(error) : "No matching teammate.";
       }
-      if (event.key === "Escape") {
-        setClosed(typed?.start ?? null);
-      } else if (current && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
-        const step = event.key === "ArrowDown" ? 1 : -1;
-        const next = (people.indexOf(current) + step + people.length) % people.length;
-        setChosen(people[next]?.userId ?? "");
-      } else if (current && !event.shiftKey && (event.key === "Enter" || event.key === "Tab")) {
-        pick(current);
-      } else {
-        return;
-      }
-      event.preventDefault();
-      event.stopPropagation();
+      return people ?? [];
     },
-    list: (
-      <Popover open={people !== null}>
-        <PopoverContent
-          anchor={input}
-          side="top"
-          align="start"
-          initialFocus={false}
-          finalFocus={false}
-          onMouseDown={(event) => {
-            // The text keeps the focus.
-            event.preventDefault();
-          }}
-        >
-          {people && current ? (
-            <Command
-              shouldFilter={false}
-              label="Teammates"
-              value={current.userId}
-              onValueChange={setChosen}
-            >
-              <CommandList id={id}>
-                {people.map((person) => (
-                  <Option
-                    key={person.userId}
-                    value={person.userId}
-                    input={input}
-                    isCurrent={person === current}
-                    onSelect={() => {
-                      pick(person);
-                    }}
-                  >
-                    <PersonAvatar name={person.name} />
-                    <span className="grid min-w-0">
-                      <span className="truncate">{person.name}</span>
-                      <span className="truncate text-xs text-muted-foreground">{person.email}</span>
-                    </span>
-                  </Option>
-                ))}
-              </CommandList>
-            </Command>
-          ) : (
-            <p role="status" className="text-muted-foreground">
-              {error ? explain(error) : data ? "No matching teammate." : "Looking up names…"}
-            </p>
-          )}
-        </PopoverContent>
-      </Popover>
+    wordsFor: (person) => wordsFor(person, members),
+    draw: ({ name, email }) => (
+      <span className="flex min-w-0 items-center gap-3">
+        <PersonAvatar name={name} />
+        <span className="grid min-w-0">
+          <span className="truncate font-medium">{name}</span>
+          <span className="truncate text-xs text-muted-foreground">{email}</span>
+        </span>
+      </span>
     ),
-  };
-}
-
-/** Tells a screen reader which one the keys are on, because the focus stays in the text. */
-function Option({
-  value,
-  input,
-  isCurrent,
-  onSelect,
-  children,
-}: {
-  value: string;
-  input: RefObject<HTMLTextAreaElement | null>;
-  isCurrent: boolean;
-  onSelect: () => void;
-  children: ReactNode;
-}) {
-  const item = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const box = input.current;
-    if (!isCurrent || !box || !item.current) {
-      return;
-    }
-    box.setAttribute("aria-activedescendant", item.current.id);
-    return () => {
-      box.removeAttribute("aria-activedescendant");
-    };
-  }, [input, isCurrent]);
-  return (
-    <CommandItem ref={item} value={value} onSelect={onSelect}>
-      {children}
-    </CommandItem>
-  );
+    onWrite: (text, person) => {
+      write(
+        rewrite(draft, text, person && { userId: person.userId, words: wordsFor(person, members) }),
+      );
+    },
+  });
 }

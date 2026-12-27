@@ -1,41 +1,44 @@
 import { replaceMentions } from "@company/shared";
 import type { Issue, IssueComment } from "@company/shared";
+import { formDraft } from "./leaving.ts";
 
 export interface Named {
   userId: string;
   name: string;
 }
-/** What someone writes, with `@Name` for each of `picks`, who stand in the order of the text. */
+interface Member extends Named {
+  email: string;
+}
+/** Someone who is mentioned, and the words that stand for them while someone writes. */
+interface Mention {
+  userId: string;
+  words: string;
+}
 export interface CommentText {
   text: string;
-  picks: Array<Named>;
+  mentions: Array<Mention>;
 }
 /** A comment that is not sent yet. `id` is the same for every try, so that they make one comment. */
 export interface CommentDraft extends CommentText {
   id: string;
 }
 
-export const newDraft = (): CommentDraft => ({ id: crypto.randomUUID(), text: "", picks: [] });
+export const newDraft = (): CommentDraft => ({ id: crypto.randomUUID(), text: "", mentions: [] });
 
 const inWord = /[\p{L}\p{N}_]/u;
 
 /** The name that someone types after `@`, or null while they write something else. */
 export function mentionAt(text: string, caret: number) {
   const start = text.lastIndexOf("@", caret - 1);
-  const letters = text.slice(start + 1, caret);
-  if (
-    caret === 0 ||
-    start === -1 ||
-    inWord.test(text[start - 1] ?? "") ||
-    /^\s|\n/u.test(letters)
-  ) {
+  const query = text.slice(start + 1, caret);
+  if (caret === 0 || start === -1 || inWord.test(text[start - 1] ?? "") || /^\s|\n/u.test(query)) {
     return null;
   }
-  return { start, letters };
+  return { start, query };
 }
 
 /** Whom to offer for these letters. Null once they can be nobody’s name and are only words. */
-export function offered<Person extends Named>(
+export function offered<Person extends { name: string }>(
   letters: string,
   people: Array<Person>,
 ): Array<Person> | null {
@@ -43,64 +46,68 @@ export function offered<Person extends Named>(
   return matching.length === 0 && /\s/u.test(letters) ? null : matching;
 }
 
-/** Where the picks stand. The first `@Name` belongs to the first pick with that name. */
-function placesOf({ text, picks }: CommentText) {
-  const left = picks.toSorted((one, other) => other.name.length - one.name.length);
-  const places: Array<Named & { start: number; end: number }> = [];
-  for (let start = text.indexOf("@"); start !== -1; start = text.indexOf("@", start + 1)) {
-    const index = left.findIndex(
-      ({ name }) =>
-        text.startsWith(name, start + 1) && !inWord.test(text[start + 1 + name.length] ?? ""),
+/** The words for a member. Of two people with one name, the email says which one it is. */
+export const wordsFor = ({ userId, name, email }: Member, people: Array<Named>) =>
+  people.some((other) => other.name === name && other.userId !== userId)
+    ? `@${name} (${email})`
+    : `@${name}`;
+
+/** Where someone is mentioned. The longest words come first, because others can begin them. */
+function placesOf({ text, mentions }: CommentText) {
+  const longest = mentions.toSorted((one, other) => other.words.length - one.words.length);
+  const places: Array<{ mention: Mention; start: number; end: number }> = [];
+  let start = text.indexOf("@");
+  while (start !== -1) {
+    const from = start;
+    const mention = longest.find(
+      ({ words }) => text.startsWith(words, from) && !inWord.test(text[from + words.length] ?? ""),
     );
-    const [pick] = index === -1 ? [] : left.splice(index, 1);
-    if (pick) {
-      places.push({ ...pick, start, end: start + 1 + pick.name.length });
+    const end = from + (mention?.words.length ?? 1);
+    if (mention) {
+      places.push({ mention, start, end });
     }
+    start = text.indexOf("@", end);
   }
   return places;
 }
 
-/** Puts a name where someone typed `@` and some letters, and tells where to write on. */
-export function withPick(
-  draft: CommentText,
-  { start, letters }: { start: number; letters: string },
-  { userId, name }: Named,
-): CommentText & { caret: number } {
-  const places = placesOf(draft);
-  const isBefore = (place: { start: number }) => place.start < start;
-  const rest = draft.text.slice(start + 1 + letters.length);
-  const words = `@${name}`;
-  return {
-    text: `${draft.text.slice(0, start)}${words}${/^\s/u.test(rest) ? "" : " "}${rest}`,
-    picks: [
-      ...places.filter(isBefore),
-      { userId, name },
-      ...places.filter((place) => !isBefore(place)),
-    ].map((pick) => ({ userId: pick.userId, name: pick.name })),
-    caret: start + words.length + 1,
-  };
+/**
+ * The draft with other text, and with `picked` if someone was just picked. Whoever no longer stands
+ * in the text is not mentioned from then on, also when their name comes back. An emptied draft is
+ * another comment, so that it never changes one that arrived without an answer.
+ */
+export function rewrite(draft: CommentDraft, text: string, picked?: Mention): CommentDraft {
+  if (!text.trim()) {
+    return { ...newDraft(), text };
+  }
+  const mentions = picked ? [...draft.mentions, picked] : draft.mentions;
+  const standing = new Set(placesOf({ text, mentions }).map(({ mention }) => mention));
+  return { ...draft, text, mentions: [...standing] };
 }
 
-/** What is saved, with `<person:ID>` for whoever was picked and is still named. */
+/** What is saved, with `<person:ID>` for whoever is mentioned. */
 export function toStored(draft: CommentText): string {
   let body = "";
   let from = 0;
-  for (const { userId, start, end } of placesOf(draft)) {
-    body += `${draft.text.slice(from, start)}<person:${userId}>`;
+  for (const { mention, start, end } of placesOf(draft)) {
+    body += `${draft.text.slice(from, start)}<person:${mention.userId}>`;
     from = end;
   }
   return body + draft.text.slice(from);
 }
 
 /** A saved comment as its author can change it. */
-export function toTyped(body: string, mentions: Array<Named>): CommentText {
-  const picks: Array<Named> = [];
-  const text = replaceMentions(body, (userId) => {
-    const name = mentions.find((person) => person.userId === userId)?.name ?? "";
-    picks.push({ userId, name });
-    return `@${name}`;
+export function toTyped(
+  { body, mentions: named }: Pick<IssueComment, "body" | "mentions">,
+  members: Array<Member>,
+): CommentText {
+  const people = [...members, ...named];
+  const mentions = named.map(({ userId, name }) => {
+    const member = members.find((it) => it.userId === userId);
+    return { userId, words: member ? wordsFor(member, people) : `@${name}` };
   });
-  return { text, picks };
+  const words = new Map(mentions.map((it) => [it.userId, it.words]));
+  return { text: replaceMentions(body ?? "", (userId) => words.get(userId) ?? ""), mentions };
 }
 
 export const commentsIn = ({ activity }: Pick<Issue, "activity">): Array<IssueComment> =>
@@ -111,6 +118,8 @@ export const commentsIn = ({ activity }: Pick<Issue, "activity">): Array<IssueCo
  * moves or comes back finds its words here. `onChange` hears whether there is any.
  */
 export class CommentDrafts {
+  /** All of them, for a `LeaveGuard`. Leaving never sends a comment. */
+  readonly all = formDraft();
   readonly #drafts = new Map<string, CommentDraft>();
   readonly #onChange: (isUnsaved: boolean) => void;
 
@@ -122,23 +131,15 @@ export class CommentDrafts {
 
   /** Null when nothing in the box would get lost. */
   set = (box: string, draft: CommentDraft | null) => {
-    const before = this.isUnsaved();
     if (draft) {
       this.#drafts.set(box, draft);
     } else {
       this.#drafts.delete(box);
     }
-    if (this.isUnsaved() !== before) {
-      this.#onChange(!before);
+    const [before, now] = [this.all.isUnsaved(), this.#drafts.size > 0];
+    this.all.set(now, [...this.#drafts.values()].map(({ text }) => text).join("\n\n"));
+    if (now !== before) {
+      this.#onChange(now);
     }
   };
-
-  isUnsaved = () => this.#drafts.size > 0;
-
-  unsavedText = () => [...this.#drafts.values()].map(({ text }) => text).join("\n\n");
-
-  /** Leaving never sends a comment. */
-  flush = () => Promise.resolve(!this.isUnsaved());
-
-  saveLast = () => !this.isUnsaved();
 }

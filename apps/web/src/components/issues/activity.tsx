@@ -108,9 +108,8 @@ export function Activity({ issue, drafts }: { issue: Issue; drafts: CommentDraft
               </Comment>
             </li>
           ) : (
-            // Two events can have the same moment, and they hold nothing that could mix up.
             // oxlint-disable-next-line react/no-array-index-key
-            <li key={`${line.at} ${index}`}>
+            <li key={index}>
               <EventLine line={line} />
             </li>
           ),

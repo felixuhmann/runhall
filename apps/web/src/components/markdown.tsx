@@ -20,6 +20,13 @@ function OutsideLink({ href, children }: { href: string; children: ReactNode }) 
   );
 }
 
+/** For text that is shown as it was written, such as code. */
+const withNames = (text: string, people: Array<Named>) =>
+  people.reduce(
+    (named, { userId, name }) => named.replaceAll(`<person:${userId}>`, () => `@${name}`),
+    text,
+  );
+
 const componentsFor = (workspaceId: string, people: Array<Named>): Components => ({
   a: ({ href = "", children }) => {
     const pageId = linkedPageId(href);
@@ -30,12 +37,17 @@ const componentsFor = (workspaceId: string, people: Array<Named>): Components =>
         </Link>
       );
     }
-    const person = people.find(({ userId }) => href.toLowerCase() === `person:${userId}`);
+    const person = people.find(({ userId }) => href === `person:${userId}`);
     if (person) {
       return <span className="font-medium">@{person.name}</span>;
     }
     return isOutside(href) ? <OutsideLink href={href}>{children}</OutsideLink> : children;
   },
+  code: ({ className, children }) => (
+    <code className={className}>
+      {typeof children === "string" ? withNames(children, people) : children}
+    </code>
+  ),
   img: ({ src, alt }) =>
     typeof src === "string" && isOutside(src) ? (
       <OutsideLink href={src}>Image: {alt || src}</OutsideLink>
@@ -72,11 +84,12 @@ export function Markdown({
 }) {
   const components = useMemo(() => componentsFor(workspaceId, people), [workspaceId, people]);
   const isQuick = useMemo(() => isQuickToRender(text), [text]);
+  const asWritten = () => <AsWritten text={withNames(text, people)} />;
   if (!isQuick) {
-    return <AsWritten text={text} />;
+    return asWritten();
   }
   return (
-    <Boundary resetKey={text} fallback={() => <AsWritten text={text} />}>
+    <Boundary resetKey={text} fallback={asWritten}>
       <div className="typeset min-w-0 wrap-anywhere">
         <ReactMarkdown
           remarkPlugins={[remarkGfm, remarkCallouts]}

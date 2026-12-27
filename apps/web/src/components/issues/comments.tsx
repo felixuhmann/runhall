@@ -1,10 +1,12 @@
 import { endpoints } from "@company/shared";
 import type { Issue, IssueComment } from "@company/shared";
+import { useQuery } from "@tanstack/react-query";
 import { Pencil, Reply, Save, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Confirm } from "@/components/confirm";
 import { CommentBox } from "@/components/issues/comment-box";
+import { Loading } from "@/components/feedback";
 import { Markdown } from "@/components/markdown";
 import { AuthorFace } from "@/components/author";
 import { RowMenu } from "@/components/row-menu";
@@ -15,7 +17,7 @@ import { call } from "@/lib/api";
 import { commentsIn, toTyped } from "@/lib/comments";
 import type { CommentDrafts } from "@/lib/comments";
 import { formatAgo, formatInstant } from "@/lib/messages";
-import { useIssueChange } from "@/lib/queries";
+import { peopleQuery, useIssueChange } from "@/lib/queries";
 
 /** A box that someone opened below a comment or in its place. */
 export interface OpenBox {
@@ -60,28 +62,35 @@ export function Box({
   onClosed,
 }: Omit<Boxes, "open" | "onDeleted"> & { box: OpenBox; onClosed?: () => void }) {
   const { workspace } = useShell();
+  const people = useQuery(peopleQuery(workspace.id));
   const target = { workspaceId: workspace.id, number: String(number) };
   const { kind, comment } = box;
-  const { id, by, body, mentions } = comment;
+  const { id, by } = comment;
   const close = () => {
     setOpen((open) => open.filter((it) => !isSame(it, box)));
     onClosed?.();
   };
   const shared = { number, drafts, name: `${kind} ${id}`, onSent: close, onCancel: close };
-  return kind === "reply" ? (
-    <CommentBox
-      {...shared}
-      isFocused
-      label={`Reply to ${by.name}`}
-      icon={Reply}
-      action="Reply"
-      send={(replyId, words) => sendComment(target, { id: replyId, parentId: id, body: words })}
-    />
+  if (kind === "reply") {
+    return (
+      <CommentBox
+        {...shared}
+        isFocused
+        label={`Reply to ${by.name}`}
+        icon={Reply}
+        action="Reply"
+        send={(replyId, words) => sendComment(target, { id: replyId, parentId: id, body: words })}
+      />
+    );
+  }
+  // Two people with one name are written differently, which only the list can tell.
+  return people.isPending ? (
+    <Loading />
   ) : (
     <CommentBox
       {...shared}
       isFocused
-      start={{ id, ...toTyped(body ?? "", mentions) }}
+      start={{ id, ...toTyped(comment, people.data?.members ?? []) }}
       label="Your comment"
       icon={Save}
       action="Save"
@@ -199,14 +208,21 @@ function OwnMenu({
 }) {
   const { workspace } = useShell();
   const [isDeleting, setIsDeleting] = useState(false);
+  const isEditing = useRef(false);
   const target = { workspaceId: workspace.id, number: String(number), commentId: id };
   const remove = useIssueChange<void>(workspace.id, number, () =>
     call(endpoints.deleteComment, target, null),
   );
   return (
     <>
-      <RowMenu name="your comment">
-        <DropdownMenuItem onClick={onEdit}>
+      {/* The box takes the focus, so the menu must not give it back. */}
+      <RowMenu name="your comment" finalFocus={() => !isEditing.current}>
+        <DropdownMenuItem
+          onClick={() => {
+            isEditing.current = true;
+            onEdit();
+          }}
+        >
           <Pencil />
           Edit
         </DropdownMenuItem>

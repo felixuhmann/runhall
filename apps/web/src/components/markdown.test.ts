@@ -63,13 +63,14 @@ describe("rendered Markdown", () => {
     ];
     const comment = {
       workspaceId: "w",
-      text: `Ask <person:${known}> or <person:${other}>. \`<person:${known}>\``,
+      text: `Ask <person:${known}> or <person:${other}>. \`<person:${known}>\`\n\n~~~js\nx = "<person:${known}>"\n~~~`,
       people: [{ userId: known, name: "**Al** <b>Bo</b>" }],
     };
     const html = renderToStaticMarkup(createElement(Markdown, comment));
     expect(html).toContain('<span class="font-medium">@**Al** &lt;b&gt;Bo&lt;/b&gt;</span>');
     expect(html).toContain(`or person:${other}.`);
-    expect(html).toContain(`<code>&lt;person:${known}&gt;</code>`);
+    expect(html).toContain("<code>@**Al** &lt;b&gt;Bo&lt;/b&gt;</code>");
+    expect(html).toContain('<code class="language-js">x = &quot;@**Al** &lt;b&gt;Bo');
   });
 
   it("keeps its headings below the title of the page", () => {
