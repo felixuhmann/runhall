@@ -261,7 +261,7 @@ flowchart LR
 
 **A tool without a rule has the default of its family.** All tools of Runhall are one family, which is On. A connected server will be another. The name of its tools in the rules begins with the ID of the server, so two servers with a tool of the same name never share an allowance.
 
-**Some tools have no choice or a smaller one.** Reading is On or Off and never asks, because it changes nothing and shows the agent only what it may open anyway. A few tools have no rule, because the work of an agent depends on them: `ask_person`, `tasks`, `list_agents` and `read_step`.
+**Some tools have no choice or a smaller one.** Reading is On or Off and never asks, because it changes nothing and shows the agent only what it may open anyway. A few tools have no rule, because the work of an agent depends on them: `ask_person`, `flag_result`, `tasks`, `list_agents` and `read_step`.
 
 [How a card survives crashes, Stop and other messages](agent-runs.md#asking-a-person) is part of the runs.
 
@@ -367,6 +367,34 @@ This is the sixth step of the [plan for agents](agents.md). It works for every t
 **An agent uses the same service.** The tool `organize_thread` calls it in the transaction of the call, signs as the agent and returns one sentence, which the model reads and the thread shows as a line. It is On until an editor chooses Ask or Off. On Ask, the card names the thread and the new name, time or owner, and whose place that owner takes. If any of it is different when someone allows it, nothing is changed. The model names a new owner by name, because it never sees IDs of people. The call and its card keep the ID, so another person of the same name gets nothing. A call for another thread takes the workspace for itself, so two agents that change each other’s threads take turns.
 
 **An agent knows what time it is for its person.** Each browser says its time zone when it opens the app (`PUT /api/me/time-zone`), and until then the zone of the workspace counts. The instructions name the date, the time and the zone of the person whose words began the run, without a name in a shared thread. They keep the time at which the worker took the run, so an endpoint can reuse what it read in earlier steps. The tool reads local times in the same zone.
+
+## Inbox
+
+This is the ninth step of the [plan for agents](agents.md).
+
+```mermaid
+flowchart LR
+    R[Open cards] --> W[Waiting for you, oldest first]
+    F[Results an agent flagged] --> N[News, newest first]
+    P[Paused work] --> N
+    W -->|decide, here or in the chat| X[Gone for every owner]
+    W -->|Later| S[Back when the snooze ends]
+    N -->|thread was open, or Mark as read| Y[Gone for this person]
+```
+
+**The inbox is a query, not a copy.** `inbox-records.ts` reads the open rows of `request`, the results of `flag_result` in `event`, and paused runs and tasks. So a card that someone decides in the chat is gone from every inbox at once, and nothing has to be kept in step. The only thing stored for it is `thread_read`, the time at which a person last had a thread open. It is a time and not a position, because work that pauses adds no event. The server sets it, and row-level security shows it to nobody else.
+
+**It belongs to the owners of the thread where the person asked.** `request_thread.is_origin` marks that thread when a card opens, because a task that has ended no longer leads there. Whoever the agent names in `ask_person` gets the card too, also without being an owner. If they cannot open the thread above, the entry names the thread of the agent. Others in the thread can decide in the chat, and it is not in their inbox. Row-level security leaves out every thread that a person cannot open.
+
+**Later is the snooze of the thread.** It counts for everyone in it, takes all entries of the thread along and brings them back at the chosen time. There is no second kind of putting off.
+
+**News need no answer.** An agent flags a result with one line of at most 140 characters, and the last one of each answer counts. The tool has no rule, because it only reaches people who can read the thread anyway. In a task it does nothing, because the answer goes back to the agent that asked. Paused work shows its reason, and a task that is stuck shows once, where the person asked, with the agent that is stuck. News go for a person once they had the thread open, and for everyone once a person settles it. A thread that its own agent settles stays in the news, so an agent can finish quietly and still be read. The list has the 50 newest threads.
+
+**Thousands of threads take a fraction of a second.** `owners_of` answers who owns many threads at once, and `thread_owners` asks it for one, so the rule stands in one place. Partial indexes find open cards, paused runs, waiting tasks and flagged results. `many-requests.db.test.ts` proves it with 5,000 threads and 200 open cards for one person, while the database still plans for a handful.
+
+**The screen shows one entry at a time.** `/inbox` leads to the first one. The panel beside it lists all of them, and the rail counts only what waits. After a decision the next entry opens with the focus on its title, and a note says how many are left. If a teammate was faster, the entry stays and says whose decision counted. Every window asks again every five seconds, also in the background.
+
+**Notifications work while Runhall is open.** The browser asks for permission only after **Notify me**. Each new card notifies once, however many windows are open, and not when one of them shows it. The windows take turns with a lock of the browser, ask each other who looks at the card and remember what was told. The text names the agent and the workspace, never what the card says. There is no push from the server, so a closed Runhall tells nobody.
 
 ## Shared thread state and MCP access
 

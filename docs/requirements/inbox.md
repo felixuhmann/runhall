@@ -20,10 +20,11 @@ Draft · First · [Source](../meetings/2026-12-25/decisions.md#dec)
 
 As a thread owner, I want one inbox of agent questions, decisions and noteworthy results so I can unblock work without monitoring every conversation.
 
-1. An agent asking a question in a thread creates an open request in that conversation. Each current owner sees it in their workspace inbox. Start with the human who opened the thread or the designated owner of the recurring automation that opened it.
-2. Focus the oldest active request, or the oldest unread notice when only notices remain. Collapse the others under Up next. Show the agent, request, evidence and relevant action, such as replying in plain language, choosing an option or sending a prepared response.
-3. Updates to a request keep its position. A routine progress message or receipt creates no decision by itself. Include results the agent flags as worth reading. Show the empty state and access to the brain only when neither requests nor notices remain.
-4. Origin thread opens the original request. A restricted agent, private thread or inaccessible citation cannot disclose content through the card, queue or history.
+1. An agent asking a question or for permission in a thread creates an open request in that conversation. Each current owner sees it in their workspace inbox, and so does a person the agent names. A request from a task goes to the owners of the thread where the person asked. Start with the human who opened the thread or the designated owner of the recurring automation that opened it.
+2. Open the oldest request, or the newest unread notice when only notices remain. List the others beside it under Waiting for you and News. On a phone show one at a time. Show the agent, the request and the relevant action, such as choosing an option, answering in own words or allowing exactly this call. After a decision open the next one and say how many are left.
+3. Updates to a request keep its position. A routine progress message or receipt creates no decision by itself. Include results the agent flags as worth reading and work that is paused, with its reason. The count in the rail covers only what waits. Show the empty state and access to the brain only when neither requests nor notices remain.
+4. Open thread leads to the original request. A restricted agent, private thread or inaccessible citation cannot disclose content through the card, queue or history.
+5. A person can turn on browser notifications for new requests with a click. Each request notifies once while Runhall is open, not when they already look at it, and shows the agent and the workspace but nothing from the request.
 
 ## DEC-2 Steer the work
 
@@ -52,10 +53,10 @@ Draft · First · [Source](../meetings/2026-12-25/decisions.md#dec)
 
 As a co-owner, I want to answer while a colleague is away so the agent can continue without waiting for both of us.
 
-1. Mira and Ana own the same shared thread. Both see its open question. The first valid answer accepted from either inbox or the thread closes that question for every owner, including in Later. Preserve unrelated questions.
+1. Mira and Ana own the same shared thread. Both see its open question. The first valid answer accepted from either inbox or the thread closes that question for every owner, including while the thread is snoozed. Preserve unrelated questions.
 2. If both answer concurrently, accept one response for that revision. Show the other person who answered and what was decided. Reconnecting, refreshing or submitting an old draft cannot reopen it or repeat the action.
 3. Record the responder, revision and time in the thread and History. Deliver one answer to the waiting workflow. If an external effect is uncertain, reconcile before retrying.
-4. Check current ownership, access and execution rights at submission. A participant can discuss a request without resolving it. An answer must never trigger use of a colleague’s subscription. See [personal runs](providers.md#model-3-use-a-personal-client).
+4. Check current access and execution rights at submission. Everyone who can write in the thread may decide, and only its owners and a person the agent named are told. An answer must never trigger use of a colleague’s subscription. See [personal runs](providers.md#model-3-use-a-personal-client).
 5. If Mira starts a shared draft and Jay chooses Send, the receipt identifies Jay as responder and the configured company address as sender. A draft prepared under Mira’s personal Gmail cannot be executed from a shared thread. Recreate it under a [shared connection](integrations.md#link-11-set-default-connections-for-shared-work) before offering Send.
 
 ## DEC-5 Wait for a signal
@@ -65,8 +66,8 @@ Draft · Next · [Source](../meetings/2026-12-25/decisions.md#dec)
 As a thread owner, I want to defer a request until a time or event so I can respond when I have the information.
 
 1. A choice deferred until a reply stays out of the active queue and reappears once on that thread’s next reply.
-2. Later keeps the request open in the thread. Answering there cancels any pending wake-up. Reassigning responsibility updates ownership of the entire eligible thread through [AGENT-10](agents.md#agent-10-transfer-responsibility-for-a-thread).
-3. A timed choice appears under Later until the selected time. Show completed actions in History. Keep the menu limited to personal preferences and shortcuts.
+2. Later snoozes the thread for everyone in it and keeps the request open there. All its entries leave every inbox. Answering in the thread ends the snooze. Reassigning responsibility updates ownership of the entire eligible thread through [AGENT-10](agents.md#agent-10-transfer-responsibility-for-a-thread).
+3. At the chosen time the entries are back in the place their age gives them. Until then the thread stands under Snoozed in the sidebar.
 
 ## DEC-6 Learn what matters to me
 
@@ -84,7 +85,7 @@ Draft · First · [Source](../meetings/2026-12-25/decisions.md#dec)
 
 As a thread owner, I want a request in my inbox to be the same question I see in the conversation so I can answer wherever I already am.
 
-1. When an agent asks for input, create one request identified by workspace, thread and request ID. Every owner sees the same request in their inbox. Origin thread opens the precise question and its surrounding messages.
+1. When an agent asks for input, create one request identified by workspace, thread and request ID. Every owner sees the same request in their inbox. Open thread opens the precise question and its surrounding messages.
 2. Answer a question in the thread. The entry resolves in every owner’s inbox and the workflow receives the answer once. Answering in the inbox writes the answer back into the same thread with attribution.
 3. Two distinct unanswered questions in one thread remain distinguishable. A revision of one question updates its existing card. Replaying a delivery creates no second card.
 4. An answer from an old revision cannot execute a superseded action. If access ends, an old link reveals no thread details.
@@ -96,6 +97,6 @@ Draft · First · [Source](../meetings/2026-12-25/decisions.md#dec)
 
 As a thread owner, I want an agent to flag a result worth reading even when it needs nothing from me.
 
-1. An agent can flag a result in its thread. Each current owner receives an informational item with the result, why it matters and a link to the original message. Replaying the same event adds no duplicate.
+1. An agent can flag a result in its thread with one line. Each current owner receives an informational item with that line and a link to the thread. The last line of an answer counts, and replaying the same event adds no duplicate. An agent that works on a task for another one flags nothing, because its answer goes back there.
 2. A notice needs no answer or acknowledgement. Show no implied approval or prepared send action. The workflow continues even if nobody opens it.
-3. Proposed behavior for review — reading clears the notice for that reader only. If the agent later needs a decision, create a distinct shared request that any eligible owner can resolve.
+3. Proposed behavior for review — opening the thread or choosing Mark as read clears the notice for that reader only. Settling the thread clears it for everyone, unless its own agent settled it. If the agent later needs a decision, create a distinct shared request that any eligible owner can resolve.
