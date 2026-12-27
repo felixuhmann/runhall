@@ -205,7 +205,7 @@ describe("the computer of an agent", () => {
     });
     await mira.ask(endpoints.connectAccount, server, {
       owner: { kind: "me" },
-      fromAgentId: null,
+      returnTo: `/w/${workspaceId}/connections/servers`,
       revision: null,
       label: "My mail",
       requestId: randomUUID(),
