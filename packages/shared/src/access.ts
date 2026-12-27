@@ -14,7 +14,8 @@ export type Action =
   | "people.manage"
   | "roles.manage"
   | "servers.manage"
-  | "models.manage";
+  | "models.manage"
+  | "spending.read";
 
 /** What a person may do in a workspace. Reading needs membership and no listed action. */
 const allowed: Record<Action, Array<Role>> = {
@@ -26,6 +27,7 @@ const allowed: Record<Action, Array<Role>> = {
   "roles.manage": ["owner"],
   "servers.manage": ["owner", "admin"],
   "models.manage": ["owner"],
+  "spending.read": ["owner", "admin"],
 };
 
 export function can(held: Role, action: Action): boolean {
