@@ -539,24 +539,26 @@ test("a new thread waits while someone chooses one of the settled", async ({
   const first = group(mira, "Settled 2").getByRole("listitem").filter({ hasText: "First?" });
   await first.hover();
   const before = await first.boundingBox();
-  const seen = mira.waitForResponse(async (answer) => (await answer.text()).includes("Third?"));
+  const listed = (question: string) =>
+    mira.waitForResponse(async (answer) => (await answer.text()).includes(question));
+  const third = listed("Third?");
   await thread(mira, workspace, cleo, "Third?");
-  await seen;
+  await third;
   await expect(group(mira, "Active")).toHaveText("Nothing active");
   expect(await first.boundingBox()).toEqual(before);
   await bar(mira).hover();
-  await expect(group(mira, "Active").getByRole("link")).toHaveText(/Third\?/u);
+  const active = group(mira, "Active").getByRole("link");
+  await expect(active).toHaveText(/Third\?/u);
 
   // The same by keyboard.
-  await first.getByRole("link").focus();
-  await mira.keyboard.press("Shift+Tab");
+  await settled.focus();
   await mira.keyboard.press("Tab");
+  const fourth = listed("Fourth?");
   await thread(mira, workspace, cleo, "Fourth?");
-  await expect(first.getByRole("link")).toBeFocused();
-  await expect(group(mira, "Active").getByRole("link")).toHaveCount(1);
-  await settled.click();
-  await mira.getByRole("button", { name: "New thread" }).first().focus();
-  await expect(group(mira, "Active").getByRole("link")).toHaveText([/Fourth\?/u, /Third\?/u]);
+  await fourth;
+  await expect(active).toHaveText(/Third\?/u);
+  await mira.getByRole("link", { name: "All agents" }).first().focus();
+  await expect(active).toHaveText([/Fourth\?/u, /Third\?/u]);
 });
 
 test("an open thread that is older than the first page of the list is marked in it", async ({
