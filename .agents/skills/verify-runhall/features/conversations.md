@@ -16,7 +16,7 @@ A member asks their private agent a question and watches it search and read the 
 - `retrying` says that the model is not answering and tries again.
 - `skill` starts a [skill](skills.md) with `/`.
 - `follow-up` asks the next question in the same conversation, with what came before.
-- `list` shows a person their threads with the agent in the sidebar, the latest first, and marks those that are working or paused. They can be renamed, [snoozed and settled](agents.md).
+- `list` shows a person their threads with the agent on the right, the latest first, and says which are working or paused. They can be renamed, [snoozed and settled](agents.md).
 - `used` shows what the question cost, or its tokens when the endpoint reports no charge.
 - `access` never finds a page that the person who asks cannot read.
 - `own` hides a question from everyone else, the workspace owner included.
@@ -26,7 +26,7 @@ A member asks their private agent a question and watches it search and read the 
 
 - Choose `Agents` in the sidebar, then an agent. Enter sends the question. Without an agent, `New agent` stands in the middle of the screen.
 - The model is at the bottom left of the box. With more than one model it opens a picker: connections on the left with their model counts, or in a row on a phone, models on the right, and a search above both. The box names the connection too once there are several. Arrow keys move through models, Left goes to the connections and Right comes back.
-- After the first message the thread has an address of its own. The sidebar lists it under `Active`, and `New message` above that starts another.
+- After the first message the thread has an address of its own. The list on the right has it on top, and `New message` above that starts another.
 
 ## Driving it with verify-app
 
@@ -88,7 +88,7 @@ An agent keeps the model it was made with, so each `use_model` below is followed
 - **Long.** Run `use_model notes-40-within-1500`, `helper ana`, `ask ana "What do the notes say?"` and, after about fifteen seconds, `app see ana "Done after 40 notes"`. Run `steps ana`. It lists 40 searches and `worked with a summary of the first` between them. Choose that line to read the summary.
 - **Retrying.** Run `use_model refuses-429-for-60`, `helper ana` and `ask ana "Will it answer?"`. `app see ana "Trying again"` finds the reason. Stop ends the wait.
 - **Follow-up.** Run `use_model researcher`, `helper ana` and `ask ana "Why did the launch move?"`. After `app see ana "The launch moved"`, run `app as ana fill "getByLabel('Message')" "Is anything written about consulting?"` and `app as ana click "getByRole('button', { name: 'Send' })"`. `app see ana "The pages do not say"` finds the second answer, and the first question is still above it.
-- **List.** Run `app as ana click "getByRole('link', { name: 'New message' })"`. The sidebar has `Why did the launch move?` on top. Choose it to return. After `app as mira goto "$HELPER_ana"`, she gets the settings of the agent, because she owns the workspace, and none of its threads.
+- **List.** Run `app as ana click "getByRole('link', { name: 'New message' })"`. The list on the right has `Why did the launch move?` on top. Choose it to return. After `app as mira goto "$HELPER_ana"`, she gets the settings of the agent, because she owns the workspace, and none of its threads.
 - **Nothing in the log.** `grep -iE "consulting|did the launch|only this year" .local/verify/app.log` finds nothing.
 - **Proof.** Run `app proof ana conversations/picker` with the picker open on a phone and on a desktop, in light and dark, `app proof ana conversations/model-removed`, `app proof ana conversations/answer` after the answer, `app proof ana conversations/working` while text arrives, `app proof ana conversations/stopped`, `app proof ana conversations/paused`, `app proof ana conversations/continued`, `app proof ana conversations/summary`, `app proof ana conversations/retrying` and `app proof mira conversations/refused`.
 

@@ -20,18 +20,20 @@ The frontend uses React Router, TanStack Query, nuqs, React Hook Form with Zod r
 
 Every screen is built from [shadcn](https://ui.shadcn.com) components in their default theme. They sit unchanged in `apps/web/src/components/ui`, so the shadcn command line can update them. The one exception is the toaster, which is fixed to the light theme. Lint refuses restyling them elsewhere, except in the three parts below. Text is set in Inter and code in JetBrains Mono.
 
-- **The sidebar** in `components/shell` is a rail with one icon for each area, and a panel with what the open area holds. The panel lists pages only in Company brain. In Agents it leads from an open agent to the others and lists its threads, with a lock on those that are Only me and the name of an owner on those of others, while the overview shows all of them. Threads stand under Active, Snoozed and Settled. A checkmark on the row settles one, and its `…` menu has the rest. Connections lists skills, MCP servers and plugins. It can be resized and closed.
+- **The sidebar** in `components/shell` is a rail with one icon for each area, and a panel with what the open area holds. The panel lists pages only in Company brain. In Agents it always lists every agent. Those that someone can only change stand at the end and lead to their settings. Connections lists skills, MCP servers and plugins.
+- **The threads** stand on the right of everything in Agents, those of the open agent or of all. An active one has three lines, as in T3 Code: its agent and how long ago or what goes on, its name, and who sees it with the icon of its model. People and the names of its owners mean shared, a lock means Only me. Snooze, Settle and a `…` menu take the place of the time under the pointer and by keyboard, and are always there on a touch screen. Snoozed and Settled are closed groups with one line for each thread. The newest activity comes first, but the order holds while someone points at the list or moves through it. A thread opened from All agents has an address of its own, `agents/threads/:conversationId`, and **Open agent** leads to the same thread with its agent.
+- **An edge** in `components/shell/panel-edge.tsx` resizes both, by dragging or with the arrow keys. `lib/panel.ts` keeps the width of each and whether it is hidden in the browser. Opening the computer folds the threads, and closing it brings them back. Below 1024 pixels **Threads** in the bar opens them over the screen, and All agents shows them in the middle.
 - **The chat** in `components/chat` runs on [assistant-ui](https://www.assistant-ui.com), which handles scrolling, the composer, Stop and Copy. The conversation from our API stays the only record. `messagesOf` in `lib/conversations.ts` turns it into messages.
 - **The page editor** in `components/editor` runs on [Tiptap](https://tiptap.dev) and is ported from [Scribe](https://github.com/felixuhmann/scribe). A page opens in it straight away and stays Markdown in the database. Blocks nobody touched keep their exact text. Command or Control, Shift and P lists every command.
 
-| What a person needs    | Where it always is                                                                    |
-| ---------------------- | ------------------------------------------------------------------------------------- |
-| Going somewhere        | The rail and the panel beside it, or Search with Command or Control and K             |
-| Where they are         | The bar at the top, left. A page shows the pages above it                             |
-| The main action        | The bar at the top, right                                                             |
-| Rarer actions          | A `…` menu beside the thing they act on. Destructive ones are red and ask first       |
-| Adding something small | A dialog, such as an invitation or a model connection. A page has a screen of its own |
-| The result             | A toast at the top, away from Send. An error stays next to what caused it             |
+| What a person needs    | Where it always is                                                                     |
+| ---------------------- | -------------------------------------------------------------------------------------- |
+| Going somewhere        | The rail, the panel beside it and the threads, or Search with Command or Control and K |
+| Where they are         | The bar at the top, left. A page shows the pages above it                              |
+| The main action        | The bar at the top, right                                                              |
+| Rarer actions          | A `…` menu beside the thing they act on. Destructive ones are red and ask first        |
+| Adding something small | A dialog, such as an invitation or a model connection. A page has a screen of its own  |
+| The result             | A toast at the top, away from Send. An error stays next to what caused it              |
 
 `Screen` in `apps/web/src/components/screen.tsx` draws the bar and the content column.
 
@@ -543,7 +545,7 @@ Before shipping, test a laptop disconnect immediately after a customer email was
 
 This is the sixth step of the [plan for agents](agents.md). It works for every thread, also with a private agent, where only one person is in it.
 
-**A thread stands in one place for everyone in it.** It is active, snoozed until a time or settled. The line above the thread says who snoozed or settled it, and anyone who can write in it can change that. Settle is only on its row in the sidebar, as a checkmark. Snoozing and settling show **Undo**, which puts the thread back where it was, also into an earlier snooze.
+**A thread stands in one place for everyone in it.** It is active, snoozed until a time or settled. The line above the thread says who snoozed or settled it, and anyone who can write in it can change that. Settle is only on its row in the list, as a checkmark, or in the menu of a snoozed row. Snoozing and settling show **Undo**, which puts the thread back where it was, also into an earlier snooze.
 
 **The place is worked out when it is read.** `conversation` keeps who put the thread aside and when (`put_aside_at`, `put_aside_by`), until when it is snoozed (`snoozed_until`), and when it last needed someone (`active_at`). One SQL fragment in `thread-records.ts` turns these into a place, for the lists, their counts and a thread by itself. So the end of a snooze and the seven quiet days need no job, and nothing can come too late. A list has to look at every thread the person sees, and counts all places in the same look. The policy of `conversation` asks `usable_agents` once for each query instead of once for each row, and `owners_of` looks up the owners of a whole page once. A page out of 5,000 threads with 20 agents comes within 300 ms at the 95th percentile, which `many-threads.db.test.ts` holds. No index of `conversation` but its key begins with the workspace. Otherwise the database can read every thread to find one, when it last counted only a few.
 
@@ -595,7 +597,7 @@ flowchart LR
 
 **News need no answer.** An agent flags a result with one line of at most 140 characters, and the last one of each answer counts. The tool has no rule, because it only reaches people who can read the thread anyway. In a task it does nothing, because the answer goes back to the agent that asked. Every paused run below a thread is an item of its own, where the person asked, with its reason, the agent that is stuck and the time in `run.paused_at`. News go for a person once they had the thread open, and for everyone once a person settles it. `conversation.news_until` keeps that when new words bring the thread back, and Undo takes it back. A thread that its own agent settles stays in the news, so an agent can finish quietly and still be read. The list has the 50 newest threads.
 
-**Thousands of threads take a fraction of a second.** `owners_of` answers who owns many threads at once, and `owners_of` asks it for one, so the rule stands in one place. Partial indexes find open cards, paused runs and flagged results. `many-requests.db.test.ts` proves it with 5,000 threads and 200 open cards for one person, while the database still plans for a handful and for no thread that anyone has read.
+**Thousands of threads take a fraction of a second.** `owners_of` answers who owns many threads at once, for the inbox and the lists of threads. Partial indexes find open cards, paused runs and flagged results. `many-requests.db.test.ts` proves it with 5,000 threads and 200 open cards for one person, while the database still plans for a handful and for no thread that anyone has read.
 
 **The screen shows one entry at a time.** `/inbox` leads to the first one. The panel beside it lists all of them, and the rail counts only what waits. An entry comes from the list or from a card the person can still open, never from an older copy. After a decision the screen waits for the new list. Then the next entry that is still there opens with the focus on its title, and a note says how many are left. Whoever has opened something else meanwhile stays there. If a teammate was faster, the entry stays with the focus and says whose decision counted. **Open thread** leads to the card itself. Every window asks again every five seconds, also in the background.
 
