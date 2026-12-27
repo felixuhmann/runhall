@@ -1,6 +1,6 @@
 # Models
 
-The workspace owner connects model endpoints with their own keys, tests them and picks the default model that new threads of [Ask](ask.md) start on.
+The workspace owner connects model endpoints with their own keys, tests them and picks the default model that new [agents](agents.md) start on.
 
 ## Sub-features
 
@@ -10,14 +10,14 @@ The workspace owner connects model endpoints with their own keys, tests them and
 - `icons` shows who made a model.
 - `address` refuses private and plain HTTP addresses, unless the operator allows their exact origin.
 - `key` shows only that a key is stored, and asks for it again when the address changes.
-- `pick` chooses the default model for new threads and writing help. It stays picked through an edit and ends when its model is removed. Existing threads keep theirs.
+- `pick` chooses the default model for new agents and help with writing. It stays picked through an edit and ends when its model is removed. Existing agents and threads keep theirs.
 - `budget` limits what the workspace uses in a month, in US dollars when the endpoint reports charges and in tokens otherwise. A dollar budget names the models whose charges it cannot count.
 - `owner-only` hides all of this from admins and members.
 
 ## How to get to it (user POV)
 
 - Choose `Settings` in the sidebar, then `Models`. Only the workspace owner sees that row.
-- `Add connection` is at the top of `Models`. `…` beside a connection has `Edit` and `Remove`. `Add model` is below its models, with a bin beside each one, and `Default model` picks the default. `Set budget` is on the `Monthly budget` card once Ask has a model.
+- `Add connection` is at the top of `Models`. `…` beside a connection has `Edit` and `Remove`. `Add model` is below its models, with a bin beside each one, and `Default model` picks the default. `Set budget` is on the `Monthly budget` card once there is a default model.
 
 ## Driving it with verify-app
 
@@ -32,8 +32,8 @@ Preconditions:
 - **Unsuitable model.** Run `app as mira fill "getByRole('combobox', { name: 'Models' })" "ignores"` and `app as mira click "getByRole('option', { name: 'ignores-tools' }).first()"`. `app see mira "did not use the tool"` finds the reason below the list.
 - **Add.** Do the same with `needs-key`. `app see mira "needs-key passed its test"` finds the result, with `API key stored` above the model. `Add model` opens the list again, and `needs-key` is ticked there.
 - **A real list.** Add a connection to `https://openrouter.ai/api/v1` without a key. Its list opens with icons and names. Searching for `claude sonnet` narrows it. Close it and remove the connection.
-- **Pick.** Run `app as mira click "getByLabel('Default model')"`, `app as mira click "getByRole('option', { name: 'needs-key · Hosted' })"`, `app see mira "New threads now start on needs-key"` and `app as mira reload`. `app see mira "needs-key · Hosted"` finds it again.
-- **Budget.** Run `set_budget mira "0"`. `app see mira "Enter an amount above zero"` finds the refusal, and the dialog stays open. Run `app as mira click "getByRole('button', { name: 'Cancel' })"`. Then connect `steps-4-every-2000` for Ask, let Ana ask something and wait for its first step. Run `set_budget mira "0.0001"`. `app see mira "The budget is saved"` finds the result, and `Monthly budget` shows what was used of it. `app see ana "has used its model budget"` finds why her question paused. `Continue` says the same, and neither names the amount. Run `set_budget mira ""`. `app see mira "Ask has no monthly budget"` finds the result, and her `Continue` finishes. The steps and `ask` are in [Ask](ask.md).
+- **Pick.** Run `app as mira click "getByLabel('Default model')"`, `app as mira click "getByRole('option', { name: 'needs-key · Hosted' })"`, `app see mira "New agents now start on needs-key"` and `app as mira reload`. `app see mira "needs-key · Hosted"` finds it again.
+- **Budget.** Run `set_budget mira "0"`. `app see mira "Enter an amount above zero"` finds the refusal, and the dialog stays open. Run `app as mira click "getByRole('button', { name: 'Cancel' })"`. Then run `use_model steps-4-every-2000` and `helper ana`, let Ana ask something and wait for its first step. Run `set_budget mira "0.0001"`. `app see mira "The budget is saved"` finds the result, and `Monthly budget` shows what was used of it. `app see ana "has used its model budget"` finds why her question paused. `Continue` says the same, and neither names the amount. Run `set_budget mira ""`. `app see mira "There is no monthly budget"` finds the result, and her `Continue` finishes. The steps, `helper` and `ask` are in [Conversations](conversations.md).
 - **Another address.** Run `choose mira "Actions for Hosted" "Edit"`, `app as mira fill "getByLabel('Endpoint')" "https://models.example/v1"` and `app as mira click "getByRole('button', { name: 'Save changes' })"`. `app see mira "Enter the key again"` finds the refusal. Run `app as mira click "getByRole('button', { name: 'Cancel' })"`.
 - **Not for Ana.** Run `app as ana goto "$BRAIN/settings"`. The screen has no `Models`. After `app as ana goto "$BRAIN/settings/models"`, `app see ana "This item is unavailable"` finds the refusal. Making her an admin changes neither.
 - **Remove.** Run `choose mira "Actions for Hosted" "Remove"`. `app see mira "stops answering"` finds the warning. Run `confirm mira "Remove connection"`, `app see mira "Hosted was removed"` and `app as mira reload`. `app see mira "No models are connected"` finds the empty list.

@@ -18,7 +18,7 @@ A member makes an agent for one kind of work, gives it a name, a face, instructi
 - `owners` says who is responsible for a shared thread. `Assign to me` adds an owner and `Assign to…` passes a place on.
 - `copy` makes a public agent from a private one.
 - `face` is one emoji, from a searchable list or typed.
-- `talk` starts a thread with it. Threads of an agent stay beside it and never appear in `Ask`. Everything in [Ask](ask.md) about steps, `Stop`, `Continue` and models works here too.
+- `talk` starts a thread with it. Its threads stay beside it. Everything in [Conversations](conversations.md) about steps, `Stop`, `Continue` and models works here too.
 - `skills` chooses what it knows how to do. [Skills](skills.md) says more.
 - `learn` saves how work is done as a skill when someone asks for it or corrects the agent, and after longer work also on its own. `Learned: weekly-report` stands in the thread, with the reason, `View` and `Undo`.
 - `own-settings` changes its name, instructions and skills when someone who may edit it asks. The line says `Changed its own settings`.
@@ -38,7 +38,7 @@ A member makes an agent for one kind of work, gives it a name, a face, instructi
 
 ## How to get to it (user POV)
 
-- Choose `Agents` in the sidebar, between `Company brain` and `Ask`. The overview lists every agent once with `Public` or `Private` beside it, `New version` marks those with a newer one, and `Working` or `Waiting for a person` says what one does right now. `New agent` is at the top right.
+- Choose `Agents` in the sidebar, below `Company brain`. The overview lists every agent once with `Public` or `Private` beside it, `New version` marks those with a newer one, and `Working` or `Waiting for a person` says what one does right now. `New agent` is at the top right, or in the middle while there is no agent.
 - Choosing one opens a new message with its threads in the panel. For a public agent the panel says `Threads`, puts a lock on those that are Only me and names an owner of those that are not yours. A row shows a checkmark for `Settle` and a `…` menu under the pointer, and always on a touch screen. The line above an open thread names it and its owners, says who put it aside, and has the same menu without `Settle`. At the message box, `Shared` or `Only me` says who sees the thread and can be changed until the first message is sent. The panel also leads to the other agents, with a dot on those with a newer version. `All agents` leads back.
 - `Settings` at the top right is there for its maker, the owner and admins. A private agent has `General`, `Sharing`, `Tools`, `Versions` and `Computer`, and `Copy as public agent` in `General`. A public one has `General`, `Roles`, `Tools`, `Versions` and `Computer`, for admins and the roles that edit it. Everyone else finds [`Computer`](computers.md) there instead of `Settings`. `Delete agent` is at the end of `General`.
 - `What it knows about you` stands under the name of an agent on a new message, and in its `…` menu at the top right.
@@ -48,7 +48,7 @@ A member makes an agent for one kind of work, gives it a name, a face, instructi
 
 Preconditions:
 
-- Mira owns the workspace at `$BRAIN`, Ana is a member and `$MODELS` holds the address of the scripted models. `ask` and `use_model` from [Ask](ask.md) run in the same shell. Start with `use_model obeys`. This model answers with the words that its instructions put in “…” after `Say`, so each answer shows which version ran.
+- Mira owns the workspace at `$BRAIN`, Ana is a member and `$MODELS` holds the address of the scripted models. `ask` and `use_model` from [Conversations](conversations.md) run in the same shell. Start with `use_model obeys`. This model answers with the words that its instructions put in “…” after `Say`, so each answer shows which version ran.
 
 ```sh
 tell() { # person, message, on the screen of an agent
@@ -77,7 +77,7 @@ tab() { app as "$1" click "getByRole('tab', { name: '$2' })"; }
 - **Choosing a name.** In Shared, choose a teammate with `@` and send a note. Expect “starts no work”. In Only me, the picker offers only agents. A teammate cannot open the task URL. Give Finance a role that Research lacks and check that the choice disappears.
 - **Create.** Run `app as mira goto "$BRAIN/agents"`, `app see mira "New agent"` and `app as mira click "getByRole('button', { name: 'New agent' })"`. Run `app as mira click "getByRole('radio', { name: /^Private/ })"`, because the steps down to `Delete` are about a private agent. Fill `Name` with `Finance` and `Instructions` with `Prepare payroll. Say “Version one.”`. Run `app as mira press Escape`. `app see mira "Leave without saving?"` finds the question. Choose `Keep editing`, then `Create agent`. `app see mira "You made it"` finds the agent. Keep its path with `AGENT=$(address_of mira)`.
 - **Face.** In the dialog, run `app as mira click "getByRole('combobox', { name: /^Face/ })"`, `app as mira type "payroll"` and `app as mira press Enter`. The button shows an abacus. Typing `🦩` instead takes that one.
-- **Talk.** Run `tell mira "Hello"`. `app see mira "Version one."` finds the answer and the panel lists the thread. After `app as mira goto "$BRAIN/brain/ask"`, the list there does not have it.
+- **Talk.** Run `tell mira "Hello"`. `app see mira "Version one."` finds the answer and the panel lists the thread.
 - **Share.** Run `app as mira goto "$AGENT/settings/sharing"`, `app as mira click "getByRole('button', { name: 'Share', exact: true })"`, `app as mira click "getByRole('option', { name: /Ana Rivera/ })"` and `app as mira click "getByRole('dialog').getByRole('button', { name: 'Share' })"`. After `app as ana goto "$AGENT"` and `tell ana "Hello from Ana"`, `app see ana "Version one."` finds her answer. She sees none of Mira’s threads and no `Settings` at the top.
 - **Update.** Run `app as mira goto "$AGENT/settings"`, change `Version one.` to `Version two.` and choose `Save changes`. `app see mira "when they choose Update"` finds the notice. After `app as ana reload`, `app see ana "Mira Klein changed this agent"` finds the notice. Tell it something: it still says `Version one.` `What changed` shows both versions side by side. Choose `Update` there or in the notice. `app see ana "New messages use version 2"` finds the result. Tell it something again: `Version two.`
 - **Restore.** Run `tab mira Versions` and `app as mira click "getByRole('button', { name: 'Restore version 1' })"`. `app see mira "Version 1 is back as version 3"` finds the notice, and version 3 says `Same as version 1`.

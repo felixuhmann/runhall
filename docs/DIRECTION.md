@@ -24,7 +24,7 @@ A thread can inherit its agent’s execution environment or choose another. Snoo
 
 ## Company brain and projects
 
-The brain opens on a Markdown home page. Meetings and Issues are the first links. Edit a page to organize the sidebar, ask a question or explore the graph. Page and agent restrictions are available from day one. A new project automatically receives an editable home page that can link to existing pages. Deleted pages stay in Trash for 30 days.
+The brain opens on a Markdown home page. Meetings and Issues are the first links. Edit a page to organize the sidebar or explore the graph. To ask a question, write to an agent. Page and agent restrictions are available from day one. A new project automatically receives an editable home page that can link to existing pages. Deleted pages stay in Trash for 30 days.
 
 Projects and Issues are separate sidebar destinations. Open Projects to compare leads, health, milestones and target dates. A project has an overview, its own issue list, resources and recent updates. Customer records and meetings link to the original records. Internal projects work without a customer.
 

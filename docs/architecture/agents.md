@@ -221,7 +221,7 @@ flowchart LR
 **A skill is a folder**, as in the current [Agent Skills format](https://agentskills.io/specification): `SKILL.md` with a name and description, and any scripts, references and templates. [Skills](README.md#skills) describes links, uploads, writing by hand, versions and `/`.
 
 - **The model picks one by its description, or a person types `/`.** Several can be used in one message. If a skill has files, they are copied to the agent’s computer with the next command after it was loaded. Its scripts run there like any other command.
-- **Team or Mine.** Everyone can use and edit team skills. An edit counts from the next run on: a run keeps the text it began with, also when it goes on after a pause. Mine work in private agents and in Ask. A skill is switched on for chosen agents or for all, and an agent can find other team skills by searching.
+- **Team or Mine.** Everyone can use and edit team skills. An edit counts from the next run on: a run keeps the text it began with, also when it goes on after a pause. Mine work in private agents. A skill is switched on for chosen agents or for all, and an agent can find other team skills by searching.
 - **Agents write and improve skills.** “Save this as a skill” works in every thread with an agent. [Learning](README.md#learning) describes how. After longer work an agent looks back on its own and makes at most one change, usually none. It applies at once and the thread shows “Learned: Weekly report”, with **View** and **Undo**. It never saves that a tool is broken. OpenClaw and agentes-chat both began with approvals for this and dropped them. Each agent has a switch for it.
 - **A GitHub skill is fixed to one commit** and is not edited in place. **Make a copy** creates your own. Runhall shows a new version with its changes, and a person applies it. It looks when someone opens the skill, at most once an hour. A daily look for skills nobody opens would only add work.
 - **There is no public directory to browse.** In December about 10,000 malicious skills [reached the top of skills.sh](https://research.jfrog.com/post/leaderboardcoup-skills-sh-campaign-windows-infostealer). Runhall installs from links you choose, shows every file, marks scripts and runs nothing during the install.
@@ -260,7 +260,7 @@ A database transaction has the access of a person or of an agent, never of both.
 
 ## Defaults chosen while planning
 
-- A public agent has no single main thread. It opens on a new message with its threads beside it, like Ask.
+- A public agent has no single main thread. It opens on a new message with its threads beside it.
 - When someone leaves, the agents they created stay and admins look after them.
 - A public agent needs all roles of an agent it calls. A general agent without Finance cannot ask the Finance agent. Otherwise its answer could reach people without Finance.
 - Public agents do not call private ones. In Grok Bot they can, for the person who asks. Here it would mix that person’s accounts into a public agent.

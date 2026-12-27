@@ -13,7 +13,7 @@ A skill says how one kind of task is done, with the files that belong to it. Peo
 - `team` and `mine` decide who sees it. Mine can become a team skill, not the other way round.
 - `agents` switches it on for one agent or for every agent. The settings of an agent do the same.
 - `load` lets an agent read a switched-on skill, and `find` lets it search the other team skills.
-- `slash` starts one with `/` and its name, also one that the agent does not have, and in Ask.
+- `slash` starts one with `/` and its name, also one that the agent does not have.
 - `edit`, `versions` and `restore` add versions. Two people who edit at once both keep their text.
 - `copy` makes a skill of its own, also from one that stays as it is on GitHub.
 - `learned` marks a skill that an agent wrote. A public agent keeps it to itself until someone chooses `Make team skill`. [Agents](agents.md) says how it learns.
@@ -31,7 +31,7 @@ A skill says how one kind of task is done, with the files that belong to it. Peo
 
 Preconditions:
 
-- Mira owns the workspace at `$BRAIN` and Ana is a member. `use_model` from [Ask](ask.md) and `tell` and `tab` from [Agents](agents.md) run in the same shell. Start with `use_model skilled`. It loads a skill for `load weekly-report`, reads a file for `load weekly-report file references/format.md`, searches for `find report`, and answers with the words in “…” after `Say` in what it read last.
+- Mira owns the workspace at `$BRAIN` and Ana is a member. `use_model` from [Conversations](conversations.md) and `tell` and `tab` from [Agents](agents.md) run in the same shell. Start with `use_model skilled`. It loads a skill for `load weekly-report`, reads a file for `load weekly-report file references/format.md`, searches for `find report`, and answers with the words in “…” after `Say` in what it read last.
 - `GITHUB` holds the address that `app up` prints. It stands in for GitHub. A `PUT` with files by path makes a commit on a branch. A path that ends with `*` can be executed.
 
 ```sh

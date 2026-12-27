@@ -8,7 +8,7 @@ A person sends files with a message to an agent, and everyone who sees the threa
 - `send` puts the files under the message, which needs no words. The box is locked while the first message is on its way. If the message does not arrive, its text and files are back.
 - `download` saves a file. It never opens in the browser.
 - `shared` says at `Only me` that everyone who uses a public agent shares its computer.
-- `refuse` says why a dropped or pasted file cannot be added, such as in Ask.
+- `refuse` says why a dropped or pasted file cannot be added.
 - `state` says whether the computer is asleep, waking up or awake, how much its files take, and why it could not wake up.
 - `wake` starts it.
 - `lost` says that its files are gone and asks before it starts with an empty home folder.
@@ -29,7 +29,7 @@ A person sends files with a message to an agent, and everyone who sees the threa
 
 ## How to get to it (user POV)
 
-- `Add files` is the paper clip at the bottom left of the message box of an agent. Ask has none.
+- `Add files` is the paper clip at the bottom left of the message box of an agent.
 - The computer is under `Settings`, `Computer`. Someone who cannot change the agent finds `Computer` at the top right of its chat instead, with that tab alone.
 
 - Choose `Computer` above the message box to watch. A request to take over has `Open computer` on its card. The picture opens beside the thread or in a sheet on a phone. For a public agent, read who shares the desktop and choose `Watch the computer` or `Take over` before a picture appears. The panel names the person using it and offers `Take over` or `Hand back`.

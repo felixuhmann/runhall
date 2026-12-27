@@ -137,9 +137,9 @@ As a teammate, I want everyday work inside the company workspace to become usefu
 
 Draft · First · [Source](../meetings/2026-12-24/decisions.md#mem)
 
-As a teammate, I want company search to run an agent query so I can ask follow-up questions without rebuilding the context.
+As a teammate, I want to ask an agent about the company so I can ask follow-up questions without rebuilding the context.
 
-1. The search box accepts a question, shows the workspace sources being checked and returns a cited answer or an explicit gap.
+1. An agent takes a question in its message box, shows the workspace sources being checked and returns a cited answer or an explicit gap. A private agent answers from exactly the pages I can read.
 2. A follow-up keeps the relevant project, evidence and audience. Starting a new conversation resets the question.
 3. I can open a source, prepared reply, related agent or task. Asking alone never dispatches that task or sends the reply.
 
@@ -159,7 +159,7 @@ Draft · First · [Source](../meetings/2026-12-24/decisions.md#mem)
 
 As a teammate, I want to explore relationships between people, projects, meetings, decisions and issues so I can discover context before I know what to ask.
 
-1. Open Graph from the brain. Focusing a project highlights its neighbors. Reset returns to the workspace overview. Ask the brain remains available from the page sidebar.
+1. Open Graph from the brain. Focusing a project highlights its neighbors. Reset returns to the workspace overview.
 2. Follow a relationship to its underlying record. The issue ID, citation and revision match the board and search result.
 3. Filter nodes and edges by current access before computing layout, counts or previews. A private thread or a second workspace reveals no title, relationship or placeholder.
 
@@ -169,7 +169,7 @@ Draft · First · [Source](../meetings/2026-12-25/decisions.md#mem)
 
 As a teammate, I want to organize our knowledge by editing linked pages so people and agents can find the same material.
 
-1. Opening the brain lands on the workspace home page. Its default Meetings and Issues links open the existing records. Ask the brain starts a conversation from the sidebar.
+1. Opening the brain lands on the workspace home page. Its default Meetings and Issues links open the existing records.
 2. Edit Markdown, save it and follow a link from the rendered page or the sidebar. Type `/page` to add a page below the open one, with a link to it that shows its current title. A new page appears in the sidebar at once and saves by itself. Undo and History lead back to earlier text, and an earlier version can be restored as the newest.
 3. Links can point to an existing page without duplicating it. Drag pages in the sidebar to order them or put one below another. A page cannot go below itself, and a circular link cannot produce an infinite sidebar. A page ends with its parent page and the pages its text links to, and agents that read it get both. Pages outside the reader’s access stay hidden.
 4. A new project has a linked home using the same Markdown editor. Follow a link back to its project without creating another copy.

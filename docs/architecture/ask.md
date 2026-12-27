@@ -1,5 +1,7 @@
 # MEM-13 · Ask the brain in conversation
 
+**This is history.** Ask was built in December 2026 and [went away](clearer-workspace.md#without-ask) on 27 December 2026, because a private agent does the same. The parts below live on for every agent, and the [architecture](README.md#questions-on-a-worker) says how they work now.
+
 ```mermaid
 flowchart LR
     Q[Ask on the brain page]:::new --> R[A run in the worker]:::new

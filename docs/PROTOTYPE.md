@@ -181,6 +181,8 @@ The 240 views contain 1,854 examples with 35,033 native interactions. Navigation
 
 [Read acceptance criteria](requirements/company-brain.md#mem-13-ask-the-brain-in-conversation) · [017 · Company brain · Home](../design/Runhall.html#s24) · [018 · Research in progress](../design/Runhall.html#s25) · [019 · Answer with sources](../design/Runhall.html#s26) · [003 · Sources](../design/Runhall.html#s4) · [020 · Company brain](../design/Runhall.html#s8) · [069 · Agent chat](../design/Runhall.html#s28) · [005 · Meeting action](../design/Runhall.html#s6) · [038 · Issue details](../design/Runhall.html#s340) · [037 · Issues in the brain](../design/Runhall.html#s330) · [040 · Ask about an issue](../design/Runhall.html#s353) · [247 · Ask the brain](../design/Runhall.html#s1486)
 
+**Coverage limit.** The frames show a question box of the brain itself. That is gone, and a person asks an agent instead.
+
 ### MEM-14 Retrieve issues as company knowledge
 
 [Read acceptance criteria](requirements/company-brain.md#mem-14-retrieve-issues-as-company-knowledge) · [017 · Company brain · Home](../design/Runhall.html#s24) · [021 · Knowledge graph](../design/Runhall.html#s106) · [022 · Search company knowledge](../design/Runhall.html#s107) · [037 · Issues in the brain](../design/Runhall.html#s330) · [038 · Issue details](../design/Runhall.html#s385) · [040 · Ask about an issue](../design/Runhall.html#s388) · [053 · Ask about a meeting](../design/Runhall.html#s406) · [052 · Saved transcript](../design/Runhall.html#s400)
