@@ -187,6 +187,7 @@ export function connectedCall(
   return {
     kind: "outside",
     exclusive: false,
+    repeats: false,
     card: async () => ({
       title,
       content: {
@@ -217,7 +218,12 @@ export function connectedCall(
         while (!until.aborted) {
           await sleep(TICK_MS, undefined, { signal: until });
           const held = await enterAs(runtime.database, job.workspaceId, reader, ({ records }) =>
-            records.runs.saveDraft(claim, { text: "", lookups: [], doing: { title, progress } }),
+            records.runs.saveDraft(claim, {
+              text: "",
+              lookups: [],
+              doing: { title, progress },
+              command: null,
+            }),
           ).catch(() => undefined);
           if (held === false) {
             end.abort();

@@ -38,6 +38,7 @@ export async function visibleTasks({ tasks }: WorkspaceRecords, conversationId: 
               status: run.status,
               doing: draft?.doing ?? null,
               lookup: draft?.lookups.at(-1) ?? null,
+              command: draft?.command?.command ?? null,
               writing: !!draft?.text,
             }
           : null,
@@ -243,7 +244,7 @@ export async function stopTree(
   conversationId: string,
   expected?: string,
 ) {
-  const { runs, tasks } = records;
+  const { runs, tasks, computers } = records;
   const stop = async (id: string, runId?: string) => {
     const run = await runs.hold(id);
     if (!run || (runId && run.id !== runId)) {
@@ -258,6 +259,7 @@ export async function stopTree(
     await dropDueCalls(records, key);
     const isClosed =
       (!runId || (edge !== null && !edge.endedAt)) && (await closeRequests(records, key));
+    await computers.endCommands({ conversationId: id });
     const children = await tasks.stop(id);
     const finished = await tasks.open(id);
     await tasks.report(finished.map((it) => it.id));

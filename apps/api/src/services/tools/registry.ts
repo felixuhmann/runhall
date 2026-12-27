@@ -6,6 +6,7 @@ import { effectiveRule } from "../../domain/tool-rule.ts";
 import type { Grant, Place, SavedRule } from "../../domain/tool-rule.ts";
 import { enterAs } from "../gate.ts";
 import { agentTools } from "./agents.ts";
+import { computerTools } from "./computer.ts";
 import { flagTools } from "./flag.ts";
 import { organizeTools } from "./organize.ts";
 import { connectedTools } from "./connected.ts";
@@ -47,13 +48,16 @@ registerFamily({
     ...flagTools,
     ...skillTools,
     ...learningTools,
+    ...computerTools,
   },
 });
 
 /** The tools of an agent whose rule people can change, with the rule that holds until they do. */
-export const changeableTools = () =>
+export const changeableTools = (hasComputers: boolean) =>
   [...tools].flatMap(([key, { spec, rule }]) =>
-    spec.setting ? [{ key, rule, isRead: spec.effect === "read", ...spec.setting }] : [],
+    spec.setting && (hasComputers || !(key in computerTools))
+      ? [{ key, rule, isRead: spec.effect === "read", ...spec.setting }]
+      : [],
   );
 
 interface Saved {

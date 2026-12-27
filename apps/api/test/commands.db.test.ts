@@ -1,0 +1,343 @@
+import { randomUUID } from "node:crypto";
+import { endpoints } from "@company/shared";
+import type { Conversation, ToolRule } from "@company/shared";
+import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
+import { z } from "zod";
+import { dockerClient } from "../src/infra/docker.ts";
+import {
+  agentWithComputer,
+  controlServer,
+  giveComputer,
+  NO_DOCKER,
+  run,
+  steps,
+} from "./control-server.ts";
+import type { ControlServer } from "./control-server.ts";
+import {
+  askNew,
+  browser,
+  join,
+  options,
+  outcome,
+  PASSWORD,
+  person,
+  read,
+  requestsAbout,
+  say,
+  startApp,
+  stop,
+  stored,
+  untilRun,
+  work,
+} from "./harness.ts";
+import type { Person, Target } from "./harness.ts";
+
+// Agents and a stand-in for the computer. See agent-computers.computer.test.ts for a real one.
+
+let mira: Person;
+let ana: Person;
+
+beforeAll(async () => {
+  [mira, ana] = await Promise.all([person("Mira"), person("Ana")]);
+  await work({}, dockerClient(NO_DOCKER));
+});
+
+async function office() {
+  const computer = await controlServer();
+  const { workspaceId, agentId, model, home } = await agentWithComputer(mira, computer);
+  const ask = (...calls: Parameters<typeof steps>) =>
+    askNew(mira, workspaceId, steps(...calls), agentId);
+  const setRule = (tool: string, rule: ToolRule, base: ToolRule = "on") =>
+    mira.ask(endpoints.setAgentTool, { workspaceId, agentId, tool }, { rule, base });
+  return { computer, workspaceId, agentId, model, home, ask, setRule };
+}
+
+/** What people see of the calls that changed something. */
+const changes = ({ events }: Conversation) =>
+  events.flatMap((event) => (event.kind === "result" && event.change ? [event.change] : []));
+const changesOf = async (target: Target) => changes(await untilRun(mira, target, "complete"));
+
+const seen = z.object({
+  messages: z.array(z.object({ role: z.string(), content: z.unknown() })),
+});
+/** What the model got back from its calls, oldest first. */
+async function toldIn(target: Target): Promise<Array<string>> {
+  const { events } = await untilRun(mira, target, "complete");
+  const question = events[0]?.kind === "question" ? events[0].text : "";
+  const { body } = requestsAbout(JSON.stringify(question).slice(1, -1)).at(-1) ?? {};
+  return seen
+    .parse(body)
+    .messages.flatMap(({ role, content }) => (role === "tool" ? [String(content)] : []));
+}
+
+const until = (check: () => void | Promise<void>) =>
+  vi.waitFor(check, { timeout: 15_000, interval: 50 });
+const untilStarted = (computer: ControlServer, command: string) =>
+  until(() => expect(computer.started).toContain(command));
+
+const attach = (path: string) => ({ name: "attach_file", input: { path } });
+const names = (tools: Array<{ tool: string }>) => tools.map(({ tool }) => tool);
+
+describe.concurrent("a command of an agent", () => {
+  it("runs on its computer, and the model and the people read what came of it", async () => {
+    const { computer, workspaceId, ask, home } = await office();
+    const target = await ask([run("echo hi"), run("echo there")]);
+    await expect(changesOf(target)).resolves.toEqual([
+      { kind: "command", id: "2-1", command: "echo hi", outcome: { kind: "ended", exitCode: 0 } },
+      {
+        kind: "command",
+        id: "2-2",
+        command: "echo there",
+        outcome: { kind: "ended", exitCode: 0 },
+      },
+    ]);
+    await expect(toldIn(target)).resolves.toEqual([
+      "Exit code 0. Its full output is in ~/log.\n\nhi\n",
+      "Exit code 0. Its full output is in ~/log.\n\nthere\n",
+    ]);
+    const { log, computers } = await stored(workspaceId);
+    const detail = { computerId: computers[0]?.id, home };
+    expect(log.filter(({ kind }) => kind === "sent").map(({ content }) => content)).toMatchObject([
+      { detail },
+      { detail },
+    ]);
+    expect(computer.started).toEqual(["echo hi", "echo there"]);
+  });
+
+  it("goes on when it takes long, and the agent can wait for it as often as it likes", async () => {
+    const { computer, ask } = await office();
+    const check = { name: "check_command", input: { id: "2-1", wait: 0 } };
+    const wait = { name: "check_command", input: { id: "2-1" } };
+    const target = await ask([run("make", 0)], ...Array.from({ length: 6 }, () => [check]), [wait]);
+    await untilStarted(computer, "make");
+    computer.write("make", "one\n");
+    await until(async () => {
+      const { run: now } = await read(mira, target);
+      expect(now.draft?.command).toMatchObject({ id: "2-1", command: "make", output: "one\n" });
+    });
+    computer.write("make", "two\n");
+    computer.end("make", 2);
+    const told = await toldIn(target);
+    expect(told).toHaveLength(8);
+    expect(told[0]).toContain("The command is still running. Its ID is 2-1.");
+    expect(told.at(-1)).toBe("Exit code 2. Its full output is in ~/log.\n\none\ntwo\n");
+    expect((await changesOf(target)).at(-1)).toEqual({
+      kind: "command",
+      id: "2-1",
+      command: "make",
+      outcome: { kind: "ended", exitCode: 2 },
+    });
+    expect((await read(mira, target)).run.draft).toBeNull();
+    expect(computer.started).toEqual(["make"]);
+  });
+
+  it("can be stopped by the agent, and only from the thread that ran it", async () => {
+    const { computer, ask } = await office();
+    const end = { name: "stop_command", input: { id: "2-1" } };
+    const target = await ask([run("make", 0)], [end]);
+    expect((await changesOf(target)).map((it) => it.kind === "command" && it.outcome)).toEqual([
+      { kind: "running" },
+      { kind: "stopped", because: "asked" },
+    ]);
+    const other = await ask([{ name: "check_command", input: { id: "9-1" } }, end]);
+    await expect(toldIn(other)).resolves.toEqual([
+      "This thread has sent no command with this ID.",
+      "This thread has sent no command with this ID.",
+    ]);
+    await expect(changesOf(other)).resolves.toEqual([]);
+    expect(computer.asked.filter((it) => it.startsWith("DELETE"))).toHaveLength(1);
+  });
+
+  it("finds the files of the people in its folder, and the model knows where", async () => {
+    const { computer, workspaceId, agentId } = await office();
+    const file = await mira.upload(workspaceId, "sales.csv", new Uint8Array([1, 2, 3]));
+    const question = steps([run("echo hi")]);
+    const target = await askNew(mira, workspaceId, question, agentId, [], [file.id]);
+    await untilRun(mira, target, "complete");
+    const [[path, bytes] = []] = computer.files;
+    expect(bytes).toEqual(Buffer.from([1, 2, 3]));
+    const words = JSON.stringify(requestsAbout(target.conversationId).at(-1)?.body);
+    const [folder, inputs] = path?.split(/(?<=threads\/[^/]+)\//u) ?? [];
+    expect(words).toContain(`~/${folder}/`);
+    expect(words).toContain(inputs);
+    const asked = computer.asked.map((it) => it.split("?")[0]);
+    expect(asked.indexOf("PUT /files")).toBeLessThan(
+      asked.findIndex((it) => it?.startsWith("PUT /runs")),
+    );
+  });
+});
+
+describe.concurrent("Stop", () => {
+  it("ends the commands of the thread and of tasks below, and leaves other threads alone", async () => {
+    const { computer, ask } = await office();
+    const task = { title: "Build", task: steps([run("make task")]) };
+    const target = await ask(
+      [run("make early", 0)],
+      [{ name: "delegate", input: { tasks: [task] } }],
+      [run("make")],
+    );
+    const other = await ask([run("make other")]);
+    for (const command of ["make task", "make", "make other"]) {
+      await untilStarted(computer, command);
+    }
+    computer.write("make", "half\n");
+    await stop(mira, target);
+    const { run: stopped, events } = await read(mira, target);
+    expect(stopped.status).toBe("stopped");
+    expect(events.at(-1)?.kind).toBeDefined();
+    await until(() => {
+      for (const command of ["make early", "make task", "make"]) {
+        expect(computer.stateOf(command)).toBe("stopped");
+      }
+    });
+    await until(async () => {
+      expect(changes(await read(mira, target)).at(-1)).toEqual({
+        kind: "command",
+        id: "7-1",
+        command: "make",
+        outcome: { kind: "stopped", because: "asked" },
+      });
+    });
+    expect(computer.stateOf("make other")).toBe("running");
+    computer.end("make other");
+    await untilRun(mira, other, "complete");
+  });
+
+  it("holds also when the computer does not answer at first", async () => {
+    const { computer, ask } = await office();
+    const target = await ask([run("make", 0)]);
+    await untilRun(mira, target, "complete");
+    await say(mira, target, steps([run("make again")]));
+    await untilStarted(computer, "make again");
+    // As many as the look at the command and the first tries of Stop get.
+    computer.fail(3);
+    await stop(mira, target);
+    await vi.waitFor(() => expect(computer.stateOf("make again")).toBe("stopped"), 30_000);
+    expect(computer.stateOf("make")).toBe("stopped");
+  });
+
+  it("happens to the private threads of a member who leaves", async () => {
+    const { computer, workspaceId, model } = await office();
+    await join(mira, workspaceId, ana);
+    const agentId = randomUUID();
+    await mira.ask(
+      endpoints.createAgent,
+      { workspaceId, agentId },
+      {
+        name: "Helpdesk",
+        face: "🛟",
+        instructions: "Help.",
+        model,
+        skillIds: [],
+        access: { kind: "public", reads: [], edits: [] },
+      },
+    );
+    await giveComputer({ workspaceId, agentId, userId: null }, computer.port);
+    await askNew(ana, workspaceId, steps([run("make for Ana")]), agentId);
+    await askNew(mira, workspaceId, steps([run("make for Mira")]), agentId);
+    await untilStarted(computer, "make for Ana");
+    await untilStarted(computer, "make for Mira");
+    await mira.ask(endpoints.removeMember, { workspaceId, userId: ana.id }, null);
+    await until(() => expect(computer.stateOf("make for Ana")).toBe("stopped"));
+    expect(computer.stateOf("make for Mira")).toBe("running");
+    computer.end("make for Mira");
+  });
+});
+
+describe.concurrent("the settings of an agent", () => {
+  it("have it ask first, and the card shows the command as it will run", async () => {
+    const { computer, workspaceId, ask, setRule } = await office();
+    await setRule("run_command", "ask");
+    const command = 'echo "a  b"\n# and more';
+    const target = await ask([run(command)]);
+    const { requests } = await untilRun(mira, target, "complete");
+    expect(requests).toMatchObject([{ title: "Run a command", kind: "approval", state: "open" }]);
+    const requestId = requests[0]?.id ?? "";
+    await expect(
+      mira.ask(endpoints.requestContent, { workspaceId, requestId }, null),
+    ).resolves.toEqual({ kind: "command", command });
+    expect(computer.asked).toEqual([]);
+    await mira.ask(
+      endpoints.decide,
+      { workspaceId, requestId },
+      { decision: "allow", allowance: "once" },
+    );
+    await untilStarted(computer, command);
+    await until(async () => {
+      const [card] = (await read(mira, target)).requests;
+      expect(card).toMatchObject({ state: "allowed", isDone: true });
+      expect(card?.result).toBe(`"a  b"\n# and more\n`);
+    });
+    expect(computer.started).toEqual([command]);
+  });
+
+  it("switch it off", async () => {
+    const { computer, ask, setRule } = await office();
+    await setRule("run_command", "off");
+    await setRule("attach_file", "off");
+    const target = await ask([run("echo hi"), attach("a.txt")]);
+    for (const told of await toldIn(target)) {
+      expect(told).not.toContain("Exit code");
+    }
+    expect(computer.asked).toEqual([]);
+  });
+
+  it("refuse a command with characters that nobody sees", async () => {
+    const { computer, ask } = await office();
+    const target = await ask([run("echo hi \u001b[2K")], [run("echo \u202Ehi")]);
+    await untilRun(mira, target, "complete");
+    expect(computer.started).toEqual([]);
+  });
+
+  it("name the computer only on a server that has them", async () => {
+    const { workspaceId, agentId } = await office();
+    const place = { workspaceId, agentId };
+    expect(names(await mira.ask(endpoints.agentTools, place, null))).toEqual(
+      expect.arrayContaining(["run_command", "attach_file"]),
+    );
+    const visitor = browser(startApp({ ...options, computers: null }));
+    await visitor.send("POST", "/api/auth/sign-in/email", {
+      email: mira.email,
+      password: PASSWORD,
+    });
+    const without = names(await visitor.ask(endpoints.agentTools, place, null));
+    expect(without).not.toContain("run_command");
+    expect(without).not.toContain("attach_file");
+  });
+});
+
+describe.concurrent("a file that an agent attaches", () => {
+  it("stands below its answer, and everyone in the thread can download it", async () => {
+    const { computer, workspaceId, ask } = await office();
+    computer.files.set("report.csv", Buffer.from("a,b"));
+    const target = await ask([attach("report.csv"), attach("report.csv"), attach("nothing.csv")]);
+    const [first, second, ...rest] = await changesOf(target);
+    expect(rest).toEqual([]);
+    if (first?.kind !== "file" || second?.kind !== "file") {
+      throw new Error("There is no file");
+    }
+    expect([first.file.name, second.file.name]).toEqual(["report.csv", "report 2.csv"]);
+    const place = { workspaceId, fileId: first.file.id };
+    const answer = await outcome(mira.call(endpoints.downloadFile, place, null));
+    expect(answer).toEqual([200, "a,b"]);
+    await expect(toldIn(target)).resolves.toEqual([
+      "Attached as report.csv. People see it below your answer.",
+      "Attached as report 2.csv. People see it below your answer.",
+      "No file nothing.csv.",
+    ]);
+  });
+});
+
+describe.concurrent("a computer that is off", () => {
+  it("is what the model and the people read, and nothing ran", async () => {
+    const { computer, ask } = await office();
+    computer.close();
+    const target = await ask([run("echo hi")]);
+    await expect(changesOf(target)).resolves.toMatchObject([
+      { outcome: { kind: "not_run", problem: "docker_away" } },
+    ]);
+    await expect(toldIn(target)).resolves.toEqual([
+      expect.stringMatching(/^Your computer is off.+The command did not run\.$/u),
+    ]);
+  });
+});

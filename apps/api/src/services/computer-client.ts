@@ -1,5 +1,6 @@
 import { ANSWER_HEADER, status } from "@company/computer";
 import { computerKey } from "../domain/computer.ts";
+import type { Ending } from "../repositories/queue.ts";
 import type { Runtime } from "./runtime.ts";
 
 /** Where the control server of a computer listens while it is awake. */
@@ -41,5 +42,42 @@ export async function statusOf(runtime: Pick<Runtime, "encryptionSecret">, addre
     return isNobody(answer) ? null : about.parse(await answer.json());
   } catch {
     return null;
+  }
+}
+
+/** A refused connection never reached anyone. Every other failure may have come after the work. */
+export const isRefused = (error: unknown) =>
+  error instanceof Error &&
+  typeof error.cause === "object" &&
+  error.cause !== null &&
+  "code" in error.cause &&
+  error.cause.code === "ECONNREFUSED";
+
+/** Milliseconds for a computer to end the commands of a run. */
+const STOP_MS = 10_000;
+
+/**
+ * Ends every command of these runs, for good: one that arrives later does not start. A computer that
+ * fell asleep in the meantime runs nothing.
+ */
+export async function endCommands(
+  runtime: Runtime,
+  { computerId, port, runIds }: Ending,
+  signal: AbortSignal,
+): Promise<void> {
+  for (const runId of runIds) {
+    try {
+      const answer = await sendTo(runtime, { id: computerId, port }, "DELETE", "/runs/" + runId, {
+        signal: AbortSignal.any([signal, AbortSignal.timeout(STOP_MS)]),
+      });
+      await answer.body?.cancel();
+      if (!answer.ok && !isNobody(answer)) {
+        throw new Error("A computer did not end its commands");
+      }
+    } catch (error) {
+      if (!isRefused(error)) {
+        throw error;
+      }
+    }
   }
 }

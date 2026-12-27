@@ -170,3 +170,17 @@ As a member, I want to send files with a message so an agent can work with them 
 1. I choose, paste or drop up to 10 files of 25 MB each, and can send them without words. Where a file cannot be added, I read why. I see each upload and can remove a file or try it again. A message that is not sent keeps its text and its files. While the first message of a thread is on its way, I cannot change it.
 2. Everyone who sees the thread can download its files, and nobody else. A second file with the same name gets a number.
 3. A file is always downloaded and never opened as a page of Runhall.
+4. The agent finds the files in the folder of the thread before its first command and knows where they are.
+5. An agent can attach files from its computer. They stand below its answer, and everyone who sees the thread can download them.
+
+## AGENT-15 See and stop what an agent runs on its computer
+
+Draft · First · [Source](../meetings/2026-12-26/decisions.md#agent)
+
+As a member, I want to see the commands of an agent and stop them so I know what it does and nothing goes on unseen.
+
+1. While a command runs, the thread names it, and it opens to show the whole command and the end of its output. Afterwards it says how the command ended: well, with an exit code, stopped, not run or unknown. When the computer was off, I read why.
+2. A command that takes long goes on while the agent answers. The agent can look at it again or end it.
+3. Stop ends every command of the thread and of the tasks below it, and leaves those of other threads alone.
+4. A command runs once, also when a worker of Runhall is lost in the middle. When nobody can say what it did, the thread says so and it is not run again.
+5. The settings of an agent have Run commands and Attach files on On, Ask or Off, and both start on On. With Ask, the card shows the command exactly as it will run.

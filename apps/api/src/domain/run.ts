@@ -5,10 +5,11 @@ import type { AssistantModelMessage, ModelMessage, ToolModelMessage } from "ai";
 import { z } from "zod";
 import { estimateTokens, summaryMessage } from "./compaction.ts";
 import type { Placed } from "./compaction.ts";
+import { toldOf } from "./computer.ts";
 import { filesText } from "./file.ts";
 import { CLAIM_LIMIT, HAND_OFFS, REPEATS } from "./limits.ts";
 import { assignment, reports, resultsMessage, taskMessage } from "./task.ts";
-import { forModel, lookupOf, resultOf, writtenBy } from "./lookup.ts";
+import { changeBy, forModel, lookupOf, resultOf } from "./lookup.ts";
 import { withoutReasoning } from "./reasoning.ts";
 import { isAboutNote, isLeftOut, remembered } from "./remember.ts";
 import {
@@ -170,6 +171,12 @@ function asLearned(saved: Array<Saved>): Array<Saved> {
 
 type Part = Exclude<(AssistantModelMessage | ToolModelMessage)["content"], string>[number];
 
+/** As JSON, each line and quote of a command's output would be escaped. */
+const inResult = (value: z.core.util.JSONType) =>
+  typeof value === "string"
+    ? ({ type: "text", value } as const)
+    : ({ type: "json", value } as const);
+
 const partsOf = (messages: Array<ModelMessage>) =>
   messages.flatMap((message): Array<Part> => {
     if (typeof message.content === "string") {
@@ -208,7 +215,7 @@ export function paired(
       toolName,
       toolCallId,
       output: result
-        ? { type: "json", value: forModel(result) }
+        ? inResult(toldOf(forModel(result)))
         : {
             type: "text",
             value: matching.length ? UNKNOWN : STOPPED,
@@ -223,8 +230,16 @@ function callsOf({ event }: Saved): string | null {
     event.kind === "step"
       ? partsOf(event.content.messages).flatMap((part) =>
           part.type === "tool-call"
-            ? // Two calls that are left out look alike and were not.
-              [[part.toolName, isLeftOut(part.toolName, part.input) ? part.toolCallId : part.input]]
+            ? // Two calls that are left out look alike and were not. Waiting for a long command is
+              // no repetition either.
+              [
+                [
+                  part.toolName,
+                  part.toolName === "check_command" || isLeftOut(part.toolName, part.input)
+                    ? part.toolCallId
+                    : part.input,
+                ],
+              ]
             : [],
         )
       : [];
@@ -553,7 +568,7 @@ function changeOf(event: Extract<RunEvent, { kind: "result" }>, forId: string): 
     const { data } = remembered.safeParse(event.content.output);
     return { kind: "note", about: forId, isSaved: data?.isSaved ?? false };
   }
-  return writtenBy(event.content);
+  return changeBy(event.content);
 }
 
 /** Null for what only the card shows. */
@@ -580,9 +595,11 @@ export function toScreen({
     case "result":
       return { position, kind, change: changeOf(event, forId) };
     case "made": {
-      const change = writtenBy(content);
+      const change = changeBy(content);
       const isChanged =
-        (change?.kind === "page" && change.page) || (change?.kind === "thread" && change.thread);
+        change &&
+        (change.kind !== "page" || change.page) &&
+        (change.kind !== "thread" || change.thread);
       return isChanged ? { position, kind: "result", change } : null;
     }
     case "sent":

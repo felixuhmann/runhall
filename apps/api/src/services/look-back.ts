@@ -134,6 +134,7 @@ async function look({
         isShared: thread.shared,
         // As in the run, because a provider reads what it has cached for less.
         now: last.agent.beganAt.toISOString(),
+        computerIn: runtime.computers && conversationId,
       }).text,
       messages: [...toMessages(kept, last.names, thread.shared), ...looked],
       tools: whileLookingBack(toolsFor(context, last.allowed, [], [])),

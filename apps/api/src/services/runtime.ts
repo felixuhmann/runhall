@@ -6,6 +6,7 @@ import type { Database } from "../repositories/database.ts";
 import { createAuth } from "./auth.ts";
 import type { Auth } from "./auth.ts";
 import { logFailure } from "./failure-log.ts";
+import type { Docker } from "./computer-host.ts";
 import type { Mailer } from "./mail.ts";
 import { createModelFetch } from "./model-endpoint.ts";
 import type { ModelFetch } from "./model-endpoint.ts";
@@ -46,6 +47,8 @@ export interface Runtime {
   gitHub: typeof guardedFetch;
   privateModelOrigins: Array<string>;
   computers: ComputerOptions | null;
+  /** Null in the API, and in a worker of an installation without Docker. */
+  docker: Docker | null;
 }
 
 /** The signed-in person, as the current session states them. */
@@ -92,6 +95,7 @@ export function createRuntime(options: RuntimeOptions): Runtime {
     gitHub: options.gitHubMirror ? mirrored(options.gitHubMirror) : guardedFetch,
     privateModelOrigins,
     computers,
+    docker: null,
   };
 }
 

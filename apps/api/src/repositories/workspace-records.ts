@@ -117,6 +117,10 @@ export function workspaceRecords(
         work,
       ),
 
+    /** Runs `work` with the same access, and signs what it adds as an agent that works for a person. */
+    signingAs: <T>(agentId: string, work: () => Promise<T>) =>
+      current.userId === undefined ? work() : as({ ...current, actorId: agentId }, work),
+
     // Queue before taking the row lock. Otherwise new readers can pass a waiting Stop forever.
     // Keep the row lock for writers and foreign keys that meet us on the workspace itself.
     lock: async () => {

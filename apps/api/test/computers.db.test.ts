@@ -1,13 +1,20 @@
 import { randomUUID } from "node:crypto";
+import { once } from "node:events";
+import { createServer } from "node:http";
 import { setTimeout as sleep } from "node:timers/promises";
+import { ANSWER_HEADER, COMMAND_MEMORY_MS } from "@company/computer";
 import { endpoints } from "@company/shared";
 import type { Computer } from "@company/shared";
 import { beforeAll, describe, expect, it, onTestFinished, vi } from "vite-plus/test";
+import { z } from "zod";
 import { dockerClient } from "../src/infra/docker.ts";
 import { DockerAway, wake as wakeUp } from "../src/services/computer-host.ts";
 import type { Docker } from "../src/services/computer-host.ts";
+import { runCommand } from "../src/services/computer-work.ts";
+import type { Sent } from "../src/services/tools/tool.ts";
 import { createRuntime } from "../src/services/runtime.ts";
 import {
+  askNew,
   browser,
   found,
   join,
@@ -15,6 +22,7 @@ import {
   outcome,
   PASSWORD,
   person,
+  pickModel,
   problem,
   startApp,
   stored,
@@ -23,7 +31,7 @@ import {
 } from "./harness.ts";
 import type { Person } from "./harness.ts";
 
-// Everything here runs without Docker.
+// Everything here runs without Docker. With it, see computers.computer.test.ts.
 
 let mira: Person;
 let ana: Person;
@@ -61,6 +69,33 @@ function runtime() {
     await Promise.all([made.database.close(), made.modelFetch.close()]);
   });
   return made;
+}
+
+/**
+ * Stands in for the control server of a computer. Returns its port and what it was asked. The
+ * connection breaks off instead of a status of 0.
+ */
+async function fakeComputer(
+  statusOf: (request: string) => number = () => 200,
+  header = ANSWER_HEADER,
+) {
+  const asked: Array<string> = [];
+  const server = createServer(({ method, url }, response) => {
+    const request = `${method} ${url}`;
+    asked.push(request);
+    const status = statusOf(request);
+    if (status === 0) {
+      response.destroy();
+      return;
+    }
+    response.writeHead(status, { [header]: "1" });
+    const state = { state: "ended", exitCode: 0, milliseconds: 1 };
+    response.end(JSON.stringify({ state, log: "log", output: "hi\n", next: 3, size: 3 }));
+  });
+  await once(server.listen(0, "127.0.0.1"), "listening");
+  onTestFinished(() => void server.close());
+  const { port } = z.object({ port: z.number() }).parse(server.address());
+  return { asked, port, close: () => once(server.close(), "close") };
 }
 
 const no = () => false;
@@ -280,6 +315,111 @@ describe("a worker whose Docker does not answer", () => {
       { timeout: 20_000 },
     );
     expect((await stored(workspaceId)).computers).toEqual([]);
+  });
+});
+
+/** A run of an agent whose computer was awake at this port, and the command "a" of that run. */
+async function callAt(port: number) {
+  const workspaceId = await team();
+  const model = await pickModel(mira, workspaceId, "works");
+  const target = { workspaceId, agentId: randomUUID() };
+  const about = { name: "Payroll", face: "🧮", instructions: "Prepare payroll.", model };
+  await mira.ask(endpoints.createAgent, target, { ...about, access: own });
+  const { conversationId } = await askNew(mira, workspaceId, "Go", target.agentId);
+  const home = new Date();
+  const claim = 100;
+  const { runId, computerId } = await unrestricted(async (tx) => {
+    const run = await tx.run.findFirstOrThrow({ where: { conversationId } });
+    await tx.run.updateMany({ where: { id: run.id }, data: { status: "running", claim } });
+    const it = await tx.computer.create({
+      data: { ...target, agentKind: "private", userId: mira.id, homeCreatedAt: home, port },
+    });
+    return { runId: run.id, computerId: it.id };
+  });
+  const host = {
+    ...runtime(),
+    computers: options.computers,
+    docker: dockerClient("/nonexistent/docker.sock"),
+  };
+  const never = new AbortController().signal;
+  let sent: Sent | null = null;
+  return {
+    path: `/runs/${runId}/commands/a`,
+    run: () =>
+      runCommand(
+        host,
+        { ...target, conversationId, reader: { userId: mira.id } },
+        { id: "a", command: "echo hi", seconds: 5 },
+        {
+          job: { workspaceId, conversationId, runId },
+          sent,
+          signal: never,
+          markSent: () => Promise.resolve(true),
+        },
+        () => Promise.resolve(true),
+      ),
+    /** As a worker that was lost right after this. */
+    record: (more: { computerId?: string; home?: Date; at?: Date } = {}) => {
+      const { at, ...detail } = { computerId, home, at: new Date(), ...more };
+      sent = { runId, at, detail: { ...detail, home: detail.home.toISOString() } };
+    },
+  };
+}
+
+const known = { kind: "known", output: "hi\n" };
+
+describe("a command", () => {
+  it("goes straight to where the computer was the last time", async () => {
+    const { asked, port } = await fakeComputer();
+    const { run, path } = await callAt(port);
+    await expect(run()).resolves.toMatchObject(known);
+    expect(asked).toEqual([
+      "PUT " + path,
+      `GET ${path}?after=-2000`,
+      `GET ${path}?after=0`,
+      `GET ${path}?after=-20000`,
+    ]);
+  });
+
+  it("is never taken by another program that has the port of a computer now", async () => {
+    const { asked, port } = await fakeComputer(() => 200, "server");
+    const { run, path } = await callAt(port);
+    await expect(run()).resolves.toEqual({ kind: "off", problem: "docker_away" });
+    expect(asked).toEqual(["PUT " + path, "GET /status"]);
+  });
+
+  it("that was written down and never sent goes to the same computer, while that remembers it", async () => {
+    const { asked, port } = await fakeComputer();
+    const { run, path, record } = await callAt(port);
+    record({ at: new Date(Date.now() - COMMAND_MEMORY_MS + 60_000) });
+    await expect(run()).resolves.toMatchObject(known);
+    expect(asked[0]).toBe("PUT " + path);
+  });
+
+  it.each([
+    ["that the computer has forgotten by now", { at: new Date(Date.now() - COMMAND_MEMORY_MS) }],
+    ["that went to another home folder", { home: new Date(0) }],
+    ["that went to another computer", { computerId: randomUUID() }],
+  ])("%s is never sent again", async (_, sent) => {
+    const { asked, port } = await fakeComputer();
+    const { run, record } = await callAt(port);
+    record(sent);
+    await expect(run()).resolves.toEqual({ kind: "unknown", problem: null });
+    expect(asked).toEqual([]);
+  });
+
+  it("that may have arrived is unknown when nobody finds out more", async () => {
+    const { asked, port } = await fakeComputer((request) => (request.startsWith("PUT") ? 0 : 503));
+    const { run, path } = await callAt(port);
+    const unknown = { kind: "unknown", problem: "docker_away" };
+    await expect(run()).resolves.toEqual(unknown);
+    expect(asked).toEqual(["PUT " + path, "GET /status"]);
+
+    const asleep = await fakeComputer();
+    const later = await callAt(asleep.port);
+    await asleep.close();
+    later.record();
+    await expect(later.run()).resolves.toEqual(unknown);
   });
 });
 

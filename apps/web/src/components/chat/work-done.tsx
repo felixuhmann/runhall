@@ -1,4 +1,4 @@
-import type { Change, Lookup } from "@company/shared";
+import type { Change, CommandOutcome, Lookup } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import {
   Blocks,
@@ -11,13 +11,15 @@ import {
   MessageSquareShare,
   MessageSquareText,
   NotebookPen,
+  Paperclip,
   Plug,
   Search,
+  SquareTerminal,
   TextSearch,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import { use } from "react";
+import { use, useState } from "react";
 import { Whole } from "@/components/chat/request-content";
 import { TaskContext } from "@/components/chat/task-group";
 import { Link } from "react-router";
@@ -26,7 +28,14 @@ import { Markdown } from "@/components/markdown";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Spinner } from "@/components/ui/spinner";
 import { agentNotePath } from "@/lib/agents";
-import { changeName, conversationPath, summaryOf } from "@/lib/ask";
+import {
+  changeName,
+  conversationPath,
+  shortCommand,
+  summaryOf,
+  troubleOf,
+  withoutOldLooks,
+} from "@/lib/ask";
 import type { Work } from "@/lib/ask";
 import { explain } from "@/lib/messages";
 import { pagePath } from "@/lib/pages";
@@ -42,12 +51,16 @@ const chevron = "size-3.5 shrink-0 transition-transform group-data-panel-open/li
 /** One line that says what Ask does or did. It opens to every step. */
 export function WorkDone({ work, activity }: { work: Array<Work>; activity: string | undefined }) {
   const { workspace } = useShell();
-  const shown = work.filter((it) => it.kind !== "step" || it.text || it.lookups.length);
+  // Right after Stop there is nothing to show until the last command says how it ended.
+  const [isOpen, setIsOpen] = useState(false);
+  const shown = withoutOldLooks(work).filter(
+    (it) => it.kind !== "step" || it.text || it.lookups.length,
+  );
   if (!shown.length) {
     return null;
   }
   return (
-    <Collapsible className="text-sm text-muted-foreground">
+    <Collapsible open={isOpen} onOpenChange={setIsOpen} className="text-sm text-muted-foreground">
       <CollapsibleTrigger className={line}>
         {activity ? <Spinner aria-hidden /> : null}
         <span className={activity ? "shimmer truncate" : "truncate"}>
@@ -69,9 +82,26 @@ export function WorkDone({ work, activity }: { work: Array<Work>; activity: stri
                   <Markdown workspaceId={workspace.id} text={entry.text} />
                 </Opens>
               </li>
+            ) : entry.kind === "running" ? (
+              <li key={entry.command.id}>
+                <CommandLine
+                  label={`Running ${shortCommand(entry.command.command)}`}
+                  command={entry.command.command}
+                >
+                  <Output text={entry.command.output} />
+                </CommandLine>
+              </li>
             ) : entry.kind === "result" ? (
-              <li key={index}>
-                {entry.change ? (
+              <li key={entry.change?.kind === "command" ? entry.change.id : index}>
+                {entry.change?.kind === "command" ? (
+                  <CommandLine
+                    label={changeName(entry.change, null, workspace.name)}
+                    command={entry.change.command}
+                    outcome={entry.change.outcome}
+                  >
+                    <StepResult position={entry.position} place={0} isOutput />
+                  </CommandLine>
+                ) : entry.change ? (
                   <ChangeLine change={entry.change} position={entry.position} />
                 ) : null}
               </li>
@@ -98,14 +128,17 @@ export function WorkDone({ work, activity }: { work: Array<Work>; activity: stri
 function Opens({
   icon: Icon,
   label,
+  isOpen = false,
   children,
 }: {
   icon: LucideIcon;
   label: string;
+  /** Only at first. */
+  isOpen?: boolean;
   children: ReactNode;
 }) {
   return (
-    <Collapsible>
+    <Collapsible defaultOpen={isOpen}>
       <CollapsibleTrigger className={line}>
         <Icon aria-hidden className="size-4 shrink-0" />
         <span className="truncate">{label}</span>
@@ -117,6 +150,41 @@ function Opens({
     </Collapsible>
   );
 }
+
+/** A command under way is open, and stays open once it has ended. */
+const CommandLine = ({
+  label,
+  command,
+  outcome,
+  children,
+}: {
+  label: string;
+  command: string;
+  /** Absent while the agent waits for it. If the computer was off, the reason takes the place of the output. */
+  outcome?: CommandOutcome;
+  children: ReactNode;
+}) => (
+  <Opens icon={SquareTerminal} label={label} isOpen={!outcome}>
+    <div className="grid gap-3">
+      <pre
+        aria-label="Command"
+        className="font-mono text-xs whitespace-pre-wrap text-foreground wrap-anywhere"
+      >
+        {command}
+      </pre>
+      {(outcome && troubleOf(outcome)) ?? children}
+    </div>
+  </Opens>
+);
+
+/** The end of a long output is in sight, also while more of it arrives. */
+const Output = ({ text }: { text: string }) => (
+  <div className="flex max-h-60 flex-col-reverse overflow-y-auto">
+    <pre aria-label="Output" className="font-mono text-xs whitespace-pre-wrap wrap-anywhere">
+      {text || "No output yet"}
+    </pre>
+  </div>
+);
 
 const icons = {
   search: Search,
@@ -230,7 +298,13 @@ const OpenLink = ({ to, children }: { to: string; children: ReactNode }) => (
 );
 
 /** What an agent changed. A thread never shows what a note says, only the way to it for its person. */
-function ChangeLine({ change, position }: { change: Change; position: number }) {
+function ChangeLine({
+  change,
+  position,
+}: {
+  change: Exclude<Change, { kind: "command" }>;
+  position: number;
+}) {
   const { me, workspace } = useShell();
   const conversation = use(TaskContext)?.conversation;
   if (change.kind === "connected") {
@@ -261,6 +335,9 @@ function ChangeLine({ change, position }: { change: Change; position: number }) 
   if (change.kind === "organized") {
     return <PlainLine icon={MessageSquareDot} label={change.text} />;
   }
+  if (change.kind === "file") {
+    return <PlainLine icon={Paperclip} label={changeName(change, null, workspace.name)} />;
+  }
   const isYours = change.about === me.user.id;
   const name = isYours ? null : (conversation?.names[change.about] ?? "someone");
   return (
@@ -279,10 +356,13 @@ function StepResult({
   position,
   place,
   status,
+  isOutput = false,
 }: {
   position: number;
   place: number;
   status?: Extract<Change, { kind: "connected" }>["status"];
+  /** What a command wrote, which is no Markdown. */
+  isOutput?: boolean;
 }) {
   const { workspace } = useShell();
   const conversationId = use(TaskContext)?.conversation.id ?? "";
@@ -295,6 +375,9 @@ function StepResult({
       return <p className="wrap-anywhere">{data.results[place]}</p>;
     }
     return <Whole label="Server reply" text={data.results[place] ?? ""} />;
+  }
+  if (data && isOutput) {
+    return <Output text={data.results[place] ?? ""} />;
   }
   return data ? (
     <Markdown workspaceId={workspace.id} text={data.results[place] ?? ""} />

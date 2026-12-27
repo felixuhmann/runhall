@@ -4,19 +4,21 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { endpoints } from "../packages/shared/src/index.ts";
+import { databaseUrl } from "../scripts/fresh-database.mjs";
+import { computerOf } from "../scripts/remove-computers.mjs";
 import { callApi, pickModel, test, workspaceIn } from "./person.ts";
 
 /** An agent that everyone in the workspace uses together. Returns the path of its page. */
-async function publicAgent(owner: Page, workspace: string) {
-  await pickModel(owner, workspace, "works");
+async function publicAgent(owner: Page, workspace: string, model = "works") {
+  await pickModel(owner, workspace, model);
   const workspaceId = workspaceIn(workspace);
-  const { default: model } = await callApi(owner, endpoints.modelChoices, { workspaceId }, null);
+  const { default: chosen } = await callApi(owner, endpoints.modelChoices, { workspaceId }, null);
   const target = { workspaceId, agentId: crypto.randomUUID() };
   await callApi(owner, endpoints.createAgent, target, {
     name: "Payroll",
     face: "🧮",
     instructions: "Prepare payroll.",
-    model,
+    model: chosen,
     skillIds: [],
     access: { kind: "public", reads: [], edits: [] },
   });
@@ -265,4 +267,56 @@ test("the shared computer of an agent wakes up for a teammate who cannot change 
 
   await mira.goto(agent + "/settings/computer");
   await expect(mira.getByRole("status")).toHaveText("Awake");
+});
+
+const steps = (...calls: Array<Array<{ name: string; input: object }>>) =>
+  "Calls: " + JSON.stringify(calls);
+const run = (command: string) => ({ name: "run_command", input: { command } });
+
+test("an agent works with a file, gives one back, and finds its own again after sleep", async ({
+  team: { mira, ana, workspace },
+}) => {
+  // oxlint-disable-next-line playwright/no-skipped-test -- Building the image takes minutes.
+  test.skip(!hasImage(), "Run pnpm run computer first.");
+  const agent = await publicAgent(mira, workspace, "follows");
+  const say = async (words: string) => {
+    await mira.getByLabel("Message").fill(words);
+    await mira.getByRole("button", { name: "Send" }).click();
+  };
+  const answers = mira.getByRole("region", { name: "Answer" });
+  await mira.goto(agent);
+  await expect(mira.getByRole("button", { name: "Add files", exact: true })).toBeEnabled();
+  await add(mira, { name: "sales.csv", text: "a,1\nb,2\n" });
+  await expect(files(mira)).toContainText("8 bytes");
+  await say(
+    steps(
+      [run("sort -r inputs/*/sales.csv | tee ~/sorted.csv")],
+      [{ name: "attach_file", input: { path: "sorted.csv" } }],
+    ),
+  );
+  await mira.waitForURL(/\/threads\/[^/]+$/u);
+  await expect(answers).toHaveCount(1, { timeout: 60_000 });
+
+  await ana.goto(mira.url());
+  const downloading = ana.waitForEvent("download");
+  await ana.getByRole("link", { name: "Download sorted.csv" }).click();
+  await expect(readFile(await (await downloading).path(), "utf8")).resolves.toBe("b,2\na,1\n");
+  await ana.getByRole("button", { name: "Ran 1 command and attached 1 file" }).click();
+  await ana.getByRole("button", { name: /^Ran sort -r/u }).click();
+  await expect(ana.getByLabel("Output")).toContainText("b,2\na,1");
+
+  const name = await computerOf(databaseUrl("runhall_test_e2e"), agent.split("/").at(-1) ?? "");
+  execFileSync("docker", ["stop", name]);
+  await say(steps([run("cat ~/sorted.csv; exit 3")]));
+  await expect(answers).toHaveCount(2, { timeout: 60_000 });
+  await mira.getByRole("button", { name: "Ran 1 command", exact: true }).click();
+  await mira.getByRole("button", { name: /Failed with exit code 3$/u }).click();
+  await expect(mira.getByLabel("Output")).toContainText("b,2");
+
+  await say(steps([run("echo first; while sleep 0.2; do :; done")]));
+  await mira.getByRole("button", { name: /^Running echo first/u }).click();
+  await expect(mira.getByLabel("Output").last()).toHaveText("first");
+  await mira.getByRole("button", { name: "Stop" }).click();
+  await mira.getByRole("button", { name: /· Stopped$/u }).click();
+  await expect(mira.getByLabel("Output").last()).toHaveText("first");
 });

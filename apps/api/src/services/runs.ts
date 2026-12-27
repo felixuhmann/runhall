@@ -235,21 +235,22 @@ async function nextRequest(work: Work): Promise<boolean> {
   const instructions = instructionsFor(agent, last.skills, {
     isShared: thread?.shared ?? false,
     now: work.now,
+    computerIn: runtime.computers && claim.conversationId,
   });
   // No lock is held over a request, so what this one says about the note may be cleared by now.
   if (agent && (await run((runs) => runs.noteVersion(runId))) !== last.noteVersion) {
     return true;
   }
   const lost = new AbortController();
-  let draft: Draft = { text: "", lookups: [], doing: null };
+  let draft: Draft = { text: "", lookups: [], doing: null, command: null };
   const outcome = await requestModel({
     ask,
     signal: AbortSignal.any([signal, lost.signal]),
     onProgress: async (reply) => {
       const isEmpty = !reply.text && reply.lookups.length === 0;
       draft = toSummarize
-        ? { text: "", lookups: [], doing: "summarizing" }
-        : { ...reply, doing: work.tries > 0 && isEmpty ? "retrying" : null };
+        ? { text: "", lookups: [], doing: "summarizing", command: null }
+        : { ...reply, doing: work.tries > 0 && isEmpty ? "retrying" : null, command: null };
       if (!(await run((runs) => runs.saveDraft(claim, draft)))) {
         lost.abort();
       }

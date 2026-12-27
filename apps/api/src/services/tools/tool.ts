@@ -1,6 +1,7 @@
 import { tool } from "ai";
 import type { Tool } from "ai";
 import type { RequestContent } from "@company/shared";
+import type { Draft } from "../../domain/run.ts";
 import type { z } from "zod";
 import { SWITCHED_OFF } from "../../domain/request.ts";
 import type { Reader } from "../../repositories/database.ts";
@@ -38,8 +39,19 @@ export interface Call extends RunContext {
 /** Do any preparation first. Only send after markSent returns true, once. */
 export interface Dispatch extends RunContext {
   step: number;
+  /** Which call of its step it is, from 1. */
+  call: number;
   toolCallId: string;
   markSent: (detail: Output, check?: Does<boolean>) => Promise<boolean>;
+  /** What a worker that was lost had marked, for a tool that `repeats`. It is marked already. */
+  sent: Sent | null;
+  /** Shows people a command under way. Returns false once the run was stopped or changed hands. */
+  show: (command: NonNullable<Draft["command"]>) => Promise<boolean>;
+}
+export interface Sent {
+  runId: string;
+  detail: Output;
+  at: Date;
 }
 
 type Offered = (context: RunContext) => boolean;
@@ -89,7 +101,9 @@ export interface Outside {
   kind: "outside";
   exclusive: false;
   card: Shows | null;
-  send: (context: Dispatch) => Promise<Outcome>;
+  /** Null when the run was lost, and whoever has it now finds out what came of the call. */
+  send: (context: Dispatch) => Promise<Outcome | null>;
+  repeats: boolean;
 }
 
 /** How people see a tool in the settings of an agent. */
@@ -214,14 +228,21 @@ export const prepared = <Input>(prepare: With<Input, Approvable | string>) => ({
     return typeof found === "string" ? refusal(found) : found.run();
   },
 });
-/** The worker releases the thread lock before this runs. A thrown error after dispatch means unknown. */
+
+/**
+ * The worker releases the thread lock before this runs. A thrown error after dispatch means unknown,
+ * unless the call `repeats`: then the next worker makes it again, and the tool sees to it that this
+ * does nothing twice.
+ */
 export const outside = <Input>({
   setting,
   card,
   run,
+  repeats = false,
   ...definition
 }: Definition<Input> & {
-  run: (context: Dispatch, input: Input) => Promise<Outcome>;
+  run: (context: Dispatch, input: Input) => Promise<Outcome | null>;
+  repeats?: boolean;
 } & (
     | { setting: Setting; card: With<Input, Card | string> }
     | { setting: null; card: null }
@@ -234,6 +255,7 @@ export const outside = <Input>({
       exclusive: false,
       card: card && ((call: Call) => card(call, input)),
       send: (context: Dispatch) => run(context, input),
+      repeats,
     }),
     "outside",
   );

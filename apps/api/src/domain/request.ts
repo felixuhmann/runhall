@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { toldOf } from "./computer.ts";
 
 /** The call of a card. `call` counts the calls of its step from 1. */
 export const cardOf = z.object({
@@ -51,7 +52,10 @@ export const STOPPED = "Stopped before this ran. Nothing was changed.";
 export const DIFFERS =
   "What the card named has changed since, so this would do something else. Nothing was changed. Look at what is different before you try again. A new call may run without asking.";
 
-const inWords = (output: unknown) => (typeof output === "string" ? output : JSON.stringify(output));
+function inWords(output: z.core.util.JSONType) {
+  const told = toldOf(output);
+  return typeof told === "string" ? told : JSON.stringify(told);
+}
 
 export function answersMessage(
   card: z.infer<typeof decided>,

@@ -111,3 +111,15 @@ SELECT pgboss.create_queue('wake', '{
   "deleteAfterSeconds": 3600,
   "notify": true
 }');
+
+-- Ending the commands of runs that were stopped. A computer that does not answer is asked again.
+SELECT pgboss.create_queue('end_commands', '{
+  "policy": "standard",
+  "heartbeatSeconds": 10,
+  "retryLimit": 20,
+  "retryDelay": 5,
+  "expireInSeconds": 86400,
+  "retentionSeconds": 86400,
+  "deleteAfterSeconds": 3600,
+  "notify": true
+}');

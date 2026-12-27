@@ -1,6 +1,11 @@
+import { FILE_SIZE_LIMIT } from "@company/shared";
 import type { ThreadFile } from "@company/shared";
+import { whyOffText } from "../domain/computer.ts";
 import { downloadHeader, freeName, safeName } from "../domain/file.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
+import { inThread, placeOf } from "./computer-host.ts";
+import type { AgentThread, Host } from "./computer-host.ts";
+import { reach, refusalIn } from "./computer-work.ts";
 import { enter } from "./gate.ts";
 import { Problem } from "./problem.ts";
 import type { Actor, Runtime } from "./runtime.ts";
@@ -72,4 +77,59 @@ export async function filesToSend(
     taken.add(name);
     return { id, name, size };
   });
+}
+
+/** Reads until the end or until it is too much. A computer can say any length and send more. */
+async function readUpTo(answer: Response, limit: number): Promise<Buffer<ArrayBuffer> | null> {
+  const chunks: Array<Uint8Array> = [];
+  let size = 0;
+  for await (const chunk of answer.body ?? []) {
+    size += chunk.length;
+    if (size > limit) {
+      return null;
+    }
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
+
+/**
+ * Takes a file from the computer of an agent into its thread, where everyone who sees the thread can
+ * download it. `id` is new for each file and stays the same when this is repeated. Then the first one
+ * is kept, also when the file has changed since.
+ */
+export async function attachFile(
+  host: Host,
+  thread: AgentThread,
+  { id, path }: { id: string; path: string },
+  signal: AbortSignal,
+): Promise<{ file: ThreadFile } | { refused: string }> {
+  const { agentId, conversationId } = thread;
+  const query = new URLSearchParams({ path }).toString();
+  const request = { method: "GET", path: "/files?" + query } as const;
+  const reached = await reach(host, placeOf(thread), request, signal);
+  if ("off" in reached) {
+    return { refused: whyOffText(reached.off) };
+  }
+  const { answer, computer } = reached;
+  if (!answer.ok) {
+    return { refused: await refusalIn(answer) };
+  }
+  const content = await readUpTo(answer, FILE_SIZE_LIMIT);
+  if (!content) {
+    return { refused: "This file is larger than 25 MB, so it cannot be attached." };
+  }
+  return inThread(host, thread, (records) =>
+    records.signingAs(agentId, async () => {
+      const { files } = records;
+      await files.add({ id, name: safeName(path), content, by: agentId, copiedTo: computer.home });
+      const attached = await filesToSend(records, agentId, conversationId, [id]);
+      await files.send(conversationId, attached);
+      const [file] = attached;
+      if (!file) {
+        throw new Problem("not_found");
+      }
+      return { file };
+    }),
+  );
 }

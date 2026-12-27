@@ -1,4 +1,5 @@
-import type { ComputerProblem, Prisma, Transaction } from "@company/db";
+import { Prisma } from "@company/db";
+import type { ComputerProblem, Transaction } from "@company/db";
 import type { Queue } from "./queue.ts";
 
 /** Whose computer it is. `userId` is null for that of a public agent. */
@@ -77,6 +78,31 @@ export function computerRecords(tx: Transaction, workspaceId: string, queue: Que
         data: { homeCreatedAt: null, problem: null },
       });
       return count === 1;
+    },
+
+    /**
+     * Ends the commands that runs started, in one thread or in all Only me threads of a person. A
+     * command runs for six hours at most, and one that starts later finds its run stopped. Nothing
+     * runs on a computer that sleeps.
+     */
+    endCommands: async (threads: { conversationId: string } | { privateTo: string }) => {
+      const rows = await tx.$queryRaw<Array<{ id: string; port: number; runIds: Array<string> }>>`
+        SELECT p."id", p."port", array_agg(DISTINCT e."run_id"::text) AS "runIds"
+        FROM "event" e
+        JOIN "conversation" c ON c."workspace_id" = e."workspace_id" AND c."id" = e."conversation_id"
+        JOIN "computer" p ON p."workspace_id" = e."workspace_id" AND p."agent_id" = c."agent_id"
+          AND p."id"::text = e."content"->'detail'->>'computerId'
+        WHERE e."workspace_id" = ${workspaceId}::uuid AND e."kind" = 'sent' AND p."port" IS NOT NULL
+          AND e."created_at" > now() - interval '1 day'
+          AND ${
+            "conversationId" in threads
+              ? Prisma.sql`c."id" = ${threads.conversationId}::uuid`
+              : Prisma.sql`c."private_to" = ${threads.privateTo}::uuid`
+          }
+        GROUP BY p."id", p."port"`;
+      for (const { id, port, runIds } of rows) {
+        await queue.addEnding(tx, { computerId: id, port, runIds });
+      }
     },
 
     /** A worker removes the container and the volume once the row is gone. */

@@ -1,6 +1,6 @@
 # Computers
 
-A person sends files with a message to an agent, and everyone who sees the thread can download them. Each agent has a computer in Docker that keeps files and programs. Its settings show how it is and wake it up. No agent runs commands on it yet.
+A person sends files with a message to an agent, and everyone who sees the thread can download them. Each agent has a computer in Docker that keeps files and programs. The agent runs commands there and attaches files to its answer. Its settings show how the computer is and wake it up.
 
 ## Sub-features
 
@@ -12,6 +12,11 @@ A person sends files with a message to an agent, and everyone who sees the threa
 - `state` says whether the computer is asleep, waking up or awake, how much its files take, and why it could not wake up.
 - `wake` starts it.
 - `lost` says that its files are gone and asks before it starts with an empty home folder.
+- `command` names a command while it runs. It opens to show all of it with the end of its output, and later how it ended.
+- `long` lets a command go on after the agent has stopped waiting. It can look again or end it.
+- `stop-command` ends the commands of the thread and of the tasks below it.
+- `attached` shows the files of an agent under its answer.
+- `rules` sets `Run commands` and `Attach files` to `On`, `Ask` or `Off`. A card shows the command as it will run.
 - `without-docker` says why there is no computer and why no files can be added.
 
 ## How to get to it (user POV)
@@ -40,10 +45,13 @@ attach() { # person, path of a file
 - **Shared.** Choose who sees the thread in the message box. `app see mira "shares its computer"` finds the sentence at `Only me`.
 - **Wake.** Run `app as ana goto "$DESK"` and `app as ana click "getByRole('main').getByRole('link', { name: 'Computer' })"`. `app see ana "Asleep"`, then choose `Wake up`. `app see ana "Awake"` finds the result, and `app see ana "Its files take"` the size a moment later. After `app as mira goto "$DESK/settings/computer"`, `app see mira "Awake"` finds the same computer.
 - **Sleep.** Run `app computer sleep "$DESK"`. Both see `Asleep` within five seconds.
-- **Lost.** Run `NAME=$(app computer lose "$DESK")`. It removes the container and the volume. Choose `Wake up` as Mira. `app see mira "The files of this computer are gone"` finds the alert. Choose `Start with an empty computer` and `confirm mira "Start empty"`. `app see mira "Awake"` finds the new one.
+- **Commands.** Choose the model `follows` for the agent. It makes the calls that a message lists as steps after `Calls:`. In `$DESK`, attach `wages.csv` and `tell mira 'Calls: [[{"name":"run_command","input":{"command":"for i in 1 2 3 4 5 6; do echo line $i; sleep 1; done; cp inputs/*/wages.csv ~/copy.csv"}}],[{"name":"attach_file","input":{"path":"copy.csv"}}]]'`. `app see mira "Running for i in"` finds it while it runs. Choose that line, and the output grows. At the end `app see mira "Download copy.csv"` finds the file under the answer. As Ana, open the thread and the line `Ran 1 command and attached 1 file`.
+- **How it ended.** Send `exit 3`, `true` and `sleep 600` as commands, and choose `Stop` during the last one. The lines end with `Failed with exit code 3`, nothing and `Stopped`. Add `"wait":0` to a command, and its line says `It went on`.
+- **Ask.** Set `Run commands` to `Ask` under `Settings`, `Tools`. The card shows the whole command. Choose `Allow once`.
+- **Lost.** Run `NAME=$(app computer lose "$DESK")`. It removes the container and the volume. Choose `Wake up` as Mira. `app see mira "The files of this computer are gone"` finds the alert. A command says `Did not run` and why. Choose `Start with an empty computer` and `confirm mira "Start empty"`. `app see mira "Awake"` finds the new one.
 - **Removed.** Delete the agent as Mira. Within a minute `docker ps --all --filter name="$NAME"` lists nothing.
 - **Without Docker.** Add `DOCKER_SOCKET=` and `COMPUTER_IMAGE=` in front of `app up`. `app see mira "There are no computers here"` finds the reason in the settings, and `Add files` is disabled and says why.
-- **Proof.** Run `app proof` for the box with files, a failed upload, the message with files, and each state of the computer, on a desktop and a phone, light and dark.
+- **Proof.** Run `app proof` for the box with files, a failed upload, the message with files, a command while it runs and in each way it ends, its card, an attached file, and each state of the computer, on a desktop and a phone, light and dark.
 
 ## Gotchas
 

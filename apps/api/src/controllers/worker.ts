@@ -6,7 +6,7 @@ import type { RuntimeOptions } from "../services/runtime.ts";
 
 /** `docker` is null when this installation has none. */
 export async function startWorker(options: RuntimeOptions, docker: Docker | null) {
-  const runtime = createRuntime(options);
+  const runtime = { ...createRuntime(options), docker };
   const { computers } = runtime;
   const listener = await runtime.database.queue.listen();
   await workOnRuns(runtime, listener);

@@ -1,6 +1,7 @@
 import { CONNECTION_LIMIT, FILE_SIZE_LIMIT, MODEL_LIMIT } from "@company/shared";
 import type {
   Budget,
+  ComputerProblem,
   Conversation,
   ModelFailure,
   Page,
@@ -76,6 +77,12 @@ export const wakeProblems: Record<WakeProblem, string> = {
     "It did not wake up, because as many computers are awake as this server allows. Try again when another one is asleep.",
   failed:
     "It did not wake up. Try again, or ask whoever runs this server to look at the log of the worker.",
+};
+
+/** The same for a command that an agent sent there. */
+export const commandProblems: Record<ComputerProblem, string> = {
+  ...wakeProblems,
+  lost: "The files of this computer are gone, so it stays off. You can start it with an empty home folder in the settings of the agent, under Computer.",
 };
 
 const reasons = new Map<string, string>([

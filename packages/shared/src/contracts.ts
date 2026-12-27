@@ -3,7 +3,7 @@ import { chosenTools } from "./tool-contracts.ts";
 import { memberRole, role } from "./access.ts";
 import { lesson, undoneLesson } from "./learning-contracts.ts";
 import { agentSkillIds, startedSkillIds } from "./skill-contracts.ts";
-import { sentFileIds, threadFile } from "./computer-contracts.ts";
+import { computerProblem, sentFileIds, threadFile } from "./computer-contracts.ts";
 
 /** Members plus unexpired invitations. */
 export const SEAT_LIMIT = 20;
@@ -528,6 +528,21 @@ export const connectedChange = z.object({
   title: z.string(),
   status: z.enum(["success", "failed", "blocked", "unknown"]),
 });
+/** How a command stands, as far as Runhall knows. */
+export const commandOutcome = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("running") }),
+  z.object({ kind: z.literal("ended"), exitCode: z.number() }),
+  /** Someone stopped it, or the computer did because of its output or its time. */
+  z.object({
+    kind: z.literal("stopped"),
+    because: z.enum(["asked", "too_much_output", "too_long", "disk_full"]),
+  }),
+  /** It never ran. `problem` is why the computer is off, if that is the reason. */
+  z.object({ kind: z.literal("not_run"), problem: computerProblem.nullable() }),
+  /** It may have run, and nobody can say to what end. */
+  z.object({ kind: z.literal("unknown"), problem: computerProblem.nullable() }),
+]);
+export type CommandOutcome = z.infer<typeof commandOutcome>;
 /** What a call of an agent changed. */
 export const change = z.discriminatedUnion("kind", [
   connectedChange,
@@ -544,6 +559,15 @@ export const change = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("note"), about: id, isSaved: z.boolean() }),
   /** What became of a thread that it renamed, snoozed, settled, reopened or assigned, in words. */
   z.object({ kind: z.literal("organized"), text: z.string(), isDone: z.boolean() }),
+  /** A command on its computer. Looking at it again gives the same `id`, and the last one counts. */
+  z.object({
+    kind: z.literal("command"),
+    id: z.string(),
+    command: z.string(),
+    outcome: commandOutcome,
+  }),
+  /** A file that it attached to its answer. */
+  z.object({ kind: z.literal("file"), file: threadFile }),
 ]);
 /** What someone sent with their words. */
 const files = z.array(threadFile);
@@ -651,7 +675,21 @@ export const run = z.object({
   /** Null unless the run is paused. */
   reason: pauseReason.nullable(),
   /** The step in progress, or the one that was cut off when the run paused. */
-  draft: reply.extend({ doing }).nullable(),
+  draft: reply
+    .extend({
+      doing,
+      /** The command that it waits for, with the end of its output. */
+      command: z
+        .object({
+          id: z.string(),
+          command: z.string(),
+          output: z.string(),
+          /** As many computers are awake as the server allows. */
+          isWaiting: z.boolean(),
+        })
+        .nullable(),
+    })
+    .nullable(),
   /**
    * What it used, or null while it is under way. `usd` is null unless every request reported its
    * charge. `isAtLeast` says that a request ended without reporting.
@@ -678,6 +716,7 @@ export const task = z.object({
       status: runStatus,
       doing,
       lookup: lookup.nullable(),
+      command: z.string().nullable(),
       writing: z.boolean(),
     })
     .nullable(),
@@ -770,6 +809,8 @@ export const requestContent = z.discriminatedUnion("kind", [
     /** The skills it names. Another one can have the same name by the time it runs. */
     skillIds: z.array(id),
   }),
+  /** Runs on the computer of the agent, exactly as it stands here. */
+  z.object({ kind: z.literal("command"), command: z.string() }),
 ]);
 export type RequestContent = z.infer<typeof requestContent>;
 

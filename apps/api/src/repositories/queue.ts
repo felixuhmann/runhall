@@ -9,6 +9,13 @@ const THREADS = "threads";
 const LOOK_BACKS = "look-backs";
 export type ThreadJob = { workspaceId: string; conversationId: string; kind: "deliver" };
 const WAKE_QUEUE = "wake";
+const ENDINGS = "end_commands";
+/** The commands of runs that were stopped, and where the computer they went to answers. */
+export interface Ending {
+  computerId: string;
+  port: number;
+  runIds: Array<string>;
+}
 /** Seconds until a job that another worker lost or gave back is noticed. */
 const POLL_SECONDS = 2;
 
@@ -119,6 +126,10 @@ export function openQueue(connectionString: string, onError: (error: Error) => v
       /** Computers that a person asked to wake up. */
       wakes: (concurrency: number, work: (wake: Wake, signal: AbortSignal) => Promise<void>) =>
         take<Wake>(WAKE_QUEUE, concurrency, ({ data, signal }) => work(data, signal)),
+      endings: (
+        concurrency: number,
+        work: (ending: Ending, signal: AbortSignal) => Promise<void>,
+      ) => take<Ending>(ENDINGS, concurrency, ({ data, signal }) => work(data, signal)),
       stop: async () => {
         await boss.stop({ graceful: false });
         await Promise.allSettled(active);
@@ -164,6 +175,11 @@ export function openQueue(connectionString: string, onError: (error: Error) => v
     addWake: async (tx: Transaction, wake: Wake) => {
       const boss = await (sender ??= startSender());
       await boss.send(WAKE_QUEUE, wake, { db: fromPrisma(tx) });
+    },
+
+    addEnding: async (tx: Transaction, ending: Ending) => {
+      const boss = await (sender ??= startSender());
+      await boss.send(ENDINGS, ending, { db: fromPrisma(tx) });
     },
 
     close: async () => {

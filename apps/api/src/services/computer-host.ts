@@ -16,7 +16,7 @@ import type { Reader } from "../repositories/database.ts";
 import type { Listener } from "../repositories/queue.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { agentFor } from "./agents.ts";
-import { sendTo, statusOf } from "./computer-client.ts";
+import { endCommands, sendTo, statusOf } from "./computer-client.ts";
 import type { Address } from "./computer-client.ts";
 import { logFailure } from "./failure-log.ts";
 import { enter, enterAs } from "./gate.ts";
@@ -77,7 +77,14 @@ export const computerOptions = (
 export interface Host extends Runtime {
   docker: Docker;
   computers: ComputerOptions;
+  /** Hears every second that as many are awake as may be, and that this one waits. */
+  onFull?: () => Promise<void>;
 }
+
+export const hostOf = (runtime: Runtime): Host | null =>
+  runtime.docker && runtime.computers
+    ? { ...runtime, docker: runtime.docker, computers: runtime.computers }
+    : null;
 
 /** An awake computer, and when it got its home folder. */
 export interface Awake extends Address {
@@ -248,6 +255,7 @@ async function untilRoom(
     if (others.length < host.computers.awake) {
       return;
     }
+    await host.onFull?.();
     // Falling asleep takes some seconds, and one is enough.
     if (!asked || !others.includes(asked)) {
       asked = await makeRoom(host, others, signal);
@@ -484,6 +492,7 @@ export async function workOnComputers(
   host: Host,
   listener: Listener,
 ): Promise<() => Promise<void>> {
+  await listener.endings(WAKES, (ending, signal) => endCommands(host, ending, signal));
   await listener.wakes(WAKES, (asked, signal) => wakeAsked(host, asked, signal));
   const stopping = new AbortController();
   const cleaning = (async () => {

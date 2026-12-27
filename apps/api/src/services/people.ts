@@ -109,7 +109,10 @@ export function removeMember(
       }
       await withdrawInvitations(records, actor, target.userId);
       // Their notes end with the membership. If they come back, no thread knows them either.
-      await records.actingAs(target.userId, () => records.runs.clearNotes(null));
+      await records.actingAs(target.userId, async () => {
+        await records.runs.clearNotes(null);
+        await records.computers.endCommands({ privateTo: target.userId });
+      });
       const { count } = await records.removeMember(target.userId);
       if (count === 0) {
         throw new Problem("not_found");

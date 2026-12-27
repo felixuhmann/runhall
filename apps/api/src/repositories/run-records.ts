@@ -406,6 +406,61 @@ export function runRecords(
       return !row ? "open" : row.kind === "sent" ? "sent" : "done";
     },
 
+    /** Under hold: what was written down before this call was sent. */
+    sent: async (
+      conversationId: string,
+      { step, toolCallId }: { step: number; toolCallId: string },
+    ) => {
+      const row = await tx.event.findFirst({
+        where: {
+          workspaceId,
+          conversationId,
+          kind: "sent",
+          AND: [
+            { content: { path: ["step"], equals: step } },
+            { content: { path: ["toolCallId"], equals: toolCallId } },
+          ],
+        },
+        select: { ...eventFields, createdAt: true },
+      });
+      const event = row && readEvent(row);
+      return row && event?.kind === "sent"
+        ? { runId: row.runId, detail: event.content.detail, at: row.createdAt }
+        : null;
+    },
+
+    /** A call that the model made in this step, by its place among the calls. */
+    callOf: async (conversationId: string, { step, call }: { step: number; call: number }) => {
+      const row = await tx.event.findUnique({
+        where: {
+          workspaceId_conversationId_position: { workspaceId, conversationId, position: step },
+        },
+        select: { kind: true, content: true },
+      });
+      const event = row && readEvent(row);
+      return event?.kind === "step"
+        ? openCalls(event.content.messages).find((it) => it.call === call)
+        : undefined;
+    },
+
+    /** Whether a call that was sent still has no answer. */
+    isAwaited: async (conversationId: string) => {
+      const [found] = await tx.$queryRaw<Array<{ isAwaited: boolean }>>`
+        SELECT EXISTS (
+          SELECT 1 FROM "event" s
+          WHERE s."workspace_id" = ${workspaceId}::uuid AND s."conversation_id" = ${conversationId}::uuid
+            AND s."kind" = 'sent'
+            AND NOT EXISTS (
+              SELECT 1 FROM "event" a
+              WHERE a."workspace_id" = s."workspace_id" AND a."conversation_id" = s."conversation_id"
+                AND a."position" > s."position" AND a."kind" IN ('result', 'made')
+                AND a."content"->'step' = s."content"->'step'
+                AND a."content"->'toolCallId' = s."content"->'toolCallId'
+            )
+        ) AS "isAwaited"`;
+      return found?.isAwaited ?? false;
+    },
+
     /** The cards that were decided or closed after this position. */
     decidedSince: async (conversationId: string, position: number) => {
       const rows = await tx.event.findMany({

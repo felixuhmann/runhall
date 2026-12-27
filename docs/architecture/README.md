@@ -353,16 +353,16 @@ To try ten tasks with a real model, set `LESSONS_ADDRESS` to the base URL of an 
 
 ## Computers of agents
 
-This is the part of step 13 of the [plan for agents](agents.md#the-computer) that works without the tools of step 4. A person sends files with a message, downloads them, and sees and wakes the computer of an agent. Running commands, stopping them and attaching a file are ready as functions, and no run calls them yet.
+This is step 13 of the [plan for agents](agents.md#the-computer). An agent runs commands on a computer of its own, works with the files people send and attaches files to its answer. People see each command with its output, stop it, and see and wake the computer.
 
 ```mermaid
 flowchart LR
   W[Browser] --> A[API]
   A --> P[(PostgreSQL)]
-  A -->|status, Stop| C
+  A -->|status| C
   Q[Worker] --> P
   Q -->|socket| D[Docker]
-  Q -->|commands, files| C[Control server in the container]
+  Q -->|commands, Stop, files| C[Control server in the container]
   D --> C
 ```
 
@@ -379,6 +379,16 @@ flowchart LR
 **A request to wake names the computer.** The job carries the ID of the row and the time of the request. If the agent was unshared and shared again since, it wakes nothing.
 
 **Removing compares.** Twice a minute a worker lists what carries the label of this installation in Docker and removes whatever has no row any more. So it does not matter whether a person, a share, an agent or a workspace went away, or whether Docker was there at that moment. The label is a random ID in `installation`, so two installations on one server leave each other alone.
+
+**A command starts once.** `run_command` is a [call that leaves Runhall](agent-runs.md#asking-a-person). It goes to the port where the computer was the last time, and the computer is only woken when nobody is there. Every answer of a computer carries a header, so another program on that port is not taken for it. Right before sending, the `sent` event notes the computer and its home folder. So Stop also counts while the computer wakes up. The computer never starts the same ID twice and remembers it for a day. So this tool `repeats`: a worker that takes over sends the command again to the same computer and home folder within that day, and gets the result of the first one. After that, or when the computer or its home folder is another one, the result says that it is unknown. Attaching a file repeats too, because the ID of the file comes from the thread and the call.
+
+**A long command does not hold the run.** After 2 minutes, or as many as the agent says up to 10, it gets an ID like `4-1`, for the step and the call. `check_command` waits on, also in a later run of the thread, and `stop_command` ends it. Nothing wakes the agent when the command ends. If its answer depends on the result, it waits with `check_command` as often as needed, and that never counts as a repeated call. After 6 hours the computer ends a command.
+
+**People watch the output.** While a call waits, the draft of the run carries the command and the last 2,000 characters. Colours and all but the last state of a progress bar are taken out. The model gets the first 10,000 and the last 20,000 characters, and the path of the whole log on its computer.
+
+**Stop goes through the queue.** The transaction that stops a thread and the open tasks below it also adds a job for each computer with a command of theirs. The worker tells the computer to end everything of these runs for good, so a command that arrives later does not start. It tries again for 100 seconds. The same happens to the Only me threads of someone who leaves the workspace.
+
+**What a computer needs before a command has one place.** `bringFiles` in `services/computer-work.ts` copies the files that people sent. The scripts of [skills](agents.md#skills) belong there too, once a run knows which versions it uses.
 
 **Files of a thread are read as its reader.** All threads of a public agent share one computer, also those that only one person sees, and the screen says so. Files that people sent are copied to `inputs/<short ID>/<name>` in the folder of the thread before its next command, once for each home folder. The model reads that path. A copy that is there already is never written again, so what an agent did with it stays.
 

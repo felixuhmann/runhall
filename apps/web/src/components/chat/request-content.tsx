@@ -74,6 +74,16 @@ export function CallContent({
           ) : null}
         </div>
       );
+    case "command":
+      return (
+        <div className="rounded-lg border bg-muted/40 px-3 py-2">
+          <Whole label="Command" text={content.command}>
+            <pre className="font-mono text-xs whitespace-pre-wrap wrap-anywhere">
+              {content.command}
+            </pre>
+          </Whole>
+        </div>
+      );
   }
 }
 

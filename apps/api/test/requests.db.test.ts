@@ -564,6 +564,8 @@ it("lets only editors change tools, one at a time, and never asks before reading
     ["create_skill", "on"],
     ["change_skill", "on"],
     ["change_own_settings", "on"],
+    ["run_command", "on"],
+    ["attach_file", "on"],
   ]);
   for (const [tool, rule] of [
     ["read_page", "ask"],

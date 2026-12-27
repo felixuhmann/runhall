@@ -29,6 +29,9 @@ export const wakeProblem = z.enum([
   "failed",
 ]);
 
+/** Why a computer is off. `lost` says that its files are gone. */
+export const computerProblem = z.enum([...wakeProblem.options, "lost"]);
+
 /** The computer that the caller uses with an agent. */
 export const computer = z.discriminatedUnion("state", [
   /** This installation has no Docker, so no agent has a computer. */
@@ -45,4 +48,5 @@ export const computer = z.discriminatedUnion("state", [
 
 export type ThreadFile = z.infer<typeof threadFile>;
 export type WakeProblem = z.infer<typeof wakeProblem>;
+export type ComputerProblem = z.infer<typeof computerProblem>;
 export type Computer = z.infer<typeof computer>;
