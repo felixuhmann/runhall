@@ -111,7 +111,7 @@ import {
   setToolsInput,
   toolSignInInput,
   signInResult,
-  toolServer,
+  mcpServer,
 } from "./tool-contracts.ts";
 
 interface Endpoint {
@@ -139,7 +139,7 @@ const recordingPath = `${workspacePath}/recordings/:recordingId` as const;
 const requestPath = `${workspacePath}/requests/:requestId` as const;
 const agentPath = `${workspacePath}/agents/:agentId` as const;
 const skillPath = `${workspacePath}/skills/:skillId` as const;
-const serverPath = `${workspacePath}/tool-servers/:serverId` as const;
+const serverPath = `${workspacePath}/mcp-servers/:serverId` as const;
 const computerPath = `${agentPath}/computer` as const;
 const filePath = `${workspacePath}/files/:fileId` as const;
 const connectionPath = `${workspacePath}/models/:connectionId` as const;
@@ -149,11 +149,11 @@ const connectionPath = `${workspacePath}/models/:connectionId` as const;
  * a payload twice. Every workspace request names its workspace in the path.
  */
 export const endpoints = {
-  toolServers: {
+  mcpServers: {
     method: "GET",
-    path: `${workspacePath}/tool-servers`,
+    path: `${workspacePath}/mcp-servers`,
     input: nothing,
-    output: z.array(toolServer),
+    output: z.array(mcpServer),
   },
   addServer: { method: "PUT", path: serverPath, input: serverInput, output: nothing },
   removeServer: {
@@ -184,7 +184,7 @@ export const endpoints = {
     method: "GET",
     path: `${agentPath}/servers`,
     input: nothing,
-    output: z.array(toolServer),
+    output: z.array(mcpServer),
   },
   setAgentTools: { method: "PUT", path: `${agentPath}/tools`, input: setToolsInput, output: agent },
   me: { method: "GET", path: "/api/me", input: nothing, output: me },

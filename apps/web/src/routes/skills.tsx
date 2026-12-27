@@ -100,8 +100,8 @@ export function Skills() {
                   {problems.map(({ revision, title, skillProblem }) => (
                     <p key={revision} className="text-sm text-muted-foreground wrap-anywhere">
                       {title} · {skillProblem}{" "}
-                      <Link to={`/w/${workspace.id}/connections/servers`} className="underline">
-                        Tool servers
+                      <Link to={`/w/${workspace.id}/connections/mcp-servers`} className="underline">
+                        MCP servers
                       </Link>
                     </p>
                   ))}

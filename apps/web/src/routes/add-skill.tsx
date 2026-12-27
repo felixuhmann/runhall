@@ -110,7 +110,7 @@ function Found({ look }: { look: ReturnType<typeof usePreview> }) {
           toast.success(
             `Installed ${formatNames([...skills.map(({ name }) => name), ...servers])}. Connect an account to use each server.`,
           );
-          void navigate(`/w/${workspace.id}/connections/servers`);
+          void navigate(`/w/${workspace.id}/connections/mcp-servers`);
           return;
         }
         const [first, ...others] = skills;

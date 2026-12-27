@@ -1,0 +1,4 @@
+ALTER TABLE tool_server RENAME TO mcp_server;
+ALTER TABLE mcp_server RENAME CONSTRAINT tool_server_pkey TO mcp_server_pkey;
+ALTER TABLE mcp_server RENAME CONSTRAINT tool_server_workspace_id_fkey TO mcp_server_workspace_id_fkey;
+ALTER INDEX tool_server_workspace_id_plugin_name_key RENAME TO mcp_server_workspace_id_plugin_name_key;

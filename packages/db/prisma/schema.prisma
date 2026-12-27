@@ -119,7 +119,7 @@ model Workspace {
   actors      Actor[]
   agents      Agent[]
   skills      Skill[]
-  servers     ToolServer[]
+  servers     McpServer[]
   files       File[]
   words       Word[]
 
@@ -1060,7 +1060,7 @@ model RunSkill {
 }
 
 /// Changing a plugin address replaces the server under the same ID and drops every sign-in.
-model ToolServer {
+model McpServer {
   workspaceId String         @map("workspace_id") @db.Uuid
   id          String         @db.Uuid
   name        String
@@ -1074,7 +1074,7 @@ model ToolServer {
 
   @@id([workspaceId, id])
   @@unique([workspaceId, plugin, name])
-  @@map("tool_server")
+  @@map("mcp_server")
 }
 
 /// Both owners null means the workspace default. A revoked override keeps its place.
@@ -1092,7 +1092,7 @@ model Connection {
   catalog     Json
   checkedAt   DateTime    @map("checked_at") @db.Timestamptz(3)
   startedAt   DateTime?   @map("started_at") @db.Timestamptz(3)
-  server      ToolServer  @relation(fields: [workspaceId, serverId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  server      McpServer  @relation(fields: [workspaceId, serverId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
   agent       Agent?      @relation(fields: [workspaceId, agentId, agentKind], references: [workspaceId, id, kind], onDelete: Cascade, onUpdate: NoAction)
   member      Membership? @relation(fields: [workspaceId, userId], references: [workspaceId, userId], onDelete: Cascade, onUpdate: NoAction)
 
@@ -1108,7 +1108,7 @@ model OAuthAttempt {
   agentId     String?    @map("agent_id") @db.Uuid
   sealed      String
   expiresAt   DateTime   @map("expires_at") @db.Timestamptz(3)
-  server      ToolServer @relation(fields: [workspaceId, serverId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  server      McpServer @relation(fields: [workspaceId, serverId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
   member      Membership @relation(fields: [workspaceId, userId], references: [workspaceId, userId], onDelete: Cascade, onUpdate: NoAction)
   agent       Agent?     @relation(fields: [workspaceId, agentId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
 

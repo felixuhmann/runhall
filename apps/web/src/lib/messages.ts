@@ -56,7 +56,7 @@ const problems: Record<ProblemCode, string> = {
   model_removed: "This model was removed. Pick another one.",
   budget_used_up: pauseText.budget_used_up,
   server_unavailable:
-    "Could not reach this tool server or read its tools. Check the address or try again later.",
+    "Could not reach this MCP server or read its tools. Check the address or try again later.",
   sign_in_failed: "Could not sign in. Check your details and try again.",
   model_failed: "The model did not finish its answer. Try again.",
   skill_exists: "Another skill already has this name. Choose another name, or archive that one.",

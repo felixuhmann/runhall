@@ -77,7 +77,7 @@ const inputs = (
         revision: grantRevision,
         label: "My mail",
         requestId: randomUUID(),
-        returnTo: `/w/${workspaceId}/connections/servers`,
+        returnTo: `/w/${workspaceId}/connections/mcp-servers`,
         method: { kind: "discover", clientId: null },
       },
     ],
@@ -332,12 +332,12 @@ async function world() {
       owner: { kind: "me" },
       revision: null,
       requestId: randomUUID(),
-      returnTo: `/w/${workspaceId}/connections/servers`,
+      returnTo: `/w/${workspaceId}/connections/mcp-servers`,
       label: "Mail",
       method: { kind: "discover", clientId: null },
     },
   );
-  const [connected] = await owner.ask(endpoints.toolServers, { workspaceId }, null);
+  const [connected] = await owner.ask(endpoints.mcpServers, { workspaceId }, null);
   const grantRevision = connected?.accounts[0]?.revision;
   if (!grantRevision) {
     throw new Error("Missing grant");

@@ -122,7 +122,7 @@ function Needs({ names, agentId }: { names: Array<string>; agentId: string | nul
                 to={
                   publicId
                     ? `/w/${workspaceId}/agents/${publicId}/settings/tools`
-                    : `/w/${workspaceId}/connections/servers`
+                    : `/w/${workspaceId}/connections/mcp-servers`
                 }
               >
                 Choose a server

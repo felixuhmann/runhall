@@ -631,7 +631,7 @@ An independently opened Claude Code client can also [use the gateway](../researc
 
 ### Tool identity
 
-**Connections → Tool servers** lists the workspace’s MCP servers. Owners and admins add or remove a server and manage its workspace default. Each person connects their own account. Editors of a public agent connect its account in **Settings → Tools**. A label comes from the person signing in. The provider may have no way to confirm a mailbox name. Connecting imports no company knowledge.
+**Connections → MCP servers** lists the workspace’s MCP servers. Owners and admins add or remove a server and manage its workspace default. Each person connects their own account. Editors of a public agent connect its account in **Settings → Tools**. A label comes from the person signing in. The provider may have no way to confirm a mailbox name. Connecting imports no company knowledge.
 
 | Agent                                    | Account per server                                     |
 | ---------------------------------------- | ------------------------------------------------------ |

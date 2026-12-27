@@ -238,9 +238,9 @@ function ConnectionsPanel({ workspace }: { workspace: Workspace }) {
         <SidebarMenu>
           <NavItem to={skillsPath(workspace.id)} icon={<Blocks aria-hidden />} label="Skills" />
           <NavItem
-            to={`/w/${workspace.id}/connections/servers`}
+            to={`/w/${workspace.id}/connections/mcp-servers`}
             icon={<Server aria-hidden />}
-            label="Tool servers"
+            label="MCP servers"
           />
         </SidebarMenu>
       </SidebarGroup>

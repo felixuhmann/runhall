@@ -242,17 +242,17 @@ export function SkillPreview({
           <p className="text-sm wrap-anywhere">
             No longer in this plugin: {removed.join(", ")}. Remove{" "}
             {removed.length === 1 ? "it" : "them"} under{" "}
-            <Link className="underline" to={`/w/${workspace.id}/connections/servers`}>
-              Tool servers
+            <Link className="underline" to={`/w/${workspace.id}/connections/mcp-servers`}>
+              MCP servers
             </Link>
             .
           </p>
         ) : null}
         {servers.map(({ name, address, state, previous }) => {
           return (
-            <Card key={name} role="group" aria-label={"Tool server " + name}>
+            <Card key={name} role="group" aria-label={"MCP server " + name}>
               <CardHeader>
-                <CardTitle className="wrap-anywhere">Tool server · {name}</CardTitle>
+                <CardTitle className="wrap-anywhere">MCP server · {name}</CardTitle>
                 <CardDescription className="wrap-anywhere">{address}</CardDescription>
                 <CardDescription>{status[state]}</CardDescription>
                 {previous?.origin ? (

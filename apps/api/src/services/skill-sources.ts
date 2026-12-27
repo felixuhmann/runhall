@@ -106,7 +106,7 @@ function pluginRoot(entries: Array<SkillEntry>, skipped: Array<{ path: string; r
       ) {
         skipped.push({
           path: "plugin.json · " + key,
-          reason: "Runhall only uses skills and tool servers.",
+          reason: "Runhall only uses skills and MCP servers.",
         });
       }
     }
@@ -257,7 +257,7 @@ export function listSkills(entries: Array<SkillEntry>, path?: string, exact = fa
   }
   const servers = root ? pluginServers(selected, root, skipped) : [];
   if (!skills.length && !servers.length && !skipped.length) {
-    throw new SkillError("This plugin has no skills or tool servers.");
+    throw new SkillError("This plugin has no skills or MCP servers.");
   }
   return { skills, skipped, plugin: root?.name ?? null, servers };
 }

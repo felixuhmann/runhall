@@ -239,7 +239,7 @@ export function registerRoutes(
     );
   }
 
-  signedIn(endpoints.toolServers, (actor, { params }) =>
+  signedIn(endpoints.mcpServers, (actor, { params }) =>
     listServers(runtime, actor.id, params.workspaceId),
   );
   signedIn(endpoints.skillServers, (actor, { params }) => skillServers(runtime, actor.id, params));

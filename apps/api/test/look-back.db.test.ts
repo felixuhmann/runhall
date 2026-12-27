@@ -208,7 +208,7 @@ describe("looking back", () => {
     });
     await mira.ask(endpoints.connectAccount, params, {
       owner: { kind: "workspace" },
-      returnTo: `/w/${workspaceId}/connections/servers`,
+      returnTo: `/w/${workspaceId}/connections/mcp-servers`,
       revision: null,
       label: "Letters",
       requestId: randomUUID(),

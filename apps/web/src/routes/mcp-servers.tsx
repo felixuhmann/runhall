@@ -1,5 +1,5 @@
 import { can, endpoints } from "@company/shared";
-import type { ToolAccount, ToolOwner, ToolServer } from "@company/shared";
+import type { McpServer, ToolAccount, ToolOwner } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Blocks, Plug, Plus, RefreshCw, Server, Trash2, Unplug, Users } from "lucide-react";
 import { useId, useState } from "react";
@@ -25,14 +25,14 @@ import { serversQuery, useChange } from "@/lib/queries";
 import { skillsPath } from "@/lib/skills";
 import { useShell } from "@/routes/shell";
 
-export function ToolServers() {
+export function McpServers() {
   const { workspace } = useShell();
   const query = useQuery(serversQuery(workspace.id));
   const [setup, setSetup] = useState<Setup>();
   const manage = can(workspace.role, "servers.manage");
   return (
     <Screen
-      title="Tool servers"
+      title="MCP servers"
       workspace={workspace.name}
       actions={
         manage ? (
@@ -101,7 +101,7 @@ export function ToolServers() {
           ) : (
             <EmptyState
               icon={Server}
-              title="No tool servers yet"
+              title="No MCP servers yet"
               body={
                 manage
                   ? "Add a server to connect accounts and choose tools for agents."
@@ -116,7 +116,7 @@ export function ToolServers() {
   );
 }
 
-function RemoveServer({ server }: { server: ToolServer }) {
+function RemoveServer({ server }: { server: McpServer }) {
   const { workspace } = useShell();
   const [open, setOpen] = useState(false);
   const remove = useChange(workspace.id, () =>
@@ -152,7 +152,7 @@ export function Account({
   title,
   onConnect,
 }: {
-  server: ToolServer;
+  server: McpServer;
   owner: ToolOwner;
   title: string;
   onConnect: (setup: Setup) => void;
@@ -169,7 +169,7 @@ export function Account({
   const [confirmation, setConfirmation] = useState<{
     account: ToolAccount;
     inherit: boolean;
-    fallback: ToolServer["fallback"];
+    fallback: McpServer["fallback"];
   }>();
   const change = useChange(workspace.id, async () => {
     if (!confirmation) {

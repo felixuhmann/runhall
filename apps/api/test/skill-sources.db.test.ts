@@ -296,13 +296,13 @@ it("updates one plugin across commits, keeps skills pinned and drops accounts at
       owner: { kind: "me" },
       revision: null,
       requestId: randomUUID(),
-      returnTo: `/w/${workspaceId}/connections/servers`,
+      returnTo: `/w/${workspaceId}/connections/mcp-servers`,
       label: "Mine",
       method: { kind: "discover", clientId: null },
     },
   );
   const servers = async () =>
-    (await jay.ask(endpoints.toolServers, { workspaceId }, null)).filter((it) => it.name === name);
+    (await jay.ask(endpoints.mcpServers, { workspaceId }, null)).filter((it) => it.name === name);
   expect(await servers()).toMatchObject([{ id: serverId, accounts: [{ label: "Mine" }] }]);
   const next = modelServer.origin + "/mail/skills";
   const commit = gitHub.push(repo, pluginFiles(name, next, "Second"));
@@ -374,7 +374,7 @@ it("previews servers with skills, validates the choices and installs once or not
   expect(shown.skipped[1]?.reason).toContain("headers");
   expect(JSON.stringify(shown)).not.toContain("never-import");
   const servers = async () =>
-    (await mira.ask(endpoints.toolServers, { workspaceId }, null)).filter(
+    (await mira.ask(endpoints.mcpServers, { workspaceId }, null)).filter(
       (it) => it.name === "Mail" || it.name === "Other",
     );
   expect(await servers()).toEqual([]);

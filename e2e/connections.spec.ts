@@ -28,7 +28,7 @@ test("connect mail, choose the agent's tools, revoke and reconnect", async ({
   const agentPath = new URL(mira.url()).pathname;
   await mira.goto(workspace + "/inbox");
   await mira.getByRole("link", { name: "Connections", exact: true }).click();
-  await mira.getByRole("link", { name: "Tool servers" }).click();
+  await mira.getByRole("link", { name: "MCP servers" }).click();
   await mira.getByRole("button", { name: "Add server" }).click();
   const dialog = mira.getByRole("dialog");
   await dialog.getByLabel("Server name").fill("Mail");
@@ -36,7 +36,7 @@ test("connect mail, choose the agent's tools, revoke and reconnect", async ({
   await dialog.getByRole("button", { name: "Add server" }).click();
   await mira.getByRole("button", { name: "Connect", exact: true }).last().click();
   await signIn(mira, "Team mail");
-  await ana.goto(workspace + "/connections/servers");
+  await ana.goto(workspace + "/connections/mcp-servers");
   await expect(ana.getByRole("heading", { name: "Your account" })).toBeVisible();
   await expect(ana.getByText(/Team mail/u)).toHaveCount(0);
   await expect(ana.getByRole("button", { name: "Add server" })).toHaveCount(0);
@@ -87,7 +87,7 @@ test("connect mail, choose the agent's tools, revoke and reconnect", async ({
 test("asks for a key only when needed and sends saved headers", async ({
   solo: { page, workspace },
 }) => {
-  await page.goto(workspace + "/connections/servers");
+  await page.goto(workspace + "/connections/mcp-servers");
   const dialog = page.getByRole("dialog");
   const add = async (kind: string) => {
     await page.getByRole("button", { name: "Add server" }).click();
@@ -112,9 +112,9 @@ test("asks for a key only when needed and sends saved headers", async ({
   await submit("Header account");
   await expect(page.getByText(/Header account/u)).toBeVisible();
   await expect(page.getByText("invisible-header")).toHaveCount(0);
-  await page.goto(workspace + "/connections/servers?sign-in=failed");
+  await page.goto(workspace + "/connections/mcp-servers?sign-in=failed");
   await expect(page.getByText(/Sign-in did not finish/u)).toBeVisible();
-  await expect(page).toHaveURL(workspace + "/connections/servers");
+  await expect(page).toHaveURL(workspace + "/connections/mcp-servers");
   await page.reload();
   await expect(page.getByText(/Sign-in did not finish/u)).toHaveCount(0);
 });
@@ -146,7 +146,7 @@ test("previews a plugin, adds the selected server and shows its skills separatel
     expect(response.ok()).toBe(true);
   };
   const preview = async () => {
-    await page.goto(workspace + "/connections/servers");
+    await page.goto(workspace + "/connections/mcp-servers");
     await page.getByRole("link", { name: "Add plugin" }).click();
     await page.getByLabel("Link", { exact: true }).fill("https://github.com/" + repo);
     await page.getByRole("button", { name: "Show plugin" }).click();
@@ -161,7 +161,7 @@ test("previews a plugin, adds the selected server and shows its skills separatel
   await expect(select).not.toBeChecked();
   await select.press("Space");
   await page.getByRole("button", { name: "Install selected" }).click();
-  await page.waitForURL(workspace + "/connections/servers");
+  await page.waitForURL(workspace + "/connections/mcp-servers");
   await expect(page.getByText(/Plugin · post-office/u)).toBeVisible();
   await expect(page.getByText(/Installed letters and Mail/u)).toBeVisible();
   await preview();

@@ -7,7 +7,7 @@ import type {
   SignInResult,
   ToolAccount,
   ToolOwner,
-  ToolServer,
+  McpServer,
 } from "@company/shared";
 import { z } from "zod";
 import type { ServerAccess } from "../domain/skill-use.ts";
@@ -76,7 +76,7 @@ export function resolveConnection(server: WithAccounts, owner: ToolOwner) {
   );
 }
 
-function view(runtime: Runtime, server: WithAccounts, owner?: ToolOwner): ToolServer {
+function view(runtime: Runtime, server: WithAccounts, owner?: ToolOwner): McpServer {
   const { id, address, name } = server;
   const chosen = owner && resolveConnection(server, owner);
   const fallback = chosen?.agentId && accountOf(server, { kind: "workspace" });
@@ -143,7 +143,7 @@ export async function chosenWith(
   const bindings = chosen.map((choice) => {
     const found = known.get(choice.serverId);
     if (!found) {
-      return { choice, server: null, reason: "A selected tool server was removed." };
+      return { choice, server: null, reason: "A selected MCP server was removed." };
     }
     const { server, row, tools, entries } = found;
     const label = server + " · " + (row?.label ?? "No account");
@@ -534,7 +534,7 @@ export async function finishSignIn(
   if (!workspaceId || !state) {
     return "/workspaces";
   }
-  let path = new URL("/w/" + workspaceId + "/connections/servers", runtime.baseUrl);
+  let path = new URL("/w/" + workspaceId + "/connections/mcp-servers", runtime.baseUrl);
   const back = (status: "connected" | "failed") => {
     path.searchParams.set("sign-in", status);
     return path.pathname + path.search;

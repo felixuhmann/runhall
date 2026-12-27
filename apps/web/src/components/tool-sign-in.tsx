@@ -1,5 +1,5 @@
 import { endpoints, serverHeaders } from "@company/shared";
-import type { ToolAccount, ToolOwner, ToolServer } from "@company/shared";
+import type { McpServer, ToolAccount, ToolOwner } from "@company/shared";
 import { ArrowUpRight, Plug, Plus, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocation } from "react-router";
@@ -53,7 +53,7 @@ export type Setup =
   | { kind: "server"; name?: string }
   | {
       kind: "account";
-      server: ToolServer;
+      server: McpServer;
       owner: ToolOwner;
       account: ToolAccount | undefined;
       title: string;

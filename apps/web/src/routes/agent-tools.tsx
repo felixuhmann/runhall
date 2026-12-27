@@ -1,5 +1,5 @@
 import { endpoints } from "@company/shared";
-import type { Agent, ChosenTools, ToolAccount, ToolServer } from "@company/shared";
+import type { Agent, ChosenTools, McpServer, ToolAccount } from "@company/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plug, Save, Server, X } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -27,7 +27,7 @@ import { formDraft } from "@/lib/leaving";
 import { explain } from "@/lib/messages";
 import { agentQuery, serversQuery, useChange } from "@/lib/queries";
 import { useShell } from "@/routes/shell";
-import { Account } from "@/routes/tool-servers";
+import { Account } from "@/routes/mcp-servers";
 
 export function AgentTools({ agent }: { agent: Agent }) {
   const { workspace } = useShell();
@@ -71,8 +71,8 @@ export function AgentTools({ agent }: { agent: Agent }) {
               ) : (
                 <EmptyState
                   icon={Server}
-                  title="No tool servers yet"
-                  body="Add a tool server in Connections."
+                  title="No MCP servers yet"
+                  body="Add an MCP server in Connections."
                 />
               )}
               {tools.map((tool) => {
@@ -189,7 +189,11 @@ export function AgentTools({ agent }: { agent: Agent }) {
             Discard changes
           </Button>
         ) : (
-          <LinkButton icon={Plug} variant="outline" to={`/w/${workspaceId}/connections/servers`}>
+          <LinkButton
+            icon={Plug}
+            variant="outline"
+            to={`/w/${workspaceId}/connections/mcp-servers`}
+          >
             Connections
           </LinkButton>
         )}
@@ -207,7 +211,7 @@ function ToolList({
   disabled,
   change,
 }: {
-  server: ToolServer;
+  server: McpServer;
   list: ToolAccount["tools"];
   tools: ChosenTools;
   filter: string;

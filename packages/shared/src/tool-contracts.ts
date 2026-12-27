@@ -77,7 +77,7 @@ const toolAccount = z.object({
   ),
   skillProblem: z.string().nullable(),
 });
-export const toolServer = server.extend({
+export const mcpServer = server.extend({
   plugin: z.string().nullable(),
   id,
   accounts: z.array(toolAccount),
@@ -93,6 +93,6 @@ export const setToolsInput = z.object({ base: z.int().positive(), tools: chosenT
 export type AccountTarget = z.infer<typeof accountTarget>;
 export type SignInInput = z.infer<typeof toolSignInInput>;
 export type AccountAction = z.infer<typeof accountAction>;
-export type ToolServer = z.infer<typeof toolServer>;
+export type McpServer = z.infer<typeof mcpServer>;
 export type ToolAccount = z.infer<typeof toolAccount>;
 export type SignInResult = z.infer<typeof signInResult>;

@@ -270,7 +270,7 @@ export const serversQuery = (workspaceId: string, agentId?: string) =>
     queryFn: ({ signal }) =>
       agentId
         ? call(endpoints.agentServers, { workspaceId, agentId }, null, signal)
-        : call(endpoints.toolServers, { workspaceId }, null, signal),
+        : call(endpoints.mcpServers, { workspaceId }, null, signal),
   });
 
 export const agentVersionsQuery = (workspaceId: string, agentId: string) =>

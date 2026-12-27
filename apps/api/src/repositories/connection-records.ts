@@ -1,12 +1,12 @@
 import type { Prisma, Transaction } from "@company/db";
 
 export type Grant = Prisma.ConnectionGetPayload<object>;
-export type Server = Prisma.ToolServerGetPayload<object>;
+export type Server = Prisma.McpServerGetPayload<object>;
 
 export function connectionRecords(tx: Transaction, workspaceId: string) {
   const key = (id: string) => ({ workspaceId_id: { workspaceId, id } });
   const servers = (ids?: Array<string>) =>
-    tx.toolServer.findMany({
+    tx.mcpServer.findMany({
       where: { workspaceId, ...(ids && { id: { in: ids } }) },
       orderBy: [{ name: "asc" }, { id: "asc" }],
       include: { connections: true },
@@ -14,11 +14,11 @@ export function connectionRecords(tx: Transaction, workspaceId: string) {
   return {
     servers,
     server: (id: string) =>
-      tx.toolServer.findUnique({ where: key(id), include: { connections: true } }),
+      tx.mcpServer.findUnique({ where: key(id), include: { connections: true } }),
     setPlugin: (id: string, plugin: string, origin: string) =>
-      tx.toolServer.update({ where: key(id), data: { plugin, origin } }),
-    addServer: (data: Server) => tx.toolServer.create({ data }),
-    removeServer: (id: string) => tx.toolServer.deleteMany({ where: { workspaceId, id } }),
+      tx.mcpServer.update({ where: key(id), data: { plugin, origin } }),
+    addServer: (data: Server) => tx.mcpServer.create({ data }),
+    removeServer: (id: string) => tx.mcpServer.deleteMany({ where: { workspaceId, id } }),
     lock: async (id: string) => {
       const [row] = await tx.$queryRaw<
         Array<{ now: Date }>

@@ -333,7 +333,7 @@ beforeAll(async () => {
   await inScope(db, { userId: jay, workspaceId: juniper }, async (tx) => {
     await connection(tx, juniper);
     const serverId = randomUUID();
-    await tx.toolServer.create({
+    await tx.mcpServer.create({
       data: {
         workspaceId: juniper,
         id: serverId,
@@ -2599,7 +2599,7 @@ describe("tool accounts", () => {
     };
     await inScope(db, scope, async (tx) => {
       await addMembers(tx, workspaceId, [{ userId, role: "member" }]);
-      await tx.toolServer.create({
+      await tx.mcpServer.create({
         data: {
           workspaceId,
           id: serverId,
@@ -2633,7 +2633,7 @@ describe("tool accounts", () => {
         },
       });
       expect(await tx.connection.count()).toBe(1);
-      expect((await tx.toolServer.deleteMany()).count).toBe(0);
+      expect((await tx.mcpServer.deleteMany()).count).toBe(0);
     });
     await inScope(db, scope, async (tx) => {
       expect(await tx.connection.count()).toBe(3);
