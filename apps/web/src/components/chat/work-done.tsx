@@ -42,8 +42,8 @@ import {
   summaryOf,
   troubleOf,
   withoutOldLooks,
-} from "@/lib/ask";
-import type { Work } from "@/lib/ask";
+} from "@/lib/conversations";
+import type { Work } from "@/lib/conversations";
 import { explain } from "@/lib/messages";
 import { pagePath } from "@/lib/pages";
 import { agentsQuery, commandQuery, stepResultsQuery } from "@/lib/queries";
@@ -66,7 +66,7 @@ const line =
 const link = "font-medium text-foreground underline underline-offset-4";
 const chevron = "size-3.5 shrink-0 transition-transform group-data-panel-open/line:rotate-90";
 
-/** One line that says what Ask does or did. It opens to every step. */
+/** One line that says what the agent does or did. It opens to every step. */
 export function WorkDone({ work, activity }: { work: Array<Work>; activity: string | undefined }) {
   const { workspace } = useShell();
   const [isOpen, setIsOpen] = useState(false);
@@ -99,7 +99,7 @@ export function WorkDone({ work, activity }: { work: Array<Work>; activity: stri
               <li key={index}>
                 <Opens
                   icon={ListCollapse}
-                  label={`From here on, Ask worked with a summary of the first ${
+                  label={`From here on, the agent worked with a summary of the first ${
                     entry.count === 1 ? "step" : `${entry.count} steps`
                   }`}
                 >
@@ -415,7 +415,7 @@ function ChangeLine({
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
       <PlainLine icon={NotebookPen} label={changeName(change, name, workspace.name)} />
-      {isYours && conversation?.agent ? (
+      {isYours && conversation ? (
         <Link to={agentNotePath(workspace.id, conversation.agent.id)} className={link}>
           Open the note
         </Link>

@@ -23,7 +23,7 @@ import { useChange } from "@/lib/queries";
 import { useShell } from "@/routes/shell";
 
 interface BudgetProps {
-  /** What the model that Ask uses can be measured in. */
+  /** What the default model can be measured in. */
   unit: Budget["unit"];
   budget: Budget | null;
 }
@@ -70,7 +70,7 @@ function BudgetForm({ unit, budget, onSaved }: BudgetProps & { onSaved: () => vo
           save.mutate(amount === null ? null : { unit, amount }, {
             onSuccess: () => {
               toast.success(
-                amount === null ? "Ask has no monthly budget." : "The budget is saved.",
+                amount === null ? "There is no monthly budget." : "The budget is saved.",
               );
               onSaved();
             },

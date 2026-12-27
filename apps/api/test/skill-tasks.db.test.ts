@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { endpoints } from "@company/shared";
-import type { AskModel } from "@company/shared";
+import type { PickedModel } from "@company/shared";
 import { beforeAll, expect, it, vi } from "vite-plus/test";
 import { holdDeliveries, read, releaseDeliveries, untilRun, work } from "./harness.ts";
 import type { Person, Target } from "./harness.ts";
@@ -17,7 +17,7 @@ import {
 let mira: Person;
 let jay: Person;
 let workspaceId: string;
-let model: AskModel;
+let model: PickedModel;
 
 beforeAll(async () => {
   ({ mira, jay, workspaceId, model } = await skillTeam("teammate"));

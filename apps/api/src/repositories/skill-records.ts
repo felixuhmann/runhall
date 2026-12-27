@@ -50,7 +50,10 @@ export interface Owner {
   agentId: string | null;
 }
 /** A public agent works with team skills and its own, and a private one also with Mine ones. */
-type Agent = { id: string; kind: "private" | "public" } | null;
+interface Agent {
+  id: string;
+  kind: "private" | "public";
+}
 
 /** How Prisma reports a value that has to be unique and is not. */
 const taken = z.object({ code: z.literal("P2002") });
@@ -121,7 +124,7 @@ export function skillRecords(tx: Transaction, workspaceId: string) {
 
   /**
    * The skills that a run can use, one for each name. Those it has count first, in the versions it
-   * got: what someone started or it loaded, then what is switched on. An agent can also use all
+   * got: what someone started or it loaded, then what is switched on. The agent can also use all
    * others, in their newest versions. Whoever has a skill of their own prefers it to a team skill of
    * the same name. `listed` is whether it is switched on, and null for one that the run does not have.
    */
@@ -137,8 +140,7 @@ export function skillRecords(tx: Transaction, workspaceId: string) {
         ON v."workspace_id" = s."workspace_id" AND v."skill_id" = s."id"
           AND v."number" = COALESCE(u."version", s."version")
       WHERE r."workspace_id" = ${workspaceId}::uuid AND r."id" = ${runId}::uuid
-        AND (u."skill_id" IS NOT NULL
-          OR (c."agent_id" IS NOT NULL AND s."archived_at" IS NULL AND ${notOfOthers}))
+        AND (u."skill_id" IS NOT NULL OR (s."archived_at" IS NULL AND ${notOfOthers}))
       ORDER BY v."name" COLLATE "C", u."listed", ${ownFirst}`;
 
   /** The version that the run has, or else the newest one. */
@@ -257,14 +259,14 @@ export function skillRecords(tx: Transaction, workspaceId: string) {
         },
       })) > 0,
 
-    /** Whether this agent can use all of these. Null for Ask, where a person starts them. */
+    /** Whether this agent can use all of these. */
     areInUse: async (ids: Array<string>, agent: Agent) =>
       (await tx.skill.count({
         where: {
           workspaceId,
           id: { in: ids },
           archivedAt: null,
-          ...(agent?.kind === "public"
+          ...(agent.kind === "public"
             ? { userId: null, OR: [{ agentId: null }, { agentId: agent.id }] }
             : { agentId: null }),
         },
@@ -357,7 +359,7 @@ export function skillRecords(tx: Transaction, workspaceId: string) {
      * Gives a new run the skills that its agent has switched on and those it made itself, in their
      * newest versions, or its own or the person's of the same name. It keeps those to its end, so
      * its instructions stay the same whatever people change meanwhile. A public agent never works
-     * with a Mine skill. A thread with Ask has no agent and gets none.
+     * with a Mine skill.
      */
     begin: async (runId: string) => {
       await tx.$executeRaw`

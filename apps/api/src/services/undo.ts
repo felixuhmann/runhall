@@ -1,7 +1,7 @@
 import type { Conversation, Lesson } from "@company/shared";
 import { pickedModel } from "../repositories/picked-model.ts";
 import { changeAgent, editable } from "./agents.ts";
-import { describe } from "./ask.ts";
+import { describe } from "./conversations.ts";
 import { enter } from "./gate.ts";
 import type { Entry } from "./gate.ts";
 import { Problem } from "./problem.ts";
@@ -66,7 +66,7 @@ async function undoSettings(
   { name, change: { nameBefore, from, to } }: { name: string; change: ChangeOf<"settings"> },
 ) {
   const { agents, runs } = entry.records;
-  const agentId = (await runs.thread(conversationId))?.agent?.id ?? "";
+  const agentId = (await runs.thread(conversationId))?.agent.id ?? "";
   const row = await editable(entry, agentId);
   if (row.newest.number !== to || row.actor.name !== name) {
     throw new Problem("changed_elsewhere");

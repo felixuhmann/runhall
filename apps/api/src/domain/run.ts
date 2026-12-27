@@ -1,5 +1,12 @@
 import { awaitedCommand, lesson, pauseReason, threadFile, undoneLesson } from "@company/shared";
-import type { AskModel, Change, ConversationEvent, PauseReason, Reply, Run } from "@company/shared";
+import type {
+  Change,
+  ConversationEvent,
+  PauseReason,
+  PickedModel,
+  Reply,
+  Run,
+} from "@company/shared";
 import { modelMessageSchema } from "ai";
 import type { AssistantModelMessage, ModelMessage, ToolModelMessage } from "ai";
 import { z } from "zod";
@@ -304,8 +311,8 @@ export const LAST_STEP = `${NOTE}This is the last step for now, and it has no to
 
 const user = (content: string, position: number): Placed => ({ role: "user", content, position });
 
-/** The names of the people in a shared thread, by their ID. Undefined where only one person writes. */
-type Names = ReadonlyMap<string, string> | undefined;
+/** The names of people and agents, by their ID. */
+type Names = ReadonlyMap<string, string>;
 
 const listed = new Intl.ListFormat("en", { type: "conjunction" });
 
@@ -322,7 +329,7 @@ const wordsOf = (
 ): Array<Placed> => {
   if (event.kind === "undone") {
     const { by, name } = event.content;
-    const who = names?.get(by) ?? "The person";
+    const who = names.get(by) ?? "The person";
     return [user(`${NOTE}${who} undid your change to ${name}. Do not make it again.`, position)];
   }
   const { content } = event;
@@ -339,17 +346,17 @@ const wordsOf = (
   if ("delegateTo" in content && content.delegateTo) {
     return [
       user(
-        `${names?.get(content.by)} chose "${names?.get(content.delegateTo)}" (agent ID ${content.delegateTo}). First call delegate exactly once with this agentId and the request below, even for a simple task. Once you have a task ID, end your answer. Use the report when it arrives.\n${content.text}${started}`,
+        `${names.get(content.by)} chose "${names.get(content.delegateTo)}" (agent ID ${content.delegateTo}). First call delegate exactly once with this agentId and the request below, even for a simple task. Once you have a task ID, end your answer. Use the report when it arrives.\n${content.text}${started}`,
         position,
       ),
     ];
   }
   if ("for" in content && content.for) {
-    const agent = agentFor(names?.get(content.by), names?.get(content.for));
+    const agent = agentFor(names.get(content.by), names.get(content.for));
     return [user(`${agent}: ${content.text}`, position)];
   }
-  const name = shared && names?.get(content.by);
-  const to = "to" in content ? content.to.flatMap((id) => names?.get(id) ?? []) : [];
+  const name = shared && names.get(content.by);
+  const to = "to" in content ? content.to.flatMap((id) => names.get(id) ?? []) : [];
   const from = name && to.length > 0 ? `${name} to ${listed.format(to)}` : name;
   const said = (content.text + filesText(content.files)).trimStart();
   return [user((from ? `${from}: ${said}` : said) + started, position)];
@@ -414,7 +421,7 @@ function messagesOf(
     ];
   }
   if (event.kind === "continued" && event.content.text === null) {
-    const name = shared && names?.get(event.content.by);
+    const name = shared && names.get(event.content.by);
     return [user(name ? `${name}: Continue.` : "Continue.", position)];
   }
   return wordsOf(row, names, shared);
@@ -426,7 +433,7 @@ function messagesOf(
  */
 export function withoutOldReasoning<Row extends Saved & { runId: string }>(
   saved: Array<Row>,
-  current: { runId: string; model: AskModel },
+  current: { runId: string; model: PickedModel },
 ): Array<Row> {
   return saved.map((row) => {
     const { event, runId } = row;
@@ -467,7 +474,11 @@ const isSummary = ({ event }: Saved) => event.kind === "summary";
 const isStep = ({ event }: Saved) => event.kind === "step";
 
 /** Everything before a request, as the model gets it. Later requests only add to the end, until a summary. */
-export function toMessages(saved: Array<Saved>, names?: Names, shared = !!names): Array<Placed> {
+export function toMessages(
+  saved: Array<Saved>,
+  names: Names = new Map(),
+  shared = names.size > 0,
+): Array<Placed> {
   const results = Map.groupBy(
     saved.flatMap(({ event }) =>
       event.kind === "result" || event.kind === "sent" ? [event.content] : [],

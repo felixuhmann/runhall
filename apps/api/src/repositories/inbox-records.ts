@@ -2,10 +2,10 @@ import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
 import { FIRST_WORDS } from "./thread-records.ts";
 
-/** Where an entry of the inbox belongs. `agentId` is null for Ask. */
+/** Where an entry of the inbox belongs. */
 export interface InboxThread {
   id: string;
-  agentId: string | null;
+  agentId: string;
   name: string;
 }
 interface Named {
@@ -20,8 +20,7 @@ interface Placed {
 }
 export type NewsRow = { thread: InboxThread; at: Date } & (
   | { kind: "flagged"; agent: Named; line: string; reason: null }
-  /** `agent` is null for Ask. */
-  | { kind: "paused"; agent: Named | null; line: null; reason: string }
+  | { kind: "paused"; agent: Named; line: null; reason: string }
 );
 export type EntryRow = ({ kind: "request"; requestId: string } & Placed) | NewsRow;
 
@@ -101,12 +100,12 @@ export function inboxRecords(tx: Transaction, workspaceId: string) {
         WHERE q."asked_id" = ${userId}::uuid OR w."thread" IN (SELECT "conversation_id" FROM owned)
         UNION ALL
         SELECT n."kind", NULL, ${THREAD}, NULL,
-          CASE WHEN a."id" IS NOT NULL THEN json_build_object('id', a."id", 'name', a."name", 'face', a."face") END,
+          json_build_object('id', a."id", 'name', a."name", 'face', a."face"),
           n."line", n."reason", n."at"
         FROM news n
         JOIN newest ON newest."thread" = n."thread"
         JOIN "conversation" c ON c."workspace_id" = ${workspaceId}::uuid AND c."id" = n."thread"
-        LEFT JOIN "actor" a ON a."workspace_id" = c."workspace_id" AND a."id" = coalesce(n."agent", n."agent_id")
+        JOIN "actor" a ON a."workspace_id" = c."workspace_id" AND a."id" = coalesce(n."agent", n."agent_id")
       ) entry ORDER BY "at" DESC, "agent"->>'id'`,
 
     placeOf: async (requestId: string) => {

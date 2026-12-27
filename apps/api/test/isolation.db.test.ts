@@ -9,6 +9,7 @@ import {
   connectModels,
   found,
   gitHub,
+  helperOf,
   invite,
   join,
   mailTo,
@@ -64,6 +65,7 @@ const inputs = (
   memberId: string,
   connectionId: string,
   grantRevision: string,
+  helperId: string,
 ) =>
   new Map<string, unknown>([
     ["readThread", { through: "2026-12-27T09:00:00.000Z" }],
@@ -137,7 +139,7 @@ const inputs = (
     ["restoreRevision", { baseRevision: 1 }],
     ["setAgentTool", { rule: "off", base: "on" }],
     ["decide", { decision: "decline", reason: null }],
-    ["ask", { agentId: null, shared: false, question: "Who?", files: [], skills: [] }],
+    ["ask", { agentId: helperId, shared: false, question: "Who?", files: [], skills: [] }],
     ["say", { id: randomUUID(), text: "Only 2026", files: [], skills: [] }],
     ["createSkill", teamReport],
     ["saveSkill", { ...report, base: 1, reason: "", body: "Taken" }],
@@ -160,9 +162,9 @@ const inputs = (
       },
     ],
     ["stopRun", { runId: randomUUID() }],
-    ["conversations", { agentId: null, place: "active", after: null }],
+    ["conversations", { agentId: helperId, place: "active", after: null }],
     ["organize", { action: "rename", title: "Taken", base: null }],
-    ["setAskModel", { connectionId, model: "works" }],
+    ["setDefaultModel", { connectionId, model: "works" }],
     ["setBudget", { budget: { unit: "usd", amount: 20 } }],
     ["answerDraft", { answer: "Ours" }],
     [
@@ -200,7 +202,7 @@ async function world() {
     { name: "Finance", unrestricted: false, memberIds: [] },
   );
   const connectionId = await connectModels(owner, workspaceId);
-  await owner.ask(endpoints.setAskModel, { workspaceId }, { connectionId, model: "works" });
+  await owner.ask(endpoints.setDefaultModel, { workspaceId }, { connectionId, model: "works" });
   const { conversationId } = await askNew(owner, workspaceId, "Who?");
   const [agentId, publicAgentId] = [randomUUID(), randomUUID()];
   await owner.ask(
@@ -374,6 +376,7 @@ async function world() {
     commandId: "3-1",
     agentId,
     publicAgentId,
+    helperId: await helperOf(owner, workspaceId),
     sharedThreadId,
     skillId,
     installedId,
@@ -387,12 +390,12 @@ type World = Awaited<ReturnType<typeof world>>;
 function inputFor(
   name: string,
   endpoint: Endpoint,
-  { workspaceId, userId, connectionId, grantRevision }: World,
+  { workspaceId, userId, connectionId, grantRevision, helperId }: World,
 ) {
   const input =
     endpoint.input.type === "null"
       ? null
-      : inputs(workspaceId, userId, connectionId, grantRevision).get(name);
+      : inputs(workspaceId, userId, connectionId, grantRevision, helperId).get(name);
   if (input === undefined) {
     throw new Error("Add a valid input for " + name);
   }
@@ -467,7 +470,7 @@ describe.concurrent("from inside", () => {
         // Only a shared thread has people who could own it.
         ...(name === "threadPeople" && { conversationId: made.sharedThreadId }),
         ...(name === "undoLesson" && { position: "2" }),
-        // Only an agent has a computer.
+        // The computer that is awake belongs to this agent.
         ...(endpoint.path.includes(":conversationId/computer") && {
           conversationId: made.agentThreadId,
         }),

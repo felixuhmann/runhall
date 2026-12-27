@@ -3,8 +3,8 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { conversation as conversationContract, isUnderWay } from "@company/shared";
 import type {
   AskInput,
-  AskModel,
   Conversation,
+  PickedModel,
   SayInput,
   Mention,
   MentionChoice,
@@ -19,7 +19,7 @@ import { filesToSend, isSameFiles } from "./files.ts";
 import { enter } from "./gate.ts";
 import type { Entry } from "./gate.ts";
 import { closeQuestions, visibleRequests } from "./requests.ts";
-import { findDefaultModel, findModel, isSame, openModel } from "./models.ts";
+import { findModel, isSame, openModel } from "./models.ts";
 import { Problem } from "./problem.ts";
 import { stopTree, transition, visibleTasks } from "./tasks.ts";
 import type { Actor, Runtime } from "./runtime.ts";
@@ -74,8 +74,8 @@ export async function describe(
   return conversationContract.parse({
     id: conversationId,
     ...thread,
-    tasks: thread.agent ? await visibleTasks(records, conversationId) : [],
-    requests: thread.agent ? await visibleRequests(records, conversationId) : [],
+    tasks: await visibleTasks(records, conversationId),
+    requests: await visibleRequests(records, conversationId),
     names: Object.fromEntries(await runs.names(named)),
     events: screen,
     earlier: earlier.toReversed(),
@@ -133,7 +133,7 @@ export function listMentions(
 
 async function addressed(
   records: WorkspaceRecords,
-  agentId: string | null,
+  agentId: string,
   shared: boolean,
   text: string | null,
   mention: Mention | undefined,
@@ -141,7 +141,7 @@ async function addressed(
   if (!mention) {
     return [];
   }
-  if (!text?.startsWith("@") || !agentId) {
+  if (!text?.startsWith("@")) {
     throw new Problem("invalid");
   }
   if (mention.kind === "agent") {
@@ -166,11 +166,11 @@ async function addressed(
 
 const handOff = (mention: Mention | undefined) => (mention?.kind === "agent" ? mention.id : null);
 
-/** Whether a person can start these with a public agent, a private one or Ask. */
+/** Whether a person can start these with a public or a private agent. */
 async function checkStarted(
   { skills }: WorkspaceRecords,
   skillIds: Array<string>,
-  agent: { id: string; kind: "private" | "public" } | null,
+  agent: { id: string; kind: "private" | "public" },
 ) {
   if (!(await skills.areInUse(skillIds, agent))) {
     throw new Problem("skill_gone");
@@ -185,48 +185,42 @@ export async function ask(
 ): Promise<Conversation> {
   const { database } = runtime;
   const request = { userId: actor.id, workspaceId };
-  const agent = agentId
-    ? await enter(database, { ...request, lock: "shared" }, (entry) => agentFor(entry, agentId))
-    : null;
-  // An agent without a model says so. It never works on the default of Ask instead.
-  const found = await (model || agent
-    ? findModel(
-        runtime,
-        { userId: actor.id },
-        workspaceId,
-        model ?? agent?.model ?? null,
-        mention?.kind === "person",
-      )
-    : findDefaultModel(runtime, { userId: actor.id }, workspaceId));
+  const agent = await enter(database, { ...request, lock: "shared" }, (entry) =>
+    agentFor(entry, agentId),
+  );
+  // An agent without a model says so. It never works on the default model instead.
+  const found = await findModel(
+    runtime,
+    { userId: actor.id },
+    workspaceId,
+    model ?? agent.model,
+    mention?.kind === "person",
+  );
   await database.queue.ready();
   return enter(database, { ...request, lock: "shared" }, async (entry) => {
     const { records } = entry;
     const { runs } = records;
-    const current = agentId ? await agentFor(entry, agentId) : null;
-    if (shared && current?.kind !== "public") {
+    const current = await agentFor(entry, agentId);
+    if (shared && current.kind !== "public") {
       throw new Problem("invalid");
     }
     const recipients = await addressed(records, agentId, shared, question, mention);
     // The model has to come from the version that the run gets.
-    const isMoved = !model && current?.number !== agent?.number;
+    const isMoved = !model && current.number !== agent.number;
     if ("refusal" in found || isMoved) {
       if ((await runs.list(conversationId)).length === 0) {
         throw new Problem("refusal" in found ? found.refusal : "changed_elsewhere");
       }
     } else {
       if (skills.length > 0 && (await runs.list(conversationId)).length === 0) {
-        await checkStarted(
-          records,
-          skills,
-          current && agentId ? { id: agentId, kind: current.kind } : null,
-        );
+        await checkStarted(records, skills, { id: agentId, kind: current.kind });
       }
       const sent = await filesToSend(records, actor.id, conversationId, files);
       const isAsked = await runs.ask(
-        { userId: actor.id, version: current?.number ?? null },
+        { userId: actor.id, version: current.number },
         { conversationId, runId: randomUUID() },
         {
-          agent: current && agentId ? { id: agentId, kind: current.kind } : null,
+          agent: { id: agentId, kind: current.kind },
           isShared: shared,
           question,
           files: sent,
@@ -252,7 +246,7 @@ export async function ask(
       first.by !== actor.id ||
       !isSameFiles(first.files, files) ||
       conversation.shared !== shared ||
-      (conversation.agent?.id ?? null) !== agentId
+      conversation.agent.id !== agentId
     ) {
       throw new Problem("already_created");
     }
@@ -265,7 +259,7 @@ async function checkAllowed(
   runtime: Runtime,
   { records, workspace }: Entry,
   conversationId: string,
-  model?: AskModel,
+  model?: PickedModel,
 ) {
   const { runs } = records;
   const current = (await runs.thread(conversationId))?.model;
@@ -293,7 +287,7 @@ async function continuePaused(
   conversationId: string,
   run: NonNullable<Awaited<ReturnType<WorkspaceRecords["runs"]["hold"]>>>,
   words: Parameters<WorkspaceRecords["runs"]["continue"]>[1],
-  model?: AskModel,
+  model?: PickedModel,
 ) {
   await checkAllowed(runtime, entry, conversationId, model);
   const { records } = entry;
@@ -320,7 +314,8 @@ export async function say(
     const { records } = entry;
     const { runs } = records;
     const run = await runs.hold(conversationId);
-    if (!run) {
+    const thread = await runs.thread(conversationId);
+    if (!run || !thread) {
       throw new Problem("not_found");
     }
     const { id: runId, status } = run;
@@ -340,14 +335,7 @@ export async function say(
     }
     const sent = said ? [] : await filesToSend(records, actor.id, conversationId, files);
     await records.files.send(conversationId, sent);
-    const thread = await runs.thread(conversationId);
-    const to = await addressed(
-      records,
-      thread?.agent?.id ?? null,
-      thread?.shared ?? false,
-      text,
-      mention,
-    );
+    const to = await addressed(records, thread.agent.id, thread.shared, text, mention);
     if (text !== null && to.length > 0) {
       if (!said) {
         await runs.addNote(
@@ -364,7 +352,7 @@ export async function say(
         said.runId === runId &&
         !(await runs.hasContinuedAfter({ conversationId, runId }, said.position)));
     if (!said && skills.length > 0) {
-      await checkStarted(records, skills, thread?.agent ?? null);
+      await checkStarted(records, skills, thread.agent);
     }
     if (status === "paused" && isContinue) {
       const words = said
@@ -402,12 +390,11 @@ export async function say(
         );
       } else {
         await checkAllowed(runtime, entry, conversationId, model);
-        const agent = thread?.agent;
-        const version = agent ? (await agentFor(entry, agent.id)).number : null;
+        const { number } = await agentFor(entry, thread.agent.id);
         const edge = await records.tasks.of(conversationId);
         await transition(records, conversationId, () =>
           runs.followUp(
-            { userId: actor.id, version },
+            { userId: actor.id, version: number },
             { conversationId, runId: randomUUID() },
             { id, text, delegateTo: handOff(mention), skillIds: skills, files: sent },
             edge && !edge.endedAt ? run.requestId : undefined,

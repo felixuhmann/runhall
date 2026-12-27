@@ -240,9 +240,6 @@ test("without Docker, people read why there is no computer", async ({
     await expect(mira.getByRole("alert")).toContainText("Agents cannot open files here");
   }
 
-  await mira.goto(workspace + "/brain/ask");
-  await expect(give(mira, "drop")).resolves.toBe(true);
-  await expect(mira.getByRole("alert")).toContainText("Ask cannot open files.");
   await mira.goto(agent + "/settings/computer");
   await expect(mira.getByText("There are no computers here")).toBeVisible();
 });

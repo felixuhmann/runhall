@@ -7,8 +7,8 @@ import { SendFailed } from "@/components/chat/send-failed";
 import { AgentFace } from "@/components/names";
 import { Button } from "@/components/ui/button";
 import { call, codeOf } from "@/lib/api";
-import { connectedActivity, mergeResponse, nameOf, shortCommand } from "@/lib/ask";
-import type { Work } from "@/lib/ask";
+import { connectedActivity, mergeResponse, nameOf, shortCommand } from "@/lib/conversations";
+import type { Work } from "@/lib/conversations";
 import { pauseText } from "@/lib/messages";
 import { conversationQuery } from "@/lib/queries";
 import { useShell } from "@/routes/shell";
@@ -144,7 +144,7 @@ function TaskRow({ caller, task, open }: { caller: Conversation; task: Task; ope
           conversationQuery(workspaceId, next.conversationId),
         );
         if (child.run.status === "paused" && !child.model) {
-          open(next, parent.agent?.name ?? "");
+          open(next, parent.agent.name);
           return true;
         }
         parent = child;
@@ -163,7 +163,7 @@ function TaskRow({ caller, task, open }: { caller: Conversation; task: Task; ope
         type="button"
         className="flex min-w-[60%] flex-1 items-center gap-3 rounded-lg p-2 text-left hover:bg-muted focus-visible:ring-2 disabled:pointer-events-none"
         disabled={!conversationId}
-        onClick={() => open(task, caller.agent?.name ?? "")}
+        onClick={() => open(task, caller.agent.name)}
       >
         <AgentFace face={agent.face} />
         <span className="min-w-0 flex-1 text-sm wrap-anywhere">

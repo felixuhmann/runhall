@@ -5,6 +5,7 @@ import { beforeAll, expect, it } from "vite-plus/test";
 import {
   accessOf,
   addPage,
+  askNew,
   found,
   join,
   person,
@@ -209,9 +210,7 @@ it("finds threads by words, typos, beginnings, other languages and what was mean
   await pickModel(mira, workspaceId, "steps-0");
   const ids = await Promise.all(
     THREADS.map(async ([question]) => {
-      const target = { workspaceId, conversationId: randomUUID() };
-      const asked = { agentId: null, shared: false, question, files: [], skills: [] };
-      await mira.ask(endpoints.ask, target, asked);
+      const target = await askNew(mira, workspaceId, question);
       await untilRun(mira, target, "complete");
       return target.conversationId;
     }),

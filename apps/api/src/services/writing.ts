@@ -52,7 +52,7 @@ interface Place {
   signal: AbortSignal;
 }
 
-/** Counts toward the same budget as Ask. */
+/** Counts toward the same budget as the agents. */
 async function write(
   runtime: Runtime,
   actor: Actor,

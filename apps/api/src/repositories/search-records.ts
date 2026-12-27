@@ -13,10 +13,10 @@ interface NamedAgent {
   face: string;
 }
 
-interface FoundThread<Agent extends NamedAgent | null> {
+interface FoundThread {
   id: string;
   title: string;
-  agent: Agent;
+  agent: NamedAgent;
   status: ThreadStatus;
   place: Place;
   at: Date;
@@ -62,7 +62,7 @@ export function searchRecords(tx: Transaction, workspaceId: string) {
    * With words the best match first, and otherwise the newest activity. `which` chooses by the
    * thread `c` itself, and `where` by what `threadsWhere` works out for it as `t`.
    */
-  const find = <Agent extends NamedAgent | null>(
+  const find = (
     {
       which = ALL,
       where = ALL,
@@ -85,7 +85,7 @@ export function searchRecords(tx: Transaction, workspaceId: string) {
         )`
       : Prisma.sql`matching AS MATERIALIZED (SELECT * FROM (${threadsWhere(chosen)}) t WHERE ${where})`;
     const order = wanted ? Prisma.sql`"fit" DESC, "id"` : Prisma.sql`"at" DESC, "id" DESC`;
-    const query = () => tx.$queryRaw<Array<FoundThread<Agent>>>`
+    const query = () => tx.$queryRaw<Array<FoundThread>>`
       WITH ${matching},
       page AS MATERIALIZED (
         SELECT t.*, ${STATUS} AS "turn" FROM matching t
@@ -94,8 +94,7 @@ export function searchRecords(tx: Transaction, workspaceId: string) {
       )
       SELECT page."id", coalesce(page."title", CASE first."kind" WHEN 'task' THEN first."content"->>'title' END,
           left(first."words", ${NAME_LENGTH})) AS "title",
-        CASE WHEN a."id" IS NOT NULL
-          THEN json_build_object('id', a."id", 'name', a."name", 'face', a."face") END AS "agent",
+        json_build_object('id', a."id", 'name', a."name", 'face', a."face") AS "agent",
         page."turn" AS "status", page."place", page."at",
         CASE first."kind" WHEN 'task' THEN s."name" END AS "handedOverBy",
         ${
@@ -112,19 +111,16 @@ export function searchRecords(tx: Transaction, workspaceId: string) {
       JOIN "event" first
         ON first."workspace_id" = c."workspace_id" AND first."conversation_id" = c."id" AND first."position" = 1
       JOIN "actor" s ON s."workspace_id" = c."workspace_id" AND s."id" = c."started_by"
-      LEFT JOIN "actor" a ON a."workspace_id" = c."workspace_id" AND a."id" = c."agent_id"
+      JOIN "actor" a ON a."workspace_id" = c."workspace_id" AND a."id" = c."agent_id"
       ORDER BY ${wanted ? Prisma.sql`page."fit" DESC, page."id"` : Prisma.sql`page."at" DESC, page."id" DESC`}`;
     return wanted ? rankedBy(tx, query) : query();
   };
 
   return {
-    /** Among every thread. Those with Ask have no agent. */
-    threads: (wanted: Wanted, limit: number) => find<NamedAgent | null>({}, wanted, limit),
+    /** Among every thread. */
+    threads: (wanted: Wanted, limit: number) => find({}, wanted, limit),
 
-    /**
-     * What an agent finds from the thread it works in, without that thread. Those with Ask are
-     * always Only me and never a task, so none of them is open from there.
-     */
+    /** What an agent finds from the thread it works in, without that thread. */
     threadsFrom: (
       conversationId: string,
       {
@@ -141,7 +137,7 @@ export function searchRecords(tx: Transaction, workspaceId: string) {
       wanted: Wanted | null,
       limit: number,
     ) =>
-      find<NamedAgent>(
+      find(
         {
           which: Prisma.sql`c."id" <> ${conversationId}::uuid AND ${isOpenFrom(conversationId)}
             AND ${agentId ? Prisma.sql`c."agent_id" = ${agentId}::uuid` : ALL}`,
@@ -161,7 +157,7 @@ export function searchRecords(tx: Transaction, workspaceId: string) {
     /** One thread that an agent may open from the thread it works in. */
     threadFrom: async (conversationId: string, id: string) =>
       (
-        await find<NamedAgent>(
+        await find(
           { which: Prisma.sql`c."id" = ${id}::uuid AND ${isOpenFrom(conversationId)}` },
           null,
           1,

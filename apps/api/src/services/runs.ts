@@ -40,7 +40,7 @@ import type { Runtime } from "./runtime.ts";
 const CONCURRENCY = 20;
 
 /**
- * Every transaction enters as whoever reads in the thread. With Ask and a private agent that is its
+ * Every transaction enters as whoever reads in the thread. With a private agent that is its
  * person, so nothing works once they left or lost the agent. A public agent works as itself, so a
  * run goes on when whoever began it has left.
  */
@@ -105,30 +105,30 @@ async function nextRequest(work: Work): Promise<boolean> {
   const { workspaceId, runId } = job;
   const run = asReader(work);
 
-  const { thread, agent, open, connected } = await enterAs(
-    runtime.database,
-    workspaceId,
-    reader,
-    async ({ records }) => {
-      const { runs, requests } = records;
-      const agent = await runs.agentOf(runId);
-      const thread = await runs.thread(claim.conversationId);
-      return {
-        thread,
-        agent,
-        // Whoever asked may have lost the thread meanwhile, and the run with it.
-        connected: thread
-          ? await toolsAtStart(records, reader, claim, agent)
-          : { accounts: [], tools: [], skills: [], unavailable: [] },
-        open: {
-          pending: await runs.pending(runId),
-          due: await requests.due(claim.conversationId),
-        },
-      };
-    },
-  );
-  const agentId = thread?.agent?.id ?? null;
-  if (agentId && agent && (open.pending.length || open.due.length)) {
+  const begun = await enterAs(runtime.database, workspaceId, reader, async ({ records }) => {
+    const { runs, requests } = records;
+    const agent = await runs.agentOf(runId);
+    const thread = await runs.thread(claim.conversationId);
+    // Whoever asked may have lost the thread meanwhile, and the run with it.
+    if (!agent || !thread) {
+      return null;
+    }
+    return {
+      thread,
+      agent,
+      connected: await toolsAtStart(records, reader, claim, agent),
+      open: {
+        pending: await runs.pending(runId),
+        due: await requests.due(claim.conversationId),
+      },
+    };
+  });
+  if (!begun) {
+    return false;
+  }
+  const { thread, agent, open, connected } = begun;
+  const agentId = thread.agent.id;
+  if (open.pending.length || open.due.length) {
     // The model was offered these tools when it made the calls, even if it has changed since.
     if (
       !(await settleCalls(
@@ -149,7 +149,7 @@ async function nextRequest(work: Work): Promise<boolean> {
       return false;
     }
   }
-  const found = await findModel(runtime, reader, workspaceId, thread?.model ?? null);
+  const found = await findModel(runtime, reader, workspaceId, thread.model);
   if ("refusal" in found) {
     return pause(work, found.refusal);
   }
@@ -161,9 +161,7 @@ async function nextRequest(work: Work): Promise<boolean> {
     const { runs, requests, toolRules } = records;
     // Before the events, so that a note cleared in between shows below.
     const noteVersion = await runs.noteVersion(runId);
-    const saved = await runs.events(claim.conversationId, {
-      personId: agent?.forId ?? null,
-    });
+    const saved = await runs.events(claim.conversationId, { personId: agent.forId });
     // After the events, so that a message never counts without the hand-off it came with.
     const handOffs = await runs.handOffsOf(claim);
     if (handOffs === null) {
@@ -178,11 +176,11 @@ async function nextRequest(work: Work): Promise<boolean> {
       isCallDue: (await requests.due(claim.conversationId)).length > 0,
       note: await runs.noteOf(runId),
       allowed: {
-        saved: agentId ? await toolRules.of(agentId) : { rules: [], grants: [] },
+        saved: await toolRules.of(agentId),
         place: await placeOf(records, reader, claim.conversationId),
       },
       // Where several people write, the model has to know who said what.
-      names: agent ? await runs.names(namedIn(saved)) : undefined,
+      names: await runs.names(namedIn(saved)),
       // After the events, so that a skill someone just started is among them.
       skills: await records.skills.ofRun(runId),
     };
@@ -209,7 +207,10 @@ async function nextRequest(work: Work): Promise<boolean> {
   );
   const active = new Set(tools.map((tool) => tool.serverId));
   const serverSkills = connected.skills.filter((skill) => active.has(skill.serverId));
-  const access = serverAccess(connected.accounts, agent ? tools.map((tool) => tool.server) : null);
+  const access = serverAccess(
+    connected.accounts,
+    tools.map((tool) => tool.server),
+  );
   // A slash command can arrive before the first step has pinned the accounts.
   for (const {
     event: { content },
@@ -224,7 +225,7 @@ async function nextRequest(work: Work): Promise<boolean> {
     }
   }
   const kept = withoutOldReasoning(saved, { runId, model: ask.picked });
-  const inOrder = (rows: typeof kept) => toMessages(rows, last.names, thread?.shared ?? false);
+  const inOrder = (rows: typeof kept) => toMessages(rows, last.names, thread.shared);
   const history = inOrder(kept);
   // Whoever writes next in a shared thread gets the summary too.
   const older = hasNewSummary(saved)
@@ -232,7 +233,7 @@ async function nextRequest(work: Work): Promise<boolean> {
     : findOlder(inOrder(kept.map((row) => ({ ...row, event: withoutNote(row.event) }))));
   const [first] = own;
   const messages =
-    agent && first && note
+    first && note
       ? withNote(history, first.position, { person: agent.person, text: note.text })
       : history;
   const { contextWindow } = ask;
@@ -242,13 +243,12 @@ async function nextRequest(work: Work): Promise<boolean> {
   const isLast = stepsSinceContinue(own) === runtime.limits.steps - 1;
 
   const instructions = instructionsFor(agent, last.skills, {
-    isShared: thread?.shared ?? false,
+    isShared: thread.shared,
     now: work.now,
     computerIn: runtime.computers && claim.conversationId,
   });
   const picture =
     readsPictures &&
-    agent &&
     !toSummarize &&
     !work.withoutPicture &&
     (await pictureFor(runtime, reader, workspaceId, own));
@@ -256,7 +256,7 @@ async function nextRequest(work: Work): Promise<boolean> {
     messages.push(picture);
   }
   // No lock is held over a request, so what this one says about the note may be cleared by now.
-  if (agent && (await run((runs) => runs.noteVersion(runId))) !== last.noteVersion) {
+  if ((await run((runs) => runs.noteVersion(runId))) !== last.noteVersion) {
     return true;
   }
   const lost = new AbortController();
@@ -361,14 +361,14 @@ async function nextRequest(work: Work): Promise<boolean> {
     claim: claim.claim,
   };
   return enterAs(runtime.database, workspaceId, reader, async ({ records }) => {
-    const key = agent && agentId ? { agentId, userId: agent.forId } : null;
+    const key = { agentId, userId: agent.forId };
     const more = await transition(
       records,
       job.conversationId,
       () => records.runs.saveStep(claim, step, isAnswer && !isLast, key),
-      (next) => !!agent && next === false,
+      (next) => next === false,
     );
-    if (agent && more === false) {
+    if (more === false) {
       await records.runs.lookBackLater(job, runtime.limits);
     }
     // Writers in the same workspace share one usage row. Take it last.

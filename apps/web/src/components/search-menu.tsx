@@ -1,7 +1,7 @@
 import { searchInput } from "@company/shared";
 import type { SearchResults } from "@company/shared";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Bot, FileText, Inbox, MessageCircleQuestion, Plus, Settings, Trash2 } from "lucide-react";
+import { Bot, FileText, Inbox, Plus, Settings, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { AgentFace } from "@/components/names";
@@ -16,7 +16,7 @@ import {
   CommandList,
 } from "@/components/ui/command";
 import { agentsPath } from "@/lib/agents";
-import { askPath, conversationPath } from "@/lib/ask";
+import { conversationPath } from "@/lib/conversations";
 import { explain } from "@/lib/messages";
 import { useNewPage } from "@/lib/new-page";
 import { pagePath } from "@/lib/pages";
@@ -121,7 +121,6 @@ function SearchPanel({
   const goTo = (to: string) => () => void navigate(to);
   const screens = [
     { label: "Inbox", icon: Inbox, run: goTo(`${base}/inbox`) },
-    { label: "Ask", icon: MessageCircleQuestion, run: goTo(askPath(workspaceId)) },
     { label: "Agents", icon: Bot, run: goTo(agentsPath(workspaceId)) },
     { label: "New page", icon: Plus, run: onNewPage },
     { label: "Trash", icon: Trash2, run: goTo(`${base}/brain/trash`) },
@@ -181,14 +180,14 @@ function SearchPanel({
                 value={id}
                 onSelect={() => {
                   onDone();
-                  void navigate(conversationPath(workspaceId, agent?.id ?? null, id));
+                  void navigate(conversationPath(workspaceId, agent.id, id));
                 }}
               >
-                {agent ? <AgentFace face={agent.face} /> : <MessageCircleQuestion aria-hidden />}
+                <AgentFace face={agent.face} />
                 <span className="grid min-w-0 flex-1 grid-cols-1">
                   <span className="truncate">{title}</span>
                   <span className="flex text-xs text-muted-foreground">
-                    <span className="max-w-2/5 shrink-0 truncate">{agent?.name ?? "Ask"}</span>
+                    <span className="max-w-2/5 shrink-0 truncate">{agent.name}</span>
                     {snippet.length > 0 ? (
                       <span className="truncate whitespace-pre">
                         {" · "}

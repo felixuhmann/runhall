@@ -3,6 +3,7 @@ import { expect, test as base } from "@playwright/test";
 import type { APIRequestContext, Browser, Page, PlaywrightWorkerArgs } from "@playwright/test";
 import type { z } from "zod";
 import { endpoints } from "../packages/shared/src/index.ts";
+import type { PickedModel } from "../packages/shared/src/index.ts";
 import { linkFor } from "./mail.ts";
 
 const ORIGIN = "http://127.0.0.1:" + process.env.E2E_WEB_PORT;
@@ -178,7 +179,7 @@ export async function callApi<Input extends z.ZodType, Output extends z.ZodType>
 /** The ID in the address of a workspace or of anything in it. */
 export const workspaceIn = (path: string) => path.split("/")[2] ?? "";
 
-/** Connects the scripted models and lets Ask use this one. The window belongs to the owner. */
+/** Connects the scripted models and makes this one the default. The window belongs to the owner. */
 export async function pickModel(page: Page, workspace: string, model: string) {
   const target = { workspaceId: workspaceIn(workspace), connectionId: randomUUID() };
   const connection = { name: "Scripted", address: MODELS + "/v1", key: null };
@@ -187,8 +188,28 @@ export async function pickModel(page: Page, workspace: string, model: string) {
   const added = await callApi(page, endpoints.addModel, target, { name: model });
   expect(added.saved).toBe(true);
   const choice = { connectionId: target.connectionId, model };
-  await callApi(page, endpoints.setAskModel, target, choice);
+  await callApi(page, endpoints.setDefaultModel, target, choice);
   return choice;
+}
+
+/** A private agent of whoever has this window. Returns the path of its page. */
+export async function addAgent(
+  page: Page,
+  workspace: string,
+  name: string,
+  model: PickedModel | null,
+  skillIds: Array<string> = [],
+) {
+  const target = { workspaceId: workspaceIn(workspace), agentId: randomUUID() };
+  await callApi(page, endpoints.createAgent, target, {
+    name,
+    face: "🛟",
+    instructions: "Help.",
+    model,
+    skillIds,
+    access: { kind: "private" },
+  });
+  return `${workspace}/agents/${target.agentId}`;
 }
 
 /** Tells what one test writes from the same words in another. Too short to be what a model searches for. */

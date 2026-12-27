@@ -68,10 +68,10 @@ test("the owner connects, picks, changes and removes a model", async ({
 
   await page.getByRole("combobox", { name: "Default model" }).click();
   await page.getByRole("option", { name: "needs-key · Hosted" }).click();
-  await expect(page.getByText("New threads now start on needs-key · Hosted.")).toBeVisible();
+  await expect(page.getByText("New agents now start on needs-key · Hosted.")).toBeVisible();
   await page.reload();
-  const forAsk = page.getByRole("combobox", { name: "Default model" });
-  await expect(forAsk).toContainText("needs-key · Hosted");
+  const defaultModel = page.getByRole("combobox", { name: "Default model" });
+  await expect(defaultModel).toContainText("needs-key · Hosted");
 
   await setBudget(page, "0");
   const amount = page.getByLabel("Monthly budget in US dollars");
@@ -106,17 +106,17 @@ test("the owner connects, picks, changes and removes a model", async ({
   await page.getByLabel("Name", { exact: true }).fill("Studio models");
   await save.click();
   await expect(page.getByText("Studio models is saved.")).toBeVisible();
-  await expect(forAsk).toContainText("needs-key · Studio models");
+  await expect(defaultModel).toContainText("needs-key · Studio models");
 
   await page.getByRole("button", { name: "Remove steps-1-unpriced" }).click();
   await confirm(page, "Remove model");
   await expect(page.getByText("steps-1-unpriced was removed.")).toBeVisible();
   await page.getByRole("button", { name: "Remove needs-key" }).click();
-  await expect(page.getByRole("alertdialog")).toContainText("New threads start on this model");
+  await expect(page.getByRole("alertdialog")).toContainText("New agents start on this model");
   await page.getByRole("button", { name: "Cancel" }).click();
 
   await choose(page, "Actions for Studio models", "Remove");
-  await expect(page.getByRole("alertdialog")).toContainText("New threads start on needs-key");
+  await expect(page.getByRole("alertdialog")).toContainText("New agents start on needs-key");
   await confirm(page, "Remove connection");
   await expect(page.getByText("Studio models was removed.")).toBeVisible();
   await expect(page.getByText("No models are connected")).toBeVisible();

@@ -35,7 +35,7 @@ import {
   SidebarMenuSkeleton,
 } from "@/components/ui/sidebar";
 import { Spinner } from "@/components/ui/spinner";
-import { conversationPath } from "@/lib/ask";
+import { conversationPath } from "@/lib/conversations";
 import { explain, formatAgo } from "@/lib/messages";
 import { conversationsQuery } from "@/lib/queries";
 import { formatLeft } from "@/lib/snooze";
@@ -51,15 +51,14 @@ interface Props {
   workspaceId: string;
   /** The person who looks at it. */
   userId: string;
-  agentId: string | null;
+  agentId: string;
   isPublic?: boolean;
 }
 
 /**
- * The threads this person sees with one agent, or with Ask when that is null, in the place where
- * everyone in them has them. A mark shows which are still working or paused. With a public agent,
- * most are shared, so a lock marks those that are only for this person, and a name those that
- * someone else owns.
+ * The threads this person sees with one agent, in the place where everyone in them has them. A mark
+ * shows which are still working or paused. With a public agent, most are shared, so a lock marks
+ * those that are only for this person, and a name those that someone else owns.
  */
 export function ConversationList({ workspaceId, userId, agentId, isPublic = false }: Props) {
   // The first group is always there, and each answer counts the threads in every place.
@@ -91,11 +90,7 @@ export function ConversationList({ workspaceId, userId, agentId, isPublic = fals
             place={place}
             label={place === "active" ? label : `${label} ${counts?.[place]}`}
             empty={
-              counts && (counts.snoozed || counts.settled)
-                ? "Nothing active"
-                : agentId === null
-                  ? "No questions yet"
-                  : "No threads yet"
+              counts && (counts.snoozed || counts.settled) ? "Nothing active" : "No threads yet"
             }
             open={(form, thread) => {
               setDialog({ form, thread });

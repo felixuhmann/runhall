@@ -19,7 +19,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { agentPath, agentsPath } from "@/lib/agents";
 import { call, codeOf } from "@/lib/api";
-import { conversationPath } from "@/lib/ask";
+import { conversationPath } from "@/lib/conversations";
 import { formDraft } from "@/lib/leaving";
 import { draftProblems, explain, formatInstant } from "@/lib/messages";
 import { agentQuery, recordingQuery, useChange } from "@/lib/queries";

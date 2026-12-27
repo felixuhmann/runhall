@@ -1,5 +1,5 @@
 import { endpoints, isUnderWay } from "@company/shared";
-import type { AskModel, Conversation, Task } from "@company/shared";
+import type { Conversation, PickedModel, Task } from "@company/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -21,7 +21,13 @@ import { ThreadBar } from "@/components/chat/thread-bar";
 import { ErrorText, Loaded } from "@/components/feedback";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { call, codeOf } from "@/lib/api";
-import { activityOf, interruptionOf, mergeResponse, messagesOf, turnsOf } from "@/lib/ask";
+import {
+  activityOf,
+  interruptionOf,
+  mergeResponse,
+  messagesOf,
+  turnsOf,
+} from "@/lib/conversations";
 import { explain, pauseText } from "@/lib/messages";
 import {
   agentQuery,
@@ -53,10 +59,10 @@ export function Thread({
     conversation.shared || conversation.events.some((event) => "for" in event && event.for)
       ? { me: me.user.id, names: { [me.user.id]: me.user.name, ...conversation.names } }
       : undefined;
-  const agentId = agent?.id ?? null;
+  const agentId = agent.id;
   const choices = useQuery(modelChoicesQuery(workspace.id));
   const isNoneLeft = choices.data?.endpoints.length === 0;
-  const [picked, setPicked] = useState<AskModel | null>(null);
+  const [picked, setPicked] = useState<PickedModel | null>(null);
   const say = useSay(workspace.id, conversationId, conversation.model ? null : picked, () => {
     setPicked(null);
   });
@@ -103,7 +109,7 @@ export function Thread({
   ).length;
   // A skill it just learned can be started with /, and its new name stands everywhere.
   useEffect(() => {
-    if (lessons > 0 && agentId) {
+    if (lessons > 0) {
       for (const { queryKey } of [
         skillsQuery(workspace.id),
         agentsQuery(workspace.id),
@@ -144,18 +150,15 @@ export function Thread({
             }
             authors={authors}
             composer={{
-              label: "Message",
               agentId,
               shared: conversation.shared,
               placeholder: isWorking
-                ? `Add something while ${agent?.name ?? "Ask"} works`
+                ? `Add something while ${agent.name} works`
                 : run.status === "paused"
                   ? "Add a message to continue with"
-                  : agent
-                    ? conversation.shared
-                      ? `Write to ${agent.name}, or use @ for an agent or teammate`
-                      : `Write to ${agent.name}`
-                    : "Ask a follow-up",
+                  : conversation.shared
+                    ? `Write to ${agent.name}, or use @ for an agent or teammate`
+                    : `Write to ${agent.name}`,
               audience: isPublic ? <Audience isShared={conversation.shared} /> : null,
               model: !choices.data ? null : conversation.model ? (
                 <ModelName choices={choices.data} value={conversation.model} />
@@ -170,14 +173,12 @@ export function Thread({
             }}
             waiting={
               <>
-                {agent ? (
-                  <ComputerPanel
-                    key={conversationId}
-                    conversationId={conversationId}
-                    agent={agent}
-                    working={isWorking}
-                  />
-                ) : null}
+                <ComputerPanel
+                  key={conversationId}
+                  conversationId={conversationId}
+                  agent={agent}
+                  working={isWorking}
+                />
                 <WaitingRequests conversation={conversation} />
               </>
             }
@@ -199,7 +200,7 @@ export function Thread({
                 <ErrorText>{explain(stop.error)}</ErrorText>
               ) : null
             }
-            isPublic={agent?.kind === "public"}
+            isPublic={agent.kind === "public"}
             send={say.mutateAsync}
             stop={stop.mutateAsync}
             resume={

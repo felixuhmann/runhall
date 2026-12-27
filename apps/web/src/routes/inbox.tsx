@@ -5,7 +5,6 @@ import {
   AlarmClock,
   ArrowRight,
   Check,
-  CirclePause,
   Inbox,
   MessageSquareText,
   UserPlus,
@@ -29,7 +28,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { call } from "@/lib/api";
-import { conversationPath } from "@/lib/ask";
+import { conversationPath } from "@/lib/conversations";
 import {
   describeDecision,
   describeItem,
@@ -253,14 +252,10 @@ function News({ inbox, conversationId }: { inbox: Entries; conversationId: strin
 }
 
 function NewsItem({ item }: { item: InboxItem }) {
-  const name = item.agent?.name ?? "Ask";
+  const { name, face } = item.agent;
   return (
     <li className="flex items-start gap-3 rounded-xl border p-4 text-sm leading-relaxed">
-      {item.agent ? (
-        <AgentFace face={item.agent.face} />
-      ) : (
-        <CirclePause aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-      )}
+      <AgentFace face={face} />
       <div className="min-w-0 flex-1 wrap-anywhere">
         <p className="text-xs text-muted-foreground">
           {item.kind === "paused" ? `${name} is paused` : name} · {formatAgo(item.at)}

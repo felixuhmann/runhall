@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { endpoints } from "@company/shared";
-import type { AskInput, AskModel } from "@company/shared";
+import type { AskInput, PickedModel } from "@company/shared";
 import { expect, it } from "vite-plus/test";
 import {
   found,
@@ -25,7 +25,7 @@ async function team() {
   return { owner, mira, alex, workspaceId, agentId: randomUUID() };
 }
 
-const payroll = (model: AskModel | null) => ({
+const payroll = (model: PickedModel | null) => ({
   name: "Payroll",
   face: "🧮",
   instructions: "Prepare payroll.",
@@ -81,7 +81,12 @@ it("starts a thread on the version whose model it uses", async () => {
   const model = await pickModel(owner, workspaceId, "works");
   const next = await pickModel(owner, workspaceId, "researcher");
   await mira.ask(endpoints.createAgent, target, payroll(model));
-  const askDuring = (conversationId: string, number: number, change: AskModel, picked?: AskModel) =>
+  const askDuring = (
+    conversationId: string,
+    number: number,
+    change: PickedModel,
+    picked?: PickedModel,
+  ) =>
     unrestricted(async (tx) => {
       // Between the two times that asking reads the agent.
       await tx.$executeRaw`LOCK TABLE model_connection IN ACCESS EXCLUSIVE MODE`;

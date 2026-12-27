@@ -1,4 +1,4 @@
-import type { AskModel, ModelChoices } from "@company/shared";
+import type { ModelChoices, PickedModel } from "@company/shared";
 import { ChevronDown } from "lucide-react";
 import { useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
@@ -14,27 +14,27 @@ import {
 } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
-const keyOf = ({ connectionId, model }: AskModel) => `${connectionId}/${model}`;
+const keyOf = ({ connectionId, model }: PickedModel) => `${connectionId}/${model}`;
 
-export const offeredBy = (choices: ModelChoices | undefined): Array<AskModel> =>
+export const offeredBy = (choices: ModelChoices | undefined): Array<PickedModel> =>
   (choices?.endpoints ?? []).flatMap(({ id, models }) =>
     models.map((model) => ({ connectionId: id, model })),
   );
 
-/** What a new thread or agent starts with: the owner's default, or the only one there is. */
-export function startingModel(choices: ModelChoices | undefined): AskModel | null {
+/** What a new agent starts with: the owner's default, or the only one there is. */
+export function startingModel(choices: ModelChoices | undefined): PickedModel | null {
   const offered = offeredBy(choices);
   return choices?.default ?? (offered.length === 1 ? offered[0] : undefined) ?? null;
 }
 
 /** The model, with its endpoint when there are several, because two can offer the same one. */
-function nameOf({ endpoints }: ModelChoices, { connectionId, model }: AskModel) {
+function nameOf({ endpoints }: ModelChoices, { connectionId, model }: PickedModel) {
   const endpoint = endpoints.length > 1 && endpoints.find(({ id }) => id === connectionId);
   return endpoint ? `${model} · ${endpoint.name}` : model;
 }
 
 /** The model a thread runs on, without a way to change it. */
-export function ModelName({ choices, value }: { choices: ModelChoices; value: AskModel }) {
+export function ModelName({ choices, value }: { choices: ModelChoices; value: PickedModel }) {
   const name = nameOf(choices, value);
   return (
     <span
@@ -59,12 +59,12 @@ export function ModelPicker({
   onChange,
 }: {
   choices: ModelChoices;
-  value: AskModel | null;
+  value: PickedModel | null;
   /** Looks like the other controls of a form. */
   isField?: boolean;
   /** Reads the choices again. The owner may have changed them since. */
   onOpen: () => void;
-  onChange: (model: AskModel) => void;
+  onChange: (model: PickedModel) => void;
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const all = offeredBy(choices);
@@ -128,8 +128,8 @@ function Lists({
   onPick,
 }: {
   choices: ModelChoices;
-  value: AskModel | null;
-  onPick: (model: AskModel) => void;
+  value: PickedModel | null;
+  onPick: (model: PickedModel) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");

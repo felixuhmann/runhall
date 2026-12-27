@@ -128,10 +128,11 @@ const inRecords = <T>(
   work: (records: WorkspaceRecords) => Promise<T>,
 ) => enterAs(runtime.database, job.workspaceId, reader, ({ records }) => work(records));
 
-/** Ask has only what a person started with `/`, so it can read the files of that. */
+const offered = ({ skills, serverSkills }: RunContext) => skills.length + serverSkills.length > 0;
+
 export const skillTools = {
   load_skill: reads({
-    offered: ({ skills, serverSkills }) => skills.length + serverSkills.length > 0,
+    offered,
     setting: null,
     description:
       "Returns the instructions of one of your skills and the names of its files. Call it before a task the skill covers. To read a file, call it again with file. A long text comes in parts.",
@@ -146,8 +147,7 @@ export const skillTools = {
     },
   }),
   find_skills: reads({
-    offered: ({ agentId, skills, serverSkills }) =>
-      agentId !== null && skills.length + serverSkills.length > 0,
+    offered,
     setting: null,
     description:
       "Finds local and connected skills by words in their name and description, also those that are not switched on for you. Use it when a task needs a method you do not have. Load one by its name.",

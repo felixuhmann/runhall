@@ -36,7 +36,7 @@ export const made = cardOf.extend({
 /** Nobody decides about it any more. */
 export const closed = cardOf.extend({ because: z.enum(["message", "stopped"]) });
 
-type Names = ReadonlyMap<string, string> | undefined;
+type Names = ReadonlyMap<string, string>;
 const NOTE = "Note from Runhall, not from a person: ";
 
 export const handedBackMessage =
@@ -83,8 +83,8 @@ export function answersMessage(
   answers: ReadonlyArray<{ question: string; text: string }>,
   names: Names,
 ) {
-  const by = names?.get(card.by);
-  const who = card.for === null ? by : agentFor(by, names?.get(card.for));
+  const by = names.get(card.by);
+  const who = card.for === null ? by : agentFor(by, names.get(card.for));
   return [
     `${who} answered your questions of ${nameOf(card)}:`,
     ...answers.flatMap(({ question, text }) => [`Question: ${question}`, `Answer: ${text}`]),
@@ -96,14 +96,14 @@ export function declinedMessage(
   reason: string | null,
   names: Names,
 ) {
-  const who = names?.get(card.by);
+  const who = names.get(card.by);
   return `${NOTE}${who} did not allow ${withTool(card)}. Nothing was changed.${
     reason === null ? "" : ` ${who} wrote why: “${reason}”`
   } Do not reach the same result another way. Go on with what does not need it.`;
 }
 
 export function madeMessage(card: z.infer<typeof made>, names: Names) {
-  const who = names?.get(card.by);
+  const who = names.get(card.by);
   const output = inWords(card.output);
   return card.hasRun
     ? `${NOTE}${who} allowed ${withTool(card)}. Runhall made exactly that call, once. Do not make it again. Its result:\n${output}`

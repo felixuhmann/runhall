@@ -109,17 +109,14 @@ export function toolsFor(
 ): ToolSet {
   const offered = connectedTools(pinned, connected);
   /** Someone can switch it off while the model writes. */
-  const isSwitchedOff = async (name: string) => {
+  const isSwitchedOff = (name: string) => {
     const { runtime, job, reader, agentId } = context;
-    return (
-      agentId !== null &&
-      (await enterAs(
-        runtime.database,
-        job.workspaceId,
-        reader,
-        async ({ records }) =>
-          settingOf((await records.toolRules.of(agentId)).rules, name)?.rule === "off",
-      ))
+    return enterAs(
+      runtime.database,
+      job.workspaceId,
+      reader,
+      async ({ records }) =>
+        settingOf((await records.toolRules.of(agentId)).rules, name)?.rule === "off",
     );
   };
   for (const [name, { spec }] of tools) {

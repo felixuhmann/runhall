@@ -20,7 +20,7 @@ import {
   offeredModel,
   askInput,
   mentions,
-  askModel,
+  pickedModel,
   budget,
   changeRoleInput,
   completeInput,
@@ -362,7 +362,7 @@ export const endpoints = {
     output: page,
   },
   /**
-   * Suggests how the text goes on, with the model of Ask. The text is empty when there is nothing
+   * Suggests how the text goes on, with the default model. The text is empty when there is nothing
    * to suggest, no model or no budget left.
    */
   completeText: {
@@ -372,7 +372,7 @@ export const endpoints = {
     output: writtenText,
   },
   /**
-   * Changes a passage as asked, with the model of Ask, and saves nothing. Answers `no_model`,
+   * Changes a passage as asked, with the default model, and saves nothing. Answers `no_model`,
    * `budget_used_up` or `model_failed` when there is no new text.
    */
   rewriteText: {
@@ -682,10 +682,9 @@ export const endpoints = {
    * The client picks the ID, so repeating the request returns the same conversation. Repeating it
    * with another question, files or agent answers `already_created`. Answers `skill_gone` when a
    * skill it starts is archived or not for this agent, `file_gone` when a file was deleted before it
-   * was sent, `invalid` for a shared thread with anything but a public agent, `no_model` when it
-   * names none and the owner picked no default, `model_removed` when the one it names is gone or the
-   * agent has none, and `budget_used_up` when the workspace has used what the owner allows in a
-   * month.
+   * was sent, `invalid` for a shared thread with anything but a public agent, `model_removed` when
+   * the one it names is gone or the agent has none, and `budget_used_up` when the workspace has used
+   * what the owner allows in a month.
    */
   ask: { method: "PUT", path: conversationPath, input: askInput, output: conversation },
   conversation: { method: "GET", path: conversationPath, input: nothing, output: conversation },
@@ -895,11 +894,11 @@ export const endpoints = {
     input: modelInput,
     output: nothing,
   },
-  setAskModel: {
+  setDefaultModel: {
     method: "PUT",
-    path: `${workspacePath}/ask-model`,
-    input: askModel,
-    output: askModel,
+    path: `${workspacePath}/default-model`,
+    input: pickedModel,
+    output: pickedModel,
   },
   /** Null means no limit. */
   setBudget: {

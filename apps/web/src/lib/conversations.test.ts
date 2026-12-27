@@ -15,7 +15,7 @@ import {
   troubleOf,
   turnsOf,
   withoutOldLooks,
-} from "./ask.ts";
+} from "./conversations.ts";
 
 const mira = "aaaaaaaa-6f0c-4d0e-9d3b-0a4a3c1f7e11";
 const jay = "bbbbbbbb-6f0c-4d0e-9d3b-0a4a3c1f7e11";
@@ -51,7 +51,12 @@ const conversation = (
   run: Partial<Conversation["run"]> = {},
 ): Conversation => ({
   id: "4d1c5a4e-6f0c-4d0e-9d3b-0a4a3c1f7e11",
-  agent: null,
+  agent: {
+    id: "5e2d1c4a-6f0c-4d0e-9d3b-0a4a3c1f7e11",
+    name: "Helper",
+    face: "🤖",
+    kind: "private",
+  },
   tasks: [],
   requests: [],
   shared: false,

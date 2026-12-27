@@ -99,7 +99,7 @@ export async function peopleOf(
   if (!thread) {
     throw new Problem("not_found");
   }
-  if (!thread.shared || !thread.agent) {
+  if (!thread.shared) {
     throw new Problem("invalid");
   }
   return records.threads.people(thread.agent.id);
@@ -172,9 +172,8 @@ export async function checkSettles(
   }
   const working = holds.filter(({ kind }) => kind !== "run" || run.id !== ownRunId);
   if (working.length > 0) {
-    const ids = working.flatMap(({ agentId }) => agentId ?? []);
-    const agents = [...(await records.runs.names(ids)).values()];
-    throw new Problem("still_working", agents.length > 0 ? { agents } : {});
+    const agents = await records.runs.names(working.map(({ agentId }) => agentId));
+    throw new Problem("still_working", { agents: [...agents.values()] });
   }
 }
 

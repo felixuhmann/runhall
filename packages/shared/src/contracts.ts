@@ -255,7 +255,7 @@ export const saveConnectionInput = z.object({
 });
 export const modelInput = z.object({ name: modelName });
 /** A model of a connection. The owner picks one as the default, and each thread keeps its own. */
-export const askModel = z.object({ connectionId: id, model: modelName });
+export const pickedModel = z.object({ connectionId: id, model: modelName });
 
 export const modelConnection = z.object({
   id,
@@ -289,11 +289,11 @@ export const budget = z.discriminatedUnion("unit", [
 /** What anyone in the workspace may pick from, without addresses or keys. */
 export const modelChoices = z.object({
   endpoints: z.array(z.object({ id, name: z.string(), models: z.array(z.string()) })),
-  default: askModel.nullable(),
+  default: pickedModel.nullable(),
 });
 export const modelSettings = z.object({
   connections: z.array(modelConnection),
-  ask: askModel.nullable(),
+  default: pickedModel.nullable(),
   budget: budget.nullable(),
   /** What endpoints reported this month. `usd` leaves out requests without a charge. */
   used: z.object({ usd: z.number(), tokens: z.number() }),
@@ -351,7 +351,7 @@ export const agentInput = z.object({
       `Use ${INSTRUCTIONS_LENGTH.toLocaleString("en")} characters or fewer.`,
     )
     .regex(printableLines, UNPRINTABLE),
-  model: askModel.nullable(),
+  model: pickedModel.nullable(),
   /** The skills switched on. Someone else’s Mine skill can be among them. It works only for them. */
   skillIds: agentSkillIds,
 });
@@ -428,7 +428,7 @@ export const agentVersion = z.object({
   number: versionNumber,
   instructions: z.string(),
   /** Null when it has none, also because that model was removed. */
-  model: askModel.nullable(),
+  model: pickedModel.nullable(),
   skillIds: agentSkillIds,
   by: z.string(),
   at: instant,
@@ -447,9 +447,8 @@ export const agent = agentSummary.extend({
 });
 
 /**
- * Null asks Ask. Without a model, the thread starts on the agent's, or on the owner's default for
- * Ask. Everyone who can use the agent sees and writes in a `shared` thread, which only a public
- * agent has.
+ * Without a model, the thread starts on the agent's. Everyone who can use the agent sees and writes
+ * in a `shared` thread, which only a public agent has.
  */
 export const mention = z.object({ kind: z.enum(["person", "agent"]), id });
 export const mentions = z.array(
@@ -464,13 +463,13 @@ export type MentionChoice = z.infer<typeof mentions>[number];
 export const askInput = z
   .object({
     mention: mention.optional(),
-    agentId: id.nullable(),
+    agentId: id,
     shared: z.boolean(),
     question: messageText,
     files: sentFileIds,
     /** Those the question starts with `/`, also ones that the agent has not switched on. */
     skills: startedSkillIds,
-    model: askModel.optional(),
+    model: pickedModel.optional(),
   })
   .refine(({ question, files }) => saysSomething(question, files), "Enter a question.");
 /**
@@ -486,7 +485,7 @@ export const sayInput = z
     files: sentFileIds,
     /** Those the text starts with `/`. */
     skills: startedSkillIds,
-    model: askModel.optional(),
+    model: pickedModel.optional(),
   })
   .refine(
     ({ text, files }) => (text === null ? files.length === 0 : saysSomething(text, files)),
@@ -499,7 +498,7 @@ export const stopInput = z.object({ runId: id });
 const threadName = z.object({ id, title: z.string(), agentId: id });
 /** A skill, in the version that a run works with. */
 const runSkill = z.object({ id, name: z.string(), version: versionNumber });
-/** What Ask looked at. `found` is null until it is known. A page or thread is null until it opens. */
+/** What a step looked at. `found` is null until it is known. A page or thread is null until it opens. */
 export const lookup = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("search"), query: z.string(), found: z.int().nullable() }),
   z.object({
@@ -890,14 +889,13 @@ export const conversation = z.object({
   /** Its own and those of tasks that began here, oldest first. */
   requests: z.array(requestCard),
   id,
-  /** Null for a thread with Ask. */
-  agent: namedAgent.extend({ kind: z.enum(["private", "public"]) }).nullable(),
+  agent: namedAgent.extend({ kind: z.enum(["private", "public"]) }),
   /** Whether everyone who can use the agent sees it and can write in it. */
   shared: z.boolean(),
   /** The names of those who said something in `events`, by their ID. */
   names: z.record(id, z.string()),
   /** Null once its model was removed. The next follow-up or Continue then needs another one. */
-  model: askModel.nullable(),
+  model: pickedModel.nullable(),
   /** A `question`, or `results` or `decided` of a new run, begins the events of the next run. */
   events: z.array(conversationEvent),
   /** The runs of earlier questions, oldest first. They are complete or stopped. */
@@ -962,12 +960,9 @@ export const threadPeople = z.array(threadPerson);
 
 /** Where a page of threads ended. */
 export const lastSeen = z.object({ at: instant, id });
-/**
- * `agentId` is null for the threads with Ask. `after` is the `next` of the page before, or null for
- * the first page.
- */
+/** `after` is the `next` of the page before, or null for the first page. */
 export const conversationsInput = z.object({
-  agentId: id.nullable(),
+  agentId: id,
   place: threadPlace,
   after: lastSeen.nullable(),
 });
@@ -979,8 +974,8 @@ export const conversationList = z.object({
   next: lastSeen.nullable(),
 });
 
-/** A thread that has something in the inbox. `agentId` is null for Ask. */
-const inboxThread = z.object({ id, agentId: id.nullable(), name: z.string() });
+/** A thread that has something in the inbox. */
+const inboxThread = z.object({ id, agentId: id, name: z.string() });
 /**
  * A card that waits for the caller. `thread` is where the work began. Without `isOrigin`, the caller
  * cannot open that one, and it is the thread of the agent.
@@ -993,13 +988,7 @@ export const inboxRequest = z.object({
 /** What an agent put there, or work that only a person can continue. */
 const inboxItem = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("flagged"), agent: namedAgent, line: z.string(), at: instant }),
-  /** `agent` is null for Ask. */
-  z.object({
-    kind: z.literal("paused"),
-    agent: namedAgent.nullable(),
-    reason: pauseReason,
-    at: instant,
-  }),
+  z.object({ kind: z.literal("paused"), agent: namedAgent, reason: pauseReason, at: instant }),
 ]);
 /** What happened in one thread since the caller last saw it, newest first. */
 export const inboxNews = z.object({ thread: inboxThread, items: z.array(inboxItem).min(1) });
@@ -1017,8 +1006,7 @@ export const threadMatch = z.object({
   id,
   /** How it begins, or what the task was called. */
   title: z.string(),
-  /** Null for a thread with Ask. */
-  agent: namedAgent.nullable(),
+  agent: namedAgent,
   snippet,
   /** Whether an agent handed it over. */
   isTask: z.boolean(),
@@ -1069,7 +1057,7 @@ export type ReadInput = z.infer<typeof readInput>;
 export type StepResults = z.infer<typeof stepResults>;
 
 export type SaveConnectionInput = z.infer<typeof saveConnectionInput>;
-export type AskModel = z.infer<typeof askModel>;
+export type PickedModel = z.infer<typeof pickedModel>;
 export type ModelChoices = z.infer<typeof modelChoices>;
 export type ModelConnection = z.infer<typeof modelConnection>;
 export type Budget = z.infer<typeof budget>;
@@ -1159,7 +1147,7 @@ export const problemCode = z.enum([
 export type ProblemCode = z.infer<typeof problemCode>;
 /**
  * `agents` comes with `role_held` and names the agents that have the role, and with `still_working`
- * the one that works in the thread, unless it is Ask. `people` comes with `not_a_reader` and names
+ * those that work in the thread. `people` comes with `not_a_reader` and names
  * the teammates who cannot open the thread that a note or a place as its owner is for. `requests`
  * comes with `request_open` and has the titles of the cards that wait for a person. `detail` comes
  * with `skill_refused` and says what is wrong with the folder or its source.

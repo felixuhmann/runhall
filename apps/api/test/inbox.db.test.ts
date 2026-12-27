@@ -15,7 +15,17 @@ import {
   team,
   untilSaid,
 } from "./cards.ts";
-import { holdAnswer, askNew, options, outcome, problem, read, say, untilRun } from "./harness.ts";
+import {
+  askNew,
+  helperOf,
+  holdAnswer,
+  options,
+  outcome,
+  problem,
+  read,
+  say,
+  untilRun,
+} from "./harness.ts";
 import type { Person, Target } from "./harness.ts";
 import { HOUR, inTime, organize, pass, threadOf } from "./threads.ts";
 
@@ -365,13 +375,14 @@ describe("news", () => {
     await expect(newsFor(jay, inside)).resolves.toEqual([[inside.conversationId, "Ready now"]]);
   });
 
-  it("has a paused run with its reason, also of Ask, until it goes on", async () => {
+  it("has a paused run with its reason until it goes on", async () => {
     const { workspaceId } = await team();
     const target = await askNew(owner, workspaceId, "Task Pause here");
     await untilRun(owner, target, "paused");
+    const agentId = await helperOf(owner, workspaceId);
     const { news } = await inboxOf(owner, target);
     expect(news).toMatchObject([
-      { thread: { agentId: null }, items: [{ kind: "paused", agent: null }] },
+      { thread: { agentId }, items: [{ kind: "paused", agent: { id: agentId } }] },
     ]);
     await expect(newsFor(owner, target)).resolves.toEqual([
       [target.conversationId, "model_failed"],

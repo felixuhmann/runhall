@@ -21,8 +21,7 @@ import { enterAs } from "../gate.ts";
 import { outside } from "./tool.ts";
 import type { Bringing, Dispatch, Outcome, RunContext } from "./tool.ts";
 
-export const onComputer = ({ agentId, runtime }: RunContext) =>
-  agentId !== null && hostOf(runtime) !== null;
+export const onComputer = ({ runtime }: RunContext) => hostOf(runtime) !== null;
 
 /** For a call of a tool offered on this computer. */
 export function placeIn({ runtime, reader, job, agentId }: RunContext): {
@@ -30,8 +29,8 @@ export function placeIn({ runtime, reader, job, agentId }: RunContext): {
   thread: AgentThread;
 } {
   const host = hostOf(runtime);
-  if (!host || !agentId) {
-    throw new Error("Only an agent on a server with computers has these tools");
+  if (!host) {
+    throw new Error("Only a server with computers has these tools");
   }
   const { workspaceId, conversationId } = job;
   return { host, thread: { workspaceId, conversationId, agentId, reader } };

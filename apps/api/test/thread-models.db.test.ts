@@ -1,12 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { endpoints } from "@company/shared";
-import type { AskModel } from "@company/shared";
+import type { PickedModel } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { z } from "zod";
 import {
-  holdAfter,
+  askingHelper,
   connectModels,
   found,
+  holdAfter,
   join,
   modelServer,
   outcome,
@@ -48,14 +49,10 @@ async function second(workspaceId: string, models = ["researcher"]) {
   return { connectionId: await connectModels(owner, workspaceId, input), model: models[0] ?? "" };
 }
 
-async function start(asker: Person, workspaceId: string, question: string, model?: AskModel) {
+async function start(asker: Person, workspaceId: string, question: string, model?: PickedModel) {
   const target = { workspaceId, conversationId: randomUUID() };
   await asker.ask(endpoints.ask, target, {
-    files: [],
-    skills: [],
-    agentId: null,
-    shared: false,
-    question,
+    ...(await askingHelper(asker, workspaceId, question)),
     ...(model && { model }),
   });
   return target;
@@ -75,7 +72,7 @@ function lastSent(question: string, path = "/v1") {
         .parse(body).messages;
 }
 
-const removeModel = (workspaceId: string, { connectionId, model }: AskModel) =>
+const removeModel = (workspaceId: string, { connectionId, model }: PickedModel) =>
   owner.ask(endpoints.removeModel, { workspaceId, connectionId }, { name: model });
 
 describe.concurrent("picking a model", () => {
@@ -83,15 +80,13 @@ describe.concurrent("picking a model", () => {
     const { workspaceId, first } = await team();
     const other = await second(workspaceId);
     const threads = [first, other].map(() => ({ workspaceId, conversationId: randomUUID() }));
+    const input = await askingHelper(alex, workspaceId, "");
     const responses = [
       await alex.call(endpoints.modelChoices, { workspaceId }, null),
       ...(await Promise.all(
         [first, other].map((model, index) =>
           alex.call(endpoints.ask, threads[index] ?? {}, {
-            files: [],
-            skills: [],
-            agentId: null,
-            shared: false,
+            ...input,
             question: `Which endpoint is ${index === 0 ? "first" : "second"} ${workspaceId}`,
             model,
           }),
@@ -131,7 +126,7 @@ describe.concurrent("picking a model", () => {
     const target = await start(alex, workspaceId, "Default first " + workspaceId);
     await untilRun(alex, target, "complete");
     const other = await second(workspaceId);
-    await owner.ask(endpoints.setAskModel, { workspaceId }, other);
+    await owner.ask(endpoints.setDefaultModel, { workspaceId }, other);
 
     await say(alex, target, "And again?");
     await expect(untilRun(alex, target, "complete")).resolves.toMatchObject({ model: first });
@@ -148,11 +143,7 @@ describe.concurrent("picking a model", () => {
       await expect(
         outcome(
           alex.call(endpoints.ask, target, {
-            files: [],
-            skills: [],
-            agentId: null,
-            shared: false,
-            question: "Here?",
+            ...(await askingHelper(alex, workspaceId, "Here?")),
             model,
           }),
         ),
@@ -167,19 +158,11 @@ describe.concurrent("picking a model", () => {
   it("saves no thread when its model goes while the question is on its way", async () => {
     const { workspaceId, first } = await team();
     const target = { workspaceId, conversationId: randomUUID() };
+    const input = await askingHelper(alex, workspaceId, "Gone?");
     let asking: Promise<unknown> = Promise.resolve();
     await unrestricted(async (tx) => {
       await tx.$queryRaw`SELECT id FROM workspace WHERE id = ${workspaceId}::uuid FOR UPDATE`;
-      asking = outcome(
-        alex.call(endpoints.ask, target, {
-          files: [],
-          skills: [],
-          agentId: null,
-          shared: false,
-          question: "Gone?",
-          model: first,
-        }),
-      );
+      asking = outcome(alex.call(endpoints.ask, target, { ...input, model: first }));
       await untilBlocked(tx);
       await tx.model.deleteMany({ where: { workspaceId } });
     });

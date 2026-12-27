@@ -92,8 +92,8 @@ export function threadRecords(tx: Transaction, workspaceId: string) {
   const isThread = (conversationId: string) =>
     Prisma.sql`c."workspace_id" = ${workspaceId}::uuid AND c."id" = ${conversationId}::uuid`;
   /** Threads of tasks stand beside the one that handed them over, and in no list. */
-  const isWith = (agentId: string | null) =>
-    Prisma.sql`c."workspace_id" = ${workspaceId}::uuid AND c."agent_id" IS NOT DISTINCT FROM ${agentId}::uuid
+  const isWith = (agentId: string) =>
+    Prisma.sql`c."workspace_id" = ${workspaceId}::uuid AND c."agent_id" = ${agentId}::uuid
       AND NOT EXISTS (SELECT 1 FROM "task" t WHERE t."workspace_id" = c."workspace_id" AND t."conversation_id" = c."id")`;
 
   /** Adds the names, only for the threads that are left. */
@@ -123,12 +123,12 @@ export function threadRecords(tx: Transaction, workspaceId: string) {
     },
 
     /**
-     * With one agent or with Ask. The latest activity first, and only what comes after `after`.
+     * Those with one agent. The latest activity first, and only what comes after `after`.
      * Where each thread stands takes a look at all of them, so the same look counts them.
      */
     list: async (
       userId: string,
-      { agentId, place }: { agentId: string | null; place: Place },
+      { agentId, place }: { agentId: string; place: Place },
       after: { at: string; id: string } | null,
       limit: number,
     ) => {
@@ -164,7 +164,7 @@ export function threadRecords(tx: Transaction, workspaceId: string) {
 
     /** What keeps the thread from being settled now, here and in the tasks at any depth below. */
     holds: (conversationId: string) => tx.$queryRaw<
-      Array<{ kind: "run" | "task" | "card"; agentId: string | null }>
+      Array<{ kind: "run" | "task" | "card"; agentId: string }>
     >`
       SELECT "kind", "agent" AS "agentId" FROM thread_holds() WHERE "thread" = ${conversationId}::uuid`,
 

@@ -140,7 +140,7 @@ function whyNot(error: unknown): string {
       return `Not settled: ${listed.format(cards)} still ${cards.length === 1 ? "waits" : "wait"} for the answer of a person.`;
     }
     case "still_working": {
-      const agents = error.agents ?? ["Ask"];
+      const agents = error.agents ?? [];
       return `Not settled: ${listed.format(agents)} ${agents.length === 1 ? "is" : "are"} still working on it.`;
     }
     case "invalid":
@@ -200,7 +200,6 @@ async function prepare(call: Call, given: Input): Promise<Approvable | string> {
 
 export const organizeTools = {
   organize_thread: writes({
-    offered: ({ agentId }) => agentId !== null,
     setting: {
       title: "Organize threads",
       about: "Renames, snoozes, settles, reopens and assigns threads.",

@@ -4,22 +4,23 @@ import type { Conversation } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
 import {
-  holdAfter,
   addPage,
+  askingHelper,
   askNew,
   found,
+  holdAfter,
   jobsOf,
   join,
   outcome,
   person,
   pickModel,
-  replaceModel,
   problem,
   read,
+  replaceModel,
   requestsAbout,
   say,
-  stop,
   setBudget,
+  stop,
   stored,
   unrestricted,
   untilRun,
@@ -169,15 +170,7 @@ describe.concurrent("Continue", () => {
     const refused = problem(409, "budget_used_up");
     const other = { workspaceId, conversationId: randomUUID() };
     await expect(
-      outcome(
-        member.call(endpoints.ask, other, {
-          files: [],
-          skills: [],
-          agentId: null,
-          shared: false,
-          question: "Why?",
-        }),
-      ),
+      outcome(member.call(endpoints.ask, other, await askingHelper(member, workspaceId, "Why?"))),
     ).resolves.toEqual(refused);
     const input = { files: [], skills: [], id: randomUUID(), text: "Keep it short" };
     await expect(outcome(member.call(endpoints.say, target, input))).resolves.toEqual(refused);
@@ -333,10 +326,10 @@ describe.concurrent("what a run used", () => {
 // The rest makes many steps without waiting. One at a time, because together they only slow each other.
 describe("a long run", () => {
   it.each([
-    ["the window is known", 1200],
+    ["the window is known", 1500],
     ["only the endpoint knows the window", null],
   ])("takes 29 steps in a small window and keeps every one when %s", async (_, contextWindow) => {
-    const workspaceId = await team("notes-28-within-1200", contextWindow);
+    const workspaceId = await team("notes-28-within-1500", contextWindow);
     const numbers = Array.from({ length: 28 }, (_step, index) => index + 1);
     await addPage(owner, workspaceId, { title: "All the notes", body: numbers.join(" ") });
     const question = "List them. Always answer in French. " + workspaceId;
@@ -482,15 +475,15 @@ describe("a long run", () => {
 
 describe("a follow-up", () => {
   it("still gets every question, and the summary in place of older steps", async () => {
-    const workspaceId = await team("notes-20-within-1200", 1200);
+    const workspaceId = await team("notes-20-within-1500", 1500);
     const [first, second] = ["List the notes of " + workspaceId, "And the later ones?"];
     const target = await askNew(member, workspaceId, first);
     const { run } = await untilRun(member, target, "complete");
     const before = sentTo(first).length;
 
     // More steps than one question may take, but not more for each of the two.
-    const model = await replaceModel(owner, member, target, "notes-40-within-1200", {
-      contextWindow: 1200,
+    const model = await replaceModel(owner, member, target, "notes-40-within-1500", {
+      contextWindow: 1500,
     });
     await say(member, target, second, undefined, model);
     const complete = await untilRun(member, target, "complete");

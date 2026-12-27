@@ -23,7 +23,7 @@ import {
   agentsPath,
 } from "@/lib/agents";
 import { codeOf } from "@/lib/api";
-import { conversationPath } from "@/lib/ask";
+import { conversationPath } from "@/lib/conversations";
 import { agentQuery } from "@/lib/queries";
 import { useConversation } from "@/lib/use-conversation";
 import { LoadedScreen, UnknownScreen, useShell } from "@/routes/shell";
@@ -36,7 +36,6 @@ export function AgentScreen() {
         <NewThread
           key={agent.id}
           agent={agent}
-          label="Message"
           placeholder={`Write to ${agent.name}`}
           welcome={<Welcome agent={agent} />}
           below={<AgentChanges agentId={agent.id} />}
@@ -59,7 +58,7 @@ export function AgentThreadScreen() {
       {(agent) => (
         <Loaded query={query} workspace={workspace}>
           {(conversation) =>
-            conversation.agent?.id === agentId ? (
+            conversation.agent.id === agentId ? (
               <Thread
                 key={conversation.id}
                 conversation={conversation}
@@ -67,7 +66,7 @@ export function AgentThreadScreen() {
               />
             ) : (
               <Navigate
-                to={conversationPath(workspace.id, conversation.agent?.id ?? null, conversation.id)}
+                to={conversationPath(workspace.id, conversation.agent.id, conversation.id)}
                 replace
               />
             )

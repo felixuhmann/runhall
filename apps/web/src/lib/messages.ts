@@ -39,7 +39,7 @@ const problems: Record<ProblemCode, string> = {
   role_held: "An agent still has this role. Take the role from the agent first.",
   not_a_reader: "Someone you wrote to cannot open this thread, so this was not sent.",
   request_open: "A request is still open in this thread. Answer it first.",
-  still_working: "Ask still works in this thread. Settle it when the answer is there.",
+  still_working: "Agents still work in this thread. Settle it when they are done.",
   page_loop: "A page cannot go below itself.",
   wrong_account: "This invitation is for a different email address.",
   mail_failed: "The email was not sent. Try again.",
@@ -52,7 +52,7 @@ const problems: Record<ProblemCode, string> = {
   key_required: "Enter the key again. The stored one works for its earlier address only.",
   connections_full: `This workspace has ${CONNECTION_LIMIT} model connections. Remove one first.`,
   models_full: `This connection has ${MODEL_LIMIT} models. Remove one first.`,
-  no_model: "Ask has no model yet. The owner of the workspace chooses it.",
+  no_model: "There is no default model yet. The owner of the workspace can choose one in Models.",
   model_removed: "This model was removed. Pick another one.",
   budget_used_up: pauseText.budget_used_up,
   server_unavailable:
@@ -187,7 +187,7 @@ export function explainModel({ reason, status }: ModelFailure): string {
     case "unknown_model":
       return "The endpoint does not offer this model. Check its name and the address.";
     case "no_tools":
-      return "This model did not use the tool it was given. Ask needs one that can.";
+      return "This model did not use the tool it was given. Agents need one that can.";
     case "no_answer":
       return "This model used a tool but did not answer with its result.";
     case "timed_out":

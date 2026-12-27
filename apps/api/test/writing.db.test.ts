@@ -48,7 +48,7 @@ const complete = (place: Place, before: string) =>
 const rewrite = (place: Place, text: string) =>
   outcome(member.call(endpoints.rewriteText, place, { text, instruction: "Make it shorter" }));
 
-describe.concurrent("writing with the model of Ask", () => {
+describe.concurrent("writing with the default model", () => {
   it("suggests how a text goes on and counts what it used", async () => {
     const place = await pageWith("writer");
     const before = await stored(place.workspaceId);

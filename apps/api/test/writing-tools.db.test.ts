@@ -220,19 +220,17 @@ describe.concurrent("the tools that write", () => {
     });
   });
 
-  it("belong to agents. Ask has none of them", async () => {
-    const { workspaceId, agent } = await team();
+  it("belong to every agent", async () => {
+    const { agent } = await team();
     const words = `Which tools ${randomUUID()}?`;
     await start(mira, agent, words);
     const tools = z.object({
       tools: z.array(z.object({ function: z.object({ name: z.string() }) })),
     });
-    const offered = (about: string) =>
-      tools.parse(requestsAbout(about).at(-1)?.body).tools.map(({ function: { name } }) => name);
-    expect(offered(words)).toEqual(expect.arrayContaining(["write_page", "edit_page", "remember"]));
-    const toAsk = `Ask ${randomUUID()}?`;
-    await untilRun(mira, await askNew(mira, workspaceId, toAsk), "complete");
-    expect(offered(toAsk)).toEqual(["search_pages", "read_page", "read_step"]);
+    const offered = tools
+      .parse(requestsAbout(words).at(-1)?.body)
+      .tools.map(({ function: { name } }) => name);
+    expect(offered).toEqual(expect.arrayContaining(["write_page", "edit_page", "remember"]));
     expect(lastAbout(words)).not.toContain("cannot change them");
   });
 });

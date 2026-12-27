@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { endpoints } from "@company/shared";
-import type { AskModel, CreateAgentInput } from "@company/shared";
+import type { CreateAgentInput, PickedModel } from "@company/shared";
 import { afterAll, beforeAll, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
-import { followConversation, readConversation } from "../src/services/ask.ts";
+import { followConversation, readConversation } from "../src/services/conversations.ts";
 import { createRuntime } from "../src/services/runtime.ts";
 import {
   holdAfter,
@@ -48,7 +48,7 @@ async function team() {
   const create = async (
     name: string,
     access: CreateAgentInput["access"] = { kind: "public", reads: [], edits: [] },
-    picked: AskModel | null = model,
+    picked: PickedModel | null = model,
   ) => {
     const agentId = randomUUID();
     await owner.ask(

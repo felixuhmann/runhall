@@ -3,8 +3,16 @@ import { readFile } from "node:fs/promises";
 import { devices, expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { endpoints } from "../packages/shared/src/index.ts";
-import type { AskModel } from "../packages/shared/src/index.ts";
-import { callApi, confirm, heading, loseAnswer, pickModel, test, workspaceIn } from "./person.ts";
+import {
+  addAgent,
+  callApi,
+  confirm,
+  heading,
+  loseAnswer,
+  pickModel,
+  test,
+  workspaceIn,
+} from "./person.ts";
 
 const GITHUB = "http://127.0.0.1:" + process.env.E2E_GITHUB_PORT;
 
@@ -21,25 +29,6 @@ const repositoryWith = (body: string) => ({
 async function push(page: Page, repository: string, files: Record<string, string>) {
   const answer = await page.request.put(`${GITHUB}/${repository}/main`, { data: files });
   return (await answer.text()).trim();
-}
-
-async function addAgent(
-  page: Page,
-  workspace: string,
-  name: string,
-  model: AskModel | null,
-  skillIds: Array<string> = [],
-) {
-  const target = { workspaceId: workspaceIn(workspace), agentId: randomUUID() };
-  await callApi(page, endpoints.createAgent, target, {
-    name,
-    face: "🛟",
-    instructions: "Help.",
-    model,
-    skillIds,
-    access: { kind: "private" },
-  });
-  return `${workspace}/agents/${target.agentId}`;
 }
 
 async function addSkill(
@@ -62,7 +51,7 @@ const comeBack = (page: Page) =>
 
 const linkTo = (skillId: string) => new RegExp(skillId + "$", "u");
 
-const message = (page: Page) => page.getByRole("textbox", { name: /^(?:Message|Question)/u });
+const message = (page: Page) => page.getByRole("textbox", { name: "Message" });
 
 test("writes a skill, switches it on, starts it with /, edits it and restores it", async ({
   solo: { page, workspace },
@@ -274,10 +263,10 @@ test("asks before archiving drops what someone writes, and keeps it when a teamm
 test("starts the one of two skills with one name that someone chose", async ({
   team: { mira, ana, workspace },
 }) => {
-  await pickModel(mira, workspace, "skilled");
+  const model = await pickModel(mira, workspace, "skilled");
   const own = await addSkill(ana, workspace, "notes", "Say “Mine”.", true);
   const team = await addSkill(mira, workspace, "notes", "Say “Ours”.");
-  await ana.goto(workspace + "/brain/ask");
+  await ana.goto(await addAgent(ana, workspace, "Helper", model));
   await message(ana).fill("/no");
   await expect(ana.getByRole("option")).toHaveText([/^\/notesMine/u, /^\/notesTeam/u]);
   await ana.getByRole("option", { name: /Team/u }).click();
@@ -294,7 +283,12 @@ test("starts the one of two skills with one name that someone chose", async ({
 });
 
 test("waits for the list of skills before it sends one", async ({ solo: { page, workspace } }) => {
-  await pickModel(page, workspace, "skilled");
+  const helper = await addAgent(
+    page,
+    workspace,
+    "Helper",
+    await pickModel(page, workspace, "skilled"),
+  );
   await addSkill(page, workspace, "weekly-report", "Say “In time”.");
   const question = "/weekly-report for June";
   await page.route(
@@ -306,7 +300,7 @@ test("waits for the list of skills before it sends one", async ({ solo: { page, 
     },
     { times: 1 },
   );
-  await page.goto(workspace + "/brain/ask");
+  await page.goto(helper);
   await message(page).pressSequentially("/week");
   await expect(page.getByText("Loading skills")).toBeVisible();
   await page.keyboard.press("Enter");
@@ -362,10 +356,10 @@ test("keeps what two people write, and a Mine skill to its owner", async ({
   await mira.goto(workspace + "/connections/skills");
   await expect(mira.getByRole("link", { name: "notes", exact: true })).toBeVisible();
   await expect(mira.getByRole("link", { name: "my-notes" })).toHaveCount(0);
-  await mira.goto(workspace + "/brain/ask");
+  await mira.goto(await addAgent(mira, workspace, "Helper", null));
   await message(mira).fill("/");
   await expect(mira.getByRole("option")).toHaveText([/^\/notes/u]);
-  await ana.goto(workspace + "/brain/ask");
+  await ana.goto(await addAgent(ana, workspace, "Helper", null));
   await message(ana).fill("/");
   await expect(ana.getByRole("option")).toHaveCount(2);
   await ana.keyboard.press("Escape");
@@ -376,7 +370,8 @@ test.describe("on a phone", () => {
   const { viewport, userAgent, hasTouch, isMobile } = devices["Pixel 7"];
 
   test("starts a skill by touch", async ({ solo: { page, workspace }, browser }) => {
-    await pickModel(page, workspace, "skilled");
+    const model = await pickModel(page, workspace, "skilled");
+    const helper = await addAgent(page, workspace, "Helper", model);
     await addSkill(page, workspace, "weekly-report", "Say “From the phone”.");
     const long = "w".repeat(64);
     await addSkill(page, workspace, long, "Long");
@@ -399,7 +394,7 @@ test.describe("on a phone", () => {
       ),
     );
     expect(title!.x + title!.width).toBeLessThan(row!.x + row!.width);
-    await small.goto(workspace + "/brain/ask");
+    await small.goto(helper);
     await small.getByRole("button", { name: "Start a skill" }).tap();
     await small.getByRole("option", { name: /weekly-report/u }).tap();
     await expect(message(small)).toHaveValue("/weekly-report ");

@@ -45,7 +45,7 @@ it.runIf(QUESTIONS_ADDRESS)(
       models: [QUESTIONS_MODEL],
     });
     await owner.ask(
-      endpoints.setAskModel,
+      endpoints.setDefaultModel,
       { workspaceId },
       { connectionId, model: QUESTIONS_MODEL },
     );

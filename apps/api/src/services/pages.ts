@@ -388,8 +388,8 @@ export function listTrash(
 
 type RevisionRow = Awaited<ReturnType<WorkspaceRecords["pages"]["revisions"]>>[number];
 
-const threadOf = (thread: { id: string; agentId: string | null } | undefined) =>
-  thread?.agentId ? { agentId: thread.agentId, conversationId: thread.id } : null;
+const threadOf = (thread: { id: string; agentId: string } | undefined) =>
+  thread ? { agentId: thread.agentId, conversationId: thread.id } : null;
 
 const toRevision = (row: RevisionRow): PageRevisionSummary => ({
   number: row.number,

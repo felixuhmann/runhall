@@ -25,7 +25,6 @@ export const PASSAGE_LENGTH = 400;
  */
 export const pageTools = {
   search_pages: reads({
-    offered: () => true,
     setting: { title: "Search pages", about: "Finds pages by their words and by what they say." },
     description:
       'Finds pages by the words and the meaning of the query, the best match first. A question, a few words, a word with a typo or one of another language all work. Not every word has to be there. Use "quotes" for words that must stand together and -word to leave pages out. The text is the passage that fits best.',
@@ -55,7 +54,6 @@ export const pageTools = {
     },
   }),
   read_page: reads({
-    offered: () => true,
     setting: { title: "Read pages", about: "Opens the pages it has access to." },
     description:
       "Returns the text of a page, who can open it, the parent page it stands below and the related pages its text links to. A long page comes in parts. A link to another page looks like [Title](page:ID), or <page:ID> without its title.",
@@ -80,7 +78,6 @@ export const pageTools = {
     },
   }),
   read_step: reads({
-    offered: () => true,
     setting: null,
     description:
       "Returns an earlier step of this conversation as it was, by its number. Use it when a summary has replaced the step and you need its exact words. Give toolCallId for the saved reply from a connected tool.",

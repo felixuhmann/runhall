@@ -1,5 +1,5 @@
 import { endpoints } from "@company/shared";
-import type { Agent, AgentInput, AgentRoles, AskModel, CreateAgentInput } from "@company/shared";
+import type { Agent, AgentInput, AgentRoles, CreateAgentInput, PickedModel } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { useEffect, useId, useState } from "react";
@@ -88,7 +88,7 @@ function NewAgentForm({ from, onCreated }: Props) {
   const [written, setWritten] = useState(start);
   const known = useQuery(skillsQuery(workspace.id)).data ?? [];
   const [skillIds, setSkillIds] = useState(copied?.skillIds ?? []);
-  const [picked, setPicked] = useState<AskModel | null>(copied?.model ?? null);
+  const [picked, setPicked] = useState<PickedModel | null>(copied?.model ?? null);
   const [kind, setKind] = useState<"public" | "private">("public");
   const [roles, setRoles] = useState(NO_ROLES);
   const { missing, canEdit } = useAccessWith(roles, readRoles);

@@ -47,13 +47,12 @@ export async function toolsAtStart(
   records: WorkspaceRecords,
   reader: Reader,
   claim: Claim,
-  agent: Agent | undefined,
+  agent: Agent,
 ) {
-  const pinned = agent ? agent.connected : await records.runs.askTools(claim.runId);
-  if (pinned !== null) {
-    return snapshot.parse(pinned);
+  if (agent.connected !== null) {
+    return snapshot.parse(agent.connected);
   }
-  const chosen = agent ? chosenTools.parse(agent.tools) : [];
+  const chosen = chosenTools.parse(agent.tools);
   const skills: Array<ServerSkill> = [];
   const tools: Array<Connected> = [];
   const unavailable = new Set<string>();
@@ -161,11 +160,8 @@ export function connectedCall(
   item: Connected,
   given: unknown,
   claim: Claim,
-  version: number | null,
+  version: number,
 ): Outside | Write {
-  if (version === null) {
-    throw new Error("Missing agent version for connected tool");
-  }
   const { name, server, serverId, account, label } = item;
   const title = server + " · " + name;
   const input = schema.safeParse(given).data;
@@ -206,9 +202,6 @@ export function connectedCall(
       },
     }),
     send: async ({ agentId, job, runtime, reader, signal, markSent }) => {
-      if (!agentId) {
-        throw new Error("Missing agent");
-      }
       const work = { agentId, reader, workspaceId: job.workspaceId, serverId, version };
       const end = new AbortController();
       const until = AbortSignal.any([signal, end.signal]);

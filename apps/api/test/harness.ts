@@ -4,10 +4,10 @@ import { connect } from "@company/db";
 import type { Transaction } from "@company/db";
 import { endpoints, FILE_NAME_HEADER, isUnderWay } from "@company/shared";
 import type {
-  AskModel,
   Conversation,
   MemberRole,
   PageAccessInput,
+  PickedModel,
   ProblemCode,
   RunStatus,
 } from "@company/shared";
@@ -357,7 +357,7 @@ export async function pickModel(
     }),
   );
   const picked = { connectionId, model };
-  await owner.ask(endpoints.setAskModel, { workspaceId }, picked);
+  await owner.ask(endpoints.setDefaultModel, { workspaceId }, picked);
   return picked;
 }
 
@@ -382,17 +382,53 @@ export async function replaceModel(
   return picked;
 }
 
-/** Asks an agent, or Ask when there is none. */
+const helpers = new Map<string, Promise<string>>();
+
+/** A private agent of this person without a model, for tests that need no particular one. */
+export function helperOf(maker: Person, workspaceId: string) {
+  const key = maker.id + workspaceId;
+  const agentId = randomUUID();
+  const helper =
+    helpers.get(key) ??
+    maker
+      .ask(
+        endpoints.createAgent,
+        { workspaceId, agentId },
+        {
+          name: "Helper",
+          face: "🤖",
+          instructions: "Answer from our pages.",
+          model: null,
+          skillIds: [],
+          access: { kind: "private" },
+        },
+      )
+      .then(() => agentId);
+  helpers.set(key, helper);
+  return helper;
+}
+
+/** A question to the helper of this person, on the default model that the workspace has now. */
+export async function askingHelper(asker: Person, workspaceId: string, question: string) {
+  const agentId = await helperOf(asker, workspaceId);
+  const { default: model } = await asker.ask(endpoints.modelChoices, { workspaceId }, null);
+  return { agentId, shared: false, question, files: [], skills: [], ...(model && { model }) };
+}
+
+/** Asks this agent, or else the helper of this person. */
 export async function askNew(
   asker: Person,
   workspaceId: string,
   question: string,
-  agentId: string | null = null,
+  agentId?: string,
   skills: Array<string> = [],
   files: Array<string> = [],
 ) {
   const target = { workspaceId, conversationId: randomUUID() };
-  await asker.ask(endpoints.ask, target, { agentId, shared: false, question, files, skills });
+  const input = agentId
+    ? { agentId, shared: false, question }
+    : await askingHelper(asker, workspaceId, question);
+  await asker.ask(endpoints.ask, target, { ...input, files, skills });
   return target;
 }
 
@@ -408,7 +444,7 @@ export const say = (
   target: Target,
   text: string | null,
   id: string = randomUUID(),
-  model?: AskModel,
+  model?: PickedModel,
 ) => asker.ask(endpoints.say, target, { files: [], skills: [], id, text, ...(model && { model }) });
 
 /** Stops the latest run. */
@@ -568,7 +604,7 @@ export function stored(workspaceId: string) {
       orderBy: { id: "asc" },
     }),
     notes: await tx.personNote.findMany({ where: { workspaceId }, orderBy: { revision: "asc" } }),
-    askModel: await tx.askModel.findUnique({ where: { workspaceId } }),
+    defaultModel: await tx.defaultModel.findUnique({ where: { workspaceId } }),
     budget: await tx.budget.findUnique({ where: { workspaceId } }),
     usage: await tx.modelUsage.findMany({ where: { workspaceId } }),
     conversations: await tx.conversation.findMany({ where: { workspaceId } }),

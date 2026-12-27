@@ -34,7 +34,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { call } from "@/lib/api";
-import type { Work } from "@/lib/ask";
+import type { Work } from "@/lib/conversations";
 import { explain, formatInstant } from "@/lib/messages";
 import {
   conversationQuery,
