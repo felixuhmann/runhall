@@ -81,6 +81,17 @@ test("the owners of a thread allow a call, one in the inbox and one in the chat,
     await expect(rail(page, 1)).toBeVisible();
   }
 
+  // Both have pressed the button before the first answer reaches the server.
+  let pressed = 0;
+  for (const page of [mira, ana]) {
+    await page.route(/\/requests\/[^/]+$/u, async (route) => {
+      if (route.request().method() === "POST") {
+        pressed += 1;
+        await expect.poll(() => pressed).toBe(2);
+      }
+      await route.continue();
+    });
+  }
   await Promise.all([
     approval(mira).getByRole("button", { name: "Allow once" }).click(),
     approval(ana).getByRole("button", { name: "Allow once" }).click(),
