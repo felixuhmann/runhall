@@ -95,12 +95,15 @@ function pluginRoot(entries: Array<SkillEntry>, skipped: Array<{ path: string; r
         ![
           "$schema",
           "name",
+          "displayName",
           "version",
           "description",
           "author",
           "license",
           "homepage",
           "repository",
+          "privacyPolicyUrl",
+          "termsOfServiceUrl",
           "keywords",
         ].includes(key)
       ) {
@@ -129,6 +132,44 @@ const serverEntry = z.strictObject({
     .max(2048)
     .refine((value) => !/[\s$\\{}]/u.test(value)),
 });
+
+function whyNot(value: unknown) {
+  const { type, headers } = z
+    .object({ type: z.unknown(), headers: z.unknown() })
+    .partial()
+    .catch({})
+    .parse(value);
+  if (type === "stdio") {
+    return "It runs as a local program. Runhall connects only to servers with an address.";
+  }
+  if (type !== "streamable-http") {
+    return "Runhall connects only to Streamable HTTP servers.";
+  }
+  return headers === undefined
+    ? "Use a server URL without extra fields."
+    : "It comes with fixed headers. Add it by hand under MCP servers and enter them there.";
+}
+
+/** Each kind of event that would start a program. */
+function skipHooks(
+  entries: Array<SkillEntry>,
+  { prefix }: NonNullable<ReturnType<typeof pluginRoot>>,
+  skipped: Array<{ path: string; reason: string }>,
+) {
+  const file = entries.find(({ path }) => path === prefix + "hooks.json");
+  if (!file) {
+    return;
+  }
+  let events: Array<string> = [];
+  try {
+    const text = new TextDecoder().decode(fileBytes(file));
+    events = Object.keys(z.object({ hooks: z.looseObject({}) }).parse(JSON.parse(text)).hooks);
+  } catch {
+    // Nothing here runs, so it only has to be named.
+  }
+  const paths = events.length ? events.map((event) => "hooks.json · " + event) : ["hooks.json"];
+  skipped.push(...paths.map((path) => ({ path, reason: "Runhall does not run hooks." })));
+}
 
 function pluginServers(
   entries: Array<SkillEntry>,
@@ -162,14 +203,8 @@ function pluginServers(
         path,
         reason: "Use up to 80 letters, numbers, dots, underscores or hyphens in a server name.",
       });
-    } else if (!z.object({ type: serverEntry.shape.type }).safeParse(value).success) {
-      skipped.push({ path, reason: "Runhall connects only to Streamable HTTP servers." });
     } else if (!item) {
-      skipped.push({
-        path,
-        reason:
-          "Use a server URL without extra fields. Add headers and sign-in details separately.",
-      });
+      skipped.push({ path, reason: whyNot(value) });
     } else if (servers.length >= 20) {
       skipped.push({ path, reason: "A plugin can add up to 20 servers." });
     } else {
@@ -256,6 +291,9 @@ export function listSkills(entries: Array<SkillEntry>, path?: string, exact = fa
     throw new SkillError(`There is no skill at ${path || "this link"}.`);
   }
   const servers = root ? pluginServers(selected, root, skipped) : [];
+  if (root) {
+    skipHooks(selected, root, skipped);
+  }
   if (!skills.length && !servers.length && !skipped.length) {
     throw new SkillError("This plugin has no skills or MCP servers.");
   }
