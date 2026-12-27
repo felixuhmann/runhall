@@ -57,6 +57,7 @@ const foundThreads = z.object({
       agent: z.object({ name: z.string() }),
       status: z.string(),
       place: z.string(),
+      lastActivity: z.string(),
       handedOverBy: z.string().optional(),
       found: z.object({ position: z.int(), text: z.string() }).optional(),
     }),
@@ -293,23 +294,27 @@ describe("an earlier thread", () => {
 
   it("stands on the next page of a long list, and is left out by agent and by status", async () => {
     const { workspaceId, research, finance, earlier, use, ask } = await team();
-    const all: Array<string> = [];
-    for (let index = 0; index < 21; index += 1) {
-      all.unshift((await earlier(`Wait 0 number ${index}`)).conversationId);
-    }
+    const all = await Promise.all(
+      Array.from({ length: 21 }, (_, index) => earlier(`Wait 0 number ${index}`)),
+    );
     const waiting = await ask("Task Pause here", { agentId: finance });
     await untilRun(owner, waiting, "paused");
 
     const first = await use({}, find({ agentId: finance, status: "idle" }));
     const page = parsed(foundThreads, first.results[0]);
-    expect(page.threads.map(({ id }) => id)).toEqual(all.slice(0, 20));
+    expect(page.threads).toHaveLength(20);
     expect((await read(owner, first.target)).events[1]).toMatchObject({
       lookups: [{ kind: "threads", found: 20, hasMore: true }],
     });
     const second = await use({}, find({ agentId: finance, status: "idle", before: page.next }));
     const rest = parsed(foundThreads, second.results[0]);
-    expect(rest).toMatchObject({ threads: [{ id: all[20] }] });
     expect(rest.next).toBeUndefined();
+    const listed = [...page.threads, ...rest.threads];
+    expect(listed.map(({ id }) => id).toSorted()).toEqual(
+      all.map(({ conversationId }) => conversationId).toSorted(),
+    );
+    const times = listed.map(({ lastActivity }) => lastActivity);
+    expect(times).toEqual(times.toSorted().toReversed());
 
     const paused = await use({}, find({ status: "waiting" }));
     expect(parsed(foundThreads, paused.results[0]).threads).toMatchObject([
