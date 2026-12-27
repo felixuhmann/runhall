@@ -21,6 +21,8 @@ Dashed boxes are new. Solid ones exist and stay the same.
 
 **The founder approved building all of it on 26 December 2026.** It follows the [decisions of 26 December](../meetings/2026-12-26/decisions.md) and uses what the [code of similar products](../research/agent-products.md) taught us. It covers parts of [AGENT-1, 2, 4 and 6 to 12](../requirements/agents.md), [WORK-5](../requirements/work.md#work-5-delegate-with-an-agent-mention), [DEC-1, 4, 5, 7 and 8](../requirements/inbox.md), [LINK-4, 5, 9, 10 and 11](../requirements/integrations.md) and [SKILL-1, 2 and 3](../requirements/skills.md).
 
+**Built so far.** Threads that [keep their own model](README.md#model-connections), and [private agents](README.md#private-agents).
+
 ## Private and public
 
 |                 | Public, the default                 | Private                               |
@@ -277,6 +279,7 @@ A database transaction has the access of a person or of an agent, never of both.
 
 - **Results must wake an agent exactly once (PR 4).** Saving the last result, marking the group as reported and queueing the run happen in one transaction. OpenClaw and agentes-chat both fixed lost and doubled results here.
 - **An agent starts a thread of another agent (PR 4).** Its own access does not allow that. One narrow database function checks the roles and creates the thread.
+- **Agents sign their own work (PR 4).** `Scope.actorId` in `packages/db` already makes the policies check for the agent as the author. Nothing sets it yet. The worker sets it from the first tool that writes.
 - **Agents can talk in circles (PR 4 and 5).** The server counts hand-offs, not the model.
 - **An approved call must run once (PR 8 and 12).** Mark it as sent before sending. After a crash, a timeout or a lost reply, tell the model that the result is unknown and do not send again. The same goes for tools that are always allowed, so save each of their results on its own instead of with the whole step.
 - **Two workers can refresh one sign-in (PR 12).** Some refresh tokens work once, so lock the connection. A changed server address needs a new sign-in.

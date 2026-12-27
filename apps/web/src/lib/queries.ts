@@ -101,12 +101,12 @@ export const conversationQuery = (workspaceId: string, conversationId: string) =
     },
   });
 
-/** This person's own, newest activity first. */
-export const conversationsQuery = (workspaceId: string) =>
+/** This person's own with one agent, or with Ask when that is null. Newest activity first. */
+export const conversationsQuery = (workspaceId: string, agentId: string | null) =>
   infiniteQueryOptions({
-    queryKey: [...workspaceKey(workspaceId), "conversations"],
+    queryKey: [...workspaceKey(workspaceId), "conversations", agentId],
     queryFn: ({ pageParam: after, signal }) =>
-      call(endpoints.conversations, { workspaceId }, { after }, signal),
+      call(endpoints.conversations, { workspaceId }, { agentId, after }, signal),
     initialPageParam: null as ConversationsInput["after"],
     getNextPageParam: ({ next }) => next,
     // Rows move to the top as things happen, so the parts already loaded go out of date.
@@ -125,6 +125,25 @@ export const stepResultsQuery = (workspaceId: string, conversationId: string, po
         signal,
       ),
     staleTime: Infinity,
+  });
+
+/** Every agent this person can use or edit. */
+export const agentsQuery = (workspaceId: string) =>
+  queryOptions({
+    queryKey: [...workspaceKey(workspaceId), "agents"],
+    queryFn: ({ signal }) => call(endpoints.agents, { workspaceId }, null, signal),
+  });
+
+export const agentQuery = (workspaceId: string, agentId: string) =>
+  queryOptions({
+    queryKey: [...workspaceKey(workspaceId), "agent", agentId],
+    queryFn: ({ signal }) => call(endpoints.agent, { workspaceId, agentId }, null, signal),
+  });
+
+export const agentVersionsQuery = (workspaceId: string, agentId: string) =>
+  queryOptions({
+    queryKey: [...workspaceKey(workspaceId), "agent-versions", agentId],
+    queryFn: ({ signal }) => call(endpoints.agentVersions, { workspaceId, agentId }, null, signal),
   });
 
 /** What anyone may start a thread on. */
@@ -218,6 +237,10 @@ export function createClient(): QueryClient {
           void client.invalidateQueries({ queryKey: meKey });
           if (what !== "workspace") {
             void client.invalidateQueries({ queryKey: [scope, id, "workspace"] });
+          }
+          // Someone may have stopped sharing the agent, or deleted it.
+          if (what === "agent" || what === "conversation") {
+            void client.invalidateQueries({ queryKey: [scope, id, "agents"] });
           }
         }
       },

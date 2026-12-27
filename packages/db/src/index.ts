@@ -6,9 +6,11 @@ export { Prisma } from "./generated/client.ts";
 export type Database = PrismaClient;
 export type Transaction = Prisma.TransactionClient;
 
-/** Who is asking, and the one workspace this transaction may touch. */
+/** Whose access a transaction has, and the one workspace it may touch. */
 export interface Scope {
   userId?: string;
+  /** Who signs what it writes, when that is an agent working for `userId`. */
+  actorId?: string;
   workspaceId?: string;
 }
 
@@ -22,6 +24,14 @@ export function connect(connectionString: string): Database {
   });
 }
 
+/** Until the transaction ends or enters another one. */
+export async function enterScope(
+  tx: Transaction,
+  { userId = "", actorId = userId, workspaceId = "" }: Scope,
+): Promise<void> {
+  await tx.$executeRaw`SELECT set_config('app.user_id', ${userId}, true), set_config('app.actor_id', ${actorId}, true), set_config('app.workspace_id', ${workspaceId}, true)`;
+}
+
 /** Runs `work` in one transaction whose row-level security scope ends with it. */
 export function inScope<T>(
   db: Database,
@@ -29,7 +39,7 @@ export function inScope<T>(
   work: (tx: Transaction) => Promise<T>,
 ): Promise<T> {
   return db.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT set_config('app.user_id', ${scope.userId ?? ""}, true), set_config('app.workspace_id', ${scope.workspaceId ?? ""}, true)`;
+    await enterScope(tx, scope);
     return work(tx);
   });
 }

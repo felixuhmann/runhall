@@ -1,11 +1,19 @@
 import { isUnderWay } from "@company/shared";
 import type { Conversation, ConversationEvent, Lookup, PauseReason, Run } from "@company/shared";
+import { agentPath } from "./agents.ts";
 import { pauseText } from "./messages.ts";
 
 export const askPath = (workspaceId: string) => `/w/${workspaceId}/brain/ask`;
 
-export const conversationPath = (workspaceId: string, conversationId: string) =>
-  `${askPath(workspaceId)}/${conversationId}`;
+/** `agentId` is null for a thread with Ask. */
+export const conversationPath = (
+  workspaceId: string,
+  agentId: string | null,
+  conversationId: string,
+) =>
+  agentId === null
+    ? `${askPath(workspaceId)}/${conversationId}`
+    : `${agentPath(workspaceId, agentId)}/threads/${conversationId}`;
 
 const hasEnded = ({ status }: Run) => status === "complete" || status === "stopped";
 
@@ -29,6 +37,7 @@ function merge(
   const run = earlier.pop() ?? update.run;
   return {
     id: update.id,
+    agent: update.agent,
     model: update.model,
     events: [...events.values()].toSorted((a, b) => a.position - b.position),
     earlier,
@@ -96,7 +105,7 @@ export type ChatMessage =
   | {
       id: string;
       role: "assistant";
-      /** What Ask did since the message above. */
+      /** What was done since the message above. */
       work: Array<Work>;
       text: string;
       /** Why it paused here, before the person continued. */
@@ -105,7 +114,7 @@ export type ChatMessage =
       ending?: Turn;
     };
 
-/** The conversation as people read it. What someone adds while Ask works splits its work in two. */
+/** The conversation as people read it. What someone adds during the work splits it in two. */
 export const messagesOf = (turns: Array<Turn>): Array<ChatMessage> =>
   turns.flatMap((turn) => {
     const { run, question, entries, answer, partial } = turn;
@@ -186,7 +195,7 @@ export function interruptionOf(turn: Turn): { title: string; text: string } | nu
   }
   const kept = entries.length > 0 || partial ? "What it found so far stays here." : null;
   return {
-    title: run.reason ? "Paused" : "You stopped this",
+    title: run.reason ? "Paused" : "Stopped",
     text: [pauseOf(turn), kept].filter(Boolean).join(" "),
   };
 }

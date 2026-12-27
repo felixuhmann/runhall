@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 
 /**
- * Enter sends and Shift + Enter starts a line. While Ask works, Stop stands next to Send. `model`
+ * Enter sends and Shift + Enter starts a line. During the work, Stop stands next to Send. `model`
  * stands on the other side.
  */
 export function Composer({

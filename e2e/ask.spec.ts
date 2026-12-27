@@ -169,9 +169,9 @@ test("Stop keeps the text so far", async ({ solo: { page, workspace } }) => {
   await ask(page, "What is slow?");
   await expect(page.getByText("Thought 3.")).toBeVisible();
   await page.getByRole("button", { name: "Stop" }).click();
-  await expect(page.getByRole("status")).toContainText("You stopped this.");
+  await expect(page.getByRole("status")).toContainText("Stopped.");
   await page.reload();
-  await expect(page.getByText("You stopped this", { exact: true })).toBeVisible();
+  await expect(page.getByText("Stopped", { exact: true })).toBeVisible();
   await expect(page.getByText(/Thought 3\./u)).toBeVisible();
   await expect(page.getByText("The pages do not say.")).toHaveCount(0);
 });
@@ -278,7 +278,7 @@ test("the list marks what goes on, shows more and fits a narrow screen", async (
   const workspaceId = workspaceIn(workspace);
   const askNew = async (question: string) => {
     const target = { workspaceId, conversationId: crypto.randomUUID() };
-    await callApi(page, endpoints.ask, target, { question });
+    await callApi(page, endpoints.ask, target, { agentId: null, question });
     return target;
   };
   const oldest = await askNew("Oldest question");
@@ -290,7 +290,7 @@ test("the list marks what goes on, shows more and fits a narrow screen", async (
       page,
       endpoints.conversations,
       { workspaceId },
-      { after: null },
+      { agentId: null, after: null },
     );
     return conversations.some(({ status }) => isUnderWay(status));
   };

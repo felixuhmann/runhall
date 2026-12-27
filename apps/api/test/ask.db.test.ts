@@ -91,6 +91,7 @@ describe.concurrent("asking", () => {
 
     await expect(untilRun(member, target, "complete")).resolves.toEqual({
       id: target.conversationId,
+      agent: null,
       model: { connectionId: expect.any(String), model: "researcher" },
       events: [
         { position: 1, kind: "question", text: "Why did the launch move?" },
@@ -203,7 +204,7 @@ describe.concurrent("asking", () => {
     const workspaceId = await team("researcher");
     const target = { workspaceId, conversationId: randomUUID() };
     const send = (asker: Person, question: string) =>
-      asker.call(endpoints.ask, target, { question });
+      asker.call(endpoints.ask, target, { agentId: null, question });
     const twice = await Promise.all([send(member, "Which one?"), send(member, "Which one?")]);
     expect(twice.map(({ status }) => status)).toEqual([200, 200]);
     await untilRun(member, target, "complete");
@@ -237,9 +238,9 @@ describe.concurrent("asking", () => {
     const workspaceId = await team("researcher");
     for (const question of [" \n", "x".repeat(10_001), "nul \0"]) {
       const target = { workspaceId, conversationId: randomUUID() };
-      await expect(outcome(member.call(endpoints.ask, target, { question }))).resolves.toEqual(
-        problem(400, "invalid"),
-      );
+      await expect(
+        outcome(member.call(endpoints.ask, target, { agentId: null, question })),
+      ).resolves.toEqual(problem(400, "invalid"));
     }
   });
 
@@ -257,12 +258,12 @@ describe.concurrent("asking", () => {
     expect(run.reason).toBe("model_removed");
 
     await expect(
-      member.ask(endpoints.ask, target, { question: "How long?" }),
+      member.ask(endpoints.ask, target, { agentId: null, question: "How long?" }),
     ).resolves.toMatchObject({ run });
     const other = { workspaceId, conversationId: randomUUID() };
-    await expect(outcome(member.call(endpoints.ask, other, { question: "Why?" }))).resolves.toEqual(
-      problem(409, "no_model"),
-    );
+    await expect(
+      outcome(member.call(endpoints.ask, other, { agentId: null, question: "Why?" })),
+    ).resolves.toEqual(problem(409, "no_model"));
     expect((await stored(workspaceId)).conversations).toHaveLength(1);
   });
 });
@@ -372,7 +373,10 @@ describe("asking when the database refuses", () => {
         );
       });
       const target = { workspaceId, conversationId: randomUUID() };
-      const response = await member.call(endpoints.ask, target, { question: "Together?" });
+      const response = await member.call(endpoints.ask, target, {
+        agentId: null,
+        question: "Together?",
+      });
       await unrestricted((tx) => tx.$executeRawUnsafe(`DROP FUNCTION ${name} CASCADE`));
 
       expect(response.status).toBe(500);
@@ -630,7 +634,7 @@ describe.concurrent("a follow-up", () => {
 });
 
 const list = (asker: Person, workspaceId: string, after: ConversationList["next"] = null) =>
-  asker.ask(endpoints.conversations, { workspaceId }, { after });
+  asker.ask(endpoints.conversations, { workspaceId }, { agentId: null, after });
 
 describe.concurrent("the list of conversations", () => {
   it("has the newest activity first, with the first question and the status", async () => {
@@ -778,9 +782,16 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
     parentId: parent.id,
     access: { kind: "selected", readerIds: [member.id], roleIds: [roleId] },
   });
-  await pickModel(owner, workspaceId, "works");
+  const model = await pickModel(owner, workspaceId, "works");
   await setBudget(owner, workspaceId, { unit: "usd", amount: 5 });
-  await untilRun(member, await askNew(member, workspaceId, "Who?"), "complete");
+  const agentId = randomUUID();
+  await owner.ask(
+    endpoints.createAgent,
+    { workspaceId, agentId },
+    { name: "Finance", face: "🧮", instructions: "Prepare payroll.", model },
+  );
+  await owner.ask(endpoints.shareAgent, { workspaceId, agentId }, { userIds: [member.id] });
+  await untilRun(member, await askNew(member, workspaceId, "Who?", agentId), "complete");
   await addPage(owner, other);
   const untouched = await stored(other);
   const before = Object.entries(await stored(workspaceId));

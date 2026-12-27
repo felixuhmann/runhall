@@ -316,9 +316,15 @@ export async function replaceModel(
   return picked;
 }
 
-export async function askNew(asker: Person, workspaceId: string, question: string) {
+/** Asks an agent, or Ask when there is none. */
+export async function askNew(
+  asker: Person,
+  workspaceId: string,
+  question: string,
+  agentId: string | null = null,
+) {
   const target = { workspaceId, conversationId: randomUUID() };
-  await asker.ask(endpoints.ask, target, { question });
+  await asker.ask(endpoints.ask, target, { agentId, question });
   return target;
 }
 
@@ -401,15 +407,18 @@ export const unrestricted = <T>(work: (tx: Transaction) => Promise<T>) =>
   });
 
 /**
- * Waits until a request needs a row that this transaction has locked. Reads `pg_locks`, because
- * `pg_stat_activity` does not change during a transaction.
+ * Waits until this many requests need a row that this transaction has locked, or one that such a
+ * request holds. Reads `pg_locks`, because `pg_stat_activity` does not change during a transaction.
  */
-export const untilBlocked = (tx: Transaction) =>
+export const untilBlocked = (tx: Transaction, requests = 1) =>
   vi.waitFor(
     async () => {
-      const blocked =
-        await tx.$queryRaw`SELECT count(*)::int AS n FROM pg_locks WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid))`;
-      expect(blocked).not.toEqual([{ n: 0 }]);
+      const [blocked] = await tx.$queryRaw<[{ n: number }]>`
+        WITH waiting AS (SELECT DISTINCT pid, pg_blocking_pids(pid) AS behind FROM pg_locks WHERE NOT granted),
+          direct AS (SELECT pid FROM waiting WHERE pg_backend_pid() = ANY(behind))
+        SELECT count(*)::int AS n FROM waiting
+        WHERE pid IN (SELECT pid FROM direct) OR behind && ARRAY(SELECT pid FROM direct)`;
+      expect(blocked.n).toBeGreaterThanOrEqual(requests);
     },
     { timeout: 3000 },
   );
@@ -460,6 +469,15 @@ export function stored(workspaceId: string) {
     models: await tx.model.findMany({
       where: { workspaceId },
       orderBy: [{ connectionId: "asc" }, { name: "asc" }],
+    }),
+    actors: await tx.actor.findMany({ where: { workspaceId }, orderBy: { id: "asc" } }),
+    agents: await tx.agent.findMany({
+      where: { workspaceId },
+      include: {
+        versions: { orderBy: { number: "asc" } },
+        shares: { orderBy: { userId: "asc" } },
+      },
+      orderBy: { id: "asc" },
     }),
     askModel: await tx.askModel.findUnique({ where: { workspaceId } }),
     budget: await tx.budget.findUnique({ where: { workspaceId } }),

@@ -19,6 +19,7 @@ import { SidebarTrigger } from "@/components/ui/sidebar";
  */
 export function Screen({
   title,
+  mark,
   workspace,
   trail = [],
   actions,
@@ -30,6 +31,8 @@ export function Screen({
 }: {
   /** Absent while it is not known, or when the content has its own heading. */
   title?: string;
+  /** Stands before the title in the bar. */
+  mark?: ReactNode;
   workspace?: string;
   trail?: Array<{ label: string; to: string }>;
   actions?: ReactNode;
@@ -61,6 +64,7 @@ export function Screen({
             ))}
             {title ? (
               <BreadcrumbItem className="min-w-0">
+                {mark}
                 {isDocument ? (
                   <BreadcrumbPage className="truncate">{title}</BreadcrumbPage>
                 ) : (

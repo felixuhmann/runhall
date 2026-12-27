@@ -33,6 +33,7 @@ const conversation = (
   run: Partial<Conversation["run"]> = {},
 ): Conversation => ({
   id: "4d1c5a4e-6f0c-4d0e-9d3b-0a4a3c1f7e11",
+  agent: null,
   model: null,
   events,
   earlier: [],
@@ -169,7 +170,7 @@ describe("a long thread", () => {
     const run = { ...first, status: "paused", reason: "repeated_call" } as const;
     const [turn] = turnsOf(conversation(events, run));
     expect(turn && interruptionOf(turn)?.text).toBe(
-      "Ask did the same thing 20 times in a row. Searching for “launch”. What it found so far stays here.",
+      "It did the same thing 20 times in a row. Searching for “launch”. What it found so far stays here.",
     );
   });
 });
@@ -248,7 +249,7 @@ describe("the messages of a conversation", () => {
   it("says how a question ended without an answer", () => {
     expect(endingOf({ status: "complete" })).toBeNull();
     expect(endingOf({ status: "stopped" })).toEqual({
-      title: "You stopped this",
+      title: "Stopped",
       text: "What it found so far stays here.",
     });
     expect(endingOf({ status: "paused", reason: "model_failed" })?.title).toBe("Paused");

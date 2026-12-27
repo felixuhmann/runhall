@@ -6,6 +6,8 @@ import { AccountFrame } from "@/components/account-frame";
 import { Loaded, Unavailable } from "@/components/feedback";
 import { accountPath, useAccountSearch } from "@/lib/next";
 import { dropWorkspaces, followOtherWindows, meQuery } from "@/lib/queries";
+import { AgentSettings } from "@/routes/agent-settings";
+import { Agents } from "@/routes/agents";
 import { InboxScreen, Welcome } from "@/routes/inbox";
 import { InstallationSettings } from "@/routes/installation";
 import { Join } from "@/routes/join";
@@ -22,6 +24,10 @@ import { Trash } from "@/routes/trash";
 import { VerifyEmail } from "@/routes/verify-email";
 import { NewWorkspace, Start, Workspaces } from "@/routes/workspaces";
 
+const AgentScreen = lazy(async () => ({ default: (await import("@/routes/agent")).AgentScreen }));
+const AgentThreadScreen = lazy(async () => ({
+  default: (await import("@/routes/agent")).AgentThreadScreen,
+}));
 const Ask = lazy(async () => ({ default: (await import("@/routes/ask")).Ask }));
 const ConversationScreen = lazy(async () => ({
   default: (await import("@/routes/ask")).ConversationScreen,
@@ -81,6 +87,12 @@ function Screens({ me }: { me: Me | null }) {
             <Route path=":pageId" element={<PageScreen />} />
             <Route path=":pageId/history" element={<History />} />
             <Route path=":pageId/history/:revision" element={<OldRevision />} />
+          </Route>
+          <Route path="agents">
+            <Route index element={<Agents />} />
+            <Route path=":agentId" element={<AgentScreen />} />
+            <Route path=":agentId/threads/:conversationId" element={<AgentThreadScreen />} />
+            <Route path=":agentId/settings/:tab?" element={<AgentSettings />} />
           </Route>
           <Route path="*" element={<UnknownScreen />} />
         </Route>

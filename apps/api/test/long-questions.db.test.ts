@@ -165,9 +165,9 @@ describe.concurrent("Continue", () => {
 
     const refused = problem(409, "budget_used_up");
     const other = { workspaceId, conversationId: randomUUID() };
-    await expect(outcome(member.call(endpoints.ask, other, { question: "Why?" }))).resolves.toEqual(
-      refused,
-    );
+    await expect(
+      outcome(member.call(endpoints.ask, other, { agentId: null, question: "Why?" })),
+    ).resolves.toEqual(refused);
     const input = { id: randomUUID(), text: "Keep it short" };
     await expect(outcome(member.call(endpoints.say, target, input))).resolves.toEqual(refused);
     await expect(read(member, target)).resolves.toEqual(paused);

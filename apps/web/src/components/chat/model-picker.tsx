@@ -21,6 +21,12 @@ export const offeredBy = (choices: ModelChoices | undefined): Array<AskModel> =>
     models.map((model) => ({ connectionId: id, model })),
   );
 
+/** What a new thread or agent starts with: the owner's default, or the only one there is. */
+export function startingModel(choices: ModelChoices | undefined): AskModel | null {
+  const offered = offeredBy(choices);
+  return choices?.default ?? (offered.length === 1 ? offered[0] : undefined) ?? null;
+}
+
 /** The model, with its endpoint when there are several, because two can offer the same one. */
 function nameOf({ endpoints }: ModelChoices, { connectionId, model }: AskModel) {
   const endpoint = endpoints.length > 1 && endpoints.find(({ id }) => id === connectionId);
@@ -48,11 +54,14 @@ export function ModelName({ choices, value }: { choices: ModelChoices; value: As
 export function ModelPicker({
   choices,
   value,
+  isField = false,
   onOpen,
   onChange,
 }: {
   choices: ModelChoices;
   value: AskModel | null;
+  /** Looks like the other controls of a form. */
+  isField?: boolean;
   /** Reads the choices again. The owner may have changed them since. */
   onOpen: () => void;
   onChange: (model: AskModel) => void;
@@ -80,10 +89,14 @@ export function ModelPicker({
       <PopoverTrigger
         render={
           <Button
-            variant="ghost"
-            size="sm"
+            variant={isField ? "outline" : "ghost"}
+            size={isField ? "default" : "sm"}
             aria-label={value ? `Model: ${name}` : name}
-            className="min-w-0 shrink rounded-full text-muted-foreground"
+            className={
+              isField
+                ? "w-fit max-w-full min-w-0"
+                : "min-w-0 shrink rounded-full text-muted-foreground"
+            }
           />
         }
       >

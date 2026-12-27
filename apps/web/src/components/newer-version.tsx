@@ -1,0 +1,141 @@
+import { endpoints } from "@company/shared";
+import type { Agent, AgentVersion } from "@company/shared";
+import { FileDiff, RefreshCw } from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
+import { PendingButton } from "@/components/buttons";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { isSameModel } from "@/lib/agents";
+import { call } from "@/lib/api";
+import { explain, formatInstant } from "@/lib/messages";
+import { useChange } from "@/lib/queries";
+import { useShell } from "@/routes/shell";
+
+/** For a teammate who still uses `yours`. They see what is new before they take it. */
+export function NewerVersion({ agent, yours }: { agent: Agent; yours: AgentVersion }) {
+  const { workspace } = useShell();
+  const [isLooking, setIsLooking] = useState(false);
+  const { name, newest } = agent;
+  const update = useChange(workspace.id, () =>
+    call(
+      endpoints.updateAgent,
+      { workspaceId: workspace.id, agentId: agent.id },
+      { version: newest.number },
+    ),
+  );
+  const takeIt = (size: "sm" | "default") => (
+    <PendingButton
+      icon={RefreshCw}
+      size={size}
+      pending={update.isPending}
+      onClick={() => {
+        update.mutate(undefined, {
+          onSuccess: (updated) =>
+            toast.success(
+              `New messages use version ${updated.yours?.number ?? newest.number}. Work under way keeps its version.`,
+            ),
+          onError: (error) => toast.error(explain(error)),
+        });
+      }}
+    >
+      Update
+    </PendingButton>
+  );
+  return (
+    <div className="px-4 pb-2">
+      <Alert role="status">
+        <RefreshCw />
+        <AlertDescription>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="wrap-anywhere">
+              {newest.by} changed this agent. New messages still use the version you have.
+            </span>
+            <div className="flex gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  setIsLooking(true);
+                }}
+              >
+                <FileDiff aria-hidden data-icon="inline-start" />
+                What changed
+              </Button>
+              {takeIt("sm")}
+            </div>
+          </div>
+        </AlertDescription>
+      </Alert>
+      <Dialog open={isLooking} onOpenChange={setIsLooking}>
+        <DialogContent className="max-h-svh overflow-y-auto sm:max-w-3xl">
+          <DialogHeader>
+            <DialogTitle className="wrap-anywhere">What changed in {name}</DialogTitle>
+            <DialogDescription>
+              {newest.by} saved version {newest.number}, {formatInstant(newest.at)}. You have
+              version {yours.number}.
+            </DialogDescription>
+          </DialogHeader>
+          <Difference
+            label="Instructions"
+            isSame={yours.instructions === newest.instructions}
+            yours={yours.instructions}
+            newest={newest.instructions}
+          />
+          <Difference
+            label="Default model"
+            isSame={isSameModel(yours.model, newest.model)}
+            yours={yours.model?.model ?? "No model"}
+            newest={newest.model?.model ?? "No model"}
+          />
+          <DialogFooter>
+            <DialogClose render={<Button variant="outline" />}>Not now</DialogClose>
+            {takeIt("default")}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+function Difference({
+  label,
+  isSame,
+  yours,
+  newest,
+}: {
+  label: string;
+  isSame: boolean;
+  yours: string;
+  newest: string;
+}) {
+  return (
+    <section aria-label={label} className="grid gap-2 text-sm">
+      <h3 className="font-medium">{label}</h3>
+      {isSame ? (
+        <p className="text-muted-foreground">Did not change.</p>
+      ) : (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {[
+            { title: "The version you have", text: yours },
+            { title: "The newest version", text: newest },
+          ].map(({ title, text }) => (
+            <div key={title} className="grid content-start gap-1 rounded-lg border p-3">
+              <h4 className="text-muted-foreground">{title}</h4>
+              <p className="whitespace-pre-wrap wrap-anywhere">{text}</p>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}

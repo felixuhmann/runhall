@@ -20,10 +20,8 @@ model User {
   sessions    Session[]
   accounts    Account[]
   memberships Membership[]
-  events      WorkspaceEvent[]
+  actors      Actor[]
   administers Installation[]
-  pages       Page[]
-  revisions   PageRevision[]
 
   @@map("user")
 }
@@ -98,11 +96,11 @@ enum MemberRole {
 
 /// The tenant. Row-level security applies to this model and to everything below it.
 model Workspace {
-  id        String        @id @db.Uuid
+  id        String   @id @db.Uuid
   name      String
-  timeZone  String        @map("time_zone")
-  ownerId   String        @map("owner_id") @db.Uuid
-  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  timeZone  String   @map("time_zone")
+  ownerId   String   @map("owner_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   /// The migration makes this key deferrable. The owner must be a member when the transaction commits.
   owner       Membership        @relation("owner", fields: [id, ownerId], references: [workspaceId, userId], onDelete: NoAction, onUpdate: NoAction)
@@ -114,6 +112,8 @@ model Workspace {
   budget      Budget?
   usage       ModelUsage[]
   readRoles   ReadRole[]
+  actors      Actor[]
+  agents      Agent[]
 
   @@unique([id, ownerId])
   @@map("workspace")
@@ -125,17 +125,135 @@ model Membership {
   role        MemberRole
   joinedAt    DateTime   @default(now()) @map("joined_at") @db.Timestamptz(3)
 
-  workspace Workspace      @relation("member", fields: [workspaceId], references: [id], onDelete: Cascade)
-  user      User           @relation(fields: [userId], references: [id], onDelete: Restrict)
-  owns      Workspace?     @relation("owner")
+  workspace Workspace        @relation("member", fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User             @relation(fields: [userId], references: [id], onDelete: Restrict)
+  /// The migration makes this key deferrable. A member can sign what they write.
+  actor     Actor            @relation(fields: [workspaceId, userId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  owns      Workspace?       @relation("owner")
   invited   Invitation[]
   reads     PageReader[]
   readRoles ReadRoleMember[]
-  asks      Conversation[]
+  threads   Conversation[]
+  agents    AgentShare[]
 
   @@id([workspaceId, userId])
   @@index([userId])
   @@map("membership")
+}
+
+enum ActorKind {
+  person
+  agent
+
+  @@map("actor_kind")
+}
+
+/// Whoever can write something in a workspace. It stays when a person leaves or an agent is deleted,
+/// so what they did keeps its name. The migration makes every key to it deferrable, because a
+/// workspace is deleted in one statement.
+model Actor {
+  workspaceId String    @map("workspace_id") @db.Uuid
+  id          String    @db.Uuid
+  kind        ActorKind
+  /// The same as `id` for a person, whose name is in User. Null for an agent.
+  userId      String?   @map("user_id") @db.Uuid
+  /// Both are set for an agent only.
+  name        String?
+  face        String?
+
+  workspace   Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user        User?            @relation(fields: [userId], references: [id], onDelete: Restrict)
+  agent       Agent?           @relation("self")
+  memberships Membership[]
+  events      WorkspaceEvent[]
+  pages       Page[]
+  revisions   PageRevision[]
+  created     Agent[]          @relation("creator")
+  versions    AgentVersion[]
+  started     Conversation[]
+  runs        Run[]
+
+  @@id([workspaceId, id])
+  @@unique([workspaceId, id, kind])
+  @@index([userId])
+  @@map("actor")
+}
+
+/// A private agent works with the access of whoever talks to it. Nothing creates a public one yet.
+enum AgentKind {
+  private
+  public
+
+  @@map("agent_kind")
+}
+
+/// Its name and face are in Actor, and its instructions and model in AgentVersion.
+model Agent {
+  workspaceId String    @map("workspace_id") @db.Uuid
+  id          String    @db.Uuid
+  kind        AgentKind
+  /// Always `agent`, so that the key to Actor cannot name a person.
+  actorKind   ActorKind @default(agent) @map("actor_kind")
+  createdBy   String    @map("created_by") @db.Uuid
+  /// The newest one. The migration makes this key deferrable.
+  version     Int
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  workspace Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  actor     Actor          @relation("self", fields: [workspaceId, id, actorKind], references: [workspaceId, id, kind], onDelete: NoAction, onUpdate: NoAction)
+  creator   Actor          @relation("creator", fields: [workspaceId, createdBy], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  newest    AgentVersion   @relation("newest", fields: [workspaceId, id, version], references: [workspaceId, agentId, number], onDelete: NoAction, onUpdate: NoAction)
+  versions  AgentVersion[] @relation("history")
+  shares    AgentShare[]
+  threads   Conversation[]
+
+  @@id([workspaceId, id])
+  @@unique([workspaceId, id, actorKind])
+  @@unique([workspaceId, id, version])
+  @@unique([workspaceId, id, kind])
+  @@map("agent")
+}
+
+/// What an agent was told to do after one save. The application role can insert and read, and cannot
+/// change a row.
+model AgentVersion {
+  workspaceId  String   @map("workspace_id") @db.Uuid
+  agentId      String   @map("agent_id") @db.Uuid
+  number       Int
+  instructions String
+  /// The model its new threads start on. Both are null without one, also once it was removed.
+  connectionId String?  @map("connection_id") @db.Uuid
+  model        String?
+  createdBy    String   @map("created_by") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  agent    Agent        @relation("history", fields: [workspaceId, agentId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  author   Actor        @relation(fields: [workspaceId, createdBy], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  /// The migration sets only `connectionId` and `model` to null.
+  picked   Model?       @relation(fields: [workspaceId, connectionId, model], references: [workspaceId, connectionId, name], onDelete: SetNull, onUpdate: NoAction)
+  newestOf Agent?       @relation("newest")
+  takenBy  AgentShare[]
+
+  @@id([workspaceId, agentId, number])
+  @@map("agent_version")
+}
+
+/// A teammate who uses a private agent, on the version they last took. Whoever created the agent has
+/// no row and always uses the newest one.
+model AgentShare {
+  workspaceId String    @map("workspace_id") @db.Uuid
+  agentId     String    @map("agent_id") @db.Uuid
+  /// Always `private`, so that the key to Agent cannot name a public one.
+  agentKind   AgentKind @default(private) @map("agent_kind")
+  userId      String    @map("user_id") @db.Uuid
+  version     Int
+
+  agent  Agent        @relation(fields: [workspaceId, agentId, agentKind], references: [workspaceId, id, kind], onDelete: Cascade, onUpdate: NoAction)
+  member Membership   @relation(fields: [workspaceId, userId], references: [workspaceId, userId], onDelete: Cascade, onUpdate: NoAction)
+  taken  AgentVersion @relation(fields: [workspaceId, agentId, version], references: [workspaceId, agentId, number], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([workspaceId, agentId, userId])
+  @@map("agent_share")
 }
 
 /// One live row per address. Resending replaces the token hash and the sender. Accepting or revoking
@@ -167,7 +285,7 @@ model WorkspaceEvent {
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  actor     User      @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  actor     Actor     @relation(fields: [workspaceId, actorId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
 
   @@index([workspaceId, createdAt])
   @@map("workspace_event")
@@ -195,7 +313,7 @@ model Page {
   trashedAt   DateTime?  @map("trashed_at") @db.Timestamptz(3)
 
   workspace Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  creator   User           @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+  creator   Actor          @relation(fields: [workspaceId, createdBy], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
   parent    Page?          @relation("children", fields: [workspaceId, parentId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
   children  Page[]         @relation("children")
   /// The migration makes this key deferrable. The current revision must exist when the transaction commits.
@@ -224,7 +342,7 @@ model PageRevision {
   search      Unsupported("tsvector")? @default(dbgenerated())
 
   page      Page  @relation("history", fields: [workspaceId, pageId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
-  author    User  @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  author    Actor @relation(fields: [workspaceId, authorId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
   currentOf Page? @relation("current")
 
   @@id([workspaceId, pageId, number])
@@ -310,6 +428,7 @@ model Model {
   connection ModelConnection @relation(fields: [workspaceId, connectionId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
   askedBy    AskModel[]
   threads    Conversation[]
+  agents     AgentVersion[]
 
   @@id([workspaceId, connectionId, name])
   @@map("model")
@@ -357,24 +476,33 @@ model ModelUsage {
   @@map("model_usage")
 }
 
-/// Belongs to one person and ends with their membership. Nobody else can see it, nor its runs and events.
+/// A thread with Ask or with an agent. Its agent and `privateTo` never change.
 model Conversation {
-  workspaceId  String   @map("workspace_id") @db.Uuid
+  workspaceId  String     @map("workspace_id") @db.Uuid
   /// Chosen by whoever asks, so that repeating the request finds it.
-  id           String   @db.Uuid
-  userId       String   @map("user_id") @db.Uuid
+  id           String     @db.Uuid
+  /// Both are null for Ask.
+  agentId      String?    @map("agent_id") @db.Uuid
+  agentKind    AgentKind? @map("agent_kind")
+  /// The only person who can see it, together with its runs and events. It ends with their membership.
+  /// Null is for shared threads of public agents, which nothing creates yet.
+  privateTo    String?    @map("private_to") @db.Uuid
+  startedBy    String     @map("started_by") @db.Uuid
   /// The model it runs on. Both are null once that model was removed.
-  connectionId String?  @map("connection_id") @db.Uuid
+  connectionId String?    @map("connection_id") @db.Uuid
   model        String?
-  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  asker  Membership @relation(fields: [workspaceId, userId], references: [workspaceId, userId], onDelete: Cascade, onUpdate: NoAction)
+  person  Membership? @relation(fields: [workspaceId, privateTo], references: [workspaceId, userId], onDelete: Cascade, onUpdate: NoAction)
+  starter Actor       @relation(fields: [workspaceId, startedBy], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  agent   Agent?      @relation(fields: [workspaceId, agentId, agentKind], references: [workspaceId, id, kind], onDelete: Cascade, onUpdate: NoAction)
   /// The migration sets only `connectionId` and `model` to null.
-  picked Model?     @relation(fields: [workspaceId, connectionId, model], references: [workspaceId, connectionId, name], onDelete: SetNull, onUpdate: NoAction)
-  runs   Run[]
+  picked  Model?      @relation(fields: [workspaceId, connectionId, model], references: [workspaceId, connectionId, name], onDelete: SetNull, onUpdate: NoAction)
+  runs    Run[]
 
   @@id([workspaceId, id])
-  @@index([workspaceId, userId])
+  @@index([workspaceId, privateTo])
+  @@index([workspaceId, agentId])
   @@map("conversation")
 }
 
@@ -393,6 +521,10 @@ model Run {
   workspaceId    String    @map("workspace_id") @db.Uuid
   id             String    @db.Uuid
   conversationId String    @map("conversation_id") @db.Uuid
+  /// The person it works for.
+  forId          String    @map("for_id") @db.Uuid
+  /// The version of the agent it began with and keeps. Null for Ask.
+  agentVersion   Int?      @map("agent_version")
   status         RunStatus @default(queued)
   /// Why it is paused. Null otherwise.
   reason         String?
@@ -405,6 +537,7 @@ model Run {
   createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   conversation Conversation @relation(fields: [workspaceId, conversationId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  person       Actor        @relation(fields: [workspaceId, forId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
   events       Event[]
 
   @@id([workspaceId, id])

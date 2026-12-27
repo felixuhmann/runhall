@@ -4,6 +4,8 @@ import { z } from "zod";
 import { readEvent, tokensOf } from "../domain/run.ts";
 import type { Draft, Reason, RunEvent, Step, Summary } from "../domain/run.ts";
 import { modelRecords } from "./model-records.ts";
+import { pickedModel, unlessModelRemoved } from "./picked-model.ts";
+import type { PickedModel } from "./picked-model.ts";
 import type { Queue } from "./queue.ts";
 
 interface RunKey {
@@ -11,9 +13,10 @@ interface RunKey {
   runId: string;
 }
 
-interface PickedModel {
-  connectionId: string;
-  model: string;
+/** Whom a new run works for, and the version of the agent it keeps. Null for Ask. */
+interface Work {
+  userId: string;
+  version: number | null;
 }
 
 /** The right to write a run, until another worker takes it. */
@@ -45,20 +48,8 @@ const storable = (content: object) =>
     ),
   );
 
-/** How Prisma reports a write that points at a row that is not there. */
-const foreignKeyMissing = z.object({ code: z.literal("P2003") });
-
-/** Null when the model was removed after the caller found it. PostgreSQL then ends the transaction. */
-async function unlessModelRemoved<T>(write: Promise<T>): Promise<T | null> {
-  try {
-    return await write;
-  } catch (error) {
-    if (foreignKeyMissing.safeParse(error).success) {
-      return null;
-    }
-    throw error;
-  }
-}
+/** What goes on, or could be continued. */
+export const OPEN: Array<RunStatus> = ["queued", "running", "paused"];
 
 /** One person's conversations inside one transaction. Row-level security leaves out all others. */
 export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
@@ -83,8 +74,13 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
     });
   };
 
-  /** Locks the run, so that nobody adds a message before the transaction ends. */
+  /**
+   * Locks the run, so that nobody adds a message before the transaction ends. The workspace comes
+   * first, as for everyone who removes runs. Counting the usage needs it too, and taking it after
+   * the run would deadlock with them.
+   */
   const finishStep = async (claim: Claim) => {
+    await tx.$queryRaw`SELECT 1 FROM "workspace" WHERE "id" = ${workspaceId}::uuid FOR KEY SHARE`;
     const { count } = await tx.run.updateMany({
       where: held(claim),
       data: { draft: Prisma.DbNull },
@@ -97,13 +93,13 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
    * lock, and not that of the API, because several can run with clocks that differ.
    */
   const start = async (
-    userId: string,
+    { userId, version }: Work,
     { conversationId, runId }: RunKey,
     question: { id?: string; text: string },
   ) => {
     await tx.$executeRaw`
-      INSERT INTO "run" ("workspace_id", "id", "conversation_id", "created_at")
-      VALUES (${workspaceId}::uuid, ${runId}::uuid, ${conversationId}::uuid, clock_timestamp())`;
+      INSERT INTO "run" ("workspace_id", "id", "conversation_id", "for_id", "agent_version", "created_at")
+      VALUES (${workspaceId}::uuid, ${runId}::uuid, ${conversationId}::uuid, ${userId}::uuid, ${version}::int, clock_timestamp())`;
     await append({ conversationId, runId }, { kind: "question", content: question });
     await queue.add(tx, conversationId, { workspaceId, userId, runId, claim: 0 });
   };
@@ -138,32 +134,82 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
 
     /** Returns false when the model was removed in the meantime. */
     ask: async (
-      userId: string,
+      work: Work,
       { conversationId, runId }: RunKey,
-      question: string,
-      picked: PickedModel,
+      {
+        agentId,
+        question,
+        picked,
+      }: { agentId: string | null; question: string; picked: PickedModel },
     ) => {
       const created = await unlessModelRemoved(
         tx.conversation.createMany({
-          data: { workspaceId, id: conversationId, userId, ...picked },
+          data: {
+            workspaceId,
+            id: conversationId,
+            privateTo: work.userId,
+            startedBy: work.userId,
+            ...(agentId && { agentId, agentKind: "private" }),
+            ...picked,
+          },
           skipDuplicates: true,
         }),
       );
       if (created?.count === 1) {
-        await start(userId, { conversationId, runId }, { text: question });
+        await start(work, { conversationId, runId }, { text: question });
       }
       return created !== null;
     },
 
-    /** Null once the model was removed, and for a conversation that is not there. */
-    model: async (conversationId: string): Promise<PickedModel | null> => {
-      const found = await tx.conversation.findUnique({
-        where: { workspaceId_id: { workspaceId, id: conversationId } },
-        select: { connectionId: true, model: true },
+    /**
+     * `model` is null once it was removed, and `agent` for a thread with Ask. One query, because
+     * access that ends between two would make a thread with an agent look like one with Ask.
+     */
+    thread: async (conversationId: string) => {
+      const [found] = await tx.$queryRaw<
+        Array<{
+          connectionId: string | null;
+          model: string | null;
+          agent: { id: string; name: string; face: string } | null;
+        }>
+      >`
+        SELECT c."connection_id" AS "connectionId", c."model",
+          CASE WHEN a."id" IS NOT NULL
+            THEN json_build_object('id', a."id", 'name', a."name", 'face', a."face") END AS "agent"
+        FROM "conversation" c
+        LEFT JOIN "actor" a ON a."workspace_id" = c."workspace_id" AND a."id" = c."agent_id"
+        WHERE c."workspace_id" = ${workspaceId}::uuid AND c."id" = ${conversationId}::uuid`;
+      return found ? { model: pickedModel(found), agent: found.agent } : null;
+    },
+
+    /** Who a run works as and for whom, on the version it began with. Undefined for Ask. */
+    agentOf: async (runId: string) => {
+      const [found] = await tx.$queryRaw<
+        Array<{ name: string; instructions: string; person: string; workspace: string }>
+      >`
+        SELECT a."name", v."instructions", u."name" AS "person", w."name" AS "workspace"
+        FROM "run" r
+        JOIN "conversation" c ON c."workspace_id" = r."workspace_id" AND c."id" = r."conversation_id"
+        JOIN "agent_version" v
+          ON v."workspace_id" = r."workspace_id" AND v."agent_id" = c."agent_id" AND v."number" = r."agent_version"
+        JOIN "actor" a ON a."workspace_id" = r."workspace_id" AND a."id" = c."agent_id"
+        JOIN "user" u ON u."id" = r."for_id"
+        JOIN "workspace" w ON w."id" = r."workspace_id"
+        WHERE r."workspace_id" = ${workspaceId}::uuid AND r."id" = ${runId}::uuid`;
+      return found;
+    },
+
+    /** The acting person's runs with an agent that are `OPEN`. */
+    openWith: async (agentId: string): Promise<Array<RunKey>> => {
+      const runs = await tx.run.findMany({
+        where: {
+          workspaceId,
+          status: { in: OPEN },
+          conversation: { agentId },
+        },
+        select: { id: true, conversationId: true },
       });
-      return found?.connectionId && found.model
-        ? { connectionId: found.connectionId, model: found.model }
-        : null;
+      return runs.map(({ id, conversationId }) => ({ runId: id, conversationId }));
     },
 
     /** Needs `hold`, and a conversation whose model was removed. Returns false when this one is gone too. */
@@ -178,8 +224,12 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
     /** Needs `hold`, and a run that has ended. */
     followUp: start,
 
-    /** The latest activity first, and only what comes after `after`. */
-    conversations: (after: { at: string; id: string } | null, limit: number) =>
+    /** With one agent or with Ask. The latest activity first, and only what comes after `after`. */
+    conversations: (
+      agentId: string | null,
+      after: { at: string; id: string } | null,
+      limit: number,
+    ) =>
       tx.$queryRaw<Array<{ id: string; question: string; status: RunStatus; at: Date }>>`
         SELECT c."id", left(first."content"->>'text', ${QUESTION_START}) AS "question",
           r."status"::text, last."created_at" AS "at"
@@ -193,6 +243,7 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
         JOIN "event" first
           ON first."workspace_id" = c."workspace_id" AND first."conversation_id" = c."id" AND first."position" = 1
         WHERE c."workspace_id" = ${workspaceId}::uuid
+          AND c."agent_id" IS NOT DISTINCT FROM ${agentId}::uuid
           AND ${after ? Prisma.sql`(last."created_at", c."id") < (${after.at}::timestamptz, ${after.id}::uuid)` : Prisma.sql`true`}
         ORDER BY last."created_at" DESC, c."id" DESC
         LIMIT ${limit}`,
@@ -323,11 +374,15 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
         data: { status: "paused", reason, ...(isCutOff && { cutOff: true }) },
       }),
 
-    stop: async ({ conversationId, runId }: RunKey) => {
+    /** A paused run stays, because someone can still continue it, unless `from` names it too. */
+    stop: async (
+      { conversationId, runId }: RunKey,
+      from: ReadonlyArray<RunStatus> = ["queued", "running"],
+    ) => {
       const [run] = await tx.$queryRaw<Array<{ status: string; text: string | null }>>`
         SELECT "status"::text, "draft"->>'text' AS "text" FROM "run"
         WHERE "workspace_id" = ${workspaceId}::uuid AND "conversation_id" = ${conversationId}::uuid
-          AND "id" = ${runId}::uuid AND "status" IN ('queued', 'running')
+          AND "id" = ${runId}::uuid AND "status"::text = ANY(${from})
         FOR UPDATE`;
       if (!run) {
         return;
@@ -336,6 +391,7 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
         where: { workspaceId, id: runId },
         data: {
           status: "stopped",
+          reason: null,
           draft: Prisma.DbNull,
           ...(run.status === "running" && { cutOff: true }),
         },

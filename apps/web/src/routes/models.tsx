@@ -324,7 +324,7 @@ function ConnectionCard({
         body={
           asked === null
             ? "Its models and its stored key are deleted."
-            : `New threads start on ${asked} from this connection, until you choose another default. Threads on its models ask for another one. Its stored key is deleted.`
+            : `New threads start on ${asked} from this connection, until you choose another default. Threads and agents on its models need another one. Its stored key is deleted.`
         }
         action="Remove connection"
         mutation={remove}
@@ -375,8 +375,8 @@ function ModelRow({
         title={`Remove ${model}?`}
         body={
           isAsked
-            ? "New threads start on this model until you choose another default. Threads on it ask for another one."
-            : "Threads on it ask for another one. You can add it again at any time."
+            ? "New threads start on this model until you choose another default. Threads and agents on it need another one."
+            : "Threads and agents on it need another one. You can add it again at any time."
         }
         action="Remove model"
         mutation={remove}

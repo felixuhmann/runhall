@@ -1,0 +1,208 @@
+import { expect } from "@playwright/test";
+import type { Page, Route } from "@playwright/test";
+import { endpoints } from "../packages/shared/src/index.ts";
+import { actOn, callApi, confirm, heading, pickModel, test, workspaceIn } from "./person.ts";
+
+async function say(page: Page, message: string) {
+  await page.getByLabel("Message").fill(message);
+  await page.getByRole("button", { name: "Send" }).click();
+  await page.waitForURL(/\/threads\/[^/]+$/u);
+}
+
+const answer = (page: Page) => page.getByRole("region", { name: "Answer" }).last();
+
+const openTab = async (page: Page, name: string) => {
+  await page.getByRole("tab", { name, exact: true }).click();
+  await expect(page.getByRole("tab", { name, exact: true })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+};
+
+test("an agent is made, shared, changed, updated, restored, no longer shared and deleted", async ({
+  team: { mira, ana, workspace },
+}) => {
+  await pickModel(mira, workspace, "obeys");
+
+  await mira.goto(workspace + "/inbox");
+  await mira.getByRole("link", { name: "Agents", exact: true }).click();
+  await expect(mira.getByRole("main").getByText("No agents yet")).toBeVisible();
+  await mira.getByRole("button", { name: "New agent" }).click();
+  await mira.getByLabel("Name", { exact: true }).fill("Finance");
+  await mira.getByRole("combobox", { name: /^Face:/u }).click();
+  await mira.getByLabel("Search faces").fill("payroll");
+  await mira.getByLabel("Search faces").press("Enter");
+  await expect(mira.getByRole("combobox", { name: "Face: abacus" })).toBeVisible();
+  await mira.getByLabel("Instructions").fill("Prepare payroll.\nSay “Version one.”");
+  await mira.getByRole("button", { name: "Create agent" }).click();
+
+  await expect(heading(mira, "Finance")).toBeVisible();
+  await say(mira, "Hello from Mira");
+  await expect(answer(mira)).toHaveText("Version one.");
+
+  await mira.getByRole("main").getByRole("link", { name: "Settings" }).click();
+  await openTab(mira, "Sharing");
+  await mira.getByRole("button", { name: "Share", exact: true }).click();
+  await mira.getByRole("option", { name: /Ana Rivera/u }).click();
+  await mira.getByRole("dialog").getByRole("button", { name: "Share", exact: true }).click();
+  await expect(mira.getByText("Finance is shared with Ana Rivera.")).toBeVisible();
+
+  await ana.goto(workspace + "/agents");
+  await expect(ana.getByRole("listitem").filter({ hasText: "Made by Mira Klein" })).toContainText(
+    "Prepare payroll.",
+  );
+  await ana
+    .getByRole("main")
+    .getByRole("link", { name: /Finance/u })
+    .click();
+  const threads = ana.getByRole("navigation", { name: "Your conversations" });
+  await expect(threads).toContainText("No threads yet");
+  await expect(ana.getByRole("main").getByRole("link", { name: "Settings" })).toHaveCount(0);
+  await say(ana, "Hello from Ana");
+  await expect(answer(ana)).toHaveText("Version one.");
+
+  await openTab(mira, "General");
+  await mira.getByLabel("Instructions").fill("Prepare payroll.\nSay “Version two.”");
+  await mira.getByRole("button", { name: "Save changes" }).click();
+  await expect(mira.getByText("Teammates get them when they choose Update.")).toBeVisible();
+
+  await ana.reload();
+  await expect(ana.getByText("Mira Klein changed this agent.")).toBeVisible();
+  await say(ana, "Still the same?");
+  await expect(answer(ana)).toHaveText("Version one.");
+  await ana.getByRole("button", { name: "What changed" }).click();
+  const changes = ana.getByRole("dialog").getByRole("region", { name: "Instructions" });
+  await expect(changes).toContainText("Say “Version one.”");
+  await expect(changes).toContainText("Say “Version two.”");
+  await ana.getByRole("dialog").getByRole("button", { name: "Update" }).click();
+  await expect(ana.getByText("New messages use version 2.")).toBeVisible();
+  await expect(ana.getByText("Mira Klein changed this agent.")).toHaveCount(0);
+  await say(ana, "And now?");
+  await expect(answer(ana)).toHaveText("Version two.");
+
+  await openTab(mira, "Versions");
+  await mira.getByRole("button", { name: "Instructions of version 1" }).click();
+  await expect(mira.getByText("Say “Version one.”")).toBeVisible();
+  await mira.getByRole("button", { name: "Restore version 1" }).click();
+  await expect(mira.getByText("Version 1 is back as version 3.")).toBeVisible();
+  await expect(mira.getByText("Same as version 1")).toBeVisible();
+  await openTab(mira, "Sharing");
+  await expect(mira.getByText("Uses version 2. The newest is 3.")).toBeVisible();
+
+  await mira.getByRole("button", { name: "Stop sharing with Ana Rivera" }).click();
+  await confirm(mira, "Stop sharing");
+  await expect(mira.getByText("Ana Rivera can no longer use Finance.")).toBeVisible();
+  await ana.reload();
+  await expect(heading(ana, "This item is unavailable")).toBeVisible();
+  await ana.goto(workspace + "/agents");
+  await expect(ana.getByRole("main").getByText("No agents yet")).toBeVisible();
+
+  await openTab(mira, "General");
+  await mira.getByRole("button", { name: "Delete agent" }).click();
+  await confirm(mira, "Delete agent");
+  await expect(mira.getByText("Finance was deleted.")).toBeVisible();
+  await expect(mira.getByRole("main").getByText("No agents yet")).toBeVisible();
+});
+
+test("what someone wrote about an agent never gets lost without a question", async ({
+  team: { mira, ana, workspace },
+}) => {
+  const model = null;
+  const target = { workspaceId: workspaceIn(workspace), agentId: crypto.randomUUID() };
+  const finance = { name: "Finance", face: "🧮", instructions: "Prepare payroll.", model };
+  await callApi(mira, endpoints.createAgent, target, finance);
+  const settings = `${workspace}/agents/${target.agentId}/settings`;
+
+  await mira.goto(workspace + "/agents");
+  await mira.getByRole("button", { name: "New agent" }).click();
+  await mira.getByLabel("Instructions").fill("Half a thought");
+  await mira.keyboard.press("Escape");
+  await mira.getByRole("button", { name: "Keep editing" }).click();
+  await expect(mira.getByLabel("Instructions")).toHaveValue("Half a thought");
+  await mira.getByRole("button", { name: "Create agent" }).click();
+  await expect(mira.getByLabel("Name", { exact: true })).toBeFocused();
+  await expect(mira.getByText("Enter a name.")).toBeVisible();
+  await mira.getByRole("button", { name: "Cancel" }).click();
+  await confirm(mira, "Leave without saving");
+  await expect(mira.getByRole("dialog")).toHaveCount(0);
+
+  await mira.getByRole("button", { name: "New agent" }).click();
+  await mira.getByLabel("Name", { exact: true }).fill("a");
+  await mira.getByLabel("Name", { exact: true }).fill("");
+  await mira.keyboard.press("Escape");
+  await expect(mira.getByRole("dialog")).toHaveCount(0);
+  await expect(mira.getByRole("alertdialog")).toHaveCount(0);
+
+  await actOn(mira, workspace, "Ana Rivera", "Make admin");
+  await expect(mira.getByText("Ana Rivera is now an admin.")).toBeVisible();
+  await ana.goto(workspace + "/agents");
+  await expect(heading(ana, "Agents")).toBeVisible();
+  await ana
+    .getByRole("main")
+    .getByRole("link", { name: /Finance/u })
+    .click();
+  await ana.getByLabel("Instructions").fill("Written by Ana.");
+  await ana.getByRole("tab", { name: "Versions" }).click();
+  await ana.getByRole("button", { name: "Keep editing" }).click();
+
+  await mira.goto(settings);
+  await mira.getByLabel("Name", { exact: true }).fill("Payroll");
+  await mira.getByRole("button", { name: "Save changes" }).click();
+  await expect(mira.getByText("Changes saved.")).toBeVisible();
+
+  await ana.getByRole("button", { name: "Save changes" }).click();
+  await expect(ana.getByText("Someone else changed this agent")).toBeInViewport();
+  await expect(ana.getByLabel("Instructions")).toHaveValue("Written by Ana.");
+  await ana.getByRole("button", { name: "Save over it" }).click();
+  await expect(ana.getByText("Changes saved.")).toBeVisible();
+  await mira.reload();
+  await expect(mira.getByLabel("Instructions")).toHaveValue("Written by Ana.");
+  await expect(mira.getByLabel("Name", { exact: true })).toHaveValue("Finance");
+
+  await mira.getByLabel("Name", { exact: true }).fill("Payroll");
+  await mira.getByRole("button", { name: "Save changes" }).click();
+  await expect(mira.getByText("Changes saved.")).toBeVisible();
+  await ana.getByLabel("Instructions").fill("Written by Ana again.");
+  await ana.getByRole("button", { name: "Save changes" }).click();
+  await ana.getByRole("button", { name: "Discard my changes" }).click();
+  await expect(ana.getByLabel("Name", { exact: true })).toHaveValue("Payroll");
+  await expect(ana.getByLabel("Instructions")).toHaveValue("Written by Ana.");
+});
+
+test("nothing can be written while an agent is created", async ({ team: { mira, workspace } }) => {
+  await mira.goto(workspace + "/agents");
+  await mira.getByRole("button", { name: "New agent" }).click();
+  await mira.getByLabel("Name", { exact: true }).fill("Finance");
+  await mira.getByLabel("Instructions").fill("First draft");
+  const creating = new Promise<Route>((resolve) => {
+    void mira.route("**/api/workspaces/*/agents/*", resolve, { times: 1 });
+  });
+  await mira.getByRole("button", { name: "Create agent" }).click();
+  await expect(mira.getByLabel("Instructions")).toBeDisabled();
+  await expect(mira.getByLabel("Name", { exact: true })).toBeDisabled();
+  await expect(mira.getByRole("combobox", { name: /^Face:/u })).toBeDisabled();
+  await (await creating).continue();
+  await expect(heading(mira, "Finance")).toBeVisible();
+});
+
+test("changes can be saved after someone else changed the agent and put it back", async ({
+  team: { mira, workspace },
+}) => {
+  const target = { workspaceId: workspaceIn(workspace), agentId: crypto.randomUUID() };
+  const finance = { name: "Finance", face: "🧮", instructions: "Prepare payroll.", model: null };
+  await callApi(mira, endpoints.createAgent, target, finance);
+  await mira.goto(`${workspace}/agents/${target.agentId}/settings`);
+  await mira.getByLabel("Instructions").fill("Written by Mira.");
+
+  const base = { name: "Finance", face: "🧮" };
+  const other = { ...finance, instructions: "Something else.", base: { ...base, version: 1 } };
+  await callApi(mira, endpoints.saveAgent, target, other);
+  await callApi(mira, endpoints.restoreAgent, { ...target, number: "1" }, { base: 2 });
+
+  await mira.getByRole("button", { name: "Save changes" }).click();
+  await expect(mira.getByText("Someone else saved a newer version.")).toBeVisible();
+  await mira.getByRole("button", { name: "Save changes" }).click();
+  await expect(mira.getByText("Changes saved.")).toBeVisible();
+  await mira.reload();
+  await expect(mira.getByLabel("Instructions")).toHaveValue("Written by Mira.");
+});

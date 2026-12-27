@@ -64,10 +64,24 @@ const inputs = (memberId: string, connectionId: string) =>
     ],
     ["addModel", { name: "needs-key" }],
     ["removeModel", { name: "works" }],
-    ["ask", { question: "Who?" }],
+    ["createAgent", { name: "Payroll", face: "🧮", instructions: "Prepare payroll", model: null }],
+    [
+      "saveAgent",
+      {
+        name: "Taken",
+        face: "🧮",
+        instructions: "Taken",
+        model: null,
+        base: { version: 1, name: "Payroll", face: "🧮" },
+      },
+    ],
+    ["restoreAgent", { base: 1 }],
+    ["shareAgent", { userIds: [memberId] }],
+    ["updateAgent", { version: 1 }],
+    ["ask", { agentId: null, question: "Who?" }],
     ["say", { id: randomUUID(), text: "Only 2026" }],
     ["stopRun", { runId: randomUUID() }],
-    ["conversations", { after: null }],
+    ["conversations", { agentId: null, after: null }],
     ["setAskModel", { connectionId, model: "works" }],
     ["setBudget", { budget: { unit: "usd", amount: 20 } }],
   ]);
@@ -94,6 +108,12 @@ async function world() {
   const connectionId = await connectModels(owner, workspaceId);
   await owner.ask(endpoints.setAskModel, { workspaceId }, { connectionId, model: "works" });
   const { conversationId } = await askNew(owner, workspaceId, "Who?");
+  const agentId = randomUUID();
+  await owner.ask(
+    endpoints.createAgent,
+    { workspaceId, agentId },
+    { name: "Payroll", face: "🧮", instructions: "Prepare payroll", model: null },
+  );
   return {
     workspaceId,
     userId: bystander.id,
@@ -104,6 +124,8 @@ async function world() {
     connectionId,
     conversationId,
     position: "1",
+    agentId,
+    number: "1",
   };
 }
 type World = Awaited<ReturnType<typeof world>>;
@@ -186,6 +208,8 @@ const anyParams = {
   connectionId: randomUUID(),
   conversationId: randomUUID(),
   position: "1",
+  agentId: randomUUID(),
+  number: "1",
 };
 
 describe("signed out", () => {

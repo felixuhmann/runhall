@@ -1,0 +1,124 @@
+import type { AgentSummary } from "@company/shared";
+import { useQuery } from "@tanstack/react-query";
+import { Bot, Plus } from "lucide-react";
+import { useState } from "react";
+import { Link, useNavigate } from "react-router";
+import { EmptyState, Loaded } from "@/components/feedback";
+import { AgentFace } from "@/components/names";
+import { NewAgentDialog } from "@/components/new-agent-dialog";
+import { Screen } from "@/components/screen";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Item,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemMedia,
+  ItemTitle,
+} from "@/components/ui/item";
+import { agentPath, agentSettingsPath } from "@/lib/agents";
+import { agentsQuery } from "@/lib/queries";
+import { useShell } from "@/routes/shell";
+
+/** Agents this person can talk to, and for the owner and admins those they can only change. */
+export function Agents() {
+  const { workspace } = useShell();
+  const navigate = useNavigate();
+  const [isAdding, setIsAdding] = useState(false);
+  const newAgent = (
+    <Button
+      size="sm"
+      onClick={() => {
+        setIsAdding(true);
+      }}
+    >
+      <Plus aria-hidden data-icon="inline-start" />
+      New agent
+    </Button>
+  );
+  return (
+    <Screen title="Agents" workspace={workspace.name} actions={newAgent}>
+      <Loaded query={useQuery(agentsQuery(workspace.id))}>
+        {(agents) => {
+          const usable = agents.filter(({ canUse }) => canUse);
+          const others = agents.filter(({ canUse }) => !canUse);
+          return agents.length === 0 ? (
+            <EmptyState
+              icon={Bot}
+              title="No agents yet"
+              body="An agent does one kind of work the way you want it, such as payroll questions or weekly reports. Tell it once how, then talk to it or share it with teammates."
+            />
+          ) : (
+            <>
+              {usable.length > 0 ? <AgentList agents={usable} /> : null}
+              {others.length > 0 ? (
+                // Without a column of its own width, one long word would widen the whole list.
+                <section className="grid grid-cols-1 gap-3">
+                  <div className="grid gap-1">
+                    <h2 className="font-medium">Agents of teammates</h2>
+                    <p className="text-sm text-muted-foreground">
+                      They are not shared with you. As {workspace.role} you can change or delete
+                      them.
+                    </p>
+                  </div>
+                  <AgentList agents={others} />
+                </section>
+              ) : null}
+            </>
+          );
+        }}
+      </Loaded>
+      <NewAgentDialog
+        isOpen={isAdding}
+        onOpenChange={setIsAdding}
+        onCreated={({ id }) => void navigate(agentPath(workspace.id, id))}
+      />
+    </Screen>
+  );
+}
+
+function AgentList({ agents }: { agents: Array<AgentSummary> }) {
+  return (
+    <ItemGroup>
+      {agents.map((agent) => (
+        <div key={agent.id} role="listitem">
+          <AgentItem agent={agent} />
+        </div>
+      ))}
+    </ItemGroup>
+  );
+}
+
+function AgentItem({
+  agent: { id, name, face, job, creator, canUse, isNewer },
+}: {
+  agent: AgentSummary;
+}) {
+  const { me, workspace } = useShell();
+  return (
+    <Item
+      variant="outline"
+      size="xs"
+      render={
+        <Link to={canUse ? agentPath(workspace.id, id) : agentSettingsPath(workspace.id, id)} />
+      }
+    >
+      <ItemMedia>
+        <AgentFace face={face} />
+      </ItemMedia>
+      <ItemContent className="min-w-0">
+        <ItemTitle>
+          <span className="truncate">{name}</span>
+          {isNewer ? <Badge variant="secondary">New version</Badge> : null}
+        </ItemTitle>
+        <ItemDescription>
+          <span className="block truncate">{job}</span>
+        </ItemDescription>
+      </ItemContent>
+      <span className="max-w-32 truncate text-xs text-muted-foreground sm:max-w-48">
+        {creator.userId === me.user.id ? "Made by you" : `Made by ${creator.name}`}
+      </span>
+    </Item>
+  );
+}

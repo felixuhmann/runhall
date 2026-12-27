@@ -19,10 +19,19 @@ import { conversationPath } from "@/lib/ask";
 import { explain, formatAgo } from "@/lib/messages";
 import { conversationsQuery } from "@/lib/queries";
 
-/** What this person asked before, with a mark on what is still working or paused. */
-export function ConversationList({ workspaceId }: { workspaceId: string }) {
+/**
+ * This person's threads with one agent, or with Ask when that is null. A mark shows which are still
+ * working or paused.
+ */
+export function ConversationList({
+  workspaceId,
+  agentId,
+}: {
+  workspaceId: string;
+  agentId: string | null;
+}) {
   const { data, error, isPending, hasNextPage, isFetchingNextPage, fetchNextPage } =
-    useInfiniteQuery(conversationsQuery(workspaceId));
+    useInfiniteQuery(conversationsQuery(workspaceId, agentId));
   const conversations = data?.pages.flatMap((page) => page.conversations) ?? [];
   return (
     <nav aria-label="Your conversations">
@@ -41,10 +50,16 @@ export function ConversationList({ workspaceId }: { workspaceId: string }) {
           <SidebarMenu>
             {isPending ? <SidebarMenuSkeleton /> : null}
             {data && conversations.length === 0 ? (
-              <li className="px-2 py-1 text-sm text-sidebar-foreground/60">No questions yet</li>
+              <li className="px-2 py-1 text-sm text-sidebar-foreground/60">
+                {agentId === null ? "No questions yet" : "No threads yet"}
+              </li>
             ) : null}
             {conversations.map((conversation) => (
-              <Row key={conversation.id} workspaceId={workspaceId} conversation={conversation} />
+              <Row
+                key={conversation.id}
+                to={conversationPath(workspaceId, agentId, conversation.id)}
+                conversation={conversation}
+              />
             ))}
           </SidebarMenu>
           {hasNextPage ? (
@@ -66,13 +81,12 @@ export function ConversationList({ workspaceId }: { workspaceId: string }) {
 }
 
 function Row({
-  workspaceId,
-  conversation: { id, question, status, at },
+  to,
+  conversation: { question, status, at },
 }: {
-  workspaceId: string;
+  to: string;
   conversation: List["conversations"][number];
 }) {
-  const to = conversationPath(workspaceId, id);
   const isActive = useMatch(to) !== null;
   return (
     <SidebarMenuItem>

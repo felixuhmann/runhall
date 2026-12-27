@@ -1,5 +1,8 @@
-import type { Prisma, Transaction } from "@company/db";
+import { enterScope } from "@company/db";
+import type { Prisma, Scope, Transaction } from "@company/db";
 import type { WorkspaceEvent } from "../domain/events.ts";
+import { actorFields } from "./actor-records.ts";
+import { agentRecords } from "./agent-records.ts";
 import { modelRecords } from "./model-records.ts";
 import { pageRecords } from "./page-records.ts";
 import type { Queue } from "./queue.ts";
@@ -26,12 +29,28 @@ const invitationFields = {
  * One workspace's rows inside one transaction. Row-level security also shows a person their
  * memberships elsewhere, so every query here names the workspace.
  */
-export function workspaceRecords(tx: Transaction, workspaceId: string, queue: Queue) {
+export function workspaceRecords(
+  tx: Transaction,
+  scope: Scope & { workspaceId: string },
+  queue: Queue,
+) {
+  const { workspaceId } = scope;
   return {
     pages: pageRecords(tx, workspaceId),
     readRoles: readRoleRecords(tx, workspaceId),
     models: modelRecords(tx, workspaceId),
     runs: runRecords(tx, workspaceId, queue),
+    agents: agentRecords(tx, workspaceId),
+
+    /**
+     * Runs `work` with the access of someone else, whose threads the acting person cannot see. Only
+     * for ending what they no longer may do.
+     */
+    actingAs: async (userId: string, work: () => Promise<void>) => {
+      await enterScope(tx, { userId, workspaceId });
+      await work();
+      await enterScope(tx, scope);
+    },
 
     /** Holds until the transaction ends. Queries after it see what the previous holder committed. */
     lock: async () => {
@@ -58,7 +77,7 @@ export function workspaceRecords(tx: Transaction, workspaceId: string, queue: Qu
     lastEdit: () =>
       tx.workspaceEvent.findFirst({
         where: { workspaceId, kind: "workspace.edited" satisfies WorkspaceEvent["kind"] },
-        select: { createdAt: true, actor: { select: { name: true } } },
+        select: { createdAt: true, actor: { select: actorFields } },
         orderBy: { createdAt: "desc" },
       }),
 
@@ -93,8 +112,14 @@ export function workspaceRecords(tx: Transaction, workspaceId: string, queue: Qu
         select: memberFields,
       }),
 
-    addMember: (userId: string, role: Prisma.MembershipCreateManyInput["role"]) =>
-      tx.membership.create({ data: { workspaceId, userId, role }, select: memberFields }),
+    /** Someone who returns still has the row that names them. */
+    addMember: async (userId: string, role: Prisma.MembershipCreateManyInput["role"]) => {
+      await tx.actor.createMany({
+        data: { workspaceId, id: userId, kind: "person", userId },
+        skipDuplicates: true,
+      });
+      return tx.membership.create({ data: { workspaceId, userId, role }, select: memberFields });
+    },
 
     setRole: (userId: string, role: Prisma.MembershipCreateManyInput["role"]) =>
       tx.membership.update({
