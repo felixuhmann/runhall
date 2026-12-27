@@ -433,9 +433,15 @@ describe("tool results saved after a step", () => {
       ],
     },
   ]);
-  const result: RunEvent = {
-    kind: "result",
-    content: { step: 2, toolCallId: "delegate", tool: "delegate", output: "Handed over." },
+  const result = {
+    kind: "result" as const,
+    content: {
+      step: 2,
+      toolCallId: "delegate",
+      tool: "delegate",
+      output: "Handed over.",
+      waitsFor: null,
+    },
   };
   const report: RunEvent = {
     kind: "results",

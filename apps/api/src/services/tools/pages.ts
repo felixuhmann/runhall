@@ -21,6 +21,7 @@ import { reads } from "./tool.ts";
 export const pageTools = {
   search_pages: reads({
     offered: () => true,
+    setting: { title: "Search pages", about: "Finds pages by the words in them." },
     description:
       "Finds pages whose title or text contains every word of the query, or any of several with or between them. Best match first. It matches words and their English forms, not meaning.",
     input: searchPagesTool.input,
@@ -41,6 +42,7 @@ export const pageTools = {
   }),
   read_page: reads({
     offered: () => true,
+    setting: { title: "Read pages", about: "Opens the pages it has access to." },
     description:
       "Returns the text of a page, who can open it, the parent page it stands below and the related pages its text links to. A long page comes in parts. A link to another page looks like [Title](page:ID), or <page:ID> without its title.",
     input: readPageTool.input,
@@ -65,6 +67,7 @@ export const pageTools = {
   }),
   read_step: reads({
     offered: () => true,
+    setting: null,
     description:
       "Returns an earlier step of this conversation as it was, by its number. Use it when a summary has replaced the step and you need its exact words.",
     input: readStepTool.input,

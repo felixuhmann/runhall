@@ -18,7 +18,7 @@ import type { Reader } from "../repositories/database.ts";
 import type { Delivery } from "../repositories/queue.ts";
 import type { Claim } from "../repositories/run-records.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
-import { settleCalls } from "./calls.ts";
+import { placeOf, settleCalls } from "./calls.ts";
 import { deliver, transition } from "./tasks.ts";
 import { toolsFor } from "./tools/registry.ts";
 import { logFailure } from "./failure-log.ts";
@@ -59,16 +59,18 @@ interface Work {
   isTooLong: boolean;
 }
 
+/** Returns true when the run cannot pause yet, because an allowed call has to run first. */
 async function pause(work: Work, reason: Reason, isCutOff = false) {
-  await enterAs(work.runtime.database, work.job.workspaceId, work.reader, async ({ records }) => {
-    await transition(
+  const { runtime, job, reader, claim } = work;
+  return enterAs(runtime.database, job.workspaceId, reader, async ({ records }) => {
+    const outcome = await transition(
       records,
-      work.job.conversationId,
-      () => records.runs.pause(work.claim, reason, isCutOff),
-      ({ count }) => count > 0,
+      job.conversationId,
+      () => records.runs.pause(claim, reason, isCutOff),
+      (it) => it === "paused",
     );
+    return outcome === "due";
   });
-  return false;
 }
 
 /** Waits longer after each try. Returns false when there is nothing to come back to. */
@@ -97,15 +99,21 @@ async function nextRequest(work: Work): Promise<boolean> {
   const { workspaceId, runId } = job;
   const run = asReader(work);
 
-  const { thread, agent } = await run(async (runs) => ({
-    thread: await runs.thread(claim.conversationId),
-    agent: await runs.agentOf(runId),
-  }));
+  const { thread, agent, open } = await enterAs(
+    runtime.database,
+    workspaceId,
+    reader,
+    async ({ records: { runs, requests } }) => ({
+      thread: await runs.thread(claim.conversationId),
+      agent: await runs.agentOf(runId),
+      open: {
+        pending: await runs.pending(runId),
+        due: await requests.due(claim.conversationId),
+      },
+    }),
+  );
   const agentId = thread?.agent?.id ?? null;
-  if (
-    agentId &&
-    !(await settleCalls({ ...work, agentId }, await run((runs) => runs.pending(runId))))
-  ) {
+  if (agentId && !(await settleCalls({ ...work, agentId }, open))) {
     return false;
   }
   const found = await findModel(runtime, reader, workspaceId, thread?.model ?? null);
@@ -115,7 +123,8 @@ async function nextRequest(work: Work): Promise<boolean> {
   const { ask } = found;
   // The last look before the request, so that nothing more goes out after Stop, without access or
   // to a model that was removed.
-  const last = await run(async (runs) => {
+  const last = await enterAs(runtime.database, workspaceId, reader, async ({ records }) => {
+    const { runs, requests, toolRules } = records;
     if (!(await runs.holds(claim))) {
       return null;
     }
@@ -128,7 +137,13 @@ async function nextRequest(work: Work): Promise<boolean> {
       picked: (await runs.thread(claim.conversationId))?.model,
       saved,
       noteVersion,
+      // Someone can allow a call after the ones above were settled.
+      isCallDue: (await requests.due(claim.conversationId)).length > 0,
       note: await runs.noteOf(runId),
+      allowed: {
+        saved: agentId ? await toolRules.of(agentId) : { rules: [], grants: [] },
+        place: await placeOf(records, reader, claim.conversationId),
+      },
       // Where several people write, the model has to know who said what.
       names: agent ? await runs.names(namedIn(saved)) : undefined,
     };
@@ -137,7 +152,7 @@ async function nextRequest(work: Work): Promise<boolean> {
     return false;
   }
   const { saved, note } = last;
-  if (!last.picked || !isSame(last.picked, ask.picked)) {
+  if (last.isCallDue || !last.picked || !isSame(last.picked, ask.picked)) {
     return true;
   }
   const own = saved.filter((row) => row.runId === runId);
@@ -196,7 +211,7 @@ async function nextRequest(work: Work): Promise<boolean> {
           instructions: instructions.text,
           ...(isLast
             ? { messages: [...messages, { role: "user", content: LAST_STEP }] }
-            : { messages, tools: toolsFor({ ...work, agentId }) }),
+            : { messages, tools: toolsFor({ ...work, agentId }, last.allowed) }),
         }),
   });
 

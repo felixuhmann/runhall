@@ -2,10 +2,12 @@ import { z } from "zod";
 import {
   agent,
   agentSummary,
+  agentTool,
   agentVersion,
   connectionResult,
   createAgentInput,
   setAgentRolesInput,
+  setAgentToolInput,
   modelInput,
   offeredModel,
   askInput,
@@ -19,6 +21,7 @@ import {
   conversationsInput,
   createPageInput,
   createWorkspaceInput,
+  decideInput,
   editWorkspaceInput,
   installation,
   invitation,
@@ -39,6 +42,8 @@ import {
   people,
   personNote,
   readRole,
+  requestCard,
+  requestContent,
   restoreAgentInput,
   restoreRevisionInput,
   rewriteInput,
@@ -81,6 +86,7 @@ const workspacePath = "/api/workspaces/:workspaceId";
 const pagePath = `${workspacePath}/pages/:pageId` as const;
 const readRolePath = `${workspacePath}/roles/:roleId` as const;
 const conversationPath = `${workspacePath}/conversations/:conversationId` as const;
+const requestPath = `${workspacePath}/requests/:requestId` as const;
 const agentPath = `${workspacePath}/agents/:agentId` as const;
 const connectionPath = `${workspacePath}/models/:connectionId` as const;
 
@@ -346,6 +352,24 @@ export const endpoints = {
     input: setAgentRolesInput,
     output: agent,
   },
+  /** The tools whose rule people can change. */
+  agentTools: {
+    method: "GET",
+    path: `${agentPath}/tools`,
+    input: nothing,
+    output: z.array(agentTool),
+  },
+  /**
+   * For whoever can edit the agent. It adds no version and applies from the next step. Answers
+   * `invalid` for a tool or rule that is not a choice, and `changed_elsewhere` when the rule is no
+   * longer `base`.
+   */
+  setAgentTool: {
+    method: "PUT",
+    path: `${agentPath}/tools/:tool`,
+    input: setAgentToolInput,
+    output: z.array(agentTool),
+  },
   /** Moves the caller to this version, never back to an older one. Its creator always has the newest. */
   updateAgent: {
     method: "POST",
@@ -402,7 +426,7 @@ export const endpoints = {
    * earlier runs only when a run has begun or ended. Its ID is the position of the last event.
    * `Last-Event-ID` resumes after that position. The stream of a shared thread goes on while nothing
    * runs, because someone else can write. Every stream ends with the session or the caller's access,
-   * and others with their run.
+   * and others once neither a run nor a card is open.
    */
   conversationStream: {
     method: "GET",
@@ -423,6 +447,27 @@ export const endpoints = {
     path: `${conversationPath}/messages`,
     input: sayInput,
     output: conversation,
+  },
+  /** What a card asks or wants to do. It never changes. */
+  requestContent: {
+    method: "GET",
+    path: requestPath,
+    input: nothing,
+    output: requestContent,
+  },
+  /**
+   * The first decision counts. Everyone after it gets the card as it was decided, also whoever sends
+   * the same decision again. Whoever sees the card decides, in the thread whose agent asked or in one
+   * that it works for. Answers `invalid` when the decision does not fit the card, and
+   * `forbidden` for Always from someone who cannot use the agent.
+   */
+  decide: { method: "POST", path: requestPath, input: decideInput, output: requestCard },
+  /** Takes back what the decision on this card allowed for a thread or always, and nothing else. */
+  askAgain: {
+    method: "POST",
+    path: `${requestPath}/ask-again`,
+    input: nothing,
+    output: requestCard,
   },
   stopTask: {
     method: "POST",

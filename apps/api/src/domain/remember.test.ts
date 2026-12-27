@@ -42,6 +42,7 @@ const result = (stepAt: number, revision: number, tool = "remember"): RunEvent =
     toolCallId: "call",
     tool,
     output: { isSaved: true, revision, text: "Saved. Quokka" },
+    waitsFor: null,
   },
 });
 

@@ -8,8 +8,10 @@ import { noteRecords } from "./note-records.ts";
 import { pageRecords } from "./page-records.ts";
 import type { Queue } from "./queue.ts";
 import { readRoleRecords } from "./read-role-records.ts";
+import { requestRecords } from "./request-records.ts";
 import { taskRecords } from "./task-records.ts";
 import { threadReader } from "./thread-reader.ts";
+import { toolRuleRecords } from "./tool-rule-records.ts";
 import { runRecords } from "./run-records.ts";
 
 export type WorkspaceRecords = ReturnType<typeof workspaceRecords>;
@@ -57,13 +59,21 @@ export function workspaceRecords(
     models: modelRecords(tx, workspaceId),
     runs: runRecords(tx, workspaceId, queue),
     tasks: taskRecords(tx, workspaceId, queue),
-    /** Stop and Continue follow task edges. Each child may have a different reader. */
-    asThreadReader: async (conversationId: string, work: () => Promise<void>) => {
+    requests: requestRecords(tx, workspaceId),
+    toolRules: toolRuleRecords(tx, workspaceId),
+    /**
+     * Stop and Continue follow task edges, and a decision a card that the acting person sees. Each
+     * thread may have a different reader. Null when the thread is gone.
+     */
+    asThreadReader: async <T>(
+      conversationId: string,
+      work: () => Promise<T>,
+    ): Promise<T | null> => {
       const reader = await threadReader(tx, conversationId);
       if (!reader) {
-        return;
+        return null;
       }
-      await as(
+      return as(
         "userId" in reader
           ? { workspaceId, userId: reader.userId, actorId: reader.signsAs ?? reader.userId }
           : { workspaceId, ...reader },

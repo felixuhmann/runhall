@@ -13,7 +13,7 @@ import { pickedModel, unlessModelRemoved } from "./picked-model.ts";
 import type { PickedModel } from "./picked-model.ts";
 import type { Queue } from "./queue.ts";
 
-interface RunKey {
+export interface RunKey {
   conversationId: string;
   runId: string;
 }
@@ -184,6 +184,12 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
       where: { workspaceId, conversationId, kind: { in: kinds }, position: { gt: position } },
     })) > 0;
 
+  /** Someone allowed a call that has not run. It must not wait for the next message. */
+  const isCallDue = async (conversationId: string) =>
+    (await tx.request.count({
+      where: { workspaceId, conversationId, state: "allowed", result: { equals: Prisma.DbNull } },
+    })) > 0;
+
   const addUsage = async (request: Pick<Step, "cost" | "tokens">) => {
     await modelRecords(tx, workspaceId).addUsage(request.cost ?? 0, tokensOf(request));
   };
@@ -226,7 +232,22 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
       );
       return calls
         .filter((it) => !done.has(it.toolCallId))
-        .map((it) => ({ ...it, step: row.position }));
+        .map((it) => ({ ...it, step: row.position, seen: step.content.seen }));
+    },
+
+    /** The cards that were decided or closed after this position. */
+    decidedSince: async (conversationId: string, position: number) => {
+      const rows = await tx.event.findMany({
+        where: {
+          workspaceId,
+          conversationId,
+          kind: { in: ["decided", "closed"] },
+          position: { gt: position },
+        },
+      });
+      return rows
+        .map(readEvent)
+        .flatMap(({ content }) => ("requestId" in content ? [content.requestId] : []));
     },
 
     /** Without what was said about a note, because others can read the answer later. */
@@ -372,12 +393,16 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
       return found?.version ?? null;
     },
 
-    /** Also includes finished callers whose tasks are still open. */
+    /** Also includes finished runs whose tasks or cards are still open. */
     openWith: async (agentId: string): Promise<Array<RunKey>> => {
       const runs = await tx.run.findMany({
         where: {
           workspaceId,
-          OR: [{ status: { in: OPEN } }, { tasks: { some: { reportedAt: null } } }],
+          OR: [
+            { status: { in: OPEN } },
+            { tasks: { some: { reportedAt: null } } },
+            { requests: { some: { state: "open" } } },
+          ],
           conversation: { agentId },
         },
         select: { id: true, conversationId: true },
@@ -426,6 +451,7 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
           shared: boolean;
           starter: string;
           isYours: boolean;
+          isWaiting: boolean;
           status: RunStatus;
           at: Date;
         }>
@@ -433,6 +459,9 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
         SELECT c."id", left(first."content"->>'text', ${QUESTION_START}) AS "question",
           c."private_to" IS NULL AS "shared", coalesce(u."name", s."name", '') AS "starter",
           c."started_by" = ${userId}::uuid AS "isYours",
+          EXISTS (SELECT 1 FROM "request" q WHERE q."workspace_id" = c."workspace_id" AND q."state" = 'open'
+            AND q."id" IN (SELECT t."request_id" FROM "request_thread" t
+              WHERE t."workspace_id" = c."workspace_id" AND t."conversation_id" = c."id")) AS "isWaiting",
           CASE WHEN r.status = 'complete' AND EXISTS (SELECT 1 FROM task t
             WHERE t.workspace_id = c.workspace_id AND t.caller_conversation_id = c.id AND t.reported_at IS NULL)
             THEN 'running' ELSE r."status"::text END AS status, last."created_at" AS "at"
@@ -611,9 +640,9 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
     },
 
     /**
-     * An answer completes the run unless the person said something it did not see. Returns whether
-     * there is more to do. If the note that the request showed was cleared since, it saves none of
-     * its words either.
+     * An answer completes the run unless a person said or decided something it did not see, or
+     * allowed a call that has not run. Returns whether there is more to do. If the note that the
+     * request showed was cleared since, it saves none of its words either.
      */
     saveStep: async (claim: Claim, step: Step, isAnswer: boolean, note: NoteKey | null) => {
       if (!(await finishStep(claim))) {
@@ -623,7 +652,10 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
         note !== null &&
         step.note !== null &&
         !(await noteRecords(tx, workspaceId).holds(note, step.note));
-      const isComplete = isAnswer && !(await hasAfter(["message", "results"], claim, step.seen));
+      const isComplete =
+        isAnswer &&
+        !(await hasAfter(["message", "results", "decided"], claim, step.seen)) &&
+        !(await isCallDue(claim.conversationId));
       if (isComplete) {
         await tx.run.updateMany({ where: held(claim), data: { status: "complete" } });
       }
@@ -641,12 +673,25 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
       return isHeld;
     },
 
-    /** Keeps the draft, which shows how far the step came. */
-    pause: (claim: Claim, reason: Reason, isCutOff: boolean) =>
-      tx.run.updateMany({
+    /**
+     * Keeps the draft, which shows how far the step came. Returns `due` and changes nothing when an
+     * allowed call has to run first, because a paused run waits for a person.
+     */
+    pause: async (claim: Claim, reason: Reason, isCutOff: boolean) => {
+      const { count } = await tx.run.updateMany({
         where: held(claim),
-        data: { status: "paused", reason, ...(isCutOff && { cutOff: true }) },
-      }),
+        // Changing the row takes its lock, so that a decision comes before this or after it.
+        data: { claim: claim.claim, ...(isCutOff && { cutOff: true }) },
+      });
+      if (count === 0) {
+        return "lost";
+      }
+      if (await isCallDue(claim.conversationId)) {
+        return "due";
+      }
+      await tx.run.updateMany({ where: held(claim), data: { status: "paused", reason } });
+      return "paused";
+    },
 
     /** A paused run stays, because someone can still continue it, unless `from` names it too. */
     stop: async (

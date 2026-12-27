@@ -1,10 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { pauseReason, run as runContract } from "@company/shared";
+import { run as runContract, waitReason } from "@company/shared";
+import { STOPPED } from "../domain/request.ts";
 import { replyOf } from "../domain/run.ts";
 import { stateOf } from "../domain/task.ts";
 import type { Reports } from "../domain/task.ts";
 import type { ThreadJob } from "../repositories/queue.ts";
 import { OPEN } from "../repositories/run-records.ts";
+import type { RunKey } from "../repositories/run-records.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { enterAs } from "./gate.ts";
 import { Problem } from "./problem.ts";
@@ -57,7 +59,7 @@ export async function transition<T>(
   return result;
 }
 
-async function settleTask({ tasks, runs }: WorkspaceRecords, conversationId: string) {
+async function settleTask({ tasks, runs, requests }: WorkspaceRecords, conversationId: string) {
   const edge = await tasks.of(conversationId);
   if (!edge || edge.endedAt) {
     return;
@@ -67,7 +69,12 @@ async function settleTask({ tasks, runs }: WorkspaceRecords, conversationId: str
     return;
   }
   const { run } = latest;
-  const next = stateOf(run, edge.agentId, await tasks.open(conversationId));
+  const next = stateOf(
+    run,
+    edge.agentId,
+    await tasks.open(conversationId),
+    await requests.isOpen(conversationId),
+  );
   if (
     edge.state === next.state &&
     edge.waitingFor === next.waitingFor &&
@@ -118,7 +125,7 @@ async function wake(
       content.waiting.push({
         ...named,
         agent: task.waitingAgentId ?? task.agentId,
-        reason: pauseReason.parse(task.waitingFor),
+        reason: waitReason.parse(task.waitingFor),
       });
     } else {
       const state = task.conversationId && task.state === "complete" ? "complete" : "stopped";
@@ -186,7 +193,44 @@ export async function deliver({ database }: Runtime, { workspaceId, conversation
   });
 }
 
-/** Needs the exclusive workspace lock. No descendant can start a task or wake while we walk down. */
+/**
+ * Nobody decides any more, and a call that someone allowed does not run. Needs the lock on `run`.
+ * The history says so, because the agent was told that both would come.
+ */
+async function closeRequests({ requests, runs }: WorkspaceRecords, run: RunKey) {
+  const closed = await requests.close(run.conversationId);
+  for (const { id, step, call, tool } of closed) {
+    const content = { requestId: id, step, call, tool, because: "stopped" as const };
+    await runs.append(run, { kind: "closed", content });
+  }
+  return closed.length > 0;
+}
+
+/** An allowed call that Stop came before never runs, also not in a later run. */
+async function dropDueCalls({ requests, runs }: WorkspaceRecords, run: RunKey) {
+  for (const due of await requests.due(run.conversationId)) {
+    const { id: requestId, step, call, toolCallId, tool, decidedBy: by } = due;
+    if (by && (await requests.finish(requestId, STOPPED, false))) {
+      const content = {
+        requestId,
+        step,
+        call,
+        toolCallId,
+        tool,
+        by,
+        hasRun: false,
+        output: STOPPED,
+      };
+      await runs.append(run, { kind: "made", content });
+    }
+  }
+}
+
+/**
+ * Needs the exclusive workspace lock. No descendant can start a task or wake while we walk down.
+ * The cards of tasks close with them. Those of an ordinary thread stay, because its run has usually
+ * ended by then.
+ */
 export async function stopTree(
   records: WorkspaceRecords,
   conversationId: string,
@@ -198,14 +242,16 @@ export async function stopTree(
     if (!run || (runId && run.id !== runId)) {
       return [];
     }
+    const key = { conversationId: id, runId: run.id };
+    const edge = runId ? await tasks.of(id) : null;
+    await dropDueCalls(records, key);
+    const isClosed =
+      (!runId || (edge !== null && !edge.endedAt)) && (await closeRequests(records, key));
     const children = await tasks.stop(id);
     const finished = await tasks.open(id);
     await tasks.report(finished.map((it) => it.id));
     await transition(records, id, () =>
-      runs.stop(
-        { conversationId: id, runId: run.id },
-        children.length || finished.length ? [...OPEN, "complete"] : OPEN,
-      ),
+      runs.stop(key, children.length || finished.length || isClosed ? [...OPEN, "complete"] : OPEN),
     );
     return children.flatMap((it) => it.conversationId ?? []);
   };
