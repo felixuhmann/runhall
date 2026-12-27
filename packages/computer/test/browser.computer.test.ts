@@ -281,7 +281,7 @@ describe.concurrent("browser", () => {
           "",
         );
       }, 5000);
-      expect((await computer.call("POST", "/sleep")).status).toBe(204);
+      await computer.goToSleep();
     },
   );
 
@@ -434,7 +434,7 @@ describe.concurrent("browser", () => {
       return (await open(computer, "a", "/account")).text;
     };
     await open(computer, "a", "/welcome");
-    expect((await computer.call("POST", "/sleep")).status).toBe(204);
+    await computer.goToSleep();
     await computer.sleeps();
     expect(await account()).toContain("session=1; dated=1");
 

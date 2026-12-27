@@ -67,14 +67,14 @@ test("wake", { timeout: 300_000 }, async ({ createComputer }) => {
   for (let round = 0; round < 7; round += 1) {
     const computer = await createComputer();
     cold.push(await timed(() => isAwake(computer)));
-    await computer.call("POST", "/sleep");
+    await computer.goToSleep();
     await computer.sleeps();
     start.push(await timed(computer.wake));
     await isAwake(computer);
     page.push(
       await timed(() => computer.usePage("a", { action: "open", url: "data:text/html,<h1>Hi" })),
     );
-    await computer.call("POST", "/sleep");
+    await computer.goToSleep();
     await computer.sleeps();
     warm.push(await timed(() => isAwake(computer)));
     await computer.remove();

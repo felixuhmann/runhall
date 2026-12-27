@@ -113,7 +113,7 @@ describe.concurrent("takeover", () => {
     });
     mira.socket.close();
     await mira.closed;
-    expect((await computer.call("POST", "/sleep")).status).toBe(204);
+    await computer.goToSleep();
     await computer.sleeps();
   });
 
@@ -132,7 +132,7 @@ describe.concurrent("takeover", () => {
       message: expect.stringContaining("closed"),
     });
     expect(await textOf(computer)).toContain("no open page");
-    expect((await computer.call("POST", "/sleep")).status).toBe(204);
+    await computer.goToSleep();
   });
 
   test("a busy tab tells a reader to try reading again", async ({ createComputer }) => {
@@ -276,7 +276,7 @@ describe.concurrent("takeover", () => {
     const welcome = await textOf(computer);
     expect(welcome).toContain("Welcome");
     expect(welcome).not.toContain("hunter2");
-    expect((await computer.call("POST", "/sleep")).status).toBe(204);
+    await computer.goToSleep();
     await computer.sleeps();
     await computer.startSite();
     await open(computer, "/account");
