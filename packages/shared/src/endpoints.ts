@@ -22,6 +22,7 @@ import {
   mentions,
   pickedModel,
   budget,
+  personBudget,
   changeRoleInput,
   completeInput,
   commandNow,
@@ -276,6 +277,20 @@ export const endpoints = {
     input: nothing,
     output: nothing,
   },
+  /** For the owner, admins and the person. */
+  personBudget: {
+    method: "GET",
+    path: `${workspacePath}/members/:userId/budget`,
+    input: nothing,
+    output: personBudget,
+  },
+  /** Null means no limit. For the owner and admins, also about themselves. */
+  setPersonBudget: {
+    method: "PUT",
+    path: `${workspacePath}/members/:userId/budget`,
+    input: z.object({ budget: budget.nullable() }),
+    output: personBudget,
+  },
   /** Emails the member a link to choose a new password. The caller never sees it. */
   sendPasswordReset: {
     method: "POST",
@@ -399,7 +414,7 @@ export const endpoints = {
   },
   /**
    * Changes a passage as asked, with the default model, and saves nothing. Answers `no_model`,
-   * `budget_used_up` or `model_failed` when there is no new text.
+   * `budget_used_up`, `weekly_budget_used_up` or `model_failed` when there is no new text.
    */
   rewriteText: {
     method: "POST",

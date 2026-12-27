@@ -149,7 +149,7 @@ async function nextRequest(work: Work): Promise<boolean> {
       return false;
     }
   }
-  const found = await findModel(runtime, reader, workspaceId, thread.model);
+  const found = await findModel(runtime, reader, workspaceId, thread.model, agent.forId);
   if ("refusal" in found) {
     return pause(work, found.refusal);
   }

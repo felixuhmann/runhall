@@ -153,6 +153,7 @@ model Membership {
   attempts    OAuthAttempt[]
   computers   Computer[]
   recordings  Recording[]
+  budget      PersonBudget?
 
   @@id([workspaceId, userId])
   @@index([userId])
@@ -535,6 +536,20 @@ enum BudgetUnit {
   tokens
 
   @@map("budget_unit")
+}
+
+/// What everything that counts for a person may use in a week, from Monday in UTC. Without a row
+/// nothing limits them. Beside the membership, because every member may read that one.
+model PersonBudget {
+  workspaceId String     @map("workspace_id") @db.Uuid
+  personId    String     @map("person_id") @db.Uuid
+  unit        BudgetUnit
+  amount      Float
+
+  member Membership @relation(fields: [workspaceId, personId], references: [workspaceId, userId], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([workspaceId, personId])
+  @@map("person_budget")
 }
 
 /// What endpoints reported on one day, in UTC. A row outlives the agent, the membership, the provider

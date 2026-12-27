@@ -70,6 +70,12 @@ const actions = {
       { workspaceId, connectionId },
       { budget: { unit: "usd", amount: 20 } },
     ),
+  setPersonBudget: (actor: Person, workspaceId: string) =>
+    actor.call(
+      endpoints.setPersonBudget,
+      { workspaceId, userId: other.id },
+      { budget: { unit: "usd", amount: 20 } },
+    ),
   transfer: (actor: Person, workspaceId: string) =>
     actor.call(endpoints.transferOwnership, { workspaceId }, { userId: other.id }),
   delete: (actor: Person, workspaceId: string) =>
@@ -86,6 +92,7 @@ const every: Array<ActionName> = [
   "remove",
   "sendReset",
   "setBudget",
+  "setPersonBudget",
   "transfer",
   "delete",
 ];

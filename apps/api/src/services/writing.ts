@@ -51,7 +51,7 @@ interface Place {
   signal: AbortSignal;
 }
 
-/** Counts for the writer, and toward the budget of the provider like the work of agents. */
+/** Counts for the writer, toward their budget and that of the provider, like the work of agents. */
 async function write(
   runtime: Runtime,
   actor: Actor,
@@ -63,7 +63,7 @@ async function write(
   const { workspaceId, signal } = place;
   // Everyone who can read a page can write in it.
   await readPage(runtime, actor, place);
-  const found = await findDefaultModel(runtime, { userId: actor.id }, workspaceId);
+  const found = await findDefaultModel(runtime, actor.id, workspaceId);
   if ("refusal" in found) {
     return found;
   }

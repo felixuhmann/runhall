@@ -140,6 +140,13 @@ const usage = (workspaceId: string, personId: string, agentId: string | null = n
   tokensWithoutPrice: 0,
 });
 
+const personBudget = (workspaceId: string, personId: string) => ({
+  workspaceId,
+  personId,
+  unit: "usd" as const,
+  amount: 20,
+});
+
 /** Runs as the role that owns the tables, past every policy. */
 const unrestricted = <T>(work: (tx: Transaction) => Promise<T>) =>
   db.$transaction(async (tx) => {
@@ -385,6 +392,7 @@ beforeAll(async () => {
     });
     await tx.oAuthAttempt.create({ data: { ...grant, digest: "digest", expiresAt: new Date() } });
     await tx.modelUsage.create({ data: usage(juniper, jay) });
+    await tx.personBudget.create({ data: personBudget(juniper, jay) });
     const role = { workspaceId: juniper, roleId: randomUUID() };
     await tx.readRole.create({ data: { workspaceId: juniper, id: role.roleId, name: "Finance" } });
     await tx.readRoleMember.createMany({ data: { ...role, userId: jay } });
@@ -988,6 +996,53 @@ describe("what a workspace used", () => {
     await add({});
     await expect(add({ connectionName: "Renamed" })).rejects.toThrow(/Unique constraint/u);
     await add({ model: "other" });
+  });
+});
+
+describe("the budget of a person", () => {
+  it("is for the owner and admins to set, and for its person to see", async () => {
+    const [ana, kim, leo] = [await person(), await person(), await person()];
+    const team = await workspace(mira);
+    const inTeam = (userId: string) => ({ userId, workspaceId: team });
+    await inScope(db, inTeam(mira), async (tx) => {
+      await addMembers(tx, team, [
+        { userId: ana, role: "admin" },
+        { userId: kim, role: "member" },
+        { userId: leo, role: "member" },
+      ]);
+      await tx.personBudget.create({ data: personBudget(team, mira) });
+    });
+    const helpdesk = await publicAgent(inTeam(mira));
+    const asHelpdesk = { workspaceId: team, agentId: helpdesk, privateTo: kim };
+    await inScope(db, inTeam(ana), (tx) =>
+      tx.personBudget.createMany({ data: personBudget(team, kim) }),
+    );
+
+    const where = { workspaceId: team };
+    const counts = (scope: Parameters<typeof inScope>[1]) =>
+      inScope(db, scope, async (tx) => [
+        await tx.personBudget.count({ where }),
+        (await tx.personBudget.updateMany({ where, data: { amount: 5 } })).count,
+      ]);
+    await expect(counts(inTeam(mira))).resolves.toEqual([2, 2]);
+    await expect(counts(inTeam(ana))).resolves.toEqual([2, 2]);
+    await expect(counts(inTeam(kim))).resolves.toEqual([1, 0]);
+    await expect(counts(inTeam(leo))).resolves.toEqual([0, 0]);
+    await expect(counts(asHelpdesk)).resolves.toEqual([0, 0]);
+    await expect(counts({ userId: mira, workspaceId: forma })).resolves.toEqual([0, 0]);
+    for (const scope of [inTeam(leo), asHelpdesk, { userId: mira, workspaceId: forma }]) {
+      await expect(
+        inScope(db, scope, (tx) => tx.personBudget.createMany({ data: personBudget(team, leo) })),
+      ).rejects.toThrow(/row-level security/u);
+      await expect(
+        inScope(db, scope, (tx) => tx.personBudget.deleteMany({ where })),
+      ).resolves.toEqual({ count: 0 });
+    }
+
+    await inScope(db, inTeam(kim), (tx) =>
+      tx.membership.deleteMany({ where: { workspaceId: team, userId: kim } }),
+    );
+    await expect(counts(inTeam(ana))).resolves.toEqual([1, 1]);
   });
 });
 

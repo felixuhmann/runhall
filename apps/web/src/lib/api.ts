@@ -12,9 +12,9 @@ interface Endpoint<Path extends string, Input extends z.ZodType, Output extends 
 /**
  * A request the server turned down. `error` is the contract's code or Better Auth's. `agents` names
  * the agents that keep a role from being deleted, and `people` the teammates who cannot open the
- * thread of words for them. `requests` has the titles of the cards that keep a thread from settling.
- * `detail` says what is wrong with a skill, and `provider` whose budget is used up. `blocked` is the
- * thread below a task that needs another model.
+ * thread of words for them, or the one who has used their budget. `requests` has the titles of the
+ * cards that keep a thread from settling. `detail` says what is wrong with a skill, and `provider`
+ * whose budget is used up. `blocked` is the thread below a task that needs another model.
  */
 export class Refusal extends Error {
   readonly error: string;
@@ -58,7 +58,7 @@ export function agentsOf(error: unknown): Array<string> {
   return refusal.extend({ agents: z.array(z.string()) }).safeParse(error).data?.agents ?? [];
 }
 
-/** The teammates who cannot open a thread, when that is why words for them were refused. */
+/** The teammates who cannot open a thread, or the one who has used their budget. */
 export function peopleOf(error: unknown): Array<string> {
   return refusal.extend({ people: z.array(z.string()) }).safeParse(error).data?.people ?? [];
 }

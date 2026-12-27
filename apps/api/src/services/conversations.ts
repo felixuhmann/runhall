@@ -8,6 +8,7 @@ import type {
   SayInput,
   Mention,
   MentionChoice,
+  PauseReason,
   StepResults,
   StopInput,
 } from "@company/shared";
@@ -194,7 +195,8 @@ export async function ask(
     { userId: actor.id },
     workspaceId,
     model ?? agent.model,
-    mention?.kind === "person",
+    // A thread that opens with words for a teammate keeps this model and asks it nothing.
+    mention?.kind === "person" ? null : actor.id,
   );
   await database.queue.ready();
   return enter(database, { ...request, lock: "shared" }, async (entry) => {
@@ -254,16 +256,21 @@ export async function ask(
   });
 }
 
+const isForPerson = (reason: PauseReason) =>
+  typeof reason === "object" && reason.kind === "weekly_budget_used_up";
+
 /**
- * Under the thread lock, check the owner's model and budget without leaving this transaction. A
- * thread without a model takes the one that comes along, and so does one that `mayChange` it.
+ * Under the thread lock, check the model and both budgets without leaving this transaction, for work
+ * that counts for `personId`. A thread without a model takes the one that comes along, and so does
+ * one that paused for a `reason` that allows it.
  */
 async function checkAllowed(
   runtime: Runtime,
   { records, workspace }: Entry,
   conversationId: string,
+  personId: string,
   model?: PickedModel,
-  mayChange = false,
+  reason: PauseReason | null = null,
 ) {
   const { runs } = records;
   const current = (await runs.thread(conversationId))?.model;
@@ -272,15 +279,24 @@ async function checkAllowed(
     throw new Problem("model_removed");
   }
   const found = await records.actingAs(workspace.ownerId, () =>
-    openModel(runtime, records.models, workspace.id, picked),
+    openModel(runtime, records.models, workspace.id, picked, personId),
   );
   if ("refusal" in found) {
-    throw refuse(found.refusal);
+    const { refusal } = found;
+    // A paused thread goes on once when the budget of its person is what stops it now, or no longer.
+    // The worker pauses it again for the current reason, which decides whether another model helps.
+    if (
+      reason === null ||
+      typeof refusal === "string" ||
+      isForPerson(refusal) === isForPerson(reason)
+    ) {
+      throw refuse(refusal);
+    }
   }
   if (current && isSame(current, picked)) {
     return;
   }
-  if (current && !mayChange) {
+  if (current && !mayChangeModel(reason)) {
     throw new Problem("changed_elsewhere");
   }
   if (!(await runs.pickModel(conversationId, picked))) {
@@ -296,7 +312,7 @@ async function continuePaused(
   words: Parameters<WorkspaceRecords["runs"]["continue"]>[1],
   model?: PickedModel,
 ) {
-  await checkAllowed(runtime, entry, conversationId, model, mayChangeModel(run.reason));
+  await checkAllowed(runtime, entry, conversationId, run.forId, model, run.reason);
   const { records } = entry;
   const edge = await records.tasks.of(conversationId);
   await transition(records, conversationId, () =>
@@ -380,7 +396,7 @@ export async function say(
       await closeQuestions(records, { conversationId, runId });
       if (isUnderWay(status)) {
         if (model) {
-          await checkAllowed(runtime, entry, conversationId, model);
+          await checkAllowed(runtime, entry, conversationId, run.forId, model);
         }
         await runs.setHandOffs(runId, 0);
         await runs.addMessage(
@@ -396,7 +412,7 @@ export async function say(
           },
         );
       } else {
-        await checkAllowed(runtime, entry, conversationId, model);
+        await checkAllowed(runtime, entry, conversationId, actor.id, model);
         const { number } = await agentFor(entry, thread.agent.id);
         const edge = await records.tasks.of(conversationId);
         await transition(records, conversationId, () =>
