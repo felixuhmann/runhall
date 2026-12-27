@@ -432,6 +432,11 @@ describe.concurrent("recording", () => {
     await mira.write("45678912");
     await mira.click(place(places, "postal"));
     await mira.write("1010");
+    await mira.click(place(places, "numeric"));
+    await mira.write("731902");
+    await mira.click(place(places, "editable"));
+    await mira.write("4471");
+    await mira.click(place(places, "key"));
     await mira.click(place(places, "submit"));
     await mira.click(place(places, "submit"));
     await computer.handBack("mira");
@@ -441,8 +446,10 @@ describe.concurrent("recording", () => {
       { value: null },
       { value: null },
       { value: "1010" },
+      { value: null },
+      { value: null },
     ]);
-    expect(JSON.stringify(actions)).not.toMatch(/123456|987654|45678912/u);
+    expect(JSON.stringify(actions)).not.toMatch(/123456|987654|45678912|731902|4471|sk_live/u);
     const text = await textOf(computer);
     expect(text).not.toMatch(/123456|987654|45678912/u);
     expect(text).toContain("1010");

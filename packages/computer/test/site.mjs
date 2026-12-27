@@ -66,6 +66,9 @@ const pages = {
     <label>Number <input id="number" autocomplete="ONE-TIME-CODE"></label>
     <label>Kartennummer <input id="card"></label>
     <label>Postal code <input id="postal"></label>
+    <p><label>Numero <input id="numeric" inputmode="numeric"></label>
+    <label>PIN-Code <span id="editable" contenteditable>....</span></label>
+    <code id="key">sk_live_51HabcDEFghiJKL77</code></p>
     <button id="submit" onclick="this.textContent='Sent ' + code.value">Confirm</button>`),
   // Only the number of boxes tells that they hold a code, and only its digits that a number is a card.
   "/checkout": () =>

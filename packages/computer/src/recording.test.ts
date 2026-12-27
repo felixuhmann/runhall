@@ -104,6 +104,62 @@ test("a secret is hidden in what came before it, in names, in card numbers and o
   expect(JSON.stringify(kept)).not.toMatch(/hunter|swordfish|482|771204/u);
 });
 
+/** What is kept of a value that someone types into a field, and of the same value on the last page. */
+function typed(name: string, value: string, isShort = false) {
+  beginRecording("typed", owner);
+  record("https://example.test/", { kind: "type", target: field(name), value, isShort });
+  endRecording(`- text: Saved ${value}`);
+  const { actions, page } = readRecording("typed", 0);
+  deleteRecording("typed", owner);
+  return [actions[0]?.kind === "type" ? actions[0].value : undefined, page];
+}
+
+test.for([
+  // Nothing but the field and the value say that these are secret.
+  ["Numero", "731902", true],
+  ["Numero", "731 902", true],
+  ["Reference", "sk_live_51HabcDEFghiJKL77", false],
+  ["Código de verificación", "731902", false],
+] as const)("%s: %s is hidden, also on the last page", ([name, value, isShort]) => {
+  const [kept, page] = typed(name, value, isShort);
+  expect(kept ?? "(hidden)").toBe("(hidden)");
+  expect(page).not.toContain(value);
+});
+
+test.for([
+  ["Postcode", "80331", true],
+  ["Amount", "2500", true],
+  ["Order code", "48213", false],
+  ["Pin board", "Office", false],
+  ["Title", "Summerparty2026", false],
+  ["Email", "maria1985mueller@example.test", false],
+] as const)("%s: %s is kept", ([name, value, isShort]) => {
+  expect(typed(name, value, isShort)).toEqual([value, `- text: Saved ${value}`]);
+});
+
+test("a secret that a page shows is hidden where someone clicks it and on the last page", () => {
+  beginRecording("shown", owner);
+  for (const name of ["sk_live_51HabcDEFghiJKL77", "Your new password is: Hunter2!x9", "Help"]) {
+    record("https://example.test/", { kind: "click", target: { role: "code", name } });
+  }
+  endRecording(
+    [
+      '- heading "Your API key" [level=2]',
+      "- code: hunter-key",
+      '- link "Forgot password?"',
+      "- paragraph: Enter code 771204",
+      '- heading "Order 31 is placed" [level=1]',
+    ].join("\n"),
+  );
+  const { actions, page } = readRecording("shown", 0);
+  expect(actions.map((it) => "target" in it && it.target.name)).toEqual([
+    "(hidden)",
+    "Your new password is: (hidden)",
+    "Help",
+  ]);
+  expect(page).toBe('- paragraph: Enter code (hidden)\n- heading "Order 31 is placed" [level=1]');
+});
+
 test("a recording belongs to one person in one thread, and is gone five minutes after its end", () => {
   vi.useFakeTimers();
   try {

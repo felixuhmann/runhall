@@ -15,7 +15,7 @@ export function pageScript({ id, pattern }: { id: string; pattern: string }) {
 
   const notTyped = /^(?:submit|button|reset|image|checkbox|radio|file|range|color|hidden)$/u;
   const secretPurpose = /password|one-time-code|cc-/iu;
-  const secretWords = new RegExp(pattern, "iu");
+  const secretWords = new RegExp(pattern, "imu");
 
   const clean = (text: string | null | undefined) => (text ?? "").replaceAll(/\s+/gu, " ").trim();
   const isPassword = (element: Element) =>
@@ -74,7 +74,10 @@ export function pageScript({ id, pattern }: { id: string; pattern: string }) {
     element instanceof HTMLTextAreaElement ||
     element instanceof HTMLSelectElement
       ? [...(element.labels ?? [])]
-      : [];
+      : // A label around a text that can be edited does not know it.
+        element instanceof HTMLElement && element.isContentEditable
+        ? [element.closest("label")]
+        : [];
 
   /** The words that a page gives an element, without what is typed into it. */
   const labelOf = (element: HTMLElement) => {
@@ -116,15 +119,30 @@ export function pageScript({ id, pattern }: { id: string; pattern: string }) {
     boxesWith(element).length > 0 ||
     secretPurpose.test(element.getAttribute("autocomplete") ?? "") ||
     secretWords.test(
-      [element.getAttribute("name"), element.id, element.getAttribute("placeholder"), element.title]
-        .join(" ")
-        .replaceAll(/[_-]/gu, " ") +
-        " " +
+      [
+        // A name in the code of a page says less than a label, so it never counts as a whole one.
+        `. ${element.getAttribute("name")} ${element.id} ${element.title}`.replaceAll(
+          /[_-]/gu,
+          " ",
+        ),
+        element.getAttribute("placeholder"),
         labelOf(element),
+      ].join("\n"),
     );
 
+  /** Takes few digits, and `autocomplete` does not say that they are something else. */
+  const isShort = (element: HTMLElement) =>
+    element instanceof HTMLInputElement &&
+    /^(?:on|off)?$/u.test(element.autocomplete) &&
+    (element.inputMode === "numeric" || (element.maxLength >= 4 && element.maxLength <= 8));
+
   const report = (element: HTMLElement, action: object) =>
-    void send({ target: targetOf(element), isPassword: isSecret(element), ...action });
+    void send({
+      target: targetOf(element),
+      isPassword: isSecret(element),
+      isShort: isShort(element),
+      ...action,
+    });
 
   /** The value that was there or was reported last, so that a field is reported once for each change. */
   const values = new WeakMap<Element, string>();

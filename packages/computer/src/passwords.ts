@@ -1,7 +1,26 @@
 import { z } from "zod";
 
-export const secretWords =
-  /pass(?:word|wd|code|phrase|wort)|secret|token|api.?key|(?:access|private).?key|one.?time|card.?n(?:umber|o\b)|karten?nummer|kennwort|geheimzahl|pr(?:ü|ue)f(?:ziffer|nummer)|(?<!postal[ _-]?|zip[ _-]?|promo[ _-]?|discount[ _-]?)code\b|(?:account|security|karten?|access).?pin|\b(?:(?:m|sms|chip|photo|push|i)?tan|pwd|otp|totp|pin|cvv|cvc|csc|ssn|2fa|mfa)\b/iu;
+/**
+ * The second line of defence, after what a field says without words. Each names a kind of secret,
+ * because “code”, “pin” and “token” alone name harmless things too. They count only as a whole label.
+ */
+export const secretWords = new RegExp(
+  [
+    String.raw`pass(?:word|wd|code|phrase|wort)|kennwort|geheimzahl|contrase[nñ]a|mot.?de.?passe`,
+    String.raw`wachtwoord|\bsenha\b|\bhas[lł]o\b|(?<!palabras? )\bclave\b|secret(?!ar)|(?:seed|recovery).phrase`,
+    String.raw`(?:verif\w*|securi\w*|auth\w*|confirm\w*|activation|recovery|backup|access|sms|otp|e-?mail)[ _-]?code`,
+    String.raw`(?:sign.?in|log.?in|inlog|one.?time|einmal|anmelde|zugangs|freigabe|freischalt|aktivierungs)[ _-]?(?:code|pass)`,
+    String.raw`(?:sicherheits|best[aä]tigungs|wiederherstellungs|beveiligings|bevestigings|toegangs)[ _-]?code`,
+    String.raw`\b(?:c[oó]digo|codice|code|kod)[ -](?:d[ei] |d.)?(?:v[eé]ri|s[eé]cur|segur|sicur|ac[ce]|conn|conf|auten|weryf|bezp|dost|sms|potw)`,
+    String.raw`\d.{0,3}(?:digits?|cifras?|cifre|chiffres|cijfers|cyfr)\b|\d.?stellige\w* (?:code|pin|zahl)|\bcode (?:from|aus)\b`,
+    String.raw`(?:card|karten?|account|security|access|sim|bank|konto)[ _-]?pin\b|\bpin[ _-]?(?:code|number|nummer|eingeben)`,
+    String.raw`(?:access|api|auth\w*|bearer|refresh|security)[ _-]?token|api.?key|(?:access|private|security).?key`,
+    String.raw`card.?n(?:umber|o\b)|karten?nummer|pr(?:ü|ue)f(?:ziffer|nummer)`,
+    String.raw`\b(?:(?:m|sms|chip|photo|push|i)?tan|pwd|otp|totp|cvv|cvc|csc|ssn|2fa|mfa)\b`,
+    String.raw`^(?:pin|code|token)[\s:*]*$`,
+  ].join("|"),
+  "imu",
+);
 
 const report = z.object({ field: z.string(), password: z.string() });
 
@@ -18,27 +37,27 @@ export function rememberPassword(reported: unknown) {
 
 const literally = (text: string) => text.replaceAll(/[\\^$.*+?()[\]{}|/]/gu, String.raw`\$&`);
 
-/**
- * A form can put a password into an address, and a page can repeat it. Shorter ones are ordinary
- * words. A page often shows a code in groups of digits.
- */
-export function hidePasswords(text: string) {
-  const forms = [...new Set(passwords.values())]
-    .flatMap((password) =>
-      password.length < 4
+/** Shorter ones are ordinary words. A page often shows a code in groups of digits. */
+export function hideWords(text: string, words: Iterable<string>) {
+  const forms = [...new Set(words)]
+    .flatMap((word) =>
+      word.length < 4
         ? []
-        : /^\d+$/u.test(password)
-          ? [password.replaceAll(/(?<=\d)(?=\d)/gu, String.raw`[\s-]?`)]
+        : /^\d+$/u.test(word)
+          ? [word.replaceAll(/(?<=\d)(?=\d)/gu, String.raw`[\s-]?`)]
           : [
-              password,
-              encodeURIComponent(password),
-              new URLSearchParams([["", password]]).toString().slice(1),
-              JSON.stringify(password).slice(1, -1),
+              word,
+              encodeURIComponent(word),
+              new URLSearchParams([["", word]]).toString().slice(1),
+              JSON.stringify(word).slice(1, -1),
             ].map(literally),
     )
     .toSorted((a, b) => b.length - a.length);
   return forms.reduce((rest, form) => rest.replaceAll(new RegExp(form, "gu"), "(hidden)"), text);
 }
+
+/** A form can put a password into an address, and a page can repeat it. */
+export const hidePasswords = (text: string) => hideWords(text, passwords.values());
 
 /** The check digit that every card number has. */
 function isCard(number: string) {
