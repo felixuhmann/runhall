@@ -477,12 +477,7 @@ describe.concurrent("the computer of an agent", () => {
     await expect(outputOf(place, conversation, "cat inputs/*/report.csv")).resolves.toBe("mine\n");
 
     const attach = (path: string, id = randomUUID()) =>
-      attachFile(
-        host,
-        threadOf(place, conversation),
-        { id, path: `threads/${conversation.conversationId}/${path}` },
-        never,
-      );
+      attachFile(host, threadOf(place, conversation), { id, path }, never);
     const id = randomUUID();
     for (const _ of [1, 2]) {
       await expect(attach("report.csv", id)).resolves.toEqual({
@@ -512,8 +507,7 @@ describe.concurrent("the computer of an agent", () => {
 
     const thread = threadOf(place, conversation, ana.id);
     const id = randomUUID();
-    const path = `threads/${conversation.conversationId}/reply.txt`;
-    await expect(attachFile(host, thread, { id, path }, never)).resolves.toEqual({
+    await expect(attachFile(host, thread, { id, path: "reply.txt" }, never)).resolves.toEqual({
       file: { id, name: "reply.txt", size: 6 },
     });
     const readers = [ana, mira].map((it) =>
