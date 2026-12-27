@@ -69,7 +69,7 @@ async function settings(records: WorkspaceRecords, agentId: string) {
   const available = new Map(
     servers.map((server) => {
       const row = resolveConnection(server, owner);
-      const tools = row ? catalog.parse(row.catalog) : [];
+      const tools = row ? catalog.parse(row.catalog).tools : [];
       return [
         server.id,
         { name: server.name, tools: new Map(tools.map((item) => [item.fingerprint, item])) },

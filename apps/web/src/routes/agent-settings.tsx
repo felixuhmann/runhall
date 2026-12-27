@@ -715,8 +715,8 @@ function Versions({ agent }: { agent: Agent }) {
   return (
     <div className="grid gap-4">
       <p className="text-sm text-muted-foreground">
-        New instructions, another model, other skills or other tools make a new version. Restoring an old one
-        adds it again as the newest, so nothing is lost.
+        New instructions, another model, other skills or other tools make a new version. Restoring
+        an old one adds it again as the newest, so nothing is lost.
       </p>
       <Loaded query={query}>
         {(versions) => (

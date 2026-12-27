@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { setTimeout as wait } from "node:timers/promises";
 import { chosenTools } from "@company/shared";
 import type { AccountAction, ChosenTools, ToolOwner } from "@company/shared";
+import type { Resource } from "../domain/server-skills.ts";
 import { defaultRule } from "../domain/connected.ts";
 import { sealKey } from "../domain/sealed-key.ts";
 import type { Grant } from "../repositories/connection-records.ts";
@@ -26,7 +27,7 @@ type Expected = Pick<Grant, "id" | "revision">;
 const disconnected = (scopes: Array<string>) => ({
   revision: randomUUID(),
   sealed: null,
-  catalog: [],
+  catalog: { tools: [], skills: [], skillProblem: null },
   scopes,
   startedAt: null,
 });
@@ -231,7 +232,12 @@ export async function changeAccount(
     const access = { ...target, reader: { userId }, owner };
     const tools = await withAccount(runtime, access, initial, signal, (server, token) =>
       requestTools(runtime, server, token, signal),
-    );
+    ).catch(async (error: unknown) => {
+      if (isProblem(error) && error.code === "server_unavailable") {
+        await noteOutage(runtime, access, initial);
+      }
+      throw error;
+    });
     await locked(runtime, access, initial, async ({ connections }, _server, row, now) => {
       if (row.checkedAt.getTime() !== initial.checkedAt.getTime()) {
         throw new Problem("changed_elsewhere");
@@ -261,6 +267,40 @@ function asAgent(work: AgentWork): Access {
   };
 }
 
+async function noteOutage(runtime: Runtime, target: Access, expected: Expected) {
+  await locked(runtime, target, expected, async ({ connections }, _server, row) => {
+    const saved = catalog.parse(row.catalog);
+    if (saved.skills.length) {
+      await connections.update(row, {
+        catalog: {
+          ...saved,
+          skillProblem: "Server unavailable. Refresh its account to try again.",
+        },
+      });
+    }
+  });
+}
+
+export async function readResource(
+  runtime: Runtime,
+  target: Target & { reader: Reader },
+  expected: Expected,
+  file: Resource,
+  signal: AbortSignal,
+) {
+  const access = { ...target, owner: ownerFor(target.reader) };
+  try {
+    return await withAccount(runtime, access, expected, signal, (server, token) =>
+      requestTools(runtime, server, token, signal, file),
+    );
+  } catch (error) {
+    if (isProblem(error) && error.code === "server_unavailable") {
+      await noteOutage(runtime, access, expected);
+    }
+    throw error;
+  }
+}
+
 export async function prepareCall(records: WorkspaceRecords, work: AgentWork, name: string) {
   const { agentId, version, serverId } = work;
   const agent = await records.agents.find(agentId);
@@ -276,7 +316,7 @@ export async function prepareCall(records: WorkspaceRecords, work: AgentWork, na
     throw new Problem("changed_elsewhere");
   }
   const row = resolveConnection(server, asAgent(work).owner);
-  const tool = row && catalog.parse(row.catalog).find((item) => item.name === name);
+  const tool = row && catalog.parse(row.catalog).tools.find((item) => item.name === name);
   if (!row || !row.sealed || !tool || tool.fingerprint !== selected.fingerprint) {
     return {
       kind: "blocked",

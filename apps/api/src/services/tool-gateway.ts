@@ -4,6 +4,8 @@ import type { Tool, CallToolResult } from "@modelcontextprotocol/client";
 import { AjvJsonSchemaValidator } from "@modelcontextprotocol/client/validators/ajv";
 import { serverHeaders, toolSummary } from "@company/shared";
 import { z } from "zod";
+import { filesOf, manifest } from "../domain/server-skills.ts";
+import type { Manifest, Resource } from "../domain/server-skills.ts";
 import { UNKNOWN } from "../domain/request.ts";
 import { openKey } from "../domain/sealed-key.ts";
 import type { Server } from "../repositories/connection-records.ts";
@@ -14,7 +16,54 @@ const MAX_BYTES = 10 * 1024 * 1024;
 export const schema = z
   .record(z.string(), z.json())
   .refine((value) => Buffer.byteLength(JSON.stringify(value)) <= 65_536);
-export const catalog = z.array(toolSummary.extend({ inputSchema: schema }));
+const extension = "io.modelcontextprotocol/skills";
+export const catalog = z.object({
+  tools: z.array(toolSummary.extend({ inputSchema: schema })),
+  skills: z.array(manifest),
+  skillProblem: z.string().nullable(),
+});
+
+const pageSchema = z.object({
+  ttlMs: z.number(),
+  cacheScope: z.enum(["private", "public"]),
+  skills: z.array(z.unknown()),
+  nextCursor: z.string().optional(),
+});
+
+async function listSkills(client: Client, signal: AbortSignal, redact: (text: string) => string) {
+  const skills: Array<Manifest> = [];
+  let skillProblem = null;
+  const seen = new Set<string>();
+  const uris = new Set<string>();
+  let cursor: string | undefined;
+  do {
+    if (seen.size >= 128 || seen.has(cursor ?? "")) {
+      throw new Problem("server_unavailable");
+    }
+    seen.add(cursor ?? "");
+    const page = await client.request(
+      { method: "skills/list", params: cursor ? { cursor } : {} },
+      pageSchema,
+      { signal },
+    );
+    for (const entry of page.skills) {
+      try {
+        const skill = manifest.parse(entry);
+        const raw = JSON.stringify(skill);
+        if (uris.has(skill.uri) || redact(raw) !== raw || raw.includes(String.raw`\u0000`)) {
+          throw new Error("Invalid skill");
+        }
+        filesOf(skill);
+        uris.add(skill.uri);
+        skills.push(skill);
+      } catch {
+        skillProblem = "Some skills have incomplete, dynamic or invalid file lists.";
+      }
+    }
+    cursor = page.nextCursor;
+  } while (cursor !== undefined);
+  return { skills, skillProblem };
+}
 export type ToolInput = z.infer<typeof schema>;
 
 export const headerPlace = ({
@@ -147,13 +196,14 @@ type Session = [runtime: Runtime, server: Server, token: string | null, signal: 
 
 export function requestTools(...session: Session): Promise<z.infer<typeof catalog>>;
 export function requestTools(...request: [...Session, call: Call]): Promise<Outcome>;
+export function requestTools(...request: [...Session, file: Resource]): Promise<Uint8Array>;
 export async function requestTools(
   runtime: Runtime,
   server: Server,
   token: string | null,
   stop: AbortSignal,
-  call?: Call,
-) {
+  call?: Call | Resource,
+): Promise<z.infer<typeof catalog> | Outcome | Uint8Array> {
   const { address } = server;
   const opened = openKey(runtime.encryptionSecret, headerPlace(server), server.headers);
   if (!opened) {
@@ -174,7 +224,11 @@ export async function requestTools(
   });
   const client = new Client(
     { name: "Runhall", version: "1" },
-    { versionNegotiation: { mode: "auto" }, inputRequired: { autoFulfill: false } },
+    {
+      extensions: [{ id: extension, setup() {} }],
+      versionNegotiation: { mode: "auto" },
+      inputRequired: { autoFulfill: false },
+    },
   );
   const cancel = new AbortController();
   const signal = AbortSignal.any([stop, cancel.signal]);
@@ -201,7 +255,7 @@ export async function requestTools(
           : null;
       const sending = method === "tools/call";
       if (sending) {
-        if (!call || sent || !(await call.beforeSend())) {
+        if (!call || !("beforeSend" in call) || sent || !(await call.beforeSend())) {
           throw new Problem("changed_elsewhere");
         }
         signal.throwIfAborted();
@@ -242,7 +296,7 @@ export async function requestTools(
         new TransformStream<Uint8Array, Uint8Array>({
           transform(chunk, controller) {
             bytes += chunk.byteLength;
-            if (bytes > MAX_BYTES) {
+            if (bytes > (method === "resources/read" ? 100 * 1024 * 1024 : MAX_BYTES)) {
               throw new Problem("server_unavailable");
             }
             controller.enqueue(chunk);
@@ -254,6 +308,25 @@ export async function requestTools(
   });
   try {
     await client.connect(transport, { signal });
+    const supportsSkills =
+      client.getProtocolEra() === "modern" &&
+      !!client.getServerCapabilities()?.extensions?.[extension];
+    if (call && "uri" in call) {
+      if (!supportsSkills) {
+        throw new Problem("server_unavailable");
+      }
+      const result = await client.readResource({ uri: call.uri }, { signal });
+      const [file] = result.contents;
+      if (!file || file.uri !== call.uri || result.contents.length !== 1) {
+        throw new Problem("server_unavailable");
+      }
+      const content = "text" in file ? Buffer.from(file.text) : Buffer.from(file.blob, "base64");
+      const text = content.toString();
+      if (redact(text) !== text) {
+        throw new Problem("server_unavailable");
+      }
+      return content;
+    }
     const tools = new Map<string, Tool>();
     const seen = new Set<string>();
     let cursor: string | undefined;
@@ -280,7 +353,19 @@ export async function requestTools(
       cursor = page.nextCursor;
     } while (cursor !== undefined);
     if (!call) {
-      return catalog.parse([...tools.values()].map(describe));
+      const listed = supportsSkills
+        ? await listSkills(client, signal, redact).catch(() => {
+            if (refused) {
+              throw refused;
+            }
+            return {
+              skills: [],
+              skillProblem:
+                "The server could not list its skills. Refresh its account to try again.",
+            };
+          })
+        : { skills: [], skillProblem: null };
+      return catalog.parse({ tools: [...tools.values()].map(describe), ...listed });
     }
     const tool = tools.get(call.name);
     if (!tool || describe(tool).fingerprint !== call.fingerprint) {

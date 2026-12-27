@@ -1,5 +1,4 @@
-import { AGENT_SKILL_LIMIT } from "@company/shared";
-import { chosenTools } from "@company/shared";
+import { AGENT_SKILL_LIMIT, chosenTools } from "@company/shared";
 import type {
   Agent,
   AgentAccess,
@@ -355,7 +354,12 @@ export async function switchSkill(
     });
   }
   await checkSkills(entry, row, skillIds, held);
-  await saveVersion(entry, actor, row, { instructions, skillIds, model: pickedModel(row.newest), tools: chosenTools.parse(row.newest.tools) });
+  await saveVersion(entry, actor, row, {
+    instructions,
+    skillIds,
+    model: pickedModel(row.newest),
+    tools: chosenTools.parse(row.newest.tools),
+  });
 }
 
 /** Takes the lock alone, so that nobody leaves in between and no two people share at once. */

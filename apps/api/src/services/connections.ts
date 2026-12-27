@@ -16,7 +16,7 @@ import { enter } from "./gate.ts";
 import type { Entry } from "./gate.ts";
 import { Problem } from "./problem.ts";
 import type { Runtime } from "./runtime.ts";
-import { headerPlace, isRefused, requestTools } from "./tool-gateway.ts";
+import { catalog, headerPlace, isRefused, requestTools } from "./tool-gateway.ts";
 import {
   authorize,
   callbackPath,
@@ -87,13 +87,22 @@ function view(runtime: Runtime, server: WithAccounts, owner?: ToolOwner): ToolSe
     id,
     address,
     name,
+    plugin: server.plugin,
     fallback: fallback ? summary(fallback) : null,
-    accounts: accounts.map((row): ToolAccount => ({
-      ...summary(row),
-      owner: ownerOf(row),
-      checkedAt: row.checkedAt.toISOString(),
-      tools: z.array(toolSummary).parse(row.catalog),
-    })),
+    accounts: accounts.map((row): ToolAccount => {
+      const known = catalog.parse(row.catalog);
+      return {
+        ...summary(row),
+        owner: ownerOf(row),
+        checkedAt: row.checkedAt.toISOString(),
+        tools: z.array(toolSummary).parse(known.tools),
+        skills: known.skills.map(({ frontmatter: { name, description } }) => ({
+          name,
+          description,
+        })),
+        skillProblem: known.skillProblem,
+      };
+    }),
   };
 }
 
@@ -144,23 +153,45 @@ export async function addServer(
     })
   ).href;
   return enter(runtime.database, { ...request, lock: true }, async ({ records }) => {
-    const server = await records.connections.server(serverId);
-    const data = { workspaceId, id: serverId, name: input.name, address };
-    const headers = JSON.stringify(input.headers);
-    if (!server) {
-      await records.connections.addServer({
-        ...data,
-        headers: sealKey(runtime.encryptionSecret, headerPlace(data), headers),
-      });
-    } else if (
-      server.name !== input.name ||
-      server.address !== address ||
-      openKey(runtime.encryptionSecret, headerPlace(server), server.headers) !== headers
-    ) {
-      throw new Problem("already_created");
-    }
-    return null;
+    return saveServer(
+      runtime,
+      records,
+      { workspaceId, serverId },
+      { ...input, address, plugin: null },
+    );
   });
+}
+
+/** The workspace lock serializes installation with adding or removing a server. */
+export async function saveServer(
+  runtime: Runtime,
+  records: WorkspaceRecords,
+  { workspaceId, serverId }: Target,
+  input: Pick<Server, "address" | "name" | "plugin"> & { headers: Record<string, string> },
+) {
+  const server = await records.connections.server(serverId);
+  const data = {
+    workspaceId,
+    id: serverId,
+    name: input.name,
+    address: input.address,
+    plugin: input.plugin,
+  };
+  const headers = JSON.stringify(input.headers);
+  if (!server) {
+    await records.connections.addServer({
+      ...data,
+      headers: sealKey(runtime.encryptionSecret, headerPlace(data), headers),
+    });
+  } else if (
+    server.name !== input.name ||
+    server.address !== input.address ||
+    server.plugin !== input.plugin ||
+    openKey(runtime.encryptionSecret, headerPlace(server), server.headers) !== headers
+  ) {
+    throw new Problem("already_created");
+  }
+  return null;
 }
 export function removeServer(runtime: Runtime, userId: string, { workspaceId, serverId }: Target) {
   return enter(

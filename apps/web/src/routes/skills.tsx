@@ -1,10 +1,10 @@
 import type { SkillSummary } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { Blocks, Plus } from "lucide-react";
+import { Blocks, Plus, Server } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
 import { LinkButton } from "@/components/buttons";
-import { EmptyState, Loaded } from "@/components/feedback";
+import { EmptyState, Loaded, Loading } from "@/components/feedback";
 import { Screen } from "@/components/screen";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -16,7 +16,7 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
-import { skillsQuery } from "@/lib/queries";
+import { serversQuery, skillsQuery } from "@/lib/queries";
 import { describeSource, matching, skillPath, skillsPath } from "@/lib/skills";
 import { useShell } from "@/routes/shell";
 
@@ -24,6 +24,26 @@ import { useShell } from "@/routes/shell";
 export function Skills() {
   const { workspace } = useShell();
   const [query, setQuery] = useState("");
+  const servers = useQuery(serversQuery(workspace.id));
+  const remote = (servers.data ?? []).flatMap((server) =>
+    server.accounts.flatMap((account) => {
+      const title = server.name + " · " + account.label;
+      return [
+        ...account.skills.map(({ name, description }) => ({
+          name,
+          description,
+          title,
+          id: account.revision + name + description,
+        })),
+        ...(account.skillProblem
+          ? [{ name: server.name, description: account.skillProblem, title, id: account.revision }]
+          : []),
+      ];
+    }),
+  );
+  const shown = remote.filter(({ name, description, title }) =>
+    [name, description, title].join(" ").toLowerCase().includes(query.trim().toLowerCase()),
+  );
   return (
     <Screen
       title="Skills"
@@ -36,7 +56,10 @@ export function Skills() {
     >
       <Loaded query={useQuery(skillsQuery(workspace.id))}>
         {(skills) => {
-          if (skills.length === 0) {
+          if (!skills.length && servers.isPending) {
+            return <Loading />;
+          }
+          if (skills.length === 0 && !remote.length && !servers.error) {
             return (
               <EmptyState
                 icon={Blocks}
@@ -61,8 +84,38 @@ export function Skills() {
               <Group title="Team" skills={inUse.filter((it) => !it.isMine && !it.owner)} />
               <Group title="Mine" skills={inUse.filter(({ isMine }) => isMine)} />
               <Group title="Learned by agents" skills={inUse.filter(({ owner }) => owner)} />
+              {servers.error ? <p>Could not load server skills.</p> : null}
+              {shown.length ? (
+                <section aria-label="From servers" className="grid grid-cols-1 gap-3">
+                  <h2 className="font-medium">From servers</h2>
+                  <p className="text-sm text-muted-foreground">
+                    Only agents using a tool from the same account can read these skills.
+                  </p>
+                  <ItemGroup>
+                    {shown.map(({ id, name, description, title }) => (
+                      <div key={id} role="listitem">
+                        <Item variant="outline" size="xs">
+                          <ItemMedia>
+                            <Server aria-hidden />
+                          </ItemMedia>
+                          <ItemContent className="min-w-0">
+                            <ItemTitle className="w-full">
+                              <span className="truncate">{name}</span>
+                              <Badge variant="secondary">Read only</Badge>
+                            </ItemTitle>
+                            <ItemDescription>
+                              <span className="block wrap-anywhere">{description}</span>
+                            </ItemDescription>
+                            <p className="text-xs wrap-anywhere text-muted-foreground">{title}</p>
+                          </ItemContent>
+                        </Item>
+                      </div>
+                    ))}
+                  </ItemGroup>
+                </section>
+              ) : null}
               <Group title="Archived" skills={found.filter(({ isArchived }) => isArchived)} />
-              {found.length === 0 ? (
+              {found.length + shown.length === 0 ? (
                 <p className="text-sm text-muted-foreground">Nothing matches.</p>
               ) : null}
             </>

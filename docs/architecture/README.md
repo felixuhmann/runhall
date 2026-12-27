@@ -536,7 +536,9 @@ A revoked or broken override still counts. **Use workspace default** checks the 
 
 Up to 40,000 characters of serialized definitions go directly to the model. Beyond that, `mcp_search` returns eight matches at a time and the first match’s complete input schema. `mcp_call` takes its exact name and arguments. Both paths use the same [dispatch checks](agent-runs.md). The model can page through long replies with `read_step`. The thread shows the saved reply on the card or in the work the agent did.
 
-**Skills and plugins** wait for the skills step. The account’s discovery in `services/tool-gateway.ts` is where to add the server’s skill list. A plugin’s servers use the same setup and sign-in as a server added by hand.
+**Plugins** use the same preview as skills. An owner or admin can add the Streamable HTTP servers of a plugin. The preview names their addresses and leaves out servers with headers or sign-in details. The workspace lock protects one transaction for every chosen skill and server. An installed server keeps its source and starts with no account.
+
+**Server skills** come from the skills extension advertised by the server. An account keeps its list of files and digests. A run keeps those of the servers it uses. It reads a file only on request, through the same account, and checks its length and digest. The skill stays on the server. Its text is outside information, including when a summary brings it back.
 
 ### Share after a private run
 

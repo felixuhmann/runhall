@@ -150,6 +150,7 @@ const inputs = (memberId: string, connectionId: string, grantRevision: string) =
       {
         from: { kind: "github", source: { ...place, repo: "other" }, commit: otherCommit },
         isMine: false,
+        servers: [],
         skills: [{ id: randomUUID(), path: "" }],
       },
     ],
@@ -270,6 +271,7 @@ async function world() {
     {
       from: { kind: "github", source: place, commit: firstCommit },
       isMine: false,
+      servers: [],
       skills: [{ id: installedId, path: "" }],
     },
   );

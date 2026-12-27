@@ -1,4 +1,4 @@
-import { endpoints } from "@company/shared";
+import { can, endpoints } from "@company/shared";
 import type {
   InstallSkillsInput,
   SkillPreview as Preview,
@@ -33,12 +33,12 @@ import { useShell } from "@/routes/shell";
 /** What is behind a link or in an upload. Nothing is stored until someone installs it. */
 export function SkillPreview({
   from,
-  preview: { gitHub, skills, skipped },
+  preview: { gitHub, skills, skipped, servers, plugin },
   onInstalled,
 }: {
   from: InstallSkillsInput["from"];
   preview: Preview;
-  onInstalled: (skills: Array<SkillSummary>) => void;
+  onInstalled: (skills: Array<SkillSummary>, servers: Array<string>) => void;
 }) {
   const { workspace } = useShell();
   const known = useQuery(skillsQuery(workspace.id)).data?.filter(
@@ -50,6 +50,7 @@ export function SkillPreview({
   const [chosen, setChosen] = useState(() =>
     skills.length === 1 ? skills.map(({ path }) => path) : [],
   );
+  const [selected, setSelected] = useState<Array<string>>([]);
   const [isMine, setIsMine] = useState(false);
   const takenBy = (name: string | undefined) => known?.find((skill) => skill.name === name);
   const ready = skills.filter(
@@ -62,6 +63,7 @@ export function SkillPreview({
       {
         from,
         isMine,
+        servers: selected,
         skills: ready.map(({ path }) => ({ id: ids.get(path) ?? "", path })),
       },
     ),
@@ -72,7 +74,7 @@ export function SkillPreview({
       onSubmit={(event) => {
         event.preventDefault();
         install.mutate(undefined, {
-          onSuccess: onInstalled,
+          onSuccess: (skills) => onInstalled(skills, selected),
           onError: (error) => {
             if (codeOf(error) === "already_created") {
               setIds(newIds());
@@ -81,16 +83,23 @@ export function SkillPreview({
         });
       }}
     >
-      <Alert>
-        <TriangleAlert />
-        <AlertDescription>
-          Agents follow what a skill says. Read it before you install it, and its scripts most of
-          all.{" "}
-          {gitHub
-            ? `You see commit ${shortCommit(gitHub.commit)}, and that is what gets installed.`
-            : null}
-        </AlertDescription>
-      </Alert>
+      {plugin ? <h2 className="font-medium wrap-anywhere">Plugin · {plugin}</h2> : null}
+      {skills.length + servers.length > 0 ? (
+        <Alert>
+          <TriangleAlert />
+          <AlertDescription>
+            {skills.length
+              ? "Agents follow what a skill says. Read it before you install it, and its scripts most of all. "
+              : null}
+            {servers.length
+              ? "Servers are added for the workspace. Connect accounts separately. "
+              : null}
+            {gitHub
+              ? `You see commit ${shortCommit(gitHub.commit)}, and that is what gets installed.`
+              : null}
+          </AlertDescription>
+        </Alert>
+      ) : null}
       <fieldset disabled={install.isPending} className="contents">
         {skills.map(({ path, problem, skill }) => {
           const name = skill?.name ?? (path || "This folder");
@@ -163,8 +172,31 @@ export function SkillPreview({
             </Card>
           );
         })}
+        {servers.map(({ name, address }) => (
+          <Card key={name} role="group" aria-label={"Tool server " + name}>
+            <CardHeader>
+              <CardTitle className="wrap-anywhere">Tool server · {name}</CardTitle>
+              <CardDescription className="wrap-anywhere">{address}</CardDescription>
+              {can(workspace.role, "servers.manage") ? (
+                <CardAction>
+                  <Switch
+                    aria-label={"Add server " + name}
+                    checked={selected.includes(name)}
+                    onCheckedChange={(on) =>
+                      setSelected(
+                        on ? [...selected, name] : selected.filter((item) => item !== name),
+                      )
+                    }
+                  />
+                </CardAction>
+              ) : (
+                <CardDescription>Ask an admin to add this server.</CardDescription>
+              )}
+            </CardHeader>
+          </Card>
+        ))}
         <Skipped files={skipped} />
-        <SkillAudience isMine={isMine} onChange={setIsMine} />
+        {skills.length ? <SkillAudience isMine={isMine} onChange={setIsMine} /> : null}
       </fieldset>
       {install.error ? (
         <ErrorText>
@@ -178,9 +210,13 @@ export function SkillPreview({
           icon={Download}
           type="submit"
           pending={install.isPending}
-          disabled={ready.length === 0}
+          disabled={ready.length + selected.length === 0}
         >
-          {ready.length > 1 ? `Install ${ready.length} skills` : "Install skill"}
+          {plugin
+            ? "Install selected"
+            : ready.length > 1
+              ? `Install ${ready.length} skills`
+              : "Install skill"}
         </PendingButton>
       </div>
     </form>

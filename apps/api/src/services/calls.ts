@@ -24,7 +24,7 @@ import { prepareWrite, ruleOf } from "./tools/registry.ts";
 import { unavailable } from "./tools/tool.ts";
 import type { Call, Card, Dispatch, Outside, Outcome, RunContext, Write } from "./tools/tool.ts";
 
-type Settling = RunContext & { agentId: string; claim: Claim; signal: AbortSignal };
+type Settling = RunContext & { agentId: string; claim: Claim };
 type Pending = Awaited<ReturnType<WorkspaceRecords["runs"]["pending"]>>[number];
 type Due = Awaited<ReturnType<WorkspaceRecords["requests"]["due"]>>[number];
 

@@ -500,7 +500,9 @@ export const lookup = z.discriminatedUnion("kind", [
     kind: z.literal("skill"),
     name: z.string(),
     file: z.string().nullable(),
-    skill: runSkill.nullable(),
+    skill: z
+      .union([runSkill, z.object({ id: z.string(), server: z.string(), name: z.string() })])
+      .nullable(),
     isDone: z.boolean(),
   }),
   z.object({ kind: z.literal("skills"), query: z.string(), found: z.int().nullable() }),

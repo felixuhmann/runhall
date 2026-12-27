@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { endpoints } from "@company/shared";
 import type { InstallSkillsInput, PreviewSkillsInput } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
-import { gitHub, later, outcome, problem, stored } from "./harness.ts";
+import { gitHub, modelServer, later, outcome, problem, stored } from "./harness.ts";
 import type { Person } from "./harness.ts";
 import { addSkill, listed, markdown, skillTeam, upload, zipOf } from "./skill-harness.ts";
 
@@ -31,6 +31,7 @@ const refused = async (input: PreviewSkillsInput) => {
 const install = (from: InstallSkillsInput["from"], paths: Array<string>, isMine = false) => ({
   from,
   isMine,
+  servers: [] as Array<string>,
   skills: paths.map((path) => ({ id: randomUUID(), path })),
 });
 
@@ -148,6 +149,86 @@ describe("installing from GitHub", () => {
     expect(await refused(linkTo("acme/" + name))).toContain("Could not download");
     expect(await stored(workspaceId)).toEqual(before);
   });
+});
+
+it("previews servers with skills, validates the choices and installs once or not at all", async () => {
+  const name = unique();
+  const schema = "https://agent-plugins.org/schemas/1.1.0/";
+  const address = modelServer.origin + "/mail/skills";
+  const good = { type: "streamable-http", url: address };
+  const plugin = {
+    "plugin.json": JSON.stringify({ name, $schema: schema + "plugin.schema.json" }),
+    "mcp.json": JSON.stringify({
+      $schema: schema + "mcp.schema.json",
+      mcpServers: {
+        Mail: good,
+        Other: { ...good, url: modelServer.origin + "/mail" },
+        Local: { type: "stdio" },
+        Secret: { ...good, headers: { Authorization: "never-import" } },
+        Private: { ...good, url: "https://127.0.0.1/" },
+      },
+    }),
+  };
+  const path = "skills/" + name;
+  const repo = "test/" + name;
+  const commit = gitHub.push(repo, { ...plugin, [path + "/SKILL.md"]: markdown(name) });
+  const shown = await preview(linkTo(repo));
+  expect(shown.servers).toEqual([
+    { name: "Mail", address },
+    { name: "Other", address: modelServer.origin + "/mail" },
+  ]);
+  expect(shown.skipped.map((item) => item.path)).toEqual([
+    "mcp.json · Local",
+    "mcp.json · Secret",
+    "mcp.json · Private",
+  ]);
+  expect(JSON.stringify(shown)).not.toContain("never-import");
+  const servers = () => mira.ask(endpoints.toolServers, { workspaceId }, null);
+  expect(await servers()).toEqual([]);
+  const from = { kind: "github" as const, ...shown.gitHub! };
+  const input = { ...install(from, [path]), servers: ["Mail"] };
+  await expect(jay.ask(endpoints.installSkills, { workspaceId }, input)).rejects.toThrow(
+    "forbidden",
+  );
+  await expect(
+    mira.ask(endpoints.installSkills, { workspaceId }, { ...input, servers: ["Secret"] }),
+  ).rejects.toThrow("skill_refused");
+  expect(await listed(mira, workspaceId)).not.toContain(name);
+  gitHub.push(repo, { "README.md": "changed" });
+  const made = await mira.ask(endpoints.installSkills, { workspaceId }, input);
+  expect(made).toMatchObject([{ name }]);
+  expect(
+    await mira.ask(
+      endpoints.installSkills,
+      { workspaceId },
+      { ...install(from, [path]), servers: ["Mail"] },
+    ),
+  ).toEqual(made);
+  expect(await servers()).toMatchObject([
+    { name: "Mail", address, accounts: [], plugin: expect.stringContaining(commit) },
+  ]);
+  const broken = upload({ ...plugin, [path + "/SKILL.md"]: markdown(name, "Different") });
+  await expect(
+    mira.ask(
+      endpoints.installSkills,
+      { workspaceId },
+      { ...install(broken, [path]), servers: ["Other"] },
+    ),
+  ).rejects.toThrow("skill_exists");
+  expect(await servers()).toHaveLength(1);
+  const only = zipOf(plugin);
+  expect((await preview(only)).skills).toEqual([]);
+  await mira.ask(
+    endpoints.installSkills,
+    { workspaceId },
+    { ...install(only, []), servers: ["Other"] },
+  );
+  expect(await servers()).toHaveLength(2);
+  const bad = await preview(
+    upload({ ...plugin, "mcp.json": "{", [path + "/SKILL.md"]: markdown(name) }),
+  );
+  expect(bad.skills).toHaveLength(1);
+  expect(bad.skipped).toMatchObject([{ path: "mcp.json" }]);
 });
 
 describe("installing an upload", () => {

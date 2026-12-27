@@ -97,7 +97,12 @@ function Found({ look }: { look: ReturnType<typeof usePreview> }) {
       key={look.submittedAt}
       from={from}
       preview={preview}
-      onInstalled={(skills: Array<SkillSummary>) => {
+      onInstalled={(skills: Array<SkillSummary>, servers) => {
+        if (servers.length) {
+          toast.success("Installed. Connect an account to use each server.");
+          void navigate(`/w/${workspace.id}/connections/servers`);
+          return;
+        }
         const [first, ...others] = skills;
         toast.success(
           `${formatNames(skills.map(({ name }) => name))} ${others.length > 0 ? "are" : "is"} installed.`,
@@ -122,9 +127,8 @@ function FromGitHub() {
   return (
     <>
       <Explained>
-        Paste the link of a public repository, of a folder in it or of a SKILL.md. You see
-        everything before it is installed, and it stays at that commit until someone here applies a
-        newer one.
+        Paste a link to a public repository, plugin, folder or SKILL.md. You see everything before
+        it is installed, and it stays at that commit until someone here applies a newer one.
       </Explained>
       <form
         noValidate
@@ -186,7 +190,7 @@ function Upload() {
   return (
     <>
       <Explained>
-        Choose a zip, a SKILL.md or the folder of a skill. You see everything before it is
+        Choose a zip, a SKILL.md or the folder of a skill or plugin. You see everything before it is
         installed.
       </Explained>
       <fieldset disabled={look.isPending} className="flex flex-wrap gap-2">

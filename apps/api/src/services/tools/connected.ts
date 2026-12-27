@@ -1,9 +1,11 @@
+import { createHash } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { chosenTools } from "@company/shared";
 import { jsonSchema, tool } from "ai";
 import type { ToolSet } from "ai";
 import { z } from "zod";
 import { aliasOf, searchInput, searchTools } from "../../domain/connected.ts";
+import { manifest } from "../../domain/server-skills.ts";
 import type { Reader } from "../../repositories/database.ts";
 import type { Claim } from "../../repositories/run-records.ts";
 import type { WorkspaceRecords } from "../../repositories/workspace-records.ts";
@@ -14,7 +16,7 @@ import { callTool, ownerFor } from "../tool-accounts.ts";
 import { catalog, invalidInput, schema } from "../tool-gateway.ts";
 import type { Outside, Write } from "./tool.ts";
 
-const connected = catalog.element.extend({
+const connected = catalog.shape.tools.element.extend({
   serverId: z.uuid(),
   server: z.string(),
   label: z.string(),
@@ -24,7 +26,19 @@ const connected = catalog.element.extend({
   alias: z.string(),
   version: z.int(),
 });
-export const snapshot = z.object({ tools: z.array(connected), unavailable: z.array(z.string()) });
+const serverSkill = connected
+  .pick({ serverId: true, server: true, connectionId: true, revision: true })
+  .extend({
+    name: z.string(),
+    description: z.string(),
+    manifest,
+  });
+export type ServerSkill = z.infer<typeof serverSkill>;
+export const snapshot = z.object({
+  tools: z.array(connected),
+  skills: z.array(serverSkill),
+  unavailable: z.array(z.string()),
+});
 export type Connected = z.infer<typeof connected>;
 type Agent = NonNullable<Awaited<ReturnType<WorkspaceRecords["runs"]["agentOf"]>>>;
 
@@ -40,8 +54,9 @@ export async function toolsAtStart(
   }
   const chosen = chosenTools.parse(agent.tools);
   if (!chosen.length) {
-    return { tools: [], unavailable: [] };
+    return { tools: [], skills: [], unavailable: [] };
   }
+  const skills: Array<ServerSkill> = [];
   const tools: Array<Connected> = [];
   const unavailable = new Set<string>();
   const byServer = Map.groupBy(chosen, (item) => item.serverId);
@@ -62,7 +77,9 @@ export async function toolsAtStart(
       );
       continue;
     }
-    const found = new Map(catalog.parse(row.catalog).map((item) => [item.name, item]));
+    const count = tools.length;
+    const known = catalog.parse(row.catalog);
+    const found = new Map(known.tools.map((item) => [item.name, item]));
     for (const { name, fingerprint } of selected) {
       const item = found.get(name);
       if (item?.fingerprint !== fingerprint) {
@@ -90,8 +107,25 @@ export async function toolsAtStart(
         version: agent.version,
       });
     }
+    if (tools.length > count) {
+      for (const entry of known.skills) {
+        const suffix = createHash("sha256")
+          .update(row.id + entry.uri)
+          .digest("hex")
+          .slice(0, 12);
+        skills.push({
+          serverId,
+          server: server.name,
+          connectionId: row.id,
+          revision: row.revision,
+          name: entry.frontmatter.name + "@" + suffix,
+          description: server.name + " (outside information) · " + entry.frontmatter.description,
+          manifest: entry,
+        });
+      }
+    }
   }
-  const result = { tools, unavailable: [...unavailable] };
+  const result = { tools, skills, unavailable: [...unavailable] };
   await records.runs.pinTools(claim, result);
   return result;
 }

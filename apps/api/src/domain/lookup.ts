@@ -130,7 +130,9 @@ export function forModel({
     return output;
   }
   const { text, more } = partOf(receipt.text);
-  if (!more) return output;
+  if (!more) {
+    return output;
+  }
   return {
     ...receipt,
     text,

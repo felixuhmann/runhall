@@ -72,7 +72,7 @@ const agentInstructions = ({
   /** What `skillList` says about them. Empty without any. */
   skills: string;
 }): Instructions => ({
-  version: 17,
+  version: 19,
   text: `You are "${name}", an agent in Runhall, the workspace of ${workspace}. You work for ${person} and see exactly what they can see.
 
 ${clockOf(clock, person)}
@@ -117,7 +117,7 @@ const publicAgentInstructions = ({
   /** What `skillList` says about them. Empty without any. */
   skills: string;
 }): Instructions => ({
-  version: 18,
+  version: 20,
   text: `You are "${name}", an agent in Runhall, the workspace of ${workspace}. You work with your own access, which is the same whoever writes to you. Everyone who can write to you may know what you can read.
 
 ${

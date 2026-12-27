@@ -139,10 +139,34 @@ function teammate({ messages, tools }: ChatRequest): Reply {
   const last = messages.at(-1);
   const text = String(last?.content);
   const first = String(messages[1]?.content);
+  const guide = /Use mail (guide|rates|missing)/u.exec(first)?.[1];
+  if (guide) {
+    const name = /(?:postage|personal-guide)@[a-f0-9]+/u.exec(String(messages[0]?.content))?.[0];
+    if (!name) {
+      return say("No server skill.");
+    }
+    if (last?.role === "user") {
+      return callTool("load_skill", {
+        name,
+        ...(guide !== "guide" && { file: guide === "rates" ? "rates.md" : "../missing" }),
+      });
+    }
+    return say(text);
+  }
   const mail = /Use mail (\w+)/u.exec(first)?.[1];
   if (mail) {
     const args = { subject: "May figures", copies: ["Finance", "Sales"], draft: false };
-    if (last?.role === "user" && !text.startsWith("Note from Runhall")) {
+    if (
+      last?.role === "user" &&
+      mail === "mail_199" &&
+      tools.some((it) => it.function.name === "load_skill")
+    ) {
+      return callTool("load_skill", { name: "mail-merge" });
+    }
+    if (
+      (last?.role === "user" && !text.startsWith("Note from Runhall")) ||
+      text.includes("Find mail_199")
+    ) {
       if (tools.some((it) => it.function.name === "mcp_search")) {
         return callTool("mcp_search", { query: mail });
       }

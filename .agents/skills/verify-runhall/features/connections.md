@@ -7,6 +7,8 @@ Owners and admins add tool servers. Everyone can connect their own accounts. Age
 - `servers` adds a public MCP address with optional headers and removes a server with its accounts.
 - `sign-in` finds out whether a server needs sign-in, a key or neither. Refresh the list of tools, revoke access or reconnect.
 - `agent-tools` chooses tools in a version and shows the account a private or public agent uses.
+- `plugins` previews skills and servers in one picker. A server starts without an account.
+- `server-skills` lists read-only skills from each connected account.
 
 ## How to get to it (user POV)
 
@@ -20,7 +22,8 @@ Choose **Connections → Tool servers**. In an agent’s chat choose **Settings 
 4. Open a public agent’s **Tools**. Check the inherited name, choose **send**, save and reload. Connect an agent account and check you return to **Tools**. Revoke it and check **Reconnect** names the account and the tool. Reconnect, then choose **Use workspace default** and check the name before confirming.
 5. For a server with headers, use `/mail/header`, choose **Add header** and enter `X-API-Key` with the scripted value `invisible-header`. After **Continue**, it connects without another prompt. The value stays hidden. Use `/mail/guest` to check a server that needs nothing.
 6. Set the scripted default model to `teammate`. Select **read** and **send**. Check **On** and **Ask** respectively. As another member, send `Use mail send`. Check the account, subject, copies and draft flag on the card. Choose **Allow once** and reload. The card still says **Delivered**. In a new thread, send `Use mail read` and expand the work and the tool reply. No card appears.
-7. Save proof with `app proof mira connections/tools`. Repeat at phone width and in dark mode.
+7. Choose **Add plugin**. In the [skills picker](skills.md), use a folder or the GitHub stand-in with a root `plugin.json`, `skills/letters/SKILL.md` and `mcp.json`. Use the 1.1.0 schemas and a `streamable-http` server Mail at the scripted model host with path `/mail/skills`. Check the address before selecting the server. **Install selected** adds both. Connect an account and open **Skills**. Search for **postage** and check **Read only** beside it and the account under it. A reload keeps both.
+8. Save proof with `app proof mira connections/tools`. Repeat at phone width and in dark mode.
 
 ## Gotchas
 

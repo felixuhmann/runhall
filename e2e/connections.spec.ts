@@ -27,6 +27,7 @@ test("connect mail, choose the agent's tools, revoke and reconnect", async ({
   const agentPath = new URL(mira.url()).pathname;
   await mira.goto(workspace + "/inbox");
   await mira.getByRole("link", { name: "Connections", exact: true }).click();
+  await mira.getByRole("link", { name: "Tool servers" }).click();
   await mira.getByRole("button", { name: "Add server" }).click();
   const dialog = mira.getByRole("dialog");
   await dialog.getByLabel("Server name").fill("Mail");
@@ -59,7 +60,12 @@ test("connect mail, choose the agent's tools, revoke and reconnect", async ({
   await expect(card.getByText("Finance mail")).toBeVisible();
   await expect(card.getByText("May figures")).toBeVisible();
   await expect(card.getByText(/Sales/u)).toBeVisible();
+  const thread = ana.url();
+  await ana.goto(workspace + "/inbox");
+  await expect(card.getByText("Finance mail")).toBeVisible();
   await card.getByRole("button", { name: "Allow once" }).press("Enter");
+  await expect(ana.getByText("You are all caught up")).toBeVisible();
+  await ana.goto(thread);
   await expect(card.getByText("Delivered")).toBeVisible();
   await ana.reload();
   await expect(card.getByText("Delivered")).toBeVisible();
@@ -109,4 +115,59 @@ test("asks for a key only when needed and sends saved headers", async ({
   await expect(page).toHaveURL(workspace + "/connections/servers");
   await page.reload();
   await expect(page.getByText(/Sign-in did not finish/u)).toHaveCount(0);
+});
+
+test("previews a plugin, adds the selected server and shows its skills separately", async ({
+  solo: { page, workspace },
+}) => {
+  const repo = "test/plugin-" + crypto.randomUUID();
+  const schema = "https://agent-plugins.org/schemas/1.1.0/";
+  const url = MODELS + "/mail/skills";
+  const response = await page.request.put(
+    "http://127.0.0.1:" + process.env.E2E_GITHUB_PORT + "/" + repo + "/main",
+    {
+      data: {
+        "plugin.json": JSON.stringify({
+          name: "post-office",
+          $schema: schema + "plugin.schema.json",
+        }),
+        "mcp.json": JSON.stringify({
+          $schema: schema + "mcp.schema.json",
+          mcpServers: { Mail: { type: "streamable-http", url }, Unsupported: { type: "stdio" } },
+        }),
+        "skills/letters/SKILL.md":
+          "---\nname: letters\ndescription: Write letters\n---\nWrite the address.",
+      },
+    },
+  );
+  expect(response.ok()).toBe(true);
+  await page.goto(workspace + "/connections/servers");
+  await page.getByRole("link", { name: "Add plugin" }).click();
+  await page.getByLabel("Link", { exact: true }).fill("https://github.com/" + repo);
+  await page.getByRole("button", { name: "Show skills" }).click();
+  await expect(page.getByText("Write the address.")).toBeVisible();
+  await expect(page.getByText(url)).toBeVisible();
+  await expect(page.getByText(/Unsupported/u)).toBeVisible();
+  const select = page.getByRole("switch", { name: "Add server Mail" });
+  await expect(select).not.toBeChecked();
+  await select.press("Space");
+  await page.getByRole("button", { name: "Install selected" }).click();
+  await page.waitForURL(workspace + "/connections/servers");
+  await expect(page.getByText(/Plugin · post-office/u)).toBeVisible();
+  await page.getByRole("button", { name: "Connect", exact: true }).first().click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Account name").fill("Personal mail");
+  await dialog.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(page.getByText(/Personal mail/u)).toBeVisible();
+  await page.getByRole("link", { name: "Skills", exact: true }).click();
+  await expect(page.getByRole("link", { name: "letters" })).toBeVisible();
+  const server = page.getByRole("region", { name: "From servers" });
+  await expect(server.getByText("postage")).toBeVisible();
+  await expect(server.getByText("Mail · Personal mail")).toBeVisible();
+  await expect(server.getByText("Read only")).toBeVisible();
+  await expect(server.getByRole("link")).toHaveCount(0);
+  await page.reload();
+  await page.getByRole("searchbox").fill("rates");
+  await expect(server.getByText("postage")).toBeVisible();
+  await expect(page.getByRole("link", { name: "letters" })).toHaveCount(0);
 });

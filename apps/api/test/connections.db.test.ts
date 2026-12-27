@@ -14,6 +14,7 @@ import {
   onTestFinished,
 } from "vite-plus/test";
 import { noticeLostWorkersAfter, startWorkerProcess } from "./worker-process.ts";
+import { addSkill } from "./skill-harness.ts";
 import { openToolCaller } from "./tool-calls.ts";
 import {
   pickModel,
@@ -133,6 +134,7 @@ beforeEach(async () => {
       { workspaceId, agentId: id },
       {
         name: "Mail",
+        skillIds: [],
         instructions: "Prepare mail",
         face: "📬",
         model: null,
@@ -436,6 +438,7 @@ it("keeps selected tools through edits and restores them as part of a version", 
     face: current.face,
     model: null,
     instructions: "New job",
+    skillIds: [],
   });
   expect(next.newest.tools).toEqual(current.newest.tools);
   const removed = await owner.ask(endpoints.setAgentTools, params, { base: 3, tools: [] });
@@ -592,10 +595,9 @@ it("bounds descriptions and stores a bounded input schema", async () => {
   const row = await unrestricted((tx) =>
     tx.connection.findFirstOrThrow({ where: { workspaceId, agentId } }),
   );
-  expect(row.catalog).toMatchObject([
-    {},
-    { description: "a".repeat(1000), inputSchema: { required: ["subject"] } },
-  ]);
+  expect(row.catalog).toMatchObject({
+    tools: [{}, { description: "a".repeat(1000), inputSchema: { required: ["subject"] } }],
+  });
   fixture.schema = "a".repeat(70_000);
   await expect(connect(agent, "test-key")).rejects.toThrow("server_unavailable");
 });
@@ -729,6 +731,7 @@ async function askMail(person: Person, name: string, id: string = agentId) {
     agentId: id,
     shared: false,
     question: "Use mail " + name,
+    skills: [],
     model,
   });
   return thread;
@@ -764,6 +767,61 @@ const approve = async (requestId: string, allowance: "once" | "always" = "once")
 
 describe("connected tools in an agent run", () => {
   beforeAll(async () => serve());
+
+  it("reads only advertised files through the account of the server chosen for this agent", async () => {
+    expect(fixture.skillLists).toBe(0);
+    fixture.skills = true;
+    await connect(agent, "agent-key");
+    expect(fixture.skillLists).toBe(2);
+    await connect(me, "private-key");
+    expect(fixture.skillReads).toEqual([]);
+    expect(JSON.stringify(await server(alex))).not.toContain("personal-guide");
+    expect((await run("guide", owner, privateId)).result.events.at(-1)).toMatchObject({
+      text: "No server skill.",
+    });
+    await choose(privateId, ["read"]);
+    const { result } = await run("guide", owner, privateId);
+    expect(result.events.at(-1)).toMatchObject({
+      text: expect.stringContaining("Outside information from Mail"),
+    });
+    expect(JSON.stringify(result.events)).toContain("See rates.md");
+    expect((await run("rates")).result.events.at(-1)).toMatchObject({
+      text: expect.stringContaining("Five stamps"),
+    });
+    expect((await run("missing")).result.events.at(-1)).toMatchObject({
+      text: expect.stringContaining("not listed"),
+    });
+    expect(fixture.skillReads).toEqual([
+      { uri: "skill://mail/personal-guide/SKILL.md", account: "private-key" },
+      { uri: "skill://mail/postage/rates.md", account: "agent-key" },
+    ]);
+    fixture.changed = true;
+    expect((await run("guide")).result.events.at(-1)).toMatchObject({
+      text: expect.stringContaining("Could not verify"),
+    });
+    await change({ kind: "revoke" });
+    expect((await run("guide")).result.events.at(-1)).toMatchObject({ text: "No server skill." });
+  });
+
+  it("keeps local skills and the last list when a server is away", async () => {
+    fixture.skills = true;
+    await connect(agent, "agent-key");
+    await addSkill(owner, workspaceId, "report");
+    fixture.answer = "offline";
+    await expect(change({ kind: "refresh" })).rejects.toThrow("server_unavailable");
+    expect((await server()).accounts.find((a) => a.owner.kind === "agent")).toMatchObject({
+      skills: [{ name: "postage" }],
+      skillProblem: expect.stringContaining("unavailable"),
+    });
+    expect(await owner.ask(endpoints.skills, { workspaceId }, null)).toMatchObject([
+      { name: "report" },
+    ]);
+    fixture.answer = "ok";
+    await change({ kind: "refresh" });
+    expect(
+      (await server()).accounts.find((a) => a.owner.kind === "agent")?.skillProblem,
+    ).toBeNull();
+  });
 
   it("shares one refresh between two runs", async () => {
     await signedIn(0);
@@ -803,6 +861,9 @@ describe("connected tools in an agent run", () => {
     const { thread, result } = await run("send");
     const requestId = result.requests[0]?.id ?? "";
     expect(fixture.calls).toHaveLength(0);
+    expect((await owner.ask(endpoints.inbox, { workspaceId }, null)).waiting).toMatchObject([
+      { card: { id: requestId, isConnected: true, title: "Mail · send" } },
+    ]);
     expect(await owner.ask(endpoints.requestContent, { workspaceId, requestId }, null)).toEqual({
       kind: "fields",
       fields: expect.arrayContaining([
@@ -920,11 +981,13 @@ describe("connected tools in an agent run", () => {
     await connect(workspace, "team-key");
     const tools = (await server()).accounts[0]?.tools.map((item) => ({ ...item, serverId })) ?? [];
     await owner.ask(endpoints.setAgentTools, { workspaceId, agentId }, { base: 2, tools });
+    await addSkill(owner, workspaceId, "mail-merge", { body: "Find mail_199 with mcp_search." });
     const { thread, result } = await run("mail_199");
     expect(result.requests[0]?.title).toBe("Mail · mail_199");
     expect(fixture.calls).toHaveLength(0);
     const requests = requestsAbout("Use mail mail_199");
-    expect(requests.length).toBeGreaterThanOrEqual(3);
+    expect(JSON.stringify(requests.at(-1)?.body)).toContain("Find mail_199 with mcp_search.");
+    expect(requests.length).toBeGreaterThanOrEqual(4);
     for (const request of requests) {
       const body = JSON.stringify(request.body);
       expect(body).toContain("mcp_search");

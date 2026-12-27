@@ -8,6 +8,7 @@ import type { Plan } from "../agent-pages.ts";
 import type { UsedSkill } from "../../domain/skill-use.ts";
 import type { Job } from "../../repositories/queue.ts";
 import type { WorkspaceRecords } from "../../repositories/workspace-records.ts";
+import type { ServerSkill } from "./connected.ts";
 import type { Runtime } from "../runtime.ts";
 
 type RunSkills = Awaited<ReturnType<WorkspaceRecords["skills"]["ofRun"]>>;
@@ -21,6 +22,8 @@ export interface RunContext {
   skills: RunSkills;
   /** What a look back loaded, because the run it looks at has ended and keeps its skills. Null in a run. */
   loads: Array<UsedSkill> | null;
+  serverSkills: Array<ServerSkill>;
+  signal: AbortSignal;
 }
 
 export interface Call extends RunContext {
@@ -35,7 +38,6 @@ export interface Call extends RunContext {
 export interface Dispatch extends RunContext {
   step: number;
   toolCallId: string;
-  signal: AbortSignal;
   markSent: (detail: Output, check?: Does<boolean>) => Promise<boolean>;
 }
 

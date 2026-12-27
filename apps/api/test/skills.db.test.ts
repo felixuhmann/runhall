@@ -130,7 +130,7 @@ describe("a skill written by hand", () => {
         mira.call(
           endpoints.installSkills,
           { workspaceId },
-          { from, isMine: false, skills: chosen },
+          { from, servers: [], isMine: false, skills: chosen },
         ),
     ]) {
       const answers = await unrestricted(async (tx) => {

@@ -160,6 +160,11 @@ function labelOf(lookup: Lookup): string {
       if (!skill) {
         return isDone ? `Tried ${file ?? "a skill"} that is not there` : `Loading ${name}`;
       }
+      if ("server" in skill) {
+        return file
+          ? `Read ${file} of ${skill.name} from ${skill.server}`
+          : `Read ${skill.name} from ${skill.server}`;
+      }
       return file
         ? `Read ${file} of ${skill.name}, version ${skill.version}`
         : `Used ${skill.name}, version ${skill.version}`;
@@ -190,7 +195,7 @@ function LookupLine({
         <OpenLink to={pagePath(workspace.id, lookup.page.id)}>Open {lookup.page.title}</OpenLink>
       ) : null}
       {lookup.kind === "thread" && lookup.thread ? <ThreadLink {...lookup.thread} /> : null}
-      {lookup.kind === "skill" && lookup.skill ? (
+      {lookup.kind === "skill" && lookup.skill && !("server" in lookup.skill) ? (
         <OpenLink to={skillPath(workspace.id, lookup.skill.id)}>Open {lookup.skill.name}</OpenLink>
       ) : null}
       <StepResult position={position} place={place} />

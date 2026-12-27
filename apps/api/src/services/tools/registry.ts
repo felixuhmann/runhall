@@ -38,7 +38,16 @@ export function registerFamily({ rule, tools: own }: Family) {
 registerFamily({
   serverId: null,
   rule: "on",
-  tools: { ...pageTools, ...agentTools, ...writingTools, ...peopleTools, ...organizeTools, ...flagTools, ...skillTools, ...learningTools },
+  tools: {
+    ...pageTools,
+    ...agentTools,
+    ...writingTools,
+    ...peopleTools,
+    ...organizeTools,
+    ...flagTools,
+    ...skillTools,
+    ...learningTools,
+  },
 });
 
 /** The tools of an agent whose rule people can change, with the rule that holds until they do. */
@@ -88,9 +97,7 @@ export function toolsFor(
   { saved, place }: { saved: Saved; place: Place },
   connected: Array<Connected>,
 ): ToolSet {
-  const offered = connectedTools(
-    connected.filter(({ alias }) => settingOf(saved.rules, alias)?.rule !== "off"),
-  );
+  const offered = connectedTools(connected);
   /** Someone can switch it off while the model writes. */
   const isSwitchedOff = async (name: string) => {
     const { runtime, job, reader, agentId } = context;

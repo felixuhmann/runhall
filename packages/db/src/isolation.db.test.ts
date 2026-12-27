@@ -318,7 +318,7 @@ beforeAll(async () => {
         id: randomUUID(),
         revision: randomUUID(),
         label: "Jay",
-        catalog: [],
+        catalog: { tools: [], skills: [], skillProblem: null },
         checkedAt: new Date(),
         scopes: [],
       },
@@ -2421,7 +2421,7 @@ describe("tool accounts", () => {
       sealed: "sealed",
       checkedAt: new Date(),
       scopes: [],
-      catalog: [],
+      catalog: { tools: [], skills: [], skillProblem: null },
     };
     await inScope(db, scope, async (tx) => {
       await addMembers(tx, workspaceId, [{ userId, role: "member" }]);

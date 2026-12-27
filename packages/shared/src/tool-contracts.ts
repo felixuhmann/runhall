@@ -72,8 +72,11 @@ const toolAccount = z.object({
   checkedAt: z.iso.datetime(),
   status: z.enum(["ready", "reconnect"]),
   tools: z.array(toolSummary),
+  skills: z.array(z.object({ name: z.string(), description: z.string() })),
+  skillProblem: z.string().nullable(),
 });
 export const toolServer = server.extend({
+  plugin: z.string().nullable(),
   id,
   accounts: z.array(toolAccount),
   fallback: toolAccount.pick({ label: true, revision: true, status: true }).nullable(),

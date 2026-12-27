@@ -1,10 +1,10 @@
 import { can, endpoints } from "@company/shared";
 import type { ToolAccount, ToolOwner, ToolServer } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { Plug, Plus, RefreshCw, Server, Trash2, Unplug, Users } from "lucide-react";
+import { Blocks, Plug, Plus, RefreshCw, Server, Trash2, Unplug, Users } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { PendingButton } from "@/components/buttons";
+import { LinkButton, PendingButton } from "@/components/buttons";
 import { Confirm } from "@/components/confirm";
 import { EmptyState, ErrorText, Loaded } from "@/components/feedback";
 import { Screen } from "@/components/screen";
@@ -22,6 +22,7 @@ import {
 import { call } from "@/lib/api";
 import { explain, formatInstant } from "@/lib/messages";
 import { serversQuery, useChange } from "@/lib/queries";
+import { skillsPath } from "@/lib/skills";
 import { useShell } from "@/routes/shell";
 
 export function ToolServers() {
@@ -36,10 +37,20 @@ export function ToolServers() {
       workspace={workspace.name}
       actions={
         manage ? (
-          <Button size="sm" onClick={() => setSetup({ kind: "server" })}>
-            <Plus data-icon="inline-start" />
-            Add server
-          </Button>
+          <>
+            <LinkButton
+              size="sm"
+              variant="outline"
+              icon={Blocks}
+              to={skillsPath(workspace.id) + "/new"}
+            >
+              Add plugin
+            </LinkButton>
+            <Button size="sm" onClick={() => setSetup({ kind: "server" })}>
+              <Plus data-icon="inline-start" />
+              Add server
+            </Button>
+          </>
         ) : null
       }
     >
@@ -56,6 +67,11 @@ export function ToolServers() {
                   <CardHeader>
                     <CardTitle className="wrap-anywhere">{server.name}</CardTitle>
                     <CardDescription className="wrap-anywhere">{server.address}</CardDescription>
+                    {server.plugin ? (
+                      <CardDescription className="wrap-anywhere">
+                        Plugin · {server.plugin}
+                      </CardDescription>
+                    ) : null}
                     {manage ? (
                       <CardAction>
                         <RemoveServer server={server} />

@@ -59,6 +59,7 @@ async function office(pause: string, approval = false) {
     { workspaceId, agentId },
     {
       name: "Mail",
+      skillIds: [],
       instructions: "Post letters.",
       model,
       face: "📬",

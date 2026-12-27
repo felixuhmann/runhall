@@ -1015,6 +1015,7 @@ model ToolServer {
   name        String
   address     String
   headers     String
+  plugin      String?
   workspace   Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   connections Connection[]
   attempts    OAuthAttempt[]

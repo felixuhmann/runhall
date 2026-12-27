@@ -13,6 +13,10 @@ const defaults = () => ({
   answer: "ok",
   count: 2,
   lists: 0,
+  skills: false,
+  skillLists: 0,
+  skillReads: [] as Array<{ uri: string; account: string }>,
+  changed: false,
   registrations: 0,
   description: "Send a letter.",
   loop: false,
@@ -177,6 +181,7 @@ export function mailServer() {
           .looseObject({
             name: z.string().optional(),
             cursor: z.string().optional(),
+            uri: z.string().optional(),
             _meta: z.looseObject({ progressToken: z.unknown().optional() }).optional(),
           })
           .optional(),
@@ -199,12 +204,20 @@ export function mailServer() {
         : result,
     });
     const reply = (result: object) => send(200, envelope(result));
+    const skills = state.skills || url.pathname === "/mail/skills";
+    const extension = "io.modelcontextprotocol/skills";
     if (method === "server/discover") {
       if (!modern) {
         send(200, { jsonrpc: "2.0", id, error: { code: -32_601, message: "Not found" } });
         return;
       }
-      reply({ supportedVersions: ["2026-07-28"], capabilities: { tools: {} } });
+      reply({
+        supportedVersions: ["2026-07-28"],
+        capabilities: {
+          tools: {},
+          ...(skills && { resources: {}, extensions: { [extension]: {} } }),
+        },
+      });
       return;
     }
     if (method === "initialize") {
@@ -224,6 +237,44 @@ export function mailServer() {
         : request.headers["mcp-session-id"] !== "mail-session"
     ) {
       state.headers = false;
+    }
+    if (method === "skills/list" || method === "resources/read") {
+      const name = account === "private-key" ? "personal-guide" : "postage";
+      const description = "Rates for letters";
+      const root = "skill://mail/" + name + "/";
+      const uri = root + "SKILL.md";
+      const content = new Map([
+        [uri, `---\nname: ${name}\ndescription: ${description}\n---\nSee rates.md for postage.`],
+        [root + "rates.md", "Five stamps."],
+      ]);
+      if (method === "skills/list") {
+        state.skillLists++;
+        if (!skills || !JSON.stringify(params?._meta ?? {}).includes(extension)) {
+          send(400, {});
+        } else if (!params?.cursor) {
+          reply({ ttlMs: 0, cacheScope: "private", skills: [], nextCursor: "second" });
+        } else {
+          const resources = [...content].map(([key, value]) => ({
+            uri: key,
+            size: Buffer.byteLength(value),
+            digest: "sha256:" + createHash("sha256").update(value).digest("hex"),
+          }));
+          reply({
+            ttlMs: 0,
+            cacheScope: "private",
+            skills: [{ uri, frontmatter: { name, description }, resources }],
+          });
+        }
+      } else {
+        const key = params?.uri ?? "";
+        state.skillReads.push({ uri: key, account });
+        reply({
+          ttlMs: 0,
+          cacheScope: "private",
+          contents: [{ uri: key, text: state.changed ? "Changed" : content.get(key) }],
+        });
+      }
+      return;
     }
     if (method === "tools/list") {
       if (state.answer === "offline") {

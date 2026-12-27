@@ -109,7 +109,7 @@ describe("a skill that is switched on", () => {
       await team.mira.ask(
         endpoints.installSkills,
         { workspaceId: team.workspaceId },
-        { from, isMine: false, skills },
+        { from, servers: [], isMine: false, skills },
       );
       ids.push(...skills.map(({ id }) => id));
     }
