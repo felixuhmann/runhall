@@ -204,6 +204,8 @@ function OneQuestion({
         setProblem(checked.error?.issues[0]?.message ?? issue);
         if (checked.data?.answer) {
           change.mutate(checked.data);
+        } else {
+          event.currentTarget.querySelector("textarea")?.focus();
         }
       }}
     >
@@ -259,6 +261,9 @@ function OneQuestion({
   );
 }
 
+/** From top to bottom. */
+const fields = ["name", "description", "body"];
+
 function DraftForm({
   recording,
   draft,
@@ -299,11 +304,14 @@ function DraftForm({
         event.preventDefault();
         // STEP 15, SECOND HALF: the form of skills asks who can use it.
         const { data, error } = saveDraftInput.safeParse({ ...text, skillId, isMine: true });
+        const first = fields.find((field) => error?.issues.some(({ path }) => path[0] === field));
         setProblems(
           Object.fromEntries((error?.issues ?? []).map((it) => [String(it.path[0]), it.message])),
         );
         if (data) {
           save.mutate(data);
+        } else {
+          event.currentTarget.querySelector<HTMLElement>(`[name=${first}]`)?.focus();
         }
       }}
     >
@@ -317,6 +325,7 @@ function DraftForm({
           {(control) => (
             <Input
               {...control}
+              name="name"
               value={text.name}
               onChange={({ target: { value } }) => {
                 change({ name: value });
@@ -332,6 +341,7 @@ function DraftForm({
           {(control) => (
             <Textarea
               {...control}
+              name="description"
               value={text.description}
               onChange={({ target: { value } }) => {
                 change({ description: value });
@@ -348,6 +358,7 @@ function DraftForm({
             <Textarea
               {...control}
               className="min-h-80"
+              name="body"
               value={text.body}
               onChange={({ target: { value } }) => {
                 change({ body: value });
