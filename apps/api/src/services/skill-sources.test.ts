@@ -384,6 +384,35 @@ it("offers an exact source for each choice in a repository", async () => {
   ).rejects.toThrow(/no skill.*check/u);
 });
 
+it("names each part of a plugin that Runhall does not run, and why", () => {
+  const { url, ...local } = { url: "https://post.example/mcp", type: "stdio", command: "run" };
+  const type = "streamable-http";
+  const parts = (hooks: string) =>
+    listSkills([
+      ...pluginEntries("1.0.0"),
+      file("hooks.json", hooks),
+      file(
+        "mcp.json",
+        JSON.stringify({
+          $schema: "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+          mcpServers: { local, old: { type: "sse", url }, fixed: { type, url, headers: {} } },
+        }),
+      ),
+    ]).skipped;
+  const servers = [
+    { path: "mcp.json · local", reason: expect.stringContaining("local program") },
+    { path: "mcp.json · old", reason: expect.stringContaining("Streamable HTTP") },
+    { path: "mcp.json · fixed", reason: expect.stringContaining("fixed headers") },
+  ];
+  const reason = "Runhall does not run hooks.";
+  expect(parts(JSON.stringify({ hooks: { PreToolUse: [], Stop: [] } }))).toEqual([
+    ...servers,
+    { path: "hooks.json · PreToolUse", reason },
+    { path: "hooks.json · Stop", reason },
+  ]);
+  expect(parts("{")).toEqual([...servers, { path: "hooks.json", reason }]);
+});
+
 it("limits a plugin manifest before unpacking it", () => {
   const entries = [
     {

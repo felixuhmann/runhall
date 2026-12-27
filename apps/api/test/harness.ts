@@ -569,6 +569,8 @@ export function stored(workspaceId: string) {
       include: { versions: { orderBy: { number: "asc" }, include: { files: true } } },
       orderBy: { id: "asc" },
     }),
+    plugins: await tx.plugin.findMany({ where: { workspaceId }, orderBy: { id: "asc" } }),
+    servers: await tx.mcpServer.findMany({ where: { workspaceId }, orderBy: { id: "asc" } }),
     revisions: await tx.pageRevision.findMany({
       where: { workspaceId },
       orderBy: [{ pageId: "asc" }, { number: "asc" }],

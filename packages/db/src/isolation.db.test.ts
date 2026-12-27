@@ -229,6 +229,7 @@ const skillVersion = (
   body: "Go",
   frontmatter: {},
   reason: "",
+  source: { kind: "written" },
   createdBy: userId,
 });
 
@@ -263,8 +264,15 @@ const skillRow = (
   userId: mineOf,
   name: id,
   version: 1,
-  source: { kind: "written" },
   createdBy: userId,
+});
+
+const pluginRow = (workspaceId: string, userId: string | null = null) => ({
+  workspaceId,
+  id: randomUUID(),
+  userId,
+  name: "post",
+  source: { kind: "uploaded" },
 });
 
 /** Uploaded and not sent yet, unless it names a thread. */
@@ -333,7 +341,7 @@ beforeAll(async () => {
   await inScope(db, { userId: jay, workspaceId: juniper }, async (tx) => {
     await connection(tx, juniper);
     const serverId = randomUUID();
-    await tx.toolServer.create({
+    await tx.mcpServer.create({
       data: {
         workspaceId: juniper,
         id: serverId,
@@ -342,6 +350,7 @@ beforeAll(async () => {
         address: "https://mail.example",
       },
     });
+    await tx.plugin.createMany({ data: pluginRow(juniper) });
     const grant = { workspaceId: juniper, serverId, userId: jay, sealed: "sealed" };
     await tx.connection.create({
       data: {
@@ -2580,6 +2589,52 @@ describe("a skill", () => {
   });
 });
 
+describe("a plugin", () => {
+  it("is for everyone or for one person, once by its name, and an agent only reads it", async () => {
+    const [owner, ana] = [await person(), await person()];
+    const workspaceId = await workspace(owner);
+    const as = (userId: string) => ({ workspaceId, userId });
+    await inScope(db, as(owner), (tx) =>
+      addMembers(tx, workspaceId, [{ userId: ana, role: "member" }]),
+    );
+    const [ours, hers] = [pluginRow(workspaceId), pluginRow(workspaceId, ana)];
+    const add = (userId: string, data: ReturnType<typeof pluginRow>) =>
+      inScope(db, as(userId), (tx) => tx.plugin.createMany({ data }));
+    await add(ana, ours);
+    await add(ana, hers);
+    await expect(add(owner, pluginRow(workspaceId))).rejects.toThrow(/[Uu]nique constraint/u);
+    await expect(add(ana, pluginRow(workspaceId, ana))).rejects.toThrow(/[Uu]nique constraint/u);
+    await expect(add(owner, { ...pluginRow(workspaceId, ana), name: "other" })).rejects.toThrow(
+      /row-level security/u,
+    );
+
+    const seen = (scope: Parameters<typeof inScope>[1]) =>
+      inScope(db, scope, async (tx) => (await tx.plugin.findMany()).map(({ id }) => id));
+    const helper = await publicAgent(as(owner));
+    const agent = { workspaceId, agentId: helper, privateTo: null };
+    expect(new Set(await seen(as(ana)))).toEqual(new Set([ours.id, hers.id]));
+    expect(await seen(as(owner))).toEqual([ours.id]);
+    expect(await seen(agent)).toEqual([ours.id]);
+    expect((await inScope(db, agent, (tx) => tx.plugin.deleteMany())).count).toBe(0);
+    expect((await inScope(db, as(owner), (tx) => tx.plugin.deleteMany())).count).toBe(1);
+
+    const theirs = { ...skillRow(as(ana), randomUUID(), ana), pluginId: hers.id };
+    await inScope(db, as(ana), async (tx) => {
+      await tx.skill.createMany({ data: { ...theirs, pluginFolder: "stamps" } });
+      await tx.skillVersion.createMany({ data: skillVersion(as(ana), theirs.id, 1) });
+    });
+    await expect(inScope(db, as(ana), (tx) => tx.plugin.deleteMany())).rejects.toThrow(
+      /[Ff]oreign ?[Kk]ey/u,
+    );
+    await inScope(db, as(owner), (tx) =>
+      tx.membership.deleteMany({ where: { workspaceId, userId: ana } }),
+    );
+    await expect(unrestricted((tx) => tx.plugin.count({ where: { workspaceId } }))).resolves.toBe(
+      0,
+    );
+  });
+});
+
 describe("tool accounts", () => {
   it("hides personal grants and attempts even from admins and shows a public agent only its own and the default", async () => {
     const owner = await person();
@@ -2599,7 +2654,7 @@ describe("tool accounts", () => {
     };
     await inScope(db, scope, async (tx) => {
       await addMembers(tx, workspaceId, [{ userId, role: "member" }]);
-      await tx.toolServer.create({
+      await tx.mcpServer.create({
         data: {
           workspaceId,
           id: serverId,
@@ -2633,7 +2688,7 @@ describe("tool accounts", () => {
         },
       });
       expect(await tx.connection.count()).toBe(1);
-      expect((await tx.toolServer.deleteMany()).count).toBe(0);
+      expect((await tx.mcpServer.deleteMany()).count).toBe(0);
     });
     await inScope(db, scope, async (tx) => {
       expect(await tx.connection.count()).toBe(3);

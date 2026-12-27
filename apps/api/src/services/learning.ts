@@ -85,7 +85,7 @@ export const plannedSkill = (
         isExecutable: false,
       })),
     };
-    const version = versionOf(folder, reason.data, null);
+    const version = versionOf(folder, reason.data, { kind: "written" });
     return {
       title: `Save the skill “${name}”`,
       content: {
@@ -100,8 +100,7 @@ export const plannedSkill = (
       },
       run: async () => {
         const skillId = randomUUID();
-        const owned = { ...owner, source: { kind: "written" } } as const;
-        if (!(await skills.create(learner.agentId, skillId, owned, version))) {
+        if (!(await skills.create(learner.agentId, skillId, owner, version))) {
           return unchanged(taken);
         }
         await tell(learner, {
@@ -152,10 +151,7 @@ export const plannedSkillChange = (
     }
     const isOwn = isOwned(row);
     // A personal copy cannot have the same name as the installed skill.
-    if (
-      isOwn &&
-      (row.source.kind === "github" || (row.source.kind === "uploaded" && row.source.plugin))
-    ) {
+    if (isOwn && (row.newest.source.kind === "github" || row.plugin)) {
       return `${name} is your person's installed skill. Nothing changed. Tell them that Make a copy on its page gives them one that you can improve.`;
     }
     const before = await folderOf(learner, row.id, row.newest);
@@ -185,7 +181,8 @@ export const plannedSkillChange = (
     if (changedFiles(before, after).length === 0) {
       return `The skill ${name} says this already. Nothing changed.`;
     }
-    const version = versionOf(after, reason.data, null);
+    const source = isOwn ? row.newest.source : ({ kind: "written" } as const);
+    const version = versionOf(after, reason.data, source);
     const learned = (skillId: string, from: number, isNew: boolean) =>
       tell(learner, {
         name: row.newest.name,
@@ -210,7 +207,7 @@ export const plannedSkillChange = (
       },
       run: async () => {
         if (isOwn) {
-          await saveVersion(learner, author, row, row.source, version);
+          await saveVersion(learner, author, row, version);
           await learned(row.id, row.newest.number, false);
           return saved(
             `Saved ${name} as version ${row.newest.number + 1}. It counts from the next message on.`,
@@ -218,11 +215,11 @@ export const plannedSkillChange = (
         }
         const skillId = randomUUID();
         const from = `Copied from ${row.newest.name}, version ${row.newest.number}`;
-        const owned = { ...owner, source: { kind: "written" } } as const;
-        if (!(await skills.create(agentId, skillId, owned, versionOf(before, from, null)))) {
+        const copy = versionOf(before, from, source);
+        if (!(await skills.create(agentId, skillId, owner, copy))) {
           return unchanged(`Someone just changed ${name}. Nothing changed. Try once more.`);
         }
-        await saveVersion(learner, author, await held(learner, skillId), owned.source, version);
+        await saveVersion(learner, author, await held(learner, skillId), version);
         await learned(skillId, 1, true);
         return saved(
           `Saved a changed copy of ${name}. It counts for you from the next message on. The skill of the team stays as it was.`,

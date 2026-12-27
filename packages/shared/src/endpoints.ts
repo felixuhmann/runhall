@@ -89,7 +89,9 @@ import {
   copySkillInput,
   createSkillInput,
   installSkillsInput,
+  plugin,
   previewSkillsInput,
+  removePluginInput,
   restoreSkillInput,
   saveSkillInput,
   setSkillForAllInput,
@@ -111,7 +113,7 @@ import {
   setToolsInput,
   toolSignInInput,
   signInResult,
-  toolServer,
+  mcpServer,
 } from "./tool-contracts.ts";
 
 interface Endpoint {
@@ -139,7 +141,7 @@ const recordingPath = `${workspacePath}/recordings/:recordingId` as const;
 const requestPath = `${workspacePath}/requests/:requestId` as const;
 const agentPath = `${workspacePath}/agents/:agentId` as const;
 const skillPath = `${workspacePath}/skills/:skillId` as const;
-const serverPath = `${workspacePath}/tool-servers/:serverId` as const;
+const serverPath = `${workspacePath}/mcp-servers/:serverId` as const;
 const computerPath = `${agentPath}/computer` as const;
 const filePath = `${workspacePath}/files/:fileId` as const;
 const connectionPath = `${workspacePath}/models/:connectionId` as const;
@@ -149,17 +151,35 @@ const connectionPath = `${workspacePath}/models/:connectionId` as const;
  * a payload twice. Every workspace request names its workspace in the path.
  */
 export const endpoints = {
-  toolServers: {
+  mcpServers: {
     method: "GET",
-    path: `${workspacePath}/tool-servers`,
+    path: `${workspacePath}/mcp-servers`,
     input: nothing,
-    output: z.array(toolServer),
+    output: z.array(mcpServer),
   },
   addServer: { method: "PUT", path: serverPath, input: serverInput, output: nothing },
   removeServer: {
     method: "DELETE",
     path: serverPath,
     input: nothing,
+    output: nothing,
+  },
+  /** Those for everyone and the caller’s own, by name. */
+  plugins: {
+    method: "GET",
+    path: `${workspacePath}/plugins`,
+    input: nothing,
+    output: z.array(plugin),
+  },
+  /**
+   * Archives its skills and removes its servers with all their accounts. Answers `changed_elsewhere`
+   * when these are not the parts that the person saw, and `forbidden` when it has a server that the
+   * caller may not remove.
+   */
+  removePlugin: {
+    method: "DELETE",
+    path: `${workspacePath}/plugins/:pluginId`,
+    input: removePluginInput,
     output: nothing,
   },
   connectAccount: {
@@ -184,7 +204,7 @@ export const endpoints = {
     method: "GET",
     path: `${agentPath}/servers`,
     input: nothing,
-    output: z.array(toolServer),
+    output: z.array(mcpServer),
   },
   setAgentTools: { method: "PUT", path: `${agentPath}/tools`, input: setToolsInput, output: agent },
   me: { method: "GET", path: "/api/me", input: nothing, output: me },

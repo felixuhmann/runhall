@@ -57,6 +57,13 @@ const skillFile = (text: string, name = "installed") => ({
 const firstCommit = gitHub.push(repository, skillFile("One"));
 const secondCommit = gitHub.push(repository, skillFile("Two"));
 const otherCommit = gitHub.push("team/other", skillFile("Other", "other"));
+const pluginCommit = gitHub.push("team/plugin", {
+  "plugin.json": JSON.stringify({
+    name: "post",
+    $schema: "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json",
+  }),
+  "skills/stamps/SKILL.md": skillFile("Stamps", "stamps")["SKILL.md"],
+});
 
 /** Valid input for each endpoint that takes any. An endpoint missing here fails its test. */
 const mail = { name: "Mail", address: modelServer.origin + "/mail/guest", headers: {} };
@@ -66,10 +73,12 @@ const inputs = (
   connectionId: string,
   grantRevision: string,
   helperId: string,
+  pluginPart: string,
 ) =>
   new Map<string, unknown>([
     ["readThread", { through: "2026-12-27T09:00:00.000Z" }],
     ["addServer", mail],
+    ["removePlugin", { parts: [pluginPart] }],
     [
       "connectAccount",
       {
@@ -77,7 +86,7 @@ const inputs = (
         revision: grantRevision,
         label: "My mail",
         requestId: randomUUID(),
-        returnTo: `/w/${workspaceId}/connections/servers`,
+        returnTo: `/w/${workspaceId}/connections/mcp-servers`,
         method: { kind: "discover", clientId: null },
       },
     ],
@@ -297,6 +306,21 @@ async function world() {
     },
   );
   await owner.ask(endpoints.checkSkill, { workspaceId, skillId: installedId }, { isAsked: true });
+  await owner.ask(
+    endpoints.installSkills,
+    { workspaceId },
+    {
+      from: { kind: "github", source: { ...place, repo: "plugin" }, commit: pluginCommit },
+      isMine: false,
+      servers: [],
+      skills: [{ id: randomUUID(), base: null, path: "skills/stamps" }],
+    },
+  );
+  const [plugin] = await owner.ask(endpoints.plugins, { workspaceId }, null);
+  const pluginPart = plugin?.skills[0]?.id;
+  if (!plugin || !pluginPart) {
+    throw new Error("Missing plugin");
+  }
   // The computer it went to is gone.
   await unrestricted(async (tx) => {
     const place = { workspaceId, conversationId };
@@ -332,12 +356,12 @@ async function world() {
       owner: { kind: "me" },
       revision: null,
       requestId: randomUUID(),
-      returnTo: `/w/${workspaceId}/connections/servers`,
+      returnTo: `/w/${workspaceId}/connections/mcp-servers`,
       label: "Mail",
       method: { kind: "discover", clientId: null },
     },
   );
-  const [connected] = await owner.ask(endpoints.toolServers, { workspaceId }, null);
+  const [connected] = await owner.ask(endpoints.mcpServers, { workspaceId }, null);
   const grantRevision = connected?.accounts[0]?.revision;
   if (!grantRevision) {
     throw new Error("Missing grant");
@@ -359,6 +383,8 @@ async function world() {
   );
   return {
     serverId,
+    pluginId: plugin.id,
+    pluginPart,
     grantRevision,
     workspaceId,
     userId: bystander.id,
@@ -390,12 +416,12 @@ type World = Awaited<ReturnType<typeof world>>;
 function inputFor(
   name: string,
   endpoint: Endpoint,
-  { workspaceId, userId, connectionId, grantRevision, helperId }: World,
+  { workspaceId, userId, connectionId, grantRevision, helperId, pluginPart }: World,
 ) {
   const input =
     endpoint.input.type === "null"
       ? null
-      : inputs(workspaceId, userId, connectionId, grantRevision, helperId).get(name);
+      : inputs(workspaceId, userId, connectionId, grantRevision, helperId, pluginPart).get(name);
   if (input === undefined) {
     throw new Error("Add a valid input for " + name);
   }
@@ -487,6 +513,7 @@ describe.concurrent("from inside", () => {
 
 const anyParams = {
   serverId: randomUUID(),
+  pluginId: randomUUID(),
   workspaceId: randomUUID(),
   userId: randomUUID(),
   invitationId: randomUUID(),

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { pluginName } from "./skill-contracts.ts";
 
 const id = z.uuid().toLowerCase();
 const label = z.string().trim().min(1).max(80);
@@ -77,8 +78,9 @@ const toolAccount = z.object({
   ),
   skillProblem: z.string().nullable(),
 });
-export const toolServer = server.extend({
-  plugin: z.string().nullable(),
+export const mcpServer = server.extend({
+  /** The one that brought it, or null for a server that someone added by hand. */
+  plugin: pluginName.nullable(),
   id,
   accounts: z.array(toolAccount),
   fallback: toolAccount.pick({ label: true, revision: true, status: true }).nullable(),
@@ -93,6 +95,6 @@ export const setToolsInput = z.object({ base: z.int().positive(), tools: chosenT
 export type AccountTarget = z.infer<typeof accountTarget>;
 export type SignInInput = z.infer<typeof toolSignInInput>;
 export type AccountAction = z.infer<typeof accountAction>;
-export type ToolServer = z.infer<typeof toolServer>;
+export type McpServer = z.infer<typeof mcpServer>;
 export type ToolAccount = z.infer<typeof toolAccount>;
 export type SignInResult = z.infer<typeof signInResult>;

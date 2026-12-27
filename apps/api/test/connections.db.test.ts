@@ -53,7 +53,7 @@ let alex: Person;
 let workspaceId: string;
 const target = () => ({ workspaceId, serverId });
 async function server(visitor = owner) {
-  const [saved] = await visitor.ask(endpoints.toolServers, { workspaceId }, null);
+  const [saved] = await visitor.ask(endpoints.mcpServers, { workspaceId }, null);
   if (!saved) {
     throw new Error("Missing server");
   }
@@ -63,7 +63,7 @@ async function binding(scope: ToolOwner, visitor = owner) {
   const saved = await server(visitor);
   return {
     owner: scope,
-    returnTo: `/w/${workspaceId}/connections/servers`,
+    returnTo: `/w/${workspaceId}/connections/mcp-servers`,
     revision: saved.accounts.find((item) => item.owner.kind === scope.kind)?.revision ?? null,
   };
 }
@@ -363,7 +363,7 @@ it("keeps the previous grant on failed sign-in, and blocks changed grants, redir
   });
   await expect(
     owner.ask(endpoints.connectAccount, redirect, {
-      returnTo: `/w/${workspaceId}/connections/servers`,
+      returnTo: `/w/${workspaceId}/connections/mcp-servers`,
       owner: me,
       revision: null,
       label: "Me",
@@ -674,7 +674,7 @@ it("seals custom headers and redacts replies", async () => {
   });
   await connect(workspace, "team-key");
   const row = await unrestricted((tx) =>
-    tx.toolServer.findFirstOrThrow({ where: { workspaceId, id: serverId } }),
+    tx.mcpServer.findFirstOrThrow({ where: { workspaceId, id: serverId } }),
   );
   expect(JSON.stringify([row, await server()])).not.toContain("invisible-header");
   fixture.description = 'Use west"bay';
@@ -1289,7 +1289,7 @@ describe("connected tools in an agent run", () => {
     await owner.ask(endpoints.addServer, other, { name: "Sales", address, headers: {} });
     await owner.ask(endpoints.connectAccount, other, {
       owner: workspace,
-      returnTo: `/w/${workspaceId}/connections/servers`,
+      returnTo: `/w/${workspaceId}/connections/mcp-servers`,
       revision: null,
       label: "Sales mailbox",
       requestId: randomUUID(),

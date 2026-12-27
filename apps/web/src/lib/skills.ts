@@ -1,10 +1,18 @@
 import { createSkillInput, SKILL_MEGABYTES, STARTED_SKILL_LIMIT, textOf } from "@company/shared";
-import type { SaveSkillInput, Skill, SkillSource, SkillSummary } from "@company/shared";
+import type {
+  PluginSource,
+  SaveSkillInput,
+  Skill,
+  SkillSource,
+  SkillSummary,
+} from "@company/shared";
 
 export const skillsPath = (workspaceId: string) => `/w/${workspaceId}/connections/skills`;
 
 export const skillPath = (workspaceId: string, skillId: string) =>
   `${skillsPath(workspaceId)}/${skillId}`;
+
+export const pluginsPath = (workspaceId: string) => `/w/${workspaceId}/connections/plugins`;
 
 export type SkillFileInput = SaveSkillInput["files"][number];
 
@@ -85,6 +93,10 @@ export const gitHubLink = (
     commit,
     ...[path, file ?? ""].flatMap((part) => (part ? [encodeURI(part).replaceAll("#", "%23")] : [])),
   ].join("/");
+
+/** Where a plugin was added from. `HEAD` is the default branch, which needs no name. */
+export const placeOf = ({ owner, repo, ref, path }: Extract<PluginSource, { kind: "github" }>) =>
+  [owner, repo, path].filter(Boolean).join("/") + (ref === "HEAD" ? "" : " at " + ref);
 
 type Named = Pick<SkillSummary, "id" | "name" | "description">;
 

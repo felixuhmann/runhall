@@ -10,6 +10,7 @@ import { fileRecords } from "./file-records.ts";
 import { modelRecords } from "./model-records.ts";
 import { noteRecords } from "./note-records.ts";
 import { pageRecords } from "./page-records.ts";
+import { pluginRecords } from "./plugin-records.ts";
 import type { Queue } from "./queue.ts";
 import { readRoleRecords } from "./read-role-records.ts";
 import { recordingRecords } from "./recording-records.ts";
@@ -98,6 +99,7 @@ export function workspaceRecords(
     agents: agentRecords(tx, workspaceId),
     notes: noteRecords(tx, workspaceId),
     skills,
+    plugins: pluginRecords(tx, workspaceId),
     computers: computerRecords(tx, workspaceId, queue),
     files: fileRecords(tx, workspaceId),
     recordings: recordingRecords(tx, workspaceId, queue),

@@ -15,10 +15,11 @@ import { Agents } from "@/routes/agents";
 import { InboxScreen, NewsScreen, RequestScreen, Welcome } from "@/routes/inbox";
 import { InstallationSettings } from "@/routes/installation";
 import { Join } from "@/routes/join";
-import { ToolServers } from "@/routes/tool-servers";
+import { McpServers } from "@/routes/mcp-servers";
 import { Models } from "@/routes/models";
 import { Members } from "@/routes/members";
 import { Home, PageScreen } from "@/routes/page";
+import { Plugins } from "@/routes/plugins";
 import { DraftScreen } from "@/routes/draft";
 import { History, OldRevision } from "@/routes/page-history";
 import { ForgotPassword, ResetPassword } from "@/routes/reset-password";
@@ -116,8 +117,10 @@ function Screens({ me }: { me: Me | null }) {
           <Route path="connections">
             <Route index element={<Navigate to="skills" replace />} />
             <Route path="skills" element={<Skills />} />
-            <Route path="servers" element={<ToolServers />} />
-            <Route path="skills/new/:way?" element={<AddSkill />} />
+            <Route path="mcp-servers" element={<McpServers />} />
+            <Route path="skills/new/:way?" element={<AddSkill key="skill" isPlugin={false} />} />
+            <Route path="plugins" element={<Plugins />} />
+            <Route path="plugins/new/:way?" element={<AddSkill key="plugin" isPlugin />} />
             <Route path="skills/:skillId/:tab?" element={<SkillScreen />} />
           </Route>
           <Route path="*" element={<UnknownScreen />} />

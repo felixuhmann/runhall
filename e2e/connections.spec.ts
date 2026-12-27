@@ -28,7 +28,7 @@ test("connect mail, choose the agent's tools, revoke and reconnect", async ({
   const agentPath = new URL(mira.url()).pathname;
   await mira.goto(workspace + "/inbox");
   await mira.getByRole("link", { name: "Connections", exact: true }).click();
-  await mira.getByRole("link", { name: "Tool servers" }).click();
+  await mira.getByRole("link", { name: "MCP servers" }).click();
   await mira.getByRole("button", { name: "Add server" }).click();
   const dialog = mira.getByRole("dialog");
   await dialog.getByLabel("Server name").fill("Mail");
@@ -36,7 +36,7 @@ test("connect mail, choose the agent's tools, revoke and reconnect", async ({
   await dialog.getByRole("button", { name: "Add server" }).click();
   await mira.getByRole("button", { name: "Connect", exact: true }).last().click();
   await signIn(mira, "Team mail");
-  await ana.goto(workspace + "/connections/servers");
+  await ana.goto(workspace + "/connections/mcp-servers");
   await expect(ana.getByRole("heading", { name: "Your account" })).toBeVisible();
   await expect(ana.getByText(/Team mail/u)).toHaveCount(0);
   await expect(ana.getByRole("button", { name: "Add server" })).toHaveCount(0);
@@ -87,7 +87,7 @@ test("connect mail, choose the agent's tools, revoke and reconnect", async ({
 test("asks for a key only when needed and sends saved headers", async ({
   solo: { page, workspace },
 }) => {
-  await page.goto(workspace + "/connections/servers");
+  await page.goto(workspace + "/connections/mcp-servers");
   const dialog = page.getByRole("dialog");
   const add = async (kind: string) => {
     await page.getByRole("button", { name: "Add server" }).click();
@@ -112,64 +112,69 @@ test("asks for a key only when needed and sends saved headers", async ({
   await submit("Header account");
   await expect(page.getByText(/Header account/u)).toBeVisible();
   await expect(page.getByText("invisible-header")).toHaveCount(0);
-  await page.goto(workspace + "/connections/servers?sign-in=failed");
+  await page.goto(workspace + "/connections/mcp-servers?sign-in=failed");
   await expect(page.getByText(/Sign-in did not finish/u)).toBeVisible();
-  await expect(page).toHaveURL(workspace + "/connections/servers");
+  await expect(page).toHaveURL(workspace + "/connections/mcp-servers");
   await page.reload();
   await expect(page.getByText(/Sign-in did not finish/u)).toHaveCount(0);
 });
+
+const url = MODELS + "/mail/skills";
+/** Puts a plugin with the skill letters and the server Mail on GitHub, and other files with it. */
+async function publish(page: Page, repo: string, text: string, files: Record<string, string> = {}) {
+  const schema = "https://agent-plugins.org/schemas/1.1.0/";
+  const servers = {
+    Mail: { type: "streamable-http", url },
+    Local: { type: "stdio" },
+    Fixed: { type: "streamable-http", url, headers: { "X-Team": "forma" } },
+  };
+  const response = await page.request.put(
+    "http://127.0.0.1:" + process.env.E2E_GITHUB_PORT + "/" + repo + "/main",
+    {
+      data: {
+        "plugin.json": JSON.stringify({
+          name: "post-office",
+          $schema: schema + "plugin.schema.json",
+        }),
+        "mcp.json": JSON.stringify({ $schema: schema + "mcp.schema.json", mcpServers: servers }),
+        "skills/letters/SKILL.md":
+          "---\nname: letters\ndescription: Write letters\nrequires: [Mail]\n---\n" + text,
+        ...files,
+      },
+    },
+  );
+  expect(response.ok()).toBe(true);
+}
+async function showPlugin(page: Page, workspace: string, repo: string) {
+  await page.goto(workspace + "/connections/plugins");
+  await page.getByRole("link", { name: "Add plugin" }).click();
+  await page.getByLabel("Link", { exact: true }).fill("https://github.com/" + repo);
+  await page.getByRole("button", { name: "Show plugin" }).click();
+}
 
 test("previews a plugin, adds the selected server and shows its skills separately", async ({
   solo: { page, workspace },
 }) => {
   const repo = "test/plugin-" + crypto.randomUUID();
-  const schema = "https://agent-plugins.org/schemas/1.1.0/";
-  const url = MODELS + "/mail/skills";
-  const publish = async (text: string) => {
-    const response = await page.request.put(
-      "http://127.0.0.1:" + process.env.E2E_GITHUB_PORT + "/" + repo + "/main",
-      {
-        data: {
-          "plugin.json": JSON.stringify({
-            name: "post-office",
-            $schema: schema + "plugin.schema.json",
-          }),
-          "mcp.json": JSON.stringify({
-            $schema: schema + "mcp.schema.json",
-            mcpServers: { Mail: { type: "streamable-http", url }, Unsupported: { type: "stdio" } },
-          }),
-          "skills/letters/SKILL.md":
-            "---\nname: letters\ndescription: Write letters\nrequires: [Mail]\n---\n" + text,
-        },
-      },
-    );
-    expect(response.ok()).toBe(true);
-  };
-  const preview = async () => {
-    await page.goto(workspace + "/connections/servers");
-    await page.getByRole("link", { name: "Add plugin" }).click();
-    await page.getByLabel("Link", { exact: true }).fill("https://github.com/" + repo);
-    await page.getByRole("button", { name: "Show plugin" }).click();
-  };
-  await publish("Write the address.");
+  const preview = () => showPlugin(page, workspace, repo);
+  await publish(page, repo, "Write the address.");
   await preview();
   await expect(page.getByRole("heading", { name: "Add plugin" })).toBeVisible();
   await expect(page.getByText("Write the address.")).toBeVisible();
   await expect(page.getByText(url)).toBeVisible();
-  await expect(page.getByText(/Unsupported/u)).toBeVisible();
   const select = page.getByRole("switch", { name: "Add server Mail" });
   await expect(select).not.toBeChecked();
   await select.press("Space");
   await page.getByRole("button", { name: "Install selected" }).click();
-  await page.waitForURL(workspace + "/connections/servers");
-  await expect(page.getByText(/Plugin · post-office/u)).toBeVisible();
+  await page.waitForURL(workspace + "/connections/plugins");
   await expect(page.getByText(/Installed letters and Mail/u)).toBeVisible();
   await preview();
   await expect(page.getByText("Same", { exact: true })).toHaveCount(2);
   await expect(page.getByRole("switch", { name: /server Mail/u })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Install selected" })).toBeDisabled();
-  await publish("Write the address and date.");
-  await preview();
+  await publish(page, repo, "Write the address and date.");
+  await page.goto(workspace + "/connections/plugins");
+  await page.getByRole("link", { name: "Look for updates" }).click();
   await expect(page.getByText("Changed", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "See what changes" }).click();
   await expect(page.getByRole("dialog").getByText(/Write the address and date/u)).toBeVisible();
@@ -196,6 +201,54 @@ test("previews a plugin, adds the selected server and shows its skills separatel
   await page.getByRole("searchbox").fill("rates");
   await expect(server.getByText("postage")).toBeVisible();
   await expect(page.getByRole("link", { name: "letters" })).toHaveCount(0);
+});
+
+test("a plugin names what it leaves out, stands with its parts and takes them along", async ({
+  team: { mira, ana, workspace },
+}) => {
+  const repo = "test/plugin-" + crypto.randomUUID();
+  await publish(mira, repo, "Write the address.", {
+    "hooks.json": JSON.stringify({ hooks: { PreToolUse: [] } }),
+  });
+  await mira.goto(workspace + "/connections/mcp-servers");
+  await expect(mira.getByText("No MCP servers yet")).toBeVisible();
+  await expect(mira.getByRole("link", { name: "Add plugin" })).toHaveCount(0);
+  await mira.getByRole("link", { name: "Plugins", exact: true }).click();
+  await expect(mira.getByText("No plugins yet")).toBeVisible();
+  await showPlugin(mira, workspace, repo);
+  const left = mira.getByRole("region", { name: "Left out" }).getByRole("listitem");
+  await expect(left).toHaveText([
+    /mcp\.json · Local: .*local program/u,
+    /mcp\.json · Fixed: .*fixed headers/u,
+    /hooks\.json · PreToolUse: .*does not run hooks/u,
+  ]);
+  await mira.getByRole("switch", { name: "Add server Mail" }).click();
+  await mira.getByRole("button", { name: "Install selected" }).click();
+
+  const plugin = mira.getByRole("group", { name: "post-office" });
+  await expect(plugin.getByRole("link", { name: repo })).toBeVisible();
+  await plugin.getByRole("link", { name: "Mail", exact: true }).click();
+  await expect(mira.getByRole("link", { name: "Plugin · post-office" })).toBeVisible();
+  await mira.getByRole("link", { name: "Skills", exact: true }).click();
+  await expect(mira.getByText(/Plugin post-office/u)).toBeVisible();
+  await mira.getByRole("link", { name: "letters", exact: true }).click();
+  await mira.getByRole("link", { name: "Plugin post-office" }).click();
+
+  await ana.goto(workspace + "/connections/plugins");
+  await expect(ana.getByText(/Only an admin can remove it/u)).toBeVisible();
+  await expect(ana.getByRole("button", { name: "Remove post-office" })).toHaveCount(0);
+
+  await mira.getByRole("button", { name: "Remove post-office" }).click();
+  const question = mira.getByRole("alertdialog");
+  await expect(question.getByText("letters")).toBeVisible();
+  await expect(question.getByText("Mail", { exact: true })).toBeVisible();
+  await question.getByRole("button", { name: "Remove plugin" }).click();
+  await expect(mira.getByText("No plugins yet")).toBeVisible();
+  await mira.getByRole("link", { name: "MCP servers", exact: true }).click();
+  await expect(mira.getByText("No MCP servers yet")).toBeVisible();
+  await mira.getByRole("link", { name: "Skills", exact: true }).click();
+  const archived = mira.getByRole("region", { name: "Archived" });
+  await expect(archived.getByRole("link", { name: "letters" })).toBeVisible();
 });
 
 test("someone who uses a public agent sees whom to ask for a missing server account", async ({

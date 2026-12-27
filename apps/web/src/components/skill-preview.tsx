@@ -27,14 +27,15 @@ import {
 } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import { call, codeOf } from "@/lib/api";
-import { explainAdded } from "@/lib/messages";
+import { explainAdded, formatNames } from "@/lib/messages";
 import { skillsQuery, useChange } from "@/lib/queries";
-import { gitHubLink, shortCommit, skillPath } from "@/lib/skills";
+import { gitHubLink, placeOf, shortCommit, skillPath } from "@/lib/skills";
 import { useShell } from "@/routes/shell";
 
 const status = {
   new: "New",
   changed: "Changed",
+  review: "Changed",
   same: "Same",
   manual: "Added by hand · Use the plugin instead",
 };
@@ -42,11 +43,14 @@ const status = {
 /** What is behind a link or in an upload. Nothing is stored until someone installs it. */
 export function SkillPreview({
   from,
-  preview: { gitHub, skills, skipped, servers, plugin, removed },
+  preview: { gitHub, skills, skipped, servers, plugin },
+  updates,
   onInstalled,
 }: {
   from: InstallSkillsInput["from"];
   preview: Preview;
+  /** Whose plugin the person came to update, if they came from one. */
+  updates: "mine" | "team" | null;
   onInstalled: (skills: Array<SkillSummary>, servers: Array<string>) => void;
 }) {
   const { workspace } = useShell();
@@ -56,23 +60,38 @@ export function SkillPreview({
   // The same for every try, so that sending again after a lost answer installs once.
   const newIds = () => new Map(skills.map(({ path }) => [path, crypto.randomUUID()]));
   const [ids, setIds] = useState(newIds);
+  const installed = [
+    ...skills.flatMap((item) => item.installed),
+    ...(plugin?.gone.filter(({ kind }) => kind === "skill") ?? []),
+  ];
+  // An update adds and moves nothing by itself.
+  const isUpdate =
+    plugin !== null && plugin.installed.length + plugin.others.length + installed.length > 0;
   const [chosen, setChosen] = useState(() =>
-    skills.length === 1 ? skills.map(({ path }) => path) : [],
+    skills.length === 1 && !isUpdate ? skills.map(({ path }) => path) : [],
   );
   const [selected, setSelected] = useState<Array<string>>([]);
-  const [isMine, setIsMine] = useState(false);
+  // Whoever has it only for themselves updates that one.
+  const [isMine, setIsMine] = useState(
+    updates ? updates === "mine" : installed.length > 0 && installed.every((skill) => skill.isMine),
+  );
   const choices = skills.map((item) => {
     const previous = item.installed.find((it) => it.isMine === isMine);
     const current = known?.find((skill) => skill.id === previous?.id);
-    const changed =
-      previous?.state === "changed" &&
-      !(gitHub && current?.source.kind === "github" && current.source.commit === gitHub.commit);
+    const isApplied =
+      previous?.state === "review" &&
+      current?.source.kind === "github" &&
+      current.source.commit === gitHub?.commit;
+    const state: keyof typeof status = isApplied ? "same" : (previous?.state ?? "new");
     const taken = known?.find(
       (skill) => skill.name === item.skill?.name && skill.id !== previous?.id,
     );
+    const isElsewhere = plugin !== null && !!previous && previous.plugin !== plugin.name;
+    // It comes back, or into the plugin, as it is here.
+    const isReused = !!previous?.archived || isElsewhere;
     const selectable =
-      !!item.skill && !taken && (!previous || previous.archived || (changed && !gitHub));
-    return { ...item, previous, current, changed, taken, selectable };
+      !!item.skill && !taken && (isReused || state === "new" || state === "changed");
+    return { ...item, previous, current, state, taken, isElsewhere, selectable };
   });
   const ready = choices.filter(({ path, selectable }) => selectable && chosen.includes(path));
   const install = useChange(workspace.id, () =>
@@ -111,7 +130,9 @@ export function SkillPreview({
         });
       }}
     >
-      {plugin ? <h2 className="font-medium wrap-anywhere">Plugin · {plugin}</h2> : null}
+      {plugin ? (
+        <InstalledPlugin plugin={plugin} isMine={isMine} hasServers={servers.length > 0} />
+      ) : null}
       {skills.length + servers.length > 0 ? (
         <Alert>
           <TriangleAlert />
@@ -129,9 +150,10 @@ export function SkillPreview({
         </Alert>
       ) : null}
       <fieldset disabled={install.isPending} className="contents">
-        {choices.map(({ path, problem, skill, previous, current, changed, taken, selectable }) => {
+        {choices.map((choice) => {
+          const { path, problem, skill, previous, current, state, taken } = choice;
+          const { isElsewhere, selectable } = choice;
           const name = skill?.name ?? (path || "This folder");
-
           return (
             <Card key={path} role="group" aria-label={name}>
               <CardHeader>
@@ -140,25 +162,29 @@ export function SkillPreview({
                   <CardDescription className="wrap-anywhere">{skill.description}</CardDescription>
                 ) : null}
                 {(plugin || previous) && skill ? (
-                  <CardDescription>
-                    {previous?.archived
-                      ? "Archived · Install to restore"
-                      : !previous
-                        ? status.new
-                        : changed
-                          ? status.changed
-                          : status.same}
+                  <CardDescription className="wrap-anywhere">
+                    {isElsewhere && previous?.plugin
+                      ? `Part of ${previous.plugin} · Switch on to move it here`
+                      : previous?.archived
+                        ? "Archived · Install to restore"
+                        : isElsewhere
+                          ? "Installed without this plugin"
+                          : status[state]}
                   </CardDescription>
                 ) : null}
                 {selectable ? (
                   <CardAction>
                     <Switch
                       aria-label={
-                        previous?.archived
-                          ? "Restore " + name
-                          : previous
-                            ? "Apply update to " + name
-                            : `Install ${name}`
+                        isElsewhere && previous?.plugin
+                          ? `Move ${name} here from ${previous.plugin}`
+                          : previous?.archived
+                            ? "Restore " + name
+                            : isElsewhere
+                              ? `Make ${name} part of this plugin`
+                              : previous
+                                ? "Apply update to " + name
+                                : `Install ${name}`
                       }
                       checked={chosen.includes(path)}
                       onCheckedChange={(isOn) => {
@@ -172,11 +198,14 @@ export function SkillPreview({
               </CardHeader>
               <CardContent>
                 <div className="grid grid-cols-1 gap-4">
-                  {gitHub && current && changed ? (
+                  {gitHub && current && state === "review" ? (
                     <SkillUpdate skill={current} commit={gitHub.commit} />
                   ) : null}
-                  {previous?.archived && changed && gitHub ? (
-                    <p>Restore the installed version, then review and apply the update.</p>
+                  {previous?.archived && state === "review" ? (
+                    <p className="text-sm">
+                      This is a newer version. Installing brings back the one you had. Then look for
+                      updates and apply it.
+                    </p>
                   ) : null}
                   {problem ? <ErrorText>{problem}</ErrorText> : null}
                   {taken ? (
@@ -238,28 +267,13 @@ export function SkillPreview({
             </Card>
           );
         })}
-        {removed.length ? (
-          <p className="text-sm wrap-anywhere">
-            No longer in this plugin: {removed.join(", ")}. Remove{" "}
-            {removed.length === 1 ? "it" : "them"} under{" "}
-            <Link className="underline" to={`/w/${workspace.id}/connections/servers`}>
-              Tool servers
-            </Link>
-            .
-          </p>
-        ) : null}
         {servers.map(({ name, address, state, previous }) => {
           return (
-            <Card key={name} role="group" aria-label={"Tool server " + name}>
+            <Card key={name} role="group" aria-label={"MCP server " + name}>
               <CardHeader>
-                <CardTitle className="wrap-anywhere">Tool server · {name}</CardTitle>
+                <CardTitle className="wrap-anywhere">MCP server · {name}</CardTitle>
                 <CardDescription className="wrap-anywhere">{address}</CardDescription>
                 <CardDescription>{status[state]}</CardDescription>
-                {previous?.origin ? (
-                  <CardDescription className="wrap-anywhere">
-                    Installed from {previous.origin}
-                  </CardDescription>
-                ) : null}
                 {previous && previous.address !== address ? (
                   <CardDescription className="wrap-anywhere">
                     Replaces {previous.address}. Everyone must sign in again.
@@ -312,11 +326,75 @@ export function SkillPreview({
   );
 }
 
+/** What is here of it already, and which parts its new version no longer has. */
+function InstalledPlugin({
+  plugin: { name, installed, others, gone },
+  isMine,
+  hasServers,
+}: {
+  plugin: NonNullable<Preview["plugin"]>;
+  isMine: boolean;
+  hasServers: boolean;
+}) {
+  const { workspace } = useShell();
+  const here = installed.find((it) => it.isMine === isMine) ?? installed[0];
+  const parts = gone.filter((part) => part.kind === "server" || part.isMine === isMine);
+  return (
+    <div className="grid grid-cols-1 gap-3">
+      <h2 className="font-medium wrap-anywhere">Plugin · {name}</h2>
+      {others.length > 0 ? (
+        <Alert>
+          <TriangleAlert />
+          <AlertDescription className="wrap-anywhere">
+            This is a different plugin from {formatNames(others)}, because its plugin.json has
+            another name. Nothing moves by itself.
+            {hasServers ? " A server that you add here comes in addition to the one there." : null}
+          </AlertDescription>
+        </Alert>
+      ) : null}
+      {here ? (
+        <p className="text-sm text-muted-foreground wrap-anywhere">
+          You have this plugin already, from{" "}
+          {here.source.kind === "github" ? placeOf(here.source) : "an upload"}. Switch on what to
+          add or update.
+        </p>
+      ) : null}
+      {parts.length > 0 ? (
+        <Part title="No longer in this plugin">
+          <ul className="grid gap-1 text-sm">
+            {parts.map((part) => (
+              <li key={part.id} className="wrap-anywhere">
+                <Link
+                  className="underline underline-offset-3"
+                  to={
+                    part.kind === "skill"
+                      ? skillPath(workspace.id, part.id)
+                      : `/w/${workspace.id}/connections/mcp-servers`
+                  }
+                >
+                  {part.name}
+                </Link>{" "}
+                stays until someone {part.kind === "skill" ? "archives" : "removes"} it.
+              </li>
+            ))}
+          </ul>
+        </Part>
+      ) : null}
+    </div>
+  );
+}
+
 function Skipped({ files }: { files: Array<{ path: string; reason: string }> }) {
   return files.length > 0 ? (
-    <p className="text-sm text-muted-foreground wrap-anywhere">
-      Left out: {files.map(({ path, reason }) => `${path} (${reason})`).join(", ")}
-    </p>
+    <Part title="Left out">
+      <ul className="grid gap-1 text-sm text-muted-foreground">
+        {files.map(({ path, reason }) => (
+          <li key={path} className="wrap-anywhere">
+            <span className="text-foreground">{path}</span>: {reason}
+          </li>
+        ))}
+      </ul>
+    </Part>
   ) : null;
 }
 

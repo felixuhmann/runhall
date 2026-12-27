@@ -60,11 +60,12 @@ As an agent owner, I want to bind a tool from any compatible MCP server to a wor
 
 Draft · First · [Source](../meetings/2026-12-24/decisions.md#link)
 
-As a workspace operator, I want to add tool servers so the framework can use new services.
+As a workspace operator, I want to add MCP servers so the framework can use new services.
 
 1. Register a remote MCP endpoint for the workspace. Each member completes their own supported authorization flow. Discover every page of tools available to that member. Select which tools to expose to each agent.
 2. Authenticate the runner and invoke the tool using the connection selected for this agent and connector. Only the workspace-scoped result can enter shared run history.
 3. A changed tool list refreshes discovery. An incompatible schema requires remapping. A tool-level error counts as a failed operation even if the transport succeeded.
+4. In Connections → Plugins, add a plugin from a public GitHub link or by upload. See each skill and server before choosing it, and each part that is left out with the reason. The list shows what every plugin brought. Removing one first names its skills, its servers and the agents that use them, then takes them all away.
 
 ## LINK-6 Expose memory through MCP
 

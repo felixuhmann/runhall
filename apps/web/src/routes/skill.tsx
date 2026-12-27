@@ -63,6 +63,7 @@ import {
   describeSource,
   gitHubLink,
   isSameSkill,
+  pluginsPath,
   shortCommit,
   skillPath,
   skillsPath,
@@ -105,8 +106,16 @@ export function SkillScreen() {
                 {skill.isArchived ? <Badge variant="secondary">Archived</Badge> : null}
               </h2>
               <p className="text-sm text-muted-foreground wrap-anywhere">
-                {describeSource(skill)} · Version {skill.version} by {skill.by},{" "}
-                {formatInstant(skill.at)}
+                {describeSource(skill)} ·{" "}
+                {skill.plugin ? (
+                  <>
+                    <Link className="underline underline-offset-3" to={pluginsPath(workspace.id)}>
+                      Plugin {skill.plugin.name}
+                    </Link>{" "}
+                    ·{" "}
+                  </>
+                ) : null}
+                Version {skill.version} by {skill.by}, {formatInstant(skill.at)}
               </p>
             </div>
             {skill.isArchived ? <Archived skill={skill} /> : null}
@@ -549,7 +558,7 @@ function TeamItem({ skill }: { skill: Skill }) {
         onOpenChange={setIsAsking}
         icon={Users}
         title={`Show ${skill.name} to the team?`}
-        body={`Everyone in ${workspace.name} can then read it with all its versions and files, start it and change it. It cannot ${skill.owner ? `belong to ${skill.owner.name} alone` : "become yours alone"} again.`}
+        body={`Everyone in ${workspace.name} can then read it with all its versions and files, start it and change it. It cannot ${skill.owner ? `belong to ${skill.owner.name} alone` : "become yours alone"} again.${skill.plugin ? ` It leaves the plugin ${skill.plugin.name}.` : ""}`}
         action="Make team skill"
         mutation={share}
         onDone={() => toast.success(`${skill.name} is now a team skill.`)}
