@@ -1,9 +1,12 @@
+import { endpoints } from "@company/shared";
 import type { Me } from "@company/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { lazy, useEffect } from "react";
 import { Navigate, Outlet, Route, Routes, useLocation } from "react-router";
 import { AccountFrame } from "@/components/account-frame";
 import { Loaded, Unavailable } from "@/components/feedback";
+import { localTimeZone } from "@/components/time-zone";
+import { call } from "@/lib/api";
 import { accountPath, useAccountSearch } from "@/lib/next";
 import { dropWorkspaces, followOtherWindows, meQuery } from "@/lib/queries";
 import { AgentNote } from "@/routes/agent-note";
@@ -38,6 +41,13 @@ export function App() {
   const client = useQueryClient();
   const query = useQuery(meQuery);
   useEffect(() => followOtherWindows(client), [client]);
+  const userId = query.data?.user.id;
+  useEffect(() => {
+    if (userId) {
+      // Agents only need it. If it fails, the next visit says it again.
+      call(endpoints.setTimeZone, {}, { timeZone: localTimeZone }).catch(() => undefined);
+    }
+  }, [userId]);
   return (
     <Loaded query={query} frame={(state) => <AccountFrame me={null}>{state}</AccountFrame>}>
       {(me) => <Screens key={me?.user.id} me={me} />}

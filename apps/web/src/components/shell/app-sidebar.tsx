@@ -122,8 +122,8 @@ export function AppSidebar({
               <p className="px-4 text-sm text-muted-foreground">Nothing new.</p>
             ) : null}
             {area.id === "brain" ? <BrainPanel workspace={workspace} onSearch={search} /> : null}
-            {area.id === "ask" ? <AskPanel workspace={workspace} /> : null}
-            {area.id === "agents" ? <AgentsPanel workspace={workspace} /> : null}
+            {area.id === "ask" ? <AskPanel me={me} workspace={workspace} /> : null}
+            {area.id === "agents" ? <AgentsPanel me={me} workspace={workspace} /> : null}
             {area.id === "settings" ? <SettingsPanel me={me} workspace={workspace} /> : null}
           </div>
         </div>
@@ -170,7 +170,7 @@ function BrainPanel({ workspace, onSearch }: { workspace: Workspace; onSearch: (
   );
 }
 
-function AskPanel({ workspace }: { workspace: Workspace }) {
+function AskPanel({ me, workspace }: Props) {
   return (
     <SidebarContent>
       <SidebarGroup className="py-1">
@@ -183,13 +183,13 @@ function AskPanel({ workspace }: { workspace: Workspace }) {
           />
         </SidebarMenu>
       </SidebarGroup>
-      <ConversationList workspaceId={workspace.id} agentId={null} />
+      <ConversationList workspaceId={workspace.id} userId={me.user.id} agentId={null} />
     </SidebarContent>
   );
 }
 
 /** The overview lists the agents itself. While one is open, the panel leads to the others. */
-function AgentsPanel({ workspace }: { workspace: Workspace }) {
+function AgentsPanel({ me, workspace }: Props) {
   const agents = useQuery(agentsQuery(workspace.id));
   const usable = agents.data?.filter(({ canUse }) => canUse) ?? [];
   const agentId = useMatch("/w/:workspaceId/agents/:agentId/*")?.params.agentId;
@@ -239,6 +239,7 @@ function AgentsPanel({ workspace }: { workspace: Workspace }) {
           <ConversationList
             key={agentId}
             workspaceId={workspace.id}
+            userId={me.user.id}
             agentId={agentId}
             isPublic={open.access.kind === "public"}
           />

@@ -46,6 +46,11 @@ export function peopleOf(error: unknown): Array<string> {
   return refusal.extend({ people: z.array(z.string()) }).safeParse(error).data?.people ?? [];
 }
 
+/** The cards that wait for a person, when that is why a thread was not settled. */
+export function requestsOf(error: unknown): Array<string> {
+  return refusal.extend({ requests: z.array(z.string()) }).safeParse(error).data?.requests ?? [];
+}
+
 export function reasonOf(error: unknown): string | undefined {
   return refusal.safeParse(error).data?.error;
 }

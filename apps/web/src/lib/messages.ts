@@ -9,7 +9,7 @@ import type {
   Role,
   Workspace,
 } from "@company/shared";
-import { agentsOf, codeOf, peopleOf, reasonOf } from "./api.ts";
+import { agentsOf, codeOf, peopleOf, reasonOf, requestsOf } from "./api.ts";
 
 export const pauseText: Record<PauseReason, string> = {
   model_failed: "The model did not finish its answer.",
@@ -35,6 +35,8 @@ const problems: Record<ProblemCode, string> = {
   role_exists: "Another role already has this name.",
   role_held: "An agent still has this role. Take the role from the agent first.",
   not_a_reader: "Someone you wrote to cannot open this thread, so this was not sent.",
+  request_open: "A request is still open in this thread. Answer it first.",
+  still_working: "Ask still works in this thread. Settle it when the answer is there.",
   page_loop: "A page cannot go below itself.",
   wrong_account: "This invitation is for a different email address.",
   mail_failed: "The email was not sent. Try again.",
@@ -72,6 +74,32 @@ export function explain(error: unknown): string {
   return (
     reasons.get(reasonOf(error) ?? "") ?? "That did not work. Check your connection and try again."
   );
+}
+
+/** Why a thread was not renamed, snoozed, settled, reopened or assigned. */
+export function explainOrganize(error: unknown): string {
+  const agents = agentsOf(error);
+  const [person = "This person"] = peopleOf(error);
+  switch (codeOf(error)) {
+    case "still_working":
+      return agents.length > 0
+        ? `${formatNames(agents)} still ${agents.length === 1 ? "works" : "work"} in this thread. Settle it when that is done.`
+        : explain(error);
+    case "request_open": {
+      const [first, ...more] = requestsOf(error);
+      const others =
+        more.length === 1 ? " and 1 more request" : ` and ${more.length} more requests`;
+      return first === undefined
+        ? explain(error)
+        : `Waiting for your answer in “${first}”${more.length > 0 ? others : ""}.`;
+    }
+    case "not_a_reader":
+      return `${person} can no longer open this thread, so its owners stay as they are.`;
+    case "changed_elsewhere":
+      return "Something happened in this thread since. Have a look at it first.";
+    default:
+      return explain(error);
+  }
 }
 
 /** An invitation is saved before its email goes out, so a mail failure is only half a failure. */

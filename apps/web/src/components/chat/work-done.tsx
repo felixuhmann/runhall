@@ -6,6 +6,7 @@ import {
   FileText,
   History,
   ListCollapse,
+  MessageSquareDot,
   NotebookPen,
   Search,
 } from "lucide-react";
@@ -183,6 +184,9 @@ function ChangeLine({ change, position }: { change: Change; position: number }) 
         <StepResult position={position} place={0} />
       </Opens>
     );
+  }
+  if (change.kind === "organized") {
+    return <PlainLine icon={MessageSquareDot} label={change.text} />;
   }
   const isYours = change.about === me.user.id;
   const name = isYours ? null : (conversation?.names[change.about] ?? "someone");
