@@ -33,7 +33,7 @@ A person sends files with a message to an agent, and everyone who sees the threa
 - The computer is under `Settings`, `Computer`. Someone who cannot change the agent finds `Computer` at the top right of its chat instead, with that tab alone.
 
 - Choose `Computer` above the message box to watch. A request to take over has `Open computer` on its card. The picture opens beside the thread or in a sheet on a phone. For a public agent, read who shares the desktop and choose `Watch the computer` or `Take over` before a picture appears. The panel names the person using it and offers `Take over` or `Hand back`.
-- `Teach a task` is in the same panel for whoever can take over. `Done` opens the draft. While a draft is open, `Draft skill from` with the time stands beside `Computer` in the thread.
+- `Teach a task` is in the same panel for whoever can take over. `Done` opens the draft. While drafts are open, `Drafts` with their number stands beside `Computer` in the thread and lists them.
 - Model settings say whether the model sees pictures. Under the agent’s `Tools`, each browser and desktop action has its own rule.
 
 ## Driving it with verify-app

@@ -3,12 +3,19 @@ import type { Desktop } from "@company/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Circle, FilePen, X } from "lucide-react";
 import type { Ref } from "react";
-import { useNavigate } from "react-router";
-import { PendingButton, LinkButton } from "@/components/buttons";
+import { Link, useNavigate } from "react-router";
+import { PendingButton } from "@/components/buttons";
 import { ErrorText } from "@/components/feedback";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { call } from "@/lib/api";
 import { draftPath } from "@/lib/agents";
-import { explain, formatClock, formatTime } from "@/lib/messages";
+import { explain, formatClock, formatInstant } from "@/lib/messages";
 import { desktopQuery, recordingsQuery } from "@/lib/queries";
 import { useShell } from "@/routes/shell";
 
@@ -145,15 +152,22 @@ export function OpenDrafts({
 }) {
   const { workspace } = useShell();
   const { data = [] } = useQuery(recordingsQuery(workspace.id, conversationId));
-  return data.map(({ id, at }) => (
-    <LinkButton
-      key={id}
-      icon={FilePen}
-      size="sm"
-      variant="outline"
-      to={draftPath(workspace.id, agentId, conversationId, id)}
-    >
-      Draft skill from {formatTime(at)}
-    </LinkButton>
-  ));
+  return data.length > 0 ? (
+    <DropdownMenu>
+      <DropdownMenuTrigger render={<Button size="sm" variant="outline" />}>
+        <FilePen aria-hidden data-icon="inline-start" />
+        Drafts ({data.length})
+      </DropdownMenuTrigger>
+      <DropdownMenuContent className="min-w-56">
+        {data.map(({ id, at }) => (
+          <DropdownMenuItem
+            key={id}
+            render={<Link to={draftPath(workspace.id, agentId, conversationId, id)} />}
+          >
+            Draft skill from {formatInstant(at)}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  ) : null;
 }

@@ -518,11 +518,11 @@ python3 -m http.server 8809 --bind 127.0.0.1`;
   await expect(ana.getByRole("heading", { name: "This item is unavailable" })).toBeVisible();
   await ana.goto(thread);
   await expect(ana.getByRole("button", { name: "Computer", exact: true })).toBeVisible();
-  await expect(ana.getByRole("link", { name: /^Draft skill/u })).toHaveCount(0);
+  await expect(ana.getByRole("button", { name: /^Drafts/u })).toHaveCount(0);
 
   await mira.getByRole("button", { name: "Discard" }).click();
   await mira.getByRole("alertdialog").getByRole("button", { name: "Discard" }).click();
   await mira.waitForURL(thread);
   await expect(mira.getByText("Draft discarded.")).toBeVisible();
-  await expect(mira.getByRole("link", { name: /^Draft skill/u })).toHaveCount(0);
+  await expect(mira.getByRole("button", { name: /^Drafts/u })).toHaveCount(0);
 });
