@@ -187,7 +187,7 @@ Three lines can run at the same time in separate worktrees: 1 to 3, 4 to 6, and 
 - **PR 2 reads all threads of a person at once.** `thread-records.ts` works out the place of every thread before it cuts the page. Measure it with 5,000 threads before building the screen.
 - **PR 4 cannot place every old skill.** Servers and uploaded skills name their plugin and get a record. Skills that came from GitHub do not, so they stay as single skills until the plugin is added again.
 - **PR 6 widens who writes skills of an agent.** The policies for `skill`, `skill_version` and `skill_file` change together, with a test for each kind of agent and person.
-- **PR 7 removes the workspace budget and starts this month at zero.** Until the owner sets a budget for a provider, nothing limits spending, and the PR text says so. The amounts saved until now name no person or provider, so they are dropped. Usage has to outlive deleted agents and people who left. It refers to `actor`, which stays, and keeps the provider’s name.
+- **PR 7 removes the workspace budget and starts this month at zero.** Until the owner sets a budget for a provider, nothing limits spending, and the PR text says so. The migration carries no old budget, usage or reason of a pause over, so a database from before should be made anew. Usage has to outlive deleted agents and people who left. It refers to `actor`, which stays, and keeps the provider’s name.
 - **PR 7 changes a row that others wait for.** One transaction still adds usage once, and last.
 - **PR 8 can go slightly over.** The check comes before each request, as now, so agents of one person that work at the same time can each finish the request they are in.
 

@@ -1,5 +1,5 @@
--- A provider has a budget instead of the workspace. Nothing carries over, because the old amounts name
--- no provider and no person.
+-- A provider has a budget instead of the workspace. Nothing carries over: no budget, no usage and no
+-- reason of a pause. Make a database from before anew.
 DROP TABLE "budget";
 DROP TABLE "model_usage";
 
@@ -55,29 +55,6 @@ ALTER TABLE "run" ALTER COLUMN "reason" TYPE JSONB USING to_jsonb("reason");
 ALTER TABLE "task" ALTER COLUMN "waiting_for" TYPE JSONB USING to_jsonb("waiting_for");
 ALTER TABLE "recording" ALTER COLUMN "problem" TYPE JSONB USING to_jsonb("problem");
 DROP TYPE "draft_problem";
-
--- What paused for the workspace budget now waits for the provider of its thread.
-CREATE FUNCTION used_up_in(workspace uuid, thread uuid) RETURNS jsonb LANGUAGE sql STABLE
-  RETURN jsonb_build_object('kind', 'budget_used_up', 'provider', coalesce((
-    SELECT m."name" FROM "conversation" c
-    JOIN "model_connection" m ON m."workspace_id" = c."workspace_id" AND m."id" = c."connection_id"
-    WHERE c."workspace_id" = workspace AND c."id" = thread
-  ), 'A removed provider'));
-UPDATE "run" SET "reason" = used_up_in("workspace_id", "conversation_id")
-  WHERE "reason" = '"budget_used_up"';
-UPDATE "task" SET "waiting_for" = used_up_in("workspace_id", "conversation_id")
-  WHERE "waiting_for" = '"budget_used_up"';
-UPDATE "recording" SET "problem" = used_up_in("workspace_id", "conversation_id")
-  WHERE "problem" = '"budget_used_up"';
-UPDATE "event" SET "content" = jsonb_set("content", '{reason}', used_up_in("workspace_id", "conversation_id"))
-  WHERE "kind" = 'continued' AND "content"->>'reason' = 'budget_used_up';
-UPDATE "event" SET "content" = jsonb_set("content", '{waiting}', (
-    SELECT jsonb_agg(CASE WHEN task->>'reason' = 'budget_used_up'
-      THEN jsonb_set(task, '{reason}', used_up_in("workspace_id", "conversation_id")) ELSE task END ORDER BY place)
-    FROM jsonb_array_elements("content"->'waiting') WITH ORDINALITY waiting(task, place)
-  ))
-  WHERE "kind" = 'results' AND "content" @> '{"waiting": [{"reason": "budget_used_up"}]}';
-DROP FUNCTION used_up_in(uuid, uuid);
 
 -- As before, with the new kind of reason.
 CREATE FUNCTION waits_for_person()
