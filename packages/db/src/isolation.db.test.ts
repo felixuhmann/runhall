@@ -293,6 +293,7 @@ const recording = (workspaceId: string, conversationId: string, userId: string) 
   conversationId,
   userId,
   actions: [{ url: "https://shop.example", text: "Click the button “Send”" }],
+  drafting: randomUUID(),
 });
 const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000);
 

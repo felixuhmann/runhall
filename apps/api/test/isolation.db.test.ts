@@ -344,7 +344,14 @@ async function world() {
   const recordingId = randomUUID();
   await unrestricted((tx) =>
     tx.recording.create({
-      data: { workspaceId, id: recordingId, conversationId, userId: owner.id, actions: [] },
+      data: {
+        workspaceId,
+        id: recordingId,
+        conversationId,
+        userId: owner.id,
+        actions: [],
+        problem: "model_failed",
+      },
     }),
   );
   return {

@@ -39,10 +39,7 @@ async function writeDraft(runtime: Runtime, job: DraftJob, signal: AbortSignal) 
       work(records),
     );
   const isWanted = () =>
-    inWorkspace(async ({ recordings }) => {
-      const row = await recordings.find(recordingId);
-      return row?.drafting === attempt;
-    });
+    inWorkspace(({ recordings }) => recordings.isDrafting(recordingId, attempt));
   const fail = (problem: DraftProblem) =>
     inWorkspace(({ recordings }) => recordings.saveProblem(recordingId, attempt, problem));
 

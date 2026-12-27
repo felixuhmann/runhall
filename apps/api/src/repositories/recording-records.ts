@@ -7,11 +7,11 @@ import type { Queue } from "./queue.ts";
 
 /** Row-level security shows only what the acting person recorded in the last day. */
 export function recordingRecords(tx: Transaction, workspaceId: string, queue: Queue) {
-  /** Has a draft written when a recording is there and `where` holds. Repeating it adds no job. */
+  /** Has another draft written when `where` holds. Repeating it adds no job. */
   const beginDraft = async (
     { id, userId }: { id: string; userId: string },
     where: Prisma.RecordingWhereInput,
-    data: Prisma.RecordingUpdateManyMutationInput = {},
+    data: Prisma.RecordingUpdateManyMutationInput,
   ) => {
     const attempt = randomUUID();
     const { count } = await tx.recording.updateMany({
@@ -33,12 +33,14 @@ export function recordingRecords(tx: Transaction, workspaceId: string, queue: Qu
       actions: Lines;
       page: string | null;
     }) => {
+      const attempt = randomUUID();
       const { count } = await tx.recording.createMany({
-        data: { workspaceId, ...recording },
+        data: { workspaceId, ...recording, drafting: attempt },
         skipDuplicates: true,
       });
       if (count === 1) {
-        await beginDraft(recording, {});
+        const { id, userId } = recording;
+        await queue.addDraft(tx, { workspaceId, userId, recordingId: id, attempt });
       }
     },
 
@@ -52,6 +54,10 @@ export function recordingRecords(tx: Transaction, workspaceId: string, queue: Qu
         }
       );
     },
+
+    /** Whether this attempt still counts, which a worker asks twice a second. */
+    isDrafting: async (id: string, attempt: string) =>
+      (await tx.recording.count({ where: ofAttempt(id, attempt) })) === 1,
 
     /** The newest first. */
     of: (conversationId: string) =>
@@ -75,7 +81,7 @@ export function recordingRecords(tx: Transaction, workspaceId: string, queue: Qu
     },
 
     tryAgain: (recording: { id: string; userId: string }) =>
-      beginDraft(recording, { problem: { not: null } }),
+      beginDraft(recording, { problem: { not: null } }, {}),
 
     /** Changes nothing when this attempt is over. */
     saveDraft: (
