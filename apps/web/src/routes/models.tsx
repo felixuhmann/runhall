@@ -120,7 +120,8 @@ function ManageModels() {
       ) : null}
       {addingTo ? (
         <AddModelDialog
-          connection={addingTo}
+          // A new connection is not in the list yet.
+          connection={query.data?.connections.find(({ id }) => id === addingTo.id) ?? addingTo}
           onClose={() => {
             setAddingTo(undefined);
           }}

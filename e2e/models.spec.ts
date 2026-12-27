@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import { expect } from "@playwright/test";
 import { MODEL_KEY } from "../apps/api/test/model-server.ts";
 import { MODELS, actOn, choose, confirm, heading, setBudget, test } from "./person.ts";
@@ -33,6 +34,13 @@ test("the owner connects, picks, changes and removes a model", async ({
   await expect(add.getByRole("option", { name: "lists-no-tools" })).toHaveCount(0);
   await add.getByRole("option", { name: "ignores-tools" }).click();
   await expect(add.getByText(/did not use the tool/u)).toBeVisible();
+  // The next dialog opens before the reload that names the new model has come back.
+  await page.route("**/api/workspaces/*/models", async (route) => {
+    if (route.request().method() === "GET") {
+      await sleep(1500);
+    }
+    await route.continue();
+  });
   await search.fill("needs-k");
   await add.getByRole("option", { name: "needs-key", exact: true }).click();
   await expect(page.getByText("needs-key passed its test and is added.")).toBeVisible();
@@ -42,6 +50,7 @@ test("the owner connects, picks, changes and removes a model", async ({
   // The endpoint does not list this one.
   await page.getByRole("button", { name: "Add model" }).click();
   await expect(add.getByRole("option", { name: "needs-key", exact: true })).toBeDisabled();
+  await page.unroute("**/api/workspaces/*/models");
   await search.fill("steps-1-unpriced");
   await add.getByRole("option", { name: "Add “steps-1-unpriced”" }).click();
   await expect(
