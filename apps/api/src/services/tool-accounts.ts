@@ -3,12 +3,18 @@ import { setTimeout as wait } from "node:timers/promises";
 import { chosenTools } from "@company/shared";
 import type { AccountAction, ChosenTools, ToolOwner } from "@company/shared";
 import type { Resource } from "../domain/server-skills.ts";
-import { defaultRule } from "../domain/connected.ts";
 import { sealKey } from "../domain/sealed-key.ts";
 import type { Grant } from "../repositories/connection-records.ts";
 import type { Reader } from "../repositories/database.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
-import { accountOf, checked, openGrant, place, resolveConnection } from "./connections.ts";
+import {
+  accountOf,
+  checked,
+  chosenWith,
+  openGrant,
+  place,
+  resolveConnection,
+} from "./connections.ts";
 import type { Target, WithAccounts } from "./connections.ts";
 import { enter, enterAs } from "./gate.ts";
 import { Problem, isProblem } from "./problem.ts";
@@ -310,33 +316,20 @@ export async function prepareCall(records: WorkspaceRecords, work: AgentWork, na
     throw new Problem("forbidden");
   }
   const tools: ChosenTools = chosenTools.parse(saved.tools);
-  const selected = tools.find((tool) => tool.serverId === serverId && tool.name === name);
-  const server = await records.connections.server(serverId);
-  if (!server || !selected) {
+  const selected = tools.filter((tool) => tool.serverId === serverId && tool.name === name);
+  const [binding] = await chosenWith(records, asAgent(work).owner, selected);
+  if (!binding?.server) {
     throw new Problem("changed_elsewhere");
   }
-  const row = resolveConnection(server, asAgent(work).owner);
-  const tool = row && catalog.parse(row.catalog).tools.find((item) => item.name === name);
-  if (!row || !row.sealed || !tool || tool.fingerprint !== selected.fingerprint) {
-    return {
-      kind: "blocked",
-      text:
-        "Not sent. " +
-        server.name +
-        " · " +
-        (row?.label ?? "No account") +
-        ". Reconnect or check the selected tools.",
-    } as const;
+  if (binding.reason !== null) {
+    return { kind: "blocked", text: "Not sent. " + binding.reason } as const;
   }
   return {
     kind: "ready",
     name,
-    server: server.name,
-    label: row.label,
-    revision: row.revision,
-    connectionId: row.id,
-    fingerprint: tool.fingerprint,
-    rule: defaultRule(tool.readOnly),
+    revision: binding.row.revision,
+    connectionId: binding.row.id,
+    fingerprint: binding.item.fingerprint,
   } as const;
 }
 type Prepared = Extract<Awaited<ReturnType<typeof prepareCall>>, { kind: "ready" }>;
@@ -345,7 +338,7 @@ type Prepared = Extract<Awaited<ReturnType<typeof prepareCall>>, { kind: "ready"
 export async function callTool(
   runtime: Runtime,
   work: AgentWork,
-  proposal: Omit<Prepared, "kind" | "rule">,
+  proposal: Omit<Prepared, "kind">,
   input: ToolInput,
   signal: AbortSignal,
   markSent: (check: (records: WorkspaceRecords) => Promise<boolean>) => Promise<boolean>,
@@ -390,7 +383,7 @@ export async function callTool(
             : "Server unavailable. Try again later.";
     return {
       kind: "blocked",
-      text: "Not sent. " + proposal.server + " · " + proposal.label + ". " + message,
+      text: "Not sent. " + message,
     };
   }
 }

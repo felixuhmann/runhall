@@ -1,5 +1,6 @@
 import type { ToolSet } from "ai";
 import type { ToolRule } from "@company/shared";
+import { isConnected } from "../../domain/connected.ts";
 import { CLEARED, isLeftOut } from "../../domain/remember.ts";
 import { effectiveRule } from "../../domain/tool-rule.ts";
 import type { Grant, Place, SavedRule } from "../../domain/tool-rule.ts";
@@ -19,7 +20,6 @@ import { writingTools } from "./writing.ts";
 
 /** Tools that come from one place and share the rule that holds until an editor chooses another. */
 interface Family {
-  serverId: null;
   rule: ToolRule;
   tools: Record<string, ToolSpec>;
 }
@@ -36,7 +36,6 @@ export function registerFamily({ rule, tools: own }: Family) {
 }
 
 registerFamily({
-  serverId: null,
   rule: "on",
   tools: {
     ...pageTools,
@@ -64,7 +63,7 @@ interface Saved {
 /** The key of a tool and what its editors chose for it. Null when there is nothing to choose. */
 export function settingOf(rules: Saved["rules"], name: string, initial: ToolRule = "ask") {
   const builtIn = tools.get(name);
-  if (!builtIn?.spec.setting && !name.startsWith("mcp_")) {
+  if (!builtIn?.spec.setting && !isConnected(name)) {
     return null;
   }
   return {
@@ -95,9 +94,10 @@ export function ruleOf(
 export function toolsFor(
   context: RunContext,
   { saved, place }: { saved: Saved; place: Place },
+  pinned: Array<Connected>,
   connected: Array<Connected>,
 ): ToolSet {
-  const offered = connectedTools(connected);
+  const offered = connectedTools(pinned, connected);
   /** Someone can switch it off while the model writes. */
   const isSwitchedOff = async (name: string) => {
     const { runtime, job, reader, agentId } = context;
@@ -124,6 +124,7 @@ export function toolsFor(
 export function prepareWrite(context: RunContext, name: string, input: unknown) {
   if (isLeftOut(name, input)) {
     return {
+      kind: "write" as const,
       exclusive: false,
       into: null,
       agentIds: [],

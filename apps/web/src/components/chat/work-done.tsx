@@ -236,7 +236,7 @@ function ChangeLine({ change, position }: { change: Change; position: number }) 
   if (change.kind === "connected") {
     return (
       <Opens icon={Plug} label={changeName(change, null, workspace.name)}>
-        <StepResult position={position} place={0} plain />
+        <StepResult position={position} place={0} status={change.status} />
       </Opens>
     );
   }
@@ -278,11 +278,11 @@ function ChangeLine({ change, position }: { change: Change; position: number }) 
 function StepResult({
   position,
   place,
-  plain,
+  status,
 }: {
   position: number;
   place: number;
-  plain?: boolean;
+  status?: Extract<Change, { kind: "connected" }>["status"];
 }) {
   const { workspace } = useShell();
   const conversationId = use(TaskContext)?.conversation.id ?? "";
@@ -290,7 +290,10 @@ function StepResult({
   if (error && !data) {
     return <ErrorText>{explain(error)}</ErrorText>;
   }
-  if (data && plain) {
+  if (data && status) {
+    if (status === "unknown" || status === "blocked") {
+      return <p className="wrap-anywhere">{data.results[place]}</p>;
+    }
     return <Whole label="Server reply" text={data.results[place] ?? ""} />;
   }
   return data ? (

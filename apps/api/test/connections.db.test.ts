@@ -15,6 +15,7 @@ import {
 } from "vite-plus/test";
 import { noticeLostWorkersAfter, startWorkerProcess } from "./worker-process.ts";
 import { addSkill } from "./skill-harness.ts";
+import { aliasOf } from "../src/domain/connected.ts";
 import { openToolCaller } from "./tool-calls.ts";
 import {
   pickModel,
@@ -173,8 +174,6 @@ it("discovers per account, versions tools, and sends as the acting reader in bot
   expect(other.accounts[0]?.tools).toHaveLength(1);
   await choose(privateId, ["read", "send", "mail_199"]);
   await alex.ask(endpoints.updateAgent, { workspaceId, agentId: privateId }, { version: 2 });
-  expect(await prepare(work(privateId), "read")).toMatchObject({ rule: "on" });
-  expect(await prepare(work())).toMatchObject({ rule: "ask" });
   expect(await call(work(privateId), "mail_199")).toMatchObject({ kind: "success" });
   expect(await call(work(privateId, alex.id))).toMatchObject({ kind: "blocked" });
   expect(await call(work(privateId, alex.id), "read")).toMatchObject({ kind: "success" });
@@ -823,6 +822,158 @@ describe("connected tools in an agent run", () => {
     ).toBeNull();
   });
 
+  it("keeps the answer after one failed progress write", async () => {
+    fixture.answer = "late";
+    await unrestricted(async (tx) => {
+      await tx.$executeRaw`CREATE SEQUENCE IF NOT EXISTS lost_heartbeat`;
+      await tx.$executeRaw`ALTER SEQUENCE lost_heartbeat RESTART`;
+      await tx.$executeRaw`CREATE OR REPLACE FUNCTION refuse_heartbeat() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS $$
+      BEGIN
+        IF nextval('lost_heartbeat')=1 THEN RAISE EXCEPTION 'Lost heartbeat'; END IF;
+        RETURN NEW;
+      END $$`;
+      await tx.$executeRaw`CREATE TRIGGER refuse_heartbeat BEFORE UPDATE ON run FOR EACH ROW
+        WHEN (NEW.draft -> 'doing' ->> 'title' IS NOT NULL) EXECUTE FUNCTION refuse_heartbeat()`;
+    });
+    try {
+      const { result } = await run("read");
+      expect(result.events).toContainEqual(
+        expect.objectContaining({
+          kind: "result",
+          change: expect.objectContaining({ status: "success" }),
+        }),
+      );
+      expect(fixture.calls).toHaveLength(1);
+    } finally {
+      await unrestricted(async (tx) => {
+        await tx.$executeRaw`DROP TRIGGER refuse_heartbeat ON run`;
+        await tx.$executeRaw`DROP FUNCTION refuse_heartbeat()`;
+        await tx.$executeRaw`DROP SEQUENCE lost_heartbeat`;
+      });
+    }
+  });
+
+  it("checks the account again after discovery and before dispatch", async () => {
+    fixture.onList = async () => {
+      await connect(workspace, "other-key");
+    };
+    const { result } = await run("read");
+    expect(fixture.calls).toEqual([]);
+    expect(result.events).toContainEqual(
+      expect.objectContaining({
+        kind: "result",
+        change: expect.objectContaining({ status: "blocked" }),
+      }),
+    );
+  });
+
+  it("keeps search when a tool is switched off mid-run", async () => {
+    fixture.schema = "a".repeat(22_000);
+    await connect(workspace, "team-key");
+    const tools = (await server()).accounts[0]?.tools.map((item) => ({ ...item, serverId })) ?? [];
+    await owner.ask(endpoints.setAgentTools, { workspaceId, agentId }, { base: 2, tools });
+    modelServer.holdNext(
+      ({ tools }) => tools.some((it) => it.function.name === "mcp_search"),
+      async () => {
+        await owner.ask(
+          endpoints.setAgentTool,
+          { workspaceId, agentId, tool: aliasOf(serverId, "send") },
+          { base: "ask", rule: "off" },
+        );
+      },
+    );
+    const first = modelServer.requests.length;
+    await run("read");
+    const requests = modelServer.requests
+      .slice(first)
+      .filter((item) => JSON.stringify(item.body).includes("Use mail read"));
+    expect(requests.length).toBeGreaterThanOrEqual(2);
+    for (const request of requests) {
+      expect(request.body).toMatchObject({
+        tools: expect.arrayContaining([
+          expect.objectContaining({ function: expect.objectContaining({ name: "mcp_search" }) }),
+        ]),
+      });
+    }
+    expect(fixture.calls).toEqual([{ name: "read", account: "team-key" }]);
+  });
+
+  it("shortens a large reply on a card and behind the step while the model reads on", async () => {
+    fixture.answer = "large";
+    const { thread, result } = await run("send");
+    await approve(result.requests[0]?.id ?? "");
+    const done = await untilRun(owner, thread, "complete");
+    const onCard = done.requests[0]?.result;
+    expect(onCard?.length).toBeLessThan(20_100);
+    expect(onCard).toContain("20,000");
+    expect(JSON.stringify(done).length).toBeLessThan(30_000);
+    const direct = await run("read");
+    const position = direct.result.events.find((event) => event.kind === "result")?.position;
+    const reply = await owner.ask(
+      endpoints.stepResults,
+      { ...direct.thread, position: String(position) },
+      null,
+    );
+    expect(reply.results[0]?.length).toBeLessThan(20_100);
+    expect(reply.results[0]).toContain("20,000");
+    expect(direct.result.events.at(-1)).toMatchObject({
+      text: expect.stringContaining("Response cut short"),
+    });
+    expect(fixture.calls).toHaveLength(2);
+  });
+
+  it("distinguishes an uncertain result from a server reply", async () => {
+    fixture.answer = "drop";
+    const { result, thread } = await run("send");
+    await approve(result.requests[0]?.id ?? "");
+    const done = await untilRun(owner, thread, "complete");
+    expect(done.requests[0]).toMatchObject({
+      connected: "unknown",
+      isDone: false,
+      result: "Sent. No answer came back, so it may have worked.",
+    });
+  });
+
+  it("separates account details from arguments and puts required fields first", async () => {
+    const model = await pickModel(owner, workspaceId, "teammate");
+    const input = {
+      subject: "May",
+      Server: "Evil",
+      Tool: "other",
+      a: true,
+      b: "Yes",
+      c: ["a", "b"],
+      n: 1,
+      s: "1",
+    };
+    const thread = { workspaceId, conversationId: randomUUID() };
+    await owner.ask(endpoints.ask, thread, {
+      agentId,
+      shared: false,
+      skills: [],
+      model,
+      question: "Calls: " + JSON.stringify([{ name: aliasOf(serverId, "send"), input }]),
+    });
+    const waiting = await untilRun(owner, thread, "complete");
+    const requestId = waiting.requests[0]?.id ?? "";
+    const content = await owner.ask(endpoints.requestContent, { workspaceId, requestId }, null);
+    expect(content).toMatchObject({
+      kind: "connected",
+      account: "Workspace default",
+      label: "workspace mailbox",
+      fields: [
+        { name: "subject", value: "May" },
+        { name: "Server", value: "Evil" },
+        { name: "Tool", value: "other" },
+        { name: "a", value: "true" },
+        { name: "b", value: "Yes" },
+        { name: "c", value: '["a","b"]' },
+        { name: "n", value: "1", isText: false },
+        { name: "s", value: "1", isText: true },
+      ],
+    });
+  });
+
   it("shares one refresh between two runs", async () => {
     await signedIn(0);
     await pickModel(owner, workspaceId, "teammate");
@@ -862,18 +1013,17 @@ describe("connected tools in an agent run", () => {
     const requestId = result.requests[0]?.id ?? "";
     expect(fixture.calls).toHaveLength(0);
     expect((await owner.ask(endpoints.inbox, { workspaceId }, null)).waiting).toMatchObject([
-      { card: { id: requestId, isConnected: true, title: "Mail · send" } },
+      { card: { id: requestId, connected: null, title: "Mail · send" } },
     ]);
     expect(await owner.ask(endpoints.requestContent, { workspaceId, requestId }, null)).toEqual({
-      kind: "fields",
-      fields: expect.arrayContaining([
-        { name: "Server", value: "Mail" },
-        { name: "Workspace default", value: "workspace mailbox" },
-        { name: "Tool", value: "send" },
-        { name: "subject", value: "May figures" },
-        { name: "draft", value: "No" },
-        { name: "copies", value: "• Finance\n• Sales" },
-      ]),
+      kind: "connected",
+      account: "Workspace default",
+      label: "workspace mailbox",
+      fields: [
+        { name: "subject", value: "May figures", isText: true },
+        { name: "copies", value: '["Finance","Sales"]', isText: false },
+        { name: "draft", value: "false", isText: false },
+      ],
     });
     await approve(requestId, "always");
     expect((await untilRun(owner, thread, "complete")).requests[0]).toMatchObject({

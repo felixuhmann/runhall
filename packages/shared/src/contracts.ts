@@ -697,7 +697,7 @@ export const requestCard = z.object({
   allowance: allowance.nullable(),
   /** Whether what someone allowed for the thread or always still holds. */
   isStillAllowed: z.boolean(),
-  isConnected: z.boolean(),
+  connected: connectedChange.shape.status.nullable(),
   /** Whether the caller can allow it always, which needs the right to use the agent. */
   canAllowAlways: z.boolean(),
   /** Whether it can be allowed only once, because it shows others something from an Only me thread. */
@@ -732,6 +732,12 @@ export const requestContent = z.discriminatedUnion("kind", [
     /** The title of the page it goes below. */
     parent: z.string().nullable(),
     readers: readerNames,
+  }),
+  z.object({
+    kind: z.literal("connected"),
+    account: z.string(),
+    label: z.string(),
+    fields: z.array(z.object({ name: z.string(), value: z.string(), isText: z.boolean() })),
   }),
   z.object({
     kind: z.literal("fields"),

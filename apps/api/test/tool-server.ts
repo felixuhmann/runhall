@@ -13,6 +13,7 @@ const defaults = () => ({
   answer: "ok",
   count: 2,
   lists: 0,
+  onList: null as null | (() => Promise<void>),
   skills: false,
   skillLists: 0,
   skillReads: [] as Array<{ uri: string; account: string }>,
@@ -282,6 +283,9 @@ export function mailServer() {
         return;
       }
       state.lists++;
+      const onList = state.onList;
+      state.onList = null;
+      await onList?.();
       const offset = Number(params?.cursor ?? 0);
       const count = account === "reader-key" ? 1 : state.count;
       const tools = Array.from({ length: Math.min(count - offset, 50) }, (_, i) => {
@@ -368,6 +372,10 @@ export function mailServer() {
         return;
       case "error":
         reply({ isError: true, content: [{ type: "text", text: "Refused " + account }] });
+        return;
+      case "late":
+        await sleep(1800);
+        reply(result);
         return;
       case "silent":
         return;

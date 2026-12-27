@@ -70,6 +70,7 @@ type Shows<Shown extends Card = Card> = Does<Shown | string>;
 
 /** Without a card it always runs. A question has only the card. */
 export type Write = {
+  kind: "write";
   exclusive: boolean;
   /** Another thread that the call writes into. */
   into: string | null;
@@ -84,6 +85,7 @@ export type Write = {
 );
 
 export interface Outside {
+  kind: "outside";
   exclusive: false;
   card: Shows | null;
   send: (context: Dispatch) => Promise<Outcome>;
@@ -112,6 +114,7 @@ interface Definition<Input> {
 
 export const unavailable = "This tool is unavailable. Nothing changed.";
 const refused: Write = {
+  kind: "write",
   exclusive: false,
   into: null,
   agentIds: [],
@@ -191,6 +194,7 @@ export const writes = <Input>({
   run: With<Input, Outcome>;
 }): ToolSpec =>
   saved(definition, setting, (input) => ({
+    kind: "write",
     exclusive: exclusive?.(input) ?? false,
     into: into?.(input) ?? null,
     agentIds: agentIds?.(input) ?? [],
@@ -225,6 +229,7 @@ export const outside = <Input>({
     definition,
     setting,
     (input) => ({
+      kind: "outside",
       exclusive: false,
       card: card && ((call: Call) => card(call, input)),
       send: (context: Dispatch) => run(context, input),
@@ -242,6 +247,7 @@ export const works = <Input>({
   run: With<Input, Output>;
 }): ToolSpec =>
   saved(definition, null, (input) => ({
+    kind: "write",
     exclusive: exclusive?.(input) ?? false,
     into: null,
     agentIds: [],
@@ -256,6 +262,7 @@ export const asks = <Input>({
   ...definition
 }: Definition<Input> & { card: With<Input, Card | string> }): ToolSpec =>
   saved(definition, null, (input) => ({
+    kind: "write",
     exclusive: false,
     into: null,
     agentIds: [],

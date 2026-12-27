@@ -11,7 +11,7 @@ import type { Claim } from "../../repositories/run-records.ts";
 import type { WorkspaceRecords } from "../../repositories/workspace-records.ts";
 import { enterAs } from "../gate.ts";
 import { TICK_MS } from "../model-request.ts";
-import { resolveConnection } from "../connections.ts";
+import { chosenWith } from "../connections.ts";
 import { callTool, ownerFor } from "../tool-accounts.ts";
 import { catalog, invalidInput, schema } from "../tool-gateway.ts";
 import type { Outside, Write } from "./tool.ts";
@@ -24,7 +24,6 @@ const connected = catalog.shape.tools.element.extend({
   revision: z.uuid(),
   account: z.string(),
   alias: z.string(),
-  version: z.int(),
 });
 const serverSkill = connected
   .pick({ serverId: true, server: true, connectionId: true, revision: true })
@@ -59,67 +58,47 @@ export async function toolsAtStart(
   const skills: Array<ServerSkill> = [];
   const tools: Array<Connected> = [];
   const unavailable = new Set<string>();
-  const byServer = Map.groupBy(chosen, (item) => item.serverId);
-  const servers = await records.connections.servers([...byServer.keys()]);
-  for (const [serverId, selected] of byServer) {
-    const server = servers.find((it) => it.id === serverId);
-    if (!server) {
-      unavailable.add("A selected tool server was removed.");
+  const listed = new Set<string>();
+  for (const binding of await chosenWith(records, ownerFor(reader), chosen)) {
+    if (binding.reason !== null) {
+      unavailable.add(binding.reason);
       continue;
     }
-    const row = resolveConnection(server, ownerFor(reader));
-    if (!row?.sealed) {
-      unavailable.add(
-        server.name +
-          " · " +
-          (row?.label ?? "No account") +
-          ". Connect this account to use its tools.",
-      );
-      continue;
-    }
-    const count = tools.length;
-    const known = catalog.parse(row.catalog);
-    const found = new Map(known.tools.map((item) => [item.name, item]));
-    for (const { name, fingerprint } of selected) {
-      const item = found.get(name);
-      if (item?.fingerprint !== fingerprint) {
-        unavailable.add(
-          server.name +
-            " · " +
-            row.label +
-            ". A selected tool changed or is no longer available. Check the agent’s tools.",
-        );
-        continue;
-      }
-      tools.push({
-        ...item,
-        serverId,
-        server: server.name,
-        connectionId: row.id,
-        revision: row.revision,
-        label: row.label,
-        account: row.userId
-          ? "Personal account"
-          : row.agentId
-            ? "Agent account"
-            : "Workspace default",
-        alias: aliasOf(serverId, name),
-        version: agent.version,
-      });
-    }
-    if (tools.length > count) {
-      for (const entry of known.skills) {
+    const {
+      row,
+      entries,
+      server,
+      item,
+      choice: { serverId, name },
+    } = binding;
+    tools.push({
+      ...item,
+      serverId,
+      server,
+      connectionId: row.id,
+      revision: row.revision,
+      label: row.label,
+      account: row.userId
+        ? "Personal account"
+        : row.agentId
+          ? "Agent account"
+          : "Workspace default",
+      alias: aliasOf(serverId, name),
+    });
+    if (!listed.has(serverId)) {
+      listed.add(serverId);
+      for (const entry of entries) {
         const suffix = createHash("sha256")
           .update(row.id + entry.uri)
           .digest("hex")
           .slice(0, 12);
         skills.push({
           serverId,
-          server: server.name,
+          server,
           connectionId: row.id,
           revision: row.revision,
           name: entry.frontmatter.name + "@" + suffix,
-          description: server.name + " (outside information) · " + entry.frontmatter.description,
+          description: server + " (outside information) · " + entry.frontmatter.description,
           manifest: entry,
         });
       }
@@ -132,19 +111,24 @@ export async function toolsAtStart(
 
 const wrapper = z.object({ name: z.string(), arguments: z.record(z.string(), z.json()) });
 
-export function connectedTools(tools: Array<Connected>): ToolSet {
-  const definitions = tools.map(({ alias, server, name, description, inputSchema }) => ({
+export function connectedTools(pinned: Array<Connected>, tools: Array<Connected>): ToolSet {
+  const definitions = pinned.map(({ alias, server, name, description, inputSchema }) => ({
     name: alias,
     description: server + " · " + name + ". " + description,
     parameters: inputSchema,
   }));
   if (JSON.stringify(definitions).length <= 40_000) {
-    return Object.fromEntries(
-      definitions.map(({ name, description, parameters }) => [
-        name,
-        tool({ description, inputSchema: jsonSchema(parameters) }),
-      ]),
-    );
+    const allowed = new Set(tools.map((item) => item.alias));
+    const direct: ToolSet = {};
+    for (const { name, description, parameters } of definitions) {
+      if (allowed.has(name)) {
+        direct[name] = tool({ description, inputSchema: jsonSchema(parameters) });
+      }
+    }
+    return direct;
+  }
+  if (!tools.length) {
+    return {};
   }
   const counts = Object.entries(Object.groupBy(tools, (it) => it.server)).map(
     ([name, group]) => name + " (" + group?.length + ")",
@@ -173,31 +157,22 @@ export function unwrap(name: string, input: unknown, tools: Array<Connected>) {
     : { name, input };
 }
 
-function fieldValue(value: z.core.util.JSONType): string {
-  if (typeof value === "boolean") {
-    return value ? "Yes" : "No";
+export function connectedCall(
+  item: Connected,
+  given: unknown,
+  claim: Claim,
+  version: number | null,
+): Outside | Write {
+  if (version === null) {
+    throw new Error("Missing agent version for connected tool");
   }
-  if (typeof value === "string" && value.trim()) {
-    return value;
-  }
-  if (
-    Array.isArray(value) &&
-    value.length &&
-    value.every((item) => typeof item === "string" && item.trim() && !item.includes("\n"))
-  ) {
-    return value.map((item) => "• " + item).join("\n");
-  }
-  return JSON.stringify(value, null, 2);
-}
-
-export function connectedCall(item: Connected, given: unknown, claim: Claim): Outside | Write {
-  const { name, server, serverId, account, label, version, connectionId, revision, fingerprint } =
-    item;
+  const { name, server, serverId, account, label } = item;
   const title = server + " · " + name;
   const input = schema.safeParse(given).data;
   const invalid = input && invalidInput(item.inputSchema, input);
   if (!input || invalid) {
     return {
+      kind: "write",
       exclusive: false,
       agentIds: [],
       card: null,
@@ -205,21 +180,26 @@ export function connectedCall(item: Connected, given: unknown, claim: Claim): Ou
         invalid ?? "Not sent. Give the tool’s arguments as an object of at most 64 KiB.",
     };
   }
+  const required = item.inputSchema.required;
+  const first = new Set(Array.isArray(required) ? required : []);
   return {
+    kind: "outside",
     exclusive: false,
     card: async () => ({
       title,
       content: {
-        kind: "fields",
-        fields: [
-          { name: "Server", value: server },
-          { name: account, value: label },
-          { name: "Tool", value: name },
-          ...Object.entries(input).map(([field, value]) => ({
+        kind: "connected",
+        account,
+        label,
+        fields: Object.entries(input)
+          .sort(([a], [b]) => {
+            return Number(first.has(b)) - Number(first.has(a)) || (a < b ? -1 : Number(a > b));
+          })
+          .map(([field, value]) => ({
             name: field,
-            value: fieldValue(value),
+            isText: typeof value === "string",
+            value: typeof value === "string" ? value : JSON.stringify(value),
           })),
-        ],
       },
     }),
     send: async ({ agentId, job, runtime, reader, signal, markSent }) => {
@@ -236,23 +216,20 @@ export function connectedCall(item: Connected, given: unknown, claim: Claim): Ou
           await sleep(TICK_MS, undefined, { signal: until });
           const held = await enterAs(runtime.database, job.workspaceId, reader, ({ records }) =>
             records.runs.saveDraft(claim, { text: "", lookups: [], doing: { title, progress } }),
-          );
-          if (!held) {
+          ).catch(() => undefined);
+          if (held === false) {
             end.abort();
           }
         }
       };
-      const watching = watch().catch(() => end.abort());
+      const watching = watch().catch(() => undefined);
       const answer = await callTool(
         runtime,
         work,
         item,
         input,
         until,
-        (check) =>
-          markSent({ serverId, connectionId, revision, fingerprint, name }, ({ records }) =>
-            check(records),
-          ),
+        (check) => markSent(null, ({ records }) => check(records)),
         (value) => {
           progress = value;
         },

@@ -2,7 +2,8 @@ import { connectedChange, lastSeen, PAGE_BODY_LENGTH, readerNames, searchInput, 
 import type { Change, Lookup } from "@company/shared";
 import { z } from "zod";
 import { foundSkills, skillLookup } from "./skill-use.ts";
-import { UNKNOWN } from "./request.ts";
+import { isConnected } from "./connected.ts";
+import { DIFFERS, UNKNOWN } from "./request.ts";
 
 import { partOf } from "./part.ts";
 export { partOf };
@@ -151,7 +152,30 @@ const escaped = (text: string) => text.replaceAll(/[\\[\]]/gu, String.raw`\$&`);
 const oneLine = (text: string) => text.replaceAll(/\s+/gu, " ").trim();
 
 /** A tool result as Markdown for the person who asked. */
-export function resultOf(output: unknown): string {
+export function resultOf(output: unknown, tool?: string): string {
+  if (tool && isConnected(tool)) {
+    const reply = connectedResult.safeParse(output).data;
+    if (reply?.status === "unknown" || output === UNKNOWN) {
+      return "Sent. No answer came back, so it may have worked.";
+    }
+    if (!reply) {
+      if (output === DIFFERS) {
+        return "Not sent. The account or tool changed.";
+      }
+      return typeof output === "string" && output.startsWith("Not sent.")
+        ? output
+        : "Not sent. " + String(output);
+    }
+    const { text, more } = partOf(reply.text);
+    return more
+      ? text +
+          "\nReply cut short after " +
+          text.length.toLocaleString("en") +
+          " of " +
+          reply.text.length.toLocaleString("en") +
+          " characters."
+      : text;
+  }
   const { data: found } = searchPagesTool.output.safeParse(output);
   if (found) {
     return (
@@ -239,7 +263,7 @@ export function writtenBy({ tool, output }: { tool: string; output: unknown }): 
       ? { kind: "organized", text: output, isDone: false }
       : { kind: "organized", ...organized.parse(output) };
   }
-  if (tool.startsWith("mcp_")) {
+  if (isConnected(tool)) {
     return (
       connectedChange.safeParse(output).data ?? {
         kind: "connected",

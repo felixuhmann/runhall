@@ -10,6 +10,8 @@ export function aliasOf(serverId: string, name: string) {
   return "mcp_" + name.replaceAll(/[^a-zA-Z0-9_-]/gu, "_").slice(0, 39) + "_" + suffix;
 }
 
+export const isConnected = (name: string) => /^mcp_[a-zA-Z0-9_-]+_[0-9a-f]{20}$/u.test(name);
+
 export const searchInput = z.object({
   query: z.string(),
   server: z.string().optional(),

@@ -494,8 +494,12 @@ function Outcome({ card, children }: { card: Card; children: ReactNode }) {
           </p>
           {reason ? <p className="whitespace-pre-wrap text-muted-foreground">{reason}</p> : null}
           {isDone ? <p className="text-muted-foreground">Done.</p> : null}
-          {card.isConnected && result !== null ? (
-            <Whole label="Server reply" text={result} />
+          {card.connected && result !== null ? (
+            card.connected === "failed" || card.connected === "success" ? (
+              <Whole label="Server reply" text={result} />
+            ) : (
+              <p className="text-muted-foreground">{result}</p>
+            )
           ) : isDone === false ? (
             <>
               <p className="font-medium">Nothing was changed.</p>

@@ -7,7 +7,6 @@ for (const rule of ["ask", "on"] as const) {
   const name = "post_" + rule;
   registerFamily({
     rule,
-    serverId: null,
     tools: {
       [name]: outside({
         offered: ({ agentId }) => !!agentId,

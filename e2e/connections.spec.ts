@@ -58,8 +58,9 @@ test("connect mail, choose the agent's tools, revoke and reconnect", async ({
   await message.press("Enter");
   const card = ana.getByRole("group", { name: "Finance: Mail · send" });
   await expect(card.getByText("Finance mail")).toBeVisible();
-  await expect(card.getByText("May figures")).toBeVisible();
-  await expect(card.getByText(/Sales/u)).toBeVisible();
+  await expect(card.getByText("Agent account · Finance mail")).toBeVisible();
+  await expect(card.locator("dt")).toHaveText(["subject · Text", "copies · JSON", "draft · JSON"]);
+  await expect(card.locator("dd")).toHaveText(["May figures", '["Finance","Sales"]', "false"]);
   const thread = ana.url();
   await ana.goto(workspace + "/inbox");
   await expect(card.getByText("Finance mail")).toBeVisible();

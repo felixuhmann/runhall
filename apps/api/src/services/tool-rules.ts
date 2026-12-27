@@ -2,11 +2,10 @@ import { chosenTools } from "@company/shared";
 import type { AgentTool, ToolOwner, ToolRule } from "@company/shared";
 import { aliasOf, defaultRule } from "../domain/connected.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
-import { resolveConnection, serversFor } from "./connections.ts";
+import { chosenWith } from "./connections.ts";
 import { enter } from "./gate.ts";
 import { Problem } from "./problem.ts";
 import type { Actor, Runtime } from "./runtime.ts";
-import { catalog } from "./tool-gateway.ts";
 import { changeableTools } from "./tools/registry.ts";
 
 interface Target {
@@ -63,27 +62,13 @@ async function settings(records: WorkspaceRecords, agentId: string) {
   if (!chosen.length) {
     return choices;
   }
-  const ids = [...new Set(chosen.map((it) => it.serverId))];
   const owner: ToolOwner = agent.kind === "public" ? { kind: "agent", agentId } : { kind: "me" };
-  const servers = await serversFor(records, owner, ids);
-  const available = new Map(
-    servers.map((server) => {
-      const row = resolveConnection(server, owner);
-      const tools = row ? catalog.parse(row.catalog).tools : [];
-      return [
-        server.id,
-        { name: server.name, tools: new Map(tools.map((item) => [item.fingerprint, item])) },
-      ];
-    }),
-  );
-  for (const { serverId, name, fingerprint } of chosen) {
-    const server = available.get(serverId);
-    const tool = server?.tools.get(fingerprint);
+  for (const { choice, server, item, reason } of await chosenWith(records, owner, chosen)) {
     choices.push({
-      key: aliasOf(serverId, name),
-      title: (server?.name ?? "Removed server") + " · " + name,
-      about: tool?.description ?? "This tool is unavailable.",
-      rule: defaultRule(tool?.readOnly ?? false),
+      key: aliasOf(choice.serverId, choice.name),
+      title: (server ?? "Removed server") + " · " + choice.name,
+      about: reason === null ? item.description : reason,
+      rule: defaultRule(item?.readOnly ?? false),
       isRead: false,
     });
   }

@@ -8,6 +8,7 @@ import {
   modelServer,
   person,
   pickModel,
+  read,
   stop,
   unrestricted,
   untilRun,
@@ -137,6 +138,23 @@ it.each(["stop", "claim"])("does not dispatch after losing the run to %s", async
   expect(visits).not.toContain("/deliver");
   expect(await log()).toEqual([]);
 });
+
+it(
+  "finishes an approved card on Stop even if the worker has died",
+  { timeout: 90_000 },
+  async () => {
+    const { first, target, reached, log, visits } = await office("/deliver", true);
+    await reached;
+    await first.end("SIGKILL");
+    await stop(owner, target);
+    expect((await read(owner, target)).requests[0]).toMatchObject({
+      isDone: false,
+      result: expect.stringContaining("It may have worked"),
+    });
+    expect((await log()).at(-1)).toMatchObject({ kind: "made", content: { hasRun: true } });
+    expect(visits.filter((path) => path === "/deliver")).toHaveLength(1);
+  },
+);
 
 it.each([false, true])("keeps a late answer after Stop (approved: %s)", async (approval) => {
   const { target, reached, resume, log } = await office("/deliver", approval);

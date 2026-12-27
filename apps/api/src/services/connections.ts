@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { can, uuid, toolSummary, toolSignInInput } from "@company/shared";
 import type {
   AccountTarget,
+  ChosenTools,
   SignInInput,
   SignInResult,
   ToolAccount,
@@ -110,6 +111,48 @@ function view(runtime: Runtime, server: WithAccounts, owner?: ToolOwner): ToolSe
 export function serversFor(records: WorkspaceRecords, owner: ToolOwner, ids?: Array<string>) {
   const list = () => records.connections.servers(ids);
   return owner.kind === "agent" ? records.actingAs(owner, list) : list();
+}
+
+/** Settings, the start of a run and the last check before sending use the same binding. */
+export async function chosenWith(records: WorkspaceRecords, owner: ToolOwner, chosen: ChosenTools) {
+  const ids = [...new Set(chosen.map((tool) => tool.serverId))];
+  const servers = await serversFor(records, owner, ids);
+  const known = new Map(
+    servers.map((server) => {
+      const row = resolveConnection(server, owner);
+      const available = row?.sealed ? catalog.parse(row.catalog) : null;
+      return [
+        server.id,
+        {
+          server: server.name,
+          row,
+          entries: available?.skills ?? [],
+          tools: new Map(available?.tools.map((item) => [item.name, item])),
+        },
+      ];
+    }),
+  );
+  return chosen.map((choice) => {
+    const found = known.get(choice.serverId);
+    if (!found) {
+      return { choice, server: null, reason: "A selected tool server was removed." };
+    }
+    const { server, row, tools, entries } = found;
+    const label = server + " · " + (row?.label ?? "No account");
+    if (!row?.sealed) {
+      return { choice, server, reason: label + ". Connect this account to use its tools." };
+    }
+    const item = tools.get(choice.name);
+    if (item?.fingerprint !== choice.fingerprint) {
+      return {
+        choice,
+        server,
+        reason:
+          label + ". A selected tool changed or is no longer available. Check the agent’s tools.",
+      };
+    }
+    return { choice, server, row, item, entries, reason: null };
+  });
 }
 
 export async function agentServers(runtime: Runtime, records: WorkspaceRecords, agentId: string) {

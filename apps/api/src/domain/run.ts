@@ -692,5 +692,5 @@ export const resultsIn = ({ kind, content }: RunEvent): Array<string> =>
   kind === "step"
     ? lookupsOf(content.messages).map(({ output }) => resultOf(output))
     : kind === "result" || kind === "made"
-      ? [resultOf(content.output)]
+      ? [resultOf(content.output, content.tool)]
       : [];

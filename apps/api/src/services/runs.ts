@@ -120,7 +120,12 @@ async function nextRequest(work: Work): Promise<boolean> {
   const agentId = thread?.agent?.id ?? null;
   if (
     agentId &&
-    !(await settleCalls({ ...work, agentId, skills: [], loads: null, serverSkills: [] }, open, connected.tools))
+    agent &&
+    !(await settleCalls(
+      { ...work, agentId, version: agent.version, skills: [], loads: null, serverSkills: [] },
+      open,
+      connected.tools,
+    ))
   ) {
     return false;
   }
@@ -256,6 +261,7 @@ async function nextRequest(work: Work): Promise<boolean> {
                 tools: toolsFor(
                   { ...work, agentId, skills: last.skills, loads: null, serverSkills },
                   last.allowed,
+                  connected.tools,
                   tools,
                 ),
               }),

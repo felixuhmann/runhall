@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import { requestCard, requestContent } from "@company/shared";
 import type { DecideInput, RequestCard, RequestContent } from "@company/shared";
 import type { RunEvent } from "../domain/run.ts";
-import { resultOf } from "../domain/lookup.ts";
+import { isConnected } from "../domain/connected.ts";
+import { resultOf, writtenBy } from "../domain/lookup.ts";
 import { asksEachTime } from "../domain/learning.ts";
 import { nameOf } from "../repositories/actor-records.ts";
 import type { RunKey } from "../repositories/run-records.ts";
@@ -35,21 +36,21 @@ export async function toCards(
   return rows.map((row) => {
     const { id, agentId, agent, decidedBy, decider, result } = row;
     const { canUse = false, isPublic = false, isOnlyMe = false } = access.get(id) ?? {};
-    const isConnected = row.tool.startsWith("mcp_");
+    const change = result === null ? null : writtenBy({ tool: row.tool, output: result });
     return requestCard.parse({
       ...row,
       agent: { id: agentId, name: agent.name, face: agent.face },
-      tool: isConnected ? row.title : (settingOf([], row.tool)?.title ?? row.tool),
+      tool: isConnected(row.tool) ? row.title : (settingOf([], row.tool)?.title ?? row.tool),
       asked: row.asked && nameOf(row.asked),
       since: row.createdAt.toISOString(),
       by: decidedBy && decider ? { userId: decidedBy, name: nameOf(decider) } : null,
       at: row.decidedAt?.toISOString() ?? null,
       isStillAllowed: allowed.has(id),
-      isConnected,
+      connected: change?.kind === "connected" ? change.status : null,
       canAllowAlways: canUse,
       asksEachTime: isPublic && isOnlyMe && asksEachTime.has(row.tool),
       isPublic,
-      result: result === null ? null : resultOf(result),
+      result: result === null ? null : resultOf(result, row.tool),
     });
   });
 }

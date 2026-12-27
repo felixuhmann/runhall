@@ -1,5 +1,6 @@
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
+import { UNKNOWN } from "../domain/request.ts";
 import { actorFields } from "./actor-records.ts";
 
 const shown = {
@@ -95,7 +96,7 @@ export function requestRecords(tx: Transaction, workspaceId: string) {
           step: true,
           call: true,
           toolCallId: true,
-          run: { select: { connected: true } },
+          run: { select: { connected: true, agentVersion: true } },
           tool: true,
           input: true,
           title: true,
@@ -167,8 +168,11 @@ export function requestRecords(tx: Transaction, workspaceId: string) {
     decide: (id: string, decidedBy: string, decision: Decision) =>
       change({ id, state: "open" }, { ...decision, decidedBy, decidedAt: new Date() }),
 
-    finish: (id: string, result: Prisma.InputJsonValue, isDone: boolean) =>
-      change({ id, ...isDue }, { result, isDone }),
+    finish: (id: string, result: Prisma.InputJsonValue, isDone: boolean, afterStop = false) =>
+      change(
+        { id, ...isDue, ...(afterStop && { result: { equals: UNKNOWN } }) },
+        { result, isDone },
+      ),
 
     close: (conversationId: string, kind?: "question") =>
       tx.request.updateManyAndReturn({
