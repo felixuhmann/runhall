@@ -172,10 +172,10 @@ export const explainAdded = (error: unknown): string =>
     : explain(error);
 
 /** What went wrong with a draft that is still on screen. */
-export function explainPage(error: unknown): string {
+export function explainText(error: unknown, what: "page" | "issue"): string {
   switch (codeOf(error)) {
     case "not_found":
-      return "This page is no longer available to you. Copy your text before you leave.";
+      return `This ${what} is no longer available to you. Copy your text before you leave.`;
     case "invalid":
       return "This was not saved. The text has characters that cannot be stored.";
     default:

@@ -6,10 +6,16 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Toggle } from "@/components/ui/toggle";
 import { COMMANDS } from "./commands.ts";
-import type { EditorCommand, Session } from "./commands.ts";
+import type { EditorCommand, Session, TextSession } from "./commands.ts";
 import { keyText } from "./keys.tsx";
 
-export function CommandButton({ session, command }: { session: Session; command: EditorCommand }) {
+export function CommandButton<On extends TextSession>({
+  session,
+  command,
+}: {
+  session: On;
+  command: EditorCommand<On>;
+}) {
   const { isActive, isPossible } = useEditorState({
     editor: session.editor,
     selector: ({ editor }) => ({

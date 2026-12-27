@@ -1,6 +1,7 @@
 import { endpoints } from "@company/shared";
 import { useMutation } from "@tanstack/react-query";
 import type { EditorEvents } from "@tiptap/core";
+import { useEditorState } from "@tiptap/react";
 import { cn } from "cn";
 import {
   ArrowLeft,
@@ -17,13 +18,16 @@ import type { KeyboardEvent } from "react";
 import { PendingButton } from "@/components/buttons";
 import { ErrorText } from "@/components/feedback";
 import { Button } from "@/components/ui/button";
+import { Kbd } from "@/components/ui/kbd";
 import { Textarea } from "@/components/ui/textarea";
 import { useShell } from "@/hooks/use-shell";
 import { Refusal, call } from "@/lib/api";
 import { explain } from "@/lib/messages";
-import type { Session } from "./commands.ts";
+import { COMMANDS } from "./commands.ts";
+import type { TextSession } from "./commands.ts";
 import { keyText } from "./keys.tsx";
-import { diffLines, passageIn, replacePassage } from "./passage.ts";
+import { diffLines, passageIn, rangeIn, replacePassage } from "./passage.ts";
+import { BarSeparator } from "./toolbar.tsx";
 
 const TRANSLATE = "Translate to the following language: ";
 const presets = [
@@ -47,6 +51,34 @@ const presets = [
 
 const signs = { same: "", added: "+", removed: "−" };
 
+/** Leads to `AskAi` from the menu at the selection, where AI can change what is selected. */
+export function AskAiButton({ session }: { session: TextSession }) {
+  const canAsk = useEditorState({
+    editor: session.editor,
+    selector: ({ editor }) => rangeIn(editor.state) !== null,
+  });
+  return canAsk ? (
+    <>
+      <Button
+        variant="ghost"
+        size="sm"
+        className="h-7 gap-1.5 px-2"
+        title={COMMANDS.askAi.label}
+        onClick={() => {
+          COMMANDS.askAi.run(session);
+        }}
+      >
+        <Sparkles aria-hidden />
+        Ask AI
+        <Kbd aria-hidden className="max-sm:hidden">
+          {keyText("Mod-.")}
+        </Kbd>
+      </Button>
+      <BarSeparator />
+    </>
+  ) : null;
+}
+
 /** Changes the selected words with the default model. Nothing changes until someone accepts it. */
 export function AskAi({
   session: { editor },
@@ -54,7 +86,7 @@ export function AskAi({
   menu,
   onClose,
 }: {
-  session: Session;
+  session: TextSession;
   pageId: string;
   /** The key of the menu this stands in. */
   menu: string;

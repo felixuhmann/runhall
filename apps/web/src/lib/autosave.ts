@@ -1,12 +1,12 @@
 import { pageTextInput } from "@company/shared";
-import type { Page, PageTextInput, SavePageInput } from "@company/shared";
+import type { PageTextInput, SavePageInput } from "@company/shared";
 import { codeOf } from "./api.ts";
 
 const PAUSE = 2000;
 /** Someone who never pauses still gets saved this often. */
 const LONGEST = 20_000;
 const RETRY = 10_000;
-/** A browser sends this much for a page that is closing, and leaves room for the rest of the request. */
+/** A browser sends this much for a window that is closing, and leaves room for the rest of the request. */
 const LAST_REQUEST_BYTES = 60_000;
 
 export type SaveState =
@@ -19,16 +19,16 @@ export type SaveState =
   | { kind: "failed"; error: unknown };
 
 /**
- * Saves a page while someone writes it, one request at a time. A request that got no answer may still
+ * Saves a title and a text while someone writes them, one request at a time. A request that got no answer may still
  * have arrived, so it goes out again as it was before anything newer. The server answers a repeated
  * save the same way, and the writer never seems to compete with themselves.
  */
-export class Autosave {
+export class Autosave<Saved extends PageTextInput & { revision: number }> {
   state: SaveState = { kind: "saved", at: null };
   readonly #listeners = new Set<() => void>();
   readonly #read: () => PageTextInput | undefined;
-  readonly #send: (input: SavePageInput, isLast: boolean) => Promise<Page>;
-  #page: Page;
+  readonly #send: (input: SavePageInput, isLast: boolean) => Promise<Saved>;
+  #saved: Saved;
   #isUnsaved = false;
   #savedAt: number | null = null;
   #unanswered: SavePageInput | null = null;
@@ -37,12 +37,12 @@ export class Autosave {
   #limit: ReturnType<typeof setTimeout> | undefined;
 
   constructor(
-    page: Page,
+    saved: Saved,
     /** Undefined once the editor is gone. A save on its way is then the last one. */
     read: () => PageTextInput | undefined,
-    send: (input: SavePageInput, isLast: boolean) => Promise<Page>,
+    send: (input: SavePageInput, isLast: boolean) => Promise<Saved>,
   ) {
-    this.#page = page;
+    this.#saved = saved;
     this.#read = read;
     this.#send = send;
   }
@@ -57,7 +57,7 @@ export class Autosave {
   getState = () => this.state;
 
   get revision() {
-    return this.#page.revision;
+    return this.#saved.revision;
   }
 
   isUnsaved = () => this.#isUnsaved || this.#running !== null;
@@ -114,18 +114,18 @@ export class Autosave {
 
   /** Saves over a newer revision that the writer has seen. */
   overwrite = (revision: number) => {
-    this.#page = { ...this.#page, revision };
+    this.#saved = { ...this.#saved, revision };
     this.#show({ kind: "unsaved" });
     void this.flush();
   };
 
-  /** Continues from a newer page, unless that would lose text. Returns whether it did. */
-  adopt = (page: Page, isForced = false): boolean => {
-    if (page.revision <= this.#page.revision || (this.#isUnsaved && !isForced) || this.#running) {
+  /** Continues from a newer version, unless that would lose text. Returns whether it did. */
+  adopt = (newer: Saved, isForced = false): boolean => {
+    if (newer.revision <= this.#saved.revision || (this.#isUnsaved && !isForced) || this.#running) {
       return false;
     }
     this.#stopTimers();
-    this.#page = page;
+    this.#saved = newer;
     this.#isUnsaved = false;
     this.#unanswered = null;
     this.#show({ kind: "saved", at: null });
@@ -164,7 +164,7 @@ export class Autosave {
       this.#show({ kind: "refused", reason: text.error.issues[0]?.message ?? "" });
       return null;
     }
-    return { ...text.data, baseRevision: this.#page.revision };
+    return { ...text.data, baseRevision: this.#saved.revision };
   }
 
   /** One request. What someone writes meanwhile counts as unsaved again. */
@@ -179,14 +179,14 @@ export class Autosave {
     }
     if (!isRepeated) {
       this.#isUnsaved = false;
-      if (input.title === this.#page.title && input.body === this.#page.body) {
+      if (input.title === this.#saved.title && input.body === this.#saved.body) {
         this.#show({ kind: "saved", at: this.#savedAt });
         return true;
       }
     }
     this.#show({ kind: "saving" });
     try {
-      this.#page = await this.#send(input, false);
+      this.#saved = await this.#send(input, false);
       this.#unanswered = null;
       this.#savedAt = Date.now();
       this.#show(this.#isUnsaved ? { kind: "unsaved" } : { kind: "saved", at: this.#savedAt });
