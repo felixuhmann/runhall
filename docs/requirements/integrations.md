@@ -67,6 +67,7 @@ As a workspace operator, I want to add MCP servers so the framework can use new 
 3. A changed tool list refreshes discovery. An incompatible schema requires remapping. A tool-level error counts as a failed operation even if the transport succeeded.
 4. In Connections → Plugins, add a plugin from a public GitHub link or by upload. See each skill and server before choosing it, and each part that is left out with the reason. The list shows what every plugin brought. Removing one first names its skills, its servers and the agents that use them, then takes them all away.
 5. Add a server for every agent or for one agent only. Owners and admins add the first kind, and whoever can edit the agent the second, also in its **Settings → Tools**. The list names that agent. No other agent can list, choose or call the server, even one of the same person. Deleting the agent deletes its servers and their accounts.
+6. Add a plugin for every agent or for one agent only, with its skills and servers. Whoever can edit that agent adds, updates and removes it. The list names the agent, and no other agent can list, load or call any part. The same plugin can be there for everyone and for other agents at once, and a change to one leaves the others as they are.
 
 ## LINK-6 Expose memory through MCP
 
