@@ -35,7 +35,7 @@ sequenceDiagram
 
 **Adding a tool.** Put a `reads` or `writes` entry in its family under `services/tools`. Each entry gives its description, input schema, `offered` rule and `run` function. Add a new family once in `registry.ts`. The worker checks `offered` when listing tools and again when carrying out a call. A saved write has the step and call ID. The worker parses it before choosing the lock. A task the agent stops is marked reported together with the receipt. The delivery job still checks the remaining siblings.
 
-**Lock order.** Everyone takes locks in this order and skips what they do not need: workspace, thread, agent, rule, then page or note.
+**Lock order.** Everyone takes locks in this order and skips what they do not need: workspace, thread, agent, rule, page or note, then place.
 
 | Lock      | Alone                                               | Shared                                                  |
 | --------- | --------------------------------------------------- | ------------------------------------------------------- |
@@ -45,8 +45,9 @@ sequenceDiagram
 | Rule      | Choosing a rule, allowing more than once, Ask again | Every call of the agent, until its receipt is saved     |
 | Page      | Saving it, or a page below it                       | Nobody                                                  |
 | Note      | Changing or clearing it, before the stored events   | Nobody                                                  |
+| Place     | Waking, snoozing or settling a thread               | Nobody                                                  |
 
-The workspace, the agent, the rule and the note are transaction advisory locks. Whoever comes later queues behind a waiting writer. The workspace and an agent that is saved also lock their row, for foreign keys that touch it directly. A thread locks its first and latest run. A model is never asked while one of these is held.
+The workspace, the agent, the rule and the note are transaction advisory locks. Whoever comes later queues behind a waiting writer. The workspace and an agent that is saved also lock their row, for foreign keys that touch it directly. A thread locks its first and latest run. Its place is the row of the `conversation`. A card or a pause in a task wakes the threads above it without the lock on their runs, from the lowest to the highest, so this lock comes last. A model is never asked while one of these is held.
 
 **Continue on a row.** The server checks access to the caller and follows its waiting tasks as each thread's reader. Under each thread lock, the same function as Continue in the thread checks the model, connection and budget before recording a message or queueing work. A refusal rolls the transaction back. A missing model needs a person. The row opens the paused thread when the person can reach it, otherwise it says who can help.
 

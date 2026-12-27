@@ -20,7 +20,7 @@ The frontend uses React Router, TanStack Query, nuqs, React Hook Form with Zod r
 
 Every screen is built from [shadcn](https://ui.shadcn.com) components in their default theme. They sit unchanged in `apps/web/src/components/ui`, so the shadcn command line can update them. The one exception is the toaster, which is fixed to the light theme. Lint refuses restyling them elsewhere, except in the three parts below. Text is set in Inter and code in JetBrains Mono.
 
-- **The sidebar** in `components/shell` is a rail with one icon for each area, and a panel with what the open area holds. The panel lists pages only in Company brain and conversations only in Ask. In Agents it leads from an open agent to the others and lists its threads, with a lock on those that are Only me and the name of whoever started a shared one, while the overview shows all of them. It can be resized and closed.
+- **The sidebar** in `components/shell` is a rail with one icon for each area, and a panel with what the open area holds. The panel lists pages only in Company brain and conversations only in Ask. In Agents it leads from an open agent to the others and lists its threads, with a lock on those that are Only me and the name of an owner on those of others, while the overview shows all of them. Threads stand under Active, Snoozed and Settled. A checkmark on the row settles one, and its `…` menu has the rest. It can be resized and closed.
 - **The chat** in `components/chat` runs on [assistant-ui](https://www.assistant-ui.com), which handles scrolling, the composer, Stop and Copy. The conversation from our API stays the only record. `messagesOf` in `lib/ask.ts` turns it into messages.
 - **The page editor** in `components/editor` runs on [Tiptap](https://tiptap.dev) and is ported from [Scribe](https://github.com/felixuhmann/scribe). A page opens in it straight away and stays Markdown in the database. Blocks nobody touched keep their exact text. Command or Control, Shift and P lists every command.
 
@@ -161,7 +161,7 @@ This is the last part of [Ask](ask.md). A person can follow up on an answer, fin
 
 **A follow-up is a new run in the same conversation.** The model gets everything before it, with summaries where they took over. Reasoning and its signatures stay only within the run, the endpoint and the model that wrote them. Earlier answers are sent as their text and tool calls, so another model or endpoint can carry on. Steps, repeated calls and lost workers are counted for each question on its own. One question runs at a time. A new conversation gets nothing from another.
 
-**Earlier conversations are on the Ask screen.** Each has the name of its first question. The latest activity comes first, 20 at a time, with a mark on those that are still working or paused. The order comes from the last event of each conversation, so no date has to be kept up to date.
+**Earlier conversations are on the Ask screen.** Each has the name of its first question. The latest activity comes first, 20 at a time, with a mark on those that are still working or paused. The order comes from the last event of each conversation, or from the end of a snooze.
 
 **Thirty questions measure the answers.** An [invented company](../../apps/api/test/questions.ts) of 20 pages answers 20 of them and says nothing about 10. A person reads the report. On 25 December 2026 one real model answered all 20 with the right page linked, and said for all 10 that the pages do not contain it. Word search was enough at this size, because the model joins several words with `or`. A large workspace is not measured. To run it, set `QUESTIONS_ADDRESS`, `QUESTIONS_MODEL`, `QUESTIONS_KEY_FILE` and `QUESTIONS_REPORT` and run `pnpm run test:db thirty-questions.db`. It costs about two cents.
 
@@ -336,6 +336,35 @@ The initial release includes a web app and a local companion. Each workspace own
 5. **Publish a copy after stop.** A member may publish permitted content to the workspace. A shared thread never runs on a personal subscription. Company agents continue while personal devices are offline.
 
 Before shipping, test a laptop disconnect immediately after a customer email was accepted, an exhausted personal allowance, a teammate replying mid-run, an attempted cross-workspace tool call and a revoked device reconnecting. Verify one delivery, no unexpected charges and no private data in the shared event stream.
+
+## Owners, snooze and settle
+
+This is the sixth step of the [plan for agents](agents.md). It works for every thread, also with Ask and private agents, where only one person is in it.
+
+**A thread stands in one place for everyone in it.** It is active, snoozed until a time or settled. The line above the thread says who snoozed or settled it, and anyone who can write in it can change that. Settle is only on its row in the sidebar, as a checkmark. Snoozing and settling show **Undo**, which puts the thread back where it was, also into an earlier snooze.
+
+**The place is worked out when it is read.** `conversation` keeps who put the thread aside and when (`put_aside_at`, `put_aside_by`), until when it is snoozed (`snoozed_until`), and when it last needed someone (`active_at`). One SQL fragment in `thread-records.ts` turns these into a place, for the lists, their counts and a thread by itself. So the end of a snooze and the seven quiet days need no job, and nothing can come too late. A list has to look at every thread the person sees, and counts all places in the same look. The policy of `conversation` asks `usable_agents` once for each query instead of once for each row, so thousands of threads take a fraction of a second. No index of `conversation` but its key begins with the workspace. Otherwise the database can read every thread to find one, when it last counted only a few.
+
+| What happens                                        | What it does                                                                  |
+| --------------------------------------------------- | ----------------------------------------------------------------------------- |
+| A person writes, leaves a note or continues a pause | Wakes the thread. The snooze or Settle is deleted, so it cannot return        |
+| Work pauses, here or in a task below                | Wakes it too, because only a person can go on from there                      |
+| A card opens, here or in a task below               | Wakes this thread and all above it. The list marks them as waiting            |
+| Someone decides on a card                           | Wakes them too, because the work goes on                                      |
+| Work ends, or someone stops it                      | Changes no place. The quiet days begin now                                    |
+| The results of tasks come back                      | Changes no place. The time the tasks took is not quiet time                   |
+| A snooze ends                                       | The thread is active, stands in the list at that time, and is quiet from then |
+| Seven quiet days pass                               | The thread is settled, and says so without a name, unless a card is open      |
+
+**A change names what the person saw.** `revision` rises whenever a person writes, work ends or pauses, or someone snoozes, settles or wakes the thread. So nobody settles an answer they have not seen. A change with an older one is answered with `changed_elsewhere` and saves nothing. If the thread already stands where the change would put it, nothing changes and the answer is the thread, so a repeated request counts once. A new name is compared with the name the person saw instead, and saving again replaces the other one. The run of the thread is locked first, as for a message, so changes and messages take turns.
+
+**Settle waits for the work and for people.** `checkSettles` in `services/threads.ts` is the one place that decides this. While a card is open, here or in a task below, the answer is `request_open` with the title of the card, and the person reads “Waiting for your answer in” with that title. While someone works, it is `still_working` with the names of the agents. The agent of a task holds the thread until its result is back. A paused task does not, and the thread then shows as paused in the list. Snooze is never refused, so it also puts off an open request. The thread stays snoozed until its time, a new card or a decision. An agent can settle its own thread while it works. That counts once its reply has ended, because work that began before a thread was settled keeps it active. A message before that cancels it, and so does a reply that never ends because it paused or someone stopped it.
+
+**Owners are people who can open the thread.** Whoever starts a shared thread owns it, and the thread of a task belongs to whoever the work is for. **Assign to me** adds an owner, and **Assign to…** gives the own place of an owner to someone else. `thread_owner` keeps the choices. `thread_owners` in the database leaves out those who left or lost the role. If nobody is left, whoever made the agent owns the thread if they can open it, and otherwise the owner of the workspace. This is worked out as well, so removing a member or a role changes no thread. Whoever leaves the workspace also stops being the one an open card asks, in the same transaction, and the card stays for the others. An owner who gets the role back owns the thread again. An Only me thread belongs to its person.
+
+**An agent uses the same service.** The tool `organize_thread` calls it in the transaction of the call, signs as the agent and returns one sentence, which the model reads and the thread shows as a line. It is On until an editor chooses Ask or Off. On Ask, the card names the thread and the new name, time or owner, and whose place that owner takes. If any of it is different when someone allows it, nothing is changed. It names a new owner by name, because the model never sees IDs of people. A call for another thread takes the workspace for itself, so two agents that change each other’s threads take turns.
+
+**An agent knows what time it is for its person.** Each browser says its time zone when it opens the app (`PUT /api/me/time-zone`), and until then the zone of the workspace counts. The instructions name the date, the time and the zone of the person whose words began the run, without a name in a shared thread. They keep the time at which the worker took the run, so an endpoint can reuse what it read in earlier steps. The tool reads local times in the same zone.
 
 ## Shared thread state and MCP access
 

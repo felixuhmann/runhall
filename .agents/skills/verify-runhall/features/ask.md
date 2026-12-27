@@ -15,7 +15,7 @@ A member asks a question and watches Ask search and read the pages they can open
 - `long` summarizes earlier steps for the model. Every step stays on the screen, with where each summary took over.
 - `retrying` says that the model is not answering and tries again.
 - `follow-up` asks the next question in the same conversation, with what came before.
-- `list` shows a person their own conversations in the sidebar, the latest first, and marks those that are working or paused.
+- `list` shows a person their own conversations in the sidebar, the latest first, and marks those that are working or paused. They can be renamed, snoozed and settled like the [threads of an agent](agents.md).
 - `used` shows what the question cost, or its tokens when the endpoint reports no charge.
 - `access` never finds a page that the person who asks cannot read.
 - `own` hides a question from everyone else, the workspace owner included.
@@ -25,7 +25,7 @@ A member asks a question and watches Ask search and read the pages they can open
 
 - Choose `Ask` in the sidebar. Enter sends the question.
 - The model is at the bottom left of the box. With more than one model it opens a picker: connections on the left with their model counts, or in a row on a phone, models on the right, and a search above both. The box names the connection too once there are several. Arrow keys move through models, Left goes to the connections and Right comes back.
-- After `Ask` the conversation has an address of its own. The sidebar lists it under `Recent`, and `New question` above that starts another.
+- After `Ask` the conversation has an address of its own. The sidebar lists it under `Active`, and `New question` above that starts another.
 
 ## Driving it with verify-app
 

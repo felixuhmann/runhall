@@ -109,20 +109,20 @@ Draft · First · [Source](../meetings/2026-12-25/decisions.md#agent)
 
 As a teammate, I want to snooze, wake, settle and reopen a shared conversation for all its participants so we see the same work queue.
 
-1. Working and Idle describe activity. Snoozed and Settled describe how the team has organized the conversation. Show who changed it and when it will wake.
-2. Snoozing changes the shared thread for every participant, including members reconnecting later. It does not stop active work. Anyone in the conversation can wake it for everyone. Only the owner can see or change a private thread.
-3. A wake deadline, new human message, new question for a person or run failure brings the conversation back for everyone. Routine progress does not wake it. A settled conversation stays searchable and reopens on reply.
-4. The web app and MCP gateway use the same thread state. An old timer cannot undo a later snooze. Repeated requests apply once.
-5. Settle is available only in the thread sidebar. Use the checkmark on the intended row. Reopening restores the same conversation, audience and environment.
+1. Working and Paused describe activity. Active, Snoozed and Settled describe how the team has organized the conversation. The list shows them in this order. Show who changed it and when it will wake.
+2. Snoozing changes the shared thread for every participant, including members reconnecting later. It does not stop active work. Anyone in the conversation can rename, snooze, wake, settle and reopen it for everyone, or ask the agent to. An agent reads times in the time zone of the person it works for. Only the owner can see or change a private thread.
+3. A wake deadline, new human message, new question for a person or paused run, also in a task below, brings the conversation back for everyone. Progress and results of an agent do not wake it. A settled conversation stays searchable and reopens on reply. A conversation settles by itself after seven quiet days, not counting the time that tasks still work, and a snooze that ends begins them again.
+4. The web app and MCP gateway use the same thread state. An old timer cannot undo a later snooze. Repeated requests apply once. When two people change it at the same moment, one change counts and the other person hears that the thread has moved on.
+5. Settle is available only in the thread sidebar. Use the checkmark on the intended row. It is refused while an agent works in it or in a task of it or a request is open, and says which. Undo puts the thread back where it was, also into an earlier snooze. Reopening restores the same conversation, audience and environment.
 
 ## AGENT-10 Transfer responsibility for a thread
 
 Draft · First · [Source](../meetings/2026-12-25/decisions.md#agent)
 
-As a thread owner, I want to transfer an eligible conversation to a teammate so requests reach the person responsible for the work.
+As a teammate, I want to transfer an eligible conversation to someone else so requests reach the person responsible for the work.
 
-1. Start with the human creator or, for a recurring automation, its designated owner. Show thread owners separately from the agent maintainer, issue assignee and device owner.
-2. A current owner can transfer their place to a teammate with thread and agent access while a workspace-funded server or cloud run continues. Preserve other co-owners. Recheck eligibility when saving. Private threads stay private.
+1. Start with the human creator or, for a recurring automation, its designated owner. Show thread owners separately from the agent maintainer, issue assignee and device owner. One owner always remains. When the last one leaves or loses access, whoever made the agent owns the thread, and otherwise the owner of the workspace.
+2. Anyone in a shared thread can assign it to a teammate with thread and agent access while a workspace-funded server or cloud run continues. An owner who does so gives up their own place. Preserve other co-owners. Recheck eligibility when saving. Private threads stay private.
 3. Move every unanswered request, including deferred requests, to the resulting owners and route future requests there. Preserve request IDs, revisions and wake times. Remove the former owner’s pending entries. Keep resolved history and record who changed ownership and when.
 4. Ownership changes are available only on shared threads. A private session stays with its creator. Once stopped, its owner can [share a reviewed copy](providers.md#model-11-share-a-finished-private-conversation) without transferring the original provider session.
 5. Reassignment preserves the company sender, worker and payer. A rejected change leaves owners and requests intact. See [provider terms](../research/providers.md#thread-ownership-and-personal-subscriptions).
@@ -144,7 +144,7 @@ Draft · First · [Source](../meetings/2026-12-25/decisions.md#agent)
 
 As a teammate, I want to assign myself alongside an existing owner so I can cover their work when they are away.
 
-1. From an eligible shared thread, choose Assign myself. Keep the existing owners, show the updated list to participants and record the change. Repeating the action adds no duplicate. Reading, mentioning or replying alone never assigns me.
+1. From an eligible shared thread, choose Assign to me. Keep the existing owners, show the updated list to participants and record the change. Repeating the action adds no duplicate. Reading, mentioning or replying alone never assigns me.
 2. Show all unanswered requests and future requests to each owner. Two owners can see the same card, and the [first valid answer](inbox.md#dec-4-resolve-once-across-teammates) clears it for both.
 3. Check current membership, thread audience and agent access. Losing access removes pending entries and prevents stale submissions. No one can join another person’s private thread.
 4. Personal subscription sessions never have co-owners. Self-assignment is available on an eligible shared copy. It gives no access to the original private thread.

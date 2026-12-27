@@ -22,9 +22,11 @@ Dashed boxes are new. Solid ones exist and stay the same.
 
 **The founder approved building all of it on 26 December 2026.** It follows the [decisions of 26 December](../meetings/2026-12-26/decisions.md) and uses what the [code of similar products](../research/agent-products.md) taught us. It covers parts of [AGENT-1, 2, 4 and 6 to 12](../requirements/agents.md), [WORK-5](../requirements/work.md#work-5-delegate-with-an-agent-mention), [DEC-1, 4, 5, 7 and 8](../requirements/inbox.md), [LINK-4, 5, 9, 10 and 11](../requirements/integrations.md) and [SKILL-1, 2 and 3](../requirements/skills.md).
 
-**Built so far.** Threads that [keep their own model](README.md#model-connections), [private agents](README.md#private-agents), [public agents](README.md#public-agents), [agents working together](README.md#agents-work-together), [pages and notes of agents](README.md#pages-and-notes-of-agents) and [questions and approvals](README.md#questions-and-approvals).
+**Built so far.** Threads that [keep their own model](README.md#model-connections), [private agents](README.md#private-agents), [public agents](README.md#public-agents), [agents working together](README.md#agents-work-together), [pages and notes of agents](README.md#pages-and-notes-of-agents), [questions and approvals](README.md#questions-and-approvals) and [owners, snooze and settle](README.md#owners-snooze-and-settle).
 
 **What turned out different in step 3.** An Only me thread of someone who leaves is deleted with them, and only shared threads outlive their starter. Copy as public agent copies nothing on the server: it opens the form for a new public agent, filled in, and the person chooses the roles. A role cannot be deleted while an agent reads with it or is edited by it. In a shared thread, choosing a teammate after `@` makes a note to that person by ID. A first message can be such a note, and then starts no work. The agent reads a note in its next step, also during a run, so the label beside it says that it starts no work, not that it is hidden from the agent. A name of a member who cannot use the agent is refused before anything is stored. In someone’s Only me thread an agent sees its own threads with them and those it opened itself, not all of them.
+
+**What turned out different in step 6.** Everyone in a thread can assign it, not only its owners. An owner who loses the role is no owner until they have it again. The end of a snooze begins the seven quiet days again. Every person’s message wakes a thread, also a note to a teammate and **Continue** without words. Work that pauses wakes it for whatever reason, because only a person can go on from there, and so does a task below that waits for a person. The tool takes the name of a new owner instead of an ID, which no tool shows to a model. Undo and **Wake** are refused when the thread has moved on since, so nobody takes back what they did not see. What someone has read is not kept yet and comes with the inbox.
 
 **What turned out different in step 8.** An answer on a card is a decision like any other and stays on the card, with the name of who gave it. A message to the agent closes an open question, and only that. The agent names a person by name, because it never sees IDs. The thread in **Allow in this thread** is the one where the person pressed it, and covers all tasks below it. **Ask again** stands on the decided card, so that whoever allowed something can take it back without being an editor. Reading tools are On or Off and have no Ask. They change nothing and find only what the agent may open, and a card for each search would stop its work.
 
@@ -122,16 +124,16 @@ Step 4 is built. [Agent runs](agent-runs.md#handing-over-work) describes the reg
 stateDiagram-v2
     [*] --> Active
     Active --> Snoozed: snooze until a time
-    Snoozed --> Active: time reached, wake,<br>person writes, new request, run failed
+    Snoozed --> Active: time reached, wake,<br>person writes, new request, run paused
     Active --> Settled: settle, or 7 quiet days
-    Settled --> Active: person writes,<br>new request, run failed
+    Settled --> Active: person writes,<br>new request, run paused
 ```
 
 - **Whoever starts a thread owns it.** **Assign to me** adds a co-owner, and **Assign to…** passes the place on. Only people are owners, because owners get the requests. One owner always remains. When the last one leaves, the thread goes to the agent’s creator, then to the workspace owner.
 - **Snooze and settle count for everyone in the thread**, and the thread says who did it. An **Only me** thread is only its owner’s. What someone has read is personal.
 - **Progress and results of agents wake nothing.** Agent Swarm’s finished threads kept coming back until it changed that.
 - **Snoozed and Settled are worked out when a list is read**, from saved times. An old timer cannot undo a later snooze.
-- **Settle is refused while a request is open or a run works**, and shows which. Snooze is not, so it also serves as **Later** for a request.
+- **Settle is refused while a request is open or a run works, here or in a task**, and shows which. Snooze is not, so it also serves as **Later** for a request.
 - **The sidebar** has Active, Snoozed and Settled, as in T3 Code, with the checkmark on the row and **Undo**. Snooze offers 1 hour, 3 hours, this evening, tomorrow, Monday or a time.
 
 **The inbox** lists open requests in threads you own, oldest first, then results that an agent flagged and failed runs. Answering opens the next one. It is a query over the same requests and threads, not a second copy.
