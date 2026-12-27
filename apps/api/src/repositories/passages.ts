@@ -5,6 +5,8 @@ import type { Term } from "../domain/search.ts";
 /** What to look for: the words, and what the model for search made of the query. */
 export interface Wanted {
   terms: Array<Term>;
+  /** The query without what it leaves out. */
+  said: string;
   meaning: Array<number>;
   /** Without it, a passage counts only if it has one of the words. */
   isReadable: boolean;
@@ -16,13 +18,15 @@ export interface Wanted {
  * docs/architecture.
  */
 const LEAST = 0.1;
-const LEAST_OF_BEST = 1 / 3;
+const LEAST_OF_BEST = 0.4;
 /** The similarity of two texts that have nothing to do with each other, and of a very good match. */
-const [FAR, NEAR] = [0.2, 0.6];
+const [FAR, NEAR] = [0.25, 0.6];
 /** A word in the heading counts twice. From this rank on, more of the same word adds nothing. */
-const WEIGHTS = Prisma.sql`'{0.5, 0.5, 0.5, 1}'::real[]`;
+const WEIGHTS = Prisma.sql`'{0.5, 0.5, 1, 1}'::real[]`;
 const FULL_RANK = 0.9;
 const BEGINNING = 0.6;
+/** What a passage gets on top when the whole query stands in it as written. */
+const WRITTEN = 0.25;
 /** How many similar words stand in for one that nobody wrote. */
 const SIMILAR = 5;
 
@@ -36,7 +40,7 @@ export const vector = (meaning: Array<number>) =>
  * that the order says nothing about the others. `of` is the column of the passage that names them.
  */
 export const ranked = (
-  { terms, meaning, isReadable }: Wanted,
+  { terms, said, meaning, isReadable }: Wanted,
   { seen, of }: { seen: Prisma.Sql; of: "page_id" | "conversation_id" },
 ) => {
   const owner = Prisma.raw(`p."${of}"`);
@@ -55,7 +59,7 @@ export const ranked = (
     FROM "passage" p JOIN seen ON seen.id = ${owner} WHERE p."workspace_id" = scope_workspace()
   ),
   typed AS MATERIALIZED (
-    SELECT term.*, forms_of("word") AS forms,
+    SELECT term.*, CASE WHEN "isQuoted" THEN ARRAY[as_written("word")] ELSE forms_of("word") END AS forms,
       CASE WHEN "isBeginning" THEN to_tsquery('simple', "word" || ':*') END AS beginning,
       NOT "isQuoted" AND (numnode(phraseto_tsquery('english', "word")) = 0
         OR numnode(phraseto_tsquery('german', "word")) = 0) AS "isCommon"
@@ -98,6 +102,10 @@ export const ranked = (
     SELECT "id", sum("rank" * "weight") / (SELECT sum("weight") FROM weight) AS "share"
     FROM hit JOIN weight USING ("unit") GROUP BY "id"
   ),
+  -- Such as a name, a date or an amount.
+  as_said AS MATERIALIZED (
+    SELECT "id" FROM passages_with(${WEIGHTS}, as_written(${said}))
+  ),
   left_out AS MATERIALIZED (
     SELECT mine."owner" FROM typed CROSS JOIN unnest(forms) form CROSS JOIN LATERAL passages_with(${WEIGHTS}, form) found
     JOIN mine ON mine."id" = found."id" WHERE "isExcluded"
@@ -105,8 +113,9 @@ export const ranked = (
       LEFT JOIN hit ON hit."unit" = term."unit" AND hit."owner" = seen.id WHERE hit."id" IS NULL
   ),
   fitting AS (
-    SELECT mine.*, "share", round((coalesce("share", 0) / 2 + "closeness" / 2)::numeric, 6)::float8 AS "fit"
-    FROM mine LEFT JOIN covered USING ("id")
+    SELECT mine.*, "share", round((coalesce("share", 0) / 2 + "closeness" / 2
+      + CASE WHEN as_said."id" IS NULL THEN 0 ELSE ${WRITTEN}::float8 END)::numeric, 6)::float8 AS "fit"
+    FROM mine LEFT JOIN covered USING ("id") LEFT JOIN as_said USING ("id")
   ),
   best AS MATERIALIZED (
     SELECT DISTINCT ON ("owner") "owner", "id" AS "passage", "fit" FROM fitting
@@ -133,12 +142,15 @@ export async function rankedBy<T>(tx: Transaction, query: () => Promise<T>): Pro
   return rows;
 }
 
-/** Leaves out what fits far worse than the best of `from`, which has a `fit`. */
+/**
+ * Leaves out what fits far worse than the best of `from`, which has a `fit`. More than 1 does not
+ * count here, so that a title with the whole query does not hide the pages that only mention it.
+ */
 export const closeToBest = (from: Prisma.Sql) =>
-  Prisma.sql`"fit" >= (SELECT max("fit") FROM ${from}) * ${LEAST_OF_BEST}::float8`;
+  Prisma.sql`"fit" >= (SELECT least(1, max("fit")) FROM ${from}) * ${LEAST_OF_BEST}::float8`;
 
 /** The words of a passage `p` that were looked for, as they stand there, also similar ones. */
 export const foundIn = Prisma.sql`ARRAY(
   SELECT DISTINCT token FROM ts_parse('default', translate(p."text", '/', ' '))
-  WHERE tokid <> 12 AND words_in(token) @@ (SELECT query FROM looked_for)
+  WHERE tokid <> 12 AND words_in(token, 'C', 'D') @@ (SELECT query FROM looked_for)
 )`;

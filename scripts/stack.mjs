@@ -37,6 +37,8 @@ if (process.argv[2] === "down") {
     stdio: "inherit",
   });
 } else {
+  // First, because PostgreSQL keeps the password of its first start, and `.env` is written at the end.
+  const model = await searchModel();
   compose("up", "-d", "--wait");
   // The image used to be another one, which sorted text in another way. An index from then misses rows.
   const sql = (query) =>
@@ -62,7 +64,7 @@ if (process.argv[2] === "down") {
       "postgresql://postgres:" + password + "@127.0.0.1:" + published("db", 5432) + "/postgres",
     AUTH_SECRET: saved.AUTH_SECRET || secret(),
     ENCRYPTION_KEY: saved.ENCRYPTION_KEY || secret(),
-    SEARCH_MODEL: await searchModel(),
+    SEARCH_MODEL: model,
     SMTP_URL: "smtp://127.0.0.1:" + published("mail", 1025),
     MAIL_FROM: saved.MAIL_FROM || "Runhall <runhall@localhost>",
     MAILPIT_URL: "http://127.0.0.1:" + published("mail", 8025),

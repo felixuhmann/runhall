@@ -64,7 +64,7 @@ export function openDatabase(url: string, onQueueError: (error: Error) => void) 
      * Gives up to `most` passages of any workspace their meaning, and returns how many. Only one
      * worker does it at a time. The others get 0.
      */
-    readPassages: (embed: (text: string) => Promise<{ meaning: Array<number> }>, most: number) =>
+    readPassages: (meaningOf: (text: string) => Promise<Array<number>>, most: number) =>
       db.$transaction(async (tx) => {
         const [turn] = await tx.$queryRaw<
           [{ isMine: boolean }]
@@ -76,7 +76,7 @@ export function openDatabase(url: string, onQueueError: (error: Error) => void) 
           : [];
         const meanings: Array<string> = [];
         for (const { written } of passages) {
-          meanings.push(vector((await embed(written)).meaning));
+          meanings.push(vector(await meaningOf(written)));
         }
         if (passages.length > 0) {
           // All at the end, so that nobody who saves a page waits for the model.

@@ -37,7 +37,10 @@ export function termsOf(query: string): { terms: Array<Term>; said: string } {
         word: text,
         isQuoted: quoted !== undefined,
         isBeginning:
-          !quoted && index === parts.length - 1 && /^[\p{L}\p{N}]{2,}$/u.test(text) && !isExcluded,
+          !quoted &&
+          index === parts.length - 1 &&
+          /^(?=.*\p{L})[\p{L}\p{N}]{2,}$/u.test(text) &&
+          !isExcluded,
         isExcluded,
       });
     }

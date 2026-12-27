@@ -5,10 +5,10 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { homedir } from "node:os";
 import { resolve } from "node:path";
 
-const REPOSITORY = "https://huggingface.co/hotchpotch/bekko-embedding-v1-a8m";
-const REVISION = "c721113d59a1d91b447450324f51c4b3332c924a";
+const REPOSITORY = "https://huggingface.co/hotchpotch/bekko-embedding-v1-a25m";
+const REVISION = "44f0b8af0f487acd0ccf1a7cb7ae7a29a6dfc09c";
 const FILES = [
-  ["onnx/model.onnx", "96d8cc6199e96357b21b2fb12f6d7ffd2d4abc7b182fe94b5468fbd6dc819af7"],
+  ["onnx/model.onnx", "d676a3d4f769e63de4bf6778068761eced1721f29b1b6909e94b3f9544e2edd3"],
   ["tokenizer.json", "8bd47075711f75a143d1b78e01a41cc65c1c591b00d3cfeffc23db07adce1392"],
   ["tokenizer_config.json", "2ee40d1066ac855e1ea38ac422dbe1f3ddf84c9d415e79272adce569668f3de4"],
 ];

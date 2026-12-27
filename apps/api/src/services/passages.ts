@@ -11,11 +11,13 @@ export type Embed = (text: string) => Promise<{ meaning: Array<number>; isReadab
 /** Do it before the transaction that searches, so that none stays open meanwhile. */
 export async function wantedBy({ embed }: Pick<Runtime, "embed">, query: string): Promise<Wanted> {
   const { terms, said } = termsOf(query);
-  return { terms, ...(await embed(said)) };
+  return { terms, said, ...(await embed(said)) };
 }
 
 const AT_ONCE = 16;
 const IDLE_MS = 1000;
+/** It is close to nothing. */
+const NO_MEANING = Array.from({ length: 384 }, () => 0);
 
 /**
  * Gives every new passage its meaning. A passage without one is all that says so, so nothing is lost
@@ -24,9 +26,20 @@ const IDLE_MS = 1000;
 export function readPassages(database: Database, embed: Embed): () => Promise<void> {
   const stopping = new AbortController();
   const { signal } = stopping;
+  const meaningOf = async (text: string) => {
+    try {
+      return (await embed(text)).meaning;
+    } catch (error) {
+      logFailure(
+        "A passage is found only by its words, because the model could not read it",
+        error,
+      );
+      return NO_MEANING;
+    }
+  };
   const work = async () => {
     while (!signal.aborted) {
-      const count = await database.readPassages(embed, AT_ONCE).catch((error: unknown) => {
+      const count = await database.readPassages(meaningOf, AT_ONCE).catch((error: unknown) => {
         logFailure("Reading passages for the search failed", error);
         return 0;
       });

@@ -4,7 +4,7 @@ import { addPage, found, person, untilRead, work } from "./harness.ts";
 import type { Person } from "./harness.ts";
 import { PAGES } from "./questions.ts";
 import { DISTRACTORS } from "./search-pages.ts";
-import { QUERIES } from "./search-queries.ts";
+import { NEW_QUERIES, QUERIES } from "./search-queries.ts";
 
 let owner: Person;
 let workspaceId = "";
@@ -28,28 +28,40 @@ beforeAll(async () => {
 
 const percent = (part: number, whole: number) => Math.round((100 * part) / whole);
 
-it("puts the right page among the first five", async () => {
+/** In how many percent of these the right page comes first, and among the first five. */
+async function measured(kinds: typeof QUERIES) {
   const table: Record<string, { first: number; five: number; missed: string }> = {};
-  let five = 0;
-  let all = 0;
-  for (const [kind, queries] of Object.entries(QUERIES)) {
-    const places = [];
+  const places: Array<{ kind: string; query: string; at: number }> = [];
+  for (const [kind, queries] of Object.entries(kinds)) {
     for (const [query, ...wanted] of queries) {
-      const titles = await titlesFor(query);
-      places.push({ query, at: titles.findIndex((title) => wanted.includes(title)) });
+      const at = (await titlesFor(query)).findIndex((title) => wanted.includes(title));
+      places.push({ kind, query, at });
     }
-    const missed = places.filter(({ at }) => at < 0 || at >= 5);
+  }
+  for (const kind of ["all", ...Object.keys(kinds)]) {
+    const some = places.filter((place) => kind === "all" || place.kind === kind);
+    const missed = some.filter(({ at }) => at < 0 || at >= 5);
     table[kind] = {
-      first: percent(places.filter(({ at }) => at === 0).length, places.length),
-      five: percent(places.length - missed.length, places.length),
+      first: percent(some.filter(({ at }) => at === 0).length, some.length),
+      five: percent(some.length - missed.length, some.length),
       missed: missed.map(({ query }) => query).join(" | "),
     };
-    five += places.length - missed.length;
-    all += places.length;
   }
   console.table(table);
-  expect(table["exact"]?.five).toBe(100);
-  expect(percent(five, all)).toBeGreaterThanOrEqual(95);
+  return table;
+}
+
+it("puts the right page first, or at least among the first five", async () => {
+  const known = await measured(QUERIES);
+  expect(known["all"]?.first).toBeGreaterThanOrEqual(85);
+  expect(known["all"]?.five).toBeGreaterThanOrEqual(95);
+  const others = await measured(NEW_QUERIES);
+  expect(others["all"]?.first).toBeGreaterThanOrEqual(80);
+  expect(others["all"]?.five).toBeGreaterThanOrEqual(85);
+  for (const { exact } of [known, others]) {
+    expect(exact?.first).toBeGreaterThanOrEqual(90);
+    expect(exact?.five).toBe(100);
+  }
 });
 
 it("finds nothing for what means nothing", async () => {

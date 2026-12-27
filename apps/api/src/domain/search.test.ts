@@ -27,6 +27,7 @@ describe("a query", () => {
 
   it("means signs as such where they are no operators", () => {
     expect(short("BIL-42 -5 4,890")).toEqual(["1BIL-42", "2-5", "34,890"]);
+    expect(short("112")).toEqual(["1112"]);
     expect(short("or")).toEqual(["1or*"]);
     expect(short("this or")).toEqual(["1this", "2or*"]);
     expect(short('"wet te')).toEqual(["1wet", "2te*"]);

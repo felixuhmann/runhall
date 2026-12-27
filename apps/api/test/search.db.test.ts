@@ -131,6 +131,51 @@ it("shows nothing of a page to those who may not open it, whatever they ask", as
   await expectFor(jay, []);
 });
 
+it("puts what stands there as written first", async () => {
+  const workspaceId = await team();
+  const right = "Plan of the day";
+  for (const [query, body, other] of [
+    ["112", "In a fire, call 112 and leave the hall.", { title: "1125", body: "Invoice 1125." }],
+    ["28 April 2026", "Signed on 28 April 2026.", { title: "April 2026", body: "28 patients." }],
+    ["hall 4", "Our stand is in hall 4.", { title: "The hall", body: "The hall has 4 doors." }],
+  ] as const) {
+    const pages = await Promise.all([
+      addPage(mira, workspaceId, { title: right, body }),
+      addPage(mira, workspaceId, other),
+    ]);
+    await untilRead();
+    expect(await pagesFor(mira, workspaceId, query)).toHaveProperty("0", right);
+    for (const { id: pageId } of pages) {
+      await mira.ask(endpoints.trashPage, { workspaceId, pageId }, null);
+    }
+  }
+});
+
+it("finds quoted words only together, in this order and as written", async () => {
+  const workspaceId = await team();
+  await addPage(mira, workspaceId, { title: "Zoo", body: "walrus penguin" });
+  await addPage(mira, workspaceId, { title: "Road", body: "The wet road tests went well." });
+  await untilRead();
+  for (const query of ['"penguin walrus"', '"wet and tests"', '"wet road test"', '"zoo walrus"']) {
+    await expect(pagesFor(mira, workspaceId, query)).resolves.toEqual([]);
+  }
+  await expect(pagesFor(mira, workspaceId, '"walrus penguin"')).resolves.toEqual(["Zoo"]);
+  await expect(pagesFor(mira, workspaceId, '"wet road tests"')).resolves.toEqual(["Road"]);
+});
+
+it("forgets a word when only another form of it is left", async () => {
+  const workspaceId = await team();
+  const page = await addPage(mira, workspaceId, { title: "Bank", body: "One payment" });
+  await untilRead();
+  await save(workspaceId, page, { body: "Two payments" });
+  await untilRead();
+  const words = await unrestricted(async (tx) => {
+    await tx.$executeRaw`SELECT purge_words()`;
+    return tx.word.findMany({ where: { workspaceId, word: { startsWith: "pay" } } });
+  });
+  expect(words.map(({ word }) => word)).toEqual(["payments"]);
+});
+
 /** What someone asked in a thread, and searches that have to find it first. */
 const THREADS: Array<[question: string, ...queries: Array<string>]> = [
   [

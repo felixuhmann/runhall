@@ -29,12 +29,17 @@ ALTER TABLE "word" ADD CONSTRAINT "word_workspace_id_fkey" FOREIGN KEY ("workspa
 
 -- Everything below is maintained by hand. Prisma does not model it.
 
--- "simple" keeps codes and names as written, the others match word forms. PostgreSQL reads
--- `/weekly-report` and `and/or` as paths, whose words nobody would find.
-CREATE FUNCTION words_in(written text) RETURNS tsvector LANGUAGE sql IMMUTABLE PARALLEL SAFE
-  RETURN to_tsvector('pg_catalog.simple', translate(written, '/', ' '))
-    || to_tsvector('pg_catalog.english', translate(written, '/', ' '))
-    || to_tsvector('pg_catalog.german', translate(written, '/', ' '));
+-- "simple" keeps codes and names as written, with one label, and the others match word forms, with
+-- another. The gaps keep the end of one from standing next to the start of the next. PostgreSQL
+-- reads `/weekly-report` and `and/or` as paths, whose words nobody would find.
+CREATE FUNCTION words_in(written text, exact "char", inflected "char") RETURNS tsvector LANGUAGE sql IMMUTABLE PARALLEL SAFE
+  RETURN setweight(to_tsvector('pg_catalog.simple', translate(written, '/', ' ')), exact) || $$' ':2$$::tsvector
+    || setweight(to_tsvector('pg_catalog.english', translate(written, '/', ' ')) || $$' ':2$$::tsvector
+      || to_tsvector('pg_catalog.german', translate(written, '/', ' ')), inflected) || $$' ':2$$::tsvector;
+-- These words together, only as they are written.
+CREATE FUNCTION as_written(written text) RETURNS tsquery LANGUAGE sql IMMUTABLE PARALLEL SAFE
+  RETURN regexp_replace(phraseto_tsquery('pg_catalog.simple', translate(written, '/', ' '))::text,
+    $$'(?:[^']|'')*'$$, '\&:AC', 'g')::tsquery;
 -- The different forms of one word, or of several that stand together. Null when there is no word.
 CREATE FUNCTION forms_of(written text) RETURNS tsquery[] LANGUAGE sql IMMUTABLE PARALLEL SAFE
   RETURN (
@@ -47,7 +52,7 @@ CREATE FUNCTION forms_of(written text) RETURNS tsquery[] LANGUAGE sql IMMUTABLE 
 
 ALTER TABLE "passage"
   ADD CONSTRAINT "passage_of_one" CHECK (num_nonnulls("page_id", "conversation_id") = 1 AND ("conversation_id" IS NULL) = ("position" IS NULL)),
-  ADD COLUMN "words" tsvector NOT NULL GENERATED ALWAYS AS (setweight(words_in("heading"), 'A') || words_in("text")) STORED;
+  ADD COLUMN "words" tsvector NOT NULL GENERATED ALWAYS AS (words_in("heading", 'A', 'B') || words_in("text", 'C', 'D')) STORED;
 CREATE INDEX "passage_words_idx" ON "passage" USING gin ("words");
 -- What the worker still has to read.
 CREATE INDEX "passage_unread_idx" ON "passage" ("workspace_id") WHERE "meaning" IS NULL;
@@ -124,10 +129,12 @@ END $$;
 CREATE TRIGGER index_event AFTER INSERT OR UPDATE OF "words" ON "event" FOR EACH ROW
   WHEN (NEW.words <> '' OR NEW.position = 1) EXECUTE FUNCTION index_event();
 
+-- A long thread has thousands of passages. Only the first message is read again with the new title.
 CREATE FUNCTION index_title() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 BEGIN
-  UPDATE public."passage" SET id = gen_random_uuid(), meaning = NULL,
-    heading = public.thread_heading(NEW.workspace_id, NEW.id)
+  UPDATE public."passage" SET heading = public.thread_heading(NEW.workspace_id, NEW.id),
+    id = CASE position WHEN 1 THEN gen_random_uuid() ELSE id END,
+    meaning = CASE WHEN position > 1 THEN meaning END
     WHERE workspace_id = NEW.workspace_id AND conversation_id = NEW.id;
   RETURN NULL;
 END $$;
@@ -188,7 +195,7 @@ CREATE FUNCTION purge_words() RETURNS void
   BEGIN ATOMIC
     DELETE FROM public."word" w WHERE NOT EXISTS (
       SELECT 1 FROM public."passage" p
-      WHERE p.workspace_id = w.workspace_id AND p.words @@ to_tsquery('pg_catalog.simple', w.word)
+      WHERE p.workspace_id = w.workspace_id AND p.words @@ (w.word || ':AC')::tsquery
     );
   END;
 REVOKE EXECUTE ON FUNCTION index_page(), index_event(), index_title(), passages_with(real[], tsquery), words_like(text), unread_passages(integer), keep_meanings(uuid[], public.halfvec[]), purge_words() FROM PUBLIC;
