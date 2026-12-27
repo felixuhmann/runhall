@@ -1,7 +1,7 @@
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { endpoints } from "../packages/shared/src/index.ts";
-import { callApi, choose, holdAnswer, pickModel, test, workspaceIn } from "./person.ts";
+import { addAgent, callApi, choose, holdAnswer, pickModel, test, workspaceIn } from "./person.ts";
 
 /** A finished thread with a public agent that both can use. */
 async function thread(
@@ -460,6 +460,49 @@ test("no row moves away under the pointer, and the newest comes first after that
   await expect(names).toHaveText([/Working.*First\?/u, /Second\?/u]);
   await held.release();
   await expect(names.first()).not.toContainText("Working", { timeout: 10_000 });
+});
+
+test("nothing of a thread stays once its agent is no longer shared", async ({
+  team: { mira, ana, workspace },
+}) => {
+  const workspaceId = workspaceIn(workspace);
+  const model = await pickModel(mira, workspace, "obeys");
+  const agentId = (await addAgent(mira, workspace, "Cleo", model)).split("/").at(-1) ?? "";
+  const { id: userId } = (await callApi(ana, endpoints.me, {}, null)).user;
+  const share = () =>
+    callApi(mira, endpoints.shareAgent, { workspaceId, agentId }, { userIds: [userId] });
+  const stopSharing = () =>
+    callApi(mira, endpoints.stopSharingAgent, { workspaceId, agentId, userId }, null);
+  const gone = async () => {
+    await expect(bar(ana)).toContainText("This item is unavailable", { timeout: 10_000 });
+    await expect(bar(ana)).not.toContainText("Who gets paid?");
+    await expect(ana.getByRole("textbox", { name: "Message" })).toHaveCount(0);
+  };
+  await share();
+  const own = await thread(ana, workspace, agentId, "Who gets paid?", false);
+  const amongAll = `${workspace}/agents/threads/${own.split("/").at(-1)}`;
+
+  // While it is open, in either address.
+  for (const address of [amongAll, own]) {
+    await ana.goto(address);
+    await expect(bar(ana)).toContainText("Nothing to say.");
+    await stopSharing();
+    await gone();
+    await share();
+  }
+
+  // On the way to the agent, with the lists too late to know it.
+  await ana.goto(amongAll);
+  await expect(bar(ana)).toContainText("Nothing to say.");
+  await ana.route(/\/(threads|conversations)\b/u, (route) => route.abort());
+  await stopSharing();
+  await ana.getByRole("link", { name: "Open agent" }).click();
+  await expect(bar(ana)).not.toContainText("Who gets paid?");
+  await expect(ana.getByRole("textbox", { name: "Message" })).toHaveCount(0);
+  await ana.unrouteAll();
+  await ana.getByRole("link", { name: "Inbox" }).click();
+  await ana.goBack();
+  await gone();
 });
 
 test("the threads can be made wider and hidden, which the browser remembers", async ({

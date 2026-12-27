@@ -464,6 +464,21 @@ export const verifyQuery = (token: string) =>
     retry: (count, error) => reasonOf(error) === undefined && count < 2,
   });
 
+/**
+ * Nothing of a thread stays in memory once it or its agent is gone for this person. An open one is
+ * asked for again, and then says so itself.
+ */
+function dropThreadsOf(client: QueryClient, workspaceId: string, goneId: string) {
+  const threads = client.getQueriesData<Conversation>({
+    queryKey: conversationQuery(workspaceId, "").queryKey.slice(0, -1),
+  });
+  for (const [queryKey, thread] of threads) {
+    if (thread && [thread.id, thread.agent.id].includes(goneId)) {
+      void client.resetQueries({ queryKey });
+    }
+  }
+}
+
 /** Forgets every workspace, or every workspace except `keep`. */
 export function dropWorkspaces(client: QueryClient, keep?: string) {
   client.removeQueries({
@@ -523,6 +538,9 @@ export function createClient(): QueryClient {
           // Someone may have stopped sharing the agent, or deleted it.
           if (what === "agent" || what === "conversation") {
             void client.invalidateQueries({ queryKey: [scope, id, "agents"] });
+          }
+          if (what === "agent" || (what === "threads" && queryKey[3] === "one")) {
+            dropThreadsOf(client, String(id), String(queryKey.at(-1)));
           }
         }
       },
