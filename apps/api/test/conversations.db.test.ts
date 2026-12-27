@@ -6,9 +6,11 @@ import { beforeAll, describe, expect, it, onTestFinished, vi } from "vite-plus/t
 import { z } from "zod";
 import {
   addPage,
+  askingHelper,
   askNew,
   browser,
   found,
+  helperOf,
   holdAfter,
   invite,
   inviteToken,
@@ -93,7 +95,7 @@ describe.concurrent("asking", () => {
 
     await expect(untilRun(member, target, "complete")).resolves.toEqual({
       id: target.conversationId,
-      agent: null,
+      agent: { id: expect.any(String), name: "Helper", face: "🤖", kind: "private" },
       shared: false,
       tasks: [],
       requests: [],
@@ -212,24 +214,18 @@ describe.concurrent("asking", () => {
 
   it("hands out a long page in parts", async () => {
     const workspaceId = await team("researcher");
-    const { id } = await addPage(owner, workspaceId, { body: "x".repeat(19_999) + "🙂end" });
+    const { id } = await addPage(owner, workspaceId, { body: "x".repeat(19_999) + "🙂The end" });
     await untilRun(owner, await askNew(owner, workspaceId, `Open ${id}`), "complete");
     const sent = JSON.stringify(requestsAbout(id).at(-1)?.body);
-    expect(sent).toContain("The text has 20004 characters. Read on with from: 19999.");
-    expect(sent).not.toContain("end");
+    expect(sent).toContain("The text has 20008 characters. Read on with from: 19999.");
+    expect(sent).not.toContain("The end");
   });
 
   it("creates one question and one run when it is sent twice", async () => {
     const workspaceId = await team("researcher");
     const target = { workspaceId, conversationId: randomUUID() };
-    const send = (asker: Person, question: string) =>
-      asker.call(endpoints.ask, target, {
-        files: [],
-        skills: [],
-        agentId: null,
-        shared: false,
-        question,
-      });
+    const send = async (asker: Person, question: string) =>
+      asker.call(endpoints.ask, target, await askingHelper(asker, workspaceId, question));
     const twice = await Promise.all([send(member, "Which one?"), send(member, "Which one?")]);
     expect(twice.map(({ status }) => status)).toEqual([200, 200]);
     await untilRun(member, target, "complete");
@@ -265,13 +261,7 @@ describe.concurrent("asking", () => {
       const target = { workspaceId, conversationId: randomUUID() };
       await expect(
         outcome(
-          member.call(endpoints.ask, target, {
-            files: [],
-            skills: [],
-            agentId: null,
-            shared: false,
-            question,
-          }),
+          member.call(endpoints.ask, target, await askingHelper(member, workspaceId, question)),
         ),
       ).resolves.toEqual(problem(400, "invalid"));
     }
@@ -295,26 +285,12 @@ describe.concurrent("asking", () => {
     expect(run.reason).toBe("model_removed");
 
     await expect(
-      member.ask(endpoints.ask, target, {
-        files: [],
-        skills: [],
-        agentId: null,
-        shared: false,
-        question,
-      }),
+      member.ask(endpoints.ask, target, await askingHelper(member, workspaceId, question)),
     ).resolves.toMatchObject({ run });
     const other = { workspaceId, conversationId: randomUUID() };
     await expect(
-      outcome(
-        member.call(endpoints.ask, other, {
-          files: [],
-          skills: [],
-          agentId: null,
-          shared: false,
-          question: "Why?",
-        }),
-      ),
-    ).resolves.toEqual(problem(409, "no_model"));
+      outcome(member.call(endpoints.ask, other, await askingHelper(member, workspaceId, "Why?"))),
+    ).resolves.toEqual(problem(409, "model_removed"));
     expect((await stored(workspaceId)).conversations).toHaveLength(1);
   });
 });
@@ -422,6 +398,7 @@ describe("asking when the database refuses", () => {
         printed.mockRestore();
       });
       const workspaceId = await team("researcher");
+      const asked = await askingHelper(member, workspaceId, "Together?");
       const name = "refuse_" + randomUUID().replaceAll("-", "");
       const holds =
         table === "conversation" ? "NEW.workspace_id::text" : "NEW.data->>'workspaceId'";
@@ -441,13 +418,7 @@ describe("asking when the database refuses", () => {
         );
       });
       const target = { workspaceId, conversationId: randomUUID() };
-      const response = await member.call(endpoints.ask, target, {
-        files: [],
-        skills: [],
-        agentId: null,
-        shared: false,
-        question: "Together?",
-      });
+      const response = await member.call(endpoints.ask, target, asked);
       await unrestricted((tx) => tx.$executeRawUnsafe(`DROP FUNCTION ${name} CASCADE`));
 
       expect(response.status).toBe(500);
@@ -724,8 +695,12 @@ describe.concurrent("a follow-up", () => {
   });
 });
 
-const list = (asker: Person, workspaceId: string, after: ConversationList["next"] = null) =>
-  asker.ask(endpoints.conversations, { workspaceId }, { agentId: null, place: "active", after });
+const list = async (asker: Person, workspaceId: string, after: ConversationList["next"] = null) =>
+  asker.ask(
+    endpoints.conversations,
+    { workspaceId },
+    { agentId: await helperOf(asker, workspaceId), place: "active", after },
+  );
 
 describe.concurrent("the list of conversations", () => {
   it("has the newest activity first, with the first question and the status", async () => {

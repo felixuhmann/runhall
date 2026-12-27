@@ -19,7 +19,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { call, codeOf, reasonOf, signIn, verifyEmail } from "./api.ts";
-import { mergeResponse } from "./ask.ts";
+import { mergeResponse } from "./conversations.ts";
 import { withoutSeen } from "./inbox.ts";
 import type { Seen } from "./inbox.ts";
 import { mergeRequests } from "./requests.ts";
@@ -116,12 +116,8 @@ export const conversationQuery = (workspaceId: string, conversationId: string) =
 /** Whatever shows where threads stand, so that a change to one reloads all of it. */
 export const threadsKey = (workspaceId: string) => [...workspaceKey(workspaceId), "threads"];
 
-/** Those in one place with one agent, or with Ask when that is null. Newest activity first. */
-export const conversationsQuery = (
-  workspaceId: string,
-  agentId: string | null,
-  place: ThreadPlace,
-) =>
+/** Those in one place with one agent. Newest activity first. */
+export const conversationsQuery = (workspaceId: string, agentId: string, place: ThreadPlace) =>
   infiniteQueryOptions({
     queryKey: [...threadsKey(workspaceId), "list", agentId, place],
     queryFn: ({ pageParam: after, signal }) =>
@@ -295,7 +291,7 @@ export const skillsQuery = (workspaceId: string) =>
  * team skills and what it learned itself. `latest` asks the server, because sending must not rely
  * on a list that is late or old.
  */
-export function useStartable(workspaceId: string, agentId: string | null, isPublic: boolean) {
+export function useStartable(workspaceId: string, agentId: string, isPublic: boolean) {
   const client = useQueryClient();
   const query = skillsQuery(workspaceId);
   const { data = [], isPending } = useQuery(query);

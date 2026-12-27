@@ -14,17 +14,8 @@ import { agentPath } from "./agents.ts";
 import { commandProblems, formatNames, pauseText } from "./messages.ts";
 import { mergeRequests } from "./requests.ts";
 
-export const askPath = (workspaceId: string) => `/w/${workspaceId}/brain/ask`;
-
-/** `agentId` is null for a thread with Ask. */
-export const conversationPath = (
-  workspaceId: string,
-  agentId: string | null,
-  conversationId: string,
-) =>
-  agentId === null
-    ? `${askPath(workspaceId)}/${conversationId}`
-    : `${agentPath(workspaceId, agentId)}/threads/${conversationId}`;
+export const conversationPath = (workspaceId: string, agentId: string, conversationId: string) =>
+  `${agentPath(workspaceId, agentId)}/threads/${conversationId}`;
 
 const hasEnded = ({ status }: Run) => status === "complete" || status === "stopped";
 

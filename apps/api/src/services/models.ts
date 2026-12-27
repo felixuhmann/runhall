@@ -1,12 +1,12 @@
 import { CONNECTION_LIMIT, MODEL_LIMIT, modelSettings } from "@company/shared";
 import type {
-  AskModel,
   Budget,
   ConnectionResult,
   ModelChoices,
   ModelConnection,
   ModelSettings,
   OfferedModel,
+  PickedModel,
   SaveConnectionInput,
 } from "@company/shared";
 import type { LanguageModel } from "ai";
@@ -64,7 +64,7 @@ async function findWithRoom(records: WorkspaceRecords, connectionId: string) {
 const settingsOf = async ({ models }: WorkspaceRecords): Promise<ModelSettings> =>
   modelSettings.parse({
     connections: (await models.connections()).map(toConnection),
-    ask: await models.picked(),
+    default: await models.picked(),
     budget: await models.budget(),
     used: await models.used(),
   });
@@ -279,12 +279,12 @@ export function removeConnection(
   );
 }
 
-export function pickAskModel(
+export function pickDefaultModel(
   { database }: Runtime,
   actor: Actor,
   workspaceId: string,
-  picked: AskModel,
-): Promise<AskModel> {
+  picked: PickedModel,
+): Promise<PickedModel> {
   return enter(
     database,
     { userId: actor.id, workspaceId, action: "models.manage", lock: true },
@@ -296,7 +296,7 @@ export function pickAskModel(
       }
       await records.models.pick(picked);
       await records.record(actor.id, {
-        kind: "models.ask_model_picked",
+        kind: "models.default_model_picked",
         detail: { connectionId, name, address, model },
       });
       return picked;
@@ -336,7 +336,7 @@ export const listChoices = (runtime: Runtime, actor: Actor, workspaceId: string)
   }));
 
 export interface ModelInUse {
-  picked: AskModel;
+  picked: PickedModel;
   model: LanguageModel;
   contextWindow: number | null;
   readsPictures: boolean;
@@ -344,7 +344,7 @@ export interface ModelInUse {
   silence: number;
 }
 
-export const isSame = (one: AskModel, other: AskModel) =>
+export const isSame = (one: PickedModel, other: PickedModel) =>
   one.connectionId === other.connectionId && one.model === other.model;
 
 type Found<Refusal> = { ask: ModelInUse } | { refusal: Refusal };
@@ -354,7 +354,7 @@ export async function openModel(
   { encryptionSecret, modelFetch, limits, privateModelOrigins }: Runtime,
   models: WorkspaceRecords["models"],
   workspaceId: string,
-  picked: AskModel,
+  picked: PickedModel,
   isFree = false,
 ): Promise<Found<Unusable>> {
   const connection = await models.connection(picked.connectionId);
@@ -393,7 +393,7 @@ export const findModel = (
   runtime: Runtime,
   reader: Reader,
   workspaceId: string,
-  picked: AskModel | null,
+  picked: PickedModel | null,
   isFree = false,
 ): Promise<Found<Unusable>> =>
   asOwner(runtime, reader, workspaceId, async (models) =>

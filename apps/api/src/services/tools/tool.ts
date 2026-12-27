@@ -19,7 +19,7 @@ export interface RunContext {
   runtime: Runtime;
   reader: Reader;
   job: Job;
-  agentId: string | null;
+  agentId: string;
   /** Those the run can use when its model is asked. */
   skills: RunSkills;
   /** What a look back loaded, because the run it looks at has ended and keeps its skills. Null in a run. */
@@ -31,7 +31,6 @@ export interface RunContext {
 }
 
 export interface Call extends RunContext {
-  agentId: string;
   records: WorkspaceRecords;
   run: NonNullable<Awaited<ReturnType<WorkspaceRecords["runs"]["hold"]>>>;
   step: number;
@@ -143,8 +142,11 @@ export type ToolSpec = {
 interface Definition<Input> {
   description: string;
   input: z.ZodType<Input>;
-  offered: Offered;
+  /** Without it, every agent has the tool. */
+  offered?: Offered;
 }
+
+const always: Offered = () => true;
 
 export const unavailable = "This tool is unavailable. Nothing changed.";
 const refused: Write = {
@@ -161,7 +163,7 @@ const refused: Write = {
 export function reads<Input>({
   description,
   input,
-  offered,
+  offered = always,
   setting,
   run,
 }: Definition<Input> & {
@@ -190,7 +192,7 @@ type With<Input, Result> = (call: Call, input: Input) => Promise<Result>;
 
 /** A saved call chooses its locks before entering the transaction that also saves the receipt. */
 function saved<Input>(
-  { description, input, offered }: Definition<Input>,
+  { description, input, offered = always }: Definition<Input>,
   setting: Setting | null,
   write: (input: Input) => Write | Outside,
   effect: "write" | "outside" = "write",

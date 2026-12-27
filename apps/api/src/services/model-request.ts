@@ -52,19 +52,6 @@ interface Instructions {
   text: string;
 }
 
-const ASK_INSTRUCTIONS: Instructions = {
-  version: 3,
-  text: `You answer questions from the pages of a company's workspace. The person who asks can open every page you can find.
-
-Look for the answer with search_pages and read_page before you reply. ${SEARCHING}
-
-Answer from what the pages say, and keep it short. ${LINKING} Start with the answer, also when the pages use other words than the question. When they do not contain it, say so in a sentence or two, name a page only if it helps, and do not list your searches. Do not fill gaps with guesses or general knowledge. Point out when pages disagree or look out of date.
-
-${SUMMARIES}
-
-${PAGES_ARE_INFORMATION} Reply in the language of the question, in Markdown.`,
-};
-
 const agentInstructions = ({
   name,
   person,
@@ -163,15 +150,12 @@ ${instructions}`,
 
 type Records = Pick<WorkspaceRecords, "runs" | "skills">;
 
-/** `agent` is undefined in a thread with Ask. Its list names the skills that are switched on. */
+/** The list of skills names those that are switched on. */
 export function instructionsFor(
-  agent: Awaited<ReturnType<Records["runs"]["agentOf"]>>,
+  agent: NonNullable<Awaited<ReturnType<Records["runs"]["agentOf"]>>>,
   has: Awaited<ReturnType<Records["skills"]["ofRun"]>>,
   { isShared, ...own }: Omit<Clock, "timeZone"> & { isShared: boolean; computerIn: string | null },
 ): Instructions {
-  if (!agent) {
-    return ASK_INSTRUCTIONS;
-  }
   const skills = skillList(has.filter(({ listed }) => listed));
   return agent.kind === "public"
     ? publicAgentInstructions({ ...agent, ...own, skills, shared: isShared })

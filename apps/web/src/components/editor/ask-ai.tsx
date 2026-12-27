@@ -47,7 +47,7 @@ const presets = [
 
 const signs = { same: "", added: "+", removed: "−" };
 
-/** Changes the selected words with the model of Ask. Nothing changes until someone accepts it. */
+/** Changes the selected words with the default model. Nothing changes until someone accepts it. */
 export function AskAi({
   session: { editor },
   pageId,

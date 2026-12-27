@@ -100,7 +100,7 @@ async function printed(work: () => Promise<void>) {
 }
 
 describe("connecting models", () => {
-  it("tests two connections, keeps them and picks one for Ask", async () => {
+  it("tests two connections, keeps them and picks the default", async () => {
     const workspaceId = await found(owner);
     const open = await connectModels(owner, workspaceId, { name: "Local" });
     const keyed = await connectModels(owner, workspaceId, {
@@ -130,13 +130,17 @@ describe("connecting models", () => {
     ];
     await expect(list(owner, workspaceId)).resolves.toEqual({
       connections,
-      ask: null,
+      default: null,
       ...NO_BUDGET,
     });
 
-    const ask = { connectionId: keyed, model: "needs-key" };
-    await owner.ask(endpoints.setAskModel, { workspaceId }, ask);
-    await expect(list(owner, workspaceId)).resolves.toEqual({ connections, ask, ...NO_BUDGET });
+    const picked = { connectionId: keyed, model: "needs-key" };
+    await owner.ask(endpoints.setDefaultModel, { workspaceId }, picked);
+    await expect(list(owner, workspaceId)).resolves.toEqual({
+      connections,
+      default: picked,
+      ...NO_BUDGET,
+    });
   });
 
   it("asks for a streamed answer that uses the result of a tool", async () => {
@@ -258,21 +262,25 @@ describe("changing a connection", () => {
   it("keeps the picked model while it stays, and clears it when it goes", async () => {
     const workspaceId = await found(owner);
     const connectionId = await connectModels(owner, workspaceId);
-    const ask = { connectionId, model: "works" };
-    await owner.ask(endpoints.setAskModel, { workspaceId }, ask);
+    const picked = { connectionId, model: "works" };
+    await owner.ask(endpoints.setDefaultModel, { workspaceId }, picked);
 
     const input = { connectionId, key: MODEL_KEY, models: ["needs-key"] };
     await connectModels(owner, workspaceId, input);
     await remove(owner, { workspaceId, connectionId }, "missing");
-    expect((await list(owner, workspaceId)).ask).toEqual(ask);
+    expect((await list(owner, workspaceId)).default).toEqual(picked);
     await remove(owner, { workspaceId, connectionId }, "works");
-    expect((await list(owner, workspaceId)).ask).toBeNull();
+    expect((await list(owner, workspaceId)).default).toBeNull();
 
-    await owner.ask(endpoints.setAskModel, { workspaceId }, { connectionId, model: "needs-key" });
+    await owner.ask(
+      endpoints.setDefaultModel,
+      { workspaceId },
+      { connectionId, model: "needs-key" },
+    );
     await owner.ask(endpoints.removeConnection, { workspaceId, connectionId }, null);
     await expect(list(owner, workspaceId)).resolves.toEqual({
       connections: [],
-      ask: null,
+      default: null,
       ...NO_BUDGET,
     });
   });
@@ -286,7 +294,7 @@ describe("changing a connection", () => {
       { connectionId: foreign, model: "works" },
     ]) {
       await expect(
-        outcome(owner.call(endpoints.setAskModel, { workspaceId }, ask)),
+        outcome(owner.call(endpoints.setDefaultModel, { workspaceId }, ask)),
       ).resolves.toEqual(problem(404, "not_found"));
     }
   });
@@ -368,7 +376,7 @@ describe("a model that is not suitable", () => {
   ])("%s gives a reason and leaves the working connection alone", async (model, failure) => {
     const workspaceId = await found(owner);
     const connectionId = await connectModels(owner, workspaceId, { key: "sk-wrong" });
-    await owner.ask(endpoints.setAskModel, { workspaceId }, { connectionId, model: "works" });
+    await owner.ask(endpoints.setDefaultModel, { workspaceId }, { connectionId, model: "works" });
     const before = await stored(workspaceId);
     await expect(outcome(add(owner, { workspaceId, connectionId }, model))).resolves.toEqual(
       failed({ model, ...failure }),
@@ -467,7 +475,11 @@ describe("a key", () => {
         () => save(owner, params, { address: modelServer.unlisted }),
         () => owner.call(endpoints.modelSettings, { workspaceId }, null),
         () =>
-          owner.call(endpoints.setAskModel, { workspaceId }, { connectionId, model: "needs-key" }),
+          owner.call(
+            endpoints.setDefaultModel,
+            { workspaceId },
+            { connectionId, model: "needs-key" },
+          ),
       ]) {
         answers.push(await outcome(request()));
       }
@@ -492,7 +504,7 @@ describe("a key", () => {
         { connectionId, name: "Scripted", address: modelServer.address, model: "needs-key" },
       ],
       [
-        "models.ask_model_picked",
+        "models.default_model_picked",
         { connectionId, name: "Scripted", address: modelServer.address, model: "needs-key" },
       ],
       [
@@ -562,7 +574,11 @@ describe("managing models", () => {
           add(actor, params, "works"),
           actor.call(endpoints.offeredModels, params, null),
           actor.call(endpoints.removeModel, params, { name: "needs-key" }),
-          actor.call(endpoints.setAskModel, { workspaceId }, { connectionId, model: "needs-key" }),
+          actor.call(
+            endpoints.setDefaultModel,
+            { workspaceId },
+            { connectionId, model: "needs-key" },
+          ),
           actor.call(endpoints.removeConnection, params, null),
         ].map((request) => outcome(request)),
       );
@@ -667,7 +683,7 @@ describe("while models are being tested", () => {
 
 const pick = async (workspaceId: string, name: string) => {
   const connectionId = await connectModels(owner, workspaceId, { models: [name] });
-  await owner.ask(endpoints.setAskModel, { workspaceId }, { connectionId, model: name });
+  await owner.ask(endpoints.setDefaultModel, { workspaceId }, { connectionId, model: name });
 };
 
 describe("the budget", () => {

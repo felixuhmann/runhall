@@ -70,7 +70,7 @@ export function pageRecords(tx: Transaction, workspaceId: string) {
           p."created_by" AS "createdBy", p."trashed_at" AS "trashedAt", p."revision",
           r."title", r."body", coalesce(account."name", author."name") AS "savedBy",
           author."face" AS "savedByFace", r."author_id" AS "savedById", r."run_id" AS "runId",
-          CASE WHEN thread."agent_id" IS NOT NULL THEN json_build_object(
+          CASE WHEN thread."id" IS NOT NULL THEN json_build_object(
             'agentId', thread."agent_id", 'conversationId', thread."id"
           ) END AS "thread",
           can_edit_agent(p."created_by") AS "canEditCreator",
@@ -263,7 +263,7 @@ export function pageRecords(tx: Transaction, workspaceId: string) {
             )`;
       return tx.$queryRaw<Array<{ id: string; title: string; at: Date } & Pick<PageRow, "thread">>>`
         SELECT p."id", now."title", r."created_at" AS "at",
-          CASE WHEN thread."agent_id" IS NOT NULL THEN json_build_object(
+          CASE WHEN thread."id" IS NOT NULL THEN json_build_object(
             'agentId', thread."agent_id", 'conversationId', thread."id"
           ) END AS "thread"
         FROM "page_revision" r

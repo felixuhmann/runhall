@@ -26,7 +26,6 @@ export function Composer({
   shared,
   choice,
   choose,
-  label,
   placeholder,
   offer,
   model,
@@ -36,12 +35,11 @@ export function Composer({
   isWorking,
   isLocked,
 }: {
-  /** Its computer gets the files. Null for Ask, which has none. */
-  agentId: string | null;
+  /** Its computer gets the files. */
+  agentId: string;
   shared: boolean;
   choice: MentionChoice | undefined;
   choose: (choice: MentionChoice | undefined) => void;
-  label: string;
   placeholder: string;
   offer: Offer;
   model?: ReactNode;
@@ -62,12 +60,12 @@ export function Composer({
   const [index, highlight] = useState(0);
   const menu = useId();
   const picked = choice && isFor(text, choice, shared) ? choice : undefined;
-  const show = !!agentId && !picked && !isDismissed && text.startsWith("@");
+  const show = !picked && !isDismissed && text.startsWith("@");
   const { data, error } = useQuery({
-    ...mentionsQuery(workspaceId, agentId ?? "", shared),
+    ...mentionsQuery(workspaceId, agentId, shared),
     enabled: show,
   });
-  const matches = agentId ? offeredFor(text, data ?? [], agentId) : [];
+  const matches = offeredFor(text, data ?? [], agentId);
   const active = index < matches.length ? index : 0;
   const isLoading = !data && !error;
   const isOpen = show && (matches.length > 0 || isLoading || !/\s/u.test(text));
@@ -226,7 +224,7 @@ export function Composer({
             event.preventDefault();
           }}
           ref={input}
-          aria-label={label}
+          aria-label="Message"
           placeholder={placeholder}
           rows={1}
           maxRows={8}
@@ -245,7 +243,7 @@ export function Composer({
         />
         <div className="flex items-center gap-1.5 px-2 pt-1 pb-2">
           <div className="mr-auto flex min-w-0 items-center gap-0.5">
-            {agentId === null ? null : <AttachButton whyNot={whyNoFiles} onChoose={uploads.add} />}
+            <AttachButton whyNot={whyNoFiles} onChoose={uploads.add} />
             {model}
             {audience}
             {offer.skills.length > 0 ? <SlashButton onClick={skills.begin} /> : null}
@@ -275,15 +273,9 @@ export function Composer({
 }
 
 /** Null when files can be added. */
-function useWhyNoFiles(agentId: string | null): string | null {
+function useWhyNoFiles(agentId: string): string | null {
   const { workspace } = useShell();
-  const { data } = useQuery({
-    ...computerQuery(workspace.id, agentId ?? ""),
-    enabled: agentId !== null,
-  });
-  if (agentId === null) {
-    return "Ask cannot open files. Send them to an agent.";
-  }
+  const { data } = useQuery(computerQuery(workspace.id, agentId));
   if (!data) {
     return "It is not known yet whether this agent can open files. Try again in a moment.";
   }

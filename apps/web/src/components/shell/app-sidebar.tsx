@@ -8,14 +8,12 @@ import {
   Check,
   Cpu,
   Inbox,
-  MessagesSquare,
   Plug,
   Plus,
   Search,
   Server,
   Settings,
   SlidersHorizontal,
-  Sparkles,
   SquarePen,
   Tag,
   Trash2,
@@ -57,7 +55,6 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { agentPath, agentsPath } from "@/lib/agents";
-import { askPath } from "@/lib/ask";
 import { useNotifier } from "@/lib/notifications";
 import { agentsQuery, inboxQuery } from "@/lib/queries";
 import { skillsPath } from "@/lib/skills";
@@ -71,14 +68,12 @@ const areas = [
   { id: "inbox", title: "Inbox", icon: Inbox, path: "inbox" },
   { id: "brain", title: "Company brain", icon: BookOpen, path: "brain" },
   { id: "agents", title: "Agents", icon: Bot, path: "agents" },
-  { id: "ask", title: "Ask", icon: MessagesSquare, path: "brain/ask" },
   { id: "connections", title: "Connections", icon: Plug, path: "connections" },
   { id: "settings", title: "Settings", icon: Settings, path: "settings" },
 ] as const;
 
-/** The last match counts, because Ask has its address below the brain. */
 const areaAt = (base: string, pathname: string) =>
-  areas.findLast(({ path }) => matchPath({ path: `${base}/${path}`, end: false }, pathname)) ??
+  areas.find(({ path }) => matchPath({ path: `${base}/${path}`, end: false }, pathname)) ??
   areas[0];
 
 /** A rail with one icon per area, and next to it what the open area holds. */
@@ -129,7 +124,6 @@ export function AppSidebar({
             </SidebarHeader>
             {area.id === "inbox" ? <InboxPanel me={me} workspace={workspace} /> : null}
             {area.id === "brain" ? <BrainPanel workspace={workspace} onSearch={search} /> : null}
-            {area.id === "ask" ? <AskPanel me={me} workspace={workspace} /> : null}
             {area.id === "agents" ? <AgentsPanel me={me} workspace={workspace} /> : null}
             {area.id === "connections" ? <ConnectionsPanel workspace={workspace} /> : null}
             {area.id === "settings" ? <SettingsPanel me={me} workspace={workspace} /> : null}
@@ -149,11 +143,6 @@ function BrainPanel({ workspace, onSearch }: { workspace: Workspace; onSearch: (
       <SidebarContent>
         <SidebarGroup className="py-1">
           <SidebarMenu>
-            <NavItem
-              to={askPath(workspace.id)}
-              icon={<Sparkles aria-hidden />}
-              label="Ask the brain"
-            />
             <SidebarMenuItem>
               <SidebarMenuButton aria-label="Search" onClick={onSearch}>
                 <Search aria-hidden />
@@ -175,24 +164,6 @@ function BrainPanel({ workspace, onSearch }: { workspace: Workspace; onSearch: (
         </SidebarMenu>
       </SidebarFooter>
     </>
-  );
-}
-
-function AskPanel({ me, workspace }: Props) {
-  return (
-    <SidebarContent>
-      <SidebarGroup className="py-1">
-        <SidebarMenu>
-          <NavItem
-            to={askPath(workspace.id)}
-            end
-            icon={<SquarePen aria-hidden />}
-            label="New question"
-          />
-        </SidebarMenu>
-      </SidebarGroup>
-      <ConversationList workspaceId={workspace.id} userId={me.user.id} agentId={null} />
-    </SidebarContent>
   );
 }
 

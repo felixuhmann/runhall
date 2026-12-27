@@ -358,12 +358,6 @@ it("counts the first of two decisions, tells both whose it was, and takes a repe
   for (let round = 0; round < 5; round += 1) {
     const target = await ask(calls(delegate("Wait 50")));
     const card = await onlyCard(target);
-    const listed = await owner.ask(
-      endpoints.conversations,
-      { workspaceId },
-      { agentId: null, place: "active", after: null },
-    );
-    expect(listed.conversations).toEqual([]);
     const answers = await Promise.all([
       allow(owner, target, card),
       decide(jay, target, card, { decision: "decline", reason: null }),

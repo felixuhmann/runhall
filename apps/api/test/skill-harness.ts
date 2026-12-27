@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { endpoints } from "@company/shared";
-import type { AskModel } from "@company/shared";
+import type { PickedModel } from "@company/shared";
 import { zipSync } from "fflate";
 import type { Zippable } from "fflate";
 import { z } from "zod";
@@ -57,7 +57,7 @@ export async function addSkill(
 export async function addAgent(
   maker: Person,
   workspaceId: string,
-  model: AskModel | null,
+  model: PickedModel | null,
   skillIds: Array<string> = [],
   kind: "private" | "public" = "private",
   name = "Helper",

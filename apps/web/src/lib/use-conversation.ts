@@ -1,9 +1,9 @@
 import { endpoints, isUnderWay } from "@company/shared";
-import type { AskModel, SayInput } from "@company/shared";
+import type { PickedModel, SayInput } from "@company/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { call, codeOf, fillPath } from "./api.ts";
-import { mergeConversation, mergeResponse } from "./ask.ts";
+import { mergeConversation, mergeResponse } from "./conversations.ts";
 import { conversationQuery, modelChoicesQuery } from "./queries.ts";
 
 const RETRY_MS = 2000;
@@ -64,7 +64,7 @@ export function useConversation(workspaceId: string, conversationId: string) {
 export function useSay(
   workspaceId: string,
   conversationId: string,
-  model: AskModel | null,
+  model: PickedModel | null,
   onTaken: () => void,
 ) {
   const client = useQueryClient();

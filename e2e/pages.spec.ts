@@ -805,7 +805,7 @@ test("AI goes on with a sentence and changes a selection once someone accepts it
   await expect(ana.getByLabel("Instruction")).toBeFocused();
   await ana.keyboard.type("Make it shorter");
   await ana.keyboard.press("ControlOrMeta+Enter");
-  await expect(askAi.getByRole("alert")).toContainText("Ask has no model yet.");
+  await expect(askAi.getByRole("alert")).toContainText("There is no default model yet.");
   await ana.keyboard.press("Escape");
   await expect(askAi).toBeHidden();
 

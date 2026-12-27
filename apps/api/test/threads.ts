@@ -15,7 +15,7 @@ export const threadOf = (who: Person, target: Target) => who.ask(endpoints.threa
 
 export const listOf = (
   who: Person,
-  { workspaceId, agentId }: { workspaceId: string; agentId: string | null },
+  { workspaceId, agentId }: { workspaceId: string; agentId: string },
   place: ThreadPlace,
   after: z.input<typeof endpoints.conversations.input>["after"] = null,
 ) => who.ask(endpoints.conversations, { workspaceId }, { agentId, place, after });
@@ -23,7 +23,7 @@ export const listOf = (
 /** Where one thread is for someone. The list, its counts and the thread by itself have to agree. */
 export async function placeOf(
   who: Person,
-  at: { workspaceId: string; agentId: string | null },
+  at: { workspaceId: string; agentId: string },
   target: Target,
 ) {
   const thread = await threadOf(who, target);

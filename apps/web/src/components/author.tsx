@@ -1,6 +1,6 @@
 import type { PageEdit } from "@company/shared";
 import { Link } from "react-router";
-import { conversationPath } from "@/lib/ask";
+import { conversationPath } from "@/lib/conversations";
 import { formatInstant } from "@/lib/messages";
 import { useShell } from "@/routes/shell";
 

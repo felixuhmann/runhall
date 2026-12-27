@@ -15,7 +15,7 @@ flowchart LR
     R <--> N[Skills, MCP tools, computer]
 ```
 
-**Change.** People create named agents that keep their job, memory, tools and computer between conversations. Agents hand work to each other, start and read threads, and sign what they do with their own name. An agent’s kind decides whose access it uses, and nothing in a thread can change that. Ask, pages and [durable runs](agent-runs.md) keep working as they do.
+**Change.** People create named agents that keep their job, memory, tools and computer between conversations. Agents hand work to each other, start and read threads, and sign what they do with their own name. An agent’s kind decides whose access it uses, and nothing in a thread can change that. Pages and [durable runs](agent-runs.md) keep working as they do.
 
 **The founder approved building all of it on 26 December 2026.** It follows the [decisions of 26 December](../meetings/2026-12-26/decisions.md) and uses what the [code of similar products](../research/agent-products.md) taught us. It covers parts of [AGENT-1, 2, 4 and 6 to 12](../requirements/agents.md), [WORK-5](../requirements/work.md#work-5-delegate-with-an-agent-mention), [DEC-1, 4, 5, 7 and 8](../requirements/inbox.md), [LINK-4, 5, 9, 10 and 11](../requirements/integrations.md) and [SKILL-1, 2 and 3](../requirements/skills.md).
 
@@ -221,7 +221,7 @@ flowchart LR
 **A skill is a folder**, as in the current [Agent Skills format](https://agentskills.io/specification): `SKILL.md` with a name and description, and any scripts, references and templates. [Skills](README.md#skills) describes links, uploads, writing by hand, versions and `/`.
 
 - **The model picks one by its description, or a person types `/`.** Several can be used in one message. If a skill has files, they are copied to the agent’s computer with the next command after it was loaded. Its scripts run there like any other command.
-- **Team or Mine.** Everyone can use and edit team skills. An edit counts from the next run on: a run keeps the text it began with, also when it goes on after a pause. Mine work in private agents and in Ask. A skill is switched on for chosen agents or for all, and an agent can find other team skills by searching.
+- **Team or Mine.** Everyone can use and edit team skills. An edit counts from the next run on: a run keeps the text it began with, also when it goes on after a pause. Mine work in private agents. A skill is switched on for chosen agents or for all, and an agent can find other team skills by searching.
 - **Agents write and improve skills.** “Save this as a skill” works in every thread with an agent. [Learning](README.md#learning) describes how. After longer work an agent looks back on its own and makes at most one change, usually none. It applies at once and the thread shows “Learned: Weekly report”, with **View** and **Undo**. It never saves that a tool is broken. OpenClaw and agentes-chat both began with approvals for this and dropped them. Each agent has a switch for it.
 - **A GitHub skill is fixed to one commit** and is not edited in place. **Make a copy** creates your own. Runhall shows a new version with its changes, and a person applies it. It looks when someone opens the skill, at most once an hour. A daily look for skills nobody opens would only add work.
 - **There is no public directory to browse.** In December about 10,000 malicious skills [reached the top of skills.sh](https://research.jfrog.com/post/leaderboardcoup-skills-sh-campaign-windows-infostealer). Runhall installs from links you choose, shows every file, marks scripts and runs nothing during the install.
@@ -254,13 +254,13 @@ erDiagram
     CONVERSATION ||--o{ RECORDING : "gets a draft from"
 ```
 
-A version of an agent holds instructions, default model, skills and tools. Saving adds one, and the next run of a public agent uses it. Roles, sharing and tool rules are not part of it and apply at once, also to a run under way. The text of skills is not part of it either, but a run keeps the one it began with. Skills keep their history, and each run records which version it used. Ask’s conversations have no agent.
+A version of an agent holds instructions, default model, skills and tools. Saving adds one, and the next run of a public agent uses it. Roles, sharing and tool rules are not part of it and apply at once, also to a run under way. The text of skills is not part of it either, but a run keeps the one it began with. Skills keep their history, and each run records which version it used. Every thread has an agent.
 
 A database transaction has the access of a person or of an agent, never of both. Row-level security decides what either one sees. The name on the work is the agent’s in both cases.
 
 ## Defaults chosen while planning
 
-- A public agent has no single main thread. It opens on a new message with its threads beside it, like Ask.
+- A public agent has no single main thread. It opens on a new message with its threads beside it.
 - When someone leaves, the agents they created stay and admins look after them.
 - A public agent needs all roles of an agent it calls. A general agent without Finance cannot ask the Finance agent. Otherwise its answer could reach people without Finance.
 - Public agents do not call private ones. In Grok Bot they can, for the person who asks. Here it would mix that person’s accounts into a public agent.

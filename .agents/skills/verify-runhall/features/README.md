@@ -88,7 +88,7 @@ An H1 and one paragraph on what a person can do, then exactly these sections: `S
 5. [Pages](pages.md) covers writing, linking, restricting, searching, deleting and restoring pages, and two people editing one.
 6. [Roles](roles.md) covers grouping people by what they can read, and opening pages to them.
 7. [Models](models.md) covers connecting, testing, picking and removing the models that answer questions, and a monthly budget.
-8. [Ask](ask.md) covers asking a question, leaving and returning, adding a message, stopping, continuing, what it used, and who can see it.
+8. [Conversations](conversations.md) covers asking an agent a question, leaving and returning, adding a message, stopping, continuing, what it used, and who can see it.
 9. [Agents](agents.md) covers making an agent, talking to it, sharing and updating it, its versions, choosing a person or agent with `@`, following and stopping tasks, and deleting it.
 10. [Inbox](inbox.md) covers deciding what waits in the threads someone owns, one entry after another, news of flagged results and paused work, and browser notifications.
 11. [Skills](skills.md) covers writing, uploading and installing skills, switching them on, starting them with `/`, their versions and updates, and archiving them.

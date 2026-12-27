@@ -1,13 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { conversation as conversationContract, endpoints } from "@company/shared";
-import type { AgentRoles, AskModel, CreateAgentInput } from "@company/shared";
+import type { AgentRoles, CreateAgentInput, PickedModel } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
 import {
-  holdAfter,
   addPage,
+  askingHelper,
   found,
+  holdAfter,
   jobsOf,
   join,
   outcome,
@@ -89,7 +90,7 @@ const refused = (people: Array<string>) => [409, JSON.stringify({ error: "not_a_
 
 const NO_ROLES: AgentRoles = { reads: [], edits: [] };
 
-const helpdesk = (model: AskModel | null, roles: Partial<AgentRoles>, name = "Helpdesk") => ({
+const helpdesk = (model: PickedModel | null, roles: Partial<AgentRoles>, name = "Helpdesk") => ({
   name,
   face: "🛟",
   instructions: "Answer questions about money. Version one.",
@@ -101,7 +102,7 @@ const helpdesk = (model: AskModel | null, roles: Partial<AgentRoles>, name = "He
 async function create(
   maker: Person,
   workspaceId: string,
-  model: AskModel | null,
+  model: PickedModel | null,
   roles: Partial<AgentRoles> = {},
   name?: string,
 ) {
@@ -480,7 +481,7 @@ describe.concurrent("a public agent", () => {
       `Jay: Bonuses ${tag}?`,
     ]);
 
-    // Alone, and with Ask, nobody else reads it, so it is a question.
+    // Alone, nobody else reads it, so it is a question.
     const alone = { workspaceId, conversationId: randomUUID() };
     await jay.ask(endpoints.ask, alone, { ...input, shared: false, mention: undefined });
     await expect(untilRun(jay, alone, "complete")).resolves.toMatchObject({
@@ -605,15 +606,12 @@ describe.concurrent("a public agent", () => {
     ]) {
       await expect(outcome(again)).resolves.toEqual(problem(409, "already_created"));
     }
-    const withAsk = { workspaceId, conversationId: randomUUID() };
+    const withPrivate = { workspaceId, conversationId: randomUUID() };
     await expect(
       outcome(
-        jay.call(endpoints.ask, withAsk, {
-          files: [],
-          skills: [],
-          agentId: null,
+        jay.call(endpoints.ask, withPrivate, {
+          ...(await askingHelper(jay, workspaceId, "Private?")),
           shared: true,
-          question: "Ask?",
         }),
       ),
     ).resolves.toEqual(problem(400, "invalid"));

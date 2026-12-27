@@ -12,12 +12,9 @@ import { enterAs } from "../gate.ts";
 import { questionsOf, resultOfTask, stopTree } from "../tasks.ts";
 import { bringFiles, fileIdOf } from "./computer.ts";
 import { reads, works, writes } from "./tool.ts";
-import type { Call, Outcome, RunContext } from "./tool.ts";
-
-const offered = ({ agentId }: RunContext) => agentId !== null;
+import type { Call, Outcome } from "./tool.ts";
 
 const listAgents = reads({
-  offered,
   setting: null,
   description: "Names, IDs and jobs of the agents you can hand work to.",
   input: z.object({}),
@@ -130,7 +127,6 @@ async function handOver(
 }
 
 const delegate = writes({
-  offered,
   setting: {
     title: "Hand work to agents",
     about: "Gives parts of its work to other agents or to copies of itself.",
@@ -220,7 +216,6 @@ async function answerTask(
 }
 
 const tasks = works({
-  offered,
   exclusive: ({ action }) => action === "stop" || action === "answer",
   description:
     "List tasks you handed over in this thread, read a result that was cut, answer a question that a task asked, or stop a task that is no longer needed. Use taskId to read or stop. Use questionId to answer, with one answer for each of its questions. Answer only what you know, and leave the rest to the people, who see the question too. You cannot decide about an approval. A task you stop will not report back. Do not use this to wait.",

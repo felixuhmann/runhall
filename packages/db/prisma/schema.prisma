@@ -503,7 +503,7 @@ model Model {
   readsPictures Boolean @default(false) @map("reads_pictures")
 
   connection ModelConnection @relation(fields: [workspaceId, connectionId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
-  askedBy    AskModel[]
+  defaultIn  DefaultModel[]
   threads    Conversation[]
   agents     AgentVersion[]
 
@@ -511,14 +511,15 @@ model Model {
   @@map("model")
 }
 
-model AskModel {
+/// The model that new agents start with and that helps with writing.
+model DefaultModel {
   workspaceId  String @id @map("workspace_id") @db.Uuid
   connectionId String @map("connection_id") @db.Uuid
   model        String
 
   picked Model @relation(fields: [workspaceId, connectionId, model], references: [workspaceId, connectionId, name], onDelete: Cascade, onUpdate: NoAction)
 
-  @@map("ask_model")
+  @@map("default_model")
 }
 
 enum BudgetUnit {
@@ -553,42 +554,41 @@ model ModelUsage {
   @@map("model_usage")
 }
 
-/// A thread with Ask or with an agent. Its agent and `privateTo` never change.
+/// A thread with an agent. Its agent and `privateTo` never change.
 model Conversation {
-  workspaceId  String     @map("workspace_id") @db.Uuid
+  workspaceId  String    @map("workspace_id") @db.Uuid
   /// Chosen by whoever asks, so that repeating the request finds it.
-  id           String     @db.Uuid
-  /// Both are null for Ask.
-  agentId      String?    @map("agent_id") @db.Uuid
-  agentKind    AgentKind? @map("agent_kind")
+  id           String    @db.Uuid
+  agentId      String    @map("agent_id") @db.Uuid
+  agentKind    AgentKind @map("agent_kind")
   /// The only person who can see it, together with its runs and events. It ends with their membership.
   /// Null for a shared thread of a public agent, which everyone sees who can use that agent.
-  privateTo    String?    @map("private_to") @db.Uuid
-  startedBy    String     @map("started_by") @db.Uuid
+  privateTo    String?   @map("private_to") @db.Uuid
+  startedBy    String    @map("started_by") @db.Uuid
   /// The model it runs on. Both are null once that model was removed.
-  connectionId String?    @map("connection_id") @db.Uuid
+  connectionId String?   @map("connection_id") @db.Uuid
   model        String?
   /// Null shows how its first message begins.
   title        String?
   /// When someone snoozed or settled it, and who. Both are null again once something wakes it.
-  putAsideAt   DateTime?  @map("put_aside_at") @db.Timestamptz(3)
-  putAsideBy   String?    @map("put_aside_by") @db.Uuid
+  putAsideAt   DateTime? @map("put_aside_at") @db.Timestamptz(3)
+  putAsideBy   String?   @map("put_aside_by") @db.Uuid
   /// Null for a settled thread. In the past, the thread is active again and this began its quiet time.
-  snoozedUntil DateTime?  @map("snoozed_until") @db.Timestamptz(3)
+  snoozedUntil DateTime? @map("snoozed_until") @db.Timestamptz(3)
   /// When a person last settled it before something woke it. Its news until then are done for everyone.
-  newsUntil    DateTime?  @map("news_until") @db.Timestamptz(3)
+  newsUntil    DateTime? @map("news_until") @db.Timestamptz(3)
   /// The start of its quiet time, unless a snooze ended later. Work in a settled thread leaves it alone.
-  activeAt     DateTime   @default(now()) @map("active_at") @db.Timestamptz(3)
+  activeAt     DateTime  @default(now()) @map("active_at") @db.Timestamptz(3)
   /// Rises when a person writes, when work ends or pauses and when someone snoozes, settles or wakes
   /// it. So nobody puts aside what they have not seen.
-  revision     Int        @default(1)
+  revision     Int       @default(1)
   /// The position up to which its agent looked back for something to learn.
-  lookedBackTo Int        @default(0) @map("looked_back_to")
-  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  lookedBackTo Int       @default(0) @map("looked_back_to")
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   person     Membership?     @relation(fields: [workspaceId, privateTo], references: [workspaceId, userId], onDelete: Cascade, onUpdate: NoAction)
   starter    Actor           @relation("starter", fields: [workspaceId, startedBy], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
-  agent      Agent?          @relation(fields: [workspaceId, agentId, agentKind], references: [workspaceId, id, kind], onDelete: Cascade, onUpdate: NoAction)
+  agent      Agent           @relation(fields: [workspaceId, agentId, agentKind], references: [workspaceId, id, kind], onDelete: Cascade, onUpdate: NoAction)
   /// The migration sets only `connectionId` and `model` to null.
   picked     Model?          @relation(fields: [workspaceId, connectionId, model], references: [workspaceId, connectionId, name], onDelete: SetNull, onUpdate: NoAction)
   /// The migration makes this key deferrable, like that of the starter.
@@ -656,8 +656,8 @@ model Run {
   conversationId String    @map("conversation_id") @db.Uuid
   /// The person whose words began it.
   forId          String    @map("for_id") @db.Uuid
-  /// The version of the agent it began with and keeps. Null for Ask.
-  agentVersion   Int?      @map("agent_version")
+  /// The version of the agent it began with and keeps.
+  agentVersion   Int       @map("agent_version")
   /// Connected tools and account revisions at the first step, without credentials.
   connected      Json?
   /// The first run of the request, shared by every task it starts.

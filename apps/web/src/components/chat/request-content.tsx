@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { Markdown } from "@/components/markdown";
 import { Button } from "@/components/ui/button";
-import { reachOf } from "@/lib/ask";
+import { reachOf } from "@/lib/conversations";
 import { pagePath } from "@/lib/pages";
 
 /** From here on, a text gets a height of its own, and a button that shows it whole. */

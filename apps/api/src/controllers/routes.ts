@@ -33,7 +33,7 @@ import {
   stopRun,
   continueTask,
   stopTask,
-} from "../services/ask.ts";
+} from "../services/conversations.ts";
 import {
   listServers,
   addServer,
@@ -57,7 +57,7 @@ import {
   listModels,
   listOffered,
   removeModel,
-  pickAskModel,
+  pickDefaultModel,
   removeConnection,
   saveConnection,
   setBudget,
@@ -652,8 +652,8 @@ export function registerRoutes(
   signedIn(endpoints.removeModel, (actor, { input, params }) =>
     removeModel(runtime, actor, params, input.name),
   );
-  signedIn(endpoints.setAskModel, (actor, { input, params }) =>
-    pickAskModel(runtime, actor, params.workspaceId, input),
+  signedIn(endpoints.setDefaultModel, (actor, { input, params }) =>
+    pickDefaultModel(runtime, actor, params.workspaceId, input),
   );
   signedIn(endpoints.setBudget, (actor, { input, params }) =>
     setBudget(runtime, actor, params.workspaceId, input.budget),

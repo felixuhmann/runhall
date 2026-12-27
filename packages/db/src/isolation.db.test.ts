@@ -75,7 +75,7 @@ async function connection(tx: Transaction, workspaceId: string) {
     data: { workspaceId, id, name: "Hosted", address: "https://models.example", sealedKey: "x" },
   });
   await tx.model.create({ data: { workspaceId, connectionId: id, name: model } });
-  await tx.askModel.create({ data: { workspaceId, connectionId: id, model } });
+  await tx.defaultModel.create({ data: { workspaceId, connectionId: id, model } });
   await tx.budget.create({ data: { workspaceId, unit: "usd", amount: 20 } });
 }
 
@@ -807,7 +807,7 @@ const connectionCounts = (scope: { userId: string; workspaceId: string }) =>
   inScope(db, scope, async (tx) => [
     await tx.modelConnection.count(),
     await tx.model.count(),
-    await tx.askModel.count(),
+    await tx.defaultModel.count(),
     await tx.budget.count(),
   ]);
 
@@ -845,7 +845,7 @@ describe("model connections and the budget", () => {
 
   it("cannot be written by anyone else", async () => {
     const { connectionId } = await inScope(db, { userId: mira, workspaceId: atlas }, (tx) =>
-      tx.askModel.findFirstOrThrow(),
+      tx.defaultModel.findFirstOrThrow(),
     );
     const adds = [
       (tx: Transaction) =>
@@ -860,7 +860,7 @@ describe("model connections and the budget", () => {
       (tx: Transaction) =>
         tx.model.createMany({ data: { workspaceId: atlas, connectionId, name: "mine" } }),
       (tx: Transaction) =>
-        tx.askModel.createMany({ data: { workspaceId: atlas, connectionId, model: "works" } }),
+        tx.defaultModel.createMany({ data: { workspaceId: atlas, connectionId, model: "works" } }),
       (tx: Transaction) =>
         tx.budget.createMany({ data: { workspaceId: atlas, unit: "tokens", amount: 1 } }),
     ];
@@ -876,7 +876,7 @@ describe("model connections and the budget", () => {
       const changed = await inScope(db, scope, async (tx) => [
         await tx.modelConnection.updateMany({ where, data: { address: "https://x.example" } }),
         await tx.model.updateMany({ where, data: { contextWindow: 1 } }),
-        await tx.askModel.updateMany({ where, data: { model: "works" } }),
+        await tx.defaultModel.updateMany({ where, data: { model: "works" } }),
         await tx.budget.updateMany({ where, data: { amount: 1 } }),
         await tx.budget.deleteMany({ where }),
         await tx.model.deleteMany({ where }),
@@ -957,7 +957,7 @@ describe("a page in Trash", () => {
 const thread = (
   workspaceId: string,
   userId: string,
-  agentId: string | null = null,
+  agentId: string,
   agentKind: "private" | "public" = "private",
 ) => ({
   workspaceId,
@@ -965,7 +965,7 @@ const thread = (
   privateTo: userId as string | null,
   startedBy: userId,
   agentId,
-  agentKind: agentId === null ? null : agentKind,
+  agentKind,
 });
 
 /** A thread with a public agent: for everyone who can use it, or for the person alone. */
@@ -975,16 +975,17 @@ const publicThread = (
   shared: boolean,
 ) => conversation({ userId, workspaceId }, agentId, { agentKind: "public", shared });
 
+/** With a new private agent, unless a test needs a particular one. */
 async function conversation(
   scope: { userId: string; workspaceId: string },
-  agentId: string | null = null,
+  agentId?: string,
   {
     agentKind = "private",
     shared = false,
   }: { agentKind?: "private" | "public"; shared?: boolean } = {},
 ) {
   const { workspaceId, userId } = scope;
-  const data = thread(workspaceId, userId, agentId, agentKind);
+  const data = thread(workspaceId, userId, agentId ?? (await agent(scope)), agentKind);
   if (shared) {
     data.privateTo = null;
   }
@@ -992,7 +993,7 @@ async function conversation(
   await inScope(db, scope, async (tx) => {
     await tx.conversation.createMany({ data });
     await tx.run.createMany({
-      data: { workspaceId, id, conversationId: id, requestId: id, forId: userId },
+      data: { workspaceId, id, conversationId: id, requestId: id, forId: userId, agentVersion: 1 },
     });
     await tx.event.createMany({ data: question(workspaceId, id, 1) });
   });
@@ -1051,14 +1052,15 @@ describe("a conversation", () => {
   });
 
   it("cannot be written by anyone else", async () => {
-    const id = await conversation({ userId: ana, workspaceId: team });
+    const mine = await agent({ userId: ana, workspaceId: team });
+    const id = await conversation({ userId: ana, workspaceId: team }, mine);
     for (const scope of [
       { userId: mira, workspaceId: team },
       { userId: kim, workspaceId: team },
       { userId: jay, workspaceId: juniper },
     ]) {
       for (const write of [
-        (tx: Transaction) => tx.conversation.createMany({ data: thread(team, ana) }),
+        (tx: Transaction) => tx.conversation.createMany({ data: thread(team, ana, mine) }),
         (tx: Transaction) =>
           tx.run.createMany({
             data: {
@@ -1067,6 +1069,7 @@ describe("a conversation", () => {
               conversationId: id,
               requestId: id,
               forId: ana,
+              agentVersion: 1,
             },
           }),
         (tx: Transaction) => tx.event.createMany({ data: question(team, id, 2) }),
@@ -1457,13 +1460,10 @@ describe("a passage", () => {
 
 describe("a thread", () => {
   it("is private unless it is with a public agent", async () => {
-    const data = { ...thread(forma, mira), privateTo: null };
-    for (const agentKind of [null, "private" as const]) {
-      const agentId = agentKind && (await agent(inForma(mira)));
-      await expect(
-        unrestricted((tx) => tx.conversation.createMany({ data: { ...data, agentId, agentKind } })),
-      ).rejects.toThrow(/conversation_shared_is_public/u);
-    }
+    const data = { ...thread(forma, mira, await agent(inForma(mira))), privateTo: null };
+    await expect(unrestricted((tx) => tx.conversation.createMany({ data }))).rejects.toThrow(
+      /conversation_shared_is_public/u,
+    );
   });
 
   it("names whoever started it", async () => {
@@ -1471,9 +1471,10 @@ describe("a thread", () => {
     await inScope(db, inForma(mira), (tx) =>
       addMembers(tx, forma, [{ userId: ana, role: "member" }]),
     );
+    const mine = await agent(inForma(ana));
     await expect(
       inScope(db, inForma(ana), (tx) =>
-        tx.conversation.createMany({ data: { ...thread(forma, ana), startedBy: mira } }),
+        tx.conversation.createMany({ data: { ...thread(forma, ana, mine), startedBy: mira } }),
       ),
     ).rejects.toThrow(/row-level security/u);
   });
@@ -1730,7 +1731,7 @@ describe("a public agent", () => {
       inScope(db, scope, async (tx) => [
         await tx.modelConnection.count(),
         await tx.model.count(),
-        await tx.askModel.count(),
+        await tx.defaultModel.count(),
         await tx.budget.count(),
         await tx.agentShare.count(),
       ]),
@@ -1915,11 +1916,10 @@ describe("a public agent", () => {
     await expect(sees(asAgent(open, ana), handed)).resolves.toBe(1);
   });
 
-  it("never sees a thread with Ask or with a private agent", async () => {
+  it("never sees a thread with a private agent", async () => {
     const mine = await agent(inTeam(ana));
-    await conversation(inTeam(ana));
     await conversation(inTeam(ana), mine);
-    await expect(conversationCounts(inTeam(ana))).resolves.toEqual([2, 2, 2]);
+    await expect(conversationCounts(inTeam(ana))).resolves.toEqual([1, 1, 1]);
     for (const scope of [asAgent(helpdesk, ana), asAgent(mine, ana)]) {
       await expect(conversationCounts(scope)).resolves.toEqual([0, 0, 0]);
     }
@@ -1962,7 +1962,6 @@ describe("a public agent", () => {
   it("tells the worker who reads in a thread of its workspace, and nothing else", async () => {
     const mine = await agent(inTeam(ana));
     const threads = [
-      [await conversation(inTeam(ana)), { agentId: null, agentKind: null, privateTo: ana }],
       [
         await conversation(inTeam(ana), mine),
         { agentId: mine, agentKind: "private", privateTo: ana },
@@ -2138,7 +2137,14 @@ describe("a public agent", () => {
         data: { ...thread(team, by, to, "public"), id, privateTo },
       });
       await tx.run.createMany({
-        data: { workspaceId: team, id, conversationId: id, forId: ana, requestId: id },
+        data: {
+          workspaceId: team,
+          id,
+          conversationId: id,
+          forId: ana,
+          requestId: id,
+          agentVersion: 1,
+        },
       });
       await tx.task.createMany({
         data: {
@@ -2695,10 +2701,9 @@ describe("a file and a computer", () => {
   });
 
   it("shows a sent file to everyone who sees its thread", async () => {
-    const isPublic = { agentId: helpdesk, agentKind: "public" as const };
     const [shared, onlyAna] = [
-      { ...thread(team, ana), ...isPublic, privateTo: null },
-      { ...thread(team, ana), ...isPublic },
+      { ...thread(team, ana, helpdesk, "public"), privateTo: null },
+      thread(team, ana, helpdesk, "public"),
     ];
     await inScope(db, inTeam(ana), async (tx) => {
       await tx.conversation.createMany({ data: [shared, onlyAna] });
@@ -2745,12 +2750,7 @@ describe("a file and a computer", () => {
   });
 
   it("shows a recording to whoever made it only, for a day, and to no agent", async () => {
-    const shared = {
-      ...thread(team, ana),
-      agentId: helpdesk,
-      agentKind: "public" as const,
-      privateTo: null,
-    };
+    const shared = { ...thread(team, ana, helpdesk, "public"), privateTo: null };
     const count = (scope: Scope) => inScope(db, scope, (tx) => tx.recording.count());
     const add = (userId: string, data: ReturnType<typeof recording>) =>
       inScope(db, inTeam(userId), (tx) => tx.recording.createMany({ data }));

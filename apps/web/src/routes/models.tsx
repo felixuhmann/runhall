@@ -78,14 +78,16 @@ function ManageModels() {
           settings.connections.length > 0 ? (
             <>
               {settings.connections.some(({ models }) => models.length > 0) ? (
-                <AskModelCard settings={settings} />
+                <DefaultModelCard settings={settings} />
               ) : null}
               <BudgetCard settings={settings} />
               {settings.connections.map((connection) => (
                 <ConnectionCard
                   key={connection.id}
                   connection={connection}
-                  asked={settings.ask?.connectionId === connection.id ? settings.ask.model : null}
+                  defaultModel={
+                    settings.default?.connectionId === connection.id ? settings.default.model : null
+                  }
                   onEdit={() => {
                     setDraft({ id: connection.id, stored: connection });
                   }}
@@ -99,7 +101,7 @@ function ManageModels() {
             <EmptyState
               icon={Cpu}
               title="No models are connected"
-              body="Add a connection to choose the models that answer questions in Ask."
+              body="Add a connection to choose the models that agents work with."
             />
           )
         }
@@ -132,10 +134,14 @@ function ManageModels() {
   );
 }
 
-function AskModelCard({ settings: { connections, ask } }: { settings: ModelSettings }) {
+function DefaultModelCard({
+  settings: { connections, default: picked },
+}: {
+  settings: ModelSettings;
+}) {
   const { workspace } = useShell();
-  const pick = useChange(workspace.id, (input: NonNullable<ModelSettings["ask"]>) =>
-    call(endpoints.setAskModel, { workspaceId: workspace.id }, input),
+  const pick = useChange(workspace.id, (input: NonNullable<ModelSettings["default"]>) =>
+    call(endpoints.setDefaultModel, { workspaceId: workspace.id }, input),
   );
   const options = connections.flatMap(({ id, name, models }) =>
     models.map((model) => ({
@@ -149,33 +155,32 @@ function AskModelCard({ settings: { connections, ask } }: { settings: ModelSetti
       <CardHeader>
         <CardTitle>Default model</CardTitle>
         <CardDescription>
-          New threads start on this model. Anyone can pick another one for a new thread.
+          New agents start on this model, and it helps people write on pages. Every agent can have
+          another one.
         </CardDescription>
       </CardHeader>
       <CardContent>
         <FormField
           label="Default model"
-          hint={
-            ask ? undefined : "There is no default yet, so people pick a model for each thread."
-          }
+          hint={picked ? undefined : "There is no default yet, so nobody gets help with writing."}
         >
           {(control) => (
             <Select
               items={options}
-              value={ask ? `${ask.connectionId}/${ask.model}` : null}
+              value={picked ? `${picked.connectionId}/${picked.model}` : null}
               disabled={pick.isPending}
               onValueChange={(value) => {
                 const option = options.find((each) => each.value === value);
                 if (option) {
                   pick.mutate(option.pick, {
-                    onSuccess: () => toast.success(`New threads now start on ${option.label}.`),
+                    onSuccess: () => toast.success(`New agents now start on ${option.label}.`),
                     onError: (error) => toast.error(explain(error)),
                   });
                 }
               }}
             >
               <SelectTrigger {...control} className="w-full min-w-0">
-                {ask ? <ModelIcon name={ask.model} /> : null}
+                {picked ? <ModelIcon name={picked.model} /> : null}
                 <SelectValue placeholder="Choose a model" />
               </SelectTrigger>
               <SelectContent alignItemWithTrigger={false}>
@@ -194,15 +199,19 @@ function AskModelCard({ settings: { connections, ask } }: { settings: ModelSetti
   );
 }
 
-function BudgetCard({ settings: { connections, ask, budget, used } }: { settings: ModelSettings }) {
+function BudgetCard({
+  settings: { connections, default: picked, budget, used },
+}: {
+  settings: ModelSettings;
+}) {
   const [isSetting, setIsSetting] = useState(false);
-  const asked = connections
-    .find(({ id }) => id === ask?.connectionId)
-    ?.models.find(({ name }) => name === ask?.model);
+  const standard = connections
+    .find(({ id }) => id === picked?.connectionId)
+    ?.models.find(({ name }) => name === picked?.model);
   if (connections.every(({ models }) => models.length === 0)) {
     return null;
   }
-  const unit = asked?.reportsCost ? "usd" : "tokens";
+  const unit = standard?.reportsCost ? "usd" : "tokens";
   const uncounted = connections.flatMap(({ name: connection, models }) =>
     models.flatMap(({ name, reportsCost }) => (reportsCost ? [] : [`${name} · ${connection}`])),
   );
@@ -262,13 +271,13 @@ function explainOtherUnit({ unit, amount }: Budget): string {
 
 function ConnectionCard({
   connection: { id: connectionId, name, address, hasKey, models },
-  asked,
+  defaultModel,
   onEdit,
   onAddModel,
 }: {
   connection: ModelConnection;
-  /** The model of this connection that new threads start on. */
-  asked: string | null;
+  /** The model of this connection that new agents start on. */
+  defaultModel: string | null;
   onEdit: () => void;
   onAddModel: () => void;
 }) {
@@ -312,7 +321,7 @@ function ConnectionCard({
                 target={target}
                 model={model}
                 readsPictures={readsPictures}
-                isAsked={asked === model}
+                isDefault={defaultModel === model}
               />
             ))}
           </ItemGroup>
@@ -330,9 +339,9 @@ function ConnectionCard({
         icon={Trash2}
         title={`Remove ${name}?`}
         body={
-          asked === null
+          defaultModel === null
             ? "Its models and its stored key are deleted."
-            : `New threads start on ${asked} from this connection, until you choose another default. Threads and agents on its models need another one. Its stored key is deleted.`
+            : `New agents start on ${defaultModel} from this connection, until you choose another default. Threads and agents on its models need another one. Its stored key is deleted.`
         }
         action="Remove connection"
         mutation={remove}
@@ -345,12 +354,12 @@ function ConnectionCard({
 function ModelRow({
   target,
   model,
-  isAsked,
+  isDefault,
   readsPictures,
 }: {
   target: { workspaceId: string; connectionId: string };
   model: string;
-  isAsked: boolean;
+  isDefault: boolean;
   readsPictures: boolean;
 }) {
   const [isRemoving, setIsRemoving] = useState(false);
@@ -371,7 +380,7 @@ function ModelRow({
         </ItemDescription>
       </ItemContent>
       <ItemActions>
-        {isAsked ? <Badge variant="secondary">Default</Badge> : null}
+        {isDefault ? <Badge variant="secondary">Default</Badge> : null}
         <Button
           variant="ghost"
           size="icon-sm"
@@ -389,8 +398,8 @@ function ModelRow({
         icon={Trash2}
         title={`Remove ${model}?`}
         body={
-          isAsked
-            ? "New threads start on this model until you choose another default. Threads and agents on it need another one."
+          isDefault
+            ? "New agents start on this model until you choose another default. Threads and agents on it need another one."
             : "Threads and agents on it need another one. You can add it again at any time."
         }
         action="Remove model"

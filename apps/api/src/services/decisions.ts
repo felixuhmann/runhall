@@ -56,7 +56,7 @@ export async function resume(
   const group = edge && !edge.endedAt ? run.requestId : undefined;
   if (run.status === "complete" || run.status === "stopped") {
     const thread = await runs.thread(conversationId);
-    const [agent] = thread?.agent ? await agents.usable(thread.agent.id) : [];
+    const [agent] = thread ? await agents.usable(thread.agent.id) : [];
     if (!agent) {
       throw new Problem("not_found");
     }

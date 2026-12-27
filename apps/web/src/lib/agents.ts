@@ -1,5 +1,5 @@
 import { agentInput } from "@company/shared";
-import type { Agent, AgentInput, AgentRoles, AskModel, ReadRole } from "@company/shared";
+import type { Agent, AgentInput, AgentRoles, PickedModel, ReadRole } from "@company/shared";
 import { formatNames } from "./messages.ts";
 
 export const agentsPath = (workspaceId: string) => `/w/${workspaceId}/agents`;
@@ -44,7 +44,7 @@ export const writtenIn = ({ name, instructions }: Pick<AgentInput, "name" | "ins
 
 export const baseOf = ({ name, face, newest }: Agent) => ({ version: newest.number, name, face });
 
-export const isSameModel = (one: AskModel | null, other: AskModel | null) =>
+export const isSameModel = (one: PickedModel | null, other: PickedModel | null) =>
   one?.connectionId === other?.connectionId && one?.model === other?.model;
 
 type AgentWork = Pick<AgentInput, "instructions" | "model" | "skillIds">;

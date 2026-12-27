@@ -19,8 +19,8 @@ import { SentFiles } from "@/components/chat/files";
 import { ErrorText } from "@/components/feedback";
 import { Button } from "@/components/ui/button";
 import { codeOf } from "@/lib/api";
-import { latestAnswer } from "@/lib/ask";
-import type { Authors, ChatMessage, Started } from "@/lib/ask";
+import { latestAnswer } from "@/lib/conversations";
+import type { Authors, ChatMessage, Started } from "@/lib/conversations";
 import { explain, formatNames } from "@/lib/messages";
 import { isFor } from "@/lib/mentions";
 import { useStartable } from "@/lib/queries";
@@ -69,7 +69,7 @@ export function Chat({
   authors?: Authors | undefined;
   composer: Pick<
     ComponentProps<typeof Composer>,
-    "agentId" | "shared" | "label" | "placeholder" | "model" | "audience"
+    "agentId" | "shared" | "placeholder" | "model" | "audience"
   >;
   /** Says that a card waits for a person. */
   waiting?: ReactNode;

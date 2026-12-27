@@ -32,7 +32,6 @@ async function readerNamed(
 
 export const peopleTools = {
   ask_person: asks({
-    offered: ({ agentId }) => agentId !== null,
     description:
       "Shows the people in this thread a card with up to 4 questions. Use it when you need a decision or a fact you cannot find. Decide small things yourself and say what you chose. Give each question 2 to 4 choices with the one you recommend first, or none. The card has a field for an own answer, so do not add “Other”. Name a person only if one of them has to answer. Do not ask whether you may use a tool: call it, and Runhall asks if it must. You do not wait: do what does not depend on the answer, say what you need, and end your answer.",
     input: z.object({

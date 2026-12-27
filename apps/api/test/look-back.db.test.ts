@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { endpoints } from "@company/shared";
-import type { AskModel } from "@company/shared";
+import type { PickedModel } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import {
   modelServer,
@@ -35,7 +35,7 @@ import type { Move } from "./threads.ts";
 let mira: Person;
 let jay: Person;
 let workspaceId: string;
-let model: AskModel;
+let model: PickedModel;
 
 beforeAll(async () => {
   ({ mira, jay, workspaceId, model } = await skillTeam("learner"));

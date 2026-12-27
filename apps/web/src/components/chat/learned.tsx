@@ -20,8 +20,8 @@ import {
 } from "@/components/ui/dialog";
 import { agentSettingsPath } from "@/lib/agents";
 import { call, codeOf } from "@/lib/api";
-import { mergeResponse, nameFor } from "@/lib/ask";
-import type { Authors, Learned } from "@/lib/ask";
+import { mergeResponse, nameFor } from "@/lib/conversations";
+import type { Authors, Learned } from "@/lib/conversations";
 import { explain } from "@/lib/messages";
 import {
   agentsQuery,
@@ -48,7 +48,7 @@ export function LearnedLine({
   const { workspace } = useShell();
   const client = useQueryClient();
   const conversation = use(TaskContext)?.conversation;
-  const agentId = conversation?.agent?.id ?? "";
+  const agentId = conversation?.agent.id ?? "";
   const { data: agents = [] } = useQuery(agentsQuery(workspace.id));
   const [isLooking, setIsLooking] = useState(false);
   const target = { workspaceId: workspace.id, conversationId: conversation?.id ?? "" };

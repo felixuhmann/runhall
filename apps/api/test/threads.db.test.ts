@@ -275,12 +275,6 @@ describe.concurrent("settling", () => {
       kind: "settled",
       by: "Jay",
     });
-
-    const withAsk = await askNew(mira, at.workspaceId, "Who?");
-    await expect(outcome(organizing(mira, withAsk, { action: "settle" }))).resolves.toEqual(
-      problem(409, "still_working"),
-    );
-    await stop(mira, withAsk);
   });
 
   it("is refused for someone who has not seen the answer", async () => {

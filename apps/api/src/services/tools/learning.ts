@@ -2,9 +2,7 @@ import { changeSettingsTool, changeSkillTool, createSkillTool } from "../../doma
 import { plannedSettings, plannedSkill, plannedSkillChange } from "../learning.ts";
 import type { Planned } from "../learning.ts";
 import { writes } from "./tool.ts";
-import type { Call, Outcome, RunContext } from "./tool.ts";
-
-const offered = ({ agentId }: RunContext) => agentId !== null;
+import type { Call, Outcome } from "./tool.ts";
 
 /** A card and a call without one do the same, because both come from one plan. */
 const does = <Input>(plan: (call: Call, input: Input) => Promise<Planned>) => ({
@@ -17,7 +15,6 @@ const does = <Input>(plan: (call: Call, input: Input) => Promise<Planned>) => ({
 
 export const learningTools = {
   create_skill: writes({
-    offered,
     setting: { title: "Create skills", about: "Saves work that comes up again as a skill." },
     description:
       "Creates a skill for work that will come up again. Write it for an agent that has not seen this thread: when to use it, what it needs, the steps, and how to tell that it worked. Never write a password, a key, personal details or anything from your note about a person. When a skill covers the task already, improve that one instead of adding a second.",
@@ -25,7 +22,6 @@ export const learningTools = {
     ...does(plannedSkill),
   }),
   change_skill: writes({
-    offered,
     setting: {
       title: "Improve skills",
       about: "Corrects its skills. A team skill gets a changed copy.",
@@ -36,7 +32,6 @@ export const learningTools = {
     ...does(plannedSkillChange),
   }),
   change_own_settings: writes({
-    offered,
     setting: {
       title: "Change its own settings",
       about: "Changes its name, instructions and skills when someone who can edit it asks.",

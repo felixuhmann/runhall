@@ -88,7 +88,7 @@ async function look({
     const last = await inRecords(async (records) => {
       const { runs, skills, toolRules } = records;
       const agent = await runs.agentOf(runId);
-      if (!agent || !thread?.agent || !(await isDue(records))) {
+      if (!agent || !thread || !(await isDue(records))) {
         return null;
       }
       const allowed = {
@@ -108,7 +108,7 @@ async function look({
         picked: (await runs.thread(conversationId))?.model,
       };
     });
-    if (!last?.picked || !thread?.agent || "refusal" in found) {
+    if (!last?.picked || !thread || "refusal" in found) {
       return;
     }
     const { ask } = found;

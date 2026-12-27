@@ -1,7 +1,7 @@
 import { NEWS_LIMIT } from "@company/shared";
 import type { InboxNews, InboxRequest, Me, Workspace } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { Bell, BellOff, MessagesSquare } from "lucide-react";
+import { Bell, BellOff } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link, useMatch } from "react-router";
 import { ErrorText } from "@/components/feedback";
@@ -107,9 +107,9 @@ function NewsRow({
   return (
     <Row
       to={newsPath(workspaceId, thread.id)}
-      face={latest.agent?.face ?? null}
+      face={latest.agent.face}
       title={describeItem(latest)}
-      about={`${latest.agent?.name ?? "Ask"} · ${thread.name}`}
+      about={`${latest.agent.name} · ${thread.name}`}
       at={latest.at}
     />
   );
@@ -123,8 +123,7 @@ function Row({
   at,
 }: {
   to: string;
-  /** Null for Ask. */
-  face: string | null;
+  face: string;
   title: string;
   about: string;
   at: string;
@@ -143,7 +142,7 @@ function Row({
           />
         }
       >
-        {face === null ? <MessagesSquare aria-hidden /> : <AgentFace face={face} />}
+        <AgentFace face={face} />
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate">{title}</span>
           <span className="flex gap-2 text-xs text-sidebar-foreground/60">

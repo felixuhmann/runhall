@@ -21,10 +21,10 @@ export interface RunKey {
   runId: string;
 }
 
-/** Whose words begin a new run, and the version of the agent it keeps. Null for Ask. */
+/** Whose words begin a new run, and the version of the agent it keeps. */
 interface Work {
   userId: string;
-  version: number | null;
+  version: number;
 }
 
 /** What someone says, under the ID their browser gave it. */
@@ -510,7 +510,7 @@ export function runRecords(
         note,
         picked,
       }: {
-        agent: { id: string; kind: "private" | "public" } | null;
+        agent: { id: string; kind: "private" | "public" };
         isShared: boolean;
         question: string;
         delegateTo: string | null;
@@ -528,7 +528,8 @@ export function runRecords(
             id: conversationId,
             privateTo: isShared ? null : work.userId,
             startedBy: work.userId,
-            ...(agent && { agentId: agent.id, agentKind: agent.kind }),
+            agentId: agent.id,
+            agentKind: agent.kind,
             ...picked,
           },
           skipDuplicates: true,
@@ -552,35 +553,24 @@ export function runRecords(
       return created !== null;
     },
 
-    /**
-     * `model` is null once it was removed, and `agent` for a thread with Ask. One query, because
-     * access that ends between two would make a thread with an agent look like one with Ask.
-     */
+    /** `model` is null once it was removed. */
     thread: async (conversationId: string) => {
       const [found] = await tx.$queryRaw<
         Array<{
           connectionId: string | null;
           model: string | null;
           shared: boolean;
-          agent: { id: string; name: string; face: string; kind: "private" | "public" } | null;
+          agent: { id: string; name: string; face: string; kind: "private" | "public" };
         }>
       >`
         SELECT c."connection_id" AS "connectionId", c."model", c."private_to" IS NULL AS "shared",
-          CASE WHEN a."id" IS NOT NULL
-            THEN json_build_object('id', a."id", 'name', a."name", 'face', a."face", 'kind', c."agent_kind") END AS "agent"
+          json_build_object('id', a."id", 'name', a."name", 'face', a."face", 'kind', c."agent_kind") AS "agent"
         FROM "conversation" c
-        LEFT JOIN "actor" a ON a."workspace_id" = c."workspace_id" AND a."id" = c."agent_id"
+        JOIN "actor" a ON a."workspace_id" = c."workspace_id" AND a."id" = c."agent_id"
         WHERE c."workspace_id" = ${workspaceId}::uuid AND c."id" = ${conversationId}::uuid`;
       return found ? { model: pickedModel(found), shared: found.shared, agent: found.agent } : null;
     },
 
-    askTools: async (runId: string) => {
-      const row = await tx.run.findUniqueOrThrow({
-        where: { workspaceId_id: { workspaceId, id: runId } },
-        select: { connected: true },
-      });
-      return row.connected;
-    },
     /** Only the first worker with a live claim can choose the tools of this run. */
     pinTools: (claim: Claim, connected: Prisma.InputJsonValue) =>
       tx.run.updateMany({
@@ -590,7 +580,7 @@ export function runRecords(
 
     /**
      * Who a run works as, on the version it began with, whose words began it and what time zone
-     * they are in. Undefined for Ask.
+     * they are in. Undefined for whoever cannot open the thread any more.
      */
     agentOf: async (runId: string) => {
       const [found] = await tx.$queryRaw<
@@ -909,14 +899,12 @@ export function runRecords(
      * allowed a call that has not run. Returns whether there is more to do. If the note that the
      * request showed was cleared since, it saves none of its words either.
      */
-    saveStep: async (claim: Claim, step: Step, isAnswer: boolean, note: NoteKey | null) => {
+    saveStep: async (claim: Claim, step: Step, isAnswer: boolean, note: NoteKey) => {
       if (!(await finishStep(claim))) {
         return null;
       }
       const isCleared =
-        note !== null &&
-        step.note !== null &&
-        !(await noteRecords(tx, workspaceId).holds(note, step.note));
+        step.note !== null && !(await noteRecords(tx, workspaceId).holds(note, step.note));
       const isComplete =
         isAnswer &&
         !(await hasAfter(["message", "results", "decided"], claim, step.seen)) &&

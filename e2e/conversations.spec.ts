@@ -3,6 +3,7 @@ import type { Page } from "@playwright/test";
 import { endpoints, isUnderWay } from "../packages/shared/src/index.ts";
 import {
   MODELS,
+  addAgent,
   addPage,
   callApi,
   confirm,
@@ -15,15 +16,18 @@ import {
   workspaceIn,
 } from "./person.ts";
 
-async function ask(page: Page, question: string) {
-  await page.getByRole("link", { name: "Ask", exact: true }).click();
-  await expect(page.getByRole("textbox", { name: "Question", exact: true })).toBeFocused();
+const message = (page: Page) => page.getByRole("textbox", { name: "Message", exact: true });
+
+/** Starts a thread with the agent on this path. */
+async function ask(page: Page, agent: string, question: string) {
+  await page.goto(agent);
+  await expect(message(page)).toBeFocused();
   await page.keyboard.type(question);
   await page.keyboard.press("Enter");
-  await page.waitForURL(/\/brain\/ask\/[^/]+$/u);
+  await page.waitForURL(/\/threads\/[^/]+$/u);
 }
 
-/** Opens what Ask did, for each part of its work. */
+/** Opens what the agent did, for each part of its work. */
 async function openSteps(page: Page) {
   const lines = page.getByRole("button", {
     name: /^(?:Thinking|Searching|Writing|Searched (?:once|\d+ times)|Read \d+ page|Worked)/u,
@@ -41,14 +45,10 @@ test("a member asks, leaves, returns to the answer and opens the page it names",
   await mira.goto(workspace + "/brain");
   await addPage(mira, "Launch plan", "The launch moved because of the supplier.");
 
-  await ana.goto(workspace + "/brain");
-  await ana.getByRole("link", { name: "Ask", exact: true }).click();
-  await ana.getByRole("textbox", { name: "Question", exact: true }).fill(question);
-  await ana.getByRole("button", { name: "Send" }).click();
+  await ana.goto(await addAgent(ana, workspace, "Helper", null));
   await expect(ana.getByRole("alert")).toContainText("Mira Klein owns this workspace");
-  await mira.goto(workspace + "/brain/ask");
-  await mira.getByRole("textbox", { name: "Question", exact: true }).fill("Why?");
-  await mira.getByRole("button", { name: "Send" }).click();
+  await message(ana).fill(question);
+  await mira.goto(await addAgent(mira, workspace, "Helper", null));
   await mira.getByRole("link", { name: "Choose one in Models" }).click();
   await expect(heading(mira, "Models")).toBeVisible();
   await mira.getByRole("button", { name: "Add connection" }).click();
@@ -57,12 +57,13 @@ test("a member asks, leaves, returns to the answer and opens the page it names",
   await mira.getByRole("dialog").getByRole("button", { name: "Add connection" }).click();
   await mira.getByRole("combobox", { name: "Models" }).fill("slow-researcher");
   await mira.getByRole("option", { name: "slow-researcher" }).first().click();
-  await mira.getByRole("combobox", { name: "Default model" }).click();
-  await mira.getByRole("option", { name: "slow-researcher · Scripted" }).click();
-  await expect(
-    mira.getByText("New threads now start on slow-researcher · Scripted."),
-  ).toBeVisible();
+  await expect(mira.getByText("slow-researcher passed its test and is added.")).toBeVisible();
 
+  // Her open window learns of the new model when she sends, and keeps what she typed.
+  await ana.getByRole("button", { name: "Send" }).click();
+  await ana.getByRole("button", { name: "Pick a model" }).click();
+  await ana.getByRole("option", { name: "slow-researcher" }).click();
+  await expect(message(ana)).toHaveValue(question);
   const held = await holdAnswer(question, { until: "Thought 2." });
   await ana.getByRole("button", { name: "Send" }).click();
   await openSteps(ana);
@@ -97,20 +98,20 @@ test("a member asks, leaves, returns to the answer and opens the page it names",
 test("a member starts a thread on another endpoint, and picks again once its model is removed", async ({
   team: { mira, ana, workspace },
 }) => {
-  await pickModel(mira, workspace, "researcher");
+  const model = await pickModel(mira, workspace, "researcher");
   const target = { workspaceId: workspaceIn(workspace), connectionId: crypto.randomUUID() };
   const second = { name: "Second", address: MODELS + "/second", key: null };
   await callApi(mira, endpoints.saveConnection, target, second);
   await callApi(mira, endpoints.addModel, target, { name: "steps-0" });
 
-  await ana.goto(workspace + "/brain/ask");
+  await ana.goto(await addAgent(ana, workspace, "Helper", model));
   await ana.getByRole("button", { name: "Model: researcher" }).click();
   await expect(ana.getByRole("option", { name: /researcher\s*Default/u })).toBeVisible();
   await ana.keyboard.type("steps");
   await expect(ana.getByRole("option", { name: /^Second/u })).toBeVisible();
   await expect(ana.getByRole("option", { name: /^Scripted/u })).toHaveCount(0);
   await ana.keyboard.press("Enter");
-  await ana.getByRole("textbox", { name: "Question", exact: true }).fill("Which endpoint answers?");
+  await message(ana).fill("Which endpoint answers?");
   await ana.keyboard.press("Enter");
   await expect(ana.getByRole("region", { name: "Answer" })).toHaveText("Done after 0 steps.");
   await expect(ana.getByRole("button", { name: /^Model:/u })).toHaveCount(0);
@@ -122,15 +123,13 @@ test("a member starts a thread on another endpoint, and picks again once its mod
   await expect(mira.getByText("steps-0 was removed.")).toBeVisible();
 
   // The open window learns it from the refusal, and keeps what was typed.
-  await ana.getByRole("textbox", { name: "Message", exact: true }).fill("And who decided?");
+  await message(ana).fill("And who decided?");
   await ana.keyboard.press("Enter");
   await expect(ana.getByText("The model of this thread was removed.")).toBeVisible();
-  await expect(ana.getByRole("textbox", { name: "Message", exact: true })).toHaveValue(
-    "And who decided?",
-  );
+  await expect(message(ana)).toHaveValue("And who decided?");
   await ana.getByRole("button", { name: "Pick a model" }).click();
   await ana.getByRole("option", { name: /researcher/u }).click();
-  await ana.getByRole("textbox", { name: "Message", exact: true }).focus();
+  await message(ana).focus();
   await ana.keyboard.press("Enter");
   await expect(ana.getByRole("region", { name: "Answer" }).last()).toHaveText(
     "The pages do not say.",
@@ -140,7 +139,7 @@ test("a member starts a thread on another endpoint, and picks again once its mod
   await mira.getByRole("button", { name: "Remove researcher" }).click();
   await confirm(mira, "Remove model");
   await expect(mira.getByText("researcher was removed.")).toBeVisible();
-  await ana.getByRole("textbox", { name: "Message", exact: true }).fill("And then?");
+  await message(ana).fill("And then?");
   await ana.keyboard.press("Enter");
   await expect(ana.getByText("Mira Klein owns this workspace and can add another")).toBeVisible();
 });
@@ -148,19 +147,19 @@ test("a member starts a thread on another endpoint, and picks again once its mod
 test("a run whose model is removed pauses, and continues with the one picked next", async ({
   team: { mira, ana, workspace },
 }) => {
-  await pickModel(mira, workspace, "researcher");
+  const model = await pickModel(mira, workspace, "researcher");
   const target = { workspaceId: workspaceIn(workspace), connectionId: crypto.randomUUID() };
   const second = { name: "Second", address: MODELS + "/second", key: null };
   await callApi(mira, endpoints.saveConnection, target, second);
   await callApi(mira, endpoints.addModel, target, { name: "steps-2" });
 
-  await ana.goto(workspace + "/brain/ask");
+  await ana.goto(await addAgent(ana, workspace, "Helper", model));
   await ana.getByRole("button", { name: "Model: researcher" }).click();
   await ana.keyboard.type("steps");
   await ana.keyboard.press("Enter");
   const question = `How long? ${newMark()}`;
   const held = await holdAnswer(question, { until: "step 1" });
-  await ana.getByRole("textbox", { name: "Question", exact: true }).fill(question);
+  await message(ana).fill(question);
   await ana.keyboard.press("Enter");
   await expect(ana.getByRole("button", { name: "Stop" })).toBeVisible();
   await callApi(mira, endpoints.removeConnection, target, null);
@@ -174,11 +173,11 @@ test("a run whose model is removed pauses, and continues with the one picked nex
 });
 
 test("Stop keeps the text so far", async ({ solo: { page, workspace } }) => {
-  await pickModel(page, workspace, "slow-researcher");
-  await page.goto(workspace + "/brain");
+  const model = await pickModel(page, workspace, "slow-researcher");
+  const helper = await addAgent(page, workspace, "Helper", model);
   const question = `What is slow? ${newMark()}`;
   await holdAnswer(question, { until: "Thought 3." });
-  await ask(page, question);
+  await ask(page, helper, question);
   await expect(page.getByText("Thought 3.")).toBeVisible();
   await page.getByRole("button", { name: "Stop" }).click();
   await expect(page.getByRole("status")).toContainText("Stopped.");
@@ -191,20 +190,20 @@ test("Stop keeps the text so far", async ({ solo: { page, workspace } }) => {
 test("a person adds messages, continues a paused question and sees what it cost", async ({
   solo: { page, workspace },
 }) => {
-  await pickModel(page, workspace, "steps-4");
+  const model = await pickModel(page, workspace, "steps-4");
+  const helper = await addAgent(page, workspace, "Helper", model);
   const models = await page.context().newPage();
   await models.goto(workspace + "/settings/models");
-  await page.goto(workspace + "/brain");
   const question = `What is long? ${newMark()}`;
   const held = await holdAnswer(question, { until: "step 2" });
-  await ask(page, question);
+  await ask(page, helper, question);
   await openSteps(page);
   // Once the step is saved. Until the next one begins, its line can be there twice for a moment.
   await expect(page.getByText("Searched for “step 1” · no pages")).toBeVisible();
-  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Only this year");
+  await message(page).fill("Only this year");
   await page.getByRole("button", { name: "Send" }).click();
   await expect(page.getByText("Only this year")).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "Message", exact: true })).toHaveValue("");
+  await expect(message(page)).toHaveValue("");
 
   await setBudget(models, "0.0001");
   await expect(models.getByText("The budget is saved.")).toBeVisible();
@@ -213,8 +212,8 @@ test("a person adds messages, continues a paused question and sees what it cost"
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByRole("alert")).toContainText("has used its model budget");
   await setBudget(models, "");
-  await expect(models.getByText("Ask has no monthly budget.")).toBeVisible();
-  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Be brief");
+  await expect(models.getByText("There is no monthly budget.")).toBeVisible();
+  await message(page).fill("Be brief");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("region", { name: "Answer" })).toHaveText("Done after 4 steps.", {
     timeout: 20_000,
@@ -233,9 +232,8 @@ test("a person adds messages, continues a paused question and sees what it cost"
 test("a long question shows every step and where a summary took over", async ({
   solo: { page, workspace },
 }) => {
-  await pickModel(page, workspace, "notes-20-within-1200");
-  await page.goto(workspace + "/brain");
-  await ask(page, "What do the notes say?");
+  const model = await pickModel(page, workspace, "notes-20-within-1500");
+  await ask(page, await addAgent(page, workspace, "Helper", model), "What do the notes say?");
   await expect(page.getByRole("region", { name: "Answer" })).toHaveText("Done after 20 notes.", {
     timeout: 20_000,
   });
@@ -254,21 +252,20 @@ test("a person asks a follow-up, and finds the conversation again", async ({
   const text = "The launch moved because of the supplier. Noor decided. ";
   await mira.goto(workspace + "/brain");
   await addPage(mira, "Launch plan", (text + "\n\n").repeat(12));
-  await pickModel(mira, workspace, "researcher");
+  const model = await pickModel(mira, workspace, "researcher");
 
   const page = ana;
-  await page.goto(workspace + "/brain");
-  await ask(page, "Why did the launch move?");
+  await ask(page, await addAgent(ana, workspace, "Helper", model), "Why did the launch move?");
   const answers = page.getByRole("region", { name: "Answer" });
   await expect(answers).toContainText("The launch moved because of the supplier.");
-  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Who decided that?");
+  await message(page).fill("Who decided that?");
   await page.keyboard.press("Enter");
   await expect(page.getByText("Who decided that?")).toBeInViewport();
   await expect(answers).toHaveCount(2);
   await expect(answers.last()).toContainText("Noor decided.");
   await expect(page.getByText("Used $0.000375.")).toHaveCount(2);
   await expect(page.getByText("Who decided that?")).toBeInViewport();
-  await expect(page.getByRole("textbox", { name: "Message", exact: true })).toHaveValue("");
+  await expect(message(page)).toHaveValue("");
   const address = page.url();
 
   await page.reload();
@@ -279,8 +276,8 @@ test("a person asks a follow-up, and finds the conversation again", async ({
   await page.getByRole("button", { name: "Read Launch plan" }).last().click();
   await expect(page.getByRole("listitem").getByText("Noor decided.").first()).toBeVisible();
 
-  await page.getByRole("link", { name: "New question" }).click();
-  await expect(page.getByRole("textbox", { name: "Question", exact: true })).toBeFocused();
+  await page.getByRole("link", { name: "New message" }).click();
+  await expect(message(page)).toBeFocused();
   await expect(page.getByRole("link", { name: "Why did the launch move?" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Who decided that?" })).toHaveCount(0);
   await page.getByRole("link", { name: "Why did the launch move?" }).click();
@@ -290,12 +287,14 @@ test("a person asks a follow-up, and finds the conversation again", async ({
 test("the list marks what goes on, shows more and fits a narrow screen", async ({
   solo: { page, workspace },
 }) => {
-  await pickModel(page, workspace, "steps-0");
+  const model = await pickModel(page, workspace, "steps-0");
+  const helper = await addAgent(page, workspace, "Helper", model);
   const workspaceId = workspaceIn(workspace);
+  const agentId = helper.split("/").at(-1) ?? "";
   const askNew = async (question: string) => {
     const target = { workspaceId, conversationId: crypto.randomUUID() };
     await callApi(page, endpoints.ask, target, {
-      agentId: null,
+      agentId,
       shared: false,
       question,
       files: [],
@@ -312,14 +311,14 @@ test("the list marks what goes on, shows more and fits a narrow screen", async (
       page,
       endpoints.conversations,
       { workspaceId },
-      { agentId: null, place: "active", after: null },
+      { agentId, place: "active", after: null },
     );
     return conversations.some(({ status }) => isUnderWay(status));
   };
   // The list on the screen asks again only every five seconds.
   await expect.poll(isWorking).toBe(false);
   const links = page.getByRole("navigation", { name: "Your conversations" }).getByRole("link");
-  await page.goto(workspace + "/brain/ask");
+  await page.goto(helper);
   await expect(links).toHaveCount(20);
   await expect(page.getByRole("img", { name: "Working" })).toHaveCount(0);
   // Moves from the part that is not loaded to the top.
@@ -334,11 +333,14 @@ test("the list marks what goes on, shows more and fits a narrow screen", async (
   await expect(links.first()).toContainText("Oldest question");
 
   await pickModel(page, workspace, "refuses-429-for-60");
-  await page.goto(workspace + "/brain/ask");
-  await page.getByRole("textbox", { name: "Question", exact: true }).fill("Will it answer?");
-  await page.keyboard.press("Enter");
+  await page.goto(helper);
+  await page.getByRole("button", { name: "Model: steps-0" }).click();
+  await page.keyboard.type("refuses");
+  await page.getByRole("option", { name: /^refuses-429-for-60/u }).click();
+  await message(page).fill("Will it answer?");
+  await message(page).press("Enter");
   await expect(page.getByRole("status")).toContainText("Trying again");
-  await page.getByRole("link", { name: "New question" }).click();
+  await page.getByRole("link", { name: "New message" }).click();
   await expect(links.first()).toContainText("Will it answer?");
   await expect(links.first()).toHaveAccessibleName(/Working/u);
   await page.reload();
@@ -352,7 +354,8 @@ test("the list marks what goes on, shows more and fits a narrow screen", async (
 });
 
 test("a late response does not hide what happens now", async ({ solo: { page, workspace } }) => {
-  await pickModel(page, workspace, "refuses-429-for-60");
+  const model = await pickModel(page, workspace, "refuses-429-for-60");
+  const helper = await addAgent(page, workspace, "Helper", model);
   // The screen loads the question again when it opens. That gets what the API said at first, late.
   let body = "";
   await page.route(/\/conversations\/[^/]+$/u, async (route) => {
@@ -368,8 +371,17 @@ test("a late response does not hide what happens now", async ({ solo: { page, wo
       body: body.replace("Will it answer?", "This came late."),
     });
   });
-  await page.goto(workspace + "/brain");
-  await ask(page, "Will it answer?");
+  await ask(page, helper, "Will it answer?");
   await expect(page.getByText("This came late.")).toBeVisible();
   await expect(page.getByRole("status")).toContainText("Trying again");
+});
+
+test("the old addresses of Ask lead nowhere", async ({ solo: { page, workspace } }) => {
+  for (const path of ["/brain/ask", `/brain/ask/${crypto.randomUUID()}`]) {
+    await page.goto(workspace + path);
+    await expect(heading(page, "This item is unavailable")).toBeVisible();
+  }
+  await page.goto(workspace + "/inbox");
+  await expect(page.getByRole("link", { name: "Agents", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: /^Ask/u })).toHaveCount(0);
 });

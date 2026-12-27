@@ -1,14 +1,15 @@
 import { randomUUID } from "node:crypto";
 import { endpoints } from "@company/shared";
-import type { Agent, AgentInput, AskModel, CreateAgentInput } from "@company/shared";
+import type { Agent, AgentInput, CreateAgentInput, PickedModel } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { z } from "zod";
 import { agentIn } from "./agent-work.ts";
 import {
-  holdAfter,
   addPage,
   askNew,
   found,
+  helperOf,
+  holdAfter,
   join,
   outcome,
   person,
@@ -45,7 +46,7 @@ async function team(model = "researcher") {
   return { owner, workspaceId, model: await pickModel(owner, workspaceId, model) };
 }
 
-const payroll = (model: AskModel | null): CreateAgentInput => ({
+const payroll = (model: PickedModel | null): CreateAgentInput => ({
   skillIds: [],
   name: "Payroll",
   face: "🧮",
@@ -54,7 +55,7 @@ const payroll = (model: AskModel | null): CreateAgentInput => ({
   access: { kind: "private" },
 });
 
-async function create(maker: Person, workspaceId: string, model: AskModel | null) {
+async function create(maker: Person, workspaceId: string, model: PickedModel | null) {
   const target = { workspaceId, agentId: randomUUID() };
   await maker.ask(endpoints.createAgent, target, payroll(model));
   return target;
@@ -139,17 +140,18 @@ describe.concurrent("a shared agent", () => {
     await expect(ids(alex)).resolves.toEqual([his.conversationId]);
   });
 
-  it("keeps its threads apart from those with Ask", async () => {
+  it("keeps its threads apart from those with another agent", async () => {
     const { workspaceId, model } = await team();
     const target = await create(mira, workspaceId, model);
     const withAgent = await askNew(mira, workspaceId, "Agent?", target.agentId);
-    const withAsk = await askNew(mira, workspaceId, "Ask?");
+    const withOther = await askNew(mira, workspaceId, "Other?");
+    const otherId = await helperOf(mira, workspaceId);
     const { conversations } = await mira.ask(
       endpoints.conversations,
       { workspaceId },
-      { agentId: null, place: "active", after: null },
+      { agentId: otherId, place: "active", after: null },
     );
-    expect(conversations.map(({ id }) => id)).toEqual([withAsk.conversationId]);
+    expect(conversations.map(({ id }) => id)).toEqual([withOther.conversationId]);
     await expect(threadsWith(mira, target)).resolves.toMatchObject([
       { id: withAgent.conversationId },
     ]);
@@ -158,7 +160,7 @@ describe.concurrent("a shared agent", () => {
         mira.call(endpoints.ask, withAgent, {
           files: [],
           skills: [],
-          agentId: null,
+          agentId: otherId,
           shared: false,
           question: "Agent?",
         }),
@@ -312,7 +314,6 @@ describe.concurrent("a run", () => {
     expect(new Set(told).size).toBe(1);
     expect(told[0]).toContain("Version one.");
 
-    // The text around those of an agent has a number that Ask never used for its own.
     const steps = (await stored(workspaceId)).log.filter(({ kind }) => kind === "step");
     expect(steps[0]?.content).toMatchObject({ instructions: 25 });
   });

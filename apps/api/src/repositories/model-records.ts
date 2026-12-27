@@ -49,20 +49,20 @@ export function modelRecords(tx: Transaction, workspaceId: string) {
         select: { name: true },
       }),
 
-    /** Also deletes the pick, if Ask uses this model. */
+    /** Also deletes the pick, if this is the default model. */
     removeModel: (connectionId: string, name: string) =>
       tx.model.deleteMany({ where: { workspaceId, connectionId, name } }),
 
     remove: (id: string) => tx.modelConnection.deleteMany({ where: { workspaceId, id } }),
 
     picked: () =>
-      tx.askModel.findUnique({
+      tx.defaultModel.findUnique({
         where: { workspaceId },
         select: { connectionId: true, model: true },
       }),
 
     pick: (picked: { connectionId: string; model: string }) =>
-      tx.askModel.upsert({
+      tx.defaultModel.upsert({
         where: { workspaceId },
         create: { workspaceId, ...picked },
         update: picked,

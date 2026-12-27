@@ -3,6 +3,7 @@ import { endpoints } from "@company/shared";
 import { expect, it, vi } from "vite-plus/test";
 import {
   addPage,
+  askingHelper,
   found,
   person,
   pickModel,
@@ -33,8 +34,7 @@ it(`answers in ${FAST_MS} ms among ${COUNT} pages and ${COUNT} threads`, async (
     );
   }
   const target = { workspaceId, conversationId: randomUUID() };
-  const asked = { agentId: null, shared: false, question: "Who?", files: [], skills: [] };
-  await owner.ask(endpoints.ask, target, asked);
+  await owner.ask(endpoints.ask, target, await askingHelper(owner, workspaceId, "Who?"));
   await untilRun(owner, target, "complete");
   await untilRead();
   await cloned(target, COUNT);

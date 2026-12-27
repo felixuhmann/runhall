@@ -13,7 +13,7 @@ flowchart LR
     classDef new stroke-width:3px,stroke-dasharray:6 4
 ```
 
-**Change.** An agent works in a separate worker, for as long as the job needs. The database holds every finished step, so a crash, a deploy or a closed browser never loses the work. [Ask](ask.md) is the first user. Public and private agents use the same runs, including their task threads.
+**Change.** An agent works in a separate worker, for as long as the job needs. The database holds every finished step, so a crash, a deploy or a closed browser never loses the work. [Ask](ask.md) was the first user and has [gone away](clearer-workspace.md#without-ask). Public and private agents use the same runs, including their task threads.
 
 **Approved for [Ask](ask.md) on 25 December 2026 and built.** [Questions on a worker](README.md#questions-on-a-worker), [long questions](README.md#long-questions) and [conversations](README.md#conversations) describe how it works. Agents run code on [a computer of their own](agents.md#the-computer), which replaced the [sandbox](agent-runs.md#files-and-code) proposed here. The other later parts are proposals. This design replaces the first Ask design, which ran inside an API request with 8 model requests or 2 minutes. Those numbers had no evidence behind them. The [research](../research/agents.md#how-comparable-products-run-agents) shows what others do.
 
@@ -33,7 +33,7 @@ sequenceDiagram
     A->>D: Mark delivered and append results together
 ```
 
-**Adding a tool.** Put a `reads` or `writes` entry in its family under `services/tools`. Each entry gives its description, input schema, `offered` rule and `run` function. Add a new family once in `registry.ts`. The worker checks `offered` when listing tools and again when carrying out a call. A saved write has the step and call ID. The worker parses it before choosing the lock. A task the agent stops is marked reported together with the receipt. The delivery job still checks the remaining siblings.
+**Adding a tool.** Put a `reads` or `writes` entry in its family under `services/tools`. Each entry gives its description, input schema and `run` function. Add `offered` only when it depends on the run whether the tool is there. Add a new family once in `registry.ts`. The worker checks `offered` when listing tools and again when carrying out a call. A saved write has the step and call ID. The worker parses it before choosing the lock. A task the agent stops is marked reported together with the receipt. The delivery job still checks the remaining siblings.
 
 **Lock order.** Everyone takes locks in this order and skips what they do not need: workspace, thread, agent, rule, then page, note or skill, then place.
 
@@ -243,7 +243,7 @@ The worker’s one operation is “do the next step of this run from what is sav
 
 ## Files and code
 
-Agents that work on spreadsheets, write documents or run code do so on [one computer for each agent](agents.md#the-computer), which replaced the sandbox for each conversation first proposed here. The loop itself stays in the worker, which starts a computer only when a run needs one, so losing the computer does not lose the run. A [long command](README.md#computers-of-agents) gets an ID, and the next worker looks it up instead of starting it again. No keys are inside. Ask reads text pages and has no computer.
+Agents that work on spreadsheets, write documents or run code do so on [one computer for each agent](agents.md#the-computer), which replaced the sandbox for each conversation first proposed here. The loop itself stays in the worker, which starts a computer only when a run needs one, so losing the computer does not lose the run. A [long command](README.md#computers-of-agents) gets an ID, and the next worker looks it up instead of starting it again. No keys are inside.
 
 ## Open
 

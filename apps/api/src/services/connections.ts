@@ -170,12 +170,12 @@ export async function chosenWith(
 
 export function serverAccess(
   accounts: Array<{ name: string; connected: boolean }>,
-  active: Array<string> | null,
+  active: Array<string>,
 ) {
   const access: ServerAccess = new Map();
   for (const { name, connected } of accounts) {
     if (connected) {
-      access.set(name, !active || active.includes(name) ? "ready" : "choose");
+      access.set(name, active.includes(name) ? "ready" : "choose");
     } else if (!access.has(name)) {
       access.set(name, "connect");
     }

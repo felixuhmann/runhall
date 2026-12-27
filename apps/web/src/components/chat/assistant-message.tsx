@@ -16,8 +16,8 @@ import { WorkDone } from "@/components/chat/work-done";
 import { Markdown } from "@/components/markdown";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-import { attachedIn, interruptionOf, nameFor } from "@/lib/ask";
-import type { Authors, ChatMessage, Turn } from "@/lib/ask";
+import { attachedIn, interruptionOf, nameFor } from "@/lib/conversations";
+import type { Authors, ChatMessage, Turn } from "@/lib/conversations";
 import { describeUsed, pauseText } from "@/lib/messages";
 import { useShell } from "@/routes/shell";
 

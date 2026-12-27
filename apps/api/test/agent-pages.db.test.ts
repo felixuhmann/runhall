@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { PAGE_BODY_LENGTH, endpoints } from "@company/shared";
-import type { AgentAccess, AskModel, PageAccessInput } from "@company/shared";
+import type { AgentAccess, PageAccessInput, PickedModel } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { isSamePlan } from "../src/services/agent-pages.ts";
 import type { Selected } from "../src/services/pages.ts";
@@ -71,7 +71,7 @@ const reads = (...roles: Array<string>): AgentAccess => ({
 async function create(
   maker: Person,
   workspaceId: string,
-  model: AskModel,
+  model: PickedModel,
   access: AgentAccess,
   [name, face]: [string, string] = ["Desk", "🧾"],
 ) {

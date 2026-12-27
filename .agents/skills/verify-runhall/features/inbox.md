@@ -23,7 +23,7 @@ Everyone sees in one place what waits for them in the threads they own: question
 
 Preconditions:
 
-- Mira owns the workspace at `$BRAIN`, Ana is a member and nothing waits for either. `ask`, `use_model` from [Ask](ask.md) and `tell` from [Agents](agents.md) run in the same shell. Run `use_model teammate`. Create a public agent named Research and set `Hand work to agents` to `Ask` in its `Tools`. Keep its path in `AGENT`.
+- Mira owns the workspace at `$BRAIN`, Ana is a member and nothing waits for either. `use_model` from [Conversations](conversations.md) and `tell` from [Agents](agents.md) run in the same shell. Run `use_model teammate`. Create a public agent named Research and set `Hand work to agents` to `Ask` in its `Tools`. Keep its path in `AGENT`.
 
 ```sh
 new_thread() { # person, message

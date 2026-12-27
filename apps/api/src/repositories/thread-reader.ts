@@ -6,14 +6,17 @@ export async function threadReader(
   conversationId: string,
 ): Promise<Reader | null> {
   const [thread] = await tx.$queryRaw<
-    Array<{ agentId: string | null; agentKind: string | null; privateTo: string | null }>
+    Array<
+      { agentId: string } & (
+        | { agentKind: "public"; privateTo: string | null }
+        | { agentKind: "private"; privateTo: string }
+      )
+    >
   >`SELECT * FROM thread_reader(${conversationId}::uuid)`;
   if (!thread) {
     return null;
   }
-  const { agentId, agentKind, privateTo } = thread;
-  if (agentId && agentKind === "public") {
-    return { agentId, privateTo };
-  }
-  return privateTo ? { userId: privateTo, signsAs: agentId ?? privateTo } : null;
+  return thread.agentKind === "public"
+    ? { agentId: thread.agentId, privateTo: thread.privateTo }
+    : { userId: thread.privateTo, signsAs: thread.agentId };
 }

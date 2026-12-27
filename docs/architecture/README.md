@@ -20,8 +20,8 @@ The frontend uses React Router, TanStack Query, nuqs, React Hook Form with Zod r
 
 Every screen is built from [shadcn](https://ui.shadcn.com) components in their default theme. They sit unchanged in `apps/web/src/components/ui`, so the shadcn command line can update them. The one exception is the toaster, which is fixed to the light theme. Lint refuses restyling them elsewhere, except in the three parts below. Text is set in Inter and code in JetBrains Mono.
 
-- **The sidebar** in `components/shell` is a rail with one icon for each area, and a panel with what the open area holds. The panel lists pages only in Company brain and conversations only in Ask. In Agents it leads from an open agent to the others and lists its threads, with a lock on those that are Only me and the name of an owner on those of others, while the overview shows all of them. Threads stand under Active, Snoozed and Settled. A checkmark on the row settles one, and its `…` menu has the rest. Connections holds skills, and later the accounts and servers that agents use. It can be resized and closed.
-- **The chat** in `components/chat` runs on [assistant-ui](https://www.assistant-ui.com), which handles scrolling, the composer, Stop and Copy. The conversation from our API stays the only record. `messagesOf` in `lib/ask.ts` turns it into messages.
+- **The sidebar** in `components/shell` is a rail with one icon for each area, and a panel with what the open area holds. The panel lists pages only in Company brain. In Agents it leads from an open agent to the others and lists its threads, with a lock on those that are Only me and the name of an owner on those of others, while the overview shows all of them. Threads stand under Active, Snoozed and Settled. A checkmark on the row settles one, and its `…` menu has the rest. Connections holds skills, and later the accounts and servers that agents use. It can be resized and closed.
+- **The chat** in `components/chat` runs on [assistant-ui](https://www.assistant-ui.com), which handles scrolling, the composer, Stop and Copy. The conversation from our API stays the only record. `messagesOf` in `lib/conversations.ts` turns it into messages.
 - **The page editor** in `components/editor` runs on [Tiptap](https://tiptap.dev) and is ported from [Scribe](https://github.com/felixuhmann/scribe). A page opens in it straight away and stays Markdown in the database. Blocks nobody touched keep their exact text. Command or Control, Shift and P lists every command.
 
 | What a person needs    | Where it always is                                                                    |
@@ -67,7 +67,7 @@ The founder approved building this slice on 25 December 2026. It covers Markdown
 
 **An earlier version can be restored.** That saves its title and text as a new version, never in place of the last one, so what the page said until then stays in the history. It takes the place of the version that was current when someone opened the old one. If a newer one came since, the screen says who saved it and asks again.
 
-**AI helps with writing.** After a pause in typing, the page asks the model of Ask how the text goes on, and Tab takes the suggestion. Ask AI changes a selection as told and shows the change before anything happens. Both send page text to the chosen model and count toward its budget. A request that was cut off is not counted, because no charge was reported. `AI on` below the text turns it off in that browser.
+**AI helps with writing.** After a pause in typing, the page asks the default model how the text goes on, and Tab takes the suggestion. Ask AI changes a selection as told and shows the change before anything happens. Both send page text to the chosen model and count toward its budget. A request that was cut off is not counted, because no charge was reported. `AI on` below the text turns it off in that browser.
 
 **Every workspace has one home page.** It has the same ID as the workspace. The database refuses to restrict it, delete it or give it a parent.
 
@@ -83,7 +83,7 @@ The founder approved building this slice on 25 December 2026. It covers Markdown
 
 **A link to a page can follow its title.** `/page` in the text adds a page below the open one, links to it and opens it. Dropping a page from the sidebar into the text links to it too. That link is stored as `<page:ID>` and shows the title the page has now. A reader without access sees `A page you cannot open` instead. A link with words of its own has `page:` and the page ID as its address. It survives a rename and tells a reader without access nothing beyond the words its author typed.
 
-**A page ends with its relations.** Below the text stand the parent page and the related pages, which are all pages its saved text links to. They are read from the text each time, so nothing is stored twice. Links may go in circles. Ask gets the same two lists when it reads a page. A page the reader cannot open is left out of both.
+**A page ends with its relations.** Below the text stand the parent page and the related pages, which are all pages its saved text links to. They are read from the text each time, so nothing is stored twice. Links may go in circles. An agent gets the same two lists when it reads a page. A page the reader cannot open is left out of both.
 
 **A save names the revision it started from.** If someone saved in between, the second save is refused and the writer keeps their text. Repeating a save that already happened changes nothing.
 
@@ -131,7 +131,7 @@ flowchart LR
 
 ## Model connections
 
-The founder approved this as the first part of [Ask](ask.md) on 25 December 2026. The workspace owner connects model endpoints with their own keys and picks the default model.
+The founder approved this on 25 December 2026 as the first part of [Ask](ask.md), which came before agents. The workspace owner connects model endpoints with their own keys and picks the default model.
 
 **A connection comes first, then its models.** A connection is a name, an endpoint and an API key. The endpoint is asked for its models before the connection is saved, which finds a wrong address and often a wrong key. The owner then chooses from that list, without the models that cannot use tools or write text. An endpoint without a list works too, because any name can be typed.
 
@@ -145,23 +145,23 @@ The founder approved this as the first part of [Ask](ask.md) on 25 December 2026
 
 **Failures come in our own words.** An endpoint’s reply can repeat the key, so the owner sees a reason and the HTTP status, and the reply is dropped.
 
-**Each thread keeps its own model.** A new thread starts on the owner’s default, and anyone who asks can pick another model of any connection. Members see connection names and model names, never an address or a key. The thread stores its model, so a new default leaves existing threads where they are. Writing help on pages always uses the default.
+**Each thread keeps its own model.** The owner’s default is where a new agent starts, and an agent has a model of its own. A new thread starts on the model of its agent, and anyone who writes can pick another one of any connection. Members see connection names and model names, never an address or a key. The thread stores its model, so a new default leaves existing threads where they are. Help with writing on pages always uses the default.
 
 **A removed model is never replaced silently.** Removing a model or its connection clears it from every thread that used it. The thread then says so, a run that needs it pauses for that reason, and the next follow-up or Continue has to name a newly picked model. The workspace lock keeps a removal and a question from passing each other.
 
 ## Questions on a worker
 
-This is the second part of [Ask](ask.md). A member asks a question on the brain page and a separate worker answers it from the pages that member can read. [Agent runs](agent-runs.md) explains the design and what comes later.
+A member writes to an agent, and a separate worker answers. This began as the second part of [Ask](ask.md). [Agent runs](agent-runs.md) explains the design and what comes later.
 
-**Our tables are the record.** `conversation` names who asked and which [agent](README.md#private-agents), if it is not Ask. `run` holds the status, the claim and the reply being written. `event` holds the question and every finished step in order, and is never edited. The question, its run and its job are saved in one transaction. The browser chooses the conversation’s ID, so sending the same question again asks once.
+**Our tables are the record.** `conversation` names who asked and which [agent](README.md#private-agents), and there is no thread without one. A run names the version of the agent it works with. `run` holds the status, the claim and the reply being written. `event` holds the question and every finished step in order, and is never edited. The question, its run and its job are saved in one transaction. The browser chooses the conversation’s ID, so sending the same question again asks once.
 
 **pg-boss only decides which worker tries.** A job holds the workspace, the person and the run, never what was asked. If a worker dies, another one gets the job after 10 to 15 seconds and continues after the last finished step.
 
 **A claim decides who may write.** The claim is the number of the queue’s attempt, and only a later attempt can take a run. Every write names that number and needs a run that is still going. A worker that was frozen, replaced or stopped therefore changes nothing.
 
-**Only the person who asked can read a conversation.** Row-level security shows it to nobody else, including the workspace owner. It belongs to the membership and is deleted with it.
+**Only the person who asked can read a thread with a private agent.** Row-level security shows it to nobody else, including the workspace owner. It belongs to the membership and is deleted with it. Threads with [public agents](README.md#public-agents) can be shared.
 
-**Each tool call checks access again.** `search_pages` and `read_page` call the same page services as the website, as the person who asked. No transaction stays open while the model works.
+**Each tool call checks access again.** `search_pages` and `read_page` call the same page services as the website, as the person who asked or as the public agent. No transaction stays open while the model works.
 
 **The browser follows a stream.** The API looks for news every 300 milliseconds and checks membership each time. All queries of one look see the same moment of the database, so a step never shows both saved and as a draft. It also checks the session before it sends anything. After a lost connection, the browser continues from the last event it saw.
 
@@ -171,9 +171,9 @@ The crash test runs 50 questions of 40 steps each while killing workers at rando
 
 ## Long questions
 
-This is the third part of [Ask](ask.md). A question can take hundreds of steps. The person can steer it, the model keeps an overview, and nothing runs or costs without end.
+This began as the third part of [Ask](ask.md). A question can take hundreds of steps. The person can steer it, the model keeps an overview, and nothing runs or costs without end.
 
-**A message joins the next step.** The person can write while Ask works. The message is saved as an event, the step in progress finishes, and the next one reads it. A message that arrives while the model finishes its answer keeps the run going.
+**A message joins the next step.** The person can write while the agent works. The message is saved as an event, the step in progress finishes, and the next one reads it. A message that arrives while the model finishes its answer keeps the run going.
 
 **A summary replaces older steps for the model only.** Before a request would fill 85% of the model’s window, the model sums up the older steps. Everything the person said stays word for word, and so do the newest steps. The model can read an earlier step again with `read_step`. The screen shows every original step and where each summary took over. A finished step opens to show what the model got from it at the time. The window comes from the endpoint’s list of models. If it gives none, a summary is made when the endpoint says that a request is too long.
 
@@ -189,23 +189,23 @@ This is the third part of [Ask](ask.md). A question can take hundreds of steps. 
 
 ## Conversations
 
-This is the last part of [Ask](ask.md). A person can follow up on an answer, find what they asked before and start again.
+This began as the last part of [Ask](ask.md). A person can follow up on an answer, find what they asked before and start again.
 
 **One box takes everything a person says.** The server decides what it is. It adds the text to a question that is under way, continues a paused one, or asks a follow-up when the last question has ended. Nothing typed is lost because an answer finished a moment earlier. The browser gives each text an ID, so sending it again after a lost connection says it once.
 
 **A follow-up is a new run in the same conversation.** The model gets everything before it, with summaries where they took over. Reasoning and its signatures stay only within the run, the endpoint and the model that wrote them. Earlier answers are sent as their text and tool calls, so another model or endpoint can carry on. Steps, repeated calls and lost workers are counted for each question on its own. One question runs at a time. A new conversation gets nothing from another.
 
-**Earlier conversations are on the Ask screen.** Each has the name of its first question. The latest activity comes first, 20 at a time, with a mark on those that are still working or paused. The order comes from the last event of each conversation, or from the end of a snooze.
+**Earlier threads stand beside their agent.** Each has the name of its first question. The latest activity comes first, 20 at a time, with a mark on those that are still working or paused. The order comes from the last event of each conversation, or from the end of a snooze.
 
-**Thirty questions measure the answers.** An [invented company](../../apps/api/test/questions.ts) of 20 pages answers 20 of them and says nothing about 10. A person reads the report. On 25 December 2026 one real model answered all 20 with the right page linked, and said for all 10 that the pages do not contain it. With word search alone it took 192 steps on DeepSeek V4.1 Flash. With [search by meaning](README.md#search) it takes 118 to 137, and the answers stay right. In one of seven runs, one answer also linked a page that does not exist. To run it, set `QUESTIONS_ADDRESS`, `QUESTIONS_MODEL`, `QUESTIONS_KEY_FILE` and `QUESTIONS_REPORT` and run `pnpm run test:db thirty-questions.db`. It costs about two cents.
+**Thirty questions measure the answers.** An [invented company](../../apps/api/test/questions.ts) of 20 pages answers 20 of them and says nothing about 10. They go to a private agent whose only instruction is “Answer from our pages.” A person reads the report. On 25 December 2026 one real model answered all 20 with the right page linked, and said for all 10 that the pages do not contain it. With word search alone it took 192 steps on DeepSeek V4.1 Flash. With [search by meaning](README.md#search) it takes 118 to 137, and the answers stay right. In one of seven runs, one answer also linked a page that does not exist. To run it, set `QUESTIONS_ADDRESS`, `QUESTIONS_MODEL`, `QUESTIONS_KEY_FILE` and `QUESTIONS_REPORT` and run `pnpm run test:db thirty-questions.db`. It costs about two cents.
 
 ## Private agents
 
-This is the second step of the [plan for agents](agents.md). A member makes an agent with a name, a face, instructions and a default model, talks to it and shares it with teammates. Ask is the same conversation without an agent.
+This is the second step of the [plan for agents](agents.md). A member makes an agent with a name, a face, instructions and a default model, talks to it and shares it with teammates.
 
 **An actor is a person or an agent.** `actor` has one row for each member and each agent of a workspace. Pages, revisions and events name an actor instead of a user. An actor outlives its membership or its agent, so work keeps its author. The name of a person is read from their account, and the name and face of an agent are kept on its actor. The migration gave every existing author an actor, also those who had left.
 
-**A private agent has no access of its own.** Its run works in the scope of the person who wrote to it, with the same checks as Ask. Two people who use one agent can get different answers from the same instructions, and neither sees the threads of the other.
+**A private agent has no access of its own.** Its run works in the scope of the person who wrote to it, with the checks of everything else that person does. Two people who use one agent can get different answers from the same instructions, and neither sees the threads of the other.
 
 **Instructions and the default model make a version.** Versions are only added. The maker always uses the newest one. `agent_share` holds the version of each teammate until they choose **Update**. **What changed** shows them their version beside the newest one first. A run records its version when it begins and keeps it over a lost worker, a pause and Continue. The next run takes the newest version its person has. A new thread takes its model from the same version, or answers `changed_elsewhere` when that moved. A name or face is not part of a version and changes for everyone at once.
 
@@ -265,7 +265,7 @@ An agent has `find_threads`, `read_thread`, `message_thread` and `start_thread`.
 
 ## Pages and notes of agents
 
-This is part of the seventh step of the [plan for agents](agents.md): the [three tools that write](../../apps/api/src/services/tools/writing.ts), what is stored, the rules and the screens. Ask has none of the three.
+This is part of the seventh step of the [plan for agents](agents.md): the [three tools that write](../../apps/api/src/services/tools/writing.ts), what is stored, the rules and the screens.
 
 **An agent is the author of what it writes.** Its page shows its name and face at the top and in the history, as those of any author. A private agent signs as itself too, although it reads and writes with the access of its person. The version names the run it was written in, and from there the thread. `Open thread` stands beside it for those who can open that thread. Nobody else learns that there is one. When the thread is deleted, the page and its author stay.
 
@@ -336,11 +336,11 @@ flowchart LR
 
 **Agents know those that are switched on.** The version of an agent holds skill IDs, never versions of skills, so an edit reaches every agent. `for_all` switches a team skill on for every agent, also later ones. A public agent never gets a Mine skill: saving refuses it, and its runs cannot see one. A shared private agent can have a Mine skill of its maker. It works in the maker’s threads, and the others go on without it. Any agent can find other team skills with `find_skills`.
 
-**One query says which skills a run has.** The list in its instructions, `find_skills` and `load_skill` all read `ofRun`: the versions the run holds, then for an agent all others in use, and one for each name. Ask has only what someone started. `run_skill` pins the switched-on skills when the run begins, and any other at its first use. An edit counts from the next run on, and the thread shows which version each run used. The list in the instructions comes from these rows, so it is the same in every request of a run. It is sorted by name and holds at most 150 skills in about 18,000 characters. Descriptions get shorter first, all to the same length. The instructions say how many are left out.
+**One query says which skills a run has.** The list in its instructions, `find_skills` and `load_skill` all read `ofRun`: the versions the run holds, then for an agent all others in use, and one for each name. `run_skill` pins the switched-on skills when the run begins, and any other at its first use. An edit counts from the next run on, and the thread shows which version each run used. The list in the instructions comes from these rows, so it is the same in every request of a run. It is sorted by name and holds at most 150 skills in about 18,000 characters. Descriptions get shorter first, all to the same length. The instructions say how many are left out.
 
 **The model reads as much as it needs.** `load_skill` returns the instructions and the names of the files, or one file, in parts when it is long. It names a file that is not text and does not show it. A path is looked up among the files of the version, so nothing outside the folder exists. The files also go to the [computer](README.md#computers-of-agents) of the agent, where its scripts run as commands. After a summary, the five skills used last are added again word for word.
 
-**`/` puts the text into the message.** `/name` stays in what the person wrote, and the browser asks for the list again and sends the IDs of the skills it found there. The event stores the text the model got, so a thread stays readable after an edit or an archive. This also works in Ask, which has no skills of its own, and for skills the agent does not have. It is a message like any other, so it brings back a snoozed or settled thread. If one of its skills is gone, nothing is saved and the thread stays where it is. Lists and the inbox show what the person wrote, never the text of the skill.
+**`/` puts the text into the message.** `/name` stays in what the person wrote, and the browser asks for the list again and sends the IDs of the skills it found there. The event stores the text the model got, so a thread stays readable after an edit or an archive. This also works for skills the agent does not have. It is a message like any other, so it brings back a snoozed or settled thread. If one of its skills is gone, nothing is saved and the thread stays where it is. Lists and the inbox show what the person wrote, never the text of the skill.
 
 **A task has the skills of the agent that does it.** What someone starts with `/` belongs to that message: `@Finance /weekly-report` gives both to the first agent, and Finance gets only the words it is sent and its own skills. The same holds for a thread that an agent [writes into or starts](README.md#threads-are-found-and-written-to), and a `/name` in its words starts nothing. When results wake an agent, its new run takes over the skills and versions of the run that handed over, because it goes on with the same request. A decision on a card does the same with the skills of the run that asked. The next message of a person begins afresh. `list_agents` says nothing about skills.
 
@@ -471,7 +471,7 @@ Start with one question two teammates can answer from shared company memory. Thi
 
 1. **Workspace access.** Use Better Auth, create a company and invite a second person. Give the founder a second workspace. Verify membership on every request and keep two tabs in their respective workspaces. Cover [switching](../requirements/team.md#team-9-create-and-switch-workspaces) and [isolation](../requirements/team.md#team-11-keep-workspaces-isolated) before storing company content.
 2. **Shared evidence.** Save a versioned Markdown page explaining why a launch moved from May 4 to May 11. Use the same title with a different date in the second workspace. Apply [page restrictions](../requirements/team.md#team-5-add-finer-read-permissions) before retrieval. Start with PostgreSQL text search and retain source passages and revisions for citations.
-3. **Ask the Brain.** The [plan](ask.md) is approved. All four parts are built, [model connections](README.md#model-connections), [questions on a worker](README.md#questions-on-a-worker), [long questions](README.md#long-questions) and [conversations](README.md#conversations). It runs on durable [agent runs](agent-runs.md). The second person asks [why the launch moved](../requirements/company-brain.md#mem-2-ask-for-a-reason), opens the exact source and [asks a follow-up](../requirements/company-brain.md#mem-13-ask-the-brain-in-conversation). Use a workspace-funded provider and a deterministic test substitute. Test again after editing the page, restricting access and revoking membership. The next answer must use current permitted evidence or state what is missing. Verify no private passage entered the model request, response or citation.
+3. **Ask the brain.** All four parts of the [plan](ask.md) are built, [model connections](README.md#model-connections), [questions on a worker](README.md#questions-on-a-worker), [long questions](README.md#long-questions) and [conversations](README.md#conversations). It runs on durable [agent runs](agent-runs.md). Ask itself has [gone away](clearer-workspace.md#without-ask), and a person now asks an agent. The second person asks [why the launch moved](../requirements/company-brain.md#mem-2-ask-for-a-reason), opens the exact source and [asks a follow-up](../requirements/company-brain.md#mem-13-ask-the-brain-in-conversation). Use a workspace-funded provider and a deterministic test substitute. Test again after editing the page, restricting access and revoking membership. The next answer must use current permitted evidence or state what is missing. Verify no private passage entered the model request, response or citation.
 
 Use [NFR-01 and NFR-02](../NON_FUNCTIONAL.md#nfr-01-workspace-isolation) on the implemented surfaces with two browser sessions. Add the agent decision loop once the evidence path works. This workflow needs no personal subscription, desktop release, transcription vendor or workflow engine.
 
@@ -539,7 +539,7 @@ Before shipping, test a laptop disconnect immediately after a customer email was
 
 ## Owners, snooze and settle
 
-This is the sixth step of the [plan for agents](agents.md). It works for every thread, also with Ask and private agents, where only one person is in it.
+This is the sixth step of the [plan for agents](agents.md). It works for every thread, also with a private agent, where only one person is in it.
 
 **A thread stands in one place for everyone in it.** It is active, snoozed until a time or settled. The line above the thread says who snoozed or settled it, and anyone who can write in it can change that. Settle is only on its row in the sidebar, as a checkmark. Snoozing and settling show **Undo**, which puts the thread back where it was, also into an earlier snooze.
 
@@ -678,7 +678,7 @@ Proposed design — bundle the web client in an isolated renderer. Expose a narr
 ## Decisions deliberately left open
 
 - **Accounts.** Decide who may register on a public installation and how an operator recovers access without email. See the [foundation record](../meetings/2026-12-25/decisions.md#foundation-slice).
-- **Execution.** The hosted worker is [our own loop on the Vercel AI SDK](../meetings/2026-12-25/decisions.md#agent-runtime). The approved [agent runs](agent-runs.md) design keeps every step in PostgreSQL and is built for Ask. How agents that write outside Runhall confirm their effects, and whether hosted agents get a sandbox, is still open.
+- **Execution.** The hosted worker is [our own loop on the Vercel AI SDK](../meetings/2026-12-25/decisions.md#agent-runtime). The approved [agent runs](agent-runs.md) design keeps every step in PostgreSQL and is built. How agents that write outside Runhall confirm their effects, and whether hosted agents get a sandbox, is still open.
 - **Search.** It has [words and meaning](README.md#search), measured on a labeled set. Filters, a graph database and a reranker are open. Two small rerankers [brought little](../meetings/2026-12-27/search.md#what-was-chosen-and-what-was-not).
 - **Desktop and audio.** Verify minimum macOS and Electron versions, signed packaging, supported browser inputs and transcription service retention before advertising compatibility.
 - **Landing page.** Deferred. No marketing workspace.

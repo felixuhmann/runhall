@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { endpoints } from "@company/shared";
-import type { AskModel, CreateAgentInput } from "@company/shared";
+import type { CreateAgentInput, PickedModel } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
 import {
   addPage,
+  askNew,
   found,
   holdAnswer,
   join,
@@ -80,7 +81,7 @@ async function team() {
   const create = async (
     name: string,
     access: CreateAgentInput["access"] = { kind: "public", reads: [], edits: [] },
-    picked: AskModel | null = model,
+    picked: PickedModel | null = model,
   ) => {
     const agentId = randomUUID();
     await owner.ask(
@@ -705,21 +706,14 @@ describe("the search", () => {
   it("finds the beginning of an answer that is very long", async () => {
     const workspaceId = await found(owner);
     await pickModel(owner, workspaceId, "writes-at-length");
-    const target = { workspaceId, conversationId: randomUUID() };
-    await owner.ask(endpoints.ask, target, {
-      files: [],
-      skills: [],
-      agentId: null,
-      shared: false,
-      question: "Write.",
-    });
+    const target = await askNew(owner, workspaceId, "Write.");
     const { events } = await untilRun(owner, target, "complete");
     const answer = events.at(-1);
     expect(Buffer.byteLength(answer?.kind === "step" ? answer.text : "")).toBeGreaterThan(
       1_000_000,
     );
     await expect(threadsWith(owner, workspaceId, "foreword")).resolves.toMatchObject([
-      { id: target.conversationId, agent: null },
+      { id: target.conversationId, agent: { name: "Helper" } },
     ]);
     await expect(threadsWith(owner, workspaceId, '"afterword"')).resolves.toEqual([]);
   });

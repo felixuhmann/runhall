@@ -132,7 +132,7 @@ const audiences = [
   {
     value: "mine",
     title: "Mine",
-    text: "Only you see it. It works in your own threads with Ask and with private agents, never with a public agent.",
+    text: "Only you see it. It works in your own threads with private agents, never with a public agent.",
   },
 ] as const;
 

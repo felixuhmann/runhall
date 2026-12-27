@@ -212,7 +212,7 @@ async function wake(
     return;
   }
   const thread = await runs.thread(conversationId);
-  const [agent] = thread?.agent ? await records.agents.usable(thread.agent.id) : [];
+  const [agent] = thread ? await records.agents.usable(thread.agent.id) : [];
   if (!agent) {
     throw new Problem("not_found");
   }

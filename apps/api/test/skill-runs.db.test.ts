@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { endpoints } from "@company/shared";
-import type { AskModel, Conversation } from "@company/shared";
+import type { Conversation, PickedModel } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
-import { askNew, outcome, problem, read, untilRun, work } from "./harness.ts";
+import { askingHelper, askNew, outcome, problem, read, untilRun, work } from "./harness.ts";
 import type { Person, Target } from "./harness.ts";
 import {
   addAgent,
@@ -22,7 +22,7 @@ import {
 let mira: Person;
 let jay: Person;
 let workspaceId: string;
-let model: AskModel;
+let model: PickedModel;
 
 beforeAll(async () => {
   ({ mira, jay, workspaceId, model } = await skillTeam());
@@ -264,19 +264,9 @@ describe("the skills of a run", () => {
     const { skillId } = await addSkill(mira, workspaceId, name, {
       files: { "a.md": "Say “By the team”." },
     });
-    for (const agentId of [null, await addAgent(jay, workspaceId, model)]) {
-      const question = `load ${name} file a.md for ${unique()}`;
-      const target = await askNew(jay, workspaceId, question, agentId, [skillId]);
-      expect(answerIn(await answered(jay, target))).toContain("By the team");
-    }
-  });
-
-  it("are in Ask only those that someone started", async () => {
-    const [started, other] = [unique(), unique()];
-    const { skillId } = await addSkill(jay, workspaceId, started, { isMine: true });
-    await addSkill(jay, workspaceId, other, { isMine: true, body: "Say “Not started”." });
-    const target = await askNew(jay, workspaceId, `load ${other}`, null, [skillId]);
-    expect(answerIn(await answered(jay, target))).toContain(`There is no skill named ${other}`);
+    const question = `load ${name} file a.md for ${unique()}`;
+    const target = await askNew(jay, workspaceId, question, undefined, [skillId]);
+    expect(answerIn(await answered(jay, target))).toContain("By the team");
   });
 
   it("can be read when the first one joins a run that began without any", async () => {
@@ -350,30 +340,28 @@ describe("finding a skill", () => {
 });
 
 describe("starting a skill with /", () => {
-  it("gives the model its text after the words, also in Ask and when it is not switched on", async () => {
+  it("gives the model its text after the words, also when it is not switched on", async () => {
     const name = unique();
     const skill = await addSkill(mira, workspaceId, name, {
       body: "Say “By the book”.",
       files: { "a.md": "A" },
     });
-    for (const agentId of [null, await addAgent(jay, workspaceId, model)]) {
-      const question = "For June " + unique();
-      const target = await askNew(jay, workspaceId, question, agentId, [skill.skillId]);
-      const thread = await answered(jay, target);
-      expect(answerIn(thread)).toContain("By the book");
-      expect(thread[0]).toMatchObject({
-        skills: [{ id: skill.skillId, name, version: 1 }],
-      });
-      const content = String(requestsOf(question)[0]?.messages.at(-1)?.content);
-      expect(content.indexOf(question)).toBeLessThan(content.indexOf(`<skill name="${name}"`));
-      expect(content).toContain("- a.md (1 bytes)");
-    }
+    const question = "For June " + unique();
+    const target = await askNew(jay, workspaceId, question, undefined, [skill.skillId]);
+    const thread = await answered(jay, target);
+    expect(answerIn(thread)).toContain("By the book");
+    expect(thread[0]).toMatchObject({
+      skills: [{ id: skill.skillId, name, version: 1 }],
+    });
+    const content = String(requestsOf(question)[0]?.messages.at(-1)?.content);
+    expect(content.indexOf(question)).toBeLessThan(content.indexOf(`<skill name="${name}"`));
+    expect(content).toContain("- a.md (1 bytes)");
   });
 
   it("keeps the text it started with when the skill changes, and takes the new one next time", async () => {
     const name = unique();
     const skill = await addSkill(mira, workspaceId, name, { body: "Say “One”." });
-    const target = await askNew(jay, workspaceId, "Go " + unique(), null, [skill.skillId]);
+    const target = await askNew(jay, workspaceId, "Go " + unique(), undefined, [skill.skillId]);
     expect(answerIn(await answered(jay, target))).toContain("One");
     await edit(mira, skill, "Say “Two”.");
     const text = "Again " + unique();
@@ -401,13 +389,7 @@ describe("starting a skill with /", () => {
     await answered(jay, known);
     for (const { skillId } of [hidden, archived]) {
       const target = { workspaceId, conversationId: randomUUID() };
-      const input = {
-        question: "Go",
-        shared: false,
-        agentId: null,
-        files: [],
-        skills: [skillId],
-      };
+      const input = { ...(await askingHelper(jay, workspaceId, "Go")), skills: [skillId] };
       await expect(outcome(jay.call(endpoints.ask, target, input))).resolves.toEqual(
         problem(409, "skill_gone"),
       );
@@ -445,13 +427,7 @@ describe("starting a skill with /", () => {
   it("answers a repeated message once, with the text it had", async () => {
     const skill = await addSkill(mira, workspaceId, unique());
     const target = { workspaceId, conversationId: randomUUID() };
-    const input = {
-      question: "Go",
-      shared: false,
-      agentId: null,
-      files: [],
-      skills: [skill.skillId],
-    };
+    const input = { ...(await askingHelper(jay, workspaceId, "Go")), skills: [skill.skillId] };
     await jay.ask(endpoints.ask, target, input);
     await edit(mira, skill, "Changed");
     await mira.ask(endpoints.archiveSkill, skill, null);

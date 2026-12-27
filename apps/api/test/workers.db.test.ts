@@ -180,9 +180,9 @@ describe("a worker process", () => {
     await say(owner, target, "Zanzibar once more");
     await untilRun(owner, target, "complete");
 
-    await pickModel(owner, workspaceId, "notes-15-within-1200", {
+    await pickModel(owner, workspaceId, "notes-15-within-1500", {
       key: MODEL_KEY,
-      contextWindow: 1200,
+      contextWindow: 1500,
     });
     const long = await askNew(owner, workspaceId, question);
     await say(owner, long, "And Zanzibar");
@@ -193,7 +193,7 @@ describe("a worker process", () => {
     expect(worker.printed()).toContain("Working on a run failed");
     for (const text of [worker.printed(), failed, JSON.stringify(await jobs())]) {
       expect(text).not.toMatch(
-        /Zanzibar|Quillfeather|sk-scripted|You answer questions|Took everything|violates check constraint/u,
+        /Zanzibar|Quillfeather|sk-scripted|Answer from our pages|Took everything|violates check constraint/u,
       );
     }
   });
