@@ -86,7 +86,10 @@ it.each<[string, RunEvent, string]>([
   "puts it before the summary that replaced %s, or before the words left of it",
   (_, first, next) => {
     const events: Array<RunEvent> = [
-      { kind: "question", content: { text: "Earlier", by: JAY, for: null, delegateTo: null, skills: [] } },
+      {
+        kind: "question",
+        content: { text: "Earlier", by: JAY, for: null, delegateTo: null, skills: [] },
+      },
       first,
       search("one"),
       search("two"),

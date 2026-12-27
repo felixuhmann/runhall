@@ -306,7 +306,8 @@ it(
     await owner.ask(
       endpoints.createAgent,
       { workspaceId, agentId },
-      { skillIds: [],
+      {
+        skillIds: [],
         name: "Research",
         model,
         instructions: "Prepare the report.",
