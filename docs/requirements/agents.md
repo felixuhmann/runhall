@@ -208,6 +208,6 @@ As a member, I want to show an agent a task once in its browser so I get a draft
 1. In the computer panel I choose **Teach a task** and do the task. I see how long it has recorded and how many actions. **Done** makes the draft. **Cancel** keeps nothing.
 2. A recording ends after 10 minutes. It also ends when I hand back the computer or leave it alone for five minutes. If I do not choose **Done** within the next five minutes, it is gone.
 3. The recording says what I did in the words on the page, such as the name of a button or field. It has no pictures.
-4. What I type into fields for passwords, sign-in codes and cards is never recorded, sent to the model or stored. If a page repeats it, the recording leaves it out there too. The draft says where a person has to take over.
+4. Before I record, Runhall says what **Done** sends to the model: the pages I open, what I click and type, and text from the last page. What I type into fields that it recognises as passwords, sign-in codes or cards is never recorded, sent to the model or stored. If a page repeats it, the recording leaves it out there too. It says that it can miss a field. The draft says where a person has to take over.
 5. The draft says what the task needs, its steps and how to tell that it worked. Runhall may ask me one question first, and I can skip it.
 6. I see the draft beside what I did and can change it. Only I can see both. **Save** makes it a skill. After **Save** or **Discard**, and at the latest after a day, the recording is deleted.

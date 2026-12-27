@@ -112,9 +112,10 @@ export function Teach({
       ) : canStart ? (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="max-w-prose text-muted-foreground">
-            Show a task once in the browser and get a draft skill from it. Runhall records the pages
-            you open, what you click and what you type, except in fields for passwords, codes and
-            cards.
+            Show a task once in the browser and get a draft skill from it. Done sends the pages you
+            open, what you click and type, and text from the last page to the model of this thread.
+            Runhall leaves out passwords, codes and cards but can miss a field, so sign in first and
+            show no secrets.
           </p>
           <PendingButton
             icon={Circle}
