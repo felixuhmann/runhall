@@ -17,11 +17,14 @@ export default function Picture({
   control,
   small = false,
   leave,
+  next,
 }: {
   conversationId: string;
   control: boolean;
   small?: boolean;
   leave?: () => void;
+  /** The button that `leave` goes to. */
+  next?: string;
 }) {
   const {
     workspace: { id: workspaceId },
@@ -166,7 +169,7 @@ export default function Picture({
       ) : null}
       {control ? (
         <p className="hidden text-xs text-muted-foreground peer-focus-within/picture:block">
-          Press Esc twice to reach Hand back.
+          Press Esc twice to reach {next}.
         </p>
       ) : null}
       {control && state === "live" ? (

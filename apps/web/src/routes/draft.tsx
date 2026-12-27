@@ -316,7 +316,7 @@ function DraftForm({
   });
   return (
     <>
-      <p>Check the steps against what you did before you save.</p>
+      <p className="text-sm">Check the steps against what you did before you save.</p>
       <SkillForm
         values={values}
         isLocked={save.isPending}

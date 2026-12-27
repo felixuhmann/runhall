@@ -482,6 +482,7 @@ python3 -m http.server 8809 --bind 127.0.0.1`;
 
   await expect(recorded).toContainText("1 action");
   await expect(screen.locator("canvas")).toBeFocused();
+  await expect(screen.getByText("Press Esc twice to reach Done.")).toBeVisible();
   await mira.keyboard.type("Joy");
   await mira.keyboard.press("Tab");
   // Goes back to correct the name.

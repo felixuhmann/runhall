@@ -327,6 +327,7 @@ function Controls({
             conversationId={conversationId}
             control={control}
             leave={() => handBack.current?.focus()}
+            next={recording ? "Done" : "Hand back"}
           />
         </Suspense>
       ) : null}
