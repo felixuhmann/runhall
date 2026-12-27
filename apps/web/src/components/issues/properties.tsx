@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
+import { LabelPicker } from "@/components/issues/labels";
 import {
   AssigneePicker,
   DuePicker,
@@ -11,9 +12,8 @@ import {
   StatusPicker,
 } from "@/components/issues/pickers";
 import type { PickerProps } from "@/components/issues/pickers";
-import { call, codeOf } from "@/lib/api";
-import { describeConflict } from "@/lib/issues";
-import { explain } from "@/lib/messages";
+import { call } from "@/lib/api";
+import { describeRefusal } from "@/lib/issues";
 import { issueQuery, useIssueChange } from "@/lib/queries";
 import { useShell } from "@/hooks/use-shell";
 
@@ -24,7 +24,6 @@ export function Properties({ issue }: { issue: Issue }) {
     <section aria-label="Properties" className="grid content-start gap-1">
       <Property
         label="Status"
-        property="status"
         issue={issue}
         value={issue.status}
         change={(from, to) => ({ property: "status", from, to })}
@@ -33,7 +32,6 @@ export function Properties({ issue }: { issue: Issue }) {
       </Property>
       <Property
         label="Priority"
-        property="priority"
         issue={issue}
         value={issue.priority}
         change={(from, to) => ({ property: "priority", from, to })}
@@ -42,7 +40,6 @@ export function Properties({ issue }: { issue: Issue }) {
       </Property>
       <Property
         label="Assignee"
-        property="assignee"
         issue={issue}
         value={assignee?.userId ?? null}
         change={(from, to) => ({ property: "assignee", from, to })}
@@ -51,12 +48,23 @@ export function Properties({ issue }: { issue: Issue }) {
       </Property>
       <Property
         label="Due"
-        property="due"
         issue={issue}
         value={issue.dueOn}
         change={(from, to) => ({ property: "due", from, to })}
       >
         {(props) => <DuePicker {...props} />}
+      </Property>
+      <Property
+        label="Labels"
+        issue={issue}
+        value={issue.labelIds}
+        change={(from, to) => ({
+          property: "label",
+          from: from.find((id) => !to.includes(id)) ?? null,
+          to: to.find((id) => !from.includes(id)) ?? null,
+        })}
+      >
+        {(props) => <LabelPicker {...props} labels={issue.labels} />}
       </Property>
     </section>
   );
@@ -69,14 +77,12 @@ export function Properties({ issue }: { issue: Issue }) {
  */
 function Property<Value>({
   label,
-  property,
   issue,
   value,
   change,
   children,
 }: {
   label: string;
-  property: ChangeIssueInput["property"];
   issue: Issue;
   value: Value;
   change: (from: Value, to: Value) => ChangeIssueInput;
@@ -92,20 +98,18 @@ function Property<Value>({
       isShown.current = false;
     };
   }, []);
-  const describe = (problem: Error, { activity }: Issue) =>
-    codeOf(problem) === "changed_elsewhere"
-      ? describeConflict(property, activity)
-      : explain(problem);
+  const describe = (problem: Error, { from, to }: { from: Value; to: Value }, now: Issue) =>
+    describeRefusal(problem, change(from, to), now.activity);
   const { mutate, reset, variables, isPending, error } = useIssueChange(
     workspace.id,
     issue.number,
     ({ from, to }: { from: Value; to: Value }) =>
       call(endpoints.changeIssue, target, change(from, to)),
-    (problem) => {
+    (problem, sent) => {
       if (!isShown.current) {
         const now = client.getQueryData(issueQuery(workspace.id, target.number).queryKey) ?? issue;
         const key = issueKey(workspace.issuePrefix, issue.number);
-        toast.error(`${key}: ${describe(problem, now)}`);
+        toast.error(`${key}: ${describe(problem, sent, now)}`);
       }
     },
   );
@@ -128,7 +132,7 @@ function Property<Value>({
       </div>
       {error ? (
         <p role="alert" className="text-sm text-destructive wrap-anywhere">
-          {describe(error, issue)}
+          {describe(error, variables, issue)}
         </p>
       ) : null}
     </div>

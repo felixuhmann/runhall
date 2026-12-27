@@ -1,11 +1,13 @@
 import { endpoints } from "@company/shared";
 import type {
   ApplySkillUpdateInput,
+  ChangeIssueInput,
   Conversation,
   ConversationsInput,
   InboxRequest,
   Issue,
   IssueList,
+  IssueSummary,
   Me,
   SkillSummary,
   SpendingInput,
@@ -19,6 +21,7 @@ import {
   keepPreviousData,
   queryOptions,
   useMutation,
+  useMutationState,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
@@ -27,7 +30,7 @@ import { call, codeOf, reasonOf, signIn, verifyEmail } from "./api.ts";
 import { mergeResponse } from "./conversations.ts";
 import { withoutSeen } from "./inbox.ts";
 import type { Seen } from "./inbox.ts";
-import { mergeIssues, sinceOf } from "./issues.ts";
+import { describeRefusal, mergeIssues, sinceOf } from "./issues.ts";
 import { mergeRequests } from "./requests.ts";
 
 const meKey = ["me"];
@@ -124,6 +127,8 @@ export const trashQuery = (workspaceId: string) =>
     queryFn: ({ signal }) => call(endpoints.trash, { workspaceId }, null, signal),
   });
 
+const issueKeyOf = (workspaceId: string) => [...workspaceKey(workspaceId), "issue"];
+
 /** Every issue in its short form. After the first time it loads only what changed. */
 export const issuesQuery = (workspaceId: string) =>
   queryOptions({
@@ -140,7 +145,7 @@ export const issuesQuery = (workspaceId: string) =>
 /** Also asks again after it went to Trash, so that it opens once someone restores it. */
 export const issueQuery = (workspaceId: string, number: string) =>
   queryOptions({
-    queryKey: [...workspaceKey(workspaceId), "issue", number],
+    queryKey: [...issueKeyOf(workspaceId), number],
     queryFn: ({ signal }) => call(endpoints.issue, { workspaceId, number }, null, signal),
     refetchInterval: 5000,
   });
@@ -201,7 +206,7 @@ export function useIssueChange<Input>(
   number: number,
   mutationFn: (input: Input) => Promise<Issue>,
   /** Runs also when the screen is gone, and once the issue has loaded again. */
-  onRefused?: (error: Error) => void,
+  onRefused?: (error: Error, input: Input) => void,
 ) {
   const client = useQueryClient();
   const current = issueQuery(workspaceId, String(number));
@@ -211,14 +216,99 @@ export function useIssueChange<Input>(
     onSuccess: () => {
       void client.invalidateQueries(issuesQuery(workspaceId));
     },
-    onError: async (error) => {
+    onError: async (error, input) => {
       if (codeOf(error)) {
         // Also when its screen is gone, because the reason stands in the activity.
         await client.invalidateQueries({ queryKey: current.queryKey, refetchType: "all" });
       }
-      onRefused?.(error);
+      onRefused?.(error, input);
     },
   });
+}
+
+const reloadIssues = (client: QueryClient, workspaceId: string) =>
+  Promise.all([
+    client.invalidateQueries(issuesQuery(workspaceId)),
+    client.invalidateQueries({ queryKey: issueKeyOf(workspaceId) }),
+  ]);
+
+/** What someone asks of one issue in a list. `issue` is what they saw. */
+export interface IssueEdit {
+  issue: IssueSummary;
+  input: ChangeIssueInput | "trash";
+}
+export interface RefusedEdit {
+  issue: IssueSummary;
+  reason: string;
+}
+
+const isEdits = (sent: unknown): sent is Array<IssueEdit> => Array.isArray(sent);
+
+const EDITS_AT_ONCE = 6;
+
+/**
+ * Changes one issue or many, each alone. Gives back those that were refused and why, once the list
+ * shows how all of them stand. Whatever comes after waits for it.
+ */
+export function useIssueEdits(workspaceId: string) {
+  const client = useQueryClient();
+  const mutationKey = [...workspaceKey(workspaceId), "issue-edits"];
+  const send = async ({ issue: { number }, input }: IssueEdit): Promise<string | null> => {
+    const target = { workspaceId, number: String(number) };
+    try {
+      await (input === "trash"
+        ? call(endpoints.trashIssue, target, null)
+        : call(endpoints.changeIssue, target, input));
+      return null;
+    } catch (error) {
+      const activity =
+        codeOf(error) === "changed_elsewhere"
+          ? await call(endpoints.issue, target, null).then(
+              (issue) => issue.activity,
+              () => [],
+            )
+          : [];
+      return describeRefusal(
+        error instanceof Error ? error : new Error("Unknown"),
+        input,
+        activity,
+      );
+    }
+  };
+  const { mutateAsync } = useMutation({
+    mutationKey,
+    scope: { id: mutationKey.join(" ") },
+    mutationFn: async (edits: Array<IssueEdit>): Promise<Array<RefusedEdit>> => {
+      const waiting = edits.values();
+      const refused: Array<RefusedEdit> = [];
+      const work = async () => {
+        for (const edit of waiting) {
+          const reason = await send(edit);
+          if (reason !== null) {
+            refused.push({ issue: edit.issue, reason });
+          }
+        }
+      };
+      await Promise.all(Array.from({ length: EDITS_AT_ONCE }, work));
+      return refused;
+    },
+    onSettled: () => reloadIssues(client, workspaceId),
+  });
+  const running = useMutationState({
+    filters: { mutationKey, status: "pending" },
+    select: ({ state }) =>
+      isEdits(state.variables) ? state.variables.map(({ issue }) => issue.id) : [],
+  });
+  return { send: mutateAsync, running: new Set(running.flat()) };
+}
+
+/** Creates, renames or deletes a label. Every list and issue that is open shows it afterwards. */
+export function useLabelChange<Output, Input>(
+  workspaceId: string,
+  mutationFn: (input: Input) => Promise<Output>,
+) {
+  const client = useQueryClient();
+  return useMutation({ mutationFn, onSettled: () => reloadIssues(client, workspaceId) });
 }
 
 export const searchQuery = (workspaceId: string, query: string) =>
