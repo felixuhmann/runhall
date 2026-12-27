@@ -185,3 +185,16 @@ As a member, I want to see the commands of an agent and stop them so I know what
 3. Stop ends every command of the thread and of the tasks below it, also of finished ones, and leaves those of other threads alone.
 4. A command runs once, also when a worker of Runhall is lost in the middle. When nobody can say what it did, the thread says so and it is not run again.
 5. The settings of an agent have Run commands and Attach files on On, Ask or Off, and both start on On. With Ask, the card shows the command exactly as it will run.
+
+## AGENT-16 Use websites and take over the screen
+
+Draft · First · [Source](../meetings/2026-12-26/decisions.md#agent)
+
+As a member, I want to watch an agent use a website and sign in myself so I can keep a password out of the chat.
+
+1. The agent can open and read a website, fill in a form and use a button. Each thread has its own tab and downloads. A model that can read pictures can also look at the page and use the desktop. The model settings say which it can do.
+2. Each of these tools starts on On. I can set it to Ask or Off. When asked, I can see what the action will do. If an action might already have happened, the agent is told to check.
+3. I see a small live picture while the agent works. I can open the screen beside the thread, also on a phone. Losing access to the thread ends the picture.
+4. Anyone who can write in the thread can take over. When two people try, one gets control and the other sees who has it. A public agent warns me that everyone who uses it can use accounts I sign in to.
+5. The agent can ask me to take over with a card that explains why and opens the computer. During takeover only I see the screen. My clicks and typing stay out of the thread, the model’s input and the recording.
+6. I hand back the computer or it goes back after five minutes without a click or a keypress, even if I close my laptop. The agent that asked goes on. Sign-ins survive sleep.
