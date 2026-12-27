@@ -62,7 +62,7 @@ async function binding(scope: ToolOwner, visitor = owner) {
   const saved = await server(visitor);
   return {
     owner: scope,
-    fromAgentId: scope.kind === "agent" ? scope.agentId : null,
+    returnTo: `/w/${workspaceId}/connections/servers`,
     revision: saved.accounts.find((item) => item.owner.kind === scope.kind)?.revision ?? null,
   };
 }
@@ -229,18 +229,18 @@ it("refuses stale grants, changed definitions and revoked overrides until explic
 async function discover(
   scope: ToolOwner = agent,
   clientId: string | null = null,
-  fromAgentId: string | null = agentId,
+  returnTo = `/w/${workspaceId}/agents/${agentId}/settings/tools`,
 ) {
   return owner.ask(endpoints.connectAccount, target(), {
     ...(await binding(scope)),
     requestId: randomUUID(),
     label: "OAuth",
-    fromAgentId,
+    returnTo,
     method: { kind: "discover", clientId },
   });
 }
-async function start() {
-  const answer = await discover();
+async function start(returnTo?: string) {
+  const answer = await discover(agent, null, returnTo);
   if (answer.kind !== "authorize") {
     throw new Error("No redirect");
   }
@@ -362,7 +362,7 @@ it("keeps the previous grant on failed sign-in, and blocks changed grants, redir
   });
   await expect(
     owner.ask(endpoints.connectAccount, redirect, {
-      fromAgentId: null,
+      returnTo: `/w/${workspaceId}/connections/servers`,
       owner: me,
       revision: null,
       label: "Me",
@@ -719,11 +719,28 @@ it.each(["key", "client", "connected"])("discovers when to offer %s", async (kin
   fixture.keyOnly = kind === "key";
   fixture.manual = kind === "client";
   fixture.guest = kind === "connected";
-  expect(await discover(me, null, null)).toEqual({ kind });
+  expect(await discover(me)).toEqual({ kind });
+});
+
+it("returns an OAuth sign-in to the initiating skill in this workspace only", async () => {
+  const skill = `/w/${workspaceId}/connections/skills/${randomUUID()}?view=agents`;
+  const callback = await start(skill);
+  expect((await owner.send("GET", callback)).headers.get("location")).toBe(
+    skill + "&sign-in=connected",
+  );
+  for (const invalid of [
+    "https://example.com" + skill,
+    "//example.com" + skill,
+    "/w/" + randomUUID() + "/skills",
+    `/w/${workspaceId}/%2e%2e/other`,
+    `/w/${workspaceId}/..\\other`,
+  ]) {
+    await expect(discover(me, null, invalid)).rejects.toThrow("invalid");
+  }
 });
 
 it("returns a cancelled sign-in to private agent settings", async () => {
-  const result = await discover(me, null, privateId);
+  const result = await discover(me, null, `/w/${workspaceId}/agents/${privateId}/settings/tools`);
   if (result.kind !== "authorize") {
     throw new Error("Missing redirect");
   }
@@ -1205,7 +1222,7 @@ describe("connected tools in an agent run", () => {
     await owner.ask(endpoints.addServer, other, { name: "Sales", address, headers: {} });
     await owner.ask(endpoints.connectAccount, other, {
       owner: workspace,
-      fromAgentId: null,
+      returnTo: `/w/${workspaceId}/connections/servers`,
       revision: null,
       label: "Sales mailbox",
       requestId: randomUUID(),

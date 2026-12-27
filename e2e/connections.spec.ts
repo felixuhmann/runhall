@@ -209,7 +209,7 @@ test("someone who uses a public agent sees whom to ask for a missing server acco
     mira,
     endpoints.addServer,
     { workspaceId, serverId },
-    { name: "Gmail", address: MODELS + "/mail/guest", headers: {} },
+    { name: "Gmail", address: MODELS + "/mail", headers: {} },
   );
   await callApi(
     mira,
@@ -255,7 +255,9 @@ test("someone who uses a public agent sees whom to ask for a missing server acco
   const dialog = mira.getByRole("dialog", { name: "Connect for Finance" });
   await dialog.getByLabel("Account name").fill("Finance mail");
   await dialog.getByRole("button", { name: "Continue", exact: true }).click();
-  await expect(dialog).toBeHidden();
+  await dialog.getByRole("button", { name: "Continue to sign in" }).click();
+  await expect(mira.getByText("Account connected.")).toBeVisible();
+  await expect(mira).toHaveURL(url);
   await expect(mira.getByText("Needs Gmail")).toHaveCount(0);
   await ana.reload();
   await expect(ana.getByRole("switch", { name: "Finance" })).toBeVisible();

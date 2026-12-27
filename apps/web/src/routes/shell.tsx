@@ -2,7 +2,8 @@ import type { Me, Workspace } from "@company/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Suspense, useEffect } from "react";
 import type { ComponentProps } from "react";
-import { Outlet, useLocation, useOutletContext, useParams } from "react-router";
+import { Outlet, useLocation, useOutletContext, useParams, useSearchParams } from "react-router";
+import { toast } from "sonner";
 import { AccountFrame } from "@/components/account-frame";
 import { Boundary } from "@/components/boundary";
 import { Broken, Loaded, Unavailable } from "@/components/feedback";
@@ -26,7 +27,26 @@ export function WorkspaceRoute({ me }: { me: Me }) {
   return <Shell key={workspaceId} me={me} workspaceId={workspaceId} />;
 }
 
+function useSignInNotice() {
+  const [params, change] = useSearchParams();
+  useEffect(() => {
+    const status = params.get("sign-in");
+    if (!status) {
+      return;
+    }
+    if (status === "connected") {
+      toast.success("Account connected.");
+    } else {
+      toast.error("Sign-in did not finish. Your account has not changed.");
+    }
+    const next = new URLSearchParams(params);
+    next.delete("sign-in");
+    void change(next, { replace: true });
+  }, [params, change]);
+}
+
 function Shell({ me, workspaceId }: { me: Me; workspaceId: string }) {
+  useSignInNotice();
   const client = useQueryClient();
   const { pathname } = useLocation();
   const query = useQuery(workspaceQuery(workspaceId));

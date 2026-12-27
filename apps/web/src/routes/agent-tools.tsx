@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { LinkButton, PendingButton } from "@/components/buttons";
 import { EmptyState, ErrorText, Loaded } from "@/components/feedback";
 import { LeaveGuard } from "@/components/leave-guard";
-import { ToolSignIn, useSignInNotice } from "@/components/tool-sign-in";
+import { ToolSignIn } from "@/components/tool-sign-in";
 import type { Setup } from "@/components/tool-sign-in";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -30,7 +30,6 @@ import { useShell } from "@/routes/shell";
 import { Account } from "@/routes/tool-servers";
 
 export function AgentTools({ agent }: { agent: Agent }) {
-  useSignInNotice();
   const { workspace } = useShell();
   const workspaceId = workspace.id;
   const client = useQueryClient();

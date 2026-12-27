@@ -296,7 +296,7 @@ it("updates one plugin across commits, keeps skills pinned and drops accounts at
       owner: { kind: "me" },
       revision: null,
       requestId: randomUUID(),
-      fromAgentId: null,
+      returnTo: `/w/${workspaceId}/connections/servers`,
       label: "Mine",
       method: { kind: "discover", clientId: null },
     },

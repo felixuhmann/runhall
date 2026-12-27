@@ -8,7 +8,7 @@ import { LinkButton, PendingButton } from "@/components/buttons";
 import { Confirm } from "@/components/confirm";
 import { EmptyState, ErrorText, Loaded } from "@/components/feedback";
 import { Screen } from "@/components/screen";
-import { ToolSignIn, useSignInNotice } from "@/components/tool-sign-in";
+import { ToolSignIn } from "@/components/tool-sign-in";
 import type { Setup } from "@/components/tool-sign-in";
 import { Button } from "@/components/ui/button";
 import {
@@ -29,7 +29,6 @@ export function ToolServers() {
   const { workspace } = useShell();
   const query = useQuery(serversQuery(workspace.id));
   const [setup, setSetup] = useState<Setup>();
-  useSignInNotice();
   const manage = can(workspace.role, "servers.manage");
   return (
     <Screen

@@ -434,6 +434,16 @@ export async function beginSignIn(
   input: SignInInput,
   signal: AbortSignal,
 ): Promise<SignInResult> {
+  const { returnTo } = input;
+  const path = URL.parse(returnTo, runtime.baseUrl);
+  if (
+    !returnTo.startsWith("/w/" + target.workspaceId + "/") ||
+    !path ||
+    path.pathname + path.search !== returnTo ||
+    /%2f|%5c/iu.test(path.pathname)
+  ) {
+    throw new Problem("invalid");
+  }
   const { server, row, repeated } = await checkRequest(runtime, userId, target, input);
   if (repeated) {
     return { kind: "connected" };
@@ -515,8 +525,11 @@ export async function finishSignIn(
   if (!workspaceId || !state) {
     return "/workspaces";
   }
-  let path = "/w/" + workspaceId + "/connections/servers";
-  const failure = () => path + "?sign-in=failed";
+  let path = new URL("/w/" + workspaceId + "/connections/servers", runtime.baseUrl);
+  const back = (status: "connected" | "failed") => {
+    path.searchParams.set("sign-in", status);
+    return path.pathname + path.search;
+  };
   try {
     const id = digest(sessionId + ":" + state);
     const saved = await enter(
@@ -525,16 +538,14 @@ export async function finishSignIn(
       ({ records }) => records.connections.consume(id),
     );
     if (!saved) {
-      return failure();
+      return back("failed");
     }
     const data = openKey(runtime.encryptionSecret, attemptPlace(workspaceId, id), saved.sealed);
     if (!data) {
-      return failure();
+      return back("failed");
     }
     const details = attempt.parse(JSON.parse(data));
-    if (details.fromAgentId) {
-      path = "/w/" + workspaceId + "/agents/" + details.fromAgentId + "/settings/tools";
-    }
+    path = new URL(details.returnTo, runtime.baseUrl);
     const { registration, verifier, redirect, requireIssuer, scopes } = details.exchange;
     const code = query.get("code");
     if (
@@ -544,12 +555,12 @@ export async function finishSignIn(
       redirect !== runtime.baseUrl + callbackPath ||
       ((requireIssuer || query.has("iss")) && query.get("iss") !== registration.issuer)
     ) {
-      return failure();
+      return back("failed");
     }
     const target = { workspaceId, serverId: saved.serverId };
     const { server } = await checkRequest(runtime, userId, target, details);
     if (server.address !== registration.resource) {
-      return failure();
+      return back("failed");
     }
     const result = await issue(
       runtime,
@@ -567,8 +578,8 @@ export async function finishSignIn(
       result.scopes,
       signal,
     );
-    return path + "?sign-in=connected";
+    return back("connected");
   } catch {
-    return failure();
+    return back("failed");
   }
 }

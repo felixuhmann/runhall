@@ -208,7 +208,7 @@ describe("looking back", () => {
     });
     await mira.ask(endpoints.connectAccount, params, {
       owner: { kind: "workspace" },
-      fromAgentId: null,
+      returnTo: `/w/${workspaceId}/connections/servers`,
       revision: null,
       label: "Letters",
       requestId: randomUUID(),

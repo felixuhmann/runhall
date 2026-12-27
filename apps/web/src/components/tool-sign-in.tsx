@@ -2,7 +2,7 @@ import { endpoints, serverHeaders } from "@company/shared";
 import type { ToolAccount, ToolOwner, ToolServer } from "@company/shared";
 import { ArrowUpRight, Plug, Plus, X } from "lucide-react";
 import { useEffect, useState } from "react";
-import { useParams, useSearchParams } from "react-router";
+import { useLocation } from "react-router";
 import { toast } from "sonner";
 import { LeaveGuard } from "@/components/leave-guard";
 import { formDraft } from "@/lib/leaving";
@@ -23,24 +23,6 @@ import { call } from "@/lib/api";
 import { explain } from "@/lib/messages";
 import { useChange } from "@/lib/queries";
 import { useShell } from "@/routes/shell";
-
-export function useSignInNotice() {
-  const [params, change] = useSearchParams();
-  useEffect(() => {
-    const status = params.get("sign-in");
-    if (!status) {
-      return;
-    }
-    if (status === "connected") {
-      toast.success("Account connected.");
-    } else {
-      toast.error("Sign-in did not finish. Your account has not changed.");
-    }
-    const next = new URLSearchParams(params);
-    next.delete("sign-in");
-    void change(next, { replace: true });
-  }, [params, change]);
-}
 
 function field(
   label: string,
@@ -84,7 +66,7 @@ export function ToolSignIn({ setup, close }: { setup: Setup; close: () => void }
   const original = setup.kind === "account" ? (setup.account?.label ?? "") : (setup.name ?? "");
   const [name, setName] = useState(original);
   const [address, setAddress] = useState("");
-  const { agentId } = useParams();
+  const { pathname, search } = useLocation();
   const [headers, setHeaders] = useState<Array<{ id: string; name: string; value: string }>>([]);
   const [prompt, setPrompt] = useState<"key" | "client">();
   const [key, setKey] = useState("");
@@ -110,7 +92,7 @@ export function ToolSignIn({ setup, close }: { setup: Setup; close: () => void }
       {
         requestId: id,
         owner,
-        fromAgentId: agentId ?? null,
+        returnTo: pathname + search,
         revision: account?.revision ?? null,
         label: name,
         method:

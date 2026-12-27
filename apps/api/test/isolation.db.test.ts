@@ -59,7 +59,12 @@ const otherCommit = gitHub.push("team/other", skillFile("Other", "other"));
 
 /** Valid input for each endpoint that takes any. An endpoint missing here fails its test. */
 const mail = { name: "Mail", address: modelServer.origin + "/mail/guest", headers: {} };
-const inputs = (memberId: string, connectionId: string, grantRevision: string) =>
+const inputs = (
+  workspaceId: string,
+  memberId: string,
+  connectionId: string,
+  grantRevision: string,
+) =>
   new Map<string, unknown>([
     ["readThread", { through: "2026-12-27T09:00:00.000Z" }],
     ["addServer", mail],
@@ -70,7 +75,7 @@ const inputs = (memberId: string, connectionId: string, grantRevision: string) =
         revision: grantRevision,
         label: "My mail",
         requestId: randomUUID(),
-        fromAgentId: null,
+        returnTo: `/w/${workspaceId}/connections/servers`,
         method: { kind: "discover", clientId: null },
       },
     ],
@@ -285,7 +290,7 @@ async function world() {
       owner: { kind: "me" },
       revision: null,
       requestId: randomUUID(),
-      fromAgentId: null,
+      returnTo: `/w/${workspaceId}/connections/servers`,
       label: "Mail",
       method: { kind: "discover", clientId: null },
     },
@@ -323,10 +328,12 @@ type World = Awaited<ReturnType<typeof world>>;
 function inputFor(
   name: string,
   endpoint: Endpoint,
-  { userId, connectionId, grantRevision }: World,
+  { workspaceId, userId, connectionId, grantRevision }: World,
 ) {
   const input =
-    endpoint.input.type === "null" ? null : inputs(userId, connectionId, grantRevision).get(name);
+    endpoint.input.type === "null"
+      ? null
+      : inputs(workspaceId, userId, connectionId, grantRevision).get(name);
   if (input === undefined) {
     throw new Error("Add a valid input for " + name);
   }

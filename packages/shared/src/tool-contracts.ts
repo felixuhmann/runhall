@@ -38,7 +38,7 @@ export const accountTarget = z.object({ owner: toolOwner, revision: id.nullable(
 export const toolSignInInput = accountTarget.extend({
   label,
   requestId: id,
-  fromAgentId: id.nullable(),
+  returnTo: z.string().max(4096),
   method: z.discriminatedUnion("kind", [
     z.object({
       kind: z.literal("key"),
