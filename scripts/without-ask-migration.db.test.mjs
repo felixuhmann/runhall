@@ -14,6 +14,7 @@ const migrations = readdirSync(folder)
   .toSorted();
 
 const [forma, mira, payroll, skill, connection] = Array.from({ length: 5 }, () => randomUUID());
+const elsewhere = randomUUID();
 const [withAsk, followUp, withAgent] = Array.from({ length: 3 }, () => randomUUID());
 
 /** A thread that has one of everything that hangs on it, with the same ID for its first run. */
@@ -59,6 +60,7 @@ const before = `
   ${thread(withAsk, null, "ostrich")}
   INSERT INTO "run" ("workspace_id", "id", "conversation_id", "for_id", "request_id") VALUES ('${forma}', '${followUp}', '${withAsk}', '${mira}', '${followUp}');
   ${thread(withAgent, payroll, "zebra")}
+  INSERT INTO pgboss.job (name, data) VALUES ('ask', '{"workspaceId": "${elsewhere}", "conversationId": "${withAsk}"}');
   INSERT INTO "word" ("workspace_id", "word") VALUES ('${forma}', 'ostrich'), ('${forma}', 'zebra'), ('${forma}', 'because');
   COMMIT;`;
 
@@ -108,9 +110,12 @@ it("deletes the threads with Ask and everything in them", async () => {
     "public.thread_owner",
     "public.thread_read",
   ]);
-  for (const gone of [withAsk, followUp, "ostrich"]) {
+  for (const gone of [followUp, "ostrich"]) {
     await expect(rowsWith(gone)).resolves.toEqual({});
   }
+  // The browser chooses the ID of a thread, so another workspace can have the same one.
+  await expect(rowsWith(withAsk)).resolves.toEqual({ "pgboss.job": 1 });
+  await expect(rowsWith(elsewhere)).resolves.toEqual({ "pgboss.job": 1 });
 });
 
 it("keeps the threads with an agent as they are, and what the models used", async () => {

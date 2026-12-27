@@ -1,7 +1,8 @@
 -- A thread always has an agent. Those with Ask have none to belong to, so they go, and by their keys
 -- everything in them. The queue has no key to them. What their models used stays counted.
 DELETE FROM pgboss.job j USING "conversation" c
-  WHERE c."agent_id" IS NULL AND j.data->>'conversationId' = c."id"::text;
+  WHERE c."agent_id" IS NULL AND j.data->>'conversationId' = c."id"::text
+    AND j.data->>'workspaceId' = c."workspace_id"::text;
 DELETE FROM "conversation" WHERE "agent_id" IS NULL;
 SELECT purge_words();
 
