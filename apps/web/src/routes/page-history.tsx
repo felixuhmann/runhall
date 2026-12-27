@@ -1,9 +1,10 @@
 import { endpoints } from "@company/shared";
 import type { Page } from "@company/shared";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { cn } from "cn";
 import { FileText, History as HistoryIcon } from "lucide-react";
 import { useState } from "react";
+import type { ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
 import { Author, Edit, ThreadLink } from "@/components/author";
@@ -24,7 +25,7 @@ import {
 import { call, codeOf } from "@/lib/api";
 import { explain, formatInstant } from "@/lib/messages";
 import { pagePath } from "@/lib/pages";
-import { pageQuery, revisionQuery, revisionsQuery, useChange } from "@/lib/queries";
+import { revisionQuery, revisionsQuery, useChange } from "@/lib/queries";
 import { PageBody, usePage, useTrail } from "@/routes/page";
 import { LoadedScreen, useShell } from "@/routes/shell";
 
@@ -110,6 +111,38 @@ function VersionView({ page }: { page: Page }) {
   /** What the page said when someone opened this. Restoring takes the place of that and no other. */
   const [{ revision: current }] = useState(page);
   const isBehind = page.revision !== current;
+  // Reloading after Restore replaces the button. The view stays until we open the restored page.
+  const navigate = useNavigate();
+  const restore = useChange(workspace.id, () =>
+    call(
+      endpoints.restoreRevision,
+      { workspaceId: workspace.id, pageId: page.id, revision },
+      { baseRevision: page.revision },
+    ),
+  );
+  const button = (
+    <PendingButton
+      icon={HistoryIcon}
+      size="sm"
+      pending={restore.isPending}
+      onClick={() => {
+        restore.mutate(undefined, {
+          onSuccess: (restored) => {
+            toast.success(`Version ${revision} is back as version ${restored.revision}.`);
+            void navigate(path);
+          },
+          onError: (error) =>
+            toast.error(
+              codeOf(error) === "changed_elsewhere"
+                ? "Someone else just saved a newer version. Look at it before you restore."
+                : explain(error),
+            ),
+        });
+      }}
+    >
+      {isBehind ? `Restore over version ${page.revision}` : "Restore"}
+    </PendingButton>
+  );
   return (
     <LoadedScreen query={query} workspace={workspace}>
       {({ number, title, body, ...edit }) => (
@@ -135,13 +168,15 @@ function VersionView({ page }: { page: Page }) {
               <LinkButton icon={FileText} to={path} variant="outline" size="sm">
                 Current page
               </LinkButton>
-              {number === page.revision || isBehind ? null : (
-                <Restore page={page} number={number} />
-              )}
+              {number === page.revision || isBehind ? null : button}
             </>
           }
         >
-          {isBehind && number !== page.revision ? <Newer page={page} number={number} /> : null}
+          {isBehind && number !== page.revision ? (
+            <Newer page={page} number={number}>
+              {button}
+            </Newer>
+          ) : null}
           <PageBody text={body} />
         </Screen>
       )}
@@ -150,7 +185,7 @@ function VersionView({ page }: { page: Page }) {
 }
 
 /** Restoring over a version that came meanwhile names it, so one saved after it is never passed over. */
-function Newer({ page, number }: { page: Page; number: number }) {
+function Newer({ page, number, children }: { page: Page; number: number; children: ReactNode }) {
   const { workspace } = useShell();
   return (
     <Alert>
@@ -169,55 +204,9 @@ function Newer({ page, number }: { page: Page; number: number }) {
           >
             Open the newer version in a new tab
           </a>
-          <Restore page={page} number={number} label={`Restore over version ${page.revision}`} />
+          {children}
         </div>
       </AlertDescription>
     </Alert>
-  );
-}
-
-function Restore({
-  page,
-  number,
-  label = "Restore",
-}: {
-  page: Page;
-  number: number;
-  label?: string;
-}) {
-  const { workspace } = useShell();
-  const client = useQueryClient();
-  const navigate = useNavigate();
-  const target = { workspaceId: workspace.id, pageId: page.id };
-  const restore = useChange(workspace.id, () =>
-    call(
-      endpoints.restoreRevision,
-      { ...target, revision: String(number) },
-      { baseRevision: page.revision },
-    ),
-  );
-  return (
-    <PendingButton
-      icon={HistoryIcon}
-      size="sm"
-      pending={restore.isPending}
-      onClick={() => {
-        restore.mutate(undefined, {
-          onSuccess: (restored) => {
-            client.setQueryData(pageQuery(workspace.id, page.id).queryKey, restored);
-            toast.success(`Version ${number} is back as version ${restored.revision}.`);
-            void navigate(pagePath(workspace.id, page.id));
-          },
-          onError: (error) =>
-            toast.error(
-              codeOf(error) === "changed_elsewhere"
-                ? "Someone else just saved a newer version. Look at it before you restore."
-                : explain(error),
-            ),
-        });
-      }}
-    >
-      {label}
-    </PendingButton>
   );
 }
