@@ -119,7 +119,9 @@ it("deletes the threads with Ask and everything in them", async () => {
 });
 
 it("keeps the threads with an agent as they are, and what the models used", async () => {
-  expect(found.agent).toEqual({ ...found.ask, "public.run": 1 });
+  // Of the jobs with the ID of the other thread, one is from another workspace.
+  const jobs = found.ask["pgboss.job"] - 1;
+  expect(found.agent).toEqual({ ...found.ask, "public.run": 1, "pgboss.job": jobs });
   await expect(rowsWith(withAgent)).resolves.toEqual(found.agent);
   await expect(runSql(url, `SELECT "word" FROM "word" ORDER BY "word"`)).resolves.toEqual([
     { word: "because" },
