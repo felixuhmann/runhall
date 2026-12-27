@@ -106,10 +106,14 @@ async function nextRequest(work: Work): Promise<boolean> {
     async ({ records }) => {
       const { runs, requests } = records;
       const agent = await runs.agentOf(runId);
+      const thread = await runs.thread(claim.conversationId);
       return {
-        thread: await runs.thread(claim.conversationId),
+        thread,
         agent,
-        connected: await toolsAtStart(records, reader, claim, agent),
+        // Whoever asked may have lost the thread meanwhile, and the run with it.
+        connected: thread
+          ? await toolsAtStart(records, reader, claim, agent)
+          : { accounts: [], tools: [], skills: [], unavailable: [] },
         open: {
           pending: await runs.pending(runId),
           due: await requests.due(claim.conversationId),
