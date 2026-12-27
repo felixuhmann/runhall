@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { toast } from "sonner";
+import { z } from "zod";
 import { PendingButton } from "@/components/buttons";
 import { ErrorText, Loading } from "@/components/feedback";
 import { FormField } from "@/components/form-field";
@@ -46,6 +47,7 @@ interface Kind {
 export function AddSkill({ isPlugin }: Kind) {
   const { workspace } = useShell();
   const { way = "" } = useParams();
+  const updates = useUpdates();
   const tabs = isPlugin ? ways.filter(({ path }) => path !== "write") : ways;
   const open = tabs.find(({ path }) => path === way);
   if (!open) {
@@ -55,6 +57,7 @@ export function AddSkill({ isPlugin }: Kind) {
     ? { label: "Plugins", to: pluginsPath(workspace.id) }
     : { label: "Skills", to: skillsPath(workspace.id) };
   const base = list.to + "/new";
+  const search = updates ? "?updates=" + updates : "";
   return (
     <Screen title={isPlugin ? "Add plugin" : "Add skill"} workspace={workspace.name} trail={[list]}>
       <Tabs value={open.path}>
@@ -64,7 +67,7 @@ export function AddSkill({ isPlugin }: Kind) {
               key={path}
               value={path}
               nativeButton={false}
-              render={<Link to={path ? `${base}/${path}` : base} replace />}
+              render={<Link to={(path ? `${base}/${path}` : base) + search} replace />}
             >
               {label}
             </TabsTrigger>
@@ -80,6 +83,12 @@ export function AddSkill({ isPlugin }: Kind) {
   );
 }
 
+/** Whose plugin to update, when someone came from one. The address keeps it, also after a reload. */
+function useUpdates() {
+  const [params] = useSearchParams();
+  return z.enum(["mine", "team"]).nullable().catch(null).parse(params.get("updates"));
+}
+
 function usePreview() {
   const { workspace } = useShell();
   return useMutation({
@@ -92,6 +101,7 @@ function usePreview() {
 function Found({ look, isPlugin }: Kind & { look: ReturnType<typeof usePreview> }) {
   const { workspace } = useShell();
   const navigate = useNavigate();
+  const updates = useUpdates();
   const { data: preview, variables: input } = look;
   if (look.isPending) {
     return <Loading />;
@@ -127,6 +137,7 @@ function Found({ look, isPlugin }: Kind & { look: ReturnType<typeof usePreview> 
       key={look.submittedAt}
       from={from}
       preview={preview}
+      updates={updates}
       onInstalled={(skills: Array<SkillSummary>, servers) => {
         if (preview.plugin) {
           toast.success(

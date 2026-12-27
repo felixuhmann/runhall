@@ -67,6 +67,7 @@ function PluginCard({ plugin }: { plugin: Plugin }) {
   const { name, isMine, source, skills, servers, agents } = plugin;
   const canRemove = servers.length === 0 || can(workspace.role, "servers.manage");
   const add = pluginsPath(workspace.id) + "/new";
+  const updates = isMine ? "mine" : "team";
   return (
     <Card role="group" aria-label={name}>
       <CardHeader>
@@ -129,12 +130,17 @@ function PluginCard({ plugin }: { plugin: Plugin }) {
                 icon={RefreshCw}
                 size="sm"
                 variant="outline"
-                to={`${add}?${new URLSearchParams({ link: gitHubLink(source, source.ref) }).toString()}`}
+                to={`${add}?${new URLSearchParams({ updates, link: gitHubLink(source, source.ref) }).toString()}`}
               >
                 Look for updates
               </LinkButton>
             ) : (
-              <LinkButton icon={FileUp} size="sm" variant="outline" to={add + "/upload"}>
+              <LinkButton
+                icon={FileUp}
+                size="sm"
+                variant="outline"
+                to={`${add}/upload?updates=${updates}`}
+              >
                 Upload a new version
               </LinkButton>
             )}

@@ -66,3 +66,30 @@ test("asks again when a plugin got another part since the question", async ({
   await question.getByRole("button", { name: "Remove plugin" }).click();
   await expect(page.getByText("No plugins yet")).toBeVisible();
 });
+
+test("an update of a Mine plugin stays Mine and switches nothing on", async ({
+  team: { ana, mira, workspace },
+}) => {
+  const repo = newRepo();
+  await publish(ana, repo, "notes", ["diary"]);
+  await lookAt(ana, workspace, repo);
+  await ana.getByRole("radio", { name: /Mine/u }).click();
+  await install(ana);
+  await publish(ana, repo, "notes", ["journal"]);
+  await ana.getByRole("link", { name: "Look for updates" }).click();
+  await expect(ana.getByRole("radio", { name: /Mine/u })).toBeChecked();
+  const gone = ana.getByRole("region", { name: "No longer in this plugin" });
+  await expect(gone.getByRole("link", { name: "diary" })).toBeVisible();
+  const journal = ana.getByRole("switch", { name: "Install journal" });
+  await expect(journal).not.toBeChecked();
+  await journal.click();
+  await install(ana);
+  await expect(ana.getByRole("group", { name: "notes" })).toHaveCount(1);
+  await mira.goto(workspace + "/connections/plugins");
+  await expect(mira.getByText("No plugins yet")).toBeVisible();
+
+  // Without the card it came from, what is installed says whose it is.
+  await publish(ana, repo, "notes", ["letters"]);
+  await lookAt(ana, workspace, repo);
+  await expect(ana.getByRole("radio", { name: /Mine/u })).toBeChecked();
+});

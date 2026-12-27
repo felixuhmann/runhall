@@ -44,10 +44,13 @@ const status = {
 export function SkillPreview({
   from,
   preview: { gitHub, skills, skipped, servers, plugin },
+  updates,
   onInstalled,
 }: {
   from: InstallSkillsInput["from"];
   preview: Preview;
+  /** Whose plugin the person came to update, if they came from one. */
+  updates: "mine" | "team" | null;
   onInstalled: (skills: Array<SkillSummary>, servers: Array<string>) => void;
 }) {
   const { workspace } = useShell();
@@ -58,13 +61,16 @@ export function SkillPreview({
   const newIds = () => new Map(skills.map(({ path }) => [path, crypto.randomUUID()]));
   const [ids, setIds] = useState(newIds);
   const [chosen, setChosen] = useState(() =>
-    skills.length === 1 ? skills.map(({ path }) => path) : [],
+    skills.length === 1 && !plugin?.installed.length ? skills.map(({ path }) => path) : [],
   );
   const [selected, setSelected] = useState<Array<string>>([]);
-  const installed = skills.flatMap((item) => item.installed).filter(({ isPart }) => isPart);
+  const installed = [
+    ...skills.flatMap((item) => item.installed).filter(({ isPart }) => isPart),
+    ...(plugin?.gone.filter(({ kind }) => kind === "skill") ?? []),
+  ];
   // Whoever has it only for themselves updates that one.
   const [isMine, setIsMine] = useState(
-    installed.length > 0 && installed.every((skill) => skill.isMine),
+    updates ? updates === "mine" : installed.length > 0 && installed.every((skill) => skill.isMine),
   );
   const choices = skills.map((item) => {
     const previous = item.installed.find((it) => it.isMine === isMine);
