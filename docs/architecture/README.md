@@ -197,7 +197,7 @@ This is the last part of [Ask](ask.md). A person can follow up on an answer, fin
 
 **Earlier conversations are on the Ask screen.** Each has the name of its first question. The latest activity comes first, 20 at a time, with a mark on those that are still working or paused. The order comes from the last event of each conversation, or from the end of a snooze.
 
-**Thirty questions measure the answers.** An [invented company](../../apps/api/test/questions.ts) of 20 pages answers 20 of them and says nothing about 10. A person reads the report. On 25 December 2026 one real model answered all 20 with the right page linked, and said for all 10 that the pages do not contain it. With word search alone it took 192 steps on DeepSeek V4.1 Flash. With [search by meaning](README.md#search) it takes 122, and the answers stay right. To run it, set `QUESTIONS_ADDRESS`, `QUESTIONS_MODEL`, `QUESTIONS_KEY_FILE` and `QUESTIONS_REPORT` and run `pnpm run test:db thirty-questions.db`. It costs about two cents.
+**Thirty questions measure the answers.** An [invented company](../../apps/api/test/questions.ts) of 20 pages answers 20 of them and says nothing about 10. A person reads the report. On 25 December 2026 one real model answered all 20 with the right page linked, and said for all 10 that the pages do not contain it. With word search alone it took 192 steps on DeepSeek V4.1 Flash. With [search by meaning](README.md#search) it takes 118 to 137, and the answers stay right. In one of seven runs, one answer also linked a page that does not exist. To run it, set `QUESTIONS_ADDRESS`, `QUESTIONS_MODEL`, `QUESTIONS_KEY_FILE` and `QUESTIONS_REPORT` and run `pnpm run test:db thirty-questions.db`. It costs about two cents.
 
 ## Private agents
 
