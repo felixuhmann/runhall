@@ -275,7 +275,10 @@ async function settleOne(
       job.workspaceId,
       reader,
       async ({ records }) => {
-        const run = await records.runs.hold(job.conversationId);
+        const run = await records.runs.holdBoth(
+          job.conversationId,
+          write?.kind === "write" ? write.into : null,
+        );
         if (
           signal.aborted ||
           !run ||

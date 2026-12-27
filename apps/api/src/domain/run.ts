@@ -676,6 +676,7 @@ export function wordsIn({ kind, content }: RunEvent): string {
           ? (decision.reason ?? "")
           : "";
     }
+    case "sent":
     case "result":
     case "made":
     case "closed":

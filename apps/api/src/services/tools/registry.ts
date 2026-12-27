@@ -43,6 +43,7 @@ registerFamily({
     ...writingTools,
     ...peopleTools,
     ...organizeTools,
+    ...threadTools,
     ...flagTools,
     ...skillTools,
     ...learningTools,

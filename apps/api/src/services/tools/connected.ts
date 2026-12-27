@@ -176,6 +176,7 @@ export function connectedCall(
       exclusive: false,
       agentIds: [],
       savesAgent: false,
+      into: null,
       card: null,
       run: async () =>
         invalid ?? "Not sent. Give the tool’s arguments as an object of at most 64 KiB.",

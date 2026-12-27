@@ -1,4 +1,11 @@
-import { connectedChange, lastSeen, PAGE_BODY_LENGTH, readerNames, searchInput, threadPlace } from "@company/shared";
+import {
+  connectedChange,
+  lastSeen,
+  PAGE_BODY_LENGTH,
+  readerNames,
+  searchInput,
+  threadPlace,
+} from "@company/shared";
 import type { Change, Lookup } from "@company/shared";
 import { z } from "zod";
 import { foundSkills, skillLookup } from "./skill-use.ts";
