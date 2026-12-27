@@ -4,16 +4,16 @@ import { endpoints } from "@company/shared";
 import { expect, it } from "vite-plus/test";
 import { DAY, found, join, person, pickModel, unrestricted, untilRun, work } from "./harness.ts";
 import type { Target } from "./harness.ts";
-import { inTime, listOf, organize } from "./threads.ts";
+import { inTime, listOf, openCard, organize } from "./threads.ts";
 
-/** Copies a thread with its runs and events, as if people had started that many more like it. */
+/** Copies a thread with its runs, events and cards, as if people had started that many more like it. */
 const cloned = ({ workspaceId, conversationId }: Target, count: number) =>
   unrestricted(async (tx) => {
     // The copies refer to what the original does, and checking that again takes seconds.
     await tx.$executeRaw`SET LOCAL session_replication_role = replica`;
     const batch = randomUUID();
     const copies = Prisma.sql`generate_series(1, ${count}::int) AS copy`;
-    // The same ID for the same original in all three tables, with the version digits of a UUID.
+    // The same ID for the same original in all tables, with the version digits of a UUID.
     const idOf = (id: Prisma.Sql) =>
       Prisma.sql`overlay(overlay(md5(${batch} || copy || ${id}) PLACING '4' FROM 13) PLACING '8' FROM 17)::uuid`;
     const thread = idOf(Prisma.sql`${conversationId}`);
@@ -32,6 +32,16 @@ const cloned = ({ workspaceId, conversationId }: Target, count: number) =>
       SELECT (jsonb_populate_record(e, jsonb_build_object('run_id', ${idOf(Prisma.sql`e."run_id"`)}, 'conversation_id', ${thread}))).*
       FROM "event" e, ${copies}
       WHERE e."workspace_id" = ${workspaceId}::uuid AND e."conversation_id" = ${conversationId}::uuid`;
+    await tx.$executeRaw`
+      INSERT INTO "request"
+      SELECT (jsonb_populate_record(q, jsonb_build_object('id', ${idOf(Prisma.sql`q."id"`)}, 'run_id', ${idOf(Prisma.sql`q."run_id"`)}, 'conversation_id', ${thread}))).*
+      FROM "request" q, ${copies}
+      WHERE q."workspace_id" = ${workspaceId}::uuid AND q."conversation_id" = ${conversationId}::uuid`;
+    await tx.$executeRaw`
+      INSERT INTO "request_thread"
+      SELECT (jsonb_populate_record(t, jsonb_build_object('request_id', ${idOf(Prisma.sql`t."request_id"`)}, 'conversation_id', ${thread}))).*
+      FROM "request_thread" t, ${copies}
+      WHERE t."workspace_id" = ${workspaceId}::uuid AND t."conversation_id" = ${conversationId}::uuid`;
   });
 
 /**
@@ -60,7 +70,7 @@ it("lists and counts thousands of threads, whatever the database last counted", 
   await mira.ask(endpoints.ask, target, question);
   await untilRun(mira, target, "complete");
   await unrestricted(async (tx) => {
-    for (const name of ["conversation", "run", "event", "task"]) {
+    for (const name of ["conversation", "run", "event", "task", "request", "request_thread"]) {
       const table = Prisma.raw(`"${name}"`);
       await tx.$executeRaw`ALTER TABLE ${table} SET (autovacuum_enabled = false)`;
       await tx.$executeRaw`ANALYZE ${table}`;
@@ -70,13 +80,17 @@ it("lists and counts thousands of threads, whatever the database last counted", 
   await organize(mira, target, { action: "snooze", until: inTime(DAY) });
   await cloned(target, 1000);
   await organize(mira, target, { action: "wake" });
-  await cloned(target, 4000);
+  await cloned(target, 3500);
+  await unrestricted((tx) => openCard(tx, target, at.agentId));
+  await cloned(target, 500);
   const counts = { active: 4001, snoozed: 1000, settled: 0 };
   const first = await listOf(mira, at, "active");
   expect([first.conversations.length, first.counts]).toEqual([20, counts]);
   const second = await listOf(mira, at, "active", first.next);
   const ids = [...first.conversations, ...second.conversations].map(({ id }) => id);
   expect(new Set(ids).size).toBe(40);
+  // The newest copies have the cards.
+  expect(first.conversations.some(({ isWaiting }) => isWaiting)).toBe(true);
   const settled = await listOf(mira, at, "settled");
   expect(settled).toEqual({ conversations: [], counts, next: null });
 });

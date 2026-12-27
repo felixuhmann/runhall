@@ -418,6 +418,32 @@ describe("a thread that handed work over", () => {
     await untilResults(mira, waiting);
   });
 
+  it("wakes once when a task further down waits, while the one beside it still works", async () => {
+    const at = await team();
+    const nested = JSON.stringify([
+      handOver({ title: "Stuck", task: "Pause here" }, { title: "Long", task: "Wait 6000" }),
+    ]);
+    const task = `Call after 2500.\nCalls: ${nested}`;
+    const target = await ask(mira, at, [handOver({ title: "Part", task })]);
+    await untilRun(mira, target, "complete");
+    await organize(jay, target, { action: "snooze", until: inTime(DAY) });
+    await vi.waitFor(
+      async () => expect((await threadOf(mira, target)).place).toEqual({ kind: "active" }),
+      { timeout: 5500, interval: 100 },
+    );
+    await expect(read(mira, target)).resolves.toMatchObject({ tasks: [{ state: "working" }] });
+    expect((await threadOf(mira, target)).status).toBe("running");
+
+    // The end of the other one is nothing new for whoever put it off since.
+    const snoozed = await organize(jay, target, { action: "snooze", until: inTime(DAY) });
+    await untilTasks(mira, target, "waiting");
+    await expect(threadOf(jay, target)).resolves.toMatchObject({
+      place: snoozed.place,
+      revision: snoozed.revision,
+      status: "paused",
+    });
+  });
+
   it("wakes when a task it hands over cannot even begin", async () => {
     const at = await team();
     const { workspaceId } = at;

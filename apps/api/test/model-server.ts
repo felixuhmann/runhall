@@ -576,7 +576,10 @@ interface ReceivedRequest {
 
 export async function startModelServer(port = 0) {
   const requests: Array<ReceivedRequest> = [];
-  let hold: ((request: ChatRequest) => Promise<void> | undefined) | undefined;
+  const holds: Array<{
+    matches: (request: ChatRequest) => boolean;
+    untilReleased: () => Promise<void>;
+  }> = [];
 
   async function handle(request: IncomingMessage, response: ServerResponse) {
     const { method, url: path = "" } = request;
@@ -596,8 +599,10 @@ export async function startModelServer(port = 0) {
       received.isCancelled = !response.writableEnded;
     });
     if (path.endsWith("/chat/completions")) {
-      if (hold) {
-        await hold(chatRequest.parse(body));
+      const request = holds.length > 0 && chatRequest.parse(body);
+      const next = request ? holds.findIndex((it) => it.matches(request)) : -1;
+      if (next !== -1) {
+        await holds.splice(next, 1)[0]?.untilReleased();
       }
       await send(answer(body, authorization), response);
     } else {
@@ -620,13 +625,7 @@ export async function startModelServer(port = 0) {
     unlisted: origin + "/unlisted",
     requests,
     holdNext: (matches: (request: ChatRequest) => boolean, untilReleased: () => Promise<void>) => {
-      hold = (request) => {
-        if (!matches(request)) {
-          return;
-        }
-        hold = undefined;
-        return untilReleased();
-      };
+      holds.push({ matches, untilReleased });
     },
     close: () => {
       server.closeAllConnections();

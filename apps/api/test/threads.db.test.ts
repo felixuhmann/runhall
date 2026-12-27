@@ -414,7 +414,7 @@ describe("where a thread stands", () => {
       quiet: hours(1),
       aside: { since: 1000 },
       run: { status: "queued", since: 500 },
-      place: "settled",
+      place: "active",
     },
     {
       name: "work for more than a week",
@@ -603,6 +603,17 @@ describe.concurrent("the owners of a thread", () => {
     await expect(ownersOf(target)).resolves.toEqual(["Alex", "Jay", "Mira"]);
     // Assigning says nothing about where the thread stands, and does not move it.
     expect((await threadOf(kim, target)).place).toEqual({ kind: "active" });
+  });
+
+  it("are joined by whoever takes the thread over, also when they only inherited it", async () => {
+    const at = await team();
+    const target = await finished(mira, at);
+    await leave(mira, target);
+    await expect(ownersOf(target)).resolves.toEqual(["Alex"]);
+    await organize(kim, target, { action: "assign", userId: kim.id });
+    await expect(ownersOf(target)).resolves.toEqual(["Alex", "Kim"]);
+    await organize(alex, target, { action: "assign", userId: jay.id });
+    await expect(ownersOf(target)).resolves.toEqual(["Jay", "Kim"]);
   });
 
   it("are only people who can open it", async () => {

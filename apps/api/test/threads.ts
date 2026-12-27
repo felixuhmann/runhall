@@ -1,4 +1,6 @@
+import { randomUUID } from "node:crypto";
 import { Prisma } from "@company/db";
+import type { Transaction } from "@company/db";
 import { endpoints } from "@company/shared";
 import type { OrganizeInput, Thread, ThreadPlace } from "@company/shared";
 import { expect } from "vite-plus/test";
@@ -83,3 +85,37 @@ export const pass = ({ workspaceId, conversationId }: Target, milliseconds: numb
   });
 
 export const ago = (milliseconds: number) => new Date(Date.now() - milliseconds);
+
+/** Opens a card in a thread without an agent that works for it. */
+export async function openCard(
+  tx: Transaction,
+  { workspaceId, conversationId }: Target,
+  agentId: string,
+) {
+  const run = await tx.run.findFirstOrThrow({ where: { workspaceId, conversationId } });
+  const requestId = randomUUID();
+  await tx.request.create({
+    data: {
+      workspaceId,
+      id: requestId,
+      conversationId,
+      agentId,
+      runId: run.id,
+      step: 2,
+      call: 1,
+      toolCallId: "call",
+      tool: "ask_person",
+      kind: "question",
+      input: {},
+      title: "Which month?",
+      content: { kind: "questions", questions: [] },
+    },
+  });
+  return { requestId };
+}
+
+/** Holds the place of a thread, so that whoever wants to change it waits for this transaction. */
+export const holdPlace = (tx: Transaction, { workspaceId, conversationId }: Target) =>
+  tx.$queryRaw`
+    SELECT 1 FROM "conversation" WHERE "workspace_id" = ${workspaceId}::uuid
+      AND "id" = ${conversationId}::uuid FOR NO KEY UPDATE`;
