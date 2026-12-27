@@ -23,6 +23,8 @@ export interface Question {
   body: string;
   /** More than a sentence of what it does. It scrolls when it is long. */
   details?: ReactNode;
+  /** Something it has to say is not known yet. */
+  isIncomplete?: boolean;
   /** What the button that goes ahead says. */
   action: string;
   mutation: Pick<
@@ -42,6 +44,7 @@ export function Confirm({
   title,
   body,
   details,
+  isIncomplete = false,
   action,
   mutation,
   onDone,
@@ -95,7 +98,7 @@ export function Confirm({
             icon={icon}
             variant="destructive"
             pending={mutation.isPending}
-            disabled={typed !== undefined && text.trim() !== typed}
+            disabled={isIncomplete || (typed !== undefined && text.trim() !== typed)}
             onClick={() => {
               // Reloading after a deletion can unmount this dialog before the mutation settles.
               void mutation.mutateAsync().then(

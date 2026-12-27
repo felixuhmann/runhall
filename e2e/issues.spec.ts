@@ -455,6 +455,57 @@ test("whoever leaves is told about their open issues, which keep no assignee", a
   await expect(button(mira, "Assignee: No assignee")).toBeVisible();
 });
 
+test("nobody leaves before it is known how many issues they have", async ({
+  team: { mira, ana, workspace },
+}) => {
+  const assigneeId = await idOf(ana);
+  await seed(mira, workspace, { title: "One", assigneeId });
+  await seed(mira, workspace, { title: "Two", assigneeId });
+  const url = "**/issues/list";
+  for (const { page, address, ask, action, count } of [
+    {
+      page: ana,
+      address: "/settings",
+      ask: () => button(ana, "Leave workspace").click(),
+      action: "Leave workspace",
+      count: "You are assigned 2 open issues. They will have no assignee.",
+    },
+    {
+      page: mira,
+      address: "/settings/members",
+      ask: () => choose(mira, "Actions for Ana Rivera", "Remove"),
+      action: "Remove member",
+      count: "Ana Rivera is assigned 2 open issues. They will have no assignee.",
+    },
+  ]) {
+    let asked = 0;
+    await page.route(url, async (route) => {
+      asked += 1;
+      await route.abort();
+    });
+    await page.clock.install();
+    await page.goto(workspace + address);
+    await expect(
+      page.getByRole("button", { name: /^(?:Leave|Actions for)/u }).last(),
+    ).toBeVisible();
+    await page.clock.runFor(20_000);
+    expect(asked).toBe(0);
+    await page.clock.resume();
+
+    await ask();
+    const dialog = page.getByRole("alertdialog");
+    const go = dialog.getByRole("button", { name: action, exact: true });
+    await expect(dialog.getByText("Counting open issues…")).toBeVisible();
+    await expect(go).toBeDisabled();
+    await expect(dialog.getByRole("alert")).toBeVisible();
+    await expect(go).toBeDisabled();
+    await page.unroute(url);
+    await dialog.getByRole("button", { name: "Try again" }).click();
+    await expect(dialog).toContainText(count);
+    await expect(go).toBeEnabled();
+  }
+});
+
 test("on a phone the properties stand between the text and the activity", async ({
   solo: { page, workspace },
 }) => {

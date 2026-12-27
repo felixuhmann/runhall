@@ -19,7 +19,7 @@ export function PendingButton({
   ...props
 }: ComponentProps<typeof Button> & Labelled & { pending: boolean }) {
   return (
-    <Button {...props} disabled={pending || disabled} focusableWhenDisabled>
+    <Button {...props} disabled={pending || disabled} focusableWhenDisabled={pending}>
       {pending ? (
         <Spinner aria-hidden data-icon="inline-start" />
       ) : (
