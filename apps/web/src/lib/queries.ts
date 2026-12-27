@@ -149,7 +149,7 @@ export function useTrashIssue(workspaceId: string, number: number) {
 
 /**
  * Sends a change and shows its answer. When something else arrived meanwhile or is still loading,
- * nobody can tell which of the two is newer, so it loads again instead.
+ * nobody can tell which of the two is newer, so it loads again instead. That it is gone counts too.
  */
 export async function sendAndShow<Data>(
   client: QueryClient,
@@ -159,7 +159,11 @@ export async function sendAndShow<Data>(
   const before = client.getQueryState(queryKey);
   const saved = await send();
   const now = client.getQueryState(queryKey);
-  if (now?.dataUpdateCount === before?.dataUpdateCount && now?.fetchStatus !== "fetching") {
+  if (
+    now?.dataUpdateCount === before?.dataUpdateCount &&
+    now?.errorUpdateCount === before?.errorUpdateCount &&
+    now?.fetchStatus !== "fetching"
+  ) {
     client.setQueryData<Data>(queryKey, saved);
   } else {
     await client.invalidateQueries({ queryKey });

@@ -115,7 +115,7 @@ flowchart LR
 
 **A property is saved alone, and a change names the value the person saw.** Changing the priority never touches the due day someone else sets at that moment. If the same property has another value by now, nothing is saved. The screen shows that value and who chose it, and never tries again by itself. A menu keeps the value it opened with, also when a newer one arrives while it is open. When the person has gone on to another issue by then, a toast names the issue and says the same.
 
-**Title and text work like a page.** They are revisions with the same ten minutes, and a save names the revision it began from. Both screens share the saving, the notice about a newer version and the editor. When something newer arrived while a change was on its way, the answer to that change is not shown and the screen loads again. In an issue the editor leaves out the toolbar, Ask AI, suggestions, new pages and relations.
+**Title and text work like a page.** They are revisions with the same ten minutes, and a save names the revision it began from. Both screens share the saving, the notice about a newer version and the editor. When something newer arrived while a change was on its way, the answer to that change is not shown and the screen loads again. That goes for a page or an issue that went to Trash meanwhile too. In an issue the editor leaves out the toolbar, Ask AI, suggestions, new pages and relations.
 
 **The activity is read, not written twice.** `work_event` holds each change of a property and each move to Trash and back, in the transaction that makes it. Creating an issue and changing its text come from the revisions.
 

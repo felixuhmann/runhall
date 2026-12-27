@@ -183,6 +183,33 @@ test("an answer that comes late never hides what someone else did since", async 
   await expect(textOf(ana)).toHaveText("We launch in July.");
 });
 
+test("an answer that comes late brings no issue back from Trash", async ({
+  team: { mira, ana, workspace },
+}) => {
+  const address = await seed(mira, workspace, {});
+  await ana.goto(address);
+  const change = await delayAnswer(ana, "PATCH", "**/issues/1");
+  await open(ana, "Priority");
+  await pick(ana, "High");
+  await change.arrived;
+  await callApi(
+    mira,
+    endpoints.trashIssue,
+    { workspaceId: workspaceIn(workspace), number: "1" },
+    null,
+  );
+  const inTrash = heading(ana, "FOR-1 is in Trash");
+  await expect(inTrash).toBeVisible();
+  // Nothing repairs what the late answer does to the screen.
+  const later = await delayAnswer(ana, "GET", "**/issues/1");
+  change.release();
+  await later.arrived;
+  await expect(inTrash).toBeVisible();
+  later.release();
+  await button(ana, "Restore FOR-1").click();
+  await expect(button(ana, "Priority: High")).toBeVisible();
+});
+
 test("a change that is refused says so, wherever its author is by then", async ({
   team: { mira, ana, workspace },
 }) => {
