@@ -67,16 +67,25 @@ export function Thread({
     }
     const read = async () => {
       if (document.visibilityState === "visible") {
+        const inboxKey = inboxQuery(workspace.id).queryKey;
+        client.setQueryData(
+          inboxKey,
+          (inbox) =>
+            inbox && {
+              ...inbox,
+              news: inbox.news.filter(({ thread }) => thread.id !== conversationId),
+            },
+        );
         // The inbox can know of something that is not on this screen yet.
         const { queryKey } = conversationQuery(workspace.id, conversationId);
         await client.refetchQueries({ queryKey }, { throwOnError: true });
         const target = { workspaceId: workspace.id, conversationId };
         await call(endpoints.readThread, target, { through });
-        await client.invalidateQueries({ queryKey: inboxQuery(workspace.id).queryKey });
+        await client.invalidateQueries({ queryKey: inboxKey });
       }
     };
     const look = () => {
-      // If this fails, the news stay until the next look.
+      // If this fails, the next load of the inbox brings the news back, and this runs again.
       read().catch(() => undefined);
     };
     look();
