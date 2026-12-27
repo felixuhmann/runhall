@@ -247,10 +247,10 @@ Agents that work on spreadsheets, write documents or run code do so on [one comp
 
 ## Open
 
-| Question                                                              | Proposed answer                                                                                                  | Settled by                                     |
-| --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
-| Can every model continue from saved reasoning?                        | Save the provider’s whole reply, and send reasoning back only within its own run and model                       | Yes on one real model in PR 2. Others untested |
-| How large is a model’s window? OpenRouter says, many endpoints do not | Read it from the endpoint, or let the owner enter it. Without it, summarize when the provider refuses the length | PR 1 and 3                                     |
-| What survives several summaries?                                      | All 10 early facts and the instructions, in three runs with 21 or 22 summaries each on one real model            | Measured in PR 3. Other models untested        |
-| Does word search find enough?                                         | Yes for 30 questions on 20 invented pages. Measure again with a large workspace before adding search by meaning  | Measured in PR 4                               |
-| How many runs fit on one server?                                      | Unknown                                                                                                          | Load test before release                       |
+| Question                                                              | Proposed answer                                                                                                      | Settled by                                     |
+| --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| Can every model continue from saved reasoning?                        | Save the provider’s whole reply, and send reasoning back only within its own run and model                           | Yes on one real model in PR 2. Others untested |
+| How large is a model’s window? OpenRouter says, many endpoints do not | Read it from the endpoint, or let the owner enter it. Without it, summarize when the provider refuses the length     | PR 1 and 3                                     |
+| What survives several summaries?                                      | All 10 early facts and the instructions, in three runs with 21 or 22 summaries each on one real model                | Measured in PR 3. Other models untested        |
+| Does word search find enough?                                         | Yes for 30 questions on 20 invented pages, but it took many searches. [Search by meaning](README.md#search) is built | Measured in PR 4 and on 27 December            |
+| How many runs fit on one server?                                      | Unknown                                                                                                              | Load test before release                       |

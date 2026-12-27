@@ -701,8 +701,11 @@ describe.concurrent("search", () => {
     const find = async (query: string) => titles(await search(owner, workspaceId, query));
     await expect(find("BIL-42")).resolves.toEqual(["Retries"]);
     await expect(find("bil-42")).resolves.toEqual(["Retries"]);
-    await expect(find("launching")).resolves.toEqual(["Launches", "Plan"]);
-    await expect(find("launch moved")).resolves.toEqual(["Plan"]);
+    // The words that a page has count, also without the others. Quotes ask for all of them.
+    await expect(find("launching late")).resolves.toEqual(["Plan", "Launches"]);
+    await expect(find('"launch moved"')).resolves.toEqual(["Plan"]);
+    await expect(find("launching -moved")).resolves.toEqual(["Launches"]);
+    await expect(find("moved or BIL-42")).resolves.toEqual(["Retries", "Plan"]);
     await expect(find("nowhere")).resolves.toEqual([]);
     for (const query of ["'", '"', "\\", ":*", "a & | !", "<b>", "%", "()"]) {
       await expect(search(owner, workspaceId, query)).resolves.toBeInstanceOf(Array);

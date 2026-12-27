@@ -1023,7 +1023,7 @@ export const threadMatch = z.object({
   /** Whether an agent handed it over. */
   isTask: z.boolean(),
 });
-/** Pages with the best match first, and threads with the newest activity first. */
+/** The best match first in each list. */
 export const searchResults = z.object({
   pages: z.array(pageMatch),
   threads: z.array(threadMatch),

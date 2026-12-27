@@ -16,10 +16,12 @@ import type {
   TrashedPage,
 } from "@company/shared";
 import { canManageAccess } from "../domain/access.ts";
-import { daysLeft, isSameSitting, snippetSegments } from "../domain/page.ts";
+import { daysLeft, isSameSitting } from "../domain/page.ts";
+import { snippetOf } from "../domain/search.ts";
 import { authorOf } from "../repositories/actor-records.ts";
 import type { Reader as ThreadReader } from "../repositories/database.ts";
 import type { PageAuthor } from "../repositories/page-records.ts";
+import type { Wanted } from "../repositories/passages.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { enter, enterAs } from "./gate.ts";
 import type { Entry } from "./gate.ts";
@@ -428,12 +430,13 @@ export function searchPages(
   { database }: Runtime,
   reader: ThreadReader,
   workspaceId: string,
-  query: string,
+  wanted: Wanted,
+  length: number,
 ): Promise<Array<PageMatch>> {
   return enterAs(database, workspaceId, reader, async ({ records }) =>
-    (await records.pages.search(query, SEARCH_LIMIT)).map(({ snippet, ...page }) => ({
+    (await records.pages.search(wanted, SEARCH_LIMIT)).map(({ text, found, ...page }) => ({
       ...page,
-      snippet: snippetSegments(snippet),
+      snippet: snippetOf(text, found, length),
     })),
   );
 }

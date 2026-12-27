@@ -7,6 +7,7 @@ import { basename } from "node:path";
 import { parseEnv } from "node:util";
 import { docker, dockerSocket } from "./docker.mjs";
 import { freePort } from "./free-port.mjs";
+import { searchModel } from "./search-model.mjs";
 
 const root = process.cwd();
 const checkout = createHash("sha256").update(root).digest("hex").slice(0, 6);
@@ -36,7 +37,18 @@ if (process.argv[2] === "down") {
     stdio: "inherit",
   });
 } else {
+  // First, because PostgreSQL keeps the password of its first start, and `.env` is written at the end.
+  const model = await searchModel();
   compose("up", "-d", "--wait");
+  // The image used to be another one, which sorted text in another way. An index from then misses rows.
+  const sql = (query) =>
+    compose("exec", "-T", "db", "psql", "-U", "postgres", "-v", "ON_ERROR_STOP=1", "-Atc", query);
+  if (sql("SELECT datcollversion IS NULL FROM pg_database WHERE datname = 'postgres'") === "t") {
+    sql("REINDEX DATABASE postgres");
+    sql(
+      "UPDATE pg_database SET datcollversion = pg_database_collation_actual_version(oid) WHERE datname = 'postgres'",
+    );
+  }
   const webPort = saved.WEB_PORT || (await freePort());
   const env = {
     ...saved,
@@ -52,6 +64,7 @@ if (process.argv[2] === "down") {
       "postgresql://postgres:" + password + "@127.0.0.1:" + published("db", 5432) + "/postgres",
     AUTH_SECRET: saved.AUTH_SECRET || secret(),
     ENCRYPTION_KEY: saved.ENCRYPTION_KEY || secret(),
+    SEARCH_MODEL: model,
     SMTP_URL: "smtp://127.0.0.1:" + published("mail", 1025),
     MAIL_FROM: saved.MAIL_FROM || "Runhall <runhall@localhost>",
     MAILPIT_URL: "http://127.0.0.1:" + published("mail", 8025),

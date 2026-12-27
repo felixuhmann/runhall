@@ -69,7 +69,7 @@ They see each search and page as it happens. **Sources come from the system prom
 - **pg-boss is new here.** If it fails the crash cases in PR 2, use the queue from the prototype.
 - **Some providers need their reasoning sent back.** Save the provider’s whole reply with each step. It goes back only within the run, to the endpoint and model that wrote it, because another model or endpoint cannot check its signatures.
 - **A model request can take minutes.** Open a database transaction for each tool call and close it before calling the model.
-- **Search matches words, not meaning.** The prompt tells the model to try other words. PR 4 measures how often that fails.
+- **The search can miss a page.** It goes by [words and meaning](README.md#search), and a labeled test holds its quality. A page that fits only loosely can still stand too low.
 
 ## Verification
 

@@ -16,6 +16,7 @@ import {
   say,
   stop,
   stored,
+  untilRead,
   untilRun,
   work,
 } from "./harness.ts";
@@ -533,23 +534,47 @@ it("finds threads by whose turn it is and by where they stand, as the lists say"
   expect((await stored(workspaceId)).conversations).toHaveLength(5);
 });
 
+const idsOf = (...targets: Array<Target>) =>
+  targets.map(({ conversationId }) => conversationId).toSorted();
+
 describe("the search", () => {
   it("finds a thread by the title someone gave it, and shows that one", async () => {
     const { workspaceId, earlier, use } = await team();
     const target = await earlier("about the Lumo callipers");
     await organize(jay, target, { action: "rename", title: "Quarterly tools", base: null });
     const { conversationId: id } = target;
+    // Every message has the title, so any of them can be the one that is shown.
     await expect(threadsWith(owner, workspaceId, "quarterly tool")).resolves.toEqual([
-      expect.objectContaining({ id, title: "Quarterly tools", snippet: [] }),
+      expect.objectContaining({
+        id,
+        title: "Quarterly tools",
+        snippet: [{ text: expect.any(String), hit: false }],
+      }),
     ]);
     const { results } = await use({}, find({ words: "quarterly" }), find({ words: "callipers" }));
     const [byTitle, byWords] = results.map((it) => parsed(foundThreads, it).threads);
     expect(byTitle?.find((it) => it.id === id)).toMatchObject({ title: "Quarterly tools" });
-    expect(byTitle?.find((it) => it.id === id)).not.toHaveProperty("found");
     expect(byWords?.find((it) => it.id === id)).toMatchObject({
       title: "Quarterly tools",
       found: { position: 1 },
     });
+  });
+
+  it("goes on after the best 20 with words", async () => {
+    const { earlier, use } = await team();
+    const all = await Promise.all(
+      Array.from({ length: 21 }, (_, index) => earlier(`about ${index} wombats`)),
+    );
+    // The order is another one once the worker has read them.
+    await untilRead();
+    const { results } = await use({}, find({ words: "wombats" }));
+    const page = parsed(foundThreads, results[0]);
+    expect(page.threads).toHaveLength(20);
+    const second = await use({}, find({ words: "wombats", before: page.next }));
+    const rest = parsed(foundThreads, second.results[0]);
+    const ids = new Set([...page.threads, ...rest.threads].map(({ id }) => id));
+    expect(all.filter(({ conversationId }) => !ids.has(conversationId))).toEqual([]);
+    expect(rest.next).toBeUndefined();
   });
 
   it("finds what people answered on a card", async () => {
@@ -621,14 +646,12 @@ describe("the search", () => {
         { text: "callipers", hit: true },
       ],
     });
-    await expect(threadsWith(owner, workspaceId, "task done")).resolves.toMatchObject([
-      { id: target.conversationId },
-    ]);
-    await expect(threadsWith(owner, workspaceId, "handed over")).resolves.toMatchObject([
-      { id: reading.conversationId },
-    ]);
+    const [done] = await threadsWith(owner, workspaceId, "task done");
+    expect(done?.id).toBe(target.conversationId);
+    const [handed] = await threadsWith(owner, workspaceId, "handed over");
+    expect(handed?.id).toBe(reading.conversationId);
     await expect(
-      owner.ask(endpoints.search, { workspaceId }, { query: "zwieback" }),
+      owner.ask(endpoints.search, { workspaceId }, { query: '"zwieback"' }),
     ).resolves.toMatchObject({ pages: [{ id: page.id }], threads: [] });
   });
 
@@ -653,7 +676,9 @@ describe("the search", () => {
     expect(task).toMatchObject({ title: "Check the axles", agent: { id: finance } });
 
     await owner.ask(endpoints.deleteAgent, { workspaceId, agentId: research }, null);
-    await expect(threadsWith(jay, workspaceId, "axles")).resolves.toEqual([task]);
+    await expect(threadsWith(jay, workspaceId, "axles")).resolves.toEqual([
+      { ...task, snippet: expect.any(Array) },
+    ]);
     const { results } = await use({ agentId: finance }, find({ words: "axles" }));
     expect(parsed(foundThreads, results[0]).threads).toMatchObject([
       { id: task?.id, title: "Check the axles", handedOverBy: "Research" },
@@ -669,13 +694,9 @@ describe("the search", () => {
     const ofRole = await earlier("zebra of a role", { agentId: legal });
     const his = await earlier("zebra of Jay", { shared: false, who: jay });
     const ids = async (who: Person) =>
-      (await threadsWith(who, workspaceId, "zebra")).map(({ id }) => id);
-    await expect(ids(owner)).resolves.toEqual(
-      [ofRole, mine, shared].map(({ conversationId }) => conversationId),
-    );
-    await expect(ids(jay)).resolves.toEqual(
-      [his, shared].map(({ conversationId }) => conversationId),
-    );
+      (await threadsWith(who, workspaceId, "zebra")).map(({ id }) => id).toSorted();
+    await expect(ids(owner)).resolves.toEqual(idsOf(ofRole, mine, shared));
+    await expect(ids(jay)).resolves.toEqual(idsOf(his, shared));
     const other = await found(jay);
     await expect(ids(jay)).resolves.toHaveLength(2);
     await expect(threadsWith(jay, other, "zebra")).resolves.toEqual([]);
@@ -700,6 +721,6 @@ describe("the search", () => {
     await expect(threadsWith(owner, workspaceId, "foreword")).resolves.toMatchObject([
       { id: target.conversationId, agent: null },
     ]);
-    await expect(threadsWith(owner, workspaceId, "afterword")).resolves.toEqual([]);
+    await expect(threadsWith(owner, workspaceId, '"afterword"')).resolves.toEqual([]);
   });
 });

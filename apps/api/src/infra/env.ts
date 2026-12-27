@@ -19,6 +19,7 @@ const schema = z
         (origins) => origins.every(isWebOrigin),
         "needs exact origins such as http://127.0.0.1:11434, separated by commas",
       ),
+    SEARCH_MODEL: z.string(),
     SMTP_URL: z.url({ protocol: /^smtps?$/u }),
     MAIL_FROM: z.string(),
     DOCKER_SOCKET: z.string().startsWith("/", "needs the path of a socket").optional(),

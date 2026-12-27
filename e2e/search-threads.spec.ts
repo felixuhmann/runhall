@@ -62,11 +62,10 @@ for (const width of [1280, 390]) {
     await expect(
       mira.getByRole("option", { name: /Check the axles.*Finance.*Task/u }),
     ).toBeVisible();
-    await search.fill("new ones");
+    // The question of Research has the same words, and the tools it named.
+    await search.fill("new ones -delegate");
     const option = mira.getByRole("option", { name: /Task about the Lumo callipers.*Finance/u });
     await expect(option.locator("mark").first()).toBeVisible();
-    // The thread of Research is newer and has the same words in its question.
-    await mira.keyboard.press("ArrowDown");
     await expect(option).toHaveAttribute("aria-selected", "true");
     await mira.keyboard.press("Enter");
     await expect(mira).toHaveURL(address);

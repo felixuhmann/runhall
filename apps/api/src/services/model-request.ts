@@ -14,7 +14,7 @@ import { reportedCost } from "./model-endpoint.ts";
 import type { ModelInUse } from "./models.ts";
 
 const SEARCHING =
-  "Search matches words, not meaning, so think of the words the pages might use and join them with or: salary or pay or wages. Read a page before you rely on it, because a search shows only a few words of it. Follow links between pages when they help.";
+  "Search goes by words and by meaning, so ask for what you want to know. The first search usually finds the page if there is one. When a second one in other words does not find it either, no page has it. Then stop searching and say so. Read a page before you rely on it, because a search shows only a part of it. Follow links between pages when they help.";
 const LINKING =
   "Link every page you used where you use it, as [Title](page:ID) with its title and ID.";
 const SUMMARIES =

@@ -16,6 +16,7 @@ import {
   say,
   setBudget,
   stored,
+  untilRead,
 } from "./harness.ts";
 import type { Person } from "./harness.ts";
 import { handOffs } from "./hand-offs.ts";
@@ -163,6 +164,8 @@ it(
     expect([saved, countOf("message"), continued]).toEqual([RUNS * STEPS, RUNS, RUNS]);
     expect(usage).toMatchObject([{ tokens: saved * 25 }]);
     expect([lost, repeated, disordered]).toEqual([new Set(), new Set(), new Set()]);
+    // A worker that dies while it reads passages for the search leaves them to the next one.
+    await untilRead();
   },
 );
 

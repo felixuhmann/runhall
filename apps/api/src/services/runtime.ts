@@ -10,6 +10,7 @@ import type { Docker } from "./computer-host.ts";
 import type { Mailer } from "./mail.ts";
 import { createModelFetch } from "./model-endpoint.ts";
 import type { ModelFetch } from "./model-endpoint.ts";
+import type { Embed } from "./passages.ts";
 
 export interface RuntimeOptions {
   /** The public origin, without a trailing slash. */
@@ -22,6 +23,8 @@ export interface RuntimeOptions {
   /** Only the test harness may trust a local MCP fixture. */
   testToolOrigins?: Array<string>;
   mailer: Mailer;
+  /** The model for search. It runs in this process, so no text leaves the server. */
+  embed: Embed;
   /** Limits sign-in, sign-up and reset attempts per client address, and emails per sender. */
   rateLimit: boolean;
   /** The least milliseconds an answer takes that could otherwise reveal an account by its speed. */
@@ -37,6 +40,7 @@ export interface Runtime {
   database: Database;
   auth: Auth;
   mailer: Mailer;
+  embed: Embed;
   baseUrl: string;
   encryptionSecret: string;
   modelFetch: ModelFetch;
@@ -68,7 +72,7 @@ const mirrored =
     );
 
 export function createRuntime(options: RuntimeOptions): Runtime {
-  const { baseUrl, encryptionSecret, mailer, privateModelOrigins, computers } = options;
+  const { baseUrl, embed, encryptionSecret, mailer, privateModelOrigins, computers } = options;
   const database = openDatabase(options.databaseUrl, (error) => {
     logFailure("The queue of runs failed", error);
   });
@@ -86,6 +90,7 @@ export function createRuntime(options: RuntimeOptions): Runtime {
     database,
     auth,
     mailer,
+    embed,
     baseUrl,
     encryptionSecret,
     modelFetch,

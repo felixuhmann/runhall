@@ -173,7 +173,7 @@ test("losing access empties the screen and the page list without a reload", asyn
   await restrict(mira, pay);
   await expect(mira.getByText(/^Only Mira Klein · Edited by/u)).toBeVisible();
   await search(ana, "spring");
-  await expect(ana.getByText("No page or thread mentions “spring”.")).toBeVisible();
+  await expect(ana.getByText("Nothing found for “spring”.")).toBeVisible();
   await ana.keyboard.press("Escape");
   await inList(ana, "Home").click();
   await expect(heading(ana, "Home")).toBeVisible();

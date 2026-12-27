@@ -1,7 +1,8 @@
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
 import { actorFields } from "./actor-records.ts";
-import { queryOf, snippetOf } from "./snippet.ts";
+import { closeToBest, foundIn, ranked, rankedBy } from "./passages.ts";
+import type { Wanted } from "./passages.ts";
 
 interface PageRow {
   id: string;
@@ -283,21 +284,28 @@ export function pageRecords(tx: Transaction, workspaceId: string) {
         LIMIT ${limit}`;
     },
 
-    /** The best match first. */
-    search: (query: string, limit: number) =>
-      tx.$queryRaw<Array<{ id: string; title: string; revision: number; snippet: string }>>`
-        WITH found AS MATERIALIZED (
-          SELECT p."id", p."revision", r."title", r."body", ts_rank(r."search", ${queryOf(query)}) AS "rank"
-          FROM "page" p
-          JOIN "page_revision" r
-            ON r."workspace_id" = p."workspace_id" AND r."page_id" = p."id" AND r."number" = p."revision"
-          WHERE p."workspace_id" = ${workspaceId}::uuid AND p."trashed_at" IS NULL
-            AND r."search" @@ ${queryOf(query)}
-          ORDER BY "rank" DESC, r."title", p."id"
-          LIMIT ${limit}
-        )
-        SELECT "id", "title", "revision", ${snippetOf(Prisma.sql`"body"`, queryOf(query))} AS "snippet"
-        FROM found
-        ORDER BY "rank" DESC, "title", "id"`,
+    /** The best match first, with its best passage and the words found in it. */
+    search: (wanted: Wanted, limit: number) =>
+      rankedBy(
+        tx,
+        () => tx.$queryRaw<
+          Array<{ id: string; title: string; revision: number; text: string; found: Array<string> }>
+        >`
+        WITH ${ranked(wanted, {
+          seen: Prisma.sql`SELECT "id" FROM "page"
+            WHERE "workspace_id" = ${workspaceId}::uuid AND "trashed_at" IS NULL`,
+          of: "page_id",
+        })}
+        SELECT page."id", p."heading" AS "title", page."revision", p."text", ${foundIn} AS "found"
+        FROM (
+          SELECT * FROM best WHERE ${closeToBest(Prisma.sql`best`)}
+          ORDER BY "fit" DESC, "owner" LIMIT ${limit}
+        ) best
+        JOIN "page" ON page."workspace_id" = ${workspaceId}::uuid AND page."id" = best."owner"
+        CROSS JOIN LATERAL (
+          SELECT * FROM "passage" p WHERE p."workspace_id" = page."workspace_id" AND p."id" = best."passage" LIMIT 1
+        ) p
+        ORDER BY best."fit" DESC, page."id"`,
+      ),
   };
 }

@@ -382,8 +382,8 @@ export const endpoints = {
     output: writtenText,
   },
   /**
-   * The pages and threads the caller can open whose text has the words. A POST keeps what people
-   * search for out of server logs.
+   * The pages and threads the caller can open that fit the words or the meaning of the query. A POST
+   * keeps what people search for out of server logs.
    */
   search: {
     method: "POST",

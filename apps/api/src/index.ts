@@ -5,8 +5,11 @@ import { readEnv } from "./infra/env.ts";
 import { runtimeOptions } from "./infra/options.ts";
 
 const env = readEnv(process.env);
+const options = runtimeOptions(env);
+// Loads the model, so that the first search does not wait and a missing one shows now.
+await options.embed("Ready");
 const { app, startJobs, endStreams, close } = createApp({
-  ...runtimeOptions(env),
+  ...options,
   clientIpHeader: env.CLIENT_IP_HEADER,
 });
 const server = serve(

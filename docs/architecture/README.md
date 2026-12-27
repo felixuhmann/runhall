@@ -93,7 +93,41 @@ The founder approved building this slice on 25 December 2026. It covers Markdown
 
 **Trash lasts 30 days.** A page in Trash leaves the sidebar, search and its own address at once. Restoring brings back the same page under its present access rule. After 30 days no query returns it, and an hourly job deletes the rows. Child pages stay where they are.
 
-**Search is PostgreSQL text search over current revisions.** The index column is written with the revision, so a saved page is searchable in the same transaction. PostgreSQL does not use a text index behind row-level security here, so a search reads each page of one workspace. Threads are too many for that, so they are [found another way](README.md#threads-are-found-and-written-to).
+**Pages are found by words and by meaning.** [Search](README.md#search) describes how, for pages and threads.
+
+## Search
+
+People search in the menu and agents with `search_pages` and `find_threads`. All three use one ranking, and row-level security decides what it sees. It covers parts 1 and 2 of [MEM-10](../requirements/company-brain.md#mem-10-search-precisely-or-by-meaning). Filters are not built.
+
+```mermaid
+flowchart LR
+  Save[Page, message or name of a thread is saved] -- trigger, same transaction --> Passage[(passage)]
+  Worker -- meaning of new passages --> Passage
+  Worker -- words that are there --> Word[(word)]
+  Query --> Words[Words, beginnings, similar words]
+  Query -- the same model --> Meaning
+  Passage --> Words
+  Word --> Words
+  Passage --> Meaning
+  Words -- half --> Fit[Best passage of each page or thread]
+  Meaning -- half --> Fit
+```
+
+**A passage is what is searched.** Triggers cut each page and message into passages of at most 900 characters, at the end of a line or a sentence, and give each the title. This happens in the transaction that saves, so words are found at once, and an old text never is. Passages that did not change stay. A page or thread takes the place of its best passage, and the menu and the agent see that passage.
+
+**The worker adds the meaning.** A passage without a `meaning` waits for it, which is all the queue there is. So nothing is lost with a worker, and older text gets its meaning after an update. One worker does it at a time, about 45 long passages a second. Until then the passage is found by its words, and one that the model cannot read stays like that. A changed passage has a new ID, so the meaning of an old text cannot land on it.
+
+**The model runs in the API and in each worker, on the processor.** It is [bekko-embedding-v1-a25m](https://huggingface.co/hotchpotch/bekko-embedding-v1-a25m) under the MIT licence, with 384 numbers for each text, and knows English, German and many other languages. No text leaves the server. `pnpm run stack` fetches it once for a machine, 234 MB, at a pinned revision and with checked SHA-256. `SEARCH_MODEL` names its folder. It has a thread of its own, so nothing else in the process waits for it. It takes 500 to 600 MB of memory in each process and 4 to 9 ms for a query.
+
+**Words count half and meaning counts half.** For the words, each one of the query has a weight as in BM25, where a rare word says more. A passage gets the share of the weights that it has. The title counts twice. The last word may be a beginning, unless it is a number. A word that nobody wrote stands for up to five similar ones, so typos are found. Common words count only when there are no others. The meaning is the cosine of the two vectors, from 0 at 0.25 to 1 at 0.6. A passage in which the whole query stands as written, such as a name, a date or an amount, gets 0.25 on top. What reaches less than 0.1, or less than 40% of the best, is left out. When the model cannot read a query, such as a code or random letters, a passage has to have one of the words.
+
+**"Quoted words" have to stand together as written, `or` offers a choice and `-word` leaves out.** Otherwise not every word has to be there.
+
+**The index says where, the policy says whether.** Behind row-level security PostgreSQL does not use a text index. `passages_with` returns the places of the words in this workspace past the policies, and how often, but no text. The query joins them to the passages that the reader can see. How rare a word is counts only among those too. `words_like` can find a similar word on a page that the reader cannot open. It then finds nothing, and says nothing about the page.
+
+**It reads every vector of the workspace.** That is exact and needs no index for vectors. Among 5,000 pages and 5,000 threads with 79,000 passages, one search in both takes about 125 ms, and 220 ms at the 95th percentile, on a Mac. The part for the vectors grows with the passages.
+
+**Two tests hold the quality.** [One](../../apps/api/test/search-quality.db.test.ts) asks 165 queries of six kinds about 20 pages among 288 others, and fails when too few find the right page first or among the first five, or when a code is not found. [The other](../../apps/api/test/search-speed.db.test.ts) needs an answer within 300 ms at the 95th percentile. The first weights were picked with 86 of the queries. The other 79 came later, so they say more about how good the search is for others. The [meeting notes](../meetings/2026-12-27/search.md) have the measurements and what was left out.
 
 ## Model connections
 
@@ -163,7 +197,7 @@ This is the last part of [Ask](ask.md). A person can follow up on an answer, fin
 
 **Earlier conversations are on the Ask screen.** Each has the name of its first question. The latest activity comes first, 20 at a time, with a mark on those that are still working or paused. The order comes from the last event of each conversation, or from the end of a snooze.
 
-**Thirty questions measure the answers.** An [invented company](../../apps/api/test/questions.ts) of 20 pages answers 20 of them and says nothing about 10. A person reads the report. On 25 December 2026 one real model answered all 20 with the right page linked, and said for all 10 that the pages do not contain it. Word search was enough at this size, because the model joins several words with `or`. A large workspace is not measured. To run it, set `QUESTIONS_ADDRESS`, `QUESTIONS_MODEL`, `QUESTIONS_KEY_FILE` and `QUESTIONS_REPORT` and run `pnpm run test:db thirty-questions.db`. It costs about two cents.
+**Thirty questions measure the answers.** An [invented company](../../apps/api/test/questions.ts) of 20 pages answers 20 of them and says nothing about 10. A person reads the report. On 25 December 2026 one real model answered all 20 with the right page linked, and said for all 10 that the pages do not contain it. With word search alone it took 192 steps on DeepSeek V4.1 Flash. With [search by meaning](README.md#search) it takes 118 to 137, and the answers stay right. In one of seven runs, one answer also linked a page that does not exist. To run it, set `QUESTIONS_ADDRESS`, `QUESTIONS_MODEL`, `QUESTIONS_KEY_FILE` and `QUESTIONS_REPORT` and run `pnpm run test:db thirty-questions.db`. It costs about two cents.
 
 ## Private agents
 
@@ -219,9 +253,9 @@ A person can pick a name after `@` at the start of a message. The composer sends
 
 An agent has `find_threads`, `read_thread`, `message_thread` and `start_thread`. People have the same search in the menu, under the pages. The two that read can be switched off, and the two that write can also [ask first](README.md#questions-and-approvals).
 
-**The search looks in what people and agents wrote.** Each event stores its `words` when it is saved, so a message, a note, an answer, what someone answered on a card and the title of a task are found. The title that someone gave a thread is searched too. What a tool was asked or answered is left out. Otherwise a search would find every page an agent ever read, and what it noted about a person. So clearing a note has nothing to change here. A skill started with `/` is found by its name, but not by its text. All words have to stand in one message, and the first 100,000 characters of each are searched. A task is marked as one.
+**The search looks in what people and agents wrote.** Each event stores its `words` when it is saved, so a message, a note, an answer, what someone answered on a card and the title of a task are found. The title that someone gave a thread is searched too. What a tool was asked or answered is left out. Otherwise a search would find every page an agent ever read, and what it noted about a person. So clearing a note has nothing to change here. A skill started with `/` is found by its name, but not by its text. The first 100,000 characters of each message are searched. A task is marked as one. With words the best match comes first, otherwise the newest activity. [Search](README.md#search) describes the order.
 
-**The index says where, the policy says whether.** `events_with` returns the places of the words in this workspace, past row-level security and without any text. The query joins them to the threads, which the policy shows or hides. Whose turn it is and whether a thread is active, snoozed or settled comes from the same SQL as in the [lists](README.md#owners-snooze-and-settle).
+**A thread is found by its best message.** Whose turn it is and whether a thread is active, snoozed or settled comes from the same SQL as in the [lists](README.md#owners-snooze-and-settle). The next 20 go on after the last one by its activity. With words, `next` says how many came before, because each new message changes a little how well all of them fit.
 
 **An agent sees less than the policy allows.** From the thread it works in, it finds shared threads of agents it can ask. Every other **Only me** thread stays closed, also one of the same person, except a task it handed over from here. An unknown ID, a missing role and a closed thread give the same answer.
 
@@ -465,7 +499,7 @@ flowchart TD
   Runner --> Store
 ```
 
-One installation serves multiple tenants. The workspace is the tenant. Self-hosted and managed installations use the same release and enforce the same boundaries. Begin by evaluating one API, an independently restartable worker and PostgreSQL. No secret store, search extension or queue product is selected.
+One installation serves multiple tenants. The workspace is the tenant. Self-hosted and managed installations use the same release and enforce the same boundaries. Begin by evaluating one API, an independently restartable worker and PostgreSQL. No secret store is selected. The search needs the extensions pgvector and pg_trgm.
 
 ## Workspace isolation
 
@@ -645,7 +679,7 @@ Proposed design — bundle the web client in an isolated renderer. Expose a narr
 
 - **Accounts.** Decide who may register on a public installation and how an operator recovers access without email. See the [foundation record](../meetings/2026-12-25/decisions.md#foundation-slice).
 - **Execution.** The hosted worker is [our own loop on the Vercel AI SDK](../meetings/2026-12-25/decisions.md#agent-runtime). The approved [agent runs](agent-runs.md) design keeps every step in PostgreSQL and is built for Ask. How agents that write outside Runhall confirm their effects, and whether hosted agents get a sandbox, is still open.
-- **Search.** Establish a labeled workload before adding a vector extension, graph database or reranker.
+- **Search.** It has [words and meaning](README.md#search), measured on a labeled set. Filters, a graph database and a reranker are open. Two small rerankers [brought little](../meetings/2026-12-27/search.md#what-was-chosen-and-what-was-not).
 - **Desktop and audio.** Verify minimum macOS and Electron versions, signed packaging, supported browser inputs and transcription service retention before advertising compatibility.
 - **Landing page.** Deferred. No marketing workspace.
 

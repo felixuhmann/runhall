@@ -10,15 +10,17 @@ import {
   startThreadTool,
 } from "../../domain/lookup.ts";
 import type { ChangedThread } from "../../domain/lookup.ts";
-import { snippetSegments } from "../../domain/page.ts";
 import { agentFor } from "../../domain/request.ts";
 import type { Reason } from "../../domain/run.ts";
+import { snippetOf } from "../../domain/search.ts";
 import { nameFrom } from "../../domain/thread.ts";
 import { OPEN } from "../../repositories/run-records.ts";
 import { sendAsAgent } from "../files.ts";
 import { enterAs } from "../gate.ts";
+import { wantedBy } from "../passages.ts";
 import { transition } from "../tasks.ts";
 import { bringFiles, fileIdOf } from "./computer.ts";
+import { PASSAGE_LENGTH } from "./pages.ts";
 import { prepared, reads, writes } from "./tool.ts";
 import type { Approvable, Call, Outcome, RunContext } from "./tool.ts";
 
@@ -31,11 +33,12 @@ const findThreads = reads({
   offered,
   setting: { title: "Find threads", about: "Looks through the threads it has access to." },
   description:
-    "Finds other threads you can open, with the newest activity first, 20 at a time. Look for words, an agent, a status, a place or any of them together. status is working while agents work, waiting when a person has to answer or continue, and idle otherwise. place is active, snoozed or settled. words finds messages that contain every word, or any of several with or between them. It matches words and their English forms, not meaning. found says at which position they stand, and is missing when only the title has them. Use it when someone refers to earlier work. For the next 20, call it again with before set to next.",
+    "Finds other threads you can open, 20 at a time. With words the best match comes first, and otherwise the newest activity. Look for words, an agent, a status, a place or any of them together. status is working while agents work, waiting when a person has to answer or continue, and idle otherwise. place is active, snoozed or settled. words finds messages by their words and their meaning, as search_pages does with pages. found is the message that fits best, with its position. Use it when someone refers to earlier work. For the next 20, call it again with the same input and before set to next.",
   input: findThreadsTool.input,
-  run: ({ runtime, reader, job: { workspaceId, conversationId } }, input) =>
-    enterAs(runtime.database, workspaceId, reader, async ({ records: { search } }) => {
-      const found = await search.threadsFrom(conversationId, input, LIST_LENGTH + 1);
+  run: async ({ runtime, reader, job: { workspaceId, conversationId } }, { words, ...input }) => {
+    const wanted = words === undefined ? null : await wantedBy(runtime, words);
+    return enterAs(runtime.database, workspaceId, reader, async ({ records: { search } }) => {
+      const found = await search.threadsFrom(conversationId, input, wanted, LIST_LENGTH + 1);
       const threads = found
         .slice(0, LIST_LENGTH)
         .map(({ id, title, agent, status, place, at, handedOverBy, hit }) => ({
@@ -49,18 +52,26 @@ const findThreads = reads({
           ...(hit && {
             found: {
               position: hit.position,
-              text: snippetSegments(hit.snippet)
+              text: snippetOf(hit.text, hit.found, PASSAGE_LENGTH)
                 .map(({ text }) => text)
                 .join(""),
             },
           }),
         }));
-      const last = threads.at(-1);
+      const last = found.length > LIST_LENGTH ? found[LIST_LENGTH - 1] : undefined;
       return {
         threads,
-        ...(last && found.length > LIST_LENGTH && { next: { at: last.lastActivity, id: last.id } }),
+        ...(last && {
+          next: wanted
+            ? {
+                skip:
+                  LIST_LENGTH + (input.before && "skip" in input.before ? input.before.skip : 0),
+              }
+            : { at: last.at.toISOString(), id: last.id },
+        }),
       };
-    }),
+    });
+  },
 });
 
 const listed = new Intl.ListFormat("en", { type: "conjunction" });

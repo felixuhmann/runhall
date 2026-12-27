@@ -105,7 +105,7 @@ sequenceDiagram
 | `list_agents`     | Names and jobs of the agents it can ask                                                                          |
 | `delegate`        | Hands over one or several tasks, each in its own thread, to another agent or a copy of itself. Results come back |
 | `tasks`           | Lists, reads or stops the tasks it handed over, or answers what one of them asks                                 |
-| `find_threads`    | Searches threads by words, agent or status                                                                       |
+| `find_threads`    | Searches threads by words and meaning, agent or status                                                           |
 | `read_thread`     | Reads messages of a thread, page by page                                                                         |
 | `message_thread`  | Writes into an existing thread, to wake its agent or only to inform                                              |
 | `start_thread`    | Starts an independent thread that belongs to the person. Only when the person asks for one                       |

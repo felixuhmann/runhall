@@ -327,6 +327,9 @@ beforeAll(async () => {
   });
   await page({ userId: jay, workspaceId: juniper });
   secret = await page({ userId: jay, workspaceId: juniper }, { readers: [jay] });
+  await unrestricted((tx) =>
+    tx.word.createMany({ data: { workspaceId: juniper, word: "salaries" } }),
+  );
   await inScope(db, { userId: jay, workspaceId: juniper }, async (tx) => {
     await connection(tx, juniper);
     const serverId = randomUUID();
@@ -456,23 +459,30 @@ describe("a function that reads past the policies", () => {
       { name: "can_use_agent", callers: ["company_app"] },
       { name: "clear_own_note_events", callers: ["company_app"] },
       { name: "end_draft_attempt", callers: ["company_app"] },
-      { name: "events_with", callers: ["company_app"] },
       { name: "existing_computers", callers: ["company_app"] },
+      { name: "index_event", callers: null },
+      { name: "index_page", callers: null },
+      { name: "index_title", callers: null },
       { name: "is_creating_agent", callers: ["company_app"] },
       { name: "is_page_reader", callers: ["company_app"] },
       { name: "is_page_within", callers: ["company_app"] },
+      { name: "keep_meanings", callers: ["company_app"] },
       { name: "own_note_events", callers: ["company_app"] },
+      { name: "passages_with", callers: ["company_app"] },
       { name: "purge_expired_pages", callers: ["company_app"] },
       { name: "purge_recordings", callers: ["company_app"] },
       { name: "purge_unsent_files", callers: ["company_app"] },
+      { name: "purge_words", callers: ["company_app"] },
       { name: "show_request", callers: null },
       { name: "task_threads_of", callers: ["company_app"] },
       { name: "thread_holds", callers: ["company_app"] },
       { name: "thread_reader", callers: ["company_app"] },
       { name: "threads_above", callers: ["company_app"] },
+      { name: "unread_passages", callers: ["company_app"] },
       { name: "usable_agents", callers: ["company_app"] },
       { name: "waits_for_person", callers: ["company_app"] },
       { name: "wake_above", callers: ["company_app"] },
+      { name: "words_like", callers: ["company_app"] },
     ]);
   });
 });
@@ -1292,34 +1302,155 @@ describe("an agent", () => {
   });
 });
 
-const places = (scope: Parameters<typeof inScope>[1], word: string) =>
+type Of = { threadId: string } | { pageId: string };
+const passagesOf = (scope: Parameters<typeof inScope>[1], of: Of) =>
+  inScope(db, scope, (tx) =>
+    tx.passage.findMany({
+      where: "pageId" in of ? of : { conversationId: of.threadId },
+      select: { id: true, heading: true, text: true },
+      orderBy: { text: "asc" },
+    }),
+  );
+/** Where a word stands, among the passages of the workspace of this scope. */
+const placesOf = (scope: Parameters<typeof inScope>[1], word: string) =>
   inScope(
     db,
     scope,
-    (tx) =>
-      tx.$queryRaw`SELECT thread, place FROM events_with(websearch_to_tsquery('simple', ${word}))`,
+    (tx) => tx.$queryRaw<Array<{ id: string }>>`
+      SELECT id FROM passages_with('{1,1,1,1}'::real[], websearch_to_tsquery('simple', ${word}))`,
   );
 const writeWords = (id: string, words: string) =>
   unrestricted((tx) => tx.event.updateMany({ where: { conversationId: id }, data: { words } }));
-
-describe("the words of a thread", () => {
-  it("are found in the workspace of the transaction only", async () => {
-    const id = await conversation(inForma(mira));
-    await writeWords(id, "Only zebras");
-    await expect(places(inForma(mira), "zebras")).resolves.toEqual([{ thread: id, place: 1 }]);
-    await expect(places({ userId: jay, workspaceId: juniper }, "zebras")).resolves.toEqual([]);
-    await expect(places({}, "zebras")).resolves.toEqual([]);
+const inJuniper = () => ({ userId: jay, workspaceId: juniper });
+const rewrite = (pageId: string, number: number, change: { title?: string; body?: string }) =>
+  inScope(db, inForma(mira), async (tx) => {
+    const data = { ...revision(inForma(mira), pageId, number), ...change };
+    await tx.pageRevision.create({ data, select: { number: true } });
+    const where = { workspaceId_id: { workspaceId: forma, id: pageId } };
+    await tx.page.update({ where, data: { revision: number } });
   });
 
-  it("save at any length and are found by their beginning", async () => {
+const like = (scope: Parameters<typeof inScope>[1]) =>
+  inScope(db, scope, (tx) => tx.$queryRaw`SELECT word FROM words_like('sallaries')`);
+const line = (word: string) => `${word} `.repeat(100).trim() + ".\n";
+
+describe("a passage", () => {
+  it("of a page is there for those who may open the page", async () => {
+    await inScope(db, inJuniper(), (tx) =>
+      addMembers(tx, juniper, [{ userId: mira, role: "member" }]),
+    );
+    try {
+      const open = await page(inJuniper());
+      for (const [pageId, userId, count] of [
+        [open, jay, 1],
+        [open, mira, 1],
+        [secret, jay, 1],
+        [secret, mira, 0],
+      ] as const) {
+        const passages = await passagesOf({ userId, workspaceId: juniper }, { pageId });
+        expect(passages).toHaveLength(count);
+      }
+      await expect(passagesOf(inForma(jay), { pageId: open })).resolves.toEqual([]);
+      await expect(passagesOf({}, { pageId: open })).resolves.toEqual([]);
+    } finally {
+      await unrestricted((tx) =>
+        tx.membership.deleteMany({ where: { workspaceId: juniper, userId: mira } }),
+      );
+    }
+  });
+
+  it("of a thread is there for those who may open the thread", async () => {
+    await inScope(db, inJuniper(), (tx) =>
+      addMembers(tx, juniper, [{ userId: mira, role: "member" }]),
+    );
+    try {
+      const inMira = { userId: mira, workspaceId: juniper };
+      const helpdesk = await publicAgent(inJuniper());
+      const [own, shared] = [
+        await conversation(inJuniper()),
+        await conversation(inJuniper(), helpdesk, { agentKind: "public", shared: true }),
+      ];
+      await expect(passagesOf(inJuniper(), { threadId: own })).resolves.toHaveLength(1);
+      await expect(passagesOf(inMira, { threadId: own })).resolves.toEqual([]);
+      await expect(passagesOf(inMira, { threadId: shared })).resolves.toHaveLength(1);
+      const asAgent = { workspaceId: juniper, agentId: helpdesk, privateTo: null };
+      await expect(passagesOf(asAgent, { threadId: shared })).resolves.toHaveLength(1);
+      await expect(passagesOf(asAgent, { threadId: own })).resolves.toEqual([]);
+    } finally {
+      await unrestricted((tx) =>
+        tx.membership.deleteMany({ where: { workspaceId: juniper, userId: mira } }),
+      );
+    }
+  });
+
+  it("is looked up in the workspace of the transaction only, and so are similar words", async () => {
     const id = await conversation(inForma(mira));
+    await writeWords(id, "Only zebras");
+    const [passage] = await passagesOf(inForma(mira), { threadId: id });
+    await expect(placesOf(inForma(mira), "zebras")).resolves.toEqual([{ id: passage?.id }]);
+    await expect(like(inJuniper())).resolves.toEqual([{ word: "salaries" }]);
+    for (const scope of [inJuniper(), {}]) {
+      await expect(placesOf(scope, "zebras")).resolves.toEqual([]);
+    }
+    for (const scope of [inForma(mira), {}]) {
+      await expect(like(scope)).resolves.toEqual([]);
+    }
+  });
+
+  it("is written by nobody but the database", async () => {
+    const id = await page(inForma(mira));
+    const tries = [
+      (tx: Transaction) => tx.passage.updateMany({ where: { pageId: id }, data: { text: "x" } }),
+      (tx: Transaction) => tx.passage.deleteMany({ where: { pageId: id } }),
+      (tx: Transaction) =>
+        tx.passage.createMany({
+          data: { workspaceId: forma, pageId: id, heading: "x", text: "x" },
+        }),
+      (tx: Transaction) => tx.word.createMany({ data: { workspaceId: forma, word: "invented" } }),
+      (tx: Transaction) => tx.word.deleteMany({ where: { workspaceId: forma } }),
+    ];
+    for (const write of tries) {
+      await expect(inScope(db, inForma(mira), async (tx) => write(tx))).rejects.toThrow(
+        /permission denied/u,
+      );
+    }
+  });
+
+  it("stays when the rest of its page changes, and is a new one under a new title", async () => {
+    const pageId = await page(inForma(mira));
+    const body = ["walrus", "penguin", "zebra", "heron"].map(line).join("");
+    await rewrite(pageId, 2, { body });
+    const before = await passagesOf(inForma(mira), { pageId });
+    expect(before.length).toBeGreaterThan(1);
+    expect(
+      before
+        .map(({ text }) => text)
+        .toSorted()
+        .join("").length,
+    ).toBe(body.length);
+    await rewrite(pageId, 3, { body: body + line("otter") });
+    const after = await passagesOf(inForma(mira), { pageId });
+    expect(after).toEqual(expect.arrayContaining(before.slice(0, 1)));
+    expect(after.map(({ text }) => text).join("")).toContain("otter");
+    await rewrite(pageId, 4, { body: body + line("otter"), title: "Animals" });
+    const renamed = await passagesOf(inForma(mira), { pageId });
+    expect(renamed.map(({ text }) => text)).toEqual(after.map(({ text }) => text));
+    expect(new Set(renamed.map(({ heading }) => heading))).toEqual(new Set(["Animals"]));
+    const old = new Set(after.map(({ id }) => id));
+    expect(renamed.filter(({ id }) => old.has(id))).toEqual([]);
+  });
+
+  it("of a very long message saves, and its beginning is found", async () => {
+    const threadId = await conversation(inForma(mira));
     const numbers = Array.from({ length: 300_000 }, (_, index) => `w${index}`).join(" ");
     for (const long of [numbers, "語言學".repeat(230_000), "語言 ".repeat(300_000)]) {
       const words = `Foreword ${long} afterword`;
       expect(Buffer.byteLength(words)).toBeGreaterThan(2_000_000);
-      await writeWords(id, words);
-      await expect(places(inForma(mira), "foreword")).resolves.toEqual([{ thread: id, place: 1 }]);
-      await expect(places(inForma(mira), "afterword")).resolves.toEqual([]);
+      await writeWords(threadId, words);
+      await expect(placesOf(inForma(mira), "foreword")).resolves.not.toEqual([]);
+      await expect(placesOf(inForma(mira), "afterword")).resolves.toEqual([]);
+      const passages = await passagesOf(inForma(mira), { threadId });
+      expect(Math.max(...passages.map(({ text }) => text.length))).toBeLessThanOrEqual(900);
     }
   });
 });

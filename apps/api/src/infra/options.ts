@@ -1,5 +1,6 @@
 import { computerOptions } from "../services/computer-host.ts";
 import type { RuntimeOptions } from "../services/runtime.ts";
+import { openEmbedder } from "./embedder.ts";
 import type { readEnv } from "./env.ts";
 import { smtpMailer } from "./smtp.ts";
 
@@ -20,5 +21,6 @@ export const runtimeOptions = (env: ReturnType<typeof readEnv>): RuntimeOptions 
   computers: env.COMPUTER_IMAGE
     ? computerOptions({ image: env.COMPUTER_IMAGE, awake: env.COMPUTERS_AWAKE })
     : null,
+  embed: openEmbedder(env.SEARCH_MODEL),
   mailer: smtpMailer({ url: env.SMTP_URL, from: env.MAIL_FROM }),
 });

@@ -132,6 +132,7 @@ const COPIED = {
   thread_read: ["conversation_id"],
   run: ["id", "conversation_id"],
   event: ["run_id", "conversation_id"],
+  passage: ["id", "conversation_id"],
   request: ["id", "run_id", "conversation_id"],
   request_thread: ["request_id", "conversation_id"],
 };
