@@ -375,6 +375,13 @@ test("the agents stay on the left and the threads on the right, whatever is open
   await expect(rows).toHaveCount(1);
   await allAgents(mira).click();
   await expect(bar(mira)).toContainText("Nothing open");
+  await expect(bar(mira)).toContainText("Choose a thread on the right, or an agent on the left.");
+  await mira.getByRole("button", { name: "Hide threads" }).click();
+  await expect(bar(mira)).toContainText("Choose an agent on the left.");
+  await mira.getByRole("button", { name: "Toggle Sidebar" }).click();
+  await expect(bar(mira)).toContainText("Show your agents or threads with the buttons above.");
+  await mira.getByRole("button", { name: "Toggle Sidebar" }).click();
+  await mira.getByRole("button", { name: "Show threads" }).click();
 
   await choose(mira, "New message", "Cleo");
   await expect(mira.getByRole("textbox", { name: "Message" })).toBeFocused();

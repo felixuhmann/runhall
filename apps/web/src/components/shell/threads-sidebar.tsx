@@ -112,6 +112,8 @@ export function ThreadsSpace({ children }: { children: ReactNode }) {
   );
 }
 
+export const useAreThreadsShown = () => use(ThreadsContext)?.isShown === true;
+
 /** In the bar of a screen that has threads beside it. */
 export function ThreadsButton() {
   const isWide = useIsWide();

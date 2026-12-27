@@ -155,6 +155,7 @@ test("what someone wrote about an agent never gets lost without a question", asy
   await ana.goto(workspace + "/agents");
   await expect(heading(ana, "All agents")).toBeVisible();
   await expect(ana.getByText("Agents you can only change")).toBeVisible();
+  await expect(ana.getByRole("main")).toContainText("No agents you can chat with yet");
   await ana.getByRole("link", { name: "Finance" }).click();
   await ana.getByLabel("Instructions").fill("Written by Ana.");
   await ana.getByRole("tab", { name: "Versions" }).click();

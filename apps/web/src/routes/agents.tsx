@@ -6,8 +6,9 @@ import { EmptyState, Loaded } from "@/components/feedback";
 import { NewAgentDialog } from "@/components/new-agent-dialog";
 import { Screen } from "@/components/screen";
 import { ThreadList } from "@/components/shell/thread-list";
-import { NewMessage, ThreadsSpace } from "@/components/shell/threads-sidebar";
+import { NewMessage, ThreadsSpace, useAreThreadsShown } from "@/components/shell/threads-sidebar";
 import { Button } from "@/components/ui/button";
+import { useSidebar } from "@/components/ui/sidebar";
 import { useShell } from "@/hooks/use-shell";
 import { useIsWide } from "@/hooks/use-wide";
 import { agentPath } from "@/lib/agents";
@@ -30,6 +31,8 @@ export function AllAgents() {
   const isWide = useIsWide();
   const [isAdding, setIsAdding] = useState(false);
   const query = useQuery(agentsQuery(workspace.id));
+  const areThreadsShown = useAreThreadsShown();
+  const { open: areAgentsShown } = useSidebar();
   const hasAgents = query.data?.some(({ canUse }) => canUse) === true;
   return (
     <Screen
@@ -39,12 +42,12 @@ export function AllAgents() {
       actions={hasAgents && !isWide ? <NewMessage agentId={null} /> : null}
     >
       <Loaded query={query}>
-        {() =>
+        {(agents) =>
           !hasAgents ? (
             <div className="grid h-full">
               <EmptyState
                 icon={Bot}
-                title="No agents yet"
+                title={agents.length > 0 ? "No agents you can chat with yet" : "No agents yet"}
                 body="An agent does one kind of work the way you want it, such as payroll questions or weekly reports. Tell it once how. A public one is for the team and reads with roles of its own. A private one is yours, to use and to share."
               >
                 <Button
@@ -63,7 +66,15 @@ export function AllAgents() {
               <EmptyState
                 icon={MessagesSquare}
                 title="Nothing open"
-                body="Choose a thread on the right, or an agent on the left."
+                body={
+                  areThreadsShown && areAgentsShown
+                    ? "Choose a thread on the right, or an agent on the left."
+                    : areThreadsShown
+                      ? "Choose a thread on the right."
+                      : areAgentsShown
+                        ? "Choose an agent on the left."
+                        : "Show your agents or threads with the buttons above."
+                }
               />
             </div>
           ) : (
