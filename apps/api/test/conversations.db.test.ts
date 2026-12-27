@@ -35,7 +35,7 @@ import {
   work,
 } from "./harness.ts";
 import type { Person, Target } from "./harness.ts";
-import { addSkill } from "./skill-harness.ts";
+import { addSkill, pluginFiles, upload } from "./skill-harness.ts";
 
 let owner: Person;
 let member: Person;
@@ -926,6 +926,16 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
   await untilRun(member, thread, "complete");
   const { revision: base } = await member.ask(endpoints.thread, thread, null);
   await member.ask(endpoints.organize, thread, { action: "settle", base });
+  await owner.ask(
+    endpoints.installSkills,
+    { workspaceId },
+    {
+      from: upload(pluginFiles("post", { stamps: "Go" }, ["mailbox"])),
+      isMine: false,
+      skills: [{ path: "skills/stamps", id: randomUUID(), base: null }],
+      servers: [{ name: "mailbox", base: null }],
+    },
+  );
   await addPage(owner, other);
   const untouched = await stored(other);
   const before = Object.entries(await stored(workspaceId));

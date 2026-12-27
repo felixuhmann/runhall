@@ -29,6 +29,7 @@ import type { Skill as Folder, SkillEntry, SkillFolder } from "../domain/skill-f
 import type { UsedSkill } from "../domain/skill-use.ts";
 import { readZip, writeZip } from "../domain/skill-zip.ts";
 import { nameOf } from "../repositories/actor-records.ts";
+import { ALONE } from "../repositories/skill-records.ts";
 import type { NewVersion, Owner } from "../repositories/skill-records.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { installServer, offeredServer } from "./connections.ts";
@@ -114,7 +115,7 @@ async function toVersion(
 
 type AgentRow = Awaited<ReturnType<WorkspaceRecords["agents"]["all"]>>[number];
 
-const named = ({ id, actor }: AgentRow) => ({
+export const named = ({ id, actor }: AgentRow) => ({
   id,
   name: actor.name ?? "",
   face: actor.face ?? "",
@@ -134,6 +135,7 @@ function toSummary(row: ListedRow, agents: Array<AgentRow>): SkillSummary {
     isArchived: row.archivedAt !== null,
     forAll: row.forAll,
     source: sourceOf(row),
+    plugin: row.plugin,
     version: newest.number,
     by: nameOf(newest.author),
     at: newest.createdAt.toISOString(),
@@ -244,10 +246,11 @@ async function addSkill(
   skillId: string,
   { isMine, source }: { isMine: boolean; source: SkillRow["source"] },
   version: NewVersion,
+  part = ALONE,
 ) {
   const { skills } = entry.records;
   const owned = { userId: isMine ? actor.id : null, agentId: null, source };
-  if (await skills.create(actor.id, skillId, owned, version)) {
+  if (await skills.create(actor.id, skillId, owned, version, part)) {
     return checkName(entry, version.name, skillId);
   }
   const known = await skills.find(skillId);
@@ -537,19 +540,21 @@ export const isOwned = ({ userId, agentId }: Owner) => userId !== null || agentI
 
 /**
  * Only its person sees a Mine skill, and only those who can use an agent see what it learned. So
- * nobody else can do this. It never goes back.
+ * nobody else can do this. It never goes back. It leaves its plugin, which stays Mine.
  */
 export function makeTeamSkill(
   { database }: Runtime,
   actor: Actor,
   { workspaceId, skillId }: Target,
 ): Promise<Skill> {
-  return enter(database, shared(actor, workspaceId), async (entry) => {
+  return enter(database, { userId: actor.id, workspaceId, lock: true }, async (entry) => {
     const row = await held(entry, skillId);
     if (isOwned(row)) {
-      if (!(await entry.records.skills.change(skillId, { userId: null, agentId: null }))) {
+      const forTeam = { userId: null, agentId: null, part: ALONE };
+      if (!(await entry.records.skills.change(skillId, forTeam))) {
         throw new Problem("skill_exists");
       }
+      await entry.records.plugins.removeEmpty();
       await entry.records.record(actor.id, { kind: "skill.shared", detail: { skillId } });
     }
     return describe(entry, skillId);
@@ -626,14 +631,14 @@ async function readSkills(
     : readGitHub({ ...from.source, kind: "github" }, from.commit, gitHub);
 }
 
-/** Where on GitHub an update of this folder is looked for. Null for an upload. */
-function placeIn(item: { path: string; source?: GitHubSource }) {
-  if (!item.source) {
-    return null;
-  }
-  const { kind, owner, repo, ref } = item.source;
-  return { kind, owner, repo, ref, path: item.path };
-}
+/** Where on GitHub a newer version of a folder or a plugin is looked for. */
+const placeOn = ({ kind, owner, repo, ref, path }: GitHubSource) => ({
+  kind,
+  owner,
+  repo,
+  ref,
+  path,
+});
 
 async function findSkills(runtime: Runtime, from: PreviewSkillsInput | InstallSkillsInput["from"]) {
   const found = await readSkills(runtime, from);
@@ -654,38 +659,81 @@ async function findSkills(runtime: Runtime, from: PreviewSkillsInput | InstallSk
 type Offered = Extract<
   Awaited<ReturnType<typeof readSkills>>["skills"][number],
   { folder: SkillFolder }
->;
+> & { source?: GitHubSource };
 
-/** The path identifies a skill even when a new commit changes its name. */
-function matches(rows: Array<ListedRow>, item: Offered, plugin: string | null) {
-  const place = placeIn(item);
-  return rows.filter(({ source, agentId }) => {
-    if (agentId) {
-      return false;
-    }
-    if (!place) {
-      return (
-        source.kind === "uploaded" &&
-        source.plugin?.name === plugin &&
-        source.plugin.path === item.path
-      );
-    }
-    return (
-      source.kind === "github" &&
-      source.owner === place.owner &&
-      source.repo === place.repo &&
-      source.ref === place.ref &&
-      source.path === place.path
-    );
-  });
+interface Chosen {
+  id: string;
+  base: number | null;
+  item: Offered;
 }
 
-function installedHash({ source }: ListedRow) {
-  return source.kind === "github"
-    ? source.hash
-    : source.kind === "uploaded"
-      ? source.plugin?.hash
-      : null;
+/** The folder identifies a skill in its plugin, also when a new version changes its name. */
+const folderIn = ({ path }: { path: string }) => path.split("/").at(-1) ?? "";
+
+const isAt = (source: SkillRow["source"], { source: place }: Offered) =>
+  place !== undefined &&
+  source.kind === "github" &&
+  source.owner === place.owner &&
+  source.repo === place.repo &&
+  source.ref === place.ref &&
+  source.path === place.path;
+
+/** What this folder already is for everyone or for the caller: its part of the plugin comes first. */
+function installedAs(
+  rows: Array<ListedRow>,
+  item: Offered,
+  plugin: string | null,
+  isMine: boolean,
+) {
+  const own = rows.filter((row) => !row.agentId && (row.userId !== null) === isMine);
+  return (
+    own.find(
+      (row) =>
+        plugin !== null && row.plugin?.name === plugin && row.pluginFolder === folderIn(item),
+    ) ?? own.find(({ source }) => isAt(source, item))
+  );
+}
+
+function stateOf({ source }: ListedRow, item: Offered) {
+  if (source.kind === "written" || source.hash === item.folder.hash) {
+    return "same";
+  }
+  return isAt(source, item) ? "review" : "changed";
+}
+
+/** What is here of a plugin already, and which of that its new version no longer has. */
+async function known(
+  { plugins }: WorkspaceRecords,
+  name: string,
+  { skills, servers, skipped }: Awaited<ReturnType<typeof findSkills>>,
+  rows: Array<ListedRow>,
+  current: Awaited<ReturnType<WorkspaceRecords["connections"]["servers"]>>,
+): Promise<NonNullable<SkillPreview["plugin"]>> {
+  const isPart = (row: { plugin: { name: string } | null }) => row.plugin?.name === name;
+  const isThere = (server: string) =>
+    servers.some((item) => item.name === server) ||
+    skipped.some(({ path }) => path === "mcp.json" || path === "mcp.json · " + server);
+  const goneSkills = rows.filter(
+    (row) =>
+      isPart(row) && !row.archivedAt && !skills.some((item) => folderIn(item) === row.pluginFolder),
+  );
+  return {
+    name,
+    installed: (await plugins.all())
+      .filter((row) => row.name === name)
+      .map(({ userId, source }) => ({ isMine: userId !== null, source })),
+    gone: [
+      ...goneSkills.map(({ id, newest, userId }) => ({
+        id,
+        name: newest.name,
+        kind: "skill" as const,
+        isMine: userId !== null,
+      })),
+      ...current
+        .filter((row) => isPart(row) && !isThere(row.name))
+        .map((row) => ({ id: row.id, name: row.name, kind: "server" as const, isMine: false })),
+    ],
+  };
 }
 
 /** Runs nothing and stores nothing. Installing reads the same commit again. */
@@ -696,12 +744,11 @@ export async function previewSkills(
   input: PreviewSkillsInput,
 ): Promise<SkillPreview> {
   await enter(runtime.database, { userId: actor.id, workspaceId }, () => Promise.resolve());
-  const { commit, source, skills, skipped, plugin, servers } = await orRefuse(() =>
-    findSkills(runtime, input),
-  );
-  return enter(runtime.database, shared(actor, workspaceId), async (entry) => {
-    const current = plugin ? await entry.records.connections.servers() : [];
-    const rows = skills.length ? await entry.records.skills.all() : [];
+  const found = await orRefuse(() => findSkills(runtime, input));
+  const { commit, source, skills, skipped, plugin, servers } = found;
+  return enter(runtime.database, shared(actor, workspaceId), async ({ records }) => {
+    const current = plugin ? await records.connections.servers() : [];
+    const rows = await records.skills.all();
     const choices: SkillPreview["skills"] = [];
     for (const item of skills) {
       const installed: SkillPreview["skills"][number]["installed"] = [];
@@ -709,14 +756,18 @@ export async function previewSkills(
         choices.push({ path: item.path, problem: item.reason, skill: null, installed });
         continue;
       }
-      for (const row of matches(rows, item, plugin)) {
-        installed.push({
-          id: row.id,
-          isMine: row.userId !== null,
-          archived: !!row.archivedAt,
-          version: row.newest.number,
-          state: installedHash(row) === item.folder.hash ? "same" : "changed",
-        });
+      for (const isMine of [false, true]) {
+        const row = installedAs(rows, item, plugin, isMine);
+        if (row) {
+          installed.push({
+            id: row.id,
+            isMine,
+            archived: !!row.archivedAt,
+            version: row.newest.number,
+            isPart: plugin === null || row.plugin?.name === plugin,
+            state: stateOf(row, item),
+          });
+        }
       }
       const { name, description, body, warnings, skipped: left } = item.folder;
       const skill = {
@@ -732,16 +783,8 @@ export async function previewSkills(
       choices.push({ path: item.path, problem: null, skill, installed });
     }
     return {
-      plugin,
-      servers: servers.map((item) => offeredServer(current, plugin, item)),
-      removed: current
-        .filter(
-          (it) =>
-            it.plugin === plugin &&
-            !servers.some(({ name }) => name === it.name) &&
-            !skipped.some(({ path }) => path === "mcp.json" || path === "mcp.json · " + it.name),
-        )
-        .map(({ name }) => name),
+      plugin: plugin === null ? null : await known(records, plugin, found, rows, current),
+      servers: plugin ? servers.map((item) => offeredServer(current, plugin, item)) : [],
       gitHub: commit && source ? { commit, source } : null,
       skipped,
       skills: choices,
@@ -763,10 +806,17 @@ export async function installSkills(
   };
   await enter(runtime.database, request, () => Promise.resolve());
   const { found, servers, plugin, commit } = await orRefuse(async () => {
-    const { commit, skills, servers: offered, plugin, source } = await findSkills(runtime, from);
-    const origin = source
-      ? [source.owner, source.repo, source.path].filter(Boolean).join("/")
-      : "Upload";
+    const {
+      commit,
+      skills,
+      servers: offered,
+      plugin: name,
+      source,
+    } = await findSkills(runtime, from);
+    const plugin = name && {
+      name,
+      source: source ? placeOn(source) : ({ kind: "uploaded" } as const),
+    };
     const servers = await Promise.all(
       selected.map(async ({ name, base }) => {
         const proposed = offered.find((item) => item.name === name);
@@ -774,10 +824,10 @@ export async function installSkills(
         if (!url || !plugin) {
           throw new SkillError("Check the server " + name + " in mcp.json.");
         }
-        return { name, address: url.href, plugin, origin, base };
+        return { name, address: url.href, base };
       }),
     );
-    const found = chosen.map(({ id, path, base }) => {
+    const found = chosen.map(({ id, path, base }): Chosen => {
       const item = skills.find((it) => it.path === path);
       if (!item || "reason" in item) {
         throw new SkillError(item ? item.reason : `There is no skill at ${path || "this link"}.`);
@@ -788,25 +838,41 @@ export async function installSkills(
   });
   found.sort((one, other) => one.item.folder.name.localeCompare(other.item.folder.name));
   return enter(runtime.database, { ...request, lock: plugin ? true : "shared" }, async (entry) => {
-    const { skills } = entry.records;
-    const current = servers.length ? await entry.records.connections.servers() : [];
-    for (const server of servers) {
-      await installServer(runtime, entry.records, workspaceId, current, server);
-    }
+    const { skills, plugins, connections } = entry.records;
     const rows = found.length ? await skills.all() : [];
+    if (plugin && servers.length) {
+      // Its servers are for everyone, also when its skills are Mine.
+      const record = await plugins.save(null, plugin.name, plugin.source);
+      const current = await connections.servers();
+      for (const server of servers) {
+        await installServer(runtime, entry.records, workspaceId, current, record, server);
+      }
+    }
+    const record =
+      plugin && found.length
+        ? await plugins.save(isMine ? actor.id : null, plugin.name, plugin.source)
+        : null;
     const ids = new Set<string>();
     for (const { id, base, item } of found) {
-      const previous = matches(rows, item, plugin).find((row) => (row.userId !== null) === isMine);
+      const { folder } = item;
+      const part = record ? { pluginId: record.id, pluginFolder: folderIn(item) } : ALONE;
+      const source: SkillRow["source"] = item.source
+        ? {
+            ...placeOn(item.source),
+            hash: folder.hash,
+            checkedAt: new Date().toISOString(),
+            latest: null,
+          }
+        : { kind: "uploaded", hash: record && folder.hash };
+      const previous = installedAs(rows, item, record?.name ?? null, isMine);
       if (previous) {
         const row = await held(entry, previous.id);
         await unarchive(entry, actor, row);
-        // GitHub updates have their own review and Apply action.
-        const { source } = row;
-        if (
-          source.kind === "uploaded" &&
-          source.plugin &&
-          source.plugin.hash !== item.folder.hash
-        ) {
+        if (record && row.plugin?.id !== record.id) {
+          await skills.change(row.id, { part });
+        }
+        // A newer version at its own source has its own review and Apply action.
+        if (stateOf(row, item) === "changed") {
           if (id !== row.id || base !== row.newest.number) {
             throw new Problem("changed_elsewhere");
           }
@@ -814,8 +880,8 @@ export async function installSkills(
             entry,
             actor,
             row,
-            { ...source, plugin: { ...source.plugin, hash: item.folder.hash } },
-            versionOf(item.folder, "Updated from plugin", null),
+            source,
+            versionOf(folder, "Updated from plugin", commit),
           );
         }
         ids.add(row.id);
@@ -824,17 +890,12 @@ export async function installSkills(
       if (base !== null) {
         throw new Problem("changed_elsewhere");
       }
-      const place = placeIn(item);
-      const source: SkillRow["source"] =
-        place === null
-          ? {
-              kind: "uploaded",
-              plugin: plugin ? { name: plugin, path: item.path, hash: item.folder.hash } : null,
-            }
-          : { ...place, hash: item.folder.hash, checkedAt: new Date().toISOString(), latest: null };
-      await addSkill(entry, actor, id, { isMine, source }, versionOf(item.folder, "", commit));
+      const version = versionOf(folder, "", commit);
+      await addSkill(entry, actor, id, { isMine, source }, version, part);
       ids.add(id);
     }
+    // A skill can move here from another plugin that is now empty.
+    await plugins.removeEmpty();
     const agents = await entry.records.agents.all();
     return (await skills.all())
       .filter(({ id }) => ids.has(id))

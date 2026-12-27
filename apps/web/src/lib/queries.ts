@@ -273,6 +273,12 @@ export const serversQuery = (workspaceId: string, agentId?: string) =>
         : call(endpoints.mcpServers, { workspaceId }, null, signal),
   });
 
+export const pluginsQuery = (workspaceId: string) =>
+  queryOptions({
+    queryKey: [...workspaceKey(workspaceId), "plugins"],
+    queryFn: ({ signal }) => call(endpoints.plugins, { workspaceId }, null, signal),
+  });
+
 export const agentVersionsQuery = (workspaceId: string, agentId: string) =>
   queryOptions({
     queryKey: [...workspaceKey(workspaceId), "agent-versions", agentId],

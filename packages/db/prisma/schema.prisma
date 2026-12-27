@@ -120,6 +120,7 @@ model Workspace {
   agents      Agent[]
   skills      Skill[]
   servers     McpServer[]
+  plugins     Plugin[]
   files       File[]
   words       Word[]
 
@@ -148,6 +149,7 @@ model Membership {
   notes       PersonNote[]
   grants      ToolGrant[]
   skills      Skill[]
+  plugins     Plugin[]
   connections Connection[]
   attempts    OAuthAttempt[]
   computers   Computer[]
@@ -975,6 +977,9 @@ model Skill {
   version     Int
   /// Where it comes from, and what the last look for an update found there.
   source      Json
+  /// The plugin that brought it, and its folder there. Both are null for one that stands alone.
+  pluginId     String?   @map("plugin_id") @db.Uuid
+  pluginFolder String?   @map("plugin_folder")
   /// Whether every agent has it switched on. Only for a team skill.
   forAll      Boolean   @default(false) @map("for_all")
   createdBy   String    @map("created_by") @db.Uuid
@@ -985,11 +990,14 @@ model Skill {
   person    Membership?    @relation(fields: [workspaceId, userId], references: [workspaceId, userId], onDelete: Cascade, onUpdate: NoAction)
   agent     Agent?         @relation(fields: [workspaceId, agentId, agentKind], references: [workspaceId, id, kind], onDelete: Cascade, onUpdate: NoAction)
   creator   Actor          @relation(fields: [workspaceId, createdBy], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  /// The migration makes this key deferrable.
+  plugin    Plugin?        @relation(fields: [workspaceId, pluginId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
   newest    SkillVersion   @relation("newest", fields: [workspaceId, id, version], references: [workspaceId, skillId, number], onDelete: NoAction, onUpdate: NoAction)
   versions  SkillVersion[] @relation("history")
 
   @@id([workspaceId, id])
   @@unique([workspaceId, id, version])
+  @@unique([workspaceId, pluginId, pluginFolder])
   @@map("skill")
 }
 
@@ -1059,6 +1067,28 @@ model RunSkill {
   @@map("run_skill")
 }
 
+/// A package that brought skills and MCP servers. Each part is for whom its plugin is for. It goes with
+/// its last part.
+model Plugin {
+  workspaceId String  @map("workspace_id") @db.Uuid
+  id          String  @db.Uuid
+  /// The only person who sees it, whose Mine skills it brought. Null when it is for everyone. The
+  /// migration makes the name unique for each person and for everyone.
+  userId      String? @map("user_id") @db.Uuid
+  /// As its `plugin.json` has it.
+  name        String
+  /// Where its newest version was added from.
+  source      Json
+
+  workspace Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  person    Membership? @relation(fields: [workspaceId, userId], references: [workspaceId, userId], onDelete: Cascade, onUpdate: NoAction)
+  skills    Skill[]
+  servers   McpServer[]
+
+  @@id([workspaceId, id])
+  @@map("plugin")
+}
+
 /// Changing a plugin address replaces the server under the same ID and drops every sign-in.
 model McpServer {
   workspaceId String         @map("workspace_id") @db.Uuid
@@ -1066,14 +1096,15 @@ model McpServer {
   name        String
   address     String
   headers     String
-  plugin      String?
-  origin      String?
+  pluginId    String?        @map("plugin_id") @db.Uuid
   workspace   Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  /// The migration makes this key deferrable.
+  plugin      Plugin?        @relation(fields: [workspaceId, pluginId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
   connections Connection[]
   attempts    OAuthAttempt[]
 
   @@id([workspaceId, id])
-  @@unique([workspaceId, plugin, name])
+  @@unique([workspaceId, pluginId, name])
   @@map("mcp_server")
 }
 

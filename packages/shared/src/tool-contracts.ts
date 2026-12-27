@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { pluginName } from "./skill-contracts.ts";
 
 const id = z.uuid().toLowerCase();
 const label = z.string().trim().min(1).max(80);
@@ -78,7 +79,8 @@ const toolAccount = z.object({
   skillProblem: z.string().nullable(),
 });
 export const mcpServer = server.extend({
-  plugin: z.string().nullable(),
+  /** The one that brought it, or null for a server that someone added by hand. */
+  plugin: pluginName.nullable(),
   id,
   accounts: z.array(toolAccount),
   fallback: toolAccount.pick({ label: true, revision: true, status: true }).nullable(),

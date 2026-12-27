@@ -57,6 +57,13 @@ const skillFile = (text: string, name = "installed") => ({
 const firstCommit = gitHub.push(repository, skillFile("One"));
 const secondCommit = gitHub.push(repository, skillFile("Two"));
 const otherCommit = gitHub.push("team/other", skillFile("Other", "other"));
+const pluginCommit = gitHub.push("team/plugin", {
+  "plugin.json": JSON.stringify({
+    name: "post",
+    $schema: "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json",
+  }),
+  "skills/stamps/SKILL.md": skillFile("Stamps", "stamps")["SKILL.md"],
+});
 
 /** Valid input for each endpoint that takes any. An endpoint missing here fails its test. */
 const mail = { name: "Mail", address: modelServer.origin + "/mail/guest", headers: {} };
@@ -297,6 +304,20 @@ async function world() {
     },
   );
   await owner.ask(endpoints.checkSkill, { workspaceId, skillId: installedId }, { isAsked: true });
+  await owner.ask(
+    endpoints.installSkills,
+    { workspaceId },
+    {
+      from: { kind: "github", source: { ...place, repo: "plugin" }, commit: pluginCommit },
+      isMine: false,
+      servers: [],
+      skills: [{ id: randomUUID(), base: null, path: "skills/stamps" }],
+    },
+  );
+  const [plugin] = await owner.ask(endpoints.plugins, { workspaceId }, null);
+  if (!plugin) {
+    throw new Error("Missing plugin");
+  }
   // The computer it went to is gone.
   await unrestricted(async (tx) => {
     const place = { workspaceId, conversationId };
@@ -359,6 +380,7 @@ async function world() {
   );
   return {
     serverId,
+    pluginId: plugin.id,
     grantRevision,
     workspaceId,
     userId: bystander.id,
@@ -487,6 +509,7 @@ describe.concurrent("from inside", () => {
 
 const anyParams = {
   serverId: randomUUID(),
+  pluginId: randomUUID(),
   workspaceId: randomUUID(),
   userId: randomUUID(),
   invitationId: randomUUID(),

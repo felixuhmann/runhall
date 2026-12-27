@@ -90,6 +90,31 @@ export const zipOf = (files: Record<string, string | Uint8Array>) => {
   return upload({ "skill.zip": zipSync(content) });
 };
 
+const mail = modelServer.origin + "/mail/guest";
+const schema = "https://agent-plugins.org/schemas/1.1.0/";
+/** The files of a plugin with these skills, by folder and text, and these servers. */
+export const pluginFiles = (
+  name: string,
+  skills: Record<string, string>,
+  servers: Array<string> = [],
+) => ({
+  "plugin.json": JSON.stringify({ name, $schema: schema + "plugin.schema.json" }),
+  ...(servers.length && {
+    "mcp.json": JSON.stringify({
+      $schema: schema + "mcp.schema.json",
+      mcpServers: Object.fromEntries(
+        servers.map((server) => [server, { type: "streamable-http", url: mail }]),
+      ),
+    }),
+  }),
+  ...Object.fromEntries(
+    Object.entries(skills).map(([folder, text]) => [
+      `skills/${folder}/SKILL.md`,
+      markdown(folder, text),
+    ]),
+  ),
+});
+
 export const listed = async (reader: Person, workspaceId: string) =>
   (await reader.ask(endpoints.skills, { workspaceId }, null))
     .filter(({ isArchived }) => !isArchived)

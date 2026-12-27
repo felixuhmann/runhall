@@ -105,6 +105,7 @@ import { askAgain, decide, readRequestContent } from "../services/requests.ts";
 import type { Actor, Runtime } from "../services/runtime.ts";
 import { search } from "../services/search.ts";
 import { listTools, setTool, skillServers } from "../services/tool-rules.ts";
+import { listPlugins, removePlugin } from "../services/plugins.ts";
 import {
   applySkillUpdate,
   archiveSkill,
@@ -250,6 +251,10 @@ export function registerRoutes(
     addServer(runtime, actor.id, params, input),
   );
   signedIn(endpoints.removeServer, (actor, { params }) => removeServer(runtime, actor.id, params));
+  signedIn(endpoints.plugins, (actor, { params }) =>
+    listPlugins(runtime, actor, params.workspaceId),
+  );
+  signedIn(endpoints.removePlugin, (actor, { params }) => removePlugin(runtime, actor, params));
   signedIn(endpoints.changeAccount, (actor, { params, input, signal }) =>
     changeAccount(runtime, actor.id, params, input, signal),
   );

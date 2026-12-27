@@ -55,6 +55,10 @@ export function Skills() {
         </LinkButton>
       }
     >
+      <p className="text-sm text-muted-foreground">
+        A skill says how one kind of task is done, such as a weekly report, with the files that
+        belong to it.
+      </p>
       <Loaded query={useQuery(skillsQuery(workspace.id))}>
         {(skills) => {
           if (!skills.length && servers.isPending) {
@@ -70,7 +74,7 @@ export function Skills() {
               <EmptyState
                 icon={Blocks}
                 title="No skills yet"
-                body="A skill says how one kind of task is done, such as a weekly report, with the files that belong to it. Write one, upload one or install one from GitHub. Agents load it when a task needs it, and people start it with /."
+                body="Write one, upload one or install one from GitHub. Agents load it when a task needs it, and people start it with /."
               />
             );
           }
@@ -161,7 +165,7 @@ function Group({ title, skills }: { title: string; skills: Array<SkillSummary> }
 }
 
 function SkillItem({ skill }: { skill: SkillSummary }) {
-  const { id, name, description, forAll, agents, source, isArchived, owner } = skill;
+  const { id, name, description, forAll, agents, source, isArchived, owner, plugin } = skill;
   const { workspace } = useShell();
   const usedBy = owner
     ? `Only ${owner.name}`
@@ -186,8 +190,10 @@ function SkillItem({ skill }: { skill: SkillSummary }) {
         <ItemDescription>
           <span className="block truncate">{description}</span>
         </ItemDescription>
-        <p className="text-xs text-muted-foreground">
-          {[describeSource(skill), usedBy].filter(Boolean).join(" · ")}
+        <p className="text-xs text-muted-foreground wrap-anywhere">
+          {[describeSource(skill), plugin && `Plugin ${plugin.name}`, usedBy]
+            .filter(Boolean)
+            .join(" · ")}
         </p>
       </ItemContent>
     </Item>

@@ -8,6 +8,7 @@ import {
   Check,
   Cpu,
   Inbox,
+  Package,
   Plug,
   Plus,
   Search,
@@ -57,7 +58,7 @@ import {
 import { agentPath, agentsPath } from "@/lib/agents";
 import { useNotifier } from "@/lib/notifications";
 import { agentsQuery, inboxQuery } from "@/lib/queries";
-import { skillsPath } from "@/lib/skills";
+import { pluginsPath, skillsPath } from "@/lib/skills";
 
 interface Props {
   me: Me;
@@ -242,6 +243,7 @@ function ConnectionsPanel({ workspace }: { workspace: Workspace }) {
             icon={<Server aria-hidden />}
             label="MCP servers"
           />
+          <NavItem to={pluginsPath(workspace.id)} icon={<Package aria-hidden />} label="Plugins" />
         </SidebarMenu>
       </SidebarGroup>
     </SidebarContent>

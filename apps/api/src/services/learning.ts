@@ -152,10 +152,7 @@ export const plannedSkillChange = (
     }
     const isOwn = isOwned(row);
     // A personal copy cannot have the same name as the installed skill.
-    if (
-      isOwn &&
-      (row.source.kind === "github" || (row.source.kind === "uploaded" && row.source.plugin))
-    ) {
+    if (isOwn && (row.source.kind === "github" || row.plugin)) {
       return `${name} is your person's installed skill. Nothing changed. Tell them that Make a copy on its page gives them one that you can improve.`;
     }
     const before = await folderOf(learner, row.id, row.newest);

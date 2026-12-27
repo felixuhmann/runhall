@@ -1,6 +1,7 @@
 import type { UseMutationResult } from "@tanstack/react-query";
 import type { LucideIcon } from "lucide-react";
 import { useState } from "react";
+import type { ReactNode } from "react";
 import { PendingButton } from "@/components/buttons";
 import { ErrorText } from "@/components/feedback";
 import { FormField } from "@/components/form-field";
@@ -20,6 +21,8 @@ export interface Question {
   icon: LucideIcon;
   title: string;
   body: string;
+  /** More than a sentence of what it does. It scrolls when it is long. */
+  details?: ReactNode;
   /** What the button that goes ahead says. */
   action: string;
   mutation: Pick<
@@ -31,13 +34,14 @@ export interface Question {
   typed?: string;
 }
 
-/** Asks before something that is hard to undo. Focus starts on Cancel, so a held Enter key is safe. */
+/** Asks before something that is hard to undo. Focus starts before Cancel or on it, so a held Enter key is safe. */
 export function Confirm({
   icon,
   isOpen,
   onOpenChange,
   title,
   body,
+  details,
   action,
   mutation,
   onDone,
@@ -58,6 +62,18 @@ export function Confirm({
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription>{body}</AlertDialogDescription>
         </AlertDialogHeader>
+        {details ? (
+          <div
+            role="group"
+            aria-label="What changes"
+            // The keyboard can scroll it too.
+            // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+            tabIndex={0}
+            className="max-h-64 overflow-y-auto rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          >
+            {details}
+          </div>
+        ) : null}
         {typed === undefined ? null : (
           <FormField label={`Type ${typed} to go ahead`}>
             {(control) => (

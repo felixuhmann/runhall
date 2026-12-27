@@ -35,7 +35,8 @@ export interface Target {
   workspaceId: string;
   serverId: string;
 }
-export type WithAccounts = Server & { connections: Array<Grant> };
+type Installed = Server & { plugin: { id: string; name: string } | null };
+export type WithAccounts = Installed & { connections: Array<Grant> };
 
 const ownerOf = (row: Grant): ToolOwner =>
   row.agentId
@@ -228,7 +229,7 @@ export async function addServer(
       runtime,
       records,
       { workspaceId, serverId },
-      { ...input, address, plugin: null, origin: null },
+      { ...input, address, pluginId: null },
     );
   });
 }
@@ -238,9 +239,7 @@ async function saveServer(
   runtime: Runtime,
   records: WorkspaceRecords,
   { workspaceId, serverId }: Target,
-  input: Pick<Server, "address" | "name" | "plugin" | "origin"> & {
-    headers: Record<string, string>;
-  },
+  input: Pick<Server, "address" | "name" | "pluginId"> & { headers: Record<string, string> },
 ) {
   const server = await records.connections.server(serverId);
   const data = {
@@ -248,8 +247,7 @@ async function saveServer(
     id: serverId,
     name: input.name,
     address: input.address,
-    plugin: input.plugin,
-    origin: input.origin,
+    pluginId: input.pluginId,
   };
   const headers = JSON.stringify(input.headers);
   if (!server) {
@@ -260,7 +258,7 @@ async function saveServer(
   } else if (
     server.name !== input.name ||
     server.address !== input.address ||
-    server.plugin !== input.plugin ||
+    server.pluginId !== input.pluginId ||
     openKey(runtime.encryptionSecret, headerPlace(server), server.headers) !== headers
   ) {
     throw new Problem("already_created");
@@ -269,18 +267,18 @@ async function saveServer(
 }
 /** The manifest key is the server name. A manual entry needs explicit confirmation before adoption. */
 export function offeredServer(
-  servers: Array<Server>,
-  plugin: string | null,
+  servers: Array<Installed>,
+  plugin: string,
   offer: { name: string; address: string },
 ) {
   const { name, address } = offer;
   const server =
-    servers.find((it) => it.plugin === plugin && it.name === name) ??
+    servers.find((it) => it.plugin?.name === plugin && it.name === name) ??
     servers.find((it) => it.plugin === null && it.name === name);
   if (!server) {
     return { ...offer, state: "new", previous: null } as const;
   }
-  const previous = { id: server.id, address: server.address, origin: server.origin };
+  const previous = { id: server.id, address: server.address };
   const state = !server.plugin ? "manual" : address === server.address ? "same" : "changed";
   return { ...offer, state, previous } as const;
 }
@@ -290,17 +288,12 @@ export async function installServer(
   runtime: Runtime,
   records: WorkspaceRecords,
   workspaceId: string,
-  current: Array<Server>,
-  input: {
-    plugin: string;
-    origin: string;
-    name: string;
-    address: string;
-    base: { id: string; address: string } | null;
-  },
+  current: Array<Installed>,
+  plugin: { id: string; name: string },
+  input: { name: string; address: string; base: { id: string; address: string } | null },
 ) {
-  const { plugin, origin, name, address, base } = input;
-  const { previous, state } = offeredServer(current, plugin, { name, address });
+  const { name, address, base } = input;
+  const { previous, state } = offeredServer(current, plugin.name, { name, address });
   if (state === "same") {
     return;
   }
@@ -308,7 +301,7 @@ export async function installServer(
     throw new Problem("changed_elsewhere");
   }
   if (previous?.address === address) {
-    await records.connections.setPlugin(previous.id, plugin, origin);
+    await records.connections.setPlugin(previous.id, plugin.id);
     return;
   }
   if (previous) {
@@ -319,13 +312,7 @@ export async function installServer(
     runtime,
     records,
     { workspaceId, serverId: previous?.id ?? randomUUID() },
-    {
-      name,
-      address,
-      plugin,
-      origin,
-      headers: {},
-    },
+    { name, address, pluginId: plugin.id, headers: {} },
   );
 }
 
@@ -335,6 +322,7 @@ export function removeServer(runtime: Runtime, userId: string, { workspaceId, se
     { workspaceId, userId, action: "servers.manage", lock: true },
     async ({ records }) => {
       await records.connections.removeServer(serverId);
+      await records.plugins.removeEmpty();
       return null;
     },
   );

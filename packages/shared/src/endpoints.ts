@@ -89,6 +89,7 @@ import {
   copySkillInput,
   createSkillInput,
   installSkillsInput,
+  plugin,
   previewSkillsInput,
   restoreSkillInput,
   saveSkillInput,
@@ -159,6 +160,23 @@ export const endpoints = {
   removeServer: {
     method: "DELETE",
     path: serverPath,
+    input: nothing,
+    output: nothing,
+  },
+  /** Those for everyone and the caller’s own, by name. */
+  plugins: {
+    method: "GET",
+    path: `${workspacePath}/plugins`,
+    input: nothing,
+    output: z.array(plugin),
+  },
+  /**
+   * Archives its skills and removes its servers with all their accounts. Answers `forbidden` when it
+   * has a server that the caller may not remove.
+   */
+  removePlugin: {
+    method: "DELETE",
+    path: `${workspacePath}/plugins/:pluginId`,
     input: nothing,
     output: nothing,
   },

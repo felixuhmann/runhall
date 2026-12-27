@@ -28,6 +28,8 @@ const skillFields = {
   userId: true,
   agentId: true,
   source: true,
+  plugin: { select: { id: true, name: true } },
+  pluginFolder: true,
   forAll: true,
   createdBy: true,
   archivedAt: true,
@@ -49,6 +51,11 @@ export interface Owner {
   userId: string | null;
   agentId: string | null;
 }
+/** The place of a skill in the plugin that brought it. */
+export type Part =
+  | { pluginId: string; pluginFolder: string }
+  | { pluginId: null; pluginFolder: null };
+export const ALONE: Part = { pluginId: null, pluginFolder: null };
 /** A public agent works with team skills and its own, and a private one also with Mine ones. */
 interface Agent {
   id: string;
@@ -281,9 +288,18 @@ export function skillRecords(tx: Transaction, workspaceId: string) {
       id: string,
       owned: Owner & { source: StoredSource },
       version: NewVersion,
+      part = ALONE,
     ) => {
       const { count } = await tx.skill.createMany({
-        data: { workspaceId, id, ...owned, name: version.name, version: 1, createdBy: creatorId },
+        data: {
+          workspaceId,
+          id,
+          ...owned,
+          ...part,
+          name: version.name,
+          version: 1,
+          createdBy: creatorId,
+        },
         skipDuplicates: true,
       });
       if (count === 1) {
@@ -315,14 +331,21 @@ export function skillRecords(tx: Transaction, workspaceId: string) {
     /** Returns false when the name is taken where the skill moves to. */
     change: (
       id: string,
-      values: {
+      {
+        part,
+        ...values
+      }: {
         userId?: null;
         agentId?: null;
         forAll?: boolean;
         source?: StoredSource;
         archivedAt?: Date | null;
+        part?: Part;
       },
-    ) => unlessTaken(tx.skill.updateMany({ where: { workspaceId, id }, data: values })),
+    ) =>
+      unlessTaken(
+        tx.skill.updateMany({ where: { workspaceId, id }, data: { ...values, ...part } }),
+      ),
 
     versions: (skillId: string) =>
       tx.skillVersion.findMany({

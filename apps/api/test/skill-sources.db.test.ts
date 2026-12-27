@@ -286,7 +286,7 @@ it("updates one plugin across commits, keeps skills pinned and drops accounts at
   gitHub.push(repo, { ...first, "README.md": "changed" });
   const same = await read();
   expect(same.known).toMatchObject({ id, state: "same" });
-  expect(same.previous).toMatchObject({ address, origin: repo });
+  expect(same.previous).toMatchObject({ address });
   await save(same.input);
   const serverId = same.previous!.id;
   await jay.ask(
@@ -307,7 +307,7 @@ it("updates one plugin across commits, keeps skills pinned and drops accounts at
   const next = modelServer.origin + "/mail/skills";
   const commit = gitHub.push(repo, pluginFiles(name, next, "Second"));
   const changed = await read();
-  expect(changed.known).toMatchObject({ id, state: "changed" });
+  expect(changed.known).toMatchObject({ id, state: "review" });
   expect(await save(changed.input)).toMatchObject([{ id, version: 1, source: { latest: null } }]);
   expect(await check({ workspaceId, skillId: id })).toMatchObject({ source: { latest: commit } });
   expect(await servers()).toMatchObject([{ id: serverId, address: next, accounts: [] }]);
@@ -324,18 +324,14 @@ it("requires confirmation to adopt a manually added server", async () => {
   await mira.ask(endpoints.addServer, { workspaceId, serverId }, { name, address, headers: {} });
   const from = upload(pluginFiles(name, address));
   const input = install(from, []);
-  expect((await preview(from)).servers[0]?.previous).toEqual({
-    id: serverId,
-    address,
-    origin: null,
-  });
+  expect((await preview(from)).servers[0]?.previous).toEqual({ id: serverId, address });
   const save = (base: { id: string; address: string } | null) =>
     mira.ask(endpoints.installSkills, { workspaceId }, { ...input, servers: [{ name, base }] });
   await expect(save(null)).rejects.toThrow("changed_elsewhere");
   await save({ id: serverId, address });
-  expect((await preview(from)).servers[0]?.previous).toMatchObject({
-    id: serverId,
-    origin: "Upload",
+  expect((await preview(from)).servers[0]).toMatchObject({
+    state: "same",
+    previous: { id: serverId },
   });
 });
 
@@ -401,19 +397,25 @@ it("previews servers with skills, validates the choices and installs once or not
       { ...install(from, [path]), servers: [{ name: "Mail", base: null }] },
     ),
   ).toEqual(made);
-  expect(await servers()).toMatchObject([{ name: "Mail", address, accounts: [], plugin: name }]);
+  expect(await servers()).toMatchObject([
+    { name: "Mail", address, accounts: [], plugin: { name } },
+  ]);
   const fork = "another/" + name;
   gitHub.push(fork, plugin);
-  expect((await preview(linkTo(fork))).servers[0]).toMatchObject({
-    state: "same",
-    previous: { origin: repo },
+  expect(await preview(linkTo(fork))).toMatchObject({
+    servers: [{ state: "same" }, { state: "new" }],
+    plugin: {
+      installed: [{ isMine: false, source: { kind: "github", owner: "test", repo: name } }],
+    },
   });
   const renamed = pluginFiles(name, address);
   renamed["mcp.json"] = JSON.stringify({
     $schema: schema + "mcp.schema.json",
     mcpServers: { Letters: good },
   });
-  expect((await preview(upload(renamed))).removed).toEqual(["Mail"]);
+  expect((await preview(upload(renamed))).plugin?.gone).toMatchObject([
+    { kind: "server", name: "Mail" },
+  ]);
   const broken = upload({ ...plugin, [path + "/SKILL.md"]: markdown(name, "Different") });
   await expect(
     mira.ask(
@@ -421,7 +423,7 @@ it("previews servers with skills, validates the choices and installs once or not
       { workspaceId },
       { ...install(broken, [path]), servers: [{ name: "Other", base: null }] },
     ),
-  ).rejects.toThrow("skill_exists");
+  ).rejects.toThrow("changed_elsewhere");
   expect(await servers()).toHaveLength(1);
   const only = zipOf(plugin);
   expect((await preview(only)).skills).toEqual([]);

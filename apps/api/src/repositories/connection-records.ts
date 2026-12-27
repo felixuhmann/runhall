@@ -3,20 +3,24 @@ import type { Prisma, Transaction } from "@company/db";
 export type Grant = Prisma.ConnectionGetPayload<object>;
 export type Server = Prisma.McpServerGetPayload<object>;
 
+const included = {
+  connections: true,
+  plugin: { select: { id: true, name: true } },
+} satisfies Prisma.McpServerInclude;
+
 export function connectionRecords(tx: Transaction, workspaceId: string) {
   const key = (id: string) => ({ workspaceId_id: { workspaceId, id } });
   const servers = (ids?: Array<string>) =>
     tx.mcpServer.findMany({
       where: { workspaceId, ...(ids && { id: { in: ids } }) },
       orderBy: [{ name: "asc" }, { id: "asc" }],
-      include: { connections: true },
+      include: included,
     });
   return {
     servers,
-    server: (id: string) =>
-      tx.mcpServer.findUnique({ where: key(id), include: { connections: true } }),
-    setPlugin: (id: string, plugin: string, origin: string) =>
-      tx.mcpServer.update({ where: key(id), data: { plugin, origin } }),
+    server: (id: string) => tx.mcpServer.findUnique({ where: key(id), include: included }),
+    setPlugin: (id: string, pluginId: string) =>
+      tx.mcpServer.update({ where: key(id), data: { pluginId } }),
     addServer: (data: Server) => tx.mcpServer.create({ data }),
     removeServer: (id: string) => tx.mcpServer.deleteMany({ where: { workspaceId, id } }),
     lock: async (id: string) => {

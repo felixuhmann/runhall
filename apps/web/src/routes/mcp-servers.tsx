@@ -1,10 +1,11 @@
 import { can, endpoints } from "@company/shared";
 import type { McpServer, ToolAccount, ToolOwner } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { Blocks, Plug, Plus, RefreshCw, Server, Trash2, Unplug, Users } from "lucide-react";
+import { Plug, Plus, RefreshCw, Server, Trash2, Unplug, Users } from "lucide-react";
 import { useId, useState } from "react";
+import { Link } from "react-router";
 import { toast } from "sonner";
-import { LinkButton, PendingButton } from "@/components/buttons";
+import { PendingButton } from "@/components/buttons";
 import { Confirm } from "@/components/confirm";
 import { EmptyState, ErrorText, Loaded } from "@/components/feedback";
 import { Screen } from "@/components/screen";
@@ -22,7 +23,7 @@ import {
 import { call } from "@/lib/api";
 import { explain, formatInstant } from "@/lib/messages";
 import { serversQuery, useChange } from "@/lib/queries";
-import { skillsPath } from "@/lib/skills";
+import { pluginsPath } from "@/lib/skills";
 import { useShell } from "@/routes/shell";
 
 export function McpServers() {
@@ -36,23 +37,16 @@ export function McpServers() {
       workspace={workspace.name}
       actions={
         manage ? (
-          <>
-            <LinkButton
-              size="sm"
-              variant="outline"
-              icon={Blocks}
-              to={skillsPath(workspace.id) + "/new?plugin=1"}
-            >
-              Add plugin
-            </LinkButton>
-            <Button size="sm" onClick={() => setSetup({ kind: "server" })}>
-              <Plus data-icon="inline-start" />
-              Add server
-            </Button>
-          </>
+          <Button size="sm" onClick={() => setSetup({ kind: "server" })}>
+            <Plus data-icon="inline-start" />
+            Add server
+          </Button>
         ) : null
       }
     >
+      <p className="text-sm text-muted-foreground">
+        An MCP server gives agents the tools of another product, such as a mailbox or a calendar.
+      </p>
       <Loaded query={query}>
         {(servers) =>
           servers.length ? (
@@ -68,7 +62,12 @@ export function McpServers() {
                     <CardDescription className="wrap-anywhere">{server.address}</CardDescription>
                     {server.plugin ? (
                       <CardDescription className="wrap-anywhere">
-                        Plugin · {server.plugin}
+                        <Link
+                          className="underline underline-offset-3"
+                          to={pluginsPath(workspace.id)}
+                        >
+                          Plugin · {server.plugin.name}
+                        </Link>
                       </CardDescription>
                     ) : null}
                     {manage ? (

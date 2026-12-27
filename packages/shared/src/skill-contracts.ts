@@ -120,12 +120,32 @@ export const skillSource = z.discriminatedUnion("kind", [
 ]);
 
 const namedAgent = z.object({ id, name: z.string(), face: z.string() });
+
+export const pluginName = z.object({ id, name: z.string() });
+/** Where the newest version of a plugin was added from, and where the next one is looked for. */
+export const pluginSource = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("uploaded") }),
+  gitHubPlace.extend({ kind: z.literal("github") }),
+]);
+/** A package that brought skills and MCP servers. Removing it takes them all away. */
+export const plugin = pluginName.extend({
+  /** Whether its skills are only the caller’s. */
+  isMine: z.boolean(),
+  source: pluginSource,
+  skills: z.array(pluginName.extend({ isArchived: z.boolean(), forAll: z.boolean() })),
+  servers: z.array(pluginName),
+  /** Those the caller can see that use a tool of its servers or have one of its skills switched on. */
+  agents: z.array(namedAgent),
+});
+
 export const skillSummary = z.object({
   requires: z.array(z.string()),
   id,
   name: z.string(),
   description: z.string(),
   isMine: z.boolean(),
+  /** The one that brought it, or null for a skill that stands alone. */
+  plugin: pluginName.nullable(),
   /** The public agent that learned it and whose own it is. Null for a team skill and a Mine one. */
   owner: namedAgent.nullable(),
   /** The ID of the agent that learned it and so always has it, also once it is a team skill. */
@@ -192,14 +212,22 @@ const placed = gitHubPlace.extend({ target: z.enum(["tree", "blob", "skill"]) })
 const skipped = z.object({ path: z.string(), reason: z.string() });
 const serverBase = z.object({ id, address: z.string().max(2048) });
 export const skillPreview = z.object({
-  plugin: z.string().nullable(),
-  removed: z.array(z.string()),
+  /** Null without a `plugin.json`. */
+  plugin: z
+    .object({
+      name: z.string(),
+      /** Where it was added from before, for everyone and only for the caller. */
+      installed: z.array(z.object({ isMine: z.boolean(), source: pluginSource })),
+      /** What it brought before and no longer has. It stays until someone removes it. */
+      gone: z.array(pluginName.extend({ kind: z.enum(["skill", "server"]), isMine: z.boolean() })),
+    })
+    .nullable(),
   servers: z.array(
     z.object({
       name: z.string(),
       address: z.string(),
       state: z.enum(["new", "same", "manual", "changed"]),
-      previous: serverBase.extend({ origin: z.string().nullable() }).nullable(),
+      previous: serverBase.nullable(),
     }),
   ),
   /** What to send back to install exactly what is shown. Null for an upload. */
@@ -214,7 +242,13 @@ export const skillPreview = z.object({
           version: versionNumber,
           isMine: z.boolean(),
           archived: z.boolean(),
-          state: z.enum(["same", "changed"]),
+          /** False for one that was installed from the same place, but without this plugin. */
+          isPart: z.boolean(),
+          /**
+           * `review`: its source has a newer version, which has its own review. `changed`: installing
+           * replaces it.
+           */
+          state: z.enum(["same", "review", "changed"]),
         }),
       ),
       /** Why it cannot be installed, or null. */
@@ -264,3 +298,5 @@ export type SkillVersion = z.infer<typeof skillVersion>;
 export type Skill = z.infer<typeof skill>;
 export type SkillUpdate = z.infer<typeof skillUpdate>;
 export type SkillPreview = z.infer<typeof skillPreview>;
+export type Plugin = z.infer<typeof plugin>;
+export type PluginSource = z.infer<typeof pluginSource>;

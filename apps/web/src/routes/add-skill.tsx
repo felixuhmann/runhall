@@ -20,7 +20,15 @@ import { call, codeOf } from "@/lib/api";
 import { formDraft } from "@/lib/leaving";
 import { explain, explainAdded, formatNames } from "@/lib/messages";
 import { useChange } from "@/lib/queries";
-import { encodeText, isSameSkill, NO_SKILL, readFiles, skillPath, skillsPath } from "@/lib/skills";
+import {
+  encodeText,
+  isSameSkill,
+  NO_SKILL,
+  readFiles,
+  pluginsPath,
+  skillPath,
+  skillsPath,
+} from "@/lib/skills";
 import { UnknownScreen, useShell } from "@/routes/shell";
 
 const ways = [
@@ -29,24 +37,26 @@ const ways = [
   { path: "write", label: "Write", Content: Write },
 ];
 
+interface Kind {
+  /** Whether only a plugin counts. */
+  isPlugin: boolean;
+}
+
 /** Each way has an address, so that leaving a skill half written asks like leaving the screen. */
-export function AddSkill() {
+export function AddSkill({ isPlugin }: Kind) {
   const { workspace } = useShell();
   const { way = "" } = useParams();
-  const [params] = useSearchParams();
-  const plugin = params.has("plugin");
-  const tabs = plugin ? ways.filter(({ path }) => path !== "write") : ways;
+  const tabs = isPlugin ? ways.filter(({ path }) => path !== "write") : ways;
   const open = tabs.find(({ path }) => path === way);
   if (!open) {
     return <UnknownScreen />;
   }
-  const base = `${skillsPath(workspace.id)}/new`;
+  const list = isPlugin
+    ? { label: "Plugins", to: pluginsPath(workspace.id) }
+    : { label: "Skills", to: skillsPath(workspace.id) };
+  const base = list.to + "/new";
   return (
-    <Screen
-      title={plugin ? "Add plugin" : "Add skill"}
-      workspace={workspace.name}
-      trail={[{ label: "Skills", to: skillsPath(workspace.id) }]}
-    >
+    <Screen title={isPlugin ? "Add plugin" : "Add skill"} workspace={workspace.name} trail={[list]}>
       <Tabs value={open.path}>
         <TabsList>
           {tabs.map(({ path, label }) => (
@@ -54,12 +64,7 @@ export function AddSkill() {
               key={path}
               value={path}
               nativeButton={false}
-              render={
-                <Link
-                  to={(path ? `${base}/${path}` : base) + (plugin ? "?plugin=1" : "")}
-                  replace
-                />
-              }
+              render={<Link to={path ? `${base}/${path}` : base} replace />}
             >
               {label}
             </TabsTrigger>
@@ -67,7 +72,7 @@ export function AddSkill() {
         </TabsList>
         <TabsContent value={open.path} className="mt-4">
           <div className="grid grid-cols-1 gap-6">
-            <open.Content />
+            <open.Content isPlugin={isPlugin} />
           </div>
         </TabsContent>
       </Tabs>
@@ -84,7 +89,7 @@ function usePreview() {
 }
 
 /** What the last look found, or why it found nothing. */
-function Found({ look }: { look: ReturnType<typeof usePreview> }) {
+function Found({ look, isPlugin }: Kind & { look: ReturnType<typeof usePreview> }) {
   const { workspace } = useShell();
   const navigate = useNavigate();
   const { data: preview, variables: input } = look;
@@ -100,17 +105,35 @@ function Found({ look }: { look: ReturnType<typeof usePreview> }) {
       : preview?.gitHub
         ? { kind: "github", ...preview.gitHub }
         : null;
+  if (isPlugin && preview && !preview.plugin) {
+    return (
+      <ErrorText>
+        There is no plugin.json here, so this is not a plugin.{" "}
+        <Link
+          to={
+            skillsPath(workspace.id) +
+            (input?.kind === "github"
+              ? "/new?" + new URLSearchParams({ link: input.link }).toString()
+              : "/new/upload")
+          }
+        >
+          Add it as a skill
+        </Link>
+      </ErrorText>
+    );
+  }
   return preview && from ? (
     <SkillPreview
       key={look.submittedAt}
       from={from}
       preview={preview}
       onInstalled={(skills: Array<SkillSummary>, servers) => {
-        if (servers.length) {
+        if (preview.plugin) {
           toast.success(
-            `Installed ${formatNames([...skills.map(({ name }) => name), ...servers])}. Connect an account to use each server.`,
+            `Installed ${formatNames([...skills.map(({ name }) => name), ...servers])}.` +
+              (servers.length ? " Connect an account to use each server." : ""),
           );
-          void navigate(`/w/${workspace.id}/connections/mcp-servers`);
+          void navigate(pluginsPath(workspace.id));
           return;
         }
         const [first, ...others] = skills;
@@ -131,15 +154,25 @@ const Explained = ({ children }: { children: ReactNode }) => (
   <p className="text-sm text-muted-foreground">{children}</p>
 );
 
-function FromGitHub() {
+function FromGitHub({ isPlugin }: Kind) {
   const [params] = useSearchParams();
-  const [link, setLink] = useState("");
+  const given = params.get("link");
+  const [link, setLink] = useState(given ?? "");
   const look = usePreview();
+  const { mutate } = look;
+  useEffect(() => {
+    if (given) {
+      mutate({ kind: "github", link: given });
+    }
+  }, [given, mutate]);
   return (
     <>
       <Explained>
-        Paste a link to a public repository, plugin, folder or SKILL.md. You see everything before
-        it is installed, and it stays at that commit until someone here applies a newer one.
+        {isPlugin
+          ? "Paste a link to a public repository or folder with a plugin.json."
+          : "Paste a link to a public repository, folder or SKILL.md."}{" "}
+        You see everything before it is installed, and it stays at that commit until someone here
+        applies a newer one.
       </Explained>
       <form
         noValidate
@@ -173,17 +206,17 @@ function FromGitHub() {
               pending={look.isPending}
               disabled={link.trim() === ""}
             >
-              {params.has("plugin") ? "Show plugin" : "Show skills"}
+              {isPlugin ? "Show plugin" : "Show skills"}
             </PendingButton>
           </div>
         </fieldset>
       </form>
-      <Found look={look} />
+      <Found look={look} isPlugin={isPlugin} />
     </>
   );
 }
 
-function Upload() {
+function Upload({ isPlugin }: Kind) {
   const look = usePreview();
   const [problem, setProblem] = useState<string | null>(null);
   const pick = (chosen: Array<File>) => {
@@ -201,14 +234,21 @@ function Upload() {
   return (
     <>
       <Explained>
-        Choose a zip, a SKILL.md or the folder of a skill or plugin. You see everything before it is
-        installed.
+        {isPlugin
+          ? "Choose a zip or the folder of a plugin."
+          : "Choose a zip, a SKILL.md or the folder of a skill."}{" "}
+        You see everything before it is installed.
       </Explained>
       <fieldset disabled={look.isPending} className="flex flex-wrap gap-2">
-        <PickFiles icon={FileUp} label="Choose a file" accept=".zip,.skill,.md" onPick={pick} />
+        <PickFiles
+          icon={FileUp}
+          label="Choose a file"
+          accept={isPlugin ? ".zip" : ".zip,.skill,.md"}
+          onPick={pick}
+        />
         <PickFiles icon={FolderUp} label="Choose a folder" isFolder onPick={pick} />
       </fieldset>
-      {problem ? <ErrorText>{problem}</ErrorText> : <Found look={look} />}
+      {problem ? <ErrorText>{problem}</ErrorText> : <Found look={look} isPlugin={isPlugin} />}
     </>
   );
 }
