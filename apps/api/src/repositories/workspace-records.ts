@@ -100,7 +100,7 @@ export function workspaceRecords(
     skills,
     computers: computerRecords(tx, workspaceId, queue),
     files: fileRecords(tx, workspaceId),
-    recordings: recordingRecords(tx, workspaceId),
+    recordings: recordingRecords(tx, workspaceId, queue),
 
     /**
      * Check access, read the owner's model settings, end work a person can no longer do, or let an

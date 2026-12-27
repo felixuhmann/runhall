@@ -21,6 +21,14 @@ export interface Ending {
   port: number;
   runIds: Array<string>;
 }
+const DRAFTS = "drafts";
+/** Which recording to write a draft from, and for whom. `attempt` is what its row says. */
+export interface DraftJob {
+  workspaceId: string;
+  userId: string;
+  recordingId: string;
+  attempt: string;
+}
 /** Seconds until a job that another worker lost or gave back is noticed. */
 const POLL_SECONDS = 2;
 
@@ -135,6 +143,8 @@ export function openQueue(connectionString: string, onError: (error: Error) => v
         concurrency: number,
         work: (ending: Ending, signal: AbortSignal) => Promise<void>,
       ) => take<Ending>(ENDINGS, concurrency, ({ data, signal }) => work(data, signal)),
+      drafts: (concurrency: number, work: (job: DraftJob, signal: AbortSignal) => Promise<void>) =>
+        take<DraftJob>(DRAFTS, concurrency, ({ data, signal }) => work(data, signal)),
       stop: async () => {
         await boss.stop({ graceful: false });
         await Promise.allSettled(active);
@@ -198,6 +208,13 @@ export function openQueue(connectionString: string, onError: (error: Error) => v
     addEnding: async (tx: Transaction, ending: Ending) => {
       const boss = await (sender ??= startSender());
       await boss.send(ENDINGS, ending, { db: fromPrisma(tx) });
+    },
+
+    addDraft: async (tx: Transaction, job: DraftJob) => {
+      const boss = await (sender ??= startSender());
+      if (!(await boss.send(DRAFTS, job, { db: fromPrisma(tx) }))) {
+        throw new Error("The queue did not take the draft");
+      }
     },
 
     close: async () => {

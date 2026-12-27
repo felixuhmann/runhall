@@ -87,11 +87,14 @@ import {
   transferOwnership,
 } from "../services/people.ts";
 import {
+  answerDraft,
   cancelRecording,
   discardRecording,
   finishRecording,
   listRecordings,
   readRecording,
+  retryDraft,
+  saveDraft,
   startRecording,
 } from "../services/recordings.ts";
 import { readNote, saveNote } from "../services/notes.ts";
@@ -542,6 +545,13 @@ export function registerRoutes(
   );
   signedIn(endpoints.recordings, (actor, { params }) => listRecordings(runtime, actor, params));
   signedIn(endpoints.recording, (actor, { params }) => readRecording(runtime, actor, params));
+  signedIn(endpoints.answerDraft, (actor, { input, params }) =>
+    answerDraft(runtime, actor, params, input),
+  );
+  signedIn(endpoints.retryDraft, (actor, { params }) => retryDraft(runtime, actor, params));
+  signedIn(endpoints.saveDraft, (actor, { input, params }) =>
+    saveDraft(runtime, actor, params, input),
+  );
   signedIn(endpoints.discardRecording, (actor, { params }) =>
     discardRecording(runtime, actor, params),
   );

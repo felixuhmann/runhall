@@ -1,6 +1,12 @@
 import { recording as taken } from "@company/computer";
 import type { Recording as Taken } from "@company/computer";
-import type { Desktop, Recording, RecordingSummary } from "@company/shared";
+import type {
+  AnswerDraftInput,
+  Desktop,
+  Recording,
+  RecordingSummary,
+  SaveDraftInput,
+} from "@company/shared";
 import { isShown, linesOf, storable } from "../domain/recording.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import type { Address } from "./computer-client.ts";
@@ -9,6 +15,7 @@ import { desktopFor, screenFor } from "./desktop.ts";
 import { enter } from "./gate.ts";
 import { Problem } from "./problem.ts";
 import type { Actor, Runtime } from "./runtime.ts";
+import { saveTaughtSkill } from "./taught-skill.ts";
 
 interface Target {
   workspaceId: string;
@@ -22,11 +29,24 @@ interface Saved {
 
 type Row = NonNullable<Awaited<ReturnType<WorkspaceRecords["recordings"]["find"]>>>;
 
-const toRecording = ({ id, conversationId, createdAt, actions }: Row): Recording => ({
-  id,
-  conversationId,
-  at: createdAt.toISOString(),
-  actions,
+function draftOf({ drafting, problem, draft, question, answer }: Row): Recording["draft"] {
+  if (problem !== null) {
+    return { state: "failed", problem };
+  }
+  if (drafting !== null || draft === null) {
+    return { state: "writing" };
+  }
+  return question !== null && answer === null
+    ? { state: "asking", question }
+    : { state: "ready", ...draft };
+}
+
+const toRecording = (row: Row): Recording => ({
+  id: row.id,
+  conversationId: row.conversationId,
+  at: row.createdAt.toISOString(),
+  actions: row.actions,
+  draft: draftOf(row),
 });
 
 const ownerOf = (actor: Actor, { conversationId }: Target) =>
@@ -118,6 +138,7 @@ export async function finishRecording(
     await drop(runtime, actor, target, screen);
     throw new Problem("nothing_recorded");
   }
+  await runtime.database.queue.ready();
   const saved = await enter(
     runtime.database,
     { userId: actor.id, workspaceId, lock: "shared" },
@@ -168,6 +189,56 @@ export const listRecordings = (
       at: createdAt.toISOString(),
     })),
   );
+
+/** Changes a draft and answers with what it is then, also when a repeated request changes nothing. */
+async function change(
+  { database }: Runtime,
+  actor: Actor,
+  { workspaceId, recordingId }: Saved,
+  work: (
+    recordings: WorkspaceRecords["recordings"],
+    own: { id: string; userId: string },
+  ) => Promise<void>,
+): Promise<Recording> {
+  await database.queue.ready();
+  return enter(
+    database,
+    { userId: actor.id, workspaceId, lock: "shared" },
+    async ({ records: { recordings } }) => {
+      await work(recordings, { id: recordingId, userId: actor.id });
+      const row = await recordings.find(recordingId);
+      if (!row) {
+        throw new Problem("not_found");
+      }
+      return toRecording(row);
+    },
+  );
+}
+
+export const answerDraft = (
+  runtime: Runtime,
+  actor: Actor,
+  target: Saved,
+  { answer }: AnswerDraftInput,
+) => change(runtime, actor, target, (recordings, own) => recordings.answer(own, storable(answer)));
+
+export const retryDraft = (runtime: Runtime, actor: Actor, target: Saved) =>
+  change(runtime, actor, target, (recordings, own) => recordings.tryAgain(own));
+
+/** Adds the skill and deletes the recording, or does neither. */
+export const saveDraft = (
+  { database }: Runtime,
+  actor: Actor,
+  { workspaceId, recordingId }: Saved,
+  skill: SaveDraftInput,
+): Promise<null> =>
+  enter(database, { userId: actor.id, workspaceId, lock: "shared" }, async (entry) => {
+    if (!(await entry.records.recordings.remove(recordingId))) {
+      throw new Problem("not_found");
+    }
+    await saveTaughtSkill(entry, actor, skill);
+    return null;
+  });
 
 export const discardRecording = (
   { database }: Runtime,

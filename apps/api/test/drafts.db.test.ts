@@ -1,0 +1,187 @@
+import { randomUUID } from "node:crypto";
+import { endpoints } from "@company/shared";
+import { beforeAll, expect, it, vi } from "vite-plus/test";
+import { requestsAbout, setBudget, unrestricted, untilRun, work, join, person } from "./harness.ts";
+import { holdRequest, recordingsLeft, shop, teach, tokensUsed, untilDraft } from "./teaching.ts";
+
+/** What the scripted model says it used for one request. */
+const ONE_REQUEST = 25;
+
+beforeAll(async () => {
+  await work({ limits: { retries: [100, 200] } });
+});
+
+/** A shop whose first run is over, so that only drafts cost something from here on. */
+async function quietShop(model?: string) {
+  const it = await shop(model);
+  await untilRun(it.owner, it.thread, "complete");
+  return { ...it, before: await tokensUsed(it.workspaceId) };
+}
+
+const skill = () => ({
+  skillId: randomUUID(),
+  name: "send-order",
+  description: "Sends an order.",
+  body: "1. Send it.",
+  isMine: true,
+});
+
+it("turns what someone showed into the draft of a skill, with one request", async () => {
+  const place = await quietShop();
+  const { owner, take, workspaceId, before } = place;
+  const customer = "Jay " + randomUUID();
+  await teach(place, customer);
+  expect(await untilDraft(owner, take, "ready")).toEqual({
+    state: "ready",
+    name: "send-order-fur-buro",
+    description: "Sends an order in the shop. Use it when someone needs supplies.",
+    body: `## What you need
+
+- Customer (in the recording: ${customer})
+
+## Steps
+
+1. Open https://shop.example/order
+2. Type the Customer into the field “Customer”
+3. Ask the person to take over: Type something hidden into the field “Password”
+4. Click the button “Send order”
+
+## How to tell that it worked
+
+The page says Order sent.`,
+  });
+  const requests = requestsAbout(customer);
+  expect(requests).toHaveLength(1);
+  // What the last page said helps to tell whether it worked.
+  expect(JSON.stringify(requests[0]?.body)).toContain("Order sent");
+  await expect(tokensUsed(workspaceId)).resolves.toBe(before + ONE_REQUEST);
+});
+
+it("asks one question at most and uses the answer", async () => {
+  const place = await quietShop();
+  const { owner, take, workspaceId, before } = place;
+  const customer = "Ask me " + randomUUID();
+  await teach(place, customer);
+  expect(await untilDraft(owner, take, "asking")).toEqual({
+    state: "asking",
+    question: "Which address do you use?",
+  });
+  const answers = await Promise.all(
+    ["The office", "The office"].map((answer) =>
+      owner.ask(endpoints.answerDraft, take, { answer }),
+    ),
+  );
+  expect(answers.map(({ draft }) => draft.state)).not.toContain("asking");
+  // The model asks again, and nobody sees that.
+  const { body } = await untilDraft(owner, take, "ready");
+  expect(body).toContain("- The person said: The office");
+  await owner.ask(endpoints.answerDraft, take, { answer: "Another one" });
+  await expect(untilDraft(owner, take, "ready")).resolves.toMatchObject({ body });
+  expect(requestsAbout(customer)).toHaveLength(2);
+  await expect(tokensUsed(workspaceId)).resolves.toBe(before + 2 * ONE_REQUEST);
+});
+
+it("leaves the draft as it is when its person skips the question", async () => {
+  const place = await quietShop();
+  const { owner, take } = place;
+  const customer = "Ask me " + randomUUID();
+  await teach(place, customer);
+  await untilDraft(owner, take, "asking");
+  const { draft } = await owner.ask(endpoints.answerDraft, take, { answer: " " });
+  expect(draft).toMatchObject({ state: "ready", name: "send-order-fur-buro" });
+  expect(requestsAbout(customer)).toHaveLength(1);
+});
+
+it("tries again when the model fails or gives no skill, and then lets its person decide", async () => {
+  const place = await quietShop();
+  const { owner, take, workspaceId, before } = place;
+  const customer = "Say something wrong " + randomUUID();
+  await teach(place, customer);
+  await expect(untilDraft(owner, take, "failed")).resolves.toMatchObject({
+    problem: "model_failed",
+  });
+  expect(requestsAbout(customer)).toHaveLength(3);
+  await expect(tokensUsed(workspaceId)).resolves.toBe(before + 3 * ONE_REQUEST);
+  expect(await owner.ask(endpoints.retryDraft, take, null)).toMatchObject({
+    draft: { state: "writing" },
+  });
+  await untilDraft(owner, take, "failed");
+  expect(requestsAbout(customer)).toHaveLength(6);
+
+  const flaky = await shop("recovers-from-503");
+  await teach(flaky, "Jay " + randomUUID());
+  await untilDraft(flaky.owner, flaky.take, "ready");
+});
+
+it("says why there is no draft when the model or the budget is gone", async () => {
+  const place = await quietShop();
+  const { owner, take, workspaceId } = place;
+  await setBudget(owner, workspaceId, { unit: "usd", amount: 0.0001 });
+  await teach(place);
+  await expect(untilDraft(owner, take, "failed")).resolves.toMatchObject({
+    problem: "budget_used_up",
+  });
+  await setBudget(owner, workspaceId, null);
+  const { connectionId, model: name } = (await owner.ask(endpoints.conversation, take, null))
+    .model ?? { connectionId: "", model: "" };
+  await owner.ask(endpoints.removeModel, { workspaceId, connectionId }, { name });
+  await owner.ask(endpoints.retryDraft, take, null);
+  await expect(untilDraft(owner, take, "failed")).resolves.toMatchObject({
+    problem: "model_removed",
+  });
+});
+
+it("ends the request and keeps nothing when its person discards the recording", async () => {
+  const place = await quietShop();
+  const { owner, take } = place;
+  const customer = "Jay " + randomUUID();
+  const held = holdRequest(customer);
+  await teach(place, customer);
+  await held;
+  await owner.ask(endpoints.discardRecording, take, null);
+  await vi.waitFor(() => expect(requestsAbout(customer)).toMatchObject([{ isCancelled: true }]), {
+    timeout: 10_000,
+  });
+  await expect(recordingsLeft(take.recordingId)).resolves.toBe(0);
+});
+
+it("keeps the draft while there is no place to save skills", async () => {
+  const place = await quietShop();
+  const { owner, take } = place;
+  await teach(place);
+  await untilDraft(owner, take, "ready");
+  const saved = await owner.call(endpoints.saveDraft, take, skill());
+  expect(await saved.json()).toEqual({ error: "no_skills_yet" });
+  await untilDraft(owner, take, "ready");
+});
+
+it("lets nobody else answer, repeat or save it", async () => {
+  const place = await quietShop();
+  const { owner, take, workspaceId } = place;
+  const other = await person("Alex");
+  await join(owner, workspaceId, other);
+  await teach(place, "Ask me");
+  await untilDraft(owner, take, "asking");
+  const answers = [
+    await other.call(endpoints.answerDraft, take, { answer: "Mine" }),
+    await other.call(endpoints.retryDraft, take, null),
+    await other.call(endpoints.saveDraft, take, skill()),
+  ];
+  expect(answers.map(({ status }) => status)).toEqual([404, 404, 404]);
+  await untilDraft(owner, take, "asking");
+});
+
+it("puts only IDs into the queue", async () => {
+  const place = await quietShop();
+  const { owner, take } = place;
+  await teach(place);
+  await untilDraft(owner, take, "ready");
+  const jobs = await unrestricted(
+    (tx) => tx.$queryRaw<Array<{ data: object }>>`
+      SELECT data FROM pgboss.job
+      WHERE name = 'drafts' AND data->>'recordingId' = ${take.recordingId}`,
+  );
+  expect(jobs.map(({ data }) => Object.keys(data).toSorted())).toEqual([
+    ["attempt", "recordingId", "userId", "workspaceId"],
+  ]);
+});

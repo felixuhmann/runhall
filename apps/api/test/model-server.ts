@@ -531,6 +531,42 @@ function learn(messages: ChatRequest["messages"]): Reply {
       );
 }
 
+const shownTask = z.object({
+  recording: z.array(z.object({ page: z.string().optional(), did: z.string() })),
+  answer: z.string().optional(),
+});
+
+/**
+ * Makes a skill from a recording, step by step as it was shown. It asks something and gets a call
+ * wrong when the words typed in the recording say so.
+ */
+function draftSkill({ messages }: ChatRequest): Reply {
+  const { recording, answer } = shownTask.parse(JSON.parse(String(messages[1]?.content)));
+  const did = recording.map((action) => action.did);
+  const typed = did.flatMap((it) => {
+    const [, example, name] = /^Type “(.*)” into the field “(.*)”$/su.exec(it) ?? [];
+    return example && name ? [{ name, example }] : [];
+  });
+  if (did.some((it) => it.includes("Say something wrong"))) {
+    return callTool("save_draft", { name: "Send order" });
+  }
+  return callTool("save_draft", {
+    name: "Send Order für Büro",
+    description: "Sends an order in the shop. Use it when someone needs supplies.",
+    inputs: typed,
+    steps: did.map((it) => {
+      const input = typed.find(({ example }) => it.includes(`“${example}”`));
+      return {
+        do: input ? it.replace(`“${input.example}”`, "the " + input.name) : it,
+        person: it.includes("something hidden"),
+      };
+    }),
+    worked: "The page says Order sent.",
+    openPoints: answer ? ["The person said: " + answer] : [],
+    question: did.some((it) => it.includes("Ask me")) ? "Which address do you use?" : null,
+  });
+}
+
 function work(request: ChatRequest, authorization: string): Reply | null {
   const { model, messages, tools } = request;
   const last = messages.at(-1);
@@ -554,8 +590,13 @@ function work(request: ChatRequest, authorization: string): Reply | null {
     return takeNotes(request, Number(notes), Number(limit));
   }
   const [, cause] = /^recovers-from-(\w+)$/u.exec(model) ?? [];
+  const isDrafting = tools.some((it) => it.function.name === "save_draft");
   if (cause) {
-    return recover(cause, String(messages[1]?.content));
+    const reply = recover(cause, String(messages[1]?.content));
+    return reply.kind === "stream" && !reply.end && isDrafting ? draftSkill(request) : reply;
+  }
+  if (isDrafting && model === "follows") {
+    return draftSkill(request);
   }
   const [, status, seconds] = /^refuses-(\d+)(?:-for-(\d+))?$/u.exec(model) ?? [];
   if (status) {

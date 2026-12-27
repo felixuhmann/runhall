@@ -1,6 +1,11 @@
 import { z } from "zod";
 import { computer, desktop, threadFile } from "./computer-contracts.ts";
-import { recording, recordingSummary } from "./recording-contracts.ts";
+import {
+  answerDraftInput,
+  recording,
+  recordingSummary,
+  saveDraftInput,
+} from "./recording-contracts.ts";
 import {
   agent,
   agentSummary,
@@ -702,7 +707,7 @@ export const endpoints = {
    */
   startRecording: { method: "PUT", path: takePath, input: nothing, output: desktop },
   /**
-   * Hands the screen back and keeps the recording for a day. Answers `nothing_recorded` when the
+   * Hands the screen back, keeps the recording for a day and has a draft written. Answers `nothing_recorded` when the
    * caller did nothing, and `recording_gone` when the computer has forgotten it.
    */
   finishRecording: { method: "POST", path: takePath, input: nothing, output: recording },
@@ -716,6 +721,27 @@ export const endpoints = {
     output: z.array(recordingSummary),
   },
   recording: { method: "GET", path: recordingPath, input: nothing, output: recording },
+  /** Has the draft written once more with the answer, or finishes it as it is without one. */
+  answerDraft: {
+    method: "POST",
+    path: `${recordingPath}/answer`,
+    input: answerDraftInput,
+    output: recording,
+  },
+  /** Asks the model again after it gave no draft. */
+  retryDraft: {
+    method: "POST",
+    path: `${recordingPath}/draft`,
+    input: nothing,
+    output: recording,
+  },
+  /** Adds the skill, as its person corrected it, and deletes the recording. */
+  saveDraft: {
+    method: "POST",
+    path: `${recordingPath}/skill`,
+    input: saveDraftInput,
+    output: nothing,
+  },
   discardRecording: { method: "DELETE", path: recordingPath, input: nothing, output: nothing },
   /** What a finished step looked at, as it was then. */
   stepResults: {

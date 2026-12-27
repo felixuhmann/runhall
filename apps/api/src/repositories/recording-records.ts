@@ -1,22 +1,57 @@
-import type { Transaction } from "@company/db";
+import { randomUUID } from "node:crypto";
+import type { Prisma, Transaction } from "@company/db";
+import { draft } from "../domain/draft.ts";
+import type { Draft } from "../domain/draft.ts";
 import { readLines } from "../domain/recording.ts";
 import type { Lines } from "../domain/recording.ts";
+import type { Queue } from "./queue.ts";
 
 /** Row-level security shows only what the acting person recorded in the last day. */
-export function recordingRecords(tx: Transaction, workspaceId: string) {
+export function recordingRecords(tx: Transaction, workspaceId: string, queue: Queue) {
+  /** Has a draft written when a recording is there and `where` holds. Repeating it adds no job. */
+  const beginDraft = async (
+    { id, userId }: { id: string; userId: string },
+    where: Prisma.RecordingWhereInput,
+    data: Prisma.RecordingUpdateManyMutationInput = {},
+  ) => {
+    const attempt = randomUUID();
+    const { count } = await tx.recording.updateMany({
+      where: { workspaceId, id, drafting: null, ...where },
+      data: { ...data, drafting: attempt, problem: null },
+    });
+    if (count === 1) {
+      await queue.addDraft(tx, { workspaceId, userId, recordingId: id, attempt });
+    }
+  };
+  const ofAttempt = (id: string, attempt: string) => ({ workspaceId, id, drafting: attempt });
+
   return {
-    /** Does nothing when it is there already. */
-    add: (recording: {
+    /** Has a draft written too. Does nothing when it is there already. */
+    add: async (recording: {
       id: string;
       conversationId: string;
       userId: string;
       actions: Lines;
       page: string | null;
-    }) => tx.recording.createMany({ data: { workspaceId, ...recording }, skipDuplicates: true }),
+    }) => {
+      const { count } = await tx.recording.createMany({
+        data: { workspaceId, ...recording },
+        skipDuplicates: true,
+      });
+      if (count === 1) {
+        await beginDraft(recording, {});
+      }
+    },
 
     find: async (id: string) => {
       const row = await tx.recording.findUnique({ where: { workspaceId_id: { workspaceId, id } } });
-      return row && { ...row, actions: readLines(row.actions) };
+      return (
+        row && {
+          ...row,
+          actions: readLines(row.actions),
+          draft: row.draft === null ? null : draft.parse(row.draft),
+        }
+      );
     },
 
     /** The newest first. */
@@ -27,6 +62,42 @@ export function recordingRecords(tx: Transaction, workspaceId: string) {
         orderBy: { createdAt: "desc" },
       }),
 
-    remove: (id: string) => tx.recording.deleteMany({ where: { workspaceId, id } }),
+    /** Only the first answer counts. An empty one leaves the draft as it is. */
+    answer: async (recording: { id: string; userId: string }, answer: string) => {
+      const isOpen = { question: { not: null }, answer: null };
+      if (answer) {
+        await beginDraft(recording, isOpen, { answer });
+      } else {
+        await tx.recording.updateMany({
+          where: { workspaceId, id: recording.id, drafting: null, ...isOpen },
+          data: { answer },
+        });
+      }
+    },
+
+    tryAgain: (recording: { id: string; userId: string }) =>
+      beginDraft(recording, { problem: { not: null } }),
+
+    /** Changes nothing when this attempt is over. */
+    saveDraft: (id: string, attempt: string, written: { draft: Draft; question: string | null }) =>
+      tx.recording.updateMany({
+        where: ofAttempt(id, attempt),
+        data: { ...written, drafting: null },
+      }),
+
+    saveProblem: (
+      id: string,
+      attempt: string,
+      problem: NonNullable<Prisma.RecordingModel["problem"]>,
+    ) =>
+      tx.recording.updateMany({
+        where: ofAttempt(id, attempt),
+        data: { problem, drafting: null },
+      }),
+
+    remove: async (id: string) => {
+      const { count } = await tx.recording.deleteMany({ where: { workspaceId, id } });
+      return count === 1;
+    },
   };
 }

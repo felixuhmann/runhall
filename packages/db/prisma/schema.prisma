@@ -1143,6 +1143,15 @@ model File {
   @@map("file")
 }
 
+enum DraftProblem {
+  model_removed
+  budget_used_up
+  model_failed
+  too_long
+
+  @@map("draft_problem")
+}
+
 /// A task that someone showed in the browser of an agent. It is deleted when its draft is saved or
 /// discarded, and after a day. Only whoever recorded it sees it.
 model Recording {
@@ -1155,6 +1164,15 @@ model Recording {
   actions        Json
   /// What the page in view said at the end.
   page           String?
+  /// The attempt to write a draft that is under way. Only that one can save.
+  drafting       String?       @db.Uuid
+  /// Why the last attempt gave none.
+  problem        DraftProblem?
+  draft          Json?
+  /// The one thing that the recording leaves open.
+  question       String?
+  /// Empty when its person left the question open.
+  answer         String?
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   conversation Conversation @relation(fields: [workspaceId, conversationId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)

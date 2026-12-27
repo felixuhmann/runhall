@@ -44,6 +44,7 @@ const statuses = {
   already_recording: 409,
   recording_gone: 409,
   nothing_recorded: 409,
+  no_skills_yet: 409,
 } as const satisfies Record<ProblemCode, number>;
 
 export const onError: ErrorHandler = (error, c) => {
