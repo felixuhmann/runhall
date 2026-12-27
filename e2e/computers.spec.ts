@@ -1,0 +1,333 @@
+import { execFileSync } from "node:child_process";
+import { readFile } from "node:fs/promises";
+import { setTimeout as sleep } from "node:timers/promises";
+import { expect } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { endpoints } from "../packages/shared/src/index.ts";
+import { databaseUrl } from "../scripts/fresh-database.mjs";
+import { computerOf } from "../scripts/remove-computers.mjs";
+import { callApi, pickModel, test, workspaceIn } from "./person.ts";
+
+/** An agent that everyone in the workspace uses together. Returns the path of its page. */
+async function publicAgent(owner: Page, workspace: string, model = "works") {
+  await pickModel(owner, workspace, model);
+  const workspaceId = workspaceIn(workspace);
+  const { default: chosen } = await callApi(owner, endpoints.modelChoices, { workspaceId }, null);
+  const target = { workspaceId, agentId: crypto.randomUUID() };
+  await callApi(owner, endpoints.createAgent, target, {
+    name: "Payroll",
+    face: "🧮",
+    instructions: "Prepare payroll.",
+    model: chosen,
+    skillIds: [],
+    access: { kind: "public", reads: [], edits: [] },
+  });
+  return `${workspace}/agents/${target.agentId}`;
+}
+
+const add = (page: Page, ...files: Array<{ name: string; text: string }>) =>
+  page
+    .getByLabel("Files to add")
+    .setInputFiles(
+      files.map(({ name, text }) => ({ name, mimeType: "text/html", buffer: Buffer.from(text) })),
+    );
+
+const files = (page: Page) => page.getByRole("list", { name: "Files" });
+
+test("files go along with a message, and everyone in the thread can download them", async ({
+  team: { mira, ana, workspace },
+}) => {
+  await mira.goto(await publicAgent(mira, workspace));
+  await expect(mira.getByRole("button", { name: "Add files", exact: true })).toBeEnabled();
+  await add(mira, { name: "wages.html", text: "<h1>Wages</h1>" }, { name: "old.csv", text: "1" });
+  await expect(files(mira)).toContainText("14 bytes");
+  await mira.getByRole("button", { name: "Remove old.csv" }).click();
+  await mira.getByLabel("Message").fill("Check these");
+  await mira.getByRole("button", { name: "Send" }).click();
+  await mira.waitForURL(/\/threads\/[^/]+$/u);
+  await expect(files(mira)).toHaveCount(1);
+  await expect(files(mira).getByRole("listitem")).toHaveCount(1);
+
+  await ana.goto(mira.url());
+  const downloading = ana.waitForEvent("download");
+  await ana.getByRole("link", { name: "Download wages.html" }).click();
+  const download = await downloading;
+  expect(download.suggestedFilename()).toBe("wages.html");
+  await expect(readFile(await download.path(), "utf8")).resolves.toBe("<h1>Wages</h1>");
+
+  // A second one with the same name gets a name of its own.
+  await add(ana, { name: "wages.html", text: "Newer" });
+  await expect(ana.getByText("5 bytes")).toBeVisible();
+  await ana.getByLabel("Message").fill("Take this one");
+  await ana.getByRole("button", { name: "Send" }).click();
+  await expect(mira.getByRole("link", { name: "Download wages 2.html" })).toBeVisible();
+});
+
+test("a file or a message that does not arrive keeps what someone chose", async ({
+  team: { mira, workspace },
+}) => {
+  await mira.goto(await publicAgent(mira, workspace));
+  await mira.route("**/api/workspaces/*/files/*", (route) => route.abort(), { times: 1 });
+  await add(mira, { name: "wages.csv", text: "12" });
+  await expect(files(mira).getByRole("alert")).toBeVisible();
+  await mira.getByLabel("Message").fill("Check this");
+  await mira.getByRole("button", { name: "Send" }).click();
+  await expect(mira.getByText("A file was not uploaded.")).toBeVisible();
+  await expect(mira.getByLabel("Message")).toHaveValue("Check this");
+  await mira.getByRole("button", { name: "Upload wages.csv again" }).click();
+  await expect(files(mira)).toContainText("2 bytes");
+
+  await mira.route("**/api/workspaces/*/conversations/*", (route) => route.abort(), { times: 1 });
+  await mira.getByRole("button", { name: "Send" }).click();
+  await expect(mira.getByLabel("Message")).toHaveValue("Check this");
+  await expect(files(mira)).toContainText("wages.csv");
+  await mira.getByRole("button", { name: "Send" }).click();
+  await mira.waitForURL(/\/threads\/[^/]+$/u);
+  await expect(mira.getByRole("link", { name: "Download wages.csv" })).toBeVisible();
+});
+
+test("files go without words, in a new thread and in an open one", async ({
+  team: { mira, workspace },
+}) => {
+  await mira.goto(await publicAgent(mira, workspace));
+  await expect(mira.getByRole("button", { name: "Add files", exact: true })).toBeEnabled();
+  await expect(mira.getByRole("button", { name: "Send" })).toBeDisabled();
+  await add(mira, { name: "wages.csv", text: "12" });
+  await expect(files(mira)).toContainText("2 bytes");
+  await mira.getByRole("button", { name: "Send" }).click();
+  await mira.waitForURL(/\/threads\/[^/]+$/u);
+  await expect(mira.getByRole("link", { name: "Download wages.csv" })).toBeVisible();
+  // In the sidebar it has the name of the file.
+  const threads = mira.getByRole("navigation", { name: "Threads" });
+  await expect(threads.getByRole("link", { name: /wages\.csv/u })).toBeVisible();
+
+  await add(mira, { name: "hours.csv", text: "345" });
+  await expect(files(mira).last()).toContainText("3 bytes");
+  await mira.getByLabel("Message").press("Enter");
+  await expect(mira.getByRole("link", { name: "Download hours.csv" })).toBeVisible();
+  // Nothing stands above the files where the words would be.
+  const message = files(mira).last().locator("xpath=..");
+  await expect(message.locator("> div")).toHaveCount(0);
+});
+
+/** Holds back what a page asks for. Returns how much waits, and how to let all of it go. */
+async function hold(page: Page, url: string) {
+  let isHeld = true;
+  let waiting = 0;
+  await page.route(url, async (route) => {
+    waiting += 1;
+    while (isHeld) {
+      await sleep(50);
+    }
+    waiting -= 1;
+    await route.continue();
+  });
+  return {
+    waiting: () => waiting,
+    letGo: () => {
+      isHeld = false;
+    },
+  };
+}
+
+/** Pastes or drops a file into the message, and returns whether the page dealt with it itself. */
+const give = (page: Page, how: "paste" | "drop", text = "") =>
+  page
+    .getByRole("main")
+    .getByRole("textbox")
+    .evaluate(
+      (field, [kind, plain]) => {
+        const data = new DataTransfer();
+        data.items.add(new File(["1"], `${kind}.csv`));
+        if (plain !== "") {
+          data.setData("text/plain", plain);
+        }
+        const options = { bubbles: true, cancelable: true };
+        const event =
+          kind === "paste"
+            ? new ClipboardEvent("paste", { ...options, clipboardData: data })
+            : new DragEvent("drop", { ...options, dataTransfer: data });
+        field.dispatchEvent(event);
+        return event.defaultPrevented;
+      },
+      [how, text] as const,
+    );
+
+test("nothing is added to a first message while it is being sent", async ({
+  team: { mira, workspace },
+}) => {
+  await mira.goto(await publicAgent(mira, workspace));
+  await expect(mira.getByRole("button", { name: "Add files", exact: true })).toBeEnabled();
+  const sending = await hold(mira, "**/api/workspaces/*/conversations/*");
+  await mira.getByLabel("Message").fill("Check this");
+  await mira.getByRole("button", { name: "Send" }).click();
+  await expect.poll(sending.waiting).toBe(1);
+  await expect(mira.getByLabel("Message")).toBeDisabled();
+  await expect(mira.getByRole("button", { name: "Add files", exact: true })).toBeDisabled();
+  await expect(give(mira, "drop")).resolves.toBe(true);
+  await expect(mira.getByText("Your message is on its way.")).toBeVisible();
+  await expect(files(mira)).toBeHidden();
+  sending.letGo();
+  await mira.waitForURL(/\/threads\/[^/]+$/u);
+  await expect(mira.getByLabel("Message")).toBeEnabled();
+  await expect(mira.getByText("Your message is on its way.")).toBeHidden();
+});
+
+test("two files are uploaded at a time", async ({ team: { mira, workspace } }) => {
+  await mira.goto(await publicAgent(mira, workspace));
+  await expect(mira.getByRole("button", { name: "Add files", exact: true })).toBeEnabled();
+  const uploading = await hold(mira, "**/api/workspaces/*/files/*");
+  await add(mira, ...["a", "b", "c", "d"].map((it) => ({ name: `${it}.csv`, text: it })));
+  await expect(files(mira).getByRole("listitem")).toHaveCount(4);
+  await expect.poll(uploading.waiting).toBe(2);
+  // Those that wait take no place, and one that is removed makes room for the next.
+  await mira.getByRole("button", { name: "Remove a.csv" }).click();
+  await expect.poll(uploading.waiting).toBe(3);
+  uploading.letGo();
+  await expect(files(mira).getByText("1 byte")).toHaveCount(3);
+});
+
+test("an answer that is not from Runhall counts as a failed upload", async ({
+  team: { mira, workspace },
+}) => {
+  await mira.goto(await publicAgent(mira, workspace));
+  await expect(mira.getByRole("button", { name: "Add files", exact: true })).toBeEnabled();
+  await mira.route(
+    "**/api/workspaces/*/files/*",
+    (route) => route.fulfill({ contentType: "text/html", body: "<h1>Sign in</h1>" }),
+    { times: 1 },
+  );
+  await add(mira, { name: "wages.csv", text: "12" });
+  await mira.getByRole("button", { name: "Upload wages.csv again" }).click();
+  await expect(files(mira)).toContainText("2 bytes");
+});
+
+test("a file can be pasted, and a table from a spreadsheet stays text", async ({
+  team: { mira, workspace },
+}) => {
+  await mira.goto(await publicAgent(mira, workspace));
+  await expect(mira.getByRole("button", { name: "Add files", exact: true })).toBeEnabled();
+  await expect(give(mira, "paste", "Jay 1")).resolves.toBe(false);
+  await expect(files(mira)).toBeHidden();
+  await expect(give(mira, "paste")).resolves.toBe(true);
+  await expect(files(mira)).toContainText("paste.csv");
+});
+
+test("who sees a thread alone reads that the computer is still shared", async ({
+  team: { mira, workspace },
+}) => {
+  await mira.goto(await publicAgent(mira, workspace));
+  await mira.getByRole("button", { name: "Who sees this thread: Shared" }).click();
+  await expect(mira.getByRole("menuitemradio", { name: /^Only me/u })).toContainText(
+    "Everyone who uses this agent shares its computer, including files copied there.",
+  );
+});
+
+test("without Docker, people read why there is no computer", async ({
+  team: { mira, workspace },
+}) => {
+  const agent = await publicAgent(mira, workspace);
+  await mira.route("**/api/workspaces/*/agents/*/computer", (route) =>
+    route.fulfill({ json: { state: "unavailable" } }),
+  );
+  await mira.goto(agent);
+  await expect(mira.getByRole("button", { name: /^Add files\. Agents cannot/u })).toBeDisabled();
+  // Otherwise the browser would leave the page and open the file.
+  for (const how of ["drop", "paste"] as const) {
+    await mira.reload();
+    await expect(mira.getByRole("button", { name: /^Add files\. Agents cannot/u })).toBeDisabled();
+    await expect(give(mira, how)).resolves.toBe(true);
+    await expect(mira.getByRole("alert")).toContainText("Agents cannot open files here");
+  }
+
+  await mira.goto(workspace + "/brain/ask");
+  await expect(give(mira, "drop")).resolves.toBe(true);
+  await expect(mira.getByRole("alert")).toContainText("Ask cannot open files.");
+  await mira.goto(agent + "/settings/computer");
+  await expect(mira.getByText("There are no computers here")).toBeVisible();
+});
+
+const hasImage = () =>
+  execFileSync("docker", ["images", "--quiet", process.env.COMPUTER_IMAGE ?? ""], {
+    encoding: "utf8",
+  }).trim() !== "";
+
+test("the shared computer of an agent wakes up for a teammate who cannot change the agent", async ({
+  team: { mira, ana, workspace },
+}) => {
+  // oxlint-disable-next-line playwright/no-skipped-test -- Building the image takes minutes.
+  test.skip(!hasImage(), "Run pnpm run computer first.");
+  const agent = await publicAgent(mira, workspace);
+  await ana.goto(agent);
+  await ana.getByRole("main").getByRole("link", { name: "Computer" }).click();
+  await expect(ana.getByRole("tab")).toHaveText(["Computer"]);
+  await expect(ana.getByRole("status")).toHaveText("Asleep");
+  await ana.getByRole("button", { name: "Wake up" }).click();
+  await expect(ana.getByRole("status")).toHaveText("Awake", { timeout: 40_000 });
+
+  await mira.goto(agent + "/settings/computer");
+  await expect(mira.getByRole("status")).toHaveText("Awake");
+});
+
+const steps = (...calls: Array<Array<{ name: string; input: object }>>) =>
+  "Calls: " + JSON.stringify(calls);
+const run = (command: string, wait = 120) => ({ name: "run_command", input: { command, wait } });
+
+test("an agent works with a file, gives one back, and finds its own again after sleep", async ({
+  team: { mira, ana, workspace },
+}) => {
+  // oxlint-disable-next-line playwright/no-skipped-test -- Building the image takes minutes.
+  test.skip(!hasImage(), "Run pnpm run computer first.");
+  const agent = await publicAgent(mira, workspace, "follows");
+  const say = async (words: string) => {
+    await mira.getByLabel("Message").fill(words);
+    await mira.getByRole("button", { name: "Send" }).click();
+  };
+  const answers = mira.getByRole("region", { name: "Answer" });
+  await mira.goto(agent);
+  await expect(mira.getByRole("button", { name: "Add files", exact: true })).toBeEnabled();
+  await add(mira, { name: "sales.csv", text: "a,1\nb,2\n" });
+  await expect(files(mira)).toContainText("8 bytes");
+  await say(
+    steps(
+      [run("sort -r inputs/*/sales.csv | tee ~/sorted.csv")],
+      [{ name: "attach_file", input: { path: "~/sorted.csv" } }],
+    ),
+  );
+  await mira.waitForURL(/\/threads\/[^/]+$/u);
+  await expect(answers).toHaveCount(1, { timeout: 60_000 });
+
+  await ana.goto(mira.url());
+  const downloading = ana.waitForEvent("download");
+  await ana.getByRole("link", { name: "Download sorted.csv" }).click();
+  await expect(readFile(await (await downloading).path(), "utf8")).resolves.toBe("b,2\na,1\n");
+  await ana.getByRole("button", { name: "Ran 1 command and attached 1 file" }).click();
+  await ana.getByRole("button", { name: /^Ran sort -r/u }).click();
+  await expect(ana.getByLabel("Output")).toContainText("b,2\na,1");
+  // On a phone the command is cut off. It does not make its output wider than the screen.
+  await ana.setViewportSize({ width: 360, height: 820 });
+  const right = () =>
+    ana.getByLabel("Output").evaluate((it) => Math.round(it.getBoundingClientRect().right));
+  await expect.poll(right).toBeLessThan(360);
+
+  const name = await computerOf(databaseUrl("runhall_test_e2e"), agent.split("/").at(-1) ?? "");
+  execFileSync("docker", ["stop", name]);
+  await say(steps([run("cat ~/sorted.csv; exit 3")]));
+  await expect(answers).toHaveCount(2, { timeout: 60_000 });
+  await mira.getByRole("button", { name: "Ran 1 command", exact: true }).click();
+  await mira.getByRole("button", { name: /Failed with exit code 3$/u }).click();
+  await expect(mira.getByLabel("Output")).toContainText("b,2");
+
+  await say(steps([run("echo first; while sleep 0.2; do :; done")]));
+  await mira.getByRole("button", { name: /^Running echo first/u }).click();
+  await expect(mira.getByLabel("Output").last()).toHaveText("first");
+  await mira.getByRole("button", { name: "Stop", exact: true }).click();
+  await expect(mira.getByRole("button", { name: /· Stopped$/u })).toBeVisible();
+  await expect(mira.getByLabel("Output").last()).toHaveText("first");
+
+  await say(steps([run("echo on; while sleep 0.2; do :; done", 0)]));
+  await expect(answers).toHaveCount(3, { timeout: 60_000 });
+  await ana.getByRole("button", { name: /^Stop echo on/u }).click();
+  await expect(mira.getByRole("button", { name: /^Ran echo on.*· Stopped$/u })).toBeVisible();
+  await expect(mira.getByRole("button", { name: /^Stop echo on/u })).toHaveCount(0);
+});

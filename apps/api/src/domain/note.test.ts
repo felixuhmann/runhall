@@ -61,7 +61,7 @@ const search = (query: string): RunEvent => ({
     ],
   },
 });
-const said = { id: "m", by: JAY, for: null, delegateTo: null, skills: [] };
+const said = { id: "m", by: JAY, for: null, delegateTo: null, files: [], skills: [] };
 
 it.each<[string, RunEvent, string]>([
   [
@@ -70,7 +70,16 @@ it.each<[string, RunEvent, string]>([
       kind: "results",
       content: {
         waiting: [],
-        done: [{ taskId: JAY, title: "Q4", agent: JAY, state: "complete", text: "Costs fell" }],
+        done: [
+          {
+            taskId: JAY,
+            title: "Q4",
+            agent: JAY,
+            state: "complete",
+            text: "Costs fell",
+            files: [],
+          },
+        ],
       },
     },
     "summary",
@@ -88,7 +97,7 @@ it.each<[string, RunEvent, string]>([
     const events: Array<RunEvent> = [
       {
         kind: "question",
-        content: { text: "Earlier", by: JAY, for: null, delegateTo: null, skills: [] },
+        content: { text: "Earlier", by: JAY, for: null, delegateTo: null, files: [], skills: [] },
       },
       first,
       search("one"),

@@ -33,7 +33,13 @@ it("lists, counts and searches thousands of threads, whatever the database last 
   };
   await kim.ask(endpoints.createAgent, at, agent);
   const target = { workspaceId, conversationId: randomUUID() };
-  const question = { agentId: at.agentId, shared: true, question: "Who gets paid?", skills: [] };
+  const question = {
+    agentId: at.agentId,
+    shared: true,
+    question: "Who gets paid?",
+    files: [],
+    skills: [],
+  };
   await mira.ask(endpoints.ask, target, question);
   await untilRun(mira, target, "complete");
   await countedNow();

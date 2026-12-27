@@ -5,6 +5,8 @@ import { actorFields } from "./actor-records.ts";
 import { agentRecords } from "./agent-records.ts";
 import { inboxRecords } from "./inbox-records.ts";
 import { connectionRecords } from "./connection-records.ts";
+import { computerRecords } from "./computer-records.ts";
+import { fileRecords } from "./file-records.ts";
 import { modelRecords } from "./model-records.ts";
 import { noteRecords } from "./note-records.ts";
 import { pageRecords } from "./page-records.ts";
@@ -95,6 +97,8 @@ export function workspaceRecords(
     agents: agentRecords(tx, workspaceId),
     notes: noteRecords(tx, workspaceId),
     skills,
+    computers: computerRecords(tx, workspaceId, queue),
+    files: fileRecords(tx, workspaceId),
 
     /**
      * Check access, read the owner's model settings, end work a person can no longer do, or let an
@@ -112,6 +116,10 @@ export function workspaceRecords(
             : { workspaceId, agentId: who.agentId, privateTo: null },
         work,
       ),
+
+    /** Runs `work` with the same access, and signs what it adds as an agent that works for a person. */
+    signingAs: <T>(agentId: string, work: () => Promise<T>) =>
+      current.userId === undefined ? work() : as({ ...current, actorId: agentId }, work),
 
     // Queue before taking the row lock. Otherwise new readers can pass a waiting Stop forever.
     // Keep the row lock for writers and foreign keys that meet us on the workspace itself.

@@ -1,8 +1,10 @@
-import type { Change, Conversation } from "@company/shared";
+import type { Change, CommandOutcome, Conversation } from "@company/shared";
 import { describe, expect, it } from "vite-plus/test";
 import {
   activityOf,
+  attachedIn,
   changeName,
+  commandName,
   nameFor,
   interruptionOf,
   latestAnswer,
@@ -10,7 +12,9 @@ import {
   mergeResponse,
   messagesOf,
   summaryOf,
+  troubleOf,
   turnsOf,
+  withoutOldLooks,
 } from "./ask.ts";
 
 const mira = "aaaaaaaa-6f0c-4d0e-9d3b-0a4a3c1f7e11";
@@ -21,12 +25,13 @@ const question = {
   for: null,
   delegateTo: null,
   text: "Why?",
+  files: [],
   by: mira,
   skills: [],
 };
 const search = { kind: "search" as const, query: "launch", found: 1 };
 type Draft = NonNullable<Conversation["run"]["draft"]>;
-const step = (position: number, reply: Partial<Omit<Draft, "doing">>) => ({
+const step = (position: number, reply: Partial<Pick<Draft, "text" | "lookups">>) => ({
   position,
   kind: "step" as const,
   text: "",
@@ -82,7 +87,7 @@ describe("merging an update", () => {
   });
 
   it("leaves a run that is under way to its stream, because a response can be late", () => {
-    const draft = { text: "", lookups: [], doing: "retrying" as const };
+    const draft = { text: "", lookups: [], doing: "retrying" as const, command: null };
     const streamed = conversation([question], { draft });
     const late = conversation([question, ...steps]);
     expect(mergeResponse(streamed, late)).toEqual({ ...late, run: streamed.run });
@@ -124,7 +129,7 @@ describe("a thread", () => {
   });
 
   it("shows text without a tool call as an answer in progress", () => {
-    const run = { draft: { text: "Bec", lookups: [], doing: null } };
+    const run = { draft: { text: "Bec", lookups: [], doing: null, command: null } };
     expect(threadOf(conversation([question, looked], run))).toMatchObject({
       entries: [looked],
       partial: "Bec",
@@ -132,7 +137,12 @@ describe("a thread", () => {
   });
 
   it("shows a step in progress below the finished ones", () => {
-    const draft = { text: "Let me look.", lookups: [{ ...search, found: null }], doing: null };
+    const draft = {
+      text: "Let me look.",
+      lookups: [{ ...search, found: null }],
+      doing: null,
+      command: null,
+    };
     const thread = threadOf(conversation([question, looked], { draft }));
     expect(thread?.entries).toEqual([looked, { ...draft, kind: "step" }]);
     expect(thread?.partial).toBeUndefined();
@@ -176,10 +186,11 @@ describe("a thread", () => {
         delegateTo: null,
         text: "Who decided?",
         by: mira,
+        files: [],
         skills: [],
       },
       step(5, { lookups: [search] }),
-      { position: 6, kind: "stopped" as const, text: "It was" },
+      { position: 6, kind: "stopped" as const, change: null, text: "It was" },
       {
         position: 7,
         kind: "question" as const,
@@ -187,6 +198,7 @@ describe("a thread", () => {
         delegateTo: null,
         text: "Well?",
         by: mira,
+        files: [],
         skills: [],
       },
     ];
@@ -203,7 +215,7 @@ describe("a thread", () => {
   });
 
   it("keeps what Stop cut off", () => {
-    const stopped = { position: 3, kind: "stopped" as const, text: "Bec" };
+    const stopped = { position: 3, kind: "stopped" as const, change: null, text: "Bec" };
     expect(
       threadOf(conversation([question, looked, stopped], { status: "stopped" })),
     ).toMatchObject({ answer: undefined, partial: "Bec" });
@@ -218,6 +230,7 @@ describe("a long thread", () => {
     delegateTo: null,
     skills: [],
     text: "Only this year",
+    files: [],
     by: mira,
   };
   const summary = { position: 5, kind: "summary" as const, text: "So far", upTo: 4 };
@@ -255,21 +268,38 @@ describe("a long thread", () => {
 const at = (draft: Omit<Draft, "doing"> | null, doing: Draft["doing"] = null) =>
   activityOf(conversation([], { draft: draft && { ...draft, doing } }).run);
 
+const empty = { text: "", lookups: [], command: null };
+
 describe("the activity", () => {
   it("names what happens now and stays the same while text arrives", () => {
     expect(at(null)).toBe("Thinking");
-    expect(at({ text: "", lookups: [{ ...search, found: null }] })).toBe("Searching for “launch”");
+    expect(at({ ...empty, lookups: [{ ...search, found: null }] })).toBe("Searching for “launch”");
     for (const text of ["Bec", "Because"]) {
-      expect(at({ text, lookups: [] })).toBe("Writing the answer");
+      expect(at({ ...empty, text })).toBe("Writing the answer");
     }
   });
 
   it("says when the model does not answer and when earlier steps are summarized", () => {
-    const empty = { text: "", lookups: [] };
     expect(at(empty, "retrying")).toBe("The model is not answering. Trying again");
     expect(at(empty, "summarizing")).toBe("Summarizing earlier steps");
   });
+
+  it("names a command by its first line, or says that its computer waits for another", () => {
+    const running = { id: "2-1", command: "make test\nmake", output: "", isWaiting: false };
+    expect(at({ ...empty, command: running })).toBe("Running make test…");
+    expect(at({ ...empty, command: { ...running, isWaiting: true } })).toBe(
+      "Waiting until another computer is asleep",
+    );
+  });
 });
+
+const ran = (position: number, id: string, outcome: CommandOutcome) => ({
+  position,
+  kind: "result" as const,
+  change: { kind: "command" as const, id, command: "make", outcome },
+});
+const nameOf = (outcome: CommandOutcome, command = "make") =>
+  changeName({ kind: "command", id: "2-1", command, outcome }, null, "Forma Studio");
 
 const messages = (events: Parameters<typeof conversation>[0], run = {}) =>
   messagesOf(turnsOf(conversation(events, run)));
@@ -288,6 +318,7 @@ describe("the messages of a conversation", () => {
     delegateTo: null,
     skills: [],
     text: "Only this year",
+    files: [],
     by: mira,
   };
 
@@ -306,6 +337,7 @@ describe("the messages of a conversation", () => {
       position,
       kind: "note" as const,
       for: null,
+      files: [],
       text: "@Mira see this",
       by: jay,
       to: [mira],
@@ -325,14 +357,31 @@ describe("the messages of a conversation", () => {
       position,
       kind: "note" as const,
       for: null,
+      files: [],
       text: "@Mira see this",
       by: jay,
       to: [mira],
     });
     const opening = { id: "opening", status: "complete" as const };
     expect(messages([note(1), note(2)], opening)).toEqual([
-      { id: "opening-1", role: "user", text: "@Mira see this", by: jay, for: null, to: [mira] },
-      { id: "opening-2", role: "user", text: "@Mira see this", by: jay, for: null, to: [mira] },
+      {
+        id: "opening-1",
+        role: "user",
+        text: "@Mira see this",
+        files: [],
+        by: jay,
+        for: null,
+        to: [mira],
+      },
+      {
+        id: "opening-2",
+        role: "user",
+        text: "@Mira see this",
+        files: [],
+        by: jay,
+        for: null,
+        to: [mira],
+      },
     ]);
     const events = [note(1), note(2), { ...question, position: 3 }, step(4, { text: "Because." })];
     const asked = {
@@ -394,6 +443,7 @@ describe("the messages of a conversation", () => {
       position: 3,
       kind: "continued" as const,
       delegateTo: null,
+      files: [],
       skills: [],
       by: mira,
       reason: "model_failed" as const,
@@ -424,6 +474,7 @@ describe("the messages of a conversation", () => {
         position: 3,
         kind: "note" as const,
         for: null,
+        files: [],
         text: "@Mira thanks",
         by: jay,
         to: [mira],
@@ -497,6 +548,63 @@ describe("the messages of a conversation", () => {
     );
   });
 
+  it("shows each command once, as it stands now, and what came of it", () => {
+    const file = { id: first.id, name: "report.csv", size: 3 };
+    const events = [
+      question,
+      ran(3, "2-1", { kind: "running" }),
+      ran(4, "2-2", { kind: "not_run", problem: "lost" }),
+      ran(5, "2-1", { kind: "ended", exitCode: 0 }),
+      { position: 6, kind: "result" as const, change: { kind: "file" as const, file } },
+      {
+        position: 7,
+        kind: "result" as const,
+        change: { kind: "file_failed" as const, path: "b.csv" },
+      },
+    ];
+    const [turn] = turnsOf(conversation(events, { status: "complete" }));
+    const work = messagesOf(turn ? [turn] : []).flatMap((it) =>
+      it.role === "assistant" ? it.work : [],
+    );
+    expect(withoutOldLooks(work)).toEqual(events.slice(2));
+    expect(summaryOf(work)).toBe(
+      "Ran 1 command, could not run 1 command, attached 1 file, and could not attach 1 file",
+    );
+    expect(attachedIn(work)).toEqual([file]);
+
+    const command = { id: "2-1", command: "make", output: "half", isWaiting: false };
+    const draft = { text: "", lookups: [], doing: null, command };
+    const [under] = turnsOf(conversation(events.slice(0, 2), { draft }));
+    expect(under?.entries.at(-1)).toEqual({ kind: "running", command });
+    expect(under?.partial).toBeFalsy();
+  });
+
+  it("keeps the command that Stop ended, as the last look at it", () => {
+    const { change } = ran(4, "2-1", { kind: "stopped", because: "asked" });
+    const stopped = { position: 4, kind: "stopped" as const, text: "", change };
+    const events = [question, ran(3, "2-1", { kind: "running" }), stopped];
+    const [turn] = turnsOf(conversation(events, { status: "stopped" }));
+    const work = messagesOf(turn ? [turn] : []).flatMap((it) =>
+      it.role === "assistant" ? it.work : [],
+    );
+    expect(withoutOldLooks(work)).toEqual([{ position: 4, kind: "result", change }]);
+  });
+
+  it("says how each command ended", () => {
+    expect(nameOf({ kind: "running" })).toBe("Running make");
+    expect(commandName("make", undefined)).toBe("Started make");
+    expect(nameOf({ kind: "ended", exitCode: 0 })).toBe("Ran make");
+    expect(nameOf({ kind: "ended", exitCode: 2 })).toBe("Ran make · Failed with exit code 2");
+    expect(nameOf({ kind: "stopped", because: "asked" })).toBe("Ran make · Stopped");
+    expect(nameOf({ kind: "not_run", problem: null })).toBe("Did not run make");
+    expect(nameOf({ kind: "unknown", problem: null })).toBe(
+      "Sent make · What came of it is unknown",
+    );
+    expect(nameOf({ kind: "ended", exitCode: 0 }, "x".repeat(100))).toBe(`Ran ${"x".repeat(80)}…`);
+    expect(troubleOf({ kind: "not_run", problem: "lost" })).toContain("are gone");
+    expect(troubleOf({ kind: "unknown", problem: null })).toBeNull();
+  });
+
   it("says how a question ended without an answer", () => {
     expect(endingOf({ status: "complete" })).toBeNull();
     expect(endingOf({ status: "stopped" })).toEqual({
@@ -541,11 +649,13 @@ describe("what agents do in other threads", () => {
     expect(summaryOf(work)).toBe(
       "Searched 2 times, read 1 thread, wrote to 1 thread, and started 1 thread",
     );
-    expect(at({ text: "", lookups: [threads("prices", null)] })).toBe(
+    expect(at({ command: null, text: "", lookups: [threads("prices", null)] })).toBe(
       "Searching threads for “prices”",
     );
-    expect(at({ text: "", lookups: [threads(null, null)] })).toBe("Looking through threads");
-    expect(at({ text: "", lookups: [looked(false)] })).toBe("Opening a thread");
+    expect(at({ command: null, text: "", lookups: [threads(null, null)] })).toBe(
+      "Looking through threads",
+    );
+    expect(at({ command: null, text: "", lookups: [looked(false)] })).toBe("Opening a thread");
   });
 
   it.each([
@@ -560,9 +670,9 @@ describe("what agents do in other threads", () => {
   it("keeps for whom an agent wrote, and that its note is for nobody", () => {
     const words = { by: research, for: mira, text: "June is ready." };
     const events: Conversation["events"] = [
-      { position: 1, kind: "question", delegateTo: null, skills: [], ...words },
+      { position: 1, kind: "question", delegateTo: null, files: [], skills: [], ...words },
       step(2, { text: "Thanks." }),
-      { position: 3, kind: "note", to: [], ...words },
+      { position: 3, kind: "note", to: [], files: [], ...words },
     ];
     expect(messages(events, { status: "complete" })).toMatchObject([
       { role: "user", by: research, for: mira },
@@ -574,7 +684,10 @@ describe("what agents do in other threads", () => {
 
 it("shows which tasks came back where the agent speaks again, also in the middle of its work", () => {
   const taskId = "cccccccc-6f0c-4d0e-9d3b-0a4a3c1f7e11";
-  const back = { kind: "results" as const, done: [{ taskId, state: "complete" as const }] };
+  const back = {
+    kind: "results" as const,
+    done: [{ taskId, state: "complete" as const, files: [] }],
+  };
   const thread = conversation(
     [
       question,

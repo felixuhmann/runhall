@@ -148,3 +148,40 @@ As a teammate, I want to assign myself alongside an existing owner so I can cove
 2. Show all unanswered requests and future requests to each owner. Two owners can see the same card, and the [first valid answer](inbox.md#dec-4-resolve-once-across-teammates) clears it for both.
 3. Check current membership, thread audience and agent access. Losing access removes pending entries and prevents stale submissions. No one can join another person’s private thread.
 4. Personal subscription sessions never have co-owners. Self-assignment is available on an eligible shared copy. It gives no access to the original private thread.
+
+## AGENT-13 Give an agent a computer
+
+Draft · First · [Source](../meetings/2026-12-26/decisions.md#agent)
+
+As a member, I want an agent to have a computer of its own so it can keep files and programs between threads.
+
+1. A public agent has one computer for everyone who uses it. A private agent has one for each person using it, and nobody else can see or wake that one. Its settings say which it is, and an Only me thread of a public agent says that its computer is shared.
+2. The settings show whether it is asleep, waking up or awake. I can wake it. It falls asleep after half an hour without use, or sooner when another computer needs its place. It keeps its files, also when its image is updated. While it is awake, the settings say how much space its files take.
+3. When its files are gone, the settings say so and it stays off. Only a person starts it with an empty home folder, after a question.
+4. When it cannot wake up, I read why: too many are awake, Docker does not answer or takes too long, or the image is missing. On a server without Docker everything else works.
+5. When I leave, when a private agent is no longer shared with me or when the agent is deleted, the computer and its files are removed for good.
+
+## AGENT-14 Send files to an agent
+
+Draft · First · [Source](../meetings/2026-12-26/decisions.md#agent)
+
+As a member, I want to send files with a message so an agent can work with them on its computer.
+
+1. I choose, paste or drop up to 10 files of 25 MB each, and can send them without words. Where a file cannot be added, I read why. I see each upload and can remove a file or try it again. A message that is not sent keeps its text and its files. While the first message of a thread is on its way, I cannot change it.
+2. Everyone who sees the thread can download its files, and nobody else. A second file with the same name gets a number.
+3. A file is always downloaded and never opened as a page of Runhall.
+4. The agent finds the files in the folder of the thread before its first command and knows where they are.
+5. An agent can attach files from its computer. They stand below its answer, and everyone who sees the thread can download them.
+6. An agent can hand over files from its computer with a task and with a later message to it. I see them in the thread of the task, and the other agent finds them on its own computer. Files that it attaches come back with the result, to me and to the agent that asked.
+
+## AGENT-15 See and stop what an agent runs on its computer
+
+Draft · First · [Source](../meetings/2026-12-26/decisions.md#agent)
+
+As a member, I want to see the commands of an agent and stop them so I know what it does and nothing goes on unseen.
+
+1. While a command runs, the thread names it, and it opens to show the whole command and the end of its output. Afterwards it says how the command ended: well, with an exit code, stopped, not run or unknown. When the computer was off, I read why.
+2. A command that takes long goes on while the agent answers. The agent can look at it again or end it. As long as it runs, the thread shows it with a Stop of its own, and afterwards how it ended.
+3. Stop ends every command of the thread and of the tasks below it, also of finished ones, and leaves those of other threads alone.
+4. A command runs once, also when a worker of Runhall is lost in the middle. When nobody can say what it did, the thread says so and it is not run again.
+5. The settings of an agent have Run commands and Attach files on On, Ask or Off, and both start on On. With Ask, the card shows the command exactly as it will run.

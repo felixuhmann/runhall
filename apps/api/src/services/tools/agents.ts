@@ -1,10 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { jobOf } from "../../domain/agent.ts";
+import { handedOver } from "../../domain/computer.ts";
 import { HAND_OFFS } from "../../domain/limits.ts";
 import { partOf } from "../../domain/lookup.ts";
+import { sendAsAgent } from "../files.ts";
 import { enterAs } from "../gate.ts";
 import { resultOfTask, stopTree } from "../tasks.ts";
+import { bringFiles, fileIdOf } from "./computer.ts";
 import { reads, works, writes } from "./tool.ts";
 import type { Call, Outcome, RunContext } from "./tool.ts";
 
@@ -29,23 +32,25 @@ const assignment = z.object({
   agentId: z.uuid().optional(),
   title: z.string().trim().min(1).max(200),
   task: z.string().trim().min(1),
+  files: handedOver,
 });
 const assignments = z.object({ tasks: z.array(assignment).min(1).max(10) });
 type Assignments = z.infer<typeof assignments>;
 
 /** Uses the agents as they are given and looks nothing up again. */
 async function handOver(
-  { records, job, reader, run, step, agentId: by }: Call,
+  call: Call,
   input: Assignments,
   agents: Awaited<ReturnType<Call["records"]["agents"]["usable"]>>,
 ): Promise<Outcome> {
+  const { records, job, reader, run, step, agentId: by } = call;
   const { conversationId: caller, runId } = job;
   const privateTo = "userId" in reader ? reader.userId : reader.privateTo;
   const { tasks, runs } = records;
   const receipts = [];
   let accepted = 0;
   const handOffs = run.handOffs + 1;
-  for (const { agentId = by, title, task } of input.tasks) {
+  for (const [index, { agentId = by, title, task, files: paths }] of input.tasks.entries()) {
     const agent = agents.find((it) => it.id === agentId);
     if (!agent) {
       receipts.push(
@@ -79,13 +84,24 @@ async function handOver(
         model: agent.model,
       },
     );
+    const ids = paths.map((_, place) => fileIdOf(call, index, place));
+    const files = await sendAsAgent(records, by, conversationId, ids);
     const { requestId, forId } = run;
     await runs.start(
       { userId: forId, version: agent.number },
       { conversationId, runId: randomUUID() },
       {
         kind: "task",
-        content: { taskId, title, text: task, by, for: forId, caller, copy: by === agentId },
+        content: {
+          taskId,
+          title,
+          text: task,
+          by,
+          for: forId,
+          caller,
+          copy: by === agentId,
+          files,
+        },
       },
       { requestId, handOffs, group: requestId, ...(reason && { reason }) },
     );
@@ -117,6 +133,11 @@ const delegate = writes({
     about: "Gives parts of its work to other agents or to copies of itself.",
   },
   agentIds: ({ tasks }) => tasks.map(({ agentId }) => agentId ?? null),
+  bring: (context, { tasks }) =>
+    bringFiles(
+      context,
+      tasks.map(({ files }) => files),
+    ),
   card: async (call, input) => {
     const { agentId: by } = call;
     const { tasks: wanted } = input;
@@ -132,18 +153,19 @@ const delegate = writes({
       title: wanted.length === 1 ? "Hand over a task" : `Hand over ${wanted.length} tasks`,
       content: {
         kind: "fields",
-        fields: wanted.map(({ agentId, title, task }) => ({
+        fields: wanted.map(({ agentId, title, task, files }) => ({
           name: `${title} · ${
             agentId === undefined || agentId === by ? "a copy of itself" : agents.get(agentId)
           }`,
-          value: task,
+          value:
+            files.length === 0 ? task : `${task}\n\nFiles from its computer:\n${files.join("\n")}`,
         })),
       },
       run: () => handOver(call, input, usable),
     };
   },
   description:
-    "Hand over independent parts of a larger job, or ask an agent whose job fits. Omit agentId for a copy of yourself. Do a single part yourself unless asked to hand it over. Each task gets its own thread and sees none of this conversation. Give the goal, facts, IDs and what you want back. Send all tasks together. Finish your own part, say what you handed over and end your answer. The results come to you together. Do not check on them or send them again.",
+    "Hand over independent parts of a larger job, or ask an agent whose job fits. Omit agentId for a copy of yourself. Do a single part yourself unless asked to hand it over. Each task gets its own thread and sees none of this conversation. Give the goal, facts, IDs and what you want back. The agent cannot open your computer, so list the files it needs in files, up to 10 of 25 MB each. A path starts in this thread's folder, like a command. Files that it attaches come back with its result. Send all tasks together. Finish your own part, say what you handed over and end your answer. The results come to you together. Do not check on them or send them again.",
   input: assignments,
   run: async (call, input) => handOver(call, input, await call.records.agents.usable()),
 });

@@ -105,8 +105,9 @@ describe.concurrent("asking", () => {
           position: 1,
           kind: "question",
           for: null,
-          delegateTo: null,
           text: "Why did the launch move?",
+          delegateTo: null,
+          files: [],
           by: member.id,
           skills: [],
         },
@@ -222,7 +223,13 @@ describe.concurrent("asking", () => {
     const workspaceId = await team("researcher");
     const target = { workspaceId, conversationId: randomUUID() };
     const send = (asker: Person, question: string) =>
-      asker.call(endpoints.ask, target, { skills: [], agentId: null, shared: false, question });
+      asker.call(endpoints.ask, target, {
+        files: [],
+        skills: [],
+        agentId: null,
+        shared: false,
+        question,
+      });
     const twice = await Promise.all([send(member, "Which one?"), send(member, "Which one?")]);
     expect(twice.map(({ status }) => status)).toEqual([200, 200]);
     await untilRun(member, target, "complete");
@@ -259,6 +266,7 @@ describe.concurrent("asking", () => {
       await expect(
         outcome(
           member.call(endpoints.ask, target, {
+            files: [],
             skills: [],
             agentId: null,
             shared: false,
@@ -287,12 +295,19 @@ describe.concurrent("asking", () => {
     expect(run.reason).toBe("model_removed");
 
     await expect(
-      member.ask(endpoints.ask, target, { skills: [], agentId: null, shared: false, question }),
+      member.ask(endpoints.ask, target, {
+        files: [],
+        skills: [],
+        agentId: null,
+        shared: false,
+        question,
+      }),
     ).resolves.toMatchObject({ run });
     const other = { workspaceId, conversationId: randomUUID() };
     await expect(
       outcome(
         member.call(endpoints.ask, other, {
+          files: [],
           skills: [],
           agentId: null,
           shared: false,
@@ -427,6 +442,7 @@ describe("asking when the database refuses", () => {
       });
       const target = { workspaceId, conversationId: randomUUID() };
       const response = await member.call(endpoints.ask, target, {
+        files: [],
         skills: [],
         agentId: null,
         shared: false,
@@ -563,6 +579,7 @@ describe.concurrent("a follow-up", () => {
         for: null,
         delegateTo: null,
         text: second,
+        files: [],
         by: member.id,
         skills: [],
       },
@@ -622,7 +639,7 @@ describe.concurrent("a follow-up", () => {
       say(member, target, "Third?"),
     ]);
     await expect(
-      outcome(member.call(endpoints.say, target, { skills: [], id, text: "Fourth?" })),
+      outcome(member.call(endpoints.say, target, { files: [], skills: [], id, text: "Fourth?" })),
     ).resolves.toEqual(problem(409, "already_created"));
     held.release();
     const complete = await untilRun(member, target, "complete");
@@ -685,7 +702,7 @@ describe.concurrent("a follow-up", () => {
       { workspaceId, connectionId: connections[0]?.id ?? "" },
       null,
     );
-    const input = { skills: [], id: randomUUID(), text: "And now?" };
+    const input = { files: [], skills: [], id: randomUUID(), text: "And now?" };
     await expect(outcome(member.call(endpoints.say, target, input))).resolves.toEqual(
       problem(409, "model_removed"),
     );
@@ -907,6 +924,12 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
     await member.ask(endpoints.decide, { workspaceId, requestId }, always);
   }
   await untilRun(member, asks, "complete");
+  const file = await member.upload(workspaceId, "wages.csv", "1");
+  const sent = await askNew(member, workspaceId, "Who?", agentId, [], [file.id]);
+  await untilRun(member, sent, "complete");
+  // This one waits to be sent.
+  await member.upload(workspaceId, "draft.csv", "1");
+  await member.ask(endpoints.wakeComputer, { workspaceId, agentId }, null);
   const helpdesk = { workspaceId, agentId: randomUUID() };
   await owner.ask(endpoints.createAgent, helpdesk, {
     skillIds: [],
@@ -917,7 +940,13 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
     access: { kind: "public", reads: [], edits: [] },
   });
   const thread = { workspaceId, conversationId: randomUUID() };
-  const words = { agentId: helpdesk.agentId, shared: true, question: "Who? Continue.", skills: [] };
+  const words = {
+    agentId: helpdesk.agentId,
+    shared: true,
+    question: "Who? Continue.",
+    files: [],
+    skills: [],
+  };
   await member.ask(endpoints.ask, thread, words);
   await untilRun(member, thread, "complete");
   const { revision: base } = await member.ask(endpoints.thread, thread, null);

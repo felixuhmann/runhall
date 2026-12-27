@@ -38,6 +38,8 @@ const statuses = {
   skill_gone: 409,
   skill_pinned: 409,
   skill_refused: 422,
+  file_too_large: 413,
+  file_gone: 409,
 } as const satisfies Record<ProblemCode, number>;
 
 export const onError: ErrorHandler = (error, c) => {

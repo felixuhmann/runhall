@@ -7,7 +7,7 @@ import { SendFailed } from "@/components/chat/send-failed";
 import { AgentFace } from "@/components/names";
 import { Button } from "@/components/ui/button";
 import { call, codeOf } from "@/lib/api";
-import { connectedActivity, mergeResponse, nameOf } from "@/lib/ask";
+import { connectedActivity, mergeResponse, nameOf, shortCommand } from "@/lib/ask";
 import type { Work } from "@/lib/ask";
 import { pauseText } from "@/lib/messages";
 import { conversationQuery } from "@/lib/queries";
@@ -89,6 +89,9 @@ function labelOf({ state, reason, activity, agent, waitingOn }: Task) {
   }
   if (activity.lookup) {
     return nameOf(activity.lookup);
+  }
+  if (activity.command) {
+    return `Running ${shortCommand(activity.command)}`;
   }
   return activity.writing ? "Writing" : "Thinking";
 }

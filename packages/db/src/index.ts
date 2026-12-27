@@ -1,8 +1,10 @@
 import { PrismaPg } from "@prisma/adapter-pg";
+import { Client } from "pg";
 import { PrismaClient } from "./generated/client.ts";
 import type { Prisma } from "./generated/client.ts";
 
 export { Prisma } from "./generated/client.ts";
+export type { ComputerProblem } from "./generated/client.ts";
 export type Database = PrismaClient;
 export type Transaction = Prisma.TransactionClient;
 
@@ -31,6 +33,30 @@ export function connect(connectionString: string): Database {
     // On a busy server a request waits for its turn. The defaults of 2 and 5 seconds fail it instead.
     transactionOptions: { maxWait: 15_000, timeout: 20_000 },
   });
+}
+
+/**
+ * Runs `work` while nobody else holds the lock of this name, in any process. The lock has a
+ * connection of its own and lasts as long as the work does. The signal aborts when that connection
+ * breaks, because someone else can have the lock then.
+ */
+export async function withLock<T>(
+  connectionString: string,
+  name: string,
+  work: (held: AbortSignal) => Promise<T>,
+): Promise<T> {
+  const client = new Client({ connectionString, options: "-c role=company_app", keepAlive: true });
+  const lost = new AbortController();
+  client.on("error", (error) => {
+    lost.abort(error);
+  });
+  await client.connect();
+  try {
+    await client.query("SELECT pg_advisory_lock(hashtext($1))", [name]);
+    return await work(lost.signal);
+  } finally {
+    await client.end();
+  }
 }
 
 /** Until the transaction ends or enters another one. */

@@ -1,8 +1,9 @@
 import type { HttpBindings } from "@hono/node-server";
 import { getConnInfo } from "@hono/node-server/conninfo";
-import { SKILL_MEGABYTES } from "@company/shared";
+import { SKILL_MEGABYTES, FILE_SIZE_LIMIT } from "@company/shared";
 import { Hono } from "hono";
 import type { Context } from "hono";
+import type { ProblemCode } from "@company/shared";
 import { bodyLimit } from "hono/body-limit";
 import { createMiddleware } from "hono/factory";
 import { CLIENT_ADDRESS_HEADER } from "../services/auth.ts";
@@ -28,6 +29,17 @@ const MAX_BODY = 512 * 1024;
 /** Fits the largest folder of a skill in Base64. */
 const MAX_SKILL_BODY = 28 * 1024 * 1024;
 const SKILL_PATH = /^\/api\/workspaces\/[^/]+\/(?:skills|skill-sources)\//u;
+const FILE_PATH = /^\/api\/workspaces\/[^/]+\/files\/[^/]+$/u;
+
+const limitTo = (maxSize: number, code: ProblemCode) =>
+  bodyLimit({
+    maxSize,
+    onError: () => {
+      throw new Problem(code);
+    },
+  });
+const limitBody = limitTo(MAX_BODY, "invalid");
+const limitFile = limitTo(FILE_SIZE_LIMIT, "file_too_large");
 
 export function createApp({ clientIpHeader, ...options }: AppOptions) {
   const runtime = createRuntime(options);
@@ -35,12 +47,6 @@ export function createApp({ clientIpHeader, ...options }: AppOptions) {
   app.onError(onError);
   app.notFound(() => {
     throw new Problem("not_found");
-  });
-  const limitBody = bodyLimit({
-    maxSize: MAX_BODY,
-    onError: () => {
-      throw new Problem("invalid");
-    },
   });
   const limitSkill = bodyLimit({
     maxSize: MAX_SKILL_BODY,
@@ -50,7 +56,11 @@ export function createApp({ clientIpHeader, ...options }: AppOptions) {
       });
     },
   });
-  app.use((c, next) => (SKILL_PATH.test(c.req.path) ? limitSkill : limitBody)(c, next));
+  app.use((c, next) => {
+    const { path } = c.req;
+    const limit = FILE_PATH.test(path) ? limitFile : SKILL_PATH.test(path) ? limitSkill : limitBody;
+    return limit(c, next);
+  });
 
   const clientAddress = (c: Context<AppEnv>) =>
     clientIpHeader ? c.req.header(clientIpHeader) : getConnInfo(c).remote.address;

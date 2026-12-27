@@ -6,6 +6,7 @@ import { effectiveRule } from "../../domain/tool-rule.ts";
 import type { Grant, Place, SavedRule } from "../../domain/tool-rule.ts";
 import { enterAs } from "../gate.ts";
 import { agentTools } from "./agents.ts";
+import { computerTools } from "./computer.ts";
 import { flagTools } from "./flag.ts";
 import { organizeTools } from "./organize.ts";
 import { connectedTools } from "./connected.ts";
@@ -15,7 +16,7 @@ import { pageTools } from "./pages.ts";
 import { peopleTools } from "./people.ts";
 import { skillTools } from "./skills.ts";
 import { threadTools } from "./threads.ts";
-import type { RunContext, ToolSpec } from "./tool.ts";
+import type { Outside, RunContext, ToolSpec, Write } from "./tool.ts";
 import { writingTools } from "./writing.ts";
 
 /** Tools that come from one place and share the rule that holds until an editor chooses another. */
@@ -47,13 +48,16 @@ registerFamily({
     ...flagTools,
     ...skillTools,
     ...learningTools,
+    ...computerTools,
   },
 });
 
 /** The tools of an agent whose rule people can change, with the rule that holds until they do. */
-export const changeableTools = () =>
+export const changeableTools = (hasComputers: boolean) =>
   [...tools].flatMap(([key, { spec, rule }]) =>
-    spec.setting ? [{ key, rule, isRead: spec.effect === "read", ...spec.setting }] : [],
+    spec.setting && (hasComputers || !(key in computerTools))
+      ? [{ key, rule, isRead: spec.effect === "read", ...spec.setting }]
+      : [],
   );
 
 interface Saved {
@@ -63,14 +67,15 @@ interface Saved {
 
 /** The key of a tool and what its editors chose for it. Null when there is nothing to choose. */
 export function settingOf(rules: Saved["rules"], name: string, initial: ToolRule = "ask") {
-  const builtIn = tools.get(name);
+  const key = tools.get(name)?.spec.follows ?? name;
+  const builtIn = tools.get(key);
   if (!builtIn?.spec.setting && !isConnected(name)) {
     return null;
   }
   return {
-    key: name,
+    key,
     title: builtIn?.spec.setting?.title,
-    rule: rules.find((it) => it.tool === name)?.rule ?? builtIn?.rule ?? initial,
+    rule: rules.find((it) => it.tool === key)?.rule ?? builtIn?.rule ?? initial,
   };
 }
 
@@ -122,10 +127,14 @@ export function toolsFor(
   return offered;
 }
 
-export function prepareWrite(context: RunContext, name: string, input: unknown) {
+export function prepareWrite(
+  context: RunContext,
+  name: string,
+  input: unknown,
+): Write | Outside | null {
   if (isLeftOut(name, input)) {
     return {
-      kind: "write" as const,
+      kind: "write",
       exclusive: false,
       into: null,
       agentIds: [],

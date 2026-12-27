@@ -5,15 +5,18 @@ import { createHash, randomBytes } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
 import { parseEnv } from "node:util";
+import { docker, dockerSocket } from "./docker.mjs";
 import { freePort } from "./free-port.mjs";
 
 const root = process.cwd();
+const checkout = createHash("sha256").update(root).digest("hex").slice(0, 6);
 const project =
   basename(root)
     .toLowerCase()
     .replaceAll(/[^a-z0-9]/gu, "-") +
   "-" +
-  createHash("sha256").update(root).digest("hex").slice(0, 6);
+  checkout;
+const computerImage = "runhall-computer:" + checkout;
 const saved = existsSync(".env") ? parseEnv(readFileSync(".env", "utf8")) : {};
 const secret = () => randomBytes(24).toString("hex");
 const password = saved.DB_PASSWORD || secret();
@@ -28,6 +31,10 @@ const published = (service, port) => compose("port", service, String(port)).spli
 
 if (process.argv[2] === "down") {
   compose("down");
+} else if (process.argv[2] === "computer") {
+  execFileSync("docker", ["build", "--tag", computerImage, "packages/computer"], {
+    stdio: "inherit",
+  });
 } else {
   compose("up", "-d", "--wait");
   const webPort = saved.WEB_PORT || (await freePort());
@@ -48,6 +55,8 @@ if (process.argv[2] === "down") {
     SMTP_URL: "smtp://127.0.0.1:" + published("mail", 1025),
     MAIL_FROM: saved.MAIL_FROM || "Runhall <runhall@localhost>",
     MAILPIT_URL: "http://127.0.0.1:" + published("mail", 8025),
+    DOCKER_SOCKET: dockerSocket(),
+    COMPUTER_IMAGE: computerImage,
   };
   writeFileSync(
     ".env",
@@ -61,4 +70,7 @@ if (process.argv[2] === "down") {
     stdio: "inherit",
   });
   process.stdout.write("\nApp   " + env.BASE_URL + "\nMail  " + env.MAILPIT_URL + "\n");
+  if (!docker("images", "--quiet", computerImage)) {
+    process.stdout.write("\nAgents have no computers until you run pnpm run computer.\n");
+  }
 }

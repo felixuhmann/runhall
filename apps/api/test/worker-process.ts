@@ -18,6 +18,9 @@ export async function startWorkerProcess(preload?: string) {
       NODE_ENV: "development",
       PRIVATE_MODEL_ORIGINS: modelServer.origin,
       TEST_TOOL_PORT: new URL(modelServer.origin).port,
+      // No Docker is there, so a computer is only where its row says.
+      DOCKER_SOCKET: "/nonexistent/docker.sock",
+      COMPUTER_IMAGE: "runhall-none",
     },
     stdio: ["ignore", "pipe", "pipe"],
   });

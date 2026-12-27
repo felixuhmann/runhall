@@ -181,6 +181,17 @@ export const stepResultsQuery = (workspaceId: string, conversationId: string, po
     staleTime: Infinity,
   });
 
+const COMMAND_POLL_MS = 2000;
+/** How a command stands that its agent no longer waits for. Asks again until it has ended. */
+export const commandQuery = (workspaceId: string, conversationId: string, commandId: string) =>
+  queryOptions({
+    queryKey: [...workspaceKey(workspaceId), "command", conversationId, commandId],
+    queryFn: ({ signal }) =>
+      call(endpoints.command, { workspaceId, conversationId, commandId }, null, signal),
+    refetchInterval: ({ state }) =>
+      state.data?.outcome.kind === "running" ? COMMAND_POLL_MS : false,
+  });
+
 /** Never changes, so that people decide about what they saw. */
 export const requestContentQuery = (workspaceId: string, requestId: string) =>
   queryOptions({
@@ -337,6 +348,13 @@ export const skillCheckQuery = (workspaceId: string, skillId: string) =>
     },
     staleTime: 60_000,
     retry: false,
+  });
+
+/** The computer this person works on with an agent. */
+export const computerQuery = (workspaceId: string, agentId: string) =>
+  queryOptions({
+    queryKey: [...workspaceKey(workspaceId), "computer", agentId],
+    queryFn: ({ signal }) => call(endpoints.computer, { workspaceId, agentId }, null, signal),
   });
 
 /** What anyone may start a thread on. */

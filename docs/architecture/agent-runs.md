@@ -103,7 +103,7 @@ stateDiagram-v2
 
 **Calls that leave Runhall** use `outside`. Prepare with the thread unlocked. Immediately before sending, await `markSent(detail, check)` and send only if it returns true. The optional check sees the locked call. Only public details belong in the event. Stop, a lost claim or a changed rule can still prevent the send. The transaction commits `sent` before the network request.
 
-The first answer wins under the thread lock, even if Stop came meanwhile. A direct call gets a `result`. An approved one already has a waiting result, so its answer goes on the card and in `made`. If a worker takes over after `sent` and finds no answer, it records the outcome as unknown. It never sends again, even if the previous worker died just before the request left.
+The first answer wins under the thread lock, even if Stop came meanwhile. A direct call gets a `result`. An approved one already has a waiting result, so its answer goes on the card and in `made`. If a worker takes over after `sent` and finds no answer, it records the outcome as unknown. It never sends again, even if the previous worker died just before the request left. A tool that `repeats` is the exception. Its call is made again and learns what the last worker had noted as sent, so the tool itself sees to it that nothing happens twice, as [commands on a computer](README.md#computers-of-agents) do.
 
 ## One run, with a crash in the middle
 
@@ -251,7 +251,7 @@ flowchart LR
     classDef new stroke-width:3px,stroke-dasharray:6 4
 ```
 
-**Proposed as the slice after Ask. No story exists yet.** Ask reads text pages and needs no sandbox. Agents that work on spreadsheets, write documents or run code do.
+**Replaced by [one computer for each agent](agents.md#the-computer).** This was the first proposal. Ask reads text pages and needs no sandbox. Agents that work on spreadsheets, write documents or run code do.
 
 - **The loop stays outside.** The worker starts a sandbox only when the agent needs one. Losing the sandbox does not lose the run.
 - **One per conversation.** A folder shared by the whole company would let one person’s restricted page reach another person’s agent.

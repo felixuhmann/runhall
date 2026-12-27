@@ -20,6 +20,11 @@
         "publicFiles": ["packages/db/src/index.ts"]
       },
       {
+        "name": "computer",
+        "patterns": ["packages/computer/**"],
+        "publicFiles": ["packages/computer/src/contract.ts"]
+      },
+      {
         "name": "entries",
         "patterns": ["apps/api/src/index.ts", "apps/api/src/worker.ts"]
       },
@@ -74,6 +79,10 @@
         "allow": ["shared"]
       },
       {
+        "from": "computer",
+        "allow": ["computer"]
+      },
+      {
         "from": "entries",
         "allow": ["entries", "controllers", "infra"]
       },
@@ -83,7 +92,7 @@
       },
       {
         "from": "services",
-        "allow": ["services", "shared", "domain", "repositories", "emails"]
+        "allow": ["services", "shared", "domain", "repositories", "emails", "computer"]
       },
       {
         "from": "repositories",
@@ -95,16 +104,17 @@
       },
       {
         "from": "domain",
-        "allow": ["domain", "shared"]
+        "allow": ["domain", "shared", "computer"]
       },
       {
         "from": "infra",
-        "allow": ["infra", "services", "shared"]
+        "allow": ["infra", "services", "shared", "computer"]
       },
       {
         "from": "api-tests",
         "allow": [
           "api-tests",
+          "computer",
           "scripted-models",
           "controllers",
           "infra",

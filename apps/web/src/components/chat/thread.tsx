@@ -192,12 +192,12 @@ export function Thread({
               ) : null
             }
             isPublic={agent?.kind === "public"}
-            send={(text, skills, mention) => say.mutateAsync({ text, skills, mention })}
+            send={say.mutateAsync}
             stop={stop.mutateAsync}
             resume={
               run.status === "paused"
                 ? () => {
-                    say.mutate({ text: null, skills: [] });
+                    say.mutate({ text: null, files: [], skills: [] });
                   }
                 : undefined
             }

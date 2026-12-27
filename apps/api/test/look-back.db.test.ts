@@ -51,7 +51,7 @@ const make = (maker: Person, kind: "private" | "public" = "public", skillIds: Ar
 
 async function begin(asker: Person, agentId: string, question: string, shared = true) {
   const target = { workspaceId, conversationId: randomUUID() };
-  await asker.ask(endpoints.ask, target, { agentId, shared, question, skills: [] });
+  await asker.ask(endpoints.ask, target, { agentId, shared, question, files: [], skills: [] });
   return target;
 }
 const isLookBack = ({ body }: { body: unknown }) =>
@@ -398,7 +398,7 @@ describe("a look back under way", () => {
     const target = await begin(mira, await make(mira), longer(creating(name, "Go")));
     await expect.poll(() => lookBacksAbout(name).length, { timeout: 30_000 }).toBe(1);
     const mention = { kind: "person", id: jay.id } as const;
-    const note = { id: randomUUID(), text: "@Jay Hold off", skills: [], mention };
+    const note = { id: randomUUID(), text: "@Jay Hold off", files: [], skills: [], mention };
     await mira.ask(endpoints.say, target, note);
     release();
     await settled(target);
@@ -457,7 +457,14 @@ describe("a look back under way", () => {
           position: (events.at(-1)?.position ?? 0) + 1,
           kind: "note",
           words: "Hold off",
-          content: { id: randomUUID(), text: "Hold off", by: mira.id, for: null, to: [jay.id] },
+          content: {
+            id: randomUUID(),
+            text: "Hold off",
+            files: [],
+            by: mira.id,
+            for: null,
+            to: [jay.id],
+          },
         },
       });
     });
@@ -543,6 +550,7 @@ describe("a look back under way", () => {
       agentId,
       shared: false,
       question: longer(creating(name, "Go")),
+      files: [],
       skills: [],
     });
     await expect.poll(() => lookBacksAbout(name).length, { timeout: 30_000 }).toBe(1);
@@ -562,6 +570,7 @@ describe("a look back under way", () => {
       agentId,
       shared: true,
       question: longer(creating(name, "Go")),
+      files: [],
       skills: [],
     });
     await untilRun(team.mira, target, "complete");

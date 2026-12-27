@@ -4,8 +4,10 @@ import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { docker } from "./docker.mjs";
 import { databaseUrl, dropDatabase, freshDatabase } from "./fresh-database.mjs";
 import { freePort } from "./free-port.mjs";
+import { computerOf, removeComputers } from "./remove-computers.mjs";
 
 const DATABASE = "runhall_test_verify";
 const folder = resolve(".local/verify");
@@ -57,6 +59,7 @@ async function up() {
   const [webPort, apiPort, modelPort] = [await freePort(), await freePort(), await freePort()];
   const gitHubPort = await freePort();
   const baseUrl = "http://127.0.0.1:" + webPort;
+  await removeComputers(databaseUrl(DATABASE));
   await freshDatabase(databaseUrl(DATABASE));
   const output = openSync(log, "w");
   const models = spawn("node", ["apps/api/test/model-server.ts", modelPort], {
@@ -245,6 +248,21 @@ function proof(person, name) {
   playwright(person, ["screenshot", "--filename=" + file + ".png"]);
 }
 
+/** Puts the only computer of this agent to sleep, or loses it with its files. */
+async function computer(change, agent) {
+  requireInstance();
+  const name = await computerOf(databaseUrl(DATABASE), agent.split("/").at(-1));
+  if (change !== "sleep" && change !== "lose") {
+    throw new Error("Use sleep or lose");
+  }
+  docker("stop", name);
+  if (change === "lose") {
+    docker("rm", name);
+    docker("volume", "rm", name);
+  }
+  say(name);
+}
+
 async function down() {
   const instance = saved();
   if (instance) {
@@ -263,6 +281,7 @@ async function down() {
   for (const pid of tree.filter(isAlive)) {
     process.kill(pid, "SIGKILL");
   }
+  await removeComputers(databaseUrl(DATABASE));
   await dropDatabase(databaseUrl(DATABASE));
   if (instance) {
     // vite.config.ts gives every port its own cache, and this port was only for this run.
@@ -272,7 +291,7 @@ async function down() {
   say("Stopped. Evidence stays in " + evidence);
 }
 
-const commands = { up, doctor, as, see, mail, link, proof, down };
+const commands = { up, doctor, as, see, mail, link, proof, computer, down };
 const [name, ...args] = process.argv.slice(2);
 try {
   if (!commands[name]) {

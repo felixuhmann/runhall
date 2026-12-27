@@ -95,6 +95,7 @@ async function threadWith(
 ) {
   const target = { workspaceId, conversationId: randomUUID() };
   await asker.ask(endpoints.ask, target, {
+    files: [],
     skills: [],
     agentId,
     shared,

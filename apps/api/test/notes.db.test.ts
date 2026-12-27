@@ -64,7 +64,7 @@ async function start(
   shared = false,
 ) {
   const target = { workspaceId, conversationId: randomUUID() };
-  await asker.ask(endpoints.ask, target, { skills: [], agentId, shared, question });
+  await asker.ask(endpoints.ask, target, { files: [], skills: [], agentId, shared, question });
   return target;
 }
 

@@ -70,7 +70,7 @@ async function ask(
   // Without calls, the scripted model answers at once.
   const question =
     calls.length > 0 ? `${words}\nCalls: ${JSON.stringify(calls)}` : `${words} Continue.`;
-  await who.ask(endpoints.ask, target, { skills: [], agentId, shared, question });
+  await who.ask(endpoints.ask, target, { files: [], skills: [], agentId, shared, question });
   return target;
 }
 

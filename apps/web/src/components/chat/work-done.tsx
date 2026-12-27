@@ -1,5 +1,6 @@
+import { endpoints } from "@company/shared";
 import type { Change, Lookup } from "@company/shared";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Blocks,
   ChevronRight,
@@ -11,28 +12,52 @@ import {
   MessageSquareShare,
   MessageSquareText,
   NotebookPen,
+  Paperclip,
   Plug,
   Search,
+  Square,
+  SquareTerminal,
   TextSearch,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import { use } from "react";
+import { use, useState } from "react";
 import { Whole } from "@/components/chat/request-content";
 import { TaskContext } from "@/components/chat/task-group";
 import { Link } from "react-router";
 import { ErrorText } from "@/components/feedback";
 import { Markdown } from "@/components/markdown";
+import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Spinner } from "@/components/ui/spinner";
+import { call } from "@/lib/api";
 import { agentNotePath } from "@/lib/agents";
-import { changeName, conversationPath, summaryOf } from "@/lib/ask";
+import {
+  changeName,
+  commandName,
+  conversationPath,
+  shortCommand,
+  summaryOf,
+  troubleOf,
+  withoutOldLooks,
+} from "@/lib/ask";
 import type { Work } from "@/lib/ask";
 import { explain } from "@/lib/messages";
 import { pagePath } from "@/lib/pages";
-import { agentsQuery, stepResultsQuery } from "@/lib/queries";
+import { agentsQuery, commandQuery, stepResultsQuery } from "@/lib/queries";
 import { skillPath } from "@/lib/skills";
 import { useShell } from "@/routes/shell";
+
+type CommandResult = Extract<Work, { kind: "result" }> & {
+  change: Extract<Change, { kind: "command" }>;
+};
+type CommandWork = Extract<Work, { kind: "running" }> | CommandResult;
+const isCommand = (entry: Work): entry is CommandWork =>
+  entry.kind === "running" || (entry.kind === "result" && entry.change?.kind === "command");
+
+/** Its agent went on without it. */
+const wasLeft = (entry: Work): entry is CommandResult =>
+  isCommand(entry) && entry.kind === "result" && entry.change.outcome.kind === "running";
 
 const line =
   "group/line flex w-fit max-w-full items-center gap-2 rounded-sm text-left outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50";
@@ -42,12 +67,17 @@ const chevron = "size-3.5 shrink-0 transition-transform group-data-panel-open/li
 /** One line that says what Ask does or did. It opens to every step. */
 export function WorkDone({ work, activity }: { work: Array<Work>; activity: string | undefined }) {
   const { workspace } = useShell();
-  const shown = work.filter((it) => it.kind !== "step" || it.text || it.lookups.length);
+  const [isOpen, setIsOpen] = useState(false);
+  const shown = withoutOldLooks(work).filter(
+    (it) => it.kind !== "step" || it.text || it.lookups.length,
+  );
   if (!shown.length) {
     return null;
   }
+  // Nobody should have to look for a command that may still run.
+  const left = isOpen ? [] : shown.filter(wasLeft);
   return (
-    <Collapsible className="text-sm text-muted-foreground">
+    <Collapsible open={isOpen} onOpenChange={setIsOpen} className="text-sm text-muted-foreground">
       <CollapsibleTrigger className={line}>
         {activity ? <Spinner aria-hidden /> : null}
         <span className={activity ? "shimmer truncate" : "truncate"}>
@@ -55,6 +85,11 @@ export function WorkDone({ work, activity }: { work: Array<Work>; activity: stri
         </span>
         <ChevronRight aria-hidden className={chevron} />
       </CollapsibleTrigger>
+      {left.map((entry) => (
+        <div key={entry.change.id} className="mt-3 border-l pl-4">
+          <CommandLine entry={entry} />
+        </div>
+      ))}
       <CollapsibleContent>
         <ol aria-label="Steps" className="mt-3 grid grid-cols-1 gap-3 border-l pl-4">
           {shown.map((entry, index) =>
@@ -69,9 +104,13 @@ export function WorkDone({ work, activity }: { work: Array<Work>; activity: stri
                   <Markdown workspaceId={workspace.id} text={entry.text} />
                 </Opens>
               </li>
+            ) : isCommand(entry) ? (
+              <li key={entry.kind === "running" ? entry.command.id : entry.change.id}>
+                <CommandLine entry={entry} />
+              </li>
             ) : entry.kind === "result" ? (
               <li key={index}>
-                {entry.change ? (
+                {entry.change && entry.change.kind !== "command" ? (
                   <ChangeLine change={entry.change} position={entry.position} />
                 ) : null}
               </li>
@@ -98,25 +137,114 @@ export function WorkDone({ work, activity }: { work: Array<Work>; activity: stri
 function Opens({
   icon: Icon,
   label,
+  isOpen = false,
+  action,
   children,
 }: {
   icon: LucideIcon;
   label: string;
+  /** Stands beside the line. */
+  action?: ReactNode;
+  /** Only at first. */
+  isOpen?: boolean;
   children: ReactNode;
 }) {
   return (
-    <Collapsible>
-      <CollapsibleTrigger className={line}>
-        <Icon aria-hidden className="size-4 shrink-0" />
-        <span className="truncate">{label}</span>
-        <ChevronRight aria-hidden className={chevron} />
-      </CollapsibleTrigger>
+    <Collapsible defaultOpen={isOpen}>
+      <div className="flex items-center gap-2">
+        <CollapsibleTrigger className={line}>
+          <Icon aria-hidden className="size-4 shrink-0" />
+          <span className="min-w-0 truncate">{label}</span>
+          <ChevronRight aria-hidden className={chevron} />
+        </CollapsibleTrigger>
+        {action}
+      </div>
       <CollapsibleContent className="mt-2 max-h-96 overflow-y-auto rounded-lg border bg-muted/40 px-4 py-3">
         {children}
       </CollapsibleContent>
     </Collapsible>
   );
 }
+
+/**
+ * A command as it stands now. While it runs, anyone in the thread can stop it, also when its agent
+ * went on without it. One that opened while it ran stays open once it has ended.
+ */
+function CommandLine({ entry }: { entry: CommandWork }) {
+  const { workspace } = useShell();
+  const conversationId = use(TaskContext)?.conversation.id ?? "";
+  const client = useQueryClient();
+  const awaited = entry.kind === "running" ? entry.command : null;
+  const { id, command } = entry.kind === "running" ? entry.command : entry.change;
+  const stored = entry.kind === "running" ? null : entry.change.outcome;
+  const isLeft = wasLeft(entry);
+  const query = commandQuery(workspace.id, conversationId, id);
+  const { data: now } = useQuery({ ...query, enabled: isLeft });
+  const stop = useMutation({
+    mutationFn: () =>
+      call(
+        endpoints.stopCommand,
+        { workspaceId: workspace.id, conversationId, commandId: id },
+        null,
+      ),
+    onSuccess: (it) => client.setQueryData(query.queryKey, it),
+  });
+  const outcome = isLeft ? now?.outcome : (stored ?? { kind: "running" as const });
+  const isRunning = outcome?.kind === "running" && !awaited?.isWaiting;
+  const latest = awaited ?? (isLeft && now?.outcome.kind !== "unknown" ? now : null);
+  return (
+    <div className="grid grid-cols-1 gap-2">
+      <Opens
+        icon={SquareTerminal}
+        label={
+          awaited?.isWaiting
+            ? `Waiting to run ${shortCommand(command)}`
+            : commandName(command, outcome)
+        }
+        isOpen={awaited !== null}
+        action={
+          isRunning ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-label={`Stop ${shortCommand(command)}`}
+              disabled={stop.isPending}
+              onClick={() => stop.mutate()}
+            >
+              <Square aria-hidden data-icon="inline-start" className="fill-current" />
+              Stop
+            </Button>
+          ) : null
+        }
+      >
+        <div className="grid gap-3">
+          <pre
+            aria-label="Command"
+            className="font-mono text-xs whitespace-pre-wrap text-foreground wrap-anywhere"
+          >
+            {command}
+          </pre>
+          {(outcome && troubleOf(outcome)) ??
+            (latest ? (
+              <Output text={latest.output} isRunning={isRunning} />
+            ) : entry.kind === "result" ? (
+              <StepResult position={entry.position} place={0} isOutput />
+            ) : null)}
+        </div>
+      </Opens>
+      {stop.error ? <ErrorText>{explain(stop.error)}</ErrorText> : null}
+    </div>
+  );
+}
+
+/** The end of a long output is in sight, also while more of it arrives. */
+const Output = ({ text, isRunning = false }: { text: string; isRunning?: boolean }) => (
+  <div className="flex max-h-60 flex-col-reverse overflow-y-auto">
+    <pre aria-label="Output" className="font-mono text-xs whitespace-pre-wrap wrap-anywhere">
+      {text || (isRunning ? "No output yet" : "No output")}
+    </pre>
+  </div>
+);
 
 const icons = {
   search: Search,
@@ -230,7 +358,13 @@ const OpenLink = ({ to, children }: { to: string; children: ReactNode }) => (
 );
 
 /** What an agent changed. A thread never shows what a note says, only the way to it for its person. */
-function ChangeLine({ change, position }: { change: Change; position: number }) {
+function ChangeLine({
+  change,
+  position,
+}: {
+  change: Exclude<Change, { kind: "command" }>;
+  position: number;
+}) {
   const { me, workspace } = useShell();
   const conversation = use(TaskContext)?.conversation;
   if (change.kind === "connected") {
@@ -261,6 +395,9 @@ function ChangeLine({ change, position }: { change: Change; position: number }) 
   if (change.kind === "organized") {
     return <PlainLine icon={MessageSquareDot} label={change.text} />;
   }
+  if (change.kind === "file" || change.kind === "file_failed") {
+    return <PlainLine icon={Paperclip} label={changeName(change, null, workspace.name)} />;
+  }
   const isYours = change.about === me.user.id;
   const name = isYours ? null : (conversation?.names[change.about] ?? "someone");
   return (
@@ -279,10 +416,13 @@ function StepResult({
   position,
   place,
   status,
+  isOutput = false,
 }: {
   position: number;
   place: number;
   status?: Extract<Change, { kind: "connected" }>["status"];
+  /** What a command wrote, which is no Markdown. */
+  isOutput?: boolean;
 }) {
   const { workspace } = useShell();
   const conversationId = use(TaskContext)?.conversation.id ?? "";
@@ -295,6 +435,9 @@ function StepResult({
       return <p className="wrap-anywhere">{data.results[place]}</p>;
     }
     return <Whole label="Server reply" text={data.results[place] ?? ""} />;
+  }
+  if (data && isOutput) {
+    return <Output text={data.results[place] ?? ""} />;
   }
   return data ? (
     <Markdown workspaceId={workspace.id} text={data.results[place] ?? ""} />

@@ -100,7 +100,7 @@ async function team() {
     { agentId = research, shared = true, who = owner }: Partial<Asked> = {},
   ): Promise<Target> => {
     const target = { workspaceId, conversationId: randomUUID() };
-    await who.ask(endpoints.ask, target, { skills: [], question, agentId, shared });
+    await who.ask(endpoints.ask, target, { files: [], skills: [], question, agentId, shared });
     return target;
   };
   /** A thread that was asked something and is idle again. */
@@ -368,16 +368,11 @@ it("says the same about every thread an agent may not open", async () => {
       ...(isPrivate ? [ofRole] : []),
       visible.conversationId,
     ]);
-    const read = ids.map(() => NO_THREAD);
-    // The model gets the receipt of a write as JSON.
-    const written = ids.map(() => JSON.stringify(NO_THREAD));
-    expect(results.slice(1)).toEqual([...read, ...written]);
+    expect(results.slice(1)).toEqual([...ids, ...ids].map(() => NO_THREAD));
   }
   const { results } = await use({}, start("Hello", legal), start("Hello", randomUUID()));
   expect(results).toEqual(
-    Array.from({ length: 2 }, () =>
-      JSON.stringify("You cannot use that agent. No thread was started."),
-    ),
+    Array.from({ length: 2 }, () => "You cannot use that agent. No thread was started."),
   );
   const after = await stored(workspaceId);
   const written = (it: typeof after) =>
@@ -669,6 +664,7 @@ describe("the search", () => {
     await pickModel(owner, workspaceId, "writes-at-length");
     const target = { workspaceId, conversationId: randomUUID() };
     await owner.ask(endpoints.ask, target, {
+      files: [],
       skills: [],
       agentId: null,
       shared: false,

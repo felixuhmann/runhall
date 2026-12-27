@@ -1,5 +1,5 @@
-import { problem } from "@company/shared";
-import type { PathParam, ProblemCode } from "@company/shared";
+import { endpoints, FILE_NAME_HEADER, problem } from "@company/shared";
+import type { PathParam, ProblemCode, ThreadFile } from "@company/shared";
 import { z } from "zod";
 
 interface Endpoint<Path extends string, Input extends z.ZodType, Output extends z.ZodType> {
@@ -81,13 +81,20 @@ export function fillPath<Path extends string>(
 
 const TOO_MANY: { error: string } & Named = { error: "too_many_requests" };
 
-function reasonIn(body: string): ({ error: string } & Named) | undefined {
+/** Undefined for anything else, such as the page of a proxy. */
+function answerIn<Output extends z.ZodType>(
+  output: Output,
+  body: string,
+): z.output<Output> | undefined {
   try {
-    return contractBody.or(authBody).safeParse(JSON.parse(body)).data;
+    return output.safeParse(JSON.parse(body)).data;
   } catch {
     return undefined;
   }
 }
+
+const reasonIn = (body: string): ({ error: string } & Named) | undefined =>
+  answerIn(contractBody.or(authBody), body);
 
 async function send<Output extends z.ZodType>(
   method: string,
@@ -124,6 +131,49 @@ export async function call<Path extends string, Input extends z.ZodType, Output 
   const options = { signal: signal ?? null, keepalive };
   return await send(endpoint.method, path, input, endpoint.output, options);
 }
+
+/**
+ * Sends a file as it is, and says how much of it has left, from 0 to 1. `fetch` cannot say that.
+ * Aborting it fails like a lost connection.
+ */
+export const uploadFile = (
+  params: Record<PathParam<typeof endpoints.uploadFile.path>, string>,
+  file: File,
+  onProgress: (part: number) => void,
+  signal: AbortSignal,
+): Promise<ThreadFile> =>
+  new Promise((resolve, reject) => {
+    const { method, path, output } = endpoints.uploadFile;
+    const request = new XMLHttpRequest();
+    request.open(method, fillPath(path, params));
+    request.setRequestHeader(FILE_NAME_HEADER, encodeURIComponent(file.name));
+    request.setRequestHeader("Content-Type", "application/octet-stream");
+    request.upload.addEventListener("progress", ({ loaded, total }) => {
+      onProgress(total === 0 ? 0 : loaded / total);
+    });
+    request.addEventListener("load", () => {
+      const saved = request.status === 200 ? answerIn(output, request.responseText) : undefined;
+      const refused = reasonIn(request.responseText);
+      if (saved) {
+        resolve(saved);
+      } else {
+        reject(
+          refused
+            ? new Refusal(refused.error, refused)
+            : new Error(`Uploading answered ${request.status}`),
+        );
+      }
+    });
+    for (const end of ["error", "abort"]) {
+      request.addEventListener(end, () => {
+        reject(new Error("The upload was cut off"));
+      });
+    }
+    signal.addEventListener("abort", () => {
+      request.abort();
+    });
+    request.send(file);
+  });
 
 /** Better Auth's own endpoints, which use the session cookie and sit outside the contract. */
 export async function callAuth(

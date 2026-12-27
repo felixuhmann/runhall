@@ -34,7 +34,13 @@ export async function team() {
   const agentId = await create("Research");
   const ask = async (question: string, agent = agentId, who = owner, shared = true) => {
     const target = { workspaceId, conversationId: randomUUID() };
-    await who.ask(endpoints.ask, target, { skills: [], question, agentId: agent, shared });
+    await who.ask(endpoints.ask, target, {
+      files: [],
+      skills: [],
+      question,
+      agentId: agent,
+      shared,
+    });
     return target;
   };
   const setRule = (rule: ToolRule, base: ToolRule = "on", agent = agentId, tool = "delegate") =>

@@ -7,7 +7,7 @@ import {
 } from "@assistant-ui/react";
 import type { AppendMessage, ThreadMessageLike } from "@assistant-ui/react";
 import { messageText } from "@company/shared";
-import type { Conversation, Mention, MentionChoice } from "@company/shared";
+import type { Conversation, MentionChoice, SayInput } from "@company/shared";
 import { ArrowDown, Blocks, Check, CirclePause, X } from "lucide-react";
 import { use, useEffect, useRef, useState } from "react";
 import type { ComponentProps, ReactNode, Ref } from "react";
@@ -15,6 +15,7 @@ import { Link } from "react-router";
 import { AssistantMessage } from "@/components/chat/assistant-message";
 import { TaskContext } from "@/components/chat/task-group";
 import { Composer } from "@/components/chat/composer";
+import { SentFiles } from "@/components/chat/files";
 import { ErrorText } from "@/components/feedback";
 import { Button } from "@/components/ui/button";
 import { codeOf } from "@/lib/api";
@@ -24,6 +25,7 @@ import { explain, formatNames } from "@/lib/messages";
 import { useStartable } from "@/lib/queries";
 import { showCard } from "@/lib/requests";
 import { namesIn, skillPath, startedIn } from "@/lib/skills";
+import { useUploads } from "@/lib/uploads";
 import { useShell } from "@/routes/shell";
 
 /** Who wrote in a thread that several people share. Absent where only one person writes. */
@@ -37,8 +39,8 @@ const textOf = ({ content }: AppendMessage) =>
   content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n");
 
 /**
- * The thread and its composer. `send` can be used during the work too. When it fails, the text goes back
- * to where it was typed.
+ * The thread and its composer. `send` can be used during the work too. When it fails, the text and the
+ * files go back to where they were.
  */
 export function Chat({
   messages,
@@ -62,53 +64,62 @@ export function Chat({
   /** Stands above the composer while there are no messages. */
   welcome?: ReactNode;
   authors?: Authors | undefined;
-  composer: Omit<ComponentProps<typeof Composer>, "isWorking" | "offer" | "choice" | "choose">;
+  composer: Pick<
+    ComponentProps<typeof Composer>,
+    "agentId" | "shared" | "label" | "placeholder" | "model" | "audience"
+  >;
   /** Says that a card waits for a person. */
   waiting?: ReactNode;
   /** With a public agent, a message can start none of the person's own skills. */
   isPublic: boolean;
   error?: ReactNode;
-  /** `skills` are the IDs of those that the text starts. */
-  send: (text: string, skills: Array<string>, mention?: Mention) => Promise<Conversation>;
+  /** `files` and `skills` are the IDs of those that go with the text. */
+  send: (words: Omit<SayInput, "id" | "model"> & { text: string }) => Promise<Conversation>;
   stop?: () => Promise<Conversation>;
   /** Continues a paused run without a message. */
   resume?: (() => void) | undefined;
 }) {
   const [choice, choose] = useState<MentionChoice>();
-  const [sending, setSending] = useState<string>();
-  const [problem, setProblem] = useState<string>();
   const { workspace } = useShell();
+  const uploads = useUploads(workspace.id);
+  const [sending, setSending] = useState<Pick<ChatMessage & { role: "user" }, "text" | "files">>();
+  const [problem, setProblem] = useState<string>();
   const { latest, ...offer } = useStartable(workspace.id, composer.agentId, isPublic);
   const [picked] = useState(() => new Map<string, string>());
   const shown: Array<ChatMessage> =
-    sending === undefined
-      ? messages
-      : [...messages, { id: "sending", role: "user", text: sending }];
+    sending === undefined ? messages : [...messages, { id: "sending", role: "user", ...sending }];
   const explained = (failure: unknown) => {
     setProblem(explain(failure));
     throw failure;
   };
-  const onNew = async (message: AppendMessage) => {
-    const text = textOf(message).trim();
+  const submit = async (text: string) => {
+    const { files } = uploads;
     const refused = messageText.safeParse(text).error?.issues[0]?.message;
     setProblem(refused);
     // What someone writes meanwhile chooses for itself.
     const chosen = new Map(picked);
     picked.clear();
+    const canSend = uploads.areReady() && !refused;
+    const restoreFiles = canSend ? uploads.take() : undefined;
     try {
-      if (refused) {
-        throw new Error(refused);
+      if (!canSend) {
+        throw new Error("Not sent");
       }
-      setSending(text);
+      setSending({ text, files });
       const selected =
         choice &&
         (choice.kind === "agent" || composer.shared) &&
         (text === "@" + choice.name || text.startsWith("@" + choice.name + " "));
-      const mention = selected ? { id: choice.id, kind: choice.kind } : undefined;
       const known = namesIn(text).length > 0 ? await latest().catch(explained) : [];
-      await send(text, startedIn(text, known, chosen), mention);
+      await send({
+        text,
+        files: files.map(({ id }) => id),
+        skills: startedIn(text, known, chosen),
+        mention: selected ? { id: choice.id, kind: choice.kind } : undefined,
+      });
       choose(undefined);
     } catch (error_) {
+      restoreFiles?.();
       if (codeOf(error_) !== "skill_gone") {
         chosen.forEach((id, name) => picked.set(name, id));
       }
@@ -116,8 +127,13 @@ export function Chat({
       box.setText([text, box.getState().text].filter(Boolean).join("\n"));
     } finally {
       setSending(undefined);
+      if (canSend && messages.length === 0) {
+        // It may still say that the box is locked.
+        uploads.refuse(null);
+      }
     }
   };
+  const onNew = (message: AppendMessage) => submit(textOf(message).trim());
   const runtime = useExternalStoreRuntime<ChatMessage>({
     messages: shown,
     convertMessage: toThreadMessage,
@@ -204,13 +220,21 @@ export function Chat({
                 </ThreadPrimitive.ScrollToBottom>
               </AuiIf>
               {waiting}
-              {problem ? <ErrorText>{problem}</ErrorText> : error}
+              {(uploads.problem ?? problem) ? (
+                <ErrorText>{uploads.problem ?? problem}</ErrorText>
+              ) : (
+                error
+              )}
               <Composer
                 {...composer}
                 choice={choice}
                 choose={choose}
                 offer={{ ...offer, picked }}
+                uploads={uploads}
+                sendFiles={() => void submit("")}
                 isWorking={activity !== undefined}
+                // The first message opens a thread, and what is written here would not come along.
+                isLocked={messages.length === 0 && sending !== undefined}
               />
             </ThreadPrimitive.ViewportFooter>
           </div>
@@ -244,7 +268,7 @@ function StartedSkill({ skill: { id, name, version } }: { skill: Started }) {
  * the right.
  */
 function UserMessage({
-  message: { text, by, for: person, to, results, skills },
+  message: { text, by, for: person, to, results, files, skills },
   authors,
   ref,
 }: {
@@ -271,11 +295,14 @@ function UserMessage({
       {name || isNote ? (
         <p className="px-2 text-xs text-muted-foreground wrap-anywhere">{isNote ? note : name}</p>
       ) : null}
-      <div
-        className={`max-w-[85%] rounded-[22px] px-[18px] py-2.5 leading-relaxed whitespace-pre-wrap wrap-anywhere sm:max-w-[70%] ${isNote ? "border border-dashed" : "bg-muted"}`}
-      >
-        {text}
-      </div>
+      {text === "" ? null : (
+        <div
+          className={`max-w-[85%] rounded-[22px] px-[18px] py-2.5 leading-relaxed whitespace-pre-wrap wrap-anywhere sm:max-w-[70%] ${isNote ? "border border-dashed" : "bg-muted"}`}
+        >
+          {text}
+        </div>
+      )}
+      <SentFiles files={files ?? []} isMine={isMine} />
       {skills?.map((skill) => (
         <StartedSkill key={skill.id} skill={skill} />
       ))}
@@ -321,6 +348,7 @@ function Results({
           );
         })}
       </ul>
+      <SentFiles files={done.flatMap(({ files }) => files)} isMine={false} />
     </MessagePrimitive.Root>
   );
 }

@@ -1,13 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { run as runContract, waitReason } from "@company/shared";
+import { commandId, stoppedReceipt } from "../domain/computer.ts";
+import { freeName } from "../domain/file.ts";
 import { STOPPED, UNKNOWN } from "../domain/request.ts";
-import { replyOf } from "../domain/run.ts";
+import { attachedIn, replyOf } from "../domain/run.ts";
 import { stateOf } from "../domain/task.ts";
 import type { Reports } from "../domain/task.ts";
 import type { ThreadJob } from "../repositories/queue.ts";
 import { OPEN } from "../repositories/run-records.ts";
 import type { RunKey } from "../repositories/run-records.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
+import { oldestCommand } from "./computer-client.ts";
 import { enterAs } from "./gate.ts";
 import { Problem } from "./problem.ts";
 import type { Runtime } from "./runtime.ts";
@@ -38,6 +41,7 @@ export async function visibleTasks({ tasks }: WorkspaceRecords, conversationId: 
               status: run.status,
               doing: draft?.doing ?? null,
               lookup: draft?.lookups.at(-1) ?? null,
+              command: draft?.command?.command ?? null,
               writing: !!draft?.text,
             }
           : null,
@@ -107,6 +111,29 @@ export async function resultOfTask({ runs }: WorkspaceRecords, task: Task) {
   return event?.kind === "stopped" ? event.content.text : "You can no longer read this task.";
 }
 
+/**
+ * What the agent of a task attached until its result, as files of the thread that gets the result.
+ * Stays empty when that thread's agent can no longer open the task.
+ */
+async function filesOfTask({ runs, files }: WorkspaceRecords, task: Task, conversationId: string) {
+  const { conversationId: from, resultPosition } = task;
+  if (!from || !resultPosition) {
+    return [];
+  }
+  const saved = await runs.events(from);
+  const attached = attachedIn(saved.filter(({ position }) => position < resultPosition));
+  const taken = await files.names(conversationId);
+  const sent = [];
+  for (const file of attached) {
+    const copy = { ...file, id: randomUUID(), name: freeName(file.name, taken) };
+    if (await files.copy(file.id, copy, conversationId)) {
+      taken.add(copy.name);
+      sent.push(copy);
+    }
+  }
+  return sent;
+}
+
 async function wake(
   records: WorkspaceRecords,
   conversationId: string,
@@ -130,7 +157,12 @@ async function wake(
       });
     } else {
       const state = task.conversationId && task.state === "complete" ? "complete" : "stopped";
-      content.done.push({ ...named, state, text: await resultOfTask(records, task) });
+      content.done.push({
+        ...named,
+        state,
+        text: await resultOfTask(records, task),
+        files: await filesOfTask(records, task, conversationId),
+      });
     }
   }
   await tasks.report(done.map(({ id }) => id));
@@ -210,26 +242,37 @@ async function closeRequests({ requests, runs }: WorkspaceRecords, run: RunKey) 
   return closed.length > 0;
 }
 
-/** An allowed call that Stop came before never runs, also not in a later run. */
-async function dropDueCalls({ requests, runs }: WorkspaceRecords, run: RunKey) {
+/**
+ * An allowed call that Stop came before never runs, also not in a later run. Stop also ends the
+ * command that the run waits for. Nobody knows what became of any other call that was sent, because
+ * a stopped run might never get another worker to finish it.
+ */
+async function dropDueCalls(
+  { requests, runs }: WorkspaceRecords,
+  run: RunKey,
+  awaited: Latest["awaited"],
+) {
   for (const due of await requests.due(run.conversationId)) {
     const { id: requestId, step, call, toolCallId, tool, decidedBy: by } = due;
-    // A stopped run might never get another worker to finish its sent calls.
     const hasRun = (await runs.callState(run.conversationId, due, true)) === "sent";
-    const output = hasRun ? UNKNOWN : STOPPED;
-    if (by && (await requests.finish(requestId, output, false))) {
-      const content = {
-        requestId,
-        step,
-        call,
-        toolCallId,
-        tool,
-        by,
-        hasRun,
-        output,
-      };
+    const ended = hasRun && awaited?.id === commandId(due) ? stoppedReceipt(awaited) : null;
+    const output = ended ?? (hasRun ? UNKNOWN : STOPPED);
+    if (by && (await requests.finish(requestId, output, ended !== null))) {
+      const content = { requestId, step, call, toolCallId, tool, by, hasRun, output };
       await runs.append(run, { kind: "made", content });
     }
+  }
+}
+
+/** Ends the commands of a thread and of every task below it, also of tasks that have finished. */
+async function endCommands(records: WorkspaceRecords, conversationId: string) {
+  const threads = [conversationId];
+  for (const id of threads) {
+    await records.asThreadReader(id, async () => {
+      await records.computers.endCommands({ conversationId: id }, oldestCommand());
+      const below = await records.tasks.from(id);
+      threads.push(...below.flatMap((it) => it.conversationId ?? []));
+    });
   }
 }
 
@@ -247,7 +290,7 @@ export async function stopTree(
   const stop = async (id: string, runId?: string) => {
     const run = await runs.hold(id);
     if (!run || (runId && run.id !== runId)) {
-      return [];
+      return null;
     }
     const key = { conversationId: id, runId: run.id };
     // Nobody can settle a thread that works, so an agent did that for when its work ends.
@@ -255,7 +298,7 @@ export async function stopTree(
       await records.threads.unsettle(id);
     }
     const edge = runId ? await tasks.of(id) : null;
-    await dropDueCalls(records, key);
+    await dropDueCalls(records, key, run.awaited);
     const isClosed =
       (!runId || (edge !== null && !edge.endedAt)) && (await closeRequests(records, key));
     const children = await tasks.stop(id);
@@ -267,9 +310,13 @@ export async function stopTree(
     return children.flatMap((it) => it.conversationId ?? []);
   };
   const threads = expected ? await stop(conversationId, expected) : [conversationId];
+  if (!threads) {
+    return;
+  }
   for (const child of threads) {
     await records.asThreadReader(child, async () => {
-      threads.push(...(await stop(child)));
+      threads.push(...((await stop(child)) ?? []));
     });
   }
+  await endCommands(records, conversationId);
 }

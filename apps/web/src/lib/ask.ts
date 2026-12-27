@@ -1,15 +1,17 @@
 import { isUnderWay } from "@company/shared";
 import type {
   Change,
+  CommandOutcome,
   Conversation,
   ConversationEvent,
   Lookup,
   PauseReason,
   ReaderNames,
   Run,
+  ThreadFile,
 } from "@company/shared";
 import { agentPath } from "./agents.ts";
-import { formatNames, pauseText } from "./messages.ts";
+import { commandProblems, formatNames, pauseText } from "./messages.ts";
 import { mergeRequests } from "./requests.ts";
 
 export const askPath = (workspaceId: string) => `/w/${workspaceId}/brain/ask`;
@@ -135,11 +137,14 @@ function turnOf(
       event.kind === "task" ||
       (event.kind === "result" && !event.change) ||
       event.kind === "decided" ||
-      event.kind === "stopped" ||
       event === answer ||
       isAfter(event)
     ) {
       return [];
+    }
+    if (event.kind === "stopped") {
+      const { position, change } = event;
+      return change ? { position, kind: "result" as const, change } : [];
     }
     return event.kind === "summary"
       ? {
@@ -151,6 +156,7 @@ function turnOf(
       : event;
   });
   const isDraftWork = draft !== null && draft.lookups.length > 0;
+  const command = draft?.command;
   return {
     /** Absent when the thread opened with words for a teammate, and nothing was asked yet. */
     question: asked?.text,
@@ -158,6 +164,7 @@ function turnOf(
     by: asked?.by,
     for: asked?.for,
     skills: asked?.kind === "question" ? asked.skills : undefined,
+    files: asked?.files ?? [],
     /** What teammates wrote to each other once the work had ended. */
     after: own.flatMap((event) => (event.kind === "note" && isAfter(event) ? [event] : [])),
     /** Someone can take one back much later, while the thread goes on. */
@@ -168,7 +175,11 @@ function turnOf(
       const undone = all.find((it) => it.kind === "undone" && it.lesson === event.position);
       return [{ ...event, undoneBy: undone?.kind === "undone" ? undone.by : null }];
     }),
-    entries: isDraftWork ? [...entries, { ...draft, kind: "step" as const }] : entries,
+    entries: command
+      ? [...entries, { kind: "running" as const, command }]
+      : isDraftWork
+        ? [...entries, { ...draft, kind: "step" as const }]
+        : entries,
     answer: answer?.text,
     partial:
       (isDraftWork ? null : draft?.text) ?? own.find((event) => event.kind === "stopped")?.text,
@@ -177,7 +188,7 @@ function turnOf(
 
 /** A skill that a message started with `/`. */
 export type Started = Extract<ConversationEvent, { kind: "question" }>["skills"][number];
-export type Work = Extract<Entry, { kind: "step" | "summary" | "result" }>;
+export type Work = Extract<Entry, { kind: "step" | "summary" | "result" | "running" }>;
 export type ChatMessage =
   | {
       id: string;
@@ -187,6 +198,7 @@ export type ChatMessage =
       by?: string | undefined;
       /** The person an agent works for that wrote it. */
       for?: string | null | undefined;
+      files?: Array<ThreadFile> | undefined;
       skills?: Array<Started> | undefined;
       /** The teammates it is for, or nobody when an agent left it. Then it started nothing. */
       to?: Array<string> | undefined;
@@ -208,17 +220,32 @@ export type ChatMessage =
 /** The conversation as people read it. What someone adds during the work splits it in two. */
 export const messagesOf = (turns: Array<Turn>): Array<ChatMessage> =>
   turns.flatMap((turn) => {
-    const { run, question, by, skills, after, entries, answer, partial } = turn;
+    const { run, question, by, files, skills, after, entries, answer, partial } = turn;
     if (question === undefined && !turn.isReport) {
       return entries.flatMap((entry) => (entry.kind === "note" ? [said(run, entry)] : []));
     }
     const messages: Array<ChatMessage> =
       question === undefined
         ? []
-        : [{ id: `${run.id}-question`, role: "user", text: question, by, for: turn.for, skills }];
+        : [
+            {
+              id: `${run.id}-question`,
+              role: "user",
+              text: question,
+              by,
+              for: turn.for,
+              files,
+              skills,
+            },
+          ];
     let work: Array<Work> = [];
     for (const entry of entries) {
-      if (entry.kind === "step" || entry.kind === "summary" || entry.kind === "result") {
+      if (
+        entry.kind === "step" ||
+        entry.kind === "summary" ||
+        entry.kind === "result" ||
+        entry.kind === "running"
+      ) {
         work.push(entry);
         continue;
       }
@@ -238,7 +265,7 @@ export const messagesOf = (turns: Array<Turn>): Array<ChatMessage> =>
       if (entry.kind === "results") {
         const id = `${run.id}-${entry.position}-results`;
         messages.push({ id, role: "user", text: "", results: entry });
-      } else if (entry.text) {
+      } else if (entry.text !== null) {
         messages.push(said(run, entry));
       }
     }
@@ -279,8 +306,29 @@ const said = (
   by: entry.by,
   for: entry.kind === "continued" ? null : entry.for,
   skills: entry.kind === "note" ? undefined : entry.skills,
+  files: entry.files,
   to: entry.kind === "note" ? entry.to : undefined,
 });
+
+const commandOf = (entry: Work): string | null =>
+  entry.kind === "running"
+    ? entry.command.id
+    : entry.kind === "result" && entry.change?.kind === "command"
+      ? entry.change.id
+      : null;
+
+/** Each command once, as it stood at the last look. */
+export const withoutOldLooks = (work: Array<Work>) =>
+  work.filter((entry, index) => {
+    const id = commandOf(entry);
+    return id === null || !work.slice(index + 1).some((later) => commandOf(later) === id);
+  });
+
+/** The files that the agent attached to its answer. */
+export const attachedIn = (work: Array<Work>): Array<ThreadFile> =>
+  work.flatMap((entry) =>
+    entry.kind === "result" && entry.change?.kind === "file" ? [entry.change.file] : [],
+  );
 
 /** What was done, in a few words. */
 export function summaryOf(work: Array<Work>): string {
@@ -310,6 +358,13 @@ export function summaryOf(work: Array<Work>): string {
   const skills = new Set(
     lookups.flatMap((lookup) => (lookup.kind === "skill" && lookup.skill ? [lookup.skill.id] : [])),
   ).size;
+  const commands = changes.filter((change) => change.kind === "command");
+  const ran = new Set(
+    commands.flatMap(({ id, outcome }) => (outcome.kind === "not_run" ? [] : [id])),
+  ).size;
+  const failed = commands.filter(({ outcome }) => outcome.kind === "not_run").length;
+  const attached = attachedIn(work).length;
+  const unattached = changes.filter(({ kind }) => kind === "file_failed").length;
   const parts = [
     skills > 0 && `used ${skills === 1 ? "1 skill" : `${skills} skills`}`,
     searches > 0 && `searched ${searches === 1 ? "once" : `${searches} times`}`,
@@ -321,10 +376,56 @@ export function summaryOf(work: Array<Work>): string {
     started > 0 && `started ${started === 1 ? "1 thread" : `${started} threads`}`,
     changes.some((change) => change.kind === "note" && change.isSaved) && "updated a note",
     changes.some((change) => change.kind === "organized" && change.isDone) && "organized a thread",
+    ran > 0 && `ran ${ran === 1 ? "1 command" : `${ran} commands`}`,
+    failed > 0 && `could not run ${failed === 1 ? "1 command" : `${failed} commands`}`,
+    attached > 0 && `attached ${attached === 1 ? "1 file" : `${attached} files`}`,
+    unattached > 0 && `could not attach ${unattached === 1 ? "1 file" : `${unattached} files`}`,
   ].filter((part) => part !== false);
   const text = formatNames(parts) || "worked on this";
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
+
+/** Characters of a command that stand in a line. It opens to show all of it. */
+const COMMAND_LENGTH = 80;
+export function shortCommand(command: string): string {
+  const whole = command.trim();
+  const short = Array.from(whole.split("\n")[0] ?? "")
+    .slice(0, COMMAND_LENGTH)
+    .join("")
+    .trimEnd();
+  return short === whole ? short : short + "…";
+}
+
+/** `outcome` is undefined until the computer has said how the command stands. */
+export function commandName(command: string, outcome: CommandOutcome | undefined): string {
+  const short = shortCommand(command);
+  switch (outcome?.kind) {
+    case undefined:
+      return `Started ${short}`;
+    case "running":
+      return `Running ${short}`;
+    case "ended":
+      return outcome.exitCode === 0
+        ? `Ran ${short}`
+        : `Ran ${short} · Failed with exit code ${outcome.exitCode}`;
+    case "stopped":
+      return `Ran ${short} · ${stops[outcome.because]}`;
+    case "not_run":
+      return `Did not run ${short}`;
+    case "unknown":
+      return `Sent ${short} · What came of it is unknown`;
+  }
+}
+const stops = {
+  asked: "Stopped",
+  too_much_output: "Stopped, because it wrote too much",
+  too_long: "Stopped, because it took too long",
+  disk_full: "Stopped, because the disk is full",
+};
+
+/** Why the computer did not run a command, or cannot say what it did. */
+export const troubleOf = (outcome: CommandOutcome): string | null =>
+  "problem" in outcome && outcome.problem ? commandProblems[outcome.problem] : null;
 
 /** `person` is whom a note is about, and null for the one who reads this. */
 export function changeName(change: Change, person: string | null, workspace: string): string {
@@ -349,6 +450,15 @@ export function changeName(change: Change, person: string | null, workspace: str
     return thread
       ? `${isNew ? "Started" : "Wrote to"} “${thread.title}”`
       : `Could not ${isNew ? "start" : "write to"} a thread`;
+  }
+  if (change.kind === "command") {
+    return commandName(change.command, change.outcome);
+  }
+  if (change.kind === "file") {
+    return `Attached ${change.file.name}`;
+  }
+  if (change.kind === "file_failed") {
+    return `Could not attach ${change.path}`;
   }
   const { isNew, page } = change;
   return page
@@ -426,6 +536,11 @@ export function activityOf({ status, draft }: Run): string {
     return draft.doing === "retrying"
       ? "The model is not answering. Trying again"
       : "Summarizing earlier steps";
+  }
+  if (draft?.command) {
+    return draft.command.isWaiting
+      ? "Waiting until another computer is asleep"
+      : `Running ${shortCommand(draft.command.command)}`;
   }
   const current = draft?.lookups.at(-1);
   if (

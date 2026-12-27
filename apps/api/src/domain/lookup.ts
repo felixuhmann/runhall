@@ -9,6 +9,7 @@ import {
 import type { Change, Lookup } from "@company/shared";
 import { z } from "zod";
 import { foundSkills, skillLookup } from "./skill-use.ts";
+import { changeIn, handedOver, receiptIn } from "./computer.ts";
 import { isConnected } from "./connected.ts";
 import { DIFFERS, UNKNOWN } from "./request.ts";
 
@@ -98,7 +99,12 @@ export const readThreadTool = {
 };
 const message = z.string().trim().min(1);
 export const messageThreadTool = {
-  input: z.object({ threadId, text: message, wake: z.boolean() }),
+  input: z.object({
+    threadId,
+    text: message,
+    wake: z.boolean(),
+    files: handedOver,
+  }),
 };
 export const startThreadTool = {
   input: z.object({ agentId: z.uuid().optional(), text: message }),
@@ -210,6 +216,12 @@ export function resultOf(output: unknown, tool?: string): string {
   if (skills !== null) {
     return skills;
   }
+  const receipt = receiptIn(output);
+  if (receipt) {
+    const { output, said, shown } = receipt;
+    // What the model is told about a command that goes on is no word for people.
+    return output || (shown.kind === "command" && shown.outcome.kind === "running" ? "" : said);
+  }
   const { data: part } = z.object({ text: z.string() }).safeParse(output);
   return part?.text ?? (typeof output === "string" ? output : "");
 }
@@ -258,8 +270,8 @@ export function lookupOf(
     : skillLookup(toolName, input, output);
 }
 
-/** What a call did to a page or a thread. Null for calls that do something else. */
-export function writtenBy({ tool, output }: { tool: string; output: unknown }): Change | null {
+/** What a call did that a thread shows. Null for calls that do something else. */
+export function changeBy({ tool, output }: { tool: string; output: unknown }): Change | null {
   if (tool === "message_thread" || tool === "start_thread") {
     const thread = changedThread.safeParse(output).data?.thread ?? null;
     return { kind: "thread", isNew: tool === "start_thread", thread };
@@ -280,7 +292,7 @@ export function writtenBy({ tool, output }: { tool: string; output: unknown }): 
     );
   }
   if (tool !== "write_page" && tool !== "edit_page") {
-    return null;
+    return changeIn(output);
   }
   const page = written.safeParse(output).data?.page;
   return {

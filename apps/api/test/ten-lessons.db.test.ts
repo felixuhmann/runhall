@@ -113,6 +113,7 @@ it.runIf(LESSONS_ADDRESS)(
               agentId: agent.agentId,
               shared: true,
               question: text,
+              files: [],
               skills: [],
             })
           : say(mira, target, text));

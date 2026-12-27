@@ -3,7 +3,7 @@ import { requestCard, requestContent } from "@company/shared";
 import type { DecideInput, RequestCard, RequestContent } from "@company/shared";
 import type { RunEvent } from "../domain/run.ts";
 import { isConnected } from "../domain/connected.ts";
-import { resultOf, writtenBy } from "../domain/lookup.ts";
+import { resultOf, changeBy } from "../domain/lookup.ts";
 import { asksEachTime } from "../domain/learning.ts";
 import { nameOf } from "../repositories/actor-records.ts";
 import type { RunKey } from "../repositories/run-records.ts";
@@ -36,7 +36,7 @@ export async function toCards(
   return rows.map((row) => {
     const { id, agentId, agent, decidedBy, decider, result } = row;
     const { canUse = false, isPublic = false, isOnlyMe = false } = access.get(id) ?? {};
-    const change = result === null ? null : writtenBy({ tool: row.tool, output: result });
+    const change = result === null ? null : changeBy({ tool: row.tool, output: result });
     return requestCard.parse({
       ...row,
       agent: { id: agentId, name: agent.name, face: agent.face },
@@ -122,7 +122,7 @@ async function resume(
     if (run.status === "paused") {
       await runs.continue(
         { ...key, claim: run.claim, reason: run.reason },
-        { id: randomUUID(), text: null, by, delegateTo: null, skillIds: [] },
+        { id: randomUUID(), text: null, by, delegateTo: null, skillIds: [], files: [] },
         group,
       );
     } else {

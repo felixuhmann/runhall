@@ -134,6 +134,7 @@ async function look({
         isShared: thread.shared,
         // As in the run, because a provider reads what it has cached for less.
         now: last.agent.beganAt.toISOString(),
+        computerIn: runtime.computers && conversationId,
       }).text,
       messages: [...toMessages(kept, last.names, thread.shared), ...looked],
       tools: whileLookingBack(toolsFor(context, last.allowed, [], [])),
@@ -161,7 +162,14 @@ async function look({
       // nothing.
       const output = await inRecords(async (records) => {
         const run = await records.runs.hold(conversationId);
-        const call = run && { ...context, records, run, step: 0, toolCallId };
+        const call = run && {
+          ...context,
+          records,
+          run,
+          step: 0,
+          call: results.length + 1,
+          toolCallId,
+        };
         return call &&
           write?.kind === "write" &&
           write.card &&

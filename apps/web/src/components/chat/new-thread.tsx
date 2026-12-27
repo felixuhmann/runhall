@@ -100,15 +100,8 @@ export function NewThread({
         ) : null
       }
       isPublic={isPublic}
-      send={(question, skills, mention) =>
-        ask.mutateAsync({
-          agentId,
-          shared,
-          question,
-          skills,
-          mention,
-          ...(model && { model }),
-        })
+      send={({ text: question, ...words }) =>
+        ask.mutateAsync({ ...words, agentId, shared, question, ...(model && { model }) })
       }
     />
   );

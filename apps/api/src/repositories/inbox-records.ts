@@ -1,5 +1,6 @@
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
+import { FIRST_WORDS } from "./thread-records.ts";
 
 /** Where an entry of the inbox belongs. `agentId` is null for Ask. */
 export interface InboxThread {
@@ -27,7 +28,7 @@ export type EntryRow = ({ kind: "request"; requestId: string } & Placed) | NewsR
 /** The thread `c` by its title, or by how its first message begins. */
 const THREAD = Prisma.sql`
   json_build_object('id', c."id", 'agentId', c."agent_id", 'name', coalesce(c."title", (
-    SELECT left(e."content"->>'text', 200) FROM "event" e
+    SELECT ${FIRST_WORDS} FROM "event" e
     WHERE e."workspace_id" = c."workspace_id" AND e."conversation_id" = c."id" AND e."position" = 1
   )))`;
 

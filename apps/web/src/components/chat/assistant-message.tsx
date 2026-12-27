@@ -8,6 +8,7 @@ import {
 import { isUnderWay } from "@company/shared";
 import { Check, CirclePause, Copy, Play } from "lucide-react";
 import type { ReactNode } from "react";
+import { SentFiles } from "@/components/chat/files";
 import { LearnedLine } from "@/components/chat/learned";
 import { Requests } from "@/components/chat/request-card";
 import { TaskGroup } from "@/components/chat/task-group";
@@ -15,7 +16,7 @@ import { WorkDone } from "@/components/chat/work-done";
 import { Markdown } from "@/components/markdown";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-import { interruptionOf, nameFor } from "@/lib/ask";
+import { attachedIn, interruptionOf, nameFor } from "@/lib/ask";
 import type { Authors, ChatMessage, Turn } from "@/lib/ask";
 import { describeUsed, pauseText } from "@/lib/messages";
 import { useShell } from "@/routes/shell";
@@ -55,6 +56,7 @@ export function AssistantMessage({
           <MessagePrimitive.Parts components={{ Text }} />
         </section>
       ) : null}
+      {message ? <SentFiles files={attachedIn(message.work)} isMine={false} /> : null}
       {message?.continued ? (
         <Interruption title="Paused">
           {pauseText[message.continued.reason]} {nameFor(message.continued.by, authors)} continued.

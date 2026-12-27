@@ -308,7 +308,7 @@ export function FilesField({
       <FieldTitle>Files</FieldTitle>
       <FieldDescription>
         What the instructions refer to, such as templates and examples. An agent reads a file only
-        when it needs it. Scripts can be here too, but agents cannot run them yet.
+        when it needs it. Scripts can be here too. An agent with a computer can run them there.
       </FieldDescription>
       {files.length > 0 ? (
         <FileList

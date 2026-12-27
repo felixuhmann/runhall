@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@ai-sdk/openai-compatible": "3.0.112",
+    "@company/computer": "workspace:*",
     "@company/db": "workspace:*",
     "@company/shared": "workspace:*",
     "@hono/node-server": "2.1.13",

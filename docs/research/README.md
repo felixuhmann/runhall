@@ -12,6 +12,8 @@ See [sharing completed threads and moving between computers](thread-sharing.md) 
 
 See [what other agent products teach us](agent-products.md) for approvals, notes, connections and computers in the code of 16 projects.
 
+See [the computer of an agent, measured](computer-measurements.md) for image size, wake time and memory on one Mac.
+
 See [one workspace gateway for local harnesses](mcp-gateway.md) for the comparison with T3 Code and the proposed access model.
 
 ## The first thing to prove

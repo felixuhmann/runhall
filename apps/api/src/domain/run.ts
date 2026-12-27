@@ -1,13 +1,16 @@
-import { lesson, pauseReason, undoneLesson } from "@company/shared";
+import { awaitedCommand, lesson, pauseReason, threadFile, undoneLesson } from "@company/shared";
 import type { AskModel, Change, ConversationEvent, PauseReason, Reply, Run } from "@company/shared";
 import { modelMessageSchema } from "ai";
 import type { AssistantModelMessage, ModelMessage, ToolModelMessage } from "ai";
 import { z } from "zod";
 import { estimateTokens, summaryMessage } from "./compaction.ts";
 import type { Placed } from "./compaction.ts";
+import { stoppedReceipt, toldOf } from "./computer.ts";
+import { filesText } from "./file.ts";
+import type { SentFile } from "./file.ts";
 import { CLAIM_LIMIT, HAND_OFFS, REPEATS } from "./limits.ts";
 import { assignment, reports, resultsMessage, taskMessage } from "./task.ts";
-import { forModel, lookupOf, resultOf, writtenBy } from "./lookup.ts";
+import { changeBy, forModel, lookupOf, resultOf } from "./lookup.ts";
 import { withoutReasoning } from "./reasoning.ts";
 import { isAboutNote, isLeftOut, remembered } from "./remember.ts";
 import {
@@ -21,14 +24,17 @@ import {
   madeMessage,
   stillWaitingMessage,
   STOPPED,
+  stoppedCommandMessage,
   UNKNOWN,
 } from "./request.ts";
 import { keptText, loadedIn, startedSkill, startedText } from "./skill-use.ts";
 import type { StartedSkill } from "./skill-use.ts";
 
 const text = z.object({ text: z.string() });
+/** What came with the words, under the names it has in the thread. */
+const files = z.array(threadFile);
 /** What a person said, and the actor who said it. */
-const words = text.extend({ by: z.uuid() });
+const words = text.extend({ by: z.uuid(), files });
 /** `for` is the person an agent works for that wrote this. Null when a person wrote it. */
 const written = words.extend({ for: z.uuid().nullable() });
 /** `delegateTo` is the agent chosen with `@`, and `skills` are those started with `/`. */
@@ -102,7 +108,11 @@ const runEvent = z.discriminatedUnion("kind", [
     kind: z.literal("summary"),
     content: request.extend({ text: z.string(), upTo: z.int() }),
   }),
-  z.object({ kind: z.literal("stopped"), content: text }),
+  /** `command` is the one that it waited for. */
+  z.object({
+    kind: z.literal("stopped"),
+    content: text.extend({ command: awaitedCommand.nullable() }),
+  }),
   /** The agent hears about it as the result of its call, or never when it only looked back. */
   z.object({ kind: z.literal("learned"), content: lesson }),
   /** `name` is that of the lesson. */
@@ -118,6 +128,7 @@ const runEvent = z.discriminatedUnion("kind", [
       claim,
       by: z.uuid(),
       skills: z.array(startedSkill),
+      files,
     }),
   }),
 ]);
@@ -166,6 +177,12 @@ function asLearned(saved: Array<Saved>): Array<Saved> {
 
 type Part = Exclude<(AssistantModelMessage | ToolModelMessage)["content"], string>[number];
 
+/** As JSON, each line and quote of a command's output would be escaped. */
+const inResult = (value: z.core.util.JSONType) =>
+  typeof value === "string"
+    ? ({ type: "text", value } as const)
+    : ({ type: "json", value } as const);
+
 const partsOf = (messages: Array<ModelMessage>) =>
   messages.flatMap((message): Array<Part> => {
     if (typeof message.content === "string") {
@@ -204,7 +221,7 @@ export function paired(
       toolName,
       toolCallId,
       output: result
-        ? { type: "json", value: forModel(result) }
+        ? inResult(toldOf(forModel(result)))
         : {
             type: "text",
             value: matching.length ? UNKNOWN : STOPPED,
@@ -219,8 +236,16 @@ function callsOf({ event }: Saved): string | null {
     event.kind === "step"
       ? partsOf(event.content.messages).flatMap((part) =>
           part.type === "tool-call"
-            ? // Two calls that are left out look alike and were not.
-              [[part.toolName, isLeftOut(part.toolName, part.input) ? part.toolCallId : part.input]]
+            ? // Two calls that are left out look alike and were not. Waiting for a long command is
+              // no repetition either.
+              [
+                [
+                  part.toolName,
+                  part.toolName === "check_command" || isLeftOut(part.toolName, part.input)
+                    ? part.toolCallId
+                    : part.input,
+                ],
+              ]
             : [],
         )
       : [];
@@ -284,9 +309,9 @@ export const agentFor = (agent: string | undefined, person: string | undefined) 
   `Agent "${agent}", working for ${person}`;
 
 /**
- * What a person said, word for word, or that they undid something, and the skills they started with
- * it. In a shared thread their name stands before it, and before a note also the names of those it
- * is for. The words of another agent always say whose they are.
+ * What a person said, word for word, or that they undid something, and the files and skills that
+ * came with it. In a shared thread their name stands before it, and before a note also the names of
+ * those it is for. The words of another agent always say whose they are.
  */
 const wordsOf = (
   { position, event }: Saved,
@@ -325,8 +350,8 @@ const wordsOf = (
   const name = shared && names?.get(content.by);
   const to = "to" in content ? content.to.flatMap((id) => names?.get(id) ?? []) : [];
   const from = name && to.length > 0 ? `${name} to ${listed.format(to)}` : name;
-  const said = from ? `${from}: ${content.text}` : content.text;
-  return [user(said + started, position)];
+  const said = (content.text + filesText(content.files)).trimStart();
+  return [user((from ? `${from}: ${said}` : said) + started, position)];
 };
 
 /** The skills that people started and the model loaded in these events. */
@@ -378,7 +403,11 @@ function messagesOf(
     return [{ ...user(closedMessage(event.content), position), isReport: true }];
   }
   if (event.kind === "stopped") {
-    return [{ role: "assistant", content: event.content.text, position }];
+    const { text, command } = event.content;
+    return [
+      ...(text ? [{ role: "assistant" as const, content: text, position }] : []),
+      ...(command ? [user(stoppedCommandMessage(command), position)] : []),
+    ];
   }
   if (event.kind === "continued" && event.content.text === null) {
     const name = shared && names?.get(event.content.by);
@@ -549,7 +578,7 @@ function changeOf(event: Extract<RunEvent, { kind: "result" }>, forId: string): 
     const { data } = remembered.safeParse(event.content.output);
     return { kind: "note", about: forId, isSaved: data?.isSaved ?? false };
   }
-  return writtenBy(event.content);
+  return changeBy(event.content);
 }
 
 /** Null for what only the card shows. */
@@ -571,13 +600,16 @@ export function toScreen({
         for: content.for,
         delegateTo: content.delegateTo,
         skills: named(content.skills),
+        files: content.files,
       };
     case "result":
       return { position, kind, change: changeOf(event, forId) };
     case "made": {
-      const change = writtenBy(content);
+      const change = changeBy(content);
       const isChanged =
-        (change?.kind === "page" && change.page) || (change?.kind === "thread" && change.thread);
+        change &&
+        (change.kind !== "page" || change.page) &&
+        (change.kind !== "thread" || change.thread);
       return isChanged ? { position, kind: "result", change } : null;
     }
     case "sent":
@@ -590,11 +622,18 @@ export function toScreen({
         position,
         kind,
         runId,
-        done: content.done.map(({ taskId, state }) => ({ taskId, state })),
+        done: content.done.map(({ taskId, state, files }) => ({ taskId, state, files })),
         waiting: content.waiting.map(({ taskId }) => taskId),
       };
     case "task":
-      return { position, kind, text: content.text, by: content.by, for: content.for };
+      return {
+        position,
+        kind,
+        text: content.text,
+        by: content.by,
+        for: content.for,
+        files: content.files,
+      };
     case "step":
       return { position, kind, ...replyOf(content.messages) };
     case "summary":
@@ -608,9 +647,15 @@ export function toScreen({
         by: content.by,
         delegateTo: content.delegateTo,
         skills: named(content.skills),
+        files: content.files,
       };
     case "stopped":
-      return { position, kind, text: content.text };
+      return {
+        position,
+        kind,
+        text: content.text,
+        change: content.command && stoppedReceipt(content.command).shown,
+      };
     case "note":
       return {
         position,
@@ -619,6 +664,7 @@ export function toScreen({
         by: content.by,
         for: content.for,
         to: content.to,
+        files: content.files,
       };
     case "learned":
       return { position, kind, ...content };
@@ -688,10 +734,20 @@ export function wordsIn({ kind, content }: RunEvent): string {
   }
 }
 
+/** What the agent attached to its answers. */
+export const attachedIn = (saved: Array<Saved>): Array<SentFile> =>
+  saved.flatMap(({ event }) => {
+    const change =
+      event.kind === "result" || event.kind === "made" ? changeBy(event.content) : null;
+    return change?.kind === "file" ? [change.file] : [];
+  });
+
 /** What the lookups of a step gave the model, or a call that changed something. */
 export const resultsIn = ({ kind, content }: RunEvent): Array<string> =>
   kind === "step"
     ? lookupsOf(content.messages).map(({ output }) => resultOf(output))
     : kind === "result" || kind === "made"
       ? [resultOf(content.output, content.tool)]
-      : [];
+      : kind === "stopped" && content.command
+        ? [resultOf(stoppedReceipt(content.command))]
+        : [];

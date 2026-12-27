@@ -3,6 +3,10 @@ import type { Transaction } from "@company/db";
 import { NAME_LENGTH } from "../domain/thread.ts";
 import type { Place } from "../domain/thread.ts";
 
+/** How the first event `e` of a thread begins, or the name of its first file when it has no words. */
+export const FIRST_WORDS = Prisma.sql`left(coalesce(
+  nullif(e."content"->>'text', ''), e."content"->'files'->0->>'name'), ${NAME_LENGTH})`;
+
 interface Person {
   userId: string;
   name: string;
@@ -96,7 +100,7 @@ export function threadRecords(tx: Transaction, workspaceId: string) {
   const described = (userId: string, threads: Prisma.Sql) => Prisma.sql`
     SELECT t."id", t."title", t."shared", t."status", t."at", t."place", t."snoozedUntil",
       t."settlesAt", t."isWaiting", t."revision", (
-        SELECT left(e."content"->>'text', ${NAME_LENGTH}) FROM "event" e
+        SELECT ${FIRST_WORDS} FROM "event" e
         WHERE e."workspace_id" = ${workspaceId}::uuid AND e."conversation_id" = t."id" AND e."position" = 1
       ) AS "question",
       coalesce(starter."name", s."name", '') AS "starter", t."started_by" = ${userId}::uuid AS "isYours",

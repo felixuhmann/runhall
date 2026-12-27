@@ -62,6 +62,7 @@ it(
       skills: [],
       agentId: agent.agentId,
       shared: true,
+      files: [],
       question: `${words} Calls: ${JSON.stringify([calls])}`,
     });
 

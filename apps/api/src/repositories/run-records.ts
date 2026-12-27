@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
-import { z } from "zod";
+import type { SentFile } from "../domain/file.ts";
 import { openCalls, readEvent, tokensOf, wordsIn } from "../domain/run.ts";
 import { actorFields, nameOf } from "./actor-records.ts";
 import { isLeftOut, withoutNote } from "../domain/remember.ts";
@@ -13,6 +13,7 @@ import { pickedModel, unlessModelRemoved } from "./picked-model.ts";
 import type { PickedModel } from "./picked-model.ts";
 import type { LookBack, Queue } from "./queue.ts";
 import type { skillRecords } from "./skill-records.ts";
+import { storable, storableText } from "./storable.ts";
 import { threadRecords } from "./thread-records.ts";
 
 export interface RunKey {
@@ -36,6 +37,7 @@ interface Said {
   by: string;
   /** The person an agent works for that says it. Null when a person does. */
   for: string | null;
+  files: Array<SentFile>;
 }
 
 /** Words for the teammates in `to`. Those of an agent name nobody. */
@@ -71,25 +73,6 @@ const readable = (
 };
 
 type RunStatus = Prisma.RunModel["status"];
-
-const storableText = (text: string) => text.replaceAll("\0", "").toWellFormed();
-
-/** PostgreSQL stores neither NUL nor halves of characters, and a model can send both. */
-const storable = (content: object) =>
-  z.record(z.string(), z.json()).parse(
-    JSON.parse(
-      JSON.stringify(content, (_, part: unknown) => {
-        if (typeof part === "string") {
-          return storableText(part);
-        }
-        return typeof part === "object" && part !== null && !Array.isArray(part)
-          ? Object.fromEntries(
-              Object.entries(part).map(([name, value]) => [storableText(name), value]),
-            )
-          : part;
-      }),
-    ),
-  );
 
 /** What people add to a thread, which wakes it for everyone. An agent can write the same. */
 const WAKING = new Set<RunEvent["kind"]>(["question", "message", "note", "continued"]);
@@ -207,9 +190,10 @@ export function runRecords(
         requestId: string;
         handOffs: number;
         forId: string;
+        awaited: Draft["command"];
       }>
     >`
-      SELECT "id", "status"::text, "reason", "claim", request_id AS "requestId", hand_offs AS "handOffs", for_id AS "forId" FROM "run"
+      SELECT "id", "status"::text, "reason", "claim", request_id AS "requestId", hand_offs AS "handOffs", for_id AS "forId", "draft"->'command' AS "awaited" FROM "run"
       WHERE "workspace_id" = ${workspaceId}::uuid AND "conversation_id" = ${conversationId}::uuid
       ORDER BY "created_at" ${which === "first" ? Prisma.sql`ASC` : Prisma.sql`DESC`} LIMIT 1
       FOR UPDATE`;
@@ -404,6 +388,43 @@ export function runRecords(
       return !row ? "open" : row.kind === "sent" ? "sent" : "done";
     },
 
+    /** Under hold: what was written down before this call was sent. */
+    sent: async (
+      conversationId: string,
+      { step, toolCallId }: { step: number; toolCallId: string },
+    ) => {
+      const row = await tx.event.findFirst({
+        where: {
+          workspaceId,
+          conversationId,
+          kind: "sent",
+          AND: [
+            { content: { path: ["step"], equals: step } },
+            { content: { path: ["toolCallId"], equals: toolCallId } },
+          ],
+        },
+        select: { ...eventFields, createdAt: true },
+      });
+      const event = row && readEvent(row);
+      return row && event?.kind === "sent"
+        ? { runId: row.runId, detail: event.content.detail, at: row.createdAt }
+        : null;
+    },
+
+    /** A call that the model made in this step, by its place among the calls. */
+    callOf: async (conversationId: string, { step, call }: { step: number; call: number }) => {
+      const row = await tx.event.findUnique({
+        where: {
+          workspaceId_conversationId_position: { workspaceId, conversationId, position: step },
+        },
+        select: { kind: true, content: true },
+      });
+      const event = row && readEvent(row);
+      return event?.kind === "step"
+        ? openCalls(event.content.messages).find((it) => it.call === call)
+        : undefined;
+    },
+
     /** The cards that were decided or closed after this position. */
     decidedSince: async (conversationId: string, position: number) => {
       const rows = await tx.event.findMany({
@@ -448,6 +469,7 @@ export function runRecords(
         question,
         delegateTo,
         skillIds,
+        files,
         note,
         picked,
       }: {
@@ -456,6 +478,7 @@ export function runRecords(
         question: string;
         delegateTo: string | null;
         skillIds: Array<string>;
+        files: Array<SentFile>;
         /** The ID of the words and whom they are for, when they open the thread as a note. */
         note: Pick<Note, "id" | "to"> | null;
         picked: PickedModel;
@@ -479,7 +502,7 @@ export function runRecords(
         if (isShared) {
           await threads.addOwner(conversationId, work.userId);
         }
-        const content = { text: question, by: work.userId, for: null };
+        const content = { text: question, by: work.userId, for: null, files };
         await start(
           work,
           run,
@@ -911,8 +934,10 @@ export function runRecords(
       from: ReadonlyArray<RunStatus> = ["queued", "running"],
     ) => {
       await keepWorkspace();
-      const [run] = await tx.$queryRaw<Array<{ status: string; text: string | null }>>`
-        SELECT "status"::text, "draft"->>'text' AS "text" FROM "run"
+      const [run] = await tx.$queryRaw<
+        Array<{ status: string; text: string | null; command: Draft["command"] }>
+      >`
+        SELECT "status"::text, "draft"->>'text' AS "text", "draft"->'command' AS "command" FROM "run"
         WHERE "workspace_id" = ${workspaceId}::uuid AND "conversation_id" = ${conversationId}::uuid
           AND "id" = ${runId}::uuid AND "status"::text = ANY(${from})
         FOR UPDATE`;
@@ -929,8 +954,10 @@ export function runRecords(
         },
       });
       await threads.rest(conversationId, runId);
-      if (run.text) {
-        await append({ conversationId, runId }, { kind: "stopped", content: { text: run.text } });
+      const { text, command } = run;
+      if (text || command) {
+        const content = { text: text ?? "", command };
+        await append({ conversationId, runId }, { kind: "stopped", content });
       }
     },
   };

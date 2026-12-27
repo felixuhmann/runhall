@@ -3,6 +3,7 @@ import { chosenTools } from "./tool-contracts.ts";
 import { memberRole, role } from "./access.ts";
 import { lesson, undoneLesson } from "./learning-contracts.ts";
 import { agentSkillIds, startedSkillIds } from "./skill-contracts.ts";
+import { computerProblem, sentFileIds, threadFile } from "./computer-contracts.ts";
 
 /** Members plus unexpired invitations. */
 export const SEAT_LIMIT = 20;
@@ -320,14 +321,15 @@ export const connectionResult = z.discriminatedUnion("saved", [
 ]);
 
 export const QUESTION_LENGTH = 10_000;
-const words = (missing: string) =>
-  z
-    .string()
-    .trim()
-    .overwrite((text) => text.replaceAll(/\r\n?/gu, "\n"))
-    .min(1, missing)
-    .max(QUESTION_LENGTH, `Use ${QUESTION_LENGTH.toLocaleString("en")} characters or fewer.`)
-    .regex(printableLines, UNPRINTABLE);
+/** Empty for a message of files alone. */
+export const messageText = z
+  .string()
+  .trim()
+  .overwrite((text) => text.replaceAll(/\r\n?/gu, "\n"))
+  .max(QUESTION_LENGTH, `Use ${QUESTION_LENGTH.toLocaleString("en")} characters or fewer.`)
+  .regex(printableLines, UNPRINTABLE);
+const words = (missing: string) => messageText.refine((text) => text !== "", missing);
+const saysSomething = (text: string, files: Array<unknown>) => text !== "" || files.length > 0;
 
 export const INSTRUCTIONS_LENGTH = 20_000;
 /** The constructor, because the compiler targets a version without the flag. */
@@ -449,28 +451,37 @@ export const mentions = z.array(
 export type Mention = z.infer<typeof mention>;
 export type MentionChoice = z.infer<typeof mentions>[number];
 
-export const askInput = z.object({
-  mention: mention.optional(),
-  agentId: id.nullable(),
-  shared: z.boolean(),
-  question: words("Enter a question."),
-  /** Those the question starts with `/`, also ones that the agent has not switched on. */
-  skills: startedSkillIds,
-  model: askModel.optional(),
-});
-export const messageText = words("Enter a message.");
+export const askInput = z
+  .object({
+    mention: mention.optional(),
+    agentId: id.nullable(),
+    shared: z.boolean(),
+    question: messageText,
+    files: sentFileIds,
+    /** Those the question starts with `/`, also ones that the agent has not switched on. */
+    skills: startedSkillIds,
+    model: askModel.optional(),
+  })
+  .refine(({ question, files }) => saysSomething(question, files), "Enter a question.");
 /**
- * `id` is new for each thing someone says, and stays the same when they send the request again.
- * Without text, it only continues a paused run. `model` is for a thread whose model was removed.
+ * `id` is new for each thing someone says, and stays the same when they send the request again. When
+ * `text` is null, it only continues a paused run and brings no files. `model` is for a thread whose
+ * model was removed.
  */
-export const sayInput = z.object({
-  id,
-  mention: mention.optional(),
-  text: messageText.nullable(),
-  /** Those the text starts with `/`. */
-  skills: startedSkillIds,
-  model: askModel.optional(),
-});
+export const sayInput = z
+  .object({
+    id,
+    mention: mention.optional(),
+    text: messageText.nullable(),
+    files: sentFileIds,
+    /** Those the text starts with `/`. */
+    skills: startedSkillIds,
+    model: askModel.optional(),
+  })
+  .refine(
+    ({ text, files }) => (text === null ? files.length === 0 : saysSomething(text, files)),
+    "Enter a message.",
+  );
 
 /** Names the run, because a follow-up may have begun since. */
 export const stopInput = z.object({ runId: id });
@@ -517,6 +528,33 @@ export const connectedChange = z.object({
   title: z.string(),
   status: z.enum(["success", "failed", "blocked", "unknown"]),
 });
+/** How a command stands, as far as Runhall knows. */
+export const commandOutcome = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("running") }),
+  z.object({ kind: z.literal("ended"), exitCode: z.number() }),
+  /** Someone stopped it, or the computer did because of its output or its time. */
+  z.object({
+    kind: z.literal("stopped"),
+    because: z.enum(["asked", "too_much_output", "too_long", "disk_full"]),
+  }),
+  /** It never ran. `problem` is why the computer is off, if that is the reason. */
+  z.object({ kind: z.literal("not_run"), problem: computerProblem.nullable() }),
+  /** It may have run, and nobody can say to what end. */
+  z.object({ kind: z.literal("unknown"), problem: computerProblem.nullable() }),
+]);
+export type CommandOutcome = z.infer<typeof commandOutcome>;
+/** How a command stands right now, with the end of its output. */
+export const commandNow = z.object({ outcome: commandOutcome, output: z.string() });
+export type CommandNow = z.infer<typeof commandNow>;
+/** The command that a run waits for, with the end of its output. */
+export const awaitedCommand = z.object({
+  id: z.string(),
+  command: z.string(),
+  output: z.string(),
+  /** As many computers are awake as the server allows. */
+  isWaiting: z.boolean(),
+});
+export type AwaitedCommand = z.infer<typeof awaitedCommand>;
 /** What a call of an agent changed. */
 export const change = z.discriminatedUnion("kind", [
   connectedChange,
@@ -533,7 +571,19 @@ export const change = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("note"), about: id, isSaved: z.boolean() }),
   /** What became of a thread that it renamed, snoozed, settled, reopened or assigned, in words. */
   z.object({ kind: z.literal("organized"), text: z.string(), isDone: z.boolean() }),
+  /** A command on its computer. Looking at it again gives the same `id`, and the last one counts. */
+  z.object({
+    kind: z.literal("command"),
+    id: z.string(),
+    command: z.string(),
+    outcome: commandOutcome,
+  }),
+  /** A file that it attached to its answer. */
+  z.object({ kind: z.literal("file"), file: threadFile }),
+  z.object({ kind: z.literal("file_failed"), path: z.string() }),
 ]);
+/** What someone sent with their words. */
+const files = z.array(threadFile);
 const reply = z.object({ text: z.string(), lookups: z.array(lookup) });
 const position = z.int();
 export const pauseReason = z.enum([
@@ -554,13 +604,13 @@ const startedSkills = z.array(runSkill);
  * wrote into the thread, `for` is the person it works for. Otherwise it is null.
  */
 export const conversationEvent = z.discriminatedUnion("kind", [
-  z.object({ position, kind: z.literal("task"), text: z.string(), by: id, for: id }),
+  z.object({ position, kind: z.literal("task"), text: z.string(), by: id, for: id, files }),
   /** The tasks of the run `runId` whose results came back here, and those that still wait. */
   z.object({
     position,
     kind: z.literal("results"),
     runId: id,
-    done: z.array(z.object({ taskId: id, state: z.enum(["complete", "stopped"]) })),
+    done: z.array(z.object({ taskId: id, state: z.enum(["complete", "stopped"]), files })),
     waiting: z.array(id),
   }),
   /** A call that changes something has ended. Null when the change shows elsewhere or not at all. */
@@ -575,6 +625,7 @@ export const conversationEvent = z.discriminatedUnion("kind", [
     for: id.nullable(),
     delegateTo: id.nullable(),
     skills: startedSkills,
+    files,
   }),
   /** Something a person added while the run was going on. */
   z.object({
@@ -585,6 +636,7 @@ export const conversationEvent = z.discriminatedUnion("kind", [
     for: id.nullable(),
     delegateTo: id.nullable(),
     skills: startedSkills,
+    files,
   }),
   /**
    * Words for the teammates in `to`, which begin with @ and their name, or a note of another agent,
@@ -597,6 +649,7 @@ export const conversationEvent = z.discriminatedUnion("kind", [
     by: id,
     for: id.nullable(),
     to: z.array(id),
+    files,
   }),
   /** A step without lookups is an answer. Another one can follow after a message or Continue. */
   reply.extend({ position, kind: z.literal("step") }),
@@ -611,8 +664,15 @@ export const conversationEvent = z.discriminatedUnion("kind", [
     reason: pauseReason,
     by: id,
     skills: startedSkills,
+    files,
   }),
-  z.object({ position, kind: z.literal("stopped"), text: z.string() }),
+  /** `change` is about the command that it waited for. */
+  z.object({
+    position,
+    kind: z.literal("stopped"),
+    text: z.string(),
+    change: change.nullable(),
+  }),
   lesson.extend({ position, kind: z.literal("learned") }),
   undoneLesson.extend({ position, kind: z.literal("undone") }),
 ]);
@@ -634,7 +694,12 @@ export const run = z.object({
   /** Null unless the run is paused. */
   reason: pauseReason.nullable(),
   /** The step in progress, or the one that was cut off when the run paused. */
-  draft: reply.extend({ doing }).nullable(),
+  draft: reply
+    .extend({
+      doing,
+      command: awaitedCommand.nullable(),
+    })
+    .nullable(),
   /**
    * What it used, or null while it is under way. `usd` is null unless every request reported its
    * charge. `isAtLeast` says that a request ended without reporting.
@@ -661,6 +726,7 @@ export const task = z.object({
       status: runStatus,
       doing,
       lookup: lookup.nullable(),
+      command: z.string().nullable(),
       writing: z.boolean(),
     })
     .nullable(),
@@ -753,6 +819,8 @@ export const requestContent = z.discriminatedUnion("kind", [
     /** The skills it names. Another one can have the same name by the time it runs. */
     skillIds: z.array(id),
   }),
+  /** Runs on the computer of the agent, exactly as it stands here. */
+  z.object({ kind: z.literal("command"), command: z.string() }),
 ]);
 export type RequestContent = z.infer<typeof requestContent>;
 
@@ -1061,6 +1129,8 @@ export const problemCode = z.enum([
   "skill_gone",
   "skill_pinned",
   "skill_refused",
+  "file_too_large",
+  "file_gone",
 ]);
 export type ProblemCode = z.infer<typeof problemCode>;
 /**

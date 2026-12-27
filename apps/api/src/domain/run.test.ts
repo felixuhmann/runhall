@@ -22,15 +22,15 @@ const JAY = "00000000-0000-4000-8000-000000000001";
 const MIRA = "00000000-0000-4000-8000-000000000002";
 const question = (text = "Why?", by = JAY): RunEvent => ({
   kind: "question",
-  content: { text, by, for: null, delegateTo: null, skills: [] },
+  content: { text, by, for: null, delegateTo: null, files: [], skills: [] },
 });
 const message = (text: string, by = JAY): RunEvent => ({
   kind: "message",
-  content: { id: "m", text, by, for: null, delegateTo: null, skills: [] },
+  content: { id: "m", text, by, for: null, delegateTo: null, files: [], skills: [] },
 });
 const note = (text: string, by: string, to: Array<string>): RunEvent => ({
   kind: "note",
-  content: { id: "n", text, by, for: null, to },
+  content: { id: "n", text, by, for: null, to, files: [] },
 });
 const continued = (text: string | null = null, claim = 1): RunEvent => ({
   kind: "continued",
@@ -38,6 +38,7 @@ const continued = (text: string | null = null, claim = 1): RunEvent => ({
     id: "c",
     text,
     delegateTo: null,
+    files: [],
     skills: [],
     reason: "worker_lost",
     claim,
@@ -159,7 +160,7 @@ const started = (name: string, version = 1) => ({
 });
 const asks = (text: string, ...skills: Array<ReturnType<typeof started>>): RunEvent => ({
   kind: "question",
-  content: { text, by: JAY, for: null, delegateTo: null, skills },
+  content: { text, by: JAY, for: null, delegateTo: null, skills, files: [] },
 });
 /** A step that loaded a skill, or one of its files. */
 const loads = (name: string, version = 1, file?: string) =>
@@ -293,7 +294,7 @@ describe("what the model gets", () => {
   it("has the text of a stopped run as the model's own, and Continue without words", () => {
     const events = saved(
       question(),
-      { kind: "stopped", content: { text: "The launch" } },
+      { kind: "stopped", content: { text: "The launch", command: null } },
       question("Shorter?"),
       continued(),
       continued("In French"),
@@ -305,6 +306,19 @@ describe("what the model gets", () => {
       { role: "user", content: "Continue.", position: 4 },
       { role: "user", content: "In French", position: 5 },
     ]);
+  });
+
+  it("says which command Stop ended, and what that had written", () => {
+    const command = { id: "2-1", command: "make", output: "half", isWaiting: false };
+    const after = (awaited: typeof command) =>
+      toMessages(saved(question(), { kind: "stopped", content: { text: "", command: awaited } }));
+    const [, note, ...rest] = after(command);
+    expect(rest).toEqual([]);
+    expect(note?.role).toBe("user");
+    expect(note?.content).toMatch(
+      /pressed Stop .* command 2-1\. The command was stopped\.\n\nhalf$/u,
+    );
+    expect(after({ ...command, isWaiting: true })[1]?.content).toContain("did not run");
   });
 });
 
@@ -368,14 +382,17 @@ const after = (handOffs: number, ...events: Array<RunEvent>) =>
 describe("words of another agent", () => {
   const RESEARCH = "00000000-0000-4000-8000-000000000003";
   const said = { id: "a", text: "June is ready.", by: RESEARCH, for: JAY };
-  const written: RunEvent = { kind: "message", content: { ...said, delegateTo: null, skills: [] } };
+  const written: RunEvent = {
+    kind: "message",
+    content: { ...said, delegateTo: null, files: [], skills: [] },
+  };
   const people = new Map([
     [JAY, "Jay"],
     [RESEARCH, "Research"],
   ]);
 
   it.each([false, true])("say whose they are and for whom it works (shared: %s)", (shared) => {
-    const left: RunEvent = { kind: "note", content: { ...said, to: [] } };
+    const left: RunEvent = { kind: "note", content: { ...said, to: [], files: [] } };
     const events = saved(question(), written, left);
     expect(toMessages(events, people, shared).slice(1)).toMatchObject(
       times(2, written).map(() => ({
@@ -611,7 +628,14 @@ describe("tool results saved after a step", () => {
     kind: "results",
     content: {
       done: [
-        { taskId: "one", agent: JAY, state: "complete", title: "Figures", text: "Sales rose." },
+        {
+          taskId: "one",
+          agent: JAY,
+          state: "complete",
+          title: "Figures",
+          text: "Sales rose.",
+          files: [],
+        },
       ],
       waiting: [],
     },

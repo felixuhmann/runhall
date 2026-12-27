@@ -48,7 +48,7 @@ async function describe(
 }
 
 /** Only for whoever can edit the agent. Its tools stay as they are until the transaction ends. */
-async function settings(records: WorkspaceRecords, agentId: string) {
+async function settings({ computers }: Runtime, records: WorkspaceRecords, agentId: string) {
   await records.agents.lockShared([agentId]);
   const agent = await records.agents.find(agentId);
   if (!agent) {
@@ -57,7 +57,7 @@ async function settings(records: WorkspaceRecords, agentId: string) {
   if (!agent.canEdit) {
     throw new Problem("forbidden");
   }
-  const choices = changeableTools();
+  const choices = changeableTools(computers !== null);
   const chosen = chosenTools.parse(agent.newest.tools);
   if (!chosen.length) {
     return choices;
@@ -105,36 +105,41 @@ export function skillServers(
 }
 
 export function listTools(
-  { database }: Runtime,
+  runtime: Runtime,
   actor: Actor,
   { workspaceId, agentId }: Target,
 ): Promise<Array<AgentTool>> {
-  return enter(database, { userId: actor.id, workspaceId, lock: "shared" }, async ({ records }) => {
-    const choices = await settings(records, agentId);
-    return describe(records, agentId, choices);
-  });
+  return enter(
+    runtime.database,
+    { userId: actor.id, workspaceId, lock: "shared" },
+    async ({ records }) => describe(records, agentId, await settings(runtime, records, agentId)),
+  );
 }
 
 /** Holds from the next step, also in runs under way. It is no part of a version. */
 export function setTool(
-  { database }: Runtime,
+  runtime: Runtime,
   actor: Actor,
   { workspaceId, agentId, tool }: Target & { tool: string },
   { rule, base }: { rule: ToolRule; base: ToolRule },
 ): Promise<Array<AgentTool>> {
-  return enter(database, { userId: actor.id, workspaceId, lock: "shared" }, async ({ records }) => {
-    const choices = await settings(records, agentId);
-    await records.toolRules.lock(agentId);
-    const now = (await describe(records, agentId, choices)).find((it) => it.tool === tool);
-    if (!now?.choices.includes(rule)) {
-      throw new Problem("invalid");
-    }
-    if (now.rule !== rule && now.rule !== base) {
-      throw new Problem("changed_elsewhere");
-    }
-    if (now.rule !== rule || now.grants.length > 0) {
-      await records.toolRules.set(actor.id, agentId, tool, rule);
-    }
-    return describe(records, agentId, choices);
-  });
+  return enter(
+    runtime.database,
+    { userId: actor.id, workspaceId, lock: "shared" },
+    async ({ records }) => {
+      const choices = await settings(runtime, records, agentId);
+      await records.toolRules.lock(agentId);
+      const now = (await describe(records, agentId, choices)).find((it) => it.tool === tool);
+      if (!now?.choices.includes(rule)) {
+        throw new Problem("invalid");
+      }
+      if (now.rule !== rule && now.rule !== base) {
+        throw new Problem("changed_elsewhere");
+      }
+      if (now.rule !== rule || now.grants.length > 0) {
+        await records.toolRules.set(actor.id, agentId, tool, rule);
+      }
+      return describe(records, agentId, choices);
+    },
+  );
 }

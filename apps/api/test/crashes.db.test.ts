@@ -217,7 +217,7 @@ it(
             await owner.ask(
               endpoints.ask,
               { workspaceId, conversationId },
-              { agentId, shared: true, question, skills: [] },
+              { agentId, shared: true, question, files: [], skills: [] },
             );
           }
           await vi.waitFor(
@@ -323,7 +323,7 @@ it(
       await owner.ask(
         endpoints.ask,
         { workspaceId, conversationId },
-        { skills: [], agentId, shared: true, question },
+        { files: [], skills: [], agentId, shared: true, question },
       );
       return conversationId;
     };

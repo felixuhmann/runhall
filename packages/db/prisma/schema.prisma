@@ -34,6 +34,8 @@ model Installation {
   id          Int      @id @default(1)
   adminId     String   @map("admin_id") @db.Uuid
   openSignUps Boolean  @default(false) @map("open_sign_ups")
+  /// Marks what belongs to this installation in Docker, where several can share one server.
+  dockerLabel String   @default(dbgenerated("gen_random_uuid()")) @map("docker_label") @db.Uuid
   claimedAt   DateTime @default(now()) @map("claimed_at") @db.Timestamptz(3)
 
   admin User @relation(fields: [adminId], references: [id], onDelete: Restrict)
@@ -118,6 +120,7 @@ model Workspace {
   agents      Agent[]
   skills      Skill[]
   servers     ToolServer[]
+  files       File[]
 
   @@unique([id, ownerId])
   @@map("workspace")
@@ -132,20 +135,21 @@ model Membership {
   workspace   Workspace        @relation("member", fields: [workspaceId], references: [id], onDelete: Cascade)
   user        User             @relation(fields: [userId], references: [id], onDelete: Restrict)
   /// The migration makes this key deferrable. A member can sign what they write.
-  actor     Actor            @relation(fields: [workspaceId, userId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
-  owns      Workspace?       @relation("owner")
-  invited   Invitation[]
-  reads     PageReader[]
-  readRoles ReadRoleMember[]
-  threads   Conversation[]
-  owned     ThreadOwner[]
-  seen      ThreadRead[]
-  agents    AgentShare[]
-  notes     PersonNote[]
-  grants    ToolGrant[]
-  skills    Skill[]
+  actor       Actor            @relation(fields: [workspaceId, userId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  owns        Workspace?       @relation("owner")
+  invited     Invitation[]
+  reads       PageReader[]
+  readRoles   ReadRoleMember[]
+  threads     Conversation[]
+  owned       ThreadOwner[]
+  seen        ThreadRead[]
+  agents      AgentShare[]
+  notes       PersonNote[]
+  grants      ToolGrant[]
+  skills      Skill[]
   connections Connection[]
   attempts    OAuthAttempt[]
+  computers   Computer[]
 
   @@id([workspaceId, userId])
   @@index([userId])
@@ -194,6 +198,7 @@ model Actor {
   grants       ToolGrant[]
   runs         Run[]
   notes        PersonNote[]
+  files        File[]
 
   @@id([workspaceId, id])
   @@unique([workspaceId, id, kind])
@@ -223,20 +228,21 @@ model Agent {
   learns      Boolean   @default(true)
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  workspace Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  actor     Actor           @relation("self", fields: [workspaceId, id, actorKind], references: [workspaceId, id, kind], onDelete: NoAction, onUpdate: NoAction)
-  creator   Actor           @relation("creator", fields: [workspaceId, createdBy], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
-  newest    AgentVersion    @relation("newest", fields: [workspaceId, id, version], references: [workspaceId, agentId, number], onDelete: NoAction, onUpdate: NoAction)
-  versions  AgentVersion[]  @relation("history")
-  shares    AgentShare[]
-  roles     AgentRole[]
-  threads   Conversation[]
-  notes     PersonNote[]
-  toolRules AgentToolRule[]
-  grants    ToolGrant[]
-  skills    Skill[]
+  workspace   Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  actor       Actor           @relation("self", fields: [workspaceId, id, actorKind], references: [workspaceId, id, kind], onDelete: NoAction, onUpdate: NoAction)
+  creator     Actor           @relation("creator", fields: [workspaceId, createdBy], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  newest      AgentVersion    @relation("newest", fields: [workspaceId, id, version], references: [workspaceId, agentId, number], onDelete: NoAction, onUpdate: NoAction)
+  versions    AgentVersion[]  @relation("history")
+  shares      AgentShare[]
+  roles       AgentRole[]
+  threads     Conversation[]
+  notes       PersonNote[]
+  toolRules   AgentToolRule[]
+  grants      ToolGrant[]
+  skills      Skill[]
   connections Connection[]
   attempts    OAuthAttempt[]
+  computers   Computer[]
 
   @@id([workspaceId, id])
   @@unique([workspaceId, id, actorKind])
@@ -590,6 +596,7 @@ model Conversation {
   grants   ToolGrant[]
   owners   ThreadOwner[]
   reads    ThreadRead[]
+  files    File[]
 
   @@id([workspaceId, id])
   // The workspace comes last. Else the database can take these for a thread by its key when it last
@@ -687,10 +694,10 @@ model Run {
 /// What happened in a conversation, in order. The application role can insert and read, and cannot
 /// change a row.
 model Event {
-  workspaceId    String   @map("workspace_id") @db.Uuid
-  conversationId String   @map("conversation_id") @db.Uuid
+  workspaceId    String                   @map("workspace_id") @db.Uuid
+  conversationId String                   @map("conversation_id") @db.Uuid
   position       Int
-  runId          String   @map("run_id") @db.Uuid
+  runId          String                   @map("run_id") @db.Uuid
   kind           String
   content        Json
   /// What people and agents wrote in it, for search and for agents that read the thread. Never what
@@ -699,7 +706,7 @@ model Event {
   /// Generated from how `words` begins, because PostgreSQL limits the size of an index entry, and
   /// from the names of the skills that someone started with them.
   search         Unsupported("tsvector")? @default(dbgenerated())
-  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdAt      DateTime                 @default(now()) @map("created_at") @db.Timestamptz(3)
 
   run Run @relation(fields: [workspaceId, conversationId, runId], references: [workspaceId, conversationId, id], onDelete: Cascade, onUpdate: NoAction)
 
@@ -845,9 +852,9 @@ model Request {
 /// Where a card shows: in the thread whose agent asked and in every thread that this one works for.
 /// The database adds the rows together with the request.
 model RequestThread {
-  workspaceId    String @map("workspace_id") @db.Uuid
-  requestId      String @map("request_id") @db.Uuid
-  conversationId String @map("conversation_id") @db.Uuid
+  workspaceId    String  @map("workspace_id") @db.Uuid
+  requestId      String  @map("request_id") @db.Uuid
+  conversationId String  @map("conversation_id") @db.Uuid
   /// The step in this thread that asked, or that handed over the work.
   step           Int
   /// Whether the work began here, so that the owners of this thread get the card in their inbox.
@@ -990,14 +997,18 @@ model SkillFile {
 }
 
 /// The version of a skill that a run has: of those switched on from its start, and of any other from
-/// the moment it is loaded. It keeps that version to its end. Insert-only.
+/// the moment it is loaded. It keeps that version to its end.
 model RunSkill {
-  workspaceId String  @map("workspace_id") @db.Uuid
-  runId       String  @map("run_id") @db.Uuid
-  skillId     String  @map("skill_id") @db.Uuid
+  workspaceId String    @map("workspace_id") @db.Uuid
+  runId       String    @map("run_id") @db.Uuid
+  skillId     String    @map("skill_id") @db.Uuid
   version     Int
   /// Whether it was switched on, so that the instructions of the run name it.
   listed      Boolean
+  /// Whether its instructions were loaded or started with `/`. Then the computer gets its files.
+  loaded      Boolean   @default(false)
+  /// When the home folder was made that has a copy of its files, like `copiedTo` of a file.
+  copiedTo    DateTime? @map("copied_to") @db.Timestamptz(3)
 
   run  Run          @relation(fields: [workspaceId, runId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
   /// The migration makes this key deferrable.
@@ -1063,4 +1074,67 @@ model OAuthAttempt {
 
   @@id([workspaceId, digest])
   @@map("oauth_attempt")
+}
+
+enum ComputerProblem {
+  docker_away
+  docker_slow
+  no_image
+  too_many_awake
+  failed
+  /// Its home folder is gone. It stays off until a person starts with an empty one.
+  lost
+
+  @@map("computer_problem")
+}
+
+/// The computer of a public agent, or that of one person with a private one. A container and a volume
+/// in Docker carry its ID. Whether it is awake is asked, never stored.
+model Computer {
+  workspaceId   String           @map("workspace_id") @db.Uuid
+  id            String           @default(uuid()) @db.Uuid
+  agentId       String           @map("agent_id") @db.Uuid
+  agentKind     AgentKind        @map("agent_kind")
+  /// Null for a public agent, whose computer everyone who can use it shares.
+  userId        String?          @map("user_id") @db.Uuid
+  /// When it got its home folder. A volume that is missing after that was lost.
+  homeCreatedAt DateTime?        @map("home_created_at") @db.Timestamptz(3)
+  /// Changes each time it wakes up.
+  port          Int?
+  /// Set from when a person asks to wake it up until a worker has done so or given up.
+  askedAt       DateTime?        @map("asked_at") @db.Timestamptz(3)
+  /// Why it did not wake up the last time.
+  problem       ComputerProblem?
+
+  agent  Agent       @relation(fields: [workspaceId, agentId, agentKind], references: [workspaceId, id, kind], onDelete: Cascade, onUpdate: NoAction)
+  person Membership? @relation(fields: [workspaceId, userId], references: [workspaceId, userId], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([workspaceId, id])
+  @@map("computer")
+}
+
+/// A file that someone sent with a message, or that an agent attached to its answer.
+model File {
+  workspaceId    String    @map("workspace_id") @db.Uuid
+  /// Chosen by whoever uploads it, so that repeating the request finds it.
+  id             String    @db.Uuid
+  /// Null until a message names it. Until then only whoever added it sees it.
+  conversationId String?   @map("conversation_id") @db.Uuid
+  /// Unique in its thread.
+  name           String
+  size           Int
+  content        Bytes
+  by             String    @db.Uuid
+  /// `homeCreatedAt` of the computer that has a copy.
+  copiedTo       DateTime? @map("copied_to") @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  /// Takes an unsent file along, which has no thread.
+  workspace    Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  conversation Conversation? @relation(fields: [workspaceId, conversationId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  author       Actor         @relation(fields: [workspaceId, by], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([workspaceId, id])
+  @@unique([workspaceId, conversationId, name])
+  @@map("file")
 }

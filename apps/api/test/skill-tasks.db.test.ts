@@ -39,7 +39,14 @@ const ask = async (
   mention?: { kind: "agent"; id: string },
 ) => {
   const target = { workspaceId, conversationId: randomUUID() };
-  await jay.ask(endpoints.ask, target, { agentId, shared: false, question, skills, mention });
+  await jay.ask(endpoints.ask, target, {
+    agentId,
+    shared: false,
+    question,
+    files: [],
+    skills,
+    mention,
+  });
   return target;
 };
 
@@ -114,7 +121,7 @@ it("a run that reports wake has the skills its request started with, in the same
     await mira.ask(endpoints.archiveSkill, team, null);
     // What someone writes next is a request of its own, and it ends before the reports arrive.
     const next = `Next ${tag}. ${script("Calls", load(listed))}`;
-    await jay.ask(endpoints.say, target, { id: randomUUID(), text: next, skills: [] });
+    await jay.ask(endpoints.say, target, { id: randomUUID(), text: next, files: [], skills: [] });
     const { events } = await untilRun(jay, target, "complete");
     expect(events.at(-1)).toMatchObject({ text: expect.stringContaining("Second method") });
   } finally {
@@ -152,7 +159,7 @@ it("one message hands over with @ and starts a skill with /, also as a follow-up
   const finance = await addAgent(jay, workspaceId, model, [], "private", "Finance " + tag);
   const lead = await addAgent(jay, workspaceId, model);
   const mention = { kind: "agent" as const, id: finance };
-  const said = { delegateTo: finance, skills: [{ id: skillId, name, version: 1 }] };
+  const said = { delegateTo: finance, files: [], skills: [{ id: skillId, name, version: 1 }] };
 
   const look = script("Calls", delegate("Look", finance));
   const question = `@Finance ${tag} /${name} for June. ${look}`;
@@ -170,7 +177,13 @@ it("one message hands over with @ and starts a skill with /, also as a follow-up
   }
 
   const text = `@Finance ${tag} /${name} for July`;
-  await jay.ask(endpoints.say, target, { id: randomUUID(), text, skills: [skillId], mention });
+  await jay.ask(endpoints.say, target, {
+    id: randomUUID(),
+    text,
+    files: [],
+    skills: [skillId],
+    mention,
+  });
   const { events } = await untilRun(jay, target, "complete");
   expect(events.find((event) => "text" in event && event.text === text)).toMatchObject(said);
 });

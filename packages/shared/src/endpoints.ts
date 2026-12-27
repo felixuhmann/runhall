@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { computer, threadFile } from "./computer-contracts.ts";
 import {
   agent,
   agentSummary,
@@ -16,6 +17,7 @@ import {
   budget,
   changeRoleInput,
   completeInput,
+  commandNow,
   conversation,
   conversationList,
   conversationsInput,
@@ -124,10 +126,13 @@ const workspacePath = "/api/workspaces/:workspaceId";
 const pagePath = `${workspacePath}/pages/:pageId` as const;
 const readRolePath = `${workspacePath}/roles/:roleId` as const;
 const conversationPath = `${workspacePath}/conversations/:conversationId` as const;
+const commandPath = `${conversationPath}/commands/:commandId` as const;
 const requestPath = `${workspacePath}/requests/:requestId` as const;
 const agentPath = `${workspacePath}/agents/:agentId` as const;
 const skillPath = `${workspacePath}/skills/:skillId` as const;
 const serverPath = `${workspacePath}/tool-servers/:serverId` as const;
+const computerPath = `${agentPath}/computer` as const;
+const filePath = `${workspacePath}/files/:fileId` as const;
 const connectionPath = `${workspacePath}/models/:connectionId` as const;
 
 /**
@@ -659,11 +664,12 @@ export const endpoints = {
   },
   /**
    * The client picks the ID, so repeating the request returns the same conversation. Repeating it
-   * with another question or agent answers `already_created`. Answers `skill_gone` when a skill it
-   * starts is archived or not for this agent. Answers `invalid` for a shared thread
-   * with anything but a public agent, `no_model` when it names none
-   * and the owner picked no default, `model_removed` when the one it names is gone or the agent has
-   * none, and `budget_used_up` when the workspace has used what the owner allows in a month.
+   * with another question, files or agent answers `already_created`. Answers `skill_gone` when a
+   * skill it starts is archived or not for this agent, `file_gone` when a file was deleted before it
+   * was sent, `invalid` for a shared thread with anything but a public agent, `no_model` when it
+   * names none and the owner picked no default, `model_removed` when the one it names is gone or the
+   * agent has none, and `budget_used_up` when the workspace has used what the owner allows in a
+   * month.
    */
   ask: { method: "PUT", path: conversationPath, input: askInput, output: conversation },
   conversation: { method: "GET", path: conversationPath, input: nothing, output: conversation },
@@ -691,9 +697,10 @@ export const endpoints = {
    * Adds to a run that is under way, continues one that is paused, and asks a follow-up when the
    * last one has ended. In a shared thread, text that begins with @ and the name of someone in the
    * workspace is for them. It starts and continues nothing, and the agent reads it with the next
-   * message. Repeating the request does it once. Repeating it with another text answers
-   * `already_created`. Continuing and following up refuse like `ask`, and with `model_removed` as
-   * long as the thread has no model. Answers `skill_gone` like `ask`. A model other than the thread's answers `changed_elsewhere`.
+   * message. Repeating the request does it once. Repeating it with another text or files answers
+   * `already_created`, and a file that is gone answers `file_gone`. Continuing and following up
+   * refuse like `ask`, and with `model_removed` as long as the thread has no model. Answers
+   * `skill_gone` like `ask`. A model other than the thread's answers `changed_elsewhere`.
    */
   say: {
     method: "POST",
@@ -759,6 +766,15 @@ export const endpoints = {
     input: stopInput,
     output: conversation,
   },
+  /** Asks the computer how a command stands. `commandId` is the `id` in its change. */
+  command: { method: "GET", path: commandPath, input: nothing, output: commandNow },
+  /** Ends one command and nothing else, for everyone who sees the thread. */
+  stopCommand: {
+    method: "POST",
+    path: `${commandPath}/stop`,
+    input: nothing,
+    output: commandNow,
+  },
 
   modelSettings: {
     method: "GET",
@@ -814,6 +830,32 @@ export const endpoints = {
     input: z.object({ budget: budget.nullable() }),
     output: modelSettings,
   },
+
+  /** The one the caller works on with this agent: their own with a private one, else the agent's. */
+  computer: { method: "GET", path: computerPath, input: nothing, output: computer },
+  /** Asks a worker. Repeating this while it wakes up changes nothing. */
+  wakeComputer: {
+    method: "POST",
+    path: `${computerPath}/wake`,
+    input: nothing,
+    output: computer,
+  },
+  /** Gives a lost computer an empty home folder and wakes it up. Changes nothing for any other. */
+  resetComputer: {
+    method: "POST",
+    path: `${computerPath}/reset`,
+    input: nothing,
+    output: computer,
+  },
+  /**
+   * The body is the file itself, and `FILE_NAME_HEADER` has its name. The client picks the ID, so
+   * repeating the request returns the same file. Only the caller sees it until it is sent with a
+   * message, and after a day without that it is deleted. Answers `file_too_large` above
+   * `FILE_SIZE_LIMIT`.
+   */
+  uploadFile: { method: "PUT", path: filePath, input: nothing, output: threadFile },
+  /** Always a download with the bytes of the file, never a page of this origin. */
+  downloadFile: { method: "GET", path: filePath, input: nothing, output: z.unknown() },
 
   /** Works signed out. The token travels in the body to stay out of server logs. */
   previewInvitation: {

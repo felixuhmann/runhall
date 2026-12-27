@@ -83,7 +83,7 @@ async function start(
   { shared = true, question = "Who gets paid?" } = {},
 ): Promise<Target> {
   const target = { workspaceId, conversationId: randomUUID() };
-  await asker.ask(endpoints.ask, target, { skills: [], agentId, shared, question });
+  await asker.ask(endpoints.ask, target, { files: [], skills: [], agentId, shared, question });
   return target;
 }
 
@@ -562,7 +562,12 @@ describe.concurrent("two people at the same moment", () => {
     const answers = await together(target, [
       () => mira.call(endpoints.organize, target, { action: "settle", base }),
       () =>
-        jay.call(endpoints.say, target, { skills: [], id: randomUUID(), text: "One more thing" }),
+        jay.call(endpoints.say, target, {
+          files: [],
+          skills: [],
+          id: randomUUID(),
+          text: "One more thing",
+        }),
     ]);
     expect(answers[1]?.[0]).toBe(200);
     await expect(placeOf(alex, at, target)).resolves.toEqual({ kind: "active" });

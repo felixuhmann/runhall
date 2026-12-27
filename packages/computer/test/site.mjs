@@ -1,0 +1,141 @@
+// A website inside the computer, because a computer reaches no private address outside itself.
+import { createServer } from "node:http";
+
+const page = (body) => `<!doctype html><meta charset="utf-8"><title>Test site</title>
+<style>* { font-size: 20px } p { margin: 6px }</style>${body}
+<p id="places"></p>
+<script>
+  setInterval(() => {
+    const found = {};
+    for (const element of document.querySelectorAll("[id]:not(p)")) {
+      const { x, y, width, height } = element.getBoundingClientRect();
+      found[element.id] = [
+        Math.round(screenX + x + width / 2),
+        Math.round(screenY + outerHeight - innerHeight + y + height / 2),
+      ];
+    }
+    document.querySelector("#places").textContent = "PLACES " + JSON.stringify(found);
+  }, 100);
+</script>`;
+
+// Only its type tells that “Word” is a password, and only its name that “PIN” is a secret.
+const signIn = `<form action="/welcome">
+  <p><label>User <input id="user" name="user" autofocus></label></p>
+  <p><label>PIN <input id="pin" name="pin"></label></p>
+  <p><label>Word <input id="word" name="word" type="password"></label>
+  <button id="show" type="button" onclick="word.type='text'">Show</button></p>
+  <p><button id="send">Sign in</button></p>
+</form>`;
+
+const pages = {
+  "/": () => page(`<h1>Größe 你好 😀</h1><a href="/form">Form</a>`),
+  "/sign-in": () => page(signIn),
+  "/form": () =>
+    page(`<p><label>Customer <input id="customer" autofocus></label></p>
+      <p><label>Country <select id="country"><option>Austria</option><option>Italy</option></select></label></p>
+      <p><label><input id="agree" type="checkbox"> Agree</label></p>
+      <p><button id="save" onclick="result.textContent='Saved ' + customer.value">Save</button>
+      <button id="ask" onclick="result.textContent = confirm('Delete it?') ? 'Deleted' : 'Kept'">Delete</button>
+      <button id="count" onclick="clicks.textContent = 'Clicks ' + (window.n = (window.n ?? 0) + 1)">Count</button>
+      <a id="more" href="/" target="_blank">More</a>
+      <a id="file" href="/report.txt">Report</a></p>
+      <p id="clicks"></p><p id="result">Nothing yet</p><div id="shadow"></div>
+      <script>
+        shadow.attachShadow({ mode: "open" }).innerHTML =
+          '<label>Hidden secret <input type="password" value="in-the-shadow"></label>';
+      </script>`),
+  "/shadow": () =>
+    page(`<div id="shadow"></div><script>
+      shadow.attachShadow({ mode: "open" }).innerHTML =
+        '<label>Word <input type="password"></label><button>Show</button>';
+      shadow.shadowRoot.querySelector("button").onclick = () => {
+        shadow.shadowRoot.querySelector("input").type = "text";
+      };
+    </script>`),
+  "/frames": () =>
+    page(
+      `<iframe id="frame" src="http://localhost:8000/sign-in" width="900" height="300"></iframe>`,
+    ),
+  "/drag": () =>
+    page(`<button id="start" onmousedown="window.held = true">Start</button>
+    <button id="end" style="margin-left:200px" onmouseup="if (window.held) this.textContent='Moved'">Here</button>`),
+  "/codes": () =>
+    page(`<label>Code <input id="code"></label>
+    <label>Number <input id="number" autocomplete="ONE-TIME-CODE"></label>
+    <label>Kartennummer <input id="card"></label>
+    <label>Postal code <input id="postal"></label>
+    <button id="submit" onclick="this.textContent='Sent ' + code.value">Confirm</button>`),
+  "/choose": () =>
+    page(`<input type="file" id="file" hidden><button onclick="file.click()">Choose</button>
+    <button onclick="this.textContent='Ready'">Continue</button>`),
+  "/frozen": () =>
+    page(`<input autofocus onkeydown="navigator.sendBeacon('/frozen-key');while(true){}">`),
+  "/ticker": () =>
+    page(`<button onclick="this.textContent='Done'">Go</button>
+    <iframe id="ticker" src="/"></iframe><script>setInterval(()=>ticker.src="/?t="+Date.now(),250)</script>`),
+  "/files": () =>
+    page(
+      `<a href="/slow.bin">Slow</a><a href="/large.bin">Large</a><a href="/endless.bin">Endless</a>`,
+    ),
+  "/long": () =>
+    page(
+      `<button onclick="this.textContent='Done'">First</button><ul>${Array.from({ length: 2000 }, (_, i) => `<li>Row ${i}</li>`).join("")}</ul>`,
+    ),
+  "/invented": () =>
+    page(`<script>
+      for (const name of Object.getOwnPropertyNames(window).filter((key) => /^_[0-9a-f]{16}$/.test(key))) {
+        window[name]({ kind: "launch", target: { role: "a", name: "b" } });
+        window[name]({ kind: "type", isPassword: true, value: "leaked", target: { role: "a", name: "b" } });
+        window[name]({ kind: "type", value: "x".repeat(9000), target: { role: "a", name: "n".repeat(9000) } });
+      }
+    </script>`),
+};
+
+let frozen = false;
+createServer((request, response) => {
+  const { pathname, search, searchParams } = new URL(request.url, "http://site");
+  const cookies = request.headers.cookie ?? "";
+  if (pathname === "/frozen-key") {
+    if (request.method === "POST") {
+      frozen = true;
+    }
+    return response.end(String(frozen));
+  }
+  if (pathname.endsWith(".bin")) {
+    response.writeHead(200, {
+      "content-disposition": "attachment",
+      "content-type": "application/octet-stream",
+    });
+    response.write(Buffer.alloc(1024));
+    if (pathname === "/endless.bin") {
+      return;
+    }
+    return setTimeout(
+      () => response.end(Buffer.alloc(3 * 1024 * 1024)),
+      pathname === "/slow.bin" ? 6000 : 500,
+    );
+  }
+  if (pathname === "/slow") {
+    response.writeHead(200, { "content-type": "text/html" });
+    response.write("<title>Opening</title>");
+    return setTimeout(() => response.end(page("<p>Finished</p>")), 1200);
+  }
+  if (pathname === "/report.txt") {
+    response.setHeader("content-disposition", "attachment");
+    return response.end("report");
+  }
+  response.setHeader("content-type", "text/html");
+  if (pathname === "/welcome") {
+    if (
+      !search ||
+      (searchParams.get("user") === "mira" && searchParams.get("word") === "hunter2")
+    ) {
+      response.setHeader("set-cookie", ["session=1", "dated=1; max-age=86400"]);
+    }
+    return response.end(page(`<h1>Welcome</h1><a href="/account${search}">Account</a>`));
+  }
+  if (pathname === "/account") {
+    return response.end(page(`<h1>Cookies: ${cookies || "none"}</h1>`));
+  }
+  return response.end(pages[pathname]?.() ?? "");
+}).listen(8000);

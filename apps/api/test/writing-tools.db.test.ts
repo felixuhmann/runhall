@@ -83,7 +83,13 @@ type AgentTarget = Awaited<ReturnType<typeof team>>["agent"];
 
 async function start(asker: Person, { workspaceId, agentId }: AgentTarget, question: string) {
   const target = { workspaceId, conversationId: randomUUID() };
-  await asker.ask(endpoints.ask, target, { skills: [], agentId, shared: true, question });
+  await asker.ask(endpoints.ask, target, {
+    files: [],
+    skills: [],
+    agentId,
+    shared: true,
+    question,
+  });
   await untilRun(asker, target, "complete");
   return target;
 }
@@ -456,6 +462,7 @@ describe("clearing a note", () => {
     const target = { workspaceId, conversationId: randomUUID() };
     const call = script(question, [add("Quokka two")]);
     await jay.ask(endpoints.ask, target, {
+      files: [],
       skills: [],
       agentId: agent.agentId,
       shared: true,
@@ -483,7 +490,7 @@ describe("clearing a note", () => {
       await jay.ask(endpoints.saveNote, agent, { text: wish, baseRevision: 0 });
       const target = { workspaceId, conversationId: randomUUID() };
       const question = script("Miss", [remember({ old: "None", new: "" })]);
-      await jay.ask(endpoints.ask, target, { agentId, shared, question, skills: [] });
+      await jay.ask(endpoints.ask, target, { agentId, shared, question, files: [], skills: [] });
       await untilRun(jay, target, "complete");
       expect(await keptIn(agent)).toContain(wish);
       return { agent, target, holdFinance };

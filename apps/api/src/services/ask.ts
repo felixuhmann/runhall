@@ -15,6 +15,7 @@ import { jobOf } from "../domain/agent.ts";
 import { namedIn, resultsIn, toScreen, usedBy } from "../domain/run.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { agentFor } from "./agents.ts";
+import { filesToSend, isSameFiles } from "./files.ts";
 import { enter } from "./gate.ts";
 import type { Entry } from "./gate.ts";
 import { closeQuestions, visibleRequests } from "./requests.ts";
@@ -180,7 +181,7 @@ export async function ask(
   runtime: Runtime,
   actor: Actor,
   { workspaceId, conversationId }: Target,
-  { agentId, shared, question, skills, model, mention }: AskInput,
+  { agentId, shared, question, files, skills, model, mention }: AskInput,
 ): Promise<Conversation> {
   const { database } = runtime;
   const request = { userId: actor.id, workspaceId };
@@ -220,6 +221,7 @@ export async function ask(
           current && agentId ? { id: agentId, kind: current.kind } : null,
         );
       }
+      const sent = await filesToSend(records, actor.id, conversationId, files);
       const isAsked = await runs.ask(
         { userId: actor.id, version: current?.number ?? null },
         { conversationId, runId: randomUUID() },
@@ -227,6 +229,7 @@ export async function ask(
           agent: current && agentId ? { id: agentId, kind: current.kind } : null,
           isShared: shared,
           question,
+          files: sent,
           delegateTo: handOff(mention),
           skillIds: skills,
           note: recipients.length > 0 ? { id: randomUUID(), to: recipients } : null,
@@ -236,6 +239,7 @@ export async function ask(
       if (!isAsked) {
         throw new Problem("model_removed");
       }
+      await records.files.send(conversationId, sent);
     }
     const conversation = await describe(records, conversationId);
     const [first] = conversation.events;
@@ -246,6 +250,7 @@ export async function ask(
       (mention?.kind === "person" && (first.kind !== "note" || !first.to.includes(mention.id))) ||
       first.text !== question ||
       first.by !== actor.id ||
+      !isSameFiles(first.files, files) ||
       conversation.shared !== shared ||
       (conversation.agent?.id ?? null) !== agentId
     ) {
@@ -306,7 +311,7 @@ export async function say(
   runtime: Runtime,
   actor: Actor,
   { workspaceId, conversationId }: Target,
-  { id, text, skills, model, mention }: SayInput,
+  { id, text, files, skills, model, mention }: SayInput,
 ): Promise<Conversation> {
   const { database } = runtime;
   const request = { userId: actor.id, workspaceId };
@@ -322,9 +327,10 @@ export async function say(
     const said = await runs.said(conversationId, id);
     if (
       said &&
-      (!("by" in said.content && "text" in said.content) ||
+      (!("by" in said.content && "text" in said.content && "files" in said.content) ||
         said.content.by !== actor.id ||
         said.content.text !== text ||
+        !isSameFiles(said.content.files, files) ||
         (said.kind === "note") !== (mention?.kind === "person") ||
         ("delegateTo" in said.content ? said.content.delegateTo : null) !== handOff(mention) ||
         (mention?.kind === "person" &&
@@ -332,6 +338,8 @@ export async function say(
     ) {
       throw new Problem("already_created");
     }
+    const sent = said ? [] : await filesToSend(records, actor.id, conversationId, files);
+    await records.files.send(conversationId, sent);
     const thread = await runs.thread(conversationId);
     const to = await addressed(
       records,
@@ -342,7 +350,10 @@ export async function say(
     );
     if (text !== null && to.length > 0) {
       if (!said) {
-        await runs.addNote({ conversationId, runId }, { id, text, by: actor.id, for: null, to });
+        await runs.addNote(
+          { conversationId, runId },
+          { id, text, by: actor.id, for: null, to, files: sent },
+        );
       }
       return describe(records, conversationId);
     }
@@ -362,7 +373,14 @@ export async function say(
       if (words.text !== null) {
         await closeQuestions(records, { conversationId, runId });
       }
-      await continuePaused(runtime, entry, conversationId, run, { ...words, by: actor.id }, model);
+      await continuePaused(
+        runtime,
+        entry,
+        conversationId,
+        run,
+        { ...words, by: actor.id, files: sent },
+        model,
+      );
     } else if (!said && text !== null) {
       await closeQuestions(records, { conversationId, runId });
       if (isUnderWay(status)) {
@@ -379,6 +397,7 @@ export async function say(
             for: null,
             delegateTo: handOff(mention),
             skillIds: skills,
+            files: sent,
           },
         );
       } else {
@@ -390,7 +409,7 @@ export async function say(
           runs.followUp(
             { userId: actor.id, version },
             { conversationId, runId: randomUUID() },
-            { id, text, delegateTo: handOff(mention), skillIds: skills },
+            { id, text, delegateTo: handOff(mention), skillIds: skills, files: sent },
             edge && !edge.endedAt ? run.requestId : undefined,
           ),
         );
@@ -499,6 +518,7 @@ export async function continueTask(
         delegateTo: null,
         skillIds: [],
         by: actor.id,
+        files: [],
       };
       await records.asThreadReader(id, () => continuePaused(runtime, entry, id, run, words));
     }

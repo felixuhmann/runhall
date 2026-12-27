@@ -298,6 +298,7 @@ test("the list marks what goes on, shows more and fits a narrow screen", async (
       agentId: null,
       shared: false,
       question,
+      files: [],
       skills: [],
     });
     return target;
@@ -325,6 +326,7 @@ test("the list marks what goes on, shows more and fits a narrow screen", async (
   await callApi(page, endpoints.say, oldest, {
     id: crypto.randomUUID(),
     text: "And now?",
+    files: [],
     skills: [],
   });
   await page.getByRole("button", { name: "Show more" }).click();

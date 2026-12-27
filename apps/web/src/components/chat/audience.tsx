@@ -13,6 +13,9 @@ const choices = {
   alone: { label: "Only me", icon: Lock },
 };
 
+const SHARED_COMPUTER =
+  "Everyone who uses this agent shares its computer, including files copied there.";
+
 const keyOf = (isShared: boolean) => (isShared ? "shared" : "alone");
 
 /** Who sees a thread with a public agent. It is chosen with the first message and stays. */
@@ -23,7 +26,7 @@ export function Audience({ isShared }: { isShared: boolean }) {
       title={
         isShared
           ? "Everyone who can use this agent sees this thread and can write in it."
-          : "Only you see this thread."
+          : `Only you see this thread. ${SHARED_COMPUTER}`
       }
       className="flex h-7 shrink-0 items-center gap-1 rounded-full px-2.5 text-[0.8rem] text-muted-foreground"
     >
@@ -81,7 +84,7 @@ export function AudiencePicker({
               Only me
               <span className="text-xs text-muted-foreground">
                 Nobody else sees the thread, not even the owner. {agent} reads the same pages as in
-                a shared one.
+                a shared one. {SHARED_COMPUTER}
               </span>
             </span>
           </DropdownMenuRadioItem>

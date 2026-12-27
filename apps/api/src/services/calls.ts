@@ -171,6 +171,17 @@ const isAsShown = (card: Card, shown: Pick<Due, "title" | "content" | "plan">) =
   (!card.plan || isSame(approvedPlan.parse(shown.plan), card.plan)) &&
   isDeepStrictEqual(requestContent.parse(card.content), requestContent.parse(shown.content));
 
+/** Says why the call cannot do anything, instead of a card too. */
+const answering = (output: string): Write => ({
+  kind: "write",
+  exclusive: false,
+  into: null,
+  agentIds: [],
+  savesAgent: false,
+  card: async () => output,
+  run: async () => ({ output, isDone: false }),
+});
+
 const refuse = (output: string): Answer => ({ kind: "made", output, isDone: false, hasRun: false });
 
 /** Runs an allowed call, or says why it does not run. */
@@ -207,6 +218,7 @@ async function runDue(
 
 type Answer = Outcome & { kind: "made"; hasRun: boolean };
 const unknown: Answer = { kind: "made", output: UNKNOWN, isDone: false, hasRun: true };
+const NO_REPLY = { text: "", lookups: [], doing: null, command: null };
 
 /** A call and an approved card have different receipts. Both share the dispatch boundary. */
 async function settleOne(
@@ -216,13 +228,25 @@ async function settleOne(
   connected: Connected | undefined,
 ) {
   const { runtime, reader, job, claim, signal } = context;
-  const { step, toolCallId, input } = item;
+  const { step, call, toolCallId, input } = item;
   const approved = item.kind === "approved";
   const tool = approved ? item.tool : item.toolName;
   const version = approved ? item.run.agentVersion : context.version;
-  const write = connected
+  const planned = connected
     ? connectedCall(connected, input, claim, version)
     : prepareWrite(context, tool, input);
+  const missing =
+    planned?.kind === "write" && planned.bring
+      ? await planned.bring({ ...context, step, call }).catch((error: unknown) => {
+          // Nothing is done below once the run is lost.
+          if (signal.aborted) {
+            return null;
+          }
+          throw error;
+        })
+      : null;
+  const write = missing === null ? planned : answering(missing);
+  const repeats = write?.kind === "outside" && write.repeats;
   const state = (records: WorkspaceRecords) =>
     records.runs.callState(job.conversationId, item, approved);
 
@@ -232,12 +256,15 @@ async function settleOne(
     afterStop = false,
   ) {
     if (item.kind === "approved") {
-      const { id: requestId, call, decidedBy: by } = item;
-      if (
-        !by ||
-        answer.kind !== "made" ||
-        !(await requests.finish(requestId, answer.output, answer.isDone, afterStop))
-      ) {
+      const { id: requestId, decidedBy: by } = item;
+      if (!by || answer.kind !== "made") {
+        throw new Error("An allowed call needs an answer for its card");
+      }
+      if (!(await requests.finish(requestId, answer.output, answer.isDone, afterStop))) {
+        // Stop already wrote how the command that the run waited for ended.
+        if (afterStop) {
+          return;
+        }
         throw new Error("An allowed call was handled twice");
       }
       await runs.append(claim, {
@@ -293,10 +320,15 @@ async function settleOne(
           return "saved" as const;
         }
         if (prior === "sent") {
+          if (write?.kind === "outside" && write.repeats) {
+            return mark
+              ? ("sent" as const)
+              : { write, sent: await records.runs.sent(job.conversationId, item) };
+          }
           await save(records, unknown);
           return "saved" as const;
         }
-        const entered = { ...context, records, run, step, toolCallId };
+        const entered = { ...context, records, run, step, call, toolCallId };
         const next = approved
           ? await runDue(entered, item, write)
           : await settle(entered, item, write, connected);
@@ -305,7 +337,7 @@ async function settleOne(
           return "saved" as const;
         }
         if (!mark) {
-          return next;
+          return { write: next, sent: null };
         }
         if (mark.check && !(await mark.check(entered))) {
           await save(records, refuse(DIFFERS));
@@ -329,11 +361,18 @@ async function settleOne(
   }
   let marked: "lost" | "sent" | "saved" | undefined;
   let attempted = false;
-  const answer = await action
+  const { sent } = action;
+  const answer = await action.write
     .send({
       ...context,
       step,
+      call,
       toolCallId,
+      sent,
+      show: (command) =>
+        enterAs(runtime.database, job.workspaceId, reader, ({ records }) =>
+          records.runs.saveDraft(claim, { ...NO_REPLY, command }),
+        ),
       markSent: async (detail, check) => {
         if (attempted) {
           return false;
@@ -348,20 +387,27 @@ async function settleOne(
       },
     })
     .catch((error: unknown) => {
-      if (marked !== "sent") {
-        throw error;
+      if (marked === "sent" && !repeats) {
+        return unknown;
       }
-      return unknown;
+      if (signal.aborted) {
+        return null;
+      }
+      throw error;
     });
   if (marked === "lost" || marked === "saved") {
     return marked === "saved";
   }
+  if (!answer) {
+    return false;
+  }
+  const hasRun = marked === "sent" || sent !== null;
   // A real answer can arrive after Stop or takeover. The first receipt wins under the thread lock.
   return enterAs(runtime.database, job.workspaceId, reader, async ({ records }) => {
     const run = await records.runs.hold(job.conversationId);
     const held =
       !!run && run.id === job.runId && run.claim === claim.claim && run.status === "running";
-    if (run && (marked === "sent" || held)) {
+    if (run && (hasRun || held)) {
       const done = (await state(records)) === "done";
       // Only the original sender may follow Stop's unknown receipt with the actual reply.
       const late =
@@ -373,7 +419,8 @@ async function settleOne(
         answer.output !== UNKNOWN &&
         connectedResult.safeParse(answer.output).data?.status !== "unknown";
       if (!done || late) {
-        await save(records, { ...answer, kind: "made", hasRun: marked === "sent" }, late);
+        await save(records, { ...answer, kind: "made", hasRun }, late);
+        await records.runs.saveDraft(claim, NO_REPLY);
       }
     }
     return held;

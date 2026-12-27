@@ -1,4 +1,4 @@
-import { endpoints, uuid } from "@company/shared";
+import { endpoints, FILE_NAME_HEADER, uuid } from "@company/shared";
 import type { PathParam } from "@company/shared";
 import type { Context, Hono, MiddlewareHandler } from "hono";
 import { streamSSE } from "hono/streaming";
@@ -39,8 +39,11 @@ import {
 } from "../services/connections.ts";
 import { changeAccount } from "../services/tool-accounts.ts";
 import { callbackPath } from "../services/tool-oauth.ts";
+import { readCommand, stopCommand } from "../services/computer-commands.ts";
+import { readComputer, resetComputer, wakeComputer } from "../services/computers.ts";
 import { logFailure } from "../services/failure-log.ts";
 import { markRead, readInbox, readRequest } from "../services/inbox.ts";
+import { downloadFile, uploadFile } from "../services/files.ts";
 import { editInstallation, signUpsOn } from "../services/installation.ts";
 import { undoLesson } from "../services/undo.ts";
 import { acceptInvitation, previewInvitation, signUpInvited } from "../services/joining.ts";
@@ -138,7 +141,7 @@ const countingNumber = z.string().regex(/^[1-9]\d{0,8}$/u);
 /** The names in a path that stand for a counting number. All others stand for an ID. */
 const numbers = new Set(["revision", "position", "number"]);
 /** The service knows which names there are. */
-const names = new Set(["tool"]);
+const names = new Set(["tool", "commandId"]);
 const schemaOf = (param: string) =>
   numbers.has(param) ? countingNumber : names.has(param) ? z.string() : uuid;
 
@@ -178,6 +181,14 @@ async function readCall<Path extends string, Input extends z.ZodType>(
     }),
   );
   return { input, params, signal: c.req.raw.signal };
+}
+
+function decodeName(header: string | undefined): string {
+  try {
+    return parse(z.string().min(1), decodeURIComponent(header ?? ""));
+  } catch {
+    throw new Problem("invalid");
+  }
 }
 
 interface Guards {
@@ -506,6 +517,32 @@ export function registerRoutes(
     undoLesson(runtime, actor, params, Number(params.position)),
   );
   signedIn(endpoints.stopRun, (actor, { input, params }) => stopRun(runtime, actor, params, input));
+  signedIn(endpoints.command, (actor, { params }) => readCommand(runtime, actor, params));
+  signedIn(endpoints.stopCommand, (actor, { params }) => stopCommand(runtime, actor, params));
+  signedIn(endpoints.computer, (actor, { params }) => readComputer(runtime, actor, params));
+  signedIn(endpoints.wakeComputer, (actor, { params }) => wakeComputer(runtime, actor, params));
+  signedIn(endpoints.resetComputer, (actor, { params }) => resetComputer(runtime, actor, params));
+
+  const { uploadFile: upload, downloadFile: download } = endpoints;
+  app.on(upload.method, upload.path, authenticate, async (c) => {
+    const { params } = await readCall<typeof upload.path, z.ZodNull>(c, upload.input);
+    const name = decodeName(c.req.header(FILE_NAME_HEADER));
+    const content = new Uint8Array(await c.req.arrayBuffer());
+    return c.json(await uploadFile(runtime, c.get("actor"), params, { name, content }));
+  });
+  app.on(download.method, download.path, authenticate, async (c) => {
+    const { params } = await readCall<typeof download.path, z.ZodNull>(c, download.input);
+    const { disposition, content } = await downloadFile(runtime, c.get("actor"), params);
+    // A file can hold a page with scripts. No browser shows this as one, whatever is in it.
+    return c.body(content, 200, {
+      "content-type": "application/octet-stream",
+      "content-disposition": disposition,
+      "x-content-type-options": "nosniff",
+      "content-security-policy": "sandbox",
+      "cache-control": "private, no-store",
+    });
+  });
+
   const { conversationStream } = endpoints;
   app.on(conversationStream.method, conversationStream.path, authenticate, async (c) => {
     const { params } = await readCall<typeof conversationStream.path, z.ZodNull>(
