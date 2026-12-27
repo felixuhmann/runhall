@@ -13,7 +13,7 @@ import {
   Users,
 } from "lucide-react";
 import { useId, useLayoutEffect, useRef } from "react";
-import type { ReactNode, RefObject } from "react";
+import type { FocusEvent, ReactNode } from "react";
 import { Link, useMatch } from "react-router";
 import { ModelIcon } from "@/components/model-icon";
 import type { ThreadForm } from "@/components/thread-forms";
@@ -58,8 +58,7 @@ export function ThreadRow({
 }) {
   const organize = useOrganize(workspaceId);
   const isOpen = useMatch(to) !== null;
-  const row = useRef<HTMLLIElement>(null);
-  useHandOverFocus(row);
+  const handingOver = useHandOverFocus();
   const id = useId();
   const { agent, shared, starter, at, place, model } = thread;
   const name = nameOf(thread);
@@ -79,7 +78,7 @@ export function ThreadRow({
   );
   return (
     <li
-      ref={row}
+      {...handingOver}
       data-thread={thread.id}
       className={cn("group/thread relative", organize.isPending && "opacity-50")}
     >
@@ -351,16 +350,28 @@ function Actions({
 
 /**
  * When a row with the focus goes away, the one after it gets the focus, or else the one before, or
- * else the whole list.
+ * else the whole list. A menu of the row keeps the focus until it has faded out, which can take
+ * longer than the change that was chosen in it.
  */
-function useHandOverFocus(row: RefObject<HTMLLIElement | null>) {
+function useHandOverFocus() {
+  const row = useRef<HTMLLIElement>(null);
+  const focused = useRef<Element>(null);
   useLayoutEffect(() => {
     const item = row.current;
     return () => {
-      if (item?.contains(document.activeElement)) {
-        const next = item.nextElementSibling ?? item.previousElementSibling;
-        (next?.querySelector("a") ?? item.closest("nav"))?.focus();
+      const { activeElement } = document;
+      if (item && (item.contains(activeElement) || activeElement === focused.current)) {
+        const links = [...(item.parentElement?.querySelectorAll("a") ?? [])];
+        const at = links.findIndex((link) => item.contains(link));
+        (links[at + 1] ?? links[at - 1] ?? item.closest("nav"))?.focus();
       }
     };
-  }, [row]);
+  }, []);
+  return {
+    ref: row,
+    /** Also from its menus, which stand elsewhere on the page. */
+    onFocus: ({ target }: FocusEvent) => {
+      focused.current = target;
+    },
+  };
 }

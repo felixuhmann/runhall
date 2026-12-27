@@ -189,6 +189,34 @@ test("a thread is organized with the keyboard alone, and the focus stays in the 
   await expect(threads(mira)).toBeFocused();
 });
 
+test("the focus goes on in the list when the thread leaves before its menu has faded out", async ({
+  team: { mira, workspace },
+}) => {
+  const agentId = await helpdesk(mira, workspace);
+  await thread(mira, workspace, agentId, "First?");
+  await thread(mira, workspace, agentId, "Second?");
+  await mira.goto(`${workspace}/agents/${agentId}`);
+  await expect(mira.getByRole("textbox", { name: "Message" })).toBeFocused();
+  await mira.addStyleTag({
+    content: "[data-slot=dropdown-menu-content] { animation-duration: 3s !important; }",
+  });
+  const rows = group(mira, "Active");
+  for (const [name, next] of [
+    ["Second?", rows.getByRole("link", { name: "First?" })],
+    ["First?", threads(mira)],
+  ] as const) {
+    await mira.getByRole("button", { name: `Actions for ${name}` }).focus();
+    await mira.keyboard.press("Enter");
+    await expect(mira.getByRole("menuitem", { name: "Settle" })).toBeFocused();
+    await mira.keyboard.press("Enter");
+    await expect(rows).not.toContainText(name);
+    await expect(next).toBeFocused();
+  }
+  // Also once the menu is gone.
+  await expect(mira.getByRole("menu")).toHaveCount(0);
+  await expect(threads(mira)).toBeFocused();
+});
+
 test("a note about a long question takes one line of it", async ({ team: { mira, workspace } }) => {
   const agentId = await helpdesk(mira, workspace);
   const question = "Who gets paid in May, and what do people get who start or leave in the middle?";
