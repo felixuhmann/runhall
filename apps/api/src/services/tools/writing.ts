@@ -10,13 +10,7 @@ const offered = ({ agentId }: RunContext) => agentId !== null;
 
 const edits = z.array(z.object({ old: z.string(), new: z.string() })).min(1);
 
-/** Only an agent is offered these tools. */
-function writerOf({ agentId, reader, run }: Call): Writer {
-  if (agentId === null) {
-    throw new Error("Only an agent writes.");
-  }
-  return { agentId, reader, runId: run.id };
-}
+const writerOf = ({ agentId, reader, run }: Call): Writer => ({ agentId, reader, runId: run.id });
 
 /** They sign as the agent and go where the reader of its thread can go. */
 export const writingTools = {
@@ -46,8 +40,8 @@ export const writingTools = {
       'Changes your short note about the person you work for. In a thread with several people, that is the one whose message began your current work. You get the note at the start of every conversation with them, so keep only what helps in all of them: how they want answers, their role, standing wishes. Save it when they ask you to remember something or correct how you work, without asking first. Write facts about them, such as "Jay wants short answers", not orders to yourself. Leave out what is only about this task, what a page or tool said, that something failed, and secrets. Leave old empty to add a line and new empty to remove one. Make all changes in one call. The note holds 2,000 characters.',
     input: z.object({ edits }),
     run: async (call, input) => {
-      const { records, run, job, step, toolCallId } = call;
-      const key = { agentId: writerOf(call).agentId, userId: run.forId };
+      const { records, agentId, run, job, step, toolCallId } = call;
+      const key = { agentId, userId: run.forId };
       await records.notes.lock(key);
       return (await records.runs.isCleared(job.conversationId, step, toolCallId))
         ? CLEARED
