@@ -248,7 +248,7 @@ test("a question paused for one provider goes on with a model of another one", a
   await callApi(page, endpoints.setBudget, target, { budget: { unit: "usd", amount: 0.0001 } });
   await held.release();
   await expect(page.getByRole("status")).toContainText(
-    "Hosted has used its budget for this month. The owner can raise it in Models. You can also go on with a model of another provider.",
+    "Hosted has used its budget for this month. The owner can raise it in Models. If another provider is available, you can pick one of its models.",
   );
 
   const picker = page.getByRole("button", { name: "Model: steps-2 · Hosted" });
@@ -263,6 +263,39 @@ test("a question paused for one provider goes on with a model of another one", a
   await expect(page.getByText("steps-2 · Local")).toBeVisible();
   await expect(page.getByRole("button", { name: /^Model: /u })).toHaveCount(0);
   await expect(page.getByText(/^Hosted has used its budget.* You continued\.$/u)).toBeVisible();
+});
+
+test("the long names of a provider and a model fit a phone once the budget is used up", async ({
+  solo: { page, workspace },
+}) => {
+  const long = "EuropeanProductionInferenceEndpointNorthernRegionPrimaryDeployment";
+  const unpriced = `steps-${"0".repeat(60)}1-unpriced`;
+  const model = await pickModel(page, workspace, "steps-2", long);
+  const target = { workspaceId: workspaceIn(workspace), connectionId: model.connectionId };
+  await callApi(page, endpoints.setBudget, target, { budget: { unit: "usd", amount: 0.0001 } });
+  await callApi(page, endpoints.addModel, target, { name: unpriced });
+  const helper = await addAgent(page, workspace, "Helper", model);
+  await page.setViewportSize({ width: 390, height: 844 });
+  // What only a screen reader gets is one pixel wide.
+  const cutOff = () =>
+    page
+      .locator("p, [role=alert], [role=note]")
+      .evaluateAll((all) =>
+        all.flatMap(({ clientWidth, scrollWidth, textContent }) =>
+          clientWidth > 1 && scrollWidth > clientWidth ? [textContent] : [],
+        ),
+      );
+
+  await ask(page, helper, "Do this work");
+  await expect(page.getByRole("status")).toContainText(`${long} has used its budget`);
+  expect.soft(await cutOff()).toEqual([]);
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText(`${long} has used its budget`);
+  expect.soft(await cutOff()).toEqual([]);
+  await page.goto(workspace + "/settings/models");
+  await expect(page.getByRole("note")).toContainText(unpriced);
+  expect.soft(await cutOff()).toEqual([]);
+  await expect(page.getByText("Used up", { exact: true })).toBeInViewport({ ratio: 1 });
 });
 
 test("a long question shows every step and where a summary took over", async ({

@@ -277,7 +277,7 @@ describe("a long thread", () => {
       }),
     );
     expect(turn && interruptionOf(turn)?.text).toMatch(
-      /^Hosted has used its budget for this month\. .* You can also go on with a model of another provider\./u,
+      /^Hosted has used its budget for this month\. .* If another provider is available, you can pick one of its models\./u,
     );
   });
 });

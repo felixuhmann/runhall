@@ -509,7 +509,7 @@ function pauseOf({ run, entries }: Pick<Turn, "run" | "entries">): string | null
   }
   const text = pauseText(reason);
   if (typeof reason === "object") {
-    return `${text} You can also go on with a model of another provider.`;
+    return `${text} If another provider is available, you can pick one of its models.`;
   }
   if (reason !== "repeated_call") {
     return text;

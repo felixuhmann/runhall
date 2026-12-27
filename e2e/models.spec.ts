@@ -89,7 +89,7 @@ test("the owner connects, picks, changes and removes a model", async ({
   // The budget counts dollars, so it leaves the added model out until it is set again in tokens.
   await expect(page.getByText("Used $0.00 of $12.50 this month.")).toBeVisible();
   await expect(page.getByRole("note")).toHaveText(
-    "This budget leaves out steps-1-unpriced, because Hosted does not report what it costs. Set it again in tokens to count every model.",
+    "Usage of steps-1-unpriced does not count toward this budget in dollars. When it runs out, all models here pause. Set a budget in tokens to count every model.",
   );
   await page.getByRole("button", { name: "Set budget of Hosted" }).click();
   const tokens = page.getByLabel("Monthly budget in tokens");

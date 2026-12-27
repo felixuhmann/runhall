@@ -200,11 +200,7 @@ function DefaultModelCard({
 }
 
 /** What a provider used this month, and how much it may use. */
-function BudgetRow({
-  connection: { name, models, budget, used },
-}: {
-  connection: ModelConnection;
-}) {
+function BudgetRow({ connection: { models, budget, used } }: { connection: ModelConnection }) {
   const unit = budget?.unit ?? budgetUnitOf(models);
   const uncounted = models.flatMap((model) => (model.reportsCost ? [] : [model.name]));
   const amount = formatAmount(unit, used[unit]);
@@ -231,10 +227,9 @@ function BudgetRow({
       {budget?.unit === "usd" && uncounted.length > 0 ? (
         <Alert role="note">
           <TriangleAlert />
-          <AlertDescription>
-            This budget leaves out {formatNames(uncounted)}, because {name} does not report what{" "}
-            {uncounted.length === 1 ? "it costs" : "they cost"}. Set it again in tokens to count
-            every model.
+          <AlertDescription className="wrap-anywhere">
+            Usage of {formatNames(uncounted)} does not count toward this budget in dollars. When it
+            runs out, all models here pause. Set a budget in tokens to count every model.
           </AlertDescription>
         </Alert>
       ) : null}
@@ -289,7 +284,7 @@ function ConnectionCard({
       </CardHeader>
       {models.length > 0 ? (
         <CardContent>
-          <div className="grid gap-4">
+          <div className="grid grid-cols-1 gap-4">
             <ItemGroup>
               {models.map(({ name: model, readsPictures }) => (
                 <ModelRow

@@ -142,7 +142,7 @@ function Interruption({
       <CirclePause aria-hidden className="size-4 shrink-0 text-muted-foreground" />
       <div className="min-w-0 flex-1">
         <p className="font-medium">{title}</p>
-        <p className="text-muted-foreground empty:hidden">{children}</p>
+        <p className="wrap-anywhere text-muted-foreground empty:hidden">{children}</p>
       </div>
       {resume ? (
         <Button size="sm" variant="outline" onClick={resume}>
