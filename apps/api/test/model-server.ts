@@ -178,7 +178,7 @@ function teammate({ messages }: ChatRequest): Reply {
   }
   const script = scripted(text, "Calls");
   if (script) {
-      return script;
+    return script;
   }
   // Another message can arrive behind this one before the model reads either.
   const news = messages.slice(messages.findLastIndex(({ role }) => role !== "user") + 1);
