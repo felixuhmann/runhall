@@ -45,4 +45,4 @@ As a team lead, I want to undo a bad revision so future jobs recover.
 1. Every edit adds a version with its author, the time and what changed, if someone says it. Restoring an old one adds it again as the newest, and the next run uses it.
 2. **Undo** beside what an agent learned brings the earlier text back as another version, or archives a skill that did not exist before. If someone has changed it since, nothing is lost and I am led to its versions.
 3. Each run and thread still names the version it used, also after an edit or an archive.
-4. What an agent learns in a thread that only I see never reaches anyone else.
+4. What an agent learns in a thread that only I see reaches others only after I allowed exactly that text, with its readers before me.
