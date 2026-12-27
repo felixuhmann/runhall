@@ -358,7 +358,6 @@ beforeAll(async () => {
 describe("from outside", () => {
   it.each(inWorkspace)("%s tells nothing and changes nothing", async (name, endpoint) => {
     const { workspaceId } = shared;
-    const input = inputFor(name, endpoint, shared);
     const watch = async () => ({
       stored: await stored(workspaceId),
       mail: mailTo(bystander.email).length,
@@ -374,7 +373,7 @@ describe("from outside", () => {
       [owner, { ...shared, workspaceId: randomUUID() }],
       [outsider, { ...shared, workspaceId: "not-an-id" }],
     ] as const) {
-      const response = await visitor.call(endpoint, scope, input);
+      const response = await visitor.call(endpoint, scope, inputFor(name, endpoint, scope));
       answers.push({
         status: response.status,
         headers: [...response.headers],
