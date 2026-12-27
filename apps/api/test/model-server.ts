@@ -320,12 +320,15 @@ function follow(request: ChatRequest, isThinking: boolean): Reply {
     : text;
   const script = /Calls: (.+)/u.exec(String(source))?.[1];
   const steps = script ? z.array(toolCalls).parse(JSON.parse(script)) : [];
-  const offset = back
-    ? steps.findIndex((calls) => calls.some(({ name }) => name === "ask_to_take_over")) + 1
-    : 0;
+  const takeover = steps.findIndex((calls) =>
+    calls.some(({ name }) => name === "ask_to_take_over"),
+  );
+  const offset = back ? takeover + 1 : 0;
   const done = since.filter(({ role }) => role === "assistant").length + offset;
   const page = since.findLast((it) => it.role === "tool");
-  const step = steps[done]?.map((call) => {
+  // It ends after it asked, as the tool says, and goes on when the computer is back.
+  const isAsking = !back && takeover !== -1 && done > takeover;
+  const step = (isAsking ? undefined : steps[done])?.map((call) => {
     if (call.input.ref !== "first_field") {
       return call;
     }

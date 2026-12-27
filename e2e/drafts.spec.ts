@@ -93,7 +93,7 @@ test("a draft with long words fits a phone and says what to correct", async ({
 
   const { path } = await draft({ ...written, description: long, body: "1. Send it.\n".repeat(80) });
   await mira.goto(path);
-  const name = mira.getByLabel("Name");
+  const name = mira.getByLabel("Name", { exact: true });
   await name.fill("Wrong name");
   const save = mira.getByRole("button", { name: "Save" });
   await save.focus();
@@ -116,7 +116,7 @@ test("an answer that was not sent is not lost on the way out", async ({
   await mira.getByRole("button", { name: "Keep editing" }).click();
   await expect(answer).toHaveValue("The office");
   await mira.getByRole("button", { name: "Skip" }).click();
-  await expect(mira.getByLabel("Name")).toHaveValue("send-order");
+  await expect(mira.getByLabel("Name", { exact: true })).toHaveValue("send-order");
   await mira.getByRole("link", { name: "Thread", exact: true }).click();
   await mira.waitForURL(thread);
 });
@@ -132,5 +132,5 @@ test("many drafts stay behind one button", async ({ team: { mira, workspace } })
   await expect(mira.getByRole("menuitem").last()).toBeInViewport();
   await mira.keyboard.press("Enter");
   await mira.waitForURL(/\/drafts\/[^/]+$/u);
-  await expect(mira.getByLabel("Name")).toHaveValue("send-order");
+  await expect(mira.getByLabel("Name", { exact: true })).toHaveValue("send-order");
 });
