@@ -109,6 +109,13 @@ function SearchPanel({
   });
   const { pages, threads } = (text.trim() && search.data) || { pages: [], threads: [] };
   const isSettled = query === text && !search.isFetching;
+  // Enter opens the best match, not the one that was selected among the results before.
+  const [chosen, setChosen] = useState<{ id: string; among: SearchResults | undefined }>({
+    id: "",
+    among: undefined,
+  });
+  const best = pages[0]?.id ?? threads[0]?.id;
+  const selected = chosen.among === search.data ? chosen.id : (best ?? chosen.id);
 
   const base = `/w/${workspaceId}`;
   const goTo = (to: string) => () => void navigate(to);
@@ -122,7 +129,14 @@ function SearchPanel({
   ].filter(({ label }) => label.toLowerCase().includes(text.trim().toLowerCase()));
 
   return (
-    <Command shouldFilter={false} label="Search">
+    <Command
+      shouldFilter={false}
+      label="Search"
+      value={selected}
+      onValueChange={(id) => {
+        setChosen({ id, among: search.data });
+      }}
+    >
       <CommandInput
         value={text}
         onValueChange={setText}
