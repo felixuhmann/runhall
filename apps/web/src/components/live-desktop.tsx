@@ -29,8 +29,16 @@ export default function Picture({
   const queries = useQueryClient();
   const host = useRef<HTMLDivElement>(null);
   const [actual, setActual] = useState(false);
-  const escape = useRef(-Infinity);
+  const escape = useRef<number | undefined>(undefined);
   const remote = useRef<RFB | null>(null);
+  // Sending the first Esc of the shortcut to Chromium can cancel a form submission.
+  function sendEscape() {
+    if (escape.current !== undefined) {
+      window.clearTimeout(escape.current);
+      escape.current = undefined;
+      remote.current?.sendKey(0xff_1b, "Escape");
+    }
+  }
   const [state, setState] = useState<"connecting" | "live" | "ended">("connecting");
   const url = new URL(
     fillPath(endpoints.screen.path, { workspaceId, conversationId }),
@@ -65,6 +73,8 @@ export default function Picture({
     client.addEventListener("connect", onConnect);
     client.addEventListener("disconnect", onDisconnect);
     return () => {
+      window.clearTimeout(escape.current);
+      escape.current = undefined;
       client.removeEventListener("connect", onConnect);
       client.removeEventListener("disconnect", onDisconnect);
       remote.current?.disconnect();
@@ -106,25 +116,29 @@ export default function Picture({
           role="group"
           aria-label="Live desktop"
           inert={!control && !actual}
-          onBlur={() => {
-            escape.current = -Infinity;
-          }}
+          onBlur={sendEscape}
+          onPointerDownCapture={sendEscape}
           onKeyDownCapture={(event) => {
-            if (!control || event.repeat) {
+            if (!control) {
               return;
             }
             if (event.key !== "Escape") {
-              escape.current = -Infinity;
+              sendEscape();
               return;
             }
-            if (event.timeStamp - escape.current <= 500) {
-              event.stopPropagation();
-              event.preventDefault();
-              remote.current?.blur();
-              leave?.();
+            event.stopPropagation();
+            event.preventDefault();
+            if (event.repeat) {
               return;
             }
-            escape.current = event.timeStamp;
+            if (escape.current === undefined) {
+              escape.current = window.setTimeout(sendEscape, 500);
+              return;
+            }
+            window.clearTimeout(escape.current);
+            escape.current = undefined;
+            remote.current?.blur();
+            leave?.();
           }}
         />
       </div>

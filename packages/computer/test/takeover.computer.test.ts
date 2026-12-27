@@ -84,6 +84,44 @@ describe.concurrent("takeover", () => {
     });
   });
 
+  test.for([false, true])(
+    "a form submitted just before hand-back has reached the next page on the first read (recording %s)",
+    async (recording, { createComputer }) => {
+      const { computer } = await withPage(await createComputer(), "/order");
+      const mira = await computer.connect("mira");
+      await computer.takeOver("mira", "a");
+      if (recording) {
+        expect((await computer.call("PUT", "/recordings/one?person=mira&thread=a")).ok).toBe(true);
+      }
+      await mira.write("paper");
+      const start = performance.now();
+      const [, back] = await Promise.all([mira.pressKey(KEYS.enter), computer.handBack("mira")]);
+      expect(back.status).toBe(200);
+      // The response takes 1.5 seconds and its deferred script another half second.
+      expect(performance.now() - start).toBeGreaterThanOrEqual(1900);
+      expect(await textOf(computer)).toContain("Order received for paper");
+      expect((await computer.run("curl -s localhost:8000/orders")).output).toBe("1");
+    },
+  );
+
+  test("hand-back waits only eight seconds for a form that never answers", async ({
+    createComputer,
+  }) => {
+    const { computer } = await withPage(await createComputer(), "/order");
+    const mira = await computer.connect("mira");
+    await computer.takeOver("mira", "a");
+    await mira.write("hang");
+    const start = performance.now();
+    const [, back] = await Promise.all([
+      mira.pressKey(KEYS.enter),
+      computer.send("DELETE", "/driver?person=mira", null, AbortSignal.timeout(11_000)),
+    ]);
+    expect(back.status).toBe(200);
+    expect(performance.now() - start).toBeGreaterThanOrEqual(7500);
+    expect((await computer.run("curl -s localhost:8000/orders")).output).toBe("1");
+    expect(status.parse(await (await computer.call("GET", "/status")).json()).driver).toBeNull();
+  });
+
   test("a frozen page cannot keep a person from taking over or handing back", async ({
     createComputer,
   }) => {

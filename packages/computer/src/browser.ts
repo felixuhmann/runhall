@@ -11,6 +11,7 @@ import type {
   FileChooser,
   Locator,
   Page,
+  Request,
 } from "playwright-core";
 import { HOME, makeFolder, spawnAsAgent } from "./agent.ts";
 import type { ComputerPage, PageAction } from "./contract.ts";
@@ -43,7 +44,12 @@ const tabs = new Map<string, Tab>();
 /** Dialogs that came up while a person had the screen, who sees and answers them. */
 const openDialogs = new Set<Dialog>();
 
-type Browser = { program: ChildProcess; context: BrowserContext; session: CDPSession };
+type Browser = {
+  program: ChildProcess;
+  context: BrowserContext;
+  session: CDPSession;
+  navigations: Set<Request>;
+};
 let browser: Promise<Browser> | null = null;
 let isClosing = false;
 
@@ -101,11 +107,11 @@ async function start(): Promise<Browser> {
     if (!context) {
       throw new Error("Chromium has no profile");
     }
-    await prepare(context);
+    const navigations = await prepare(context);
     isReady = true;
     const session = await connection.newBrowserCDPSession();
     await limitDownloads(session);
-    return { program, context, session };
+    return { program, context, session, navigations };
   } catch (error) {
     program.kill();
     throw error;
@@ -114,6 +120,22 @@ async function start(): Promise<Browser> {
 
 async function prepare(context: BrowserContext) {
   context.setDefaultTimeout(5000);
+  const navigations = new Set<Request>();
+  context.on("request", (request) => {
+    if (!request.isNavigationRequest()) {
+      return;
+    }
+    try {
+      if (request.frame().parentFrame()) {
+        return;
+      }
+    } catch {
+      // A popup can start loading before Playwright has its frame.
+    }
+    navigations.add(request);
+  });
+  context.on("requestfinished", (request) => navigations.delete(request));
+  context.on("requestfailed", (request) => navigations.delete(request));
   context.on("page", follow);
   context.on("dialog", (dialog) => void answer(dialog));
   await context.exposeBinding("_" + ID, (source, report: unknown) => {
@@ -128,6 +150,7 @@ async function prepare(context: BrowserContext) {
     follow(first);
     await first.goto("about:blank");
   }
+  return navigations;
 }
 
 function follow(page: Page) {
@@ -160,14 +183,37 @@ function skipChooser(chooser: FileChooser) {
   );
 }
 
-/** Leave the native file chooser to the person during takeover. */
+/** Until the response arrives, waitForLoadState still sees the previous document. */
+async function waitForNavigations({ context, navigations }: Browser) {
+  const until = Date.now() + 8000;
+  do {
+    while (navigations.size && Date.now() < until) {
+      await sleep(50);
+    }
+    const timeout = until - Date.now();
+    if (timeout <= 0) {
+      return;
+    }
+    await Promise.allSettled(
+      context.pages().map((page) => page.waitForLoadState("domcontentloaded", { timeout })),
+    );
+  } while (navigations.size);
+}
+
+/** Leave the native file chooser to the person and wait for their last navigation on hand-back. */
 export async function driveBrowser(driving: boolean) {
   const open = await within(startBrowser(), null);
-  for (const page of open?.context.pages() ?? []) {
+  if (!open) {
+    return;
+  }
+  for (const page of open.context.pages()) {
     page.off("filechooser", skipChooser);
     if (!driving) {
       page.on("filechooser", skipChooser);
     }
+  }
+  if (!driving) {
+    await waitForNavigations(open);
   }
 }
 

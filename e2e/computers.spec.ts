@@ -351,6 +351,12 @@ test("the agent fills a form and a person takes over to sign in", async ({
 <button>Sign in</button>
 </form>
 <script>
+document.onkeydown = event => {
+ if (event.key !== "Escape") return;
+ const code = document.querySelector("#code");
+ if (code) code.value = "";
+ else document.body.textContent = "Report closed";
+};
 document.querySelector("form").onsubmit = event => {
  event.preventDefault();
  if (document.querySelector("#code").value.length === 6) {
@@ -408,6 +414,9 @@ python3 -m http.server 8808 --bind 127.0.0.1`;
   await expect(picture).toBeFocused();
   await mira.keyboard.press("Shift+Tab");
   await expect(picture).toBeFocused();
+  // One Esc clears a mistake on the computer. Two must leave the report open.
+  await mira.keyboard.type("0");
+  await mira.keyboard.press("Escape");
   await mira.keyboard.type("473928");
   await mira.keyboard.press("Enter");
   await mira.keyboard.press("Escape");

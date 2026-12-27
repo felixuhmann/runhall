@@ -125,7 +125,8 @@ async function changeDriver(
   target: Target,
   action: "take" | "give",
 ) {
-  const signal = AbortSignal.timeout(12_000);
+  // Hand-back can spend eight seconds on a navigation before it finishes a recording.
+  const signal = AbortSignal.timeout(action === "give" ? 20_000 : 12_000);
   const answer = await (
     action === "take"
       ? sendTo(runtime, screen, "PUT", "/driver", {
