@@ -51,11 +51,11 @@ export function openDatabase(url: string, onQueueError: (error: Error) => void) 
       inScope(db, { workspaceId }, (tx) => threadReader(tx, conversationId)),
 
     /**
-     * Deletes what has been in Trash for more than 30 days and what was uploaded a day ago without
-     * being sent, in every workspace.
+     * Deletes what has been in Trash for more than 30 days, and what was uploaded a day ago without
+     * being sent or recorded a day ago, in every workspace.
      */
     purge: async () => {
-      await db.$executeRaw`SELECT purge_expired_pages(), purge_unsent_files()`;
+      await db.$executeRaw`SELECT purge_expired_pages(), purge_unsent_files(), purge_recordings()`;
     },
 
     /** Those of these computers that still exist, in any workspace. */

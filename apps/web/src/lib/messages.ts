@@ -64,6 +64,11 @@ const problems: Record<ProblemCode, string> = {
   skill_refused: "This skill cannot be used.",
   file_too_large: `A file can have up to ${FILE_SIZE_LIMIT / 1_000_000} MB.`,
   file_gone: "A file of this message is no longer there. Remove it and add it again.",
+  computer_unavailable: "The computer did not answer. Try again.",
+  already_recording: "You are recording in another thread. Finish or cancel that one first.",
+  recording_gone: "The computer has already forgotten this recording. Show the task again.",
+  nothing_recorded:
+    "Nothing was recorded, because you did nothing in the browser. Show the task there.",
 };
 
 export const wakeProblems: Record<WakeProblem, string> = {

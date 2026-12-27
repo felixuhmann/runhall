@@ -40,6 +40,10 @@ const statuses = {
   skill_refused: 422,
   file_too_large: 413,
   file_gone: 409,
+  computer_unavailable: 502,
+  already_recording: 409,
+  recording_gone: 409,
+  nothing_recorded: 409,
 } as const satisfies Record<ProblemCode, number>;
 
 export const onError: ErrorHandler = (error, c) => {

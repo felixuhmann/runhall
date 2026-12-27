@@ -16,19 +16,42 @@ export function rememberPassword(reported: unknown) {
   }
 }
 
-/** A form can put a password into an address, and a page can repeat it. Shorter ones are ordinary words. */
+const literally = (text: string) => text.replaceAll(/[\\^$.*+?()[\]{}|/]/gu, String.raw`\$&`);
+
+/**
+ * A form can put a password into an address, and a page can repeat it. Shorter ones are ordinary
+ * words. A page often shows a code in groups of digits.
+ */
 export function hidePasswords(text: string) {
   const forms = [...new Set(passwords.values())]
     .flatMap((password) =>
       password.length < 4
         ? []
-        : [
-            password,
-            encodeURIComponent(password),
-            new URLSearchParams([["", password]]).toString().slice(1),
-            JSON.stringify(password).slice(1, -1),
-          ],
+        : /^\d+$/u.test(password)
+          ? [password.replaceAll(/(?<=\d)(?=\d)/gu, String.raw`[\s-]?`)]
+          : [
+              password,
+              encodeURIComponent(password),
+              new URLSearchParams([["", password]]).toString().slice(1),
+              JSON.stringify(password).slice(1, -1),
+            ].map(literally),
     )
     .toSorted((a, b) => b.length - a.length);
-  return forms.reduce((rest, form) => rest.replaceAll(form, "(hidden)"), text);
+  return forms.reduce((rest, form) => rest.replaceAll(new RegExp(form, "gu"), "(hidden)"), text);
 }
+
+/** The check digit that every card number has. */
+function isCard(number: string) {
+  const digits = (number.match(/\d/gu) ?? []).toReversed().map(Number);
+  const sum = digits.reduce((total, digit, index) => {
+    const value = index % 2 === 0 ? digit : digit * 2;
+    return total + (value > 9 ? value - 9 : value);
+  }, 0);
+  return sum % 10 === 0;
+}
+
+/** Also hides card numbers, whatever field or page they are in. */
+export const hideSecrets = (text: string) =>
+  hidePasswords(text).replaceAll(/(?<!\d)[2-6](?:[ -]?\d){13,18}(?!\d)/gu, (number) =>
+    isCard(number) ? "(hidden)" : number,
+  );

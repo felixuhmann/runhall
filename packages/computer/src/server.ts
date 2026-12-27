@@ -32,6 +32,7 @@ import {
   pageAction,
   personQuery,
   problemStatus,
+  recordingOwner,
   recordingQuery,
   runId,
   screenAction,
@@ -45,9 +46,16 @@ import { releaseMouse, useScreen } from "./desktop.ts";
 import { downloading } from "./downloads.ts";
 import { asAgentAction, currentDriver, isOverdue } from "./driver.ts";
 import { isProblem, Problem } from "./problem.ts";
-import { fullRecording, readRecording } from "./recording.ts";
+import {
+  checkOwner,
+  currentRecording,
+  forgetOldRecording,
+  fullRecording,
+  readRecording,
+} from "./recording.ts";
 import { settings } from "./settings.ts";
 import {
+  dropRecording,
   endOverdueTakeover,
   handBack,
   startRecording,
@@ -124,6 +132,7 @@ app.get("/status", (c) =>
     downloads: downloading(),
     viewers: viewerCount(),
     driver: currentDriver(),
+    recording: currentRecording(),
   } satisfies ComputerStatus),
 );
 
@@ -308,7 +317,7 @@ app.delete("/driver", async (c) => {
 });
 
 app.put("/recordings/:id", async (c) => {
-  await startRecording(c.req.param("id"), personQuery.parse(c.req.query()).person);
+  await startRecording(c.req.param("id"), recordingOwner.parse(c.req.query()));
   return c.json(readRecording(c.req.param("id"), 0));
 });
 
@@ -317,9 +326,14 @@ app.get("/recordings/:id", (c) =>
 );
 
 app.post("/recordings/:id/stop", async (c) => {
-  readRecording(c.req.param("id"), 0);
+  checkOwner(c.req.param("id"), recordingOwner.parse(c.req.query()));
   await stopRecording(c.req.param("id"));
   return c.json(readRecording(c.req.param("id"), 0));
+});
+
+app.delete("/recordings/:id", async (c) => {
+  await dropRecording(c.req.param("id"), recordingOwner.parse(c.req.query()));
+  return c.body(null, 204);
 });
 
 runSetup();
@@ -382,6 +396,7 @@ setInterval(() => {
   if (full !== null) {
     stopRecording(full).catch(console.error);
   }
+  forgetOldRecording();
   if (idleSeconds() > settings.SLEEP_AFTER_SECONDS) {
     void goToSleep();
   }

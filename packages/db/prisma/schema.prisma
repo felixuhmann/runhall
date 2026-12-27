@@ -150,6 +150,7 @@ model Membership {
   connections Connection[]
   attempts    OAuthAttempt[]
   computers   Computer[]
+  recordings  Recording[]
 
   @@id([workspaceId, userId])
   @@index([userId])
@@ -598,6 +599,7 @@ model Conversation {
   owners   ThreadOwner[]
   reads    ThreadRead[]
   files    File[]
+  recordings Recording[]
 
   @@id([workspaceId, id])
   // The workspace comes last. Else the database can take these for a thread by its key when it last
@@ -1139,4 +1141,27 @@ model File {
   @@id([workspaceId, id])
   @@unique([workspaceId, conversationId, name])
   @@map("file")
+}
+
+/// A task that someone showed in the browser of an agent. It is deleted when its draft is saved or
+/// discarded, and after a day. Only whoever recorded it sees it.
+model Recording {
+  workspaceId    String   @map("workspace_id") @db.Uuid
+  /// Chosen by whoever starts it, so that repeating the request finds it.
+  id             String   @db.Uuid
+  conversationId String   @map("conversation_id") @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  /// What they did, in words, without anything secret.
+  actions        Json
+  /// What the page in view said at the end.
+  page           String?
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  conversation Conversation @relation(fields: [workspaceId, conversationId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  person       Membership   @relation(fields: [workspaceId, userId], references: [workspaceId, userId], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([workspaceId, id])
+  @@index([workspaceId, conversationId])
+  @@index([workspaceId, userId])
+  @@map("recording")
 }

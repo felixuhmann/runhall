@@ -140,20 +140,19 @@ async function changeDriver(
   }
   if (!answer.ok) {
     await answer.body?.cancel();
-    return (await awake(runtime, screen))?.driver ?? null;
+    return;
   }
   const driver = driverSchema.nullable().parse(await answer.json());
-  if (!driver) {
-    return null;
+  if (driver) {
+    await forTakeover(
+      runtime,
+      target.workspaceId,
+      driver,
+      action === "give"
+        ? handedBack
+        : (records, job) => records.tasks.checkLater(job, endOf(driver)),
+    );
   }
-  if (action === "give") {
-    await forTakeover(runtime, target.workspaceId, driver, handedBack);
-    return null;
-  }
-  await forTakeover(runtime, target.workspaceId, driver, (records, job) =>
-    records.tasks.checkLater(job, endOf(driver)),
-  );
-  return driver;
 }
 
 export async function desktopFor(
@@ -172,13 +171,15 @@ export async function desktopFor(
   if (action !== "look" && !screen.canDrive) {
     throw new Problem("forbidden");
   }
-  const driver =
-    action === "look"
-      ? (await awake(runtime, screen).catch(() => null))?.driver
-      : await changeDriver(runtime, screen, actor, target, action);
-  if (driver === undefined) {
+  if (action !== "look") {
+    await changeDriver(runtime, screen, actor, target, action);
+  }
+  const current = await awake(runtime, screen).catch(() => null);
+  if (!current) {
     return { state: "asleep" };
   }
+  const { driver, recording } = current;
+  const isOwn = recording?.person === actor.id && recording.thread === target.conversationId;
   return {
     state: "awake",
     canDrive: screen.canDrive,
@@ -188,6 +189,14 @@ export async function desktopFor(
       isYou: driver.person === actor.id,
       remainingMs: driver.remainingMs,
     },
+    recording: isOwn
+      ? {
+          id: recording.id,
+          milliseconds: recording.milliseconds,
+          actions: recording.actions,
+          isOver: recording.state === "ended",
+        }
+      : null,
   };
 }
 

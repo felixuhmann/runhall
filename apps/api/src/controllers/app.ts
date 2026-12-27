@@ -8,7 +8,7 @@ import { bodyLimit } from "hono/body-limit";
 import { createMiddleware } from "hono/factory";
 import { CLIENT_ADDRESS_HEADER } from "../services/auth.ts";
 import { Problem } from "../services/problem.ts";
-import { purgeDaily } from "../services/purge.ts";
+import { purgeHourly } from "../services/purge.ts";
 import { closeRuntime, createRuntime } from "../services/runtime.ts";
 import type { Actor, RuntimeOptions } from "../services/runtime.ts";
 import { onError } from "./failures.ts";
@@ -110,7 +110,7 @@ export function createApp({ clientIpHeader, ...options }: AppOptions) {
     endStreams: () => {
       streams.abort();
     },
-    startJobs: () => purgeDaily(runtime.database),
+    startJobs: () => purgeHourly(runtime.database),
     close: () => closeRuntime(runtime),
   };
 }

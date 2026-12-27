@@ -12,6 +12,8 @@ const start = (databaseUrl = options.databaseUrl) => {
   };
 };
 
+const HOUR = 60 * 60 * 1000;
+
 const exists = (id: string) =>
   unrestricted(async (tx) => (await tx.page.count({ where: { id } })) === 1);
 
@@ -23,7 +25,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-it("deletes expired pages when the API starts and every day after", async () => {
+it("deletes expired pages when the API starts and every hour after", async () => {
   const owner = await person("Owner");
   const workspaceId = await found(owner);
   const [first, second] = [await addPage(owner, workspaceId), await addPage(owner, workspaceId)];
@@ -32,7 +34,7 @@ it("deletes expired pages when the API starts and every day after", async () => 
   await vi.waitFor(() => expect(exists(first.id)).resolves.toBe(false));
 
   await trashedDaysAgo(second.id, 30.01);
-  vi.advanceTimersByTime(DAY);
+  vi.advanceTimersByTime(HOUR);
   await vi.waitFor(() => expect(exists(second.id)).resolves.toBe(false));
   await stop();
 });
@@ -52,14 +54,14 @@ it("deletes a file that nobody sent for a day", async () => {
   await stop();
 });
 
-it("logs a failure and tries again the next day", async () => {
+it("logs a failure and tries again an hour later", async () => {
   const log = vi.spyOn(console, "error").mockReturnValue();
   const stop = start("postgresql://nobody@127.0.0.1:1/nowhere");
   await vi.waitUntil(() => log.mock.calls.length === 1, { timeout: 30_000 });
-  vi.advanceTimersByTime(DAY);
+  vi.advanceTimersByTime(HOUR);
   await vi.waitUntil(() => log.mock.calls.length === 2, { timeout: 30_000 });
   for (const [line] of log.mock.calls) {
-    expect(line).toBe("Deleting expired pages and files failed");
+    expect(line).toBe("Deleting what has expired failed");
   }
   await stop();
 });

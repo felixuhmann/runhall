@@ -303,6 +303,20 @@ async function connectViewer(url: string, key: string, origin?: string) {
         await pressKey(character.codePointAt(0) ?? 0);
       }
     },
+    async paste() {
+      for (const [keysym, isDown] of [
+        [0xff_e3, 1],
+        [0x76, 1],
+        [0x76, 0],
+        [0xff_e3, 0],
+      ] as const) {
+        const message = Buffer.from([4, isDown, 0, 0, 0, 0, 0, 0]);
+        message.writeUInt32BE(keysym, 4);
+        socket.send(message);
+        await sleep(30);
+      }
+      await sleep(300);
+    },
     async move(x: number, y: number) {
       pointer(0, x, y);
       await sleep(15);

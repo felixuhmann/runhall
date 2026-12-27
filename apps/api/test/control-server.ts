@@ -5,7 +5,7 @@ import { normalize } from "node:path/posix";
 import { buffer } from "node:stream/consumers";
 import { setTimeout as sleep } from "node:timers/promises";
 import { ANSWER_HEADER, takeover, newCommand, outputQuery, pageAction } from "@company/computer";
-import type { Driver, CommandState } from "@company/computer";
+import type { Driver, CommandState, ComputerStatus, RecordedAction } from "@company/computer";
 import { endpoints } from "@company/shared";
 import { afterAll } from "vite-plus/test";
 import { WebSocketServer } from "ws";
@@ -39,10 +39,18 @@ export async function controlServer() {
   const refusals: Array<number> = [];
   const pages: Array<unknown> = [];
   let driver: Driver | null = null;
+  let recording: NonNullable<ComputerStatus["recording"]> | null = null;
+  let shown: { actions: Array<RecordedAction>; page: string | null } = { actions: [], page: null };
   let idle = 300_000;
   let deadline = 0;
   let losePage = false;
   let hold: { part: string; at: "before" | "after"; reached: () => void } | null = null;
+
+  const endRecording = () => {
+    if (driver === null && recording) {
+      recording.state = "ended";
+    }
+  };
 
   /** Never answers the held request. Its sender has to go. */
   const isHeld = (request: string, at: "before" | "after") => {
@@ -66,6 +74,7 @@ export async function controlServer() {
       const previous = driver;
       if (!next) {
         driver = null;
+        endRecording();
         return [200, previous];
       }
       if (!driver) {
@@ -77,11 +86,48 @@ export async function controlServer() {
     if (kind === "status") {
       if (driver) {
         driver = deadline > Date.now() ? { ...driver, remainingMs: deadline - Date.now() } : null;
+        endRecording();
       }
       return [
         200,
-        { idleSeconds: 0, homeBytes: null, viewers: 0, downloads: 0, driver, running: 0 },
+        {
+          idleSeconds: 0,
+          homeBytes: null,
+          viewers: 0,
+          downloads: 0,
+          driver,
+          recording,
+          running: 0,
+        },
       ];
+    }
+    if (kind === "recordings") {
+      const [person, thread] = [url.searchParams.get("person"), url.searchParams.get("thread")];
+      const isOwn =
+        recording?.id === run && recording.person === person && recording.thread === thread;
+      if (method === "PUT") {
+        if (driver?.person !== person || (recording?.state === "recording" && !isOwn)) {
+          return [409, null];
+        }
+        recording = {
+          id: run,
+          person: person ?? "",
+          thread: thread ?? "",
+          state: "recording",
+          milliseconds: 1000,
+          actions: shown.actions.length,
+        };
+        return [200, { state: "recording", actions: [], page: null }];
+      }
+      if (method === "DELETE") {
+        recording = isOwn ? null : recording;
+        return [204, null];
+      }
+      if (!isOwn || !recording) {
+        return [404, null];
+      }
+      recording.state = "ended";
+      return [200, { state: "ended", ...shown }];
     }
     if (url.pathname.endsWith("/picture") || url.pathname.endsWith("/screen")) {
       return [200, Buffer.from("picture-" + url.pathname.split("/").at(-1))];
@@ -221,6 +267,16 @@ export async function controlServer() {
       idle = ms;
     },
     asked,
+    /** What a person does while they record. */
+    show: (actions: Array<RecordedAction>, page: string | null = null) => {
+      shown = { actions, page };
+    },
+    /** The person has done nothing for as long as a takeover lasts. */
+    forgetDriver: () => {
+      deadline = 0;
+    },
+    /** What the computer still has of a recording. */
+    recording: () => recording,
     pages,
     loseNextPage: () => {
       losePage = true;

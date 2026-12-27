@@ -330,6 +330,12 @@ async function world() {
   }
   const { id: fileId } = await owner.upload(workspaceId, "salaries.csv", "Jay,1");
   await owner.ask(endpoints.wakeComputer, { workspaceId, agentId }, null);
+  const recordingId = randomUUID();
+  await unrestricted((tx) =>
+    tx.recording.create({
+      data: { workspaceId, id: recordingId, conversationId, userId: owner.id, actions: [] },
+    }),
+  );
   return {
     serverId,
     grantRevision,
@@ -341,6 +347,7 @@ async function world() {
     revision: "1",
     connectionId,
     conversationId,
+    agentThreadId: asked,
     taskId: randomUUID(),
     requestId,
     tool: "delegate",
@@ -352,6 +359,7 @@ async function world() {
     skillId,
     installedId,
     fileId,
+    recordingId,
     number: "1",
   };
 }
@@ -465,6 +473,7 @@ const anyParams = {
   agentId: randomUUID(),
   skillId: randomUUID(),
   fileId: randomUUID(),
+  recordingId: randomUUID(),
   number: "1",
 };
 

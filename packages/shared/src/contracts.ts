@@ -1135,6 +1135,10 @@ export const problemCode = z.enum([
   "skill_refused",
   "file_too_large",
   "file_gone",
+  "computer_unavailable",
+  "already_recording",
+  "recording_gone",
+  "nothing_recorded",
 ]);
 export type ProblemCode = z.infer<typeof problemCode>;
 /**

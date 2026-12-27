@@ -86,6 +86,14 @@ import {
   sendPasswordReset,
   transferOwnership,
 } from "../services/people.ts";
+import {
+  cancelRecording,
+  discardRecording,
+  finishRecording,
+  listRecordings,
+  readRecording,
+  startRecording,
+} from "../services/recordings.ts";
 import { readNote, saveNote } from "../services/notes.ts";
 import { isProblem, Problem } from "../services/problem.ts";
 import { deleteReadRole, saveReadRole } from "../services/read-roles.ts";
@@ -525,6 +533,18 @@ export function registerRoutes(
   signedIn(endpoints.desktop, (actor, { params }) => desktopFor(runtime, actor, params, "look"));
   signedIn(endpoints.takeOver, (actor, { params }) => desktopFor(runtime, actor, params, "take"));
   signedIn(endpoints.handBack, (actor, { params }) => desktopFor(runtime, actor, params, "give"));
+  signedIn(endpoints.startRecording, (actor, { params }) => startRecording(runtime, actor, params));
+  signedIn(endpoints.finishRecording, (actor, { params }) =>
+    finishRecording(runtime, actor, params),
+  );
+  signedIn(endpoints.cancelRecording, (actor, { params }) =>
+    cancelRecording(runtime, actor, params),
+  );
+  signedIn(endpoints.recordings, (actor, { params }) => listRecordings(runtime, actor, params));
+  signedIn(endpoints.recording, (actor, { params }) => readRecording(runtime, actor, params));
+  signedIn(endpoints.discardRecording, (actor, { params }) =>
+    discardRecording(runtime, actor, params),
+  );
   const { screen } = endpoints;
   app.get(screen.path, authenticate, async (c, next) => {
     if (c.req.header("origin") !== runtime.baseUrl) {

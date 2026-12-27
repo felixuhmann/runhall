@@ -47,6 +47,7 @@ it("relays binary frames for this thread only, until sign-out", async () => {
     canDrive: true,
     isPublic: false,
     driver: null,
+    recording: null,
   });
   for (const socket of [
     () => watch(other, thread),

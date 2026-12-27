@@ -67,6 +67,24 @@ const pages = {
     <label>Kartennummer <input id="card"></label>
     <label>Postal code <input id="postal"></label>
     <button id="submit" onclick="this.textContent='Sent ' + code.value">Confirm</button>`),
+  // Only the number of boxes tells that they hold a code, and only its digits that a number is a card.
+  "/checkout": () =>
+    page(`<p><label>Word <input id="word" type="password"></label></p>
+      <p><label>Reference <input id="reference"></label></p>
+      <p>${Array.from({ length: 6 }, (_, i) => `<input id="box${i}" maxlength="1" size="1" aria-label="Digit ${i + 1}">`).join("")}</p>
+      <p><button id="send">Continue</button></p>
+      <script>
+        const boxes = [...document.querySelectorAll("[maxlength]")];
+        for (const [index, box] of boxes.entries()) {
+          box.oninput = () => boxes[index + 1]?.focus();
+        }
+        send.onclick = () => {
+          const code = boxes.map((box) => box.value).join("");
+          const shown = [word.value, code.slice(0, 3) + " " + code.slice(3), reference.value];
+          sessionStorage.setItem("shown", shown.join(", "));
+          location.href = "/checkout/" + word.value + "/" + code;
+        };
+      </script>`),
   "/choose": () =>
     page(`<input type="file" id="file" hidden><button onclick="file.click()">Choose</button>
     <button onclick="this.textContent='Ready'">Continue</button>`),
@@ -155,6 +173,15 @@ createServer((request, response) => {
       response.setHeader("set-cookie", ["session=1", "dated=1; max-age=86400"]);
     }
     return response.end(page(`<h1>Welcome</h1><a href="/account${search}">Account</a>`));
+  }
+  if (pathname.startsWith("/checkout/")) {
+    return response.end(
+      page(`<h1 id="heading"></h1><p>Order 27 is placed.</p><button id="again"></button>
+        <script>
+          heading.textContent = "Thanks, " + sessionStorage.getItem("shown");
+          again.textContent = "Not " + sessionStorage.getItem("shown") + "?";
+        </script>`),
+    );
   }
   if (pathname === "/account") {
     return response.end(page(`<h1>Cookies: ${cookies || "none"}</h1>`));

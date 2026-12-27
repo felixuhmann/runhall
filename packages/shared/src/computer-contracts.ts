@@ -62,6 +62,10 @@ export const desktop = z.discriminatedUnion("state", [
     driver: z
       .object({ name: z.string(), isYou: z.boolean(), remainingMs: z.int().nonnegative() })
       .nullable(),
+    /** What the caller records in this thread, or did until a few minutes ago. */
+    recording: z
+      .object({ id, milliseconds: z.number(), actions: z.number(), isOver: z.boolean() })
+      .nullable(),
   }),
 ]);
 export type Desktop = z.infer<typeof desktop>;

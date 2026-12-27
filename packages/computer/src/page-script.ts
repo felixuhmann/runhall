@@ -46,11 +46,27 @@ export function pageScript({ id, pattern }: { id: string; pattern: string }) {
   };
   watchTypes(document);
 
+  /** The boxes of a code with one character each, or none. Such a box rarely says what it is for. */
+  const boxesWith = (element: HTMLElement) => {
+    const root = element.getRootNode();
+    if (
+      !(element instanceof HTMLInputElement && element.maxLength === 1) ||
+      !(root instanceof Document || root instanceof ShadowRoot)
+    ) {
+      return [];
+    }
+    const boxes = [...root.querySelectorAll("input")].filter(({ maxLength }) => maxLength === 1);
+    return boxes.length < 4 ? [] : boxes;
+  };
+
   const numbers = new WeakMap<Element, string>();
   const reportPassword = (element: HTMLElement) => {
-    const field = numbers.get(element) ?? String(Math.random());
-    numbers.set(element, field);
-    void send({ field, password: valueOf(element) });
+    const boxes = boxesWith(element);
+    const key = boxes[0] ?? element;
+    const field = numbers.get(key) ?? String(Math.random());
+    numbers.set(key, field);
+    const password = boxes.map(({ value }) => value).join("") || valueOf(element);
+    void send({ field, password });
   };
 
   const ownLabels = (element: Element) =>
@@ -97,6 +113,7 @@ export function pageScript({ id, pattern }: { id: string; pattern: string }) {
 
   const isSecret = (element: HTMLElement) =>
     wasPassword(element) ||
+    boxesWith(element).length > 0 ||
     secretPurpose.test(element.getAttribute("autocomplete") ?? "") ||
     secretWords.test(
       [element.getAttribute("name"), element.id, element.getAttribute("placeholder"), element.title]
@@ -115,7 +132,12 @@ export function pageScript({ id, pattern }: { id: string; pattern: string }) {
     const value = valueOf(element);
     if (value !== values.get(element)) {
       values.set(element, value);
-      report(element, { kind: "type", value: isSecret(element) ? null : value });
+      const secret = isSecret(element);
+      if (secret) {
+        // A page can take over what someone pastes, and then no input event says so.
+        reportPassword(element);
+      }
+      report(element, { kind: "type", value: secret ? null : value });
     }
   };
 

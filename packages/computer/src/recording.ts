@@ -1,14 +1,19 @@
 import { z } from "zod";
 import { recordedAction } from "./contract.ts";
-import type { RecordedAction, Recording } from "./contract.ts";
-import { hidePasswords, secretWords } from "./passwords.ts";
+import type { ComputerStatus, RecordedAction, Recording, RecordingOwner } from "./contract.ts";
+import { hideSecrets, secretWords } from "./passwords.ts";
 import { Problem } from "./problem.ts";
 
 const MAX_ACTIONS = 1000;
 const MAX_MILLISECONDS = 10 * 60 * 1000;
+/** Long enough for its person to notice that it ended by itself and to use it. */
+const KEEP_MILLISECONDS = 5 * 60 * 1000;
+const PAGE_LENGTH = 8000;
 
 /** The last recording, in memory only. */
-let recording: (Recording & { id: string; startedAt: number }) | null = null;
+let recording:
+  | (Recording & RecordingOwner & { id: string; startedAt: number; endedAt: number | null })
+  | null = null;
 
 /** Its ID, or null while nothing is recorded. */
 export const runningRecording = () => (recording?.state === "recording" ? recording.id : null);
@@ -21,29 +26,84 @@ export const fullRecording = () =>
     : null;
 
 /** Returns whether it is new. */
-export function beginRecording(id: string) {
+export function beginRecording(id: string, { person, thread }: RecordingOwner) {
   if (recording?.id === id) {
+    checkOwner(id, { person, thread });
     return false;
   }
   if (runningRecording() !== null) {
     throw new Problem("busy", "Another recording is running.");
   }
-  recording = { id, state: "recording", startedAt: Date.now(), actions: [] };
+  recording = {
+    id,
+    person,
+    thread,
+    state: "recording",
+    startedAt: Date.now(),
+    endedAt: null,
+    actions: [],
+    page: null,
+  };
   return true;
 }
 
-export function endRecording() {
+/**
+ * Looks through everything once more, because a password can have been typed into another field, or
+ * have been on a page, before it was typed into its own.
+ */
+export function endRecording(page: string | null) {
   if (recording) {
     recording.state = "ended";
+    recording.endedAt = Date.now();
+    recording.actions = recording.actions.map((action) =>
+      cut({ ...action, url: hideSecrets(action.url) }, false),
+    );
+    recording.page = page && withoutSecretLines(page).slice(0, PAGE_LENGTH);
   }
+}
+
+/** Called every second. A laptop that was closed never asks for it. */
+export function forgetOldRecording() {
+  if (recording?.endedAt && Date.now() - recording.endedAt > KEEP_MILLISECONDS) {
+    recording = null;
+  }
+}
+
+export function checkOwner(id: string, { person, thread }: RecordingOwner) {
+  if (recording?.id !== id || recording.person !== person || recording.thread !== thread) {
+    throw new Problem("not_found", "There is no recording with this ID.");
+  }
+}
+
+export function deleteRecording(id: string, { person, thread }: RecordingOwner) {
+  if (recording?.id === id && recording.person === person && recording.thread === thread) {
+    recording = null;
+  }
+}
+
+export function currentRecording(): ComputerStatus["recording"] {
+  if (!recording) {
+    return null;
+  }
+  const { id, person, thread, state, startedAt, endedAt, actions } = recording;
+  const milliseconds = (endedAt ?? Date.now()) - startedAt;
+  return { id, person, thread, state, milliseconds, actions: actions.length };
 }
 
 export function readRecording(id: string, after: number): Recording {
   if (recording?.id !== id) {
     throw new Problem("not_found", "There is no recording with this ID.");
   }
-  return { state: recording.state, actions: recording.actions.slice(after) };
+  const { state, actions, page } = recording;
+  return { state, actions: actions.slice(after), page };
 }
+
+/** A page can show a new password or a code that nobody typed. */
+const withoutSecretLines = (page: string) =>
+  hideSecrets(page)
+    .split("\n")
+    .filter((line) => !secretWords.test(line))
+    .join("\n");
 
 const passwordReport = z.object({ isPassword: z.literal(true) });
 
@@ -57,7 +117,7 @@ export function record(url: string, reported: unknown) {
   }
   const { data } = recordedAction.safeParse({
     ...Object(reported),
-    url: hidePasswords(withoutSecrets(url)),
+    url: hideSecrets(withoutSecrets(url)),
   });
   if (data) {
     recording.actions.push(cut(data, passwordReport.safeParse(reported).success));
@@ -69,9 +129,11 @@ function cut(action: RecordedAction, isPassword: boolean): RecordedAction {
     return action;
   }
   const { role, name } = action.target;
+  const shown = hideSecrets(name);
   const target = {
-    role: hidePasswords(role).slice(0, 40),
-    name: hidePasswords(name).slice(0, 120),
+    role: hideSecrets(role).slice(0, 40),
+    // Such as “Copy code 482913”.
+    name: (secretWords.test(name) ? shown.replaceAll(/\d{4,}/gu, "(hidden)") : shown).slice(0, 120),
   };
   switch (action.kind) {
     case "type":
@@ -82,10 +144,10 @@ function cut(action: RecordedAction, isPassword: boolean): RecordedAction {
         value:
           isPassword || secretWords.test(name) || action.value === null
             ? null
-            : hidePasswords(action.value).slice(0, 2000),
+            : hideSecrets(action.value).slice(0, 2000),
       };
     case "upload":
-      return { ...action, target, value: hidePasswords(action.value).slice(0, 2000) };
+      return { ...action, target, value: hideSecrets(action.value).slice(0, 2000) };
     default:
       return { ...action, target };
   }
