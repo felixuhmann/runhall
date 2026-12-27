@@ -5,9 +5,10 @@ import type { z } from "zod";
 import { SWITCHED_OFF } from "../../domain/request.ts";
 import type { Reader } from "../../repositories/database.ts";
 import type { Plan } from "../agent-pages.ts";
-import type { UsedSkill } from "../../domain/skill-use.ts";
+import type { ServerAccess, UsedSkill } from "../../domain/skill-use.ts";
 import type { Job } from "../../repositories/queue.ts";
 import type { WorkspaceRecords } from "../../repositories/workspace-records.ts";
+import type { ServerSkill } from "./connected.ts";
 import type { Runtime } from "../runtime.ts";
 
 type RunSkills = Awaited<ReturnType<WorkspaceRecords["skills"]["ofRun"]>>;
@@ -21,6 +22,9 @@ export interface RunContext {
   skills: RunSkills;
   /** What a look back loaded, because the run it looks at has ended and keeps its skills. Null in a run. */
   loads: Array<UsedSkill> | null;
+  serverSkills: Array<ServerSkill>;
+  serverAccess: ServerAccess;
+  signal: AbortSignal;
 }
 
 export interface Call extends RunContext {
@@ -29,6 +33,13 @@ export interface Call extends RunContext {
   run: NonNullable<Awaited<ReturnType<WorkspaceRecords["runs"]["hold"]>>>;
   step: number;
   toolCallId: string;
+}
+
+/** Do any preparation first. Only send after markSent returns true, once. */
+export interface Dispatch extends RunContext {
+  step: number;
+  toolCallId: string;
+  markSent: (detail: Output, check?: Does<boolean>) => Promise<boolean>;
 }
 
 type Offered = (context: RunContext) => boolean;
@@ -60,6 +71,7 @@ type Shows<Shown extends Card = Card> = Does<Shown | string>;
 
 /** Without a card it always runs. A question has only the card. */
 export type Write = {
+  kind: "write";
   exclusive: boolean;
   /** Another thread that the call writes into. */
   into: string | null;
@@ -73,6 +85,13 @@ export type Write = {
   | { card: Shows; run: null }
 );
 
+export interface Outside {
+  kind: "outside";
+  exclusive: false;
+  card: Shows | null;
+  send: (context: Dispatch) => Promise<Outcome>;
+}
+
 /** How people see a tool in the settings of an agent. */
 export interface Setting {
   title: string;
@@ -85,7 +104,7 @@ export type ToolSpec = { offered: Offered; setting: Setting | null } & (
       effect: "read";
       tool: (context: RunContext, isSwitchedOff: () => Promise<boolean>) => Tool;
     }
-  | { effect: "write"; tool: Tool; prepare: (input: unknown) => Write }
+  | { effect: "write" | "outside"; tool: Tool; prepare: (input: unknown) => Write | Outside }
 );
 
 interface Definition<Input> {
@@ -96,6 +115,7 @@ interface Definition<Input> {
 
 export const unavailable = "This tool is unavailable. Nothing changed.";
 const refused: Write = {
+  kind: "write",
   exclusive: false,
   into: null,
   agentIds: [],
@@ -139,10 +159,11 @@ type With<Input, Result> = (call: Call, input: Input) => Promise<Result>;
 function saved<Input>(
   { description, input, offered }: Definition<Input>,
   setting: Setting | null,
-  write: (input: Input) => Write,
+  write: (input: Input) => Write | Outside,
+  effect: "write" | "outside" = "write",
 ): ToolSpec {
   return {
-    effect: "write",
+    effect,
     offered,
     setting,
     tool: tool({ description, inputSchema: input }),
@@ -174,6 +195,7 @@ export const writes = <Input>({
   run: With<Input, Outcome>;
 }): ToolSpec =>
   saved(definition, setting, (input) => ({
+    kind: "write",
     exclusive: exclusive?.(input) ?? false,
     into: into?.(input) ?? null,
     agentIds: agentIds?.(input) ?? [],
@@ -192,6 +214,29 @@ export const prepared = <Input>(prepare: With<Input, Approvable | string>) => ({
     return typeof found === "string" ? refusal(found) : found.run();
   },
 });
+/** The worker releases the thread lock before this runs. A thrown error after dispatch means unknown. */
+export const outside = <Input>({
+  setting,
+  card,
+  run,
+  ...definition
+}: Definition<Input> & {
+  run: (context: Dispatch, input: Input) => Promise<Outcome>;
+} & (
+    | { setting: Setting; card: With<Input, Card | string> }
+    | { setting: null; card: null }
+  )): ToolSpec =>
+  saved(
+    definition,
+    setting,
+    (input) => ({
+      kind: "outside",
+      exclusive: false,
+      card: card && ((call: Call) => card(call, input)),
+      send: (context: Dispatch) => run(context, input),
+    }),
+    "outside",
+  );
 
 /** Part of how an agent works, so it always runs. */
 export const works = <Input>({
@@ -203,6 +248,7 @@ export const works = <Input>({
   run: With<Input, Output>;
 }): ToolSpec =>
   saved(definition, null, (input) => ({
+    kind: "write",
     exclusive: exclusive?.(input) ?? false,
     into: null,
     agentIds: [],
@@ -217,6 +263,7 @@ export const asks = <Input>({
   ...definition
 }: Definition<Input> & { card: With<Input, Card | string> }): ToolSpec =>
   saved(definition, null, (input) => ({
+    kind: "write",
     exclusive: false,
     into: null,
     agentIds: [],

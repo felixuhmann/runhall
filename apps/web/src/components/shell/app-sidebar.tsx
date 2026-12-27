@@ -266,6 +266,11 @@ function ConnectionsPanel({ workspace }: { workspace: Workspace }) {
       <SidebarGroup className="py-1">
         <SidebarMenu>
           <NavItem to={skillsPath(workspace.id)} icon={<Blocks aria-hidden />} label="Skills" />
+          <NavItem
+            to={`/w/${workspace.id}/connections/servers`}
+            icon={<Server aria-hidden />}
+            label="Tool servers"
+          />
         </SidebarMenu>
       </SidebarGroup>
     </SidebarContent>

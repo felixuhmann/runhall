@@ -26,6 +26,10 @@ pnpm run dev
 
 Database and browser tests recreate their own databases, named `runhall_test…`, and leave your data alone. Browser tests need Chromium once, with `pnpm exec playwright install chromium`. On a public server, sign up before anyone else can reach it. An installation outside this setup runs the API, `apps/api/src/index.ts`, and at least one worker, `apps/api/src/worker.ts`, with the same environment. More workers share the questions and tasks, and one that stops hands its work to another. It needs the variables in [.env.example](.env.example), including a mail server.
 
+## Connect tools
+
+In **Connections → Tool servers**, an owner or admin adds a name and the public HTTPS address of an MCP server. Add any custom headers the provider requires. Choose **Connect** and name the account. Runhall checks whether to ask for a key or send you to the provider to sign in. A provider without dynamic registration needs a public client ID with the callback `BASE_URL/api/tool-oauth/callback`. In an agent’s **Settings → Tools**, choose the tools it may use. [Account selection](docs/architecture/README.md#tool-identity) and discovery work now. Calls from chat are still to come.
+
 ## Explore the prototype
 
 [Story-to-frame map and guided paths](docs/PROTOTYPE.md) · [Editable FigCraft file](design/Runhall.figcraft) · [Offline walkthrough](design/Runhall.html)

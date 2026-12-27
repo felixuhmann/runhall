@@ -4,6 +4,7 @@ import type { WorkspaceEvent } from "../domain/events.ts";
 import { actorFields } from "./actor-records.ts";
 import { agentRecords } from "./agent-records.ts";
 import { inboxRecords } from "./inbox-records.ts";
+import { connectionRecords } from "./connection-records.ts";
 import { modelRecords } from "./model-records.ts";
 import { noteRecords } from "./note-records.ts";
 import { pageRecords } from "./page-records.ts";
@@ -57,11 +58,29 @@ export function workspaceRecords(
       await enterScope(tx, previous);
     }
   };
+  const asThreadReader = async <T>(
+    conversationId: string,
+    work: () => Promise<T>,
+  ): Promise<T | null> => {
+    const reader = await threadReader(tx, conversationId);
+    if (!reader) {
+      return null;
+    }
+    return as(
+      "userId" in reader
+        ? { workspaceId, userId: reader.userId, actorId: reader.signsAs ?? reader.userId }
+        : { workspaceId, ...reader },
+      work,
+    );
+  };
+  const connections = connectionRecords(tx, workspaceId);
+  const skills = skillRecords(tx, workspaceId);
   return {
     pages: pageRecords(tx, workspaceId),
     readRoles: readRoleRecords(tx, workspaceId),
+    connections,
     models: modelRecords(tx, workspaceId),
-    runs: runRecords(tx, workspaceId, queue),
+    runs: runRecords(tx, workspaceId, queue, skills),
     tasks: taskRecords(tx, workspaceId, queue),
     search: searchRecords(tx, workspaceId),
     requests: requestRecords(tx, workspaceId),
@@ -70,26 +89,12 @@ export function workspaceRecords(
      * Stop and Continue follow task edges, and a decision a card that the acting person sees. Each
      * thread may have a different reader. Null when the thread is gone.
      */
-    asThreadReader: async <T>(
-      conversationId: string,
-      work: () => Promise<T>,
-    ): Promise<T | null> => {
-      const reader = await threadReader(tx, conversationId);
-      if (!reader) {
-        return null;
-      }
-      return as(
-        "userId" in reader
-          ? { workspaceId, userId: reader.userId, actorId: reader.signsAs ?? reader.userId }
-          : { workspaceId, ...reader },
-        work,
-      );
-    },
+    asThreadReader,
     threads: threadRecords(tx, workspaceId),
     inbox: inboxRecords(tx, workspaceId),
     agents: agentRecords(tx, workspaceId),
     notes: noteRecords(tx, workspaceId),
-    skills: skillRecords(tx, workspaceId),
+    skills,
 
     /**
      * Check access, read the owner's model settings, end work a person can no longer do, or let an

@@ -315,6 +315,7 @@ export function summaryOf(work: Array<Work>): string {
     searches > 0 && `searched ${searches === 1 ? "once" : `${searches} times`}`,
     pages > 0 && `read ${pages === 1 ? "1 page" : `${pages} pages`}`,
     read > 0 && `read ${read === 1 ? "1 thread" : `${read} threads`}`,
+    changes.some((it) => it.kind === "connected") && "used connected tools",
     written > 0 && `wrote ${written === 1 ? "1 page" : `${written} pages`}`,
     wroteTo > 0 && `wrote to ${wroteTo === 1 ? "1 thread" : `${wroteTo} threads`}`,
     started > 0 && `started ${started === 1 ? "1 thread" : `${started} threads`}`,
@@ -327,6 +328,15 @@ export function summaryOf(work: Array<Work>): string {
 
 /** `person` is whom a note is about, and null for the one who reads this. */
 export function changeName(change: Change, person: string | null, workspace: string): string {
+  if (change.kind === "connected") {
+    const label = {
+      success: "Completed",
+      failed: "Server error",
+      blocked: "Not sent",
+      unknown: "Result unknown",
+    };
+    return change.title + " · " + label[change.status];
+  }
   if (change.kind === "note") {
     const about = `its note about ${person ?? "you"}`;
     return change.isSaved ? `Updated ${about}` : `Did not change ${about}`;
@@ -409,6 +419,9 @@ export function activityOf({ status, draft }: Run): string {
   if (status === "queued") {
     return "Waiting to start";
   }
+  if (draft?.doing && typeof draft.doing === "object") {
+    return connectedActivity(draft.doing);
+  }
   if (draft?.doing) {
     return draft.doing === "retrying"
       ? "The model is not answering. Trying again"
@@ -424,4 +437,8 @@ export function activityOf({ status, draft }: Run): string {
     return nameOf(current);
   }
   return draft?.text && !current ? "Writing the answer" : "Thinking";
+}
+
+export function connectedActivity({ title, progress }: { title: string; progress: number | null }) {
+  return "Waiting for " + title + (progress === null ? "" : " · Progress " + progress);
 }

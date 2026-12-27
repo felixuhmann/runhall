@@ -1,4 +1,5 @@
-import { endpoints } from "@company/shared";
+import { SkillNeeds } from "@/components/skill-needs";
+import { can, endpoints } from "@company/shared";
 import type {
   InstallSkillsInput,
   SkillPreview as Preview,
@@ -13,6 +14,7 @@ import { Link } from "react-router";
 import { PendingButton } from "@/components/buttons";
 import { ErrorText } from "@/components/feedback";
 import { OfferedFiles } from "@/components/skill-files";
+import { SkillUpdate } from "@/components/skill-update";
 import { SkillAudience } from "@/components/skill-form";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
@@ -30,15 +32,22 @@ import { skillsQuery, useChange } from "@/lib/queries";
 import { gitHubLink, shortCommit, skillPath } from "@/lib/skills";
 import { useShell } from "@/routes/shell";
 
+const status = {
+  new: "New",
+  changed: "Changed",
+  same: "Same",
+  manual: "Added by hand · Use the plugin instead",
+};
+
 /** What is behind a link or in an upload. Nothing is stored until someone installs it. */
 export function SkillPreview({
   from,
-  preview: { gitHub, skills, skipped },
+  preview: { gitHub, skills, skipped, servers, plugin, removed },
   onInstalled,
 }: {
   from: InstallSkillsInput["from"];
   preview: Preview;
-  onInstalled: (skills: Array<SkillSummary>) => void;
+  onInstalled: (skills: Array<SkillSummary>, servers: Array<string>) => void;
 }) {
   const { workspace } = useShell();
   const known = useQuery(skillsQuery(workspace.id)).data?.filter(
@@ -50,11 +59,22 @@ export function SkillPreview({
   const [chosen, setChosen] = useState(() =>
     skills.length === 1 ? skills.map(({ path }) => path) : [],
   );
+  const [selected, setSelected] = useState<Array<string>>([]);
   const [isMine, setIsMine] = useState(false);
-  const takenBy = (name: string | undefined) => known?.find((skill) => skill.name === name);
-  const ready = skills.filter(
-    ({ path, problem, skill }) => chosen.includes(path) && !problem && !takenBy(skill?.name),
-  );
+  const choices = skills.map((item) => {
+    const previous = item.installed.find((it) => it.isMine === isMine);
+    const current = known?.find((skill) => skill.id === previous?.id);
+    const changed =
+      previous?.state === "changed" &&
+      !(gitHub && current?.source.kind === "github" && current.source.commit === gitHub.commit);
+    const taken = known?.find(
+      (skill) => skill.name === item.skill?.name && skill.id !== previous?.id,
+    );
+    const selectable =
+      !!item.skill && !taken && (!previous || previous.archived || (changed && !gitHub));
+    return { ...item, previous, current, changed, taken, selectable };
+  });
+  const ready = choices.filter(({ path, selectable }) => selectable && chosen.includes(path));
   const install = useChange(workspace.id, () =>
     call(
       endpoints.installSkills,
@@ -62,7 +82,17 @@ export function SkillPreview({
       {
         from,
         isMine,
-        skills: ready.map(({ path }) => ({ id: ids.get(path) ?? "", path })),
+        servers: servers
+          .filter(({ name }) => selected.includes(name))
+          .map(({ name, previous }) => ({
+            name,
+            base: previous && { id: previous.id, address: previous.address },
+          })),
+        skills: ready.map(({ path, previous }) => ({
+          id: previous?.id ?? ids.get(path) ?? "",
+          path,
+          base: previous?.version ?? null,
+        })),
       },
     ),
   );
@@ -72,7 +102,7 @@ export function SkillPreview({
       onSubmit={(event) => {
         event.preventDefault();
         install.mutate(undefined, {
-          onSuccess: onInstalled,
+          onSuccess: (skills) => onInstalled(skills, selected),
           onError: (error) => {
             if (codeOf(error) === "already_created") {
               setIds(newIds());
@@ -81,20 +111,27 @@ export function SkillPreview({
         });
       }}
     >
-      <Alert>
-        <TriangleAlert />
-        <AlertDescription>
-          Agents follow what a skill says. Read it before you install it, and its scripts most of
-          all.{" "}
-          {gitHub
-            ? `You see commit ${shortCommit(gitHub.commit)}, and that is what gets installed.`
-            : null}
-        </AlertDescription>
-      </Alert>
+      {plugin ? <h2 className="font-medium wrap-anywhere">Plugin · {plugin}</h2> : null}
+      {skills.length + servers.length > 0 ? (
+        <Alert>
+          <TriangleAlert />
+          <AlertDescription>
+            {skills.length
+              ? "Agents follow what a skill says. Read it before you install it, and its scripts most of all. "
+              : null}
+            {servers.length
+              ? "Servers are added for the workspace. Connect accounts separately. "
+              : null}
+            {gitHub
+              ? `You see commit ${shortCommit(gitHub.commit)}, and that is what gets installed.`
+              : null}
+          </AlertDescription>
+        </Alert>
+      ) : null}
       <fieldset disabled={install.isPending} className="contents">
-        {skills.map(({ path, problem, skill }) => {
+        {choices.map(({ path, problem, skill, previous, current, changed, taken, selectable }) => {
           const name = skill?.name ?? (path || "This folder");
-          const taken = takenBy(skill?.name);
+
           return (
             <Card key={path} role="group" aria-label={name}>
               <CardHeader>
@@ -102,10 +139,27 @@ export function SkillPreview({
                 {skill ? (
                   <CardDescription className="wrap-anywhere">{skill.description}</CardDescription>
                 ) : null}
-                {skill && !problem && !taken ? (
+                {(plugin || previous) && skill ? (
+                  <CardDescription>
+                    {previous?.archived
+                      ? "Archived · Install to restore"
+                      : !previous
+                        ? status.new
+                        : changed
+                          ? status.changed
+                          : status.same}
+                  </CardDescription>
+                ) : null}
+                {selectable ? (
                   <CardAction>
                     <Switch
-                      aria-label={`Install ${name}`}
+                      aria-label={
+                        previous?.archived
+                          ? "Restore " + name
+                          : previous
+                            ? "Apply update to " + name
+                            : `Install ${name}`
+                      }
                       checked={chosen.includes(path)}
                       onCheckedChange={(isOn) => {
                         setChosen(
@@ -118,6 +172,12 @@ export function SkillPreview({
               </CardHeader>
               <CardContent>
                 <div className="grid grid-cols-1 gap-4">
+                  {gitHub && current && changed ? (
+                    <SkillUpdate skill={current} commit={gitHub.commit} />
+                  ) : null}
+                  {previous?.archived && changed && gitHub ? (
+                    <p>Restore the installed version, then review and apply the update.</p>
+                  ) : null}
                   {problem ? <ErrorText>{problem}</ErrorText> : null}
                   {taken ? (
                     <ErrorText>
@@ -133,6 +193,21 @@ export function SkillPreview({
                   ))}
                   {skill ? (
                     <>
+                      {skill.requires
+                        .filter((name) =>
+                          servers.some((server) => server.name === name && !server.previous),
+                        )
+                        .map((name) => (
+                          <p key={name} className="text-sm text-muted-foreground wrap-anywhere">
+                            Needs {name}. Connect an account after installing the server.
+                          </p>
+                        ))}
+                      <SkillNeeds
+                        names={skill.requires.filter(
+                          (name) =>
+                            !servers.some((server) => server.name === name && !server.previous),
+                        )}
+                      />
                       <Part title="Instructions">
                         <Instructions text={skill.body} />
                       </Part>
@@ -163,8 +238,54 @@ export function SkillPreview({
             </Card>
           );
         })}
+        {removed.length ? (
+          <p className="text-sm wrap-anywhere">
+            No longer in this plugin: {removed.join(", ")}. Remove{" "}
+            {removed.length === 1 ? "it" : "them"} under{" "}
+            <Link className="underline" to={`/w/${workspace.id}/connections/servers`}>
+              Tool servers
+            </Link>
+            .
+          </p>
+        ) : null}
+        {servers.map(({ name, address, state, previous }) => {
+          return (
+            <Card key={name} role="group" aria-label={"Tool server " + name}>
+              <CardHeader>
+                <CardTitle className="wrap-anywhere">Tool server · {name}</CardTitle>
+                <CardDescription className="wrap-anywhere">{address}</CardDescription>
+                <CardDescription>{status[state]}</CardDescription>
+                {previous?.origin ? (
+                  <CardDescription className="wrap-anywhere">
+                    Installed from {previous.origin}
+                  </CardDescription>
+                ) : null}
+                {previous && previous.address !== address ? (
+                  <CardDescription className="wrap-anywhere">
+                    Replaces {previous.address}. Everyone must sign in again.
+                  </CardDescription>
+                ) : null}
+                {state === "same" ? null : can(workspace.role, "servers.manage") ? (
+                  <CardAction>
+                    <Switch
+                      aria-label={(previous ? "Update server " : "Add server ") + name}
+                      checked={selected.includes(name)}
+                      onCheckedChange={(on) =>
+                        setSelected(
+                          on ? [...selected, name] : selected.filter((item) => item !== name),
+                        )
+                      }
+                    />
+                  </CardAction>
+                ) : (
+                  <CardDescription>Ask an admin to add this server.</CardDescription>
+                )}
+              </CardHeader>
+            </Card>
+          );
+        })}
         <Skipped files={skipped} />
-        <SkillAudience isMine={isMine} onChange={setIsMine} />
+        {skills.length ? <SkillAudience isMine={isMine} onChange={setIsMine} /> : null}
       </fieldset>
       {install.error ? (
         <ErrorText>
@@ -178,9 +299,13 @@ export function SkillPreview({
           icon={Download}
           type="submit"
           pending={install.isPending}
-          disabled={ready.length === 0}
+          disabled={ready.length + selected.length === 0}
         >
-          {ready.length > 1 ? `Install ${ready.length} skills` : "Install skill"}
+          {plugin
+            ? "Install selected"
+            : ready.length > 1
+              ? `Install ${ready.length} skills`
+              : "Install skill"}
         </PendingButton>
       </div>
     </form>

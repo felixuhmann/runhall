@@ -37,6 +37,7 @@ import {
   requestsOf,
   skillTeam,
   unique,
+  upload,
 } from "./skill-harness.ts";
 
 let mira: Person;
@@ -462,7 +463,8 @@ describe("what an agent changes", () => {
         {
           from: { kind: "github", source: { ...source, path: "" }, commit },
           isMine: path === own,
-          skills: [{ id: randomUUID(), path }],
+          servers: [],
+          skills: [{ id: randomUUID(), base: null, path }],
         },
       );
     }
@@ -489,6 +491,42 @@ describe("what an agent changes", () => {
     expect(last?.kind === "step" && last.text).toContain("Make a copy");
     expect(lessonsIn(refused.events)).toEqual([]);
   });
+
+  it.each([false, true])(
+    "leaves a plugin unchanged when learning from it (Mine: %s)",
+    async (isMine) => {
+      const name = unique();
+      const path = "skills/" + name;
+      const from = upload({
+        "plugin.json": JSON.stringify({
+          name,
+          $schema: "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json",
+        }),
+        [path + "/SKILL.md"]: markdown(name, "Sort by date."),
+      });
+      const [installed] = await mira.ask(
+        endpoints.installSkills,
+        { workspaceId },
+        { from, isMine, skills: [{ id: randomUUID(), base: null, path }], servers: [] },
+      );
+      const skillId = installed?.id ?? "";
+      const agentId = await make(mira, "private", [skillId]);
+      const { events } = await begin(
+        mira,
+        agentId,
+        doing(loading(name), changing(name, "date", "amount")),
+      );
+      expect((await skillOf(mira, skillId)).newest).toMatchObject({
+        number: 1,
+        body: "Sort by date.",
+      });
+      expect(lessonsIn(events)).toMatchObject(isMine ? [] : [{ name, change: { isNew: true } }]);
+      expect(events.at(-1)).toMatchObject({
+        text: expect.stringContaining(isMine ? "Make a copy" : "Saved a changed copy"),
+      });
+      expect(await skillsNamed(workspaceId, name)).toHaveLength(isMine ? 1 : 2);
+    },
+  );
 
   it("finds the newest text, whatever changed since the run began", async () => {
     const learned = await learnedOnce();

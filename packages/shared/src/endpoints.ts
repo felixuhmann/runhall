@@ -96,6 +96,15 @@ import {
   switchSkillInput,
 } from "./skill-contracts.ts";
 
+import {
+  accountAction,
+  serverInput,
+  setToolsInput,
+  toolSignInInput,
+  signInResult,
+  toolServer,
+} from "./tool-contracts.ts";
+
 interface Endpoint {
   method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   path: `/api/${string}`;
@@ -118,6 +127,7 @@ const conversationPath = `${workspacePath}/conversations/:conversationId` as con
 const requestPath = `${workspacePath}/requests/:requestId` as const;
 const agentPath = `${workspacePath}/agents/:agentId` as const;
 const skillPath = `${workspacePath}/skills/:skillId` as const;
+const serverPath = `${workspacePath}/tool-servers/:serverId` as const;
 const connectionPath = `${workspacePath}/models/:connectionId` as const;
 
 /**
@@ -125,6 +135,44 @@ const connectionPath = `${workspacePath}/models/:connectionId` as const;
  * a payload twice. Every workspace request names its workspace in the path.
  */
 export const endpoints = {
+  toolServers: {
+    method: "GET",
+    path: `${workspacePath}/tool-servers`,
+    input: nothing,
+    output: z.array(toolServer),
+  },
+  addServer: { method: "PUT", path: serverPath, input: serverInput, output: nothing },
+  removeServer: {
+    method: "DELETE",
+    path: serverPath,
+    input: nothing,
+    output: nothing,
+  },
+  connectAccount: {
+    method: "POST",
+    path: `${serverPath}/connections`,
+    input: toolSignInInput,
+    output: signInResult,
+  },
+  changeAccount: {
+    method: "PATCH",
+    path: `${serverPath}/connections`,
+    input: accountAction,
+    output: nothing,
+  },
+  skillServers: {
+    method: "GET",
+    path: `${agentPath}/skill-servers`,
+    input: nothing,
+    output: z.array(z.object({ name: z.string(), state: z.enum(["ready", "choose", "connect"]) })),
+  },
+  agentServers: {
+    method: "GET",
+    path: `${agentPath}/servers`,
+    input: nothing,
+    output: z.array(toolServer),
+  },
+  setAgentTools: { method: "PUT", path: `${agentPath}/tools`, input: setToolsInput, output: agent },
   me: { method: "GET", path: "/api/me", input: nothing, output: me },
   /** Every browser says where it is, so that agents know what time it is for the person. */
   setTimeZone: {

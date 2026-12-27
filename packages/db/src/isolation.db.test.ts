@@ -137,6 +137,7 @@ const agentVersion = (
   number,
   instructions: "Prepare payroll",
   skillIds: [],
+  tools: [],
   createdBy: userId,
 });
 
@@ -300,6 +301,29 @@ beforeAll(async () => {
   secret = await page({ userId: jay, workspaceId: juniper }, { readers: [jay] });
   await inScope(db, { userId: jay, workspaceId: juniper }, async (tx) => {
     await connection(tx, juniper);
+    const serverId = randomUUID();
+    await tx.toolServer.create({
+      data: {
+        workspaceId: juniper,
+        id: serverId,
+        headers: "sealed",
+        name: "Mail",
+        address: "https://mail.example",
+      },
+    });
+    const grant = { workspaceId: juniper, serverId, userId: jay, sealed: "sealed" };
+    await tx.connection.create({
+      data: {
+        ...grant,
+        id: randomUUID(),
+        revision: randomUUID(),
+        label: "Jay",
+        catalog: { tools: [], skills: [], skillProblem: null },
+        checkedAt: new Date(),
+        scopes: [],
+      },
+    });
+    await tx.oAuthAttempt.create({ data: { ...grant, digest: "digest", expiresAt: new Date() } });
     await tx.modelUsage.create({ data: usage(juniper) });
     const role = { workspaceId: juniper, roleId: randomUUID() };
     await tx.readRole.create({ data: { workspaceId: juniper, id: role.roleId, name: "Finance" } });
@@ -2379,5 +2403,74 @@ describe("a skill", () => {
     await expect(filesLeft(ours)).resolves.toBe(1);
     await inScope(db, inTeam(mira), (tx) => tx.workspace.deleteMany({ where: { id: team } }));
     await expect(filesLeft(ours)).resolves.toBe(0);
+  });
+});
+
+describe("tool accounts", () => {
+  it("hides personal grants and attempts even from admins and shows a public agent only its own and the default", async () => {
+    const owner = await person();
+    const userId = await person();
+    const workspaceId = await workspace(owner);
+    const scope = { workspaceId, userId: owner };
+    const serverId = randomUUID();
+    const agentId = await publicAgent(scope);
+    const other = await publicAgent(scope);
+    const grant = {
+      workspaceId,
+      serverId,
+      sealed: "sealed",
+      checkedAt: new Date(),
+      scopes: [],
+      catalog: { tools: [], skills: [], skillProblem: null },
+    };
+    await inScope(db, scope, async (tx) => {
+      await addMembers(tx, workspaceId, [{ userId, role: "member" }]);
+      await tx.toolServer.create({
+        data: {
+          workspaceId,
+          id: serverId,
+          headers: "sealed",
+          name: "Mail",
+          address: "https://mail.example",
+        },
+      });
+      await tx.connection.createMany({
+        data: [null, agentId, other].map((id) => ({
+          ...grant,
+          agentId: id,
+          id: randomUUID(),
+          revision: randomUUID(),
+          label: id ?? "workspace",
+        })),
+      });
+    });
+    await inScope(db, { workspaceId, userId }, async (tx) => {
+      await tx.connection.create({
+        data: { ...grant, userId, id: randomUUID(), revision: randomUUID(), label: "Personal" },
+      });
+      await tx.oAuthAttempt.create({
+        data: {
+          workspaceId,
+          serverId,
+          userId,
+          digest: "state",
+          sealed: "sealed",
+          expiresAt: new Date(),
+        },
+      });
+      expect(await tx.connection.count()).toBe(1);
+      expect((await tx.toolServer.deleteMany()).count).toBe(0);
+    });
+    await inScope(db, scope, async (tx) => {
+      expect(await tx.connection.count()).toBe(3);
+      expect(await tx.oAuthAttempt.count()).toBe(0);
+      expect((await tx.connection.deleteMany({ where: { userId } })).count).toBe(0);
+    });
+    await inScope(db, { workspaceId, agentId, privateTo: userId }, async (tx) => {
+      const accounts = await tx.connection.findMany();
+      expect(new Set(accounts.map((row) => row.label))).toEqual(new Set(["workspace", agentId]));
+      expect((await tx.connection.deleteMany()).count).toBe(0);
+      expect(await tx.oAuthAttempt.count()).toBe(0);
+    });
   });
 });

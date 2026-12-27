@@ -210,7 +210,7 @@ describe("skill discovery", () => {
         file(prefix + "other/SKILL.md", markdown("other")),
       ];
       expect(listSkills(entries).skills).toMatchObject([
-        { path: prefix + "skills/check", folder: { name: "check" } },
+        { path: "skills/check", folder: { name: "check" } },
       ]);
       expect(() => listSkills([file(prefix + "plugin.json", "{}"), ...entries.slice(1)])).toThrow(
         /plugin.json/u,

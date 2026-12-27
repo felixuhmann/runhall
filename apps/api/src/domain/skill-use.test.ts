@@ -36,7 +36,7 @@ describe("a loaded skill", () => {
       skill: report,
       text: "end",
     });
-    expect(startSkill(first).text).toContain("Read on with load_skill and from: 20000.");
+    expect(startSkill(first, []).text).toContain("Read on with load_skill and from: 20000.");
   });
 });
 

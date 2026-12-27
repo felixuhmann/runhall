@@ -67,7 +67,7 @@ export function parseGitHubSource(input: string): GitHubSource {
   throw invalidLink();
 }
 
-const plugin = z.object({
+const plugin = z.looseObject({
   $schema: z
     .string()
     .regex(/^https:\/\/agent-plugins\.org\/schemas\/[^/]+\/plugin\.schema\.json$/u),
@@ -77,7 +77,7 @@ const plugin = z.object({
     .regex(/^(?!.*(?:--|\.\.))[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/u),
 });
 
-function pluginRoot(entries: Array<SkillEntry>) {
+function pluginRoot(entries: Array<SkillEntry>, skipped: Array<{ path: string; reason: string }>) {
   const first = entries[0]?.path.split("/")[0];
   const prefix =
     first && entries.every(({ path }) => path.startsWith(first + "/")) ? first + "/" : "";
@@ -86,20 +86,97 @@ function pluginRoot(entries: Array<SkillEntry>) {
     return null;
   }
   const bytes = fileBytes(manifest);
-  let schema;
+  let parsed;
   try {
     const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-    schema = plugin.parse(JSON.parse(text)).$schema;
+    parsed = plugin.parse(JSON.parse(text));
+    for (const key of Object.keys(parsed)) {
+      if (
+        ![
+          "$schema",
+          "name",
+          "version",
+          "description",
+          "author",
+          "license",
+          "homepage",
+          "repository",
+          "keywords",
+        ].includes(key)
+      ) {
+        skipped.push({
+          path: "plugin.json · " + key,
+          reason: "Runhall only uses skills and tool servers.",
+        });
+      }
+    }
   } catch {
     throw new SkillError("Check the name, schema and JSON in plugin.json.");
   }
-  const version = schema.split("/")[4];
+  const version = parsed.$schema.split("/")[4];
   if (version !== "1.0.0" && version !== "1.1.0") {
     throw new SkillError(
       `Plugin version ${version} is not supported. Link to its skills/ folder instead.`,
     );
   }
-  return prefix;
+  return { prefix, name: parsed.name, version };
+}
+
+const serverEntry = z.strictObject({
+  type: z.literal("streamable-http"),
+  url: z
+    .url()
+    .max(2048)
+    .refine((value) => !/[\s$\\{}]/u.test(value)),
+});
+
+function pluginServers(
+  entries: Array<SkillEntry>,
+  root: NonNullable<ReturnType<typeof pluginRoot>>,
+  skipped: Array<{ path: string; reason: string }>,
+) {
+  const servers = [];
+  const manifest = entries.find(({ path }) => path === root.prefix + "mcp.json");
+  if (!manifest) {
+    return [];
+  }
+  let items;
+  try {
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(fileBytes(manifest));
+    const parsed = z
+      .strictObject({
+        $schema: z.literal(`https://agent-plugins.org/schemas/${root.version}/mcp.schema.json`),
+        mcpServers: z.record(z.string(), z.unknown()),
+      })
+      .parse(JSON.parse(text));
+    items = Object.entries(parsed.mcpServers);
+  } catch {
+    skipped.push({ path: "mcp.json", reason: "Check the schema and server list." });
+    return [];
+  }
+  for (const [name, value] of items) {
+    const item = serverEntry.safeParse(value).data;
+    const path = "mcp.json · " + name;
+    if (!/^[a-zA-Z0-9._-]{1,80}$/u.test(name)) {
+      skipped.push({
+        path,
+        reason: "Use up to 80 letters, numbers, dots, underscores or hyphens in a server name.",
+      });
+    } else if (!z.object({ type: serverEntry.shape.type }).safeParse(value).success) {
+      skipped.push({ path, reason: "Runhall connects only to Streamable HTTP servers." });
+    } else if (!item) {
+      skipped.push({
+        path,
+        reason:
+          "Use a server URL without extra fields. Add headers and sign-in details separately.",
+      });
+    } else if (servers.length >= 20) {
+      skipped.push({ path, reason: "A plugin can add up to 20 servers." });
+    } else {
+      servers.push({ name, address: item.url });
+    }
+  }
+  return servers;
 }
 
 type Candidate = { path: string; folder: SkillFolder } | { path: string; reason: string };
@@ -115,7 +192,7 @@ function selectFiles(entries: Array<SkillEntry>, prefix: string) {
 }
 
 /** A nested SKILL.md belongs to the outer skill. A plugin only exposes skills one level below skills/. */
-export function listSkills(entries: Array<SkillEntry>, path = "", exact = false) {
+export function listSkills(entries: Array<SkillEntry>, path?: string, exact = false) {
   const skipped = [];
   const visible = [];
   for (const entry of entries) {
@@ -130,13 +207,16 @@ export function listSkills(entries: Array<SkillEntry>, path = "", exact = false)
   checkPaths(visible);
   const prefix = path ? path + "/" : "";
   const selected = selectFiles(visible, prefix);
-  const root = exact ? null : pluginRoot(selected);
+  const root = exact ? null : pluginRoot(selected, skipped);
   const folders = [];
   for (const entry of selected) {
     if (entry.path !== "SKILL.md" && (exact || !entry.path.endsWith("/SKILL.md"))) {
       continue;
     }
-    if (root !== null && !/^skills\/[^/]+\/SKILL\.md$/u.test(entry.path.slice(root.length))) {
+    if (
+      root !== null &&
+      !/^skills\/[^/]+\/SKILL\.md$/u.test(entry.path.slice(root.prefix.length))
+    ) {
       continue;
     }
     folders.push(entry.path.slice(0, -"SKILL.md".length));
@@ -155,7 +235,10 @@ export function listSkills(entries: Array<SkillEntry>, path = "", exact = false)
     if (folder.split("/").length - 1 > limits.depth) {
       throw new SkillError(`Choose a folder within ${limits.depth} levels of a skill.`);
     }
-    const location = (prefix + folder).slice(0, -1);
+    // The top folder of a release zip changes with each version. GitHub needs the repository path.
+    const location = (
+      path === undefined && root ? folder.slice(root.prefix.length) : prefix + folder
+    ).slice(0, -1);
     try {
       const skill = readFolder(selectFiles(selected, folder), location.split("/").at(-1));
       if (!hashes.has(skill.hash)) {
@@ -169,10 +252,14 @@ export function listSkills(entries: Array<SkillEntry>, path = "", exact = false)
       skills.push({ path: location, reason: error.message });
     }
   }
-  if (!skills.length) {
+  if (!skills.length && !root) {
     throw new SkillError(`There is no skill at ${path || "this link"}.`);
   }
-  return { skills, skipped };
+  const servers = root ? pluginServers(selected, root, skipped) : [];
+  if (!skills.length && !servers.length && !skipped.length) {
+    throw new SkillError("This plugin has no skills or tool servers.");
+  }
+  return { skills, skipped, plugin: root?.name ?? null, servers };
 }
 
 async function download(response: Response) {
@@ -293,7 +380,11 @@ export async function readGitHub(link: GitHubSource, commit?: string, send = gua
     source.path = containingSkill(entries, source.path);
     source.target = "skill";
   }
-  const { skills, skipped } = listSkills(entries, source.path, source.target === "skill");
+  const { skills, skipped, plugin, servers } = listSkills(
+    entries,
+    source.path,
+    source.target === "skill",
+  );
   const choices = skills.map((item) => ({
     ...item,
     source: { ...source, path: item.path, target: "skill" as const },
@@ -302,6 +393,8 @@ export async function readGitHub(link: GitHubSource, commit?: string, send = gua
     commit: archive.commit,
     source: choices.find((item) => item.path === source.path)?.source ?? source,
     skills: choices,
+    plugin,
+    servers,
     skipped,
   };
 }

@@ -3,7 +3,7 @@ import type { Transaction } from "@company/db";
 import { z } from "zod";
 import { loadedSkill, startSkill } from "../domain/skill-use.ts";
 import type { FileFacts, StartedSkill, UsedSkill } from "../domain/skill-use.ts";
-import { isScript } from "../domain/skill-folder.ts";
+import { isScript, requiredServers } from "../domain/skill-folder.ts";
 import { storedSource } from "../domain/skill-source.ts";
 import type { StoredSource } from "../domain/skill-source.ts";
 import { actorFields } from "./actor-records.ts";
@@ -19,8 +19,8 @@ const summaryFields = {
 } satisfies Prisma.SkillVersionSelect;
 const versionFields = {
   ...summaryFields,
-  body: true,
   frontmatter: true,
+  body: true,
 } satisfies Prisma.SkillVersionSelect;
 
 const skillFields = {
@@ -168,14 +168,14 @@ export function skillRecords(tx: Transaction, workspaceId: string) {
   };
 
   /** The instructions of a version and its files. */
-  const load = async ({ id, name, version }: UsedSkill, from?: number) => {
-    const { body } = await tx.skillVersion.findUniqueOrThrow({
+  const load = async ({ id, version }: UsedSkill) => {
+    const { body, frontmatter } = await tx.skillVersion.findUniqueOrThrow({
       where: {
         workspaceId_skillId_number: { workspaceId, skillId: id, number: version },
       },
-      select: { body: true },
+      select: { body: true, frontmatter: true },
     });
-    return loadedSkill({ id, name, version }, { body, files: await files(id, version) }, from);
+    return { body, files: await files(id, version), requires: requiredServers(frontmatter) };
   };
 
   return {
@@ -189,7 +189,7 @@ export function skillRecords(tx: Transaction, workspaceId: string) {
       (
         await tx.skill.findMany({
           where: { workspaceId },
-          select: { ...skillFields, newest: { select: summaryFields } },
+          select: { ...skillFields, newest: { select: { ...summaryFields, frontmatter: true } } },
         })
       ).map(read),
 
@@ -360,7 +360,9 @@ export function skillRecords(tx: Transaction, workspaceId: string) {
     start: async (runId: string, skillIds: Array<string>): Promise<Array<StartedSkill>> => {
       const started = [];
       for (const id of skillIds) {
-        started.push(startSkill(await load(await pin(runId, id))));
+        const skill = await pin(runId, id);
+        const folder = await load(skill);
+        started.push(startSkill(loadedSkill(skill, folder), folder.requires));
       }
       return started;
     },

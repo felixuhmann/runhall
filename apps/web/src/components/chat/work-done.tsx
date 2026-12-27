@@ -11,12 +11,14 @@ import {
   MessageSquareShare,
   MessageSquareText,
   NotebookPen,
+  Plug,
   Search,
   TextSearch,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { use } from "react";
+import { Whole } from "@/components/chat/request-content";
 import { TaskContext } from "@/components/chat/task-group";
 import { Link } from "react-router";
 import { ErrorText } from "@/components/feedback";
@@ -158,6 +160,11 @@ function labelOf(lookup: Lookup): string {
       if (!skill) {
         return isDone ? `Tried ${file ?? "a skill"} that is not there` : `Loading ${name}`;
       }
+      if ("server" in skill) {
+        return file
+          ? `Read ${file} of ${skill.name} from ${skill.server}`
+          : `Read ${skill.name} from ${skill.server}`;
+      }
       return file
         ? `Read ${file} of ${skill.name}, version ${skill.version}`
         : `Used ${skill.name}, version ${skill.version}`;
@@ -188,7 +195,7 @@ function LookupLine({
         <OpenLink to={pagePath(workspace.id, lookup.page.id)}>Open {lookup.page.title}</OpenLink>
       ) : null}
       {lookup.kind === "thread" && lookup.thread ? <ThreadLink {...lookup.thread} /> : null}
-      {lookup.kind === "skill" && lookup.skill ? (
+      {lookup.kind === "skill" && lookup.skill && !("server" in lookup.skill) ? (
         <OpenLink to={skillPath(workspace.id, lookup.skill.id)}>Open {lookup.skill.name}</OpenLink>
       ) : null}
       <StepResult position={position} place={place} />
@@ -226,6 +233,13 @@ const OpenLink = ({ to, children }: { to: string; children: ReactNode }) => (
 function ChangeLine({ change, position }: { change: Change; position: number }) {
   const { me, workspace } = useShell();
   const conversation = use(TaskContext)?.conversation;
+  if (change.kind === "connected") {
+    return (
+      <Opens icon={Plug} label={changeName(change, null, workspace.name)}>
+        <StepResult position={position} place={0} status={change.status} />
+      </Opens>
+    );
+  }
   if (change.kind === "page") {
     return (
       <Opens icon={FilePen} label={changeName(change, null, workspace.name)}>
@@ -261,12 +275,26 @@ function ChangeLine({ change, position }: { change: Change; position: number }) 
   );
 }
 
-function StepResult({ position, place }: { position: number; place: number }) {
+function StepResult({
+  position,
+  place,
+  status,
+}: {
+  position: number;
+  place: number;
+  status?: Extract<Change, { kind: "connected" }>["status"];
+}) {
   const { workspace } = useShell();
   const conversationId = use(TaskContext)?.conversation.id ?? "";
   const { data, error } = useQuery(stepResultsQuery(workspace.id, conversationId, position));
   if (error && !data) {
     return <ErrorText>{explain(error)}</ErrorText>;
+  }
+  if (data && status) {
+    if (status === "unknown" || status === "blocked") {
+      return <p className="wrap-anywhere">{data.results[place]}</p>;
+    }
+    return <Whole label="Server reply" text={data.results[place] ?? ""} />;
   }
   return data ? (
     <Markdown workspaceId={workspace.id} text={data.results[place] ?? ""} />

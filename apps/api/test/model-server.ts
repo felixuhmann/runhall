@@ -3,6 +3,7 @@ import { createServer } from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { json } from "node:stream/consumers";
 import { setTimeout as sleep } from "node:timers/promises";
+import { mailServer } from "./tool-server.ts";
 import { z } from "zod";
 
 export const MODEL_KEY = "sk-scripted-0123456789abcdef";
@@ -134,10 +135,71 @@ const scripted = (text: string, word: "Calls" | "Then") => {
  * Scripted hand-offs. A task sees only its own instructions, so these work at any depth. It makes
  * the calls after “Then:” once the reports or the answers of a person have arrived.
  */
-function teammate({ messages }: ChatRequest): Reply {
+function teammate({ messages, tools }: ChatRequest): Reply {
   const last = messages.at(-1);
   const text = String(last?.content);
   const first = String(messages[1]?.content);
+  const guide = /Use mail (guide|rates|missing)/u.exec(first)?.[1];
+  if (guide) {
+    const name = /(?:postage|personal-guide)@[a-f0-9]+/u.exec(String(messages[0]?.content))?.[0];
+    if (!name) {
+      return say("No server skill.");
+    }
+    if (last?.role === "user") {
+      return callTool("load_skill", {
+        name,
+        ...(guide !== "guide" && { file: guide === "rates" ? "rates.md" : "../missing" }),
+      });
+    }
+    return say(text);
+  }
+  const mail = /Use mail (\w+)/u.exec(first)?.[1];
+  if (mail) {
+    const args = { subject: "May figures", copies: ["Finance", "Sales"], draft: false };
+    if (
+      last?.role === "user" &&
+      mail === "mail_199" &&
+      tools.some((it) => it.function.name === "load_skill")
+    ) {
+      return callTool("load_skill", { name: "mail-merge" });
+    }
+    if (
+      (last?.role === "user" && !text.startsWith("Note from Runhall")) ||
+      text.includes("Find mail_199")
+    ) {
+      if (tools.some((it) => it.function.name === "mcp_search")) {
+        return callTool("mcp_search", { query: mail });
+      }
+      const direct = tools.find((it) => it.function.name.startsWith("mcp_" + mail + "_"));
+      return direct
+        ? callTool(direct.function.name, args)
+        : say("Unavailable. " + String(messages[0]?.content).slice(-200));
+    }
+    const next =
+      /The text has (\d+) characters.*Use read_step with step (\d+) and toolCallId (\S+)\./u.exec(
+        text,
+      );
+    if (last?.role === "tool" && next) {
+      return callTool("read_step", {
+        step: Number(next[2]),
+        toolCallId: next[3],
+        from: Number(next[1]) - 48,
+      });
+    }
+    if (last?.role === "tool" && text.includes("inputSchema")) {
+      const result = z
+        .object({ tools: z.array(z.object({ name: z.string() })) })
+        .parse(JSON.parse(text));
+      return callTool("mcp_call", { name: result.tools[0]?.name, arguments: args });
+    }
+    if (text.includes("Waiting for a person.")) {
+      return say("I’m waiting for permission to send the mail.");
+    }
+    if (text.includes("Delivered")) {
+      return say("Mail replied with “Delivered”.");
+    }
+    return say(text.slice(0, 2000));
+  }
   if (text.startsWith("Note from Runhall")) {
     const then = scripted(first, "Then");
     if (then) {
@@ -722,9 +784,13 @@ export async function startModelServer(port = 0) {
   };
   /** The holds of the browser tests, which run in another process. */
   const remote = new Map<string, () => void>();
+  const mail = mailServer();
 
   async function handle(request: IncomingMessage, response: ServerResponse) {
     const { method, url: path = "" } = request;
+    if (/^\/(?:mail|redirect|blocked|\.well-known|register|authorize|token)/u.test(path)) {
+      return mail.handle(request, response);
+    }
     const { authorization } = request.headers;
     const body = method === "POST" ? await json(request) : null;
     const received: ReceivedRequest = {
@@ -772,6 +838,7 @@ export async function startModelServer(port = 0) {
   const origin = "http://127.0.0.1:" + taken;
   return {
     origin,
+    mail: mail.state,
     address: origin + "/v1",
     unlisted: origin + "/unlisted",
     requests,

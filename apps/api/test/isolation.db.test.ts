@@ -58,9 +58,36 @@ const secondCommit = gitHub.push(repository, skillFile("Two"));
 const otherCommit = gitHub.push("team/other", skillFile("Other", "other"));
 
 /** Valid input for each endpoint that takes any. An endpoint missing here fails its test. */
-const inputs = (memberId: string, connectionId: string) =>
+const mail = { name: "Mail", address: modelServer.origin + "/mail/guest", headers: {} };
+const inputs = (
+  workspaceId: string,
+  memberId: string,
+  connectionId: string,
+  grantRevision: string,
+) =>
   new Map<string, unknown>([
     ["readThread", { through: "2026-12-27T09:00:00.000Z" }],
+    ["addServer", mail],
+    [
+      "connectAccount",
+      {
+        owner: { kind: "me" },
+        revision: grantRevision,
+        label: "My mail",
+        requestId: randomUUID(),
+        returnTo: `/w/${workspaceId}/connections/servers`,
+        method: { kind: "discover", clientId: null },
+      },
+    ],
+    [
+      "changeAccount",
+      {
+        owner: { kind: "me" },
+        revision: grantRevision,
+        action: { kind: "revoke" },
+      },
+    ],
+    ["setAgentTools", { base: 1, tools: [] }],
     ["editWorkspace", { name: "Taken", timeZone: "Europe/Vienna" }],
     ["transferOwnership", { userId: memberId }],
     ["changeRole", { role: "admin" }],
@@ -128,7 +155,8 @@ const inputs = (memberId: string, connectionId: string) =>
       {
         from: { kind: "github", source: { ...place, repo: "other" }, commit: otherCommit },
         isMine: false,
-        skills: [{ id: randomUUID(), path: "" }],
+        servers: [],
+        skills: [{ id: randomUUID(), base: null, path: "" }],
       },
     ],
     ["stopRun", { runId: randomUUID() }],
@@ -248,11 +276,33 @@ async function world() {
     {
       from: { kind: "github", source: place, commit: firstCommit },
       isMine: false,
-      skills: [{ id: installedId, path: "" }],
+      servers: [],
+      skills: [{ id: installedId, base: null, path: "" }],
     },
   );
   await owner.ask(endpoints.checkSkill, { workspaceId, skillId: installedId }, { isAsked: true });
+  const serverId = randomUUID();
+  await owner.ask(endpoints.addServer, { workspaceId, serverId }, mail);
+  await owner.ask(
+    endpoints.connectAccount,
+    { workspaceId, serverId },
+    {
+      owner: { kind: "me" },
+      revision: null,
+      requestId: randomUUID(),
+      returnTo: `/w/${workspaceId}/connections/servers`,
+      label: "Mail",
+      method: { kind: "discover", clientId: null },
+    },
+  );
+  const [connected] = await owner.ask(endpoints.toolServers, { workspaceId }, null);
+  const grantRevision = connected?.accounts[0]?.revision;
+  if (!grantRevision) {
+    throw new Error("Missing grant");
+  }
   return {
+    serverId,
+    grantRevision,
     workspaceId,
     userId: bystander.id,
     invitationId,
@@ -275,8 +325,15 @@ async function world() {
 }
 type World = Awaited<ReturnType<typeof world>>;
 
-function inputFor(name: string, endpoint: Endpoint, { userId, connectionId }: World) {
-  const input = endpoint.input.type === "null" ? null : inputs(userId, connectionId).get(name);
+function inputFor(
+  name: string,
+  endpoint: Endpoint,
+  { workspaceId, userId, connectionId, grantRevision }: World,
+) {
+  const input =
+    endpoint.input.type === "null"
+      ? null
+      : inputs(workspaceId, userId, connectionId, grantRevision).get(name);
   if (input === undefined) {
     throw new Error("Add a valid input for " + name);
   }
@@ -301,7 +358,6 @@ beforeAll(async () => {
 describe("from outside", () => {
   it.each(inWorkspace)("%s tells nothing and changes nothing", async (name, endpoint) => {
     const { workspaceId } = shared;
-    const input = inputFor(name, endpoint, shared);
     const watch = async () => ({
       stored: await stored(workspaceId),
       mail: mailTo(bystander.email).length,
@@ -317,7 +373,7 @@ describe("from outside", () => {
       [owner, { ...shared, workspaceId: randomUUID() }],
       [outsider, { ...shared, workspaceId: "not-an-id" }],
     ] as const) {
-      const response = await visitor.call(endpoint, scope, input);
+      const response = await visitor.call(endpoint, scope, inputFor(name, endpoint, scope));
       answers.push({
         status: response.status,
         headers: [...response.headers],
@@ -354,6 +410,7 @@ describe.concurrent("from inside", () => {
 });
 
 const anyParams = {
+  serverId: randomUUID(),
   workspaceId: randomUUID(),
   userId: randomUUID(),
   invitationId: randomUUID(),

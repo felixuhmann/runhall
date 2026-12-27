@@ -2,7 +2,16 @@ import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { requestContent } from "@company/shared";
 import { z } from "zod";
-import { asked, decidedMeanwhile, DIFFERS, SWITCHED_OFF, waiting } from "../domain/request.ts";
+import { connectedResult } from "../domain/lookup.ts";
+import { defaultRule, isConnected } from "../domain/connected.ts";
+import {
+  asked,
+  decidedMeanwhile,
+  DIFFERS,
+  SWITCHED_OFF,
+  UNKNOWN,
+  waiting,
+} from "../domain/request.ts";
 import { asksEachTime } from "../domain/learning.ts";
 import type { Place } from "../domain/tool-rule.ts";
 import type { Reader } from "../repositories/database.ts";
@@ -10,11 +19,17 @@ import type { Claim } from "../repositories/run-records.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { isSamePlan } from "./agent-pages.ts";
 import { enterAs } from "./gate.ts";
+import { connectedCall, snapshot, unwrap } from "./tools/connected.ts";
+import type { Connected } from "./tools/connected.ts";
 import { prepareWrite, ruleOf } from "./tools/registry.ts";
 import { unavailable } from "./tools/tool.ts";
-import type { Call, Card, RunContext, Write } from "./tools/tool.ts";
+import type { Call, Card, Dispatch, Outside, Outcome, RunContext, Write } from "./tools/tool.ts";
 
-type Settling = RunContext & { agentId: string; claim: Claim; signal: AbortSignal };
+type Settling = RunContext & {
+  version: number;
+  agentId: string;
+  claim: Claim;
+};
 type Pending = Awaited<ReturnType<WorkspaceRecords["runs"]["pending"]>>[number];
 type Due = Awaited<ReturnType<WorkspaceRecords["requests"]["due"]>>[number];
 
@@ -31,56 +46,39 @@ export async function placeOf(
 }
 
 /**
- * One transaction under the claim, so that an effect, its card and its result are saved together.
- * After a crash only what is missing is done again. Returns false when someone else has the run.
- */
-function underClaim(
-  context: Settling,
-  { step, toolCallId, write }: { step: number; toolCallId: string; write: Write | null },
-  work: (call: Call) => Promise<void>,
-): Promise<boolean> {
-  const { runtime, job, reader, claim } = context;
-  return enterAs(
-    runtime.database,
-    job.workspaceId,
-    reader,
-    async ({ records }) => {
-      const run = await records.runs.holdBoth(job.conversationId, write?.into ?? null);
-      if (!run || run.id !== job.runId || run.claim !== claim.claim || run.status !== "running") {
-        return false;
-      }
-      await work({ ...context, records, run, step, toolCallId });
-      return true;
-    },
-    write?.exclusive ? true : "shared",
-  );
-}
-
-/**
  * Until the call is saved, nobody can change the rule, take back what allows it or change the agents
  * that it names.
  */
 export async function ruleFor(
   { records, reader, job, agentId }: Call,
   tool: string,
-  write: Write | null,
+  write: Write | Outside | null,
+  connected?: Connected,
 ) {
-  if (write?.savesAgent) {
-    await records.agents.lock(agentId);
+  if (write?.kind === "write") {
+    if (write.savesAgent) {
+      await records.agents.lock(agentId);
+    }
+    await records.agents.lockShared(write.agentIds.map((id) => id ?? agentId));
   }
-  await records.agents.lockShared((write?.agentIds ?? []).map((id) => id ?? agentId));
   await records.toolRules.lockShared(agentId);
   const saved = await records.toolRules.of(agentId);
-  const rule = ruleOf(saved, tool, await placeOf(records, reader, job.conversationId));
+  const rule = ruleOf(
+    saved,
+    tool,
+    await placeOf(records, reader, job.conversationId),
+    connected && defaultRule(connected.readOnly),
+  );
   const isOnlyMe = "agentId" in reader && reader.privateTo !== null;
   return rule === "on" && isOnlyMe && asksEachTime.has(tool) ? "ask" : rule;
 }
 
 interface Settled {
+  kind: "result";
   output: z.core.util.JSONType;
   waitsFor: { requestId: string; step: number; call: number; tool: string } | null;
 }
-const told = (output: Settled["output"]): Settled => ({ output, waitsFor: null });
+const told = (output: Settled["output"]): Settled => ({ kind: "result", output, waitsFor: null });
 
 /**
  * Runs the call or puts it on a card. The same call as on an open card waits with that one, also
@@ -90,23 +88,25 @@ const told = (output: Settled["output"]): Settled => ({ output, waitsFor: null }
 async function settle(
   context: Call,
   { toolName: tool, input, step, call, toolCallId, seen }: Pending,
-  write: Write | null,
-): Promise<Settled> {
+  write: Write | Outside | null,
+  connected: Connected | undefined,
+): Promise<Settled | Outside> {
   const { records, job, agentId } = context;
   if (!write) {
     return told(unavailable);
   }
-  const rule = await ruleFor(context, tool, write);
+  const rule = await ruleFor(context, tool, write, connected);
   if (rule === "off") {
     return told(SWITCHED_OFF);
   }
   if (!write.card) {
-    return told(await write.run(context));
+    return write.kind === "outside" ? write : told(await write.run(context));
   }
+  const approval = write.kind === "outside" || write.run !== null;
   const waitsFor = (card: Omit<NonNullable<Settled["waitsFor"]>, "tool">): Settled => {
     const { requestId, step, call } = card;
     const named = { requestId, step, call, tool };
-    return { output: (write.run ? waiting : asked)(named), waitsFor: named };
+    return { kind: "result", output: (approval ? waiting : asked)(named), waitsFor: named };
   };
   const exact = z.json().parse(input) ?? {};
   const same = await records.requests.same(
@@ -117,7 +117,10 @@ async function settle(
   if (same) {
     return same.isWaiting ? waitsFor(same) : told(decidedMeanwhile({ ...same, tool }));
   }
-  if (write.run && rule === "on") {
+  if (write.kind === "outside" && rule === "on") {
+    return write;
+  }
+  if (write.kind === "write" && write.run && rule === "on") {
     return told((await write.run(context)).output);
   }
   const card = await write.card(context);
@@ -134,7 +137,7 @@ async function settle(
     call,
     toolCallId,
     tool,
-    kind: write.run ? "approval" : "question",
+    kind: approval ? "approval" : "question",
     input: exact,
     title: card.title,
     content: card.content,
@@ -168,36 +171,212 @@ const isAsShown = (card: Card, shown: Pick<Due, "title" | "content" | "plan">) =
   (!card.plan || isSame(approvedPlan.parse(shown.plan), card.plan)) &&
   isDeepStrictEqual(requestContent.parse(card.content), requestContent.parse(shown.content));
 
-const refuse = (output: string) => ({ output, isDone: false, hasRun: false });
+const refuse = (output: string): Answer => ({ kind: "made", output, isDone: false, hasRun: false });
 
 /** Runs an allowed call, or says why it does not run. */
-async function runDue(call: Call, due: Due, write: Write | null) {
+async function runDue(
+  call: Call,
+  due: Due,
+  write: Write | Outside | null,
+): Promise<Answer | Outside> {
   if ((await ruleFor(call, due.tool, write)) === "off") {
     return refuse(SWITCHED_OFF);
   }
-  if (!write?.card || !write.run) {
+  if (!write?.card || (write.kind === "write" && !write.run)) {
     return refuse(unavailable);
+  }
+  if (write.kind === "outside") {
+    // For MCP, the pinned definition and original arguments are the whole card.
+    if (isConnected(due.tool)) {
+      return write;
+    }
+    const card = await write.card(call);
+    if (typeof card === "string") {
+      return refuse(card);
+    }
+    return isAsShown(card, due) ? write : refuse(DIFFERS);
   }
   const card = await write.card(call);
   if (typeof card === "string") {
     return refuse(card);
   }
-  return isAsShown(card, due) ? { ...(await card.run()), hasRun: true } : refuse(DIFFERS);
+  return isAsShown(card, due)
+    ? { kind: "made", ...(await card.run()), hasRun: true }
+    : refuse(DIFFERS);
 }
 
-/** Uses the input from the card and never a new one. */
-function settleDue(context: Settling, due: Due) {
-  const { id: requestId, step, call, toolCallId, tool, input, decidedBy } = due;
-  const write = prepareWrite(context, tool, input);
-  return underClaim(context, { step, toolCallId, write }, async (entered) => {
-    const { output, isDone, hasRun } = await runDue(entered, due, write);
-    if (!decidedBy || !(await entered.records.requests.finish(requestId, output, isDone))) {
-      throw new Error("An allowed call was handled twice");
+type Answer = Outcome & { kind: "made"; hasRun: boolean };
+const unknown: Answer = { kind: "made", output: UNKNOWN, isDone: false, hasRun: true };
+
+/** A call and an approved card have different receipts. Both share the dispatch boundary. */
+async function settleOne(
+  context: Settling,
+  item: (Pending & { kind: "pending" }) | (Due & { kind: "approved" }),
+  last: boolean,
+  connected: Connected | undefined,
+) {
+  const { runtime, reader, job, claim, signal } = context;
+  const { step, toolCallId, input } = item;
+  const approved = item.kind === "approved";
+  const tool = approved ? item.tool : item.toolName;
+  const version = approved ? item.run.agentVersion : context.version;
+  const write = connected
+    ? connectedCall(connected, input, claim, version)
+    : prepareWrite(context, tool, input);
+  const state = (records: WorkspaceRecords) =>
+    records.runs.callState(job.conversationId, item, approved);
+
+  async function save(
+    { requests, runs, tasks }: WorkspaceRecords,
+    answer: Settled | Answer,
+    afterStop = false,
+  ) {
+    if (item.kind === "approved") {
+      const { id: requestId, call, decidedBy: by } = item;
+      if (
+        !by ||
+        answer.kind !== "made" ||
+        !(await requests.finish(requestId, answer.output, answer.isDone, afterStop))
+      ) {
+        throw new Error("An allowed call was handled twice");
+      }
+      await runs.append(claim, {
+        kind: "made",
+        content: {
+          requestId,
+          step,
+          call,
+          toolCallId,
+          tool,
+          by,
+          hasRun: answer.hasRun,
+          output: answer.output,
+        },
+      });
+      return;
     }
-    await entered.records.runs.append(context.claim, {
-      kind: "made",
-      content: { requestId, step, call, toolCallId, tool, by: decidedBy, hasRun, output },
+    const waitsFor = answer.kind === "result" ? answer.waitsFor : null;
+    await runs.append(claim, {
+      kind: "result",
+      content: { step, toolCallId, tool, output: answer.output, waitsFor },
     });
+    if (last && (await tasks.open(job.conversationId)).some((task) => task.endedAt)) {
+      await tasks.notify(job.conversationId);
+    }
+  }
+
+  /** Recheck after preparation, immediately before committing sent. No network under this lock. */
+  const underClaim = (mark?: {
+    detail: z.core.util.JSONType;
+    check: Parameters<Dispatch["markSent"]>[1];
+  }) =>
+    enterAs(
+      runtime.database,
+      job.workspaceId,
+      reader,
+      async ({ records }) => {
+        const run = await records.runs.holdBoth(
+          job.conversationId,
+          write?.kind === "write" ? write.into : null,
+        );
+        if (
+          signal.aborted ||
+          !run ||
+          run.id !== job.runId ||
+          run.claim !== claim.claim ||
+          run.status !== "running"
+        ) {
+          return "lost" as const;
+        }
+        const prior = await state(records);
+        if (prior === "done") {
+          return "saved" as const;
+        }
+        if (prior === "sent") {
+          await save(records, unknown);
+          return "saved" as const;
+        }
+        const entered = { ...context, records, run, step, toolCallId };
+        const next = approved
+          ? await runDue(entered, item, write)
+          : await settle(entered, item, write, connected);
+        if (next.kind !== "outside") {
+          await save(records, next);
+          return "saved" as const;
+        }
+        if (!mark) {
+          return next;
+        }
+        if (mark.check && !(await mark.check(entered))) {
+          await save(records, refuse(DIFFERS));
+          return "saved" as const;
+        }
+        if (signal.aborted) {
+          return "lost" as const;
+        }
+        await records.runs.append(claim, {
+          kind: "sent",
+          content: { step, toolCallId, detail: mark.detail },
+        });
+        return "sent" as const;
+      },
+      write?.exclusive ? true : "shared",
+    );
+
+  const action = await underClaim();
+  if (typeof action === "string") {
+    return action === "saved";
+  }
+  let marked: "lost" | "sent" | "saved" | undefined;
+  let attempted = false;
+  const answer = await action
+    .send({
+      ...context,
+      step,
+      toolCallId,
+      markSent: async (detail, check) => {
+        if (attempted) {
+          return false;
+        }
+        attempted = true;
+        const result = await underClaim({ detail, check });
+        if (typeof result !== "string") {
+          throw new Error("Missing send decision");
+        }
+        marked = result;
+        return marked === "sent";
+      },
+    })
+    .catch((error: unknown) => {
+      if (marked !== "sent") {
+        throw error;
+      }
+      return unknown;
+    });
+  if (marked === "lost" || marked === "saved") {
+    return marked === "saved";
+  }
+  // A real answer can arrive after Stop or takeover. The first receipt wins under the thread lock.
+  return enterAs(runtime.database, job.workspaceId, reader, async ({ records }) => {
+    const run = await records.runs.hold(job.conversationId);
+    const held =
+      !!run && run.id === job.runId && run.claim === claim.claim && run.status === "running";
+    if (run && (marked === "sent" || held)) {
+      const done = (await state(records)) === "done";
+      // Only the original sender may follow Stop's unknown receipt with the actual reply.
+      const late =
+        done &&
+        approved &&
+        run.status === "stopped" &&
+        run.id === job.runId &&
+        run.claim === claim.claim &&
+        answer.output !== UNKNOWN &&
+        connectedResult.safeParse(answer.output).data?.status !== "unknown";
+      if (!done || late) {
+        await save(records, { ...answer, kind: "made", hasRun: marked === "sent" }, late);
+      }
+    }
+    return held;
   });
 }
 
@@ -205,34 +384,23 @@ function settleDue(context: Settling, due: Due) {
 export async function settleCalls(
   context: Settling,
   { pending, due }: { pending: Array<Pending>; due: Array<Due> },
+  connected: Array<Connected>,
 ) {
-  const { job, claim, signal } = context;
-  for (const call of pending) {
-    if (signal.aborted) {
-      return false;
-    }
-    const { step, toolCallId, toolName, input } = call;
-    const write = prepareWrite(context, toolName, input);
-    const isSaved = await underClaim(context, { step, toolCallId, write }, async (entered) => {
-      const { runs, tasks } = entered.records;
-      const outcome = await settle(entered, call, write);
-      await runs.append(claim, {
-        kind: "result",
-        content: { step, toolCallId, tool: toolName, ...outcome },
-      });
-      if (
-        call === pending.at(-1) &&
-        (await tasks.open(job.conversationId)).some((task) => task.endedAt)
-      ) {
-        await tasks.notify(job.conversationId);
-      }
-    });
-    if (!isSaved) {
-      return false;
-    }
-  }
-  for (const request of due) {
-    if (signal.aborted || !(await settleDue(context, request))) {
+  for (const original of [...pending, ...due]) {
+    const approved = "id" in original;
+    const tools =
+      approved && original.run.connected ? snapshot.parse(original.run.connected).tools : connected;
+    const call = approved
+      ? { name: original.tool, input: original.input }
+      : unwrap(original.toolName, original.input, tools);
+    const item = approved
+      ? { ...original, kind: "approved" as const }
+      : { ...original, kind: "pending" as const, toolName: call.name, input: call.input };
+    const found = tools.find((it) => it.alias === call.name);
+    if (
+      context.signal.aborted ||
+      !(await settleOne(context, item, original === pending.at(-1), found))
+    ) {
       return false;
     }
   }

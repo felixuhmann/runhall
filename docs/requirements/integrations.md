@@ -6,10 +6,10 @@ flowchart LR
   B --> C[Explicit workspace activity]
   C --> D[Company brain]
   D --> G[Workspace MCP gateway]
-  G --> R{Thread mode}
-  R -->|Shared| S[Agent connection or workspace default]
-  R -->|Only me| T[Private session or authorized agent connection]
-  S --> V{Selected account authorized for this mode?}
+  G --> R{Agent kind}
+  R -->|Public| S[Agent connection or workspace default]
+  R -->|Private| T[Account of the person using it]
+  S --> V{Selected account ready?}
   T --> V
   V -->|Yes| E[Use selected account]
   V -->|No| H[Fail step and identify connection to repair]
@@ -99,27 +99,27 @@ As a teammate, I want to enable my local harness in the desktop app so I can ope
 
 ## LINK-9 Keep personal connections private
 
-Draft · First · [Source](../meetings/2026-12-25/decisions.md#link)
+Draft · First · [Source](../meetings/2026-12-26/decisions.md#link)
 
-As a teammate, I want shared threads to use company connections so my colleagues can collaborate without acting as me.
+As a teammate, I want my accounts to stay mine when I share a private agent.
 
 1. Apply the same MCP gateway rules to Gmail, Google Calendar, GitHub and custom tools from the web app, desktop, local harnesses and automations. Authenticate the caller separately from the account used by the tool.
-2. **Shared** excludes every personal connection for reads and writes, even with one owner, a restricted audience or a personal account already connected. Thread creation, self-assignment, transfer and answering a request never supply credentials.
-3. **Only me** can use the current user’s authorized session connection. A private lookup stays private. Making a company agent available to others grants no access to the creator’s account.
-4. If a shared request carries a personal credential reference from an earlier draft, cached grant, prompt or direct MCP call, reject it. Never send from that account. Show which shared connection needs configuring.
+2. Public agents use their own accounts or the workspace defaults, in **Shared** and **Only me** alike. Thread ownership and whoever answers a request have no say in that choice.
+3. A private agent uses only the accounts of the person using it. Each teammate signs in separately. The tools an account offers and its credentials stay with that account.
+4. If a public agent’s request carries a personal credential reference from an earlier draft, cached grant, prompt or direct MCP call, reject it. Never send from that account. Show which shared connection needs configuring.
 5. Record the workspace, initiating user or schedule, decision responder when present, agent, connector, effective account reference and provider receipt separately. Keep credentials and unrelated account data out of history.
 
 ## LINK-10 Choose a connection for each agent tool
 
-Draft · First · [Source](../meetings/2026-12-25/decisions.md#link)
+Draft · First · [Source](../meetings/2026-12-26/decisions.md#link)
 
 As an agent owner, I want Cleo to send from the sales mailbox and use the company calendar regardless of which teammate asks.
 
-1. Open Configure from the agent chat’s three-dot menu. For each connector show the effective account, permitted operations and whether it comes from the workspace or a dedicated agent connection. Personal session choices are available only for private work.
-2. In Shared mode, inherit the [workspace default](integrations.md#link-11-set-default-connections-for-shared-work) or select a specific company connection authorized for this agent. Personal accounts cannot be designated as shared overrides.
+1. Open **Settings → Tools** from the agent chat. Show the effective account for each server and the tools it offers. Choose tools and save a version.
+2. For a public agent, in both **Shared** and **Only me**, inherit the [workspace default](integrations.md#link-11-set-default-connections-for-shared-work) or select a specific company connection authorized for this agent. Personal accounts cannot be designated as shared overrides.
 3. Set Cleo’s Gmail to sales@example.com and inherit the company calendar. Mira starts a shared draft and Jay answers Send. The customer sees sales@example.com. The same address applies after transfer and on a scheduled follow-up.
 4. If sales@example.com disconnects, fail the dependent step and identify the broken connection. Never silently substitute the workspace default or a teammate’s account. An authorized editor can explicitly remove the override to restore inheritance.
-5. Save a version for subsequent runs or cancel without changing the published configuration. Revocation blocks further use by older versions. An agent-specific grant gives no unrelated agent, client or workspace direct access to that account.
+5. Saving tools makes a version for subsequent runs. Changing an account applies at once. Revocation blocks further use by older versions. An agent-specific grant gives no unrelated agent, client or workspace direct access to that account.
 
 ## LINK-11 Set default connections for shared work
 

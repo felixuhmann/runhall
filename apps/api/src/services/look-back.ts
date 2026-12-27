@@ -16,8 +16,8 @@ import { prepareWrite, ruleOf, toolsFor } from "./tools/registry.ts";
 const REFUSED = "You are only looking back. Nothing was done.";
 
 /**
- * All tools of the thread, because a provider reads what it has cached only while they stay the
- * same. Those that do not belong here answer that they do nothing.
+ * Keep the built-in tools for the provider's cache. Outside calls and server skills are never
+ * offered during a look back, even if the run used them.
  */
 const whileLookingBack = (tools: ToolSet): ToolSet =>
   Object.fromEntries(
@@ -115,7 +115,17 @@ async function look({
     if (!isSame(last.picked, ask.picked)) {
       return;
     }
-    const context = { runtime, reader, job, agentId: thread.agent.id, skills: last.skills, loads };
+    const context = {
+      runtime,
+      reader,
+      job,
+      agentId: thread.agent.id,
+      skills: last.skills,
+      loads,
+      serverSkills: [],
+      serverAccess: new Map(),
+      signal,
+    };
     const kept = withoutOldReasoning(last.saved, { runId, model: ask.picked });
     const lost = new AbortController();
     const outcome = await requestModel({
@@ -126,7 +136,7 @@ async function look({
         now: last.agent.beganAt.toISOString(),
       }).text,
       messages: [...toMessages(kept, last.names, thread.shared), ...looked],
-      tools: whileLookingBack(toolsFor(context, last.allowed)),
+      tools: whileLookingBack(toolsFor(context, last.allowed, [], [])),
       signal: AbortSignal.any([signal, lost.signal]),
       onProgress: async () => {
         if (!(await inRecords(isDue))) {
@@ -153,7 +163,8 @@ async function look({
         const run = await records.runs.hold(conversationId);
         const call = run && { ...context, records, run, step: 0, toolCallId };
         return call &&
-          write?.card &&
+          write?.kind === "write" &&
+          write.card &&
           write.run &&
           (await isDue(records)) &&
           (await ruleFor(call, tool, write)) === "on"

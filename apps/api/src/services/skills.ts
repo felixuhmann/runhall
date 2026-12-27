@@ -17,6 +17,8 @@ import type {
 import { SOURCE_CHECK_MS } from "../domain/limits.ts";
 import {
   changedFiles,
+  folderHash,
+  requiredServers,
   checkWritten,
   frontmatterFields,
   isScript,
@@ -28,6 +30,8 @@ import { readZip, writeZip } from "../domain/skill-zip.ts";
 import { nameOf } from "../repositories/actor-records.ts";
 import type { NewVersion, Owner } from "../repositories/skill-records.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
+import { installServer, offeredServer } from "./connections.ts";
+import { addressOf, safeAddress } from "./tool-oauth.ts";
 import { switchSkill } from "./agents.ts";
 import { enter } from "./gate.ts";
 import type { Entry } from "./gate.ts";
@@ -63,13 +67,13 @@ async function orRefuse<T>(work: () => Promise<T> | T): Promise<T> {
 
 const sourceOf = ({ source, newest }: ListedRow): SkillSource => {
   if (source.kind !== "github") {
-    return source;
+    return { kind: source.kind };
   }
-  const { checkedAt: _, ...place } = source;
+  const { checkedAt: _, hash: _hash, ...place } = source;
   return { ...place, commit: newest.commit ?? "" };
 };
 
-const toVersionSummary = (row: ListedRow["newest"]): SkillVersionSummary => ({
+const toVersionSummary = (row: Omit<ListedRow["newest"], "frontmatter">): SkillVersionSummary => ({
   number: row.number,
   name: row.name,
   reason: row.reason,
@@ -78,11 +82,20 @@ const toVersionSummary = (row: ListedRow["newest"]): SkillVersionSummary => ({
   at: row.createdAt.toISOString(),
 });
 
-const detailsOf = (frontmatter: unknown) =>
-  Object.entries(frontmatterFields.parse(frontmatter)).map(([name, value]) => ({
+function detailsOf(frontmatter: unknown) {
+  const fields = frontmatterFields.parse(frontmatter);
+  delete fields.requires;
+  if (fields.metadata) {
+    delete fields.metadata.requires;
+    if (!Object.keys(fields.metadata).length) {
+      delete fields.metadata;
+    }
+  }
+  return Object.entries(fields).map(([name, value]) => ({
     name,
     value: typeof value === "string" ? value : JSON.stringify(value),
   }));
+}
 
 async function toVersion(
   { records: { skills } }: Entry,
@@ -113,6 +126,7 @@ function toSummary(row: ListedRow, agents: Array<AgentRow>): SkillSummary {
     id,
     name: newest.name,
     description: newest.description,
+    requires: requiredServers(newest.frontmatter),
     isMine: row.userId !== null,
     owner: owner ? named(owner) : null,
     maker: agents.find((agent) => agent.id === row.createdBy)?.id ?? null,
@@ -220,7 +234,7 @@ export function readSkill(
 }
 
 /**
- * Adds a skill with the ID that the browser chose. A repeat finds what the first request added, and
+ * Adds a skill with a stable ID. A repeat finds what the first request added, and
  * one that says something else is refused, so that nobody takes it for saved.
  */
 async function addSkill(
@@ -417,7 +431,9 @@ export async function restore(
   const folder = await folderOf(entry, skillId, old);
   // What waits at the source has to be compared with the restored folder first.
   const source =
-    row.source.kind === "github" ? { ...row.source, checkedAt: null, latest: null } : row.source;
+    row.source.kind === "github"
+      ? { ...row.source, hash: folderHash(folder), checkedAt: null, latest: null }
+      : row.source;
   const version = versionOf(folder, `Restored version ${number}`, old.commit);
   await saveVersion(entry, author, row, source, version);
 }
@@ -479,6 +495,20 @@ export function archiveSkill(
   });
 }
 
+async function unarchive(entry: Entry, actor: Actor, row: SkillRow) {
+  const skillId = row.id;
+  if (row.archivedAt) {
+    // A changed copy that an agent made has the name of the team skill, and is used instead of it.
+    const isLearned = isOwned(row) && row.createdBy !== row.userId;
+    if (!isLearned) {
+      await checkName(entry, row.newest.name, skillId);
+    }
+    if (!(await entry.records.skills.change(skillId, { archivedAt: null }))) {
+      throw new Problem("skill_exists");
+    }
+    await entry.records.record(actor.id, { kind: "skill.unarchived", detail: { skillId } });
+  }
+}
 export function unarchiveSkill(
   { database }: Runtime,
   actor: Actor,
@@ -486,17 +516,7 @@ export function unarchiveSkill(
 ): Promise<Skill> {
   return enter(database, shared(actor, workspaceId), async (entry) => {
     const row = await held(entry, skillId);
-    if (row.archivedAt) {
-      // A changed copy that an agent made has the name of the team skill, and is used instead of it.
-      const isLearned = isOwned(row) && row.createdBy !== row.userId;
-      if (!isLearned) {
-        await checkName(entry, row.newest.name, skillId);
-      }
-      if (!(await entry.records.skills.change(skillId, { archivedAt: null }))) {
-        throw new Problem("skill_exists");
-      }
-      await entry.records.record(actor.id, { kind: "skill.unarchived", detail: { skillId } });
-    }
+    await unarchive(entry, actor, row);
     return describe(entry, skillId);
   });
 }
@@ -579,13 +599,13 @@ const facts = ({ files }: SkillFolder) =>
 
 type GitHub = Pick<Runtime, "gitHub">;
 
-async function findSkills(
+async function readSkills(
   { gitHub }: GitHub,
   from: PreviewSkillsInput | InstallSkillsInput["from"],
 ) {
   if (from.kind === "upload") {
     const entries = uploaded(from.files);
-    if (!entries.some(({ path }) => /(?:^|\/)SKILL\.md$/u.test(path))) {
+    if (!entries.some(({ path }) => /(?:^|\/)(?:SKILL\.md|plugin\.json)$/u.test(path))) {
       throw new SkillError("There is no SKILL.md in this upload.");
     }
     return { ...listSkills(entries), commit: null, source: null };
@@ -593,37 +613,6 @@ async function findSkills(
   return "link" in from
     ? readGitHub(parseGitHubSource(from.link), undefined, gitHub)
     : readGitHub({ ...from.source, kind: "github" }, from.commit, gitHub);
-}
-
-/** Runs nothing and stores nothing. Installing reads the same commit again. */
-export async function previewSkills(
-  runtime: Runtime,
-  actor: Actor,
-  workspaceId: string,
-  input: PreviewSkillsInput,
-): Promise<SkillPreview> {
-  await enter(runtime.database, { userId: actor.id, workspaceId }, () => Promise.resolve());
-  const { commit, source, skills, skipped } = await orRefuse(() => findSkills(runtime, input));
-  return {
-    gitHub: commit && source ? { commit, source } : null,
-    skipped,
-    skills: skills.map((item) => {
-      if ("reason" in item) {
-        return { path: item.path, problem: item.reason, skill: null };
-      }
-      const { name, description, body, warnings, skipped: left } = item.folder;
-      const skill = {
-        name,
-        description,
-        body,
-        details: detailsOf(item.folder.frontmatter),
-        warnings,
-        skipped: left,
-        files: facts(item.folder),
-      };
-      return { path: item.path, problem: null, skill };
-    }),
-  };
 }
 
 /** Where on GitHub an update of this folder is looked for. Null for an upload. */
@@ -635,37 +624,207 @@ function placeIn(item: { path: string; source?: GitHubSource }) {
   return { kind, owner, repo, ref, path: item.path };
 }
 
-/** The download comes first. Then one transaction adds all chosen skills with their files, or none. */
+async function findSkills(runtime: Runtime, from: PreviewSkillsInput | InstallSkillsInput["from"]) {
+  const found = await readSkills(runtime, from);
+  const servers = found.servers.flatMap(({ name, address }) => {
+    try {
+      return [{ name, address: addressOf(runtime, address).href }];
+    } catch {
+      found.skipped.push({
+        path: "mcp.json · " + name,
+        reason: "Use a public HTTPS address without sign-in details.",
+      });
+      return [];
+    }
+  });
+  return { ...found, servers };
+}
+
+type Offered = Extract<
+  Awaited<ReturnType<typeof readSkills>>["skills"][number],
+  { folder: SkillFolder }
+>;
+
+/** The path identifies a skill even when a new commit changes its name. */
+function matches(rows: Array<ListedRow>, item: Offered, plugin: string | null) {
+  const place = placeIn(item);
+  return rows.filter(({ source, agentId }) => {
+    if (agentId) {
+      return false;
+    }
+    if (!place) {
+      return (
+        source.kind === "uploaded" &&
+        source.plugin?.name === plugin &&
+        source.plugin.path === item.path
+      );
+    }
+    return (
+      source.kind === "github" &&
+      source.owner === place.owner &&
+      source.repo === place.repo &&
+      source.ref === place.ref &&
+      source.path === place.path
+    );
+  });
+}
+
+function installedHash({ source }: ListedRow) {
+  return source.kind === "github"
+    ? source.hash
+    : source.kind === "uploaded"
+      ? source.plugin?.hash
+      : null;
+}
+
+/** Runs nothing and stores nothing. Installing reads the same commit again. */
+export async function previewSkills(
+  runtime: Runtime,
+  actor: Actor,
+  workspaceId: string,
+  input: PreviewSkillsInput,
+): Promise<SkillPreview> {
+  await enter(runtime.database, { userId: actor.id, workspaceId }, () => Promise.resolve());
+  const { commit, source, skills, skipped, plugin, servers } = await orRefuse(() =>
+    findSkills(runtime, input),
+  );
+  return enter(runtime.database, shared(actor, workspaceId), async (entry) => {
+    const current = plugin ? await entry.records.connections.servers() : [];
+    const rows = skills.length ? await entry.records.skills.all() : [];
+    const choices: SkillPreview["skills"] = [];
+    for (const item of skills) {
+      const installed: SkillPreview["skills"][number]["installed"] = [];
+      if ("reason" in item) {
+        choices.push({ path: item.path, problem: item.reason, skill: null, installed });
+        continue;
+      }
+      for (const row of matches(rows, item, plugin)) {
+        installed.push({
+          id: row.id,
+          isMine: row.userId !== null,
+          archived: !!row.archivedAt,
+          version: row.newest.number,
+          state: installedHash(row) === item.folder.hash ? "same" : "changed",
+        });
+      }
+      const { name, description, body, warnings, skipped: left } = item.folder;
+      const skill = {
+        name,
+        description,
+        body,
+        details: detailsOf(item.folder.frontmatter),
+        requires: requiredServers(item.folder.frontmatter),
+        warnings,
+        skipped: left,
+        files: facts(item.folder),
+      };
+      choices.push({ path: item.path, problem: null, skill, installed });
+    }
+    return {
+      plugin,
+      servers: servers.map((item) => offeredServer(current, plugin, item)),
+      removed: current
+        .filter(
+          (it) =>
+            it.plugin === plugin &&
+            !servers.some(({ name }) => name === it.name) &&
+            !skipped.some(({ path }) => path === "mcp.json" || path === "mcp.json · " + it.name),
+        )
+        .map(({ name }) => name),
+      gitHub: commit && source ? { commit, source } : null,
+      skipped,
+      skills: choices,
+    };
+  });
+}
+
+/** The download comes first. Then one transaction adds the selected components, or none. */
 export async function installSkills(
   runtime: Runtime,
   actor: Actor,
   workspaceId: string,
-  { from, isMine, skills: chosen }: InstallSkillsInput,
+  { from, isMine, skills: chosen, servers: selected }: InstallSkillsInput,
 ): Promise<Array<SkillSummary>> {
-  await enter(runtime.database, { userId: actor.id, workspaceId }, () => Promise.resolve());
-  const found = await orRefuse(async () => {
-    const { commit, skills } = await findSkills(runtime, from);
-    return chosen.map(({ id, path }) => {
+  const request = {
+    userId: actor.id,
+    workspaceId,
+    ...(selected.length && { action: "servers.manage" as const }),
+  };
+  await enter(runtime.database, request, () => Promise.resolve());
+  const { found, servers, plugin, commit } = await orRefuse(async () => {
+    const { commit, skills, servers: offered, plugin, source } = await findSkills(runtime, from);
+    const origin = source
+      ? [source.owner, source.repo, source.path].filter(Boolean).join("/")
+      : "Upload";
+    const servers = await Promise.all(
+      selected.map(async ({ name, base }) => {
+        const proposed = offered.find((item) => item.name === name);
+        const url = proposed && (await safeAddress(runtime, proposed.address).catch(() => null));
+        if (!url || !plugin) {
+          throw new SkillError("Check the server " + name + " in mcp.json.");
+        }
+        return { name, address: url.href, plugin, origin, base };
+      }),
+    );
+    const found = chosen.map(({ id, path, base }) => {
       const item = skills.find((it) => it.path === path);
       if (!item || "reason" in item) {
         throw new SkillError(item ? item.reason : `There is no skill at ${path || "this link"}.`);
       }
-      return { id, version: versionOf(item.folder, "", commit), place: placeIn(item) };
+      return { id, base, item };
     });
+    return { found, servers, plugin, commit };
   });
-  // In one order, so that two people who install the same skills never wait for each other's names.
-  found.sort((one, other) => (one.version.name < other.version.name ? -1 : 1));
-  return enter(runtime.database, shared(actor, workspaceId), async (entry) => {
+  found.sort((one, other) => one.item.folder.name.localeCompare(other.item.folder.name));
+  return enter(runtime.database, { ...request, lock: plugin ? true : "shared" }, async (entry) => {
     const { skills } = entry.records;
-    for (const { id, version, place } of found) {
+    const current = servers.length ? await entry.records.connections.servers() : [];
+    for (const server of servers) {
+      await installServer(runtime, entry.records, workspaceId, current, server);
+    }
+    const rows = found.length ? await skills.all() : [];
+    const ids = new Set<string>();
+    for (const { id, base, item } of found) {
+      const previous = matches(rows, item, plugin).find((row) => (row.userId !== null) === isMine);
+      if (previous) {
+        const row = await held(entry, previous.id);
+        await unarchive(entry, actor, row);
+        // GitHub updates have their own review and Apply action.
+        const { source } = row;
+        if (
+          source.kind === "uploaded" &&
+          source.plugin &&
+          source.plugin.hash !== item.folder.hash
+        ) {
+          if (id !== row.id || base !== row.newest.number) {
+            throw new Problem("changed_elsewhere");
+          }
+          await saveVersion(
+            entry,
+            actor,
+            row,
+            { ...source, plugin: { ...source.plugin, hash: item.folder.hash } },
+            versionOf(item.folder, "Updated from plugin", null),
+          );
+        }
+        ids.add(row.id);
+        continue;
+      }
+      if (base !== null) {
+        throw new Problem("changed_elsewhere");
+      }
+      const place = placeIn(item);
       const source: SkillRow["source"] =
         place === null
-          ? { kind: "uploaded" }
-          : { ...place, checkedAt: new Date().toISOString(), latest: null };
-      await addSkill(entry, actor, id, { isMine, source }, version);
+          ? {
+              kind: "uploaded",
+              plugin: plugin ? { name: plugin, path: item.path, hash: item.folder.hash } : null,
+            }
+          : { ...place, hash: item.folder.hash, checkedAt: new Date().toISOString(), latest: null };
+      await addSkill(entry, actor, id, { isMine, source }, versionOf(item.folder, "", commit));
+      ids.add(id);
     }
     const agents = await entry.records.agents.all();
-    const ids = new Set(found.map(({ id }) => id));
     return (await skills.all())
       .filter(({ id }) => ids.has(id))
       .map((row) => toSummary(row, agents));
@@ -707,13 +866,13 @@ export async function checkSkill(
     await entry.records.skills.change(skillId, {
       source: { ...source, checkedAt: new Date().toISOString() },
     });
-    return { source, number: newest.number, folder: await folderOf(entry, skillId, newest) };
+    return { source, number: newest.number };
   });
   if (!due) {
     return readSkill(runtime, actor, { workspaceId, skillId });
   }
   const { commit, folder } = await orRefuse(() => readSource(runtime, due.source));
-  const latest = changedFiles(due.folder, folder).length > 0 ? commit : null;
+  const latest = due.source.hash !== folder.hash ? commit : null;
   return enter(database, shared(actor, workspaceId), async (entry) => {
     const { source, newest } = await held(entry, skillId);
     if (source.kind === "github" && newest.number === due.number) {
@@ -776,10 +935,8 @@ export async function applySkillUpdate(
   if (before.kind !== "github") {
     throw new Problem("invalid");
   }
-  const version = await orRefuse(async () => {
-    const { folder } = await readSource(runtime, before, commit);
-    return versionOf(folder, "Updated from GitHub", commit);
-  });
+  const { folder } = await orRefuse(() => readSource(runtime, before, commit));
+  const version = versionOf(folder, "Updated from GitHub", commit);
   return enter(database, shared(actor, workspaceId), async (entry) => {
     const row = await held(entry, skillId);
     const { source, newest, archivedAt } = row;
@@ -790,7 +947,11 @@ export async function applySkillUpdate(
       throw new Problem("changed_elsewhere");
     }
     // Another look can have found a later commit than the one on screen.
-    const next = { ...source, latest: source.latest === commit ? null : source.latest };
+    const next = {
+      ...source,
+      hash: folder.hash,
+      latest: source.latest === commit ? null : source.latest,
+    };
     await saveVersion(entry, actor, row, next, version);
     return describe(entry, skillId);
   });

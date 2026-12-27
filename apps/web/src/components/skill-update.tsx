@@ -1,5 +1,5 @@
 import { endpoints } from "@company/shared";
-import type { Skill, SkillUpdate as Update } from "@company/shared";
+import type { SkillSummary, SkillUpdate as Update } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Check, FileDiff, RefreshCw } from "lucide-react";
 import { useState } from "react";
@@ -26,7 +26,7 @@ import { shortCommit } from "@/lib/skills";
 import { useShell } from "@/routes/shell";
 
 /** A newer version waits at the source. Nothing changes until someone has seen it and applies it. */
-export function SkillUpdate({ skill, commit }: { skill: Skill; commit: string }) {
+export function SkillUpdate({ skill, commit }: { skill: SkillSummary; commit: string }) {
   const [isLooking, setIsLooking] = useState(false);
   return (
     <Alert role="status">
@@ -35,6 +35,7 @@ export function SkillUpdate({ skill, commit }: { skill: Skill; commit: string })
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span>There is a newer version on GitHub. Agents still use the one you have here.</span>
           <Button
+            type="button"
             size="sm"
             variant="outline"
             onClick={() => {
@@ -67,12 +68,19 @@ function Changes({
   commit,
   onApplied,
 }: {
-  skill: Skill;
+  skill: SkillSummary;
   commit: string;
   onApplied: () => void;
 }) {
   const { workspace } = useShell();
-  const [shown] = useState({ from: skill.newest, commit });
+  const [shown] = useState({
+    from: {
+      number: skill.version,
+      name: skill.name,
+      commit: skill.source.kind === "github" ? skill.source.commit : null,
+    },
+    commit,
+  });
   const update = { base: shown.from.number, commit: shown.commit };
   const query = useQuery(skillUpdateQuery(workspace.id, skill.id, update));
   const apply = useChange(workspace.id, () =>

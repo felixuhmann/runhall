@@ -45,6 +45,8 @@ export const asked = (card: Named) =>
 export const decidedMeanwhile = (card: Named) =>
   `This is the same as ${nameOf(card)}, and a person decided about that one while you wrote this. What they decided comes next. Nothing was done for this call.`;
 export const SWITCHED_OFF = "This tool is switched off for you. Nothing was changed.";
+export const UNKNOWN =
+  "This call was sent, but no answer came back. It may have worked. Runhall does not send it again. Look for its effect, or tell the person.";
 export const STOPPED = "Stopped before this ran. Nothing was changed.";
 export const DIFFERS =
   "What the card named has changed since, so this would do something else. Nothing was changed. Look at what is different before you try again. A new call may run without asking.";

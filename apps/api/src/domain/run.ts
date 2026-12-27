@@ -7,7 +7,7 @@ import { estimateTokens, summaryMessage } from "./compaction.ts";
 import type { Placed } from "./compaction.ts";
 import { CLAIM_LIMIT, HAND_OFFS, REPEATS } from "./limits.ts";
 import { assignment, reports, resultsMessage, taskMessage } from "./task.ts";
-import { lookupOf, resultOf, writtenBy } from "./lookup.ts";
+import { forModel, lookupOf, resultOf, writtenBy } from "./lookup.ts";
 import { withoutReasoning } from "./reasoning.ts";
 import { isAboutNote, isLeftOut, remembered } from "./remember.ts";
 import {
@@ -21,6 +21,7 @@ import {
   madeMessage,
   stillWaitingMessage,
   STOPPED,
+  UNKNOWN,
 } from "./request.ts";
 import { keptText, loadedIn, startedSkill, startedText } from "./skill-use.ts";
 import type { StartedSkill } from "./skill-use.ts";
@@ -63,6 +64,10 @@ const runEvent = z.discriminatedUnion("kind", [
     }),
   }),
   z.object({ kind: z.literal("decided"), content: decided }),
+  z.object({
+    kind: z.literal("sent"),
+    content: z.object({ step: z.int(), toolCallId: z.string(), detail: z.json() }),
+  }),
   z.object({ kind: z.literal("made"), content: made }),
   z.object({ kind: z.literal("closed"), content: closed }),
   /** Begins a run. Only a follow-up has the ID that the browser gave it. */
@@ -152,7 +157,7 @@ function asLearned(saved: Array<Saved>): Array<Saved> {
       const { seen } = row.event.content;
       ordered.push(...unseen.filter(({ position }) => position <= seen), row);
       unseen = unseen.filter(({ position }) => position > seen);
-    } else if (!["summary", "result", "learned"].includes(row.event.kind)) {
+    } else if (!["summary", "result", "learned", "sent"].includes(row.event.kind)) {
       unseen.push(row);
     }
   }
@@ -184,19 +189,26 @@ export function openCalls(messages: Array<ModelMessage>) {
 /** The model must always see the call and its reply together, even across a Stop or a summary. */
 export function paired(
   messages: Array<ModelMessage>,
-  results: Array<ContentOf<"result">>,
+  results: Array<ContentOf<"result" | "sent" | "made">>,
 ): Array<ModelMessage> {
   const calls = openCalls(messages);
   if (!calls.length) {
     return messages;
   }
   const content: ToolModelMessage["content"] = calls.map(({ toolName, toolCallId }) => {
-    const result = results.find((it) => it.toolCallId === toolCallId);
+    const matching = results.filter((it) => it.toolCallId === toolCallId);
+    // An approval's sent can follow the waiting result. The waiting text still belongs here.
+    const result = matching.find((it) => "waitsFor" in it);
     return {
       type: "tool-result",
       toolName,
       toolCallId,
-      output: result ? { type: "json", value: result.output } : { type: "text", value: STOPPED },
+      output: result
+        ? { type: "json", value: forModel(result) }
+        : {
+            type: "text",
+            value: matching.length ? UNKNOWN : STOPPED,
+          },
     };
   });
   return [...messages, { role: "tool", content }];
@@ -352,7 +364,15 @@ function messagesOf(
     return [{ ...user(declinedMessage(event.content, reason, names), position), isReport: true }];
   }
   if (event.kind === "made") {
-    return [{ ...user(madeMessage(event.content, names), position), isReport: true }];
+    return [
+      {
+        ...user(
+          madeMessage({ ...event.content, output: forModel(event.content) }, names),
+          position,
+        ),
+        isReport: true,
+      },
+    ];
   }
   if (event.kind === "closed") {
     return [{ ...user(closedMessage(event.content), position), isReport: true }];
@@ -416,7 +436,9 @@ const isStep = ({ event }: Saved) => event.kind === "step";
 /** Everything before a request, as the model gets it. Later requests only add to the end, until a summary. */
 export function toMessages(saved: Array<Saved>, names?: Names, shared = !!names): Array<Placed> {
   const results = Map.groupBy(
-    saved.flatMap(({ event }) => (event.kind === "result" ? [event.content] : [])),
+    saved.flatMap(({ event }) =>
+      event.kind === "result" || event.kind === "sent" ? [event.content] : [],
+    ),
     (it) => it.step,
   );
   const ordered = asLearned(saved).map((row): Saved => {
@@ -558,6 +580,7 @@ export function toScreen({
         (change?.kind === "page" && change.page) || (change?.kind === "thread" && change.thread);
       return isChanged ? { position, kind: "result", change } : null;
     }
+    case "sent":
     case "closed":
       return null;
     case "decided":
@@ -653,6 +676,7 @@ export function wordsIn({ kind, content }: RunEvent): string {
           ? (decision.reason ?? "")
           : "";
     }
+    case "sent":
     case "result":
     case "made":
     case "closed":
@@ -669,5 +693,5 @@ export const resultsIn = ({ kind, content }: RunEvent): Array<string> =>
   kind === "step"
     ? lookupsOf(content.messages).map(({ output }) => resultOf(output))
     : kind === "result" || kind === "made"
-      ? [resultOf(content.output)]
+      ? [resultOf(content.output, content.tool)]
       : [];

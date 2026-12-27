@@ -12,6 +12,7 @@ import {
   readAgent,
   restoreAgent,
   setAgentRoles,
+  setAgentTools,
   setLearns,
   saveAgent,
   shareAgent,
@@ -29,6 +30,15 @@ import {
   continueTask,
   stopTask,
 } from "../services/ask.ts";
+import {
+  listServers,
+  addServer,
+  removeServer,
+  beginSignIn,
+  finishSignIn,
+} from "../services/connections.ts";
+import { changeAccount } from "../services/tool-accounts.ts";
+import { callbackPath } from "../services/tool-oauth.ts";
 import { logFailure } from "../services/failure-log.ts";
 import { markRead, readInbox, readRequest } from "../services/inbox.ts";
 import { editInstallation, signUpsOn } from "../services/installation.ts";
@@ -76,7 +86,7 @@ import { deleteReadRole, saveReadRole } from "../services/read-roles.ts";
 import { askAgain, decide, readRequestContent } from "../services/requests.ts";
 import type { Actor, Runtime } from "../services/runtime.ts";
 import { search } from "../services/search.ts";
-import { listTools, setTool } from "../services/tool-rules.ts";
+import { listTools, setTool, skillServers } from "../services/tool-rules.ts";
 import {
   applySkillUpdate,
   archiveSkill,
@@ -202,6 +212,56 @@ export function registerRoutes(
       c.json(await handle(c.get("actor"), await readCall(c, endpoint.input))),
     );
   }
+
+  signedIn(endpoints.toolServers, (actor, { params }) =>
+    listServers(runtime, actor.id, params.workspaceId),
+  );
+  signedIn(endpoints.skillServers, (actor, { params }) => skillServers(runtime, actor.id, params));
+  signedIn(endpoints.agentServers, (actor, { params }) =>
+    listServers(runtime, actor.id, params.workspaceId, params.agentId),
+  );
+  signedIn(endpoints.addServer, (actor, { params, input }) =>
+    addServer(runtime, actor.id, params, input),
+  );
+  signedIn(endpoints.removeServer, (actor, { params }) => removeServer(runtime, actor.id, params));
+  signedIn(endpoints.changeAccount, (actor, { params, input, signal }) =>
+    changeAccount(runtime, actor.id, params, input, signal),
+  );
+  signedIn(endpoints.setAgentTools, (actor, { params, input }) =>
+    setAgentTools(runtime, actor, params, input),
+  );
+  const connect = endpoints.connectAccount;
+  app.on(connect.method, connect.path, authenticate, async (c) => {
+    c.header("cache-control", "no-store");
+    const { params, input, signal } = await readCall<typeof connect.path, typeof connect.input>(
+      c,
+      connect.input,
+    );
+    return c.json(
+      await beginSignIn(runtime, c.get("actor").id, c.get("sessionId"), params, input, signal),
+    );
+  });
+  app.get(callbackPath, async (c) => {
+    c.header("cache-control", "no-store");
+    c.header("referrer-policy", "no-referrer");
+    const user = await runtime.auth.getSession({
+      headers: c.req.raw.headers,
+      query: { disableRefresh: true },
+    });
+    if (!user) {
+      return c.redirect("/sign-in", 303);
+    }
+    return c.redirect(
+      await finishSignIn(
+        runtime,
+        user.user.id,
+        user.session.id,
+        new URL(c.req.url).searchParams,
+        c.req.raw.signal,
+      ),
+      303,
+    );
+  });
 
   const emailLimit = (limit: number, keyOf: (c: Context<AppEnv>) => Promise<string> | string) =>
     rateLimiter<AppEnv>({

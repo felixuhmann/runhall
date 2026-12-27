@@ -4,7 +4,7 @@ import { useMutation } from "@tanstack/react-query";
 import { FileUp, FolderUp, Plus, Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { PendingButton } from "@/components/buttons";
 import { ErrorText, Loading } from "@/components/feedback";
@@ -33,25 +33,33 @@ const ways = [
 export function AddSkill() {
   const { workspace } = useShell();
   const { way = "" } = useParams();
-  const open = ways.find(({ path }) => path === way);
+  const [params] = useSearchParams();
+  const plugin = params.has("plugin");
+  const tabs = plugin ? ways.filter(({ path }) => path !== "write") : ways;
+  const open = tabs.find(({ path }) => path === way);
   if (!open) {
     return <UnknownScreen />;
   }
   const base = `${skillsPath(workspace.id)}/new`;
   return (
     <Screen
-      title="Add skill"
+      title={plugin ? "Add plugin" : "Add skill"}
       workspace={workspace.name}
       trail={[{ label: "Skills", to: skillsPath(workspace.id) }]}
     >
       <Tabs value={open.path}>
         <TabsList>
-          {ways.map(({ path, label }) => (
+          {tabs.map(({ path, label }) => (
             <TabsTrigger
               key={path}
               value={path}
               nativeButton={false}
-              render={<Link to={path ? `${base}/${path}` : base} replace />}
+              render={
+                <Link
+                  to={(path ? `${base}/${path}` : base) + (plugin ? "?plugin=1" : "")}
+                  replace
+                />
+              }
             >
               {label}
             </TabsTrigger>
@@ -97,7 +105,14 @@ function Found({ look }: { look: ReturnType<typeof usePreview> }) {
       key={look.submittedAt}
       from={from}
       preview={preview}
-      onInstalled={(skills: Array<SkillSummary>) => {
+      onInstalled={(skills: Array<SkillSummary>, servers) => {
+        if (servers.length) {
+          toast.success(
+            `Installed ${formatNames([...skills.map(({ name }) => name), ...servers])}. Connect an account to use each server.`,
+          );
+          void navigate(`/w/${workspace.id}/connections/servers`);
+          return;
+        }
         const [first, ...others] = skills;
         toast.success(
           `${formatNames(skills.map(({ name }) => name))} ${others.length > 0 ? "are" : "is"} installed.`,
@@ -117,14 +132,14 @@ const Explained = ({ children }: { children: ReactNode }) => (
 );
 
 function FromGitHub() {
+  const [params] = useSearchParams();
   const [link, setLink] = useState("");
   const look = usePreview();
   return (
     <>
       <Explained>
-        Paste the link of a public repository, of a folder in it or of a SKILL.md. You see
-        everything before it is installed, and it stays at that commit until someone here applies a
-        newer one.
+        Paste a link to a public repository, plugin, folder or SKILL.md. You see everything before
+        it is installed, and it stays at that commit until someone here applies a newer one.
       </Explained>
       <form
         noValidate
@@ -158,7 +173,7 @@ function FromGitHub() {
               pending={look.isPending}
               disabled={link.trim() === ""}
             >
-              Show skills
+              {params.has("plugin") ? "Show plugin" : "Show skills"}
             </PendingButton>
           </div>
         </fieldset>
@@ -186,7 +201,7 @@ function Upload() {
   return (
     <>
       <Explained>
-        Choose a zip, a SKILL.md or the folder of a skill. You see everything before it is
+        Choose a zip, a SKILL.md or the folder of a skill or plugin. You see everything before it is
         installed.
       </Explained>
       <fieldset disabled={look.isPending} className="flex flex-wrap gap-2">

@@ -44,7 +44,7 @@ const problems: Record<ProblemCode, string> = {
   already_registered: "This address already has an account. Sign in instead.",
   already_created:
     "An earlier try already created a workspace. You find it under Your workspaces. Create workspace now adds this one too.",
-  changed_elsewhere: "Someone else saved a newer version.",
+  changed_elsewhere: "This changed in another tab or by someone else.",
   too_many_emails: "You sent a lot of emails in the last hour. Wait a while and try again.",
   key_required: "Enter the key again. The stored one works for its earlier address only.",
   connections_full: `This workspace has ${CONNECTION_LIMIT} model connections. Remove one first.`,
@@ -52,6 +52,9 @@ const problems: Record<ProblemCode, string> = {
   no_model: "Ask has no model yet. The owner of the workspace chooses it.",
   model_removed: "This model was removed. Pick another one.",
   budget_used_up: pauseText.budget_used_up,
+  server_unavailable:
+    "Could not reach this tool server or read its tools. Check the address or try again later.",
+  sign_in_failed: "Could not sign in. Check your details and try again.",
   model_failed: "The model did not finish its answer. Try again.",
   skill_exists: "Another skill already has this name. Choose another name, or archive that one.",
   skill_gone: "A skill here is archived or no longer available to you.",

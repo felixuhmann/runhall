@@ -48,13 +48,14 @@ export function NewerVersion({ agent, yours }: { agent: Agent; yours: AgentVersi
       size={size}
       pending={update.isPending}
       onClick={() => {
-        update.mutate(undefined, {
-          onSuccess: (updated) =>
+        // Taking the update removes this notice during the reload.
+        void update.mutateAsync().then(
+          (updated) =>
             toast.success(
               `New messages use version ${updated.yours?.number ?? newest.number}. Work under way keeps its version.`,
             ),
-          onError: (error) => toast.error(explain(error)),
-        });
+          (error: unknown) => toast.error(explain(error)),
+        );
       }}
     >
       Update
@@ -111,6 +112,12 @@ export function NewerVersion({ agent, yours }: { agent: Agent; yours: AgentVersi
             isSame={isSameSkills(yours.skillIds, newest.skillIds)}
             yours={namesOf(yours.skillIds)}
             newest={namesOf(newest.skillIds)}
+          />
+          <Difference
+            label="Tools"
+            isSame={JSON.stringify(yours.tools) === JSON.stringify(newest.tools)}
+            yours={yours.tools.map((tool) => tool.name).join(", ") || "None"}
+            newest={newest.tools.map((tool) => tool.name).join(", ") || "None"}
           />
           <DialogFooter>
             <DialogClose render={<Button variant="outline" />}>Not now</DialogClose>

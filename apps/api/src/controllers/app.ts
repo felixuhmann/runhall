@@ -8,14 +8,14 @@ import { createMiddleware } from "hono/factory";
 import { CLIENT_ADDRESS_HEADER } from "../services/auth.ts";
 import { Problem } from "../services/problem.ts";
 import { purgeDaily } from "../services/purge.ts";
-import { createRuntime } from "../services/runtime.ts";
+import { closeRuntime, createRuntime } from "../services/runtime.ts";
 import type { Actor, RuntimeOptions } from "../services/runtime.ts";
 import { onError } from "./failures.ts";
 import { registerRoutes } from "./routes.ts";
 
 export interface AppEnv {
   Bindings: HttpBindings;
-  Variables: { actor: Actor };
+  Variables: { actor: Actor; sessionId: string };
 }
 
 export interface AppOptions extends RuntimeOptions {
@@ -74,6 +74,7 @@ export function createApp({ clientIpHeader, ...options }: AppOptions) {
       throw new Problem("unauthenticated");
     }
     c.set("actor", response.user);
+    c.set("sessionId", response.session.id);
     for (const cookie of headers.getSetCookie()) {
       c.header("set-cookie", cookie, { append: true });
     }
@@ -100,6 +101,6 @@ export function createApp({ clientIpHeader, ...options }: AppOptions) {
       streams.abort();
     },
     startJobs: () => purgeDaily(runtime.database),
-    close: () => Promise.all([runtime.database.close(), runtime.modelFetch.close()]),
+    close: () => closeRuntime(runtime),
   };
 }

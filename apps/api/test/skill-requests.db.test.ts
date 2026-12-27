@@ -50,7 +50,12 @@ it("a skill never widens a tool: Ask still shows a card, and Off stays off", asy
   await jay.ask(
     endpoints.installSkills,
     { workspaceId },
-    { from, isMine: false, skills: [{ id: skillId, path: skills[0]?.path ?? "" }] },
+    {
+      from,
+      servers: [],
+      isMine: false,
+      skills: [{ id: skillId, base: null, path: skills[0]?.path ?? "" }],
+    },
   );
   const agentId = await addAgent(jay, workspaceId, follows, [skillId]);
   const handOver = delegate("Wait 100");

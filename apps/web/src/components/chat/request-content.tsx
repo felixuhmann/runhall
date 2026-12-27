@@ -40,6 +40,26 @@ export function CallContent({
       );
     case "page":
       return <NewPage content={content} workspace={workspace} />;
+    case "connected":
+      return (
+        <div className="grid gap-3">
+          <p className="wrap-anywhere">
+            {content.account} · <span>{content.label}</span>
+          </p>
+          <dl aria-label="Arguments" className="grid gap-3 border-t pt-3">
+            {content.fields.map(({ name, value, isText }) => (
+              <div key={name} className="grid gap-1">
+                <dt className="text-xs text-muted-foreground wrap-anywhere">
+                  {name} · {isText ? "Text" : "JSON"}
+                </dt>
+                <dd>
+                  <Whole label={name} text={value} />
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      );
     case "fields":
       return <Fields fields={content.fields} />;
     case "changes":
@@ -155,7 +175,7 @@ function NewPage({
   );
 }
 
-function Whole({
+export function Whole({
   label,
   text,
   children = <p className="whitespace-pre-wrap wrap-anywhere">{text}</p>,

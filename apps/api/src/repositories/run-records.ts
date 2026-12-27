@@ -12,7 +12,7 @@ import type { NoteKey } from "./note-records.ts";
 import { pickedModel, unlessModelRemoved } from "./picked-model.ts";
 import type { PickedModel } from "./picked-model.ts";
 import type { LookBack, Queue } from "./queue.ts";
-import { skillRecords } from "./skill-records.ts";
+import type { skillRecords } from "./skill-records.ts";
 import { threadRecords } from "./thread-records.ts";
 
 export interface RunKey {
@@ -102,9 +102,13 @@ export const OPEN: Array<RunStatus> = ["queued", "running", "paused"];
  * shared ones of public agents they can use, or those a public agent works in. Row-level security
  * leaves out all others.
  */
-export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
+export function runRecords(
+  tx: Transaction,
+  workspaceId: string,
+  queue: Queue,
+  skills: ReturnType<typeof skillRecords>,
+) {
   const threads = threadRecords(tx, workspaceId);
-  const skills = skillRecords(tx, workspaceId);
 
   const held = ({ runId, claim }: Claim) =>
     ({ workspaceId, id: runId, claim, status: "running" }) satisfies Prisma.RunWhereInput;
@@ -377,6 +381,29 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
         .map((it) => ({ ...it, step: row.position, seen: step.content.seen }));
     },
 
+    /** Under hold: a waiting result belongs to the original call, made to its approval. */
+    callState: async (
+      conversationId: string,
+      { step, toolCallId }: { step: number; toolCallId: string },
+      approved: boolean,
+    ) => {
+      const row = await tx.event.findFirst({
+        where: {
+          workspaceId,
+          conversationId,
+          position: { gt: step },
+          kind: { in: ["sent", approved ? "made" : "result"] },
+          AND: [
+            { content: { path: ["step"], equals: step } },
+            { content: { path: ["toolCallId"], equals: toolCallId } },
+          ],
+        },
+        orderBy: { position: "desc" },
+        select: { kind: true },
+      });
+      return !row ? "open" : row.kind === "sent" ? "sent" : "done";
+    },
+
     /** The cards that were decided or closed after this position. */
     decidedSince: async (conversationId: string, position: number) => {
       const rows = await tx.event.findMany({
@@ -398,14 +425,16 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
         where: {
           workspaceId,
           conversationId,
-          kind: "result",
+          kind: { in: ["result", "sent", "made"] },
           content: { path: ["step"], equals: step },
         },
         select: eventFields,
       });
       return rows.flatMap((row) => {
         const { event } = readable(row, null);
-        return event.kind === "result" ? [event.content] : [];
+        return event.kind === "result" || event.kind === "sent" || event.kind === "made"
+          ? [event.content]
+          : [];
       });
     },
 
@@ -485,6 +514,20 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
       return found ? { model: pickedModel(found), shared: found.shared, agent: found.agent } : null;
     },
 
+    askTools: async (runId: string) => {
+      const row = await tx.run.findUniqueOrThrow({
+        where: { workspaceId_id: { workspaceId, id: runId } },
+        select: { connected: true },
+      });
+      return row.connected;
+    },
+    /** Only the first worker with a live claim can choose the tools of this run. */
+    pinTools: (claim: Claim, connected: Prisma.InputJsonValue) =>
+      tx.run.updateMany({
+        where: { ...held(claim), connected: { equals: Prisma.DbNull } },
+        data: { connected },
+      }),
+
     /**
      * Who a run works as, on the version it began with, whose words began it and what time zone
      * they are in. Undefined for Ask.
@@ -495,6 +538,9 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
           kind: "private" | "public";
           name: string;
           instructions: string;
+          version: number;
+          tools: unknown;
+          connected: unknown;
           forId: string;
           person: string;
           timeZone: string;
@@ -502,7 +548,7 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
           workspace: string;
         }>
       >`
-        SELECT c."agent_kind"::text AS "kind", a."name", v."instructions", r."for_id" AS "forId",
+        SELECT c."agent_kind"::text AS "kind", a."name", v."instructions", v."number" AS version, v.tools, r.connected, r."for_id" AS "forId",
           u."name" AS "person", coalesce(u."time_zone", w."time_zone") AS "timeZone",
           r."created_at" AS "beganAt",
           w."name" AS "workspace"
@@ -723,7 +769,10 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
 
     /** Needs `hold`, and a run that is under way. */
     addMessage: async (run: RunKey, { skillIds, ...message }: Said) => {
-      const content = { ...message, skills: await skills.start(run.runId, skillIds) };
+      const content = {
+        ...message,
+        skills: await skills.start(run.runId, skillIds),
+      };
       await append(run, { kind: "message", content });
     },
 
@@ -741,7 +790,12 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
         where: { workspaceId, id: runId },
         data: { jobId, handOffs: 0, status: "queued", reason: null, draft: Prisma.DbNull },
       });
-      const content = { ...said, skills: await skills.start(runId, skillIds), reason, claim };
+      const content = {
+        ...said,
+        skills: await skills.start(runId, skillIds),
+        reason,
+        claim,
+      };
       await append({ conversationId, runId }, readEvent({ kind: "continued", content }));
       await queue.add(tx, { workspaceId, conversationId, runId, claim }, jobId, group);
     },

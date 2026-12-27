@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { chosenTools } from "./tool-contracts.ts";
 import { memberRole, role } from "./access.ts";
 import { lesson, undoneLesson } from "./learning-contracts.ts";
 import { agentSkillIds, startedSkillIds } from "./skill-contracts.ts";
@@ -411,6 +412,7 @@ export const agentSummary = namedAgent.extend({
   isNewer: z.boolean(),
 });
 export const agentVersion = z.object({
+  tools: chosenTools,
   number: versionNumber,
   instructions: z.string(),
   /** Null when it has none, also because that model was removed. */
@@ -498,7 +500,9 @@ export const lookup = z.discriminatedUnion("kind", [
     kind: z.literal("skill"),
     name: z.string(),
     file: z.string().nullable(),
-    skill: runSkill.nullable(),
+    skill: z
+      .union([runSkill, z.object({ id: z.string(), server: z.string(), name: z.string() })])
+      .nullable(),
     isDone: z.boolean(),
   }),
   z.object({ kind: z.literal("skills"), query: z.string(), found: z.int().nullable() }),
@@ -508,8 +512,14 @@ export const readerNames = z.union([
   z.literal("everyone"),
   z.object({ people: z.array(z.string()), roles: z.array(z.string()) }),
 ]);
+export const connectedChange = z.object({
+  kind: z.literal("connected"),
+  title: z.string(),
+  status: z.enum(["success", "failed", "blocked", "unknown"]),
+});
 /** What a call of an agent changed. */
 export const change = z.discriminatedUnion("kind", [
+  connectedChange,
   /** `page` is null when nothing was saved. */
   z.object({
     kind: z.literal("page"),
@@ -611,6 +621,12 @@ export const isUnderWay = (status: z.infer<typeof runStatus>) =>
   status === "queued" || status === "running";
 /** A thread can wait for its next run, or for a person who decides about a card. */
 export const waitReason = z.enum([...pauseReason.options, "request"]);
+const doing = z
+  .union([
+    z.enum(["retrying", "summarizing"]),
+    z.object({ title: z.string(), progress: z.number().nullable() }),
+  ])
+  .nullable();
 /** The work on one question. */
 export const run = z.object({
   id,
@@ -618,7 +634,7 @@ export const run = z.object({
   /** Null unless the run is paused. */
   reason: pauseReason.nullable(),
   /** The step in progress, or the one that was cut off when the run paused. */
-  draft: reply.extend({ doing: z.enum(["retrying", "summarizing"]).nullable() }).nullable(),
+  draft: reply.extend({ doing }).nullable(),
   /**
    * What it used, or null while it is under way. `usd` is null unless every request reported its
    * charge. `isAtLeast` says that a request ended without reporting.
@@ -643,7 +659,7 @@ export const task = z.object({
   activity: z
     .object({
       status: runStatus,
-      doing: z.enum(["retrying", "summarizing"]).nullable(),
+      doing,
       lookup: lookup.nullable(),
       writing: z.boolean(),
     })
@@ -681,6 +697,7 @@ export const requestCard = z.object({
   allowance: allowance.nullable(),
   /** Whether what someone allowed for the thread or always still holds. */
   isStillAllowed: z.boolean(),
+  connected: connectedChange.shape.status.nullable(),
   /** Whether the caller can allow it always, which needs the right to use the agent. */
   canAllowAlways: z.boolean(),
   /** Whether it can be allowed only once, because it shows others something from an Only me thread. */
@@ -715,6 +732,12 @@ export const requestContent = z.discriminatedUnion("kind", [
     /** The title of the page it goes below. */
     parent: z.string().nullable(),
     readers: readerNames,
+  }),
+  z.object({
+    kind: z.literal("connected"),
+    account: z.string(),
+    label: z.string(),
+    fields: z.array(z.object({ name: z.string(), value: z.string(), isText: z.boolean() })),
   }),
   z.object({
     kind: z.literal("fields"),
@@ -1031,6 +1054,8 @@ export const problemCode = z.enum([
   "no_model",
   "model_removed",
   "budget_used_up",
+  "server_unavailable",
+  "sign_in_failed",
   "model_failed",
   "skill_exists",
   "skill_gone",

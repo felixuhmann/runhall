@@ -1,5 +1,6 @@
 import type { ToolSet } from "ai";
 import type { ToolRule } from "@company/shared";
+import { isConnected } from "../../domain/connected.ts";
 import { CLEARED, isLeftOut } from "../../domain/remember.ts";
 import { effectiveRule } from "../../domain/tool-rule.ts";
 import type { Grant, Place, SavedRule } from "../../domain/tool-rule.ts";
@@ -7,6 +8,8 @@ import { enterAs } from "../gate.ts";
 import { agentTools } from "./agents.ts";
 import { flagTools } from "./flag.ts";
 import { organizeTools } from "./organize.ts";
+import { connectedTools } from "./connected.ts";
+import type { Connected } from "./connected.ts";
 import { learningTools } from "./learning.ts";
 import { pageTools } from "./pages.ts";
 import { peopleTools } from "./people.ts";
@@ -17,46 +20,40 @@ import { writingTools } from "./writing.ts";
 
 /** Tools that come from one place and share the rule that holds until an editor chooses another. */
 interface Family {
-  /** The server of a connection. Null for the tools of Runhall. */
-  serverId: string | null;
   rule: ToolRule;
   tools: Record<string, ToolSpec>;
 }
 
-const families: Array<Family> = [
-  {
-    serverId: null,
-    rule: "on",
-    tools: {
-      ...pageTools,
-      ...agentTools,
-      ...writingTools,
-      ...peopleTools,
-      ...organizeTools,
-      ...threadTools,
-      ...flagTools,
-      ...skillTools,
-      ...learningTools,
-    },
+const tools = new Map<string, { spec: ToolSpec; rule: ToolRule }>();
+
+export function registerFamily({ rule, tools: own }: Family) {
+  for (const [name, spec] of Object.entries(own)) {
+    if (tools.has(name)) {
+      throw new Error("Duplicate tool " + name);
+    }
+    tools.set(name, { spec, rule });
+  }
+}
+
+registerFamily({
+  rule: "on",
+  tools: {
+    ...pageTools,
+    ...agentTools,
+    ...writingTools,
+    ...peopleTools,
+    ...organizeTools,
+    ...threadTools,
+    ...flagTools,
+    ...skillTools,
+    ...learningTools,
   },
-];
-
-/** What rules are saved under. Two servers can have a tool of the same name. */
-export const ruleKey = (serverId: string | null, name: string) =>
-  serverId === null ? name : `${serverId}/${name}`;
-
-const tools = new Map(
-  families.flatMap(({ serverId, rule, tools: own }) =>
-    Object.entries(own).map(
-      ([name, spec]) => [name, { spec, rule, key: ruleKey(serverId, name) }] as const,
-    ),
-  ),
-);
+});
 
 /** The tools of an agent whose rule people can change, with the rule that holds until they do. */
 export const changeableTools = () =>
-  [...tools.values()].flatMap(({ spec: { effect, setting }, rule, key }) =>
-    setting ? [{ key, rule, isRead: effect === "read", ...setting }] : [],
+  [...tools].flatMap(([key, { spec, rule }]) =>
+    spec.setting ? [{ key, rule, isRead: spec.effect === "read", ...spec.setting }] : [],
   );
 
 interface Saved {
@@ -65,19 +62,25 @@ interface Saved {
 }
 
 /** The key of a tool and what its editors chose for it. Null when there is nothing to choose. */
-export function settingOf(rules: Saved["rules"], name: string) {
-  const found = tools.get(name);
-  return found?.spec.setting
-    ? {
-        key: found.key,
-        title: found.spec.setting.title,
-        rule: rules.find(({ tool }) => tool === found.key)?.rule ?? found.rule,
-      }
-    : null;
+export function settingOf(rules: Saved["rules"], name: string, initial: ToolRule = "ask") {
+  const builtIn = tools.get(name);
+  if (!builtIn?.spec.setting && !isConnected(name)) {
+    return null;
+  }
+  return {
+    key: name,
+    title: builtIn?.spec.setting?.title,
+    rule: rules.find((it) => it.tool === name)?.rule ?? builtIn?.rule ?? initial,
+  };
 }
 
-export function ruleOf({ rules, grants }: Saved, name: string, place: Place): ToolRule {
-  const own = settingOf(rules, name);
+export function ruleOf(
+  { rules, grants }: Saved,
+  name: string,
+  place: Place,
+  initial?: ToolRule,
+): ToolRule {
+  const own = settingOf(rules, name, initial);
   if (!own) {
     return tools.has(name) ? "on" : "off";
   }
@@ -92,8 +95,10 @@ export function ruleOf({ rules, grants }: Saved, name: string, place: Place): To
 export function toolsFor(
   context: RunContext,
   { saved, place }: { saved: Saved; place: Place },
+  pinned: Array<Connected>,
+  connected: Array<Connected>,
 ): ToolSet {
-  const offered: ToolSet = {};
+  const offered = connectedTools(pinned, connected);
   /** Someone can switch it off while the model writes. */
   const isSwitchedOff = async (name: string) => {
     const { runtime, job, reader, agentId } = context;
@@ -120,6 +125,7 @@ export function toolsFor(
 export function prepareWrite(context: RunContext, name: string, input: unknown) {
   if (isLeftOut(name, input)) {
     return {
+      kind: "write" as const,
       exclusive: false,
       into: null,
       agentIds: [],
@@ -129,5 +135,5 @@ export function prepareWrite(context: RunContext, name: string, input: unknown) 
     };
   }
   const spec = tools.get(name)?.spec;
-  return spec?.effect === "write" && spec.offered(context) ? spec.prepare(input) : null;
+  return spec && spec.effect !== "read" && spec.offered(context) ? spec.prepare(input) : null;
 }

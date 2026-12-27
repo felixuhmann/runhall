@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { run as runContract, waitReason } from "@company/shared";
-import { STOPPED } from "../domain/request.ts";
+import { STOPPED, UNKNOWN } from "../domain/request.ts";
 import { replyOf } from "../domain/run.ts";
 import { stateOf } from "../domain/task.ts";
 import type { Reports } from "../domain/task.ts";
@@ -214,7 +214,10 @@ async function closeRequests({ requests, runs }: WorkspaceRecords, run: RunKey) 
 async function dropDueCalls({ requests, runs }: WorkspaceRecords, run: RunKey) {
   for (const due of await requests.due(run.conversationId)) {
     const { id: requestId, step, call, toolCallId, tool, decidedBy: by } = due;
-    if (by && (await requests.finish(requestId, STOPPED, false))) {
+    // A stopped run might never get another worker to finish its sent calls.
+    const hasRun = (await runs.callState(run.conversationId, due, true)) === "sent";
+    const output = hasRun ? UNKNOWN : STOPPED;
+    if (by && (await requests.finish(requestId, output, false))) {
       const content = {
         requestId,
         step,
@@ -222,8 +225,8 @@ async function dropDueCalls({ requests, runs }: WorkspaceRecords, run: RunKey) {
         toolCallId,
         tool,
         by,
-        hasRun: false,
-        output: STOPPED,
+        hasRun,
+        output,
       };
       await runs.append(run, { kind: "made", content });
     }

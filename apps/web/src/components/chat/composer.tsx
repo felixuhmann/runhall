@@ -1,7 +1,9 @@
+import { SkillNeeds } from "@/components/skill-needs";
 import { AuiIf, ComposerPrimitive, useAui, useAuiState } from "@assistant-ui/react";
 import { endpoints } from "@company/shared";
 import type { MentionChoice } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
+import { startedIn } from "@/lib/skills";
 import { call } from "@/lib/api";
 import { explain } from "@/lib/messages";
 import { useShell } from "@/routes/shell";
@@ -77,6 +79,7 @@ export function Composer({
   }, [active, isOpen, menu]);
   const input = useRef<HTMLTextAreaElement>(null);
   const skills = useSkillMenu(offer, input);
+  const started = startedIn(text, offer.skills, offer.picked);
   useEffect(() => {
     // On a touch screen this would open the keyboard over the conversation.
     if (matchMedia("(pointer: fine)").matches) {
@@ -131,6 +134,12 @@ export function Composer({
         </div>
       ) : null}
       {skills.menu}
+      <SkillNeeds
+        agentId={agentId}
+        names={offer.skills
+          .filter((skill) => started.includes(skill.id))
+          .flatMap((skill) => skill.requires)}
+      />
       <ComposerPrimitive.Input
         {...skills.inputProps}
         {...(isOpen && {

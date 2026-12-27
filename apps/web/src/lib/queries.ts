@@ -218,6 +218,21 @@ export const noteQuery = (workspaceId: string, agentId: string) =>
     gcTime: 0,
   });
 
+export const skillServersQuery = (workspaceId: string, agentId: string) =>
+  queryOptions({
+    queryKey: [...workspaceKey(workspaceId), "skill-servers", agentId],
+    queryFn: ({ signal }) => call(endpoints.skillServers, { workspaceId, agentId }, null, signal),
+  });
+
+export const serversQuery = (workspaceId: string, agentId?: string) =>
+  queryOptions({
+    queryKey: [...workspaceKey(workspaceId), "servers", agentId],
+    queryFn: ({ signal }) =>
+      agentId
+        ? call(endpoints.agentServers, { workspaceId, agentId }, null, signal)
+        : call(endpoints.toolServers, { workspaceId }, null, signal),
+  });
+
 export const agentVersionsQuery = (workspaceId: string, agentId: string) =>
   queryOptions({
     queryKey: [...workspaceKey(workspaceId), "agent-versions", agentId],
@@ -381,10 +396,11 @@ export function useChange<Output, Input = void>(
   return useMutation({
     mutationFn,
     ...(queue ? { scope: { id: queue } } : null),
-    onSettled: () => {
-      void client.invalidateQueries({ queryKey: workspaceKey(workspaceId) });
-      void client.invalidateQueries({ queryKey: meKey });
-    },
+    onSettled: () =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: workspaceKey(workspaceId) }),
+        client.invalidateQueries({ queryKey: meKey }),
+      ]),
   });
 }
 

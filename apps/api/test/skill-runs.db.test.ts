@@ -105,11 +105,11 @@ describe("a skill that is switched on", () => {
           some.map((name) => [`${name}/SKILL.md`, markdown(name, `Say “This is ${name}”.`)]),
         ),
       );
-      const skills = some.map((path) => ({ id: randomUUID(), path }));
+      const skills = some.map((path) => ({ id: randomUUID(), base: null, path }));
       await team.mira.ask(
         endpoints.installSkills,
         { workspaceId: team.workspaceId },
-        { from, isMine: false, skills },
+        { from, servers: [], isMine: false, skills },
       );
       ids.push(...skills.map(({ id }) => id));
     }

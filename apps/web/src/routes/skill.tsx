@@ -1,3 +1,4 @@
+import { SkillNeeds } from "@/components/skill-needs";
 import { endpoints } from "@company/shared";
 import type { AgentSummary, SaveSkillInput, Skill, SkillVersionSummary } from "@company/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -206,6 +207,9 @@ function General({ skill }: { skill: Skill }) {
   const [written, setWritten] = useState<Written>(null);
   return (
     <div className="grid grid-cols-1 gap-8">
+      {skill.isArchived ? null : (
+        <SkillNeeds names={skill.requires} agentId={skill.owner?.id ?? null} />
+      )}
       {isUsed || skill.isArchived ? null : (
         <Alert>
           <Bot />
@@ -687,6 +691,9 @@ function AgentSwitch({ skill, agent }: { skill: Skill; agent: AgentSummary }) {
       <ItemContent className="min-w-0">
         <ItemTitle className="wrap-anywhere">{agent.name}</ItemTitle>
         <ItemDescription>{note}</ItemDescription>
+        {!skill.isArchived && !isRefused && (isOn || skill.forAll || isMaker) ? (
+          <SkillNeeds names={skill.requires} agentId={agent.id} />
+        ) : null}
       </ItemContent>
       <ItemActions>
         <Switch

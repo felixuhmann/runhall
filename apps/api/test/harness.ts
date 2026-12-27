@@ -56,6 +56,7 @@ export const options = {
   },
   privateModelOrigins: [modelServer.origin],
   gitHubMirror: gitHub.origin,
+  testToolOrigins: [modelServer.origin],
   answerDelay: 0,
 };
 

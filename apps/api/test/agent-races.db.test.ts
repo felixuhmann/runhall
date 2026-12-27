@@ -93,6 +93,7 @@ it("starts a thread on the version whose model it uses", async () => {
         number,
         instructions: "New",
         skillIds: [],
+        tools: [],
         createdBy: mira.id,
       };
       await tx.agentVersion.createMany({ data: { ...version, ...change } });

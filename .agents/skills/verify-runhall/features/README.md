@@ -92,3 +92,4 @@ An H1 and one paragraph on what a person can do, then exactly these sections: `S
 9. [Agents](agents.md) covers making an agent, talking to it, sharing and updating it, its versions, choosing a person or agent with `@`, following and stopping tasks, and deleting it.
 10. [Inbox](inbox.md) covers deciding what waits in the threads someone owns, one entry after another, news of flagged results and paused work, and browser notifications.
 11. [Skills](skills.md) covers writing, uploading and installing skills, switching them on, starting them with `/`, their versions and updates, and archiving them.
+12. [Connections](connections.md) covers tool servers, accounts and the tools of an agent.

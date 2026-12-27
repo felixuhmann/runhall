@@ -42,6 +42,15 @@ test("the owner connects, picks, changes and removes a model", async ({
     await route.continue();
   });
   await search.fill("needs-k");
+  await page.route(
+    "**/api/workspaces/*/models",
+    async (route) => {
+      const response = await route.fetch();
+      await sleep(1200);
+      await route.fulfill({ response });
+    },
+    { times: 1 },
+  );
   await add.getByRole("option", { name: "needs-key", exact: true }).click();
   await expect(page.getByText("needs-key passed its test and is added.")).toBeVisible();
   await expect(add).toBeHidden();

@@ -121,6 +121,7 @@ export const skillSource = z.discriminatedUnion("kind", [
 
 const namedAgent = z.object({ id, name: z.string(), face: z.string() });
 export const skillSummary = z.object({
+  requires: z.array(z.string()),
   id,
   name: z.string(),
   description: z.string(),
@@ -189,13 +190,33 @@ export const previewSkillsInput = z.discriminatedUnion("kind", [
 ]);
 const placed = gitHubPlace.extend({ target: z.enum(["tree", "blob", "skill"]) });
 const skipped = z.object({ path: z.string(), reason: z.string() });
+const serverBase = z.object({ id, address: z.string().max(2048) });
 export const skillPreview = z.object({
+  plugin: z.string().nullable(),
+  removed: z.array(z.string()),
+  servers: z.array(
+    z.object({
+      name: z.string(),
+      address: z.string(),
+      state: z.enum(["new", "same", "manual", "changed"]),
+      previous: serverBase.extend({ origin: z.string().nullable() }).nullable(),
+    }),
+  ),
   /** What to send back to install exactly what is shown. Null for an upload. */
   gitHub: z.object({ source: placed, commit }).nullable(),
   skills: z.array(
     z.object({
       /** The folder it is in. Empty at the top. */
       path: z.string(),
+      installed: z.array(
+        z.object({
+          id,
+          version: versionNumber,
+          isMine: z.boolean(),
+          archived: z.boolean(),
+          state: z.enum(["same", "changed"]),
+        }),
+      ),
       /** Why it cannot be installed, or null. */
       problem: z.string().nullable(),
       /** Null when it could not be read. */
@@ -203,6 +224,7 @@ export const skillPreview = z.object({
         .object({
           name: z.string(),
           description: z.string(),
+          requires: z.array(z.string()),
           body: z.string(),
           details,
           files: z.array(skillFile),
@@ -214,18 +236,19 @@ export const skillPreview = z.object({
   ),
   skipped: z.array(skipped),
 });
-export const installSkillsInput = z.object({
-  from: z.discriminatedUnion("kind", [
-    z.object({ kind: z.literal("github"), source: placed, commit }),
-    z.object({ kind: z.literal("upload"), files: uploadedFiles }),
-  ]),
-  isMine: z.boolean(),
-  /** The folders to install, each with a new ID. */
-  skills: z
-    .array(z.object({ id, path: z.string() }))
-    .min(1)
-    .max(100),
-});
+export const installSkillsInput = z
+  .object({
+    from: z.discriminatedUnion("kind", [
+      z.object({ kind: z.literal("github"), source: placed, commit }),
+      z.object({ kind: z.literal("upload"), files: uploadedFiles }),
+    ]),
+    isMine: z.boolean(),
+    /** A fresh ID per folder, or the ID and version of an installed plugin skill. */
+    skills: z.array(z.object({ id, path: z.string(), base: versionNumber.nullable() })).max(100),
+    servers: z.array(z.object({ name: z.string(), base: serverBase.nullable() })).max(20),
+  })
+  .refine(({ skills, servers }) => skills.length + servers.length > 0)
+  .refine(({ servers }) => new Set(servers.map(({ name }) => name)).size === servers.length);
 
 export type CreateSkillInput = z.infer<typeof createSkillInput>;
 export type SaveSkillInput = z.infer<typeof saveSkillInput>;
