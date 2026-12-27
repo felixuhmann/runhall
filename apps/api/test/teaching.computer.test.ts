@@ -109,6 +109,7 @@ it(
         [{ name: "browser_open", input: { url: "http://127.0.0.1:8000/checkout" } }],
       ),
       agentId,
+      [],
       [id],
     );
     const { events } = await untilRun(mira, thread, "complete", 60_000);
