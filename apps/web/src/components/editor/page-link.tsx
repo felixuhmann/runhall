@@ -1,7 +1,7 @@
 import { NodeViewWrapper } from "@tiptap/react";
 import type { NodeViewProps } from "@tiptap/react";
 import { PageTitle } from "@/components/page-title";
-import { useShell } from "@/routes/shell";
+import { useShell } from "@/hooks/use-shell";
 import { attributesOf } from "./schema.ts";
 
 /** A link to a page in the text, with the title the page has now. */

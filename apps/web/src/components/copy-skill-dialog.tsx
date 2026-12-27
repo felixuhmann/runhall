@@ -19,12 +19,12 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { useShell } from "@/hooks/use-shell";
 import { call, codeOf } from "@/lib/api";
 import { explainAdded } from "@/lib/messages";
 import { useChange } from "@/lib/queries";
 import { isChosen, skillPath } from "@/lib/skills";
 import type { AudienceChoice } from "@/lib/skills";
-import { useShell } from "@/routes/shell";
 
 /**
  * The copy is a skill of its own that people can change. It gets no updates from the first one.

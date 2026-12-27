@@ -18,12 +18,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { useShell } from "@/hooks/use-shell";
 import { call, codeOf } from "@/lib/api";
 import { lineDiff, nearChanges } from "@/lib/line-diff";
 import { explain } from "@/lib/messages";
 import { skillUpdateQuery, useChange } from "@/lib/queries";
 import { shortCommit } from "@/lib/skills";
-import { useShell } from "@/routes/shell";
 
 /** A newer version waits at the source. Nothing changes until someone has seen it and applies it. */
 export function SkillUpdate({ skill, commit }: { skill: SkillSummary; commit: string }) {

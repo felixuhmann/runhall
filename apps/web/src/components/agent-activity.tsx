@@ -5,10 +5,10 @@ import { ThreadLink } from "@/components/author";
 import { Loaded } from "@/components/feedback";
 import { Badge } from "@/components/ui/badge";
 import { Item, ItemContent, ItemGroup, ItemTitle } from "@/components/ui/item";
+import { useShell } from "@/hooks/use-shell";
 import { formatInstant } from "@/lib/messages";
 import { pagePath } from "@/lib/pages";
 import { agentChangesQuery } from "@/lib/queries";
-import { useShell } from "@/routes/shell";
 
 const STATES = {
   working: { label: "Working", variant: "default" },

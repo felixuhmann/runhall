@@ -1,8 +1,8 @@
-import type { Me, Workspace } from "@company/shared";
+import type { Me } from "@company/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Suspense, useEffect } from "react";
 import type { ComponentProps } from "react";
-import { Outlet, useLocation, useOutletContext, useParams, useSearchParams } from "react-router";
+import { Outlet, useLocation, useParams, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { AccountFrame } from "@/components/account-frame";
 import { Boundary } from "@/components/boundary";
@@ -11,15 +11,9 @@ import { KeptText } from "@/components/kept-text";
 import { Screen } from "@/components/screen";
 import { AppSidebar } from "@/components/shell/app-sidebar";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
+import { ShellContext, useShell } from "@/hooks/use-shell";
 import { SIDEBAR, usePanel } from "@/lib/panel";
 import { dropWorkspaces, workspaceQuery } from "@/lib/queries";
-
-interface ShellContext {
-  me: Me;
-  workspace: Workspace;
-}
-
-export const useShell = () => useOutletContext<ShellContext>();
 
 /** Remounts for each workspace, so no state or data of the last one carries over. */
 export function WorkspaceRoute({ me }: { me: Me }) {
@@ -72,28 +66,30 @@ function Shell({ me, workspaceId }: { me: Me; workspaceId: string }) {
       )}
     >
       {(workspace) => (
-        <SidebarProvider
-          open={panel.isOpen}
-          onOpenChange={panel.setIsOpen}
-          style={{ "--sidebar-width": `${panel.width}px`, "--sidebar-width-icon": "3.5rem" }}
-        >
-          <AppSidebar me={me} workspace={workspace} panel={panel} />
-          <SidebarInset className="h-svh min-w-0 overflow-hidden md:h-[calc(100svh-1rem)] md:border md:border-sidebar-border md:peer-data-[state=expanded]:border-l-0 md:peer-data-[variant=inset]:shadow-none md:peer-data-[variant=inset]:peer-data-[state=expanded]:rounded-l-none">
-            {/* If a screen breaks, everything around it stays. */}
-            <Boundary
-              resetKey={pathname}
-              fallback={(retry) => (
-                <Screen>
-                  <Broken retry={retry} />
-                </Screen>
-              )}
-            >
-              <Suspense fallback={<Screen>{null}</Screen>}>
-                <Outlet context={{ me, workspace } satisfies ShellContext} />
-              </Suspense>
-            </Boundary>
-          </SidebarInset>
-        </SidebarProvider>
+        <ShellContext value={{ me, workspace }}>
+          <SidebarProvider
+            open={panel.isOpen}
+            onOpenChange={panel.setIsOpen}
+            style={{ "--sidebar-width": `${panel.width}px`, "--sidebar-width-icon": "3.5rem" }}
+          >
+            <AppSidebar me={me} workspace={workspace} panel={panel} />
+            <SidebarInset className="h-svh min-w-0 overflow-hidden md:h-[calc(100svh-1rem)] md:border md:border-sidebar-border md:peer-data-[state=expanded]:border-l-0 md:peer-data-[variant=inset]:shadow-none md:peer-data-[variant=inset]:peer-data-[state=expanded]:rounded-l-none">
+              {/* If a screen breaks, everything around it stays. */}
+              <Boundary
+                resetKey={pathname}
+                fallback={(retry) => (
+                  <Screen>
+                    <Broken retry={retry} />
+                  </Screen>
+                )}
+              >
+                <Suspense fallback={<Screen>{null}</Screen>}>
+                  <Outlet />
+                </Suspense>
+              </Boundary>
+            </SidebarInset>
+          </SidebarProvider>
+        </ShellContext>
       )}
     </Loaded>
   );

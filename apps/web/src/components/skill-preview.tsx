@@ -27,6 +27,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
+import { useShell } from "@/hooks/use-shell";
 import { call, codeOf } from "@/lib/api";
 import { explainAdded, formatNames } from "@/lib/messages";
 import { agentsQuery, skillsQuery, useChange } from "@/lib/queries";
@@ -39,7 +40,6 @@ import {
   skillPath,
 } from "@/lib/skills";
 import type { AudienceChoice } from "@/lib/skills";
-import { useShell } from "@/routes/shell";
 
 const status = {
   new: "New",

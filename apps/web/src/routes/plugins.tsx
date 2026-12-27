@@ -22,11 +22,11 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api";
 import { formatNames } from "@/lib/messages";
 import { agentsQuery, pluginsQuery, useChange } from "@/lib/queries";
 import { audienceSearch, gitHubLink, placeOf, pluginsPath, skillPath } from "@/lib/skills";
-import { useShell } from "@/routes/shell";
 
 export function Plugins() {
   const { workspace } = useShell();

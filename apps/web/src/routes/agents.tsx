@@ -18,9 +18,9 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
+import { useShell } from "@/hooks/use-shell";
 import { agentPath, agentSettingsPath } from "@/lib/agents";
 import { agentsQuery } from "@/lib/queries";
-import { useShell } from "@/routes/shell";
 
 /** Agents this person can talk to, and those they can only change. */
 export function Agents() {

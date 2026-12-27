@@ -15,6 +15,7 @@ import { NewerVersion } from "@/components/newer-version";
 import { RowMenu } from "@/components/row-menu";
 import { Screen } from "@/components/screen";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
+import { useShell } from "@/hooks/use-shell";
 import {
   agentComputerPath,
   agentNotePath,
@@ -26,7 +27,7 @@ import { codeOf } from "@/lib/api";
 import { conversationPath } from "@/lib/conversations";
 import { agentQuery } from "@/lib/queries";
 import { useConversation } from "@/lib/use-conversation";
-import { LoadedScreen, UnknownScreen, useShell } from "@/routes/shell";
+import { LoadedScreen, UnknownScreen } from "@/routes/shell";
 
 /** Opens on a new message. */
 export function AgentScreen() {

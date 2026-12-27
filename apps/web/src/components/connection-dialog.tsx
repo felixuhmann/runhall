@@ -20,10 +20,10 @@ import {
 } from "@/components/ui/dialog";
 import { FieldGroup } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api";
 import { explain, explainModel } from "@/lib/messages";
 import { useChange } from "@/lib/queries";
-import { useShell } from "@/routes/shell";
 
 const textOrNull = (value: string | null) => value?.trim() || null;
 

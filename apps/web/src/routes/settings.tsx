@@ -32,10 +32,10 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import { Input } from "@/components/ui/input";
+import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api";
 import { explain, formatInstant } from "@/lib/messages";
 import { meQuery, useChange, workspaceQuery } from "@/lib/queries";
-import { useShell } from "@/routes/shell";
 
 export function GeneralSettings() {
   const { workspace } = useShell();

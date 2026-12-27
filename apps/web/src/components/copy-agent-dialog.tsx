@@ -2,8 +2,8 @@ import type { Agent } from "@company/shared";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { NewAgentDialog } from "@/components/new-agent-dialog";
+import { useShell } from "@/hooks/use-shell";
 import { agentPath, agentSettingsPath } from "@/lib/agents";
-import { useShell } from "@/routes/shell";
 
 /**
  * The kind of an agent never changes, so a private one becomes public as a copy. Everyone who can

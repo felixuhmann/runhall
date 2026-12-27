@@ -10,10 +10,10 @@ import { Chat } from "@/components/chat/chat";
 import { ModelPicker, offeredBy } from "@/components/chat/model-picker";
 import { NoModels, SendFailed } from "@/components/chat/send-failed";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { useShell } from "@/hooks/use-shell";
 import { call, codeOf } from "@/lib/api";
 import { conversationPath } from "@/lib/conversations";
 import { agentQuery, conversationQuery, modelChoicesQuery } from "@/lib/queries";
-import { useShell } from "@/routes/shell";
 
 /** A first message to an agent. Sending it opens the thread. */
 export function NewThread({

@@ -13,9 +13,9 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useShell } from "@/hooks/use-shell";
 import { accessWith, describeReads } from "@/lib/agents";
 import { formatNames } from "@/lib/messages";
-import { useShell } from "@/routes/shell";
 
 /** How this person stands to an agent with these roles. */
 export function useAccessWith(roles: AgentRoles, readRoles: Array<ReadRole>) {

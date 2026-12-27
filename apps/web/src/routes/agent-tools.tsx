@@ -29,12 +29,12 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import { Switch } from "@/components/ui/switch";
+import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api";
 import { formDraft } from "@/lib/leaving";
 import { explain } from "@/lib/messages";
 import { agentQuery, serversQuery, useChange } from "@/lib/queries";
 import { audienceSearch, pluginsPath } from "@/lib/skills";
-import { useShell } from "@/routes/shell";
 import { Account, RemoveServer } from "@/routes/mcp-servers";
 
 export function AgentTools({ agent }: { agent: Agent }) {

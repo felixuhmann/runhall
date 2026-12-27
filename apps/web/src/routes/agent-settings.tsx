@@ -52,6 +52,7 @@ import {
 } from "@/components/ui/item";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useShell } from "@/hooks/use-shell";
 import {
   agentPath,
   agentSettingsPath,
@@ -68,7 +69,7 @@ import { formDraft } from "@/lib/leaving";
 import { explain, formatInstant, formatNames } from "@/lib/messages";
 import { agentQuery, agentVersionsQuery, peopleQuery, useChange } from "@/lib/queries";
 import { AgentTools } from "@/routes/agent-tools";
-import { LoadedScreen, UnknownScreen, useShell } from "@/routes/shell";
+import { LoadedScreen, UnknownScreen } from "@/routes/shell";
 
 const general = { path: "", label: "General", Content: General };
 function Tools({ agent }: TabProps) {

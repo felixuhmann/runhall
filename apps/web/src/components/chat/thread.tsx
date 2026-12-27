@@ -20,6 +20,7 @@ import { TaskContext } from "@/components/chat/task-group";
 import { ThreadBar } from "@/components/chat/thread-bar";
 import { ErrorText, Loaded } from "@/components/feedback";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { useShell } from "@/hooks/use-shell";
 import { call, codeOf } from "@/lib/api";
 import {
   activityOf,
@@ -40,7 +41,6 @@ import {
   threadsKey,
 } from "@/lib/queries";
 import { useConversation, useSay } from "@/lib/use-conversation";
-import { useShell } from "@/routes/shell";
 
 export function Thread({
   conversation,

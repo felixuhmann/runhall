@@ -17,9 +17,9 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
+import { useShell } from "@/hooks/use-shell";
 import { serversQuery, skillsQuery } from "@/lib/queries";
 import { describeSource, matching, skillPath, skillsPath } from "@/lib/skills";
-import { useShell } from "@/routes/shell";
 
 /** The team's skills, this person's own and those that belong to one agent. */
 export function Skills() {

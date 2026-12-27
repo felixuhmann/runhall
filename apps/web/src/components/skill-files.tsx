@@ -38,11 +38,11 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import { Textarea } from "@/components/ui/textarea";
+import { useShell } from "@/hooks/use-shell";
 import { formatSize } from "@/lib/messages";
 import { skillFileQuery } from "@/lib/queries";
 import { decodeText, encodeText, readFiles } from "@/lib/skills";
 import type { SkillFileInput } from "@/lib/skills";
-import { useShell } from "@/routes/shell";
 
 type Shown = Pick<SkillFile, "path" | "size" | "isScript">;
 

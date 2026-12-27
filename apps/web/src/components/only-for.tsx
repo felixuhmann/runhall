@@ -1,8 +1,8 @@
 import type { AgentSummary } from "@company/shared";
 import { Link } from "react-router";
 import { AgentFace } from "@/components/names";
+import { useShell } from "@/hooks/use-shell";
 import { agentSettingsPath } from "@/lib/agents";
-import { useShell } from "@/routes/shell";
 
 /** Names the only agent that something belongs to, with a link for whoever can edit it. */
 export function OnlyFor({

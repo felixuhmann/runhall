@@ -27,6 +27,7 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api";
 import { conversationPath } from "@/lib/conversations";
 import {
@@ -42,7 +43,7 @@ import { explain, formatAgo } from "@/lib/messages";
 import { inboxQuery, inboxRequestQuery, threadQuery } from "@/lib/queries";
 import { placeOf } from "@/lib/requests";
 import { useOrganize } from "@/lib/threads";
-import { LoadedScreen, useShell } from "@/routes/shell";
+import { LoadedScreen } from "@/routes/shell";
 
 /** Leads to the first entry, so that one after another is done without a list in between. */
 export function InboxScreen() {

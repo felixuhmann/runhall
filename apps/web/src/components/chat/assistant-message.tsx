@@ -16,10 +16,10 @@ import { WorkDone } from "@/components/chat/work-done";
 import { Markdown } from "@/components/markdown";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { useShell } from "@/hooks/use-shell";
 import { attachedIn, interruptionOf, nameFor } from "@/lib/conversations";
 import type { Authors, ChatMessage, Turn } from "@/lib/conversations";
 import { describeUsed, pauseText } from "@/lib/messages";
-import { useShell } from "@/routes/shell";
 
 /** `message` is absent for the moment between sending and the first news about the answer. */
 export function AssistantMessage({

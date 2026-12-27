@@ -16,11 +16,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { useShell } from "@/hooks/use-shell";
 import { isSameModel, isSameSkills } from "@/lib/agents";
 import { call } from "@/lib/api";
 import { explain, formatInstant } from "@/lib/messages";
 import { skillsQuery, useChange } from "@/lib/queries";
-import { useShell } from "@/routes/shell";
 
 /** For a teammate who still uses `yours`. They see what is new before they take it. */
 export function NewerVersion({ agent, yours }: { agent: Agent; yours: AgentVersion }) {

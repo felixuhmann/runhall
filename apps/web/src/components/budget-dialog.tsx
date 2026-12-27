@@ -17,10 +17,10 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api";
 import { explain } from "@/lib/messages";
 import { useChange } from "@/lib/queries";
-import { useShell } from "@/routes/shell";
 
 interface BudgetProps {
   /** What the default model can be measured in. */

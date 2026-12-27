@@ -1,8 +1,8 @@
 import type { PageEdit } from "@company/shared";
 import { Link } from "react-router";
+import { useShell } from "@/hooks/use-shell";
 import { conversationPath } from "@/lib/conversations";
 import { formatInstant } from "@/lib/messages";
-import { useShell } from "@/routes/shell";
 
 /** The name of whoever saved something, with the face of an agent before it. */
 export function Author({ by: { name, face } }: { by: PageEdit["by"] }) {

@@ -9,12 +9,12 @@ import { SlashButton, useSkillMenu } from "@/components/chat/skill-menu";
 import type { Offer } from "@/components/chat/skill-menu";
 import { SkillNeeds } from "@/components/skill-needs";
 import { Button } from "@/components/ui/button";
+import { useShell } from "@/hooks/use-shell";
 import { addressedTo, isFor, offeredFor } from "@/lib/mentions";
 import { explain } from "@/lib/messages";
 import { computerQuery, mentionsQuery } from "@/lib/queries";
 import { startedIn } from "@/lib/skills";
 import type { Uploads } from "@/lib/uploads";
-import { useShell } from "@/routes/shell";
 
 /**
  * Enter sends and Shift + Enter starts a line. During the work, Stop stands next to Send. `model`

@@ -23,6 +23,7 @@ import {
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { use, useState } from "react";
+import { useShell } from "@/hooks/use-shell";
 import { SentFiles } from "./files";
 import { Whole } from "@/components/chat/request-content";
 import { TaskContext } from "@/components/chat/task-group";
@@ -48,7 +49,6 @@ import { explain } from "@/lib/messages";
 import { pagePath } from "@/lib/pages";
 import { agentsQuery, commandQuery, stepResultsQuery } from "@/lib/queries";
 import { skillPath } from "@/lib/skills";
-import { useShell } from "@/routes/shell";
 
 type CommandResult = Extract<Work, { kind: "result" }> & {
   change: Extract<Change, { kind: "command" }>;

@@ -41,11 +41,11 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api";
 import { explain, explainInvite, roleName } from "@/lib/messages";
 import { filterPeople, peopleFilters } from "@/lib/people";
 import { peopleQuery, useChange } from "@/lib/queries";
-import { useShell } from "@/routes/shell";
 
 const show = parseAsStringLiteral(peopleFilters.map(({ value }) => value)).withDefault("all");
 
