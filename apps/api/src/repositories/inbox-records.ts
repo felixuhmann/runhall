@@ -82,7 +82,8 @@ export function inboxRecords(tx: Transaction, workspaceId: string) {
         SELECT o."conversation_id" FROM owners_of(ARRAY(SELECT "thread" FROM waits UNION SELECT "thread" FROM fresh)) o
         WHERE o."user_id" = ${userId}::uuid
       ), news AS MATERIALIZED (
-        SELECT * FROM fresh WHERE "thread" IN (SELECT "conversation_id" FROM owned)
+        -- Without IS TRUE, this became a join that compared every thread with every other one.
+        SELECT * FROM fresh WHERE ("thread" IN (SELECT "conversation_id" FROM owned)) IS TRUE
       ), newest AS (
         SELECT "thread" FROM news GROUP BY "thread" ORDER BY max("at") DESC, "thread" LIMIT ${limit}
       )
