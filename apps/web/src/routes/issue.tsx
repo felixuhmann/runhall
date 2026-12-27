@@ -1,14 +1,15 @@
 import { issueKey } from "@company/shared";
 import type { Issue } from "@company/shared";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, ChevronUp, Link2, MoreHorizontal, Trash2 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { Suspense, lazy, useState } from "react";
+import { Suspense, lazy, useEffect, useEffectEvent, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
 import { Boundary } from "@/components/boundary";
 import { LinkButton } from "@/components/buttons";
 import { Confirm } from "@/components/confirm";
+import type { IssueDraft } from "@/components/editor/issue-editor";
 import { IssueLayout } from "@/components/editor/issue-layout";
 import { SaveStatus } from "@/components/editor/save-status";
 import { EmptyState, Loading, Unavailable } from "@/components/feedback";
@@ -16,6 +17,7 @@ import { Heading } from "@/components/heading";
 import { Activity } from "@/components/issues/activity";
 import { Properties } from "@/components/issues/properties";
 import { RestoreIssue } from "@/components/issues/restore-issue";
+import { LeaveGuard } from "@/components/leave-guard";
 import { Markdown } from "@/components/markdown";
 import { Screen } from "@/components/screen";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -28,10 +30,17 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useShell } from "@/hooks/use-shell";
 import { codeOf } from "@/lib/api";
-import type { Autosave } from "@/lib/autosave";
+import { CommentDrafts } from "@/lib/comments";
 import { issuePath, issuesPath, placeIn, useIssueView, viewName } from "@/lib/issues";
 import type { View } from "@/lib/issues";
-import { issueQuery, issuesQuery, trashedIssuesQuery, useTrashIssue } from "@/lib/queries";
+import { allOf } from "@/lib/leaving";
+import {
+  issueQuery,
+  issuesQuery,
+  readIssue,
+  trashedIssuesQuery,
+  useTrashIssue,
+} from "@/lib/queries";
 import { LoadedScreen } from "@/routes/shell";
 
 const IssueEditor = lazy(() => import("@/components/editor/issue-editor"));
@@ -41,8 +50,9 @@ export function IssueScreen() {
   const { number = "" } = useParams();
   const query = useQuery(issueQuery(workspace.id, number));
   const [draftOf, setDraftOf] = useState<string | null>(null);
+  const [commentOf, setCommentOf] = useState<string | null>(null);
   // Text that is saved nowhere stays, so that its writer can still copy it.
-  const isKept = draftOf === number && query.data !== undefined;
+  const isKept = [draftOf, commentOf].includes(number) && query.data !== undefined;
   const gone = codeOf(query.error) === "not_found" ? query.error : null;
   if (gone && !isKept) {
     return <MissingIssue number={number} />;
@@ -56,6 +66,9 @@ export function IssueScreen() {
           gone={gone}
           onDraft={(isUnsaved) => {
             setDraftOf(isUnsaved ? number : null);
+          }}
+          onComment={(isUnsaved) => {
+            setCommentOf(isUnsaved ? number : null);
           }}
         />
       )}
@@ -89,19 +102,60 @@ function MissingIssue({ number }: { number: string }) {
   );
 }
 
+/**
+ * Whoever looks at an issue has seen its news. Only up to what is on the screen, so what came since
+ * stays news. Each time the issue loads it tries again what failed.
+ */
+function MarkSeen({ issue: { id, number, news, seen } }: { issue: Issue }) {
+  const { workspace } = useShell();
+  const client = useQueryClient();
+  const { dataUpdatedAt } = useQuery(issueQuery(workspace.id, String(number)));
+  const isNew = seen !== null && seen < news;
+  useEffect(() => {
+    if (!isNew) {
+      return;
+    }
+    const look = () => {
+      if (document.visibilityState === "visible") {
+        readIssue(client, workspace.id, { id, number }, news).catch(() => undefined);
+      }
+    };
+    look();
+    document.addEventListener("visibilitychange", look);
+    return () => {
+      document.removeEventListener("visibilitychange", look);
+    };
+  }, [client, workspace.id, id, number, news, isNew, dataUpdatedAt]);
+  return null;
+}
+
 function IssueView({
   issue,
   gone,
   onDraft,
+  onComment,
 }: {
   issue: Issue;
   gone: Error | null;
+  /** Tells whether its text is not saved. */
   onDraft: (isUnsaved: boolean) => void;
+  /** Tells whether there is a comment that is not sent. */
+  onComment: (isUnsaved: boolean) => void;
 }) {
   const { workspace } = useShell();
   const chosen = useIssueView();
   const view = chosen === "trash" ? "active" : chosen;
-  const [draft, setDraft] = useState<Pick<Autosave<Issue>, "state" | "flush"> | null>(null);
+  const [draft, setDraft] = useState<IssueDraft | null>(null);
+  const [comments] = useState(() => new CommentDrafts(onComment));
+  const forget = useEffectEvent(() => {
+    onComment(false);
+  });
+  useEffect(() => forget, []);
+  const autosave = draft?.autosave;
+  const unsaved = useMemo(
+    () => allOf(autosave ? [autosave, comments] : [comments]),
+    [autosave, comments],
+  );
   const reading = (
     <>
       <p className="text-3xl font-semibold tracking-tight wrap-anywhere">{issue.title}</p>
@@ -122,10 +176,12 @@ function IssueView({
       actions={
         <>
           {draft ? <SaveStatus state={draft.state} /> : null}
-          <Actions issue={issue} view={view} save={draft?.flush} />
+          <Actions issue={issue} view={view} save={autosave?.flush} />
         </>
       }
     >
+      <LeaveGuard draft={unsaved} />
+      <MarkSeen issue={issue} />
       <IssueLayout
         text={
           <Boundary
@@ -147,7 +203,7 @@ function IssueView({
           </Boundary>
         }
         properties={<Properties issue={issue} />}
-        activity={<Activity activity={issue.activity} />}
+        activity={<Activity issue={issue} drafts={comments} />}
       />
     </Screen>
   );

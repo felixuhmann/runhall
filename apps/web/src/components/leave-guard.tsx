@@ -12,16 +12,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { guardLeaving } from "@/lib/leaving";
-
-interface Draft {
-  isUnsaved: () => boolean;
-  /** What is not saved, as text to copy. */
-  unsavedText: () => string;
-  /** Resolves to whether everything is saved. */
-  flush: () => Promise<boolean>;
-  /** Sends the text of a window that closes. Returns whether that works. */
-  saveLast: () => boolean;
-}
+import type { Draft } from "@/lib/leaving";
 
 /**
  * Keeps an unsaved draft from getting lost on links, Back, signing out and closing the window. It

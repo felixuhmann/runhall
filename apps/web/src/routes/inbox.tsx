@@ -93,7 +93,7 @@ function Request({ requestId }: { requestId: string }) {
   );
 }
 
-const nothing: Entries = { waiting: [], news: [] };
+const nothing: Entries = { waiting: [], news: [], issues: [] };
 
 /** Leads from the entry at `path` to the one after it, also when a teammate was faster with either. */
 function useNext(path: string) {

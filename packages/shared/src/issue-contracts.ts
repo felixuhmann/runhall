@@ -1,11 +1,14 @@
 import { z } from "zod";
 import {
   author,
+  inboxNews,
+  inboxRequest,
   instant,
   lastEdit,
   pageTextInput,
   savePageInput,
   uuid as id,
+  words,
 } from "./contracts.ts";
 
 export const issueStatus = z.enum([
@@ -44,6 +47,16 @@ export const issueSummary = z.object({
 export type IssueSummary = z.infer<typeof issueSummary>;
 
 const line = z.object({ by: author, at: instant });
+const comment = line.extend({
+  id,
+  authorId: id,
+  /** Markdown that names people as `<person:ID>`. Null once deleted. */
+  body: z.string().nullable(),
+  /** The people it names, also those who left. */
+  mentions: z.array(issuePerson),
+  editedAt: instant.nullable(),
+});
+export type IssueComment = z.infer<typeof comment>;
 export const issueActivity = z.discriminatedUnion("kind", [
   line.extend({ kind: z.literal("created") }),
   line.extend({ kind: z.literal("title"), from: z.string(), to: z.string() }),
@@ -60,6 +73,8 @@ export const issueActivity = z.discriminatedUnion("kind", [
   line.extend({ kind: z.literal("assignee_left"), who: issuePerson }),
   line.extend({ kind: z.literal("trashed") }),
   line.extend({ kind: z.literal("restored") }),
+  /** A deleted one is only here while it has replies. They are the oldest first. */
+  comment.extend({ kind: z.literal("comment"), replies: z.array(comment) }),
 ]);
 export type IssueActivity = z.infer<typeof issueActivity>;
 
@@ -69,6 +84,12 @@ export const issue = issueSummary.extend({
   /** Of the title and the text. */
   lastEdit,
   activity: z.array(issueActivity),
+  /** The number of its newest news, at the same moment as the activity. */
+  news: z.int(),
+  /** Whether the caller follows it. */
+  following: z.boolean(),
+  /** Up to which news they have seen it. Null for someone who never had to do with it. */
+  seen: z.int().nullable(),
 });
 export type Issue = z.infer<typeof issue>;
 
@@ -110,3 +131,46 @@ export const trashedIssue = z.object({
   daysLeft: z.int(),
 });
 export type TrashedIssue = z.infer<typeof trashedIssue>;
+
+const commentText = words("Write a comment.");
+/** The client picks the ID, so that repeating the request makes no second comment. */
+export const createCommentInput = z.object({ id, parentId: id.nullable(), body: commentText });
+export type CreateCommentInput = z.infer<typeof createCommentInput>;
+export const editCommentInput = z.object({ body: commentText });
+export type EditCommentInput = z.infer<typeof editCommentInput>;
+export const followInput = z.object({ following: z.boolean() });
+export type FollowInput = z.infer<typeof followInput>;
+/** `through` is the newest news that the caller saw. Anything after it stays news. */
+export const readIssueInput = z.object({ through: z.int().min(0).max(2_147_483_647) });
+export type ReadIssueInput = z.infer<typeof readIssueInput>;
+
+const newsOfIssue = line.extend({ position: z.int() });
+const issueNewsItem = z.discriminatedUnion("kind", [
+  newsOfIssue.extend({
+    kind: z.literal("comment"),
+    /** How it begins, with names instead of IDs. */
+    text: z.string(),
+    /** Whether it names the caller. */
+    isMention: z.boolean(),
+  }),
+  /** The caller was assigned. */
+  newsOfIssue.extend({ kind: z.literal("assigned") }),
+  newsOfIssue.extend({ kind: z.literal("closed"), to: issueStatus }),
+]);
+export type IssueNewsItem = z.infer<typeof issueNewsItem>;
+/** What others did about one issue since the caller last saw it, newest first. */
+export const issueNews = z.object({
+  issue: z.object({ id, number: z.int(), title: z.string() }),
+  items: z.array(issueNewsItem).min(1),
+});
+export type IssueNews = z.infer<typeof issueNews>;
+
+export const inbox = z.object({
+  /** Oldest first. */
+  waiting: z.array(inboxRequest),
+  /** The newest `NEWS_LIMIT` threads. */
+  news: z.array(inboxNews),
+  /** The newest `NEWS_LIMIT` issues. */
+  issues: z.array(issueNews),
+});
+export type Inbox = z.infer<typeof inbox>;

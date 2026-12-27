@@ -1,3 +1,22 @@
+/** What someone writes and has not saved. */
+export interface Draft {
+  isUnsaved: () => boolean;
+  /** What is not saved, as text to copy. */
+  unsavedText: () => string;
+  /** Resolves to whether everything is saved. */
+  flush: () => Promise<boolean>;
+  /** Sends the text of a window that closes. Returns whether that works. */
+  saveLast: () => boolean;
+}
+
+/** Several drafts on one screen, which can have only one `LeaveGuard`. */
+export const allOf = (drafts: Array<Draft>): Draft => ({
+  isUnsaved: () => drafts.some((draft) => draft.isUnsaved()),
+  unsavedText: () => drafts.flatMap((draft) => draft.unsavedText() || []).join("\n\n"),
+  flush: async () => (await Promise.all(drafts.map((draft) => draft.flush()))).every(Boolean),
+  saveLast: () => drafts.map((draft) => draft.saveLast()).every(Boolean),
+});
+
 type Ask = (leave: () => void) => void;
 
 /** One for each form on screen, the newest last. A dialog has its own above the form that opened it. */

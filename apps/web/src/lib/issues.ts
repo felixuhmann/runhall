@@ -153,8 +153,11 @@ export function formatDay(day: string, isLong = false, now = new Date()): string
   return (isThisYear ? (isLong ? long : short) : withYear).format(new Date(day));
 }
 
+/** Everything in the activity except comments, which stand there with their own words. */
+export type IssueEvent = Exclude<IssueActivity, { kind: "comment" }>;
+
 /** With `isShort` only what a property became, and not what it was. */
-export function describeActivity(line: IssueActivity, isShort = false): string {
+export function describeActivity(line: IssueEvent, isShort = false): string {
   const who = line.by.name;
   switch (line.kind) {
     case "created":
@@ -204,8 +207,10 @@ export function describeConflict(
   property: ChangeIssueInput["property"],
   activity: Array<IssueActivity>,
 ): string {
-  const line = activity.findLast(
-    ({ kind }) => kind === property || (property === "assignee" && kind === "assignee_left"),
-  );
+  const line = activity
+    .filter((it) => it.kind !== "comment")
+    .findLast(
+      ({ kind }) => kind === property || (property === "assignee" && kind === "assignee_left"),
+    );
   return `${line ? describeActivity(line, true) : "This changed elsewhere"}. Your change was not saved.`;
 }

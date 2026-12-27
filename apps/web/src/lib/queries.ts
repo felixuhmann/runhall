@@ -25,8 +25,8 @@ import {
 import type { DataTag, QueryKey } from "@tanstack/react-query";
 import { call, codeOf, reasonOf, signIn, verifyEmail } from "./api.ts";
 import { mergeResponse } from "./conversations.ts";
-import { withoutSeen } from "./inbox.ts";
-import type { Seen } from "./inbox.ts";
+import { withoutSeen, withoutSeenIssues } from "./inbox.ts";
+import type { Seen, SeenIssues } from "./inbox.ts";
 import { mergeIssues, sinceOf } from "./issues.ts";
 import { mergeRequests } from "./requests.ts";
 
@@ -265,6 +265,7 @@ export const threadQuery = (workspaceId: string, conversationId: string) =>
   });
 
 const seenKey = (workspaceId: string) => [...workspaceKey(workspaceId), "seen"];
+const seenIssuesKey = (workspaceId: string) => [...workspaceKey(workspaceId), "seen-issues"];
 
 /** What waits for this person and what is new for them, also while they look at another window. */
 export const inboxQuery = (workspaceId: string) =>
@@ -272,7 +273,10 @@ export const inboxQuery = (workspaceId: string) =>
     queryKey: [...threadsKey(workspaceId), "inbox"],
     queryFn: async ({ client, signal }) => {
       const loaded = await call(endpoints.inbox, { workspaceId }, null, signal);
-      return withoutSeen(loaded, client.getQueryData<Seen>(seenKey(workspaceId)) ?? {});
+      return withoutSeenIssues(
+        withoutSeen(loaded, client.getQueryData<Seen>(seenKey(workspaceId)) ?? {}),
+        client.getQueryData<SeenIssues>(seenIssuesKey(workspaceId)) ?? {},
+      );
     },
     refetchInterval: 5000,
     refetchIntervalInBackground: true,
@@ -294,6 +298,43 @@ export function markSeen(
     inboxQuery(workspaceId).queryKey,
     (inbox) => inbox && withoutSeen(inbox, seen),
   );
+}
+
+/**
+ * Tells the server that this person has seen the news of an issue up to `through`, and takes them out
+ * of the inbox at once, also out of a list that is still on its way. If telling fails, the next list
+ * brings back what the server does not know.
+ */
+export async function readIssue(
+  client: QueryClient,
+  workspaceId: string,
+  { id, number }: Pick<Issue, "id" | "number">,
+  through: number,
+) {
+  const key = seenIssuesKey(workspaceId);
+  const update = (change: (known: SeenIssues[string]) => Partial<SeenIssues[string]>) => {
+    const all = client.getQueryData<SeenIssues>(key);
+    const known = all?.[id] ?? { shown: 0, confirmed: 0 };
+    const seen = { ...all, [id]: { ...known, ...change(known) } };
+    client.setQueryData<SeenIssues>(key, seen);
+    client.setQueryData(
+      inboxQuery(workspaceId).queryKey,
+      (inbox) => inbox && withoutSeenIssues(inbox, seen),
+    );
+  };
+  update(({ shown }) => ({ shown: Math.max(shown, through) }));
+  try {
+    const target = { workspaceId, number: String(number) };
+    await call(endpoints.readIssueNews, target, { through });
+  } catch (error) {
+    update(({ confirmed }) => ({ shown: confirmed }));
+    throw error;
+  }
+  update(({ shown, confirmed }) => ({
+    shown: Math.max(shown, through),
+    confirmed: Math.max(confirmed, through),
+  }));
+  await client.invalidateQueries({ queryKey: inboxQuery(workspaceId).queryKey });
 }
 
 /** One card, which stays after someone decided. An answer from before that never opens it again. */

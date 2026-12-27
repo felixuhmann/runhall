@@ -56,6 +56,22 @@ describe("rendered Markdown", () => {
     expect(html).toContain("&lt;script&gt;");
   });
 
+  it("shows whom a comment names, as text and whatever the name is", () => {
+    const [known, other] = [
+      "22222222-2222-4222-8222-222222222222",
+      "33333333-3333-4333-8333-333333333333",
+    ];
+    const comment = {
+      workspaceId: "w",
+      text: `Ask <person:${known}> or <person:${other}>. \`<person:${known}>\``,
+      people: [{ userId: known, name: "**Al** <b>Bo</b>" }],
+    };
+    const html = renderToStaticMarkup(createElement(Markdown, comment));
+    expect(html).toContain('<span class="font-medium">@**Al** &lt;b&gt;Bo&lt;/b&gt;</span>');
+    expect(html).toContain(`or person:${other}.`);
+    expect(html).toContain(`<code>&lt;person:${known}&gt;</code>`);
+  });
+
   it("keeps its headings below the title of the page", () => {
     const html = render("# One\n\n## Two\n\n###### Six");
     expect(html).toContain("<h2>One</h2>");
