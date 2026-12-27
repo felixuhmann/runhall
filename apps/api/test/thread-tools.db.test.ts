@@ -16,6 +16,7 @@ import {
   say,
   stop,
   stored,
+  untilRead,
   untilRun,
   work,
 } from "./harness.ts";
@@ -559,24 +560,21 @@ describe("the search", () => {
     });
   });
 
-  it("goes on after the best 20 with words, and asks for the same words again", async () => {
+  it("goes on after the best 20 with words", async () => {
     const { earlier, use } = await team();
     const all = await Promise.all(
       Array.from({ length: 21 }, (_, index) => earlier(`about ${index} wombats`)),
     );
+    // The order is another one once the worker has read them.
+    await untilRead();
     const { results } = await use({}, find({ words: "wombats" }));
     const page = parsed(foundThreads, results[0]);
     expect(page.threads).toHaveLength(20);
-    const second = await use(
-      {},
-      find({ words: "wombats", before: page.next }),
-      find({ before: page.next }),
-    );
+    const second = await use({}, find({ words: "wombats", before: page.next }));
     const rest = parsed(foundThreads, second.results[0]);
     const ids = new Set([...page.threads, ...rest.threads].map(({ id }) => id));
     expect(all.filter(({ conversationId }) => !ids.has(conversationId))).toEqual([]);
     expect(rest.next).toBeUndefined();
-    expect(second.results[1]).toContain("same words");
   });
 
   it("finds what people answered on a card", async () => {
@@ -678,7 +676,9 @@ describe("the search", () => {
     expect(task).toMatchObject({ title: "Check the axles", agent: { id: finance } });
 
     await owner.ask(endpoints.deleteAgent, { workspaceId, agentId: research }, null);
-    await expect(threadsWith(jay, workspaceId, "axles")).resolves.toEqual([task]);
+    await expect(threadsWith(jay, workspaceId, "axles")).resolves.toEqual([
+      { ...task, snippet: expect.any(Array) },
+    ]);
     const { results } = await use({ agentId: finance }, find({ words: "axles" }));
     expect(parsed(foundThreads, results[0]).threads).toMatchObject([
       { id: task?.id, title: "Check the axles", handedOverBy: "Research" },

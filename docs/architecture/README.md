@@ -255,7 +255,7 @@ An agent has `find_threads`, `read_thread`, `message_thread` and `start_thread`.
 
 **The search looks in what people and agents wrote.** Each event stores its `words` when it is saved, so a message, a note, an answer, what someone answered on a card and the title of a task are found. The title that someone gave a thread is searched too. What a tool was asked or answered is left out. Otherwise a search would find every page an agent ever read, and what it noted about a person. So clearing a note has nothing to change here. A skill started with `/` is found by its name, but not by its text. The first 100,000 characters of each message are searched. A task is marked as one. With words the best match comes first, otherwise the newest activity. [Search](README.md#search) describes the order.
 
-**A thread is found by its best message.** Whose turn it is and whether a thread is active, snoozed or settled comes from the same SQL as in the [lists](README.md#owners-snooze-and-settle). The next 20 go on after the last one, by how well it fits or by its activity.
+**A thread is found by its best message.** Whose turn it is and whether a thread is active, snoozed or settled comes from the same SQL as in the [lists](README.md#owners-snooze-and-settle). The next 20 go on after the last one by its activity. With words, `next` says how many came before, because each new message changes a little how well all of them fit.
 
 **An agent sees less than the policy allows.** From the thread it works in, it finds shared threads of agents it can ask. Every other **Only me** thread stays closed, also one of the same person, except a task it handed over from here. An unknown ID, a missing role and a closed thread give the same answer.
 

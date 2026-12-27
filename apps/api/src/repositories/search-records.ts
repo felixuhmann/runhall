@@ -22,8 +22,8 @@ interface FoundThread<Agent extends NamedAgent | null> {
   at: Date;
   /** The agent whose task it is. */
   handedOverBy: string | null;
-  /** The passage that fits best and how well. Null without words to look for. */
-  hit: { position: number; text: string; found: Array<string>; fit: number } | null;
+  /** The passage that fits best. Null without words to look for. */
+  hit: { position: number; text: string; found: Array<string> } | null;
 }
 
 interface WrittenWords {
@@ -60,15 +60,14 @@ const isOpenFrom = (conversationId: string) => Prisma.sql`(
 export function searchRecords(tx: Transaction, workspaceId: string) {
   /**
    * With words the best match first, and otherwise the newest activity. `which` chooses by the
-   * thread `c` itself, and `where` by what `threadsWhere` works out for it as `t`. `after` leaves
-   * out everything up to the last thread of the page before, once the order is known.
+   * thread `c` itself, and `where` by what `threadsWhere` works out for it as `t`.
    */
   const find = <Agent extends NamedAgent | null>(
     {
       which = ALL,
       where = ALL,
-      after = ALL,
-    }: { which?: Prisma.Sql; where?: Prisma.Sql; after?: Prisma.Sql },
+      skip = 0,
+    }: { which?: Prisma.Sql; where?: Prisma.Sql; skip?: number },
     wanted: Wanted | null,
     limit: number,
   ) => {
@@ -90,8 +89,8 @@ export function searchRecords(tx: Transaction, workspaceId: string) {
       WITH ${matching},
       page AS MATERIALIZED (
         SELECT t.*, ${STATUS} AS "turn" FROM matching t
-        WHERE ${wanted ? closeToBest(Prisma.sql`matching`) : ALL} AND ${after}
-        ORDER BY ${order} LIMIT ${limit}
+        WHERE ${wanted ? closeToBest(Prisma.sql`matching`) : ALL}
+        ORDER BY ${order} LIMIT ${limit} OFFSET ${skip}
       )
       SELECT page."id", coalesce(page."title", CASE first."kind" WHEN 'task' THEN first."content"->>'title' END,
           left(first."words", ${NAME_LENGTH})) AS "title",
@@ -103,7 +102,7 @@ export function searchRecords(tx: Transaction, workspaceId: string) {
           wanted
             ? Prisma.sql`(
                 SELECT json_build_object('position', p."position", 'text', p."text",
-                  'found', ${foundIn}, 'fit', page."fit")
+                  'found', ${foundIn})
                 FROM "passage" p WHERE p."workspace_id" = c."workspace_id" AND p."id" = page."passage"
               )`
             : Prisma.sql`NULL`
@@ -147,12 +146,13 @@ export function searchRecords(tx: Transaction, workspaceId: string) {
           which: Prisma.sql`c."id" <> ${conversationId}::uuid AND ${isOpenFrom(conversationId)}
             AND ${agentId ? Prisma.sql`c."agent_id" = ${agentId}::uuid` : ALL}`,
           where: Prisma.sql`${status ? Prisma.sql`${STATUS} = ${status}` : ALL}
-            AND ${place ? Prisma.sql`t."place" = ${place}` : ALL}`,
-          after: !before
-            ? ALL
-            : "fit" in before
-              ? Prisma.sql`("fit" < ${before.fit}::float8 OR ("fit" = ${before.fit}::float8 AND t."id" > ${before.id}::uuid))`
-              : Prisma.sql`(t."at", t."id") < (${before.at}::timestamptz, ${before.id}::uuid)`,
+            AND ${place ? Prisma.sql`t."place" = ${place}` : ALL}
+            AND ${
+              before && "at" in before
+                ? Prisma.sql`(t."at", t."id") < (${before.at}::timestamptz, ${before.id}::uuid)`
+                : ALL
+            }`,
+          skip: before && "skip" in before ? before.skip : 0,
         },
         wanted,
         limit,

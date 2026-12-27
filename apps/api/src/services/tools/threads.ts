@@ -36,9 +36,6 @@ const findThreads = reads({
     "Finds other threads you can open, 20 at a time. With words the best match comes first, and otherwise the newest activity. Look for words, an agent, a status, a place or any of them together. status is working while agents work, waiting when a person has to answer or continue, and idle otherwise. place is active, snoozed or settled. words finds messages by their words and their meaning, as search_pages does with pages. found is the message that fits best, with its position. Use it when someone refers to earlier work. For the next 20, call it again with the same input and before set to next.",
   input: findThreadsTool.input,
   run: async ({ runtime, reader, job: { workspaceId, conversationId } }, { words, ...input }) => {
-    if (words === undefined && input.before && "fit" in input.before) {
-      return "This next goes on after a search. Give the same words again.";
-    }
     const wanted = words === undefined ? null : await wantedBy(runtime, words);
     return enterAs(runtime.database, workspaceId, reader, async ({ records: { search } }) => {
       const found = await search.threadsFrom(conversationId, input, wanted, LIST_LENGTH + 1);
@@ -65,8 +62,11 @@ const findThreads = reads({
       return {
         threads,
         ...(last && {
-          next: last.hit
-            ? { fit: last.hit.fit, id: last.id }
+          next: wanted
+            ? {
+                skip:
+                  LIST_LENGTH + (input.before && "skip" in input.before ? input.before.skip : 0),
+              }
             : { at: last.at.toISOString(), id: last.id },
         }),
       };
