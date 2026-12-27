@@ -35,7 +35,7 @@ flowchart LR
 
 **What turned out different in step 11.** An agent never edits a team skill in place. It gets a changed copy that only it uses, because a correction in one thread would otherwise change the work of everyone. What a public agent learns belongs to the agent, so **Mine** and **Team** were not enough. A look back is not a run. It has its own queue, shows nothing unless it learned something, and leaves out tasks and Only me threads of public agents. It never asks for permission: a tool on Ask is not used there. In an Only me thread of a public agent the learning tools always ask, because everyone who can use the agent reads what they save.
 
-**Step 12.** [MCP servers and accounts](README.md#tool-identity) work in runs, including search, approvals and recovery. Each run keeps the tools chosen in its agent version and the accounts available at the first step. [Plugins](README.md#plugins) bring skills and servers together. A server’s skills are read-only and use the same account as its tools.
+**Step 12.** [MCP servers and accounts](README.md#tool-identity) work in runs, including search, approvals and recovery. Each run keeps the tools chosen in its agent version and the accounts available at the first step. [Plugins](README.md#plugins) bring skills and servers together. A server’s skills are read-only and use the same account as its tools. A server can also be [for one agent only](README.md#tool-identity).
 
 ## Private and public
 

@@ -631,14 +631,26 @@ An independently opened Claude Code client can also [use the gateway](../researc
 
 ### Tool identity
 
-**Connections → MCP servers** lists the workspace’s MCP servers. Owners and admins add or remove a server and manage its workspace default. Each person connects their own account. Editors of a public agent connect its account in **Settings → Tools**. A label comes from the person signing in. The provider may have no way to confirm a mailbox name. Connecting imports no company knowledge.
+**Connections → MCP servers** lists the workspace’s MCP servers. A server is for every agent or for one agent only. Owners and admins add or remove one for every agent and manage its workspace default. Each person connects their own account. Editors of a public agent connect its account in **Settings → Tools**. A label comes from the person signing in. The provider may have no way to confirm a mailbox name. Connecting imports no company knowledge.
 
-| Agent                                    | Account per server                                     |
-| ---------------------------------------- | ------------------------------------------------------ |
-| Private, including one a teammate shared | Only the person using it                               |
-| Public, in Shared and Only me            | Its own if configured, otherwise the workspace default |
+| Agent                                    | Server for every agent                                 | Server of this agent only |
+| ---------------------------------------- | ------------------------------------------------------ | ------------------------- |
+| Private, including one a teammate shared | Only the person using it                               | The same                  |
+| Public, in Shared and Only me            | Its own if configured, otherwise the workspace default | Its own                   |
 
-A revoked or broken override still counts. **Use workspace default** checks the account that will take over and removes the override. Removing a member, agent or server deletes its grants and pending sign-ins. PostgreSQL policies separate personal accounts even from admins. An agent’s version stores the chosen server, original tool name and definition fingerprint. An account change stops any unsent calls using the previous account. A changed tool needs a new selection.
+A revoked or broken override still counts. **Use workspace default** checks the account that will take over and removes the override. Removing a member, agent or server deletes its grants and pending sign-ins. PostgreSQL policies separate personal accounts even from admins, and the server of one agent with its accounts from every other agent. An agent’s version stores the chosen server, original tool name and definition fingerprint. An account change stops any unsent calls using the previous account. A changed tool needs a new selection.
+
+**A server of one agent** is a row in `mcp_server` with an `agent_id`. Whoever can edit the agent adds and removes it, in **Settings → Tools** or under **Connections → MCP servers**, which names the agent beside it. Whoever can use or edit the agent sees it. No other agent can list, choose or call it, even one of the same person, and a skill that needs a server finds it only in its agent.
+
+| What happens                  | To the servers of the agent                                                                                |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| The agent is deleted          | They go too, with all accounts and pending sign-ins                                                        |
+| Sharing with a teammate stops | They stay. The accounts that this teammate connected to them go                                            |
+| **Copy as public agent**      | They stay with the private agent. The copy starts without tools, and someone adds the servers it needs     |
+| A server should change agents | It cannot. Remove it and add it for the other agent. The API has no right to change the column             |
+| A server is removed           | Agent versions keep naming its tools, as with any server. A call that still waits for approval is not sent |
+
+An agent stays private or public for good, so whose account its servers use never changes.
 
 **Sign-in** first tries listing tools without a bearer token. A challenge leads to OAuth discovery. A server without discovery metadata prompts for a key. Runhall asks for a public client ID only if registration is unavailable or refused. Discovery checks the exact resource, issuer and S256 support. The callback at `BASE_URL/api/tool-oauth/callback` consumes a ten-minute attempt once, in the same browser session, and returns to the page that started sign-in. A second locked check of access, server and account revision precedes publishing the grant. Cancelling leaves the previous account intact. Each grant is sealed to its workspace, server, endpoint, owner, row and revision.
 
