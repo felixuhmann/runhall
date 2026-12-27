@@ -136,6 +136,7 @@ model Membership {
   threads   Conversation[]
   agents    AgentShare[]
   notes     PersonNote[]
+  grants    ToolGrant[]
 
   @@id([workspaceId, userId])
   @@index([userId])
@@ -174,6 +175,11 @@ model Actor {
   started      Conversation[]
   tasks        Task[]           @relation("target")
   waitingTasks Task[]           @relation("waiting")
+  requests     Request[]        @relation("requester")
+  asked        Request[]        @relation("asked")
+  decisions    Request[]        @relation("decider")
+  rules        AgentToolRule[]
+  grants       ToolGrant[]
   runs         Run[]
   notes        PersonNote[]
 
@@ -203,15 +209,17 @@ model Agent {
   version     Int
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  workspace Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  actor     Actor          @relation("self", fields: [workspaceId, id, actorKind], references: [workspaceId, id, kind], onDelete: NoAction, onUpdate: NoAction)
-  creator   Actor          @relation("creator", fields: [workspaceId, createdBy], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
-  newest    AgentVersion   @relation("newest", fields: [workspaceId, id, version], references: [workspaceId, agentId, number], onDelete: NoAction, onUpdate: NoAction)
-  versions  AgentVersion[] @relation("history")
+  workspace Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  actor     Actor           @relation("self", fields: [workspaceId, id, actorKind], references: [workspaceId, id, kind], onDelete: NoAction, onUpdate: NoAction)
+  creator   Actor           @relation("creator", fields: [workspaceId, createdBy], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  newest    AgentVersion    @relation("newest", fields: [workspaceId, id, version], references: [workspaceId, agentId, number], onDelete: NoAction, onUpdate: NoAction)
+  versions  AgentVersion[]  @relation("history")
   shares    AgentShare[]
   roles     AgentRole[]
   threads   Conversation[]
   notes     PersonNote[]
+  toolRules AgentToolRule[]
+  grants    ToolGrant[]
 
   @@id([workspaceId, id])
   @@unique([workspaceId, id, actorKind])
@@ -532,13 +540,15 @@ model Conversation {
   model        String?
   createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  person  Membership? @relation(fields: [workspaceId, privateTo], references: [workspaceId, userId], onDelete: Cascade, onUpdate: NoAction)
-  starter Actor       @relation(fields: [workspaceId, startedBy], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
-  agent   Agent?      @relation(fields: [workspaceId, agentId, agentKind], references: [workspaceId, id, kind], onDelete: Cascade, onUpdate: NoAction)
+  person   Membership?     @relation(fields: [workspaceId, privateTo], references: [workspaceId, userId], onDelete: Cascade, onUpdate: NoAction)
+  starter  Actor           @relation(fields: [workspaceId, startedBy], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  agent    Agent?          @relation(fields: [workspaceId, agentId, agentKind], references: [workspaceId, id, kind], onDelete: Cascade, onUpdate: NoAction)
   /// The migration sets only `connectionId` and `model` to null.
-  picked  Model?      @relation(fields: [workspaceId, connectionId, model], references: [workspaceId, connectionId, name], onDelete: SetNull, onUpdate: NoAction)
-  runs    Run[]
-  task    Task?
+  picked   Model?          @relation(fields: [workspaceId, connectionId, model], references: [workspaceId, connectionId, name], onDelete: SetNull, onUpdate: NoAction)
+  runs     Run[]
+  task     Task?
+  requests RequestThread[]
+  grants   ToolGrant[]
 
   @@id([workspaceId, id])
   @@index([workspaceId, privateTo])
@@ -583,11 +593,12 @@ model Run {
   cutOff         Boolean   @default(false) @map("cut_off")
   createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  conversation Conversation @relation(fields: [workspaceId, conversationId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
-  person       Actor        @relation(fields: [workspaceId, forId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  conversation Conversation   @relation(fields: [workspaceId, conversationId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  person       Actor          @relation(fields: [workspaceId, forId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
   events       Event[]
   tasks        Task[]
   revisions    PageRevision[]
+  requests     Request[]
 
   @@id([workspaceId, id])
   @@unique([workspaceId, conversationId, id])
@@ -671,4 +682,143 @@ model PersonNote {
   @@id([workspaceId, agentId, userId, revision])
   @@index([workspaceId, userId])
   @@map("person_note")
+}
+
+enum RequestKind {
+  question
+  approval
+
+  @@map("request_kind")
+}
+
+enum RequestState {
+  open
+  answered
+  allowed
+  declined
+  closed
+
+  @@map("request_state")
+}
+
+enum Allowance {
+  once
+  thread
+  always
+
+  @@map("allowance")
+}
+
+/// Something that waits for a person: a question of an agent, or a call that needs an approval.
+/// The application role can insert and read, and record what became of it.
+model Request {
+  workspaceId    String       @map("workspace_id") @db.Uuid
+  id             String       @db.Uuid
+  conversationId String       @map("conversation_id") @db.Uuid
+  /// The agent that asks. It outlives access to the thread, so that a card can name it.
+  agentId        String       @map("agent_id") @db.Uuid
+  runId          String       @map("run_id") @db.Uuid
+  /// The position of the step that made the call, the call, and which call of the step it is, from 1.
+  step           Int
+  toolCallId     String       @map("tool_call_id")
+  call           Int
+  tool           String
+  kind           RequestKind
+  /// Exactly what the model called the tool with. An allowed call runs with this.
+  input          Json
+  title          String
+  /// What the card shows of the input, in words for people.
+  content        Json
+  /// The IDs behind the names on the card. An allowed call runs only if they are still the same.
+  plan           Json?
+  /// The person the agent wants an answer from. Everyone in the thread can answer.
+  askedId        String?      @map("asked_id") @db.Uuid
+  state          RequestState @default(open)
+  allowance      Allowance?
+  answers        Json?
+  reason         String?
+  decidedBy      String?      @map("decided_by") @db.Uuid
+  decidedAt      DateTime?    @map("decided_at") @db.Timestamptz(3)
+  /// What came back from an allowed call. Saved together with its effect.
+  result         Json?
+  /// Whether the allowed call changed something, once it was handled.
+  isDone         Boolean?     @map("is_done")
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  run     Run             @relation(fields: [workspaceId, conversationId, runId], references: [workspaceId, conversationId, id], onDelete: Cascade, onUpdate: NoAction)
+  agent   Actor           @relation("requester", fields: [workspaceId, agentId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  asked   Actor?          @relation("asked", fields: [workspaceId, askedId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  decider Actor?          @relation("decider", fields: [workspaceId, decidedBy], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  threads RequestThread[]
+  grant   ToolGrant?
+
+  @@id([workspaceId, id])
+  @@unique([workspaceId, conversationId, step, toolCallId])
+  @@map("request")
+}
+
+/// Where a card shows: in the thread whose agent asked and in every thread that this one works for.
+/// The database adds the rows together with the request.
+model RequestThread {
+  workspaceId    String @map("workspace_id") @db.Uuid
+  requestId      String @map("request_id") @db.Uuid
+  conversationId String @map("conversation_id") @db.Uuid
+  /// The step in this thread that asked, or that handed over the work.
+  step           Int
+
+  request Request      @relation(fields: [workspaceId, requestId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  thread  Conversation @relation(fields: [workspaceId, conversationId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([workspaceId, requestId, conversationId])
+  @@index([workspaceId, conversationId])
+  @@map("request_thread")
+}
+
+enum ToolRule {
+  on
+  off
+  ask
+
+  @@map("tool_rule")
+}
+
+/// Whether an agent may use a tool, as an editor of the agent chose. Without a row, the default of the
+/// tool holds.
+model AgentToolRule {
+  workspaceId String   @map("workspace_id") @db.Uuid
+  agentId     String   @map("agent_id") @db.Uuid
+  tool        String
+  rule        ToolRule
+  setBy       String   @map("set_by") @db.Uuid
+  setAt       DateTime @default(now()) @map("set_at") @db.Timestamptz(3)
+
+  agent  Agent @relation(fields: [workspaceId, agentId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  setter Actor @relation(fields: [workspaceId, setBy], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([workspaceId, agentId, tool])
+  @@map("agent_tool_rule")
+}
+
+/// What someone allowed beyond one call, on the card of that call. It counts while the rule of the
+/// tool is Ask. It holds for one person of a private agent, for one thread and the tasks below it, or
+/// for everyone who uses a public agent. Ask again deletes the row, and so does a change of the rule.
+model ToolGrant {
+  workspaceId    String   @map("workspace_id") @db.Uuid
+  requestId      String   @map("request_id") @db.Uuid
+  agentId        String   @map("agent_id") @db.Uuid
+  tool           String
+  userId         String?  @map("user_id") @db.Uuid
+  conversationId String?  @map("conversation_id") @db.Uuid
+  grantedBy      String   @map("granted_by") @db.Uuid
+  grantedAt      DateTime @default(now()) @map("granted_at") @db.Timestamptz(3)
+
+  request Request       @relation(fields: [workspaceId, requestId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  agent   Agent         @relation(fields: [workspaceId, agentId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  person  Membership?   @relation(fields: [workspaceId, userId], references: [workspaceId, userId], onDelete: Cascade, onUpdate: NoAction)
+  thread  Conversation? @relation(fields: [workspaceId, conversationId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  granter Actor         @relation(fields: [workspaceId, grantedBy], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([workspaceId, requestId])
+  @@index([workspaceId, agentId, tool])
+  @@map("tool_grant")
 }

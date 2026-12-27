@@ -79,6 +79,45 @@ async function connection(tx: Transaction, workspaceId: string) {
   await tx.budget.create({ data: { workspaceId, unit: "usd", amount: 20 } });
 }
 
+/** An open card. The helper that adds a thread gives its first run the same ID. */
+const request = (workspaceId: string, conversationId: string, agentId: string) => ({
+  workspaceId,
+  id: randomUUID(),
+  conversationId,
+  agentId,
+  runId: conversationId,
+  step: 2,
+  call: 1,
+  toolCallId: randomUUID(),
+  tool: "delegate",
+  kind: "approval" as const,
+  input: {},
+  title: "Hand over 1 task",
+  content: {},
+});
+
+const toolRule = (workspaceId: string, agentId: string, setBy: string) => ({
+  workspaceId,
+  agentId,
+  tool: "delegate",
+  rule: "on" as const,
+  setBy,
+});
+
+const grant = (
+  { workspaceId, id, agentId }: ReturnType<typeof request>,
+  grantedBy: string,
+  place: { userId?: string; conversationId?: string } = {},
+) => ({ workspaceId, requestId: id, agentId, tool: "delegate", grantedBy, ...place });
+
+const addRule = (scope: Parameters<typeof inScope>[1], agentId: string, setBy: string) =>
+  inScope(db, scope, (tx) =>
+    tx.agentToolRule.createMany({ data: toolRule(scope.workspaceId ?? "", agentId, setBy) }),
+  );
+
+const takeBack = (scope: Parameters<typeof inScope>[1], requestId: string) =>
+  inScope(db, scope, (tx) => tx.toolGrant.deleteMany({ where: { requestId } }));
+
 const usage = (workspaceId: string) => ({ workspaceId, month: new Date(0), cost: 1, tokens: 1 });
 
 /** Runs as the role that owns the tables, past every policy. */
@@ -242,6 +281,18 @@ beforeAll(async () => {
   });
   await expect(inScope(db, { ...scope, userId: nia }, (tx) => tx.task.count())).resolves.toBe(0);
   await inScope(db, scope, (tx) => tx.personNote.createMany({ data: note(juniper, shared, jay) }));
+  const card = request(juniper, caller, shared);
+  await inScope(db, { ...scope, actorId: shared }, (tx) => tx.request.createMany({ data: card }));
+  await inScope(db, scope, (tx) =>
+    tx.agentToolRule.createMany({ data: toolRule(juniper, shared, jay) }),
+  );
+  await inScope(db, scope, async (tx) => {
+    await tx.request.updateMany({
+      where: { id: card.id },
+      data: { state: "allowed", allowance: "thread", decidedBy: jay, decidedAt: new Date() },
+    });
+    await tx.toolGrant.createMany({ data: grant(card, jay, { conversationId: caller }) });
+  });
 });
 afterAll(() => db.$disconnect());
 
@@ -280,8 +331,10 @@ describe("a function that reads past the policies", () => {
       { name: "is_page_within", callers: ["company_app"] },
       { name: "own_note_events", callers: ["company_app"] },
       { name: "purge_expired_pages", callers: ["company_app"] },
+      { name: "show_request", callers: null },
       { name: "task_threads_of", callers: ["company_app"] },
       { name: "thread_reader", callers: ["company_app"] },
+      { name: "threads_above", callers: ["company_app"] },
     ]);
   });
 });
@@ -1687,6 +1740,174 @@ describe("a public agent", () => {
     });
     await inScope(db, inTeam(mira), (tx) => tx.workspace.deleteMany({ where: { id: team } }));
     await expect(saved()).resolves.toEqual([]);
+  });
+
+  /** A thread of `to` that works for the one of `by`, for Ana alone. */
+  const handOver = async (
+    by: string,
+    caller: string,
+    to: string,
+    privateTo: string | null = ana,
+  ) => {
+    const id = randomUUID();
+    await inScope(db, asAgent(by, privateTo), async (tx) => {
+      await tx.conversation.createMany({
+        data: { ...thread(team, by, to, "public"), id, privateTo },
+      });
+      await tx.run.createMany({
+        data: { workspaceId: team, id, conversationId: id, forId: ana, requestId: id },
+      });
+      await tx.task.createMany({
+        data: {
+          workspaceId: team,
+          id,
+          callerConversationId: caller,
+          callerRunId: caller,
+          step: 2,
+          conversationId: id,
+          agentId: to,
+          title: "Check",
+          handOffs: 1,
+        },
+      });
+    });
+    return id;
+  };
+
+  it("shows a card in every thread that its own works for, and only that one can change it", async () => {
+    const legal = await role(inTeam(mira), []);
+    const top = await publicThread(inTeam(ana), helpdesk, true);
+    const lawyer = await publicAgent(inTeam(mira));
+    const middle = await handOver(helpdesk, top, lawyer, null);
+    const asked = await handOver(lawyer, middle, lawyer, null);
+    await inScope(db, inTeam(mira), (tx) =>
+      tx.agentRole.createMany({
+        data: { workspaceId: team, agentId: lawyer, roleId: legal, grants: "reads" },
+      }),
+    );
+    const card = request(team, asked, lawyer);
+    const add = (scope: Parameters<typeof inScope>[1]) =>
+      inScope(db, scope, (tx) => tx.request.createMany({ data: card }));
+    await expect(add(asAgent(helpdesk))).rejects.toThrow(/row-level security/u);
+    await expect(add(inTeam(mira))).rejects.toThrow(/row-level security/u);
+    await add(asAgent(lawyer));
+    // Seeing another thread of the workspace is not enough.
+    const hers = await agent(inTeam(kim));
+    await expect(
+      inScope(db, asAgent(lawyer), (tx) =>
+        tx.requestThread.createMany({
+          data: { workspaceId: team, requestId: card.id, conversationId: hers, step: 2 },
+        }),
+      ),
+    ).rejects.toThrow(/permission denied/u);
+
+    for (const [scope, sees, changes] of [
+      [asAgent(lawyer), [asked, middle], 1],
+      [inTeam(mira), [asked, middle, top], 1],
+      [inTeam(ana), [top], 0],
+      [asAgent(helpdesk), [top], 0],
+      [inTeam(kim), [], 0],
+      [{ userId: jay, workspaceId: forma }, [], 0],
+    ] as const) {
+      const [threads, changed] = await inScope(db, scope, async (tx) => [
+        await tx.requestThread.findMany({ where: { requestId: card.id } }),
+        (await tx.request.updateMany({ where: { id: card.id }, data: { state: "open" } })).count,
+      ]);
+      expect(threads.map((it) => it.conversationId).toSorted()).toEqual([...sees].toSorted());
+      expect(changed).toBe(changes);
+      await expect(
+        inScope(db, scope, (tx) => tx.request.count({ where: { id: card.id } })),
+      ).resolves.toBe(sees.length > 0 ? 1 : 0);
+    }
+    await expect(
+      inScope(db, inTeam(mira), (tx) =>
+        tx.request.updateMany({ where: { id: card.id }, data: { title: "Something else" } }),
+      ),
+    ).rejects.toThrow(/permission denied/u);
+  });
+
+  it("gets its tool rules from its editors, and what is allowed from who decided", async () => {
+    for (const [scope, setBy] of [
+      // Neither an agent, nor in the name of someone else, nor by whoever only uses it.
+      [asAgent(helpdesk, ana), helpdesk],
+      [inTeam(leo), mira],
+      [inTeam(ana), ana],
+    ] as const) {
+      await expect(addRule(scope, helpdesk, setBy)).rejects.toThrow(/row-level security/u);
+    }
+    await addRule(inTeam(leo), helpdesk, leo);
+
+    const decided = async (agentId: string, conversationId: string, privateTo?: string) => {
+      const card = request(team, conversationId, agentId);
+      const scope = privateTo ? { ...inTeam(privateTo), actorId: agentId } : asAgent(agentId);
+      await inScope(db, scope, (tx) => tx.request.createMany({ data: card }));
+      await unrestricted((tx) =>
+        tx.request.updateMany({
+          where: { id: card.id },
+          data: {
+            state: "allowed",
+            allowance: "always",
+            decidedBy: ana,
+            decidedAt: new Date(),
+          },
+        }),
+      );
+      return card;
+    };
+    const add = (scope: Parameters<typeof inScope>[1], data: ReturnType<typeof grant>) =>
+      inScope(db, scope, (tx) => tx.toolGrant.createMany({ data }));
+    const shared = await decided(helpdesk, await publicThread(inTeam(ana), helpdesk, true));
+    const hidden = await publicThread(inTeam(mira), helpdesk, false);
+    const mine = await agent(inTeam(ana));
+    const own = await decided(mine, await conversation(inTeam(ana), mine), ana);
+    for (const [scope, data] of [
+      [asAgent(helpdesk), grant(shared, helpdesk)],
+      [inTeam(ana), grant(shared, mira)],
+      // Someone else decided about the card.
+      [inTeam(mira), grant(shared, mira)],
+      [inTeam(ana), grant(shared, ana, { conversationId: hidden })],
+      [inTeam(ana), grant(shared, ana, { userId: mira })],
+      // A private agent works for one person at a time.
+      [inTeam(ana), grant(own, ana)],
+    ] as const) {
+      await expect(add(scope, data)).rejects.toThrow(/row-level security/u);
+    }
+    await add(inTeam(ana), grant(shared, ana));
+    await add(inTeam(ana), grant(own, ana, { userId: ana }));
+    const seen = (scope: Parameters<typeof inScope>[1]) =>
+      inScope(db, scope, async (tx) => ({
+        rules: await tx.agentToolRule.count({ where: { agentId: { in: [helpdesk, mine] } } }),
+        grants: await tx.toolGrant.count({ where: { requestId: { in: [shared.id, own.id] } } }),
+      }));
+    await addRule(inTeam(ana), mine, ana);
+    await expect(seen(inTeam(ana))).resolves.toEqual({ rules: 2, grants: 2 });
+    await expect(seen(inTeam(leo))).resolves.toEqual({ rules: 1, grants: 1 });
+    await expect(seen(asAgent(helpdesk))).resolves.toEqual({ rules: 1, grants: 1 });
+    await expect(takeBack(inTeam(leo), own.id)).resolves.toEqual({ count: 0 });
+    await expect(takeBack(asAgent(helpdesk), shared.id)).resolves.toEqual({ count: 0 });
+    await expect(takeBack(inTeam(mira), shared.id)).resolves.toEqual({ count: 1 });
+  });
+
+  it("learns only the ID and the step of the threads that its own works for", async () => {
+    const above = (scope: Parameters<typeof inScope>[1], id: string) =>
+      inScope(db, scope, (tx) => tx.$queryRaw`SELECT id, step FROM threads_above(${id}::uuid)`);
+    const top = await publicThread(inTeam(ana), helpdesk, false);
+    const open = await publicAgent(inTeam(kim));
+    const middle = await handOver(helpdesk, top, open);
+    const last = await handOver(open, middle, open);
+    await expect(above(asAgent(open, ana), last)).resolves.toEqual([
+      { id: middle, step: 2 },
+      { id: top, step: 2 },
+    ]);
+    await expect(above(asAgent(open, ana), top)).resolves.toEqual([]);
+    await expect(above({ userId: jay, workspaceId: forma }, last)).resolves.toEqual([]);
+    await inScope(db, asAgent(helpdesk, ana), (tx) =>
+      tx.task.updateMany({
+        where: { id: middle },
+        data: { state: "stopped", endedAt: new Date() },
+      }),
+    );
+    await expect(above(asAgent(open, ana), last)).resolves.toEqual([{ id: middle, step: 2 }]);
   });
 
   it("locks its workspace like a person does", async () => {
