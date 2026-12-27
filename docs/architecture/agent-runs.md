@@ -58,7 +58,7 @@ The workspace, the agent, the rule and the note are transaction advisory locks. 
 
 **A question of a task wakes its caller once.** When nothing of a group works any more and a task has an open question that names nobody, the delivery brings that too, also when no task has finished. Then the chat says **A question came back**. The questions that an earlier `results` of the thread already had wake nobody again, so a repeated delivery costs no model request. The caller answers through `tasks`, under the exclusive lock that Stop takes, because the call changes another thread. People decide under the shared one, so the first answer counts and the other hears that it came too late. The task goes on as after the answer of a person, with one difference: the answer counts as a hand-off instead of beginning the count again. Over the limit, the task pauses with it. The caller hears nothing of approvals and of questions for a person by name, also after that person has left, and cannot decide them. It also neither hears nor answers what a task asks that it can no longer open, or what the agent of an earlier task asks after its result came back. The card then stays with the people. A task further down asks the agent right above it.
 
-**Limits follow the request.** The queue runs up to five task jobs per request across workers. A hand-off adds one, a return takes the highest count and a person writing or continuing resets it. Eight hand-offs run. The ninth opens a paused task with the next agent’s name. The workspace budget applies to every model request.
+**Limits follow the request.** The queue runs up to five task jobs per request across workers. A hand-off adds one, a return takes the highest count and a person writing or continuing resets it. Eight hand-offs run. The ninth opens a paused task with the next agent’s name. The budget of the provider applies to every model request.
 
 ## Asking a person
 
@@ -155,14 +155,14 @@ Paused always says why and keeps everything done so far.
 
 ## What ends a run
 
-There is **no time limit**. The owner sets the budget. The other values are in [limits.ts](../../apps/api/src/domain/limits.ts) and come from projects that run agents today.
+There is **no time limit**. The owner sets the budgets. The other values are in [limits.ts](../../apps/api/src/domain/limits.ts) and come from projects that run agents today.
 
-| Guard                   | Default                                                                                              | What happens                                               | Taken from                      |
-| ----------------------- | ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- | ------------------------------- |
-| Workspace budget        | Off. The owner sets a monthly amount, in money where the endpoint reports it and in tokens otherwise | Finish the step, then Paused                               | Notion, OpenHands               |
-| Model goes silent       | 2 minutes without data, 5 for a private address                                                      | Retry the step with growing waits, then Paused             | OpenClaw                        |
-| Same tool call repeated | Tell the model at the 3rd identical call, pause at the 20th                                          | Paused with the repeated call shown                        | OpenClaw                        |
-| Runaway protection      | 500 steps                                                                                            | Last step answers without tools, then Paused with Continue | OpenHands, last step as in Onyx |
+| Guard                   | Default                                                                                            | What happens                                               | Taken from                      |
+| ----------------------- | -------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- | ------------------------------- |
+| Budget of a provider    | Off. The owner sets a monthly amount, in money if all its models report it and in tokens otherwise | Finish the step, then Paused, with the provider’s name     | Notion, OpenHands               |
+| Model goes silent       | 2 minutes without data, 5 for a private address                                                    | Retry the step with growing waits, then Paused             | OpenClaw                        |
+| Same tool call repeated | Tell the model at the 3rd identical call, pause at the 20th                                        | Paused with the repeated call shown                        | OpenClaw                        |
+| Runaway protection      | 500 steps                                                                                          | Last step answers without tools, then Paused with Continue | OpenHands, last step as in Onyx |
 
 ## Long work
 
@@ -210,7 +210,9 @@ The trace has the same readers as its conversation and is deleted with it. Nothi
 
 Calculating would be wrong. OpenRouter picks a provider for each request, and one of the two test requests cost about seven times what the model’s listed price gives. Its charge is in credits, which are US dollars. With a workspace’s own provider key, `usage.cost` leaves out the provider’s bill, so add `upstream_inference_cost` when `is_byok` is set.
 
-A request cut off by a crash reports nothing. Its run shows “at least” before the amount.
+A request cut off by a crash reports nothing. Its run shows “at least” before the amount, and the lost amount is missing in the budget too.
+
+The transaction that saves a step also adds what it used to the row in `model_usage` for this day, person, agent, provider and model. A crash before it loses the amount, and a crash after it cannot count it twice. The row comes last in the transaction, because other threads of the same person and agent wait for it.
 
 ## Who hands out the work
 

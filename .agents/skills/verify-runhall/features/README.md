@@ -39,9 +39,9 @@ choose() { # person, name of the menu, what to choose from it
 confirm() { # person, the button that goes ahead
   app as "$1" click "getByRole('alertdialog').getByRole('button', { name: '$2' })"
 }
-set_budget() { # person on the Models screen, US dollars, or "" for no limit
-  app as "$1" click "getByRole('button', { name: 'Set budget' })"
-  app as "$1" fill "getByLabel('Monthly budget in US dollars')" "$2"
+set_budget() { # person on the Models screen, provider, US dollars, or "" for no limit
+  app as "$1" click "getByRole('button', { name: 'Set budget of $2' })"
+  app as "$1" fill "getByLabel('Monthly budget in US dollars')" "$3"
   app as "$1" click "getByRole('button', { name: 'Save budget' })"
 }
 invite() { # person, path of the workspace, address
@@ -87,7 +87,7 @@ An H1 and one paragraph on what a person can do, then exactly these sections: `S
 4. [Members](members.md) covers invitations, joining, roles, ownership, leaving and removal.
 5. [Pages](pages.md) covers writing, linking, restricting, searching, deleting and restoring pages, and two people editing one.
 6. [Roles](roles.md) covers grouping people by what they can read, and opening pages to them.
-7. [Models](models.md) covers connecting, testing, picking and removing the models that answer questions, and a monthly budget.
+7. [Models](models.md) covers connecting, testing, picking and removing the models that answer questions, and a monthly budget for each provider.
 8. [Conversations](conversations.md) covers asking an agent a question, leaving and returning, adding a message, stopping, continuing, what it used, and who can see it.
 9. [Agents](agents.md) covers making an agent, talking to it, sharing and updating it, its versions, choosing a person or agent with `@`, following and stopping tasks, and deleting it.
 10. [Inbox](inbox.md) covers deciding what waits in the threads someone owns, one entry after another, news of flagged results and paused work, and browser notifications.
