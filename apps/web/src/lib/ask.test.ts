@@ -4,6 +4,7 @@ import {
   activityOf,
   attachedIn,
   changeName,
+  commandName,
   nameFor,
   interruptionOf,
   latestAnswer,
@@ -189,7 +190,7 @@ describe("a thread", () => {
         skills: [],
       },
       step(5, { lookups: [search] }),
-      { position: 6, kind: "stopped" as const, text: "It was" },
+      { position: 6, kind: "stopped" as const, change: null, text: "It was" },
       {
         position: 7,
         kind: "question" as const,
@@ -214,7 +215,7 @@ describe("a thread", () => {
   });
 
   it("keeps what Stop cut off", () => {
-    const stopped = { position: 3, kind: "stopped" as const, text: "Bec" };
+    const stopped = { position: 3, kind: "stopped" as const, change: null, text: "Bec" };
     expect(
       threadOf(conversation([question, looked, stopped], { status: "stopped" })),
     ).toMatchObject({ answer: undefined, partial: "Bec" });
@@ -555,13 +556,20 @@ describe("the messages of a conversation", () => {
       ran(4, "2-2", { kind: "not_run", problem: "lost" }),
       ran(5, "2-1", { kind: "ended", exitCode: 0 }),
       { position: 6, kind: "result" as const, change: { kind: "file" as const, file } },
+      {
+        position: 7,
+        kind: "result" as const,
+        change: { kind: "file_failed" as const, path: "b.csv" },
+      },
     ];
     const [turn] = turnsOf(conversation(events, { status: "complete" }));
     const work = messagesOf(turn ? [turn] : []).flatMap((it) =>
       it.role === "assistant" ? it.work : [],
     );
     expect(withoutOldLooks(work)).toEqual(events.slice(2));
-    expect(summaryOf(work)).toBe("Ran 1 command, could not run 1 command, and attached 1 file");
+    expect(summaryOf(work)).toBe(
+      "Ran 1 command, could not run 1 command, attached 1 file, and could not attach 1 file",
+    );
     expect(attachedIn(work)).toEqual([file]);
 
     const command = { id: "2-1", command: "make", output: "half", isWaiting: false };
@@ -571,8 +579,20 @@ describe("the messages of a conversation", () => {
     expect(under?.partial).toBeFalsy();
   });
 
+  it("keeps the command that Stop ended, as the last look at it", () => {
+    const { change } = ran(4, "2-1", { kind: "stopped", because: "asked" });
+    const stopped = { position: 4, kind: "stopped" as const, text: "", change };
+    const events = [question, ran(3, "2-1", { kind: "running" }), stopped];
+    const [turn] = turnsOf(conversation(events, { status: "stopped" }));
+    const work = messagesOf(turn ? [turn] : []).flatMap((it) =>
+      it.role === "assistant" ? it.work : [],
+    );
+    expect(withoutOldLooks(work)).toEqual([{ position: 4, kind: "result", change }]);
+  });
+
   it("says how each command ended", () => {
-    expect(nameOf({ kind: "running" })).toBe("Started make · It went on");
+    expect(nameOf({ kind: "running" })).toBe("Running make");
+    expect(commandName("make", undefined)).toBe("Started make");
     expect(nameOf({ kind: "ended", exitCode: 0 })).toBe("Ran make");
     expect(nameOf({ kind: "ended", exitCode: 2 })).toBe("Ran make · Failed with exit code 2");
     expect(nameOf({ kind: "stopped", because: "asked" })).toBe("Ran make · Stopped");

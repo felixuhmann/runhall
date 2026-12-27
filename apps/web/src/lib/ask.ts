@@ -137,11 +137,14 @@ function turnOf(
       event.kind === "task" ||
       (event.kind === "result" && !event.change) ||
       event.kind === "decided" ||
-      event.kind === "stopped" ||
       event === answer ||
       isAfter(event)
     ) {
       return [];
+    }
+    if (event.kind === "stopped") {
+      const { position, change } = event;
+      return change ? { position, kind: "result" as const, change } : [];
     }
     return event.kind === "summary"
       ? {
@@ -361,6 +364,7 @@ export function summaryOf(work: Array<Work>): string {
   ).size;
   const failed = commands.filter(({ outcome }) => outcome.kind === "not_run").length;
   const attached = attachedIn(work).length;
+  const unattached = changes.filter(({ kind }) => kind === "file_failed").length;
   const parts = [
     skills > 0 && `used ${skills === 1 ? "1 skill" : `${skills} skills`}`,
     searches > 0 && `searched ${searches === 1 ? "once" : `${searches} times`}`,
@@ -375,6 +379,7 @@ export function summaryOf(work: Array<Work>): string {
     ran > 0 && `ran ${ran === 1 ? "1 command" : `${ran} commands`}`,
     failed > 0 && `could not run ${failed === 1 ? "1 command" : `${failed} commands`}`,
     attached > 0 && `attached ${attached === 1 ? "1 file" : `${attached} files`}`,
+    unattached > 0 && `could not attach ${unattached === 1 ? "1 file" : `${unattached} files`}`,
   ].filter((part) => part !== false);
   const text = formatNames(parts) || "worked on this";
   return text.charAt(0).toUpperCase() + text.slice(1);
@@ -391,11 +396,14 @@ export function shortCommand(command: string): string {
   return short === whole ? short : short + "…";
 }
 
-function commandName(command: string, outcome: CommandOutcome): string {
+/** `outcome` is undefined until the computer has said how the command stands. */
+export function commandName(command: string, outcome: CommandOutcome | undefined): string {
   const short = shortCommand(command);
-  switch (outcome.kind) {
+  switch (outcome?.kind) {
+    case undefined:
+      return `Started ${short}`;
     case "running":
-      return `Started ${short} · It went on`;
+      return `Running ${short}`;
     case "ended":
       return outcome.exitCode === 0
         ? `Ran ${short}`
@@ -448,6 +456,9 @@ export function changeName(change: Change, person: string | null, workspace: str
   }
   if (change.kind === "file") {
     return `Attached ${change.file.name}`;
+  }
+  if (change.kind === "file_failed") {
+    return `Could not attach ${change.path}`;
   }
   const { isNew, page } = change;
   return page

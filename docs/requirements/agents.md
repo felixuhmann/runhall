@@ -180,7 +180,7 @@ Draft · First · [Source](../meetings/2026-12-26/decisions.md#agent)
 As a member, I want to see the commands of an agent and stop them so I know what it does and nothing goes on unseen.
 
 1. While a command runs, the thread names it, and it opens to show the whole command and the end of its output. Afterwards it says how the command ended: well, with an exit code, stopped, not run or unknown. When the computer was off, I read why.
-2. A command that takes long goes on while the agent answers. The agent can look at it again or end it.
-3. Stop ends every command of the thread and of the tasks below it, and leaves those of other threads alone.
+2. A command that takes long goes on while the agent answers. The agent can look at it again or end it. As long as it runs, the thread shows it with a Stop of its own, and afterwards how it ended.
+3. Stop ends every command of the thread and of the tasks below it, also of finished ones, and leaves those of other threads alone.
 4. A command runs once, also when a worker of Runhall is lost in the middle. When nobody can say what it did, the thread says so and it is not run again.
 5. The settings of an agent have Run commands and Attach files on On, Ask or Off, and both start on On. With Ask, the card shows the command exactly as it will run.

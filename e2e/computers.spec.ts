@@ -271,7 +271,7 @@ test("the shared computer of an agent wakes up for a teammate who cannot change 
 
 const steps = (...calls: Array<Array<{ name: string; input: object }>>) =>
   "Calls: " + JSON.stringify(calls);
-const run = (command: string) => ({ name: "run_command", input: { command } });
+const run = (command: string, wait = 120) => ({ name: "run_command", input: { command, wait } });
 
 test("an agent works with a file, gives one back, and finds its own again after sleep", async ({
   team: { mira, ana, workspace },
@@ -316,7 +316,13 @@ test("an agent works with a file, gives one back, and finds its own again after 
   await say(steps([run("echo first; while sleep 0.2; do :; done")]));
   await mira.getByRole("button", { name: /^Running echo first/u }).click();
   await expect(mira.getByLabel("Output").last()).toHaveText("first");
-  await mira.getByRole("button", { name: "Stop" }).click();
-  await mira.getByRole("button", { name: /· Stopped$/u }).click();
+  await mira.getByRole("button", { name: "Stop", exact: true }).click();
+  await expect(mira.getByRole("button", { name: /· Stopped$/u })).toBeVisible();
   await expect(mira.getByLabel("Output").last()).toHaveText("first");
+
+  await say(steps([run("echo on; while sleep 0.2; do :; done", 0)]));
+  await expect(answers).toHaveCount(3, { timeout: 60_000 });
+  await ana.getByRole("button", { name: /^Stop echo on/u }).click();
+  await expect(mira.getByRole("button", { name: /^Ran echo on.*· Stopped$/u })).toBeVisible();
+  await expect(mira.getByRole("button", { name: /^Stop echo on/u })).toHaveCount(0);
 });

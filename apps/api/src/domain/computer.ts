@@ -4,7 +4,7 @@ import type { NetworkInterfaceInfo } from "node:os";
 import { stripVTControlCharacters } from "node:util";
 import type { Command, CommandOutput, CommandState, defaultLimits } from "@company/computer";
 import { commandOutcome, threadFile } from "@company/shared";
-import type { Change, CommandOutcome, ComputerProblem } from "@company/shared";
+import type { AwaitedCommand, Change, CommandOutcome, ComputerProblem } from "@company/shared";
 import { z } from "zod";
 
 /** What the container, the volume and the network of a computer are called in Docker. */
@@ -168,6 +168,7 @@ const receipt = z.object({
       outcome: commandOutcome,
     }),
     z.object({ kind: z.literal("file"), file: threadFile }),
+    z.object({ kind: z.literal("file_failed"), path: z.string() }),
   ]),
 });
 type Receipt = z.infer<typeof receipt>;
@@ -204,7 +205,7 @@ function saidOf(id: string, report: CommandReport): string {
   }
 }
 
-function outcomeOf(state: CommandState): CommandOutcome {
+export function outcomeOf(state: CommandState): CommandOutcome {
   switch (state.state) {
     case "running":
       return { kind: "running" };
@@ -239,10 +240,28 @@ export const commandReceipt = (
   shown: { kind: "command", id, command, outcome: shownOf(report) },
 });
 
+/** Stop ends the command that a run waits for, unless its computer was not even awake. */
+export const stoppedReceipt = ({ id, command, output, isWaiting }: AwaitedCommand): Receipt => ({
+  said: isWaiting ? "The command did not run." : whyStopped.asked,
+  output,
+  shown: {
+    kind: "command",
+    id,
+    command,
+    outcome: isWaiting ? { kind: "not_run", problem: null } : { kind: "stopped", because: "asked" },
+  },
+});
+
 export const fileReceipt = (file: z.infer<typeof threadFile>): Receipt => ({
   said: `Attached as ${file.name}. People see it below your answer.`,
   output: "",
   shown: { kind: "file", file },
+});
+
+export const fileRefusal = (path: string, said: string): Receipt => ({
+  said,
+  output: "",
+  shown: { kind: "file_failed", path },
 });
 
 /** How the model names a command: the step that ran it, and which call of that step it was. */
@@ -251,6 +270,16 @@ export function readCommandId(id: string): { step: number; call: number } | null
   const [step, call] = (/^(\d{1,9})-(\d{1,9})$/u.exec(id) ?? []).slice(1).map(Number);
   return step && call ? { step, call } : null;
 }
+
+/** The longest that one call waits. */
+export const WAIT = 600;
+export const wait = z.int().min(0).max(WAIT).default(120);
+/** A person who allows a call sees every character of it, in the order it has. */
+export const visible = /^(?:[^\p{Cc}\p{Cf}\p{Cs}]|[\t\n])*$/u;
+export const runInput = z.object({
+  command: z.string().min(1).max(100_000).regex(visible),
+  wait,
+});
 
 /** Where a command went, as it was written down before it was sent. */
 export const destination = z.object({ computerId: z.uuid(), home: z.iso.datetime() });

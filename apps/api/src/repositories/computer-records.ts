@@ -81,11 +81,13 @@ export function computerRecords(tx: Transaction, workspaceId: string, queue: Que
     },
 
     /**
-     * Ends the commands that runs started, in one thread or in all Only me threads of a person. A
-     * command runs for six hours at most, and one that starts later finds its run stopped. Nothing
-     * runs on a computer that sleeps.
+     * Ends the commands that runs started since then, in one thread or in all Only me threads of a
+     * person. One that starts later finds its run stopped. Nothing runs on a computer that sleeps.
      */
-    endCommands: async (threads: { conversationId: string } | { privateTo: string }) => {
+    endCommands: async (
+      threads: { conversationId: string } | { privateTo: string },
+      since: Date,
+    ) => {
       const rows = await tx.$queryRaw<Array<{ id: string; port: number; runIds: Array<string> }>>`
         SELECT p."id", p."port", array_agg(DISTINCT e."run_id"::text) AS "runIds"
         FROM "event" e
@@ -93,7 +95,7 @@ export function computerRecords(tx: Transaction, workspaceId: string, queue: Que
         JOIN "computer" p ON p."workspace_id" = e."workspace_id" AND p."agent_id" = c."agent_id"
           AND p."id"::text = e."content"->'detail'->>'computerId'
         WHERE e."workspace_id" = ${workspaceId}::uuid AND e."kind" = 'sent' AND p."port" IS NOT NULL
-          AND e."created_at" > now() - interval '1 day'
+          AND e."created_at" > ${since}
           AND ${
             "conversationId" in threads
               ? Prisma.sql`c."id" = ${threads.conversationId}::uuid`

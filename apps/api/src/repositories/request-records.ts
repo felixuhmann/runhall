@@ -2,6 +2,7 @@ import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
 import { UNKNOWN } from "../domain/request.ts";
 import { actorFields } from "./actor-records.ts";
+import { storable } from "./storable.ts";
 
 const shown = {
   id: true,
@@ -171,7 +172,7 @@ export function requestRecords(tx: Transaction, workspaceId: string) {
     finish: (id: string, result: Prisma.InputJsonValue, isDone: boolean, afterStop = false) =>
       change(
         { id, ...isDue, ...(afterStop && { result: { equals: UNKNOWN } }) },
-        { result, isDone },
+        { ...storable({ result }), isDone },
       ),
 
     close: (conversationId: string, kind?: "question") =>

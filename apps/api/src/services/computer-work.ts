@@ -1,16 +1,12 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import {
-  COMMAND_MEMORY_MS,
-  commandOutput,
-  problem as refusal,
-  problemStatus,
-} from "@company/computer";
+import { commandOutput, problem as refusal, problemStatus } from "@company/computer";
 import type { ComputerProblem } from "@company/shared";
 import { cutOutput, destination, LATEST, plain, TAIL } from "../domain/computer.ts";
 import type { CommandReport } from "../domain/computer.ts";
 import { inputPath, threadFolder } from "../domain/file.ts";
 import type { Place } from "../repositories/computer-records.ts";
-import { isNobody, isRefused, sendTo } from "./computer-client.ts";
+import { isNobody, isRefused, oldestCommand, pathOf, sendTo } from "./computer-client.ts";
+import type { CommandKey } from "./computer-client.ts";
 import { findLast, inThread, placeOf, wake } from "./computer-host.ts";
 import type { AgentThread, Awake, Host } from "./computer-host.ts";
 import type { Dispatch } from "./tools/tool.ts";
@@ -20,8 +16,6 @@ const WAIT_SECONDS = 20;
 const TRIES = 5;
 /** Milliseconds between two looks at a command that goes on. */
 const LOOK_MS = 500;
-/** Milliseconds that the end of a command may take after Stop. */
-const STOP_MS = 10_000;
 
 interface Request {
   method: "GET" | "PUT" | "DELETE";
@@ -91,14 +85,6 @@ export async function refusalIn(answer: Response): Promise<string> {
   return data?.message ?? `The computer failed with error ${answer.status}.`;
 }
 
-/** The run that started a command, and the name that the model knows it by. */
-export interface CommandKey {
-  runId: string;
-  id: string;
-}
-
-const pathOf = ({ runId, id }: CommandKey) => `/runs/${runId}/commands/${id}`;
-
 /** Asks about a command that was sent. Only the computer and the home folder it went to know it. */
 async function askAbout(
   host: Host,
@@ -136,8 +122,8 @@ async function readOnce(
 type Watch = (output: string) => Promise<boolean>;
 
 /**
- * Waits up to this many seconds for the end of a command, and returns what it wrote until then. After
- * Stop it waits a little longer, because the end is on its way. Null when another worker waits now.
+ * Waits up to this many seconds for the end of a command, and returns what it wrote until then. Null
+ * when the run was stopped or has another worker by now.
  */
 export async function checkCommand(
   host: Host,
@@ -147,20 +133,18 @@ export async function checkCommand(
   signal: AbortSignal,
   watch: Watch,
 ): Promise<CommandReport | null> {
-  let deadline = Date.now() + seconds * 1000;
-  let isHeld = true;
+  const deadline = Date.now() + seconds * 1000;
   const read = (query: string) => readOnce(host, thread, key, query, signal);
   let latest = await read(`after=-${LATEST}`);
   while (!("kind" in latest) && latest.state.state === "running") {
     const { state, log, output, size } = latest;
     const text = plain(output);
-    if (isHeld && !(await watch(text))) {
-      isHeld = false;
-      deadline = Math.min(deadline, Date.now() + STOP_MS);
+    if (!(await watch(text))) {
+      return null;
     }
     const left = deadline - Date.now();
     if (left <= 0) {
-      return isHeld ? { kind: "known", state, log, output: text } : null;
+      return { kind: "known", state, log, output: text };
     }
     const next = await read(`after=${size}&wait=${Math.min(WAIT_SECONDS, left / 1000)}`);
     if (!("kind" in next) && next.state.state === "running") {
@@ -239,7 +223,7 @@ export async function runCommand(
   watch: Watch,
 ): Promise<CommandReport | null> {
   const key = { runId: sent?.runId ?? job.runId, id };
-  let target = sent && { ...destination.parse(sent.detail), at: sent.at.getTime() };
+  let target = sent && { ...destination.parse(sent.detail), at: sent.at };
   // Waking the computer can take long.
   await watch("");
   const failed = sent ? null : await bringFiles(host, thread, signal);
@@ -255,14 +239,14 @@ export async function runCommand(
     }
     const here = { computerId: computer.id, home: computer.home.toISOString() };
     if (!target) {
-      target = { ...here, at: Date.now() };
+      target = { ...here, at: new Date() };
       if (!(await markSent(here))) {
         return null;
       }
     } else if (
       target.computerId !== here.computerId ||
       target.home !== here.home ||
-      Date.now() - target.at >= COMMAND_MEMORY_MS
+      target.at <= oldestCommand()
     ) {
       return { kind: "unknown", problem: null };
     } else if (!(await watch(""))) {

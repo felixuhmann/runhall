@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { toldOf } from "./computer.ts";
+import type { AwaitedCommand } from "@company/shared";
+import { stoppedReceipt, toldOf } from "./computer.ts";
 
 /** The call of a card. `call` counts the calls of its step from 1. */
 export const cardOf = z.object({
@@ -91,6 +92,9 @@ export const closedMessage = (card: z.infer<typeof closed>) =>
   card.because === "message"
     ? `${NOTE}Your questions of ${nameOf(card)} are closed, because a person wrote a message instead of answering the card. Read their message. Ask again only if you still need it.`
     : `${NOTE}The card for ${withTool(card)} was closed by Stop. Nothing was changed.`;
+
+export const stoppedCommandMessage = (command: AwaitedCommand) =>
+  `${NOTE}A person pressed Stop while you waited for command ${command.id}. ${inWords(stoppedReceipt(command))}`;
 
 export const stillWaitingMessage = (cards: ReadonlyArray<Named>) =>
   `${NOTE}Still waiting for a person when this summary was made: ${cards

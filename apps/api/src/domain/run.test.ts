@@ -294,7 +294,7 @@ describe("what the model gets", () => {
   it("has the text of a stopped run as the model's own, and Continue without words", () => {
     const events = saved(
       question(),
-      { kind: "stopped", content: { text: "The launch" } },
+      { kind: "stopped", content: { text: "The launch", command: null } },
       question("Shorter?"),
       continued(),
       continued("In French"),
@@ -306,6 +306,19 @@ describe("what the model gets", () => {
       { role: "user", content: "Continue.", position: 4 },
       { role: "user", content: "In French", position: 5 },
     ]);
+  });
+
+  it("says which command Stop ended, and what that had written", () => {
+    const command = { id: "2-1", command: "make", output: "half", isWaiting: false };
+    const after = (awaited: typeof command) =>
+      toMessages(saved(question(), { kind: "stopped", content: { text: "", command: awaited } }));
+    const [, note, ...rest] = after(command);
+    expect(rest).toEqual([]);
+    expect(note?.role).toBe("user");
+    expect(note?.content).toMatch(
+      /pressed Stop .* command 2-1\. The command was stopped\.\n\nhalf$/u,
+    );
+    expect(after({ ...command, isWaiting: true })[1]?.content).toContain("did not run");
   });
 });
 

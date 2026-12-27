@@ -235,11 +235,14 @@ async function settleOne(
   ) {
     if (item.kind === "approved") {
       const { id: requestId, decidedBy: by } = item;
-      if (
-        !by ||
-        answer.kind !== "made" ||
-        !(await requests.finish(requestId, answer.output, answer.isDone, afterStop))
-      ) {
+      if (!by || answer.kind !== "made") {
+        throw new Error("An allowed call needs an answer for its card");
+      }
+      if (!(await requests.finish(requestId, answer.output, answer.isDone, afterStop))) {
+        // Stop already wrote how the command that the run waited for ended.
+        if (afterStop) {
+          return;
+        }
         throw new Error("An allowed call was handled twice");
       }
       await runs.append(claim, {

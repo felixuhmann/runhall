@@ -1,4 +1,4 @@
-import { ANSWER_HEADER, status } from "@company/computer";
+import { ANSWER_HEADER, COMMAND_MEMORY_MS, status } from "@company/computer";
 import { computerKey } from "../domain/computer.ts";
 import type { Ending } from "../repositories/queue.ts";
 import type { Runtime } from "./runtime.ts";
@@ -52,6 +52,16 @@ export const isRefused = (error: unknown) =>
   error.cause !== null &&
   "code" in error.cause &&
   error.cause.code === "ECONNREFUSED";
+
+/** The run that started a command, and the name that the model knows it by. */
+export interface CommandKey {
+  runId: string;
+  id: string;
+}
+export const pathOf = ({ runId, id }: CommandKey) => `/runs/${runId}/commands/${id}`;
+
+/** A computer remembers no command that was sent before this, and ended it long ago. */
+export const oldestCommand = () => new Date(Date.now() - COMMAND_MEMORY_MS);
 
 /** Milliseconds for a computer to end the commands of a run. */
 const STOP_MS = 10_000;

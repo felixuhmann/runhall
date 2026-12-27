@@ -67,14 +67,15 @@ interface Saved {
 
 /** The key of a tool and what its editors chose for it. Null when there is nothing to choose. */
 export function settingOf(rules: Saved["rules"], name: string, initial: ToolRule = "ask") {
-  const builtIn = tools.get(name);
+  const key = tools.get(name)?.spec.follows ?? name;
+  const builtIn = tools.get(key);
   if (!builtIn?.spec.setting && !isConnected(name)) {
     return null;
   }
   return {
-    key: name,
+    key,
     title: builtIn?.spec.setting?.title,
-    rule: rules.find((it) => it.tool === name)?.rule ?? builtIn?.rule ?? initial,
+    rule: rules.find((it) => it.tool === key)?.rule ?? builtIn?.rule ?? initial,
   };
 }
 

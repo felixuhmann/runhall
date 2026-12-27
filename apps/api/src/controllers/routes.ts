@@ -39,6 +39,7 @@ import {
 } from "../services/connections.ts";
 import { changeAccount } from "../services/tool-accounts.ts";
 import { callbackPath } from "../services/tool-oauth.ts";
+import { readCommand, stopCommand } from "../services/computer-commands.ts";
 import { readComputer, resetComputer, wakeComputer } from "../services/computers.ts";
 import { logFailure } from "../services/failure-log.ts";
 import { markRead, readInbox, readRequest } from "../services/inbox.ts";
@@ -140,7 +141,7 @@ const countingNumber = z.string().regex(/^[1-9]\d{0,8}$/u);
 /** The names in a path that stand for a counting number. All others stand for an ID. */
 const numbers = new Set(["revision", "position", "number"]);
 /** The service knows which names there are. */
-const names = new Set(["tool"]);
+const names = new Set(["tool", "commandId"]);
 const schemaOf = (param: string) =>
   numbers.has(param) ? countingNumber : names.has(param) ? z.string() : uuid;
 
@@ -516,6 +517,8 @@ export function registerRoutes(
     undoLesson(runtime, actor, params, Number(params.position)),
   );
   signedIn(endpoints.stopRun, (actor, { input, params }) => stopRun(runtime, actor, params, input));
+  signedIn(endpoints.command, (actor, { params }) => readCommand(runtime, actor, params));
+  signedIn(endpoints.stopCommand, (actor, { params }) => stopCommand(runtime, actor, params));
   signedIn(endpoints.computer, (actor, { params }) => readComputer(runtime, actor, params));
   signedIn(endpoints.wakeComputer, (actor, { params }) => wakeComputer(runtime, actor, params));
   signedIn(endpoints.resetComputer, (actor, { params }) => resetComputer(runtime, actor, params));

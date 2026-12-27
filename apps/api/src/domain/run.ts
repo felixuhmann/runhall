@@ -1,11 +1,11 @@
-import { lesson, pauseReason, threadFile, undoneLesson } from "@company/shared";
+import { awaitedCommand, lesson, pauseReason, threadFile, undoneLesson } from "@company/shared";
 import type { AskModel, Change, ConversationEvent, PauseReason, Reply, Run } from "@company/shared";
 import { modelMessageSchema } from "ai";
 import type { AssistantModelMessage, ModelMessage, ToolModelMessage } from "ai";
 import { z } from "zod";
 import { estimateTokens, summaryMessage } from "./compaction.ts";
 import type { Placed } from "./compaction.ts";
-import { toldOf } from "./computer.ts";
+import { stoppedReceipt, toldOf } from "./computer.ts";
 import { filesText } from "./file.ts";
 import { CLAIM_LIMIT, HAND_OFFS, REPEATS } from "./limits.ts";
 import { assignment, reports, resultsMessage, taskMessage } from "./task.ts";
@@ -23,6 +23,7 @@ import {
   madeMessage,
   stillWaitingMessage,
   STOPPED,
+  stoppedCommandMessage,
   UNKNOWN,
 } from "./request.ts";
 import { keptText, loadedIn, startedSkill, startedText } from "./skill-use.ts";
@@ -106,7 +107,11 @@ const runEvent = z.discriminatedUnion("kind", [
     kind: z.literal("summary"),
     content: request.extend({ text: z.string(), upTo: z.int() }),
   }),
-  z.object({ kind: z.literal("stopped"), content: text }),
+  /** `command` is the one that it waited for. */
+  z.object({
+    kind: z.literal("stopped"),
+    content: text.extend({ command: awaitedCommand.nullable() }),
+  }),
   /** The agent hears about it as the result of its call, or never when it only looked back. */
   z.object({ kind: z.literal("learned"), content: lesson }),
   /** `name` is that of the lesson. */
@@ -397,7 +402,11 @@ function messagesOf(
     return [{ ...user(closedMessage(event.content), position), isReport: true }];
   }
   if (event.kind === "stopped") {
-    return [{ role: "assistant", content: event.content.text, position }];
+    const { text, command } = event.content;
+    return [
+      ...(text ? [{ role: "assistant" as const, content: text, position }] : []),
+      ...(command ? [user(stoppedCommandMessage(command), position)] : []),
+    ];
   }
   if (event.kind === "continued" && event.content.text === null) {
     const name = shared && names?.get(event.content.by);
@@ -633,7 +642,12 @@ export function toScreen({
         files: content.files,
       };
     case "stopped":
-      return { position, kind, text: content.text };
+      return {
+        position,
+        kind,
+        text: content.text,
+        change: content.command && stoppedReceipt(content.command).shown,
+      };
     case "note":
       return {
         position,
@@ -718,4 +732,6 @@ export const resultsIn = ({ kind, content }: RunEvent): Array<string> =>
     ? lookupsOf(content.messages).map(({ output }) => resultOf(output))
     : kind === "result" || kind === "made"
       ? [resultOf(content.output, content.tool)]
-      : [];
+      : kind === "stopped" && content.command
+        ? [resultOf(stoppedReceipt(content.command))]
+        : [];

@@ -359,7 +359,7 @@ This is step 13 of the [plan for agents](agents.md#the-computer). An agent runs 
 flowchart LR
   W[Browser] --> A[API]
   A --> P[(PostgreSQL)]
-  A -->|status| C
+  A -->|status, one command| C
   Q[Worker] --> P
   Q -->|socket| D[Docker]
   Q -->|commands, Stop, files| C[Control server in the container]
@@ -368,7 +368,7 @@ flowchart LR
 
 **One row, one container, one volume, one network.** `computer` has one row for a public agent and one for each person with a private agent. The three things in Docker are named after its ID. Row-level security shows a row only to whoever works on that computer.
 
-**Only the worker speaks to Docker.** The API asks a computer for its status on a port of 127.0.0.1. Its key is worked out from `ENCRYPTION_KEY` and the ID of the computer, so it is stored nowhere.
+**Only the worker speaks to Docker.** The API asks a computer for its status, and how one command stands, on a port of 127.0.0.1. So the API, the workers and Docker run on one machine. Its key is worked out from `ENCRYPTION_KEY` and the ID of the computer, so it is stored nowhere.
 
 **Waking looks at what is there and adds what is missing.** Several workers can do it at once, and one goes on where another was lost. They take turns to put one together, which keeps the limit on awake ones exact. A turn is a lock on a connection of its own to PostgreSQL. It lasts as long as the work with Docker, at most two minutes, and the work ends when the connection breaks. When Docker does not answer, everyone who waits for a turn in this worker hears so at once, and the next request tries again. The container is replaced when its options or the image changed, and only while it is asleep.
 
@@ -386,7 +386,9 @@ flowchart LR
 
 **People watch the output.** While a call waits, the draft of the run carries the command and the last 2,000 characters. Colours and all but the last state of a progress bar are taken out. The model gets the first 10,000 and the last 20,000 characters, and the path of the whole log on its computer.
 
-**Stop goes through the queue.** The transaction that stops a thread and the open tasks below it also adds a job for each computer with a command of theirs. The worker tells the computer to end everything of these runs for good, so a command that arrives later does not start. It tries again for 100 seconds. The same happens to the Only me threads of someone who leaves the workspace.
+**A command can outlive its run.** Then the thread asks the computer every two seconds how it stands, shows that instead of the last result, and has a `Stop` for this command alone. The browser asks through the API, which finds the computer and the run in the `sent` event of the thread. A computer that sleeps runs nothing and is not woken for this, so what came of the command is then unknown.
+
+**Stop goes through the queue.** The transaction that stops a thread and the open tasks below it also adds a job for each computer with a command of theirs, also for tasks that have finished. `endCommands` in `services/tasks.ts` alone decides which threads belong to one. The `stopped` event keeps the command that the run waited for with its last output, so the thread and the model know what Stop cut off. The worker tells the computer to end everything of these runs for good, so a command that arrives later does not start. It tries again for 100 seconds. The same happens to the Only me threads of someone who leaves the workspace.
 
 **What a computer needs before a command has one place.** `bringFiles` in `services/computer-work.ts` copies the files that people sent. The scripts of [skills](agents.md#skills) belong there too, once a run knows which versions it uses.
 

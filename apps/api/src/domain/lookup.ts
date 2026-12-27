@@ -213,7 +213,9 @@ export function resultOf(output: unknown, tool?: string): string {
   }
   const receipt = receiptIn(output);
   if (receipt) {
-    return receipt.output || receipt.said;
+    const { output, said, shown } = receipt;
+    // What the model is told about a command that goes on is no word for people.
+    return output || (shown.kind === "command" && shown.outcome.kind === "running" ? "" : said);
   }
   const { data: part } = z.object({ text: z.string() }).safeParse(output);
   return part?.text ?? (typeof output === "string" ? output : "");

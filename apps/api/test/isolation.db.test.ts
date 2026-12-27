@@ -283,6 +283,32 @@ async function world() {
     },
   );
   await owner.ask(endpoints.checkSkill, { workspaceId, skillId: installedId }, { isAsked: true });
+  // The computer it went to is gone.
+  await unrestricted(async (tx) => {
+    const place = { workspaceId, conversationId };
+    const { id: runId } = await tx.run.findFirstOrThrow({ where: place });
+    const call = { toolCallId: "call", toolName: "run_command", input: { command: "make" } };
+    const step = {
+      connectionId,
+      model: "works",
+      tokens: { input: 1, output: 1 },
+      cost: null,
+      milliseconds: 1,
+      claim: 1,
+      messages: [{ role: "assistant", content: [{ type: "tool-call", ...call }] }],
+      instructions: 1,
+      note: null,
+      seen: 1,
+    };
+    const detail = { computerId: randomUUID(), home: new Date().toISOString() };
+    const sent = { step: 3, toolCallId: "call", detail };
+    await tx.event.createMany({
+      data: [
+        { ...place, runId, position: 3, kind: "step", words: "", content: step },
+        { ...place, runId, position: 4, kind: "sent", words: "", content: sent },
+      ],
+    });
+  });
   const serverId = randomUUID();
   await owner.ask(endpoints.addServer, { workspaceId, serverId }, mail);
   await owner.ask(
@@ -319,6 +345,7 @@ async function world() {
     requestId,
     tool: "delegate",
     position: "1",
+    commandId: "3-1",
     agentId,
     publicAgentId,
     sharedThreadId,
@@ -434,6 +461,7 @@ const anyParams = {
   requestId: randomUUID(),
   tool: "delegate",
   position: "1",
+  commandId: "3-1",
   agentId: randomUUID(),
   skillId: randomUUID(),
   fileId: randomUUID(),

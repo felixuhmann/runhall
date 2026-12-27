@@ -1,5 +1,6 @@
-import type { Change, CommandOutcome, Lookup } from "@company/shared";
-import { useQuery } from "@tanstack/react-query";
+import { endpoints } from "@company/shared";
+import type { Change, Lookup } from "@company/shared";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Blocks,
   ChevronRight,
@@ -14,6 +15,7 @@ import {
   Paperclip,
   Plug,
   Search,
+  Square,
   SquareTerminal,
   TextSearch,
 } from "lucide-react";
@@ -25,11 +27,14 @@ import { TaskContext } from "@/components/chat/task-group";
 import { Link } from "react-router";
 import { ErrorText } from "@/components/feedback";
 import { Markdown } from "@/components/markdown";
+import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Spinner } from "@/components/ui/spinner";
+import { call } from "@/lib/api";
 import { agentNotePath } from "@/lib/agents";
 import {
   changeName,
+  commandName,
   conversationPath,
   shortCommand,
   summaryOf,
@@ -39,9 +44,20 @@ import {
 import type { Work } from "@/lib/ask";
 import { explain } from "@/lib/messages";
 import { pagePath } from "@/lib/pages";
-import { agentsQuery, stepResultsQuery } from "@/lib/queries";
+import { agentsQuery, commandQuery, stepResultsQuery } from "@/lib/queries";
 import { skillPath } from "@/lib/skills";
 import { useShell } from "@/routes/shell";
+
+type CommandResult = Extract<Work, { kind: "result" }> & {
+  change: Extract<Change, { kind: "command" }>;
+};
+type CommandWork = Extract<Work, { kind: "running" }> | CommandResult;
+const isCommand = (entry: Work): entry is CommandWork =>
+  entry.kind === "running" || (entry.kind === "result" && entry.change?.kind === "command");
+
+/** Its agent went on without it. */
+const wasLeft = (entry: Work): entry is CommandResult =>
+  isCommand(entry) && entry.kind === "result" && entry.change.outcome.kind === "running";
 
 const line =
   "group/line flex w-fit max-w-full items-center gap-2 rounded-sm text-left outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50";
@@ -51,7 +67,6 @@ const chevron = "size-3.5 shrink-0 transition-transform group-data-panel-open/li
 /** One line that says what Ask does or did. It opens to every step. */
 export function WorkDone({ work, activity }: { work: Array<Work>; activity: string | undefined }) {
   const { workspace } = useShell();
-  // Right after Stop there is nothing to show until the last command says how it ended.
   const [isOpen, setIsOpen] = useState(false);
   const shown = withoutOldLooks(work).filter(
     (it) => it.kind !== "step" || it.text || it.lookups.length,
@@ -59,6 +74,8 @@ export function WorkDone({ work, activity }: { work: Array<Work>; activity: stri
   if (!shown.length) {
     return null;
   }
+  // Nobody should have to look for a command that may still run.
+  const left = isOpen ? [] : shown.filter(wasLeft);
   return (
     <Collapsible open={isOpen} onOpenChange={setIsOpen} className="text-sm text-muted-foreground">
       <CollapsibleTrigger className={line}>
@@ -68,6 +85,11 @@ export function WorkDone({ work, activity }: { work: Array<Work>; activity: stri
         </span>
         <ChevronRight aria-hidden className={chevron} />
       </CollapsibleTrigger>
+      {left.map((entry) => (
+        <div key={entry.change.id} className="mt-3 border-l pl-4">
+          <CommandLine entry={entry} />
+        </div>
+      ))}
       <CollapsibleContent>
         <ol aria-label="Steps" className="mt-3 grid grid-cols-1 gap-3 border-l pl-4">
           {shown.map((entry, index) =>
@@ -82,26 +104,13 @@ export function WorkDone({ work, activity }: { work: Array<Work>; activity: stri
                   <Markdown workspaceId={workspace.id} text={entry.text} />
                 </Opens>
               </li>
-            ) : entry.kind === "running" ? (
-              <li key={entry.command.id}>
-                <CommandLine
-                  label={`Running ${shortCommand(entry.command.command)}`}
-                  command={entry.command.command}
-                >
-                  <Output text={entry.command.output} />
-                </CommandLine>
+            ) : isCommand(entry) ? (
+              <li key={entry.kind === "running" ? entry.command.id : entry.change.id}>
+                <CommandLine entry={entry} />
               </li>
             ) : entry.kind === "result" ? (
-              <li key={entry.change?.kind === "command" ? entry.change.id : index}>
-                {entry.change?.kind === "command" ? (
-                  <CommandLine
-                    label={changeName(entry.change, null, workspace.name)}
-                    command={entry.change.command}
-                    outcome={entry.change.outcome}
-                  >
-                    <StepResult position={entry.position} place={0} isOutput />
-                  </CommandLine>
-                ) : entry.change ? (
+              <li key={index}>
+                {entry.change && entry.change.kind !== "command" ? (
                   <ChangeLine change={entry.change} position={entry.position} />
                 ) : null}
               </li>
@@ -129,21 +138,27 @@ function Opens({
   icon: Icon,
   label,
   isOpen = false,
+  action,
   children,
 }: {
   icon: LucideIcon;
   label: string;
+  /** Stands beside the line. */
+  action?: ReactNode;
   /** Only at first. */
   isOpen?: boolean;
   children: ReactNode;
 }) {
   return (
     <Collapsible defaultOpen={isOpen}>
-      <CollapsibleTrigger className={line}>
-        <Icon aria-hidden className="size-4 shrink-0" />
-        <span className="truncate">{label}</span>
-        <ChevronRight aria-hidden className={chevron} />
-      </CollapsibleTrigger>
+      <div className="flex items-center gap-2">
+        <CollapsibleTrigger className={line}>
+          <Icon aria-hidden className="size-4 shrink-0" />
+          <span className="min-w-0 truncate">{label}</span>
+          <ChevronRight aria-hidden className={chevron} />
+        </CollapsibleTrigger>
+        {action}
+      </div>
       <CollapsibleContent className="mt-2 max-h-96 overflow-y-auto rounded-lg border bg-muted/40 px-4 py-3">
         {children}
       </CollapsibleContent>
@@ -151,37 +166,82 @@ function Opens({
   );
 }
 
-/** A command under way is open, and stays open once it has ended. */
-const CommandLine = ({
-  label,
-  command,
-  outcome,
-  children,
-}: {
-  label: string;
-  command: string;
-  /** Absent while the agent waits for it. If the computer was off, the reason takes the place of the output. */
-  outcome?: CommandOutcome;
-  children: ReactNode;
-}) => (
-  <Opens icon={SquareTerminal} label={label} isOpen={!outcome}>
-    <div className="grid gap-3">
-      <pre
-        aria-label="Command"
-        className="font-mono text-xs whitespace-pre-wrap text-foreground wrap-anywhere"
+/**
+ * A command as it stands now. While it runs, anyone in the thread can stop it, also when its agent
+ * went on without it. One that opened while it ran stays open once it has ended.
+ */
+function CommandLine({ entry }: { entry: CommandWork }) {
+  const { workspace } = useShell();
+  const conversationId = use(TaskContext)?.conversation.id ?? "";
+  const client = useQueryClient();
+  const awaited = entry.kind === "running" ? entry.command : null;
+  const { id, command } = entry.kind === "running" ? entry.command : entry.change;
+  const stored = entry.kind === "running" ? null : entry.change.outcome;
+  const isLeft = wasLeft(entry);
+  const query = commandQuery(workspace.id, conversationId, id);
+  const { data: now } = useQuery({ ...query, enabled: isLeft });
+  const stop = useMutation({
+    mutationFn: () =>
+      call(
+        endpoints.stopCommand,
+        { workspaceId: workspace.id, conversationId, commandId: id },
+        null,
+      ),
+    onSuccess: (it) => client.setQueryData(query.queryKey, it),
+  });
+  const outcome = isLeft ? now?.outcome : (stored ?? { kind: "running" as const });
+  const isRunning = outcome?.kind === "running" && !awaited?.isWaiting;
+  const latest = awaited ?? (isLeft && now?.outcome.kind !== "unknown" ? now : null);
+  return (
+    <div className="grid gap-2">
+      <Opens
+        icon={SquareTerminal}
+        label={
+          awaited?.isWaiting
+            ? `Waiting to run ${shortCommand(command)}`
+            : commandName(command, outcome)
+        }
+        isOpen={awaited !== null}
+        action={
+          isRunning ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-label={`Stop ${shortCommand(command)}`}
+              disabled={stop.isPending}
+              onClick={() => stop.mutate()}
+            >
+              <Square aria-hidden data-icon="inline-start" className="fill-current" />
+              Stop
+            </Button>
+          ) : null
+        }
       >
-        {command}
-      </pre>
-      {(outcome && troubleOf(outcome)) ?? children}
+        <div className="grid gap-3">
+          <pre
+            aria-label="Command"
+            className="font-mono text-xs whitespace-pre-wrap text-foreground wrap-anywhere"
+          >
+            {command}
+          </pre>
+          {(outcome && troubleOf(outcome)) ??
+            (latest ? (
+              <Output text={latest.output} isRunning={isRunning} />
+            ) : entry.kind === "result" ? (
+              <StepResult position={entry.position} place={0} isOutput />
+            ) : null)}
+        </div>
+      </Opens>
+      {stop.error ? <ErrorText>{explain(stop.error)}</ErrorText> : null}
     </div>
-  </Opens>
-);
+  );
+}
 
 /** The end of a long output is in sight, also while more of it arrives. */
-const Output = ({ text }: { text: string }) => (
+const Output = ({ text, isRunning = false }: { text: string; isRunning?: boolean }) => (
   <div className="flex max-h-60 flex-col-reverse overflow-y-auto">
     <pre aria-label="Output" className="font-mono text-xs whitespace-pre-wrap wrap-anywhere">
-      {text || "No output yet"}
+      {text || (isRunning ? "No output yet" : "No output")}
     </pre>
   </div>
 );
@@ -335,7 +395,7 @@ function ChangeLine({
   if (change.kind === "organized") {
     return <PlainLine icon={MessageSquareDot} label={change.text} />;
   }
-  if (change.kind === "file") {
+  if (change.kind === "file" || change.kind === "file_failed") {
     return <PlainLine icon={Paperclip} label={changeName(change, null, workspace.name)} />;
   }
   const isYours = change.about === me.user.id;

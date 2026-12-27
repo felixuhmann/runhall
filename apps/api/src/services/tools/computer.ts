@@ -3,39 +3,38 @@ import { z } from "zod";
 import {
   commandId,
   commandReceipt,
-  destination,
   fileReceipt,
-  readCommandId,
+  fileRefusal,
+  runInput,
+  visible,
+  wait,
+  WAIT,
 } from "../../domain/computer.ts";
 import type { CommandReport } from "../../domain/computer.ts";
+import type { CommandKey } from "../computer-client.ts";
+import { findCommand } from "../computer-commands.ts";
 import { hostOf } from "../computer-host.ts";
 import type { AgentThread, Host } from "../computer-host.ts";
 import { checkCommand, runCommand, stopCommand } from "../computer-work.ts";
-import type { CommandKey } from "../computer-work.ts";
 import { attachFile } from "../files.ts";
 import { enterAs } from "../gate.ts";
 import { outside } from "./tool.ts";
 import type { Dispatch, Outcome, RunContext } from "./tool.ts";
 
-const offered = ({ agentId, runtime }: RunContext) =>
-  agentId !== null && runtime.computers !== null;
+const offered = ({ agentId, runtime }: RunContext) => agentId !== null && hostOf(runtime) !== null;
 
-/** Only a worker with Docker makes these calls, and only for an agent. */
+/** For a call of a tool that is `offered`. */
 function placeIn({ runtime, reader, job, agentId }: RunContext): {
   host: Host;
   thread: AgentThread;
 } {
   const host = hostOf(runtime);
   if (!host || !agentId) {
-    throw new Error("This worker has no Docker");
+    throw new Error("Only an agent on a server with computers has these tools");
   }
   const { workspaceId, conversationId } = job;
   return { host, thread: { workspaceId, conversationId, agentId, reader } };
 }
-
-/** The longest that one call waits. */
-const WAIT = 600;
-const wait = z.int().min(0).max(WAIT).default(120);
 
 const watching = (context: Dispatch, id: string, command: string) => (output: string) =>
   context.show({ id, command, output, isWaiting: false });
@@ -56,17 +55,10 @@ async function withCommand(
     watch: ReturnType<typeof watching>,
   ) => Promise<CommandReport | null>,
 ): Promise<Outcome | null> {
-  const place = readCommandId(id);
   const { runtime, reader, job } = context;
-  const found =
-    place &&
-    (await enterAs(runtime.database, job.workspaceId, reader, async ({ records: { runs } }) => {
-      const call = await runs.callOf(job.conversationId, place);
-      const sent = call && (await runs.sent(job.conversationId, { ...place, ...call }));
-      return sent && destination.safeParse(sent.detail).success
-        ? { runId: sent.runId, command: runInput.parse(call.input).command }
-        : null;
-    }));
+  const found = await enterAs(runtime.database, job.workspaceId, reader, ({ records }) =>
+    findCommand(records, job.conversationId, id),
+  );
   if (!found) {
     return { output: "This thread has sent no command with this ID.", isDone: false };
   }
@@ -91,12 +83,6 @@ function fileIdOf({ job, step, call }: Dispatch): string {
     );
 }
 
-/** A person who allows a call sees every character of it, in the order it has. */
-const visible = /^(?:[^\p{Cc}\p{Cf}\p{Cs}]|[\t\n])*$/u;
-const runInput = z.object({
-  command: z.string().min(1).max(100_000).regex(visible),
-  wait,
-});
 const id = z.string();
 
 /** What an agent does with its own computer. */
@@ -144,6 +130,7 @@ export const computerTools = {
   check_command: outside({
     offered,
     setting: null,
+    follows: "run_command",
     card: null,
     description: `Waits up to wait seconds (120 unless you say otherwise, ${WAIT} at most) for a command that is still running, and returns its output.`,
     input: z.object({ id, wait }),
@@ -155,6 +142,7 @@ export const computerTools = {
   stop_command: outside({
     offered,
     setting: null,
+    follows: "run_command",
     card: null,
     description: "Ends a command and everything it started, and returns its output.",
     input: z.object({ id }),
@@ -186,7 +174,7 @@ export const computerTools = {
       const attached = await attachFile(host, thread, { id, path }, context.signal);
       return "file" in attached
         ? { output: fileReceipt(attached.file), isDone: true }
-        : { output: attached.refused, isDone: false };
+        : { output: fileRefusal(path, attached.refused), isDone: false };
     },
   }),
 };

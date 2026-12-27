@@ -68,7 +68,9 @@ async function agent() {
 }
 
 const changes = ({ events }: Conversation) =>
-  events.flatMap((event) => (event.kind === "result" && event.change ? [event.change] : []));
+  events.flatMap((event) =>
+    event.kind !== "learned" && "change" in event && event.change ? [event.change] : [],
+  );
 const untilRunning = (target: Target, output: string) =>
   vi.waitFor(
     async () => {

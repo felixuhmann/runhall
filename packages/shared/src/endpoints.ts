@@ -17,6 +17,7 @@ import {
   budget,
   changeRoleInput,
   completeInput,
+  commandNow,
   conversation,
   conversationList,
   conversationsInput,
@@ -125,6 +126,7 @@ const workspacePath = "/api/workspaces/:workspaceId";
 const pagePath = `${workspacePath}/pages/:pageId` as const;
 const readRolePath = `${workspacePath}/roles/:roleId` as const;
 const conversationPath = `${workspacePath}/conversations/:conversationId` as const;
+const commandPath = `${conversationPath}/commands/:commandId` as const;
 const requestPath = `${workspacePath}/requests/:requestId` as const;
 const agentPath = `${workspacePath}/agents/:agentId` as const;
 const skillPath = `${workspacePath}/skills/:skillId` as const;
@@ -763,6 +765,15 @@ export const endpoints = {
     path: `${conversationPath}/stop`,
     input: stopInput,
     output: conversation,
+  },
+  /** Asks the computer how a command stands. `commandId` is the `id` in its change. */
+  command: { method: "GET", path: commandPath, input: nothing, output: commandNow },
+  /** Ends one command and nothing else, for everyone who sees the thread. */
+  stopCommand: {
+    method: "POST",
+    path: `${commandPath}/stop`,
+    input: nothing,
+    output: commandNow,
   },
 
   modelSettings: {

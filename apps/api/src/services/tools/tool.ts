@@ -113,7 +113,12 @@ export interface Setting {
 }
 
 /** Without a `setting`, nobody can change the rule, because the work of an agent depends on it. */
-export type ToolSpec = { offered: Offered; setting: Setting | null } & (
+export type ToolSpec = {
+  offered: Offered;
+  setting: Setting | null;
+  /** The tool whose rule holds for this one too. */
+  follows?: string | undefined;
+} & (
   | {
       effect: "read";
       tool: (context: RunContext, isSwitchedOff: () => Promise<boolean>) => Tool;
@@ -175,9 +180,11 @@ function saved<Input>(
   setting: Setting | null,
   write: (input: Input) => Write | Outside,
   effect: "write" | "outside" = "write",
+  follows?: string,
 ): ToolSpec {
   return {
     effect,
+    follows,
     offered,
     setting,
     tool: tool({ description, inputSchema: input }),
@@ -239,10 +246,12 @@ export const outside = <Input>({
   card,
   run,
   repeats = false,
+  follows,
   ...definition
 }: Definition<Input> & {
   run: (context: Dispatch, input: Input) => Promise<Outcome | null>;
   repeats?: boolean;
+  follows?: string;
 } & (
     | { setting: Setting; card: With<Input, Card | string> }
     | { setting: null; card: null }
@@ -258,6 +267,7 @@ export const outside = <Input>({
       repeats,
     }),
     "outside",
+    follows,
   );
 
 /** Part of how an agent works, so it always runs. */

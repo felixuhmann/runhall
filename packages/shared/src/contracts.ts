@@ -543,6 +543,18 @@ export const commandOutcome = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("unknown"), problem: computerProblem.nullable() }),
 ]);
 export type CommandOutcome = z.infer<typeof commandOutcome>;
+/** How a command stands right now, with the end of its output. */
+export const commandNow = z.object({ outcome: commandOutcome, output: z.string() });
+export type CommandNow = z.infer<typeof commandNow>;
+/** The command that a run waits for, with the end of its output. */
+export const awaitedCommand = z.object({
+  id: z.string(),
+  command: z.string(),
+  output: z.string(),
+  /** As many computers are awake as the server allows. */
+  isWaiting: z.boolean(),
+});
+export type AwaitedCommand = z.infer<typeof awaitedCommand>;
 /** What a call of an agent changed. */
 export const change = z.discriminatedUnion("kind", [
   connectedChange,
@@ -568,6 +580,7 @@ export const change = z.discriminatedUnion("kind", [
   }),
   /** A file that it attached to its answer. */
   z.object({ kind: z.literal("file"), file: threadFile }),
+  z.object({ kind: z.literal("file_failed"), path: z.string() }),
 ]);
 /** What someone sent with their words. */
 const files = z.array(threadFile);
@@ -653,7 +666,13 @@ export const conversationEvent = z.discriminatedUnion("kind", [
     skills: startedSkills,
     files,
   }),
-  z.object({ position, kind: z.literal("stopped"), text: z.string() }),
+  /** `change` is about the command that it waited for. */
+  z.object({
+    position,
+    kind: z.literal("stopped"),
+    text: z.string(),
+    change: change.nullable(),
+  }),
   lesson.extend({ position, kind: z.literal("learned") }),
   undoneLesson.extend({ position, kind: z.literal("undone") }),
 ]);
@@ -678,16 +697,7 @@ export const run = z.object({
   draft: reply
     .extend({
       doing,
-      /** The command that it waits for, with the end of its output. */
-      command: z
-        .object({
-          id: z.string(),
-          command: z.string(),
-          output: z.string(),
-          /** As many computers are awake as the server allows. */
-          isWaiting: z.boolean(),
-        })
-        .nullable(),
+      command: awaitedCommand.nullable(),
     })
     .nullable(),
   /**

@@ -39,6 +39,8 @@ let ana: Person;
 
 beforeAll(async () => {
   [mira, ana] = await Promise.all([person("Mira"), person("Ana")]);
+  // A command that goes on keeps a place of its worker, and these tests have many at once.
+  await work({}, dockerClient(NO_DOCKER));
   await work({}, dockerClient(NO_DOCKER));
 });
 
@@ -54,7 +56,9 @@ async function office() {
 
 /** What people see of the calls that changed something. */
 const changes = ({ events }: Conversation) =>
-  events.flatMap((event) => (event.kind === "result" && event.change ? [event.change] : []));
+  events.flatMap((event) =>
+    event.kind !== "learned" && "change" in event && event.change ? [event.change] : [],
+  );
 const changesOf = async (target: Target) => changes(await untilRun(mira, target, "complete"));
 
 const seen = z.object({
@@ -77,6 +81,18 @@ const untilStarted = (computer: ControlServer, command: string) =>
 
 const attach = (path: string) => ({ name: "attach_file", input: { path } });
 const names = (tools: Array<{ tool: string }>) => tools.map(({ tool }) => tool);
+
+const hand = (task: object) => ({ name: "delegate", input: { tasks: [task] } });
+
+/** Two commands that go on after the answer. */
+async function left() {
+  const its = await office();
+  const target = await its.ask([run("make", 0), run("make more", 0)]);
+  await untilRun(mira, target, "complete");
+  const at = { ...target, commandId: "2-1" };
+  const look = () => mira.ask(endpoints.command, at, null);
+  return { ...its, target, at, look };
+}
 
 describe.concurrent("a command of an agent", () => {
   it("runs on its computer, and the model and the people read what came of it", async () => {
@@ -181,26 +197,53 @@ describe.concurrent("Stop", () => {
       await untilStarted(computer, command);
     }
     computer.write("make", "half\n");
-    await stop(mira, target);
-    const { run: stopped, events } = await read(mira, target);
-    expect(stopped.status).toBe("stopped");
-    expect(events.at(-1)?.kind).toBeDefined();
+    await until(async () => {
+      expect((await read(mira, target)).run.draft?.command?.output).toBe("half\n");
+    });
+    const stopped = await stop(mira, target);
+    expect(stopped.run.status).toBe("stopped");
+    expect(stopped.events.at(-1)).toMatchObject({
+      kind: "stopped",
+      change: { id: "7-1", command: "make", outcome: { kind: "stopped", because: "asked" } },
+    });
+    const position = String(stopped.events.at(-1)?.position);
+    await expect(mira.ask(endpoints.stepResults, { ...target, position }, null)).resolves.toEqual({
+      results: ["half\n"],
+    });
     await until(() => {
       for (const command of ["make early", "make task", "make"]) {
         expect(computer.stateOf(command)).toBe("stopped");
       }
     });
-    await until(async () => {
-      expect(changes(await read(mira, target)).at(-1)).toEqual({
-        kind: "command",
-        id: "7-1",
-        command: "make",
-        outcome: { kind: "stopped", because: "asked" },
-      });
-    });
     expect(computer.stateOf("make other")).toBe("running");
     computer.end("make other");
     await untilRun(mira, other, "complete");
+  });
+
+  it("ends what tasks left running, also when they have finished", async () => {
+    const { computer, ask } = await office();
+    const inner = { title: "Inner", task: steps([run("make inner", 0)]) };
+    const outer = { title: "Outer", task: steps([run("make outer", 0)], [hand(inner)]) };
+    const target = await ask([hand(outer)]);
+    // Each task wakes the one above it, one after the other.
+    await vi.waitFor(
+      async () => {
+        const { run: now, tasks } = await read(mira, target);
+        expect([now.status, ...tasks.map(({ state }) => state)]).toEqual(["complete", "complete"]);
+      },
+      { timeout: 45_000, interval: 100 },
+    );
+    await say(mira, target, steps([run("make")]));
+    await untilStarted(computer, "make");
+    for (const command of ["make outer", "make inner"]) {
+      expect(computer.stateOf(command)).toBe("running");
+    }
+    await stop(mira, target);
+    await until(() => {
+      for (const command of ["make outer", "make inner", "make"]) {
+        expect(computer.stateOf(command)).toBe("stopped");
+      }
+    });
   });
 
   it("holds also when the computer does not answer at first", async () => {
@@ -244,6 +287,51 @@ describe.concurrent("Stop", () => {
   });
 });
 
+describe.concurrent("a command that outlives its run", () => {
+  it("shows how it stands now, and ends alone when a person stops it", async () => {
+    const { computer, target, at, look } = await left();
+    computer.write("make", "half\n");
+    await expect(look()).resolves.toEqual({ outcome: { kind: "running" }, output: "half\n" });
+    const stopped = { outcome: { kind: "stopped", because: "asked" }, output: "half\n" };
+    await expect(mira.ask(endpoints.stopCommand, at, null)).resolves.toEqual(stopped);
+    await expect(look()).resolves.toEqual(stopped);
+    expect(computer.stateOf("make more")).toBe("running");
+    computer.end("make more", 3);
+    await expect(
+      mira.ask(endpoints.command, { ...target, commandId: "2-2" }, null),
+    ).resolves.toEqual({ outcome: { kind: "ended", exitCode: 3 }, output: "" });
+  });
+
+  it("is only for people who see the thread, and only a command", async () => {
+    const { computer, ask, workspaceId, at } = await left();
+    await join(mira, workspaceId, ana);
+    for (const endpoint of [endpoints.command, endpoints.stopCommand]) {
+      expect((await ana.call(endpoint, at, null)).status).toBe(404);
+      const none = { ...at, commandId: "../2-1" };
+      expect((await mira.call(endpoint, none, null)).status).toBe(404);
+    }
+    computer.files.set("a.txt", Buffer.from("a"));
+    const other = await ask([attach("a.txt")]);
+    await untilRun(mira, other, "complete");
+    expect((await mira.call(endpoints.command, { ...other, commandId: "2-1" }, null)).status).toBe(
+      404,
+    );
+    expect(computer.stateOf("make")).toBe("running");
+  });
+
+  it("is unknown once its computer sleeps, and not while the computer is only busy", async () => {
+    const { computer, at, look } = await left();
+    computer.fail(1);
+    expect((await mira.call(endpoints.command, at, null)).status).toBe(500);
+    await expect(look()).resolves.toMatchObject({ outcome: { kind: "running" } });
+    computer.close();
+    await expect(look()).resolves.toEqual({
+      outcome: { kind: "unknown", problem: null },
+      output: "",
+    });
+  });
+});
+
 describe.concurrent("the settings of an agent", () => {
   it("have it ask first, and the card shows the command as it will run", async () => {
     const { computer, workspaceId, ask, setRule } = await office();
@@ -271,15 +359,69 @@ describe.concurrent("the settings of an agent", () => {
     expect(computer.started).toEqual([command]);
   });
 
-  it("switch it off", async () => {
+  it("close the card of an allowed command that Stop ended", async () => {
+    const { computer, workspaceId, ask, setRule } = await office();
+    await setRule("run_command", "ask");
+    const target = await ask([run("make")]);
+    const { requests } = await untilRun(mira, target, "complete");
+    const place = { workspaceId, requestId: requests[0]?.id ?? "" };
+    await mira.ask(endpoints.decide, place, { decision: "allow", allowance: "once" });
+    await untilStarted(computer, "make");
+    computer.write("make", "half");
+    await until(async () => {
+      expect((await read(mira, target)).run.draft?.command?.output).toBe("half");
+    });
+    const { requests: cards } = await stop(mira, target);
+    expect(cards).toMatchObject([{ state: "allowed", isDone: true, result: "half" }]);
+    await until(() => expect(computer.stateOf("make")).toBe("stopped"));
+    await say(mira, target, "Go on");
+    await untilRun(mira, target, "complete");
+    expect(computer.started).toEqual(["make"]);
+  });
+
+  it("finish an allowed command also when its output is no text", async () => {
     const { computer, ask, setRule } = await office();
+    await setRule("run_command", "ask");
+    const target = await ask([run("make")]);
+    const { requests } = await untilRun(mira, target, "complete");
+    const place = { workspaceId: target.workspaceId, requestId: requests[0]?.id ?? "" };
+    await mira.ask(endpoints.decide, place, { decision: "allow", allowance: "once" });
+    await untilStarted(computer, "make");
+    computer.write("make", "a\0b\uD800");
+    computer.end("make");
+    await until(async () => {
+      const [card] = (await read(mira, target)).requests;
+      expect(card).toMatchObject({ state: "allowed", isDone: true });
+      expect(card?.result).toMatch(/^ab.$/u);
+    });
+    await untilRun(mira, target, "complete");
+  });
+
+  it("switch it off, and the tools that look at a command with it", async () => {
+    const { computer, ask, setRule } = await office();
+    const target = await ask([run("make", 0)]);
+    await untilRun(mira, target, "complete");
     await setRule("run_command", "off");
     await setRule("attach_file", "off");
-    const target = await ask([run("echo hi"), attach("a.txt")]);
-    for (const told of await toldIn(target)) {
-      expect(told).not.toContain("Exit code");
+    const { length } = computer.asked;
+    const input = { id: "2-1" };
+    const calls = [
+      run("echo hi"),
+      attach("a.txt"),
+      { name: "check_command", input },
+      { name: "stop_command", input },
+    ];
+    const other = steps(calls);
+    await say(mira, target, other);
+    await untilRun(mira, target, "complete");
+    const { body } = requestsAbout(JSON.stringify(other).slice(1, -1)).at(-1) ?? {};
+    const { messages } = seen.parse(body);
+    const told = messages.slice(-calls.length).map(({ content }) => content);
+    for (const [index, { name }] of calls.entries()) {
+      expect(String(told[index])).toContain(`unavailable tool '${name}'`);
     }
-    expect(computer.asked).toEqual([]);
+    expect(computer.asked).toHaveLength(length);
+    computer.end("make");
   });
 
   it("refuse a command with characters that nobody sees", async () => {
@@ -312,7 +454,7 @@ describe.concurrent("a file that an agent attaches", () => {
     computer.files.set("report.csv", Buffer.from("a,b"));
     const target = await ask([attach("report.csv"), attach("report.csv"), attach("nothing.csv")]);
     const [first, second, ...rest] = await changesOf(target);
-    expect(rest).toEqual([]);
+    expect(rest).toEqual([{ kind: "file_failed", path: "nothing.csv" }]);
     if (first?.kind !== "file" || second?.kind !== "file") {
       throw new Error("There is no file");
     }

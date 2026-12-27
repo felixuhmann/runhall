@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
-import { z } from "zod";
 import type { SentFile } from "../domain/file.ts";
 import { openCalls, readEvent, tokensOf, wordsIn } from "../domain/run.ts";
 import { actorFields, nameOf } from "./actor-records.ts";
@@ -14,6 +13,7 @@ import { pickedModel, unlessModelRemoved } from "./picked-model.ts";
 import type { PickedModel } from "./picked-model.ts";
 import type { LookBack, Queue } from "./queue.ts";
 import type { skillRecords } from "./skill-records.ts";
+import { storable, storableText } from "./storable.ts";
 import { threadRecords } from "./thread-records.ts";
 
 export interface RunKey {
@@ -73,25 +73,6 @@ const readable = (
 };
 
 type RunStatus = Prisma.RunModel["status"];
-
-const storableText = (text: string) => text.replaceAll("\0", "").toWellFormed();
-
-/** PostgreSQL stores neither NUL nor halves of characters, and a model can send both. */
-const storable = (content: object) =>
-  z.record(z.string(), z.json()).parse(
-    JSON.parse(
-      JSON.stringify(content, (_, part: unknown) => {
-        if (typeof part === "string") {
-          return storableText(part);
-        }
-        return typeof part === "object" && part !== null && !Array.isArray(part)
-          ? Object.fromEntries(
-              Object.entries(part).map(([name, value]) => [storableText(name), value]),
-            )
-          : part;
-      }),
-    ),
-  );
 
 /** What people add to a thread, which wakes it for everyone. An agent can write the same. */
 const WAKING = new Set<RunEvent["kind"]>(["question", "message", "note", "continued"]);
@@ -209,9 +190,10 @@ export function runRecords(
         requestId: string;
         handOffs: number;
         forId: string;
+        awaited: Draft["command"];
       }>
     >`
-      SELECT "id", "status"::text, "reason", "claim", request_id AS "requestId", hand_offs AS "handOffs", for_id AS "forId" FROM "run"
+      SELECT "id", "status"::text, "reason", "claim", request_id AS "requestId", hand_offs AS "handOffs", for_id AS "forId", "draft"->'command' AS "awaited" FROM "run"
       WHERE "workspace_id" = ${workspaceId}::uuid AND "conversation_id" = ${conversationId}::uuid
       ORDER BY "created_at" ${which === "first" ? Prisma.sql`ASC` : Prisma.sql`DESC`} LIMIT 1
       FOR UPDATE`;
@@ -441,24 +423,6 @@ export function runRecords(
       return event?.kind === "step"
         ? openCalls(event.content.messages).find((it) => it.call === call)
         : undefined;
-    },
-
-    /** Whether a call that was sent still has no answer. */
-    isAwaited: async (conversationId: string) => {
-      const [found] = await tx.$queryRaw<Array<{ isAwaited: boolean }>>`
-        SELECT EXISTS (
-          SELECT 1 FROM "event" s
-          WHERE s."workspace_id" = ${workspaceId}::uuid AND s."conversation_id" = ${conversationId}::uuid
-            AND s."kind" = 'sent'
-            AND NOT EXISTS (
-              SELECT 1 FROM "event" a
-              WHERE a."workspace_id" = s."workspace_id" AND a."conversation_id" = s."conversation_id"
-                AND a."position" > s."position" AND a."kind" IN ('result', 'made')
-                AND a."content"->'step' = s."content"->'step'
-                AND a."content"->'toolCallId' = s."content"->'toolCallId'
-            )
-        ) AS "isAwaited"`;
-      return found?.isAwaited ?? false;
     },
 
     /** The cards that were decided or closed after this position. */
@@ -970,8 +934,10 @@ export function runRecords(
       from: ReadonlyArray<RunStatus> = ["queued", "running"],
     ) => {
       await keepWorkspace();
-      const [run] = await tx.$queryRaw<Array<{ status: string; text: string | null }>>`
-        SELECT "status"::text, "draft"->>'text' AS "text" FROM "run"
+      const [run] = await tx.$queryRaw<
+        Array<{ status: string; text: string | null; command: Draft["command"] }>
+      >`
+        SELECT "status"::text, "draft"->>'text' AS "text", "draft"->'command' AS "command" FROM "run"
         WHERE "workspace_id" = ${workspaceId}::uuid AND "conversation_id" = ${conversationId}::uuid
           AND "id" = ${runId}::uuid AND "status"::text = ANY(${from})
         FOR UPDATE`;
@@ -988,8 +954,10 @@ export function runRecords(
         },
       });
       await threads.rest(conversationId, runId);
-      if (run.text) {
-        await append({ conversationId, runId }, { kind: "stopped", content: { text: run.text } });
+      const { text, command } = run;
+      if (text || command) {
+        const content = { text: text ?? "", command };
+        await append({ conversationId, runId }, { kind: "stopped", content });
       }
     },
   };

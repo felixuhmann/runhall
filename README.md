@@ -27,7 +27,28 @@ Agents get computers of their own once you have built their image with `pnpm run
 | Killed workers     | `pnpm run test:crashes`  | Yes             |
 | Agent computers    | `pnpm run test:computer` | Yes             |
 
-`test:computer` builds the image of [an agent’s computer](docs/architecture/agents.md#the-computer) from `packages/computer`, starts containers of it and removes them again. Database and browser tests recreate their own databases, named `runhall_test…`, and leave your data alone. Browser tests need Chromium once, with `pnpm exec playwright install chromium`. On a public server, sign up before anyone else can reach it. An installation outside this setup runs the API, `apps/api/src/index.ts`, and at least one worker, `apps/api/src/worker.ts`, with the same environment. More workers share the questions and tasks, and one that stops hands its work to another. It needs the variables in [.env.example](.env.example), including a mail server.
+`test:computer` builds the image of [an agent’s computer](docs/architecture/agents.md#the-computer) from `packages/computer`, starts containers of it and removes them again. Database and browser tests recreate their own databases, named `runhall_test…`, and leave your data alone. Browser tests need Chromium once, with `pnpm exec playwright install chromium`. On a public server, sign up before anyone else can reach it. An installation outside this setup runs the API, `apps/api/src/index.ts`, and at least one worker, `apps/api/src/worker.ts`, with the same environment. More workers share the questions and tasks, and one that stops hands its work to another. With computers for agents they all run on [one machine](#host-computers). It needs the variables in [.env.example](.env.example), including a mail server.
+
+## Host computers
+
+Set `DOCKER_SOCKET` and `COMPUTER_IMAGE` for the API and every worker. All of them and Docker must run on one machine, because they reach a computer on a port of 127.0.0.1. After a new image, each computer gets a new container the next time it wakes up and keeps its home folder. Software outside of it is gone until `~/setup.sh` installs it again.
+
+The home folders are Docker volumes named `runhall-<ID>`. A backup of PostgreSQL does not hold them, and without them every computer says that its files are gone. Back up each one while its container is stopped, together with its labels:
+
+```sh
+docker volume ls --quiet --filter label=runhall.installation
+docker volume inspect --format '{{json .Labels}}' runhall-<ID> > runhall-<ID>.json
+docker run --rm --volume runhall-<ID>:/from:ro --volume "$PWD":/to debian:13-slim \
+  tar --create --gzip --numeric-owner --file /to/runhall-<ID>.tar.gz --directory /from .
+```
+
+To restore one, create the volume with the same name and both labels before the worker starts, and unpack the file into it. PostgreSQL has to come from the same time, and `ENCRYPTION_KEY` has to be the same.
+
+```sh
+docker volume create --label runhall.installation=<value> --label runhall.computer=<ID> runhall-<ID>
+docker run --rm --volume runhall-<ID>:/to --volume "$PWD":/from:ro debian:13-slim \
+  tar --extract --gzip --numeric-owner --file /from/runhall-<ID>.tar.gz --directory /to
+```
 
 ## Connect tools
 

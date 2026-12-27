@@ -526,32 +526,16 @@ export async function continueTask(
   });
 }
 
-/** Milliseconds for a call that is out, such as a command, to come back with what it did. */
-const LAST_ANSWER_MS = 3000;
-
-export async function stopRun(
+export function stopRun(
   { database }: Runtime,
   actor: Actor,
   { workspaceId, conversationId }: Target,
   { runId }: StopInput,
 ): Promise<Conversation> {
-  const request = { userId: actor.id, workspaceId };
-  await enter(database, { ...request, lock: true }, ({ records }) =>
-    stopTree(records, conversationId, runId),
-  );
-  // Nobody follows a thread that has ended, so whoever stopped it gets the last answer from here.
-  const until = Date.now() + LAST_ANSWER_MS;
-  for (;;) {
-    const stopped = await enter(database, { ...request, lock: "shared" }, async ({ records }) =>
-      Date.now() < until && (await records.runs.isAwaited(conversationId))
-        ? null
-        : describe(records, conversationId),
-    );
-    if (stopped) {
-      return stopped;
-    }
-    await sleep(POLL_MS);
-  }
+  return enter(database, { userId: actor.id, workspaceId, lock: true }, async ({ records }) => {
+    await stopTree(records, conversationId, runId);
+    return describe(records, conversationId);
+  });
 }
 
 /**

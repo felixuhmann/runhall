@@ -181,6 +181,17 @@ export const stepResultsQuery = (workspaceId: string, conversationId: string, po
     staleTime: Infinity,
   });
 
+const COMMAND_POLL_MS = 2000;
+/** How a command stands that its agent no longer waits for. Asks again until it has ended. */
+export const commandQuery = (workspaceId: string, conversationId: string, commandId: string) =>
+  queryOptions({
+    queryKey: [...workspaceKey(workspaceId), "command", conversationId, commandId],
+    queryFn: ({ signal }) =>
+      call(endpoints.command, { workspaceId, conversationId, commandId }, null, signal),
+    refetchInterval: ({ state }) =>
+      state.data?.outcome.kind === "running" ? COMMAND_POLL_MS : false,
+  });
+
 /** Never changes, so that people decide about what they saw. */
 export const requestContentQuery = (workspaceId: string, requestId: string) =>
   queryOptions({
