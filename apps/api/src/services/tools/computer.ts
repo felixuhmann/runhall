@@ -158,7 +158,7 @@ export const computerTools = {
       about: "Puts files from its computer below its answer.",
     },
     description:
-      "Attaches a file from your computer to your answer, up to 25 MB. The path starts in your home folder or with /. Say in your answer what it is.",
+      "Attaches a file from your computer to your answer, up to 25 MB. A path starts in this thread's folder, like a command. Say in your answer what it is.",
     input: z.object({ path: z.string().min(1).max(4000).regex(visible) }),
     repeats: true,
     card: async (_, { path }) => ({

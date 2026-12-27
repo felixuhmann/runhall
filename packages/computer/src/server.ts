@@ -165,6 +165,9 @@ app.delete("/runs/:run", async (c) => {
 app.get("/files", async (c) => {
   const path = atHome(fileQuery.parse(c.req.query()).path);
   const file = await stat(path).catch(() => null);
+  if (file?.isDirectory()) {
+    throw new Problem("invalid", "This is a folder. Pack it into one file first.");
+  }
   if (!file?.isFile()) {
     throw new Problem("not_found", "There is no file at " + path);
   }

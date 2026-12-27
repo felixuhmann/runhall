@@ -16,6 +16,7 @@ import {
   person,
   pickModel,
   read,
+  requestsAbout,
   stop,
   stored,
   unrestricted,
@@ -93,22 +94,31 @@ describe("an agent with a computer", () => {
             String.raw`wc -l < inputs/*/sales.csv > lines.txt && cat lines.txt; printf '\e[31mred\e[0m'`,
           ),
         ],
-        [{ name: "attach_file", input: { path: "threads" } }, run("pwd")],
-        [run("cp lines.txt ~/lines.txt")],
-        [{ name: "attach_file", input: { path: "lines.txt" } }],
+        [run("cp lines.txt ~/copy.txt && pwd")],
+        ["lines.txt", "~/copy.txt", "inputs", "~"].map((path) => ({
+          name: "attach_file",
+          input: { path },
+        })),
       ],
       [sent.id],
     );
     const thread = await untilRun(mira, target, "complete");
     const seen = changes(thread);
-    expect(seen.map(({ kind }) => kind)).toEqual(["command", "command", "command", "file"]);
-    for (const change of seen.slice(0, 3)) {
-      expect(change).toMatchObject({ outcome: { kind: "ended", exitCode: 0 } });
-    }
+    const ended = { kind: "command", outcome: { kind: "ended", exitCode: 0 } };
+    expect(seen).toMatchObject([
+      ended,
+      ended,
+      { kind: "file", file: { name: "lines.txt" } },
+      { kind: "file", file: { name: "copy.txt" } },
+      { kind: "file_failed", path: "inputs" },
+      { kind: "file_failed", path: "~" },
+    ]);
+    const told = JSON.stringify(requestsAbout(target.conversationId).at(-1)?.body);
+    expect(told.split("This is a folder.")).toHaveLength(3);
     const position = String(thread.events.find(({ kind }) => kind === "result")?.position);
     const { results } = await mira.ask(endpoints.stepResults, { ...target, position }, null);
     expect(results).toEqual(["2\nred"]);
-    const file = seen.at(-1);
+    const file = seen[2];
     if (file?.kind !== "file") {
       throw new Error("There is no file");
     }

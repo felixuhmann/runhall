@@ -51,7 +51,8 @@ it.each([
     await held;
     await first.end("SIGKILL");
     await expect(kinds()).resolves.toEqual(["sent"]);
-    await startWorkerProcess();
+    // Both look for what the first one left.
+    await Promise.all([startWorkerProcess(), startWorkerProcess()]);
     await vi.waitFor(() => expect(computer.started).toEqual(["make"]), 60_000);
     computer.write("make", "done\n");
     computer.end("make");
@@ -77,7 +78,7 @@ it("a worker that dies after it attached a file leaves one file", { timeout: 90_
     const target = await db.$transaction(
       async (tx) => {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(4900)`;
-        const asked = await ask([{ name: "attach_file", input: { path: "report.csv" } }]);
+        const asked = await ask([{ name: "attach_file", input: { path: "~/report.csv" } }]);
         await vi.waitFor(() => untilBlocked(tx), 30_000);
         expect((await stored(workspaceId)).files).toHaveLength(1);
         await first.end("SIGKILL");

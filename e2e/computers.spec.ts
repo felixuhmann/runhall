@@ -291,7 +291,7 @@ test("an agent works with a file, gives one back, and finds its own again after 
   await say(
     steps(
       [run("sort -r inputs/*/sales.csv | tee ~/sorted.csv")],
-      [{ name: "attach_file", input: { path: "sorted.csv" } }],
+      [{ name: "attach_file", input: { path: "~/sorted.csv" } }],
     ),
   );
   await mira.waitForURL(/\/threads\/[^/]+$/u);

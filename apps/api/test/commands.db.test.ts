@@ -311,7 +311,7 @@ describe.concurrent("a command that outlives its run", () => {
       expect((await mira.call(endpoint, none, null)).status).toBe(404);
     }
     computer.files.set("a.txt", Buffer.from("a"));
-    const other = await ask([attach("a.txt")]);
+    const other = await ask([attach("~/a.txt")]);
     await untilRun(mira, other, "complete");
     expect((await mira.call(endpoints.command, { ...other, commandId: "2-1" }, null)).status).toBe(
       404,
@@ -387,7 +387,7 @@ describe.concurrent("the settings of an agent", () => {
     const place = { workspaceId: target.workspaceId, requestId: requests[0]?.id ?? "" };
     await mira.ask(endpoints.decide, place, { decision: "allow", allowance: "once" });
     await untilStarted(computer, "make");
-    computer.write("make", "a\0b\uD800");
+    computer.write("make", "a\0\u0007b\uD800");
     computer.end("make");
     await until(async () => {
       const [card] = (await read(mira, target)).requests;
@@ -452,7 +452,8 @@ describe.concurrent("a file that an agent attaches", () => {
   it("stands below its answer, and everyone in the thread can download it", async () => {
     const { computer, workspaceId, ask } = await office();
     computer.files.set("report.csv", Buffer.from("a,b"));
-    const target = await ask([attach("report.csv"), attach("report.csv"), attach("nothing.csv")]);
+    const paths = ["~/report.csv", "~/report.csv", "nothing.csv"];
+    const target = await ask(paths.map(attach));
     const [first, second, ...rest] = await changesOf(target);
     expect(rest).toEqual([{ kind: "file_failed", path: "nothing.csv" }]);
     if (first?.kind !== "file" || second?.kind !== "file") {
@@ -465,8 +466,71 @@ describe.concurrent("a file that an agent attaches", () => {
     await expect(toldIn(target)).resolves.toEqual([
       "Attached as report.csv. People see it below your answer.",
       "Attached as report 2.csv. People see it below your answer.",
-      "No file nothing.csv.",
+      `No file threads/${target.conversationId}/nothing.csv.`,
     ]);
+  });
+
+  it("is only for people who see the thread, also when a task attached it", async () => {
+    const { computer, workspaceId, model } = await office();
+    await join(mira, workspaceId, ana);
+    const [agentId, roleId] = [randomUUID(), randomUUID()];
+    const setPeople = (...people: Array<Person>) =>
+      mira.ask(
+        endpoints.saveReadRole,
+        { workspaceId, roleId },
+        { name: "Finance", unrestricted: false, memberIds: people.map(({ id }) => id) },
+      );
+    await setPeople(mira, ana);
+    await mira.ask(
+      endpoints.createAgent,
+      { workspaceId, agentId },
+      {
+        name: "Finance desk",
+        face: "🧾",
+        instructions: "Help.",
+        skillIds: [],
+        model,
+        access: { kind: "public", reads: [roleId], edits: [] },
+      },
+    );
+    await giveComputer({ workspaceId, agentId, userId: null }, computer.port);
+    computer.files.set("report.csv", Buffer.from("a,b"));
+    const task = { title: "Report", task: steps([attach("~/report.csv")]) };
+    const question = steps([hand(task)]);
+    const onlyMe = await askNew(ana, workspaceId, question, agentId);
+    const shared = { workspaceId, conversationId: randomUUID() };
+    await ana.ask(endpoints.ask, shared, {
+      agentId,
+      shared: true,
+      question,
+      skills: [],
+      files: [],
+    });
+    const fileOf = async (target: Target) => {
+      await until(async () => {
+        expect((await read(ana, target)).tasks).toMatchObject([{ state: "complete" }]);
+      });
+      const [task] = (await read(ana, target)).tasks;
+      const below = { workspaceId, conversationId: task?.conversationId ?? "" };
+      const [change] = changes(await read(ana, below));
+      if (change?.kind !== "file") {
+        throw new Error("There is no file");
+      }
+      return change.file.id;
+    };
+    const files = [await fileOf(onlyMe), await fileOf(shared)];
+    const statuses = (who: Person) =>
+      Promise.all(
+        files.map(
+          async (fileId) =>
+            (await who.call(endpoints.downloadFile, { workspaceId, fileId }, null)).status,
+        ),
+      );
+    await expect(statuses(ana)).resolves.toEqual([200, 200]);
+    await expect(statuses(mira)).resolves.toEqual([404, 200]);
+    await setPeople(mira);
+    await expect(statuses(ana)).resolves.toEqual([404, 404]);
+    await expect(statuses(mira)).resolves.toEqual([404, 200]);
   });
 });
 

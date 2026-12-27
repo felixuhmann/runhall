@@ -41,6 +41,10 @@ describe("the output of a command", () => {
     expect(output(Buffer.alloc(30_000, 0xff))).toBe("\uFFFD".repeat(30_000));
   });
 
+  it("has no character that nobody can see, except tabs and new lines", () => {
+    expect(output("a\0b\u0007\tc\u0085\nd\u007F")).toBe("ab\tc\nd");
+  });
+
   it("reads as a terminal shows it in the end", () => {
     const colours = "\u001B[32mok\u001B[0m\r\n10%\r55%\r100%\ndone\r\n";
     expect(output(colours)).toBe("ok\n100%\ndone\n");

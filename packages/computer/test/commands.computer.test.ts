@@ -371,7 +371,9 @@ describe.concurrent("commands and files", () => {
       "stat -c %U ~/threads ~/threads/a ~/threads/a/*; ls ~/threads/a",
     );
     expect(owners.output).toBe("agent\nagent\nagent\nÜbersicht 1.bin\n");
-    expect((await computer.call("GET", "/files?path=threads")).status).toBe(404);
+    const folder = await computer.call("GET", "/files?path=threads");
+    expect([folder.status, await folder.text()]).toEqual([400, expect.stringContaining("folder")]);
+    expect((await computer.call("GET", "/files?path=nothing")).status).toBe(404);
     expect((await computer.call("PUT", "/files?path=/tmp/a&overwrite=true", bytes)).status).toBe(
       400,
     );

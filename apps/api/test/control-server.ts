@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { createServer } from "node:http";
+import { normalize } from "node:path/posix";
 import { buffer } from "node:stream/consumers";
 import { setTimeout as sleep } from "node:timers/promises";
 import { ANSWER_HEADER, newCommand, outputQuery } from "@company/computer";
@@ -50,7 +51,7 @@ export async function controlServer() {
     const key = `${run} ${id}`;
     const stop = { state: "stopped", because: "asked", milliseconds: 1 } as const;
     if (kind === "files") {
-      const path = url.searchParams.get("path") ?? "";
+      const path = normalize(url.searchParams.get("path") ?? "");
       if (method === "PUT") {
         files.set(path, body);
         return [204, null];

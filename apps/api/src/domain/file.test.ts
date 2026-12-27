@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { downloadHeader, filesText, freeName, safeName } from "./file.ts";
+import { downloadHeader, filesText, freeName, pathIn, safeName } from "./file.ts";
 
 describe("the name of a file", () => {
   it.each([
@@ -40,6 +40,11 @@ describe("the name of a file", () => {
       `attachment; filename="Geh_lter _1_.csv"; filename*=UTF-8''Geh%C3%A4lter%20%281%29.csv`,
     );
   });
+});
+
+it("finds a file where a command of the thread would", () => {
+  const found = ["a b.csv", "/etc/hosts", "~/a.csv", "~", "~a"].map((path) => pathIn("7", path));
+  expect(found).toEqual(["threads/7/a b.csv", "/etc/hosts", "./a.csv", ".", "threads/7/~a"]);
 });
 
 it("tells the model which files came with a message, and where they are", () => {

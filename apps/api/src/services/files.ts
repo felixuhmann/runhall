@@ -1,7 +1,7 @@
 import { FILE_SIZE_LIMIT } from "@company/shared";
 import type { ThreadFile } from "@company/shared";
 import { whyOffText } from "../domain/computer.ts";
-import { downloadHeader, freeName, safeName } from "../domain/file.ts";
+import { downloadHeader, freeName, pathIn, safeName } from "../domain/file.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { inThread, placeOf } from "./computer-host.ts";
 import type { AgentThread, Host } from "./computer-host.ts";
@@ -105,7 +105,7 @@ export async function attachFile(
   signal: AbortSignal,
 ): Promise<{ file: ThreadFile } | { refused: string }> {
   const { agentId, conversationId } = thread;
-  const query = new URLSearchParams({ path }).toString();
+  const query = new URLSearchParams({ path: pathIn(conversationId, path) }).toString();
   const request = { method: "GET", path: "/files?" + query } as const;
   const reached = await reach(host, placeOf(thread), request, signal);
   if ("off" in reached) {

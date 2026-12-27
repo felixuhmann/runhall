@@ -96,13 +96,17 @@ export const LATEST = 2000;
 
 type Part = Pick<CommandOutput, "output" | "next" | "size">;
 
-/** As a terminal shows it in the end: without colours, and only the last state of a progress bar. */
+/**
+ * As a terminal shows it in the end: without colours, and only the last state of a progress bar.
+ * Every output passes here, so no character that nobody can see gets any further.
+ */
 export const plain = (output: string) =>
   stripVTControlCharacters(output)
     .replaceAll("\r\n", "\n")
     .split("\n")
     .map((line) => line.slice(line.lastIndexOf("\r", line.length - 2) + 1))
-    .join("\n");
+    .join("\n")
+    .replaceAll(/[^\P{Cc}\t\n]/gu, "");
 
 /**
  * Shortens a long output. `start` is the log from its beginning and `end` its last bytes. Bytes that
