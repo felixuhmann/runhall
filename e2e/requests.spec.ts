@@ -155,7 +155,7 @@ test("what was allowed for a thread or always holds until someone chooses Ask ag
   await expect(reports).toHaveCount(1, { timeout: 25_000 });
   await write(ana, handOver("Check two."));
   await expect(reports).toHaveCount(2, { timeout: 25_000 });
-  await expect(ana.getByRole("heading", { name: "Worked with 1 agent" })).toHaveCount(2);
+  await expect(ana.getByRole("heading", { name: "Worked on 1 task" })).toHaveCount(2);
   await expect(card).toHaveCount(1);
   await mira.reload();
   await expect(mira.getByText(/^Allowed by Ana Rivera in one thread/u)).toBeVisible();
