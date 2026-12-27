@@ -95,8 +95,11 @@ export function lookupOf(
     : null;
 }
 
-/** What a call did to a page. Null for calls that do something else. */
+/** What a call did to a page or a thread. Null for calls that do something else. */
 export function writtenBy({ tool, output }: { tool: string; output: unknown }): Change | null {
+  if (tool === "organize_thread") {
+    return typeof output === "string" ? { kind: "organized", text: output } : null;
+  }
   if (tool !== "write_page" && tool !== "edit_page") {
     return null;
   }
