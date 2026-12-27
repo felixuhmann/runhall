@@ -311,9 +311,13 @@ async function answerTakeovers(records: WorkspaceRecords, conversationId: string
     return;
   }
   let resumed: RunKey | undefined;
-  for (const { id: requestId, step, call, tool } of await records.requests.takeovers(
-    conversationId,
-  )) {
+  for (const {
+    id: requestId,
+    step,
+    call,
+    tool,
+    runId: askedIn,
+  } of await records.requests.takeovers(conversationId)) {
     if (!(await records.requests.decide(requestId, by, { state: "answered", answers: [] }))) {
       continue;
     }
@@ -326,7 +330,7 @@ async function answerTakeovers(records: WorkspaceRecords, conversationId: string
     } else {
       const forId = await records.requests.forId(requestId);
       resumed = await transition(records, conversationId, () =>
-        resume(records, latest, { conversationId, forId, by }, event),
+        resume(records, latest, { conversationId, askedIn, forId, by }, event),
       );
     }
   }

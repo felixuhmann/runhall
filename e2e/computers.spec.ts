@@ -374,6 +374,12 @@ python3 -m http.server 8808 --bind 127.0.0.1`;
   await mira.waitForURL(/\/threads\/[^/]+$/u);
   await expect(openComputer(mira)).toBeVisible({ timeout: 60_000 });
   await ana.goto(mira.url());
+  await mira.goto(workspace + "/inbox");
+  await openComputer(mira).click();
+  await expect(mira.getByRole("complementary", { name: "Payroll’s computer" })).toContainText(
+    "Only me threads",
+  );
+  await mira.getByRole("link", { name: "Open thread" }).click();
   await openComputer(ana).click();
   const watch = ana.getByRole("complementary", { name: "Payroll’s computer" });
   await expect(watch).toContainText("Only me threads");

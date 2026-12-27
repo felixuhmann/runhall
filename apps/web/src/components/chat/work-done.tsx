@@ -375,7 +375,7 @@ function ChangeLine({
   if (change.kind === "browser") {
     return (
       <Opens icon={Monitor} label={change.title}>
-        <StepResult position={position} place={0} plain />
+        <StepResult position={position} place={0} isOutput />
       </Opens>
     );
   }
@@ -433,7 +433,7 @@ function StepResult({
   position: number;
   place: number;
   status?: Extract<Change, { kind: "connected" }>["status"];
-  /** What a command wrote, which is no Markdown. */
+  /** Plain text from a command or a browser page. */
   isOutput?: boolean;
 }) {
   const { workspace } = useShell();

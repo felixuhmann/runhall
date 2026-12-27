@@ -30,8 +30,16 @@ export function nextPath(
 }
 
 /** What a card wants, in words that never hold anything from a page. */
-export const wants = ({ agent, kind }: Pick<RequestCard, "agent" | "kind">) =>
-  kind === "question" ? `${agent.name} asks you something` : `${agent.name} needs your permission`;
+export function wants({ agent, kind }: Pick<RequestCard, "agent" | "kind">) {
+  switch (kind) {
+    case "takeover":
+      return `${agent.name} asks you to take over`;
+    case "question":
+      return `${agent.name} asks you something`;
+    case "approval":
+      return `${agent.name} needs your permission`;
+  }
+}
 
 /** The note after a decision, and how much is left. */
 export function describeDecision({ state }: Pick<RequestCard, "state">, left: number) {

@@ -132,7 +132,8 @@ export function requestRecords(tx: Transaction, workspaceId: string) {
           state: "open",
           kind: "takeover",
         },
-        select: { id: true, step: true, call: true, tool: true },
+        select: { id: true, step: true, call: true, tool: true, runId: true },
+        orderBy: { step: "desc" },
       }),
 
     isOpen: async (conversationId: string) =>

@@ -6,10 +6,8 @@ import { isNobody, sendTo } from "../computer-client.ts";
 import { placeOf, wake } from "../computer-host.ts";
 import { reach, refusalIn } from "../computer-work.ts";
 import { onComputer, placeIn } from "./computer.ts";
-import { asks, outside } from "./tool.ts";
+import { asks, outside, refusal } from "./tool.ts";
 import type { Call, Dispatch, Outcome } from "./tool.ts";
-
-const failed = (output: string): Outcome => ({ output, isDone: false });
 
 /** Only reads may cross a broken connection twice. For input, wake and check the port
  * before writing sent. A broken connection from then on means the result is unknown. */
@@ -23,7 +21,7 @@ export async function contactComputer(
   const place = placeOf(thread);
   const { signal, markSent } = context;
   const finish = async (answer: Response, home: Date) =>
-    answer.ok ? receive(answer, home) : failed(await refusalIn(answer));
+    answer.ok ? receive(answer, home) : refusal(await refusalIn(answer));
   if (!action || action.action === "read" || action.action === "look") {
     if (!(await markSent(null))) {
       return null;
@@ -35,12 +33,12 @@ export async function contactComputer(
       signal,
     );
     return "off" in reached
-      ? failed(whyOffText(reached.off))
+      ? refusal(whyOffText(reached.off))
       : finish(reached.answer, reached.computer.home);
   }
   const computer = await wake(host, place, signal);
   if ("problem" in computer) {
-    return failed(whyOffText(computer.problem));
+    return refusal(whyOffText(computer.problem));
   }
   if (!(await markSent({ computerId: computer.id }))) {
     return null;
@@ -51,7 +49,7 @@ export async function contactComputer(
   const answer = await sendTo(host, computer, "POST", path, { json: action, signal });
   if (isNobody(answer)) {
     await answer.body?.cancel();
-    return failed("The computer went to sleep. Nothing happened. Open the page again.");
+    return refusal("The computer went to sleep. Nothing happened. Open the page again.");
   }
   return finish(answer, computer.home);
 }

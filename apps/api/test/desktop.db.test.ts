@@ -87,12 +87,19 @@ it.each(["removal", "losing a role"])(
         face: "🧮",
         instructions: "Prepare payroll.",
         model,
+        skillIds: [],
         access: { kind: "public", reads: [], edits: [] },
       },
     );
     await giveComputer({ workspaceId, agentId, userId: null }, (await controlServer()).port);
     const thread = { workspaceId, conversationId: randomUUID() };
-    await owner.ask(endpoints.ask, thread, { agentId, shared: true, question: "Start", files: [] });
+    await owner.ask(endpoints.ask, thread, {
+      agentId,
+      shared: true,
+      question: "Start",
+      files: [],
+      skills: [],
+    });
     const socket = watch(other, thread);
     await once(socket, "message");
     const [first, second] = await Promise.all(
