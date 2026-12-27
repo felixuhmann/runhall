@@ -583,5 +583,7 @@ it("changes its note without a card, because others in the thread would read the
     text: "Likes lists",
   });
   await expect(stored(workspaceId)).resolves.toMatchObject({ requests: [] });
-  expect(JSON.stringify(await read(jay, target))).not.toContain("Likes lists");
+  // The question of this test has the words as well.
+  const [, ...seen] = (await read(jay, target)).events;
+  expect(JSON.stringify(seen)).not.toContain("Likes lists");
 });
