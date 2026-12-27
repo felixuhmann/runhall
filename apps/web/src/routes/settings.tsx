@@ -54,10 +54,10 @@ function WorkspaceDetails() {
   const edit = useChange(workspace.id, (input: z.infer<typeof editWorkspaceInput>) =>
     call(endpoints.editWorkspace, { workspaceId: workspace.id }, input),
   );
-  const { name, timeZone, owner, lastEdit } = workspace;
+  const { name, timeZone, issuePrefix, owner, lastEdit } = workspace;
   const form = useForm({
     resolver: zodResolver(editWorkspaceInput),
-    values: { name, timeZone },
+    values: { name, timeZone, issuePrefix },
     resetOptions: { keepDirtyValues: true },
   });
   const { errors } = form.formState;
@@ -69,7 +69,11 @@ function WorkspaceDetails() {
           edit.mutate(input, {
             onSuccess: (saved) => {
               client.setQueryData(workspaceQuery(workspace.id).queryKey, saved);
-              form.reset({ name: saved.name, timeZone: saved.timeZone });
+              form.reset({
+                name: saved.name,
+                timeZone: saved.timeZone,
+                issuePrefix: saved.issuePrefix,
+              });
               toast.success("Changes saved.");
             },
           });
@@ -102,6 +106,28 @@ function WorkspaceDetails() {
                     name="timeZone"
                     render={({ field: { value, onChange } }) => (
                       <TimeZonePicker {...control} value={value} onChange={onChange} />
+                    )}
+                  />
+                )}
+              </FormField>
+              <FormField
+                label="Issue prefix"
+                hint={`Issues are numbered ${issuePrefix}-1, ${issuePrefix}-2 and so on. Links stay the same when you change it.`}
+                error={errors.issuePrefix?.message}
+              >
+                {(control) => (
+                  <Controller
+                    control={form.control}
+                    name="issuePrefix"
+                    render={({ field }) => (
+                      <Input
+                        {...control}
+                        {...field}
+                        autoComplete="off"
+                        onChange={({ target }) => {
+                          field.onChange(target.value.toUpperCase());
+                        }}
+                      />
                     )}
                   />
                 )}

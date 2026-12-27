@@ -144,6 +144,7 @@ export function workspaceRecords(
           id: true,
           name: true,
           timeZone: true,
+          issuePrefix: true,
           ownerId: true,
           owner: { select: { user: { select: { name: true } } } },
         },
@@ -159,7 +160,7 @@ export function workspaceRecords(
     /** Returns false when the ID is taken. */
     create: async (
       ownerId: string,
-      workspace: Pick<Prisma.WorkspaceCreateManyInput, "name" | "timeZone">,
+      workspace: Pick<Prisma.WorkspaceCreateManyInput, "name" | "timeZone" | "issuePrefix">,
     ) => {
       const { count } = await tx.workspace.createMany({
         data: { id: workspaceId, ownerId, ...workspace },
@@ -168,7 +169,7 @@ export function workspaceRecords(
       return count === 1;
     },
 
-    edit: (values: { name?: string; timeZone?: string; ownerId?: string }) =>
+    edit: (values: { name?: string; timeZone?: string; issuePrefix?: string; ownerId?: string }) =>
       tx.workspace.updateMany({ where: { id: workspaceId }, data: values }),
 
     /** Takes everything in the workspace with it. */

@@ -51,7 +51,11 @@ async function team() {
 
 const actions = {
   edit: (actor: Person, workspaceId: string) =>
-    actor.call(endpoints.editWorkspace, { workspaceId }, { name: "New", timeZone: "UTC" }),
+    actor.call(
+      endpoints.editWorkspace,
+      { workspaceId },
+      { name: "New", timeZone: "UTC", issuePrefix: "NEW" },
+    ),
   invite: (actor: Person, workspaceId: string) =>
     actor.call(endpoints.invite, { workspaceId }, { email: newEmail(), role: "member" }),
   resend: (actor: Person, workspaceId: string, invitationId: string) =>
@@ -212,9 +216,9 @@ describe.concurrent("a workspace", () => {
     expect(first).toEqual({
       id: workspaceId,
       name: "Forma",
-
       role: "owner",
       timeZone: "Europe/Vienna",
+      issuePrefix: "FOR",
       owner: { userId: owner.id, name: "Owner" },
       lastEdit: null,
     });
@@ -234,13 +238,22 @@ describe.concurrent("a workspace", () => {
 
   it("shows who last saved its settings", async () => {
     const workspaceId = await team();
-    await owner.ask(endpoints.editWorkspace, { workspaceId }, { name: "One", timeZone: "UTC" });
+    await owner.ask(
+      endpoints.editWorkspace,
+      { workspaceId },
+      { name: "One", timeZone: "UTC", issuePrefix: "ONE" },
+    );
     const saved = await admin.ask(
       endpoints.editWorkspace,
       { workspaceId },
-      { name: "Two", timeZone: "Asia/Tokyo" },
+      { name: "Two", timeZone: "Asia/Tokyo", issuePrefix: "TW2" },
     );
-    expect(saved).toMatchObject({ name: "Two", timeZone: "Asia/Tokyo", lastEdit: { by: "Admin" } });
+    expect(saved).toMatchObject({
+      name: "Two",
+      timeZone: "Asia/Tokyo",
+      issuePrefix: "TW2",
+      lastEdit: { by: "Admin" },
+    });
     await expect(member.ask(endpoints.workspace, { workspaceId }, null)).resolves.toEqual({
       ...saved,
       role: "member",
@@ -251,17 +264,20 @@ describe.concurrent("a workspace", () => {
     const workspaceId = await found(owner);
     const invalid = problem(400, "invalid");
     const path = "/api/workspaces/" + workspaceId;
+    const input = { name: "A", timeZone: "UTC", issuePrefix: "A1" };
+    for (const change of [
+      { name: "" },
+      { timeZone: "Mars/Base" },
+      ...["", "F", "for", "1A", "FORMAS", "FO-"].map((issuePrefix) => ({ issuePrefix })),
+    ]) {
+      await expect(outcome(owner.send("PATCH", path, { ...input, ...change }))).resolves.toEqual(
+        invalid,
+      );
+    }
     await expect(
-      outcome(owner.send("PATCH", path, { name: "", timeZone: "UTC" })),
+      outcome(owner.send("PATCH", path, input, { "content-type": "text/plain" })),
     ).resolves.toEqual(invalid);
-    await expect(
-      outcome(owner.send("PATCH", path, { name: "A", timeZone: "Mars/Base" })),
-    ).resolves.toEqual(invalid);
-    await expect(
-      outcome(
-        owner.send("PATCH", path, { name: "A", timeZone: "UTC" }, { "content-type": "text/plain" }),
-      ),
-    ).resolves.toEqual(invalid);
+    expect((await owner.send("PATCH", path, input)).status).toBe(200);
   });
 });
 

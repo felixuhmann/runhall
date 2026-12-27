@@ -26,6 +26,10 @@ const timeZone = z.string().refine((value) => {
     return false;
   }
 }, "Choose a time zone from the list.");
+/** What stands before the number of an issue, such as FOR in FOR-12. */
+const issuePrefix = z
+  .string()
+  .regex(/^[A-Z][A-Z0-9]{1,4}$/u, "Use 2 to 5 capital letters or digits, a letter first.");
 
 /** Better Auth serves these at /api/auth. It enforces the same password length. */
 export const PASSWORD_LENGTH = { min: 8, max: 128 };
@@ -39,7 +43,7 @@ export const requestResetInput = z.object({ email });
 export const resetPasswordInput = z.object({ newPassword });
 export const personName = z.object({ name });
 export const createWorkspaceInput = z.object({ name, timeZone });
-export const editWorkspaceInput = z.object({ name, timeZone });
+export const editWorkspaceInput = z.object({ name, timeZone, issuePrefix });
 export const inviteInput = z.object({ email, role: memberRole });
 export const changeRoleInput = z.object({ role: memberRole });
 export const transferInput = z.object({ userId: id });
@@ -66,6 +70,7 @@ export const me = z.object({
 export const timeZoneInput = z.object({ timeZone });
 export const workspace = workspaceSummary.extend({
   timeZone: z.string(),
+  issuePrefix: z.string(),
   owner: z.object({ userId: id, name: z.string() }),
   lastEdit: z.object({ by: z.string(), at: instant }).nullable(),
 });

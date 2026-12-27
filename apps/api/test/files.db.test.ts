@@ -111,6 +111,7 @@ describe.concurrent("a file", () => {
           {
             name: "x".repeat(1024 * 1024),
             timeZone: "UTC",
+            issuePrefix: "FOR",
           },
         ),
       ),

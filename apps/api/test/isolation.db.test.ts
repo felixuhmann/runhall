@@ -105,7 +105,7 @@ const inputs = (
       },
     ],
     ["setAgentTools", { base: 1, tools: [] }],
-    ["editWorkspace", { name: "Taken", timeZone: "Europe/Vienna" }],
+    ["editWorkspace", { name: "Taken", timeZone: "Europe/Vienna", issuePrefix: "TAK" }],
     ["transferOwnership", { userId: memberId }],
     ["changeRole", { role: "admin" }],
     ["invite", { email: newEmail(), role: "member" }],
