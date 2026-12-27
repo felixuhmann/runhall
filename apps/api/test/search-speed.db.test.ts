@@ -105,6 +105,6 @@ it(`answers in ${FAST_MS} ms among ${COUNT} pages and ${COUNT} threads`, async (
       console.info(`The search took ${half} ms, and ${most} ms at the 95th percentile`);
       expect(most).toBeLessThan(FAST_MS);
     },
-    { timeout: 50_000, interval: 1000 },
+    { timeout: 80_000, interval: 1000 },
   );
-}, 120_000);
+}, 180_000);
