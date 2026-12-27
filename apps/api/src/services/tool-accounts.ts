@@ -309,11 +309,14 @@ export async function readResource(
 ) {
   const access = { ...target, owner: ownerFor(target.reader) };
   try {
-    const bytes = await withAccount(runtime, access, expected, signal, (server, token) =>
-      readSkillFile(runtime, server, token, signal, file),
-    );
-    await noteAvailability(runtime, access, expected, true);
-    return bytes;
+    return await withAccount(runtime, access, expected, signal, async (server, token) => {
+      const bytes = await readSkillFile(runtime, server, token, signal, file);
+      const row = resolveConnection(server, access.owner);
+      if (row && catalog.parse(row.catalog).skillProblem === away) {
+        await noteAvailability(runtime, access, expected, true);
+      }
+      return bytes;
+    });
   } catch (error) {
     if (isProblem(error) && error.code === "server_unavailable") {
       await noteAvailability(runtime, access, expected, false);

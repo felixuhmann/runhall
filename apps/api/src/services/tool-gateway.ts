@@ -201,9 +201,7 @@ interface Session {
   signal: AbortSignal;
   supportsSkills: boolean;
   redact: (text: string) => string;
-  prepare: (check: Call["beforeSend"]) => void;
   afterSend: (error: unknown) => Outcome;
-  fileLimit: (size: number) => void;
 }
 
 async function session<T>(
@@ -211,6 +209,7 @@ async function session<T>(
   server: Server,
   token: string | null,
   stop: AbortSignal,
+  { beforeSend, resourceLimit = 0 }: { beforeSend?: Call["beforeSend"]; resourceLimit?: number },
   work: (session: Session) => Promise<T>,
 ): Promise<T> {
   const { address } = server;
@@ -242,8 +241,6 @@ async function session<T>(
   const cancel = new AbortController();
   const signal = AbortSignal.any([stop, cancel.signal]);
   let timeout = setTimeout(() => cancel.abort(), runtime.limits.discovery);
-  let beforeSend: Call["beforeSend"] | undefined;
-  let resourceLimit = 0;
   let sent = false;
   let bytes = 0;
   let refused: Refused | undefined;
@@ -271,6 +268,8 @@ async function session<T>(
         }
         signal.throwIfAborted();
         sent = true;
+        clearTimeout(timeout);
+        timeout = setTimeout(() => cancel.abort(), runtime.limits.toolTotal);
         bytes = 0;
       }
       if (method === "resources/read") {
@@ -330,11 +329,6 @@ async function session<T>(
       signal,
       supportsSkills,
       redact,
-      prepare(check) {
-        beforeSend = check;
-        clearTimeout(timeout);
-        timeout = setTimeout(() => cancel.abort(), runtime.limits.toolTotal);
-      },
       afterSend(error) {
         if (!sent || refused?.answer) {
           throw error;
@@ -342,10 +336,6 @@ async function session<T>(
         return (
           answer ?? (ProtocolError.isInstance(error) ? failure(error.message) : unknownOutcome)
         );
-      },
-      fileLimit(size) {
-        // Base64 plus the JSON envelope.
-        resourceLimit = Math.ceil(size / 3) * 4 + 65_536;
       },
     });
     if (refused) {
@@ -398,7 +388,7 @@ export function listCatalog(
   token: string | null,
   stop: AbortSignal,
 ) {
-  return session(runtime, server, token, stop, async (context) => {
+  return session(runtime, server, token, stop, {}, async (context) => {
     const tools = await listTools(context);
     const { client, signal, supportsSkills, redact } = context;
     const listed = supportsSkills
@@ -428,11 +418,12 @@ export function readSkillFile(
     server,
     token,
     stop,
-    async ({ supportsSkills, fileLimit, client, signal, redact }) => {
+    // JSON can encode a single byte as a six-character Unicode escape.
+    { resourceLimit: resource.size * 6 + 65_536 },
+    async ({ supportsSkills, client, signal, redact }) => {
       if (!supportsSkills) {
         throw new Problem("server_unavailable");
       }
-      fileLimit(resource.size);
       const result = await client.readResource({ uri: resource.uri }, { signal });
       const [file] = result.contents;
       if (!file || file.uri !== resource.uri || result.contents.length !== 1) {
@@ -455,42 +446,48 @@ export function callTool(
   stop: AbortSignal,
   call: Call,
 ): Promise<Outcome> {
-  return session<Outcome>(runtime, server, token, stop, async (context) => {
-    const tools = await listTools(context);
-    const { client, signal, redact, prepare, afterSend } = context;
-    const tool = tools.get(call.name);
-    if (!tool || describe(tool).fingerprint !== call.fingerprint) {
-      return { kind: "blocked", text: "Not sent. This tool changed or is no longer available." };
-    }
-    const invalid = invalidInput(schema.parse(tool.inputSchema), call.input);
-    if (invalid) {
-      return { kind: "blocked", text: redact(invalid) };
-    }
-    prepare(call.beforeSend);
-    let last = -1;
-    const idle = new AbortController();
-    const silence = setTimeout(() => idle.abort(), runtime.limits.toolSilence);
-    try {
-      const result = await client.callTool(
-        { name: call.name, arguments: call.input },
-        {
-          signal: AbortSignal.any([signal, idle.signal]),
-          toolDefinition: tool,
-          timeout: runtime.limits.toolTotal,
-          onprogress: ({ progress }) => {
-            if (progress > last) {
-              last = progress;
-              silence.refresh();
-              call.progress?.(progress);
-            }
+  return session<Outcome>(
+    runtime,
+    server,
+    token,
+    stop,
+    { beforeSend: call.beforeSend },
+    async (context) => {
+      const tools = await listTools(context);
+      const { client, signal, redact, afterSend } = context;
+      const tool = tools.get(call.name);
+      if (!tool || describe(tool).fingerprint !== call.fingerprint) {
+        return { kind: "blocked", text: "Not sent. This tool changed or is no longer available." };
+      }
+      const invalid = invalidInput(schema.parse(tool.inputSchema), call.input);
+      if (invalid) {
+        return { kind: "blocked", text: redact(invalid) };
+      }
+      let last = -1;
+      const idle = new AbortController();
+      const silence = setTimeout(() => idle.abort(), runtime.limits.toolSilence);
+      try {
+        const result = await client.callTool(
+          { name: call.name, arguments: call.input },
+          {
+            signal: AbortSignal.any([signal, idle.signal]),
+            toolDefinition: tool,
+            timeout: runtime.limits.toolTotal,
+            onprogress: ({ progress }) => {
+              if (progress > last) {
+                last = progress;
+                silence.refresh();
+                call.progress?.(progress);
+              }
+            },
           },
-        },
-      );
-      return output(result, redact);
-    } catch (error) {
-      return afterSend(error);
-    } finally {
-      clearTimeout(silence);
-    }
-  });
+        );
+        return output(result, redact);
+      } catch (error) {
+        return afterSend(error);
+      } finally {
+        clearTimeout(silence);
+      }
+    },
+  );
 }

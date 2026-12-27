@@ -903,6 +903,18 @@ describe("connected tools in an agent run", () => {
     );
   });
 
+  it("reads JSON-escaped text within the announced file size", async () => {
+    fixture.skills = true;
+    fixture.answer = "escaped";
+    await connect(agent, "agent-key");
+    expect((await run("guide")).result.events.at(-1)).toMatchObject({
+      text: expect.stringContaining("See rates.md for postage.信"),
+    });
+    expect(
+      (await server()).accounts.find((it) => it.owner.kind === "agent")?.skillProblem,
+    ).toBeNull();
+  });
+
   it("bounds a resource reply by its advertised file size even with extra metadata", async () => {
     fixture.skills = true;
     await connect(agent, "agent-key");

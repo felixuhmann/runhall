@@ -41,7 +41,8 @@ export function mailServer() {
     const url = new URL(request.url ?? "/", origin);
     const send = (status: number, body: unknown) => {
       response.writeHead(status, { "content-type": "application/json" });
-      response.end(JSON.stringify(body));
+      const json = JSON.stringify(body);
+      response.end(state.answer === "escaped" ? json.replaceAll("信", String.raw`\u4fe1`) : json);
     };
     const challenge = (status: number, scope = status === 403 ? "mail.send" : "mail.read") => {
       response.setHeader(
@@ -247,7 +248,10 @@ export function mailServer() {
       const root = "skill://mail/" + name + "/";
       const uri = root + "SKILL.md";
       const content = new Map([
-        [uri, `---\nname: ${name}\ndescription: ${description}\n---\nSee rates.md for postage.`],
+        [
+          uri,
+          `---\nname: ${name}\ndescription: ${description}\n---\nSee rates.md for postage.${state.answer === "escaped" ? "信".repeat(70_000) : ""}`,
+        ],
         [root + "rates.md", "Five stamps."],
       ]);
       if (method === "skills/list") {
