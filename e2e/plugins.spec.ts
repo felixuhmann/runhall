@@ -93,3 +93,17 @@ test("an update of a Mine plugin stays Mine and switches nothing on", async ({
   await lookAt(ana, workspace, repo);
   await expect(ana.getByRole("radio", { name: /Mine/u })).toBeChecked();
 });
+
+test("adds a plugin only under Plugins", async ({ solo: { page, workspace } }) => {
+  const repo = newRepo();
+  await publish(page, repo, "office", ["letters"], true);
+  await page.goto(workspace + "/connections/skills/new");
+  await page.getByLabel("Link", { exact: true }).fill("https://github.com/" + repo);
+  await page.getByRole("button", { name: "Show skills" }).click();
+  await expect(page.getByText("This is a whole plugin")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Install/u })).toHaveCount(0);
+  await page.getByRole("link", { name: "Add it as a plugin" }).click();
+  await expect(page.getByRole("heading", { name: "Add plugin" })).toBeVisible();
+  await expect(page.getByLabel("Link", { exact: true })).toHaveValue("https://github.com/" + repo);
+  await expect(page.getByRole("switch", { name: "Add server Mail" })).toBeVisible();
+});

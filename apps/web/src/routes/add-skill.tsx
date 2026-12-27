@@ -115,19 +115,22 @@ function Found({ look, isPlugin }: Kind & { look: ReturnType<typeof usePreview> 
       : preview?.gitHub
         ? { kind: "github", ...preview.gitHub }
         : null;
-  if (isPlugin && preview && !preview.plugin) {
+  if (preview && isPlugin !== (preview.plugin !== null)) {
+    const list = isPlugin ? skillsPath(workspace.id) : pluginsPath(workspace.id);
     return (
       <ErrorText>
-        There is no plugin.json here, so this is not a plugin.{" "}
+        {isPlugin
+          ? "There is no plugin.json here, so this is not a plugin."
+          : "This is a whole plugin, with a plugin.json."}{" "}
         <Link
           to={
-            skillsPath(workspace.id) +
+            list +
             (input?.kind === "github"
               ? "/new?" + new URLSearchParams({ link: input.link }).toString()
               : "/new/upload")
           }
         >
-          Add it as a skill
+          {isPlugin ? "Add it as a skill" : "Add it as a plugin"}
         </Link>
       </ErrorText>
     );

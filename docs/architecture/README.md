@@ -656,7 +656,7 @@ The pinned definitions decide how the model reaches tools for the entire run, ev
 
 ### Plugins
 
-**Connections → Plugins** lists each plugin with the skills and servers it brought. A row in `plugin` has its name, whose it is and where its newest version came from: a place on GitHub or an upload. `skill` and `mcp_server` point to it, and a skill also keeps its folder in the plugin. Both keep working like any other skill or server.
+**Connections → Plugins** lists each plugin with the skills and servers it brought. A row in `plugin` has its name, whose it is and where its newest version came from: a place on GitHub or an upload. `skill` and `mcp_server` point to it, and a skill also keeps its folder in the plugin. Both keep working like any other skill or server. **Add plugin** is only there, and a link to a whole plugin under **Add skill** leads to it.
 
 | Question                                 | Rule                                                                                                                                                                                                                                 |
 | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
