@@ -4,6 +4,7 @@ import type { AskModel, CreateAgentInput } from "@company/shared";
 import { beforeAll, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
 import {
+  holdAnswer,
   addPage,
   found,
   holdDeliveries,
@@ -102,8 +103,13 @@ it("hands over to two agents and wakes once with both answers", async () => {
   expect(saved.runs).toHaveLength(4);
   expect(new Set(saved.runs.map((it) => it.requestId)).size).toBe(1);
   expect(
-    (await owner.ask(endpoints.conversations, { workspaceId }, { agentId: writer, after: null }))
-      .conversations,
+    (
+      await owner.ask(
+        endpoints.conversations,
+        { workspaceId },
+        { agentId: writer, place: "active", after: null },
+      )
+    ).conversations,
   ).toEqual([]);
 });
 
@@ -138,7 +144,7 @@ it("delivers a waiting sibling by name, then its result after Continue", async (
 
 it("queues later readers behind Stop while a shared workspace lock is held", async () => {
   const { ask, workspaceId } = await team();
-  const target = await ask(calls(delegate(task("Wait 30000"))));
+  const target = await ask(calls(delegate(task("Wait forever"))));
   const { run } = await untilRun(owner, target, "complete");
   const [stopping, later] = await unrestricted(async (tx) => {
     await tx.$queryRaw`SELECT id FROM workspace WHERE id = ${workspaceId}::uuid FOR SHARE`;
@@ -303,14 +309,16 @@ it("takes messages and results that arrived during the last answer in the same r
 
 it("limits seven tasks to five over two workers, lets another request start, then stops the whole group", async () => {
   const { ask, workspaceId } = await team();
-  const first = await ask(calls(delegate(...Array.from({ length: 7 }, () => task("Wait 30000")))));
+  const first = await ask(
+    calls(delegate(...Array.from({ length: 7 }, () => task("Wait forever")))),
+  );
   const active = async () => {
     const { runs, tasks } = await stored(workspaceId);
     const threads = new Set(tasks.map((it) => it.conversationId));
     return runs.filter((run) => threads.has(run.conversationId) && run.status === "running").length;
   };
   await vi.waitFor(async () => expect(await active()).toBe(5), { timeout: 8000 });
-  const other = await ask(calls(delegate(task("Wait 30000"))));
+  const other = await ask(calls(delegate(task("Wait forever"))));
   await vi.waitFor(async () => expect(await active()).toBe(6), { timeout: 8000 });
   const before = await untilRun(owner, first, "complete");
   expect(before.tasks.filter((it) => it.activity?.status === "queued")).toHaveLength(2);
@@ -324,10 +332,10 @@ it("limits seven tasks to five over two workers, lets another request start, the
 it("stops a row and its nested work, then reports it with the other row", async () => {
   const { ask, workspaceId } = await team();
   const target = await ask(
-    calls(delegate(task(calls(delegate(task("Wait 30000")))), task("Wait 1000"))),
+    calls(delegate(task(calls(delegate(task("Wait forever")))), task("Wait 1000"))),
   );
   await vi.waitFor(async () => expect((await stored(workspaceId)).tasks).toHaveLength(3), {
-    timeout: 5000,
+    timeout: 30_000,
   });
   const [nested] = (await read(owner, target)).tasks.filter((it) => it.title === "Nested");
   const row = { ...target, taskId: nested?.id ?? "" };
@@ -386,7 +394,7 @@ it(
 it("deleting an agent tells the caller, deleting the caller ends its work", async () => {
   const { ask, workspaceId, agentId, create } = await team();
   const agent = await create("Writer");
-  const target = await ask(calls(delegate(task("Wait 30000", agent))));
+  const target = await ask(calls(delegate(task("Wait forever", agent))));
   await untilRun(owner, target, "complete");
   await owner.ask(endpoints.deleteAgent, { workspaceId, agentId: agent }, null);
   const done = await received(target);
@@ -394,7 +402,7 @@ it("deleting an agent tells the caller, deleting the caller ends its work", asyn
     text: expect.stringContaining("The agent was deleted."),
   });
   const other = await create("Other");
-  const second = await ask(calls(delegate(task("Wait 30000", other))));
+  const second = await ask(calls(delegate(task("Wait forever", other))));
   await untilRun(owner, second, "complete");
   await owner.ask(endpoints.deleteAgent, { workspaceId, agentId }, null);
   expect((await stored(workspaceId)).runs).toMatchObject([{ status: "stopped" }]);
@@ -478,7 +486,7 @@ it("checks both readers for @ and runs the task as the agent asked", async () =>
 
 it("lists, stops and reads only this thread's tasks, including from a later run", async () => {
   const { ask } = await team();
-  const target = await ask("Show tools. " + calls(delegate(task("Wait 30000"))));
+  const target = await ask("Show tools. " + calls(delegate(task("Wait forever"))));
   const [edge] = (await untilRun(owner, target, "complete")).tasks;
   const tool = (action: string) => ({ name: "tasks", input: { action, taskId: edge?.id } });
   const other = await ask("Show tools. " + calls(tool("stop")));
@@ -507,9 +515,12 @@ it("withholds a result when the caller lost the role while the task ran", async 
   const none = { reads: [], edits: [] };
   const role = { reads: [roleId], edits: [] };
   await owner.ask(endpoints.setAgentRoles, { workspaceId, agentId }, { ...role, base: none });
-  const target = await ask(calls(delegate(task("Wait 1500", finance))));
+  const words = randomUUID();
+  const held = holdAnswer(words, "task");
+  const target = await ask(calls(delegate(task(words, finance))));
   await untilRun(owner, target, "complete");
   await owner.ask(endpoints.setAgentRoles, { workspaceId, agentId }, { ...none, base: role });
+  held.release();
   expect((await received(target)).events.at(-1)).toMatchObject({
     text: expect.stringContaining("no longer read"),
   });
@@ -572,7 +583,7 @@ it("stops a private agent's task before taking away its share", async () => {
   );
   const lead = await create("Lead", { kind: "private" });
   await owner.ask(endpoints.shareAgent, { workspaceId, agentId: lead }, { userIds: [jay.id] });
-  const target = await ask(calls(delegate(task("Wait 30000", privateAgent))), false, lead, jay);
+  const target = await ask(calls(delegate(task("Wait forever", privateAgent))), false, lead, jay);
   await untilRun(jay, target, "complete");
   await owner.ask(
     endpoints.stopSharingAgent,
@@ -768,7 +779,7 @@ it("Stop reaches a middle agent before its call even with deliveries held", asyn
 
 it("reports stopped when Stop is pressed inside a finished caller with open children", async () => {
   const { ask, workspaceId } = await team();
-  const target = await ask(calls(delegate(task(calls(delegate(task("Wait 30000")))))));
+  const target = await ask(calls(delegate(task(calls(delegate(task("Wait forever")))))));
   const [middle] = (await untilRun(owner, target, "complete")).tasks;
   const child = { workspaceId, conversationId: middle?.conversationId ?? "" };
   await untilRun(owner, child, "complete");
@@ -780,7 +791,7 @@ it("reports stopped when Stop is pressed inside a finished caller with open chil
 
 it("delivers the finished sibling when the agent drops its last working task", async () => {
   const { ask, workspaceId } = await team();
-  const target = await ask(calls(delegate(task("Finished"), task("Wait 30000"))));
+  const target = await ask(calls(delegate(task("Finished"), task("Wait forever"))));
   const working = await vi.waitFor(
     async () => {
       const { tasks } = await stored(workspaceId);
@@ -890,7 +901,9 @@ it("explains refusals, pauses and accepted work without promising a result for a
   expect(JSON.stringify(refusal.events)).not.toContain("Runhall will bring");
   const mixed = await ask(
     "Show tools. " +
-      calls(delegate(task("Figures", missing), task("Outline", withoutModel), task("Wait 30000"))),
+      calls(
+        delegate(task("Figures", missing), task("Outline", withoutModel), task("Wait forever")),
+      ),
   );
   const result = await untilRun(owner, mixed, "complete");
   for (const phrase of [
@@ -1006,7 +1019,9 @@ it("pairs a cancelled second call with its step when someone writes after Stop",
   const { ask, workspaceId } = await team();
   const [target, stopping] = await unrestricted(async (tx) => {
     await tx.$executeRaw`LOCK TABLE task IN SHARE MODE`;
-    const target = await ask(calls(delegate(task("Wait 30000")), delegate(task("Never started"))));
+    const target = await ask(
+      calls(delegate(task("Wait forever")), delegate(task("Never started"))),
+    );
     await untilBlocked(tx);
     const stopping = stop(owner, target);
     await untilBlocked(tx, 2);

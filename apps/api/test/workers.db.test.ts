@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import {
+  holdAfter,
   addPage,
   askNew,
   found,
@@ -37,14 +38,14 @@ describe("a worker process", () => {
     { timeout: 60_000 },
     async () => {
       const [workspaceId, other] = [await found(owner), await found(owner)];
-      await pickModel(owner, workspaceId, "steps-6-every-300");
+      await pickModel(owner, workspaceId, "steps-6");
       await pickModel(owner, other, "steps-0");
       await noticeLostWorkersAfter(3);
       const frozen = await startWorkerProcess();
-      const target = await askNew(owner, workspaceId, "Who answers?");
-      await vi.waitFor(async () => expect(await claimsOf(workspaceId)).not.toEqual([]), {
-        timeout: 30_000,
-      });
+      const question = "Who answers in " + workspaceId;
+      const held = holdAfter(question, "step 2");
+      const target = await askNew(owner, workspaceId, question);
+      await held.entered;
       frozen.freeze();
       const second = await startWorkerProcess();
       const complete = await untilRun(owner, target, "complete", 45_000);
@@ -52,6 +53,7 @@ describe("a worker process", () => {
 
       // Only the woken worker is left to answer this, after the reply it was waiting for.
       await second.end("SIGKILL");
+      held.release();
       frozen.wake();
       await untilRun(owner, await askNew(owner, other, "Who is awake?"), "complete");
       await expect(stored(workspaceId)).resolves.toEqual(before);
@@ -66,14 +68,16 @@ describe("a worker process", () => {
 
   it("hands its runs over at once when it is told to stop", { timeout: 60_000 }, async () => {
     const workspaceId = await found(owner);
-    await pickModel(owner, workspaceId, "steps-6-every-300");
+    await pickModel(owner, workspaceId, "steps-6");
     // Nothing else would find the runs before the test ends.
     await noticeLostWorkersAfter(3600);
     const first = await startWorkerProcess();
+    const questions = ["One", "Two", "Three", "Four"].map((it) => `${it} in ${workspaceId}`);
+    const held = questions.map((question) => holdAfter(question, "step 1"));
     const targets = await Promise.all(
-      ["One?", "Two?", "Three?", "Four?"].map((question) => askNew(owner, workspaceId, question)),
+      questions.map((question) => askNew(owner, workspaceId, question)),
     );
-    await Promise.all(targets.map((target) => untilRun(owner, target, "running")));
+    await Promise.all(held.map(({ entered }) => entered));
     await expect(first.end("SIGTERM")).resolves.toBe(0);
     await startWorkerProcess();
     await Promise.all(targets.map((target) => untilRun(owner, target, "complete")));

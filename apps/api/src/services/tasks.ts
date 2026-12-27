@@ -59,7 +59,8 @@ export async function transition<T>(
   return result;
 }
 
-async function settleTask({ tasks, runs, requests }: WorkspaceRecords, conversationId: string) {
+async function settleTask(records: WorkspaceRecords, conversationId: string) {
+  const { tasks, runs, requests } = records;
   const edge = await tasks.of(conversationId);
   if (!edge || edge.endedAt) {
     return;
@@ -149,6 +150,8 @@ async function wake(
     throw new Problem("not_found");
   }
   const parent = await tasks.of(conversationId);
+  // Until now the thread was at work, however long the tasks took.
+  await records.threads.rest(conversationId, run.id);
   await runs.start(
     { userId: source.forId, version: agent.number },
     { conversationId, runId: randomUUID() },
@@ -243,6 +246,10 @@ export async function stopTree(
       return [];
     }
     const key = { conversationId: id, runId: run.id };
+    // Nobody can settle a thread that works, so an agent did that for when its work ends.
+    if ((await records.threads.holds(id)).some(({ kind }) => kind !== "card")) {
+      await records.threads.unsettle(id);
+    }
     const edge = runId ? await tasks.of(id) : null;
     await dropDueCalls(records, key);
     const isClosed =

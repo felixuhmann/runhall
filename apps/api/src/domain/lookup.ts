@@ -36,6 +36,10 @@ export const written = z.object({
 });
 export type Written = z.infer<typeof written>;
 
+/** What `organize_thread` gives back, and whether that changed the thread. */
+const organized = z.object({ text: z.string(), isDone: z.boolean() });
+export type Organized = z.infer<typeof organized>;
+
 export const NOT_FOUND = "There is no page with this ID.";
 
 export function partOf(text: string, from = 0) {
@@ -95,8 +99,14 @@ export function lookupOf(
     : null;
 }
 
-/** What a call did to a page. Null for calls that do something else. */
+/** What a call did to a page or a thread. Null for calls that do something else. */
 export function writtenBy({ tool, output }: { tool: string; output: unknown }): Change | null {
+  if (tool === "organize_thread") {
+    // Words alone say why it never ran.
+    return typeof output === "string"
+      ? { kind: "organized", text: output, isDone: false }
+      : { kind: "organized", ...organized.parse(output) };
+  }
   if (tool !== "write_page" && tool !== "edit_page") {
     return null;
   }

@@ -8,7 +8,6 @@ import {
   cards,
   decide,
   delegate,
-  holdAnswer,
   jay,
   onlyCard,
   owner,
@@ -16,6 +15,7 @@ import {
   untilSaid,
 } from "./cards.ts";
 import {
+  holdAnswer,
   addPage,
   read,
   requestsAbout,
@@ -35,7 +35,7 @@ it.each(["ask", "on"] as const)(
     const same = calls(delegate(words));
     const target = await ask(same);
     const card = await onlyCard(target);
-    const held = await holdAnswer(words);
+    const held = holdAnswer(words);
     await say(owner, target, same);
     try {
       await held.entered;
@@ -190,7 +190,7 @@ it("hands over to the agent it compared with the card, and a change of that one 
   const words = `Wait 100 ${randomUUID()}`;
   const target = await ask(calls(delegate(words, lawyer)));
   const card = await onlyCard(target);
-  const held = await holdAnswer(words);
+  const held = holdAnswer(words);
   await say(owner, target, "How is it going?");
   await held.entered;
   await allow(jay, target, card);
@@ -252,7 +252,7 @@ it("makes an allowed call before the next model request, also when that is almos
   const { ask, setRule } = await team();
   await setRule("ask");
   const words = `Wait 100 ${randomUUID()}`;
-  const held = await holdAnswer(words);
+  const held = holdAnswer(words);
   const target = await ask(calls(delegate(words)));
   try {
     await held.entered;

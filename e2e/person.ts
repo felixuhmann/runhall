@@ -190,6 +190,24 @@ export async function pickModel(page: Page, workspace: string, model: string) {
   await callApi(page, endpoints.setAskModel, target, choice);
 }
 
+/** Tells what one test writes from the same words in another. Too short to be what a model searches for. */
+export const newMark = () => randomUUID().slice(0, 4);
+
+/**
+ * Keeps a scripted answer from ending until `release`, like `holdAnswer` in the tests of the API. It is
+ * the next one to a request with these words, or with `until` what comes after that part of it. All
+ * tests share the scripted models, so the words need a mark of their own.
+ */
+export async function holdAnswer(words: string, which: { to?: "task"; until?: string }) {
+  const address = MODELS + "/holds/" + randomUUID();
+  const send = async (method: string, body: object) => {
+    const { status } = await fetch(address, { method, body: JSON.stringify(body) });
+    expect(status).toBe(200);
+  };
+  await send("POST", { words, ...which });
+  return { release: () => send("DELETE", {}) };
+}
+
 /** Lets the next request to this address reach the server and drops the answer. */
 export const loseAnswer = (page: Page, url: string) =>
   page.route(

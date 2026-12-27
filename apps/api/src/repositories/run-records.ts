@@ -12,6 +12,7 @@ import type { NoteKey } from "./note-records.ts";
 import { pickedModel, unlessModelRemoved } from "./picked-model.ts";
 import type { PickedModel } from "./picked-model.ts";
 import type { Queue } from "./queue.ts";
+import { threadRecords } from "./thread-records.ts";
 
 export interface RunKey {
   conversationId: string;
@@ -66,9 +67,6 @@ const readable = (
 
 type RunStatus = Prisma.RunModel["status"];
 
-/** How much of a question names its conversation in a list. */
-const QUESTION_START = 200;
-
 const storableText = (text: string) => text.replaceAll("\0", "").toWellFormed();
 
 /** PostgreSQL stores neither NUL nor halves of characters, and a model can send both. */
@@ -88,6 +86,9 @@ const storable = (content: object) =>
     ),
   );
 
+/** What people add to a thread. Each of these wakes it for everyone. */
+const WAKING = new Set<RunEvent["kind"]>(["question", "message", "note", "continued"]);
+
 /** What goes on, or could be continued. */
 export const OPEN: Array<RunStatus> = ["queued", "running", "paused"];
 
@@ -97,6 +98,8 @@ export const OPEN: Array<RunStatus> = ["queued", "running", "paused"];
  * leaves out all others.
  */
 export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
+  const threads = threadRecords(tx, workspaceId);
+
   const held = ({ runId, claim }: Claim) =>
     ({ workspaceId, id: runId, claim, status: "running" }) satisfies Prisma.RunWhereInput;
 
@@ -116,15 +119,21 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
         content: storable(content),
       },
     });
+    if (WAKING.has(kind)) {
+      await threads.wake(conversationId);
+    }
   };
 
+  /** Comes before a lock on a run, because everyone who removes runs takes the workspace first. */
+  const keepWorkspace = () =>
+    tx.$queryRaw`SELECT 1 FROM "workspace" WHERE "id" = ${workspaceId}::uuid FOR KEY SHARE`;
+
   /**
-   * Locks the run, so that nobody adds a message before the transaction ends. The workspace comes
-   * first, as for everyone who removes runs. Counting the usage needs it too, and taking it after
-   * the run would deadlock with them.
+   * Locks the run, so that nobody adds a message before the transaction ends. Counting the usage
+   * needs the workspace too, and taking it after the run would deadlock with those who remove runs.
    */
   const finishStep = async (claim: Claim) => {
-    await tx.$queryRaw`SELECT 1 FROM "workspace" WHERE "id" = ${workspaceId}::uuid FOR KEY SHARE`;
+    await keepWorkspace();
     const { count } = await tx.run.updateMany({
       where: held(claim),
       data: { draft: Prisma.DbNull },
@@ -303,6 +312,9 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
       );
       if (created?.count === 1) {
         const run = { conversationId, runId };
+        if (isShared) {
+          await threads.addOwner(conversationId, work.userId);
+        }
         const content = { text: question, by: work.userId };
         await start(
           work,
@@ -339,8 +351,8 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
     },
 
     /**
-     * Who a run works as, on the version it began with, and whose words began it. Undefined for
-     * Ask.
+     * Who a run works as, on the version it began with, whose words began it and what time zone
+     * they are in. Undefined for Ask.
      */
     agentOf: async (runId: string) => {
       const [found] = await tx.$queryRaw<
@@ -350,11 +362,13 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
           instructions: string;
           forId: string;
           person: string;
+          timeZone: string;
           workspace: string;
         }>
       >`
         SELECT c."agent_kind"::text AS "kind", a."name", v."instructions", r."for_id" AS "forId",
-          u."name" AS "person", w."name" AS "workspace"
+          u."name" AS "person", coalesce(u."time_zone", w."time_zone") AS "timeZone",
+          w."name" AS "workspace"
         FROM "run" r
         JOIN "conversation" c ON c."workspace_id" = r."workspace_id" AND c."id" = r."conversation_id"
         JOIN "agent_version" v
@@ -436,52 +450,6 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
       });
       return new Map(found.map(({ id, ...named }) => [id, nameOf(named)]));
     },
-
-    /** With one agent or with Ask. The latest activity first, and only what comes after `after`. */
-    conversations: (
-      userId: string,
-      agentId: string | null,
-      after: { at: string; id: string } | null,
-      limit: number,
-    ) =>
-      tx.$queryRaw<
-        Array<{
-          id: string;
-          question: string;
-          shared: boolean;
-          starter: string;
-          isYours: boolean;
-          isWaiting: boolean;
-          status: RunStatus;
-          at: Date;
-        }>
-      >`
-        SELECT c."id", left(first."content"->>'text', ${QUESTION_START}) AS "question",
-          c."private_to" IS NULL AS "shared", coalesce(u."name", s."name", '') AS "starter",
-          c."started_by" = ${userId}::uuid AS "isYours",
-          EXISTS (SELECT 1 FROM "request" q WHERE q."workspace_id" = c."workspace_id" AND q."state" = 'open'
-            AND q."id" IN (SELECT t."request_id" FROM "request_thread" t
-              WHERE t."workspace_id" = c."workspace_id" AND t."conversation_id" = c."id")) AS "isWaiting",
-          CASE WHEN r.status = 'complete' AND EXISTS (SELECT 1 FROM task t
-            WHERE t.workspace_id = c.workspace_id AND t.caller_conversation_id = c.id AND t.reported_at IS NULL)
-            THEN 'running' ELSE r."status"::text END AS status, last."created_at" AS "at"
-        FROM "conversation" c
-        JOIN "actor" s ON s."workspace_id" = c."workspace_id" AND s."id" = c."started_by"
-        LEFT JOIN "user" u ON u."id" = s."user_id"
-        JOIN LATERAL (
-          SELECT e."run_id", e."created_at" FROM "event" e
-          WHERE e."workspace_id" = c."workspace_id" AND e."conversation_id" = c."id"
-          ORDER BY e."position" DESC LIMIT 1
-        ) last ON true
-        JOIN "run" r ON r."workspace_id" = c."workspace_id" AND r."id" = last."run_id"
-        JOIN "event" first
-          ON first."workspace_id" = c."workspace_id" AND first."conversation_id" = c."id" AND first."position" = 1
-        WHERE c."workspace_id" = ${workspaceId}::uuid
-          AND first.kind <> 'task'
-          AND c."agent_id" IS NOT DISTINCT FROM ${agentId}::uuid
-          AND ${after ? Prisma.sql`(last."created_at", c."id") < (${after.at}::timestamptz, ${after.id}::uuid)` : Prisma.sql`true`}
-        ORDER BY last."created_at" DESC, c."id" DESC
-        LIMIT ${limit}`,
 
     /** The runs of a conversation, oldest first. */
     list: (conversationId: string) =>
@@ -565,6 +533,29 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
       // The first run never changes, so everyone who wants to add one waits here for their turn.
       await lockRun(conversationId, "first");
       return lockRun(conversationId, "latest");
+    },
+
+    /**
+     * Whether a person wrote in `conversationId` after what the agent had seen when it made a call in
+     * this step of its own thread. It cannot read another thread, so there the time decides.
+     */
+    hasNewWords: async (conversationId: string, own: { conversationId: string; step: number }) => {
+      const isOwn = conversationId === own.conversationId;
+      const [found] = await tx.$queryRaw<[{ hasNew: boolean }]>`
+        SELECT EXISTS (
+          SELECT 1 FROM "event" step
+          JOIN "event" seen ON seen."workspace_id" = step."workspace_id"
+            AND seen."conversation_id" = step."conversation_id"
+            AND seen."position" = (step."content"->>'seen')::int
+          JOIN "event" words ON words."workspace_id" = step."workspace_id"
+            AND words."conversation_id" = ${conversationId}::uuid
+            AND ${isOwn ? Prisma.sql`words."position" > seen."position"` : Prisma.sql`words."created_at" > seen."created_at"`}
+          WHERE step."workspace_id" = ${workspaceId}::uuid
+            AND step."conversation_id" = ${own.conversationId}::uuid AND step."position" = ${own.step}::int
+            AND words."kind" IN ('question', 'message', 'note', 'continued')
+            AND words."content"->>'text' IS NOT NULL
+        ) AS "hasNew"`;
+      return found.hasNew;
     },
 
     /** The message, Continue or follow-up that a browser gave this ID. */
@@ -658,6 +649,7 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
         !(await isCallDue(claim.conversationId));
       if (isComplete) {
         await tx.run.updateMany({ where: held(claim), data: { status: "complete" } });
+        await threads.rest(claim.conversationId, claim.runId);
       }
       const event: RunEvent = { kind: "step", content: step };
       await append(claim, isCleared ? withoutNote(event) : event);
@@ -674,10 +666,12 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
     },
 
     /**
-     * Keeps the draft, which shows how far the step came. Returns `due` and changes nothing when an
-     * allowed call has to run first, because a paused run waits for a person.
+     * Keeps the draft, which shows how far the step came. Only a person can go on from here, so
+     * the thread comes back to them. Returns `due` and changes nothing when an allowed call has to
+     * run first.
      */
     pause: async (claim: Claim, reason: Reason, isCutOff: boolean) => {
+      await keepWorkspace();
       const { count } = await tx.run.updateMany({
         where: held(claim),
         // Changing the row takes its lock, so that a decision comes before this or after it.
@@ -690,6 +684,7 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
         return "due";
       }
       await tx.run.updateMany({ where: held(claim), data: { status: "paused", reason } });
+      await threads.wake(claim.conversationId);
       return "paused";
     },
 
@@ -698,6 +693,7 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
       { conversationId, runId }: RunKey,
       from: ReadonlyArray<RunStatus> = ["queued", "running"],
     ) => {
+      await keepWorkspace();
       const [run] = await tx.$queryRaw<Array<{ status: string; text: string | null }>>`
         SELECT "status"::text, "draft"->>'text' AS "text" FROM "run"
         WHERE "workspace_id" = ${workspaceId}::uuid AND "conversation_id" = ${conversationId}::uuid
@@ -715,6 +711,7 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
           ...(run.status === "running" && { cutOff: true }),
         },
       });
+      await threads.rest(conversationId, runId);
       if (run.text) {
         await append({ conversationId, runId }, { kind: "stopped", content: { text: run.text } });
       }

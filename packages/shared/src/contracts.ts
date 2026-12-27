@@ -58,6 +58,7 @@ export const me = z.object({
   /** Null for everyone but the installation's admin. */
   installation: installation.nullable(),
 });
+export const timeZoneInput = z.object({ timeZone });
 export const workspace = workspaceSummary.extend({
   timeZone: z.string(),
   owner: z.object({ userId: id, name: z.string() }),
@@ -485,6 +486,8 @@ export const change = z.discriminatedUnion("kind", [
   }),
   /** Its note about this person. Nobody gets what it says from here. */
   z.object({ kind: z.literal("note"), about: id, isSaved: z.boolean() }),
+  /** What became of a thread that it renamed, snoozed, settled, reopened or assigned, in words. */
+  z.object({ kind: z.literal("organized"), text: z.string(), isDone: z.boolean() }),
 ]);
 const reply = z.object({ text: z.string(), lookups: z.array(lookup) });
 const position = z.int();
@@ -724,31 +727,74 @@ export const conversation = z.object({
   run,
 });
 
-const place = z.object({ at: instant, id });
+export const threadPlace = z.enum(["active", "snoozed", "settled"]);
+const threadPerson = z.object({ userId: id, name: z.string() });
+/** A thread as the lists show it. */
+export const thread = z.object({
+  id,
+  /** What someone called it. Null shows `question`. */
+  title: z.string().nullable(),
+  /** How its first message begins. */
+  question: z.string(),
+  shared: z.boolean(),
+  /** Who started it, and whether that is the caller. */
+  starter: z.string(),
+  isYours: z.boolean(),
+  /** Who is responsible for it, by name. Never empty. */
+  owners: z.array(threadPerson),
+  status: runStatus,
+  /** Whether a card in it or in a task below waits for a person. It is why a snoozed one came back. */
+  isWaiting: z.boolean(),
+  /** When something last happened in it, or a snooze ended. */
+  at: instant,
+  /** `by` is the person or agent that put it there. Null when it settled after seven quiet days. */
+  place: z.discriminatedUnion("kind", [
+    z.object({ kind: z.literal("active") }),
+    z.object({ kind: z.literal("snoozed"), until: instant, by: z.string() }),
+    z.object({ kind: z.literal("settled"), by: z.string().nullable(), at: instant }),
+  ]),
+  /** Rises when a person writes, work fails, or someone snoozes, settles or wakes the thread. */
+  revision: z.int(),
+});
+/** What someone calls a thread. Empty takes the name away. */
+export const threadTitle = z
+  .string()
+  .trim()
+  .max(120, "Use 120 characters or fewer.")
+  .regex(printable, UNPRINTABLE);
+/**
+ * Changes a thread for everyone in it. `base` is what the person saw: the title for a new name, and
+ * the `revision` for the rest.
+ */
+export const organizeInput = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("rename"), title: threadTitle, base: z.string().nullable() }),
+  z.object({ action: z.literal("snooze"), until: instant, base: z.int() }),
+  z.object({ action: z.literal("settle"), base: z.int() }),
+  /** Ends a snooze, and reopens a settled thread. */
+  z.object({ action: z.literal("wake"), base: z.int() }),
+  /** Takes back a snooze or Settle. `snoozedUntil` is the snooze it had before. */
+  z.object({ action: z.literal("undo"), snoozedUntil: instant.nullable(), base: z.int() }),
+  /** Adds an owner. Naming someone else gives up the caller's own place. */
+  z.object({ action: z.literal("assign"), userId: id }),
+]);
+export const threadPeople = z.array(threadPerson);
+
+const lastSeen = z.object({ at: instant, id });
 /**
  * `agentId` is null for the threads with Ask. `after` is the `next` of the page before, or null for
  * the first page.
  */
-export const conversationsInput = z.object({ agentId: id.nullable(), after: place.nullable() });
+export const conversationsInput = z.object({
+  agentId: id.nullable(),
+  place: threadPlace,
+  after: lastSeen.nullable(),
+});
 export const conversationList = z.object({
-  conversations: z.array(
-    z.object({
-      id,
-      /** How its first question begins. */
-      question: z.string(),
-      shared: z.boolean(),
-      /** Who started it, and whether that is the caller. */
-      starter: z.string(),
-      isYours: z.boolean(),
-      status: runStatus,
-      /** Whether a card in it waits for a person. */
-      isWaiting: z.boolean(),
-      /** When something last happened in it. */
-      at: instant,
-    }),
-  ),
+  conversations: z.array(thread),
+  /** How many there are in each place. */
+  counts: z.record(threadPlace, z.int()),
   /** Null on the last page. */
-  next: place.nullable(),
+  next: lastSeen.nullable(),
 });
 
 /** What each lookup of one step gave the model, or one change, as Markdown, in the order of the lookups. */
@@ -777,6 +823,10 @@ export type RunStatus = z.infer<typeof runStatus>;
 export type PauseReason = z.infer<typeof pauseReason>;
 export type Run = z.infer<typeof run>;
 export type Conversation = z.infer<typeof conversation>;
+export type ThreadPlace = z.infer<typeof threadPlace>;
+export type Thread = z.infer<typeof thread>;
+export type OrganizeInput = z.infer<typeof organizeInput>;
+export type ThreadPeople = z.infer<typeof threadPeople>;
 export type ConversationsInput = z.infer<typeof conversationsInput>;
 export type ConversationList = z.infer<typeof conversationList>;
 export type StepResults = z.infer<typeof stepResults>;
@@ -837,6 +887,8 @@ export const problemCode = z.enum([
   "role_exists",
   "role_held",
   "not_a_reader",
+  "still_working",
+  "request_open",
   "page_loop",
   "wrong_account",
   "mail_failed",
@@ -855,11 +907,14 @@ export const problemCode = z.enum([
 ]);
 export type ProblemCode = z.infer<typeof problemCode>;
 /**
- * `agents` comes with `role_held` and names the agents that have the role. `people` comes with
- * `not_a_reader` and names the teammates a note is for who cannot open its thread.
+ * `agents` comes with `role_held` and names the agents that have the role, and with `still_working`
+ * the one that works in the thread, unless it is Ask. `people` comes with `not_a_reader` and names
+ * the teammates who cannot open the thread that a note or a place as its owner is for. `requests`
+ * comes with `request_open` and has the titles of the cards that wait for a person.
  */
 export const problem = z.object({
   error: problemCode,
   agents: z.array(z.string()).optional(),
   people: z.array(z.string()).optional(),
+  requests: z.array(z.string()).optional(),
 });

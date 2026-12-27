@@ -229,6 +229,8 @@ export async function decide(
         return null;
       }
       const forId = await records.requests.forId(requestId);
+      const allowed =
+        input.decision === "allow" ? await grantFor(records, request, input, actor.id) : null;
       await transition(records, conversationId, () =>
         resume(
           records,
@@ -240,7 +242,9 @@ export async function decide(
           },
         ),
       );
-      return input.decision === "allow" ? grantFor(records, request, input, actor.id) : null;
+      // Last, because it changes threads above this one without the lock on their runs.
+      await records.threads.wake(conversationId);
+      return allowed;
     });
     if (grant) {
       await records.toolRules.allow(grant);

@@ -278,6 +278,7 @@ export function summaryOf(work: Array<Work>): string {
     pages > 0 && `read ${pages === 1 ? "1 page" : `${pages} pages`}`,
     written > 0 && `wrote ${written === 1 ? "1 page" : `${written} pages`}`,
     changes.some((change) => change.kind === "note" && change.isSaved) && "updated a note",
+    changes.some((change) => change.kind === "organized" && change.isDone) && "organized a thread",
   ].filter((part) => part !== false);
   const text = listed.format(parts) || "worked on this";
   return text.charAt(0).toUpperCase() + text.slice(1);
@@ -288,6 +289,9 @@ export function changeName(change: Change, person: string | null, workspace: str
   if (change.kind === "note") {
     const about = `its note about ${person ?? "you"}`;
     return change.isSaved ? `Updated ${about}` : `Did not change ${about}`;
+  }
+  if (change.kind === "organized") {
+    return change.text;
   }
   const { isNew, page } = change;
   return page

@@ -4,19 +4,26 @@ import type { ProblemCode } from "@company/shared";
 export class Problem extends Error {
   override readonly name = "Problem";
   readonly code: ProblemCode;
-  /** The agents that have a role, with `role_held`. */
+  /** The agents that have a role, with `role_held`, or those at work, with `still_working`. */
   readonly agents: Array<string> | undefined;
-  /** The teammates who cannot open the thread of a note for them, with `not_a_reader`. */
+  /** The teammates who cannot open a thread, with `not_a_reader`. */
   readonly people: Array<string> | undefined;
+  /** The titles of the cards that wait for a person, with `request_open`. */
+  readonly requests: Array<string> | undefined;
 
   constructor(
     code: ProblemCode,
-    options?: ErrorOptions & { agents?: Array<string>; people?: Array<string> },
+    options?: ErrorOptions & {
+      agents?: Array<string>;
+      people?: Array<string>;
+      requests?: Array<string>;
+    },
   ) {
     super(code, options);
     this.code = code;
     this.agents = options?.agents;
     this.people = options?.people;
+    this.requests = options?.requests;
   }
 }
 

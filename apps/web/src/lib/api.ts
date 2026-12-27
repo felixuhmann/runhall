@@ -12,24 +12,27 @@ interface Endpoint<Path extends string, Input extends z.ZodType, Output extends 
 /**
  * A request the server turned down. `error` is the contract's code or Better Auth's. `agents` names
  * the agents that keep a role from being deleted, and `people` the teammates who cannot open the
- * thread of words for them.
+ * thread of words for them. `requests` has the titles of the cards that keep a thread from settling.
  */
 export class Refusal extends Error {
   readonly error: string;
   readonly agents: Array<string>;
   readonly people: Array<string>;
+  readonly requests: Array<string>;
 
-  constructor(error: string, { agents = [], people = [] }: Named = {}) {
+  constructor(error: string, { agents = [], people = [], requests = [] }: Named = {}) {
     super(error);
     this.error = error;
     this.agents = agents;
     this.people = people;
+    this.requests = requests;
   }
 }
 
 interface Named {
   agents?: Array<string> | undefined;
   people?: Array<string> | undefined;
+  requests?: Array<string> | undefined;
 }
 
 const contractBody = problem;
@@ -44,6 +47,11 @@ export function agentsOf(error: unknown): Array<string> {
 /** The teammates who cannot open a thread, when that is why words for them were refused. */
 export function peopleOf(error: unknown): Array<string> {
   return refusal.extend({ people: z.array(z.string()) }).safeParse(error).data?.people ?? [];
+}
+
+/** The cards that wait for a person, when that is why a thread was not settled. */
+export function requestsOf(error: unknown): Array<string> {
+  return refusal.extend({ requests: z.array(z.string()) }).safeParse(error).data?.requests ?? [];
 }
 
 export function reasonOf(error: unknown): string | undefined {

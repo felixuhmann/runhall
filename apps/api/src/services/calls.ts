@@ -128,19 +128,34 @@ async function settle(
     input: exact,
     title: card.title,
     content: card.content,
-    ...(card.plan && { plan: { readers: card.plan.readers && { ...card.plan.readers } } }),
+    ...(card.plan && {
+      plan:
+        "people" in card.plan
+          ? { people: card.plan.people }
+          : { readers: card.plan.readers && { ...card.plan.readers } },
+    }),
     askedId: card.askedId ?? null,
   });
+  await records.threads.wake(job.conversationId);
   return waitsFor({ requestId, step, call });
 }
 
-const approvedPlan = z.object({
-  readers: z.object({ readerIds: z.array(z.uuid()), roleIds: z.array(z.uuid()) }).nullable(),
-});
+const approvedPlan = z.union([
+  z.object({
+    readers: z.object({ readerIds: z.array(z.uuid()), roleIds: z.array(z.uuid()) }).nullable(),
+  }),
+  z.object({ people: z.array(z.uuid()) }),
+]);
+function isSame(approved: z.infer<typeof approvedPlan>, now: NonNullable<Card["plan"]>) {
+  if ("people" in approved || "people" in now) {
+    return isDeepStrictEqual(approved, now);
+  }
+  return isSamePlan(approved, now);
+}
 /** People decided about what they saw, so a call that would do something else by now does nothing. */
 const isAsShown = (card: Card, shown: Pick<Due, "title" | "content" | "plan">) =>
   card.title === shown.title &&
-  (!card.plan || isSamePlan(approvedPlan.parse(shown.plan), card.plan)) &&
+  (!card.plan || isSame(approvedPlan.parse(shown.plan), card.plan)) &&
   isDeepStrictEqual(requestContent.parse(card.content), requestContent.parse(shown.content));
 
 const refuse = (output: string) => ({ output, isDone: false, hasRun: false });

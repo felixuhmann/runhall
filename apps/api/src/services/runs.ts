@@ -53,6 +53,8 @@ interface Work {
   reader: Reader;
   claim: Claim;
   signal: AbortSignal;
+  /** When it began. The model hears this time in all its steps. */
+  now: string;
   /** How often the next step has failed. */
   tries: number;
   /** Whether the endpoint refused the next step because of its length. */
@@ -182,8 +184,8 @@ async function nextRequest(work: Work): Promise<boolean> {
   const instructions = !agent
     ? ASK_INSTRUCTIONS
     : agent.kind === "public"
-      ? publicAgentInstructions({ ...agent, person: thread?.shared ? null : agent.person })
-      : agentInstructions(agent);
+      ? publicAgentInstructions({ ...agent, now: work.now, shared: thread?.shared ?? false })
+      : agentInstructions({ ...agent, now: work.now });
   // No lock is held over a request, so what this one says about the note may be cleared by now.
   if (agent && (await run((runs) => runs.noteVersion(runId))) !== last.noteVersion) {
     return true;
@@ -275,7 +277,8 @@ async function workOnRun(runtime: Runtime, job: Delivery, signal: AbortSignal) {
         runs.take(job.runId, job.jobId, job.attempt),
       ));
     if (claim) {
-      const work: Work = { runtime, job, reader, claim, signal, tries: 0, isTooLong: false };
+      const now = new Date().toISOString();
+      const work: Work = { runtime, job, reader, claim, signal, now, tries: 0, isTooLong: false };
       let isOpen = true;
       while (isOpen && !signal.aborted) {
         isOpen = await nextRequest(work);

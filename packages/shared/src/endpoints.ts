@@ -34,6 +34,8 @@ import {
   modelChoices,
   modelSettings,
   movePageInput,
+  organizeInput,
+  timeZoneInput,
   page,
   pageListItem,
   pageMatch,
@@ -59,6 +61,8 @@ import {
   setPageAccessInput,
   shareAgentInput,
   signUpPolicy,
+  thread,
+  threadPeople,
   transferInput,
   trashedPage,
   updateAgentInput,
@@ -96,6 +100,13 @@ const connectionPath = `${workspacePath}/models/:connectionId` as const;
  */
 export const endpoints = {
   me: { method: "GET", path: "/api/me", input: nothing, output: me },
+  /** Every browser says where it is, so that agents know what time it is for the person. */
+  setTimeZone: {
+    method: "PUT",
+    path: "/api/me/time-zone",
+    input: timeZoneInput,
+    output: nothing,
+  },
 
   /** Works signed out. */
   signUpPolicy: { method: "GET", path: "/api/sign-ups", input: nothing, output: signUpPolicy },
@@ -389,14 +400,36 @@ export const endpoints = {
   saveNote: { method: "PUT", path: `${agentPath}/note`, input: saveNoteInput, output: personNote },
 
   /**
-   * The caller's own and the shared ones of a public agent, newest activity first. The input holds
-   * where the page before ended.
+   * The caller's own and the shared ones of a public agent, in one place, newest activity first. The
+   * input holds where the page before ended.
    */
   conversations: {
     method: "POST",
     path: `${workspacePath}/conversations`,
     input: conversationsInput,
     output: conversationList,
+  },
+  /** One thread as the lists show it. */
+  thread: { method: "GET", path: `${conversationPath}/thread`, input: nothing, output: thread },
+  /**
+   * Snoozing, settling, waking and Undo answer `changed_elsewhere` when the thread has moved on since
+   * `base`, and renaming when it has another title by now. Asking for what already applies changes
+   * nothing. Settling answers `still_working` while a run works, and `request_open` while a card waits for a
+   * person. Both count tasks below. Assigning answers `invalid` in an
+   * Only me thread, and `not_a_reader` for someone who cannot open the thread.
+   */
+  organize: {
+    method: "POST",
+    path: `${conversationPath}/organize`,
+    input: organizeInput,
+    output: thread,
+  },
+  /** Who can own the thread: everyone who can open it, by name. */
+  threadPeople: {
+    method: "GET",
+    path: `${conversationPath}/people`,
+    input: nothing,
+    output: threadPeople,
   },
   /** For everyone in the workspace. */
   modelChoices: {

@@ -4,6 +4,7 @@ import type { AskModel } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { z } from "zod";
 import {
+  holdAfter,
   connectModels,
   found,
   join,
@@ -249,10 +250,13 @@ describe.concurrent("a thread whose model was removed", () => {
   });
 
   it("pauses a run at work, and Continue goes on with a newly picked model", async () => {
-    const { workspaceId, first } = await team("steps-20-every-200");
-    const target = await start(alex, workspaceId, "How long " + workspaceId);
-    await untilRun(alex, target, "running");
+    const { workspaceId, first } = await team("steps-2");
+    const question = "How long " + workspaceId;
+    const held = holdAfter(question, "step 1");
+    const target = await start(alex, workspaceId, question);
+    await held.entered;
     await removeModel(workspaceId, first);
+    held.release();
     await expect(untilRun(alex, target, "paused")).resolves.toMatchObject({
       model: null,
       run: { reason: "model_removed" },

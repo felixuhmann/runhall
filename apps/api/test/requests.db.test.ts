@@ -16,9 +16,9 @@ import {
   askAgain,
   untilSaid,
   made,
-  holdAnswer,
 } from "./cards.ts";
 import {
+  holdAnswer,
   outcome,
   problem,
   read,
@@ -326,7 +326,7 @@ it("shows the card of a task where the work began, to someone who cannot open th
   const { conversations } = await jay.ask(
     endpoints.conversations,
     { workspaceId },
-    { agentId: boss, after: null },
+    { agentId: boss, place: "active", after: null },
   );
   expect(conversations).toMatchObject([{ isWaiting: false }]);
 });
@@ -340,7 +340,7 @@ it("counts the first of two decisions, tells both whose it was, and takes a repe
     const listed = await owner.ask(
       endpoints.conversations,
       { workspaceId },
-      { agentId: null, after: null },
+      { agentId: null, place: "active", after: null },
     );
     expect(listed.conversations).toEqual([]);
     const answers = await Promise.all([
@@ -390,7 +390,7 @@ it("carries out in the same run what is allowed while the agent still writes", a
   const { ask, setRule, workspaceId } = await team();
   await setRule("ask");
   const words = `Wait 100 ${randomUUID()}`;
-  const held = await holdAnswer(words, "tool");
+  const held = holdAnswer(words, "tool");
   const target = await ask(calls(delegate(words)));
   try {
     await held.entered;
@@ -409,7 +409,7 @@ it("never carries out what was allowed before Stop, and leaves open cards of the
   const { ask, setRule, workspaceId } = await team();
   await setRule("ask");
   const words = `Wait 100 ${randomUUID()}`;
-  const held = await holdAnswer(words, "tool");
+  const held = holdAnswer(words, "tool");
   const target = await ask(calls(delegate(words), delegate("Wait 200")));
   try {
     await held.entered;
@@ -487,7 +487,7 @@ it("runs an allowed call before a failed request could pause the run", async () 
   const target = await ask(calls(delegate("Wait 100")), agentId, owner, false);
   const card = await onlyCard(target);
   const words = `Task Pause here ${randomUUID()}`;
-  const held = await holdAnswer(words);
+  const held = holdAnswer(words);
   await say(owner, target, words);
   try {
     await held.entered;
@@ -502,15 +502,16 @@ it("runs an allowed call before a failed request could pause the run", async () 
 it("goes on with a paused run when someone decides", async () => {
   const { ask, setRule, workspaceId, agentId } = await team();
   await setRule("ask");
-  // Alone in the thread, so that no name stands before the words that make the model slow.
   const target = await ask(calls(delegate("Wait 100")), agentId, owner, false);
   const card = await onlyCard(target);
-  const slow = "Task Wait 2000 " + randomUUID();
+  const slow = "Task " + randomUUID();
+  const held = holdAnswer(slow);
   await say(owner, target, slow);
-  await vi.waitFor(() => expect(requestsAbout(slow)).toHaveLength(1), 10_000);
+  await held.entered;
   // The message needs another step, and that finds no budget.
   await setBudget(owner, workspaceId, { unit: "usd", amount: 0.0001 });
   await say(owner, target, "What about June?");
+  held.release();
   await untilRun(owner, target, "paused");
   await setBudget(owner, workspaceId, null);
   await decide(owner, target, card, { decision: "decline", reason: null });
@@ -553,6 +554,7 @@ it("lets only editors change tools, one at a time, and never asks before reading
     ["delegate", "on"],
     ["write_page", "on"],
     ["edit_page", "on"],
+    ["organize_thread", "on"],
   ]);
   for (const [tool, rule] of [
     ["read_page", "ask"],

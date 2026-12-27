@@ -23,7 +23,9 @@ test("every window follows the account that signs in", async ({ browser }) => {
   await secondWindow.goto("/workspaces");
   await expect(secondWindow.getByRole("link", { name: /Forma Studio/u })).toBeVisible();
 
+  const loaded = secondWindow.waitForEvent("load");
   await choose(secondWindow, mira.name, "Sign out");
+  await loaded;
   await expect(heading(mira.page, "Sign in")).toBeVisible();
   await signIn({ ...ana, page: secondWindow });
   await expect(heading(secondWindow, "Create workspace")).toBeVisible();
@@ -72,7 +74,10 @@ test("a member who opens someone else's invitation learns whose it is", async ({
   const link = await linkFor(ana.email);
   await mira.page.goto(link);
   await expect(mira.page.getByText("This invitation is for " + ana.email)).toBeVisible();
+  // The form shows up shortly before the page loads anew.
+  const loaded = mira.page.waitForEvent("load");
   await mira.page.getByRole("main").getByRole("button", { name: "Sign out" }).click();
+  await loaded;
   await expect(mira.page.getByLabel("Name")).toBeVisible();
   await joinAsNewAccount({ ...ana, page: mira.page }, link);
 

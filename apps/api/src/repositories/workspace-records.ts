@@ -13,6 +13,7 @@ import { taskRecords } from "./task-records.ts";
 import { threadReader } from "./thread-reader.ts";
 import { toolRuleRecords } from "./tool-rule-records.ts";
 import { runRecords } from "./run-records.ts";
+import { threadRecords } from "./thread-records.ts";
 
 export type WorkspaceRecords = ReturnType<typeof workspaceRecords>;
 
@@ -80,6 +81,7 @@ export function workspaceRecords(
         work,
       );
     },
+    threads: threadRecords(tx, workspaceId),
     agents: agentRecords(tx, workspaceId),
     notes: noteRecords(tx, workspaceId),
 

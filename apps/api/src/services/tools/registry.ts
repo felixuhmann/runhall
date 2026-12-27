@@ -5,6 +5,7 @@ import { effectiveRule } from "../../domain/tool-rule.ts";
 import type { Grant, Place, SavedRule } from "../../domain/tool-rule.ts";
 import { enterAs } from "../gate.ts";
 import { agentTools } from "./agents.ts";
+import { organizeTools } from "./organize.ts";
 import { pageTools } from "./pages.ts";
 import { peopleTools } from "./people.ts";
 import type { RunContext, ToolSpec } from "./tool.ts";
@@ -22,7 +23,7 @@ const families: Array<Family> = [
   {
     serverId: null,
     rule: "on",
-    tools: { ...pageTools, ...agentTools, ...writingTools, ...peopleTools },
+    tools: { ...pageTools, ...agentTools, ...writingTools, ...peopleTools, ...organizeTools },
   },
 ];
 

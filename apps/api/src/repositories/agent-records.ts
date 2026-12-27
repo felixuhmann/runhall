@@ -59,7 +59,7 @@ export function agentRecords(tx: Transaction, workspaceId: string) {
    */
   const withAccess = async <Row extends { id: string }>(rows: Array<Row>) => {
     const allowed = await tx.$queryRaw<Array<{ id: string; canUse: boolean; canEdit: boolean }>>`
-      SELECT "id", can_use_agent("id") AS "canUse", can_edit_agent("id") AS "canEdit" FROM "agent"
+      SELECT "id", "id" IN (SELECT usable_agents()) AS "canUse", can_edit_agent("id") AS "canEdit" FROM "agent"
       WHERE "workspace_id" = ${workspaceId}::uuid AND "id" = ANY(${rows.map(({ id }) => id)}::uuid[])`;
     return rows.flatMap((row) => {
       const found = allowed.find(({ id }) => id === row.id);

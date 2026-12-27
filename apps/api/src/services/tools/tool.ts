@@ -30,8 +30,11 @@ type Output = z.core.util.JSONType;
 export interface Card {
   title: string;
   content: RequestContent;
-  /** Whom a page reaches, by ID. The same name can stand for another role by the time it runs. */
-  plan?: Plan;
+  /**
+   * Whom it is about, by ID: the readers of a page, or the people it names. The same name can stand
+   * for someone else by the time it runs.
+   */
+  plan?: Plan | { people: Array<string> };
   /** The person who should answer. */
   askedId?: string;
 }
@@ -140,19 +143,21 @@ function saved<Input>(
 /** People can switch it off, or have it ask them first with `card`. */
 export const writes = <Input>({
   setting,
+  exclusive,
   agentIds,
   card,
   run,
   ...definition
 }: Definition<Input> & {
   setting: Setting;
+  exclusive?: (input: Input) => boolean;
   agentIds?: (input: Input) => Write["agentIds"];
   /** Takes the locks that a change of what it shows needs, so that nothing changes before `run`. */
   card: With<Input, Approvable | string>;
   run: With<Input, Outcome>;
 }): ToolSpec =>
   saved(definition, setting, (input) => ({
-    exclusive: false,
+    exclusive: exclusive?.(input) ?? false,
     agentIds: agentIds?.(input) ?? [],
     card: (call) => card(call, input),
     run: (call) => run(call, input),

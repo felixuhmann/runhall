@@ -1,5 +1,5 @@
 import { endpoints } from "@company/shared";
-import type { Conversation, ConversationsInput, Me } from "@company/shared";
+import type { Conversation, ConversationsInput, Me, ThreadPlace } from "@company/shared";
 import {
   MutationCache,
   QueryCache,
@@ -101,16 +101,38 @@ export const conversationQuery = (workspaceId: string, conversationId: string) =
     },
   });
 
-/** This person's own with one agent, or with Ask when that is null. Newest activity first. */
-export const conversationsQuery = (workspaceId: string, agentId: string | null) =>
+/** Whatever shows where threads stand, so that a change to one reloads all of it. */
+export const threadsKey = (workspaceId: string) => [...workspaceKey(workspaceId), "threads"];
+
+/** Those in one place with one agent, or with Ask when that is null. Newest activity first. */
+export const conversationsQuery = (
+  workspaceId: string,
+  agentId: string | null,
+  place: ThreadPlace,
+) =>
   infiniteQueryOptions({
-    queryKey: [...workspaceKey(workspaceId), "conversations", agentId],
+    queryKey: [...threadsKey(workspaceId), "list", agentId, place],
     queryFn: ({ pageParam: after, signal }) =>
-      call(endpoints.conversations, { workspaceId }, { agentId, after }, signal),
+      call(endpoints.conversations, { workspaceId }, { agentId, place, after }, signal),
     initialPageParam: null as ConversationsInput["after"],
     getNextPageParam: ({ next }) => next,
-    // Rows move to the top as things happen, so the parts already loaded go out of date.
+    // Rows move as things happen and as time passes, so the parts already loaded go out of date.
     refetchInterval: 5000,
+  });
+
+export const threadQuery = (workspaceId: string, conversationId: string) =>
+  queryOptions({
+    queryKey: [...threadsKey(workspaceId), "one", conversationId],
+    queryFn: ({ signal }) => call(endpoints.thread, { workspaceId, conversationId }, null, signal),
+    refetchInterval: 5000,
+  });
+
+/** Who can own a shared thread. */
+export const threadPeopleQuery = (workspaceId: string, conversationId: string) =>
+  queryOptions({
+    queryKey: [...threadsKey(workspaceId), "people", conversationId],
+    queryFn: ({ signal }) =>
+      call(endpoints.threadPeople, { workspaceId, conversationId }, null, signal),
   });
 
 /** Never changes, because a finished step does not. */

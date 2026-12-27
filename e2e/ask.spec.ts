@@ -7,6 +7,8 @@ import {
   callApi,
   confirm,
   heading,
+  holdAnswer,
+  newMark,
   pickModel,
   setBudget,
   test,
@@ -15,7 +17,7 @@ import {
 
 async function ask(page: Page, question: string) {
   await page.getByRole("link", { name: "Ask", exact: true }).click();
-  await expect(page.getByLabel("Question")).toBeFocused();
+  await expect(page.getByRole("textbox", { name: "Question", exact: true })).toBeFocused();
   await page.keyboard.type(question);
   await page.keyboard.press("Enter");
   await page.waitForURL(/\/brain\/ask\/[^/]+$/u);
@@ -35,16 +37,17 @@ async function openSteps(page: Page) {
 test("a member asks, leaves, returns to the answer and opens the page it names", async ({
   team: { mira, ana, workspace },
 }) => {
+  const question = `Why did the launch move? ${newMark()}`;
   await mira.goto(workspace + "/brain");
   await addPage(mira, "Launch plan", "The launch moved because of the supplier.");
 
   await ana.goto(workspace + "/brain");
   await ana.getByRole("link", { name: "Ask", exact: true }).click();
-  await ana.getByLabel("Question").fill("Why did the launch move?");
+  await ana.getByRole("textbox", { name: "Question", exact: true }).fill(question);
   await ana.getByRole("button", { name: "Send" }).click();
   await expect(ana.getByRole("alert")).toContainText("Mira Klein owns this workspace");
   await mira.goto(workspace + "/brain/ask");
-  await mira.getByLabel("Question").fill("Why?");
+  await mira.getByRole("textbox", { name: "Question", exact: true }).fill("Why?");
   await mira.getByRole("button", { name: "Send" }).click();
   await mira.getByRole("link", { name: "Choose one in Models" }).click();
   await expect(heading(mira, "Models")).toBeVisible();
@@ -60,6 +63,7 @@ test("a member asks, leaves, returns to the answer and opens the page it names",
     mira.getByText("New threads now start on slow-researcher · Scripted."),
   ).toBeVisible();
 
+  const held = await holdAnswer(question, { until: "Thought 2." });
   await ana.getByRole("button", { name: "Send" }).click();
   await openSteps(ana);
   await expect(ana.getByText("Searched for “launch” · 1 page")).toBeVisible();
@@ -67,6 +71,7 @@ test("a member asks, leaves, returns to the answer and opens the page it names",
   await expect(ana.getByRole("status")).toHaveText("Writing the answer");
   const address = ana.url();
   await ana.close();
+  await held.release();
 
   // Mira owns the workspace and still cannot open it.
   await mira.goto(address);
@@ -105,7 +110,7 @@ test("a member starts a thread on another endpoint, and picks again once its mod
   await expect(ana.getByRole("option", { name: /^Second/u })).toBeVisible();
   await expect(ana.getByRole("option", { name: /^Scripted/u })).toHaveCount(0);
   await ana.keyboard.press("Enter");
-  await ana.getByLabel("Question").fill("Which endpoint answers?");
+  await ana.getByRole("textbox", { name: "Question", exact: true }).fill("Which endpoint answers?");
   await ana.keyboard.press("Enter");
   await expect(ana.getByRole("region", { name: "Answer" })).toHaveText("Done after 0 steps.");
   await expect(ana.getByRole("button", { name: /^Model:/u })).toHaveCount(0);
@@ -117,13 +122,15 @@ test("a member starts a thread on another endpoint, and picks again once its mod
   await expect(mira.getByText("steps-0 was removed.")).toBeVisible();
 
   // The open window learns it from the refusal, and keeps what was typed.
-  await ana.getByLabel("Message").fill("And who decided?");
+  await ana.getByRole("textbox", { name: "Message", exact: true }).fill("And who decided?");
   await ana.keyboard.press("Enter");
   await expect(ana.getByText("The model of this thread was removed.")).toBeVisible();
-  await expect(ana.getByLabel("Message")).toHaveValue("And who decided?");
+  await expect(ana.getByRole("textbox", { name: "Message", exact: true })).toHaveValue(
+    "And who decided?",
+  );
   await ana.getByRole("button", { name: "Pick a model" }).click();
   await ana.getByRole("option", { name: /researcher/u }).click();
-  await ana.getByLabel("Message").focus();
+  await ana.getByRole("textbox", { name: "Message", exact: true }).focus();
   await ana.keyboard.press("Enter");
   await expect(ana.getByRole("region", { name: "Answer" }).last()).toHaveText(
     "The pages do not say.",
@@ -133,7 +140,7 @@ test("a member starts a thread on another endpoint, and picks again once its mod
   await mira.getByRole("button", { name: "Remove researcher" }).click();
   await confirm(mira, "Remove model");
   await expect(mira.getByText("researcher was removed.")).toBeVisible();
-  await ana.getByLabel("Message").fill("And then?");
+  await ana.getByRole("textbox", { name: "Message", exact: true }).fill("And then?");
   await ana.keyboard.press("Enter");
   await expect(ana.getByText("Mira Klein owns this workspace and can add another")).toBeVisible();
 });
@@ -145,16 +152,19 @@ test("a run whose model is removed pauses, and continues with the one picked nex
   const target = { workspaceId: workspaceIn(workspace), connectionId: crypto.randomUUID() };
   const second = { name: "Second", address: MODELS + "/second", key: null };
   await callApi(mira, endpoints.saveConnection, target, second);
-  await callApi(mira, endpoints.addModel, target, { name: "steps-20-every-200" });
+  await callApi(mira, endpoints.addModel, target, { name: "steps-2" });
 
   await ana.goto(workspace + "/brain/ask");
   await ana.getByRole("button", { name: "Model: researcher" }).click();
   await ana.keyboard.type("steps");
   await ana.keyboard.press("Enter");
-  await ana.getByLabel("Question").fill("How long?");
+  const question = `How long? ${newMark()}`;
+  const held = await holdAnswer(question, { until: "step 1" });
+  await ana.getByRole("textbox", { name: "Question", exact: true }).fill(question);
   await ana.keyboard.press("Enter");
   await expect(ana.getByRole("button", { name: "Stop" })).toBeVisible();
   await callApi(mira, endpoints.removeConnection, target, null);
+  await held.release();
   await expect(ana.getByRole("status")).toContainText("The model of this thread was removed.");
   await ana.getByRole("button", { name: "Pick a model" }).click();
   await ana.getByRole("option", { name: /researcher/u }).click();
@@ -166,7 +176,9 @@ test("a run whose model is removed pauses, and continues with the one picked nex
 test("Stop keeps the text so far", async ({ solo: { page, workspace } }) => {
   await pickModel(page, workspace, "slow-researcher");
   await page.goto(workspace + "/brain");
-  await ask(page, "What is slow?");
+  const question = `What is slow? ${newMark()}`;
+  await holdAnswer(question, { until: "Thought 3." });
+  await ask(page, question);
   await expect(page.getByText("Thought 3.")).toBeVisible();
   await page.getByRole("button", { name: "Stop" }).click();
   await expect(page.getByRole("status")).toContainText("Stopped.");
@@ -179,26 +191,30 @@ test("Stop keeps the text so far", async ({ solo: { page, workspace } }) => {
 test("a person adds messages, continues a paused question and sees what it cost", async ({
   solo: { page, workspace },
 }) => {
-  await pickModel(page, workspace, "steps-4-every-1500");
+  await pickModel(page, workspace, "steps-4");
   const models = await page.context().newPage();
   await models.goto(workspace + "/settings/models");
   await page.goto(workspace + "/brain");
-  await ask(page, "What is long?");
+  const question = `What is long? ${newMark()}`;
+  const held = await holdAnswer(question, { until: "step 2" });
+  await ask(page, question);
   await openSteps(page);
-  await expect(page.getByText("Searched for “step 1”")).toBeVisible();
-  await page.getByLabel("Message").fill("Only this year");
+  // Once the step is saved. Until the next one begins, its line can be there twice for a moment.
+  await expect(page.getByText("Searched for “step 1” · no pages")).toBeVisible();
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Only this year");
   await page.getByRole("button", { name: "Send" }).click();
   await expect(page.getByText("Only this year")).toBeVisible();
-  await expect(page.getByLabel("Message")).toHaveValue("");
+  await expect(page.getByRole("textbox", { name: "Message", exact: true })).toHaveValue("");
 
   await setBudget(models, "0.0001");
   await expect(models.getByText("The budget is saved.")).toBeVisible();
+  await held.release();
   await expect(page.getByRole("status")).toContainText("has used its model budget");
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByRole("alert")).toContainText("has used its model budget");
   await setBudget(models, "");
   await expect(models.getByText("Ask has no monthly budget.")).toBeVisible();
-  await page.getByLabel("Message").fill("Be brief");
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Be brief");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("region", { name: "Answer" })).toHaveText("Done after 4 steps.", {
     timeout: 20_000,
@@ -245,14 +261,14 @@ test("a person asks a follow-up, and finds the conversation again", async ({
   await ask(page, "Why did the launch move?");
   const answers = page.getByRole("region", { name: "Answer" });
   await expect(answers).toContainText("The launch moved because of the supplier.");
-  await page.getByLabel("Message").fill("Who decided that?");
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Who decided that?");
   await page.keyboard.press("Enter");
   await expect(page.getByText("Who decided that?")).toBeInViewport();
   await expect(answers).toHaveCount(2);
   await expect(answers.last()).toContainText("Noor decided.");
   await expect(page.getByText("Used $0.000375.")).toHaveCount(2);
   await expect(page.getByText("Who decided that?")).toBeInViewport();
-  await expect(page.getByLabel("Message")).toHaveValue("");
+  await expect(page.getByRole("textbox", { name: "Message", exact: true })).toHaveValue("");
   const address = page.url();
 
   await page.reload();
@@ -264,7 +280,7 @@ test("a person asks a follow-up, and finds the conversation again", async ({
   await expect(page.getByRole("listitem").getByText("Noor decided.").first()).toBeVisible();
 
   await page.getByRole("link", { name: "New question" }).click();
-  await expect(page.getByLabel("Question")).toBeFocused();
+  await expect(page.getByRole("textbox", { name: "Question", exact: true })).toBeFocused();
   await expect(page.getByRole("link", { name: "Why did the launch move?" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Who decided that?" })).toHaveCount(0);
   await page.getByRole("link", { name: "Why did the launch move?" }).click();
@@ -290,7 +306,7 @@ test("the list marks what goes on, shows more and fits a narrow screen", async (
       page,
       endpoints.conversations,
       { workspaceId },
-      { agentId: null, after: null },
+      { agentId: null, place: "active", after: null },
     );
     return conversations.some(({ status }) => isUnderWay(status));
   };
@@ -308,7 +324,7 @@ test("the list marks what goes on, shows more and fits a narrow screen", async (
 
   await pickModel(page, workspace, "refuses-429-for-60");
   await page.goto(workspace + "/brain/ask");
-  await page.getByLabel("Question").fill("Will it answer?");
+  await page.getByRole("textbox", { name: "Question", exact: true }).fill("Will it answer?");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("status")).toContainText("Trying again");
   await page.getByRole("link", { name: "New question" }).click();

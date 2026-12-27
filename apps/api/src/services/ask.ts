@@ -5,8 +5,6 @@ import type {
   AskInput,
   AskModel,
   Conversation,
-  ConversationList,
-  ConversationsInput,
   SayInput,
   Mention,
   MentionChoice,
@@ -33,9 +31,6 @@ interface Target {
 const POLL_MS = 300;
 /** How often a shared thread is looked at while nothing runs, because someone else can write. */
 const IDLE_POLL_MS = 2000;
-
-/** How many conversations a list has at a time. */
-const LIST_LENGTH = 20;
 
 const beginsRun = new Set(["question", "results", "decided"]);
 
@@ -375,26 +370,6 @@ export async function say(
   });
 }
 
-/** Newest activity first. Row-level security leaves out what is only for others. */
-export function listConversations(
-  { database }: Runtime,
-  actor: Actor,
-  workspaceId: string,
-  { agentId, after }: ConversationsInput,
-): Promise<ConversationList> {
-  return enter(database, { userId: actor.id, workspaceId }, async ({ records }) => {
-    const found = await records.runs.conversations(actor.id, agentId, after, LIST_LENGTH + 1);
-    const conversations = found
-      .slice(0, LIST_LENGTH)
-      .map(({ at, ...rest }) => ({ ...rest, at: at.toISOString() }));
-    const last = conversations.at(-1);
-    return {
-      conversations,
-      next: last && found.length > LIST_LENGTH ? { at: last.at, id: last.id } : null,
-    };
-  });
-}
-
 export function readConversation(
   { database }: Runtime,
   actor: Actor,
@@ -463,25 +438,26 @@ export async function continueTask(
       edge?.callerConversationId === conversationId && edge.conversationId && !edge.endedAt
         ? [edge.conversationId]
         : [];
+    // All locks on runs come first, because whoever continues one also wakes the threads above it.
+    const paused: Array<[string, NonNullable<Awaited<ReturnType<typeof runs.hold>>>]> = [];
     for (const id of threads) {
       await records.asThreadReader(id, async () => {
         const run = await runs.hold(id);
-        if (run?.status !== "paused") {
+        if (run?.status === "paused") {
+          paused.push([id, run]);
+        } else {
           const below = await tasks.open(id);
           threads.push(
             ...below.flatMap((it) =>
               it.state === "waiting" && it.conversationId ? [it.conversationId] : [],
             ),
           );
-          return;
         }
-        await continuePaused(runtime, entry, id, run, {
-          id: randomUUID(),
-          text: null,
-          delegateTo: null,
-          by: actor.id,
-        });
       });
+    }
+    for (const [id, run] of paused) {
+      const words = { id: randomUUID(), text: null, delegateTo: null, by: actor.id };
+      await records.asThreadReader(id, () => continuePaused(runtime, entry, id, run, words));
     }
     return describe(records, conversationId);
   });

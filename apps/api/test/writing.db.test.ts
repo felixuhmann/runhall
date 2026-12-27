@@ -5,6 +5,7 @@ import { endpoints } from "@company/shared";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
 import {
+  holdAnswer,
   addPage,
   env,
   found,
@@ -107,7 +108,7 @@ describe.concurrent("writing with the model of Ask", () => {
 });
 
 it("ends the model's work when the writer hangs up", async () => {
-  const { workspaceId, pageId } = await pageWith("slow-writer");
+  const { workspaceId, pageId } = await pageWith("writer");
   const server = serve({ fetch: startApp().fetch, port: 0, hostname: "127.0.0.1" });
   afterAll(() => server.close());
   await once(server, "listening");
@@ -129,6 +130,7 @@ it("ends the model's work when the writer hangs up", async () => {
     .join("; ");
 
   const question = "Late " + randomUUID();
+  holdAnswer(question);
   const hangUp = new AbortController();
   const answer = post(
     `/api/workspaces/${workspaceId}/pages/${pageId}/complete`,

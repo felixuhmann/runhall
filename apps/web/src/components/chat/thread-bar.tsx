@@ -1,0 +1,86 @@
+import type { OrganizeInput } from "@company/shared";
+import { useQuery } from "@tanstack/react-query";
+import { AlarmClockOff, RotateCcw, Users } from "lucide-react";
+import { useRef, useState } from "react";
+import { PendingButton } from "@/components/buttons";
+import { RowMenu } from "@/components/row-menu";
+import { ThreadDialog } from "@/components/thread-forms";
+import type { ThreadForm } from "@/components/thread-forms";
+import { ThreadMenuItems, describeOwners, describePlace } from "@/components/thread-menu";
+import { threadQuery } from "@/lib/queries";
+import { nameOf, useOrganize } from "@/lib/threads";
+import { useShell } from "@/routes/shell";
+
+/**
+ * The line above a thread: who owns it, whether someone put it aside, and what can be done about
+ * that. Only its row in the sidebar settles it.
+ */
+export function ThreadBar({ conversationId }: { conversationId: string }) {
+  const { me, workspace } = useShell();
+  const { data: thread } = useQuery(threadQuery(workspace.id, conversationId));
+  const organize = useOrganize(workspace.id);
+  const [form, setForm] = useState<ThreadForm>();
+  const bar = useRef<HTMLDivElement>(null);
+  if (!thread) {
+    // Keeps its height, so that the messages do not move.
+    return <div className="h-10 shrink-0" />;
+  }
+  const change = (next: OrganizeInput) => {
+    organize.mutate({ thread, change: next });
+  };
+  const state = describePlace(thread);
+  const { place, revision: base } = thread;
+  return (
+    <div ref={bar} className="shrink-0 px-4 md:px-8">
+      <div className="mx-auto flex min-h-10 w-full max-w-3xl items-center gap-3 border-b py-1 text-sm">
+        <div className="flex min-w-0 flex-1 flex-col md:flex-row md:gap-3">
+          <span className="flex-1 truncate font-medium" title={nameOf(thread)}>
+            {nameOf(thread)}
+          </span>
+          {thread.shared ? (
+            <span
+              title={describeOwners(thread, me.user.id)}
+              className="hidden max-w-1/3 items-center gap-1 text-muted-foreground md:flex"
+            >
+              <Users aria-hidden className="size-3.5 shrink-0" />
+              <span className="truncate">{describeOwners(thread, me.user.id)}</span>
+            </span>
+          ) : null}
+          {state ? (
+            <span className="text-muted-foreground wrap-anywhere md:truncate" title={state}>
+              {state}
+            </span>
+          ) : null}
+        </div>
+        {state ? (
+          <PendingButton
+            icon={place.kind === "snoozed" ? AlarmClockOff : RotateCcw}
+            variant="outline"
+            size="sm"
+            pending={organize.isPending}
+            onClick={() => {
+              change({ action: "wake", base });
+            }}
+          >
+            {place.kind === "snoozed" ? "Wake" : "Reopen"}
+          </PendingButton>
+        ) : null}
+        <RowMenu name="this thread">
+          <ThreadMenuItems thread={thread} userId={me.user.id} change={change} open={setForm} />
+        </RowMenu>
+      </div>
+      {form ? (
+        <ThreadDialog
+          workspaceId={workspace.id}
+          userId={me.user.id}
+          form={form}
+          thread={thread}
+          onClose={() => {
+            setForm(undefined);
+          }}
+          finalFocus={() => bar.current?.querySelector("button:last-of-type") ?? null}
+        />
+      ) : null}
+    </div>
+  );
+}

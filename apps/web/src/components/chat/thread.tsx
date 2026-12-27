@@ -16,12 +16,13 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { TaskContext } from "@/components/chat/task-group";
+import { ThreadBar } from "@/components/chat/thread-bar";
 import { ErrorText, Loaded } from "@/components/feedback";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { call, codeOf } from "@/lib/api";
 import { activityOf, interruptionOf, mergeResponse, messagesOf, turnsOf } from "@/lib/ask";
 import { explain, pauseText } from "@/lib/messages";
-import { conversationQuery, conversationsQuery, modelChoicesQuery } from "@/lib/queries";
+import { conversationQuery, modelChoicesQuery, threadsKey } from "@/lib/queries";
 import { useConversation, useSay } from "@/lib/use-conversation";
 import { useShell } from "@/routes/shell";
 
@@ -37,8 +38,9 @@ export function Thread({
   const client = useQueryClient();
   const { id: conversationId, agent, run } = conversation;
   const [task, setTask] = useState<Task & { from: string }>();
+  const isTask = conversation.events[0]?.kind === "task";
   const authors =
-    conversation.shared || conversation.events[0]?.kind === "task"
+    conversation.shared || isTask
       ? { me: me.user.id, names: { [me.user.id]: me.user.name, ...conversation.names } }
       : undefined;
   const agentId = agent?.id ?? null;
@@ -50,10 +52,10 @@ export function Thread({
   });
   const hasTasks = conversation.tasks.some((it) => it.open);
   const isWaiting = conversation.requests.some((it) => it.state === "open");
-  // The list in the sidebar says at once that this one started, paused, waits or ended.
+  // The sidebar and the line above the thread say at once that it started, paused, waits or ended.
   useEffect(() => {
-    void client.invalidateQueries({ queryKey: conversationsQuery(workspace.id, agentId).queryKey });
-  }, [client, workspace.id, agentId, run.id, run.status, hasTasks, isWaiting]);
+    void client.invalidateQueries({ queryKey: threadsKey(workspace.id) });
+  }, [client, workspace.id, run.id, run.status, hasTasks, isWaiting]);
   const stop = useMutation({
     mutationFn: () =>
       call(endpoints.stopRun, { workspaceId: workspace.id, conversationId }, { runId: run.id }),
@@ -68,73 +70,78 @@ export function Thread({
   const interruption = latest && interruptionOf(latest);
   return (
     <TaskContext value={{ conversation, open: (row, from) => setTask({ ...row, from }) }}>
-      <Chat
-        messages={messagesOf(turns)}
-        activity={isWorking ? activityOf(run) : hasTasks ? "Waiting for tasks" : undefined}
-        ending={
-          interruption
-            ? `${interruption.title}. ${interruption.text}`
-            : latest?.question === undefined
-              ? undefined
-              : isWaiting
-                ? "A request is waiting for you."
-                : "The answer is ready."
-        }
-        authors={authors}
-        composer={{
-          label: "Message",
-          agentId,
-          shared: conversation.shared,
-          placeholder: isWorking
-            ? `Add something while ${agent?.name ?? "Ask"} works`
-            : run.status === "paused"
-              ? "Add a message to continue with"
-              : agent
-                ? conversation.shared
-                  ? `Write to ${agent.name}, or use @ for an agent or teammate`
-                  : `Write to ${agent.name}`
-                : "Ask a follow-up",
-          audience: isPublic ? <Audience isShared={conversation.shared} /> : null,
-          model: !choices.data ? null : conversation.model ? (
-            <ModelName choices={choices.data} value={conversation.model} />
-          ) : (
-            <ModelPicker
-              choices={choices.data}
-              value={picked}
-              onOpen={() => void choices.refetch()}
-              onChange={setPicked}
-            />
-          ),
-        }}
-        waiting={<WaitingRequests conversation={conversation} />}
-        error={
-          conversation.model === null &&
-          !picked &&
-          (run.reason !== "model_removed" || isNoneLeft) ? (
-            <Alert>
-              <TriangleAlert />
-              <AlertDescription>
-                {isNoneLeft
-                  ? `The model of this thread was removed. ${workspace.owner.name} owns this workspace and can add another one.`
-                  : pauseText.model_removed}
-              </AlertDescription>
-            </Alert>
-          ) : say.error ? (
-            <SendFailed error={say.error} />
-          ) : stop.error ? (
-            <ErrorText>{explain(stop.error)}</ErrorText>
-          ) : null
-        }
-        send={(text, mention) => say.mutateAsync({ text, mention })}
-        stop={stop.mutateAsync}
-        resume={
-          run.status === "paused"
-            ? () => {
-                say.mutate({ text: null });
-              }
-            : undefined
-        }
-      />
+      <div className="flex h-full min-h-0 flex-col">
+        {isTask ? null : <ThreadBar conversationId={conversationId} />}
+        <div className="min-h-0 flex-1">
+          <Chat
+            messages={messagesOf(turns)}
+            activity={isWorking ? activityOf(run) : hasTasks ? "Waiting for tasks" : undefined}
+            ending={
+              interruption
+                ? `${interruption.title}. ${interruption.text}`
+                : latest?.question === undefined
+                  ? undefined
+                  : isWaiting
+                    ? "A request is waiting for you."
+                    : "The answer is ready."
+            }
+            authors={authors}
+            composer={{
+              label: "Message",
+              agentId,
+              shared: conversation.shared,
+              placeholder: isWorking
+                ? `Add something while ${agent?.name ?? "Ask"} works`
+                : run.status === "paused"
+                  ? "Add a message to continue with"
+                  : agent
+                    ? conversation.shared
+                      ? `Write to ${agent.name}, or use @ for an agent or teammate`
+                      : `Write to ${agent.name}`
+                    : "Ask a follow-up",
+              audience: isPublic ? <Audience isShared={conversation.shared} /> : null,
+              model: !choices.data ? null : conversation.model ? (
+                <ModelName choices={choices.data} value={conversation.model} />
+              ) : (
+                <ModelPicker
+                  choices={choices.data}
+                  value={picked}
+                  onOpen={() => void choices.refetch()}
+                  onChange={setPicked}
+                />
+              ),
+            }}
+            waiting={<WaitingRequests conversation={conversation} />}
+            error={
+              conversation.model === null &&
+              !picked &&
+              (run.reason !== "model_removed" || isNoneLeft) ? (
+                <Alert>
+                  <TriangleAlert />
+                  <AlertDescription>
+                    {isNoneLeft
+                      ? `The model of this thread was removed. ${workspace.owner.name} owns this workspace and can add another one.`
+                      : pauseText.model_removed}
+                  </AlertDescription>
+                </Alert>
+              ) : say.error ? (
+                <SendFailed error={say.error} />
+              ) : stop.error ? (
+                <ErrorText>{explain(stop.error)}</ErrorText>
+              ) : null
+            }
+            send={(text, mention) => say.mutateAsync({ text, mention })}
+            stop={stop.mutateAsync}
+            resume={
+              run.status === "paused"
+                ? () => {
+                    say.mutate({ text: null });
+                  }
+                : undefined
+            }
+          />
+        </div>
+      </div>
       <Sheet
         open={!!task}
         onOpenChange={(open) => {
