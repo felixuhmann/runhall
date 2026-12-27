@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { endpoints } from "@company/shared";
 import { expect, it, vi } from "vite-plus/test";
 import {
+  holdAfter,
   askNew,
   found,
   join,
@@ -39,12 +40,12 @@ const removals: Array<[string, (setup: Case) => Promise<Response>]> = [
 ];
 
 /** Alex writes to an agent of Mira. */
-async function start() {
+async function start(question = "Go") {
   const [owner, mira, alex] = [await person("Owner"), await person("Mira"), await person("Alex")];
   const workspaceId = await found(owner);
   await join(owner, workspaceId, mira);
   await join(owner, workspaceId, alex);
-  const model = await pickModel(owner, workspaceId, "steps-1-every-1000");
+  const model = await pickModel(owner, workspaceId, "steps-1");
   const target = { workspaceId, agentId: randomUUID() };
   const agent = {
     name: "Payroll",
@@ -55,7 +56,7 @@ async function start() {
   };
   await mira.ask(endpoints.createAgent, target, agent);
   await mira.ask(endpoints.shareAgent, target, { userIds: [alex.id] });
-  const { conversationId } = await askNew(alex, workspaceId, "Go", target.agentId);
+  const { conversationId } = await askNew(alex, workspaceId, question, target.agentId);
   return { owner, mira, alex, target, conversationId };
 }
 
@@ -83,7 +84,9 @@ it.each(removals)("%s works while someone stops the run", async (_, remove) => {
 it.each(removals)("%s works while a run saves its first step", async (_, remove) => {
   const logged = vi.spyOn(console, "error");
   await work();
-  const { conversationId, ...setup } = await start();
+  const question = randomUUID();
+  const held = holdAfter(question, "step 1");
+  const { conversationId, ...setup } = await start(question);
   const { workspaceId } = setup.target;
 
   const removing = await unrestricted(async (tx) => {
@@ -93,6 +96,7 @@ it.each(removals)("%s works while a run saves its first step", async (_, remove)
     const place = { workspaceId, conversationId, position: 2 };
     const { runId } = await tx.event.findFirstOrThrow({ where: { workspaceId, conversationId } });
     await tx.event.createMany({ data: { ...place, runId, kind: "message", content: {} } });
+    held.release();
     await untilBlocked(tx);
     const request = remove(setup);
     await untilBlocked(tx, 2);

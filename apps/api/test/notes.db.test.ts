@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { NOTE_LENGTH, endpoints } from "@company/shared";
 import type { AgentAccess } from "@company/shared";
-import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
+import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { z } from "zod";
 import { agentIn } from "./agent-work.ts";
 import {
+  holdAfter,
   found,
   join,
   outcome,
@@ -93,14 +94,6 @@ const rowsOf = ({ workspaceId }: AgentTarget) =>
       select: { userId: true, revision: true, text: true, authorId: true },
       orderBy: { revision: "asc" },
     }),
-  );
-
-const untilRequests = (words: string, count: number) =>
-  vi.waitFor(
-    () => {
-      expect(requestsAbout(words).length).toBeGreaterThanOrEqual(count);
-    },
-    { timeout: 30_000 },
   );
 
 describe.concurrent("the note about a person", () => {
@@ -192,24 +185,25 @@ describe.concurrent("the note about a person", () => {
   });
 
   it("stays the same for a whole run, unless they clear it", async () => {
-    const { agent } = await team(PUBLIC, { model: "steps-6-every-400" });
+    const { agent } = await team(PUBLIC, { model: "steps-6" });
     const first = await jay.ask(endpoints.saveNote, agent, { text: "Quokka", baseRevision: 0 });
     const question = `Long ${randomUUID()}`;
+    const [firstStep, thirdStep] = ["step 1", "step 3"].map((step) => holdAfter(question, step));
     const target = await start(jay, agent, question);
-    await untilRequests(question, 1);
+    await firstStep?.entered;
     const second = await jay.ask(endpoints.saveNote, agent, {
       text: "Wombat",
       baseRevision: first.revision,
     });
-    await untilRequests(question, 3);
+    firstStep?.release();
+    await thirdStep?.entered;
     expect(JSON.stringify(sentAbout(question).slice(0, 3))).not.toContain("Wombat");
     expect(sentAbout(question)[2]?.join(" ")).toContain("Quokka");
     await jay.ask(endpoints.saveNote, agent, { text: "", baseRevision: second.revision });
-    const before = requestsAbout(question).length;
+    thirdStep?.release();
     await untilRun(jay, target, "complete");
-    // The one that went out while the note was being cleared may still have it.
-    const after = sentAbout(question).slice(before + 1);
-    expect(after.length).toBeGreaterThan(0);
+    const after = sentAbout(question).slice(3);
+    expect(after).toHaveLength(4);
     expect(JSON.stringify(after)).not.toMatch(/Quokka|Wombat|your note/u);
   });
 });

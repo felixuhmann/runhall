@@ -19,6 +19,7 @@ import { startWorker } from "../src/controllers/worker.ts";
 import { readEnv } from "../src/infra/env.ts";
 import { runtimeOptions } from "../src/infra/options.ts";
 import { startModelServer } from "./model-server.ts";
+import type { HeldAnswer } from "./model-server.ts";
 
 // Vitest replaces BASE_URL with its own value.
 export const env = readEnv({
@@ -31,6 +32,15 @@ const outbox: Array<Parameters<AppOptions["mailer"]["send"]>[0]> = [];
 
 export const modelServer = await startModelServer();
 afterAll(modelServer.close);
+
+/**
+ * Keeps a scripted answer from ending until `release`: the next one to a request with these words, or
+ * what comes after a part of it. A run is so under way for as long as a test needs it, and not for a
+ * time that a busy computer can use up. The words must be new, because an earlier test can go on.
+ */
+export const holdAnswer = (words: string, to: HeldAnswer["to"] = "user") =>
+  modelServer.holdAnswer({ words, to });
+export const holdAfter = (words: string, until: string) => modelServer.holdAnswer({ words, until });
 
 export const options = {
   ...runtimeOptions(env),

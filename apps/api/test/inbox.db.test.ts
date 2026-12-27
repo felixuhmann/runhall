@@ -15,7 +15,7 @@ import {
   team,
   untilSaid,
 } from "./cards.ts";
-import { askNew, options, outcome, problem, read, say, untilRun } from "./harness.ts";
+import { holdAnswer, askNew, options, outcome, problem, read, say, untilRun } from "./harness.ts";
 import type { Person, Target } from "./harness.ts";
 import { HOUR, inTime, organize, pass, threadOf } from "./threads.ts";
 
@@ -416,7 +416,9 @@ describe("news", () => {
 
   it("stays read when a task beside a paused one comes back", async () => {
     const { ask } = await team();
-    const tasks = ["Pause here", "Wait 2500"].map((task) => ({ title: "Check", task }));
+    const words = randomUUID();
+    const held = holdAnswer(words, "task");
+    const tasks = ["Pause here", words].map((task) => ({ title: "Check", task }));
     const target = await ask(calls({ name: "delegate", input: { tasks } }));
     await vi.waitFor(
       async () =>
@@ -425,6 +427,7 @@ describe("news", () => {
     );
     await see(owner, target);
     await expect(newsFor(owner, target)).resolves.toEqual([]);
+    held.release();
     await untilSaid(target, "I used the reports");
     await expect(newsFor(owner, target)).resolves.toEqual([]);
   });

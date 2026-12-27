@@ -1,3 +1,4 @@
+import { once } from "node:events";
 import { createServer } from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { json } from "node:stream/consumers";
@@ -38,7 +39,6 @@ const models = [
   { id: "outgrows" },
   { id: "writer" },
   { id: "thinks" },
-  { id: "slow-writer" },
   { id: "draws", architecture: { output_modalities: ["image"] } },
   { id: "lists-no-tools", supported_parameters: ["temperature"] },
 ];
@@ -149,28 +149,21 @@ function teammate({ messages }: ChatRequest): Reply {
     if (first.includes("Then fail.")) {
       return failure(400, "Failed.");
     }
-    return {
-      ...say(
-        first.includes("Show tools") || first.startsWith("Task ")
-          ? messages
-              .filter((it) => it.role === "tool")
-              .map((it) => String(it.content))
-              .join("\n")
-          : "I handed over the work.",
-      ),
-      wait: { first: Number(/Answer after (\d+)/u.exec(first)?.[1] ?? 0) },
-    };
+    return say(
+      first.includes("Show tools") || first.startsWith("Task ")
+        ? messages
+            .filter((it) => it.role === "tool")
+            .map((it) => String(it.content))
+            .join("\n")
+        : "I handed over the work.",
+    );
   }
   if (text.includes("Continue.")) {
     return say("Continued.");
   }
   const script = /Calls: (.+)/u.exec(text)?.[1];
   if (script) {
-    return {
-      ...callTools(toolCalls.parse(JSON.parse(script, repeated)), text.includes("Reuse IDs.")),
-      // Calls inside these calls have no line break, so their time does not count here.
-      wait: { first: Number(/Call after (\d+)\.\n/u.exec(text)?.[1] ?? 0) },
-    };
+    return callTools(toolCalls.parse(JSON.parse(script, repeated)), text.includes("Reuse IDs."));
   }
   if (text.includes("Circle")) {
     const [one, two] =
@@ -185,6 +178,9 @@ function teammate({ messages }: ChatRequest): Reply {
   if (text.startsWith("Task ")) {
     if (text.includes("Pause here")) {
       return failure(400, "Paused.");
+    }
+    if (text.includes("Wait forever")) {
+      return { kind: "stream", chunks: [], end: "stuck" };
     }
     const delay = text.includes("for May.") ? 12_000 : Number(/Wait (\d+)/u.exec(text)?.[1] ?? 500);
     return { ...say("The task is done."), wait: { first: delay } };
@@ -458,8 +454,6 @@ function work(request: ChatRequest, authorization: string): Reply | null {
       return think(messages);
     case "writer":
       return writeFor(messages);
-    case "slow-writer":
-      return { ...writeFor(messages), wait: { first: 3000 } };
     case "obeys":
       // Its answer shows which instructions it was given.
       return say(/Say “(.+?)”/u.exec(String(messages[0]?.content))?.[1] ?? "Nothing to say.");
@@ -540,7 +534,22 @@ function answer(input: unknown, authorization = ""): Reply {
   }
 }
 
-async function send(reply: Reply, response: ServerResponse) {
+/** The model thinks on, because one that says nothing for too long is asked again. */
+async function thinkUntil(released: Promise<void>, response: ServerResponse) {
+  if (response.closed) {
+    return;
+  }
+  const thought = "data: " + JSON.stringify(chunk({ reasoning_content: " " })) + "\n\n";
+  const thinking = setInterval(() => response.write(thought), 200);
+  await Promise.race([released, once(response, "close")]);
+  clearInterval(thinking);
+}
+
+async function send(
+  reply: Reply,
+  response: ServerResponse,
+  restHeldAfter: (part: string) => Promise<void> | undefined = () => undefined,
+) {
   if (reply.kind === "json") {
     response.writeHead(reply.status, { "content-type": "application/json", ...reply.headers });
     response.end(JSON.stringify(reply.body));
@@ -553,7 +562,12 @@ async function send(reply: Reply, response: ServerResponse) {
   await sleep(wait?.first ?? 0);
   response.writeHead(200, { "content-type": "text/event-stream" });
   for (const event of chunks) {
-    response.write("data: " + JSON.stringify(event) + "\n\n");
+    const part = JSON.stringify(event);
+    response.write("data: " + part + "\n\n");
+    const released = restHeldAfter(part);
+    if (released) {
+      await thinkUntil(released, response);
+    }
     if (wait?.next) {
       await sleep(wait.next);
     }
@@ -564,6 +578,23 @@ async function send(reply: Reply, response: ServerResponse) {
     response.end("data: [DONE]\n\n");
   }
 }
+
+const heldAnswer = z.object({
+  /** In the messages of the request. */
+  words: z.string(),
+  /** What the request ends with, where `task` is the message that begins one. */
+  to: z.enum(["user", "tool", "task"]).optional(),
+  /** Lets the reply begin and holds what comes after the part with this text. */
+  until: z.string().optional(),
+});
+export type HeldAnswer = z.input<typeof heldAnswer>;
+
+const isAbout =
+  ({ words, to }: HeldAnswer) =>
+  ({ messages }: ChatRequest) =>
+    JSON.stringify(messages).includes(words) &&
+    (!to || messages.at(-1)?.role === (to === "tool" ? "tool" : "user")) &&
+    (to !== "task" || String(messages[1]?.content).startsWith("Task "));
 
 interface ReceivedRequest {
   path: string;
@@ -578,8 +609,37 @@ export async function startModelServer(port = 0) {
   const requests: Array<ReceivedRequest> = [];
   const holds: Array<{
     matches: (request: ChatRequest) => boolean;
+    until?: string | undefined;
     untilReleased: () => Promise<void>;
   }> = [];
+  /** Each hold is for one request, or for one part of a reply. */
+  const holdOn = (request: ChatRequest, part?: string) => {
+    const next = holds.findIndex(
+      ({ until, matches }) =>
+        (part === undefined ? until === undefined : until !== undefined && part.includes(until)) &&
+        matches(request),
+    );
+    return next === -1 ? undefined : holds.splice(next, 1)[0]?.untilReleased();
+  };
+  const holdAnswer = (answer: HeldAnswer) => {
+    let release: (() => void) | undefined;
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const entered = new Promise<void>((resolve) => {
+      holds.push({
+        matches: isAbout(answer),
+        until: answer.until,
+        untilReleased: () => {
+          resolve();
+          return released;
+        },
+      });
+    });
+    return { entered, release: () => release?.() };
+  };
+  /** The holds of the browser tests, which run in another process. */
+  const remote = new Map<string, () => void>();
 
   async function handle(request: IncomingMessage, response: ServerResponse) {
     const { method, url: path = "" } = request;
@@ -598,13 +658,22 @@ export async function startModelServer(port = 0) {
       received.status = response.headersSent ? response.statusCode : undefined;
       received.isCancelled = !response.writableEnded;
     });
-    if (path.endsWith("/chat/completions")) {
-      const request = holds.length > 0 && chatRequest.parse(body);
-      const next = request ? holds.findIndex((it) => it.matches(request)) : -1;
-      if (next !== -1) {
-        await holds.splice(next, 1)[0]?.untilReleased();
+    const [, held] = /^\/holds\/([\da-f-]+)$/u.exec(path) ?? [];
+    if (held) {
+      if (method === "POST") {
+        remote.set(held, holdAnswer(heldAnswer.parse(body)).release);
+      } else {
+        remote.get(held)?.();
       }
-      await send(answer(body, authorization), response);
+      await send({ kind: "json", status: 200, body: {} }, response);
+    } else if (path.endsWith("/chat/completions")) {
+      const request = chatRequest.parse(body);
+      const released = holdOn(request);
+      await released;
+      const reply = answer(body, authorization);
+      // An answer that a test held comes at once, whatever the script says.
+      const next = released && reply.kind === "stream" ? { ...reply, wait: {} } : reply;
+      await send(next, response, (part) => holdOn(request, part));
     } else {
       const list = { kind: "json", status: 200, body: { object: "list", data: models } } as const;
       await send(path === "/v1/models" ? list : failure(404, "Not found"), response);
@@ -624,6 +693,7 @@ export async function startModelServer(port = 0) {
     address: origin + "/v1",
     unlisted: origin + "/unlisted",
     requests,
+    holdAnswer,
     holdNext: (matches: (request: ChatRequest) => boolean, untilReleased: () => Promise<void>) => {
       holds.push({ matches, untilReleased });
     },

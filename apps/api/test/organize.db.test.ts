@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { endpoints } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import {
+  holdAnswer,
   DAY,
   found,
   holdDeliveries,
@@ -288,9 +289,13 @@ describe.concurrent("an agent that settles its own thread", () => {
 
   it("has it settled once its reply ends", async () => {
     const at = await team();
-    const target = await ask(mira, at, settle, { words: "Answer after 2000" });
+    const words = randomUUID();
+    const held = holdAnswer(words, "tool");
+    const target = await ask(mira, at, settle, { words });
     await untilTold(mira, target);
     await expect(told(mira, target)).resolves.toEqual([LATER]);
+    await expect(placeOf(mira, at, target)).resolves.toEqual({ kind: "active" });
+    held.release();
     await untilRun(mira, target, "complete");
     await expect(placeOf(mira, at, target)).resolves.toMatchObject({
       kind: "settled",
@@ -300,9 +305,12 @@ describe.concurrent("an agent that settles its own thread", () => {
 
   it("does not when someone writes before that", async () => {
     const at = await team();
-    const target = await ask(mira, at, settle, { words: "Answer after 6000" });
+    const words = randomUUID();
+    const held = holdAnswer(words, "tool");
+    const target = await ask(mira, at, settle, { words });
     await untilTold(mira, target);
     await say(jay, target, "Wait, one more thing");
+    held.release();
     expect((await stored(at.workspaceId)).runs).toHaveLength(1);
     await untilRun(mira, target, "complete");
     await expect(placeOf(mira, at, target)).resolves.toEqual({ kind: "active" });
@@ -310,7 +318,9 @@ describe.concurrent("an agent that settles its own thread", () => {
 
   it("does not when its reply never ends", async () => {
     const at = await team();
-    const stopped = await ask(mira, at, settle, { words: "Answer after 20000" });
+    const words = randomUUID();
+    holdAnswer(words, "tool");
+    const stopped = await ask(mira, at, settle, { words });
     await untilTold(mira, stopped);
     await expect(placeOf(mira, at, stopped)).resolves.toEqual({ kind: "active" });
     await stop(jay, stopped);
@@ -324,7 +334,9 @@ describe.concurrent("an agent that settles its own thread", () => {
   it("waits for a task it hands over after that, and is refused after one", async () => {
     const at = await team();
     const finance = await at.create("Finance");
-    const task = { title: "Figures", task: "Wait 2500", agentId: finance };
+    const words = randomUUID();
+    const held = [holdAnswer(words, "task"), holdAnswer(words, "task")];
+    const task = { title: "Figures", task: words, agentId: finance };
     const before = await ask(mira, at, [...settle, handOver(task)]);
     const after = await ask(mira, at, [handOver(task), ...settle]);
     await untilRun(mira, before, "complete");
@@ -334,6 +346,9 @@ describe.concurrent("an agent that settles its own thread", () => {
       "Not settled: Finance is still working on it.",
     ]);
     await expect(placeOf(mira, at, before)).resolves.toEqual({ kind: "active" });
+    for (const { release } of held) {
+      release();
+    }
     await Promise.all([untilResults(mira, before), untilResults(mira, after)]);
     await expect(placeOf(mira, at, before)).resolves.toMatchObject({ kind: "settled" });
     await expect(placeOf(mira, at, after)).resolves.toEqual({ kind: "active" });
@@ -381,10 +396,13 @@ describe("a thread that handed work over", () => {
 
   it("stays active while a task works, however long, and is quiet from its end", async () => {
     const at = await team();
-    const target = await ask(mira, at, [handOver({ title: "Figures", task: "Wait 6000" })]);
+    const words = randomUUID();
+    const held = holdAnswer(words, "task");
+    const target = await ask(mira, at, [handOver({ title: "Figures", task: words })]);
     await untilRun(mira, target, "complete");
     await pass(target, 8 * DAY);
     await expect(placeOf(mira, at, target)).resolves.toEqual({ kind: "active" });
+    held.release();
     await untilResults(mira, target);
     await expect(placeOf(mira, at, target)).resolves.toEqual({ kind: "active" });
     await pass(target, 7 * DAY);
@@ -393,16 +411,19 @@ describe("a thread that handed work over", () => {
 
   it("stays snoozed when results arrive, and wakes when a task below waits for a person", async () => {
     const at = await team();
-    const snoozed = async (task: string) => {
+    const snoozed = async (words: string, script = "") => {
+      const held = holdAnswer(words, "task");
+      const task = words + script;
       const target = await ask(mira, at, [handOver({ title: "Part", task })]);
       await untilRun(mira, target, "complete");
       await organize(jay, target, { action: "snooze", until: inTime(DAY) });
+      held.release();
       return target;
     };
     const nested = JSON.stringify([handOver({ title: "Deep", task: "Pause here" })]);
     const [done, waiting] = await Promise.all([
-      snoozed("Wait 2500"),
-      snoozed(`Call after 2500.\nCalls: ${nested}`),
+      snoozed(randomUUID()),
+      snoozed(randomUUID(), `\nCalls: ${nested}`),
     ]);
     await untilResults(mira, done);
     await expect(placeOf(mira, at, done)).resolves.toMatchObject({ kind: "snoozed" });
@@ -420,22 +441,28 @@ describe("a thread that handed work over", () => {
 
   it("wakes once when a task further down waits, while the one beside it still works", async () => {
     const at = await team();
+    const words = randomUUID();
     const nested = JSON.stringify([
-      handOver({ title: "Stuck", task: "Pause here" }, { title: "Long", task: "Wait 6000" }),
+      handOver({ title: "Stuck", task: "Pause here" }, { title: "Long", task: words }),
     ]);
-    const task = `Call after 2500.\nCalls: ${nested}`;
+    const part = holdAnswer(words, "task");
+    const task = `${words}\nCalls: ${nested}`;
     const target = await ask(mira, at, [handOver({ title: "Part", task })]);
     await untilRun(mira, target, "complete");
     await organize(jay, target, { action: "snooze", until: inTime(DAY) });
+    await part.entered;
+    const long = holdAnswer(words, "task");
+    part.release();
     await vi.waitFor(
       async () => expect((await threadOf(mira, target)).place).toEqual({ kind: "active" }),
-      { timeout: 5500, interval: 100 },
+      { timeout: 30_000, interval: 100 },
     );
     await expect(read(mira, target)).resolves.toMatchObject({ tasks: [{ state: "working" }] });
     expect((await threadOf(mira, target)).status).toBe("running");
 
     // The end of the other one is nothing new for whoever put it off since.
     const snoozed = await organize(jay, target, { action: "snooze", until: inTime(DAY) });
+    long.release();
     await untilTasks(mira, target, "waiting");
     await expect(threadOf(jay, target)).resolves.toMatchObject({
       place: snoozed.place,
@@ -486,10 +513,11 @@ describe("a thread that handed work over", () => {
 
   it("goes on for someone who left, and their tasks have an owner who is here", async () => {
     const at = await team();
-    const target = await ask(jay, at, [handOver({ title: "Part", task: "Wait 1" })], {
-      words: "Call after 3000.",
-    });
+    const words = randomUUID();
+    const held = holdAnswer(words);
+    const target = await ask(jay, at, [handOver({ title: "Part", task: "Wait 1" })], { words });
     await mira.ask(endpoints.removeMember, { ...target, userId: jay.id }, null);
+    held.release();
     await untilResults(mira, target);
     const [task] = (await read(mira, target)).tasks;
     const child = { ...target, conversationId: task?.conversationId ?? "" };

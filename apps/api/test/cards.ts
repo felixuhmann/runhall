@@ -2,17 +2,7 @@ import { randomUUID } from "node:crypto";
 import { endpoints } from "@company/shared";
 import type { Allowance, CreateAgentInput, DecideInput, ToolRule } from "@company/shared";
 import { beforeAll, expect, vi } from "vite-plus/test";
-import {
-  found,
-  join,
-  modelServer,
-  person,
-  pickModel,
-  read,
-  stored,
-  untilRun,
-  work,
-} from "./harness.ts";
+import { found, join, person, pickModel, read, stored, untilRun, work } from "./harness.ts";
 import type { Person, Target } from "./harness.ts";
 
 /** Mira, Jay and a public agent whose model makes the calls that a message lists. */
@@ -116,20 +106,3 @@ export const untilSaid = (target: Target, text: string, who = owner) =>
 
 export const made = async (workspaceId: string) =>
   (await stored(workspaceId)).log.filter(({ kind }) => kind === "made");
-
-/**
- * Lets a run wait inside its model request until `release`: the next one whose messages contain
- * `words` and end with a message of this role. A run of an earlier test can still be under way.
- */
-export async function holdAnswer(words: string, after: "tool" | "user" = "user") {
-  const entered = Promise.withResolvers<void>();
-  const released = Promise.withResolvers<void>();
-  modelServer.holdNext(
-    ({ messages }) => messages.at(-1)?.role === after && JSON.stringify(messages).includes(words),
-    () => {
-      entered.resolve();
-      return released.promise;
-    },
-  );
-  return { entered: entered.promise, release: released.resolve };
-}

@@ -1,7 +1,7 @@
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { endpoints } from "../packages/shared/src/index.ts";
-import { callApi, pickModel, test, workspaceIn } from "./person.ts";
+import { callApi, holdAnswer, newMark, pickModel, test, workspaceIn } from "./person.ts";
 
 async function prepare(page: Page, workspace: string) {
   const workspaceId = workspaceIn(workspace);
@@ -31,8 +31,10 @@ for (const width of [1280, 390]) {
     team: { mira, workspace },
   }) => {
     const { create } = await prepare(mira, workspace);
-    const lead = await create("Research");
+    const name = `Research ${newMark()}`;
+    const lead = await create(name);
     await create("Finance");
+    const held = [await holdAnswer(name, { to: "task" }), await holdAnswer(name, { to: "task" })];
     await mira.setViewportSize({ width, height: 820 });
     await mira.goto(workspace + "/agents/" + lead);
     const box = mira.getByRole("textbox", { name: "Message" });
@@ -58,6 +60,7 @@ for (const width of [1280, 390]) {
     await row.click();
     await expect(side.getByText("Include Europe.")).toBeVisible();
     await side.getByRole("button", { name: "Close" }).click();
+    await Promise.all(held.map(({ release }) => release()));
     await expect(mira.getByText("Worked on 2 tasks")).toBeVisible({ timeout: 25_000 });
     await expect(mira.getByText(/I used the reports/u)).toBeVisible();
     await box.fill("@ana");
@@ -202,19 +205,22 @@ test("twenty rows with long names fit a phone, and a row whose agent was deleted
   await page.setViewportSize({ width: 390, height: 820 });
 
   await page.goto(`${workspace}/agents/${lead}`);
+  const words = crypto.randomUUID();
+  const held = await holdAnswer(words, { to: "task" });
   const ten = (from: number) =>
     Array.from({ length: 10 }, (_, index) =>
-      task("Wait 300", long, `Part ${from + index} ` + "of the long report ".repeat(9)),
+      task(`Wait 300 ${words}`, long, `Part ${from + index} ` + "of the long report ".repeat(9)),
     );
   await tell(page, calls(ten(1), ten(11)));
   await expect(page.getByText("Working on 20 tasks")).toBeVisible({ timeout: 20_000 });
+  await held.release();
   await expect(page.getByText("Worked on 20 tasks")).toBeVisible({ timeout: 30_000 });
   const back = page.getByRole("list", { name: "Results came back" });
   await expect(back.getByRole("listitem")).toHaveCount(20);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 
   await page.getByRole("link", { name: "New message" }).click();
-  await tell(page, calls([task("Wait 60000", gone, "Soon gone")]));
+  await tell(page, calls([task("Wait forever", gone, "Soon gone")]));
   const row = page
     .getByRole("listitem")
     .filter({ hasText: "Temp · Soon gone", has: page.getByRole("button") });

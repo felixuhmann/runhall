@@ -9,7 +9,6 @@ import {
   cards,
   decide,
   delegate,
-  holdAnswer,
   jay,
   MONTH,
   onlyCard,
@@ -17,7 +16,7 @@ import {
   team,
   untilSaid,
 } from "./cards.ts";
-import { modelServer, read, say, setBudget, stored, untilRun } from "./harness.ts";
+import { holdAnswer, modelServer, read, say, setBudget, stored, untilRun } from "./harness.ts";
 import type { Target } from "./harness.ts";
 
 const soon = { timeout: 15_000, interval: 100 };
@@ -127,7 +126,7 @@ it.each([
   async (_, tool, about) => {
     const { ask, setRule, agentId, workspaceId } = await team();
     const words = randomUUID();
-    const held = await holdAnswer(words);
+    const held = holdAnswer(words);
     const target = await ask(`${calls(about(words))}\nShow tools`);
     try {
       await held.entered;
@@ -161,7 +160,7 @@ it("asks nobody by name who cannot open the thread", async () => {
 it("closes a question with the message that continues a paused run", async () => {
   const { ask, workspaceId } = await team();
   const question = "Which month? " + randomUUID();
-  const held = await holdAnswer(question);
+  const held = holdAnswer(question);
   const target = await ask(calls(askPerson({ question, choices: [] })));
   try {
     await held.entered;

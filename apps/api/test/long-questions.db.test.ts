@@ -4,6 +4,7 @@ import type { Conversation } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
 import {
+  holdAfter,
   addPage,
   askNew,
   found,
@@ -86,15 +87,17 @@ const untilRetrying = (target: Target) =>
 
 describe.concurrent("a message during a run", () => {
   it("is in the next step, once, and repeats no step", async () => {
-    const workspaceId = await team("steps-8-every-200");
+    const workspaceId = await team("steps-8");
     const question = "What changed in " + workspaceId;
+    const held = holdAfter(question, "step 5");
     const target = await askNew(member, workspaceId, question);
-    await untilSteps(target, 4);
+    await held.entered;
     const id = randomUUID();
     await Promise.all([1, 2].map(() => say(member, target, "Only look at 2026", id)));
     await expect(
       outcome(member.call(endpoints.say, target, { id, text: "Another" })),
     ).resolves.toEqual(problem(409, "already_created"));
+    held.release();
 
     const complete = await untilRun(member, target, "complete");
     expect(kindsOf(complete).filter((kind) => kind === "message")).toHaveLength(1);
@@ -111,16 +114,13 @@ describe.concurrent("a message during a run", () => {
   });
 
   it("is answered when it arrives while the model writes its answer", async () => {
-    const workspaceId = await team("steps-1-every-1200");
+    const workspaceId = await team("steps-1");
     const question = "Is this final in " + workspaceId;
+    const held = holdAfter(question, "Done");
     const target = await askNew(member, workspaceId, question);
-    await vi.waitFor(
-      () => {
-        expect(sentTo(question)).toHaveLength(2);
-      },
-      { timeout: 30_000, interval: 30 },
-    );
+    await held.entered;
     await say(member, target, "And in 2027?");
+    held.release();
 
     const complete = await untilRun(member, target, "complete");
     expect(kindsOf(complete)).toEqual(["question", "step", "message", "step", "step"]);
@@ -133,10 +133,13 @@ describe.concurrent("a message during a run", () => {
   });
 
   it("is a follow-up once the run has ended, but not when it was already added", async () => {
-    const workspaceId = await team("steps-3-every-200");
-    const target = await askNew(member, workspaceId, "Too late?");
+    const workspaceId = await team("steps-3");
+    const question = "Too late in " + workspaceId;
+    const held = holdAfter(question, "step 1");
+    const target = await askNew(member, workspaceId, question);
     const id = randomUUID();
     await say(member, target, "In time", id);
+    held.release();
     const complete = await untilRun(member, target, "complete");
     await expect(say(member, target, "In time", id)).resolves.toEqual(complete);
     // Continue in a window that has not heard of the answer yet.

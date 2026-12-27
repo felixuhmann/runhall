@@ -4,6 +4,7 @@ import type { ThreadPlace } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import type { z } from "zod";
 import {
+  holdAfter,
   askNew,
   DAY,
   found,
@@ -120,12 +121,15 @@ async function together(target: Target, requests: Array<() => Promise<Response>>
 
 describe.concurrent("a snooze", () => {
   it("stays when an agent finishes, and ends for everyone when a person writes", async () => {
-    const at = await team("steps-1-every-1000");
-    const target = await start(mira, at);
+    const at = await team("steps-1");
+    const question = randomUUID();
+    const held = holdAfter(question, "step 1");
+    const target = await start(mira, at, { question });
     const until = inTime(3 * DAY);
     await organize(jay, target, { action: "snooze", until });
     const snoozed = { kind: "snoozed", until, by: "Jay" };
     await expect(placeOf(mira, at, target)).resolves.toEqual(snoozed);
+    held.release();
     await untilRun(mira, target, "complete");
     for (const who of [mira, jay, alex, kim]) {
       await expect(placeOf(who, at, target)).resolves.toEqual(snoozed);
@@ -144,18 +148,21 @@ describe.concurrent("a snooze", () => {
     await untilRun(mira, target, "paused");
     await expect(placeOf(mira, at, target)).resolves.toEqual({ kind: "active" });
 
-    const costly = await team("steps-100-every-200");
-    const working = await start(mira, costly);
-    await untilRun(mira, working, "running");
+    const costly = await team("steps-2");
+    const question = randomUUID();
+    const held = holdAfter(question, "step 1");
+    const working = await start(mira, costly, { question });
+    await held.entered;
     await organize(mira, working, { action: "snooze", until: inTime(3 * DAY) });
     await noBudget(costly);
+    held.release();
     const { run } = await untilRun(mira, working, "paused");
     expect(run.reason).toBe("budget_used_up");
     await expect(placeOf(jay, costly, working)).resolves.toEqual({ kind: "active" });
   });
 
   it("stays when someone stops the work, which then waits for nobody", async () => {
-    const at = await team("steps-100-every-200");
+    const at = await team("silent");
     const target = await start(mira, at);
     await untilRun(mira, target, "running");
     const until = inTime(DAY);
@@ -256,7 +263,7 @@ describe.concurrent("a snooze", () => {
 
 describe.concurrent("settling", () => {
   it("is refused while the agent works, and names it", async () => {
-    const at = await team("steps-100-every-200");
+    const at = await team("silent");
     const target = await start(mira, at);
     const refused = JSON.stringify({ error: "still_working", agents: ["Helpdesk"] });
     const settling = () => outcome(organizing(jay, target, { action: "settle" }));
@@ -277,9 +284,12 @@ describe.concurrent("settling", () => {
   });
 
   it("is refused for someone who has not seen the answer", async () => {
-    const at = await team("steps-1-every-1000");
-    const target = await start(mira, at);
+    const at = await team("steps-1");
+    const question = randomUUID();
+    const held = holdAfter(question, "step 1");
+    const target = await start(mira, at, { question });
     const { revision: base } = await threadOf(jay, target);
+    held.release();
     await untilRun(mira, target, "complete");
     const settling = organizing(jay, target, { action: "settle", base });
     await expect(outcome(settling)).resolves.toEqual(problem(409, "changed_elsewhere"));
@@ -338,7 +348,7 @@ describe.concurrent("settling", () => {
   });
 
   it("happens by itself after seven quiet days, but not while work goes on", async () => {
-    const at = await team("steps-100-every-200");
+    const at = await team("silent");
     const target = await start(mira, at);
     await untilRun(mira, target, "running");
     await pass(target, 8 * DAY);
