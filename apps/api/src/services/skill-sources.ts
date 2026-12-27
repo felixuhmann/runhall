@@ -184,7 +184,7 @@ function selectFiles(entries: Array<SkillEntry>, prefix: string) {
 }
 
 /** A nested SKILL.md belongs to the outer skill. A plugin only exposes skills one level below skills/. */
-export function listSkills(entries: Array<SkillEntry>, path = "", exact = false) {
+export function listSkills(entries: Array<SkillEntry>, path?: string, exact = false) {
   const skipped = [];
   const visible = [];
   for (const entry of entries) {
@@ -227,7 +227,10 @@ export function listSkills(entries: Array<SkillEntry>, path = "", exact = false)
     if (folder.split("/").length - 1 > limits.depth) {
       throw new SkillError(`Choose a folder within ${limits.depth} levels of a skill.`);
     }
-    const location = (prefix + folder).slice(0, -1);
+    // The top folder of a release zip changes with each version. GitHub needs the repository path.
+    const location = (
+      path === undefined && root ? folder.slice(root.prefix.length) : prefix + folder
+    ).slice(0, -1);
     try {
       const skill = readFolder(selectFiles(selected, folder), location.split("/").at(-1));
       if (!hashes.has(skill.hash)) {

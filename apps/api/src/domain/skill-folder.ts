@@ -329,10 +329,14 @@ export function readFolder(entries: Array<SkillEntry>, name?: string) {
     warnings.push(`The folder “${folderName}” has a different name from “${skill.name}”.`);
   }
   const folder = { ...skill, files };
+  return { ...folder, skipped, warnings, hash: folderHash(folder) };
+}
+
+export function folderHash(folder: Skill) {
   const hash = createHash("sha256");
   const hashes = [...fingerprints(folder)].sort(([a], [b]) => (a < b ? -1 : 1));
   hash.update(JSON.stringify(hashes));
-  return { ...folder, skipped, warnings, hash: hash.digest("hex") };
+  return hash.digest("hex");
 }
 
 export type SkillFolder = ReturnType<typeof readFolder>;

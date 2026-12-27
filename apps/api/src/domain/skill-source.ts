@@ -5,10 +5,11 @@ export const storedSource = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("written") }),
   z.object({
     kind: z.literal("uploaded"),
-    plugin: z.object({ name: z.string(), path: z.string() }).nullable(),
+    plugin: z.object({ name: z.string(), path: z.string(), hash: z.string() }).nullable(),
   }),
   z.object({
     kind: z.literal("github"),
+    hash: z.string(),
     owner: z.string(),
     repo: z.string(),
     ref: z.string(),

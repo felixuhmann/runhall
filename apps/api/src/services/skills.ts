@@ -17,6 +17,7 @@ import type {
 import { SOURCE_CHECK_MS } from "../domain/limits.ts";
 import {
   changedFiles,
+  folderHash,
   requiredServers,
   checkWritten,
   frontmatterFields,
@@ -68,7 +69,7 @@ const sourceOf = ({ source, newest }: ListedRow): SkillSource => {
   if (source.kind !== "github") {
     return { kind: source.kind };
   }
-  const { checkedAt: _, ...place } = source;
+  const { checkedAt: _, hash: _hash, ...place } = source;
   return { ...place, commit: newest.commit ?? "" };
 };
 
@@ -421,7 +422,9 @@ export async function restore(
   const folder = await folderOf(entry, skillId, old);
   // What waits at the source has to be compared with the restored folder first.
   const source =
-    row.source.kind === "github" ? { ...row.source, checkedAt: null, latest: null } : row.source;
+    row.source.kind === "github"
+      ? { ...row.source, hash: folderHash(folder), checkedAt: null, latest: null }
+      : row.source;
   const version = versionOf(folder, `Restored version ${number}`, old.commit);
   await saveVersion(entry, author, row, source, version);
 }
@@ -634,7 +637,7 @@ type Offered = Extract<
 >;
 
 /** The path identifies a skill even when a new commit changes its name. */
-function matches(rows: Array<ListedRow>, item: Offered, plugin: string) {
+function matches(rows: Array<ListedRow>, item: Offered, plugin: string | null) {
   const place = placeIn(item);
   return rows.filter(({ source, agentId }) => {
     if (agentId) {
@@ -657,8 +660,12 @@ function matches(rows: Array<ListedRow>, item: Offered, plugin: string) {
   });
 }
 
-async function differs(entry: Entry, row: SkillRow, item: Offered) {
-  return changedFiles(await folderOf(entry, row.id, row.newest), item.folder).length > 0;
+function installedHash({ source }: ListedRow) {
+  return source.kind === "github"
+    ? source.hash
+    : source.kind === "uploaded"
+      ? source.plugin?.hash
+      : null;
 }
 
 /** Runs nothing and stores nothing. Installing reads the same commit again. */
@@ -674,7 +681,7 @@ export async function previewSkills(
   );
   return enter(runtime.database, shared(actor, workspaceId), async (entry) => {
     const current = servers.length ? await entry.records.connections.pluginServers() : [];
-    const rows = plugin && skills.length ? await entry.records.skills.all() : [];
+    const rows = skills.length ? await entry.records.skills.all() : [];
     const choices: SkillPreview["skills"] = [];
     for (const item of skills) {
       const installed: SkillPreview["skills"][number]["installed"] = [];
@@ -682,17 +689,14 @@ export async function previewSkills(
         choices.push({ path: item.path, problem: item.reason, skill: null, installed });
         continue;
       }
-      if (plugin) {
-        for (const { id, userId } of matches(rows, item, plugin)) {
-          const row = await existing(entry, id);
-          installed.push({
-            id,
-            isMine: userId !== null,
-            archived: !!row.archivedAt,
-            version: row.newest.number,
-            changed: await differs(entry, row, item),
-          });
-        }
+      for (const row of matches(rows, item, plugin)) {
+        installed.push({
+          id: row.id,
+          isMine: row.userId !== null,
+          archived: !!row.archivedAt,
+          version: row.newest.number,
+          state: installedHash(row) === item.folder.hash ? "same" : "changed",
+        });
       }
       const { name, description, body, warnings, skipped: left } = item.folder;
       const skill = {
@@ -764,31 +768,30 @@ export async function installSkills(
     for (const server of servers) {
       await installServer(runtime, entry.records, workspaceId, server);
     }
-    const rows = plugin && found.length ? await skills.all() : [];
+    const rows = found.length ? await skills.all() : [];
     const ids = new Set<string>();
     for (const { id, base, item } of found) {
-      const previous =
-        plugin && matches(rows, item, plugin).find((row) => (row.userId !== null) === isMine);
+      const previous = matches(rows, item, plugin).find((row) => (row.userId !== null) === isMine);
       if (previous) {
         const row = await held(entry, previous.id);
-        const changed = await differs(entry, row, item);
-        if (changed && (id !== row.id || base !== row.newest.number)) {
-          throw new Problem("changed_elsewhere");
-        }
         await unarchive(entry, actor, row);
-        if (changed) {
-          if (row.source.kind === "github") {
-            // Installed GitHub skills stay pinned until someone reviews the diff and applies it.
-            await skills.change(row.id, { source: { ...row.source, latest: commit } });
-          } else {
-            await saveVersion(
-              entry,
-              actor,
-              row,
-              row.source,
-              versionOf(item.folder, "Updated from plugin", null),
-            );
+        // GitHub updates have their own review and Apply action.
+        const { source } = row;
+        if (
+          source.kind === "uploaded" &&
+          source.plugin &&
+          source.plugin.hash !== item.folder.hash
+        ) {
+          if (id !== row.id || base !== row.newest.number) {
+            throw new Problem("changed_elsewhere");
           }
+          await saveVersion(
+            entry,
+            actor,
+            row,
+            { ...source, plugin: { ...source.plugin, hash: item.folder.hash } },
+            versionOf(item.folder, "Updated from plugin", null),
+          );
         }
         ids.add(row.id);
         continue;
@@ -799,8 +802,11 @@ export async function installSkills(
       const place = placeIn(item);
       const source: SkillRow["source"] =
         place === null
-          ? { kind: "uploaded", plugin: plugin ? { name: plugin, path: item.path } : null }
-          : { ...place, checkedAt: new Date().toISOString(), latest: null };
+          ? {
+              kind: "uploaded",
+              plugin: plugin ? { name: plugin, path: item.path, hash: item.folder.hash } : null,
+            }
+          : { ...place, hash: item.folder.hash, checkedAt: new Date().toISOString(), latest: null };
       await addSkill(entry, actor, id, { isMine, source }, versionOf(item.folder, "", commit));
       ids.add(id);
     }
@@ -846,13 +852,13 @@ export async function checkSkill(
     await entry.records.skills.change(skillId, {
       source: { ...source, checkedAt: new Date().toISOString() },
     });
-    return { source, number: newest.number, folder: await folderOf(entry, skillId, newest) };
+    return { source, number: newest.number };
   });
   if (!due) {
     return readSkill(runtime, actor, { workspaceId, skillId });
   }
   const { commit, folder } = await orRefuse(() => readSource(runtime, due.source));
-  const latest = changedFiles(due.folder, folder).length > 0 ? commit : null;
+  const latest = due.source.hash !== folder.hash ? commit : null;
   return enter(database, shared(actor, workspaceId), async (entry) => {
     const { source, newest } = await held(entry, skillId);
     if (source.kind === "github" && newest.number === due.number) {
@@ -915,10 +921,8 @@ export async function applySkillUpdate(
   if (before.kind !== "github") {
     throw new Problem("invalid");
   }
-  const version = await orRefuse(async () => {
-    const { folder } = await readSource(runtime, before, commit);
-    return versionOf(folder, "Updated from GitHub", commit);
-  });
+  const { folder } = await orRefuse(() => readSource(runtime, before, commit));
+  const version = versionOf(folder, "Updated from GitHub", commit);
   return enter(database, shared(actor, workspaceId), async (entry) => {
     const row = await held(entry, skillId);
     const { source, newest, archivedAt } = row;
@@ -929,7 +933,11 @@ export async function applySkillUpdate(
       throw new Problem("changed_elsewhere");
     }
     // Another look can have found a later commit than the one on screen.
-    const next = { ...source, latest: source.latest === commit ? null : source.latest };
+    const next = {
+      ...source,
+      hash: folder.hash,
+      latest: source.latest === commit ? null : source.latest,
+    };
     await saveVersion(entry, actor, row, next, version);
     return describe(entry, skillId);
   });

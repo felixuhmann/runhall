@@ -212,7 +212,7 @@ export const skillPreview = z.object({
           version: versionNumber,
           isMine: z.boolean(),
           archived: z.boolean(),
-          changed: z.boolean(),
+          state: z.enum(["same", "changed"]),
         }),
       ),
       /** Why it cannot be installed, or null. */

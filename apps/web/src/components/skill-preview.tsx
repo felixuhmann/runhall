@@ -58,7 +58,7 @@ export function SkillPreview({
     const previous = item.installed.find((it) => it.isMine === isMine);
     const current = known?.find((skill) => skill.id === previous?.id);
     const changed =
-      previous?.changed &&
+      previous?.state === "changed" &&
       !(gitHub && current?.source.kind === "github" && current.source.commit === gitHub.commit);
     const taken = known?.find(
       (skill) => skill.name === item.skill?.name && skill.id !== previous?.id,
@@ -132,7 +132,7 @@ export function SkillPreview({
                 {skill ? (
                   <CardDescription className="wrap-anywhere">{skill.description}</CardDescription>
                 ) : null}
-                {plugin && skill ? (
+                {(plugin || previous) && skill ? (
                   <CardDescription>
                     {previous?.archived
                       ? "Archived · Install to restore"

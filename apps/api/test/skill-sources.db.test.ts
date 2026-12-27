@@ -177,6 +177,60 @@ it("previews an unresolved plugin host and checks it only when selected", async 
   ).rejects.toThrow("skill_refused");
 });
 
+it("updates a release zip when its top folder changes", async () => {
+  const name = unique();
+  const release = (version: string) =>
+    zipOf(
+      Object.fromEntries(
+        Object.entries(pluginFiles(name, modelServer.origin + "/mail", version)).map(
+          ([path, text]) => [name + "-" + version + "/" + path, text],
+        ),
+      ),
+    );
+  const first = release("1.0");
+  const path = (await preview(first)).skills[0]!.path;
+  const [made] = await jay.ask(endpoints.installSkills, { workspaceId }, install(first, [path]));
+  const id = made!.id;
+  const next = release("1.1");
+  expect((await preview(next)).skills[0]).toMatchObject({
+    path,
+    installed: [{ id, state: "changed" }],
+  });
+  await jay.ask(
+    endpoints.installSkills,
+    { workspaceId },
+    { ...install(next, []), skills: [{ id, path, base: 1 }] },
+  );
+  expect((await read({ workspaceId, skillId: id })).newest).toMatchObject({
+    number: 2,
+    body: "1.1",
+  });
+});
+
+it("keeps a personal edit when the uploaded plugin has not changed", async () => {
+  const name = unique();
+  const from = upload(pluginFiles(name, modelServer.origin + "/mail"));
+  const path = "skills/" + name;
+  const [made] = await jay.ask(endpoints.installSkills, { workspaceId }, install(from, [path]));
+  const id = made!.id;
+  const target = { workspaceId, skillId: id };
+  await jay.ask(endpoints.saveSkill, target, {
+    name,
+    description: "Revised",
+    body: "My edit",
+    base: 1,
+    reason: "",
+    files: [],
+  });
+  expect((await preview(from)).skills[0]?.installed).toMatchObject([{ id, state: "same" }]);
+  await jay.ask(
+    endpoints.installSkills,
+    { workspaceId },
+    { ...install(from, []), skills: [{ id, path, base: 2 }] },
+  );
+  expect((await read(target)).newest).toMatchObject({ number: 2, body: "My edit" });
+});
+
 it("restores an archived plugin skill and applies an uploaded change once", async () => {
   const name = unique();
   const path = "skills/" + name;
@@ -186,7 +240,7 @@ it("restores an archived plugin skill and applies an uploaded change once", asyn
   const id = saved!.id;
   await jay.ask(endpoints.archiveSkill, { workspaceId, skillId: id }, null);
   expect((await preview(first)).skills[0]?.installed).toMatchObject([
-    { id, archived: true, changed: false },
+    { id, archived: true, state: "same" },
   ]);
   expect(
     await jay.ask(endpoints.installSkills, { workspaceId }, install(first, [path])),
@@ -231,7 +285,7 @@ it("updates one plugin across commits, keeps skills pinned and drops accounts at
   expect(again!.id).toBe(id);
   gitHub.push(repo, { ...first, "README.md": "changed" });
   const same = await read();
-  expect(same.known).toMatchObject({ id, changed: false });
+  expect(same.known).toMatchObject({ id, state: "same" });
   expect(same.previous).toMatchObject({ revision: 1, address, manual: false });
   await save(same.input);
   const serverId = same.previous!.id;
@@ -253,13 +307,14 @@ it("updates one plugin across commits, keeps skills pinned and drops accounts at
   const next = modelServer.origin + "/mail/skills";
   const commit = gitHub.push(repo, pluginFiles(name, next, "Second"));
   const changed = await read();
-  expect(changed.known).toMatchObject({ id, changed: true });
-  expect(await save(changed.input)).toMatchObject([{ id, version: 1, source: { latest: commit } }]);
+  expect(changed.known).toMatchObject({ id, state: "changed" });
+  expect(await save(changed.input)).toMatchObject([{ id, version: 1, source: { latest: null } }]);
+  expect(await check({ workspaceId, skillId: id })).toMatchObject({ source: { latest: commit } });
   expect(await servers()).toMatchObject([{ id: serverId, address: next, accounts: [] }]);
   expect((await read()).previous?.revision).toBe(2);
   await expect(save(same.input)).rejects.toThrow("changed_elsewhere");
   await jay.ask(endpoints.applySkillUpdate, { workspaceId, skillId: id }, { base: 1, commit });
-  expect((await read()).known).toMatchObject({ id, changed: false, version: 2 });
+  expect((await read()).known).toMatchObject({ id, state: "same", version: 2 });
 });
 
 it("requires confirmation to adopt a manually added server", async () => {
