@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 import { Refusal } from "./api.ts";
-import { describeUsed, explain, formatAgo, formatClock } from "./messages.ts";
+import { describeUsed, explain, formatAge, formatAgo, formatClock } from "./messages.ts";
 
 it.each([
   [{ usd: 0.000625, tokens: 125, isAtLeast: false }, "Used $0.000625."],
@@ -13,16 +13,17 @@ it.each([
 });
 
 it.each([
-  [-5, "just now"],
-  [59, "just now"],
-  [60, "1 minute ago"],
-  [2 * 3600, "2 hours ago"],
-  [47 * 3600, "1 day ago"],
-  [15 * 24 * 3600, "2 weeks ago"],
-  [800 * 24 * 3600, "2 years ago"],
-])("says that %i seconds have passed", (seconds, text) => {
+  [-5, "just now", "now"],
+  [59, "just now", "now"],
+  [60, "1 minute ago", "1m"],
+  [2 * 3600, "2 hours ago", "2h"],
+  [47 * 3600, "1 day ago", "1d"],
+  [15 * 24 * 3600, "2 weeks ago", "15d"],
+  [800 * 24 * 3600, "2 years ago", "800d"],
+])("says that %i seconds have passed", (seconds, text, short) => {
   const instant = "2026-12-25T10:00:00.000Z";
-  expect(formatAgo(instant, Date.parse(instant) + seconds * 1000)).toBe(text);
+  const now = Date.parse(instant) + seconds * 1000;
+  expect([formatAgo(instant, now), formatAge(instant, now)]).toEqual([text, short]);
 });
 
 it.each([

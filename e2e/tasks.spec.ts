@@ -233,6 +233,7 @@ test("twenty rows with long names fit a phone, and a row whose agent was deleted
   await expect(back.getByRole("listitem")).toHaveCount(20);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 
+  await page.getByRole("button", { name: "Threads" }).click();
   await page.getByRole("link", { name: "New message" }).click();
   await tell(page, calls([task("Wait forever", gone, "Soon gone")]));
   const row = page

@@ -15,7 +15,6 @@ import {
   Server,
   Settings,
   SlidersHorizontal,
-  SquarePen,
   Tag,
   Trash2,
   UserPlus,
@@ -23,12 +22,12 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { Link, matchPath, useLocation, useMatch } from "react-router";
+import { Link, matchPath, useLocation, useMatch, useNavigate, useParams } from "react-router";
 import { AccountMenu } from "@/components/account-frame";
 import { AgentFace, WorkspaceMark } from "@/components/names";
+import { NewAgentDialog } from "@/components/new-agent-dialog";
 import { SearchMenu } from "@/components/search-menu";
 import { AreaRail, railItemClass } from "@/components/shell/area-rail";
-import { ConversationList } from "@/components/shell/conversation-list";
 import { InboxPanel } from "@/components/shell/inbox-panel";
 import { PageTree } from "@/components/shell/page-tree";
 import { PanelEdge } from "@/components/shell/panel-edge";
@@ -41,6 +40,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import {
   Sidebar,
@@ -55,7 +55,7 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@/components/ui/sidebar";
-import { agentPath, agentsPath } from "@/lib/agents";
+import { agentPath, agentSettingsPath, agentsPath } from "@/lib/agents";
 import { useNotifier } from "@/lib/notifications";
 import type { Panel } from "@/lib/panel";
 import { agentsQuery, inboxQuery } from "@/lib/queries";
@@ -82,7 +82,9 @@ const areaAt = (base: string, pathname: string) =>
 export function AppSidebar({ me, workspace, panel }: Props & { panel: Panel }) {
   const { pathname } = useLocation();
   const { setOpenMobile } = useSidebar();
+  const navigate = useNavigate();
   const [isSearching, setIsSearching] = useState(false);
+  const [isAdding, setIsAdding] = useState(false);
   const base = `/w/${workspace.id}`;
   const area = areaAt(base, pathname);
   const inbox = useQuery(inboxQuery(workspace.id));
@@ -116,12 +118,21 @@ export function AppSidebar({ me, workspace, panel }: Props & { panel: Panel }) {
             }
           />
           <div className="flex min-w-0 flex-1 flex-col border-l border-sidebar-border bg-background group-data-[collapsible=icon]:hidden md:w-[calc(var(--sidebar-width)-4rem)] md:flex-none md:rounded-l-xl md:border">
-            <SidebarHeader className="h-14 flex-row items-center px-4 py-0">
+            <SidebarHeader className="h-14 flex-row items-center justify-between px-4 py-0">
               <h2 className="truncate text-base font-semibold tracking-tight">{area.title}</h2>
+              {area.id === "agents" ? (
+                <NewAgent
+                  workspace={workspace}
+                  onClick={() => {
+                    setOpenMobile(false);
+                    setIsAdding(true);
+                  }}
+                />
+              ) : null}
             </SidebarHeader>
             {area.id === "inbox" ? <InboxPanel me={me} workspace={workspace} /> : null}
             {area.id === "brain" ? <BrainPanel workspace={workspace} onSearch={search} /> : null}
-            {area.id === "agents" ? <AgentsPanel me={me} workspace={workspace} /> : null}
+            {area.id === "agents" ? <AgentsPanel workspace={workspace} /> : null}
             {area.id === "connections" ? <ConnectionsPanel workspace={workspace} /> : null}
             {area.id === "settings" ? <SettingsPanel me={me} workspace={workspace} /> : null}
           </div>
@@ -130,6 +141,11 @@ export function AppSidebar({ me, workspace, panel }: Props & { panel: Panel }) {
       </Sidebar>
       {/* Outside, because on a phone the sidebar goes away when it closes. */}
       <SearchMenu workspaceId={workspace.id} isOpen={isSearching} onOpenChange={setIsSearching} />
+      <NewAgentDialog
+        isOpen={isAdding}
+        onOpenChange={setIsAdding}
+        onCreated={({ id }) => void navigate(agentPath(workspace.id, id))}
+      />
     </>
   );
 }
@@ -164,30 +180,39 @@ function BrainPanel({ workspace, onSearch }: { workspace: Workspace; onSearch: (
   );
 }
 
-/** The overview lists the agents itself. While one is open, the panel leads to the others. */
-function AgentsPanel({ me, workspace }: Props) {
-  const agents = useQuery(agentsQuery(workspace.id));
-  const usable = agents.data?.filter(({ canUse }) => canUse) ?? [];
-  const agentId = useMatch("/w/:workspaceId/agents/:agentId/*")?.params.agentId;
-  const open = usable.find(({ id }) => id === agentId);
-  const isUsable = agentId !== undefined && open !== undefined;
+/** Not while there are none. The middle offers it then. */
+function NewAgent({ workspace, onClick }: { workspace: Workspace; onClick: () => void }) {
+  const { data: agents = [] } = useQuery(agentsQuery(workspace.id));
+  return agents.some(({ canUse }) => canUse) ? (
+    <Button variant="outline" size="sm" onClick={onClick}>
+      <Plus aria-hidden data-icon="inline-start" />
+      New agent
+    </Button>
+  ) : null;
+}
+
+/** Every agent, whatever is open. Those that this person can only change lead to their settings. */
+function AgentsPanel({ workspace }: { workspace: Workspace }) {
+  const { agentId } = useParams();
+  const { data: agents = [] } = useQuery({ ...agentsQuery(workspace.id), refetchInterval: 5000 });
+  const usable = agents.filter(({ canUse }) => canUse);
+  const others = agents.filter(({ canUse }) => !canUse);
   return (
     <SidebarContent>
       <SidebarGroup className="py-1">
         <SidebarMenu>
           <NavItem
             to={agentsPath(workspace.id)}
-            end
+            isActive={agentId === undefined}
             icon={<Bot aria-hidden />}
             label="All agents"
           />
         </SidebarMenu>
       </SidebarGroup>
-      {agentId !== undefined && usable.length > 0 ? (
+      {usable.length > 0 ? (
         <SidebarGroup className="py-1">
           <SidebarGroupLabel>Your agents</SidebarGroupLabel>
-          {/* Many agents scroll here, so that the threads below stay in reach. */}
-          <SidebarMenu ref={showCurrent} className="max-h-68 overflow-y-auto">
+          <SidebarMenu ref={showCurrent}>
             {usable.map(({ id, name, face, isNewer }) => (
               <NavItem
                 key={id}
@@ -200,26 +225,23 @@ function AgentsPanel({ me, workspace }: Props) {
           </SidebarMenu>
         </SidebarGroup>
       ) : null}
-      {isUsable ? (
-        <>
-          <SidebarGroup className="py-1">
-            <SidebarMenu>
+      {others.length > 0 ? (
+        <SidebarGroup className="py-1">
+          <SidebarGroupLabel>Agents you can only change</SidebarGroupLabel>
+          <SidebarMenu>
+            {others.map(({ id, name, face }) => (
               <NavItem
-                to={agentPath(workspace.id, agentId)}
-                end
-                icon={<SquarePen aria-hidden />}
-                label="New message"
+                key={id}
+                to={agentSettingsPath(workspace.id, id)}
+                icon={<AgentFace face={face} />}
+                label={name}
               />
-            </SidebarMenu>
-          </SidebarGroup>
-          <ConversationList
-            key={agentId}
-            workspaceId={workspace.id}
-            userId={me.user.id}
-            agentId={agentId}
-            isPublic={open.access.kind === "public"}
-          />
-        </>
+            ))}
+          </SidebarMenu>
+          <p className="px-2 pt-1 text-xs text-muted-foreground">
+            They are private and not shared with you, or read with a role you are not in.
+          </p>
+        </SidebarGroup>
       ) : null}
     </SidebarContent>
   );
@@ -281,11 +303,14 @@ function NavGroup({ label, children }: { label: string; children: ReactNode }) {
 function NavItem({
   to,
   end = false,
+  isActive: isHere,
   icon,
   label,
   note,
 }: {
   to: string;
+  /** Says so itself for more than one address. */
+  isActive?: boolean;
   /** Whether only this very address counts, and not those below it. */
   end?: boolean;
   icon: ReactNode;
@@ -293,7 +318,8 @@ function NavItem({
   /** Marks it with a dot, and says this to a screen reader. */
   note?: string | undefined;
 }) {
-  const isActive = useMatch({ path: to, end }) !== null;
+  const isMatch = useMatch({ path: to, end }) !== null;
+  const isActive = isHere ?? isMatch;
   return (
     <SidebarMenuItem>
       <SidebarMenuButton

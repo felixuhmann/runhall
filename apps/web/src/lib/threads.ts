@@ -11,6 +11,18 @@ import { formatUntil } from "./snooze.ts";
 export const nameOf = ({ title, question }: Pick<Thread, "title" | "question">) =>
   title ?? question;
 
+/**
+ * In the order of `held`, so that no row moves while someone is about to choose one. Those that came
+ * since stand at the end, and nothing is held with null.
+ */
+export function inOrder<T extends { id: string }>(threads: Array<T>, held: Array<string> | null) {
+  if (!held) {
+    return threads;
+  }
+  const byId = new Map(threads.map((thread) => [thread.id, thread]));
+  return [...new Set([...held, ...byId.keys()])].flatMap((id) => byId.get(id) ?? []);
+}
+
 /** Longer than other notes stay, because someone reads this one and then decides. */
 const UNDO_MS = 8000;
 

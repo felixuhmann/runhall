@@ -256,6 +256,17 @@ export function formatAgo(instant: string, now = Date.now()): string {
   return unit ? ago.format(-Math.floor(passed / length), unit) : "just now";
 }
 
+/** The same in one short word, such as `now`, `5m`, `3h` or `2d`. */
+export function formatAge(instant: string, now: number): string {
+  const passed = now - Date.parse(instant);
+  if (passed < MINUTE) {
+    return "now";
+  }
+  const [length, unit] =
+    passed < 60 * MINUTE ? [MINUTE, "m"] : passed < DAY ? [60 * MINUTE, "h"] : [DAY, "d"];
+  return `${Math.floor(passed / length)}${unit}`;
+}
+
 const dollars = new Intl.NumberFormat("en", {
   style: "currency",
   currency: "USD",

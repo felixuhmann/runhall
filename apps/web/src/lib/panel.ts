@@ -11,6 +11,7 @@ interface Limits {
 
 /** The rail and the panel beside it together. */
 export const SIDEBAR: Limits = { name: "sidebar", width: 316, min: 280, max: 560 };
+export const THREADS: Limits = { name: "threads", width: 288, min: 240, max: 480 };
 
 function recall(key: string) {
   try {

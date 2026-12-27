@@ -14,6 +14,7 @@ import { agentComputerPath } from "@/lib/agents";
 import { PendingButton } from "@/components/buttons";
 import { TaskContext } from "@/components/chat/task-group";
 import { EmptyState, ErrorText, Loaded } from "@/components/feedback";
+import { useFoldedThreads } from "@/components/shell/threads-sidebar";
 import { OpenDrafts, Teach } from "@/components/teaching";
 import { Button } from "@/components/ui/button";
 import {
@@ -48,6 +49,7 @@ export function ComputerSpace({ children }: { children: ReactNode }) {
   const [current, open] = useState<View | null>(null);
   const [watched, setWatched] = useState<string | null>(null);
   const mobile = useIsMobile();
+  useFoldedThreads(current !== null && !mobile);
   const close = () => open(null);
   const title = current?.agent.name + "’s computer";
   const body = current && <DesktopView key={current.conversationId} {...current} />;

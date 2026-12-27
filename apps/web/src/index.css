@@ -8,6 +8,15 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* Someone points at a thread in the list, moves through its buttons or has one of its menus open. */
+@custom-variant row-used {
+  @media (pointer: fine) {
+    .group\/thread:is(:hover, :has(button:focus-visible, [aria-expanded="true"])) & {
+      @slot;
+    }
+  }
+}
+
 @theme inline {
   --font-heading: var(--font-sans);
   --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;

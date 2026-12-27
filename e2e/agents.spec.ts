@@ -58,14 +58,9 @@ test("an agent is made, shared, changed, updated, restored, no longer shared and
   await expect(mira.getByText("Finance is shared with Ana Rivera.")).toBeVisible();
 
   await ana.goto(workspace + "/agents");
-  await expect(ana.getByRole("listitem").filter({ hasText: "Made by Mira Klein" })).toContainText(
-    "Prepare payroll.",
-  );
-  await ana
-    .getByRole("main")
-    .getByRole("link", { name: /Finance/u })
-    .click();
-  const threads = ana.getByRole("navigation", { name: "Your conversations" });
+  await ana.getByRole("link", { name: "Finance" }).click();
+  await expect(ana.getByRole("main")).toContainText("Prepare payroll.");
+  const threads = ana.getByRole("navigation", { name: "Threads" });
   await expect(threads).toContainText("No threads yet");
   await expect(ana.getByRole("main").getByRole("link", { name: "Settings" })).toHaveCount(0);
   await say(ana, "Hello from Ana");
@@ -158,11 +153,9 @@ test("what someone wrote about an agent never gets lost without a question", asy
   await actOn(mira, workspace, "Ana Rivera", "Make admin");
   await expect(mira.getByText("Ana Rivera is now an admin.")).toBeVisible();
   await ana.goto(workspace + "/agents");
-  await expect(heading(ana, "Agents")).toBeVisible();
-  await ana
-    .getByRole("main")
-    .getByRole("link", { name: /Finance/u })
-    .click();
+  await expect(heading(ana, "All agents")).toBeVisible();
+  await expect(ana.getByText("Agents you can only change")).toBeVisible();
+  await ana.getByRole("link", { name: "Finance" }).click();
   await ana.getByLabel("Instructions").fill("Written by Ana.");
   await ana.getByRole("tab", { name: "Versions" }).click();
   await ana.getByRole("button", { name: "Keep editing" }).click();
@@ -365,10 +358,7 @@ test("a public agent reads with its role, for everyone in it, in shared threads 
   await expect(answer(mira)).toContainText("Zebra bonuses are due in May.");
 
   await ana.goto(workspace + "/agents");
-  await ana
-    .getByRole("main")
-    .getByRole("link", { name: /Payroll desk/u })
-    .click();
+  await ana.getByRole("link", { name: "Payroll desk", exact: true }).click();
   await ana
     .getByRole("navigation", { name: "Threads" })
     .getByRole("link", { name: /Bonuses/u })

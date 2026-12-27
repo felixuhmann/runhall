@@ -1,16 +1,22 @@
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { endpoints } from "../packages/shared/src/index.ts";
-import { callApi, choose, pickModel, test, workspaceIn } from "./person.ts";
+import { callApi, choose, holdAnswer, pickModel, test, workspaceIn } from "./person.ts";
 
 /** A finished thread with a public agent that both can use. */
-async function thread(page: Page, workspace: string, agentId: string, question: string) {
+async function thread(
+  page: Page,
+  workspace: string,
+  agentId: string,
+  question: string,
+  shared = true,
+) {
   const target = { workspaceId: workspaceIn(workspace), conversationId: crypto.randomUUID() };
   await callApi(page, endpoints.ask, target, {
     files: [],
     skills: [],
     agentId,
-    shared: true,
+    shared,
     question,
   });
   await expect
@@ -19,7 +25,7 @@ async function thread(page: Page, workspace: string, agentId: string, question: 
   return `${workspace}/agents/${agentId}/threads/${target.conversationId}`;
 }
 
-async function helpdesk(page: Page, workspace: string, modelId = "obeys") {
+async function helpdesk(page: Page, workspace: string, modelId = "obeys", name = "Helpdesk") {
   await pickModel(page, workspace, modelId);
   const workspaceId = workspaceIn(workspace);
   const { default: model } = await callApi(page, endpoints.modelChoices, { workspaceId }, null);
@@ -30,7 +36,7 @@ async function helpdesk(page: Page, workspace: string, modelId = "obeys") {
     { workspaceId, agentId },
     {
       skillIds: [],
-      name: "Helpdesk",
+      name,
       face: "🛟",
       instructions: "Say “Done.”",
       model,
@@ -69,7 +75,7 @@ test("a thread is snoozed, settled, taken back, reopened and assigned for everyo
 
   // Settling a snoozed thread and taking it back gives the snooze back.
   await group(ana, "Snoozed 1").getByRole("link", { name: "Who gets paid?" }).hover();
-  await ana.getByRole("button", { name: "Settle Who gets paid?" }).click();
+  await choose(ana, "Actions for Who gets paid?", "Settle");
   await expect(bar(ana)).toContainText("Settled by Ana Rivera");
   await expect(threads(ana).getByRole("button", { name: "Settled 1" })).toBeVisible();
   await toast(ana, "Settled").getByRole("button", { name: "Undo" }).click();
@@ -141,16 +147,15 @@ test("a thread is organized with the keyboard alone, and the focus stays in the 
   const rows = group(mira, "Active");
   await rows.getByRole("link", { name: "Second?" }).focus();
   await mira.keyboard.press("Tab");
+  await expect(mira.getByRole("button", { name: "Snooze Second?" })).toBeFocused();
+  await mira.keyboard.press("Tab");
   await expect(mira.getByRole("button", { name: "Settle Second?" })).toBeFocused();
   await mira.keyboard.press("Enter");
   await expect(rows).not.toContainText("Second?");
   await expect(rows.getByRole("link", { name: "First?" })).toBeFocused();
 
   await mira.keyboard.press("Tab");
-  await mira.keyboard.press("Tab");
   await mira.keyboard.press("Enter");
-  await expect(mira.getByRole("menuitem", { name: "Snooze" })).toBeFocused();
-  await mira.keyboard.press("ArrowRight");
   // Between 17:00 and 18:00, the evening comes first.
   await expect(mira.locator("[role=menuitem]:focus")).toHaveText(/^(1 hour|This evening)/u);
   await mira.keyboard.press("ArrowUp");
@@ -164,7 +169,7 @@ test("a thread is organized with the keyboard alone, and the focus stays in the 
   await time.press("Enter");
   await expect(mira.getByRole("dialog")).toBeHidden();
   await expect(threads(mira)).toContainText("Nothing active");
-  await expect(threads(mira).getByRole("button", { name: "Active" })).toBeFocused();
+  await expect(threads(mira)).toBeFocused();
   await threads(mira).getByRole("button", { name: "Snoozed 1" }).focus();
   await mira.keyboard.press("Enter");
   const snoozed = group(mira, "Snoozed 1");
@@ -175,10 +180,13 @@ test("a thread is organized with the keyboard alone, and the focus stays in the 
 
   await mira.keyboard.press("Tab");
   await mira.keyboard.press("Tab");
-  await expect(mira.getByRole("button", { name: "Settle First?" })).toBeFocused();
+  await expect(mira.getByRole("button", { name: "Wake First?" })).toBeFocused();
+  await mira.keyboard.press("Tab");
+  await mira.keyboard.press("Enter");
+  await expect(mira.getByRole("menuitem", { name: "Settle" })).toBeFocused();
   await mira.keyboard.press("Enter");
   await expect(threads(mira)).toContainText("Settled 2");
-  await expect(threads(mira).getByRole("button", { name: "Active" })).toBeFocused();
+  await expect(threads(mira)).toBeFocused();
 });
 
 test("a note about a long question takes one line of it", async ({ team: { mira, workspace } }) => {
@@ -209,7 +217,7 @@ test("a thread is settled, taken back and snoozed on a phone", async ({
   });
   const phone = await context.newPage();
   await phone.goto(payroll);
-  await phone.getByRole("button", { name: "Toggle Sidebar" }).first().tap();
+  await phone.getByRole("button", { name: "Threads" }).tap();
   await phone.getByRole("button", { name: /^Settle Who gets paid/u }).tap();
   await expect(threads(phone)).toContainText("Nothing active");
   await toast(phone, "Settled").getByRole("button", { name: "Undo" }).tap();
@@ -272,7 +280,7 @@ test("a thread that waits for an answer cannot be settled, but it can be put off
   const payroll = await thread(mira, workspace, agentId, `Payroll. Calls: ${asks}`);
   await Promise.all([mira.goto(payroll), ana.goto(payroll)]);
   const row = group(mira, "Active").getByRole("listitem").filter({ hasText: "Payroll." });
-  await expect(row.getByRole("img", { name: "Waiting for someone" })).toBeVisible();
+  await expect(row).toContainText("Waiting");
 
   await row.getByRole("link").hover();
   await row.getByRole("button", { name: /^Settle/u }).click();
@@ -287,5 +295,230 @@ test("a thread that waits for an answer cannot be settled, but it can be put off
   await card.getByRole("button", { name: "June" }).click();
   await expect(bar(ana)).not.toContainText("Snoozed by");
   await expect(bar(mira)).not.toContainText("Snoozed by", { timeout: 10_000 });
-  await expect(row.getByRole("img", { name: "Waiting for someone" })).toHaveCount(0);
+  await expect(row).not.toContainText("Waiting");
+});
+
+const allAgents = (page: Page) => page.getByRole("link", { name: "All agents" });
+const sidebar = (page: Page) => page.getByRole("complementary", { name: "Threads" });
+
+test("the agents stay on the left and the threads on the right, whatever is open", async ({
+  team: { mira, workspace },
+}) => {
+  const cleo = await helpdesk(mira, workspace, "obeys", "Cleo");
+  const payroll = await helpdesk(mira, workspace, "obeys", "Payroll");
+  const menu = await thread(mira, workspace, cleo, "What is for lunch?");
+  await thread(mira, workspace, payroll, "Who gets paid?");
+  const rows = group(mira, "Active").getByRole("link");
+  const listsAgents = async () => {
+    await expect(mira.getByRole("link", { name: "Cleo", exact: true }).first()).toBeVisible();
+    await expect(mira.getByRole("link", { name: "Payroll", exact: true }).first()).toBeVisible();
+  };
+
+  await mira.goto(`${workspace}/agents`);
+  await expect(bar(mira)).toContainText("Nothing open");
+  await listsAgents();
+  await expect(rows).toHaveText([/Payroll.*Who gets paid\?/u, /Cleo.*What is for lunch\?/u]);
+
+  await rows.filter({ hasText: "lunch" }).click();
+  await expect(bar(mira)).toContainText("Done.");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.filter({ hasText: "lunch" })).toHaveAttribute("aria-current", "page");
+  await expect(allAgents(mira)).toHaveAttribute("aria-current", "page");
+  await listsAgents();
+  const amongAll = mira.url();
+  await mira.reload();
+  await expect(rows).toHaveCount(2);
+  await expect(bar(mira)).toContainText("Done.");
+
+  await mira.getByRole("link", { name: "Open agent" }).click();
+  await expect(mira).toHaveURL(menu);
+  await expect(rows).toHaveText([/What is for lunch\?/u]);
+  await expect(bar(mira)).toContainText("Done.");
+  await listsAgents();
+  await mira.goBack();
+  await expect(mira).toHaveURL(amongAll);
+  await expect(rows).toHaveCount(2);
+  await mira.goForward();
+  await expect(rows).toHaveCount(1);
+
+  await bar(mira).getByRole("link", { name: "Settings" }).click();
+  await expect(mira.getByLabel("Instructions")).toBeVisible();
+  await listsAgents();
+  await expect(rows).toHaveCount(1);
+  await allAgents(mira).click();
+  await expect(bar(mira)).toContainText("Nothing open");
+
+  await choose(mira, "New message", "Cleo");
+  await expect(mira.getByRole("textbox", { name: "Message" })).toBeFocused();
+  await expect(mira).toHaveURL(`${workspace}/agents/${cleo}`);
+});
+
+test("a row says who can see the thread, and nobody else’s own thread is listed or counted", async ({
+  team: { mira, ana, workspace },
+}) => {
+  const cleo = await helpdesk(mira, workspace, "obeys", "Cleo");
+  await thread(mira, workspace, cleo, "For everyone");
+  await thread(mira, workspace, cleo, "For Mira", false);
+  const hers = await thread(ana, workspace, cleo, "For Ana", false);
+  await mira.goto(`${workspace}/agents`);
+  const rows = group(mira, "Active").getByRole("listitem");
+  await expect(rows).toHaveCount(2);
+  const shared = rows.filter({ hasText: "For everyone" });
+  await expect(shared.getByRole("img", { name: "Shared, owned by" })).toBeVisible();
+  await expect(shared).toContainText("Mira Klein");
+  await expect(shared).not.toContainText("obeys");
+  await expect(shared.getByRole("img", { name: "obeys" })).toBeVisible();
+  const own = rows.filter({ hasText: "For Mira" });
+  await expect(own).toContainText("Only me");
+  await expect(own.getByRole("img", { name: "Shared, owned by" })).toHaveCount(0);
+
+  // Not even its number shows once it is settled.
+  const target = {
+    workspaceId: workspaceIn(workspace),
+    conversationId: hers.split("/").at(-1) ?? "",
+  };
+  const { revision: base } = await callApi(ana, endpoints.thread, target, null);
+  await callApi(ana, endpoints.organize, target, { action: "settle", base });
+  await mira.reload();
+  await expect(rows).toHaveCount(2);
+  await expect(threads(mira).getByRole("button", { name: /^Settled/u })).toHaveCount(0);
+  await ana.goto(`${workspace}/agents`);
+  await expect(threads(ana).getByRole("button", { name: "Settled 1" })).toBeVisible();
+});
+
+test("long names push neither the time nor the icon of the model out of a row", async ({
+  team: { mira, workspace },
+}) => {
+  const long = "Research and long-term planning ".repeat(3).trim();
+  const agentId = await helpdesk(mira, workspace, "obeys", long.slice(0, 40));
+  await thread(mira, workspace, agentId, "W".repeat(120));
+  await mira.goto(`${workspace}/agents`);
+  const row = group(mira, "Active").getByRole("listitem");
+  for (const width of [1440, 1024, 390]) {
+    await mira.setViewportSize({ width, height: 800 });
+    await expect(row).toHaveCount(1);
+    const outer = await row.boundingBox();
+    expect(outer?.height).toBe(78);
+    for (const part of [row.locator("time"), row.getByRole("img", { name: "obeys" })]) {
+      const box = await part.boundingBox();
+      const [right, edge] = [
+        (box?.x ?? 0) + (box?.width ?? 0),
+        (outer?.x ?? 0) + (outer?.width ?? 0),
+      ];
+      expect(box?.width).toBeGreaterThan(10);
+      expect(Math.round(edge - right)).toBe(10);
+    }
+  }
+});
+
+test("threads are snoozed and settled from All agents, for everyone, and Undo brings them back", async ({
+  team: { mira, ana, workspace },
+}) => {
+  const cleo = await helpdesk(mira, workspace, "obeys", "Cleo");
+  await thread(mira, workspace, cleo, "First?");
+  await thread(mira, workspace, cleo, "Second?");
+  await Promise.all([mira.goto(`${workspace}/agents`), ana.goto(`${workspace}/agents`)]);
+  await expect(threads(mira).getByRole("button", { name: /^Active/u })).toHaveCount(0);
+  await mira.getByRole("link", { name: "First?" }).hover();
+  await mira.getByRole("button", { name: "Snooze First?" }).click();
+  await mira.getByRole("menuitem", { name: /^Tomorrow/u }).click();
+  await expect(threads(mira).getByRole("button", { name: "Snoozed 1" })).toBeVisible();
+  await mira.getByRole("link", { name: "Second?" }).hover();
+  await mira.getByRole("button", { name: "Settle Second?" }).click();
+  await expect(threads(mira)).toContainText("Nothing active");
+  for (const name of ["Snoozed 1", "Settled 1"]) {
+    await expect(threads(ana).getByRole("button", { name })).toBeVisible({ timeout: 10_000 });
+  }
+  await toast(mira, "Settled").getByRole("button", { name: "Undo" }).click();
+  await expect(group(mira, "Active")).toContainText("Second?");
+  await expect(group(ana, "Active")).toContainText("Second?", { timeout: 10_000 });
+  await expect(threads(ana).getByRole("button", { name: /^Settled/u })).toHaveCount(0);
+});
+
+test("no row moves away under the pointer, and the newest comes first after that", async ({
+  team: { mira, workspace },
+}) => {
+  const cleo = await helpdesk(mira, workspace, "obeys", "Cleo");
+  const first = await thread(mira, workspace, cleo, "First?");
+  await thread(mira, workspace, cleo, "Second?");
+  await mira.goto(`${workspace}/agents`);
+  const names = group(mira, "Active").getByRole("link");
+  await expect(names).toHaveText([/Second\?/u, /First\?/u]);
+  await names.first().hover();
+  const words = `Wait ${crypto.randomUUID()}`;
+  const held = await holdAnswer(words, {});
+  const target = {
+    workspaceId: workspaceIn(workspace),
+    conversationId: first.split("/").at(-1) ?? "",
+  };
+  const message = { id: crypto.randomUUID(), text: words, files: [], skills: [] };
+  await callApi(mira, endpoints.say, target, message);
+  // What goes on shows at once, in its place.
+  await expect(names).toHaveText([/Second\?/u, /Working.*First\?/u], { timeout: 10_000 });
+  await bar(mira).hover();
+  await expect(names).toHaveText([/Working.*First\?/u, /Second\?/u]);
+  await held.release();
+  await expect(names.first()).not.toContainText("Working", { timeout: 10_000 });
+});
+
+test("the threads can be made wider and hidden, which the browser remembers", async ({
+  team: { mira, workspace },
+}) => {
+  const cleo = await helpdesk(mira, workspace, "obeys", "Cleo");
+  const lunch = await thread(mira, workspace, cleo, "What is for lunch?");
+  await mira.goto(`${workspace}/agents`);
+  const width = async () => (await sidebar(mira).boundingBox())?.width;
+  expect(await width()).toBe(288);
+  const edge = mira.getByRole("separator", { name: /threads/u });
+  const { x = 0, y = 0 } = (await edge.boundingBox()) ?? {};
+  await mira.mouse.move(x + 2, y + 300);
+  await mira.mouse.down();
+  await mira.mouse.move(x - 58, y + 300, { steps: 4 });
+  await mira.mouse.up();
+  const wider = await width();
+  expect(wider).toBeGreaterThan(330);
+  await edge.focus();
+  await mira.keyboard.press("ArrowRight");
+  await expect.poll(width).toBe((wider ?? 0) - 16);
+  await mira.reload();
+  await expect(sidebar(mira)).toBeVisible();
+  expect(await width()).toBe((wider ?? 0) - 16);
+
+  await mira.getByRole("button", { name: "Hide threads" }).click();
+  await expect(sidebar(mira)).toHaveCount(0);
+  await mira.goto(lunch);
+  await expect(bar(mira)).toContainText("Done.");
+  await expect(sidebar(mira)).toHaveCount(0);
+  await mira.getByRole("button", { name: "Show threads" }).click();
+
+  // The computer needs the room, and gives it back.
+  await mira.getByRole("button", { name: "Computer", exact: true }).click();
+  await expect(sidebar(mira)).toHaveCount(0);
+  await mira.getByRole("button", { name: "Close computer" }).click();
+  await expect(sidebar(mira)).toBeVisible();
+
+  await mira.setViewportSize({ width: 1000, height: 800 });
+  await expect(sidebar(mira)).toHaveCount(0);
+  await mira.getByRole("button", { name: "Threads" }).click();
+  await expect(
+    mira.getByRole("dialog").getByRole("link", { name: "What is for lunch?" }),
+  ).toBeVisible();
+});
+
+test("All agents opens on the threads on a phone", async ({ team: { mira, workspace } }) => {
+  const cleo = await helpdesk(mira, workspace, "obeys", "Cleo");
+  await thread(mira, workspace, cleo, "What is for lunch?");
+  await mira.setViewportSize({ width: 390, height: 800 });
+  await mira.goto(`${workspace}/agents`);
+  await expect(bar(mira)).not.toContainText("Nothing open");
+  await bar(mira).getByRole("link", { name: "What is for lunch?" }).click();
+  await expect(bar(mira)).toContainText("Done.");
+  await mira.getByRole("button", { name: "Threads" }).click();
+  // Also the one that is open already closes the list over it.
+  await threads(mira).getByRole("link", { name: "What is for lunch?" }).click();
+  await expect(mira.getByRole("dialog")).toHaveCount(0);
+  await mira.goBack();
+  await mira.getByRole("button", { name: "New message" }).click();
+  await mira.getByRole("menuitem", { name: /Cleo/u }).click();
+  await expect(mira.getByRole("textbox", { name: "Message" })).toBeVisible();
 });

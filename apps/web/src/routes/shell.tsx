@@ -74,24 +74,31 @@ function Shell({ me, workspaceId }: { me: Me; workspaceId: string }) {
           >
             <AppSidebar me={me} workspace={workspace} panel={panel} />
             <SidebarInset className="h-svh min-w-0 overflow-hidden md:h-[calc(100svh-1rem)] md:border md:border-sidebar-border md:peer-data-[state=expanded]:border-l-0 md:peer-data-[variant=inset]:shadow-none md:peer-data-[variant=inset]:peer-data-[state=expanded]:rounded-l-none">
-              {/* If a screen breaks, everything around it stays. */}
-              <Boundary
-                resetKey={pathname}
-                fallback={(retry) => (
-                  <Screen>
-                    <Broken retry={retry} />
-                  </Screen>
-                )}
-              >
-                <Suspense fallback={<Screen>{null}</Screen>}>
-                  <Outlet />
-                </Suspense>
-              </Boundary>
+              <ShellOutlet />
             </SidebarInset>
           </SidebarProvider>
         </ShellContext>
       )}
     </Loaded>
+  );
+}
+
+/** The screen of the address. If it breaks, everything around it stays. */
+export function ShellOutlet() {
+  const { pathname } = useLocation();
+  return (
+    <Boundary
+      resetKey={pathname}
+      fallback={(retry) => (
+        <Screen>
+          <Broken retry={retry} />
+        </Screen>
+      )}
+    >
+      <Suspense fallback={<Screen>{null}</Screen>}>
+        <Outlet />
+      </Suspense>
+    </Boundary>
   );
 }
 
