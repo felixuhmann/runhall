@@ -17,7 +17,7 @@ import { calloutOf } from "@/lib/callouts";
 import { linkedIssue } from "@/lib/issues";
 import { linkedPageId } from "@/lib/pages";
 import { isQuickToRender, limitDepth } from "@/lib/markdown-cost";
-import { attributesOf, canLink } from "./schema.ts";
+import { addressOf, attributesOf, canLink } from "./schema.ts";
 import type { Attributes } from "./schema.ts";
 
 type Block = BlockContent | DefinitionContent;
@@ -107,7 +107,7 @@ function reader(schema: Schema, text: string) {
           }
           const number = isBare(node) && linkedIssue(node.url);
           if (number) {
-            return single(active, "issueLink", { issueNumber: String(number) });
+            return single(active, "issueLink", { issueNumber: number });
           }
           return canLink(node.url)
             ? marked(schema.mark("link", { href: node.url, title: node.title ?? null }))
@@ -256,7 +256,7 @@ function withoutLooseSpaces(content: ReadonlyArray<DocNode>): Array<DocNode> {
 }
 
 function leaf(node: DocNode): PhrasingContent {
-  const { src = "", alt = "", title = null, text = "", pageId, issueNumber } = attributesOf(node);
+  const { src = "", alt = "", title = null, text = "" } = attributesOf(node);
   switch (node.type.name) {
     case "text":
       return {
@@ -268,9 +268,8 @@ function leaf(node: DocNode): PhrasingContent {
     case "image":
       return { type: "image", url: src, alt, title };
     case "pageLink":
-      return asIs(`<page:${pageId}>`);
     case "issueLink":
-      return asIs(`<issue:${issueNumber}>`);
+      return asIs(`<${addressOf(node)}>`);
     default:
       return asIs(text);
   }

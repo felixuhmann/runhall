@@ -25,7 +25,7 @@ export type Attributes = {
   alt?: string;
   checked?: boolean;
   href?: string;
-  issueNumber?: string;
+  issueNumber?: number;
   kind?: CalloutKind;
   language?: string | null;
   level?: 1 | 2 | 3 | 4 | 5 | 6;
@@ -107,10 +107,19 @@ const Image = Node.create({
   },
 });
 
+/** The address of a link without words of its own, and null for any other node. */
+export function addressOf(node: { readonly attrs: Attributes }): string | null {
+  const { pageId, issueNumber } = attributesOf(node);
+  return pageId ? `page:${pageId}` : issueNumber ? `issue:${issueNumber}` : null;
+}
+
 /** A link that shows what its target is called now. In Markdown it has no words, as in `<page:ID>`. */
-const liveLink = (kind: "page" | "issue", attribute: "pageId" | "issueNumber") => {
-  const addressOf = (node: { attrs: Attributes }) => `${kind}:${attributesOf(node)[attribute]}`;
-  return Node.create({
+const liveLink = (
+  kind: "page" | "issue",
+  attribute: "pageId" | "issueNumber",
+  read: (value: string) => string | number,
+) =>
+  Node.create({
     name: `${kind}Link`,
     group: "inline",
     inline: true,
@@ -120,19 +129,18 @@ const liveLink = (kind: "page" | "issue", attribute: "pageId" | "issueNumber") =
       {
         tag: `a[data-${kind}]`,
         priority: 60,
-        getAttrs: ({ dataset }) => ({ [attribute]: dataset[kind] }),
+        getAttrs: ({ dataset }) => ({ [attribute]: read(dataset[kind] ?? "") }),
       },
     ],
     renderHTML: ({ node }) => [
       "a",
       { [`data-${kind}`]: attributesOf(node)[attribute], href: addressOf(node) },
-      addressOf(node),
+      addressOf(node) ?? "",
     ],
-    renderText: ({ node }) => addressOf(node),
+    renderText: ({ node }) => addressOf(node) ?? "",
   });
-};
-export const PageLink = liveLink("page", "pageId");
-export const IssueLink = liveLink("issue", "issueNumber");
+export const PageLink = liveLink("page", "pageId", String);
+export const IssueLink = liveLink("issue", "issueNumber", Number);
 
 export const pageLink = (pageId: string) => [
   { type: "pageLink", attrs: { pageId } },

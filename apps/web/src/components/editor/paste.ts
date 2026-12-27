@@ -141,7 +141,7 @@ export const Paste = Extension.create({
             const text = clipboardData?.getData("text/plain") ?? "";
             const number = pastedIssue(text, location);
             if (number !== undefined && selection.empty) {
-              const node = schema.node("issueLink", { issueNumber: String(number) });
+              const node = schema.node("issueLink", { issueNumber: number });
               view.dispatch(tr.replaceSelectionWith(node).scrollIntoView());
               return true;
             }

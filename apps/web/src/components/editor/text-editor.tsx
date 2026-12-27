@@ -1,21 +1,22 @@
-import { getSchema } from "@tiptap/core";
+import { getSchema, isNodeSelection } from "@tiptap/core";
 import type { AnyExtension } from "@tiptap/core";
 import { Placeholder, Selection } from "@tiptap/extensions";
 import { ReactNodeViewRenderer, useEditor } from "@tiptap/react";
+import type { ReactNodeViewProps } from "@tiptap/react";
 import { useImperativeHandle, useRef } from "react";
-import type { Ref } from "react";
+import type { ComponentType, Ref } from "react";
 import { useNavigate } from "react-router";
 import { issuePath, linkedIssue } from "@/lib/issues";
 import { isOutside, linkedPageId, pagePath } from "@/lib/pages";
 import { useShell } from "@/hooks/use-shell";
 import { readMarkdown, writeMarkdown } from "./markdown.ts";
-import { IssueLinkView, PageLinkView } from "./page-link.tsx";
+import { IssueLinkView, PageLinkView } from "./live-links.tsx";
 import { Paste } from "./paste.ts";
-import { IssueLink, PageLink, schemaExtensions } from "./schema.ts";
+import { addressOf, IssueLink, PageLink, schemaExtensions } from "./schema.ts";
 import { Tables } from "./tables.ts";
 import { elementAt } from "./view.ts";
 
-const linkViews = new Map<AnyExtension, typeof PageLinkView>([
+const linkViews = new Map<AnyExtension, ComponentType<ReactNodeViewProps>>([
   [PageLink, PageLinkView],
   [IssueLink, IssueLinkView],
 ]);
@@ -144,7 +145,11 @@ export function useTextEditor({
 
   /** Follows the link or the image where someone writes. Returns whether there is one. */
   const openLinkAtCaret = () => {
-    const href: unknown = editor.getAttributes("link").href ?? editor.getAttributes("image").src;
+    const { selection } = editor.state;
+    const href: unknown =
+      editor.getAttributes("link").href ??
+      editor.getAttributes("image").src ??
+      (isNodeSelection(selection) ? addressOf(selection.node) : null);
     if (typeof href !== "string" || !editor.view.hasFocus()) {
       return false;
     }

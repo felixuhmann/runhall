@@ -52,6 +52,7 @@ for (const width of [1280, 390]) {
     solo: { page, workspace },
   }) => {
     await addIssue(page, workspace, "The checkout is late", "The provider answers slowly.");
+    await addIssue(page, workspace, "Tell the customers");
     for (const title of ["Monday", "Tuesday", "Wednesday"]) {
       await addPage(page, workspace, title, "We talked about FOR-1.");
     }
@@ -65,8 +66,14 @@ for (const width of [1280, 390]) {
     await expect(options.first()).toHaveAttribute("aria-selected", "true");
     await expect(page.getByRole("option", { name: /Monday/u })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+
+    // Someone who types on and presses Enter at once does not mean what stood there before.
+    await page.keyboard.press("Backspace");
+    await page.keyboard.type("2");
     await page.keyboard.press("Enter");
-    await expect(heading(page, "FOR-1")).toBeVisible();
+    await expect(options.first()).toContainText("FOR-2 Tell the customers");
+    await page.keyboard.press("Enter");
+    await expect(heading(page, "FOR-2")).toBeVisible();
     await expect(page.getByRole("dialog")).toHaveCount(0);
 
     await openSearch(page);
@@ -113,6 +120,65 @@ test("a pasted address of an issue becomes a link that says how it stands now", 
   await textOf(mira).click();
   await paste(mira, address.replace(`/issues/${number}`, `/issues/${other}`));
   await expect(linkIn(mira, "To do FOR-2 Tell the customers")).toBeVisible();
+
+  // Links and results carry the prefix of now, also where the tab knows an older one.
+  await callApi(mira, endpoints.editWorkspace, target, {
+    name: "Forma Studio",
+    timeZone: "UTC",
+    issuePrefix: "FRM",
+  });
+  await expect(linkIn(mira, "To do FRM-2 Tell the customers")).toBeVisible();
+  await openSearch(mira);
+  await mira.keyboard.type("frm-2");
+  await expect(mira.getByRole("option").first()).toContainText("FRM-2 Tell the customers");
+  await mira.keyboard.press("Escape");
   await callApi(ana, endpoints.trashIssue, { ...target, number: String(other) }, null);
   await expect(linkIn(mira, "An issue that is gone")).toBeVisible();
+});
+
+test("a selected link to an issue opens with the keyboard, and an address pasted over words keeps them", async ({
+  solo: { page, workspace },
+}) => {
+  const late = await addIssue(page, workspace, "The checkout is late");
+  const tell = await addIssue(page, workspace, "Tell the customers");
+  await page.goto(await addPage(page, workspace, "Plan", "First:"));
+  const addressOf = (number: number) =>
+    `${new URL(page.url()).origin}${workspace}/issues/${number}`;
+  const openPasted = async (number: number, name: string) => {
+    await textOf(page).click();
+    await page.keyboard.press("ControlOrMeta+End");
+    await page.keyboard.type(" ");
+    await paste(page, addressOf(number));
+    await expect(linkIn(page, name)).toBeVisible();
+    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.press("Alt+Enter");
+  };
+  await openPasted(late, "To do FOR-1 The checkout is late");
+  await expect(heading(page, "FOR-1")).toBeVisible();
+  await openPasted(tell, "To do FOR-2 Tell the customers");
+  await expect(heading(page, "FOR-2")).toBeVisible();
+
+  await textOf(page).click();
+  await page.keyboard.type("the reason");
+  await page.keyboard.press("ControlOrMeta+a");
+  await paste(page, addressOf(late));
+  await expect(linkIn(page, "the reason")).toHaveAttribute("href", addressOf(late));
+});
+
+test("many links to issues on one screen ask one question", async ({
+  solo: { page, workspace },
+}) => {
+  const number = await addIssue(page, workspace, "The checkout is late");
+  const address = await addPage(page, workspace, "Plan", `<issue:${number}> `.repeat(30));
+  let asked = 0;
+  page.on("request", (request) => {
+    asked += request.url().endsWith("/issues/list") ? 1 : 0;
+  });
+  await page.clock.install();
+  await page.goto(address);
+  await expect(linkIn(page, "To do FOR-1 The checkout is late")).toHaveCount(30);
+  const before = asked;
+  await page.clock.runFor(5000);
+  await expect.poll(() => asked).toBeGreaterThan(before);
+  expect(asked).toBeLessThanOrEqual(before + 2);
 });

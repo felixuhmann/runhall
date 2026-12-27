@@ -16,7 +16,6 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
-import { useShell } from "@/hooks/use-shell";
 import { agentsPath } from "@/lib/agents";
 import { conversationPath } from "@/lib/conversations";
 import { issuePath, issuesPath } from "@/lib/issues";
@@ -83,12 +82,13 @@ const Marked = ({ parts }: { parts: SearchResults["threads"][number]["snippet"] 
 
 function IssueResults({
   issues,
+  prefix,
   onOpen,
 }: {
   issues: Array<IssueMatch>;
-  onOpen: (path: string) => void;
+  prefix: string;
+  onOpen: (number: number) => void;
 }) {
-  const { workspace } = useShell();
   return issues.length > 0 ? (
     <CommandGroup heading="Issues">
       {issues.map(({ id, number, title, status, snippet }) => (
@@ -96,16 +96,13 @@ function IssueResults({
           key={id}
           value={id}
           onSelect={() => {
-            onOpen(issuePath(workspace.id, number, "all"));
+            onOpen(number);
           }}
         >
           <StatusIcon status={status} />
           <span className="grid min-w-0">
             <span className="truncate">
-              <span className="text-muted-foreground">
-                {issueKey(workspace.issuePrefix, number)}
-              </span>{" "}
-              {title}
+              <span className="text-muted-foreground">{issueKey(prefix, number)}</span> {title}
             </span>
             {snippet.length > 0 ? (
               <span className="truncate text-xs text-muted-foreground">
@@ -148,12 +145,14 @@ function SearchPanel({
     enabled: input.success,
     placeholderData: keepPreviousData,
   });
-  const { pages, issues, threads } = (text.trim() && search.data) || {
+  const { pages, issuePrefix, issues, threads } = (text.trim() && search.data) || {
     pages: [],
+    issuePrefix: "",
     issues: [],
     threads: [],
   };
   const isNamed = issues[0]?.isExact === true;
+  const isOld = query !== text || search.isPlaceholderData;
   const isSettled = query === text && !search.isFetching;
   // Enter opens the best match, not the one that was selected among the results before.
   const [chosen, setChosen] = useState<{ id: string; among: SearchResults | undefined }>({
@@ -177,9 +176,10 @@ function SearchPanel({
   const issueResults = (
     <IssueResults
       issues={issues}
-      onOpen={(path) => {
+      prefix={issuePrefix}
+      onOpen={(number) => {
         onDone();
-        void navigate(path);
+        void navigate(issuePath(workspaceId, number, "all"));
       }}
     />
   );
@@ -190,6 +190,12 @@ function SearchPanel({
       value={selected}
       onValueChange={(id) => {
         setChosen({ id, among: search.data });
+      }}
+      onKeyDown={(event) => {
+        // These results are of the words before. A screen fits the words of now.
+        if (event.key === "Enter" && isOld && !screens.some(({ label }) => label === selected)) {
+          event.preventDefault();
+        }
       }}
     >
       <CommandInput

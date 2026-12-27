@@ -20,11 +20,11 @@ export function PageLinkView({ node }: NodeViewProps) {
 
 /** A link to an issue in the text, with its title and how it stands now. */
 export function IssueLinkView({ node }: NodeViewProps) {
-  const { issueNumber = "" } = attributesOf(node);
+  const { issueNumber = 0 } = attributesOf(node);
   return (
     <NodeViewWrapper as="span">
       <a data-issue={issueNumber} href={`issue:${issueNumber}`}>
-        <IssueName number={Number(issueNumber)} />
+        <IssueName number={issueNumber} />
       </a>
     </NodeViewWrapper>
   );
