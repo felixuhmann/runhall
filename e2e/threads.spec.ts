@@ -151,7 +151,8 @@ test("a thread is organized with the keyboard alone, and the focus stays in the 
   await mira.keyboard.press("Enter");
   await expect(mira.getByRole("menuitem", { name: "Snooze" })).toBeFocused();
   await mira.keyboard.press("ArrowRight");
-  await expect(mira.getByRole("menuitem", { name: /^1 hour/u })).toBeFocused();
+  // Between 17:00 and 18:00, the evening comes first.
+  await expect(mira.getByRole("menuitem", { name: /^(1 hour|This evening)/u })).toBeFocused();
   await mira.keyboard.press("ArrowUp");
   await expect(mira.getByRole("menuitem", { name: "Pick a time…" })).toBeFocused();
   await mira.keyboard.press("Enter");
