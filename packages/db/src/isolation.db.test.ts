@@ -210,7 +210,28 @@ beforeAll(async () => {
     await addMembers(tx, juniper, [{ userId: nia, role: "member" }]);
     await share(tx, juniper, shared, nia);
   });
-  await conversation({ userId: jay, workspaceId: juniper }, shared);
+  const scope = { userId: jay, workspaceId: juniper };
+  const caller = await conversation(scope, shared);
+  const child = randomUUID();
+  await inScope(db, { ...scope, actorId: shared }, async (tx) => {
+    await tx.conversation.createMany({
+      data: { ...thread(juniper, jay, shared), id: child, startedBy: shared },
+    });
+    await tx.task.createMany({
+      data: {
+        workspaceId: juniper,
+        id: randomUUID(),
+        callerConversationId: caller,
+        callerRunId: caller,
+        step: 2,
+        conversationId: child,
+        agentId: shared,
+        title: "Check",
+        handOffs: 1,
+      },
+    });
+  });
+  await expect(inScope(db, { ...scope, userId: nia }, (tx) => tx.task.count())).resolves.toBe(0);
 });
 afterAll(() => db.$disconnect());
 
@@ -247,6 +268,7 @@ describe("a function that reads past the policies", () => {
       { name: "is_page_reader", callers: ["company_app"] },
       { name: "is_page_within", callers: ["company_app"] },
       { name: "purge_expired_pages", callers: ["company_app"] },
+      { name: "task_threads_of", callers: ["company_app"] },
       { name: "thread_reader", callers: ["company_app"] },
     ]);
   });
@@ -756,7 +778,9 @@ async function conversation(
   const { id } = data;
   await inScope(db, scope, async (tx) => {
     await tx.conversation.createMany({ data });
-    await tx.run.createMany({ data: { workspaceId, id, conversationId: id, forId: userId } });
+    await tx.run.createMany({
+      data: { workspaceId, id, conversationId: id, requestId: id, forId: userId },
+    });
     await tx.event.createMany({ data: question(workspaceId, id, 1) });
   });
   return id;
@@ -823,7 +847,13 @@ describe("a conversation", () => {
         (tx: Transaction) => tx.conversation.createMany({ data: thread(team, ana) }),
         (tx: Transaction) =>
           tx.run.createMany({
-            data: { workspaceId: team, id: randomUUID(), conversationId: id, forId: ana },
+            data: {
+              workspaceId: team,
+              id: randomUUID(),
+              conversationId: id,
+              requestId: id,
+              forId: ana,
+            },
           }),
         (tx: Transaction) => tx.event.createMany({ data: question(team, id, 2) }),
       ]) {

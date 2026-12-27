@@ -14,6 +14,8 @@ import { agentsOf, codeOf, peopleOf, reasonOf } from "./api.ts";
 export const pauseText: Record<PauseReason, string> = {
   model_failed: "The model did not finish its answer.",
   model_removed: "The model of this thread was removed. Pick another one to go on.",
+  too_many_hand_offs:
+    "Agents handed work over 8 times in a row. Continue to let this agent take the next turn.",
   too_many_steps: "This took 500 steps. The answer covers what it found until then.",
   worker_lost: "This failed several times at the same step.",
   repeated_call: "It did the same thing 20 times in a row.",

@@ -13,7 +13,7 @@ import { jobOf } from "../domain/agent.ts";
 import { nameOf } from "../repositories/actor-records.ts";
 import type { Told } from "../repositories/agent-records.ts";
 import { pickedModel } from "../repositories/picked-model.ts";
-import { OPEN } from "../repositories/run-records.ts";
+import { stopTree } from "./tasks.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { enter } from "./gate.ts";
 import type { Entry } from "./gate.ts";
@@ -113,17 +113,12 @@ async function editable(entry: Entry, agentId: string): Promise<AgentRow> {
 }
 
 /** The version that a new run of this person gets, and the kind of the agent. */
-export async function agentFor(
-  entry: Entry,
-  actor: Actor,
-  agentId: string,
-): Promise<AgentVersion & Pick<AgentRow, "kind">> {
-  const row = await existing(entry, agentId);
-  const yours = versionOf(row, actor);
-  if (!yours) {
+export async function agentFor({ records }: Entry, agentId: string) {
+  const [agent] = await records.agents.usable(agentId);
+  if (!agent) {
     throw new Problem("not_found");
   }
-  return { ...toVersion(yours), kind: row.kind };
+  return { number: agent.number, kind: agent.kind, model: pickedModel(agent) };
 }
 
 /** Needs either workspace lock, so that no role chosen here is deleted in between. */
@@ -330,11 +325,10 @@ export function stopSharingAgent(
     const { records } = entry;
     const row = await editable(entry, agentId);
     if (row.shares.some((share) => share.userId === userId)) {
-      await records.actingAs(userId, async () => {
-        for (const run of await records.runs.openWith(agentId)) {
-          await records.runs.stop(run, OPEN);
-        }
-      });
+      const open = await records.actingAs(userId, () => records.runs.openWith(agentId));
+      for (const { conversationId } of open) {
+        await stopTree(records, conversationId);
+      }
       await records.agents.unshare(agentId, userId);
       await records.record(actor.id, {
         kind: "agent.unshared",
@@ -409,6 +403,9 @@ export function deleteAgent(
 ): Promise<null> {
   return enter(database, { userId: actor.id, workspaceId, lock: true }, async (entry) => {
     const row = await editable(entry, agentId);
+    for (const { id } of await entry.records.tasks.openThreadsOf(agentId)) {
+      await stopTree(entry.records, id);
+    }
     await entry.records.agents.remove(agentId);
     await entry.records.record(actor.id, {
       kind: "agent.deleted",

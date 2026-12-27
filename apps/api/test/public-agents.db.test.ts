@@ -72,6 +72,15 @@ async function addRole(
   return roleId;
 }
 
+const recipient = (who: Person) => ({ kind: "person" as const, id: who.id });
+const noteFor = (
+  from: Person,
+  thread: Thread,
+  to: Person,
+  text: string,
+  id: string = randomUUID(),
+) => from.ask(endpoints.say, thread, { id, text, mention: recipient(to) });
+
 const byNumber = (one: unknown, other: unknown) => Number(one) - Number(other);
 
 const refused = (people: Array<string>) => [409, JSON.stringify({ error: "not_a_reader", people })];
@@ -352,7 +361,7 @@ describe.concurrent("a public agent", () => {
     const id = randomUUID();
     const note = `@Jay can you check ${tag}?`;
     for (const _ of [1, 2]) {
-      await expect(say(owner, thread, note, id)).resolves.toMatchObject({
+      await expect(noteFor(owner, thread, jay, note, id)).resolves.toMatchObject({
         run: { status: "complete" },
         events: expect.arrayContaining([
           expect.objectContaining({ kind: "note", text: note, by: owner.id, to: [jay.id] }),
@@ -382,43 +391,24 @@ describe.concurrent("a public agent", () => {
     });
   });
 
-  it("takes a name that two people have as words for both, and never as a question", async () => {
+  it("uses only the chosen ID even when two people have the same name", async () => {
     const { workspaceId, owner, model } = await team();
-    const [park, lee] = await Promise.all([person("Jay Park"), person("Jay Lee")]);
-    await join(owner, workspaceId, park);
-    await join(owner, workspaceId, lee);
+    const other = await person("Jay");
+    await join(owner, workspaceId, other);
     const target = await create(owner, workspaceId, model);
-    const tag = workspaceId.slice(0, 6);
-    const thread = await start(owner, target, `First ${tag}`, true);
-    await untilRun(owner, thread, "complete");
-    const before = sentAbout(tag).length;
-    // Jay, Jay Park and Jay Lee are all called Jay. The author's own name counts like any other.
-    const { names } = await say(park, thread, `@Jay please look ${tag}`);
-    await say(park, thread, `@Jay Park myself ${tag}`);
-    await say(lee, thread, `@jay lee, and me ${tag}`);
-    const { events, run } = await read(owner, thread);
-    expect(run.status).toBe("complete");
-    expect(
-      events.flatMap((event) => (event.kind === "note" ? [[event.by, event.to.toSorted()]] : [])),
-    ).toEqual([
-      [park.id, [jay.id, park.id, lee.id].toSorted()],
-      [park.id, [park.id]],
-      [lee.id, [lee.id]],
-    ]);
-    expect(names).toMatchObject({ [jay.id]: "Jay", [park.id]: "Jay Park", [lee.id]: "Jay Lee" });
+    const text = "@Jay please look";
+    const thread = await start(owner, target, text, true);
+    const first = await untilRun(owner, thread, "complete");
+    expect(first.events[0]).toMatchObject({ kind: "question", delegateTo: null });
+    const id = randomUUID();
+    const result = await noteFor(owner, thread, other, text, id);
+    expect(result.events.at(-1)).toMatchObject({ kind: "note", to: [other.id] });
+    for (const mention of [recipient(jay), undefined]) {
+      await expect(
+        outcome(owner.call(endpoints.say, thread, { id, text, mention })),
+      ).resolves.toEqual(problem(409, "already_created"));
+    }
     await expect(jobsOf(thread)).resolves.toHaveLength(1);
-    expect(sentAbout(tag)).toHaveLength(before);
-
-    await say(owner, thread, `And now ${tag}?`);
-    await untilRun(owner, thread, "complete");
-    const told = sentAbout(tag)
-      .at(-1)
-      ?.flatMap(({ role, text }) => (role === "user" ? [text] : []));
-    expect(told?.slice(1, 4).map((text) => text.split(":")[0])).toEqual([
-      expect.stringMatching(/^Jay Park to (?:Jay(?: Park| Lee)?(?:, | and |, and )?){3}$/u),
-      "Jay Park to Jay Park",
-      "Jay Lee to Jay Lee",
-    ]);
   });
 
   it("opens with words for a teammate, without work, and answers the first question after", async () => {
@@ -427,7 +417,12 @@ describe.concurrent("a public agent", () => {
     const tag = workspaceId.slice(0, 6);
     const thread = { workspaceId, conversationId: randomUUID() };
     const note = `@Jay about ${tag}`;
-    const input = { agentId: target.agentId, shared: true, question: note };
+    const input = {
+      agentId: target.agentId,
+      shared: true,
+      question: note,
+      mention: recipient(jay),
+    };
     for (const _ of [1, 2]) {
       await expect(owner.ask(endpoints.ask, thread, input)).resolves.toMatchObject({
         shared: true,
@@ -437,7 +432,13 @@ describe.concurrent("a public agent", () => {
       });
     }
     await expect(
-      outcome(owner.call(endpoints.ask, thread, { ...input, question: `Bonuses ${tag}?` })),
+      outcome(
+        owner.call(endpoints.ask, thread, {
+          ...input,
+          mention: undefined,
+          question: `Bonuses ${tag}?`,
+        }),
+      ),
     ).resolves.toEqual(problem(409, "already_created"));
     await expect(jobsOf(thread)).resolves.toEqual([]);
     expect(requestsAbout(tag)).toEqual([]);
@@ -445,7 +446,7 @@ describe.concurrent("a public agent", () => {
       { id: thread.conversationId, question: note, status: "complete", starter: "Mira" },
     ]);
     // More words for a teammate join the same run, which stays what it is.
-    await say(jay, thread, `@Mira yes ${tag}`);
+    await noteFor(jay, thread, owner, `@Mira yes ${tag}`);
     await expect(read(jay, thread)).resolves.toMatchObject({ run: { status: "complete" } });
     await expect(jobsOf(thread)).resolves.toEqual([]);
 
@@ -465,7 +466,7 @@ describe.concurrent("a public agent", () => {
 
     // Alone, and with Ask, nobody else reads it, so it is a question.
     const alone = { workspaceId, conversationId: randomUUID() };
-    await jay.ask(endpoints.ask, alone, { ...input, shared: false });
+    await jay.ask(endpoints.ask, alone, { ...input, shared: false, mention: undefined });
     await expect(untilRun(jay, alone, "complete")).resolves.toMatchObject({
       events: expect.arrayContaining([expect.objectContaining({ kind: "question", text: note })]),
     });
@@ -482,14 +483,14 @@ describe.concurrent("a public agent", () => {
     // Alex and Ana Berg are not in Finance. Nothing is stored, and nobody is picked instead.
     const opening = { workspaceId, conversationId: randomUUID() };
     const input = { agentId: target.agentId, shared: true };
-    for (const [question, names] of [
-      [`@Alex about ${tag}`, ["Alex"]],
-      [`@Ana about ${tag}`, ["Ana Berg"]],
-      [`@ana berg about ${tag}`, ["Ana Berg"]],
+    for (const [question, who] of [
+      [`@Alex about ${tag}`, alex],
+      [`@Ana about ${tag}`, outside],
+      [`@ana berg about ${tag}`, outside],
     ] as const) {
       await expect(
-        outcome(jay.call(endpoints.ask, opening, { ...input, question })),
-      ).resolves.toEqual(refused([...names]));
+        outcome(jay.call(endpoints.ask, opening, { ...input, question, mention: recipient(who) })),
+      ).resolves.toEqual(refused([who === alex ? "Alex" : "Ana Berg"]));
     }
     await expect(threadsWith(jay, target)).resolves.toEqual([]);
 
@@ -498,17 +499,25 @@ describe.concurrent("a public agent", () => {
     const before = sentAbout(tag).length;
     const id = randomUUID();
     await expect(
-      outcome(jay.call(endpoints.say, thread, { id, text: `@Ana look ${tag}` })),
+      outcome(
+        jay.call(endpoints.say, thread, {
+          id,
+          mention: recipient(outside),
+          text: `@Ana look ${tag}`,
+        }),
+      ),
     ).resolves.toEqual(refused(["Ana Berg"]));
     await expect(read(jay, thread)).resolves.toMatchObject({ run: { status: "complete" } });
     expect((await read(jay, thread)).events.filter(({ kind }) => kind === "note")).toEqual([]);
     expect(sentAbout(tag)).toHaveLength(before);
-    // The whole name of the one who can read it goes through, also under the same ID.
-    await expect(say(jay, thread, `@Ana Rivera look ${tag}`, id)).resolves.toMatchObject({
+    // The ID of the one who can read it goes through, also under the same ID.
+    await expect(
+      noteFor(jay, thread, inside, `@Ana Rivera look ${tag}`, id),
+    ).resolves.toMatchObject({
       events: expect.arrayContaining([expect.objectContaining({ kind: "note", to: [inside.id] })]),
     });
     // The owner reads every page, so words for her always arrive.
-    await say(jay, thread, `@Mira and you ${tag}`);
+    await noteFor(jay, thread, owner, `@Mira and you ${tag}`);
     await expect(jobsOf(thread)).resolves.toHaveLength(1);
   });
 
@@ -532,6 +541,7 @@ describe.concurrent("a public agent", () => {
       jay.ask(endpoints.ask, thread, {
         agentId: target.agentId,
         shared: true,
+        mention: recipient(owner),
         question: `@Mira an idea ${tag}`,
       }),
     ).resolves.toMatchObject({ model, run: { status: "complete" }, events: [{ kind: "note" }] });
@@ -711,7 +721,7 @@ describe.concurrent("a run of a public agent", () => {
     const first = await stream.next();
     // Two looks find nothing before the next words arrive.
     await sleep(4500);
-    await say(owner, thread, "@Jay look");
+    await noteFor(owner, thread, jay, "@Jay look");
     const second = await stream.next();
     await stream.return(undefined);
     expect([first.value?.events.length, second.value?.events]).toEqual([

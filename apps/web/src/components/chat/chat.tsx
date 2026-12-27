@@ -7,11 +7,12 @@ import {
 } from "@assistant-ui/react";
 import type { AppendMessage, ThreadMessageLike } from "@assistant-ui/react";
 import { messageText } from "@company/shared";
-import type { Conversation } from "@company/shared";
-import { ArrowDown } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import type { Conversation, Mention, MentionChoice } from "@company/shared";
+import { ArrowDown, Check, CirclePause, X } from "lucide-react";
+import { use, useEffect, useRef, useState } from "react";
 import type { ReactNode, Ref } from "react";
 import { AssistantMessage } from "@/components/chat/assistant-message";
+import { TaskContext } from "@/components/chat/task-group";
 import { Composer } from "@/components/chat/composer";
 import { ErrorText } from "@/components/feedback";
 import { Button } from "@/components/ui/button";
@@ -53,13 +54,21 @@ export function Chat({
   /** Stands above the composer while there are no messages. */
   welcome?: ReactNode;
   authors?: Authors | undefined;
-  composer: { label: string; placeholder: string; model?: ReactNode; audience?: ReactNode };
+  composer: {
+    agentId: string | null;
+    shared: boolean;
+    label: string;
+    placeholder: string;
+    model?: ReactNode;
+    audience?: ReactNode;
+  };
   error?: ReactNode;
-  send: (text: string) => Promise<Conversation>;
+  send: (text: string, mention?: Mention) => Promise<Conversation>;
   stop?: () => Promise<Conversation>;
   /** Continues a paused run without a message. */
   resume?: (() => void) | undefined;
 }) {
+  const [choice, choose] = useState<MentionChoice>();
   const [sending, setSending] = useState<string>();
   const [problem, setProblem] = useState<string>();
   const shown: Array<ChatMessage> =
@@ -75,7 +84,12 @@ export function Chat({
         throw new Error(refused);
       }
       setSending(text);
-      await send(text);
+      const selected =
+        choice &&
+        (choice.kind === "agent" || composer.shared) &&
+        (text === "@" + choice.name || text.startsWith("@" + choice.name + " "));
+      await send(text, selected ? { id: choice.id, kind: choice.kind } : undefined);
+      choose(undefined);
     } catch {
       const { composer: box } = runtime.thread;
       box.setText([text, box.getState().text].filter(Boolean).join("\n"));
@@ -167,7 +181,12 @@ export function Chat({
                 </ThreadPrimitive.ScrollToBottom>
               </AuiIf>
               {problem ? <ErrorText>{problem}</ErrorText> : error}
-              <Composer {...composer} isWorking={activity !== undefined} />
+              <Composer
+                {...composer}
+                choice={choice}
+                choose={choose}
+                isWorking={activity !== undefined}
+              />
             </ThreadPrimitive.ViewportFooter>
           </div>
         </ThreadPrimitive.Viewport>
@@ -181,7 +200,7 @@ export function Chat({
 
 /** In a shared thread, the name of its author stands above it, and a teammate's is on the left. */
 function UserMessage({
-  message: { text, by, to },
+  message: { text, by, to, results },
   authors,
   ref,
 }: {
@@ -189,6 +208,9 @@ function UserMessage({
   authors: Authors | undefined;
   ref: Ref<HTMLDivElement> | undefined;
 }) {
+  if (results) {
+    return <Results results={results} />;
+  }
   const isMine = !authors || by === undefined || by === authors.me;
   const name = authors && (by === undefined ? authors.names[authors.me] : authors.names[by]);
   const isNote = to !== undefined;
@@ -208,6 +230,48 @@ function UserMessage({
       >
         {text}
       </div>
+    </MessagePrimitive.Root>
+  );
+}
+
+/** Why the agent speaks again: the tasks it handed over are back. It reads their results and goes on. */
+function Results({
+  results: { done, waiting },
+}: {
+  results: NonNullable<Extract<ChatMessage, { role: "user" }>["results"]>;
+}) {
+  const tasks = use(TaskContext)?.conversation.tasks ?? [];
+  const rows = [
+    ...done.map((it) => ({ ...it, task: tasks.find(({ id }) => id === it.taskId) })),
+    ...waiting.map((taskId) => ({
+      taskId,
+      state: "waiting" as const,
+      task: tasks.find(({ id }) => id === taskId),
+    })),
+  ];
+  return (
+    <MessagePrimitive.Root className="flex flex-col items-start gap-1">
+      <p className="px-2 text-xs text-muted-foreground">Results came back</p>
+      <ul
+        aria-label="Results came back"
+        className="flex max-w-[85%] flex-col gap-1 rounded-[22px] border px-[18px] py-2.5 text-sm sm:max-w-[70%]"
+      >
+        {rows.map(({ taskId, state, task }) => {
+          const Icon = state === "complete" ? Check : state === "stopped" ? X : CirclePause;
+          return (
+            <li
+              key={taskId}
+              className={`flex items-start gap-2 wrap-anywhere ${state === "complete" ? "" : "text-muted-foreground"}`}
+            >
+              <Icon aria-hidden className="mt-1 size-3.5 shrink-0" />
+              <span>
+                {task ? `${task.agent.name} · ${task.title}` : "A task"}
+                {state === "stopped" ? " · stopped" : state === "waiting" ? " · Paused" : ""}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
     </MessagePrimitive.Root>
   );
 }

@@ -60,13 +60,14 @@ As a teammate, I want a permanent page for each issue so people and agents can d
 
 ## WORK-5 Delegate with an agent mention
 
-Draft · First · [Source](../meetings/2026-12-25/decisions.md#work)
+Draft · First · [Source](../meetings/2026-12-26/decisions.md#agent)
 
-As an issue participant, I want to mention a company agent in a comment so I can send it to work without leaving the issue.
+As someone working in an agent’s thread, I want to ask another agent for help and see the answer here.
 
-1. The comment editor offers workspace agents. Only posting an explicit agent mention with instructions starts a session. Drafts, plain comments, quoted text and extracted meeting commitments start none.
-2. A posted mention links the comment and issue to the new session. Retries reuse it. The original owner remains accountable. Follow the session and return to the same issue.
-3. Use only evidence available to both the caller and the agent. Activity shows who requested the work, progress, the result or a failure. No private provider credentials appear in the issue.
+1. Type `@` at the start of a message. Choose an agent both you and the current agent can use. Sending asks the current agent to hand over the work. Choosing a person in a Shared thread writes a note to them and starts no work. The choice identifies one recipient even when names match.
+2. Each task gets its own thread and the instructions it needs. It keeps the audience of the original request. A public agent reads with its own roles. A private agent reads as its person. Both sign their own messages.
+3. See each agent, task, current step and elapsed time. Open the task beside the chat to read and write there. Continue a paused task or stop it and everything it handed over. Stop in the main thread ends all its open tasks.
+4. Results arrive together, once. If a task needs a person, the others report without it and the caller learns why it paused. Its answer comes once it finishes.
 
 ## WORK-6 Bring project work together
 

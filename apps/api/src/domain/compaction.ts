@@ -12,7 +12,7 @@ import { createSummaryMessage, extractSummary, mapToolResults, splitMessages } f
 import type { ModelMessage, ToolResultPart } from "ai";
 
 /** A message for the model and the position of the event it comes from. */
-export type Placed = ModelMessage & { position: number };
+export type Placed = ModelMessage & { position: number; isReport?: boolean };
 
 const CHARS_PER_TOKEN = 4;
 const KEEP_RECENT_TOKENS = 20_000;
@@ -112,16 +112,19 @@ export function transcript(messages: ReadonlyArray<Placed>): string {
  * stays, because the model has not seen its results yet. What the person said stays anyway.
  */
 export function findOlder(messages: Array<Placed>) {
-  const steps = messages.filter(({ role }) => role !== "user");
+  const canReplace = ({ role, isReport }: Placed) => role !== "user" || isReport;
+  const steps = messages.filter(canReplace);
   const newest = steps.at(-1)?.position;
   const { older } = splitMessages({
     messages,
     keepCurrentTurn: false,
     maxRecentTokens: Math.min(KEEP_RECENT_TOKENS, estimateTokens(steps) * KEEP_RECENT_SHARE),
     countTokens: (recent) =>
-      estimateTokens(recent.filter(({ role, position }) => role !== "user" && position !== newest)),
+      estimateTokens(
+        recent.filter((message) => canReplace(message) && message.position !== newest),
+      ),
   });
-  const upTo = older.findLast(({ role }) => role !== "user")?.position;
+  const upTo = older.findLast(canReplace)?.position;
   return upTo === undefined ? null : { older, upTo };
 }
 

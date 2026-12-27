@@ -16,7 +16,9 @@ import type { Reader } from "../repositories/database.ts";
 import type { Delivery } from "../repositories/queue.ts";
 import type { Claim } from "../repositories/run-records.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
-import { askTools } from "./ask-tools.ts";
+import { settleCalls } from "./calls.ts";
+import { deliver, transition } from "./tasks.ts";
+import { toolsFor } from "./tools/registry.ts";
 import { logFailure } from "./failure-log.ts";
 import { enterAs } from "./gate.ts";
 import {
@@ -56,7 +58,14 @@ interface Work {
 }
 
 async function pause(work: Work, reason: Reason, isCutOff = false) {
-  await asReader(work)((runs) => runs.pause(work.claim, reason, isCutOff));
+  await enterAs(work.runtime.database, work.job.workspaceId, work.reader, async ({ records }) => {
+    await transition(
+      records,
+      work.job.conversationId,
+      () => records.runs.pause(work.claim, reason, isCutOff),
+      ({ count }) => count > 0,
+    );
+  });
   return false;
 }
 
@@ -90,6 +99,13 @@ async function nextRequest(work: Work): Promise<boolean> {
     thread: await runs.thread(claim.conversationId),
     agent: await runs.agentOf(runId),
   }));
+  const agentId = thread?.agent?.id ?? null;
+  if (
+    agentId &&
+    !(await settleCalls({ ...work, agentId }, await run((runs) => runs.pending(runId))))
+  ) {
+    return false;
+  }
   const found = await findModel(runtime, reader, workspaceId, thread?.model ?? null);
   if ("refusal" in found) {
     return pause(work, found.refusal);
@@ -106,7 +122,7 @@ async function nextRequest(work: Work): Promise<boolean> {
       picked: (await runs.thread(claim.conversationId))?.model,
       saved,
       // Where several people write, the model has to know who said what.
-      names: thread?.shared ? await runs.names(namedIn(saved)) : undefined,
+      names: agent ? await runs.names(namedIn(saved)) : undefined,
     };
   });
   if (!last) {
@@ -123,7 +139,7 @@ async function nextRequest(work: Work): Promise<boolean> {
   }
 
   const kept = withoutOldReasoning(saved, { runId, model: ask.picked });
-  const messages = toMessages(kept, last.names);
+  const messages = toMessages(kept, last.names, thread?.shared ?? false);
   const { contextWindow } = ask;
   const older = hasNewSummary(saved) ? null : findOlder(messages);
   const isFull =
@@ -159,7 +175,7 @@ async function nextRequest(work: Work): Promise<boolean> {
           instructions: instructions.text,
           ...(isLast
             ? { messages: [...messages, { role: "user", content: LAST_STEP }] }
-            : { messages, tools: askTools(runtime, reader, job) }),
+            : { messages, tools: toolsFor({ ...work, agentId }) }),
         }),
   });
 
@@ -196,7 +212,19 @@ async function nextRequest(work: Work): Promise<boolean> {
     seen: saved.at(-1)?.position ?? 0,
     claim: claim.claim,
   };
-  return run((runs) => runs.saveStep(claim, step, isAnswer && !isLast));
+  return enterAs(runtime.database, workspaceId, reader, async ({ records }) => {
+    const more = await transition(
+      records,
+      job.conversationId,
+      () => records.runs.saveStep(claim, step, isAnswer && !isLast),
+      (next) => !!agent && next === false,
+    );
+    // Writers in the same workspace share one usage row. Take it last.
+    if (more !== null) {
+      await records.runs.addUsage(step);
+    }
+    return more ?? false;
+  });
 }
 
 /** Returns false when another worker has to try again. */
@@ -205,7 +233,9 @@ async function workOnRun(runtime: Runtime, job: Delivery, signal: AbortSignal) {
     const reader = await runtime.database.threadReader(job.workspaceId, job.conversationId);
     const claim =
       reader &&
-      (await asReader({ runtime, job, reader })((runs) => runs.take(job.runId, job.attempt)));
+      (await asReader({ runtime, job, reader })((runs) =>
+        runs.take(job.runId, job.jobId, job.attempt),
+      ));
     if (claim) {
       const work: Work = { runtime, job, reader, claim, signal, tries: 0, isTooLong: false };
       let isOpen = true;
@@ -223,10 +253,25 @@ async function workOnRun(runtime: Runtime, job: Delivery, signal: AbortSignal) {
   }
 }
 
-export const workOnRuns = (runtime: Runtime) =>
-  runtime.database.queue.work(CONCURRENCY, async (job, signal) => {
-    if (!(await workOnRun(runtime, job, signal))) {
-      // pg-boss stores what it catches with every cause, and those can quote a page.
-      throw new Error("Failed");
-    }
-  });
+export async function workOnRuns(runtime: Runtime) {
+  await runtime.database.queue.ready();
+  return runtime.database.queue.work(
+    CONCURRENCY,
+    async (job, signal) => {
+      if (!(await workOnRun(runtime, job, signal))) {
+        // pg-boss stores what it catches with every cause, and those can quote a page.
+        throw new Error("Failed");
+      }
+    },
+    async (job) => {
+      try {
+        await deliver(runtime, job);
+      } catch (error) {
+        if (!isProblem(error) || error.code !== "not_found") {
+          logFailure("Delivering task results failed", error);
+          throw new Error("Failed", { cause: error });
+        }
+      }
+    },
+  );
+}

@@ -1,5 +1,5 @@
 import { endpoints, isUnderWay } from "@company/shared";
-import type { AskModel, Conversation } from "@company/shared";
+import type { AskModel, Conversation, Task } from "@company/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -7,13 +7,21 @@ import { Audience } from "@/components/chat/audience";
 import { Chat } from "@/components/chat/chat";
 import { ModelName, ModelPicker } from "@/components/chat/model-picker";
 import { SendFailed } from "@/components/chat/send-failed";
-import { ErrorText } from "@/components/feedback";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import { TaskContext } from "@/components/chat/task-group";
+import { ErrorText, Loaded } from "@/components/feedback";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { call } from "@/lib/api";
+import { call, codeOf } from "@/lib/api";
 import { activityOf, interruptionOf, mergeResponse, messagesOf, turnsOf } from "@/lib/ask";
 import { explain, pauseText } from "@/lib/messages";
 import { conversationQuery, conversationsQuery, modelChoicesQuery } from "@/lib/queries";
-import { useSay } from "@/lib/use-conversation";
+import { useConversation, useSay } from "@/lib/use-conversation";
 import { useShell } from "@/routes/shell";
 
 export function Thread({
@@ -27,9 +35,11 @@ export function Thread({
   const { me, workspace } = useShell();
   const client = useQueryClient();
   const { id: conversationId, agent, run } = conversation;
-  const authors = conversation.shared
-    ? { me: me.user.id, names: { [me.user.id]: me.user.name, ...conversation.names } }
-    : undefined;
+  const [task, setTask] = useState<Task & { from: string }>();
+  const authors =
+    conversation.shared || conversation.events[0]?.kind === "task"
+      ? { me: me.user.id, names: { [me.user.id]: me.user.name, ...conversation.names } }
+      : undefined;
   const agentId = agent?.id ?? null;
   const choices = useQuery(modelChoicesQuery(workspace.id));
   const isNoneLeft = choices.data?.endpoints.length === 0;
@@ -37,10 +47,11 @@ export function Thread({
   const say = useSay(workspace.id, conversationId, conversation.model ? null : picked, () => {
     setPicked(null);
   });
+  const hasTasks = conversation.tasks.some((it) => it.open);
   // The list in the sidebar says at once that this one started, paused or ended.
   useEffect(() => {
     void client.invalidateQueries({ queryKey: conversationsQuery(workspace.id, agentId).queryKey });
-  }, [client, workspace.id, agentId, run.id, run.status]);
+  }, [client, workspace.id, agentId, run.id, run.status, hasTasks]);
   const stop = useMutation({
     mutationFn: () =>
       call(endpoints.stopRun, { workspaceId: workspace.id, conversationId }, { runId: run.id }),
@@ -54,65 +65,110 @@ export function Thread({
   const latest = turns.at(-1);
   const interruption = latest && interruptionOf(latest);
   return (
-    <Chat
-      messages={messagesOf(turns)}
-      activity={isWorking ? activityOf(run) : undefined}
-      ending={
-        interruption
-          ? `${interruption.title}. ${interruption.text}`
-          : latest?.question === undefined
-            ? undefined
-            : "The answer is ready."
-      }
-      authors={authors}
-      composer={{
-        label: "Message",
-        placeholder: isWorking
-          ? `Add something while ${agent?.name ?? "Ask"} works`
-          : run.status === "paused"
-            ? "Add a message to continue with"
-            : agent
-              ? conversation.shared
-                ? `Write to ${agent.name}, or to a teammate with @ and their name`
-                : `Write to ${agent.name}`
-              : "Ask a follow-up",
-        audience: isPublic ? <Audience isShared={conversation.shared} /> : null,
-        model: !choices.data ? null : conversation.model ? (
-          <ModelName choices={choices.data} value={conversation.model} />
-        ) : (
-          <ModelPicker
-            choices={choices.data}
-            value={picked}
-            onOpen={() => void choices.refetch()}
-            onChange={setPicked}
-          />
-        ),
-      }}
-      error={
-        conversation.model === null && !picked && (run.reason !== "model_removed" || isNoneLeft) ? (
-          <Alert>
-            <TriangleAlert />
-            <AlertDescription>
-              {isNoneLeft
-                ? `The model of this thread was removed. ${workspace.owner.name} owns this workspace and can add another one.`
-                : pauseText.model_removed}
-            </AlertDescription>
-          </Alert>
-        ) : say.error ? (
-          <SendFailed error={say.error} />
-        ) : stop.error ? (
-          <ErrorText>{explain(stop.error)}</ErrorText>
-        ) : null
-      }
-      send={say.mutateAsync}
-      stop={stop.mutateAsync}
-      resume={
-        run.status === "paused"
-          ? () => {
-              say.mutate(null);
-            }
-          : undefined
-      }
-    />
+    <TaskContext value={{ conversation, open: (row, from) => setTask({ ...row, from }) }}>
+      <Chat
+        messages={messagesOf(turns)}
+        activity={isWorking ? activityOf(run) : hasTasks ? "Waiting for tasks" : undefined}
+        ending={
+          interruption
+            ? `${interruption.title}. ${interruption.text}`
+            : latest?.question === undefined
+              ? undefined
+              : "The answer is ready."
+        }
+        authors={authors}
+        composer={{
+          label: "Message",
+          agentId,
+          shared: conversation.shared,
+          placeholder: isWorking
+            ? `Add something while ${agent?.name ?? "Ask"} works`
+            : run.status === "paused"
+              ? "Add a message to continue with"
+              : agent
+                ? conversation.shared
+                  ? `Write to ${agent.name}, or use @ for an agent or teammate`
+                  : `Write to ${agent.name}`
+                : "Ask a follow-up",
+          audience: isPublic ? <Audience isShared={conversation.shared} /> : null,
+          model: !choices.data ? null : conversation.model ? (
+            <ModelName choices={choices.data} value={conversation.model} />
+          ) : (
+            <ModelPicker
+              choices={choices.data}
+              value={picked}
+              onOpen={() => void choices.refetch()}
+              onChange={setPicked}
+            />
+          ),
+        }}
+        error={
+          conversation.model === null &&
+          !picked &&
+          (run.reason !== "model_removed" || isNoneLeft) ? (
+            <Alert>
+              <TriangleAlert />
+              <AlertDescription>
+                {isNoneLeft
+                  ? `The model of this thread was removed. ${workspace.owner.name} owns this workspace and can add another one.`
+                  : pauseText.model_removed}
+              </AlertDescription>
+            </Alert>
+          ) : say.error ? (
+            <SendFailed error={say.error} />
+          ) : stop.error ? (
+            <ErrorText>{explain(stop.error)}</ErrorText>
+          ) : null
+        }
+        send={(text, mention) => say.mutateAsync({ text, mention })}
+        stop={stop.mutateAsync}
+        resume={
+          run.status === "paused"
+            ? () => {
+                say.mutate({ text: null });
+              }
+            : undefined
+        }
+      />
+      <Sheet
+        open={!!task}
+        onOpenChange={(open) => {
+          if (!open) {
+            setTask(undefined);
+          }
+        }}
+      >
+        {task?.conversationId ? (
+          <SheetContent className="bg-background data-[side=right]:w-full data-[side=right]:sm:max-w-xl">
+            <SheetHeader className="border-b pr-12 wrap-anywhere">
+              <SheetTitle>
+                {task.agent.name} · {task.title}
+              </SheetTitle>
+              <SheetDescription>Task from {task.from}</SheetDescription>
+            </SheetHeader>
+            <TaskThread key={task.id} id={task.conversationId} />
+          </SheetContent>
+        ) : null}
+      </Sheet>
+    </TaskContext>
+  );
+}
+
+function TaskThread({ id }: { id: string }) {
+  const { workspace } = useShell();
+  const query = useConversation(workspace.id, id);
+  // Its agent reads with roles that this person does not have.
+  if (codeOf(query.error) === "not_found") {
+    return (
+      <p className="p-4 text-sm text-muted-foreground">
+        You cannot open this task. Its agent reads pages that you cannot read. Ask someone who can
+        open it to pick a model if it needs one.
+      </p>
+    );
+  }
+  return (
+    <Loaded query={query}>
+      {(conversation) => <Thread conversation={conversation} isPublic />}
+    </Loaded>
   );
 }

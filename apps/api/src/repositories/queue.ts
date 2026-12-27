@@ -1,8 +1,11 @@
 import type { Transaction } from "@company/db";
 import { fromPrisma, PgBoss } from "pg-boss";
 import type { ConstructorOptions } from "pg-boss";
+import { TASKS_AT_ONCE } from "../domain/limits.ts";
 
 const QUEUE = "ask";
+const THREADS = "threads";
+export type ThreadJob = { workspaceId: string; conversationId: string; kind: "deliver" };
 /** Seconds until a job that another worker lost or gave back is noticed. */
 const POLL_SECONDS = 2;
 
@@ -19,6 +22,7 @@ export interface Job {
 /** A job as a worker gets it. Each worker that gets the same run has a higher attempt. */
 export interface Delivery extends Job {
   attempt: number;
+  jobId: string;
 }
 
 /** `claim` is the last one the run had, because a new job counts its own attempts from zero. */
@@ -61,14 +65,23 @@ export function openQueue(connectionString: string, onError: (error: Error) => v
     ready: () => (sender ??= startSender()),
 
     /** Saved and rolled back with everything else in the transaction. */
-    add: async (tx: Transaction, job: StoredJob) => {
+    add: async (tx: Transaction, job: StoredJob, jobId: string, group?: string) => {
       const boss = await (sender ??= startSender());
       const id = await boss.send(QUEUE, job, {
         db: fromPrisma(tx),
+        id: jobId,
+        ...(group && { group: { id: job.workspaceId + " " + group } }),
         singletonKey: job.workspaceId + " " + job.conversationId,
       });
       if (id === null) {
         throw new Error("The queue did not take the job");
+      }
+    },
+
+    addThreadJob: async (tx: Transaction, job: ThreadJob) => {
+      const boss = await (sender ??= startSender());
+      if (!(await boss.send(THREADS, job, { db: fromPrisma(tx) }))) {
+        throw new Error("The queue did not take the thread job");
       }
     },
 
@@ -80,6 +93,7 @@ export function openQueue(connectionString: string, onError: (error: Error) => v
     work: async (
       concurrency: number,
       work: (job: Delivery, signal: AbortSignal) => Promise<void>,
+      onThread: (job: ThreadJob) => Promise<void>,
     ) => {
       const boss = connect({
         max: 4,
@@ -89,19 +103,34 @@ export function openQueue(connectionString: string, onError: (error: Error) => v
       });
       await boss.start();
       const active = new Set<Promise<void>>();
+      const track = async (working: Promise<void>) => {
+        active.add(working);
+        await working.finally(() => active.delete(working));
+      };
+      const polling = {
+        pollingIntervalSeconds: POLL_SECONDS,
+        notifyPollingIntervalSeconds: POLL_SECONDS,
+      };
+      await boss.work<ThreadJob>(THREADS, { ...polling, localConcurrency: 2 }, async ([job]) => {
+        if (job) {
+          await track(onThread(job.data));
+        }
+      });
       await boss.work<StoredJob>(
         QUEUE,
         {
           localConcurrency: concurrency,
-          pollingIntervalSeconds: POLL_SECONDS,
-          notifyPollingIntervalSeconds: POLL_SECONDS,
+          groupConcurrency: TASKS_AT_ONCE,
+          ...polling,
         },
         async ([job]) => {
           if (job) {
             const { claim, ...data } = job.data;
-            const working = work({ ...data, attempt: claim + job.retryCount + 1 }, job.signal);
-            active.add(working);
-            await working.finally(() => active.delete(working));
+            const working = work(
+              { ...data, jobId: job.id, attempt: claim + job.retryCount + 1 },
+              job.signal,
+            );
+            await track(working);
           }
         },
       );

@@ -14,7 +14,13 @@ import {
 
 const mira = "aaaaaaaa-6f0c-4d0e-9d3b-0a4a3c1f7e11";
 const jay = "bbbbbbbb-6f0c-4d0e-9d3b-0a4a3c1f7e11";
-const question = { position: 1, kind: "question" as const, text: "Why?", by: mira };
+const question = {
+  position: 1,
+  kind: "question" as const,
+  delegateTo: null,
+  text: "Why?",
+  by: mira,
+};
 const search = { kind: "search" as const, query: "launch", found: 1 };
 type Draft = NonNullable<Conversation["run"]["draft"]>;
 const step = (position: number, reply: Partial<Omit<Draft, "doing">>) => ({
@@ -38,6 +44,7 @@ const conversation = (
 ): Conversation => ({
   id: "4d1c5a4e-6f0c-4d0e-9d3b-0a4a3c1f7e11",
   agent: null,
+  tasks: [],
   shared: false,
   names: {},
   model: null,
@@ -131,10 +138,10 @@ describe("a thread", () => {
       question,
       looked,
       step(3, { text: "Because." }),
-      { position: 4, kind: "question" as const, text: "Who decided?", by: mira },
+      { position: 4, kind: "question" as const, delegateTo: null, text: "Who decided?", by: mira },
       step(5, { lookups: [search] }),
       { position: 6, kind: "stopped" as const, text: "It was" },
-      { position: 7, kind: "question" as const, text: "Well?", by: mira },
+      { position: 7, kind: "question" as const, delegateTo: null, text: "Well?", by: mira },
     ];
     const complete = { ...first, status: "complete" as const };
     const stopped = { ...second, status: "stopped" as const };
@@ -157,7 +164,13 @@ describe("a thread", () => {
 });
 
 describe("a long thread", () => {
-  const message = { position: 3, kind: "message" as const, text: "Only this year", by: mira };
+  const message = {
+    position: 3,
+    kind: "message" as const,
+    delegateTo: null,
+    text: "Only this year",
+    by: mira,
+  };
   const summary = { position: 5, kind: "summary" as const, text: "So far", upTo: 4 };
   const steps = [2, 4, 6].map((position) => step(position, { lookups: [search] }));
   const [one, two, three] = steps;
@@ -219,7 +232,13 @@ const endingOf = (run: Parameters<typeof conversation>[1]) => {
 describe("the messages of a conversation", () => {
   const before = step(2, { lookups: [search] });
   const after = step(4, { lookups: [search, search] });
-  const added = { position: 3, kind: "message" as const, text: "Only this year", by: mira };
+  const added = {
+    position: 3,
+    kind: "message" as const,
+    delegateTo: null,
+    text: "Only this year",
+    by: mira,
+  };
 
   it("puts what someone adds between the work before and after it", () => {
     const events = [question, before, added, after, step(5, { text: "Because." })];
@@ -279,6 +298,7 @@ describe("the messages of a conversation", () => {
     const continued = {
       position: 3,
       kind: "continued" as const,
+      delegateTo: null,
       by: mira,
       reason: "model_failed" as const,
       text: null,
@@ -347,4 +367,40 @@ describe("the messages of a conversation", () => {
     });
     expect(endingOf({ status: "paused", reason: "model_failed" })?.title).toBe("Paused");
   });
+});
+
+it("shows which tasks came back where the agent speaks again, also in the middle of its work", () => {
+  const taskId = "cccccccc-6f0c-4d0e-9d3b-0a4a3c1f7e11";
+  const back = { kind: "results" as const, done: [{ taskId, state: "complete" as const }] };
+  const thread = conversation(
+    [
+      question,
+      step(2, {}),
+      { kind: "result", position: 3 },
+      step(4, { text: "Asked." }),
+      { ...back, runId: second.id, position: 5, waiting: [] },
+      step(6, { lookups: [search] }),
+      { ...back, runId: second.id, position: 7, waiting: [taskId] },
+      step(8, { text: "Together." }),
+    ],
+    { ...second, status: "complete" },
+  );
+  thread.earlier = [{ ...first, status: "complete" }];
+  const messages = messagesOf(turnsOf(thread));
+  expect(messages.map((it) => it.text)).toEqual(["Why?", "Asked.", "", "", "", "Together."]);
+  expect(messages.map((it) => (it.role === "user" ? it.results?.position : undefined))).toEqual([
+    undefined,
+    undefined,
+    5,
+    undefined,
+    7,
+    undefined,
+  ]);
+});
+
+it("accepts Stop on a finished caller with open tasks", () => {
+  const saved = conversation([question], { status: "complete" });
+  const update = conversation([question], { status: "stopped" });
+  expect(mergeResponse(saved, update).run.status).toBe("stopped");
+  expect(mergeConversation(update, saved).run.status).toBe("stopped");
 });

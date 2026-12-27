@@ -9,6 +9,15 @@ async function say(page: Page, message: string) {
   await page.waitForURL(/\/threads\/[^/]+$/u);
 }
 
+/** Chooses a teammate from the list that typing @ opens, and writes to them. */
+async function writeTo(page: Page, name: string, words: string) {
+  const box = page.getByLabel("Message");
+  await box.fill("@" + name.slice(0, 3));
+  await page.getByRole("option", { name: new RegExp(name, "u") }).click();
+  await expect(box).toHaveValue(`@${name} `);
+  await page.keyboard.insertText(words);
+}
+
 const answer = (page: Page) => page.getByRole("region", { name: "Answer" }).last();
 
 const openTab = async (page: Page, name: string) => {
@@ -283,7 +292,7 @@ test("a public agent reads with its role, for everyone in it, in shared threads 
   // Mira did not reload. Her window follows the thread.
   await expect(mira.getByRole("main").getByText("Ana Rivera", { exact: true })).toBeVisible();
   await expect(mira.getByRole("main").getByText("Bonuses again?")).toBeVisible();
-  await ana.getByLabel("Message").fill("@Mira thank you");
+  await writeTo(ana, "Mira Klein", "thank you");
   await ana.getByRole("button", { name: "Send" }).click();
   await expect(
     mira.getByRole("main").getByText("Ana Rivera to Mira Klein · starts no work"),
@@ -365,7 +374,9 @@ test("a thread opens with words for a teammate, roles survive another editor, an
   });
 
   await mira.goto(`${workspace}/agents/${desk.agentId}`);
-  await say(mira, "@Ana look at this");
+  await writeTo(mira, "Ana Rivera", "look at this");
+  await mira.getByRole("button", { name: "Send" }).click();
+  await mira.waitForURL(/\/threads\/[^/]+$/u);
   await expect(
     mira.getByRole("main").getByText("Mira Klein to Ana Rivera · starts no work"),
   ).toBeVisible();

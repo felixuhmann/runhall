@@ -6,11 +6,13 @@ import { z } from "zod";
 import { estimateTokens, summaryMessage } from "./compaction.ts";
 import type { Placed } from "./compaction.ts";
 import { CLAIM_LIMIT, REPEATS } from "./limits.ts";
+import { assignment, reports, resultsMessage, taskMessage } from "./task.ts";
 import { lookupOf, resultOf } from "./lookup.ts";
 
 const text = z.object({ text: z.string() });
 /** What a person said, and the actor who said it. */
 const words = text.extend({ by: z.uuid() });
+const addressed = words.extend({ delegateTo: z.uuid().nullable() });
 const claim = z.int();
 /** What one finished model request reported. */
 const request = z.object({
@@ -25,10 +27,24 @@ const request = z.object({
 });
 
 const runEvent = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("task"), content: assignment }),
+  z.object({ kind: z.literal("results"), content: reports }),
+  z.object({
+    kind: z.literal("result"),
+    content: z.object({
+      step: z.int(),
+      toolCallId: z.string(),
+      tool: z.string(),
+      output: z.json(),
+    }),
+  }),
   /** Begins a run. Only a follow-up has the ID that the browser gave it. */
-  z.object({ kind: z.literal("question"), content: words.extend({ id: z.string().optional() }) }),
+  z.object({
+    kind: z.literal("question"),
+    content: addressed.extend({ id: z.string().optional() }),
+  }),
   /** Joins the run under way, which then goes on after its answer. */
-  z.object({ kind: z.literal("message"), content: words.extend({ id: z.string() }) }),
+  z.object({ kind: z.literal("message"), content: addressed.extend({ id: z.string() }) }),
   /** Words for the teammates in `to`, in a shared thread. They start nothing and keep no run open. */
   z.object({
     kind: z.literal("note"),
@@ -55,6 +71,7 @@ const runEvent = z.discriminatedUnion("kind", [
     content: z.object({
       id: z.string(),
       text: z.string().nullable(),
+      delegateTo: z.uuid().nullable(),
       /** Why it had been paused. */
       reason: pauseReason,
       claim,
@@ -76,33 +93,14 @@ export interface Saved {
 export const readEvent = (stored: { kind: string; content: unknown }): RunEvent =>
   runEvent.parse(stored);
 
-/**
- * The teammates that words in a shared thread are for, and not the agent: they begin with @ and the
- * whole name or the first name of people in the workspace. The longest name that fits counts, and
- * everyone of that name is meant, also whoever wrote it. So a name that several people have never
- * wakes the agent and never picks one of them.
- */
-export function noteTo(people: Array<{ id: string; name: string }>, said: string): Array<string> {
-  if (!said.startsWith("@")) {
-    return [];
-  }
-  const rest = said.slice(1).toLowerCase();
-  const called = people.map(({ id, name }) => {
-    const whole = name.trim().toLowerCase();
-    const fitting = [whole, whole.split(/\s+/u)[0] ?? ""].filter(
-      (it) => it !== "" && rest.startsWith(it) && !/[\p{L}\p{N}]/u.test(rest.charAt(it.length)),
-    );
-    return { id, length: Math.max(0, ...fitting.map((it) => it.length)) };
-  });
-  const longest = Math.max(0, ...called.map(({ length }) => length));
-  return called.flatMap(({ id, length }) => (longest > 0 && length === longest ? [id] : []));
-}
-
 /** Whoever said something in these events, or was told something. */
 export const namedIn = (saved: Array<Saved>): Array<string> => [
   ...new Set(
     saved.flatMap(({ event: { content } }) => [
       ...("by" in content ? [content.by] : []),
+      ...("delegateTo" in content && content.delegateTo ? [content.delegateTo] : []),
+      ...("for" in content ? [content.for] : []),
+      ...("done" in content ? [...content.done, ...content.waiting].map((it) => it.agent) : []),
       ...("to" in content ? content.to : []),
     ]),
   ),
@@ -117,7 +115,7 @@ function asLearned(saved: Array<Saved>): Array<Saved> {
       const { seen } = row.event.content;
       ordered.push(...unseen.filter(({ position }) => position <= seen), row);
       unseen = unseen.filter(({ position }) => position > seen);
-    } else if (row.event.kind !== "summary") {
+    } else if (row.event.kind !== "summary" && row.event.kind !== "result") {
       unseen.push(row);
     }
   }
@@ -133,6 +131,40 @@ const partsOf = (messages: Array<ModelMessage>) =>
     }
     return message.role === "assistant" || message.role === "tool" ? message.content : [];
   });
+
+/** Reads already answered inside the step need no second result. */
+export function openCalls(messages: Array<ModelMessage>) {
+  const parts = partsOf(messages);
+  const answered = new Set(
+    parts.flatMap((part) => (part.type === "tool-result" ? [part.toolCallId] : [])),
+  );
+  return parts
+    .filter((part) => part.type === "tool-call")
+    .filter((part) => !answered.has(part.toolCallId));
+}
+
+/** The model must always see the call and its reply together, even across a Stop or a summary. */
+export function paired(
+  messages: Array<ModelMessage>,
+  results: Array<ContentOf<"result">>,
+): Array<ModelMessage> {
+  const calls = openCalls(messages);
+  if (!calls.length) {
+    return messages;
+  }
+  const content: ToolModelMessage["content"] = calls.map(({ toolName, toolCallId }) => {
+    const result = results.find((it) => it.toolCallId === toolCallId);
+    return {
+      type: "tool-result",
+      toolName,
+      toolCallId,
+      output: result
+        ? { type: "json", value: result.output }
+        : { type: "text", value: "Stopped before this ran. Nothing was changed." },
+    };
+  });
+  return [...messages, { role: "tool", content }];
+}
 
 function callsOf({ event }: Saved): string | null {
   const calls =
@@ -191,18 +223,32 @@ const listed = new Intl.ListFormat("en", { type: "conjunction" });
  * What a person said, word for word. In a shared thread their name stands before it, and before a
  * note also the names of those it is for.
  */
-const wordsOf = ({ position, event }: Saved, names: Names): Array<Placed> => {
+const wordsOf = ({ position, event }: Saved, names: Names, shared: boolean): Array<Placed> => {
   const { content } = event;
-  if (!("by" in content) || content.text === null) {
+  if (!("by" in content) || "taskId" in content || content.text === null) {
     return [];
   }
-  const name = names?.get(content.by);
+  if ("delegateTo" in content && content.delegateTo) {
+    return [
+      user(
+        `${names?.get(content.by)} chose "${names?.get(content.delegateTo)}" (agent ID ${content.delegateTo}). First call delegate exactly once with this agentId and the request below, even for a simple task. Once you have a task ID, end your answer. Use the report when it arrives.\n${content.text}`,
+        position,
+      ),
+    ];
+  }
+  const name = shared && names?.get(content.by);
   const to = "to" in content ? content.to.flatMap((id) => names?.get(id) ?? []) : [];
   const from = name && to.length > 0 ? `${name} to ${listed.format(to)}` : name;
   return [user(from ? `${from}: ${content.text}` : content.text, position)];
 };
 
-function messagesOf(row: Saved, index: number, ordered: Array<Saved>, names: Names): Array<Placed> {
+function messagesOf(
+  row: Saved,
+  index: number,
+  ordered: Array<Saved>,
+  names: Names,
+  shared: boolean,
+): Array<Placed> {
   const { position, event } = row;
   if (event.kind === "step") {
     return [
@@ -212,14 +258,20 @@ function messagesOf(row: Saved, index: number, ordered: Array<Saved>, names: Nam
         : []),
     ];
   }
+  if (event.kind === "task") {
+    return [user(taskMessage(event.content, names), position)];
+  }
+  if (event.kind === "results") {
+    return [{ ...user(resultsMessage(event.content, names), position), isReport: true }];
+  }
   if (event.kind === "stopped") {
     return [{ role: "assistant", content: event.content.text, position }];
   }
   if (event.kind === "continued" && event.content.text === null) {
-    const name = names?.get(event.content.by);
+    const name = shared && names?.get(event.content.by);
     return [user(name ? `${name}: Continue.` : "Continue.", position)];
   }
-  return wordsOf(row, names);
+  return wordsOf(row, names, shared);
 }
 
 function withoutReasoning(message: ModelMessage): ModelMessage {
@@ -262,19 +314,38 @@ const isSummary = ({ event }: Saved) => event.kind === "summary";
 const isStep = ({ event }: Saved) => event.kind === "step";
 
 /** Everything before a request, as the model gets it. Later requests only add to the end, until a summary. */
-export function toMessages(saved: Array<Saved>, names?: Names): Array<Placed> {
-  const ordered = asLearned(saved);
+export function toMessages(saved: Array<Saved>, names?: Names, shared = !!names): Array<Placed> {
+  const results = Map.groupBy(
+    saved.flatMap(({ event }) => (event.kind === "result" ? [event.content] : [])),
+    (it) => it.step,
+  );
+  const ordered = asLearned(saved).map((row): Saved => {
+    const { position, event } = row;
+    if (event.kind !== "step") {
+      return row;
+    }
+    const messages = paired(event.content.messages, results.get(position) ?? []);
+    return { position, event: { kind: "step", content: { ...event.content, messages } } };
+  });
   const latest = saved.findLast(isSummary);
   if (latest?.event.kind !== "summary") {
-    return ordered.flatMap((row, index) => messagesOf(row, index, ordered, names));
+    return ordered.flatMap((row, index) => messagesOf(row, index, ordered, names, shared));
   }
   const { position } = latest;
   const { text: summary, upTo } = latest.event.content;
   const end = ordered.findIndex((row) => row.position === upTo);
   return [
-    ...ordered.slice(0, end).flatMap((row) => wordsOf(row, names)),
+    ...ordered
+      .slice(0, end)
+      .flatMap((row) =>
+        row.event.kind === "task"
+          ? [user(taskMessage(row.event.content, names), row.position)]
+          : wordsOf(row, names, shared),
+      ),
     { ...summaryMessage(summary), position },
-    ...ordered.flatMap((row, index) => (index > end ? messagesOf(row, index, ordered, names) : [])),
+    ...ordered.flatMap((row, index) =>
+      index > end ? messagesOf(row, index, ordered, names, shared) : [],
+    ),
   ];
 }
 
@@ -342,21 +413,47 @@ export function usedBy(own: Array<Saved>, isCutOff: boolean): Run["used"] {
   };
 }
 
-export function toScreen({ position, event }: Saved): ConversationEvent {
+export function toScreen({ position, event, runId }: OfRun): ConversationEvent {
   const { kind, content } = event;
   switch (kind) {
+    case "question":
+    case "message":
+      return {
+        position,
+        kind,
+        text: content.text,
+        by: content.by,
+        delegateTo: content.delegateTo,
+      };
+    case "result":
+      return { position, kind };
+    case "results":
+      return {
+        position,
+        kind,
+        runId,
+        done: content.done.map(({ taskId, state }) => ({ taskId, state })),
+        waiting: content.waiting.map(({ taskId }) => taskId),
+      };
+    case "task":
+      return { position, kind, text: content.text, by: content.by, for: content.for };
     case "step":
       return { position, kind, ...replyOf(content.messages) };
     case "summary":
       return { position, kind, text: content.text, upTo: content.upTo };
     case "continued":
-      return { position, kind, text: content.text, reason: content.reason, by: content.by };
+      return {
+        position,
+        kind,
+        text: content.text,
+        reason: content.reason,
+        by: content.by,
+        delegateTo: content.delegateTo,
+      };
     case "stopped":
       return { position, kind, text: content.text };
     case "note":
       return { position, kind, text: content.text, by: content.by, to: content.to };
-    default:
-      return { position, kind, text: content.text, by: content.by };
   }
 }
 
@@ -376,7 +473,7 @@ function lookupsOf(messages: Array<ModelMessage>) {
   });
 }
 
-const replyOf = (messages: Array<ModelMessage>): Reply => ({
+export const replyOf = (messages: Array<ModelMessage>): Reply => ({
   text: partsOf(messages)
     .map((part) => (part.type === "text" ? part.text : ""))
     .join(""),

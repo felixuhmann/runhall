@@ -1,34 +1,33 @@
 import { searchPagesInput } from "@company/shared";
-import { tool } from "ai";
 import { z } from "zod";
-import { transcript } from "../domain/compaction.ts";
+import { transcript } from "../../domain/compaction.ts";
 import {
   NOT_FOUND,
   partOf,
   readPageTool,
   readStepTool,
   searchPagesTool,
-} from "../domain/lookup.ts";
-import type { Reader } from "../repositories/database.ts";
-import { enterAs } from "./gate.ts";
-import { readPageWithRelations, searchPages } from "./pages.ts";
-import { isProblem } from "./problem.ts";
-import type { Runtime } from "./runtime.ts";
+} from "../../domain/lookup.ts";
+import { paired } from "../../domain/run.ts";
+import { enterAs } from "../gate.ts";
+import { readPageWithRelations, searchPages } from "../pages.ts";
+import { isProblem } from "../problem.ts";
+import { reads } from "./tool.ts";
 
 /**
  * Reads as the person of the thread or as its public agent, with the access they have at the moment
  * of each call. Who asked in a thread of a public agent changes nothing.
  */
-export const askTools = (
-  runtime: Runtime,
-  reader: Reader,
-  { workspaceId, conversationId }: { workspaceId: string; conversationId: string },
-) => ({
-  search_pages: tool({
+export const pageTools = {
+  search_pages: reads({
+    offered: () => true,
     description:
       "Finds pages whose title or text contains every word of the query, or any of several with or between them. Best match first. It matches words and their English forms, not meaning.",
-    inputSchema: searchPagesTool.input,
-    execute: async (input): Promise<z.output<typeof searchPagesTool.output>> => {
+    input: searchPagesTool.input,
+    run: async (
+      { runtime, reader, job: { workspaceId } },
+      input,
+    ): Promise<z.output<typeof searchPagesTool.output>> => {
       const { data } = searchPagesInput.safeParse(input);
       const pages = data ? await searchPages(runtime, reader, workspaceId, data.query) : [];
       return {
@@ -40,11 +39,15 @@ export const askTools = (
       };
     },
   }),
-  read_page: tool({
+  read_page: reads({
+    offered: () => true,
     description:
       "Returns the text of a page, the parent page it stands below and the related pages its text links to. A long page comes in parts. A link to another page looks like [Title](page:ID), or <page:ID> without its title.",
-    inputSchema: readPageTool.input,
-    execute: async ({ pageId, from }): Promise<z.output<typeof readPageTool.output> | string> => {
+    input: readPageTool.input,
+    run: async (
+      { runtime, reader, job: { workspaceId } },
+      { pageId, from },
+    ): Promise<z.output<typeof readPageTool.output> | string> => {
       if (!z.uuid().safeParse(pageId).success) {
         return NOT_FOUND;
       }
@@ -60,20 +63,23 @@ export const askTools = (
       }
     },
   }),
-  read_step: tool({
+  read_step: reads({
+    offered: () => true,
     description:
       "Returns an earlier step of this conversation as it was, by its number. Use it when a summary has replaced the step and you need its exact words.",
-    inputSchema: readStepTool.input,
-    execute: async ({ step, from }) => {
-      const event = await enterAs(runtime.database, workspaceId, reader, ({ records }) =>
-        records.runs.event(conversationId, step),
-      );
-      return event?.kind === "step"
-        ? partOf(
-            transcript(event.content.messages.map((message) => ({ ...message, position: step }))),
-            from,
-          )
-        : "There is no step with this number.";
+    input: readStepTool.input,
+    run: async ({ runtime, reader, job: { workspaceId, conversationId } }, { step, from }) => {
+      return enterAs(runtime.database, workspaceId, reader, async ({ records: { runs } }) => {
+        const event = await runs.event(conversationId, step);
+        if (event?.kind !== "step") {
+          return "There is no step with this number.";
+        }
+        const messages = paired(event.content.messages, await runs.resultsOf(conversationId, step));
+        return partOf(
+          transcript(messages.map((message) => ({ ...message, position: step }))),
+          from,
+        );
+      });
     },
   }),
-});
+};

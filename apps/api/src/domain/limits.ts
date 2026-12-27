@@ -16,3 +16,7 @@ export const RUN_LIMITS = {
   /** The milliseconds before a step is tried again. After the last try the run pauses. */
   retries: [2000, 10_000, 30_000, 60_000],
 };
+/** Tasks of one request across all workers. */
+export const TASKS_AT_ONCE = 5;
+export const HAND_OFFS = 8;
+export const RESULTS_LENGTH = 16_000;

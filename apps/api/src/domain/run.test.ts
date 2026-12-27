@@ -1,14 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { ModelMessage } from "ai";
 import { describe, expect, it } from "vite-plus/test";
-import {
-  contextSize,
-  noteTo,
-  reasonToPause,
-  toMessages,
-  usedBy,
-  withoutOldReasoning,
-} from "./run.ts";
+import { contextSize, reasonToPause, toMessages, usedBy, withoutOldReasoning } from "./run.ts";
 import type { RunEvent, Step } from "./run.ts";
 
 /** The model that wrote every step, unless one says otherwise. */
@@ -21,11 +14,11 @@ const JAY = "00000000-0000-4000-8000-000000000001";
 const MIRA = "00000000-0000-4000-8000-000000000002";
 const question = (text = "Why?", by = JAY): RunEvent => ({
   kind: "question",
-  content: { text, by },
+  content: { text, by, delegateTo: null },
 });
 const message = (text: string, by = JAY): RunEvent => ({
   kind: "message",
-  content: { id: "m", text, by },
+  content: { id: "m", text, by, delegateTo: null },
 });
 const note = (text: string, by: string, to: Array<string>): RunEvent => ({
   kind: "note",
@@ -33,7 +26,7 @@ const note = (text: string, by: string, to: Array<string>): RunEvent => ({
 });
 const continued = (text: string | null = null, claim = 1): RunEvent => ({
   kind: "continued",
-  content: { id: "c", text, reason: "worker_lost", claim, by: JAY },
+  content: { id: "c", text, delegateTo: null, reason: "worker_lost", claim, by: JAY },
 });
 /** Began after everything before it, unless `seen` says otherwise. */
 const step = (messages: Array<ModelMessage>, reported: Partial<Step> = {}): RunEvent => ({
@@ -266,42 +259,6 @@ describe("what the model gets in a shared thread", () => {
 });
 
 describe("words for a teammate", () => {
-  const [jay, mira, ana, other] = [
-    { id: JAY, name: "Jay Patel" },
-    { id: MIRA, name: "Mira Klein" },
-    { id: "ana", name: "Ana" },
-    { id: "other", name: "Jay Park" },
-  ];
-  const people = [jay, mira, ana];
-
-  it.each([
-    ["@Jay can you check?", [JAY]],
-    ["@jay patel, look", [JAY]],
-    ["@Mira Klein: yes", [MIRA]],
-    ["@Ana", ["ana"]],
-    ["@Jay\nthanks", [JAY]],
-    // No Jay Miller works here, so this is for the Jay who does.
-    ["@Jay Miller look", [JAY]],
-  ])("begin with @ and their name: %s", (said, to) => {
-    expect(noteTo(people, said)).toEqual(to);
-  });
-
-  it.each(["Jay can you check?", "@Jayne can you check?", "@Finance what now?", " @Jay", "@"])(
-    "are nothing else: %s",
-    (said) => {
-      expect(noteTo(people, said)).toEqual([]);
-    },
-  );
-
-  it("are for everyone of a first name that several people have", () => {
-    expect(noteTo([...people, other], "@Jay please look")).toEqual([JAY, "other"]);
-    expect(noteTo([...people, other], "@Jay Park please look")).toEqual(["other"]);
-    expect(noteTo([jay, { id: "twin", name: "jay patel" }], "@Jay Patel look")).toEqual([
-      JAY,
-      "twin",
-    ]);
-  });
-
   it("name everyone they are for when the model reads them", () => {
     const names = new Map([
       [JAY, "Jay Patel"],
@@ -365,7 +322,7 @@ describe("reasoning", () => {
       ],
     });
     expect(JSON.stringify(sent[0])).not.toContain("signed");
-    expect(JSON.stringify(sent[2])).toContain("signed");
+    expect(JSON.stringify(sent.find((it) => it.position === 4))).toContain("signed");
   });
 });
 
@@ -449,5 +406,100 @@ describe("what a run used", () => {
       tokens: 25,
       isAtLeast: true,
     });
+  });
+});
+
+describe("tool results saved after a step", () => {
+  const mixed = step([
+    {
+      role: "assistant",
+      content: ["list_agents", "delegate", "tasks"].map((toolName) => ({
+        type: "tool-call",
+        toolName,
+        toolCallId: toolName,
+        input: {},
+      })),
+    },
+    {
+      role: "tool",
+      content: [
+        {
+          type: "tool-result",
+          toolName: "list_agents",
+          toolCallId: "list_agents",
+          output: { type: "text", value: "Finance" },
+        },
+      ],
+    },
+  ]);
+  const result: RunEvent = {
+    kind: "result",
+    content: { step: 2, toolCallId: "delegate", tool: "delegate", output: "Handed over." },
+  };
+  const report: RunEvent = {
+    kind: "results",
+    content: {
+      done: [
+        { taskId: "one", agent: JAY, state: "complete", title: "Figures", text: "Sales rose." },
+      ],
+      waiting: [],
+    },
+  };
+  it("pairs late receipts and a stopped call before the words that arrived in between", () => {
+    const history = toMessages(
+      saved(question(), mixed, message("New figures"), result, question("Again")),
+    );
+    expect(history.map((it) => it.role)).toEqual([
+      "user",
+      "assistant",
+      "tool",
+      "tool",
+      "user",
+      "user",
+    ]);
+    expect(history[3]?.content).toMatchObject([
+      { toolCallId: "delegate", output: { value: "Handed over." } },
+      { toolCallId: "tasks", output: { value: expect.stringContaining("Stopped") } },
+    ]);
+  });
+  it("pairs a reused provider ID with its own step, never a later or missing answer", () => {
+    const second: RunEvent = {
+      kind: "result",
+      content: { ...result.content, step: 4, output: "Second." },
+    };
+    const history = toMessages(saved(question(), mixed, result, mixed, second, mixed));
+    const received = history.flatMap((it) =>
+      it.role === "tool"
+        ? it.content.filter((part) => part.type === "tool-result" && part.toolCallId === "delegate")
+        : [],
+    );
+    expect(received).toMatchObject([
+      { output: { value: "Handed over." } },
+      { output: { value: "Second." } },
+      { output: { value: expect.stringContaining("Stopped") } },
+    ]);
+  });
+  it("keeps a call and its late receipt together on both sides of a summary", () => {
+    const before = toMessages(saved(question(), mixed, result, report, summary("Earlier", 2)));
+    expect(JSON.stringify(before)).not.toContain("toolCallId");
+    expect(before.at(-1)).toMatchObject({
+      isReport: true,
+      content: expect.stringContaining("Sales rose."),
+    });
+    const after = toMessages(
+      saved(
+        question(),
+        mixed,
+        result,
+        report,
+        answer("OK"),
+        mixed,
+        { kind: "result", content: { ...result.content, step: 6 } },
+        summary("Earlier", 5),
+      ),
+    );
+    expect(JSON.stringify(after)).not.toContain("Sales rose.");
+    expect(after.slice(-3).map((it) => it.role)).toEqual(["assistant", "tool", "tool"]);
+    expect(after.at(-1)?.content).toMatchObject([{ output: { value: "Handed over." } }, {}]);
   });
 });

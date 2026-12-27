@@ -3,19 +3,25 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { conversation as conversationContract, isUnderWay } from "@company/shared";
 import type {
   AskInput,
+  AskModel,
   Conversation,
   ConversationList,
   ConversationsInput,
   SayInput,
+  Mention,
+  MentionChoice,
   StepResults,
   StopInput,
 } from "@company/shared";
-import { namedIn, noteTo, resultsIn, toScreen, usedBy } from "../domain/run.ts";
+import { jobOf } from "../domain/agent.ts";
+import { namedIn, resultsIn, toScreen, usedBy } from "../domain/run.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { agentFor } from "./agents.ts";
 import { enter } from "./gate.ts";
-import { findDefaultModel, findModel, isSame } from "./models.ts";
+import type { Entry } from "./gate.ts";
+import { findDefaultModel, findModel, isSame, openModel } from "./models.ts";
 import { Problem } from "./problem.ts";
+import { stopTree, transition, visibleTasks } from "./tasks.ts";
 import type { Actor, Runtime } from "./runtime.ts";
 
 interface Target {
@@ -31,10 +37,11 @@ const IDLE_POLL_MS = 2000;
 const LIST_LENGTH = 20;
 
 async function describe(
-  { runs }: WorkspaceRecords,
+  records: WorkspaceRecords,
   conversationId: string,
   after = 0,
 ): Promise<Conversation> {
+  const { runs } = records;
   const all = await runs.list(conversationId);
   const latest = all.at(-1);
   const thread = await runs.thread(conversationId);
@@ -44,7 +51,9 @@ async function describe(
   const news = await runs.events(conversationId, after);
   // What a run used is added up from all its events, so only when one has begun or ended.
   const isGoingOn =
-    after > 0 && isUnderWay(latest.status) && !news.some(({ event }) => event.kind === "question");
+    after > 0 &&
+    isUnderWay(latest.status) &&
+    !news.some(({ event }) => event.kind === "question" || event.kind === "results");
   const events = after > 0 && !isGoingOn ? await runs.events(conversationId) : news;
   const [run, ...earlier] = (isGoingOn ? [latest] : all.toReversed()).map((it) => ({
     ...it,
@@ -61,6 +70,7 @@ async function describe(
   return conversationContract.parse({
     id: conversationId,
     ...thread,
+    tasks: thread.agent ? await visibleTasks(records, conversationId) : [],
     names: Object.fromEntries(await runs.names(namedIn(shown))),
     events: shown.map(toScreen),
     earlier: earlier.toReversed(),
@@ -68,55 +78,99 @@ async function describe(
   });
 }
 
-/**
- * The teammates that words in a shared thread are for. Nobody when they are for the agent. Everyone
- * named has to be able to open the thread. Otherwise the words would look delivered to someone who
- * never sees them, so they are refused with the names, and the writer decides.
- */
-async function teammatesIn(records: WorkspaceRecords, agentId: string, said: string) {
-  if (!said.startsWith("@")) {
+/** The sender and the agent handing over the work must both be able to use the target. */
+async function targets(records: WorkspaceRecords, agentId: string) {
+  const mine = await records.agents.usable();
+  const agent = mine.find((it) => it.id === agentId);
+  if (!agent) {
+    throw new Problem("not_found");
+  }
+  if (agent.kind === "private") {
+    return mine;
+  }
+  const theirs = await records.actingAs({ agentId }, () => records.agents.usable());
+  return mine.filter((it) => theirs.some(({ id }) => it.id === id));
+}
+
+export function listMentions(
+  { database }: Runtime,
+  actor: Actor,
+  { workspaceId, agentId }: { workspaceId: string; agentId: string },
+): Promise<Array<MentionChoice>> {
+  return enter(database, { workspaceId, userId: actor.id, lock: "shared" }, async ({ records }) => {
+    const agents = await targets(records, agentId);
+    const members = [];
+    if (agents.some((it) => it.id === agentId && it.kind === "public")) {
+      for (const member of await records.members()) {
+        if (await records.actingAs(member.userId, () => records.agents.canUse(agentId))) {
+          members.push(member);
+        }
+      }
+    }
+    return [
+      ...agents.map(({ id, name, face, instructions }) => ({
+        kind: "agent" as const,
+        id,
+        name,
+        face,
+        job: jobOf(instructions),
+      })),
+      ...members.map(({ userId, user }) => ({
+        kind: "person" as const,
+        id: userId,
+        name: user.name,
+        email: user.email,
+      })),
+    ];
+  });
+}
+
+async function addressed(
+  records: WorkspaceRecords,
+  agentId: string | null,
+  shared: boolean,
+  text: string | null,
+  mention: Mention | undefined,
+) {
+  if (!mention) {
     return [];
   }
-  const members = (await records.members()).map(({ userId, user }) => ({
-    id: userId,
-    name: user.name,
-  }));
-  const to = noteTo(members, said);
-  const people = [];
-  for (const { id, name } of members.filter((member) => to.includes(member.id))) {
-    const isReader = await records.actingAs(
-      id,
-      async () => (await records.agents.find(agentId))?.canUse ?? false,
-    );
-    if (!isReader) {
-      people.push(name);
+  if (!text?.startsWith("@") || !agentId) {
+    throw new Problem("invalid");
+  }
+  if (mention.kind === "agent") {
+    if (!(await targets(records, agentId)).some(({ id }) => id === mention.id)) {
+      throw new Problem("not_found");
     }
+    return [];
   }
-  if (people.length > 0) {
-    throw new Problem("not_a_reader", { people });
+  if (!shared) {
+    throw new Problem("invalid");
   }
-  return to;
+  const member = (await records.members()).find(({ userId }) => userId === mention.id);
+  if (!member) {
+    throw new Problem("not_found");
+  }
+  const isReader = await records.actingAs(mention.id, () => records.agents.canUse(agentId));
+  if (!isReader) {
+    throw new Problem("not_a_reader", { people: [member.user.name] });
+  }
+  return [mention.id];
 }
+
+const handOff = (mention: Mention | undefined) => (mention?.kind === "agent" ? mention.id : null);
 
 export async function ask(
   runtime: Runtime,
   actor: Actor,
   { workspaceId, conversationId }: Target,
-  { agentId, shared, question, model }: AskInput,
+  { agentId, shared, question, model, mention }: AskInput,
 ): Promise<Conversation> {
   const { database } = runtime;
   const request = { userId: actor.id, workspaceId };
   const agent = agentId
-    ? await enter(database, { ...request, lock: "shared" }, (entry) =>
-        agentFor(entry, actor, agentId),
-      )
+    ? await enter(database, { ...request, lock: "shared" }, (entry) => agentFor(entry, agentId))
     : null;
-  const to =
-    shared && agentId
-      ? await enter(database, { ...request, lock: "shared" }, ({ records }) =>
-          teammatesIn(records, agentId, question),
-        )
-      : [];
   // An agent without a model says so. It never works on the default of Ask instead.
   const found = await (model || agent
     ? findModel(
@@ -124,17 +178,18 @@ export async function ask(
         { userId: actor.id },
         workspaceId,
         model ?? agent?.model ?? null,
-        to.length > 0,
+        mention?.kind === "person",
       )
     : findDefaultModel(runtime, { userId: actor.id }, workspaceId));
   await database.queue.ready();
   return enter(database, { ...request, lock: "shared" }, async (entry) => {
     const { records } = entry;
     const { runs } = records;
-    const current = agentId ? await agentFor(entry, actor, agentId) : null;
+    const current = agentId ? await agentFor(entry, agentId) : null;
     if (shared && current?.kind !== "public") {
       throw new Problem("invalid");
     }
+    const recipients = await addressed(records, agentId, shared, question, mention);
     // The model has to come from the version that the run gets.
     const isMoved = !model && current?.number !== agent?.number;
     if ("refusal" in found || isMoved) {
@@ -149,7 +204,8 @@ export async function ask(
           agent: current && agentId ? { id: agentId, kind: current.kind } : null,
           isShared: shared,
           question,
-          note: to.length > 0 ? { id: randomUUID(), to } : null,
+          delegateTo: handOff(mention),
+          note: recipients.length > 0 ? { id: randomUUID(), to: recipients } : null,
           picked: found.ask.picked,
         },
       );
@@ -161,6 +217,9 @@ export async function ask(
     const [first] = conversation.events;
     if (
       (first?.kind !== "question" && first?.kind !== "note") ||
+      (first.kind === "note") !== (mention?.kind === "person") ||
+      (first.kind === "question" && first.delegateTo !== handOff(mention)) ||
+      (mention?.kind === "person" && (first.kind !== "note" || !first.to.includes(mention.id))) ||
       first.text !== question ||
       first.by !== actor.id ||
       conversation.shared !== shared ||
@@ -172,55 +231,91 @@ export async function ask(
   });
 }
 
+/** Under the thread lock, check the owner's model and budget without leaving this transaction. */
+async function checkAllowed(
+  runtime: Runtime,
+  { records, workspace }: Entry,
+  conversationId: string,
+  model?: AskModel,
+) {
+  const { runs } = records;
+  const current = (await runs.thread(conversationId))?.model;
+  const picked = model ?? current;
+  if (!picked) {
+    throw new Problem("model_removed");
+  }
+  const found = await records.actingAs(workspace.ownerId, () =>
+    openModel(runtime, records.models, workspace.id, picked),
+  );
+  if ("refusal" in found) {
+    throw new Problem(found.refusal);
+  }
+  if (current && !isSame(current, picked)) {
+    throw new Problem("changed_elsewhere");
+  }
+  if (!current && !(await runs.pickModel(conversationId, picked))) {
+    throw new Problem("model_removed");
+  }
+}
+
+async function continuePaused(
+  runtime: Runtime,
+  entry: Entry,
+  conversationId: string,
+  run: NonNullable<Awaited<ReturnType<WorkspaceRecords["runs"]["hold"]>>>,
+  words: Parameters<WorkspaceRecords["runs"]["continue"]>[1],
+  model?: AskModel,
+) {
+  await checkAllowed(runtime, entry, conversationId, model);
+  const { records } = entry;
+  const edge = await records.tasks.of(conversationId);
+  await transition(records, conversationId, () =>
+    records.runs.continue(
+      { conversationId, runId: run.id, claim: run.claim, reason: run.reason },
+      words,
+      edge && !edge.endedAt ? run.requestId : undefined,
+    ),
+  );
+}
+
 export async function say(
   runtime: Runtime,
   actor: Actor,
   { workspaceId, conversationId }: Target,
-  { id, text, model }: SayInput,
+  { id, text, model, mention }: SayInput,
 ): Promise<Conversation> {
   const { database } = runtime;
   const request = { userId: actor.id, workspaceId };
-  const kept = await enter(database, request, ({ records }) => records.runs.thread(conversationId));
-  const found = await findModel(
-    runtime,
-    { userId: actor.id },
-    workspaceId,
-    model ?? kept?.model ?? null,
-  );
   await database.queue.ready();
   return enter(database, { ...request, lock: "shared" }, async (entry) => {
     const { records } = entry;
     const { runs } = records;
-    /** The thread keeps its model. Only one that was removed is replaced, and never by itself. */
-    const checkAllowed = async () => {
-      if ("refusal" in found) {
-        throw new Problem(found.refusal);
-      }
-      const current = (await runs.thread(conversationId))?.model;
-      if (current && !isSame(current, found.ask.picked)) {
-        throw new Problem("changed_elsewhere");
-      }
-      if (!current && !(model && (await runs.pickModel(conversationId, model)))) {
-        throw new Problem("model_removed");
-      }
-    };
     const run = await runs.hold(conversationId);
     if (!run) {
       throw new Problem("not_found");
     }
-    const { id: runId, status, claim, reason } = run;
+    const { id: runId, status } = run;
     const said = await runs.said(conversationId, id);
     if (
       said &&
-      (!("by" in said.content) || said.content.by !== actor.id || said.content.text !== text)
+      (!("by" in said.content) ||
+        said.content.by !== actor.id ||
+        said.content.text !== text ||
+        (said.kind === "note") !== (mention?.kind === "person") ||
+        ("delegateTo" in said.content ? said.content.delegateTo : null) !== handOff(mention) ||
+        (mention?.kind === "person" &&
+          (said.kind !== "note" || !said.content.to.includes(mention.id))))
     ) {
       throw new Problem("already_created");
     }
     const thread = await runs.thread(conversationId);
-    const to =
-      text !== null && thread?.shared && thread.agent
-        ? await teammatesIn(records, thread.agent.id, text)
-        : [];
+    const to = await addressed(
+      records,
+      thread?.agent?.id ?? null,
+      thread?.shared ?? false,
+      text,
+      mention,
+    );
     if (text !== null && to.length > 0) {
       if (!said) {
         await runs.addNote({ conversationId, runId }, { id, text, by: actor.id, to });
@@ -234,23 +329,32 @@ export async function say(
         said.runId === runId &&
         !(await runs.hasContinuedAfter({ conversationId, runId }, said.position)));
     if (status === "paused" && isContinue) {
-      await checkAllowed();
-      const words = said ? { id: randomUUID(), text: null } : { id, text };
-      await runs.continue({ conversationId, runId, claim, reason }, { ...words, by: actor.id });
+      const words = said
+        ? { id: randomUUID(), text: null, delegateTo: null }
+        : { id, text, delegateTo: handOff(mention) };
+      await continuePaused(runtime, entry, conversationId, run, { ...words, by: actor.id }, model);
     } else if (!said && text !== null) {
       if (isUnderWay(status)) {
         if (model) {
-          await checkAllowed();
+          await checkAllowed(runtime, entry, conversationId, model);
         }
-        await runs.addMessage({ conversationId, runId }, { id, text, by: actor.id });
+        await runs.setHandOffs(runId, 0);
+        await runs.addMessage(
+          { conversationId, runId },
+          { id, text, by: actor.id, delegateTo: handOff(mention) },
+        );
       } else {
-        await checkAllowed();
+        await checkAllowed(runtime, entry, conversationId, model);
         const agent = thread?.agent;
-        const version = agent ? (await agentFor(entry, actor, agent.id)).number : null;
-        await runs.followUp(
-          { userId: actor.id, version },
-          { conversationId, runId: randomUUID() },
-          { id, text },
+        const version = agent ? (await agentFor(entry, agent.id)).number : null;
+        const edge = await records.tasks.of(conversationId);
+        await transition(records, conversationId, () =>
+          runs.followUp(
+            { userId: actor.id, version },
+            { conversationId, runId: randomUUID() },
+            { id, text, delegateTo: handOff(mention) },
+            edge && !edge.endedAt ? run.requestId : undefined,
+          ),
         );
       }
     }
@@ -305,14 +409,79 @@ export function readStepResults(
   });
 }
 
+export function stopTask(
+  { database }: Runtime,
+  actor: Actor,
+  { workspaceId, conversationId, taskId }: Target & { taskId: string },
+) {
+  return enter(database, { userId: actor.id, workspaceId, lock: true }, async ({ records }) => {
+    if (!(await records.runs.thread(conversationId))) {
+      throw new Problem("not_found");
+    }
+    const edge = await records.tasks.find(taskId);
+    if (edge?.callerConversationId === conversationId && edge.conversationId && !edge.endedAt) {
+      await stopTree(records, edge.conversationId);
+    }
+    return describe(records, conversationId);
+  });
+}
+
+/**
+ * Goes on with what waits for a person in a task or below it, for whoever can continue the thread
+ * that handed the task over. They may not be able to open the thread that is paused, so each one
+ * is continued as its own reader. A thread whose model was removed stays paused, because someone
+ * has to pick another model there.
+ */
+export async function continueTask(
+  runtime: Runtime,
+  actor: Actor,
+  { workspaceId, conversationId, taskId }: Target & { taskId: string },
+) {
+  const { database } = runtime;
+  await database.queue.ready();
+  return enter(database, { userId: actor.id, workspaceId, lock: "shared" }, async (entry) => {
+    const { records } = entry;
+    const { runs, tasks } = records;
+    if (!(await runs.thread(conversationId))) {
+      throw new Problem("not_found");
+    }
+    const edge = await tasks.find(taskId);
+    const threads =
+      edge?.callerConversationId === conversationId && edge.conversationId && !edge.endedAt
+        ? [edge.conversationId]
+        : [];
+    for (const id of threads) {
+      await records.asThreadReader(id, async () => {
+        const run = await runs.hold(id);
+        if (run?.status !== "paused") {
+          const below = await tasks.open(id);
+          threads.push(
+            ...below.flatMap((it) =>
+              it.state === "waiting" && it.conversationId ? [it.conversationId] : [],
+            ),
+          );
+          return;
+        }
+        await continuePaused(runtime, entry, id, run, {
+          id: randomUUID(),
+          text: null,
+          delegateTo: null,
+          by: actor.id,
+        });
+      });
+    }
+    return describe(records, conversationId);
+  });
+}
+
 export function stopRun(
   { database }: Runtime,
   actor: Actor,
   { workspaceId, conversationId }: Target,
   { runId }: StopInput,
 ): Promise<Conversation> {
-  return enter(database, { userId: actor.id, workspaceId }, async ({ records }) => {
-    await records.runs.stop({ conversationId, runId });
+  return enter(database, { userId: actor.id, workspaceId, lock: true }, async ({ records }) => {
+    await stopTree(records, conversationId, runId);
     return describe(records, conversationId);
   });
 }
@@ -349,17 +518,18 @@ export async function* followConversation(
     if (conversation) {
       const { events, run } = conversation;
       position = events.at(-1)?.position ?? position;
-      const state = JSON.stringify(run);
+      const state = JSON.stringify([run, conversation.tasks]);
       if (events.length > 0 || state !== shown) {
         shown = state;
         yield { position, conversation };
       } else {
         yield null;
       }
-      if (!isUnderWay(run.status) && !conversation.shared) {
+      const active = isUnderWay(run.status) || conversation.tasks.some((it) => it.open);
+      if (!active && !conversation.shared) {
         return;
       }
-      quiet = isUnderWay(run.status) ? null : run.status;
+      quiet = active ? null : run.status;
     } else {
       yield null;
     }

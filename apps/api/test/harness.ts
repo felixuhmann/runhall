@@ -347,7 +347,7 @@ export const say = (
 export const stop = async (asker: Person, target: Target) =>
   asker.ask(endpoints.stopRun, target, { runId: (await read(asker, target)).run.id });
 
-export type Target = Awaited<ReturnType<typeof askNew>>;
+export type Target = { workspaceId: string; conversationId: string };
 
 export const requestsAbout = (question: string) =>
   modelServer.requests.filter(({ body }) => (JSON.stringify(body) ?? "").includes(question));
@@ -483,6 +483,7 @@ export function stored(workspaceId: string) {
     budget: await tx.budget.findUnique({ where: { workspaceId } }),
     usage: await tx.modelUsage.findMany({ where: { workspaceId } }),
     conversations: await tx.conversation.findMany({ where: { workspaceId } }),
+    tasks: await tx.task.findMany({ where: { workspaceId }, orderBy: { createdAt: "asc" } }),
     runs: await tx.run.findMany({ where: { workspaceId }, orderBy: { createdAt: "asc" } }),
     log: await tx.event.findMany({
       where: { workspaceId },
@@ -511,3 +512,16 @@ export async function later<T>(milliseconds: number, work: () => Promise<T>): Pr
     vi.useRealTimers();
   }
 }
+
+/** Let both child transactions finish before a worker can take either delivery. */
+export const holdDeliveries = () =>
+  unrestricted(async (tx) => {
+    await tx.$executeRaw`CREATE FUNCTION later() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN NEW.start_after := now() + interval '1 hour'; RETURN NEW; END $$`;
+    await tx.$executeRaw`CREATE TRIGGER later BEFORE INSERT ON pgboss.job FOR EACH ROW WHEN (NEW.name='threads') EXECUTE FUNCTION later()`;
+  });
+export const releaseDeliveries = () =>
+  unrestricted(async (tx) => {
+    await tx.$executeRaw`DROP FUNCTION later() CASCADE`;
+    return tx.$executeRaw`UPDATE pgboss.job SET start_after=now() WHERE name='threads' AND start_after>now()`;
+  });

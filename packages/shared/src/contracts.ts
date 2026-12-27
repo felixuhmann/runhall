@@ -403,7 +403,18 @@ export const agent = agentSummary.extend({
  * Ask. Everyone who can use the agent sees and writes in a `shared` thread, which only a public
  * agent has.
  */
+export const mention = z.object({ kind: z.enum(["person", "agent"]), id });
+export const mentions = z.array(
+  z.discriminatedUnion("kind", [
+    namedAgent.extend({ kind: z.literal("agent"), job: z.string() }),
+    z.object({ id, kind: z.literal("person"), name: z.string(), email: z.string() }),
+  ]),
+);
+export type Mention = z.infer<typeof mention>;
+export type MentionChoice = z.infer<typeof mentions>[number];
+
 export const askInput = z.object({
+  mention: mention.optional(),
   agentId: id.nullable(),
   shared: z.boolean(),
   question: words("Enter a question."),
@@ -414,7 +425,12 @@ export const messageText = words("Enter a message.");
  * `id` is new for each thing someone says, and stays the same when they send the request again.
  * Without text, it only continues a paused run. `model` is for a thread whose model was removed.
  */
-export const sayInput = z.object({ id, text: messageText.nullable(), model: askModel.optional() });
+export const sayInput = z.object({
+  id,
+  mention: mention.optional(),
+  text: messageText.nullable(),
+  model: askModel.optional(),
+});
 
 /** Names the run, because a follow-up may have begun since. */
 export const stopInput = z.object({ runId: id });
@@ -435,6 +451,7 @@ export const pauseReason = z.enum([
   "model_failed",
   "model_removed",
   "too_many_steps",
+  "too_many_hand_offs",
   "worker_lost",
   "repeated_call",
   "budget_used_up",
@@ -445,9 +462,31 @@ export const pauseReason = z.enum([
  * said it, `to` whoever a note is for, and `names` of the conversation has their names.
  */
 export const conversationEvent = z.discriminatedUnion("kind", [
-  z.object({ position, kind: z.literal("question"), text: z.string(), by: id }),
+  z.object({ position, kind: z.literal("task"), text: z.string(), by: id, for: id }),
+  /** The tasks of the run `runId` whose results came back here, and those that still wait. */
+  z.object({
+    position,
+    kind: z.literal("results"),
+    runId: id,
+    done: z.array(z.object({ taskId: id, state: z.enum(["complete", "stopped"]) })),
+    waiting: z.array(id),
+  }),
+  z.object({ position, kind: z.literal("result") }),
+  z.object({
+    position,
+    kind: z.literal("question"),
+    text: z.string(),
+    by: id,
+    delegateTo: id.nullable(),
+  }),
   /** Something a person added while the run was going on. */
-  z.object({ position, kind: z.literal("message"), text: z.string(), by: id }),
+  z.object({
+    position,
+    kind: z.literal("message"),
+    text: z.string(),
+    by: id,
+    delegateTo: id.nullable(),
+  }),
   /** Words for the teammates in `to`, which begin with @ and their name. They start nothing. */
   z.object({ position, kind: z.literal("note"), text: z.string(), by: id, to: z.array(id) }),
   /** A step without lookups is an answer. Another one can follow after a message or Continue. */
@@ -458,6 +497,7 @@ export const conversationEvent = z.discriminatedUnion("kind", [
   z.object({
     position,
     kind: z.literal("continued"),
+    delegateTo: id.nullable(),
     text: z.string().nullable(),
     reason: pauseReason,
     by: id,
@@ -483,7 +523,32 @@ export const run = z.object({
     .object({ usd: z.number().nullable(), tokens: z.number(), isAtLeast: z.boolean() })
     .nullable(),
 });
+export const task = z.object({
+  id,
+  step: position,
+  title: z.string(),
+  agent: namedAgent,
+  conversationId: id.nullable(),
+  state: z.enum(["working", "waiting", "complete", "stopped"]),
+  reason: z.union([pauseReason, z.literal("deleted")]).nullable(),
+  waitingOn: namedAgent.nullable(),
+  since: instant,
+  endedAt: instant.nullable(),
+  /** Still part of the caller's work, even between finishing and delivery. */
+  open: z.boolean(),
+  activity: z
+    .object({
+      status: runStatus,
+      doing: z.enum(["retrying", "summarizing"]).nullable(),
+      lookup: lookup.nullable(),
+      writing: z.boolean(),
+    })
+    .nullable(),
+});
+export type Task = z.infer<typeof task>;
+
 export const conversation = z.object({
+  tasks: z.array(task),
   id,
   /** Null for a thread with Ask. */
   agent: namedAgent.nullable(),

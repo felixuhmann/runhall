@@ -21,10 +21,13 @@ import {
   ask,
   followConversation,
   listConversations,
+  listMentions,
   readConversation,
   readStepResults,
   say,
   stopRun,
+  continueTask,
+  stopTask,
 } from "../services/ask.ts";
 import { logFailure } from "../services/failure-log.ts";
 import { editInstallation, signUpsOn } from "../services/installation.ts";
@@ -311,12 +314,15 @@ export function registerRoutes(
   signedIn(endpoints.modelChoices, (actor, { params }) =>
     listChoices(runtime, actor, params.workspaceId),
   );
+  signedIn(endpoints.mentions, (actor, { params }) => listMentions(runtime, actor, params));
   signedIn(endpoints.ask, (actor, { input, params }) => ask(runtime, actor, params, input));
   signedIn(endpoints.conversation, (actor, { params }) => readConversation(runtime, actor, params));
   signedIn(endpoints.stepResults, (actor, { params }) =>
     readStepResults(runtime, actor, params, Number(params.position)),
   );
   signedIn(endpoints.say, (actor, { input, params }) => say(runtime, actor, params, input));
+  signedIn(endpoints.stopTask, (actor, { params }) => stopTask(runtime, actor, params));
+  signedIn(endpoints.continueTask, (actor, { params }) => continueTask(runtime, actor, params));
   signedIn(endpoints.stopRun, (actor, { input, params }) => stopRun(runtime, actor, params, input));
   const { conversationStream } = endpoints;
   app.on(conversationStream.method, conversationStream.path, authenticate, async (c) => {

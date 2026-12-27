@@ -1,0 +1,232 @@
+import { expect } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { endpoints } from "../packages/shared/src/index.ts";
+import { callApi, pickModel, test, workspaceIn } from "./person.ts";
+
+async function prepare(page: Page, workspace: string) {
+  const workspaceId = workspaceIn(workspace);
+  await pickModel(page, workspace, "teammate");
+  const { default: model } = await callApi(page, endpoints.modelChoices, { workspaceId }, null);
+  const create = async (name: string, picked = model) => {
+    const agentId = crypto.randomUUID();
+    await callApi(
+      page,
+      endpoints.createAgent,
+      { workspaceId, agentId },
+      {
+        name,
+        face: "📊",
+        instructions: "Prepare a report.",
+        model: picked,
+        access: { kind: "public", reads: [], edits: [] },
+      },
+    );
+    return agentId;
+  };
+  return { workspaceId, create };
+}
+
+for (const width of [1280, 390]) {
+  test(`hand over work, write beside it and stop one task at ${width}px`, async ({
+    team: { mira, workspace },
+  }) => {
+    const { create } = await prepare(mira, workspace);
+    const lead = await create("Research");
+    await create("Finance");
+    await mira.setViewportSize({ width, height: 820 });
+    await mira.goto(workspace + "/agents/" + lead);
+    const box = mira.getByRole("textbox", { name: "Message" });
+    await box.fill("@fin");
+    await expect(mira.getByRole("option", { name: /Finance.*Hand over/u })).toBeVisible();
+    await box.press("ArrowDown");
+    await box.press("Enter");
+    await expect(box).toHaveValue("@Finance ");
+    await mira.keyboard.insertText("Prepare the May report");
+    await box.press("Enter");
+    await expect(mira.getByText("Working on 2 tasks")).toBeVisible({ timeout: 20_000 });
+    const row = mira.getByRole("button", { name: /Finance.*Check the figures/u });
+    await row.press("Enter");
+    const side = mira.getByRole("dialog");
+    await expect(side.getByText(/Task from Research/u)).toBeVisible();
+    await side.getByLabel("Message").fill("Include Europe.");
+    await side.getByLabel("Message").press("Enter");
+    await expect(side.getByText("Include Europe.")).toBeVisible();
+    await mira.keyboard.press("Escape");
+    await expect(side).toHaveCount(0);
+    await mira.getByRole("button", { name: "Stop Write the outline" }).click();
+    await expect(mira.getByRole("button", { name: /Write the outline.*Stopped/u })).toBeVisible();
+    await row.click();
+    await expect(side.getByText("Include Europe.")).toBeVisible();
+    await side.getByRole("button", { name: "Close" }).click();
+    await expect(mira.getByText("Worked on 2 tasks")).toBeVisible({ timeout: 25_000 });
+    await expect(mira.getByText(/I used the reports/u)).toBeVisible();
+    await box.fill("@ana");
+    await mira.getByRole("option", { name: /Ana Rivera.*Note/u }).click();
+    await mira.keyboard.insertText("Ready.");
+    await box.press("Enter");
+    await expect(mira.getByText(/to Ana Rivera · starts no work/u)).toBeVisible();
+    await mira.reload();
+    await expect(mira.getByText(/to Ana Rivera · starts no work/u)).toBeVisible();
+    expect(await mira.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  });
+}
+
+const task = (text: string, agentId?: string, title = text.slice(0, 20)) => ({
+  title,
+  task: text,
+  agentId,
+});
+/** The scripted agent makes these calls, whatever else the message says. */
+const calls = (...tasks: Array<Array<ReturnType<typeof task>>>) =>
+  "Calls: " + JSON.stringify(tasks.map((it) => ({ name: "delegate", input: { tasks: it } })));
+
+async function tell(page: Page, words: string) {
+  const box = page.getByRole("textbox", { name: "Message" }).last();
+  await box.fill(words);
+  await box.press("Enter");
+}
+
+test("a task paused two levels down is named and continued from its row, and the results show", async ({
+  team: { mira, ana, workspace },
+}) => {
+  const { workspaceId, create } = await prepare(mira, workspace);
+  const lead = await create("Research");
+  const middle = await create("Middle");
+  const legal = await create("Legal");
+  const finance = crypto.randomUUID();
+  await callApi(
+    mira,
+    endpoints.saveReadRole,
+    { workspaceId, roleId: finance },
+    { name: "Finance", unrestricted: false, memberIds: [] },
+  );
+
+  await mira.goto(`${workspace}/agents/${lead}`);
+  const nested = calls([task("Pause here", legal)]);
+  await tell(mira, calls([task(nested, middle, "Ask Legal")]));
+  const row = mira
+    .getByRole("listitem")
+    .filter({ hasText: "Middle · Ask Legal", has: mira.getByRole("button") });
+  await expect(row).toContainText("Legal is paused. The model did not finish its answer.", {
+    timeout: 20_000,
+  });
+  await mira.waitForURL(/\/threads\/[^/]+$/u);
+
+  // Ana reads the thread that handed over, and no longer the one that is paused.
+  await callApi(
+    mira,
+    endpoints.setAgentRoles,
+    { workspaceId, agentId: middle },
+    { reads: [finance], edits: [], base: { reads: [], edits: [] } },
+  );
+  await ana.goto(new URL(mira.url()).pathname);
+  const hers = ana
+    .getByRole("listitem")
+    .filter({ hasText: "Middle · Ask Legal", has: ana.getByRole("button") });
+  await expect(hers).toContainText("Legal is paused");
+  await expect(hers.getByRole("button", { name: /Middle · Ask Legal/u })).toBeDisabled();
+  await expect(hers).toContainText("You cannot open it");
+  await callApi(
+    mira,
+    endpoints.setBudget,
+    { workspaceId },
+    { budget: { unit: "usd", amount: 0.0001 } },
+  );
+  await hers.getByRole("button", { name: "Continue Ask Legal" }).press("Enter");
+  await expect(hers).toContainText("This workspace has used its model budget");
+  await callApi(mira, endpoints.setBudget, { workspaceId }, { budget: null });
+  await hers.getByRole("button", { name: "Continue Ask Legal" }).press("Enter");
+
+  const back = mira.getByRole("list", { name: "Results came back" });
+  await expect(back.getByRole("listitem")).toHaveText(["Middle · Ask Legal"], { timeout: 25_000 });
+  await expect(row).toContainText("Done");
+  await expect(row.getByRole("button", { name: /^(Stop|Continue) / })).toHaveCount(0);
+  await expect(mira.getByText(/^I used the reports/u)).toBeVisible();
+});
+
+test("Continue opens the model picker in the paused thread or tells a teammate who can help", async ({
+  team: { mira, ana, workspace },
+}) => {
+  const { workspaceId, create } = await prepare(mira, workspace);
+  const lead = await create("Research");
+  const middle = await create("Middle");
+  const legal = await create("Legal", null);
+  await mira.goto(`${workspace}/agents/${lead}`);
+  const nested = calls([task("Review terms", legal)]);
+  await tell(mira, calls([task(nested, middle, "Ask Legal"), task("Overview")]));
+  const resume = { name: "Continue Ask Legal" };
+  await expect(mira.getByRole("button", resume)).toBeVisible({ timeout: 20_000 });
+  await expect(mira.getByRole("list", { name: "Results came back" })).toContainText(
+    "Middle · Ask Legal · Paused",
+    { timeout: 20_000 },
+  );
+  const roleId = crypto.randomUUID();
+  await callApi(
+    mira,
+    endpoints.saveReadRole,
+    { workspaceId, roleId },
+    { name: "Finance", unrestricted: false, memberIds: [] },
+  );
+  await callApi(
+    mira,
+    endpoints.setAgentRoles,
+    { workspaceId, agentId: middle },
+    { reads: [roleId], edits: [], base: { reads: [], edits: [] } },
+  );
+  await ana.goto(new URL(mira.url()).pathname);
+  await expect(ana.getByText(/Ask someone who can open the thread with Legal/u)).toBeVisible();
+  await expect(ana.getByRole("button", resume)).toHaveCount(0);
+  await expect(ana.getByRole("dialog")).toHaveCount(0);
+
+  await mira.getByRole("button", resume).click();
+  const sheet = mira.getByRole("dialog");
+  await expect(sheet.getByText("Legal · Review terms")).toBeVisible();
+  await expect(sheet.getByText("Task from Middle")).toBeVisible();
+  await sheet.getByRole("button", { name: "Pick a model" }).click();
+  await mira.getByRole("option", { name: /teammate/u }).click();
+  await sheet.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(sheet.getByText("Continued.")).toBeVisible({ timeout: 20_000 });
+  await mira.keyboard.press("Escape");
+  await expect(mira.getByRole("button", { name: /Middle.*Ask Legal.*Done/u })).toBeVisible({
+    timeout: 20_000,
+  });
+});
+
+test("twenty rows with long names fit a phone, and a row whose agent was deleted says so", async ({
+  solo: { page, workspace },
+}) => {
+  const { workspaceId, create } = await prepare(page, workspace);
+  const lead = await create("Research");
+  const long = await create("W".repeat(40));
+  const gone = await create("Temp");
+  await page.setViewportSize({ width: 390, height: 820 });
+
+  await page.goto(`${workspace}/agents/${lead}`);
+  const ten = (from: number) =>
+    Array.from({ length: 10 }, (_, index) =>
+      task("Wait 300", long, `Part ${from + index} ` + "of the long report ".repeat(9)),
+    );
+  await tell(page, calls(ten(1), ten(11)));
+  await expect(page.getByText("Working on 20 tasks")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("Worked on 20 tasks")).toBeVisible({ timeout: 30_000 });
+  const back = page.getByRole("list", { name: "Results came back" });
+  await expect(back.getByRole("listitem")).toHaveCount(20);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+
+  await page.getByRole("link", { name: "New message" }).click();
+  await tell(page, calls([task("Wait 60000", gone, "Soon gone")]));
+  const row = page
+    .getByRole("listitem")
+    .filter({ hasText: "Temp · Soon gone", has: page.getByRole("button") });
+  await expect(row.getByRole("button", { name: "Stop Soon gone" })).toBeVisible({
+    timeout: 20_000,
+  });
+  await callApi(page, endpoints.deleteAgent, { workspaceId, agentId: gone }, null);
+  await expect(row).toContainText("Agent deleted", { timeout: 15_000 });
+  await expect(row.getByRole("button", { name: /Soon gone/u })).toBeDisabled();
+  await expect(row).not.toContainText("You cannot open it");
+  await expect(
+    page.getByRole("list", { name: "Results came back" }).getByRole("listitem"),
+  ).toHaveText(["Temp · Soon gone · stopped"], { timeout: 15_000 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+});

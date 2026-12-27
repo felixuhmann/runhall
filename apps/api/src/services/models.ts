@@ -345,7 +345,7 @@ export const isSame = (one: AskModel, other: AskModel) =>
 type Found<Refusal> = { ask: ModelInUse } | { refusal: Refusal };
 type Unusable = "model_removed" | "model_failed" | "budget_used_up";
 
-async function openModel(
+export async function openModel(
   { encryptionSecret, modelFetch, limits, privateModelOrigins }: Runtime,
   models: WorkspaceRecords["models"],
   workspaceId: string,

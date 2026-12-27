@@ -3,7 +3,9 @@ import { useQuery } from "@tanstack/react-query";
 import { ChevronRight, FileText, History, ListCollapse, Search } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import { Link, useParams } from "react-router";
+import { use } from "react";
+import { TaskContext } from "@/components/chat/task-group";
+import { Link } from "react-router";
 import { ErrorText } from "@/components/feedback";
 import { Markdown } from "@/components/markdown";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -22,6 +24,10 @@ const chevron = "size-3.5 shrink-0 transition-transform group-data-panel-open/li
 /** One line that says what Ask does or did. It opens to every step. */
 export function WorkDone({ work, activity }: { work: Array<Work>; activity: string | undefined }) {
   const { workspace } = useShell();
+  const shown = work.filter((it) => it.kind === "summary" || it.text || it.lookups.length);
+  if (!shown.length) {
+    return null;
+  }
   return (
     <Collapsible className="text-sm text-muted-foreground">
       <CollapsibleTrigger className={line}>
@@ -33,7 +39,7 @@ export function WorkDone({ work, activity }: { work: Array<Work>; activity: stri
       </CollapsibleTrigger>
       <CollapsibleContent>
         <ol aria-label="Steps" className="mt-3 grid gap-3 border-l pl-4">
-          {work.map((entry, index) =>
+          {shown.map((entry, index) =>
             entry.kind === "summary" ? (
               <li key={index}>
                 <Opens
@@ -147,7 +153,7 @@ function LookupLine({
 
 function StepResult({ position, place }: { position: number; place: number }) {
   const { workspace } = useShell();
-  const { conversationId = "" } = useParams();
+  const conversationId = use(TaskContext)?.conversation.id ?? "";
   const { data, error } = useQuery(stepResultsQuery(workspace.id, conversationId, position));
   if (error && !data) {
     return <ErrorText>{explain(error)}</ErrorText>;
