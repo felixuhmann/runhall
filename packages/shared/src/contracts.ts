@@ -18,7 +18,7 @@ const email = z
   .trim()
   .toLowerCase()
   .pipe(z.email("Enter a valid email address.").max(254));
-const instant = z.iso.datetime();
+export const instant = z.iso.datetime();
 const timeZone = z.string().refine((value) => {
   try {
     return Boolean(new Intl.DateTimeFormat("en", { timeZone: value }));
@@ -196,12 +196,10 @@ export const pageListItem = z.object({
   title: z.string(),
   restricted: z.boolean(),
 });
+/** `face` is the emoji of an agent, and null for a person. */
+export const author = z.object({ name: z.string(), face: z.string().nullable() });
 /** Who saved something, and when. */
-const lastEdit = z.object({
-  /** `face` is the emoji of an agent, and null for a person. */
-  by: z.object({ name: z.string(), face: z.string().nullable() }),
-  at: instant,
-});
+export const lastEdit = z.object({ by: author, at: instant });
 /** The thread in which an agent saved a page. Null unless the caller can open it. */
 const pageEdit = lastEdit.extend({
   thread: z.object({ agentId: id, conversationId: id }).nullable(),

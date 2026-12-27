@@ -2,6 +2,7 @@ export * from "./access.ts";
 export * from "./computer-contracts.ts";
 export * from "./contracts.ts";
 export * from "./endpoints.ts";
+export * from "./issue-contracts.ts";
 export * from "./learning-contracts.ts";
 export * from "./pages.ts";
 export * from "./recording-contracts.ts";
