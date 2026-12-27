@@ -550,17 +550,11 @@ describe.concurrent("recording", () => {
   });
 
   test("what a page invents is dropped or cut", async ({ createComputer }) => {
-    const { computer } = await withPage(await createComputer(), "/form");
+    const { computer, places } = await withPage(await createComputer(), "/invented");
     const mira = await computer.connect("mira");
     await computer.takeOver("mira", "a");
     await computer.call("PUT", "/recordings/one?person=mira&thread=a");
-    await computer.run(
-      "curl -s -X PUT 'http://127.0.0.1:9222/json/new?http://127.0.0.1:8000/invented' > /dev/null",
-    );
-    await vi.waitFor(async () => {
-      const { actions } = await actionsOf(await computer.call("GET", "/recordings/one"));
-      expect(actions.filter(({ kind }) => kind === "type")).toHaveLength(2);
-    }, 20_000);
+    await mira.click(place(places, "invent"));
     const { actions } = await actionsOf(
       await computer.call("POST", "/recordings/one/stop?person=mira&thread=a"),
     );

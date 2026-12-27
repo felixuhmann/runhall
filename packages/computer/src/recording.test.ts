@@ -42,6 +42,17 @@ test("the computer also checks the label of a field and the keys a page reports"
   expect(readRecording("test", 0).actions).toEqual([{ kind: "type", target, value: null, url }]);
 });
 
+test("an action keeps only what can be public of its address", () => {
+  rememberPassword({ field: "address", password: "hunter-4417" });
+  beginRecording("address", owner);
+  record("https://shop.test/hunter-4417/k3J9xQ2mZ81bVt77aLpW?code=1234", { kind: "navigate" });
+  // Before its end, which hides secrets once more.
+  expect(readRecording("address", 0).actions).toEqual([
+    { kind: "navigate", url: "https://shop.test/(hidden)/…?code=…" },
+  ]);
+  endRecording(null);
+});
+
 const visit = () => record("https://example.test/", { kind: "navigate" });
 
 test("recording stops accepting actions after ten minutes or a thousand actions", () => {

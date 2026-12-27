@@ -102,12 +102,14 @@ const pages = {
       `<button onclick="this.textContent='Done'">First</button><ul>${Array.from({ length: 2000 }, (_, i) => `<li>Row ${i}</li>`).join("")}</ul>`,
     ),
   "/invented": () =>
-    page(`<script>
-      for (const name of Object.getOwnPropertyNames(window).filter((key) => /^_[0-9a-f]{16}$/.test(key))) {
-        window[name]({ kind: "launch", target: { role: "a", name: "b" } });
-        window[name]({ kind: "type", isPassword: true, value: "leaked", target: { role: "a", name: "b" } });
-        window[name]({ kind: "type", value: "x".repeat(9000), target: { role: "a", name: "n".repeat(9000) } });
-      }
+    page(`<button id="invent">Invent</button><script>
+      invent.onclick = () => {
+        for (const name of Object.getOwnPropertyNames(window).filter((key) => /^_[0-9a-f]{16}$/.test(key))) {
+          window[name]({ kind: "launch", target: { role: "a", name: "b" } });
+          window[name]({ kind: "type", isPassword: true, value: "leaked", target: { role: "a", name: "b" } });
+          window[name]({ kind: "type", value: "x".repeat(9000), target: { role: "a", name: "n".repeat(9000) } });
+        }
+      };
     </script>`),
 };
 
