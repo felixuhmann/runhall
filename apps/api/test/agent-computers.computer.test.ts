@@ -266,6 +266,7 @@ describe("the computer of an agent", () => {
   });
 
   it("runs the script of a skill it loaded, and keeps what it changed in its copy", async () => {
+    await clear();
     const { workspaceId, ask } = await agent();
     const name = "count-lines";
     await mira.ask(
@@ -351,6 +352,6 @@ describe("the computer of an agent", () => {
     expect((await lastOutput(third)).trim().split("\n")).toHaveLength(1);
     await expect(
       lastOutput(await askNew(mira, workspaceId, steps([run("ls -A")]), other.agentId)),
-    ).resolves.toBe("");
+    ).resolves.toBe("Exit code 0. It wrote no output.");
   });
 });

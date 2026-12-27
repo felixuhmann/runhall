@@ -193,7 +193,7 @@ function CommandLine({ entry }: { entry: CommandWork }) {
   const isRunning = outcome?.kind === "running" && !awaited?.isWaiting;
   const latest = awaited ?? (isLeft && now?.outcome.kind !== "unknown" ? now : null);
   return (
-    <div className="grid gap-2">
+    <div className="grid grid-cols-1 gap-2">
       <Opens
         icon={SquareTerminal}
         label={

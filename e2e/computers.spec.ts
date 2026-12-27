@@ -304,6 +304,11 @@ test("an agent works with a file, gives one back, and finds its own again after 
   await ana.getByRole("button", { name: "Ran 1 command and attached 1 file" }).click();
   await ana.getByRole("button", { name: /^Ran sort -r/u }).click();
   await expect(ana.getByLabel("Output")).toContainText("b,2\na,1");
+  // On a phone the command is cut off. It does not make its output wider than the screen.
+  await ana.setViewportSize({ width: 390, height: 820 });
+  const right = () =>
+    ana.getByLabel("Output").evaluate((it) => Math.round(it.getBoundingClientRect().right));
+  await expect.poll(right).toBeLessThan(390);
 
   const name = await computerOf(databaseUrl("runhall_test_e2e"), agent.split("/").at(-1) ?? "");
   execFileSync("docker", ["stop", name]);
