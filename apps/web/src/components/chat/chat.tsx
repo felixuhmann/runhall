@@ -22,6 +22,7 @@ import { codeOf } from "@/lib/api";
 import { latestAnswer } from "@/lib/ask";
 import type { Authors, ChatMessage, Started } from "@/lib/ask";
 import { explain, formatNames } from "@/lib/messages";
+import { isFor } from "@/lib/mentions";
 import { useStartable } from "@/lib/queries";
 import { showCard } from "@/lib/requests";
 import { namesIn, skillPath, startedIn } from "@/lib/skills";
@@ -108,18 +109,18 @@ export function Chat({
         throw new Error("Not sent");
       }
       setSending({ text, files });
-      const selected =
-        choice &&
-        (choice.kind === "agent" || composer.shared) &&
-        (text === "@" + choice.name || text.startsWith("@" + choice.name + " "));
       const known = namesIn(text).length > 0 ? await latest().catch(explained) : [];
       await send({
         text,
         files: files.map(({ id }) => id),
         skills: startedIn(text, known, chosen),
-        mention: selected ? { id: choice.id, kind: choice.kind } : undefined,
+        mention:
+          choice && isFor(text, choice, composer.shared)
+            ? { id: choice.id, kind: choice.kind }
+            : undefined,
       });
-      choose(undefined);
+      // Someone may have picked another for their next message meanwhile.
+      choose((now) => (now === choice ? undefined : now));
     } catch (error_) {
       restoreFiles?.();
       if (codeOf(error_) !== "skill_gone") {

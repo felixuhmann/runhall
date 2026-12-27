@@ -224,7 +224,7 @@ function MemberMenu({ member, isSelf }: { member: Member; isSelf: boolean }) {
     remove: {
       icon: UserMinus,
       title: `Remove ${name}?`,
-      body: `${name} loses access to ${workspace.name} right away, and their threads are deleted. Agents they shared stay with whoever has them. You can invite them again later.`,
+      body: `${name} loses access to ${workspace.name} right away. Threads that only they could read are deleted, and shared threads stay. Agents they shared stay with whoever has them. You can invite them again later.`,
       action: "Remove member",
       mutation: remove,
       onDone: () => toast.success(`${name} was removed.`),

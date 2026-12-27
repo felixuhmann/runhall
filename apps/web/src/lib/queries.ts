@@ -387,6 +387,16 @@ export const computerQuery = (workspaceId: string, agentId: string) =>
     queryFn: ({ signal }) => call(endpoints.computer, { workspaceId, agentId }, null, signal),
   });
 
+/** Who can get a message after `@`. In an Only me thread these are only agents. */
+export const mentionsQuery = (workspaceId: string, agentId: string, isShared: boolean) =>
+  queryOptions({
+    queryKey: ["mentions", workspaceId, agentId, isShared],
+    queryFn: async ({ signal }) => {
+      const all = await call(endpoints.mentions, { workspaceId, agentId }, null, signal);
+      return all.filter(({ kind }) => isShared || kind === "agent");
+    },
+  });
+
 /** What anyone may start a thread on. */
 export const modelChoicesQuery = (workspaceId: string) =>
   queryOptions({

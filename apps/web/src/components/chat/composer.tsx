@@ -1,5 +1,4 @@
 import { ComposerPrimitive, useAui, useAuiState } from "@assistant-ui/react";
-import { endpoints } from "@company/shared";
 import type { MentionChoice } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowUp, Paperclip, Square, UserRound } from "lucide-react";
@@ -10,9 +9,9 @@ import { SlashButton, useSkillMenu } from "@/components/chat/skill-menu";
 import type { Offer } from "@/components/chat/skill-menu";
 import { SkillNeeds } from "@/components/skill-needs";
 import { Button } from "@/components/ui/button";
-import { call } from "@/lib/api";
+import { addressedTo, isFor, offeredFor } from "@/lib/mentions";
 import { explain } from "@/lib/messages";
-import { computerQuery } from "@/lib/queries";
+import { computerQuery, mentionsQuery } from "@/lib/queries";
 import { startedIn } from "@/lib/skills";
 import type { Uploads } from "@/lib/uploads";
 import { useShell } from "@/routes/shell";
@@ -59,29 +58,22 @@ export function Composer({
   } = useShell();
   const aui = useAui();
   const text = useAuiState(({ composer }) => composer.text);
-  const [dismissed, dismiss] = useState<string>();
+  const [isDismissed, dismiss] = useState(false);
   const [index, highlight] = useState(0);
   const menu = useId();
-  const isSelected =
-    choice && (choice.kind === "agent" || shared) && text.startsWith("@" + choice.name + " ");
-  const show =
-    !!agentId && !isSelected && text.startsWith("@") && text !== dismissed && !text.includes("\n");
+  const picked = choice && isFor(text, choice, shared) ? choice : undefined;
+  const show = !!agentId && !picked && !isDismissed && text.startsWith("@");
   const { data, error } = useQuery({
-    queryKey: ["mentions", workspaceId, agentId],
+    ...mentionsQuery(workspaceId, agentId ?? "", shared),
     enabled: show,
-    queryFn: () => call(endpoints.mentions, { workspaceId, agentId: agentId ?? "" }, null),
   });
-  const matches =
-    data?.filter(
-      (item) =>
-        (item.kind === "agent" || shared) &&
-        item.name.toLowerCase().includes(text.slice(1).toLowerCase()),
-    ) ?? [];
+  const matches = agentId ? offeredFor(text, data ?? [], agentId) : [];
   const active = index < matches.length ? index : 0;
-  const isOpen = show && (matches.length > 0 || !text.includes(" "));
+  const isLoading = !data && !error;
+  const isOpen = show && (matches.length > 0 || isLoading || !/\s/u.test(text));
   const select = (item: MentionChoice) => {
     choose(item);
-    aui.composer().setText("@" + item.name + " ");
+    aui.composer().setText(addressedTo(item, text));
     input.current?.focus();
   };
   useEffect(() => {
@@ -139,7 +131,7 @@ export function Composer({
               <p className="p-3 text-muted-foreground" role="status">
                 {error
                   ? explain(error)
-                  : !data
+                  : isLoading
                     ? "Looking up names…"
                     : shared
                       ? "No matching agent or teammate."
@@ -186,6 +178,13 @@ export function Composer({
             .flatMap((skill) => skill.requires)}
         />
         <ChosenFiles uploads={uploads} />
+        {picked ? (
+          <p role="status" className="px-5 pt-3 text-xs text-muted-foreground">
+            {picked.kind === "agent"
+              ? `A request to hand this over to ${picked.name}.`
+              : `A note to ${picked.name}. It starts no work.`}
+          </p>
+        ) : null}
         <ComposerPrimitive.Input
           {...skills.inputProps}
           {...(isOpen && {
@@ -195,7 +194,10 @@ export function Composer({
           onChange={(event) => {
             skills.inputProps.onChange(event);
             highlight(0);
-            dismiss(undefined);
+            // Closing the list means that this is no name, until another @ begins the text.
+            if (!event.target.value.startsWith("@")) {
+              dismiss(false);
+            }
             if (choice && !event.target.value.startsWith("@" + choice.name + " ")) {
               choose(undefined);
             }
@@ -205,7 +207,7 @@ export function Composer({
               return;
             }
             if (event.key === "Escape") {
-              dismiss(text);
+              dismiss(true);
             } else if (matches.length && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
               highlight(
                 (active + (event.key === "ArrowDown" ? 1 : -1) + matches.length) % matches.length,
@@ -216,7 +218,8 @@ export function Composer({
               (event.key === "Enter" || event.key === "Tab")
             ) {
               select(matches[active]);
-            } else {
+            } else if (!(isLoading && event.key === "Enter" && !event.shiftKey)) {
+              // Nothing is sent before it is known whether it begins with a name.
               return;
             }
             event.stopPropagation();

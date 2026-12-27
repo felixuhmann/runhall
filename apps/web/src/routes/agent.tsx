@@ -114,7 +114,7 @@ function AgentFrame({
                       variant="outline"
                       size="sm"
                     >
-                      New message
+                      <span className="sr-only">New message</span>
                     </LinkButton>
                   </div>
                 )}
@@ -125,7 +125,7 @@ function AgentFrame({
                     variant="outline"
                     size="sm"
                   >
-                    Settings
+                    <span className="max-md:sr-only">Settings</span>
                   </LinkButton>
                 ) : (
                   <LinkButton
@@ -134,7 +134,7 @@ function AgentFrame({
                     variant="outline"
                     size="sm"
                   >
-                    Computer
+                    <span className="max-md:sr-only">Computer</span>
                   </LinkButton>
                 )}
                 <AgentMenu agent={agent} />
