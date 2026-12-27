@@ -331,3 +331,66 @@ test("an agent works with a file, gives one back, and finds its own again after 
   await expect(mira.getByRole("button", { name: /^Ran echo on.*· Stopped$/u })).toBeVisible();
   await expect(mira.getByRole("button", { name: /^Stop echo on/u })).toHaveCount(0);
 });
+
+const openComputer = (page: Page) =>
+  page.getByRole("button", { name: "Open computer", exact: true });
+
+test("the agent fills a form and a person takes over to sign in", async ({
+  team: { mira, ana, workspace },
+}) => {
+  // oxlint-disable-next-line playwright/no-skipped-test -- Needs the real browser and desktop.
+  test.skip(!hasImage(), "Run pnpm run computer first.");
+  const agent = await publicAgent(mira, workspace, "follows");
+  const site = `cat >index.html <<'HTML'
+<title>Payroll</title>
+<style>body {font: 24px system-ui; margin: 8%} input, button {font:inherit; display:block; margin-bottom:18px}</style>
+<h1>Payroll</h1>
+<form>
+<label>Month<input id="month"></label>
+<label>Sign-in code<input id="code" type="password"></label>
+<button>Sign in</button>
+</form>
+<script>
+document.querySelector("form").onsubmit = event => {
+ event.preventDefault();
+ if (document.querySelector("#code").value.length === 6) {
+   document.body.textContent = "Payroll for " + document.querySelector("#month").value;
+ }
+};
+</script>
+HTML
+python3 -m http.server 8808 --bind 127.0.0.1`;
+  await mira.goto(agent);
+  const task = steps(
+    [{ name: "run_command", input: { command: site, wait: 1 } }],
+    [{ name: "browser_open", input: { url: "http://127.0.0.1:8808" } }],
+    [{ name: "browser_act", input: { action: "fill", ref: "first_field", text: "April" } }],
+    [{ name: "browser_act", input: { action: "press", text: "Tab" } }],
+    [{ name: "ask_to_take_over", input: { reason: "Sign in to Payroll to open the report." } }],
+  );
+  await mira.getByLabel("Message").fill("Test the payroll form.\n" + task);
+  await mira.getByRole("button", { name: "Send" }).click();
+  await mira.waitForURL(/\/threads\/[^/]+$/u);
+  await expect(openComputer(mira)).toBeVisible({ timeout: 60_000 });
+  await ana.goto(mira.url());
+  await openComputer(ana).click();
+  const watch = ana.getByRole("dialog");
+  await expect(watch.locator("canvas")).toBeVisible();
+  await openComputer(mira).click();
+  const screen = mira.getByRole("dialog");
+  await expect(screen).toContainText("Everyone who uses this agent can use the accounts");
+  await screen.getByRole("button", { name: "Take over" }).click();
+  await expect(screen).toContainText("after 5 minutes");
+  await expect(watch).toContainText("is using this computer");
+  await expect(watch.locator("canvas")).toHaveCount(0);
+  await expect(screen.locator("canvas")).toBeFocused();
+  await mira.keyboard.type("473928");
+  await mira.keyboard.press("Enter");
+  await screen.getByRole("button", { name: "Hand back" }).click();
+  await expect(mira.getByText("I found the April payroll.", { exact: true })).toBeVisible({
+    timeout: 30_000,
+  });
+  await ana.reload();
+  await expect(ana.getByText("I found the April payroll.", { exact: true })).toBeVisible();
+  await expect(ana.getByRole("main")).not.toContainText("473928");
+});
