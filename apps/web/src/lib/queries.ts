@@ -64,6 +64,14 @@ export const peopleQuery = (workspaceId: string) =>
     queryFn: ({ signal }) => call(endpoints.people, { workspaceId }, null, signal),
   });
 
+export const personBudgetQuery = (workspaceId: string, userId: string) =>
+  queryOptions({
+    queryKey: [...workspaceKey(workspaceId), "budget", userId],
+    queryFn: ({ signal }) => call(endpoints.personBudget, { workspaceId, userId }, null, signal),
+    // A form begins with it, so every dialog asks again.
+    gcTime: 0,
+  });
+
 /** Every page this person can read. */
 export const pagesQuery = (workspaceId: string) =>
   queryOptions({
