@@ -243,25 +243,7 @@ The worker’s one operation is “do the next step of this run from what is sav
 
 ## Files and code
 
-```mermaid
-flowchart LR
-    W[Worker] -->|start, read, stop| S[Sandbox service]:::new
-    S --> C[One sandbox per conversation]:::new
-    W <-->|pages and connected tools| T[Tools, as the agent or its person]
-    C -->|finished files| F[(Files kept with the conversation)]:::new
-    C -. no keys, no internet by default .-> X[Outside world]
-    classDef new stroke-width:3px,stroke-dasharray:6 4
-```
-
-**Replaced by [one computer for each agent](agents.md#the-computer).** This was the first proposal. Ask reads text pages and needs no sandbox. Agents that work on spreadsheets, write documents or run code do.
-
-- **The loop stays outside.** The worker starts a sandbox only when the agent needs one. Losing the sandbox does not lose the run.
-- **One per conversation.** A folder shared by the whole company would let one person’s restricted page reach another person’s agent.
-- **No keys inside.** Pages and connected tools go through the worker, which checks access. Internet access is an allowlist.
-- **Long commands get an ID.** After a crash the next worker looks the command up instead of starting it again.
-- **Off until isolation is set up.** Plain Docker shares the kernel with the server. Onyx also leaves its [Docker Compose sandboxes off by default](https://docs.onyx.app/deployment/local/docker) and warns that control of the Docker socket is control of the host.
-
-Prototype before choosing. [microsandbox](https://lizard.build/blog/microsandbox) and [E2B](https://github.com/e2b-dev/runtime/blob/main/self-host.md) start small virtual machines and need a server with KVM, which many rented servers lack. [OpenSandbox](https://github.com/opensandbox-group/OpenSandbox) runs on Docker. gVisor is the stronger container option without KVM. Compare start time, isolation, recovery and what a self-hoster must install.
+Agents that work on spreadsheets, write documents or run code do so on [one computer for each agent](agents.md#the-computer), which replaced the sandbox for each conversation first proposed here. The loop itself stays in the worker, which starts a computer only when a run needs one, so losing the computer does not lose the run. A [long command](README.md#computers-of-agents) gets an ID, and the next worker looks it up instead of starting it again. No keys are inside. Ask reads text pages and has no computer.
 
 ## Open
 
