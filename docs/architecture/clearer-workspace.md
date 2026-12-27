@@ -120,10 +120,10 @@ sequenceDiagram
     participant D as Database
     participant P as Provider
     W->>D: Room in the provider’s budget and in the person’s?
-    alt Provider used up
-        W->>D: Pause and name the provider
-    else Person used up
+    alt Person used up
         W->>D: Pause and name the person
+    else Provider used up
+        W->>D: Pause and name the provider
     else Room in both, or no budget
         W->>P: Model request
         P-->>W: Answer, tokens and maybe the cost
@@ -132,7 +132,7 @@ sequenceDiagram
     end
 ```
 
-A provider is one connection under **Models**: an address with its key. It is what the bill comes from. Its budget caps the bill, and a person’s budget caps what one person can use of it. Work needs room in both.
+A provider is one connection under **Models**: an address with its key. It is what the bill comes from. Its budget caps the bill, and a person’s budget caps what one person can use of it. Work needs room in both. If both are used up, the reason names the person, because another provider would not help.
 
 | Question                           | Rule                                                                                                                                                                                                                                       |
 | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -178,7 +178,7 @@ Three lines can run at the same time in separate worktrees: 1 to 3, 4 to 6, and 
 | 5   | **Built.** Give a server an optional agent, with row-level security for seeing and changing it. `serversFor` leaves out servers of other agents, for settings, runs, skills that need a server and server skills. Refuse a workspace default for such a server                                                                                                                                                                | `packages/db/prisma`, `repositories/connection-records.ts`, `services/{connections,tool-accounts,agents}.ts`, `components/tool-sign-in.tsx`, `routes/agent-tools.tsx`                                                                                                                          |
 | 6   | **Built.** Let editors add a skill or a plugin for one agent. A skill already can belong to a public agent that learned it. Allow this for private agents too, and for people who can edit the agent. `matches` compares only within the same owner. What a private agent learns stays **Mine**                                                                                                                               | `packages/db/prisma`, `repositories/skill-records.ts`, `services/{skills,plugins,learning}.ts`, `components/{skill-form,skill-preview}.tsx`, `routes/{add-skill,agent-settings,plugins}.tsx`                                                                                                   |
 | 7   | **Built.** Move the budget to `model_connection` and drop the table `budget`. Save usage by day, person, agent, provider and model, because a week can lie in two months, with tokens in, out and without a price. Pass who and what to every `addUsage`. Check the provider’s budget in `openModel`, and let a paused thread pick another provider’s model                                                                   | `packages/db/prisma`, `repositories/{model-records,run-records}.ts`, `services/{models,runs,look-back,drafts,writing,conversations}.ts`, `routes/models.tsx`, `components/budget-dialog.tsx`, `lib/messages.ts`, `components/chat/{thread,task-group}.tsx`                                     |
-| 8   | Add an optional weekly amount in dollars or tokens to `membership`, checked against the days since Monday. Pass the person the work counts for to `openModel` and check both budgets there, with a reason of its own for each. Add **Set budget** to the menu of a person under Members, for owner and admins (`people.manage`). Send a budget only to them and to the person                                                 | `packages/db/prisma`, `packages/shared/src/{contracts,endpoints}.ts`, `repositories/model-records.ts`, `services/{models,people,conversations,runs,look-back,drafts,writing}.ts`, `routes/members.tsx`, `components/budget-dialog.tsx`, `lib/messages.ts`                                      |
+| 8   | **Built.** Add an optional weekly amount in dollars or tokens in `person_budget`, checked against the days since Monday. Pass the person the work counts for to `openModel` and check both budgets there, with a reason of its own for each. Add **Set budget** to the menu of a person under Members, for owner and admins (`people.manage`). Send a budget only to them and to the person                                   | `packages/db/prisma`, `packages/shared/src/{contracts,endpoints}.ts`, `repositories/model-records.ts`, `services/{models,people,conversations,runs,look-back,drafts,writing}.ts`, `routes/members.tsx`, `components/budget-dialog.tsx`, `lib/messages.ts`                                      |
 | 9   | One endpoint for the numbers of a month and the 12 months before, with the filter, and one for the caller alone. A new action `spending.read` for owner and admins. Both pages from the same parts, with the chart component of shadcn, and the entry in the account menu                                                                                                                                                     | `packages/shared/src/{access,contracts,endpoints}.ts`, `services/spending.ts` (new), `routes/spending.tsx` (new), `components/ui/chart.tsx` (new), `components/account-frame.tsx`, `components/shell/app-sidebar.tsx`                                                                          |
 
 **Risks.**
