@@ -9,7 +9,7 @@ import { ErrorText } from "@/components/feedback";
 import { call } from "@/lib/api";
 import { draftPath } from "@/lib/agents";
 import { explain, formatClock, formatTime } from "@/lib/messages";
-import { desktopQuery, recordingQuery, recordingsQuery } from "@/lib/queries";
+import { desktopQuery, recordingsQuery } from "@/lib/queries";
 import { useShell } from "@/routes/shell";
 
 type Awake = Extract<Desktop, { state: "awake" }>;
@@ -57,7 +57,6 @@ export function Teach({
     mutationFn: (recordingId: string) =>
       call(endpoints.finishRecording, { ...place, recordingId }, null),
     onSuccess: async (saved) => {
-      client.setQueryData(recordingQuery(workspaceId, saved.id).queryKey, saved);
       void client.invalidateQueries(recordingsQuery(workspaceId, conversationId));
       await navigate(draftPath(workspaceId, agentId, conversationId, saved.id));
     },

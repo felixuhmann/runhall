@@ -360,6 +360,8 @@ export const recordingQuery = (workspaceId: string, recordingId: string) =>
   queryOptions({
     queryKey: [...workspaceKey(workspaceId), "recording", recordingId],
     queryFn: ({ signal }) => call(endpoints.recording, { workspaceId, recordingId }, null, signal),
+    // Nothing of a draft stays in the browser once its screen is closed.
+    gcTime: 0,
   });
 
 /** Those in a thread that the caller has neither saved nor discarded. */

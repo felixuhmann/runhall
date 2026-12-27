@@ -5,7 +5,7 @@ import {
   saveDraftInput,
   SKILL_BODY_LENGTH,
 } from "@company/shared";
-import type { DraftProblem, Recording } from "@company/shared";
+import type { DraftProblem, Recording, SaveDraftInput } from "@company/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { MessageSquare, RotateCcw, Save, Send, SkipForward, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -16,6 +16,7 @@ import { LinkButton, PendingButton } from "@/components/buttons";
 import { Confirm } from "@/components/confirm";
 import { ErrorText, Loaded } from "@/components/feedback";
 import { FormField } from "@/components/form-field";
+import { KeptText } from "@/components/kept-text";
 import { LeaveGuard } from "@/components/leave-guard";
 import { Screen } from "@/components/screen";
 import { Button } from "@/components/ui/button";
@@ -23,12 +24,12 @@ import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { agentPath, agentsPath } from "@/lib/agents";
-import { call, codeOf } from "@/lib/api";
+import { call } from "@/lib/api";
 import { conversationPath } from "@/lib/ask";
 import { formDraft } from "@/lib/leaving";
 import { draftProblems, explain, formatInstant } from "@/lib/messages";
-import { agentQuery, recordingQuery, recordingsQuery, useChange } from "@/lib/queries";
-import { LoadedScreen, useShell } from "@/routes/shell";
+import { agentQuery, recordingQuery, useChange } from "@/lib/queries";
+import { useShell } from "@/routes/shell";
 
 const KEPT_MS = 24 * 60 * 60 * 1000;
 
@@ -42,10 +43,17 @@ export function DraftScreen() {
     refetchInterval: ({ state }) => (state.data?.draft.state === "writing" ? 1000 : false),
   });
   const thread = conversationPath(workspace.id, agentId, conversationId);
-  // Someone may still copy what they wrote when the recording is gone.
-  const isKept = recording.data?.draft.state === "ready" && codeOf(recording.error) === "not_found";
   return (
-    <LoadedScreen query={agent} workspace={workspace}>
+    <Loaded
+      query={agent}
+      workspace={workspace}
+      frame={(state) => (
+        <Screen>
+          {state}
+          <KeptText />
+        </Screen>
+      )}
+    >
       {({ name }) => (
         <Screen
           title="Draft skill"
@@ -61,7 +69,16 @@ export function DraftScreen() {
             </LinkButton>
           }
         >
-          <Loaded query={isKept ? { ...recording, error: null } : recording} workspace={workspace}>
+          <Loaded
+            query={recording}
+            workspace={workspace}
+            frame={(state) => (
+              <div className="h-full overflow-y-auto px-4 pb-16 md:px-7">
+                {state}
+                <KeptText />
+              </div>
+            )}
+          >
             {(it) => (
               <div className="h-full overflow-y-auto lg:overflow-hidden">
                 <div className="mx-auto grid w-full max-w-6xl grid-cols-1 gap-10 px-4 pt-4 pb-16 md:px-7 lg:h-full lg:grid-cols-5 lg:grid-rows-1 lg:py-0">
@@ -80,7 +97,7 @@ export function DraftScreen() {
           </Loaded>
         </Screen>
       )}
-    </LoadedScreen>
+    </Loaded>
   );
 }
 
@@ -251,9 +268,14 @@ function DraftForm({
   useEffect(() => {
     guard.set(isChanged, [text.name, text.description, text.body].join("\n\n"));
   }, [guard, isChanged, text]);
-  const save = useChange(workspace.id, (input: ReturnType<typeof saveDraftInput.parse>) =>
-    call(endpoints.saveDraft, { workspaceId: workspace.id, recordingId: recording.id }, input),
-  );
+  const save = useChange(workspace.id, async (input: SaveDraftInput) => {
+    const target = { workspaceId: workspace.id, recordingId: recording.id };
+    await call(endpoints.saveDraft, target, input);
+    guard.set(false);
+    // Leaves before everything loads again, because the draft is gone.
+    await navigate(thread);
+    toast.success("Skill saved.");
+  });
   const change = (part: Partial<typeof text>) => {
     setProblems({});
     setText({ ...text, ...part });
@@ -270,13 +292,7 @@ function DraftForm({
           Object.fromEntries((error?.issues ?? []).map((it) => [String(it.path[0]), it.message])),
         );
         if (data) {
-          save.mutate(data, {
-            onSuccess: () => {
-              guard.set(false);
-              toast.success("Skill saved.");
-              void navigate(thread);
-            },
-          });
+          save.mutate(data);
         }
       }}
     >
@@ -347,7 +363,7 @@ function DraftForm({
 }
 
 function Discard({
-  recording: { id: recordingId, conversationId },
+  recording: { id: recordingId },
   thread,
   onDone,
 }: {
@@ -359,12 +375,13 @@ function Discard({
   const {
     workspace: { id: workspaceId },
   } = useShell();
-  const client = useQueryClient();
   const navigate = useNavigate();
   const [isAsked, setIsAsked] = useState(false);
-  const discard = useChange(workspaceId, () =>
-    call(endpoints.discardRecording, { workspaceId, recordingId }, null),
-  );
+  const discard = useChange(workspaceId, async () => {
+    await call(endpoints.discardRecording, { workspaceId, recordingId }, null);
+    onDone?.();
+    await navigate(thread);
+  });
   return (
     <>
       <Button
@@ -387,9 +404,6 @@ function Discard({
         action="Discard"
         mutation={discard}
         onDone={() => {
-          onDone?.();
-          void client.invalidateQueries(recordingsQuery(workspaceId, conversationId));
-          void navigate(thread);
           toast.success("Draft discarded.");
         }}
       />
