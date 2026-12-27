@@ -49,13 +49,18 @@ export function ThreadsSpace({ children }: { children: ReactNode }) {
   const [isFolded, setIsFolded] = useState(false);
   /** The visit on which they opened over the content, so that choosing anything closes them. */
   const [openedAt, setOpenedAt] = useState<string | null>(null);
+  if (openedAt !== null && openedAt !== key) {
+    // Going back leads to the same visit again, and does not open them there.
+    setOpenedAt(null);
+  }
   const { data: agents } = useQuery(agentsQuery(workspace.id));
   // An agent that someone can only change has no threads for them.
   const hasThreads =
     !agents || agents.some(({ id, canUse }) => canUse && (agentId === null || id === agentId));
   // Without room, All agents shows them in the middle, which is empty there.
   const isInMiddle = !isWide && pathname === agentsPath(workspace.id);
-  const isShown = isWide && hasThreads && panel.isOpen && !isFolded;
+  const isBeside = isWide && hasThreads && panel.isOpen;
+  const isShown = isBeside && !isFolded;
   const toggle = () => {
     if (isWide) {
       setIsFolded(false);
@@ -69,8 +74,10 @@ export function ThreadsSpace({ children }: { children: ReactNode }) {
     <ThreadsContext value={hasThreads && !isInMiddle ? { isShown, toggle, setIsFolded } : null}>
       <div className="flex min-h-0 flex-1">
         <div className="flex min-w-0 flex-1 flex-col">{children}</div>
-        {isShown ? (
+        {isBeside ? (
           <aside
+            // Folded, it keeps its open groups and how far someone scrolled.
+            hidden={isFolded}
             aria-label="Threads"
             style={{ width: panel.width }}
             className="relative flex shrink-0 flex-col border-l bg-sidebar"

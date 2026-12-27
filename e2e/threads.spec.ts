@@ -606,23 +606,29 @@ test("the threads can be made wider and hidden, which the browser remembers", as
   await expect(sidebar(mira)).toHaveCount(0);
   await mira.getByRole("button", { name: "Show threads" }).click();
 
-  // The computer needs the room, and gives it back.
+  // The computer needs the room, and gives it back with everything as it was.
+  await mira.getByRole("link", { name: "What is for lunch?" }).hover();
+  await mira.getByRole("button", { name: "Snooze What is for lunch?" }).click();
+  await mira.getByRole("menuitem", { name: /^Tomorrow/u }).click();
+  await threads(mira).getByRole("button", { name: "Snoozed 1" }).click();
+  const chosen = group(mira, "Snoozed 1").getByRole("link");
+  await expect(chosen).toHaveAttribute("aria-current", "page");
   await mira.getByRole("button", { name: "Computer", exact: true }).click();
   await expect(sidebar(mira)).toHaveCount(0);
   await mira.getByRole("button", { name: "Close computer" }).click();
   await expect(sidebar(mira)).toBeVisible();
+  await expect(chosen).toHaveAttribute("aria-current", "page");
 
   await mira.setViewportSize({ width: 1000, height: 800 });
   await expect(sidebar(mira)).toHaveCount(0);
   await mira.getByRole("button", { name: "Threads" }).click();
-  await expect(
-    mira.getByRole("dialog").getByRole("link", { name: "What is for lunch?" }),
-  ).toBeVisible();
+  await expect(mira.getByRole("dialog").getByRole("button", { name: "Snoozed 1" })).toBeVisible();
 });
 
 test("All agents opens on the threads on a phone", async ({ team: { mira, workspace } }) => {
   const cleo = await helpdesk(mira, workspace, "obeys", "Cleo");
   await thread(mira, workspace, cleo, "What is for lunch?");
+  await thread(mira, workspace, cleo, "Who gets paid?");
   await mira.setViewportSize({ width: 390, height: 800 });
   await mira.goto(`${workspace}/agents`);
   await expect(bar(mira)).not.toContainText("Nothing open");
@@ -631,6 +637,13 @@ test("All agents opens on the threads on a phone", async ({ team: { mira, worksp
   await mira.getByRole("button", { name: "Threads" }).click();
   // Also the one that is open already closes the list over it.
   await threads(mira).getByRole("link", { name: "What is for lunch?" }).click();
+  await expect(mira.getByRole("dialog")).toHaveCount(0);
+  // Going back to it does not open them over it again.
+  await mira.getByRole("button", { name: "Threads" }).click();
+  await threads(mira).getByRole("link", { name: "Who gets paid?" }).click();
+  await expect(bar(mira)).toContainText("Who gets paid?");
+  await mira.goBack();
+  await expect(bar(mira)).toContainText("What is for lunch?");
   await expect(mira.getByRole("dialog")).toHaveCount(0);
   await mira.goBack();
   await mira.getByRole("button", { name: "New message" }).click();
