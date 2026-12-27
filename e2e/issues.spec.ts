@@ -281,6 +281,44 @@ test("a text that is not saved survives what others do", async ({
   await expect(activity(ana).getByText("Mira Klein restored it from Trash")).toBeVisible();
 });
 
+test("moving an issue to Trash saves its text first, or leaves it where it is", async ({
+  team: { mira, ana, workspace },
+}) => {
+  const address = await seed(mira, workspace, { body: "1,000 euros" });
+  const url = "**/issues/1/text";
+  await ana.goto(address);
+  await textOf(ana).fill("1,500 euros");
+  await choose(ana, "More actions", "Move to Trash");
+  await confirm(ana, "Move to Trash");
+  await expect(heading(ana, "Active")).toBeVisible();
+  await expect(ana.getByRole("alertdialog")).toHaveCount(0);
+  await ana.goto(address);
+  await button(ana, "Restore FOR-1").click();
+  await expect(textOf(ana)).toHaveText("1,500 euros");
+
+  await ana.route(url, (route) => route.abort());
+  await textOf(ana).fill("2,000 euros");
+  await choose(ana, "More actions", "Move to Trash");
+  await expect(ana.getByText("FOR-1 stays here, because its text is not saved.")).toBeVisible();
+  await expect(ana.getByRole("alertdialog")).toHaveCount(0);
+  await expect(ana.getByRole("alert")).toContainText("That did not work.");
+
+  await callApi(
+    mira,
+    endpoints.trashIssue,
+    { workspaceId: workspaceIn(workspace), number: "1" },
+    null,
+  );
+  await ana.unroute(url);
+  await textOf(ana).press("ControlOrMeta+s");
+  await expect(ana.getByRole("alert")).toContainText("Someone moved this issue to Trash.");
+  await button(ana, "Restore FOR-1").click();
+  await expect(saved(ana)).toBeVisible();
+  await expect(ana.getByRole("alert")).toHaveCount(0);
+  await mira.goto(address);
+  await expect(textOf(mira)).toHaveText("2,000 euros");
+});
+
 test("a link to an issue works alone, from Trash and not from another workspace", async ({
   team: { mira, ana, workspace },
 }) => {

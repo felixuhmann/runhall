@@ -15,6 +15,7 @@ import { EmptyState, Loading, Unavailable } from "@/components/feedback";
 import { Heading } from "@/components/heading";
 import { Activity } from "@/components/issues/activity";
 import { Properties } from "@/components/issues/properties";
+import { RestoreIssue } from "@/components/issues/restore-issue";
 import { Markdown } from "@/components/markdown";
 import { Screen } from "@/components/screen";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -27,11 +28,10 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useShell } from "@/hooks/use-shell";
 import { codeOf } from "@/lib/api";
-import type { SaveState } from "@/lib/autosave";
+import type { Autosave } from "@/lib/autosave";
 import { issuePath, issuesPath, placeIn, useIssueView, viewName } from "@/lib/issues";
 import type { View } from "@/lib/issues";
 import { issueQuery, issuesQuery, trashedIssuesQuery, useTrashIssue } from "@/lib/queries";
-import { RestoreIssue } from "@/routes/issues";
 import { LoadedScreen } from "@/routes/shell";
 
 const IssueEditor = lazy(() => import("@/components/editor/issue-editor"));
@@ -91,7 +91,7 @@ function IssueView({ issue, onDraft }: { issue: Issue; onDraft: (isUnsaved: bool
   const { workspace } = useShell();
   const chosen = useIssueView();
   const view = chosen === "trash" ? "active" : chosen;
-  const [state, setState] = useState<SaveState | null>(null);
+  const [draft, setDraft] = useState<Pick<Autosave<Issue>, "state" | "flush"> | null>(null);
   const reading = (
     <>
       <p className="text-3xl font-semibold tracking-tight wrap-anywhere">{issue.title}</p>
@@ -111,8 +111,8 @@ function IssueView({ issue, onDraft }: { issue: Issue; onDraft: (isUnsaved: bool
       ]}
       actions={
         <>
-          {state ? <SaveStatus state={state} /> : null}
-          <Actions issue={issue} view={view} />
+          {draft ? <SaveStatus state={draft.state} /> : null}
+          <Actions issue={issue} view={view} save={draft?.flush} />
         </>
       }
     >
@@ -132,7 +132,7 @@ function IssueView({ issue, onDraft }: { issue: Issue; onDraft: (isUnsaved: bool
             )}
           >
             <Suspense fallback={reading}>
-              <IssueEditor issue={issue} onDraft={onDraft} onState={setState} />
+              <IssueEditor issue={issue} onDraft={onDraft} onState={setDraft} />
             </Suspense>
           </Boundary>
         }
@@ -143,13 +143,30 @@ function IssueView({ issue, onDraft }: { issue: Issue; onDraft: (isUnsaved: bool
   );
 }
 
-function Actions({ issue: { number }, view }: { issue: Issue; view: View }) {
+function Actions({
+  issue: { number },
+  view,
+  save,
+}: {
+  issue: Issue;
+  view: View;
+  /** Saves the text at once and tells whether that worked. Absent while nobody can write. */
+  save: (() => Promise<boolean>) | undefined;
+}) {
   const { me, workspace } = useShell();
   const navigate = useNavigate();
   const { data } = useQuery(issuesQuery(workspace.id));
   const [isTrashing, setIsTrashing] = useState(false);
   const trash = useTrashIssue(workspace.id, number);
   const key = issueKey(workspace.issuePrefix, number);
+  // What someone just wrote goes to Trash with the issue, so that restoring it brings that back.
+  const askToTrash = async () => {
+    if (!save || (await save())) {
+      setIsTrashing(true);
+    } else {
+      toast.error(`${key} stays here, because its text is not saved.`);
+    }
+  };
   const place = data ? placeIn(view, data.issues, me.user.id, number) : null;
   return (
     <>
@@ -182,12 +199,7 @@ function Actions({ issue: { number }, view }: { issue: Issue; view: View }) {
           <MoreHorizontal aria-hidden />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="min-w-56">
-          <DropdownMenuItem
-            variant="destructive"
-            onClick={() => {
-              setIsTrashing(true);
-            }}
-          >
+          <DropdownMenuItem variant="destructive" onClick={() => void askToTrash()}>
             <Trash2 />
             Move to Trash
           </DropdownMenuItem>

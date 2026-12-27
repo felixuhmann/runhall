@@ -2,10 +2,11 @@ import type { PageTextInput, SavePageInput } from "@company/shared";
 import { cn } from "cn";
 import { Save, Undo2 } from "lucide-react";
 import { useEffect, useImperativeHandle, useRef, useState, useSyncExternalStore } from "react";
-import type { Ref } from "react";
+import type { ReactNode, Ref } from "react";
 import { ErrorText } from "@/components/feedback";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { codeOf } from "@/lib/api";
 import { Autosave } from "@/lib/autosave";
 import { explainText, formatInstant } from "@/lib/messages";
 import type { TextHandle } from "./text-editor.tsx";
@@ -87,12 +88,15 @@ export function DraftNotice<Saved extends Version>({
   newest,
   what,
   path,
+  whenGone,
 }: {
   draft: ReturnType<typeof useDraft<Saved>>;
   newest: Saved;
   what: "page" | "issue";
   /** Where the newer version is. */
   path: string;
+  /** What can still be done once nobody can open it any more. */
+  whenGone?: ReactNode;
 }) {
   switch (state.kind) {
     case "conflict":
@@ -107,7 +111,12 @@ export function DraftNotice<Saved extends Version>({
     case "refused":
       return <ErrorText>{state.reason}</ErrorText>;
     case "failed":
-      return <ErrorText>{explainText(state.error, what)}</ErrorText>;
+      return (
+        <div className="grid justify-items-start gap-2">
+          <ErrorText>{explainText(state.error, what)}</ErrorText>
+          {codeOf(state.error) === "not_found" ? whenGone : null}
+        </div>
+      );
     default:
       return null;
   }

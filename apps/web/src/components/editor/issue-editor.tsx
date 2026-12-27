@@ -1,9 +1,10 @@
 import { endpoints } from "@company/shared";
 import type { Issue, SavePageInput } from "@company/shared";
 import { useEffect } from "react";
+import { RestoreIssue } from "@/components/issues/restore-issue";
 import { LeaveGuard } from "@/components/leave-guard";
 import { call } from "@/lib/api";
-import type { SaveState } from "@/lib/autosave";
+import type { Autosave } from "@/lib/autosave";
 import { issuePath } from "@/lib/issues";
 import { useIssueChange } from "@/lib/queries";
 import { useShell } from "@/hooks/use-shell";
@@ -19,14 +20,14 @@ export default function IssueEditor({
   issue: Issue;
   /** Tells whether something here is not saved. */
   onDraft: (isUnsaved: boolean) => void;
-  onState: (state: SaveState) => void;
+  onState: (draft: Pick<Autosave<Issue>, "state" | "flush">) => void;
 }) {
   const { workspace } = useShell();
   const draft = useDraft({ newest: issue, caret: null, send: useSave(issue.number), onDraft });
   const { handle, autosave, state, start } = draft;
   useEffect(() => {
-    onState(state);
-  }, [onState, state]);
+    onState({ state, flush: autosave.flush });
+  }, [onState, state, autosave]);
   return (
     <>
       <LeaveGuard draft={autosave} />
@@ -41,6 +42,13 @@ export default function IssueEditor({
             newest={issue}
             what="issue"
             path={issuePath(workspace.id, issue.number)}
+            whenGone={
+              <RestoreIssue
+                isSmall
+                number={issue.number}
+                onRestored={() => void autosave.flush()}
+              />
+            }
           />
         }
         onEdit={autosave.touch}

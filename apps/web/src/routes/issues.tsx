@@ -1,15 +1,14 @@
-import { endpoints, issueKey, TRASH_DAYS } from "@company/shared";
+import { issueKey, TRASH_DAYS } from "@company/shared";
 import type { IssueStatus, IssueSummary, Member, TrashedIssue } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { CircleDot, Plus, Trash2, Undo2 } from "lucide-react";
+import { CircleDot, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
-import { toast } from "sonner";
-import { PendingButton } from "@/components/buttons";
 import { EmptyState, Loaded } from "@/components/feedback";
 import { AssigneeIcon, PriorityIcon, StatusIcon } from "@/components/issues/icons";
 import { NewIssueDialog } from "@/components/issues/new-issue-dialog";
 import type { IssueStart } from "@/components/issues/new-issue-dialog";
+import { RestoreIssue } from "@/components/issues/restore-issue";
 import { Screen } from "@/components/screen";
 import { Button } from "@/components/ui/button";
 import {
@@ -20,7 +19,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { call } from "@/lib/api";
 import {
   NOBODY,
   formatDay,
@@ -33,8 +31,7 @@ import {
   viewName,
 } from "@/lib/issues";
 import type { View } from "@/lib/issues";
-import { explain } from "@/lib/messages";
-import { issuesQuery, peopleQuery, trashedIssuesQuery, useChange } from "@/lib/queries";
+import { issuesQuery, peopleQuery, trashedIssuesQuery } from "@/lib/queries";
 import { useShell } from "@/hooks/use-shell";
 
 export function IssuesScreen() {
@@ -252,34 +249,8 @@ function TrashRow({ issue: { number, title, daysLeft } }: { issue: TrashedIssue 
       </TableCell>
       <TableCell>{daysLeft === 1 ? "1 day" : `${daysLeft} days`} left</TableCell>
       <TableCell className="text-right">
-        <RestoreIssue number={number} isInRow />
+        <RestoreIssue number={number} isSmall />
       </TableCell>
     </TableRow>
-  );
-}
-
-export function RestoreIssue({ number, isInRow = false }: { number: number; isInRow?: boolean }) {
-  const { workspace } = useShell();
-  const key = issueKey(workspace.issuePrefix, number);
-  const restore = useChange(workspace.id, () =>
-    call(endpoints.restoreIssue, { workspaceId: workspace.id, number: String(number) }, null),
-  );
-  return (
-    <PendingButton
-      icon={Undo2}
-      variant={isInRow ? "outline" : "default"}
-      size={isInRow ? "sm" : "default"}
-      aria-label={`Restore ${key}`}
-      pending={restore.isPending}
-      onClick={() => {
-        // Not `mutate`, whose callbacks end with this button.
-        toast.promise(restore.mutateAsync(), {
-          success: `${key} is back in the lists.`,
-          error: explain,
-        });
-      }}
-    >
-      Restore
-    </PendingButton>
   );
 }
