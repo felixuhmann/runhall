@@ -44,7 +44,7 @@ async function save(
 ): Promise<number> {
   const revision = await notes.save(authorId, key, text);
   if (text === "") {
-    await actingAs(key.userId, () => runs.clearNotes(key.userId, key.agentId));
+    await actingAs(key.userId, () => runs.clearNotes(key.agentId));
   }
   return revision;
 }

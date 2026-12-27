@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { endpoints } from "@company/shared";
 import type { AgentAccess, PageAccessInput } from "@company/shared";
-import { beforeAll, describe, expect, it } from "vite-plus/test";
+import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
 import {
   accessOf,
@@ -457,6 +457,91 @@ describe("clearing a note", () => {
     expect(callsAbout(question)).toContain("The note was cleared before this ran");
     await join(mira, workspaceId, jay);
     await expect(noteOf(jay, agent)).resolves.toMatchObject({ revision: 0, text: "" });
+  });
+
+  describe.each([true, false])("in a thread that others can read: %s", (shared) => {
+    /** Jay reads with Finance, and has a thread in which the agent quoted the note. */
+    const quoted = async () => {
+      const { agent, finance } = await team("finance", "follows-thinking");
+      const { workspaceId, agentId } = agent;
+      const holdFinance = (...memberIds: Array<string>) =>
+        mira.ask(
+          endpoints.saveReadRole,
+          { workspaceId, roleId: finance },
+          { name: "Finance", unrestricted: false, memberIds },
+        );
+      await holdFinance(mira.id, jay.id);
+      await jay.ask(endpoints.saveNote, agent, { text: wish, baseRevision: 0 });
+      const target = { workspaceId, conversationId: randomUUID() };
+      const question = script("Miss", [remember({ old: "None", new: "" })]);
+      await jay.ask(endpoints.ask, target, { agentId, shared, question });
+      await untilRun(jay, target, "complete");
+      expect(await keptIn(agent)).toContain(wish);
+      return { agent, target, holdFinance };
+    };
+
+    it("also happens when they leave after they lost the role that opens it", async () => {
+      const { agent, target, holdFinance } = await quoted();
+      const { workspaceId } = agent;
+      await holdFinance(mira.id);
+      await expect(jay.call(endpoints.conversation, target, null)).resolves.toMatchObject({
+        status: 404,
+      });
+      await mira.ask(endpoints.removeMember, { workspaceId, userId: jay.id }, null);
+      expect(await keptIn(agent)).not.toMatch(/Quokka|Thought 1/u);
+    });
+
+    it("also happens when they lose that role while the agent takes out the last line", async () => {
+      const { agent, target, holdFinance } = await quoted();
+      const question = `Forget ${randomUUID()}`;
+      during(question, 1, async () => {
+        await holdFinance(mira.id);
+      });
+      await say(jay, target, script(question, [remember({ old: wish, new: "" })]));
+      await vi.waitFor(
+        async () => {
+          const { runs } = await stored(agent.workspaceId);
+          expect(runs.map(({ status }) => status)).toEqual(["complete", "complete"]);
+        },
+        { timeout: 20_000 },
+      );
+      expect(await keptIn(agent)).not.toMatch(/Quokka|Thought 1/u);
+      await holdFinance(mira.id, jay.id);
+      const next = `Next ${randomUUID()}`;
+      await goOn(jay, target, next);
+      expect(callsAbout(next)).toContain("leftOut");
+      expect(callsAbout(next)).not.toContain("Quokka");
+    });
+  });
+
+  it("builds a request again when it comes while the worker reads the thread", async () => {
+    const agent = await begin();
+    const target = await start(jay, agent, script("Miss", [remember({ old: "None", new: "" })]));
+    // Holds the worker at the first event that it reads. It hides nothing.
+    await unrestricted(async (tx) => {
+      await tx.$executeRaw`CREATE FUNCTION wait_here() RETURNS boolean LANGUAGE plpgsql VOLATILE AS $$
+        BEGIN PERFORM pg_advisory_xact_lock(7107); RETURN true; END $$`;
+      await tx.$executeRaw`CREATE POLICY wait_here ON event AS RESTRICTIVE FOR SELECT USING (
+        CASE WHEN scope_agent() IS NOT NULL AND kind = 'question' THEN wait_here() ELSE true END)`;
+    });
+    const next = `Next ${randomUUID()}`;
+    try {
+      await unrestricted(async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(7107)`;
+        await say(jay, target, next);
+        await untilBlocked(tx);
+        await clear(jay, agent);
+        expect(requestsAbout(next)).toEqual([]);
+      });
+      await untilRun(jay, target, "complete");
+    } finally {
+      await unrestricted(async (tx) => {
+        await tx.$executeRaw`DROP POLICY wait_here ON event`;
+        await tx.$executeRaw`DROP FUNCTION wait_here()`;
+      });
+    }
+    expect(requestsAbout(next)).toHaveLength(1);
+    expect(lastAbout(next)).not.toContain("Quokka");
   });
 });
 

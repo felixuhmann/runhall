@@ -128,7 +128,7 @@ erDiagram
     }
 ```
 
-An event is a message, a finished model step, a tool result, a summary or a change of status. Events are added and never edited. Live text is kept on the run and cleared once the step is saved. The browser reconnects with the last position it saw.
+An event is a message, a finished model step, a tool result, a summary or a change of status. Events are added and never edited, except that [clearing a note](README.md#pages-and-notes-of-agents) takes its words out. Live text is kept on the run and cleared once the step is saved. The browser reconnects with the last position it saw.
 
 ### The full trace stays
 

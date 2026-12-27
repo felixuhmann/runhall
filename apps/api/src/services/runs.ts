@@ -119,12 +119,15 @@ async function nextRequest(work: Work): Promise<boolean> {
     if (!(await runs.holds(claim))) {
       return null;
     }
+    // Before the events, so that a note cleared in between shows below.
+    const noteVersion = await runs.noteVersion(runId);
     const saved = await runs.events(claim.conversationId, {
       personId: agent?.forId ?? null,
     });
     return {
       picked: (await runs.thread(claim.conversationId))?.model,
       saved,
+      noteVersion,
       note: await runs.noteOf(runId),
       // Where several people write, the model has to know who said what.
       names: agent ? await runs.names(namedIn(saved)) : undefined,
@@ -166,6 +169,10 @@ async function nextRequest(work: Work): Promise<boolean> {
     : agent.kind === "public"
       ? publicAgentInstructions({ ...agent, person: thread?.shared ? null : agent.person })
       : agentInstructions(agent);
+  // No lock is held over a request, so what this one says about the note may be cleared by now.
+  if (agent && (await run((runs) => runs.noteVersion(runId))) !== last.noteVersion) {
+    return true;
+  }
   const lost = new AbortController();
   let draft: Draft = { text: "", lookups: [], doing: null };
   const outcome = await requestModel({

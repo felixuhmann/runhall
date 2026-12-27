@@ -274,9 +274,11 @@ describe("a function that reads past the policies", () => {
     expect(functions).toEqual([
       { name: "can_edit_agent", callers: ["company_app"] },
       { name: "can_use_agent", callers: ["company_app"] },
+      { name: "clear_own_note_events", callers: ["company_app"] },
       { name: "is_creating_agent", callers: ["company_app"] },
       { name: "is_page_reader", callers: ["company_app"] },
       { name: "is_page_within", callers: ["company_app"] },
+      { name: "own_note_events", callers: ["company_app"] },
       { name: "purge_expired_pages", callers: ["company_app"] },
       { name: "task_threads_of", callers: ["company_app"] },
       { name: "thread_reader", callers: ["company_app"] },
@@ -880,6 +882,7 @@ describe("a conversation", () => {
     await conversation({ userId: ana, workspaceId: team });
     for (const change of [
       (tx: Transaction) => tx.event.updateMany({ data: { kind: "step" } }),
+      (tx: Transaction) => tx.event.updateMany({ data: { content: {} } }),
       (tx: Transaction) => tx.event.deleteMany(),
       (tx: Transaction) => tx.run.updateMany({ data: { createdAt: new Date() } }),
       (tx: Transaction) => tx.run.deleteMany(),
@@ -890,30 +893,6 @@ describe("a conversation", () => {
         /permission denied/u,
       );
     }
-  });
-
-  it("lets only the work of an agent lose words, for those who see the thread", async () => {
-    const id = await conversation({ userId: ana, workspaceId: team });
-    const work = { workspaceId: team, conversationId: id, runId: id, content: {} };
-    const cleared = (userId: string) =>
-      inScope(db, { userId, workspaceId: team }, async (tx) => {
-        const { count } = await tx.event.updateMany({
-          where: { conversationId: id },
-          data: { content: { cleared: true } },
-        });
-        return count;
-      });
-    await inScope(db, { userId: ana, workspaceId: team }, (tx) =>
-      tx.event.createMany({
-        data: [
-          { ...work, position: 2, kind: "step" },
-          { ...work, position: 3, kind: "result" },
-          { ...work, position: 4, kind: "message" },
-        ],
-      }),
-    );
-    await expect(cleared(mira)).resolves.toBe(0);
-    await expect(cleared(ana)).resolves.toBe(2);
   });
 
   it("has only events of its own runs", async () => {
@@ -1623,6 +1602,60 @@ describe("a public agent", () => {
     await add(inTeam(ana), note(team, helpdesk, ana));
     const [first] = await inScope(db, inTeam(ana), (tx) => tx.personNote.findMany());
     expect(first?.revision).toBeGreaterThan(last?.revision ?? Infinity);
+  });
+
+  it("loses what it said about the notes on a person only to that person, also in a hidden thread", async () => {
+    const other = await publicAgent(inTeam(kim));
+    const [mine, hers, elsewhere] = [
+      await publicThread(inTeam(ana), helpdesk, true),
+      await publicThread(inTeam(mira), helpdesk, true),
+      await publicThread(inTeam(ana), other, false),
+    ];
+    const work = [
+      { kind: "result", content: { tool: "remember" } },
+      { kind: "step", content: { note: 3, messages: [] } },
+      { kind: "result", content: { tool: "write_page" } },
+      { kind: "step", content: { note: null, messages: [] } },
+    ];
+    await unrestricted((tx) =>
+      tx.event.createMany({
+        data: [mine, hers, elsewhere].flatMap((id) =>
+          work.map((event, index) => ({ ...question(team, id, index + 2), ...event })),
+        ),
+      }),
+    );
+    // Ana cannot open the thread any more.
+    await inScope(db, inTeam(mira), (tx) => tx.readRoleMember.deleteMany());
+    const all = JSON.stringify(
+      [mine, hers, elsewhere].flatMap((conversationId) =>
+        [1, 2, 3, 4, 5].map((position) => ({ conversationId, position, content: { left: "out" } })),
+      ),
+    );
+    const clear = (scope: Parameters<typeof inScope>[1], agentId: string | null) =>
+      inScope(
+        db,
+        scope,
+        (tx) => tx.$executeRaw`SELECT clear_own_note_events(${agentId}::uuid, ${all}::jsonb)`,
+      );
+    const cleared = async () => {
+      const events = await unrestricted((tx) =>
+        tx.event.findMany({
+          where: { workspaceId: team, content: { equals: { left: "out" } } },
+          orderBy: { position: "asc" },
+        }),
+      );
+      return [mine, hers, elsewhere].map((id) =>
+        events.flatMap((event) => (event.conversationId === id ? [event.position] : [])),
+      );
+    };
+    await clear(inTeam(kim), null);
+    await clear(asAgent(helpdesk), null);
+    await clear({ userId: ana, workspaceId: forma }, null);
+    await expect(cleared()).resolves.toEqual([[], [], []]);
+    await clear(inTeam(ana), helpdesk);
+    await expect(cleared()).resolves.toEqual([[2, 3], [], []]);
+    await clear(inTeam(ana), null);
+    await expect(cleared()).resolves.toEqual([[2, 3], [], [2, 3]]);
   });
 
   it("leaves what it wrote on a page when its thread is deleted, and goes with the workspace", async () => {

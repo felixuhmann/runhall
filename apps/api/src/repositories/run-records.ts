@@ -4,7 +4,7 @@ import type { Transaction } from "@company/db";
 import { z } from "zod";
 import { openCalls, readEvent, tokensOf } from "../domain/run.ts";
 import { actorFields, nameOf } from "./actor-records.ts";
-import { REMEMBER, isLeftOut, withoutNote } from "../domain/remember.ts";
+import { isLeftOut, withoutNote } from "../domain/remember.ts";
 import type { Draft, Reason, RunEvent, Step, Summary } from "../domain/run.ts";
 import { modelRecords } from "./model-records.ts";
 import { noteRecords } from "./note-records.ts";
@@ -360,6 +360,18 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
       return found;
     },
 
+    /** Goes up with each change of the note that the run works with, also when someone clears it. */
+    noteVersion: async (runId: string) => {
+      const [found] = await tx.$queryRaw<Array<{ version: number | null }>>`
+        SELECT max(n."revision") AS "version" FROM "run" r
+        JOIN "conversation" c ON c."workspace_id" = r."workspace_id" AND c."id" = r."conversation_id"
+        JOIN "person_note" n
+          ON n."workspace_id" = r."workspace_id" AND n."agent_id" = c."agent_id"
+          AND n."user_id" = r."for_id"
+        WHERE r."workspace_id" = ${workspaceId}::uuid AND r."id" = ${runId}::uuid`;
+      return found?.version ?? null;
+    },
+
     /** Also includes finished callers whose tasks are still open. */
     openWith: async (agentId: string): Promise<Array<RunKey>> => {
       const runs = await tx.run.findMany({
@@ -500,36 +512,23 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
     },
 
     /**
-     * Takes every word about the notes on a person out of what agents did for them, in all threads
-     * that whoever acts can see. Needs the lock on the note, or the workspace for itself.
+     * Takes every word about the notes on whoever acts out of what agents did for them, or one agent.
+     * It reaches the threads that they can no longer open too. Needs the lock on the note, or the
+     * workspace for itself.
      */
-    clearNotes: async (personId: string, agentId?: string) => {
-      const call = [{ content: [{ type: "tool-call", toolName: REMEMBER }] }];
+    clearNotes: async (agentId: string | null) => {
       const rows = await tx.$queryRaw<
         Array<{ conversationId: string; position: number; kind: string; content: unknown }>
       >`
-        SELECT e."conversation_id" AS "conversationId", e."position", e."kind", e."content"
-        FROM "event" e
-        JOIN "run" r ON r."workspace_id" = e."workspace_id" AND r."id" = e."run_id"
-        JOIN "conversation" c ON c."workspace_id" = e."workspace_id" AND c."id" = e."conversation_id"
-        WHERE e."workspace_id" = ${workspaceId}::uuid AND r."for_id" = ${personId}::uuid
-          AND ${agentId ? Prisma.sql`c."agent_id" = ${agentId}::uuid` : Prisma.sql`c."agent_id" IS NOT NULL`}
-          AND CASE e."kind"
-            WHEN 'result' THEN e."content"->>'tool' = ${REMEMBER}
-            WHEN 'step' THEN e."content"->'note' <> 'null'
-              OR e."content"->'messages' @> ${JSON.stringify(call)}::jsonb
-            ELSE false END`;
+        SELECT "conversation_id" AS "conversationId", "position", "kind", "content"
+        FROM own_note_events(${agentId}::uuid)`;
       const cleared = rows.map(({ conversationId, position, ...stored }) => ({
         conversationId,
         position,
         content: withoutNote(readEvent(stored)).content,
       }));
       await tx.$executeRaw`
-        UPDATE "event" e SET "content" = it."content"
-        FROM jsonb_to_recordset(${JSON.stringify(cleared)}::jsonb)
-          AS it("conversationId" uuid, "position" int, "content" jsonb)
-        WHERE e."workspace_id" = ${workspaceId}::uuid
-          AND e."conversation_id" = it."conversationId" AND e."position" = it."position"`;
+        SELECT clear_own_note_events(${agentId}::uuid, ${JSON.stringify(cleared)}::jsonb)`;
     },
 
     /** The latest run. It stays as it is until the transaction ends. */
