@@ -17,7 +17,7 @@ export async function contactComputer(
   context: Dispatch,
   action: PageAction | ScreenAction | null,
   path: string,
-  receive: (response: Response) => Promise<Outcome>,
+  receive: (response: Response, home: Date) => Promise<Outcome>,
 ): Promise<Outcome | null> {
   const { host, thread } = placeIn(context);
   const place = placeOf(thread);
@@ -30,6 +30,7 @@ export async function contactComputer(
     return null;
   }
   let answer: Response;
+  let home = computer.home;
   if (!action || action.action === "read" || action.action === "look") {
     const reached = await reach(
       host,
@@ -41,6 +42,7 @@ export async function contactComputer(
       return failed(whyOffText(reached.off));
     }
     answer = reached.answer;
+    home = reached.computer.home;
   } else {
     answer = await sendTo(host, computer, "POST", path, { json: action, signal });
     if (isNobody(answer)) {
@@ -48,7 +50,7 @@ export async function contactComputer(
       return failed("The computer went to sleep. Nothing happened. Open the page again.");
     }
   }
-  return answer.ok ? receive(answer) : failed(await refusalIn(answer));
+  return answer.ok ? receive(answer, home) : failed(await refusalIn(answer));
 }
 
 function site(url: string) {

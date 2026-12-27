@@ -18,6 +18,7 @@ import { peopleTools } from "./people.ts";
 import { skillTools } from "./skills.ts";
 import { threadTools } from "./threads.ts";
 import type { Outside, RunContext, ToolSpec, Write } from "./tool.ts";
+import { screenTools } from "./screen.ts";
 import { writingTools } from "./writing.ts";
 
 /** Tools that come from one place and share the rule that holds until an editor chooses another. */
@@ -37,7 +38,7 @@ export function registerFamily({ rule, tools: own }: Family) {
   }
 }
 
-const onComputer = { ...computerTools, ...browserTools };
+const onComputer = { ...computerTools, ...browserTools, ...screenTools };
 
 registerFamily({
   rule: "on",

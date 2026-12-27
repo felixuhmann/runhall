@@ -570,6 +570,9 @@ it("lets only editors change tools, one at a time, and never asks before reading
     ["browser_open", "on"],
     ["browser_read", "on"],
     ["browser_act", "on"],
+    ["browser_look", "on"],
+    ["screen_look", "on"],
+    ["screen_act", "on"],
   ]);
   for (const [tool, rule] of [
     ["read_page", "ask"],

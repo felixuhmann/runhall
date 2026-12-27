@@ -23,6 +23,7 @@ import {
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { use, useState } from "react";
+import { SentFiles } from "./files";
 import { Whole } from "@/components/chat/request-content";
 import { TaskContext } from "@/components/chat/task-group";
 import { Link } from "react-router";
@@ -368,6 +369,9 @@ function ChangeLine({
 }) {
   const { me, workspace } = useShell();
   const conversation = use(TaskContext)?.conversation;
+  if (change.kind === "picture") {
+    return <SentFiles files={[change.file]} isMine={false} />;
+  }
   if (change.kind === "browser") {
     return (
       <Opens icon={Monitor} label={change.title}>

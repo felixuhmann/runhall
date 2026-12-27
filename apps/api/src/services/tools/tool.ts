@@ -26,6 +26,7 @@ export interface RunContext {
   serverSkills: Array<ServerSkill>;
   serverAccess: ServerAccess;
   signal: AbortSignal;
+  readsPictures: boolean;
 }
 
 export interface Call extends RunContext {

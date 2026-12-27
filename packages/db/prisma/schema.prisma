@@ -498,6 +498,7 @@ model Model {
   contextWindow Int?    @map("context_window")
   /// Whether its test came back with a charge.
   reportsCost   Boolean @default(false) @map("reports_cost")
+  readsPictures Boolean @default(false) @map("reads_pictures")
 
   connection ModelConnection @relation(fields: [workspaceId, connectionId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
   askedBy    AskModel[]

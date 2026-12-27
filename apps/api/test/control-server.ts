@@ -60,6 +60,9 @@ export async function controlServer() {
         { idleSeconds: 0, homeBytes: null, viewers: 0, downloads: 0, driver: null, running: 0 },
       ];
     }
+    if (url.pathname.endsWith("/picture") || url.pathname.endsWith("/screen")) {
+      return [200, Buffer.from("picture-" + url.pathname.split("/").at(-1))];
+    }
     if (kind === "threads" && url.pathname.endsWith("/page")) {
       const action = pageAction.parse(JSON.parse(body.toString()));
       pages.push(action);
@@ -203,9 +206,13 @@ export async function controlServer() {
 export type ControlServer = Awaited<ReturnType<typeof controlServer>>;
 
 /** A private agent that follows scripts, and its computer, which is awake. */
-export async function agentWithComputer(owner: Person, computer: { port: number }) {
+export async function agentWithComputer(
+  owner: Person,
+  computer: { port: number },
+  name = "follows",
+) {
   const workspaceId = await found(owner);
-  const model = await pickModel(owner, workspaceId, "follows");
+  const model = await pickModel(owner, workspaceId, name);
   const agentId = randomUUID();
   await owner.ask(
     endpoints.createAgent,

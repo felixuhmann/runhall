@@ -30,6 +30,7 @@ import {
   Item,
   ItemActions,
   ItemContent,
+  ItemDescription,
   ItemGroup,
   ItemMedia,
   ItemTitle,
@@ -305,8 +306,14 @@ function ConnectionCard({
       {models.length > 0 ? (
         <CardContent>
           <ItemGroup>
-            {models.map(({ name: model }) => (
-              <ModelRow key={model} target={target} model={model} isAsked={asked === model} />
+            {models.map(({ name: model, readsPictures }) => (
+              <ModelRow
+                key={model}
+                target={target}
+                model={model}
+                readsPictures={readsPictures}
+                isAsked={asked === model}
+              />
             ))}
           </ItemGroup>
         </CardContent>
@@ -339,10 +346,12 @@ function ModelRow({
   target,
   model,
   isAsked,
+  readsPictures,
 }: {
   target: { workspaceId: string; connectionId: string };
   model: string;
   isAsked: boolean;
+  readsPictures: boolean;
 }) {
   const [isRemoving, setIsRemoving] = useState(false);
   const remove = useChange(target.workspaceId, () =>
@@ -355,6 +364,11 @@ function ModelRow({
       </ItemMedia>
       <ItemContent className="min-w-0">
         <ItemTitle className="wrap-anywhere">{model}</ItemTitle>
+        <ItemDescription>
+          {readsPictures
+            ? "Can see pictures and use the desktop."
+            : "Can read page text. Picture and desktop tools are unavailable."}
+        </ItemDescription>
       </ItemContent>
       <ItemActions>
         {isAsked ? <Badge variant="secondary">Default</Badge> : null}

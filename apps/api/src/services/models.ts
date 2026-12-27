@@ -29,7 +29,11 @@ type ConnectionRow = NonNullable<Awaited<ReturnType<WorkspaceRecords["models"]["
 const toConnection = ({ sealedKey, models, ...connection }: ConnectionRow): ModelConnection => ({
   ...connection,
   hasKey: sealedKey !== null,
-  models: models.map(({ name, reportsCost }) => ({ name, reportsCost })),
+  models: models.map(({ name, reportsCost, readsPictures }) => ({
+    name,
+    reportsCost,
+    readsPictures,
+  })),
 });
 
 const describe = ({ id, name, address, models }: ConnectionRow) => ({
@@ -335,6 +339,7 @@ export interface ModelInUse {
   picked: AskModel;
   model: LanguageModel;
   contextWindow: number | null;
+  readsPictures: boolean;
   /** How long it may send nothing, in milliseconds. */
   silence: number;
 }
@@ -372,6 +377,7 @@ export async function openModel(
       picked,
       model: languageModel(modelFetch, { address, key }, picked.model),
       contextWindow: found.contextWindow,
+      readsPictures: found.readsPictures,
       silence: privateModelOrigins.includes(new URL(address).origin)
         ? limits.privateSilence
         : limits.silence,

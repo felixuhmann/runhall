@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import type { ModelFailure } from "@company/shared";
@@ -68,12 +69,41 @@ function explainFailure(error: unknown): Omit<ModelFailure, "model"> {
   }
 }
 
+/** Some endpoints accept pictures but silently drop them. The code only appears in the pixels. */
+async function readsPictures(
+  modelFetch: ModelFetch,
+  endpoint: ModelEndpoint,
+  model: string,
+  signal: AbortSignal,
+) {
+  const image = await readFile(new URL("./read-code.png", import.meta.url));
+  const reply = streamText({
+    model: languageModel(modelFetch, endpoint, model),
+    messages: [
+      {
+        role: "user",
+        content: [
+          { type: "text", text: "Read the code in this picture. Reply with just the code." },
+          { type: "file", data: image, mediaType: "image/png" },
+        ],
+      },
+    ],
+    abortSignal: signal,
+    maxRetries: 0,
+    maxOutputTokens: 100,
+    onError: () => undefined,
+  });
+  const result = await reply.text;
+  return result.replaceAll(/\s/gu, "").toUpperCase() === "RIVER27";
+}
+
 async function testModel(
   modelFetch: ModelFetch,
   endpoint: ModelEndpoint,
   model: string,
-): Promise<{ failure: ModelFailure } | { reportsCost: boolean }> {
+): Promise<{ failure: ModelFailure } | { reportsCost: boolean; readsPictures: boolean }> {
   const fail = (failure: Omit<ModelFailure, "model">) => ({ failure: { model, ...failure } });
+  const signal = AbortSignal.timeout(TEST_TIMEOUT);
   const codeWord = randomUUID().slice(0, 8);
   let isToolUsed = false;
   let text = "";
@@ -93,7 +123,7 @@ async function testModel(
     toolChoice: "auto",
     stopWhen: isStepCount(2),
     maxRetries: 0,
-    abortSignal: AbortSignal.timeout(TEST_TIMEOUT),
+    abortSignal: signal,
     // By default the SDK prints errors, which hold the request.
     onError: () => undefined,
   });
@@ -120,7 +150,10 @@ async function testModel(
     return fail({ reason: "no_answer" });
   }
   const { usage: used } = await reply.finalStep;
-  return { reportsCost: reportedCost(used.raw) !== null };
+  return {
+    reportsCost: reportedCost(used.raw) !== null,
+    readsPictures: await readsPictures(modelFetch, endpoint, model, signal).catch(() => false),
+  };
 }
 
 const usage = z.object({
@@ -218,8 +251,7 @@ export async function testEndpoint(
     if ("failure" in result) {
       return { failure: result.failure };
     }
-    const { name, reportsCost } = result;
-    models.push({ name, reportsCost, contextWindow: windows.get(name) ?? null });
+    models.push({ ...result, contextWindow: windows.get(result.name) ?? null });
   }
   return { models };
 }

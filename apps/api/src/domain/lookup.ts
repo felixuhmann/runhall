@@ -285,7 +285,7 @@ export function changeBy({ tool, output }: { tool: string; output: unknown }): C
   }
   if (tool.startsWith("browser_") || tool.startsWith("screen_")) {
     const shown = z.object({ shown: change }).safeParse(output).data?.shown;
-    return shown?.kind === "browser" ? shown : null;
+    return shown?.kind === "browser" || shown?.kind === "picture" ? shown : null;
   }
   if (isConnected(tool)) {
     return (

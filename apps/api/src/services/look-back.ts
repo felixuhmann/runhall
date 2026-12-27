@@ -124,6 +124,7 @@ async function look({
       loads,
       serverSkills: [],
       serverAccess: new Map(),
+      readsPictures: false,
       signal,
     };
     const kept = withoutOldReasoning(last.saved, { runId, model: ask.picked });

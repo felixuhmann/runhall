@@ -821,3 +821,41 @@ describe.concurrent("the browser in a run", () => {
     ]);
   });
 });
+
+it("sends a picture only to the next model step and saves bytes only in thread files", async () => {
+  const { workspaceId, ask, computer } = await office();
+  const target = await ask(
+    [{ name: "browser_look", input: {} }],
+    [{ name: "screen_look", input: { area: null } }],
+    [{ name: "screen_act", input: { action: "press", keys: "Return" } }],
+    [run("echo done with pictures")],
+  );
+  const changes = await changesOf(target);
+  expect(changes.map((it) => it.kind)).toEqual(["picture", "picture", "picture", "command"]);
+  const { log, files } = await stored(workspaceId);
+  expect(files).toHaveLength(3);
+  const bytes = Buffer.from("picture-picture").toString("base64");
+  expect(JSON.stringify(log)).not.toContain(bytes);
+  const messages = requestsAbout("echo done with pictures").map(({ body }) => JSON.stringify(body));
+  expect(messages.filter((it) => it.includes(bytes))).toHaveLength(1);
+  expect(messages.at(-1)).not.toContain("image_url");
+  expect(
+    computer.asked.filter((it) => it.includes("/screen?thread=" + target.conversationId)),
+  ).toHaveLength(2);
+});
+
+it("a text model has the browser but no picture or desktop actions", async () => {
+  const computer = await controlServer();
+  const { workspaceId, agentId } = await agentWithComputer(mira, computer, "follows-thinking");
+  const question = "Show tools. " + randomUUID();
+  await untilRun(mira, await askNew(mira, workspaceId, question, agentId), "complete");
+  const request = requestsAbout(question).at(-1)?.body;
+  const offered = z
+    .object({ tools: z.array(z.object({ function: z.object({ name: z.string() }) })) })
+    .parse(request)
+    .tools.map(({ function: fn }) => fn.name);
+  expect(offered).toContain("browser_read");
+  for (const name of ["browser_look", "screen_look", "screen_act"]) {
+    expect(offered).not.toContain(name);
+  }
+});

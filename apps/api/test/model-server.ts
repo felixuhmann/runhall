@@ -297,7 +297,9 @@ function follow(request: ChatRequest, isThinking: boolean): Reply {
   if (isSummarizing(request)) {
     return say("Summary so far.");
   }
-  const asked = messages.findLastIndex(({ role }) => role === "user");
+  const asked = messages.findLastIndex(
+    ({ role, content }) => role === "user" && typeof content === "string",
+  );
   const text = String(messages[asked]?.content);
   if (text.includes("Too long") && !JSON.stringify(messages).includes("Summary so far.")) {
     return failure(400, "prompt is too long");
@@ -639,6 +641,13 @@ function answer(input: unknown, authorization = ""): Reply {
   const request = chatRequest.parse(input);
   const { messages, tools } = request;
   const last = messages.at(-1);
+  if (
+    messages.length === 1 &&
+    Array.isArray(last?.content) &&
+    JSON.stringify(last.content).includes("data:image/png;base64,")
+  ) {
+    return request.model === "follows" ? say("RIVER27") : failure(400, "Pictures are unsupported");
+  }
   const [tool] = tools;
   const withTool = (reply: (result: string) => string) =>
     last?.role === "tool" || !tool

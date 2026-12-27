@@ -267,6 +267,7 @@ export const modelConnection = z.object({
       name: z.string(),
       /** Whether its endpoint says what a request costs. */
       reportsCost: z.boolean(),
+      readsPictures: z.boolean(),
     }),
   ),
 });
@@ -559,6 +560,7 @@ export type AwaitedCommand = z.infer<typeof awaitedCommand>;
 export const change = z.discriminatedUnion("kind", [
   connectedChange,
   z.object({ kind: z.literal("browser"), title: z.string() }),
+  z.object({ kind: z.literal("picture"), file: threadFile }),
   /** `page` is null when nothing was saved. */
   z.object({
     kind: z.literal("page"),
