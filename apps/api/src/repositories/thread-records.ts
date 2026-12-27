@@ -38,14 +38,20 @@ export type ThreadRow = {
 /** Not that of the transaction, which may have waited long for the lock. Cut like the columns. */
 const NOW = Prisma.sql`date_trunc('milliseconds', clock_timestamp())`;
 
+/** One moment for a whole query, so that a snooze that ends meanwhile is over everywhere or nowhere. */
+const READ_AT = Prisma.sql`statement_timestamp()`;
+
 /** Since when the thread `c` is quiet. The end of a snooze counts like something that happened. */
-const QUIET_SINCE = Prisma.sql`
-  greatest(c."active_at", CASE WHEN c."snoozed_until" <= clock_timestamp() THEN c."snoozed_until" END)`;
+const quietSince = (now: Prisma.Sql) => Prisma.sql`
+  greatest(c."active_at", CASE WHEN c."snoozed_until" <= ${now} THEN c."snoozed_until" END)`;
 
 /** From when on the thread `c` is settled: since someone settled it, or after seven quiet days. */
-export const SETTLES_AT = Prisma.sql`
+const settlesAt = (now: Prisma.Sql) => Prisma.sql`
   CASE WHEN c."put_aside_at" IS NOT NULL AND c."snoozed_until" IS NULL THEN c."put_aside_at"
-    ELSE ${QUIET_SINCE} + interval '7 days' END`;
+    ELSE ${quietSince(now)} + interval '7 days' END`;
+export const SETTLES_AT = settlesAt(READ_AT);
+/** For a change, which may have waited for the thread since it began. */
+const SETTLES_NOW = settlesAt(NOW);
 
 /** What keeps each thread `c` active, so a settled one never works or waits. */
 const HELD = Prisma.sql`
@@ -60,8 +66,8 @@ const HELD = Prisma.sql`
  */
 const PLACE = Prisma.sql`
   CASE
-    WHEN c."snoozed_until" > clock_timestamp() THEN 'snoozed'
-    WHEN ${SETTLES_AT} <= clock_timestamp() AND held."thread" IS NULL THEN 'settled'
+    WHEN c."snoozed_until" > ${READ_AT} THEN 'snoozed'
+    WHEN ${SETTLES_AT} <= ${READ_AT} AND held."thread" IS NULL THEN 'settled'
     ELSE 'active'
   END`;
 
@@ -77,7 +83,7 @@ const LAST = Prisma.sql`
       AND e."kind" NOT IN ('learned', 'undone')
     ORDER BY e."position" DESC LIMIT 1
   ) last ON true`;
-const AT = Prisma.sql`greatest(last."created_at", ${QUIET_SINCE})`;
+const AT = Prisma.sql`greatest(last."created_at", ${quietSince(READ_AT)})`;
 
 /** The threads that match, each with its place. The run has a limit for the same reason as `LAST`. */
 export const threadsWhere = (which: Prisma.Sql) => Prisma.sql`
@@ -221,7 +227,7 @@ export function threadRecords(tx: Transaction, workspaceId: string) {
     stir: async (conversationId: string) => {
       await tx.$executeRaw`
         UPDATE "conversation" c SET "active_at" = ${NOW}, "revision" = "revision" + 1
-        WHERE ${isThread(conversationId)} AND ${SETTLES_AT} > clock_timestamp()`;
+        WHERE ${isThread(conversationId)} AND ${SETTLES_NOW} > ${NOW}`;
     },
 
     /**
@@ -233,7 +239,7 @@ export function threadRecords(tx: Transaction, workspaceId: string) {
         UPDATE "conversation" c SET "active_at" = ${NOW}, "revision" = "revision" + 1
         FROM "run" r
         WHERE ${isThread(conversationId)} AND r."workspace_id" = c."workspace_id" AND r."id" = ${runId}::uuid
-          AND NOT (${SETTLES_AT} <= clock_timestamp() AND r."created_at" >= ${SETTLES_AT})`;
+          AND NOT (${SETTLES_NOW} <= ${NOW} AND r."created_at" >= ${SETTLES_NOW})`;
     },
 
     /** Takes back a Settle that waited for the end of work which someone stops. */
@@ -247,7 +253,7 @@ export function threadRecords(tx: Transaction, workspaceId: string) {
     putAside: async (conversationId: string, by: string, snoozedUntil: Date | null) => {
       await tx.$executeRaw`
         UPDATE "conversation" c
-        SET "news_until" = news_done(c), "active_at" = ${QUIET_SINCE}, "put_aside_at" = ${NOW}, "put_aside_by" = ${by}::uuid,
+        SET "news_until" = news_done(c), "active_at" = ${quietSince(NOW)}, "put_aside_at" = ${NOW}, "put_aside_by" = ${by}::uuid,
           "snoozed_until" = ${snoozedUntil?.toISOString() ?? null}::timestamptz, "revision" = "revision" + 1
         WHERE ${isThread(conversationId)}`;
     },

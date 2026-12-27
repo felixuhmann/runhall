@@ -26,6 +26,7 @@ import {
 import type { Person, Target } from "./harness.ts";
 import {
   ago,
+  cloned,
   HOUR,
   inTime,
   listOf,
@@ -512,6 +513,29 @@ describe("where a thread stands", () => {
       snoozed: 0,
       settled: 1,
     });
+  });
+
+  it("is the same in the whole answer when snoozes end while it is read", async () => {
+    const at = await team();
+    const target = await finished(mira, at);
+    await organize(mira, target, { action: "snooze", until: inTime(DAY) });
+    await cloned(target, 299);
+    for (let round = 0; round < 10; round += 1) {
+      // One ends in every half millisecond, also while the database reads them.
+      await unrestricted(
+        (tx) => tx.$executeRaw`
+          UPDATE "conversation" c SET "snoozed_until" = clock_timestamp() + n * interval '0.5 ms'
+          FROM (SELECT "id", row_number() OVER () AS n FROM "conversation"
+            WHERE "workspace_id" = ${at.workspaceId}::uuid) numbered
+          WHERE c."workspace_id" = ${at.workspaceId}::uuid AND c."id" = numbered."id"`,
+      );
+      const { conversations, counts } = await listOf(mira, at, "snoozed");
+      expect(conversations.map(({ place }) => place.kind)).toEqual(
+        conversations.map(() => "snoozed"),
+      );
+      expect(conversations).toHaveLength(Math.min(20, counts.snoozed));
+      expect(counts.active + counts.snoozed).toBe(300);
+    }
   });
 
   it("keeps the pages right while threads move between the lists", async () => {
