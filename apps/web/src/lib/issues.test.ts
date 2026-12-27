@@ -6,7 +6,9 @@ import {
   describeLeaving,
   formatDay,
   groupsIn,
+  linkedIssue,
   mergeIssues,
+  pastedIssue,
   placeIn,
   sinceOf,
 } from "./issues.ts";
@@ -167,4 +169,31 @@ it("says who changed the same property last", () => {
   expect(describeConflict("due", activity)).toBe(
     "Kim removed the due day. Your change was not saved.",
   );
+});
+
+describe("a link to an issue", () => {
+  it("holds its number", () => {
+    expect(linkedIssue("issue:12")).toBe(12);
+    for (const other of ["issue:0", "issue:FOR-12", "issue:12/x", "page:12", "https://a.example"]) {
+      expect(linkedIssue(other)).toBeUndefined();
+    }
+  });
+
+  it("comes from an address in this workspace, and from nothing else", () => {
+    const here = { origin: "https://run.example", pathname: "/w/forma/brain/1" };
+    for (const text of ["12", "12?view=all", "12/#comment"]) {
+      expect(pastedIssue(` https://run.example/w/forma/issues/${text}\n`, here)).toBe(12);
+    }
+    for (const text of [
+      "12",
+      "https://run.example/w/forma/issues",
+      "https://run.example/w/forma/issues/12 and more",
+      "See https://run.example/w/forma/issues/12",
+      "https://run.example/w/other/issues/12",
+      "https://other.example/w/forma/issues/12",
+      "https://run.example/w/forma/brain/12",
+    ]) {
+      expect(pastedIssue(text, here)).toBeUndefined();
+    }
+  });
 });

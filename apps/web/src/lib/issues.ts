@@ -53,6 +53,22 @@ export const issuesPath = (workspaceId: string, view: View | "trash" = "active")
 export const issuePath = (workspaceId: string, number: number, view: View = "active") =>
   `/w/${workspaceId}/issues/${number}${view === "active" ? "" : `?view=${view}`}`;
 
+const issueLink = /^issue:([1-9]\d{0,8})$/iu;
+/** The number of the issue a Markdown address points to, or undefined for any other address. */
+export const linkedIssue = (address: string) => {
+  const digits = issueLink.exec(address)?.[1];
+  return digits === undefined ? undefined : Number(digits);
+};
+
+/** The number when the whole text is the address of an issue in the workspace that is open. */
+export function pastedIssue(text: string, here: Pick<Location, "origin" | "pathname">) {
+  const [workspace = ""] = /^\/w\/[^/]+/u.exec(here.pathname) ?? [];
+  const [address, digits] = /^\S+\/issues\/([1-9]\d{0,8})\/?(?:[?#]\S*)?$/u.exec(text.trim()) ?? [];
+  return address?.startsWith(`${here.origin}${workspace}/issues/${digits}`)
+    ? Number(digits)
+    : undefined;
+}
+
 const STATUSES: ReadonlyArray<IssueStatus> = [
   "in_review",
   "in_progress",

@@ -5,9 +5,11 @@ import type { Components } from "react-markdown";
 import { Link } from "react-router";
 import remarkGfm from "remark-gfm";
 import { Boundary } from "@/components/boundary";
+import { IssueName } from "@/components/issues/issue-name";
 import { PageTitle } from "@/components/page-title";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { remarkCallouts } from "@/lib/callouts";
+import { issuePath, linkedIssue } from "@/lib/issues";
 import { isQuickToRender, limitDepth } from "@/lib/markdown-cost";
 import { isOutside, linkedPageId, pagePath } from "@/lib/pages";
 
@@ -26,6 +28,14 @@ const componentsFor = (workspaceId: string): Components => ({
       return (
         <Link to={pagePath(workspaceId, pageId)}>
           {children === href ? <PageTitle workspaceId={workspaceId} pageId={pageId} /> : children}
+        </Link>
+      );
+    }
+    const number = linkedIssue(href);
+    if (number !== undefined) {
+      return (
+        <Link to={issuePath(workspaceId, number, "all")}>
+          {children === href ? <IssueName number={number} /> : children}
         </Link>
       );
     }

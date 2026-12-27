@@ -1,0 +1,118 @@
+import { randomUUID } from "node:crypto";
+import { expect } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { endpoints } from "../packages/shared/src/index.ts";
+import { callApi, heading, test, workspaceIn } from "./person.ts";
+
+const textOf = (page: Page) => page.getByRole("textbox", { name: "Text", exact: true });
+const linkIn = (page: Page, name: string) => textOf(page).getByRole("link", { name });
+
+async function addIssue(page: Page, workspace: string, title: string, body = "") {
+  const { number } = await callApi(
+    page,
+    endpoints.createIssue,
+    { workspaceId: workspaceIn(workspace) },
+    {
+      id: randomUUID(),
+      title,
+      body,
+      status: "todo",
+      priority: "none",
+      assigneeId: null,
+      dueOn: null,
+    },
+  );
+  return number;
+}
+
+async function addPage(page: Page, workspace: string, title: string, body: string) {
+  const { id } = await callApi(
+    page,
+    endpoints.createPage,
+    { workspaceId: workspaceIn(workspace) },
+    { title, body, parentId: null, access: { kind: "everyone" } },
+  );
+  return `${workspace}/brain/${id}`;
+}
+
+/** Pastes plain words where the caret is. */
+const paste = (page: Page, words: string) =>
+  textOf(page).evaluate((box, text) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData("text/plain", text);
+    box.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true }));
+  }, words);
+
+async function openSearch(page: Page) {
+  await page.keyboard.press("ControlOrMeta+k");
+  await expect(page.getByPlaceholder("Search pages, issues and threads, or go to…")).toBeFocused();
+}
+
+for (const width of [1280, 390]) {
+  test(`search opens an issue by its number with the keyboard at ${width}px`, async ({
+    solo: { page, workspace },
+  }) => {
+    await addIssue(page, workspace, "The checkout is late", "The provider answers slowly.");
+    for (const title of ["Monday", "Tuesday", "Wednesday"]) {
+      await addPage(page, workspace, title, "We talked about FOR-1.");
+    }
+    await page.setViewportSize({ width, height: 820 });
+    await page.goto(workspace + "/inbox");
+    await expect(heading(page, "Inbox")).toBeVisible();
+    await openSearch(page);
+    const options = page.getByRole("option");
+    await page.keyboard.type("for-1");
+    await expect(options.first()).toContainText("FOR-1 The checkout is late");
+    await expect(options.first()).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("option", { name: /Monday/u })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    await page.keyboard.press("Enter");
+    await expect(heading(page, "FOR-1")).toBeVisible();
+
+    await openSearch(page);
+    await page.keyboard.type("provider");
+    await expect(page.getByRole("group", { name: "Issues" }).locator("mark")).toHaveText(
+      "provider",
+    );
+  });
+}
+
+test("a pasted address of an issue becomes a link that says how it stands now", async ({
+  team: { mira, ana, workspace },
+}) => {
+  const number = await addIssue(ana, workspace, "The checkout is late");
+  const target = { workspaceId: workspaceIn(workspace), number: String(number) };
+  await mira.goto(await addPage(mira, workspace, "Plan", "First:"));
+  const address = `${new URL(mira.url()).origin}${workspace}/issues/${number}?view=all`;
+  await textOf(mira).click();
+  await mira.keyboard.press("ControlOrMeta+End");
+  await mira.keyboard.type(" ");
+  await paste(mira, address);
+  await expect(linkIn(mira, "To do FOR-1 The checkout is late")).toBeVisible();
+  await mira.keyboard.press("ControlOrMeta+s");
+  await expect(mira.getByTitle("Saved", { exact: true })).toBeVisible();
+  await mira.reload();
+
+  // It follows what a teammate does, without a reload.
+  await callApi(ana, endpoints.saveIssueText, target, {
+    title: "The checkout was late",
+    body: "",
+    baseRevision: 1,
+  });
+  await callApi(ana, endpoints.changeIssue, target, {
+    property: "status",
+    from: "todo",
+    to: "done",
+  });
+  await expect(linkIn(mira, "Done FOR-1 The checkout was late")).toBeVisible();
+  await linkIn(mira, "Done FOR-1").click();
+  await expect(heading(mira, "FOR-1")).toBeVisible();
+
+  // The text of an issue takes one too, also while someone writes there.
+  const other = await addIssue(ana, workspace, "Tell the customers");
+  await textOf(mira).click();
+  await paste(mira, address.replace(`/issues/${number}`, `/issues/${other}`));
+  await expect(linkIn(mira, "To do FOR-2 Tell the customers")).toBeVisible();
+  await callApi(ana, endpoints.trashIssue, { ...target, number: String(other) }, null);
+  await expect(linkIn(mira, "An issue that is gone")).toBeVisible();
+});

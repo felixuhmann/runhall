@@ -5,25 +5,31 @@ import { ReactNodeViewRenderer, useEditor } from "@tiptap/react";
 import { useImperativeHandle, useRef } from "react";
 import type { Ref } from "react";
 import { useNavigate } from "react-router";
+import { issuePath, linkedIssue } from "@/lib/issues";
 import { isOutside, linkedPageId, pagePath } from "@/lib/pages";
 import { useShell } from "@/hooks/use-shell";
 import { readMarkdown, writeMarkdown } from "./markdown.ts";
-import { PageLinkView } from "./page-link.tsx";
+import { IssueLinkView, PageLinkView } from "./page-link.tsx";
 import { Paste } from "./paste.ts";
-import { PageLink, schemaExtensions } from "./schema.ts";
+import { IssueLink, PageLink, schemaExtensions } from "./schema.ts";
 import { Tables } from "./tables.ts";
 import { elementAt } from "./view.ts";
 
+const linkViews = new Map<AnyExtension, typeof PageLinkView>([
+  [PageLink, PageLinkView],
+  [IssueLink, IssueLinkView],
+]);
+
 const shared = [
-  ...schemaExtensions.map((extension) =>
-    extension === PageLink
-      ? PageLink.extend({
+  ...schemaExtensions.map((extension) => {
+    const view = linkViews.get(extension);
+    return view
+      ? extension.extend({
           // Its clicks go to the handlers of the text, like those on any other link.
-          addNodeView: () =>
-            ReactNodeViewRenderer(PageLinkView, { as: "span", stopEvent: () => false }),
+          addNodeView: () => ReactNodeViewRenderer(view, { as: "span", stopEvent: () => false }),
         })
-      : extension,
-  ),
+      : extension;
+  }),
   Tables,
   Paste,
   Selection.configure({ className: "kept-selection" }),
@@ -72,8 +78,11 @@ export function useTextEditor({
 
   const openLink = (href: string) => {
     const target = linkedPageId(href);
+    const number = linkedIssue(href);
     if (target) {
       void navigate(pagePath(workspace.id, target));
+    } else if (number !== undefined) {
+      void navigate(issuePath(workspace.id, number, "all"));
     } else if (isOutside(href)) {
       window.open(href, "_blank", "noopener,noreferrer");
     }
@@ -97,7 +106,7 @@ export function useTextEditor({
         mousedown: (view, event) => {
           const anchor = elementAt(event.target)?.closest("a");
           // Its words cannot be edited, so there is nowhere to put the caret.
-          const isWhole = anchor?.dataset.page !== undefined;
+          const isWhole = (anchor?.dataset.page ?? anchor?.dataset.issue) !== undefined;
           wasReading.current =
             Boolean(anchor) && (isWhole || !view.hasFocus() || event.metaKey || event.ctrlKey);
           if (wasReading.current) {
