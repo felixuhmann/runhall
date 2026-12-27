@@ -5,6 +5,7 @@ import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { z } from "zod";
 import { agentIn } from "./agent-work.ts";
 import {
+  holdAfter,
   addPage,
   askNew,
   found,
@@ -288,11 +289,14 @@ describe.concurrent("a run", () => {
   });
 
   it("keeps its version while the instructions change under it", async () => {
-    const { workspaceId, model } = await team("steps-4-every-300");
+    const { workspaceId, model } = await team("steps-4");
     const target = await create(mira, workspaceId, model);
     const question = `Steps ${workspaceId.slice(0, 8)}`;
+    const held = holdAfter(question, "step 1");
     const thread = await askNew(mira, workspaceId, question, target.agentId);
+    await held.entered;
     await edit(mira, target, { instructions: "Version two." });
+    held.release();
     await untilRun(mira, thread, "complete");
     const told = toldAbout(question);
     expect(told).toHaveLength(5);
@@ -328,14 +332,15 @@ describe.concurrent("losing an agent", () => {
   });
 
   it("stops the teammate’s work and hides the agent and its threads, until it is shared again", async () => {
-    const { workspaceId, model } = await team("steps-40-every-200");
+    const { workspaceId, model } = await team("steps-4");
     const target = await create(mira, workspaceId, model);
     await share(mira, target, alex);
-    const his = await askNew(alex, workspaceId, "Alex, long?", target.agentId);
-    const hers = await askNew(mira, workspaceId, "Mira, long?", target.agentId);
-    await expect
-      .poll(async () => (await read(alex, his)).events.length, { timeout: 45_000 })
-      .toBeGreaterThan(1);
+    const question = `Long ${workspaceId}?`;
+    const held = [holdAfter(question, "step 2"), holdAfter(question, "step 2")];
+    const his = await askNew(alex, workspaceId, question, target.agentId);
+    const hers = await askNew(mira, workspaceId, question, target.agentId);
+    await Promise.all(held.map(({ entered }) => entered));
+    expect((await read(alex, his)).events).toHaveLength(2);
 
     await expect(unshare(mira, target, alex)).resolves.toMatchObject({ status: 200 });
     for (const request of [
@@ -358,7 +363,7 @@ describe.concurrent("losing an agent", () => {
   });
 
   it("ends with the membership, and the agents a person made stay with the others", async () => {
-    const { workspaceId, owner, model } = await team("steps-40-every-200");
+    const { workspaceId, owner, model } = await team("silent");
     const target = await create(mira, workspaceId, model);
     await share(mira, target, alex);
     await askNew(mira, workspaceId, "Long?", target.agentId);
@@ -399,7 +404,7 @@ describe.concurrent("losing an agent", () => {
   });
 
   it("deletes everyone’s threads with it, and keeps the name of a deleted agent", async () => {
-    const { workspaceId, model } = await team("steps-40-every-200");
+    const { workspaceId, model } = await team("silent");
     const target = await create(mira, workspaceId, model);
     await share(mira, target, alex);
     const { id: pageId } = await addPage(mira, workspaceId);

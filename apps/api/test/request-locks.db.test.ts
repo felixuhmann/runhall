@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { endpoints } from "@company/shared";
 import { expect, it, vi } from "vite-plus/test";
-import { allow, calls, delegate, holdAnswer, jay, onlyCard, owner, team } from "./cards.ts";
-import { read, say, stop, stored, unrestricted, untilBlocked } from "./harness.ts";
+import { allow, calls, delegate, jay, onlyCard, owner, team } from "./cards.ts";
+import { holdAnswer, read, say, stop, stored, unrestricted, untilBlocked } from "./harness.ts";
 
 it("lets a call, a finished task, a rule, an agent, Stop and a removal take turns", async () => {
   const { ask, create, setRule, workspaceId } = await team();
@@ -12,15 +12,15 @@ it("lets a call, a finished task, a rule, an agent, Stop and a removal take turn
 
   // The thread and then its task have these words in their first request.
   const words = randomUUID();
-  const asking = await holdAnswer(words);
+  const asking = holdAnswer(words);
   const target = await ask(calls(delegate(words)));
   await asking.entered;
-  const task = await holdAnswer(words);
+  const task = holdAnswer(words);
   asking.release();
   try {
     await task.entered;
     await setRule("ask");
-    await say(owner, target, calls(delegate("Wait 60000", lawyer)));
+    await say(owner, target, calls(delegate("Wait forever", lawyer)));
     const card = await onlyCard(target);
 
     const changes = await unrestricted(async (tx) => {

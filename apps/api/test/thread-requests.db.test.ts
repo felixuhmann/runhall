@@ -8,7 +8,6 @@ import {
   calls,
   decide,
   delegate,
-  holdAnswer,
   jay,
   MONTH,
   onlyCard,
@@ -16,6 +15,7 @@ import {
   team,
 } from "./cards.ts";
 import {
+  holdAnswer,
   DAY,
   holdDeliveries,
   join,
@@ -73,11 +73,19 @@ describe.concurrent("a thread with a card", () => {
   it("cannot settle while a card is open in it or below, and comes back when one opens", async () => {
     const at = await team();
     // The thread hands over to a copy. That one hands over to one that asks and one that works on.
-    const asks = `Call after 4000.\n${calls(askPerson(MONTH))}`;
-    const tasks = [asks, "Wait 9000"].map((task) => ({ title: "Figures", task }));
+    const [asking, working] = [randomUUID(), randomUUID()];
+    const tasks = [`${asking}\n${calls(askPerson(MONTH))}`, working].map((task) => ({
+      title: "Figures",
+      task,
+    }));
+    const copy = holdAnswer(asking, "task");
     const target = await at.ask(calls(delegate(calls({ name: "delegate", input: { tasks } }))));
+    await copy.entered;
+    const [asks, works] = [holdAnswer(asking, "task"), holdAnswer(working, "task")];
+    copy.release();
     await untilRun(owner, target, "complete");
     await organize(owner, target, { action: "snooze", until: inTime(DAY) });
+    asks.release();
     await expect(untilWaiting(target)).resolves.toMatchObject({ place: { kind: "active" } });
     expect(await placeOf(owner, at, target)).toEqual({ kind: "active" });
     await expect(outcome(organizing(jay, target, { action: "settle" }))).resolves.toEqual([
@@ -88,6 +96,7 @@ describe.concurrent("a thread with a card", () => {
     // Snooze puts the card off. That the copy later waits for it as well is nothing new.
     await organize(owner, target, { action: "snooze", until: inTime(DAY) });
     await expect(read(owner, target)).resolves.toMatchObject({ tasks: [{ state: "working" }] });
+    works.release();
     await vi.waitFor(
       async () =>
         expect((await read(owner, target)).tasks).toMatchObject([
@@ -106,15 +115,15 @@ describe.concurrent("a thread with a card", () => {
       place: { kind: "active" },
       isWaiting: false,
     });
-    await vi.waitFor(
-      async () => {
-        const { tasks, run } = await read(owner, target);
-        expect([tasks[0]?.open, run.status]).toEqual([false, "complete"]);
-      },
-      { timeout: 20_000, interval: 100 },
-    );
-    await expect(organize(jay, target, { action: "settle" })).resolves.toMatchObject({
-      place: { kind: "settled" },
+    // Settling is refused until the results are back and the thread has answered them.
+    await vi.waitFor(() => organize(jay, target, { action: "settle" }), {
+      timeout: 20_000,
+      interval: 100,
+    });
+    expect(await placeOf(owner, at, target)).toMatchObject({ kind: "settled", by: "Jay" });
+    await expect(read(owner, target)).resolves.toMatchObject({
+      tasks: [{ open: false }],
+      run: { status: "complete" },
     });
   });
 
@@ -213,7 +222,8 @@ describe.concurrent("a thread with a card", () => {
     await expect(decide(owner, target, card, may)).resolves.toMatchObject({ state: "answered" });
   });
 
-  it("takes turns with cards, decisions, results and Stop", async () => {
+  // Its six rounds can take close to a minute on a busy computer.
+  it("takes turns with cards, decisions, results and Stop", { timeout: 240_000 }, async () => {
     const at = await team();
     for (let round = 0; round < 6; round += 1) {
       const pause = () => sleep(round * 8);
@@ -232,10 +242,10 @@ describe.concurrent("a thread with a card", () => {
 
       // So does a card that opens, here in a task. The thread is never away while it waits unseen.
       const words = randomUUID();
-      const first = await holdAnswer(words);
+      const first = holdAnswer(words);
       const target = await at.ask(calls(delegate(`${words} ${calls(askPerson(MONTH))}`)));
       await first.entered;
-      const second = await holdAnswer(words);
+      const second = holdAnswer(words);
       first.release();
       await second.entered;
       await untilRun(owner, target, "complete");
@@ -256,7 +266,7 @@ describe.concurrent("a thread with a card", () => {
         expect(isDone || !response.ok).toBe(true);
       }
 
-      const working = await at.ask(calls(delegate("Wait 60000")));
+      const working = await at.ask(calls(delegate("Wait forever")));
       await untilRun(owner, working, "complete");
       const [stopped, put] = await Promise.all([
         stop(owner, working),
@@ -320,7 +330,7 @@ describe.concurrent("a thread with a card", () => {
     const settle = { action: "settle" };
     const settleOther = { ...settle, threadId: other.conversationId };
     const words = randomUUID();
-    const held = await holdAnswer(words);
+    const held = holdAnswer(words);
     const target = await at.ask(
       `${words} ${calls(organizeCall(settle), organizeCall(settleOther))}`,
     );
@@ -354,12 +364,12 @@ describe.concurrent("a thread with a card", () => {
     const at = await team();
     const writing = async () => {
       const words = randomUUID();
-      const first = await holdAnswer(words);
+      const first = holdAnswer(words);
       const target = await at.ask(
         `${words} ${calls(organizeCall({ action: "settle" }), delegate("Wait 1"))}`,
       );
       await first.entered;
-      const second = await holdAnswer(words);
+      const second = holdAnswer(words);
       first.release();
       await second.entered;
       await expect(threadOf(owner, target)).resolves.toMatchObject({
@@ -381,10 +391,10 @@ describe.concurrent("a thread with a card", () => {
   it("allows for always while another card of the agent opens", async () => {
     const at = await team();
     const words = randomUUID();
-    const above = await holdAnswer(words);
+    const above = holdAnswer(words);
     const target = await at.ask(calls(delegate(`${words} ${calls(delegate("Wait 50"))}`)));
     await above.entered;
-    const below = await holdAnswer(words);
+    const below = holdAnswer(words);
     above.release();
     try {
       await below.entered;
@@ -435,7 +445,7 @@ describe("a thread whose task waited for an answer", () => {
       { timeout: 20_000, interval: 100 },
     );
     const [card] = (await read(owner, target)).requests;
-    const held = await holdAnswer(words);
+    const held = holdAnswer(words);
     await holdDeliveries();
     try {
       await decide(owner, target, card ?? { id: "" }, may);

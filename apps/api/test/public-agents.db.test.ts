@@ -5,6 +5,7 @@ import type { AgentRoles, AskModel, CreateAgentInput } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
 import {
+  holdAfter,
   addPage,
   found,
   jobsOf,
@@ -327,14 +328,16 @@ describe.concurrent("a public agent", () => {
   });
 
   it("puts what two people write at once into one run, with their names, in one order", async () => {
-    const { workspaceId, owner, finance, model } = await team("steps-2-every-200");
+    const { workspaceId, owner, finance, model } = await team("steps-2");
     const target = await create(owner, workspaceId, model, { reads: [finance] });
-    const tag = workspaceId.slice(0, 6);
+    const tag = workspaceId;
     const thread = await start(jay, target, `First ${tag}`, true);
     await untilRun(jay, thread, "complete");
 
     const [hers, his] = [`From Mira ${tag}`, `From Jay ${tag}`];
+    const held = holdAfter(tag, "Done");
     await Promise.all([say(owner, thread, hers), say(jay, thread, his)]);
+    held.release();
     const seen = await untilRun(owner, thread, "complete");
     expect(await read(jay, thread)).toEqual(seen);
     const { runs } = await stored(workspaceId);
@@ -580,13 +583,18 @@ describe.concurrent("a public agent", () => {
 
 describe.concurrent("a run of a public agent", () => {
   it("goes on as the agent when the person who began it loses the role", async () => {
-    const { workspaceId, owner, finance, model } = await team("steps-4-every-200");
+    const { workspaceId, owner, finance, model } = await team("steps-4");
     const target = await create(owner, workspaceId, model, { reads: [finance] });
-    const shared = await start(jay, target, "Shared and long?", true);
-    const alone = await start(jay, target, "Alone and long?", false);
+    const [first, second] = ["step 1", "step 3"].map((it) =>
+      holdAfter(`Shared ${workspaceId}`, it),
+    );
+    const apart = holdAfter(`Alone ${workspaceId}`, "step 3");
+    const shared = await start(jay, target, `Shared ${workspaceId}`, true);
+    const alone = await start(jay, target, `Alone ${workspaceId}`, false);
     const seen = [];
     for await (const { run } of follow(jay, shared)) {
       seen.push(run.status);
+      first?.release();
       if (seen.length === 2) {
         await saveRole(owner, workspaceId, finance, "Finance", []);
       }
@@ -597,6 +605,8 @@ describe.concurrent("a run of a public agent", () => {
     await expect(outcome(jay.call(endpoints.conversation, alone, null))).resolves.toEqual(
       problem(404, "not_found"),
     );
+    second?.release();
+    apart.release();
 
     await expect(untilRun(owner, shared, "complete")).resolves.toMatchObject({
       names: { [jay.id]: "Jay" },
@@ -607,10 +617,12 @@ describe.concurrent("a run of a public agent", () => {
   });
 
   it("finishes when its person leaves, and their Only me thread goes with them", async () => {
-    const { workspaceId, owner, finance, model } = await team("steps-4-every-200");
+    const { workspaceId, owner, finance, model } = await team("steps-4");
     const target = await create(owner, workspaceId, model, { reads: [finance] });
-    const shared = await start(jay, target, "Shared and long?", true);
-    const alone = await start(jay, target, "Alone and long?", false);
+    const held = holdAfter(`Shared ${workspaceId}`, "step 2");
+    holdAfter(`Alone ${workspaceId}`, "step 2");
+    const shared = await start(jay, target, `Shared ${workspaceId}`, true);
+    const alone = await start(jay, target, `Alone ${workspaceId}`, false);
     let running = false;
     for await (const { events, run } of follow(jay, shared)) {
       if (events.some((event) => event.position > 1)) {
@@ -620,6 +632,7 @@ describe.concurrent("a run of a public agent", () => {
       }
     }
     expect(running).toBe(true);
+    held.release();
     const { conversations } = await stored(workspaceId);
     expect(conversations.map(({ id }) => id)).toEqual([shared.conversationId]);
     await expect(untilRun(owner, shared, "complete")).resolves.toMatchObject({
@@ -638,7 +651,7 @@ describe.concurrent("a run of a public agent", () => {
   });
 
   it("no longer finds a page once the agent has lost the role that opened it", async () => {
-    const { workspaceId, owner, finance, model } = await team("steps-5-every-300");
+    const { workspaceId, owner, finance, model } = await team("steps-5");
     const target = await create(owner, workspaceId, model, { reads: [finance] });
     const page = await addPage(owner, workspaceId, {
       title: "Every step",
@@ -646,18 +659,15 @@ describe.concurrent("a run of a public agent", () => {
       access: { kind: "selected", readerIds: [], roleIds: [finance] },
     });
     const question = `Which steps ${workspaceId}?`;
+    const held = holdAfter(question, "step 2");
     const thread = await start(jay, target, question, true);
-    await vi.waitFor(
-      () => {
-        expect(requestsAbout(question).length).toBeGreaterThanOrEqual(2);
-      },
-      { timeout: 30_000, interval: 5 },
-    );
+    await held.entered;
     // Kim is an admin without Finance, and gives the agent no role at all.
     await kim.ask(endpoints.setAgentRoles, target, {
       ...NO_ROLES,
       base: { reads: [finance], edits: [] },
     });
+    held.release();
     await untilRun(jay, thread, "complete");
     const results = sentAbout(question)
       .at(-1)
@@ -700,13 +710,13 @@ describe.concurrent("a run of a public agent", () => {
   });
 
   it("ends a stream soon after its reader signed out, also while the model says nothing", async () => {
-    const { workspaceId, owner, model } = await team("steps-2-every-8000");
+    const { workspaceId, owner, model } = await team("silent");
     const target = await create(owner, workspaceId, model);
     const thread = await start(owner, target, `Slowly ${workspaceId}`, true);
     let signedOut = 0;
     for await (const { run } of follow(owner, thread)) {
       if (run.status === "running" && signedOut === 0) {
-        // The model takes eight seconds for its first word, so nothing changes from here on.
+        // The model never says a word, so nothing changes from here on.
         await sleep(1500);
         await owner.send("POST", "/api/auth/sign-out", {});
         signedOut = Date.now();

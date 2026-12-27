@@ -9,6 +9,7 @@ import {
   askNew,
   browser,
   found,
+  holdAfter,
   invite,
   inviteToken,
   jobsOf,
@@ -256,8 +257,11 @@ describe.concurrent("asking", () => {
   });
 
   it("needs a model, and keeps what was asked before it went", async () => {
-    const workspaceId = await team("steps-20-every-200");
-    const target = await askNew(member, workspaceId, "How long?");
+    const workspaceId = await team("steps-2");
+    const question = "How long is " + workspaceId;
+    const held = holdAfter(question, "step 1");
+    const target = await askNew(member, workspaceId, question);
+    await held.entered;
     const [connection] = (await owner.ask(endpoints.modelSettings, { workspaceId }, null))
       .connections;
     await owner.ask(
@@ -265,11 +269,12 @@ describe.concurrent("asking", () => {
       { workspaceId, connectionId: connection?.id ?? "" },
       null,
     );
+    held.release();
     const { run } = await untilRun(member, target, "paused");
     expect(run.reason).toBe("model_removed");
 
     await expect(
-      member.ask(endpoints.ask, target, { agentId: null, shared: false, question: "How long?" }),
+      member.ask(endpoints.ask, target, { agentId: null, shared: false, question }),
     ).resolves.toMatchObject({ run });
     const other = { workspaceId, conversationId: randomUUID() };
     await expect(
@@ -284,7 +289,9 @@ describe.concurrent("asking", () => {
 describe.concurrent("leaving and returning", () => {
   it("goes on without the browser and resumes after the last event it saw", async () => {
     const workspaceId = await team("steps-8-every-150");
-    const target = await askNew(member, workspaceId, "What did I miss?");
+    const question = "What did I miss in " + workspaceId;
+    const held = holdAfter(question, "step 4");
+    const target = await askNew(member, workspaceId, question);
 
     const seen: Conversation["events"] = [];
     let lastEventId = "";
@@ -300,6 +307,7 @@ describe.concurrent("leaving and returning", () => {
     const { email } = member;
     await returned.send("POST", "/api/auth/sign-in/email", { email, password: PASSWORD });
     expect((await read(returned, target)).run.status).toBe("running");
+    held.release();
     const later = [];
     for await (const { conversation } of follow(returned, target, lastEventId)) {
       later.push(...conversation.events);
@@ -316,12 +324,23 @@ describe.concurrent("leaving and returning", () => {
     const workspaceId = await team("slow-researcher");
     const drafts: Array<string> = [];
     const events = [];
-    const target = await askNew(member, workspaceId, "What is slow?");
+    const question = "What is slow in " + workspaceId;
+    // The model goes on once each part was seen, so none of them can be missed.
+    const held = ["Thought 2.", "Thought 4.", "Thought 6."].map((until) => ({
+      until,
+      ...holdAfter(question, until),
+    }));
+    const target = await askNew(member, workspaceId, question);
     for await (const { conversation } of follow(member, target)) {
       events.push(...conversation.events);
       const text = conversation.run.draft?.text;
       if (text && text !== drafts.at(-1) && drafts.push(text) === 3) {
         await stop(member, target);
+      }
+      for (const { until, release } of held) {
+        if (text?.includes(until)) {
+          release();
+        }
       }
     }
     expect(drafts.length).toBeGreaterThanOrEqual(3);
@@ -335,12 +354,15 @@ describe.concurrent("leaving and returning", () => {
   it("ends the stream and the run when the person leaves the workspace", async () => {
     const workspaceId = await team("steps-100-every-150");
     const question = "Am I still here " + workspaceId;
+    const [first, second] = ["step 1", "step 3"].map((step) => holdAfter(question, step));
     const target = await askNew(member, workspaceId, question);
     let updates = 0;
     for await (const _ of follow(member, target)) {
       updates += 1;
+      first?.release();
       if (updates === 2) {
         await owner.ask(endpoints.removeMember, { workspaceId, userId: member.id }, null);
+        second?.release();
       }
     }
     await expect(outcome(member.call(endpoints.conversation, target, null))).resolves.toEqual(
@@ -405,14 +427,14 @@ describe("access that ends between two steps", () => {
   it.each([["stops the run"], ["leaves the workspace"]])(
     "sends nothing more to the model when the person %s",
     async (what) => {
-      const workspaceId = await team("steps-3-every-300");
+      const workspaceId = await team("steps-3");
       const question = "Is there a second request in " + workspaceId;
+      const held = holdAfter(question, "step 1");
       const target = await askNew(member, workspaceId, question);
-      await vi.waitFor(() => {
-        expect(requestsAbout(question)).toHaveLength(1);
-      });
+      await held.entered;
       await unrestricted(async (tx) => {
         await tx.$executeRaw`LOCK TABLE model_connection IN ACCESS EXCLUSIVE MODE`;
+        held.release();
         await untilBlocked(tx);
         await (what === "stops the run"
           ? stop(member, target)
@@ -427,15 +449,19 @@ describe("access that ends between two steps", () => {
 
   it("sends nothing more to a browser that signed out", async () => {
     const workspaceId = await team("steps-10-every-200");
-    const target = await askNew(member, workspaceId, "Who is watching?");
+    const question = "Who is watching " + workspaceId;
+    const [first, second] = ["step 1", "step 3"].map((step) => holdAfter(question, step));
+    const target = await askNew(member, workspaceId, question);
     const { email } = member;
     const returned = { ...member, ...browser(startApp()) };
     await returned.send("POST", "/api/auth/sign-in/email", { email, password: PASSWORD });
     let updates = 0;
     for await (const _ of follow(returned, target)) {
       updates += 1;
+      first?.release();
       if (updates === 2) {
         await returned.send("POST", "/api/auth/sign-out", {});
+        second?.release();
       }
     }
     expect(updates).toBeLessThan(5);
@@ -447,6 +473,7 @@ describe.concurrent("stopping", () => {
   it("cancels the request and keeps the text so far", async () => {
     const workspaceId = await team("slow-researcher");
     const question = "What takes so long in " + workspaceId;
+    holdAfter(question, "Thought 2.");
     const target = await askNew(member, workspaceId, question);
     await untilDraft(member, target, "Thought 2.");
 
@@ -475,12 +502,15 @@ describe.concurrent("stopping", () => {
   });
 
   it("does not reach a follow-up when it arrives late", async () => {
-    const workspaceId = await team("steps-1-every-1000");
+    const workspaceId = await team("steps-1");
     const target = await askNew(member, workspaceId, "Is it done?");
     const { run } = await untilRun(member, target, "complete");
-    await say(member, target, "And now?");
+    const next = "And now, " + workspaceId;
+    const held = holdAfter(next, "Done");
+    await say(member, target, next);
     const late = await member.ask(endpoints.stopRun, target, { runId: run.id });
     expect(late.run.status).toMatch(/queued|running/u);
+    held.release();
     expect((await untilRun(member, target, "complete")).earlier).toEqual([run]);
   });
 });
@@ -543,6 +573,7 @@ describe.concurrent("a follow-up", () => {
   it("goes on from what a stopped run had written", async () => {
     const workspaceId = await team("slow-researcher");
     const first = "What takes so long in " + workspaceId;
+    holdAfter(first, "Thought 2.");
     const target = await askNew(member, workspaceId, first);
     await untilDraft(member, target, "Thought 2.");
     const stopped = await stop(member, target);
@@ -558,9 +589,11 @@ describe.concurrent("a follow-up", () => {
   });
 
   it("starts one run, also when it is sent twice or together with another", async () => {
-    const workspaceId = await team("steps-0-every-500");
-    const target = await askNew(member, workspaceId, "First?");
+    const workspaceId = await team("steps-0");
+    const first = "First in " + workspaceId;
+    const target = await askNew(member, workspaceId, first);
     await untilRun(member, target, "complete");
+    const held = holdAfter(first, "Done");
     const id = randomUUID();
     await Promise.all([
       say(member, target, "Second?", id),
@@ -570,6 +603,7 @@ describe.concurrent("a follow-up", () => {
     await expect(
       outcome(member.call(endpoints.say, target, { id, text: "Fourth?" })),
     ).resolves.toEqual(problem(409, "already_created"));
+    held.release();
     const complete = await untilRun(member, target, "complete");
     await expect(say(member, target, "Second?", id)).resolves.toEqual(complete);
     const said = complete.events.filter(({ kind }) => kind !== "step");
@@ -579,17 +613,16 @@ describe.concurrent("a follow-up", () => {
   });
 
   it("is answered when it is sent at the moment the answer completes", async () => {
-    const workspaceId = await team("steps-0-every-300");
+    const workspaceId = await team("steps-0");
     const first = "Is it ready in " + workspaceId;
+    const held = holdAfter(first, "Done");
     const target = await askNew(member, workspaceId, first);
-    await untilRun(member, target, "running");
-    await vi.waitFor(() => {
-      expect(requestsAbout(first)).toHaveLength(1);
-    });
+    await held.entered;
     const id = randomUUID();
     // The worker waits to save the answer, and both tries wait behind it.
     const sending = await unrestricted(async (tx) => {
       await tx.$queryRaw`SELECT 1 FROM run WHERE workspace_id = ${workspaceId}::uuid FOR UPDATE`;
+      held.release();
       await untilBlocked(tx);
       const tries = [1, 2].map(() => say(member, target, "One more thing", id));
       await sleep(300);
@@ -729,9 +762,11 @@ describe.concurrent("the list of conversations", () => {
 
 describe.concurrent("a worker that lost its run", () => {
   it("cannot take it back with a job that reached it late", async () => {
-    const workspaceId = await team("steps-100-every-200");
-    const target = await askNew(member, workspaceId, "Who has it?");
-    await untilRun(member, target, "running");
+    const workspaceId = await team("steps-1");
+    const question = "Who has " + workspaceId;
+    const held = holdAfter(question, "step 1");
+    const target = await askNew(member, workspaceId, question);
+    await held.entered;
     const late = "late " + target.conversationId;
     await unrestricted(
       (tx) => tx.$executeRaw`
@@ -754,12 +789,14 @@ describe.concurrent("a worker that lost its run", () => {
     ["another worker took it", { claim: { increment: 1 } }],
     ["the person stopped it", { status: "stopped" as const }],
   ])("cannot save its step after %s", async (_, data) => {
-    // Replies arrive before the first tick, so that saving a step is the first thing to wait.
-    const workspaceId = await team("steps-50-every-300");
-    const target = await askNew(member, workspaceId, "Who writes?");
-    await untilRun(member, target, "running");
+    const workspaceId = await team("steps-1");
+    const question = "Who writes in " + workspaceId;
+    const held = holdAfter(question, "step 1");
+    const target = await askNew(member, workspaceId, question);
+    await held.entered;
     const before = await unrestricted(async (tx) => {
       await tx.$queryRaw`SELECT 1 FROM run WHERE workspace_id = ${workspaceId}::uuid FOR UPDATE`;
+      held.release();
       await untilBlocked(tx);
       await tx.run.updateMany({ where: { workspaceId }, data });
       return tx.event.count({ where: { workspaceId } });

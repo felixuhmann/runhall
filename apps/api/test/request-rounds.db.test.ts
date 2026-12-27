@@ -3,8 +3,18 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { endpoints } from "@company/shared";
 import type { Allowance } from "@company/shared";
 import { expect, it, vi } from "vite-plus/test";
-import { allow, calls, decide, holdAnswer, jay, onlyCard, owner, team } from "./cards.ts";
-import { addPage, read, requestsAbout, say, setBudget, stop, stored, untilRun } from "./harness.ts";
+import { allow, calls, decide, jay, onlyCard, owner, team } from "./cards.ts";
+import {
+  holdAnswer,
+  addPage,
+  read,
+  requestsAbout,
+  say,
+  setBudget,
+  stop,
+  stored,
+  untilRun,
+} from "./harness.ts";
 
 /** Change it to try other orders. The same number always plans the same rounds. */
 const SEED = 812_041;
@@ -63,7 +73,7 @@ async function play({ isRepeated, allowance, acts }: ReturnType<typeof planOf>) 
   const same = calls({ name: "edit_page", input: { pageId, edits: [{ old: "", new: words }] } });
   const target = await ask(same);
   const card = await onlyCard(target);
-  const held = await holdAnswer(words);
+  const held = holdAnswer(words);
   await say(owner, target, isRepeated ? same : "How is it going?");
   await held.entered;
 
