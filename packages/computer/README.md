@@ -1,0 +1,16 @@
+# The browser and desktop
+
+The [control server contract](src/contract.ts) says what to send and which requests are safe to repeat. The browser, desktop and home folder belong to one computer. Its threads share sign-ins.
+
+- Each thread has its own tab. New tabs open in the background. References last until the main page navigates or the element disappears. A popup becomes the thread’s tab until it closes. Chromium keeps sign-ins across sleep, but the thread has to open its page again.
+- Downloads from a thread land in `~/threads/<thread>/`. The page notes give the destination at the start and confirm when the file is ready. The status counts unfinished downloads. A download stops after 30 minutes or above 100 MiB. A second file with the same name gets a number. A download from a tab without a thread goes to `~/Downloads/`.
+- Send the thread ID with every screen request, including a look, as `?thread=<thread>`. Input gets a `busy` answer if another run has the mouse or another thread may be in front in Chromium. A busy tab is still doing the previous action. Read again shortly.
+- The relay checks who may watch or take over. When someone takes over, only that person’s connections with permission to act stay open. The server withholds pending answers. A browser action has 30 seconds to finish. When a person takes over, it gets at most two more seconds before the server closes the tab and lets the person type.
+- Hand-back or five minutes without a key or button ends the takeover and any recording. A recording keeps labels and actions. Passwords and sign-in codes are masked in memory before the recording leaves the computer.
+- Takeover blocks the browser and screen tools. Commands keep running and share the desktop. People should only use accounts they are willing to share with everyone who uses that computer.
+
+## Memory with several tabs
+
+On 26 December 2026 on an ARM Mac with OrbStack, one computer used **438 MiB with one tab, 549 MiB with four and 743 MiB with eight**. Each tab showed the same local page of 2,000 rows. The [measurement](test/measure.ts) counts the whole container, including the test site, five seconds after opening each set of tabs. It subtracts inactive file pages. More demanding sites can use much more memory.
+
+Run `MEASURE=numbers.txt pnpm run test:computer -t "one, four and eight tabs"` from the repository root to repeat it. See also the [measurements with several computers](../../docs/research/computer-measurements.md).
