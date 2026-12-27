@@ -22,7 +22,7 @@ Draft · First · [Source](../meetings/2026-12-25/decisions.md#work)
 
 As a teammate, I want to switch between a board and a list of the same issues so I can see what is moving and open the work directly.
 
-1. Both views show the same issue IDs, human or agent assignees and statuses. Default to To do, In progress, Waiting and Done. Group by primary project to see each issue’s status within its project.
+1. Both views show the same issue IDs and statuses, the person who is responsible and the agent that works beside them. The statuses are Backlog, To do, In progress, In review, Done, Canceled and Duplicate. Group by primary project to see each issue’s status within its project.
 2. Opening a card or row goes straight to the issue. Deferring an inbox decision leaves issue status unchanged, and moving an issue never resolves a separate decision.
 3. Keyboard and pointer changes appear in the board, list, company brain and originating meeting action. A concurrent edit shows the current value before allowing an overwrite.
 4. Open Issues directly from the workspace sidebar. An issue without a project stays visible on the board and in the list.
@@ -53,7 +53,7 @@ Draft · First · [Source](../meetings/2026-12-25/decisions.md#work)
 
 As a teammate, I want a permanent page for each issue so people and agents can discuss it, follow dependencies and see what changed.
 
-1. Creating an issue gives it a stable ID and link. Its page shows a title, description, status, assignee, priority, project, due date and labels. Renaming or moving it preserves the link.
+1. Creating an issue gives it a stable ID and link. Its page shows a title, description, status, assignee, priority, project, due date and labels. The assignee is a person, and an agent can work beside them. Renaming or moving it, or changing the prefix of the workspace, preserves the link.
 2. Show comments, status changes and results in time order with author and time. A meeting commitment links to its source and stays with the person who made it until they delegate.
 3. Follow a blocking relationship in either direction and distinguish it from a related issue. A linked GitHub issue has its own identifier and can be inspected as evidence.
 4. Show issue properties beside the description and discussion. A priority change appears in activity. The project property opens that project. Previous and next controls navigate issues without returning to the board.
@@ -120,7 +120,7 @@ Draft · First · [Source](../meetings/2026-12-25/decisions.md#work)
 As a teammate, I want to compare work by status or project without losing my selection when I change layouts.
 
 1. From Issues, select Group by → Project. The board uses project columns and the list uses project sections. Switching back to Status restores status groups.
-2. Filter by a project, High priority or Assigned to me. Switching layouts preserves the filter, grouping and exact set of issue IDs. Clearing a filter keeps the grouping.
+2. Filter by a project, High priority or My issues. Switching layouts preserves the filter, grouping and exact set of issue IDs. Clearing a filter keeps the grouping.
 3. Open the board from a project’s Issues tab with that project selected. A filter with no matches shows an empty state and a way to clear it.
 4. F opens the filter menu and the layout shortcut switches views outside editable fields. Pointer controls provide the same actions.
 
@@ -131,6 +131,6 @@ Draft · First · [Source](../meetings/2026-12-25/decisions.md#work)
 As an issue owner, I want to change priority or status while reading the discussion so my teammates can see what changed.
 
 1. Set BIL-42 from High to Medium. Activity records the actor, previous priority, new priority and time. Reopening from the list shows the new value.
-2. Moving BIL-42 to Waiting changes its board column and the answer to a current status question. It leaves the linked release issue unchanged.
+2. Moving BIL-42 to In review changes its board column and the answer to a current status question. It leaves the linked release issue unchanged.
 3. Previous and next follow the active result order. Closing returns to the same view and filter. Editing a comment never triggers issue navigation.
-4. When two people update the same version, show the newer state before applying a conflicting edit. A retry cannot duplicate activity.
+4. When two people change the same property, show the newer value and who set it, and save nothing over it. Changes to different properties are both saved. A retry cannot duplicate activity.

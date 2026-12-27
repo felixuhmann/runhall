@@ -9,7 +9,7 @@ The owner and admins of a workspace invite people by email, change roles, send p
 - `resend-revoke` replaces the link of an open invitation and keeps its role, or withdraws it.
 - `role` moves someone between member and admin.
 - `transfer` makes a member the owner. The former owner stays as an admin.
-- `remove-leave` ends access right away.
+- `remove-leave` ends access right away. The question before names the open [issues](issues.md) that lose their assignee.
 - `filter` narrows the list by role or invitation status.
 
 ## How to get to it (user POV)
