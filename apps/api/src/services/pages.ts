@@ -20,7 +20,7 @@ import { daysLeft, nextRevision } from "../domain/page.ts";
 import { snippetOf } from "../domain/search.ts";
 import { authorOf } from "../repositories/actor-records.ts";
 import type { Reader as ThreadReader } from "../repositories/database.ts";
-import type { PageAuthor } from "../repositories/page-records.ts";
+import type { Signer } from "../repositories/actor-records.ts";
 import type { Wanted } from "../repositories/passages.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { enter, enterAs } from "./gate.ts";
@@ -226,12 +226,12 @@ export function movePage(
   });
 }
 
-const byPerson = ({ id }: Reader): PageAuthor => ({ id, runId: null });
+export const byPerson = ({ id }: Reader): Signer => ({ id, runId: null });
 
 /** Needs the lock on the page, and the row as it is under it. */
 export async function saveText(
   { pages }: Pick<WorkspaceRecords, "pages">,
-  author: PageAuthor,
+  author: Signer,
   row: PageRow,
   text: PageTextInput,
 ) {

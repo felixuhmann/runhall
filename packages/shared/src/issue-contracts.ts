@@ -48,7 +48,12 @@ export const issueSummary = z.object({
 });
 export type IssueSummary = z.infer<typeof issueSummary>;
 
-const line = z.object({ by: author, at: instant });
+/** `thread` is where an agent did it. Null for a person, and unless the caller can open it. */
+const line = z.object({
+  by: author,
+  at: instant,
+  thread: z.object({ agentId: id, conversationId: id }).nullable(),
+});
 export const issueActivity = z.discriminatedUnion("kind", [
   line.extend({ kind: z.literal("created") }),
   line.extend({ kind: z.literal("title"), from: z.string(), to: z.string() }),

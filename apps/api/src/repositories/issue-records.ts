@@ -3,6 +3,7 @@ import type { Transaction } from "@company/db";
 import { OPEN_STATUSES, peopleIn, toActivity, workEvent } from "../domain/issue.ts";
 import type { TextLine, WorkEvent } from "../domain/issue.ts";
 import { actorFields, authorOf, nameOf } from "./actor-records.ts";
+import type { Signer } from "./actor-records.ts";
 import { closeToBest, foundIn, ranked, rankedBy } from "./passages.ts";
 import type { Wanted } from "./passages.ts";
 
@@ -36,6 +37,8 @@ interface IssueRow extends SummaryRow {
   /** Null when a person saved it. */
   savedByFace: string | null;
   savedById: string;
+  /** The run in which an agent saved it. */
+  runId: string | null;
   savedAt: Date;
   /** When its author began the current version. */
   startedAt: Date;
@@ -57,11 +60,11 @@ const current = Prisma.sql`
 /** The issues of one workspace, inside one transaction. Everyone in it sees all of them. */
 export function issueRecords(tx: Transaction, workspaceId: string) {
   const record = async (
-    actorId: string,
+    { id: actorId, runId }: Signer,
     issueId: string,
     event: Pick<WorkEvent, "kind" | "detail">,
   ) => {
-    await tx.workEvent.createMany({ data: { workspaceId, issueId, actorId, ...event } });
+    await tx.workEvent.createMany({ data: { workspaceId, issueId, actorId, runId, ...event } });
   };
   return {
     /** Holds until the transaction ends, so that new issues take turns. The first one makes it. */
@@ -81,7 +84,7 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
     find: async (key: { id: string } | { number: number }) => {
       const [row] = await tx.$queryRaw<Array<IssueRow>>`
         SELECT ${summary}, i."assignee_id" AS "assigneeId", r."body", i."revision", coalesce(account."name", author."name") AS "savedBy",
-          author."face" AS "savedByFace", r."author_id" AS "savedById",
+          author."face" AS "savedByFace", r."author_id" AS "savedById", r."run_id" AS "runId",
           r."created_at" AS "savedAt", r."started_at" AS "startedAt"
         FROM ${current}
         JOIN "actor" author ON author."workspace_id" = r."workspace_id" AND author."id" = r."author_id"
@@ -142,7 +145,7 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
 
     /** Needs the lock on the counter. Gives the issue the next number. */
     create: async (
-      authorId: string,
+      { id: authorId, runId }: Signer,
       { id, title, body, status, priority, assigneeId, dueOn }: { id: string } & Text & Properties,
     ) => {
       const { last: number } = await tx.issueCounter.update({
@@ -162,13 +165,13 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
         },
       });
       await tx.issueRevision.createMany({
-        data: { workspaceId, issueId: id, number: 1, title, body, authorId },
+        data: { workspaceId, issueId: id, number: 1, title, body, authorId, runId },
       });
       return number;
     },
 
     addRevision: async (
-      authorId: string,
+      { id: authorId, runId }: Signer,
       {
         issueId,
         ...revision
@@ -178,7 +181,9 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
         startedAt?: Date;
       },
     ) => {
-      await tx.issueRevision.createMany({ data: { workspaceId, issueId, authorId, ...revision } });
+      await tx.issueRevision.createMany({
+        data: { workspaceId, issueId, authorId, runId, ...revision },
+      });
       await tx.issue.updateMany({
         where: { workspaceId, id: issueId },
         data: { revision: revision.number },
@@ -227,22 +232,39 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
       >`
         SELECT r."number", r."title", lag(r."title") OVER versions AS "before",
           r."body" IS DISTINCT FROM lag(r."body") OVER versions AS "isNewText",
-          coalesce(account."name", author."name") AS "name", author."face", r."created_at" AS "at"
+          coalesce(account."name", author."name") AS "name", author."face", r."created_at" AS "at",
+          CASE WHEN thread."id" IS NOT NULL THEN json_build_object(
+            'agentId', thread."agent_id", 'conversationId', thread."id"
+          ) END AS "thread"
         FROM "issue_revision" r
         JOIN "actor" author ON author."workspace_id" = r."workspace_id" AND author."id" = r."author_id"
         LEFT JOIN "user" account ON account."id" = author."user_id"
+        LEFT JOIN "run" ON "run"."workspace_id" = r."workspace_id" AND "run"."id" = r."run_id"
+        LEFT JOIN "conversation" thread
+          ON thread."workspace_id" = "run"."workspace_id" AND thread."id" = "run"."conversation_id"
         WHERE r."workspace_id" = ${workspaceId}::uuid AND r."issue_id" = ${issueId}::uuid
         WINDOW versions AS (ORDER BY r."number")
         ORDER BY r."number"`;
       const rows = await tx.workEvent.findMany({
         where: { workspaceId, issueId },
-        select: { kind: true, detail: true, createdAt: true, actor: { select: actorFields } },
+        select: {
+          kind: true,
+          detail: true,
+          createdAt: true,
+          actor: { select: actorFields },
+          // Row-level security leaves out the run of a thread that the acting person cannot open.
+          run: { select: { conversation: { select: { id: true, agentId: true } } } },
+        },
         orderBy: { createdAt: "asc" },
       });
-      const events = rows.map(({ kind, detail, createdAt, actor }) => ({
+      const events = rows.map(({ kind, detail, createdAt, actor, run }) => ({
         ...workEvent.parse({ kind, detail }),
         by: authorOf(actor),
         at: createdAt.toISOString(),
+        thread: run && {
+          agentId: run.conversation.agentId,
+          conversationId: run.conversation.id,
+        },
       }));
       const people = await tx.actor.findMany({
         where: { workspaceId, id: { in: events.flatMap(peopleIn) } },

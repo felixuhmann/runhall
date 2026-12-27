@@ -1,6 +1,7 @@
 import type { Issue, IssueActivity } from "@company/shared";
 import { Calendar, Pencil, Plus, Trash2, Undo2, UserMinus, UserRound } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { ThreadLink } from "@/components/author";
 import { PriorityIcon, StatusIcon } from "@/components/issues/icons";
 import { describeActivity } from "@/lib/issues";
 import { formatAgo, formatInstant } from "@/lib/messages";
@@ -45,6 +46,12 @@ export function Activity({ activity }: Pick<Issue, "activity">) {
               <time dateTime={line.at} title={formatInstant(line.at)}>
                 {formatAgo(line.at)}
               </time>
+              {line.thread ? (
+                <>
+                  {" · "}
+                  <ThreadLink thread={line.thread} />
+                </>
+              ) : null}
             </span>
           </li>
         ))}

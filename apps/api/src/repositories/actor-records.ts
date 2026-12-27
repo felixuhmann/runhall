@@ -1,5 +1,11 @@
 import type { Prisma } from "@company/db";
 
+/** Who writes a page or changes an issue. An agent does it in a run. */
+export interface Signer {
+  id: string;
+  runId: string | null;
+}
+
 export const actorFields = {
   name: true,
   face: true,

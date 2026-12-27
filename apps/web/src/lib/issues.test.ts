@@ -116,7 +116,11 @@ it("names the year of a day only when it is another one", () => {
   expect(formatDay("2028-01-05", true, now)).toBe("5 Jan 2028");
 });
 
-const line = (name: string) => ({ by: { name, face: null }, at: "2027-01-05T09:00:00.000Z" });
+const line = (name: string) => ({
+  by: { name, face: null },
+  thread: null,
+  at: "2027-01-05T09:00:00.000Z",
+});
 
 it("says what a property was, if it was anything", () => {
   const [ana, sam] = [

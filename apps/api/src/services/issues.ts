@@ -6,16 +6,21 @@ import type {
   IssueList,
   IssueMatch,
   IssueSummary,
+  PageTextInput,
   SavePageInput,
   TrashedIssue,
 } from "@company/shared";
+import { workEvent } from "../domain/issue.ts";
+import type { WorkEvent } from "../domain/issue.ts";
 import { daysLeft, nextRevision } from "../domain/page.ts";
 import { snippetOf } from "../domain/search.ts";
+import type { Signer } from "../repositories/actor-records.ts";
 import type { Reader as ThreadReader } from "../repositories/database.ts";
 import type { Wanted } from "../repositories/passages.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { enter, enterAs } from "./gate.ts";
 import type { Entry } from "./gate.ts";
+import { byPerson } from "./pages.ts";
 import { Problem } from "./problem.ts";
 import type { Actor, Runtime } from "./runtime.ts";
 
@@ -140,7 +145,7 @@ export function createIssue(
       return describe(entry, known);
     }
     await checkAssignee(entry.records, input.assigneeId);
-    return describeNow(entry, await issues.create(actor.id, input));
+    return describeNow(entry, await issues.create(byPerson(actor), input));
   });
 }
 
@@ -152,89 +157,112 @@ export function readIssue(
   return enter(database, { userId: actor.id, workspaceId }, (entry) => describeNow(entry, number));
 }
 
-export function saveIssueText(
-  { database }: Runtime,
-  actor: Actor,
-  { workspaceId, number }: Target,
-  { title, body, baseRevision }: SavePageInput,
-): Promise<Issue> {
-  return enter(database, { userId: actor.id, workspaceId, lock: "shared" }, async (entry) => {
-    const { issues } = entry.records;
-    await issues.lock(number);
-    const row = await liveIssue(entry, number);
-    if (row.title === title && row.body === body) {
-      return describe(entry, row);
-    }
-    if (row.revision !== baseRevision) {
-      throw new Problem("changed_elsewhere");
-    }
-    const { next, replaces } = nextRevision({ ...row, runId: null }, { id: actor.id, runId: null });
-    await issues.addRevision(actor.id, { issueId: row.id, ...next, title, body });
-    if (replaces !== null) {
-      await issues.deleteRevision(row.id, replaces);
-    }
-    return describeNow(entry, number);
-  });
-}
-
 const COLUMNS = {
   status: "status",
   priority: "priority",
   assignee: "assigneeId",
   due: "dueOn",
 } as const;
+const PROPERTIES = ["status", "priority", "assignee", "due"] as const;
+
+type Wished = Partial<
+  PageTextInput & Pick<CreateIssueInput, "status" | "priority" | "assigneeId" | "dueOn">
+>;
 
 /**
- * Compares and writes one property. Needs the lock of the issue and its row as it is under that lock,
- * so of two changes to one property the second sees the first. The value and its line in the activity
- * are saved together or not at all.
+ * What it takes to give an issue these values, or null when the new assignee is not here. It checks
+ * all of them and writes nothing. Needs the lock of the issue and its row as it is under that lock,
+ * so of two changes the second sees the first. What is so already is no change.
  */
-async function applyChange(
-  records: WorkspaceRecords,
-  actor: Actor,
-  row: IssueRow,
-  { property, from, to }: ChangeIssueInput,
+export async function plannedChange(records: WorkspaceRecords, row: IssueRow, wished: Wished) {
+  const { title, body, status, priority, assigneeId, dueOn } = { ...row, ...wished };
+  const values = { status, priority, assigneeId, dueOn };
+  const events: Array<Pick<WorkEvent, "kind" | "detail">> = PROPERTIES.flatMap((kind) => {
+    const [from, to] = [row[COLUMNS[kind]], values[COLUMNS[kind]]];
+    return from === to ? [] : [workEvent.parse({ kind, detail: { from, to } })];
+  });
+  const isNew = assigneeId !== row.assigneeId;
+  const isBack = isOpen(status) && !isOpen(row.status);
+  if (assigneeId !== null && (isNew || isBack) && !(await records.member(assigneeId))) {
+    if (isNew) {
+      return null;
+    }
+    // Someone who left keeps closed issues. One that opens again needs somebody who is there.
+    values.assigneeId = null;
+    events.push({ kind: "assignee_left", detail: { userId: assigneeId } });
+  }
+  const text = title === row.title && body === row.body ? null : { title, body };
+  return { row, values, events, text, isChange: events.length > 0 || text !== null };
+}
+type PlannedChange = NonNullable<Awaited<ReturnType<typeof plannedChange>>>;
+
+/** The values and their lines in the activity are saved together or not at all. */
+export async function savePlannedChange(
+  { issues }: Pick<WorkspaceRecords, "issues">,
+  by: Signer,
+  { row, values, events, text }: PlannedChange,
 ) {
-  const column = COLUMNS[property];
-  if (row[column] === to) {
-    return;
+  if (events.length > 0) {
+    await issues.change(row.id, values);
   }
-  if (row[column] !== from) {
-    throw new Problem("changed_elsewhere");
+  for (const event of events) {
+    await issues.record(by, row.id, event);
   }
-  if (property === "assignee") {
-    await checkAssignee(records, to);
-  }
-  await records.issues.change(row.id, { [column]: to });
-  await records.issues.record(actor.id, row.id, { kind: property, detail: { from, to } });
-  if (property === "status" && isOpen(to) && !isOpen(from)) {
-    await releaseFormer(records, actor, row);
+  if (text) {
+    const { next, replaces } = nextRevision(row, by);
+    await issues.addRevision(by, { issueId: row.id, ...next, ...text });
+    if (replaces !== null) {
+      await issues.deleteRevision(row.id, replaces);
+    }
   }
 }
 
-export function changeIssue(
+/** For a person, who changes what they saw. `isStale` says that it is not so any more. */
+function changeAsSeen(
   { database }: Runtime,
   actor: Actor,
   { workspaceId, number }: Target,
-  input: ChangeIssueInput,
+  wished: Wished,
+  isStale: (row: IssueRow) => boolean,
 ): Promise<Issue> {
   return enter(database, { userId: actor.id, workspaceId, lock: "shared" }, async (entry) => {
-    await entry.records.issues.lock(number);
-    await applyChange(entry.records, actor, await liveIssue(entry, number), input);
+    const { records } = entry;
+    await records.issues.lock(number);
+    const row = await liveIssue(entry, number);
+    const plan = await plannedChange(records, row, wished);
+    if (plan?.isChange !== false && isStale(row)) {
+      throw new Problem("changed_elsewhere");
+    }
+    if (!plan) {
+      throw new Problem("invalid");
+    }
+    await savePlannedChange(records, byPerson(actor), plan);
     return describeNow(entry, number);
   });
 }
 
-/** Someone who left keeps closed issues. One that opens again needs somebody who is there. */
-async function releaseFormer(
-  records: WorkspaceRecords,
+export const saveIssueText = (
+  runtime: Runtime,
   actor: Actor,
-  { id, assigneeId: userId }: IssueRow,
+  target: Target,
+  { title, body, baseRevision }: SavePageInput,
+) =>
+  changeAsSeen(
+    runtime,
+    actor,
+    target,
+    { title, body },
+    ({ revision }) => revision !== baseRevision,
+  );
+
+export function changeIssue(
+  runtime: Runtime,
+  actor: Actor,
+  target: Target,
+  { property, from, to }: ChangeIssueInput,
 ) {
-  if (userId !== null && !(await records.member(userId))) {
-    await records.issues.change(id, { assigneeId: null });
-    await records.issues.record(actor.id, id, { kind: "assignee_left", detail: { userId } });
-  }
+  const column = COLUMNS[property];
+  return changeAsSeen(runtime, actor, target, { [column]: to }, (row) => row[column] !== from);
 }
 
 /** Doing either twice changes nothing the second time. */
@@ -247,7 +275,7 @@ async function setTrashed({ records }: Entry, actor: Actor, number: number, isTr
   }
   if ((row.trashedAt !== null) !== isTrashed) {
     await issues.setTrashedAt(row.id, isTrashed ? new Date() : null);
-    await issues.record(actor.id, row.id, {
+    await issues.record(byPerson(actor), row.id, {
       kind: isTrashed ? "trashed" : "restored",
       detail: {},
     });
