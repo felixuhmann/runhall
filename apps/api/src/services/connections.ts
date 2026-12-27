@@ -128,29 +128,25 @@ function view(runtime: Runtime, server: WithAccounts, owner?: ToolOwner): McpSer
   };
 }
 
-/**
- * The servers one agent works with and the accounts it would use, after a check of access. Ask is no
- * agent, so it gets those for every agent.
- */
+/** The servers one agent works with and the accounts it would use, after a check of access. */
 function serversFor(
   records: WorkspaceRecords,
-  agent: Working | undefined,
+  agent: Working,
   owner: ToolOwner,
   ids?: Array<string>,
 ) {
-  const list = () =>
-    records.connections.servers({ agentId: agent?.id ?? null, ...(ids && { ids }) });
+  const list = () => records.connections.servers({ agentId: agent.id, ...(ids && { ids }) });
   return owner.kind === "agent" ? records.actingAs(owner, list) : list();
 }
 
 /** Settings, the start of a run and the last check before sending use the same binding. */
 export async function chosenWith(
   records: WorkspaceRecords,
-  agent: Working | undefined,
+  agent: Working,
   chosen: ChosenTools,
   includeUnselected = false,
 ) {
-  const owner: ToolOwner = agent ? ownerIn(agent) : { kind: "me" };
+  const owner = ownerIn(agent);
   const ids = [...new Set(chosen.map((tool) => tool.serverId))];
   const servers = await serversFor(records, agent, owner, includeUnselected ? undefined : ids);
   const known = new Map(

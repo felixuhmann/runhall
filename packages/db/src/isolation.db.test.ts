@@ -2765,6 +2765,7 @@ describe("tool accounts", () => {
     await connect(as(ana), { serverId: ofDesk.id, agentId: desk });
     for (const [userId, data] of [
       [jo, { userId: jo }],
+      [ana, { serverId: ofDesk.id, userId: ana }],
       [owner, {}],
       [owner, { serverId: ofDesk.id }],
       [owner, { serverId: ofDesk.id, agentId: other }],

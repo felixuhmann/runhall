@@ -20,12 +20,15 @@ ALTER POLICY manage ON mcp_server USING (
 );
 
 -- An account follows its server. The server of one agent takes no account of another agent and has no
--- workspace default.
+-- workspace default, and that of a public agent takes no account of a person either.
 ALTER POLICY manage ON connection USING (
   workspace_id = scope_workspace() AND EXISTS (
     SELECT 1 FROM mcp_server s
     WHERE s.workspace_id = connection.workspace_id AND s.id = connection.server_id AND CASE
-      WHEN connection.user_id IS NOT NULL THEN connection.user_id = scope_user()
+      WHEN connection.user_id IS NOT NULL THEN connection.user_id = scope_user() AND (
+        s.agent_id IS NULL
+        OR EXISTS (SELECT 1 FROM agent a WHERE a.workspace_id = s.workspace_id AND a.id = s.agent_id AND a.kind = 'private')
+      )
       WHEN connection.agent_id IS NOT NULL
         THEN connection.agent_id = coalesce(s.agent_id, connection.agent_id) AND can_edit_agent(connection.agent_id)
       ELSE s.agent_id IS NULL AND manages_servers()

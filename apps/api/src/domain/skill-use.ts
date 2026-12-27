@@ -77,7 +77,7 @@ export function skillNotes(names: Array<string>, access: ServerAccess, isPublic:
             (isPublic ? "Ask an agent editor to connect it." : "Ask the person to connect it."),
         ];
       default:
-        return [need + "Ask an admin to add this server."];
+        return [need + "Ask an agent editor to add this server."];
     }
   });
 }

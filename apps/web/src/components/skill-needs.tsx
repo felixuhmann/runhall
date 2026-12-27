@@ -108,7 +108,11 @@ function Needs({ names, agentId }: { names: Array<string>; agentId: string | nul
                 Connect
               </Button>
             ) : !server && !manage && !agent?.canEdit ? (
-              <span>Ask an admin to add this server.</span>
+              <span>
+                {agent
+                  ? `Ask someone who can edit ${agent.name} to add this server.`
+                  : "Ask an admin to add this server."}
+              </span>
             ) : !server ? (
               <Button
                 type="button"
