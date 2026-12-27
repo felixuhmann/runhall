@@ -60,41 +60,18 @@ export function agentRecords(tx: Transaction, workspaceId: string) {
   const lockName = (id: string) => `agent:${workspaceId}:${id}`;
 
   /**
-   * Adds what the acting person may do with each agent, as the policies decide it, and what it does
-   * in the threads they can open. A paused run waits for a person until its thread is settled. Needs
-   * a lock on the workspace, because this is a second query and access could end before it.
+   * Adds what the acting person may do with each agent, as the policies decide it. Needs a lock on
+   * the workspace, because this is a second query and access could end before it.
    */
   const withAccess = async <Row extends { id: string }>(rows: Array<Row>) => {
-    const allowed = await tx.$queryRaw<
-      Array<{
-        id: string;
-        canUse: boolean;
-        canEdit: boolean;
-        state: "working" | "waiting" | "idle";
-      }>
-    >`
-      WITH work AS (
-        SELECT c."agent_id" AS "agent", r."status" <> 'paused' AS "isWorking" FROM "run" r
-        JOIN "conversation" c ON c."workspace_id" = r."workspace_id" AND c."id" = r."conversation_id"
-        WHERE r."workspace_id" = ${workspaceId}::uuid AND (
-          r."status" IN ('queued', 'running') OR (r."status" = 'paused' AND ${SETTLES_AT} > clock_timestamp())
-        )
-        UNION ALL
-        SELECT q."agent_id", false FROM "request" q
-        WHERE q."workspace_id" = ${workspaceId}::uuid AND q."state" = 'open'
-      )
-      SELECT a."id", a."id" IN (SELECT usable_agents()) AS "canUse", can_edit_agent(a."id") AS "canEdit",
-        CASE busy."isWorking" WHEN true THEN 'working' WHEN false THEN 'waiting' ELSE 'idle' END AS "state"
+    const allowed = await tx.$queryRaw<Array<{ id: string; canUse: boolean; canEdit: boolean }>>`
+      SELECT a."id", a."id" IN (SELECT usable_agents()) AS "canUse", can_edit_agent(a."id") AS "canEdit"
       FROM "agent" a
-      LEFT JOIN (SELECT "agent", bool_or("isWorking") AS "isWorking" FROM work GROUP BY "agent") busy
-        ON busy."agent" = a."id"
       WHERE a."workspace_id" = ${workspaceId}::uuid AND a."id" = ANY(${rows.map(({ id }) => id)}::uuid[])`;
     const byId = new Map(allowed.map((it) => [it.id, it]));
     return rows.flatMap((row) => {
       const found = byId.get(row.id);
-      return found
-        ? [{ ...row, canUse: found.canUse, canEdit: found.canEdit, state: found.state }]
-        : [];
+      return found ? [{ ...row, canUse: found.canUse, canEdit: found.canEdit }] : [];
     });
   };
 
@@ -167,6 +144,25 @@ export function agentRecords(tx: Transaction, workspaceId: string) {
     find: async (id: string) => {
       const row = await tx.agent.findUnique({ where: key(id), select: agentFields });
       return row ? (await withAccess([row])).at(0) : undefined;
+    },
+
+    /**
+     * What it does in the threads that the acting person can open. A paused run waits for a person
+     * until its thread is settled.
+     */
+    state: async (id: string): Promise<"working" | "waiting" | "idle"> => {
+      const [work] = await tx.$queryRaw<Array<{ isWorking: boolean | null }>>`
+        SELECT bool_or("isWorking") AS "isWorking" FROM (
+          SELECT r."status" <> 'paused' AS "isWorking" FROM "run" r
+          JOIN "conversation" c ON c."workspace_id" = r."workspace_id" AND c."id" = r."conversation_id"
+          WHERE r."workspace_id" = ${workspaceId}::uuid AND c."agent_id" = ${id}::uuid AND (
+            r."status" IN ('queued', 'running') OR (r."status" = 'paused' AND ${SETTLES_AT} > statement_timestamp())
+          )
+          UNION ALL
+          SELECT false FROM "request" q
+          WHERE q."workspace_id" = ${workspaceId}::uuid AND q."agent_id" = ${id}::uuid AND q."state" = 'open'
+        ) work`;
+      return work?.isWorking ? "working" : work?.isWorking === false ? "waiting" : "idle";
     },
 
     /** Whether the acting person or agent can see it. An agent sees itself until it is deleted. */

@@ -404,17 +404,12 @@ export const personNote = z.object({
 /** What names an agent on a thread. */
 const namedAgent = z.object({ id, name: z.string(), face: z.string() });
 export const agentSummary = namedAgent.extend({
-  /** The first line of the instructions that the caller's version has. */
-  job: z.string(),
   access: agentAccess,
-  creator: z.object({ userId: id, name: z.string() }),
   canEdit: z.boolean(),
   /** False for someone who can only edit it. */
   canUse: z.boolean(),
   /** Whether a version waits that is newer than the one the caller uses. */
   isNewer: z.boolean(),
-  /** What it does in the threads that the caller can open. Waiting means for a person. */
-  state: z.enum(["working", "waiting", "idle"]),
 });
 /** The last change that an agent made to a page, under the title that the page has now. */
 export const agentChange = z.object({
@@ -434,6 +429,11 @@ export const agentVersion = z.object({
   at: instant,
 });
 export const agent = agentSummary.extend({
+  /** The first line of the instructions that the caller's version has. */
+  job: z.string(),
+  creator: z.object({ userId: id, name: z.string() }),
+  /** What it does in the threads that the caller can open. Waiting means for a person. */
+  state: z.enum(["working", "waiting", "idle"]),
   /** Whether it looks back on longer work and improves its skills. */
   learns: z.boolean(),
   newest: agentVersion,

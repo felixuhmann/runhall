@@ -1,4 +1,4 @@
-import type { AgentSummary } from "@company/shared";
+import type { Agent } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { ThreadLink } from "@/components/author";
@@ -17,7 +17,7 @@ const STATES = {
 } as const;
 
 /** What an agent does right now, in the threads that this person can open. */
-export function AgentState({ state }: Pick<AgentSummary, "state">) {
+export function AgentState({ state }: Pick<Agent, "state">) {
   const { label, variant } = STATES[state];
   return <Badge variant={variant}>{label}</Badge>;
 }
