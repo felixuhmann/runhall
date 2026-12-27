@@ -53,6 +53,14 @@ export async function handOffs(owner: Person, count: number) {
         (await tx.run.count({ where: { workspaceId, status: { not: "complete" } } })) === 0
       );
     });
+  /** Until a worker is busy, or all is done. */
+  const untilWorking = () =>
+    vi.waitFor(async () => {
+      const running = await unrestricted((tx) =>
+        tx.run.count({ where: { workspaceId, status: "running" } }),
+      );
+      expect(running > 0 || (await finished())).toBe(true);
+    });
   const untilFinished = () =>
     vi.waitFor(async () => expect(await finished()).toBe(true), {
       timeout: 180_000,
@@ -86,5 +94,5 @@ export async function handOffs(owner: Person, count: number) {
     }
     return runs;
   };
-  return { start, finished, untilFinished, check };
+  return { start, finished, untilWorking, untilFinished, check };
 }
