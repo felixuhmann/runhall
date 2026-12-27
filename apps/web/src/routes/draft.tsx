@@ -189,6 +189,10 @@ function OneQuestion({
   const change = useDraftChange(recording.id, (input: { answer: string }) =>
     call(endpoints.answerDraft, target, input),
   );
+  const [guard] = useState(formDraft);
+  useEffect(() => {
+    guard.set(answer.trim() !== "", answer);
+  }, [guard, answer]);
   return (
     <form
       noValidate
@@ -203,6 +207,7 @@ function OneQuestion({
         }
       }}
     >
+      <LeaveGuard draft={guard} />
       <FormField
         label={question}
         hint={`Leave out passwords and codes. Up to ${ANSWER_LENGTH.toLocaleString("en")} characters.`}
@@ -242,7 +247,13 @@ function OneQuestion({
         >
           Skip
         </PendingButton>
-        <Discard recording={recording} thread={thread} />
+        <Discard
+          recording={recording}
+          thread={thread}
+          onDone={() => {
+            guard.set(false);
+          }}
+        />
       </Buttons>
     </form>
   );
