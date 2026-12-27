@@ -128,3 +128,11 @@ CREATE POLICY add ON "run_skill" FOR INSERT WITH CHECK (
 -- What a person says can start skills. So far nothing did.
 UPDATE "event" SET "content" = "content" || '{"skills": []}'
 WHERE "kind" IN ('question', 'message', 'continued');
+
+-- PostgreSQL reads `/weekly-report` as the path of a file, so the words of a message do not find it
+-- by "weekly report". The names of the skills that someone started do. Their text stays out.
+ALTER TABLE "event" ALTER COLUMN "search" SET EXPRESSION AS (
+  to_tsvector('simple', left("words", 100000)) || to_tsvector('english', left("words", 100000))
+  || to_tsvector('simple', jsonb_path_query_array("content", '$.skills[*].name'))
+  || to_tsvector('english', jsonb_path_query_array("content", '$.skills[*].name'))
+);

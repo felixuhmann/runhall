@@ -29,12 +29,12 @@ const before = `
   INSERT INTO "agent_version" ("workspace_id", "agent_id", "number", "instructions", "created_by") VALUES ('${forma}', '${helper}', 1, 'Help', '${mira}');
   INSERT INTO "conversation" ("workspace_id", "id", "private_to", "started_by") VALUES ('${forma}', '${run}', '${mira}', '${mira}');
   INSERT INTO "run" ("workspace_id", "id", "conversation_id", "request_id", "for_id") VALUES ('${forma}', '${run}', '${run}', '${run}', '${mira}');
-  INSERT INTO "event" ("workspace_id", "conversation_id", "run_id", "position", "kind", "content") VALUES
-    ('${forma}', '${run}', '${run}', 1, 'question', '{"text": "Why?"}'),
-    ('${forma}', '${run}', '${run}', 2, 'step', '{"text": "Because."}'),
-    ('${forma}', '${run}', '${run}', 3, 'message', '{"text": "And?"}'),
-    ('${forma}', '${run}', '${run}', 4, 'note', '{"text": "Look"}'),
-    ('${forma}', '${run}', '${run}', 5, 'continued', '{"text": null}');
+  INSERT INTO "event" ("workspace_id", "conversation_id", "run_id", "position", "kind", "content", "words") VALUES
+    ('${forma}', '${run}', '${run}', 1, 'question', '{"text": "Why?"}', 'Why?'),
+    ('${forma}', '${run}', '${run}', 2, 'step', '{"text": "Because."}', 'Because.'),
+    ('${forma}', '${run}', '${run}', 3, 'message', '{"text": "And?"}', 'And?'),
+    ('${forma}', '${run}', '${run}', 4, 'note', '{"text": "Look"}', 'Look'),
+    ('${forma}', '${run}', '${run}', 5, 'continued', '{"text": null}', '');
   COMMIT;`;
 
 beforeAll(async () => {
@@ -56,6 +56,12 @@ it("says that nothing a person said before started a skill", async () => {
     { kind: "note", skills: null },
     { kind: "continued", skills: [] },
   ]);
+});
+
+it("still finds what was written before", async () => {
+  const query = "SELECT place FROM events_with(to_tsquery('simple', 'because'))";
+  const scope = `SELECT set_config('app.workspace_id', '${forma}', false)`;
+  await expect(runSql(url, scope, query)).resolves.toEqual([{ place: 2 }]);
 });
 
 it("switches no skill on for an agent that was there", async () => {

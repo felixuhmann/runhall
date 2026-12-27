@@ -681,7 +681,8 @@ model Event {
   /// What people and agents wrote in it, for search and for agents that read the thread. Never what
   /// a tool was asked or answered.
   words          String
-  /// Generated from how `words` begins, because PostgreSQL limits the size of an index entry.
+  /// Generated from how `words` begins, because PostgreSQL limits the size of an index entry, and
+  /// from the names of the skills that someone started with them.
   search         Unsupported("tsvector")? @default(dbgenerated())
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
