@@ -155,7 +155,7 @@ it("a thread is found by the name of a skill that started it, never by the text 
   expect(JSON.stringify(requestsOf(kind).at(-1))).toContain(loaded);
   const threads = async (query: string) =>
     (await jay.ask(endpoints.search, { workspaceId }, { query })).threads.map(({ id }) => id);
-  for (const query of [`/weekly-${kind}`, `weekly-${kind}`, `weekly ${kind} june`]) {
+  for (const query of [`/weekly-${kind}`, `weekly-${kind}`, `"weekly ${kind}"`]) {
     await expect(threads(query)).resolves.toEqual([conversationId]);
   }
   await expect(threads(secret)).resolves.toEqual([]);

@@ -10,3 +10,5 @@ allowBuilds:
   "@prisma/engines": true
   prisma: true
   esbuild: true
+  # Its binaries come with it. The script would only fetch those for graphics cards.
+  onnxruntime-node: false

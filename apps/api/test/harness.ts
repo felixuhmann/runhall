@@ -279,6 +279,18 @@ export async function join(
   await newcomer.ask(endpoints.acceptInvitation, {}, { workspaceId, token });
 }
 
+/** Waits until a worker has given every passage its meaning. */
+export const untilRead = () =>
+  vi.waitFor(
+    async () => {
+      const rows = await unrestricted(
+        (tx) => tx.$queryRaw<Array<object>>`SELECT "id" FROM unread_passages(1)`,
+      );
+      expect(rows).toEqual([]);
+    },
+    { timeout: 50_000, interval: 50 },
+  );
+
 /** Adds a page and returns it. It is open to everyone unless `access` says otherwise. */
 export const addPage = (
   author: Person,

@@ -53,13 +53,16 @@ export type ThreadStatus = z.infer<typeof threadStatus>;
 /** Lower case, because threads are locked in the order of their IDs. */
 const threadId = z.uuid().toLowerCase();
 const threadName = z.object({ id: z.string(), title: z.string(), agentId: z.string() });
+/** Where a page of found threads ended: by how well they fit the words, or else by their activity. */
+const foundUpTo = z.object({ fit: z.number(), id: z.uuid() });
+export type ThreadCursor = z.infer<typeof foundUpTo> | z.infer<typeof lastSeen>;
 export const findThreadsTool = {
   input: z.object({
     words: searchInput.shape.query.optional(),
     agentId: z.uuid().optional(),
     status: threadStatus.optional(),
     place: threadPlace.optional(),
-    before: lastSeen.optional(),
+    before: z.union([foundUpTo, lastSeen]).optional(),
   }),
   output: z.object({
     threads: z.array(
@@ -75,7 +78,7 @@ export const findThreadsTool = {
         found: z.object({ position: z.int(), text: z.string() }).optional(),
       }),
     ),
-    next: lastSeen.optional(),
+    next: z.union([foundUpTo, lastSeen]).optional(),
   }),
 };
 export const readThreadTool = {

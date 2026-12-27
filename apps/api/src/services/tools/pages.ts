@@ -12,8 +12,12 @@ import {
 import { paired } from "../../domain/run.ts";
 import { enterAs } from "../gate.ts";
 import { readPageWithRelations, searchPages } from "../pages.ts";
+import { wantedBy } from "../passages.ts";
 import { isProblem } from "../problem.ts";
 import { reads } from "./tool.ts";
+
+/** Of one that was found, for a model. */
+export const PASSAGE_LENGTH = 400;
 
 /**
  * Reads as the person of the thread or as its public agent, with the access they have at the moment
@@ -22,16 +26,25 @@ import { reads } from "./tool.ts";
 export const pageTools = {
   search_pages: reads({
     offered: () => true,
-    setting: { title: "Search pages", about: "Finds pages by the words in them." },
+    setting: { title: "Search pages", about: "Finds pages by their words and by what they say." },
     description:
-      "Finds pages whose title or text contains every word of the query, or any of several with or between them. Best match first. It matches words and their English forms, not meaning.",
+      'Finds pages by the words and the meaning of the query, the best match first. A question, a few words, a word with a typo or one of another language all work. Not every word has to be there. Use "quotes" for words that must stand together and -word to leave pages out. The text is the passage that fits best.',
     input: searchPagesTool.input,
     run: async (
       { runtime, reader, job: { workspaceId } },
       input,
     ): Promise<z.output<typeof searchPagesTool.output>> => {
-      const { data } = searchInput.safeParse(input);
-      const pages = data ? await searchPages(runtime, reader, workspaceId, data.query) : [];
+      // A model may ask with a whole paragraph.
+      const { data } = searchInput.safeParse({ query: input.query.slice(0, 200) });
+      const pages = data
+        ? await searchPages(
+            runtime,
+            reader,
+            workspaceId,
+            await wantedBy(runtime, data.query),
+            PASSAGE_LENGTH,
+          )
+        : [];
       return {
         pages: pages.map(({ id, title, snippet }) => ({
           id,

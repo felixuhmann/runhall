@@ -1,7 +1,17 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { endpoints } from "@company/shared";
 import { expect, it } from "vite-plus/test";
-import { addPage, askNew, connectModels, found, join, person, untilRun, work } from "./harness.ts";
+import {
+  addPage,
+  askNew,
+  connectModels,
+  found,
+  join,
+  person,
+  untilRead,
+  untilRun,
+  work,
+} from "./harness.ts";
 import { PAGES, QUESTIONS } from "./questions.ts";
 
 const {
@@ -40,6 +50,7 @@ it.runIf(QUESTIONS_ADDRESS)(
       { connectionId, model: QUESTIONS_MODEL },
     );
 
+    await untilRead();
     const results = await Promise.all(
       QUESTIONS.map(async ({ ask, expect: expected, pages }) => {
         const startedAt = Date.now();

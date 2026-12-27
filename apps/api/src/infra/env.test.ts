@@ -6,6 +6,7 @@ const complete = {
   DATABASE_URL: "postgresql://localhost/runhall",
   AUTH_SECRET: "s".repeat(32),
   ENCRYPTION_KEY: "k".repeat(32),
+  SEARCH_MODEL: "/models/search",
   SMTP_URL: "smtp://localhost:1025",
   MAIL_FROM: "runhall@runhall.example",
   CLIENT_IP_HEADER: "x-real-ip",

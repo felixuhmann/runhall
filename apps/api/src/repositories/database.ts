@@ -4,6 +4,7 @@ import { prismaAdapter } from "better-auth/adapters/prisma";
 import { threadReader } from "./thread-reader.ts";
 import { openQueue } from "./queue.ts";
 import type { DraftJob } from "./queue.ts";
+import { vector } from "./passages.ts";
 import { workspaceRecords } from "./workspace-records.ts";
 import type { WorkspaceRecords } from "./workspace-records.ts";
 
@@ -53,11 +54,37 @@ export function openDatabase(url: string, onQueueError: (error: Error) => void) 
 
     /**
      * Deletes what has been in Trash for more than 30 days, and what was uploaded a day ago without
-     * being sent or recorded a day ago, in every workspace.
+     * being sent or recorded a day ago, in every workspace. Also the words that no passage has.
      */
     purge: async () => {
-      await db.$executeRaw`SELECT purge_expired_pages(), purge_unsent_files(), purge_recordings()`;
+      await db.$executeRaw`SELECT purge_expired_pages(), purge_unsent_files(), purge_recordings(), purge_words()`;
     },
+
+    /**
+     * Gives up to `most` passages of any workspace their meaning, and returns how many. Only one
+     * worker does it at a time. The others get 0.
+     */
+    readPassages: (embed: (text: string) => Promise<{ meaning: Array<number> }>, most: number) =>
+      db.$transaction(async (tx) => {
+        const [turn] = await tx.$queryRaw<
+          [{ isMine: boolean }]
+        >`SELECT pg_try_advisory_xact_lock(hashtext('runhall passages')) AS "isMine"`;
+        const passages = turn.isMine
+          ? await tx.$queryRaw<
+              Array<{ id: string; written: string }>
+            >`SELECT "id", "written" FROM unread_passages(${most}::int)`
+          : [];
+        const meanings: Array<string> = [];
+        for (const { written } of passages) {
+          meanings.push(vector((await embed(written)).meaning));
+        }
+        if (passages.length > 0) {
+          // All at the end, so that nobody who saves a page waits for the model.
+          await tx.$executeRaw`
+            SELECT keep_meanings(${passages.map(({ id }) => id)}::uuid[], ${meanings}::text[]::halfvec[])`;
+        }
+        return passages.length;
+      }),
 
     /** Lets its person try again, unless this attempt has saved something. Also when they lost access. */
     endDraftAttempt: async ({ workspaceId, recordingId, attempt }: DraftJob) => {

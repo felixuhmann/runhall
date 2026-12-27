@@ -51,7 +51,7 @@ export function SearchMenu({
       open={isOpen}
       onOpenChange={onOpenChange}
       title="Search"
-      description="Find a page or a thread by its words, or go to a screen."
+      description="Find a page or a thread by its words or by what it says, or go to a screen."
     >
       <SearchPanel
         workspaceId={workspaceId}
@@ -134,7 +134,7 @@ function SearchPanel({
           {search.error
             ? explain(search.error)
             : isSettled
-              ? `No page or thread mentions “${query}”.`
+              ? `Nothing found for “${query}”.`
               : "Searching…"}
         </CommandEmpty>
         {pages.length > 0 ? (

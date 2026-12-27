@@ -5,7 +5,10 @@ import { runtimeOptions } from "./infra/options.ts";
 
 const env = readEnv(process.env);
 const docker = env.DOCKER_SOCKET ? dockerClient(env.DOCKER_SOCKET) : null;
-const stop = await startWorker(runtimeOptions(env), docker);
+const options = runtimeOptions(env);
+// Loads the model, so that a missing one shows now.
+await options.embed("Ready");
+const stop = await startWorker(options, docker);
 console.info("Worker ready");
 
 process.once("SIGINT", () => void stop());

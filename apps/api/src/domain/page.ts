@@ -27,24 +27,3 @@ export const isSameSitting = (
 /** Counts a day that has begun as a whole one, so it reaches 0 only when the page is gone. */
 export const daysLeft = (trashedAt: Date) =>
   Math.min(TRASH_DAYS, Math.ceil((trashedAt.getTime() - Date.now()) / DAY + TRASH_DAYS));
-
-/** Marks a hit in a snippet. No page can contain these characters. */
-export const HIT = { start: "\u0001", end: "\u0002" };
-
-/** Splits a marked snippet into plain segments, so nobody has to interpret markup from a page. */
-export function snippetSegments(marked: string) {
-  return marked
-    .replaceAll(/\s+/gu, " ")
-    .split(HIT.start)
-    .flatMap((part, index) => {
-      if (index === 0) {
-        return [{ text: part, hit: false }];
-      }
-      const [hit = "", rest = ""] = part.split(HIT.end);
-      return [
-        { text: hit, hit: true },
-        { text: rest, hit: false },
-      ];
-    })
-    .filter(({ text }) => text !== "");
-}

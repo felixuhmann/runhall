@@ -1,9 +1,10 @@
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
-import type { ThreadStatus } from "../domain/lookup.ts";
+import type { ThreadCursor, ThreadStatus } from "../domain/lookup.ts";
 import { NAME_LENGTH } from "../domain/thread.ts";
 import type { Place } from "../domain/thread.ts";
-import { queryOf, snippetOf } from "./snippet.ts";
+import { closeToBest, foundIn, ranked, rankedBy } from "./passages.ts";
+import type { Wanted } from "./passages.ts";
 import { threadsWhere } from "./thread-records.ts";
 
 interface NamedAgent {
@@ -21,8 +22,8 @@ interface FoundThread<Agent extends NamedAgent | null> {
   at: Date;
   /** The agent whose task it is. */
   handedOverBy: string | null;
-  /** Where the words stand. Null without words to look for, and when only the title has them. */
-  hit: { position: number; snippet: string } | null;
+  /** The passage that fits best and how well. Null without words to look for. */
+  hit: { position: number; text: string; found: Array<string>; fit: number } | null;
 }
 
 interface WrittenWords {
@@ -38,9 +39,6 @@ interface WrittenWords {
 }
 
 const ALL = Prisma.sql`true`;
-
-/** The generated column holds no more of each message. */
-const SEARCHED_LENGTH = 100_000;
 
 /** What an agent has to know about a thread `t` of `threadsWhere`: whose turn it is. */
 const STATUS = Prisma.sql`
@@ -61,24 +59,39 @@ const isOpenFrom = (conversationId: string) => Prisma.sql`(
 /** Finds and reads threads, as far as row-level security shows them to whoever acts. */
 export function searchRecords(tx: Transaction, workspaceId: string) {
   /**
-   * The newest activity first. `which` chooses by the thread `c` itself, and `where` by what
-   * `threadsWhere` works out for it as `t`. Words can also stand in the title that someone gave it.
+   * With words the best match first, and otherwise the newest activity. `which` chooses by the
+   * thread `c` itself, and `where` by what `threadsWhere` works out for it as `t`. `after` leaves
+   * out everything up to the last thread of the page before, once the order is known.
    */
   const find = <Agent extends NamedAgent | null>(
-    { which = ALL, where = ALL }: { which?: Prisma.Sql; where?: Prisma.Sql },
-    words: string | null,
+    {
+      which = ALL,
+      where = ALL,
+      after = ALL,
+    }: { which?: Prisma.Sql; where?: Prisma.Sql; after?: Prisma.Sql },
+    wanted: Wanted | null,
     limit: number,
   ) => {
-    const query = words === null ? null : queryOf(words);
-    const hasWords = query
-      ? Prisma.sql`(c."id" IN (SELECT thread FROM events_with(${query}))
-          OR to_tsvector('simple', c."title") || to_tsvector('english', c."title") @@ ${query})`
-      : ALL;
-    return tx.$queryRaw<Array<FoundThread<Agent>>>`
-      WITH page AS MATERIALIZED (
-        SELECT t.*, ${STATUS} AS "turn"
-        FROM (${threadsWhere(Prisma.sql`c."workspace_id" = ${workspaceId}::uuid AND ${which} AND ${hasWords}`)}) t
-        WHERE ${where} ORDER BY t."at" DESC, t."id" DESC LIMIT ${limit}
+    const chosen = Prisma.sql`c."workspace_id" = ${workspaceId}::uuid AND ${which}`;
+    const matching = wanted
+      ? Prisma.sql`${ranked(wanted, {
+          seen: Prisma.sql`SELECT c."id" FROM "conversation" c WHERE ${chosen}`,
+          of: "conversation_id",
+        })},
+        matching AS MATERIALIZED (
+          SELECT t.*, best."fit", best."passage" FROM best
+          JOIN (${threadsWhere(Prisma.sql`c."workspace_id" = ${workspaceId}::uuid AND c."id" IN (SELECT "owner" FROM best)`)}) t
+            ON t."id" = best."owner"
+          WHERE ${where}
+        )`
+      : Prisma.sql`matching AS MATERIALIZED (SELECT * FROM (${threadsWhere(chosen)}) t WHERE ${where})`;
+    const order = wanted ? Prisma.sql`"fit" DESC, "id"` : Prisma.sql`"at" DESC, "id" DESC`;
+    const query = () => tx.$queryRaw<Array<FoundThread<Agent>>>`
+      WITH ${matching},
+      page AS MATERIALIZED (
+        SELECT t.*, ${STATUS} AS "turn" FROM matching t
+        WHERE ${wanted ? closeToBest(Prisma.sql`matching`) : ALL} AND ${after}
+        ORDER BY ${order} LIMIT ${limit}
       )
       SELECT page."id", coalesce(page."title", CASE first."kind" WHEN 'task' THEN first."content"->>'title' END,
           left(first."words", ${NAME_LENGTH})) AS "title",
@@ -87,14 +100,11 @@ export function searchRecords(tx: Transaction, workspaceId: string) {
         page."turn" AS "status", page."place", page."at",
         CASE first."kind" WHEN 'task' THEN s."name" END AS "handedOverBy",
         ${
-          query
+          wanted
             ? Prisma.sql`(
-                SELECT json_build_object('position', e."position", 'snippet',
-                  ${snippetOf(Prisma.sql`left(e."words", ${SEARCHED_LENGTH}::int)`, query)})
-                FROM "event" e
-                WHERE e."workspace_id" = c."workspace_id" AND e."conversation_id" = c."id"
-                  AND e."search" @@ ${query}
-                ORDER BY ts_rank(e."search", ${query}) DESC, e."position" DESC LIMIT 1
+                SELECT json_build_object('position', p."position", 'text', p."text",
+                  'found', ${foundIn}, 'fit', page."fit")
+                FROM "passage" p WHERE p."workspace_id" = c."workspace_id" AND p."id" = page."passage"
               )`
             : Prisma.sql`NULL`
         } AS "hit"
@@ -104,12 +114,13 @@ export function searchRecords(tx: Transaction, workspaceId: string) {
         ON first."workspace_id" = c."workspace_id" AND first."conversation_id" = c."id" AND first."position" = 1
       JOIN "actor" s ON s."workspace_id" = c."workspace_id" AND s."id" = c."started_by"
       LEFT JOIN "actor" a ON a."workspace_id" = c."workspace_id" AND a."id" = c."agent_id"
-      ORDER BY page."at" DESC, page."id" DESC`;
+      ORDER BY ${wanted ? Prisma.sql`page."fit" DESC, page."id"` : Prisma.sql`page."at" DESC, page."id" DESC`}`;
+    return wanted ? rankedBy(tx, query) : query();
   };
 
   return {
-    /** Every thread with these words in one message. Those with Ask have no agent. */
-    threads: (words: string, limit: number) => find<NamedAgent | null>({}, words, limit),
+    /** Among every thread. Those with Ask have no agent. */
+    threads: (wanted: Wanted, limit: number) => find<NamedAgent | null>({}, wanted, limit),
 
     /**
      * What an agent finds from the thread it works in, without that thread. Those with Ask are
@@ -118,18 +129,17 @@ export function searchRecords(tx: Transaction, workspaceId: string) {
     threadsFrom: (
       conversationId: string,
       {
-        words,
         agentId,
         status,
         place,
         before,
       }: {
-        words?: string | undefined;
         agentId?: string | undefined;
         status?: ThreadStatus | undefined;
         place?: Place | undefined;
-        before?: { at: string; id: string } | undefined;
+        before?: ThreadCursor | undefined;
       },
+      wanted: Wanted | null,
       limit: number,
     ) =>
       find<NamedAgent>(
@@ -137,10 +147,14 @@ export function searchRecords(tx: Transaction, workspaceId: string) {
           which: Prisma.sql`c."id" <> ${conversationId}::uuid AND ${isOpenFrom(conversationId)}
             AND ${agentId ? Prisma.sql`c."agent_id" = ${agentId}::uuid` : ALL}`,
           where: Prisma.sql`${status ? Prisma.sql`${STATUS} = ${status}` : ALL}
-            AND ${place ? Prisma.sql`t."place" = ${place}` : ALL}
-            AND ${before ? Prisma.sql`(t."at", t."id") < (${before.at}::timestamptz, ${before.id}::uuid)` : ALL}`,
+            AND ${place ? Prisma.sql`t."place" = ${place}` : ALL}`,
+          after: !before
+            ? ALL
+            : "fit" in before
+              ? Prisma.sql`("fit" < ${before.fit}::float8 OR ("fit" = ${before.fit}::float8 AND t."id" > ${before.id}::uuid))`
+              : Prisma.sql`(t."at", t."id") < (${before.at}::timestamptz, ${before.id}::uuid)`,
         },
-        words ?? null,
+        wanted,
         limit,
       ),
 
