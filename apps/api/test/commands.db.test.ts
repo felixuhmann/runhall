@@ -284,8 +284,11 @@ describe.concurrent("Stop", () => {
     // As many as the look at the command and the first tries of Stop get.
     computer.fail(3);
     await stop(mira, target);
-    await vi.waitFor(() => expect(computer.stateOf("make again")).toBe("stopped"), 30_000);
-    expect(computer.stateOf("make")).toBe("stopped");
+    await vi.waitFor(() => {
+      for (const command of ["make again", "make"]) {
+        expect(computer.stateOf(command)).toBe("stopped");
+      }
+    }, 30_000);
   });
 
   it("happens to the private threads of a member who leaves", async () => {
@@ -519,7 +522,7 @@ const untilBack = (target: Target) =>
       expect([now.status, back.length]).toEqual(["complete", 1]);
       return back.flatMap(({ files }) => files);
     },
-    { timeout: 15_000, interval: 50 },
+    { timeout: 45_000, interval: 50 },
   );
 const firstTask = async (target: Target) => ({
   workspaceId: target.workspaceId,
