@@ -133,7 +133,8 @@ it("shows the exact call, keeps the card through a message, and makes the call o
   expect(log.find(({ kind }) => kind === "task")?.content).toMatchObject({
     text: "Wait 100 for the exact figures",
   });
-  expect(requests[0]?.input).toEqual(delegate("Wait 100 for the exact figures", finance).input);
+  const [figures] = delegate("Wait 100 for the exact figures", finance).input.tasks;
+  expect(requests[0]?.input).toEqual({ tasks: [{ ...figures, files: [] }] });
 });
 
 it("says on the card and to the agent when what it wanted to use is gone by then", async () => {
