@@ -10,6 +10,17 @@ export function mergeRequests(known: Array<RequestCard>, news: Array<RequestCard
 export const stepIn = ({ threads }: RequestCard, threadId: string) =>
   threads.find(({ conversationId }) => conversationId === threadId)?.step;
 
+/** A task thread can be open beside the thread where its work began, and both show the card. */
+export const placeOf = (threadId: string, cardId: string) => `request-${threadId}-${cardId}`;
+
+/** Brings a card into view and focuses it. Returns whether it is there. */
+export function showCard(place: string) {
+  const card = document.getElementById(place);
+  card?.scrollIntoView({ block: "center" });
+  card?.focus({ preventScroll: true });
+  return card !== null;
+}
+
 /** Whether the card was decided the way this person sent it. */
 export function isCounted(
   { by, state, reason, answers }: RequestCard,

@@ -214,9 +214,10 @@ async function put({ threads }: WorkspaceRecords, by: string, conversationId: st
     case "wake":
       return threads.wake(conversationId);
     case "undo":
-      return move.snoozedUntil === null
-        ? threads.takeBack(conversationId)
-        : threads.putAside(conversationId, by, new Date(move.snoozedUntil));
+      await threads.takeBack(conversationId);
+      if (move.snoozedUntil !== null) {
+        await threads.putAside(conversationId, by, new Date(move.snoozedUntil));
+      }
   }
 }
 

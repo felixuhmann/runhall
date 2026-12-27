@@ -56,7 +56,7 @@ export function Screen({
           <BreadcrumbList className="flex-nowrap">
             {trail.map(({ label, to }) => (
               <Fragment key={to}>
-                <BreadcrumbItem className="hidden min-w-0 md:flex">
+                <BreadcrumbItem className="hidden min-w-0 first:max-w-40 first:shrink-0 md:flex">
                   <BreadcrumbLink className="truncate" render={<Link to={to}>{label}</Link>} />
                 </BreadcrumbItem>
                 <BreadcrumbSeparator className="hidden md:block" />

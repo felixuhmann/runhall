@@ -23,6 +23,8 @@ import {
   createWorkspaceInput,
   decideInput,
   editWorkspaceInput,
+  inbox,
+  inboxRequest,
   installation,
   invitation,
   inviteeInput,
@@ -35,6 +37,7 @@ import {
   modelSettings,
   movePageInput,
   organizeInput,
+  readInput,
   timeZoneInput,
   page,
   pageListItem,
@@ -424,6 +427,18 @@ export const endpoints = {
     input: organizeInput,
     output: thread,
   },
+  /** The caller saw what happened in the thread up to then, so it is no news for them any more. */
+  readThread: {
+    method: "POST",
+    path: `${conversationPath}/read`,
+    input: readInput,
+    output: nothing,
+  },
+  /**
+   * What waits for the caller: open cards of threads they own or that name them, and news of threads
+   * they own. A snoozed thread stays out until its time comes.
+   */
+  inbox: { method: "GET", path: `${workspacePath}/inbox`, input: nothing, output: inbox },
   /** Who can own the thread: everyone who can open it, by name. */
   threadPeople: {
     method: "GET",
@@ -481,6 +496,8 @@ export const endpoints = {
     input: sayInput,
     output: conversation,
   },
+  /** One card as the inbox shows it, also once it is decided. */
+  request: { method: "GET", path: `${requestPath}/card`, input: nothing, output: inboxRequest },
   /** What a card asks or wants to do. It never changes. */
   requestContent: {
     method: "GET",

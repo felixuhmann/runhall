@@ -43,14 +43,25 @@ export async function enterScope(tx: Transaction, scope: Scope): Promise<void> {
   await tx.$executeRaw`SELECT set_config('app.user_id', ${userId}, true), set_config('app.agent_id', ${agentId}, true), set_config('app.private_to', ${privateTo}, true), set_config('app.actor_id', ${actorId}, true), set_config('app.workspace_id', ${workspaceId}, true)`;
 }
 
-/** Runs `work` in one transaction whose row-level security scope ends with it. */
+/**
+ * Runs `work` in one transaction whose row-level security scope ends with it. With `isSnapshot` all
+ * its queries see the same moment. The database then refuses writes and row locks, which could fail
+ * on a row that changed since.
+ */
 export function inScope<T>(
   db: Database,
   scope: Scope,
   work: (tx: Transaction) => Promise<T>,
+  { isSnapshot = false } = {},
 ): Promise<T> {
-  return db.$transaction(async (tx) => {
-    await enterScope(tx, scope);
-    return work(tx);
-  });
+  return db.$transaction(
+    async (tx) => {
+      if (isSnapshot) {
+        await tx.$executeRaw`SET TRANSACTION READ ONLY`;
+      }
+      await enterScope(tx, scope);
+      return work(tx);
+    },
+    isSnapshot ? { isolationLevel: "RepeatableRead" } : {},
+  );
 }

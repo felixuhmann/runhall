@@ -12,7 +12,7 @@ import { dropWorkspaces, followOtherWindows, meQuery } from "@/lib/queries";
 import { AgentNote } from "@/routes/agent-note";
 import { AgentSettings } from "@/routes/agent-settings";
 import { Agents } from "@/routes/agents";
-import { InboxScreen, Welcome } from "@/routes/inbox";
+import { InboxScreen, NewsScreen, RequestScreen, Welcome } from "@/routes/inbox";
 import { InstallationSettings } from "@/routes/installation";
 import { Join } from "@/routes/join";
 import { Models } from "@/routes/models";
@@ -82,7 +82,11 @@ function Screens({ me }: { me: Me | null }) {
         <Route path="/w/:workspaceId" element={<WorkspaceRoute me={me} />}>
           <Route index element={<Navigate to="inbox" replace />} />
           <Route path="welcome" element={<Welcome />} />
-          <Route path="inbox" element={<InboxScreen />} />
+          <Route path="inbox">
+            <Route index element={<InboxScreen />} />
+            <Route path="requests/:requestId" element={<RequestScreen />} />
+            <Route path="news/:conversationId" element={<NewsScreen />} />
+          </Route>
           <Route path="settings">
             <Route index element={<GeneralSettings />} />
             <Route path="members" element={<Members />} />

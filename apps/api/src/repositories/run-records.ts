@@ -160,9 +160,10 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
     const jobId = status === "queued" ? randomUUID() : null;
     await tx.$executeRaw`
       INSERT INTO "run" ("workspace_id", "id", "conversation_id", "for_id", "agent_version", "created_at",
-        "request_id", "hand_offs", "status", "reason", "job_id")
+        "request_id", "hand_offs", "status", "reason", "paused_at", "job_id")
       VALUES (${workspaceId}::uuid, ${runId}::uuid, ${conversationId}::uuid, ${userId}::uuid, ${version}::int, clock_timestamp(),
-        ${requestId}::uuid, ${handOffs}::int, ${status}::run_status, ${reason ?? null}, ${jobId}::uuid)`;
+        ${requestId}::uuid, ${handOffs}::int, ${status}::run_status, ${reason ?? null},
+        ${status === "paused" ? new Date() : null}, ${jobId}::uuid)`;
     await append({ conversationId, runId }, first);
     if (jobId) {
       await queue.add(tx, { workspaceId, conversationId, runId, claim: 0 }, jobId, group);
@@ -683,7 +684,10 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
       if (await isCallDue(claim.conversationId)) {
         return "due";
       }
-      await tx.run.updateMany({ where: held(claim), data: { status: "paused", reason } });
+      await tx.run.updateMany({
+        where: held(claim),
+        data: { status: "paused", reason, pausedAt: new Date() },
+      });
       await threads.wake(claim.conversationId);
       return "paused";
     },

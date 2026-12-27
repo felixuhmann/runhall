@@ -465,7 +465,7 @@ describe("where a thread stands", () => {
             data: {
               status: run.status,
               createdAt: ago(run.since),
-              ...(run.status === "paused" && { reason: "too_many_steps" }),
+              ...(run.status === "paused" && { reason: "too_many_steps", pausedAt: ago(0) }),
             },
           });
         }

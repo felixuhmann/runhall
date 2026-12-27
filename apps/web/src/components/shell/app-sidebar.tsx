@@ -28,6 +28,7 @@ import { AgentFace, WorkspaceMark } from "@/components/names";
 import { SearchMenu } from "@/components/search-menu";
 import { AreaRail, railItemClass } from "@/components/shell/area-rail";
 import { ConversationList } from "@/components/shell/conversation-list";
+import { InboxPanel } from "@/components/shell/inbox-panel";
 import { PageTree } from "@/components/shell/page-tree";
 import { ResizeRail } from "@/components/shell/resize-rail";
 import {
@@ -55,7 +56,8 @@ import {
 } from "@/components/ui/sidebar";
 import { agentPath, agentsPath } from "@/lib/agents";
 import { askPath } from "@/lib/ask";
-import { agentsQuery } from "@/lib/queries";
+import { useNotifier } from "@/lib/notifications";
+import { agentsQuery, inboxQuery } from "@/lib/queries";
 
 interface Props {
   me: Me;
@@ -87,6 +89,8 @@ export function AppSidebar({
   const [isSearching, setIsSearching] = useState(false);
   const base = `/w/${workspace.id}`;
   const area = areaAt(base, pathname);
+  const inbox = useQuery(inboxQuery(workspace.id));
+  useNotifier(me.user.id, workspace, inbox.data?.waiting);
   useEffect(() => {
     setOpenMobile(false);
   }, [pathname, setOpenMobile]);
@@ -105,6 +109,7 @@ export function AppSidebar({
               label: title,
               icon,
               isActive: id === area.id,
+              waiting: id === "inbox" ? (inbox.data?.waiting.length ?? 0) : 0,
             }))}
             footer={
               <AccountMenu
@@ -118,9 +123,7 @@ export function AppSidebar({
             <SidebarHeader className="h-14 flex-row items-center px-4 py-0">
               <h2 className="truncate text-base font-semibold tracking-tight">{area.title}</h2>
             </SidebarHeader>
-            {area.id === "inbox" ? (
-              <p className="px-4 text-sm text-muted-foreground">Nothing new.</p>
-            ) : null}
+            {area.id === "inbox" ? <InboxPanel me={me} workspace={workspace} /> : null}
             {area.id === "brain" ? <BrainPanel workspace={workspace} onSearch={search} /> : null}
             {area.id === "ask" ? <AskPanel me={me} workspace={workspace} /> : null}
             {area.id === "agents" ? <AgentsPanel me={me} workspace={workspace} /> : null}

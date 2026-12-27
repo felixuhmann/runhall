@@ -173,7 +173,8 @@ export function threadRecords(tx: Transaction, workspaceId: string) {
     wake: async (conversationId: string) => {
       await tx.$executeRaw`
         UPDATE "conversation" c
-        SET "active_at" = ${NOW}, "put_aside_at" = NULL, "put_aside_by" = NULL, "snoozed_until" = NULL,
+        SET "news_until" = news_done(c), "active_at" = ${NOW}, "put_aside_at" = NULL, "put_aside_by" = NULL,
+          "snoozed_until" = NULL,
           "revision" = "revision" + 1
         WHERE ${isThread(conversationId)}`;
       await tx.$executeRaw`SELECT wake_above(${conversationId}::uuid)`;
@@ -202,12 +203,12 @@ export function threadRecords(tx: Transaction, workspaceId: string) {
     putAside: async (conversationId: string, by: string, snoozedUntil: Date | null) => {
       await tx.$executeRaw`
         UPDATE "conversation" c
-        SET "active_at" = ${QUIET_SINCE}, "put_aside_at" = ${NOW}, "put_aside_by" = ${by}::uuid,
+        SET "news_until" = news_done(c), "active_at" = ${QUIET_SINCE}, "put_aside_at" = ${NOW}, "put_aside_by" = ${by}::uuid,
           "snoozed_until" = ${snoozedUntil?.toISOString() ?? null}::timestamptz, "revision" = "revision" + 1
         WHERE ${isThread(conversationId)}`;
     },
 
-    /** Leaves the quiet time as it was before, unlike `wake`. */
+    /** Leaves the quiet time and the news as they were before, unlike `wake`. */
     takeBack: async (conversationId: string) => {
       await tx.$executeRaw`
         UPDATE "conversation" c

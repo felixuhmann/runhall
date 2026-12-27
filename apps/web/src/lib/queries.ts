@@ -1,5 +1,11 @@
 import { endpoints } from "@company/shared";
-import type { Conversation, ConversationsInput, Me, ThreadPlace } from "@company/shared";
+import type {
+  Conversation,
+  ConversationsInput,
+  InboxRequest,
+  Me,
+  ThreadPlace,
+} from "@company/shared";
 import {
   MutationCache,
   QueryCache,
@@ -11,6 +17,7 @@ import {
 } from "@tanstack/react-query";
 import { call, codeOf, reasonOf, signIn, verifyEmail } from "./api.ts";
 import { mergeResponse } from "./ask.ts";
+import { mergeRequests } from "./requests.ts";
 
 const meKey = ["me"];
 /** Everything cached for one workspace sits under this, so it can be reloaded or forgotten at once. */
@@ -124,6 +131,28 @@ export const threadQuery = (workspaceId: string, conversationId: string) =>
   queryOptions({
     queryKey: [...threadsKey(workspaceId), "one", conversationId],
     queryFn: ({ signal }) => call(endpoints.thread, { workspaceId, conversationId }, null, signal),
+    refetchInterval: 5000,
+  });
+
+/** What waits for this person and what is new for them, also while they look at another window. */
+export const inboxQuery = (workspaceId: string) =>
+  queryOptions({
+    queryKey: [...threadsKey(workspaceId), "inbox"],
+    queryFn: ({ signal }) => call(endpoints.inbox, { workspaceId }, null, signal),
+    refetchInterval: 5000,
+    refetchIntervalInBackground: true,
+  });
+
+/** One card, which stays after someone decided. An answer from before that never opens it again. */
+export const inboxRequestQuery = (workspaceId: string, requestId: string) =>
+  queryOptions({
+    queryKey: [...threadsKey(workspaceId), "request", requestId],
+    queryFn: async ({ client, queryKey, signal }) => {
+      const loaded = await call(endpoints.request, { workspaceId, requestId }, null, signal);
+      const known = client.getQueryData<InboxRequest>(queryKey);
+      const [card = loaded.card] = mergeRequests(known ? [known.card] : [], [loaded.card]);
+      return { ...loaded, card };
+    },
     refetchInterval: 5000,
   });
 

@@ -22,7 +22,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { call, codeOf } from "@/lib/api";
 import { activityOf, interruptionOf, mergeResponse, messagesOf, turnsOf } from "@/lib/ask";
 import { explain, pauseText } from "@/lib/messages";
-import { conversationQuery, modelChoicesQuery, threadsKey } from "@/lib/queries";
+import { conversationQuery, inboxQuery, modelChoicesQuery, threadsKey } from "@/lib/queries";
 import { useConversation, useSay } from "@/lib/use-conversation";
 import { useShell } from "@/routes/shell";
 
@@ -56,6 +56,44 @@ export function Thread({
   useEffect(() => {
     void client.invalidateQueries({ queryKey: threadsKey(workspace.id) });
   }, [client, workspace.id, run.id, run.status, hasTasks, isWaiting]);
+  const { data: through } = useQuery({
+    ...inboxQuery(workspace.id),
+    select: ({ news }) => news.find(({ thread }) => thread.id === conversationId)?.items[0]?.at,
+  });
+  // Whoever looks at the thread has seen what happened in it, so it is no news in their inbox.
+  useEffect(() => {
+    if (!through) {
+      return;
+    }
+    const read = async () => {
+      if (document.visibilityState === "visible") {
+        const inboxKey = inboxQuery(workspace.id).queryKey;
+        client.setQueryData(
+          inboxKey,
+          (inbox) =>
+            inbox && {
+              ...inbox,
+              news: inbox.news.filter(({ thread }) => thread.id !== conversationId),
+            },
+        );
+        // The inbox can know of something that is not on this screen yet.
+        const { queryKey } = conversationQuery(workspace.id, conversationId);
+        await client.refetchQueries({ queryKey }, { throwOnError: true });
+        const target = { workspaceId: workspace.id, conversationId };
+        await call(endpoints.readThread, target, { through });
+        await client.invalidateQueries({ queryKey: inboxKey });
+      }
+    };
+    const look = () => {
+      // If this fails, the next load of the inbox brings the news back, and this runs again.
+      read().catch(() => undefined);
+    };
+    look();
+    document.addEventListener("visibilitychange", look);
+    return () => {
+      document.removeEventListener("visibilitychange", look);
+    };
+  }, [client, workspace.id, conversationId, through]);
   const stop = useMutation({
     mutationFn: () =>
       call(endpoints.stopRun, { workspaceId: workspace.id, conversationId }, { runId: run.id }),

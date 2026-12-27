@@ -376,7 +376,7 @@ export function readConversation(
   { workspaceId, conversationId }: Target,
   after?: number,
 ): Promise<Conversation> {
-  return enter(database, { userId: actor.id, workspaceId, lock: "shared" }, ({ records }) =>
+  return enter(database, { userId: actor.id, workspaceId, isSnapshot: true }, ({ records }) =>
     describe(records, conversationId, after),
   );
 }
@@ -488,7 +488,7 @@ export async function* followConversation(
   target: Target,
   { after, signal }: { after: number; signal: AbortSignal },
 ): AsyncGenerator<{ position: number; conversation: Conversation } | null> {
-  const request = { userId: actor.id, workspaceId: target.workspaceId, lock: "shared" } as const;
+  const request = { userId: actor.id, workspaceId: target.workspaceId, isSnapshot: true };
   let position = after;
   let shown = "";
   let quiet: Conversation["run"]["status"] | null = null;

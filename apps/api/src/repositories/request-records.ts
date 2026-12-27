@@ -125,6 +125,14 @@ export function requestRecords(tx: Transaction, workspaceId: string) {
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       }),
 
+    /** Oldest first. */
+    list: (ids: Array<string>) =>
+      tx.request.findMany({
+        where: { workspaceId, id: { in: ids } },
+        select: shown,
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      }),
+
     find: (id: string) =>
       tx.request.findUnique({
         where: { workspaceId_id: { workspaceId, id } },

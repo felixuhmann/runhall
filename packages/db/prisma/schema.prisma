@@ -137,6 +137,7 @@ model Membership {
   readRoles ReadRoleMember[]
   threads   Conversation[]
   owned     ThreadOwner[]
+  seen      ThreadRead[]
   agents    AgentShare[]
   notes     PersonNote[]
   grants    ToolGrant[]
@@ -549,6 +550,8 @@ model Conversation {
   putAsideBy   String?    @map("put_aside_by") @db.Uuid
   /// Null for a settled thread. In the past, the thread is active again and this began its quiet time.
   snoozedUntil DateTime?  @map("snoozed_until") @db.Timestamptz(3)
+  /// When a person last settled it before something woke it. Its news until then are done for everyone.
+  newsUntil    DateTime?  @map("news_until") @db.Timestamptz(3)
   /// The start of its quiet time, unless a snooze ended later. Work in a settled thread leaves it alone.
   activeAt     DateTime   @default(now()) @map("active_at") @db.Timestamptz(3)
   /// Rises when a person writes, when work ends or pauses and when someone snoozes, settles or wakes
@@ -568,6 +571,7 @@ model Conversation {
   requests RequestThread[]
   grants   ToolGrant[]
   owners   ThreadOwner[]
+  reads    ThreadRead[]
 
   @@id([workspaceId, id])
   // The workspace comes last. Else the database can take these for a thread by its key when it last
@@ -602,6 +606,20 @@ model ThreadOwner {
   @@map("thread_owner")
 }
 
+/// When someone last had a thread open. What happened in it later is news for them.
+model ThreadRead {
+  workspaceId    String   @map("workspace_id") @db.Uuid
+  conversationId String   @map("conversation_id") @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  readAt         DateTime @map("read_at") @db.Timestamptz(3)
+
+  conversation Conversation @relation(fields: [workspaceId, conversationId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  member       Membership   @relation(fields: [workspaceId, userId], references: [workspaceId, userId], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([workspaceId, conversationId, userId])
+  @@map("thread_read")
+}
+
 /// The work on one question. Its finished steps are events.
 model Run {
   workspaceId    String    @map("workspace_id") @db.Uuid
@@ -621,6 +639,8 @@ model Run {
   status         RunStatus @default(queued)
   /// Why it is paused. Null otherwise.
   reason         String?
+  /// When it last paused, which is when its inbox entry is from.
+  pausedAt       DateTime? @map("paused_at") @db.Timestamptz(3)
   /// Rises each time a worker takes the run. Only the latest one may write.
   claim          Int       @default(0)
   /// The step in progress, as far as it can be shown.
@@ -801,6 +821,8 @@ model RequestThread {
   conversationId String @map("conversation_id") @db.Uuid
   /// The step in this thread that asked, or that handed over the work.
   step           Int
+  /// Whether the work began here, so that the owners of this thread get the card in their inbox.
+  isOrigin       Boolean @map("is_origin")
 
   request Request      @relation(fields: [workspaceId, requestId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
   thread  Conversation @relation(fields: [workspaceId, conversationId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)

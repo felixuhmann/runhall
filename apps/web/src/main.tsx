@@ -24,7 +24,8 @@ const router = createBrowserRouter([
           <TooltipProvider>
             <App />
           </TooltipProvider>
-          <Toaster position="top-center" />
+          {/* Below the bar, where the title and what can be done stand. */}
+          <Toaster position="top-center" offset={{ top: 64 }} mobileOffset={{ top: 64 }} />
         </QueryClientProvider>
       </NuqsAdapter>
     ),

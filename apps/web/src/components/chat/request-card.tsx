@@ -12,7 +12,7 @@ import {
   RotateCcw,
   X,
 } from "lucide-react";
-import { use, useRef, useState } from "react";
+import { use, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { PendingButton } from "@/components/buttons";
 import { CallContent } from "@/components/chat/request-content";
@@ -35,8 +35,14 @@ import { Textarea } from "@/components/ui/textarea";
 import { call } from "@/lib/api";
 import type { Work } from "@/lib/ask";
 import { explain, formatInstant } from "@/lib/messages";
-import { conversationQuery, requestContentQuery } from "@/lib/queries";
-import { isCounted, outcomeOf, stepIn } from "@/lib/requests";
+import {
+  conversationQuery,
+  inboxQuery,
+  inboxRequestQuery,
+  requestContentQuery,
+  threadsKey,
+} from "@/lib/queries";
+import { isCounted, outcomeOf, placeOf, showCard, stepIn } from "@/lib/requests";
 import { useShell } from "@/routes/shell";
 
 /** The cards that these steps, or the tasks they handed over, put in front of people. */
@@ -50,9 +56,6 @@ export function Requests({ work }: { work: Array<Work> }) {
     .filter((card) => steps.has(stepIn(card, thread.id) ?? 0))
     .map((card) => <RequestCard key={card.id} card={card} threadId={thread.id} />);
 }
-
-/** A task thread can be open beside the thread where its work began, and both show the card. */
-const placeOf = (threadId: string, cardId: string) => `request-${threadId}-${cardId}`;
 
 /** Stands above the composer, because a card can be far up by now. */
 export function WaitingRequests({
@@ -75,9 +78,7 @@ export function WaitingRequests({
         variant="outline"
         size="sm"
         onClick={() => {
-          const card = document.getElementById(placeOf(id, first.id));
-          card?.scrollIntoView({ block: "center" });
-          card?.focus({ preventScroll: true });
+          showCard(placeOf(id, first.id));
         }}
       >
         <MessageSquareText aria-hidden data-icon="inline-start" />
@@ -96,17 +97,36 @@ const nothingWritten: Draft = { answers: noAnswers, reason: null };
 /** What someone wrote on a card stays while they look at something else. Like a message, not after a reload. */
 const drafts = new Map<string, Draft>();
 
-/** `threadId` is where the person sees the card, and so what “in this thread” means. */
-export function RequestCard({ card, threadId }: { card: Card; threadId: string }) {
+/**
+ * `threadId` is where the person sees the card, and so what “in this thread” means. `onDecided`
+ * hears only of a decision that counts, once the inbox is up to date, and not when the person has
+ * gone on meanwhile.
+ */
+export function RequestCard({
+  card,
+  threadId,
+  onDecided,
+}: {
+  card: Card;
+  threadId: string;
+  onDecided?: (decided: Card) => void;
+}) {
   const { me, workspace } = useShell();
   const client = useQueryClient();
   const box = useRef<HTMLElement>(null);
+  const hadFocus = useRef(false);
   const [draft, setShownDraft] = useState(() => drafts.get(card.id) ?? nothingWritten);
   const setDraft = (next: Draft) => {
     drafts.set(card.id, next);
     setShownDraft(next);
   };
   const isOpen = card.state === "open";
+  // The buttons go away with whoever decides, and focus with them.
+  useLayoutEffect(() => {
+    if (!isOpen && hadFocus.current && document.activeElement === document.body) {
+      box.current?.focus({ preventScroll: true });
+    }
+  }, [isOpen]);
   const [isExpanded, setIsExpanded] = useState(isOpen);
   const content = useQuery({
     ...requestContentQuery(workspace.id, card.id),
@@ -126,23 +146,26 @@ export function RequestCard({ card, threadId }: { card: Card; threadId: string }
       // The run that goes on with it is news too.
       void client.invalidateQueries({ queryKey });
     }
+    client.setQueryData(
+      inboxRequestQuery(workspace.id, decided.id).queryKey,
+      (saved) => saved && { ...saved, card: decided },
+    );
+    client.setQueryData(
+      inboxQuery(workspace.id).queryKey,
+      (saved) =>
+        saved && { ...saved, waiting: saved.waiting.filter((it) => it.card.id !== decided.id) },
+    );
+    return client.invalidateQueries({ queryKey: threadsKey(workspace.id) });
   };
   const target = { workspaceId: workspace.id, requestId: card.id };
   const decide = useMutation({
     mutationFn: (input: DecideInput) => call(endpoints.decide, target, input),
     onSuccess: (decided, sent) => {
-      // The buttons go away, and focus with them.
-      if (
-        box.current?.contains(document.activeElement) ||
-        document.activeElement === document.body
-      ) {
-        box.current?.focus({ preventScroll: true });
-      }
       if (isCounted(decided, me.user.id, sent)) {
         drafts.delete(card.id);
         setShownDraft(nothingWritten);
       }
-      show(decided);
+      return show(decided);
     },
   });
   /** What the server would refuse, in words that people can act on. */
@@ -151,7 +174,13 @@ export function RequestCard({ card, threadId }: { card: Card; threadId: string }
     const refused = decideInput.safeParse(input).error?.issues[0]?.message;
     setProblem(refused);
     if (!refused) {
-      decide.mutate(input);
+      decide.mutate(input, {
+        onSuccess: (decided) => {
+          if (isCounted(decided, me.user.id, input)) {
+            onDecided?.(decided);
+          }
+        },
+      });
     }
   };
   const askAgain = useMutation({
@@ -168,6 +197,12 @@ export function RequestCard({ card, threadId }: { card: Card; threadId: string }
       role="group"
       aria-label={isQuestion ? `${agent.name} asks: ${title}` : `${agent.name}: ${title}`}
       tabIndex={-1}
+      onFocus={() => {
+        hadFocus.current = true;
+      }}
+      onBlur={({ relatedTarget }) => {
+        hadFocus.current &&= relatedTarget === null;
+      }}
       className="grid scroll-my-6 gap-3 rounded-xl border p-4 text-sm leading-relaxed outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
     >
       <header className="flex items-start gap-3">

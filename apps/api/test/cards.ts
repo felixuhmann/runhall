@@ -21,9 +21,10 @@ export async function team() {
   const create = async (
     name: string,
     access: CreateAgentInput["access"] = { kind: "public", reads: [], edits: [] },
+    who = owner,
   ) => {
     const agentId = randomUUID();
-    await owner.ask(
+    await who.ask(
       endpoints.createAgent,
       { workspaceId, agentId },
       { name, access, face: "📊", instructions: "Prepare the report.", model },

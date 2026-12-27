@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { latestAnswer } from "@/lib/ask";
 import type { Authors, ChatMessage } from "@/lib/ask";
 import { formatNames } from "@/lib/messages";
+import { showCard } from "@/lib/requests";
 
 /** Who wrote in a thread that several people share. Absent where only one person writes. */
 const toThreadMessage = ({ id, role, text }: ChatMessage): ThreadMessageLike => ({
@@ -120,7 +121,9 @@ export function Chat({
   const isEmpty = shown.length === 0;
   const latestQuestion = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    latestQuestion.current?.scrollIntoView();
+    if (!showCard(window.location.hash.slice(1))) {
+      latestQuestion.current?.scrollIntoView();
+    }
   }, []);
   return (
     <AssistantRuntimeProvider runtime={runtime}>
