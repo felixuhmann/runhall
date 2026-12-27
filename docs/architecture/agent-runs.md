@@ -39,7 +39,7 @@ sequenceDiagram
 
 | Lock      | Alone                                                    | Shared                                                  |
 | --------- | -------------------------------------------------------- | ------------------------------------------------------- |
-| Workspace | Stop, removals, roles, who can use an agent or page      | Everything else that writes, also calls and deliveries  |
+| Workspace | Stop, removals, roles, labels, access to agents or pages | Everything else that writes, also calls and deliveries  |
 | Thread    | Whoever adds to a thread or decides on its cards         | Nobody                                                  |
 | Agent     | Saving or restoring its name and version, also by itself | A call that names the agent, until its receipt is saved |
 | Rule      | Choosing a rule, allowing more than once, Ask again      | Every call of the agent, until its receipt is saved     |

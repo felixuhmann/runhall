@@ -24,6 +24,7 @@ Agents get computers of their own once you have built their image with `pnpm run
 | Lint, types, units | `pnpm run verify`        | No              |
 | Database and API   | `pnpm run test:db`       | Yes             |
 | Browser journeys   | `pnpm run test:e2e`      | Yes             |
+| Speed of issues    | `pnpm run test:speed`    | Yes             |
 | Killed workers     | `pnpm run test:crashes`  | Yes             |
 | Agent computers    | `pnpm run test:computer` | Yes             |
 
