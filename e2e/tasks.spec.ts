@@ -1,13 +1,13 @@
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { endpoints } from "../packages/shared/src/index.ts";
+import type { PickedModel } from "../packages/shared/src/index.ts";
 import { callApi, holdAnswer, newMark, pickModel, test, workspaceIn } from "./person.ts";
 
 async function prepare(page: Page, workspace: string) {
   const workspaceId = workspaceIn(workspace);
-  await pickModel(page, workspace, "teammate");
-  const { default: model } = await callApi(page, endpoints.modelChoices, { workspaceId }, null);
-  const create = async (name: string, picked = model) => {
+  const model = await pickModel(page, workspace, "teammate");
+  const create = async (name: string, picked: PickedModel | null = model) => {
     const agentId = crypto.randomUUID();
     await callApi(
       page,
@@ -24,7 +24,7 @@ async function prepare(page: Page, workspace: string) {
     );
     return agentId;
   };
-  return { workspaceId, create };
+  return { workspaceId, connectionId: model.connectionId, create };
 }
 
 for (const width of [1280, 390]) {
@@ -106,7 +106,7 @@ async function tell(page: Page, words: string) {
 test("a task paused two levels down is named and continued from its row, and the results show", async ({
   team: { mira, ana, workspace },
 }) => {
-  const { workspaceId, create } = await prepare(mira, workspace);
+  const { workspaceId, connectionId, create } = await prepare(mira, workspace);
   const lead = await create("Research");
   const middle = await create("Middle");
   const legal = await create("Legal");
@@ -146,12 +146,14 @@ test("a task paused two levels down is named and continued from its row, and the
   await callApi(
     mira,
     endpoints.setBudget,
-    { workspaceId },
+    { workspaceId, connectionId },
     { budget: { unit: "usd", amount: 0.0001 } },
   );
   await hers.getByRole("button", { name: "Continue Ask Legal" }).press("Enter");
-  await expect(hers).toContainText("This workspace has used its model budget");
-  await callApi(mira, endpoints.setBudget, { workspaceId }, { budget: null });
+  await expect(hers).toContainText("Scripted has used its budget");
+  await expect(hers).toContainText("Ask someone who can open the thread with Legal");
+  await expect(hers.getByRole("button", { name: /^Pick another model/u })).toHaveCount(0);
+  await callApi(mira, endpoints.setBudget, { workspaceId, connectionId }, { budget: null });
   await hers.getByRole("button", { name: "Continue Ask Legal" }).press("Enter");
 
   const back = mira.getByRole("list", { name: "Results came back" });
@@ -207,6 +209,107 @@ test("Continue opens the model picker in the paused thread or tells a teammate w
   await expect(mira.getByRole("button", { name: /Middle.*Ask Legal.*Done/u })).toBeVisible({
     timeout: 20_000,
   });
+});
+
+test("a task whose provider has used its budget goes on with another model from its row", async ({
+  solo: { page, workspace },
+}) => {
+  const local = await pickModel(page, workspace, "teammate", "Local");
+  const { workspaceId, connectionId, create } = await prepare(page, workspace);
+  const lead = await create("Research", local);
+  const legal = await create("Legal");
+  await callApi(
+    page,
+    endpoints.setBudget,
+    { workspaceId, connectionId },
+    { budget: { unit: "usd", amount: 0.0001 } },
+  );
+  // The first request of the task uses it up, and the second one finds nothing left.
+  const nested = calls([task("Overview", lead, "Overview")]);
+  await page.goto(`${workspace}/agents/${lead}`);
+  await tell(page, calls([task(nested, legal, "Ask Legal")]));
+  const row = page
+    .getByRole("listitem")
+    .filter({ hasText: "Legal · Ask Legal", has: page.getByRole("button") });
+  await expect(row).toContainText("Paused. Scripted has used its budget for this month.", {
+    timeout: 20_000,
+  });
+  const pick = row.getByRole("button", { name: "Pick another model" });
+  await expect(pick).toBeVisible();
+  await row.getByRole("button", { name: "Continue Ask Legal" }).press("Enter");
+  await expect(row.getByRole("alert")).toHaveText(
+    "Still paused. Try again next month or with another model.",
+  );
+  await expect(row.getByText(/has used its budget/u)).toHaveCount(1);
+  await pick.press("Enter");
+  const sheet = page.getByRole("dialog");
+  await sheet.getByRole("button", { name: "Model: teammate · Scripted" }).click();
+  await page.getByRole("option", { name: /^Local/u }).click();
+  await page.getByRole("option", { name: /^teammate/u }).click();
+  await sheet.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(sheet.getByText("teammate · Local")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(row).toContainText("Done", { timeout: 25_000 });
+});
+
+const rowOf = (page: Page) =>
+  page.getByRole("listitem").filter({ hasText: "Middle · Assess", has: page.getByRole("button") });
+
+test("a refused Continue leads to the task it is about, also beside another paused one", async ({
+  team: { mira, ana, workspace },
+}) => {
+  const local = await pickModel(mira, workspace, "teammate", "Local");
+  const { workspaceId, connectionId, create } = await prepare(mira, workspace);
+  const lead = await create("Research", local);
+  const middle = await create("Middle", local);
+  const legal = await create("Legal", local);
+  const finance = await create("Finance");
+  await mira.goto(`${workspace}/agents/${finance}`);
+  await tell(mira, "Continue.");
+  await expect(mira.getByText("Continued.", { exact: true })).toBeVisible();
+  await callApi(
+    mira,
+    endpoints.setBudget,
+    { workspaceId, connectionId },
+    { budget: { unit: "usd", amount: 0.0001 } },
+  );
+  const roleId = crypto.randomUUID();
+  await callApi(
+    mira,
+    endpoints.saveReadRole,
+    { workspaceId, roleId },
+    { name: "Finance", unrestricted: false, memberIds: [] },
+  );
+  const nested = calls([task("Pause here", legal, "First")], [task("Add up", finance, "Second")]);
+  await mira.goto(`${workspace}/agents/${lead}`);
+  await tell(mira, calls([task(nested, middle, "Assess")]));
+  const row = rowOf(mira);
+  await expect(row).toContainText("Legal is paused. The model did not finish its answer.", {
+    timeout: 25_000,
+  });
+  await expect(row.getByRole("button", { name: "Pick another model" })).toHaveCount(0);
+
+  // Ana can open the task of Middle and the one of Legal, but not the one that needs a model.
+  await callApi(
+    mira,
+    endpoints.setAgentRoles,
+    { workspaceId, agentId: finance },
+    { reads: [roleId], edits: [], base: { reads: [], edits: [] } },
+  );
+  await ana.goto(new URL(mira.url()).pathname);
+  await rowOf(ana).getByRole("button", { name: "Continue Assess" }).press("Enter");
+  await expect(rowOf(ana)).toContainText("Scripted has used its budget");
+  await rowOf(ana).getByRole("button", { name: "Pick another model" }).press("Enter");
+  await expect(rowOf(ana)).toContainText("Ask someone who can open the thread with Finance");
+  await expect(ana.getByRole("dialog")).toHaveCount(0);
+
+  await row.getByRole("button", { name: "Continue Assess" }).press("Enter");
+  await expect(row).toContainText("Scripted has used its budget");
+  await row.getByRole("button", { name: "Pick another model" }).press("Enter");
+  const sheet = mira.getByRole("dialog");
+  await expect(sheet.getByRole("heading", { name: "Finance · Second" })).toBeVisible();
+  await expect(sheet.getByText("Task from Middle")).toBeVisible();
+  await expect(sheet.getByRole("button", { name: "Model: teammate · Scripted" })).toBeVisible();
 });
 
 test("twenty rows with long names fit a phone, and a row whose agent was deleted says so", async ({

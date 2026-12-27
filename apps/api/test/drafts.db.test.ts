@@ -8,6 +8,8 @@ import {
   modelServer,
   requestsAbout,
   setBudget,
+  stored,
+  usedUp,
   unrestricted,
   untilRun,
   work,
@@ -41,7 +43,7 @@ const skill = () => ({
 
 it("turns what someone showed into the draft of a skill, with one request", async () => {
   const place = await quietShop();
-  const { owner, take, workspaceId, before } = place;
+  const { owner, agentId, take, workspaceId, before } = place;
   const customer = "Jay " + randomUUID();
   await teach(place, customer);
   expect(await untilDraft(owner, take, "ready")).toEqual({
@@ -68,6 +70,8 @@ The page says Order sent.`,
   // What the last page said helps to tell whether it worked.
   expect(JSON.stringify(requests[0]?.body)).toContain("Order sent");
   await expect(tokensUsed(workspaceId)).resolves.toBe(before + ONE_REQUEST);
+  const { usage } = await stored(workspaceId);
+  expect(usage).toMatchObject([{ personId: owner.id, agentId }]);
 });
 
 it("asks one question at most and uses the answer", async () => {
@@ -132,7 +136,7 @@ it("says why there is no draft when the model or the budget is gone", async () =
   await setBudget(owner, workspaceId, { unit: "usd", amount: 0.0001 });
   await teach(place);
   await expect(untilDraft(owner, take, "failed")).resolves.toMatchObject({
-    problem: "budget_used_up",
+    problem: usedUp(),
   });
   await setBudget(owner, workspaceId, null);
   const { connectionId, model: name } = (await owner.ask(endpoints.conversation, take, null))

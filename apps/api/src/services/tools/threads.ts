@@ -138,7 +138,7 @@ const readThread = reads({
 const PAUSED = {
   too_many_hand_offs: `agents have handed work on ${HAND_OFFS} times in a row without a person`,
   model_removed: "its model was removed",
-} satisfies Partial<Record<Reason, string>>;
+} satisfies Partial<Record<Extract<Reason, string>, string>>;
 const reasonToWait = (handOffs: number, hasModel: boolean): keyof typeof PAUSED | null =>
   handOffs > HAND_OFFS ? "too_many_hand_offs" : hasModel ? null : "model_removed";
 

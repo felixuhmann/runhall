@@ -1,12 +1,14 @@
-import { CONNECTION_LIMIT, MODEL_LIMIT, modelSettings } from "@company/shared";
+import { budgetUnitOf, CONNECTION_LIMIT, MODEL_LIMIT, modelConnection } from "@company/shared";
 import type {
   Budget,
+  BudgetUsedUp,
   ConnectionResult,
   ModelChoices,
   ModelConnection,
   ModelSettings,
   OfferedModel,
   PickedModel,
+  ProblemCode,
   SaveConnectionInput,
 } from "@company/shared";
 import type { LanguageModel } from "ai";
@@ -26,15 +28,21 @@ interface Target {
 
 type ConnectionRow = NonNullable<Awaited<ReturnType<WorkspaceRecords["models"]["connection"]>>>;
 
-const toConnection = ({ sealedKey, models, ...connection }: ConnectionRow): ModelConnection => ({
-  ...connection,
-  hasKey: sealedKey !== null,
-  models: models.map(({ name, reportsCost, readsPictures }) => ({
-    name,
-    reportsCost,
-    readsPictures,
-  })),
-});
+const budgetOf = ({ budgetUnit: unit, budgetAmount: amount }: ConnectionRow) =>
+  unit && amount !== null ? { unit, amount } : null;
+
+const toConnection = async (
+  { models }: WorkspaceRecords,
+  row: ConnectionRow,
+): Promise<ModelConnection> => {
+  const { sealedKey, ...connection } = row;
+  return modelConnection.parse({
+    ...connection,
+    hasKey: sealedKey !== null,
+    budget: budgetOf(row),
+    used: await models.used(connection.id),
+  });
+};
 
 const describe = ({ id, name, address, models }: ConnectionRow) => ({
   connectionId: id,
@@ -61,14 +69,6 @@ async function findWithRoom(records: WorkspaceRecords, connectionId: string) {
   return connection;
 }
 
-const settingsOf = async ({ models }: WorkspaceRecords): Promise<ModelSettings> =>
-  modelSettings.parse({
-    connections: (await models.connections()).map(toConnection),
-    default: await models.picked(),
-    budget: await models.budget(),
-    used: await models.used(),
-  });
-
 export function listModels(
   { database }: Runtime,
   actor: Actor,
@@ -77,34 +77,37 @@ export function listModels(
   return enter(
     database,
     { userId: actor.id, workspaceId, action: "models.manage" },
-    ({ records }) => settingsOf(records),
+    async ({ records }) => {
+      const connections = [];
+      for (const connection of await records.models.connections()) {
+        connections.push(await toConnection(records, connection));
+      }
+      return { connections, default: await records.models.picked() };
+    },
   );
 }
 
 export function setBudget(
   { database }: Runtime,
   actor: Actor,
-  workspaceId: string,
+  { workspaceId, connectionId }: Target,
   budget: Budget | null,
-): Promise<ModelSettings> {
+): Promise<ModelConnection> {
   return enter(
     database,
     { userId: actor.id, workspaceId, action: "models.manage", lock: true },
     async ({ records }) => {
-      const { models } = records;
-      const picked = await models.picked();
-      const connection = picked && (await models.connection(picked.connectionId));
-      const model = connection?.models.find(({ name }) => name === picked?.model);
-      // Another window may have picked a model that is counted the other way.
-      if (budget && budget.unit !== (model?.reportsCost ? "usd" : "tokens")) {
+      const { name, address, models } = await existing(records, connectionId);
+      // Another window may have added a model that is counted the other way.
+      if (budget && budget.unit !== budgetUnitOf(models)) {
         throw new Problem("changed_elsewhere");
       }
-      await models.setBudget(budget);
+      await records.models.setBudget(connectionId, budget);
       await records.record(actor.id, {
         kind: "models.budget_changed",
-        detail: { isOn: budget !== null },
+        detail: { connectionId, name, address, isOn: budget !== null },
       });
-      return settingsOf(records);
+      return toConnection(records, await existing(records, connectionId));
     },
   );
 }
@@ -169,7 +172,7 @@ export async function saveConnection(
       kind: "models.connection_saved",
       detail: describe(connection),
     });
-    return { saved: true, connection: toConnection(connection) };
+    return { saved: true, connection: await toConnection(records, connection) };
   });
 }
 
@@ -209,9 +212,12 @@ export async function addModel(
     return { connection, isThere };
   };
 
-  const before = await enter(database, request, ({ records }) => findWithPlace(records));
-  if (before.isThere) {
-    return { saved: true, connection: toConnection(before.connection) };
+  const before = await enter(database, request, async ({ records }) => {
+    const { connection, isThere } = await findWithPlace(records);
+    return { connection, known: isThere ? await toConnection(records, connection) : null };
+  });
+  if (before.known) {
+    return { saved: true, connection: before.known };
   }
   const { address, sealedKey } = before.connection;
   const key = storedKey(encryptionSecret, { workspaceId, connectionId, address }, sealedKey);
@@ -221,8 +227,8 @@ export async function addModel(
   }
 
   return enter(database, { ...request, lock: true }, async ({ records }) => {
-    const { connection } = await findWithPlace(records);
-    if (connection.address !== address || connection.sealedKey !== sealedKey) {
+    const { connection: stored } = await findWithPlace(records);
+    if (stored.address !== address || stored.sealedKey !== sealedKey) {
       throw new Problem("changed_elsewhere");
     }
     for (const each of result.models) {
@@ -230,9 +236,10 @@ export async function addModel(
     }
     await records.record(actor.id, {
       kind: "models.model_added",
-      detail: { connectionId, name: connection.name, address, model },
+      detail: { connectionId, name: stored.name, address, model },
     });
-    return { saved: true, connection: toConnection(await existing(records, connectionId)) };
+    const connection = await toConnection(records, await existing(records, connectionId));
+    return { saved: true, connection };
   });
 }
 
@@ -337,6 +344,8 @@ export const listChoices = (runtime: Runtime, actor: Actor, workspaceId: string)
 
 export interface ModelInUse {
   picked: PickedModel;
+  /** What its provider is called. */
+  provider: string;
   model: LanguageModel;
   contextWindow: number | null;
   readsPictures: boolean;
@@ -348,8 +357,14 @@ export const isSame = (one: PickedModel, other: PickedModel) =>
   one.connectionId === other.connectionId && one.model === other.model;
 
 type Found<Refusal> = { ask: ModelInUse } | { refusal: Refusal };
-type Unusable = "model_removed" | "model_failed" | "budget_used_up";
+type Unusable = "model_removed" | "model_failed" | BudgetUsedUp;
 
+export const refuse = (refusal: ProblemCode | BudgetUsedUp) =>
+  typeof refusal === "string"
+    ? new Problem(refusal)
+    : new Problem(refusal.kind, { provider: refusal.provider });
+
+/** The one place that decides whether there is room for a request. */
 export async function openModel(
   { encryptionSecret, modelFetch, limits, privateModelOrigins }: Runtime,
   models: WorkspaceRecords["models"],
@@ -362,19 +377,20 @@ export async function openModel(
   if (!connection || !found) {
     return { refusal: "model_removed" };
   }
-  const { address, sealedKey } = connection;
+  const { name: provider, address, sealedKey } = connection;
   const place = { workspaceId, connectionId: picked.connectionId, address };
   const key = sealedKey && openKey(encryptionSecret, place, sealedKey);
   if (sealedKey && !key) {
     return { refusal: "model_failed" };
   }
-  const [budget, used] = [await models.budget(), await models.used()];
-  if (!isFree && budget && used[budget.unit] >= budget.amount) {
-    return { refusal: "budget_used_up" };
+  const budget = isFree ? null : budgetOf(connection);
+  if (budget && (await models.used(connection.id))[budget.unit] >= budget.amount) {
+    return { refusal: { kind: "budget_used_up", provider } };
   }
   return {
     ask: {
       picked,
+      provider,
       model: languageModel(modelFetch, { address, key }, picked.model),
       contextWindow: found.contextWindow,
       readsPictures: found.readsPictures,

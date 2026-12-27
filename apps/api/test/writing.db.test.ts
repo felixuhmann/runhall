@@ -16,6 +16,7 @@ import {
   pickModel,
   problem,
   requestsAbout,
+  refusedBy,
   setBudget,
   startApp,
   stored,
@@ -41,7 +42,7 @@ async function pageWith(model: string | null) {
 type Place = Awaited<ReturnType<typeof pageWith>>;
 
 const usedIn = async ({ workspaceId }: Place) =>
-  (await owner.ask(endpoints.modelSettings, { workspaceId }, null)).used;
+  (await owner.ask(endpoints.modelSettings, { workspaceId }, null)).connections[0]?.used;
 
 const complete = (place: Place, before: string) =>
   member.ask(endpoints.completeText, place, { before, after: "" });
@@ -56,7 +57,9 @@ describe.concurrent("writing with the default model", () => {
       text: " because the supplier was late.\n",
     });
     await expect(usedIn(place)).resolves.toEqual({ usd: 0.000125, tokens: 25 });
-    expect((await stored(place.workspaceId)).pages).toEqual(before.pages);
+    const { pages, usage } = await stored(place.workspaceId);
+    expect(pages).toEqual(before.pages);
+    expect(usage).toMatchObject([{ personId: member.id, agentId: null }]);
   });
 
   it("rewrites a passage and counts what it used", async () => {
@@ -66,6 +69,8 @@ describe.concurrent("writing with the default model", () => {
       JSON.stringify({ text: "A **very** late\n\n- launch" }),
     ]);
     await expect(usedIn(place)).resolves.toEqual({ usd: 0.000125, tokens: 25 });
+    const { usage } = await stored(place.workspaceId);
+    expect(usage).toMatchObject([{ personId: member.id, agentId: null }]);
   });
 
   it("says why it cannot rewrite, and suggests nothing", async () => {
@@ -77,7 +82,7 @@ describe.concurrent("writing with the default model", () => {
     await setBudget(owner, place.workspaceId, { unit: "usd", amount: 0.0001 });
     await complete(place, "Late");
     const question = "Late " + randomUUID();
-    await expect(rewrite(place, question)).resolves.toEqual(problem(409, "budget_used_up"));
+    await expect(rewrite(place, question)).resolves.toEqual(refusedBy());
     await expect(complete(place, question)).resolves.toEqual({ text: "" });
     expect(requestsAbout(question)).toHaveLength(0);
   });

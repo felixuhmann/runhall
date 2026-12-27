@@ -78,7 +78,7 @@ async function play({ isRepeated, allowance, acts }: ReturnType<typeof planOf>) 
   await held.entered;
 
   const accept = () => allow(owner, target, card, allowance);
-  const does: Record<Act, () => Promise<object | null>> = {
+  const does: Record<Act, () => Promise<object | null | void>> = {
     allow: accept,
     "allow again": accept,
     decline: () => decide(jay, target, card, { decision: "decline", reason: "Changed plans" }),

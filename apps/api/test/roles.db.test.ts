@@ -4,6 +4,7 @@ import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { z } from "zod";
 import { runtimeOptions } from "../src/infra/options.ts";
 import {
+  connectModels,
   browser,
   env,
   found,
@@ -37,11 +38,14 @@ beforeAll(async () => {
   people = { owner, admin, member };
 });
 
+const connectionId = randomUUID();
+
 async function team() {
   const workspaceId = await found(owner);
   await join(owner, workspaceId, admin, "admin");
   await join(owner, workspaceId, member);
   await join(owner, workspaceId, other);
+  await connectModels(owner, workspaceId, { connectionId });
   return workspaceId;
 }
 
@@ -61,7 +65,11 @@ const actions = {
   sendReset: (actor: Person, workspaceId: string) =>
     actor.call(endpoints.sendPasswordReset, { workspaceId, userId: other.id }, null),
   setBudget: (actor: Person, workspaceId: string) =>
-    actor.call(endpoints.setBudget, { workspaceId }, { budget: { unit: "tokens", amount: 20 } }),
+    actor.call(
+      endpoints.setBudget,
+      { workspaceId, connectionId },
+      { budget: { unit: "usd", amount: 20 } },
+    ),
   transfer: (actor: Person, workspaceId: string) =>
     actor.call(endpoints.transferOwnership, { workspaceId }, { userId: other.id }),
   delete: (actor: Person, workspaceId: string) =>

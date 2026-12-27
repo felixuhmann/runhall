@@ -206,13 +206,13 @@ test("a person adds messages, continues a paused question and sees what it cost"
   await expect(message(page)).toHaveValue("");
 
   await setBudget(models, "0.0001");
-  await expect(models.getByText("The budget is saved.")).toBeVisible();
+  await expect(models.getByText("The budget of Scripted is saved.")).toBeVisible();
   await held.release();
-  await expect(page.getByRole("status")).toContainText("has used its model budget");
+  await expect(page.getByRole("status")).toContainText("Scripted has used its budget");
   await page.getByRole("button", { name: "Continue" }).click();
-  await expect(page.getByRole("alert")).toContainText("has used its model budget");
+  await expect(page.getByRole("alert")).toContainText("Scripted has used its budget");
   await setBudget(models, "");
-  await expect(models.getByText("There is no monthly budget.")).toBeVisible();
+  await expect(models.getByText("Scripted has no budget now.")).toBeVisible();
   await message(page).fill("Be brief");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("region", { name: "Answer" })).toHaveText("Done after 4 steps.", {
@@ -227,6 +227,75 @@ test("a person adds messages, continues a paused question and sees what it cost"
   await expect(page.getByText("Only this year")).toBeVisible();
   await expect(page.getByText(/You continued\./u)).toBeVisible();
   await expect(page.getByText("Be brief")).toBeVisible();
+});
+
+test("a question paused for one provider goes on with a model of another one", async ({
+  solo: { page, workspace },
+}) => {
+  await pickModel(page, workspace, "steps-2", "Local");
+  const hosted = await pickModel(page, workspace, "steps-2", "Hosted");
+  const helper = await addAgent(page, workspace, "Helper", hosted);
+  const target = {
+    workspaceId: workspaceIn(workspace),
+    connectionId: hosted.connectionId,
+  };
+  const question = `How far? ${newMark()}`;
+  const held = await holdAnswer(question, { until: "step 1" });
+  await ask(page, helper, question);
+  await expect(page.getByText("steps-2 · Hosted")).toBeVisible();
+  // The thread keeps its model as long as nothing is wrong with it.
+  await expect(page.getByRole("button", { name: /^Model: /u })).toHaveCount(0);
+  await callApi(page, endpoints.setBudget, target, { budget: { unit: "usd", amount: 0.0001 } });
+  await held.release();
+  await expect(page.getByRole("status")).toContainText(
+    "Hosted has used its budget for this month. The owner can raise it in Models. If another provider is available, you can pick one of its models.",
+  );
+
+  const picker = page.getByRole("button", { name: "Model: steps-2 · Hosted" });
+  await picker.press("Enter");
+  await page.getByRole("combobox").fill("local");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: "Model: steps-2 · Local" })).toBeVisible();
+  await page.getByRole("button", { name: "Continue" }).press("Enter");
+  await expect(page.getByRole("region", { name: "Answer" })).toHaveText("Done after 2 steps.", {
+    timeout: 20_000,
+  });
+  await expect(page.getByText("steps-2 · Local")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Model: /u })).toHaveCount(0);
+  await expect(page.getByText(/^Hosted has used its budget.* You continued\.$/u)).toBeVisible();
+});
+
+test("the long names of a provider and a model fit a phone once the budget is used up", async ({
+  solo: { page, workspace },
+}) => {
+  const long = "EuropeanProductionInferenceEndpointNorthernRegionPrimaryDeployment";
+  const unpriced = `steps-${"0".repeat(60)}1-unpriced`;
+  const model = await pickModel(page, workspace, "steps-2", long);
+  const target = { workspaceId: workspaceIn(workspace), connectionId: model.connectionId };
+  await callApi(page, endpoints.setBudget, target, { budget: { unit: "usd", amount: 0.0001 } });
+  await callApi(page, endpoints.addModel, target, { name: unpriced });
+  const helper = await addAgent(page, workspace, "Helper", model);
+  await page.setViewportSize({ width: 390, height: 844 });
+  // What only a screen reader gets is one pixel wide.
+  const cutOff = () =>
+    page
+      .locator("p, [role=alert], [role=note]")
+      .evaluateAll((all) =>
+        all.flatMap(({ clientWidth, scrollWidth, textContent }) =>
+          clientWidth > 1 && scrollWidth > clientWidth ? [textContent] : [],
+        ),
+      );
+
+  await ask(page, helper, "Do this work");
+  await expect(page.getByRole("status")).toContainText(`${long} has used its budget`);
+  expect.soft(await cutOff()).toEqual([]);
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText(`${long} has used its budget`);
+  expect.soft(await cutOff()).toEqual([]);
+  await page.goto(workspace + "/settings/models");
+  await expect(page.getByRole("note")).toContainText(unpriced);
+  expect.soft(await cutOff()).toEqual([]);
+  await expect(page.getByText("Used up", { exact: true })).toBeInViewport({ ratio: 1 });
 });
 
 test("a long question shows every step and where a summary took over", async ({

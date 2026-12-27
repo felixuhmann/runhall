@@ -46,15 +46,14 @@ async function writeDraft(runtime: Runtime, job: DraftJob, signal: AbortSignal) 
   for (let tries = 0; !signal.aborted; tries += 1) {
     const work = await inWorkspace(async ({ recordings, runs }) => {
       const row = await recordings.find(recordingId);
-      return row?.drafting === attempt
-        ? { row, model: (await runs.thread(row.conversationId))?.model ?? null }
-        : null;
+      const thread = row && (await runs.thread(row.conversationId));
+      return thread && row.drafting === attempt ? { row, thread } : null;
     });
     if (!work) {
       return;
     }
-    const { row, model } = work;
-    const found = await findModel(runtime, { userId }, workspaceId, model);
+    const { row, thread } = work;
+    const found = await findModel(runtime, { userId }, workspaceId, thread.model);
     if ("refusal" in found) {
       await fail(found.refusal);
       return;
@@ -74,14 +73,19 @@ async function writeDraft(runtime: Runtime, job: DraftJob, signal: AbortSignal) 
     });
     const written = outcome.kind === "done" ? readDraft(outcome.messages) : null;
     const spent = "spent" in outcome ? outcome.spent : undefined;
-    await inWorkspace(async ({ recordings, runs }) => {
+    await inWorkspace(async ({ recordings, models }) => {
       if (written) {
         // An answered draft asks nothing any more, whatever the model says.
         await recordings.saveDraft(recordingId, attempt, written);
       }
       // It cost something, also when the recording is gone by now.
       if (spent) {
-        await runs.addUsage(spent);
+        const spender = {
+          personId: userId,
+          agentId: thread.agent.id,
+          provider: found.ask.provider,
+        };
+        await models.addUsage(spender, spent);
       }
     });
     if (written || outcome.kind === "cancelled") {

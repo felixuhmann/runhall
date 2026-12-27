@@ -259,8 +259,8 @@ it("makes an allowed call before the next model request, also when that is almos
   try {
     await held.entered;
     await unrestricted(async (tx) => {
-      // The worker looks for the budget after it saved the card and before it asks the model.
-      await tx.$executeRaw`LOCK TABLE "budget" IN ACCESS EXCLUSIVE MODE`;
+      // The worker looks for the model after it saved the card and before it asks it.
+      await tx.$executeRaw`LOCK TABLE "model_connection" IN ACCESS EXCLUSIVE MODE`;
       held.release();
       await untilBlocked(tx);
       const [card] = (await read(owner, target)).requests;

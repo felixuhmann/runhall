@@ -503,11 +503,19 @@ export function nameOf(lookup: Lookup): string {
 }
 
 function pauseOf({ run, entries }: Pick<Turn, "run" | "entries">): string | null {
-  if (run.reason !== "repeated_call") {
-    return run.reason && pauseText[run.reason];
+  const { reason } = run;
+  if (reason === null) {
+    return null;
+  }
+  const text = pauseText(reason);
+  if (typeof reason === "object") {
+    return `${text} If another provider is available, you can pick one of its models.`;
+  }
+  if (reason !== "repeated_call") {
+    return text;
   }
   const last = entries.findLast((entry) => entry.kind === "step");
-  return [pauseText[run.reason], ...(last?.lookups ?? []).map((it) => `${nameOf(it)}.`)].join(" ");
+  return [text, ...(last?.lookups ?? []).map((it) => `${nameOf(it)}.`)].join(" ");
 }
 
 /** How a question ended when it did not end with an answer. */

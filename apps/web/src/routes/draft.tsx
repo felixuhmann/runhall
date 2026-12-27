@@ -23,7 +23,7 @@ import { agentPath, agentsPath } from "@/lib/agents";
 import { call, codeOf } from "@/lib/api";
 import { conversationPath } from "@/lib/conversations";
 import { formDraft } from "@/lib/leaving";
-import { draftProblems, explain, formatInstant } from "@/lib/messages";
+import { explainDraft, explain, formatInstant } from "@/lib/messages";
 import { agentQuery, recordingQuery, useChange } from "@/lib/queries";
 import { encodeText, isChosen, isSameSkill, skillPath } from "@/lib/skills";
 import type { AudienceChoice, SkillValues } from "@/lib/skills";
@@ -174,7 +174,7 @@ function Failed({
   const retry = useDraftChange(recording.id, () => call(endpoints.retryDraft, target, null));
   return (
     <>
-      <ErrorText>{retry.error ? explain(retry.error) : draftProblems[problem]}</ErrorText>
+      <ErrorText>{retry.error ? explain(retry.error) : explainDraft(problem)}</ErrorText>
       <Buttons>
         <PendingButton
           icon={RotateCcw}

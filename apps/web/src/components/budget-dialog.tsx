@@ -1,5 +1,5 @@
-import { budget as budgetContract, endpoints } from "@company/shared";
-import type { Budget } from "@company/shared";
+import { budget as budgetContract, budgetUnitOf, endpoints } from "@company/shared";
+import type { Budget, ModelConnection } from "@company/shared";
 import { Check } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
@@ -19,31 +19,30 @@ import {
 import { Input } from "@/components/ui/input";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api";
-import { explain } from "@/lib/messages";
+import { explain, formatAmount } from "@/lib/messages";
 import { useChange } from "@/lib/queries";
 
 interface BudgetProps {
-  /** What the default model can be measured in. */
-  unit: Budget["unit"];
-  budget: Budget | null;
+  connection: ModelConnection;
 }
 
 export function BudgetDialog({
   isOpen,
   onOpenChange,
-  ...props
+  connection,
 }: BudgetProps & { isOpen: boolean; onOpenChange: (isOpen: boolean) => void }) {
   return (
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Set budget</DialogTitle>
+          <DialogTitle className="wrap-anywhere">Set budget of {connection.name}</DialogTitle>
           <DialogDescription>
-            When it is used up, questions pause and nobody can ask until the next month.
+            When it is used up, work with these models pauses until the next month. Work with other
+            providers goes on.
           </DialogDescription>
         </DialogHeader>
         <BudgetForm
-          {...props}
+          connection={connection}
           onSaved={() => {
             onOpenChange(false);
           }}
@@ -53,10 +52,14 @@ export function BudgetDialog({
   );
 }
 
-function BudgetForm({ unit, budget, onSaved }: BudgetProps & { onSaved: () => void }) {
+function BudgetForm({
+  connection: { id: connectionId, name, models, budget },
+  onSaved,
+}: BudgetProps & { onSaved: () => void }) {
   const { workspace } = useShell();
+  const unit = budgetUnitOf(models);
   const save = useChange(workspace.id, (next: Budget | null) =>
-    call(endpoints.setBudget, { workspaceId: workspace.id }, { budget: next }),
+    call(endpoints.setBudget, { workspaceId: workspace.id, connectionId }, { budget: next }),
   );
   const form = useForm<{ amount: number | null }>({
     defaultValues: { amount: budget?.unit === unit ? budget.amount : null },
@@ -70,7 +73,7 @@ function BudgetForm({ unit, budget, onSaved }: BudgetProps & { onSaved: () => vo
           save.mutate(amount === null ? null : { unit, amount }, {
             onSuccess: () => {
               toast.success(
-                amount === null ? "There is no monthly budget." : "The budget is saved.",
+                amount === null ? `${name} has no budget now.` : `The budget of ${name} is saved.`,
               );
               onSaved();
             },
@@ -80,7 +83,11 @@ function BudgetForm({ unit, budget, onSaved }: BudgetProps & { onSaved: () => vo
     >
       <FormField
         label={`Monthly budget in ${unit === "usd" ? "US dollars" : "tokens"}`}
-        hint="Leave it empty for no limit."
+        hint={
+          budget && budget.unit !== unit
+            ? `This replaces the budget of ${formatAmount(budget.unit, budget.amount)}. Leave it empty for no limit.`
+            : "Leave it empty for no limit."
+        }
         error={form.formState.errors.amount?.message}
       >
         {(control) => (

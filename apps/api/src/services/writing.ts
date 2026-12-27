@@ -1,9 +1,8 @@
-import type { CompleteInput, RewriteInput, WrittenText } from "@company/shared";
+import type { BudgetUsedUp, CompleteInput, RewriteInput, WrittenText } from "@company/shared";
 import { enter } from "./gate.ts";
 import { requestModel } from "./model-request.ts";
-import { findDefaultModel } from "./models.ts";
+import { findDefaultModel, refuse } from "./models.ts";
 import { readPage } from "./pages.ts";
-import { Problem } from "./problem.ts";
 import type { Actor, Runtime } from "./runtime.ts";
 
 const COMPLETE = `You are a prose autocomplete engine for a rich text editor.
@@ -52,14 +51,14 @@ interface Place {
   signal: AbortSignal;
 }
 
-/** Counts toward the same budget as the agents. */
+/** Counts for the writer, and toward the budget of the provider like the work of agents. */
 async function write(
   runtime: Runtime,
   actor: Actor,
   place: Place,
   { instructions, prompt }: { instructions: string; prompt: string },
 ): Promise<
-  WrittenText | { refusal: "no_model" | "model_removed" | "budget_used_up" | "model_failed" }
+  WrittenText | { refusal: "no_model" | "model_removed" | "model_failed" | BudgetUsedUp }
 > {
   const { workspaceId, signal } = place;
   // Everyone who can read a page can write in it.
@@ -77,8 +76,9 @@ async function write(
   });
   if ("spent" in outcome && outcome.spent) {
     const { spent } = outcome;
+    const spender = { personId: actor.id, agentId: null, provider: found.ask.provider };
     await enter(runtime.database, { userId: actor.id, workspaceId }, ({ records }) =>
-      records.runs.addUsage(spent),
+      records.models.addUsage(spender, spent),
     );
   }
   return outcome.kind === "done" ? { text: outcome.text } : { refusal: "model_failed" };
@@ -105,7 +105,7 @@ export async function rewrite(
   const prompt = rewritePrompt(input);
   const written = await write(runtime, actor, place, { instructions: REWRITE, prompt });
   if ("refusal" in written) {
-    throw new Problem(written.refusal);
+    throw refuse(written.refusal);
   }
   return written;
 }

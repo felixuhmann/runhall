@@ -59,7 +59,7 @@ export function AssistantMessage({
       {message ? <SentFiles files={attachedIn(message.work)} isMine={false} /> : null}
       {message?.continued ? (
         <Interruption title="Paused">
-          {pauseText[message.continued.reason]} {nameFor(message.continued.by, authors)} continued.
+          {pauseText(message.continued.reason)} {nameFor(message.continued.by, authors)} continued.
         </Interruption>
       ) : null}
       {ending?.learned.map((lesson) => (
@@ -142,7 +142,7 @@ function Interruption({
       <CirclePause aria-hidden className="size-4 shrink-0 text-muted-foreground" />
       <div className="min-w-0 flex-1">
         <p className="font-medium">{title}</p>
-        <p className="text-muted-foreground empty:hidden">{children}</p>
+        <p className="wrap-anywhere text-muted-foreground empty:hidden">{children}</p>
       </div>
       {resume ? (
         <Button size="sm" variant="outline" onClick={resume}>

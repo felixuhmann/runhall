@@ -298,7 +298,7 @@ it("continues once when two people press Continue on a row together", async () =
 });
 
 it.each(["budget_used_up", "model_removed"] as const)(
-  "refuses Continue on the row exactly as in the thread for %s",
+  "refuses Continue on the row as in the thread for %s, and says which thread needs a model",
   async (reason) => {
     const { key, leaf } = await pausedTask();
     const { workspaceId } = key;
@@ -316,8 +316,22 @@ it.each(["budget_used_up", "model_removed"] as const)(
     const inThread = await outcome(
       jay.call(endpoints.say, leaf, { files: [], skills: [], id: randomUUID(), text: null }),
     );
-    expect(inThread).toEqual(problem(409, reason));
-    expect(await outcome(jay.call(endpoints.continueTask, key, null))).toEqual(inThread);
+    const named = reason === "budget_used_up" ? { provider: "Scripted" } : {};
+    expect(inThread).toEqual(problem(409, reason, named));
+    const onRow = () => outcome(jay.call(endpoints.continueTask, key, null));
+    const { agent } = await read(owner, leaf);
+    const blocked = { conversationId: leaf.conversationId, agent: agent.name };
+    expect(await onRow()).toEqual(problem(409, reason, { ...named, blocked }));
+    await unrestricted((tx) =>
+      tx.run.updateMany({
+        where: { conversationId: leaf.conversationId },
+        data: { reason: "too_many_steps" },
+      }),
+    );
+    // It keeps its model now, unless it has none.
+    expect(await onRow()).toEqual(
+      reason === "budget_used_up" ? inThread : problem(409, reason, { blocked }),
+    );
     expect(await jobsOf(leaf)).toHaveLength(before.length);
     const { log } = await stored(workspaceId);
     expect(log.filter((it) => it.kind === "continued")).toEqual([]);

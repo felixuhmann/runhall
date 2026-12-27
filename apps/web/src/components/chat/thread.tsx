@@ -1,4 +1,4 @@
-import { endpoints, isUnderWay } from "@company/shared";
+import { endpoints, isUnderWay, mayChangeModel } from "@company/shared";
 import type { Conversation, PickedModel, Task } from "@company/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { TriangleAlert } from "lucide-react";
@@ -63,7 +63,8 @@ export function Thread({
   const choices = useQuery(modelChoicesQuery(workspace.id));
   const isNoneLeft = choices.data?.endpoints.length === 0;
   const [picked, setPicked] = useState<PickedModel | null>(null);
-  const say = useSay(workspace.id, conversationId, conversation.model ? null : picked, () => {
+  const mayPick = !conversation.model || mayChangeModel(run.reason);
+  const say = useSay(workspace.id, conversationId, mayPick ? picked : null, () => {
     setPicked(null);
   });
   const hasTasks = conversation.tasks.some((it) => it.open);
@@ -160,12 +161,12 @@ export function Thread({
                     ? `Write to ${agent.name}, or use @ for an agent or teammate`
                     : `Write to ${agent.name}`,
               audience: isPublic ? <Audience isShared={conversation.shared} /> : null,
-              model: !choices.data ? null : conversation.model ? (
+              model: !choices.data ? null : conversation.model && !mayPick ? (
                 <ModelName choices={choices.data} value={conversation.model} />
               ) : (
                 <ModelPicker
                   choices={choices.data}
-                  value={picked}
+                  value={picked ?? conversation.model}
                   onOpen={() => void choices.refetch()}
                   onChange={setPicked}
                 />
@@ -191,7 +192,7 @@ export function Thread({
                   <AlertDescription>
                     {isNoneLeft
                       ? `The model of this thread was removed. ${workspace.owner.name} owns this workspace and can add another one.`
-                      : pauseText.model_removed}
+                      : pauseText("model_removed")}
                   </AlertDescription>
                 </Alert>
               ) : say.error ? (

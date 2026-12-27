@@ -18,6 +18,7 @@ import {
   read,
   requestsAbout,
   say,
+  refusedBy,
   setBudget,
   stored,
   unrestricted,
@@ -560,7 +561,7 @@ describe.concurrent("a public agent", () => {
           },
         ),
       ),
-    ).resolves.toEqual(problem(409, "budget_used_up"));
+    ).resolves.toEqual(refusedBy());
     const thread = { workspaceId, conversationId: randomUUID() };
     await expect(
       jay.ask(endpoints.ask, thread, {
@@ -581,7 +582,7 @@ describe.concurrent("a public agent", () => {
           skills: [],
         }),
       ),
-    ).resolves.toEqual(problem(409, "budget_used_up"));
+    ).resolves.toEqual(refusedBy());
     await setBudget(owner, workspaceId, null);
     await say(jay, thread, `And ${tag}?`);
     await untilRun(jay, thread, "complete");

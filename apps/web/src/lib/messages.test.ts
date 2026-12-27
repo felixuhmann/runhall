@@ -1,6 +1,14 @@
 import { expect, it } from "vite-plus/test";
 import { Refusal } from "./api.ts";
-import { describeUsed, explain, formatAge, formatAgo, formatClock } from "./messages.ts";
+import {
+  describeUsed,
+  explain,
+  explainDraft,
+  formatAge,
+  formatAgo,
+  formatClock,
+  pauseText,
+} from "./messages.ts";
 
 it.each([
   [{ usd: 0.000625, tokens: 125, isAtLeast: false }, "Used $0.000625."],
@@ -39,4 +47,12 @@ it("names who cannot open a thread when words for them were not sent", () => {
   expect(explain(refused)).toBe(
     "Ana Berg and Alex cannot open this thread, so this was not sent. Write the whole name of someone who can, or leave out the @.",
   );
+});
+
+it("names the provider whose budget is used up", () => {
+  const refused = new Refusal("budget_used_up", { provider: "Hosted" });
+  const text = "Hosted has used its budget for this month. The owner can raise it in Models.";
+  expect(explain(refused)).toBe(text);
+  const reason = { kind: "budget_used_up", provider: "Hosted" } as const;
+  expect([pauseText(reason), explainDraft(reason)]).toEqual([text, text]);
 });

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { decideInput } from "@company/shared";
+import { decideInput, waitReason } from "@company/shared";
 import { z } from "zod";
 import { jobOf } from "../../domain/agent.ts";
 import { handedOver } from "../../domain/computer.ts";
@@ -238,7 +238,7 @@ const tasks = works({
         taskId: id,
         title,
         state,
-        waitingFor,
+        waitingFor: waitReason.nullable().parse(waitingFor),
         questions: (asked.get(id) ?? []).map(({ requestId, questions }) => ({
           questionId: requestId,
           questions,

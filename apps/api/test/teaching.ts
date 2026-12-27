@@ -115,5 +115,5 @@ export const recordingsLeft = (id: string) =>
 
 export const tokensUsed = async (workspaceId: string) => {
   const rows = await unrestricted((tx) => tx.modelUsage.findMany({ where: { workspaceId } }));
-  return rows.reduce((sum, { tokens }) => sum + Number(tokens), 0);
+  return rows.reduce((sum, { tokensIn, tokensOut }) => sum + tokensIn + tokensOut, 0);
 };

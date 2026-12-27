@@ -576,13 +576,15 @@ describe("a look back under way", () => {
     });
     await untilRun(team.mira, target, "complete");
     await settled(target);
-    const { used } = await team.mira.ask(
+    const { connections } = await team.mira.ask(
       endpoints.modelSettings,
       { workspaceId: team.workspaceId },
       null,
     );
     // Three steps and one look back.
-    expect(used.usd).toBeCloseTo(4 * 0.000125, 9);
+    expect(connections[0]?.used.usd).toBeCloseTo(4 * 0.000125, 9);
+    const { usage } = await stored(team.workspaceId);
+    expect(usage).toMatchObject([{ personId: team.mira.id, agentId, tokensIn: 4 * 20 }]);
     await setBudget(team.mira, team.workspaceId, { unit: "usd", amount: 7 * 0.000125 });
     await say(team.mira, target, longer(changing(name, "Go", "Stop")));
     await untilRun(team.mira, target, "complete");

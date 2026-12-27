@@ -180,9 +180,14 @@ export async function callApi<Input extends z.ZodType, Output extends z.ZodType>
 export const workspaceIn = (path: string) => path.split("/")[2] ?? "";
 
 /** Connects the scripted models and makes this one the default. The window belongs to the owner. */
-export async function pickModel(page: Page, workspace: string, model: string) {
+export async function pickModel(
+  page: Page,
+  workspace: string,
+  model: string,
+  provider = "Scripted",
+) {
   const target = { workspaceId: workspaceIn(workspace), connectionId: randomUUID() };
-  const connection = { name: "Scripted", address: MODELS + "/v1", key: null };
+  const connection = { name: provider, address: MODELS + "/v1", key: null };
   const connected = await callApi(page, endpoints.saveConnection, target, connection);
   expect(connected.saved).toBe(true);
   const added = await callApi(page, endpoints.addModel, target, { name: model });
@@ -272,8 +277,8 @@ export const confirm = (page: Page, action: string) =>
   page.getByRole("alertdialog").getByRole("button", { name: action, exact: true }).click();
 
 /** Saves a monthly budget in US dollars on the Models screen. An empty one removes the limit. */
-export async function setBudget(page: Page, amount: string) {
-  await page.getByRole("button", { name: "Set budget" }).click();
+export async function setBudget(page: Page, amount: string, provider = "Scripted") {
+  await page.getByRole("button", { name: `Set budget of ${provider}` }).click();
   await page.getByLabel("Monthly budget in US dollars").fill(amount);
   await page.getByRole("button", { name: "Save budget" }).click();
 }

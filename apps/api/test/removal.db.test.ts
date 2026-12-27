@@ -92,7 +92,7 @@ it.each(removals)("%s works while a run saves its first step", async (_, remove)
 
   const removing = await unrestricted(async (tx) => {
     // The step waits for its place among the events, after it locked the run. Then it counts its
-    // usage, and only the first of a month locks the workspace.
+    // usage, and only the first of a day locks the workspace.
     await tx.modelUsage.deleteMany({ where: { workspaceId } });
     const place = { workspaceId, conversationId, position: 2 };
     const { runId } = await tx.event.findFirstOrThrow({ where: { workspaceId, conversationId } });

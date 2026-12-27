@@ -1,5 +1,6 @@
 import { recording as taken } from "@company/computer";
 import type { Recording as Taken } from "@company/computer";
+import { draftProblem } from "@company/shared";
 import type {
   AnswerDraftInput,
   Desktop,
@@ -32,7 +33,7 @@ type Row = NonNullable<Awaited<ReturnType<WorkspaceRecords["recordings"]["find"]
 
 function draftOf({ drafting, problem, draft, question, answer }: Row): Recording["draft"] {
   if (problem !== null) {
-    return { state: "failed", problem };
+    return { state: "failed", problem: draftProblem.parse(problem) };
   }
   if (drafting !== null || draft === null) {
     return { state: "writing" };

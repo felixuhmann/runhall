@@ -809,7 +809,7 @@ test("AI goes on with a sentence and changes a selection once someone accepts it
   await ana.keyboard.press("Escape");
   await expect(askAi).toBeHidden();
 
-  await pickModel(mira, workspace, "writer");
+  const { connectionId } = await pickModel(mira, workspace, "writer");
   const proposal = ana.getByRole("group", { name: "AI proposal" });
   await passage.click({ clickCount: 3 });
   await ana.keyboard.press("ControlOrMeta+.");
@@ -822,6 +822,14 @@ test("AI goes on with a sentence and changes a selection once someone accepts it
   await button(ana, "Make shorter").click();
   await button(ana, "Accept").click();
   await expect(textOf(ana)).toHaveText("A late very big launch.");
+
+  const provider = { workspaceId: workspaceIn(workspace), connectionId };
+  await callApi(mira, endpoints.setBudget, provider, { budget: { unit: "usd", amount: 0.0001 } });
+  await ana.keyboard.press("ControlOrMeta+.");
+  await button(ana, "Make shorter").click();
+  await expect(askAi.getByRole("alert")).toContainText("Scripted has used its budget");
+  await ana.keyboard.press("Escape");
+  await callApi(mira, endpoints.setBudget, provider, { budget: null });
 
   await write(ana, " It moved");
   await expect(ana.getByText("because the supplier was late.")).toBeVisible();

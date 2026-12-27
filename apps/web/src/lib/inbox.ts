@@ -61,4 +61,4 @@ export function describeDecision({ state }: Pick<RequestCard, "state">, left: nu
 }
 
 export const describeItem = (item: InboxItem) =>
-  item.kind === "flagged" ? item.line : pauseText[item.reason];
+  item.kind === "flagged" ? item.line : pauseText(item.reason);

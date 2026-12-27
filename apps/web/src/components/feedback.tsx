@@ -21,7 +21,7 @@ export function ErrorText({ children }: { children: ReactNode }) {
   return (
     <Alert variant="destructive">
       <CircleAlert />
-      <AlertDescription>{children}</AlertDescription>
+      <AlertDescription className="wrap-anywhere">{children}</AlertDescription>
     </Alert>
   );
 }

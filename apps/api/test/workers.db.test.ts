@@ -66,6 +66,7 @@ describe("a worker process", () => {
       expect(complete.events).toHaveLength(8);
       // Nobody knows what the request cost that the frozen worker was waiting for.
       expect(complete.run.used?.isAtLeast).toBe(true);
+      expect(before.usage).toMatchObject([{ tokensIn: 7 * 20, tokensOut: 7 * 5 }]);
       const claims = await claimsOf(workspaceId);
       expect(new Set(claims)).toEqual(new Set([1, 2]));
       expect(claims).toEqual(claims.toSorted((one, next) => Number(one) - Number(next)));

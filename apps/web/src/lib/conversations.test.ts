@@ -268,6 +268,18 @@ describe("a long thread", () => {
       "It did the same thing 20 times in a row. Searching for “launch”. What it found so far stays here.",
     );
   });
+
+  it("names the provider without a budget left, and offers the way around it", () => {
+    const [turn] = turnsOf(
+      conversation([question], {
+        status: "paused",
+        reason: { kind: "budget_used_up", provider: "Hosted" },
+      }),
+    );
+    expect(turn && interruptionOf(turn)?.text).toMatch(
+      /^Hosted has used its budget for this month\. .* If another provider is available, you can pick one of its models\./u,
+    );
+  });
 });
 
 const at = (draft: Omit<Draft, "doing"> | null, doing: Draft["doing"] = null) =>
@@ -470,11 +482,11 @@ describe("the messages of a conversation", () => {
 
   it.each([
     // After the step limit the last step is an answer, and the words stand below it.
-    ["too_many_steps", "user"],
-    ["budget_used_up", "assistant"],
+    ["the step limit", "too_many_steps", "user"],
+    ["a budget", { kind: "budget_used_up", provider: "Hosted" }, "assistant"],
   ] as const)(
     "keeps Continue with the run that is paused for %s when words for a teammate follow",
-    (reason, last) => {
+    (_, reason, last) => {
       const note = {
         position: 3,
         kind: "note" as const,
