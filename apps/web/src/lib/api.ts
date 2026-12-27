@@ -1,5 +1,5 @@
 import { endpoints, FILE_NAME_HEADER, problem } from "@company/shared";
-import type { PathParam, ProblemCode, ThreadFile } from "@company/shared";
+import type { Blocked, PathParam, ProblemCode, ThreadFile } from "@company/shared";
 import { z } from "zod";
 
 interface Endpoint<Path extends string, Input extends z.ZodType, Output extends z.ZodType> {
@@ -13,7 +13,8 @@ interface Endpoint<Path extends string, Input extends z.ZodType, Output extends 
  * A request the server turned down. `error` is the contract's code or Better Auth's. `agents` names
  * the agents that keep a role from being deleted, and `people` the teammates who cannot open the
  * thread of words for them. `requests` has the titles of the cards that keep a thread from settling.
- * `detail` says what is wrong with a skill, and `provider` whose budget is used up.
+ * `detail` says what is wrong with a skill, and `provider` whose budget is used up. `blocked` is the
+ * thread below a task that needs another model.
  */
 export class Refusal extends Error {
   readonly error: string;
@@ -22,10 +23,11 @@ export class Refusal extends Error {
   readonly requests: Array<string>;
   readonly detail: string | undefined;
   readonly provider: string | undefined;
+  readonly blocked: Blocked | undefined;
 
   constructor(
     error: string,
-    { agents = [], people = [], requests = [], detail, provider }: Named = {},
+    { agents = [], people = [], requests = [], detail, provider, blocked }: Named = {},
   ) {
     super(error);
     this.error = error;
@@ -34,6 +36,7 @@ export class Refusal extends Error {
     this.requests = requests;
     this.detail = detail;
     this.provider = provider;
+    this.blocked = blocked;
   }
 }
 
@@ -43,6 +46,7 @@ interface Named {
   requests?: Array<string> | undefined;
   detail?: string | undefined;
   provider?: string | undefined;
+  blocked?: Blocked | undefined;
 }
 
 const contractBody = problem;
@@ -72,6 +76,11 @@ export function detailOf(error: unknown): string | undefined {
 /** The provider that has used its budget, when that is why the server refused. */
 export function providerOf(error: unknown): string | undefined {
   return refusal.extend({ provider: z.string() }).safeParse(error).data?.provider;
+}
+
+/** The thread below a task that needs another model, when that is why Continue was refused. */
+export function blockedIn(error: unknown): Blocked | undefined {
+  return problem.safeParse(error).data?.blocked;
 }
 
 export function reasonOf(error: unknown): string | undefined {

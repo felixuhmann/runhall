@@ -1170,7 +1170,8 @@ export type ProblemCode = z.infer<typeof problemCode>;
  * the teammates who cannot open the thread that a note or a place as its owner is for. `requests`
  * comes with `request_open` and has the titles of the cards that wait for a person. `detail` comes
  * with `skill_refused` and says what is wrong with the folder or its source. `provider` comes with
- * `budget_used_up` and is the name of the one that has nothing left this month.
+ * `budget_used_up` and is the name of the one that has nothing left this month. `blocked` comes with a
+ * refused `continueTask`: the paused thread that needs another model, and the name of its agent.
  */
 export const problem = z.object({
   error: problemCode,
@@ -1179,4 +1180,6 @@ export const problem = z.object({
   requests: z.array(z.string()).optional(),
   detail: z.string().optional(),
   provider: z.string().optional(),
+  blocked: z.object({ conversationId: id, agent: z.string() }).optional(),
 });
+export type Blocked = NonNullable<z.infer<typeof problem>["blocked"]>;

@@ -4,6 +4,7 @@ import { connect } from "@company/db";
 import type { Transaction } from "@company/db";
 import { endpoints, FILE_NAME_HEADER, isUnderWay } from "@company/shared";
 import type {
+  Blocked,
   Conversation,
   MemberRole,
   PageAccessInput,
@@ -653,10 +654,11 @@ export async function outcome(request: Promise<Response>) {
   return [response.status, await response.text()];
 }
 
-export const problem = (status: number, code: ProblemCode, named: { provider?: string } = {}) => [
-  status,
-  JSON.stringify({ error: code, ...named }),
-];
+export const problem = (
+  status: number,
+  code: ProblemCode,
+  named: { provider?: string; blocked?: Blocked } = {},
+) => [status, JSON.stringify({ error: code, ...named })];
 /** What a request for a model of this provider answers when its budget is used up. */
 export const refusedBy = (provider = "Scripted") => problem(409, "budget_used_up", { provider });
 

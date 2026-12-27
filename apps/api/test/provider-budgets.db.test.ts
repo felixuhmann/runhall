@@ -226,11 +226,14 @@ describe.concurrent("when one provider has used its budget", () => {
       { timeout: 15_000, interval: 100 },
     );
     const key = { ...target, taskId: row?.id ?? "" };
+    const leaf = { workspaceId, conversationId: row?.conversationId ?? "" };
     await expect(outcome(owner.call(endpoints.continueTask, key, null))).resolves.toEqual(
-      refusedBy("Hosted"),
+      problem(409, "budget_used_up", {
+        provider: "Hosted",
+        blocked: { conversationId: leaf.conversationId, agent: "Helper" },
+      }),
     );
     // Its own thread can go on elsewhere, and then the lead hears about it.
-    const leaf = { workspaceId, conversationId: row?.conversationId ?? "" };
     await untilSaid(target, "I handed over the work.");
     await continuing(leaf, { ...onLocal(), model: "teammate" });
     await untilRun(owner, leaf, "complete");

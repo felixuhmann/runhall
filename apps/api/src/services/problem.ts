@@ -1,4 +1,4 @@
-import type { ProblemCode } from "@company/shared";
+import type { Blocked, ProblemCode } from "@company/shared";
 
 /** An expected failure. The controllers turn its code into a response. */
 export class Problem extends Error {
@@ -14,6 +14,8 @@ export class Problem extends Error {
   readonly detail: string | undefined;
   /** The one that has nothing left this month, with `budget_used_up`. */
   readonly provider: string | undefined;
+  /** The thread below a task that needs another model to go on. */
+  readonly blocked: Blocked | undefined;
 
   constructor(
     code: ProblemCode,
@@ -22,7 +24,8 @@ export class Problem extends Error {
       people?: Array<string>;
       requests?: Array<string>;
       detail?: string;
-      provider?: string;
+      provider?: string | undefined;
+      blocked?: Blocked | undefined;
     },
   ) {
     super(code, options);
@@ -32,6 +35,7 @@ export class Problem extends Error {
     this.requests = options?.requests;
     this.detail = options?.detail;
     this.provider = options?.provider;
+    this.blocked = options?.blocked;
   }
 }
 

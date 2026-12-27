@@ -20,7 +20,7 @@ import { enter } from "./gate.ts";
 import type { Entry } from "./gate.ts";
 import { closeQuestions, visibleRequests } from "./requests.ts";
 import { findModel, isSame, openModel, refuse } from "./models.ts";
-import { Problem } from "./problem.ts";
+import { isProblem, Problem } from "./problem.ts";
 import { stopTree, transition, visibleTasks } from "./tasks.ts";
 import type { Actor, Runtime } from "./runtime.ts";
 
@@ -514,7 +514,19 @@ export async function continueTask(
         by: actor.id,
         files: [],
       };
-      await records.asThreadReader(id, () => continuePaused(runtime, entry, id, run, words));
+      await records.asThreadReader(id, async () => {
+        try {
+          await continuePaused(runtime, entry, id, run, words);
+        } catch (error) {
+          const thread = isProblem(error) && (await runs.thread(id));
+          // A thread that paused for another reason keeps its model, so nobody can pick one there.
+          if (!thread || (thread.model && !mayChangeModel(run.reason))) {
+            throw error;
+          }
+          const blocked = { conversationId: id, agent: thread.agent.name };
+          throw new Problem(error.code, { provider: error.provider, blocked });
+        }
+      });
     }
     return describe(records, conversationId);
   });

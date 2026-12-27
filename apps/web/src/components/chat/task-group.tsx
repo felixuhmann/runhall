@@ -1,13 +1,14 @@
-import { endpoints, mayChangeModel } from "@company/shared";
+import { endpoints } from "@company/shared";
 import type { Conversation, Task } from "@company/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, Cpu, Play, Square } from "lucide-react";
 import { createContext, use, useEffect, useState } from "react";
 import { SendFailed } from "@/components/chat/send-failed";
+import { ErrorText } from "@/components/feedback";
 import { AgentFace } from "@/components/names";
 import { Button } from "@/components/ui/button";
 import { useShell } from "@/hooks/use-shell";
-import { call, codeOf } from "@/lib/api";
+import { blockedIn, call, codeOf, providerOf } from "@/lib/api";
 import { connectedActivity, mergeResponse, nameOf, shortCommand } from "@/lib/conversations";
 import type { Work } from "@/lib/conversations";
 import { pauseText } from "@/lib/messages";
@@ -123,6 +124,7 @@ function TaskRow({ caller, task, open }: { caller: Conversation; task: Task; ope
   } = useShell();
   const { conversationId, title, agent, state, reason } = task;
   const change = useMutation({
+    onMutate: () => pick.reset(),
     // Both go through the thread that handed the task over, so they work for everyone who can
     // write there, also for those who cannot open the thread of the task.
     mutationFn: (action: "stopTask" | "continueTask") =>
@@ -133,32 +135,47 @@ function TaskRow({ caller, task, open }: { caller: Conversation; task: Task; ope
       );
     },
   });
-  // Continue can work again next month, so this only offers another model beside it.
-  const isUsedUp = codeOf(change.error) === "budget_used_up";
-  const needsModel = reason === "model_removed" || codeOf(change.error) === "model_removed";
+  // After a refused Continue it is the thread that was refused, not the one this row names.
+  const blocked = blockedIn(change.error);
+  // Continue can work again next month, so this offers another model beside it.
+  const usedUp = typeof reason === "object" ? reason : null;
+  const canPick = usedUp !== null || blocked !== undefined;
+  const needsModel = reason === "model_removed";
   const pick = useMutation({
-    // Follow the visible rows. Copies of the same agent can occupy several levels.
     mutationFn: async () => {
-      let parent = caller;
-      let next: Task | undefined = task;
-      while (next?.conversationId) {
-        const child: Conversation = await client.fetchQuery(
-          conversationQuery(workspaceId, next.conversationId),
-        );
-        if (child.run.status === "paused" && (!child.model || mayChangeModel(child.run.reason))) {
-          open(next, parent.agent.name);
-          return true;
+      // Every row above the paused thread repeats its reason and its agent.
+      const leadsThere = (row: Task) =>
+        row.state === "waiting" &&
+        (blocked !== undefined ||
+          (row.waitingOn?.id === task.waitingOn?.id &&
+            JSON.stringify(row.reason) === JSON.stringify(reason)));
+      const openBelow = async (rows: Array<Task>, from: string): Promise<boolean> => {
+        for (const row of rows.filter(leadsThere)) {
+          if (row.conversationId) {
+            const child: Conversation = await client.fetchQuery(
+              conversationQuery(workspaceId, row.conversationId),
+            );
+            if (blocked ? child.id === blocked.conversationId : child.run.status === "paused") {
+              open(row, from);
+              return true;
+            }
+            if (await openBelow(child.tasks, child.agent.name)) {
+              return true;
+            }
+          }
         }
-        parent = child;
-        next = child.tasks.find(
-          (it) => it.state === "waiting" && it.waitingOn?.id === task.waitingOn?.id,
-        );
+        return false;
+      };
+      return openBelow([task], caller.agent.name);
+    },
+    onSuccess: (isOpen) => {
+      if (isOpen) {
+        change.reset();
       }
-      return false;
     },
   });
   const needsHelp =
-    (needsModel || isUsedUp) &&
+    (needsModel || canPick) &&
     (!conversationId || pick.data === false || codeOf(pick.error) === "not_found");
   return (
     <li className="flex flex-wrap items-center gap-1 p-2">
@@ -180,7 +197,7 @@ function TaskRow({ caller, task, open }: { caller: Conversation; task: Task; ope
           <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
         ) : null}
       </button>
-      <span className="ml-auto flex gap-1">
+      <span className="ml-auto flex flex-wrap justify-end gap-1">
         {state === "waiting" &&
         reason !== "deleted" &&
         reason !== "request" &&
@@ -196,6 +213,18 @@ function TaskRow({ caller, task, open }: { caller: Conversation; task: Task; ope
             Continue
           </Button>
         ) : null}
+        {canPick && !needsHelp ? (
+          <Button
+            size="sm"
+            variant="outline"
+            aria-label={`Pick another model for ${title}`}
+            disabled={change.isPending || pick.isPending}
+            onClick={() => pick.mutate()}
+          >
+            <Cpu aria-hidden data-icon="inline-start" />
+            Pick another model
+          </Button>
+        ) : null}
         {state === "working" || state === "waiting" ? (
           <Button
             size="sm"
@@ -209,21 +238,18 @@ function TaskRow({ caller, task, open }: { caller: Conversation; task: Task; ope
           </Button>
         ) : null}
       </span>
-      {isUsedUp && change.error ? <SendFailed error={change.error} /> : null}
+      {usedUp && usedUp.provider === providerOf(change.error) ? (
+        <ErrorText>Still paused. Try again next month or with another model.</ErrorText>
+      ) : change.error ? (
+        <SendFailed error={change.error} />
+      ) : null}
       {needsHelp ? (
-        <p className="text-sm text-muted-foreground">
-          Ask someone who can open the thread with {task.waitingOn?.name ?? agent.name} to pick a
-          model.
+        <p className="text-sm wrap-anywhere text-muted-foreground">
+          Ask someone who can open the thread with{" "}
+          {blocked?.agent ?? task.waitingOn?.name ?? agent.name} to pick a model.
         </p>
       ) : pick.error ? (
         <SendFailed error={pick.error} />
-      ) : isUsedUp ? (
-        <Button size="sm" variant="outline" disabled={pick.isPending} onClick={() => pick.mutate()}>
-          <Cpu aria-hidden data-icon="inline-start" />
-          Pick another model
-        </Button>
-      ) : change.error ? (
-        <SendFailed error={change.error} />
       ) : null}
     </li>
   );

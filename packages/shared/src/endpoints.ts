@@ -850,7 +850,7 @@ export const endpoints = {
   /**
    * Continues what waits for a person in the task or below it, as Continue does in a thread, also
    * for someone who cannot open the thread that is paused. Answers with the thread that handed the
-   * task over.
+   * task over. When it refuses, `blocked` is the thread that can go on with another model.
    */
   continueTask: {
     method: "POST",
