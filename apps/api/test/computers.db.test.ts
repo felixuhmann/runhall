@@ -323,7 +323,13 @@ async function callAt(port: number) {
   const workspaceId = await team();
   const model = await pickModel(mira, workspaceId, "works");
   const target = { workspaceId, agentId: randomUUID() };
-  const about = { name: "Payroll", face: "🧮", instructions: "Prepare payroll.", model };
+  const about = {
+    name: "Payroll",
+    face: "🧮",
+    instructions: "Prepare payroll.",
+    skillIds: [],
+    model,
+  };
   await mira.ask(endpoints.createAgent, target, { ...about, access: own });
   const { conversationId } = await askNew(mira, workspaceId, "Go", target.agentId);
   const home = new Date();

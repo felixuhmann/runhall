@@ -32,60 +32,57 @@ interface Request {
 
 type Report = Exclude<CommandReport, { kind: "known" }>;
 
-type Reached =
-  | { answer: Response; computer: Awake }
-  /** `isUnclear` says that an earlier try may have arrived. */
-  | { off: ComputerProblem; isUnclear: boolean };
+/** Where the computer was the last time, and then awake again each time nobody answered there. */
+async function* tries(host: Host, place: Place, signal: AbortSignal) {
+  const last = await findLast(host, place);
+  if (last) {
+    yield last;
+  }
+  for (let attempt = last ? 1 : 0; attempt < TRIES; attempt += 1) {
+    yield await wake(host, place, signal);
+  }
+}
 
-/**
- * Sends something that may be repeated, as the contract of the computer says for each request. It goes
- * to where the computer was the last time, which is woken when nobody is there. An action on a page or
- * the screen never goes through here. `check` can refuse before each try.
- */
-export function reach(
+/** One try. `unclear` says that it may have arrived although no answer came back. */
+async function tryAt(
   host: Host,
-  place: Place,
-  request: Request,
-  signal: AbortSignal,
-): Promise<Reached>;
-export function reach<Refusal>(
-  host: Host,
-  place: Place,
-  request: Request,
-  signal: AbortSignal,
-  check: (computer: Awake) => Promise<Refusal | null>,
-): Promise<Reached | { refusal: Refusal }>;
-export async function reach<Refusal>(
-  host: Host,
-  place: Place,
+  computer: Awake,
   { method, path, ...body }: Request,
   signal: AbortSignal,
-  check?: (computer: Awake) => Promise<Refusal | null>,
-): Promise<Reached | { refusal: Refusal }> {
-  let isUnclear = false;
-  let last = await findLast(host, place);
-  for (let attempt = 0; attempt < TRIES; attempt += 1) {
-    const computer = last ?? (await wake(host, place, signal));
-    last = null;
+): Promise<Response | "nobody" | "unclear"> {
+  try {
+    const answer = await sendTo(host, computer, method, path, { ...body, signal });
+    if (!isNobody(answer)) {
+      return answer;
+    }
+    await answer.body?.cancel();
+    return "nobody";
+  } catch (error) {
+    signal.throwIfAborted();
+    return isRefused(error) ? "nobody" : "unclear";
+  }
+}
+
+/**
+ * Sends something that may be repeated, as the contract of the computer says for each request. An
+ * action on a page or the screen never goes through here.
+ */
+export async function reach(
+  host: Host,
+  place: Place,
+  request: Request,
+  signal: AbortSignal,
+): Promise<{ answer: Response; computer: Awake } | { off: ComputerProblem }> {
+  for await (const computer of tries(host, place, signal)) {
     if ("problem" in computer) {
-      return { off: computer.problem, isUnclear };
+      return { off: computer.problem };
     }
-    const refusal = await check?.(computer);
-    if (refusal) {
-      return { refusal };
-    }
-    try {
-      const answer = await sendTo(host, computer, method, path, { ...body, signal });
-      if (!isNobody(answer)) {
-        return { answer, computer };
-      }
-      await answer.body?.cancel();
-    } catch (error) {
-      signal.throwIfAborted();
-      isUnclear ||= !isRefused(error);
+    const answer = await tryAt(host, computer, request, signal);
+    if (typeof answer !== "string") {
+      return { answer, computer };
     }
   }
-  return { off: "failed", isUnclear };
+  return { off: "failed" };
 }
 
 /** The words of a computer that refused something. */
@@ -250,41 +247,39 @@ export async function runCommand(
     return failed;
   }
   const json = { command, folder: threadFolder(thread.conversationId) };
-  const reached = await reach<Report | "lost">(
-    host,
-    placeOf(thread),
-    { method: "PUT", path: pathOf(key), json },
-    signal,
-    async (computer) => {
-      const here = { computerId: computer.id, home: computer.home.toISOString() };
-      if (!target) {
-        target = { ...here, at: Date.now() };
-        return (await markSent(here)) ? null : "lost";
+  const request = { method: "PUT", path: pathOf(key), json } as const;
+  let isUnclear = sent !== null;
+  for await (const computer of tries(host, placeOf(thread), signal)) {
+    if ("problem" in computer) {
+      return { kind: isUnclear ? "unknown" : "off", problem: computer.problem };
+    }
+    const here = { computerId: computer.id, home: computer.home.toISOString() };
+    if (!target) {
+      target = { ...here, at: Date.now() };
+      if (!(await markSent(here))) {
+        return null;
       }
-      if (
-        target.computerId !== here.computerId ||
-        target.home !== here.home ||
-        Date.now() - target.at >= COMMAND_MEMORY_MS
-      ) {
-        return { kind: "unknown", problem: null };
+    } else if (
+      target.computerId !== here.computerId ||
+      target.home !== here.home ||
+      Date.now() - target.at >= COMMAND_MEMORY_MS
+    ) {
+      return { kind: "unknown", problem: null };
+    } else if (!(await watch(""))) {
+      // Someone stopped the run while the computer woke up again.
+      return null;
+    }
+    const answer = await tryAt(host, computer, request, signal);
+    if (typeof answer !== "string") {
+      if (!answer.ok) {
+        return { kind: "refused", message: await refusalIn(answer) };
       }
-      // Someone can have stopped the run while the computer woke up again.
-      return (await watch("")) ? null : "lost";
-    },
-  );
-  if ("refusal" in reached) {
-    return reached.refusal === "lost" ? null : reached.refusal;
+      await answer.body?.cancel();
+      return checkCommand(host, thread, key, seconds, signal, watch);
+    }
+    isUnclear ||= answer === "unclear";
   }
-  if ("off" in reached) {
-    const { off: problem, isUnclear } = reached;
-    return { kind: sent || isUnclear ? "unknown" : "off", problem };
-  }
-  const { answer } = reached;
-  if (!answer.ok) {
-    return { kind: "refused", message: await refusalIn(answer) };
-  }
-  await answer.body?.cancel();
-  return checkCommand(host, thread, key, seconds, signal, watch);
+  return { kind: isUnclear ? "unknown" : "off", problem: "failed" };
 }
 
 /** Ends a command with everything it started, and returns what it wrote. */

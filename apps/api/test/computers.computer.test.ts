@@ -88,12 +88,13 @@ async function agent(
     name: "Payroll",
     face: "🧮",
     instructions: "Prepare payroll.",
+    skillIds: [],
     model,
     access,
   });
   const place: Place = { ...target, userId: access.kind === "public" ? null : mira.id };
   const thread = (files: Array<string> = []) =>
-    askNew(mira, workspaceId, "What is in it?", target.agentId, files);
+    askNew(mira, workspaceId, "What is in it?", target.agentId, [], files);
   return { target, place, thread };
 }
 
@@ -459,7 +460,7 @@ describe.concurrent("the computer of an agent", () => {
     // What the agent did with its copy stays, and so does what it made itself.
     await outputOf(place, conversation, `echo changed > ${second}; echo important > report.csv`);
     const more = await mira.upload(workspaceId, "report.csv", "replacement");
-    const words = { id: randomUUID(), text: "Too", files: [more.id] };
+    const words = { id: randomUUID(), text: "Too", skills: [], files: [more.id] };
     await mira.ask(endpoints.say, conversation, words);
     await expect(
       outputOf(place, conversation, `cat ${second} report.csv inputs/*/report.csv`),
@@ -503,7 +504,7 @@ describe.concurrent("the computer of an agent", () => {
     const { target, place } = await agent(everyone);
     const { workspaceId, agentId } = target;
     const file = await ana.upload(workspaceId, "notes.txt", "only for Ana");
-    const conversation = await askNew(ana, workspaceId, "What is it?", agentId, [file.id]);
+    const conversation = await askNew(ana, workspaceId, "What is it?", agentId, [], [file.id]);
     const alone = { privateTo: ana.id };
     await expect(
       outputOf(place, conversation, "cat inputs/*/notes.txt; echo reply > reply.txt", alone),
