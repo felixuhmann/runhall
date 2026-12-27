@@ -975,8 +975,10 @@ model Skill {
   name        String
   /// The newest one. The migration makes this key deferrable.
   version     Int
-  /// Where it comes from, and what the last look for an update found there.
-  source      Json
+  /// When someone last looked for an update on GitHub. Null when its newest version was not compared.
+  checkedAt   DateTime? @map("checked_at") @db.Timestamptz(3)
+  /// The commit of the version that waits there, or null.
+  latest      String?
   /// The plugin that brought it, and its folder there. Both are null for one that stands alone.
   pluginId     String?   @map("plugin_id") @db.Uuid
   pluginFolder String?   @map("plugin_folder")
@@ -1014,8 +1016,8 @@ model SkillVersion {
   frontmatter Json
   /// What changed and why, in a few words. Can be empty.
   reason      String
-  /// The commit it was installed from. Null unless it comes from GitHub.
-  commit      String?
+  /// Written here, uploaded, or the place on GitHub with the commit.
+  source      Json
   createdBy   String   @map("created_by") @db.Uuid
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 

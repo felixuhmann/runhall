@@ -6,6 +6,7 @@ import { databaseUrl, dropDatabase, runSql } from "./fresh-database.mjs";
 
 const RENAMED = "20261230100000_mcp_servers";
 const RECORDS = "20261230101000_plugin_records";
+const SOURCES = "20261230101500_version_sources";
 const folder = resolve(import.meta.dirname, "../packages/db/prisma/migrations");
 const name = "runhall_test_plugins_" + process.pid;
 const url = databaseUrl(name);
@@ -20,13 +21,15 @@ const server = (title, plugin, origin) =>
   `('${forma}', '${randomUUID()}', 'sealed', '${title}', 'https://${title}.example', ${plugin}, ${origin})`;
 const uploaded = (plugin, path, hash) =>
   JSON.stringify({ kind: "uploaded", plugin: plugin && { name: plugin, path, hash } });
-const skill = (title, source, { isMine = false, isArchived = false } = {}) => {
+const fromUpload = (hash) => ({ kind: "uploaded", hash });
+/** `commits` has one for each version, or null for one that did not come from GitHub. */
+const skill = (title, source, { isMine = false, isArchived = false, commits = [null] } = {}) => {
   const id = randomUUID();
   return `
     INSERT INTO "skill" ("workspace_id", "id", "user_id", "name", "version", "source", "created_by", "archived_at") VALUES
-      ('${forma}', '${id}', ${isMine ? `'${mira}'` : "NULL"}, '${title}', 1, '${source}', '${mira}', ${isArchived ? "now()" : "NULL"});
-    INSERT INTO "skill_version" ("workspace_id", "skill_id", "number", "name", "description", "body", "frontmatter", "reason", "created_by") VALUES
-      ('${forma}', '${id}', 1, '${title}', 'Text', 'Text', '{}', '', '${mira}');`;
+      ('${forma}', '${id}', ${isMine ? `'${mira}'` : "NULL"}, '${title}', ${commits.length}, '${source}', '${mira}', ${isArchived ? "now()" : "NULL"});
+    INSERT INTO "skill_version" ("workspace_id", "skill_id", "number", "name", "description", "body", "frontmatter", "reason", "commit", "created_by") VALUES
+      ${commits.map((commit, at) => `('${forma}', '${id}', ${at + 1}, '${title}', 'Text', 'Text', '{}', '', ${commit ? `'${commit}'` : "NULL"}, '${mira}')`).join()};`;
 };
 const github = {
   kind: "github",
@@ -35,8 +38,8 @@ const github = {
   repo: "post",
   ref: "HEAD",
   path: "tools/skills/stamps",
-  checkedAt: null,
-  latest: null,
+  checkedAt: "2026-12-20T10:00:00.000Z",
+  latest: "c3",
 };
 
 /** Servers and skills from when each carried the name of its plugin itself. */
@@ -52,9 +55,10 @@ const before = `
     ${server("parcels", "'post'", "'acme/post/tools'")},
     ${server("books", "'ledger'", "'Upload'")},
     ${server("alone", "NULL", "NULL")};
-  ${skill("letters", uploaded("post", "skills/letters", "a"))}
+  ${skill("letters", uploaded("post", "skills/letters", "a"), { commits: [null, null] })}
   ${skill("letters-old", uploaded("post", "skills/letters", "b"), { isArchived: true })}
-  ${skill("stamps", JSON.stringify(github))}
+  ${skill("stamps", JSON.stringify(github), { commits: ["c1", "c2"] })}
+  ${skill("ours", JSON.stringify({ kind: "written" }))}
   ${skill("diary", uploaded("notes", "skills/diary", "c"), { isMine: true })}
   ${skill("single", uploaded(null))}
   COMMIT;`;
@@ -62,7 +66,7 @@ const before = `
 beforeAll(async () => {
   await runSql(databaseUrl("postgres"), `CREATE DATABASE "${name}"`);
   const earlier = migrations.slice(0, migrations.indexOf(RENAMED));
-  await runSql(url, ...earlier.map(sqlOf), before, sqlOf(RENAMED), sqlOf(RECORDS));
+  await runSql(url, ...earlier.map(sqlOf), before, ...[RENAMED, RECORDS, SOURCES].map(sqlOf));
 });
 afterAll(() => dropDatabase(url));
 
@@ -99,14 +103,34 @@ it("places uploaded skills, and leaves one from GitHub on its own", async () => 
   await expect(
     runSql(
       url,
-      `SELECT s.name, p.name AS plugin, s.plugin_folder AS folder, s.source FROM skill s
+      `SELECT s.name, p.name AS plugin, s.plugin_folder AS folder FROM skill s
        LEFT JOIN plugin p ON p.id = s.plugin_id ORDER BY s.name`,
     ),
   ).resolves.toEqual([
-    { name: "diary", plugin: "notes", folder: "diary", source: { kind: "uploaded", hash: "c" } },
-    { name: "letters", plugin: "post", folder: "letters", source: { kind: "uploaded", hash: "a" } },
-    { name: "letters-old", plugin: null, folder: null, source: { kind: "uploaded", hash: "b" } },
-    { name: "single", plugin: null, folder: null, source: { kind: "uploaded", hash: null } },
-    { name: "stamps", plugin: null, folder: null, source: github },
+    { name: "diary", plugin: "notes", folder: "diary" },
+    { name: "letters", plugin: "post", folder: "letters" },
+    { name: "letters-old", plugin: null, folder: null },
+    { name: "ours", plugin: null, folder: null },
+    { name: "single", plugin: null, folder: null },
+    { name: "stamps", plugin: null, folder: null },
   ]);
+});
+
+it("gives every version its source, and keeps what the last look found", async () => {
+  const { checkedAt, latest, hash: _, ...place } = github;
+  await expect(
+    runSql(url, `SELECT name, number, source FROM skill_version ORDER BY name, number`),
+  ).resolves.toEqual([
+    { name: "diary", number: 1, source: fromUpload("c") },
+    { name: "letters", number: 1, source: fromUpload(null) },
+    { name: "letters", number: 2, source: fromUpload("a") },
+    { name: "letters-old", number: 1, source: fromUpload("b") },
+    { name: "ours", number: 1, source: { kind: "written" } },
+    { name: "single", number: 1, source: fromUpload(null) },
+    { name: "stamps", number: 1, source: { ...place, commit: "c1" } },
+    { name: "stamps", number: 2, source: { ...place, commit: "c2" } },
+  ]);
+  await expect(
+    runSql(url, `SELECT name, checked_at, latest FROM skill WHERE latest IS NOT NULL`),
+  ).resolves.toEqual([{ name: "stamps", checked_at: new Date(checkedAt), latest }]);
 });

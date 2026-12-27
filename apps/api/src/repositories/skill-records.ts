@@ -13,7 +13,7 @@ const summaryFields = {
   name: true,
   description: true,
   reason: true,
-  commit: true,
+  source: true,
   createdAt: true,
   author: { select: actorFields },
 } satisfies Prisma.SkillVersionSelect;
@@ -27,7 +27,8 @@ const skillFields = {
   id: true,
   userId: true,
   agentId: true,
-  source: true,
+  checkedAt: true,
+  latest: true,
   plugin: { select: { id: true, name: true } },
   pluginFolder: true,
   forAll: true,
@@ -42,9 +43,20 @@ export interface NewVersion {
   body: string;
   frontmatter: Prisma.InputJsonObject;
   reason: string;
-  commit: string | null;
+  source: StoredSource;
   files: Array<{ path: string; bytes: Uint8Array; isExecutable: boolean }>;
 }
+
+/** What the last look for an update found. `latest` is the commit that waits. */
+interface Look {
+  checkedAt: Date | null;
+  latest: string | null;
+}
+/** Whoever installs from GitHub has just looked there. */
+const lookOf = ({ source }: NewVersion): Look => ({
+  checkedAt: source.kind === "github" ? new Date() : null,
+  latest: null,
+});
 
 /** The person of a Mine skill, or the public agent whose own it is. A team skill has neither. */
 export interface Owner {
@@ -83,10 +95,14 @@ const ownFirst = Prisma.sql`num_nonnulls(s."user_id", s."agent_id") = 0`;
 /** What another agent learned stays with that agent, also for people who can use both. */
 const notOfOthers = Prisma.sql`(s."agent_id" IS NULL OR s."agent_id" = c."agent_id")`;
 
-const read = <Row extends { source: unknown }>({ source, ...row }: Row) => ({
+const readVersion = <Row extends { source: unknown }>({ source, ...row }: Row) => ({
   ...row,
   source: storedSource.parse(source),
 });
+const read = <Version extends { source: unknown }, Row extends { newest: Version }>({
+  newest,
+  ...row
+}: Row & { newest: Version }) => ({ ...row, newest: readVersion(newest) });
 
 /**
  * The team skills of one workspace, those of the acting person and those of agents they can use,
@@ -286,7 +302,7 @@ export function skillRecords(tx: Transaction, workspaceId: string) {
     create: async (
       creatorId: string,
       id: string,
-      owned: Owner & { source: StoredSource },
+      owner: Owner,
       version: NewVersion,
       part = ALONE,
     ) => {
@@ -294,8 +310,9 @@ export function skillRecords(tx: Transaction, workspaceId: string) {
         data: {
           workspaceId,
           id,
-          ...owned,
+          ...owner,
           ...part,
+          ...lookOf(version),
           name: version.name,
           version: 1,
           createdBy: creatorId,
@@ -313,13 +330,13 @@ export function skillRecords(tx: Transaction, workspaceId: string) {
       authorId: string,
       id: string,
       number: number,
-      source: StoredSource,
       version: NewVersion,
+      look = lookOf(version),
     ) => {
       const isSaved = await unlessTaken(
         tx.skill.updateMany({
           where: { workspaceId, id },
-          data: { version: number, name: version.name, source },
+          data: { version: number, name: version.name, ...look },
         }),
       );
       if (isSaved) {
@@ -338,7 +355,8 @@ export function skillRecords(tx: Transaction, workspaceId: string) {
         userId?: null;
         agentId?: null;
         forAll?: boolean;
-        source?: StoredSource;
+        checkedAt?: Date;
+        latest?: string | null;
         archivedAt?: Date | null;
         part?: Part;
       },
@@ -347,18 +365,22 @@ export function skillRecords(tx: Transaction, workspaceId: string) {
         tx.skill.updateMany({ where: { workspaceId, id }, data: { ...values, ...part } }),
       ),
 
-    versions: (skillId: string) =>
-      tx.skillVersion.findMany({
-        where: { workspaceId, skillId },
-        select: summaryFields,
-        orderBy: { number: "desc" },
-      }),
+    versions: async (skillId: string) =>
+      (
+        await tx.skillVersion.findMany({
+          where: { workspaceId, skillId },
+          select: summaryFields,
+          orderBy: { number: "desc" },
+        })
+      ).map(readVersion),
 
-    version: (skillId: string, number: number) =>
-      tx.skillVersion.findUnique({
+    version: async (skillId: string, number: number) => {
+      const row = await tx.skillVersion.findUnique({
         where: { workspaceId_skillId_number: { workspaceId, skillId, number } },
         select: versionFields,
-      }),
+      });
+      return row && readVersion(row);
+    },
 
     file: async (skillId: string, number: number, path: string): Promise<Uint8Array | null> => {
       const found = await tx.skillFile.findUnique({

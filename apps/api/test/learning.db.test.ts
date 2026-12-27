@@ -476,7 +476,13 @@ describe("what an agent changes", () => {
     );
     expect(lessonsIn(copied.events)).toMatchObject([{ name: ours, change: { isNew: true } }]);
     const skills = await skillsNamed(workspaceId, ours);
-    expect(skills.map(({ userId, source: from, version }) => ({ userId, from, version }))).toEqual(
+    expect(
+      skills.map(({ userId, versions, version }) => ({
+        userId,
+        from: versions.find(({ number }) => number === version)?.source,
+        version,
+      })),
+    ).toEqual(
       expect.arrayContaining([
         { userId: null, from: expect.objectContaining({ kind: "github" }), version: 1 },
         { userId: mira.id, from: { kind: "written" }, version: 2 },

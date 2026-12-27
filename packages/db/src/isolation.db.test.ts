@@ -229,6 +229,7 @@ const skillVersion = (
   body: "Go",
   frontmatter: {},
   reason: "",
+  source: { kind: "written" },
   createdBy: userId,
 });
 
@@ -263,7 +264,6 @@ const skillRow = (
   userId: mineOf,
   name: id,
   version: 1,
-  source: { kind: "written" },
   createdBy: userId,
 });
 

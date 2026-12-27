@@ -7,6 +7,7 @@ import type { Person } from "./harness.ts";
 import {
   addAgent,
   addSkill,
+  edit,
   listed,
   pluginFiles,
   skillTeam,
@@ -171,6 +172,46 @@ it("is the same plugin when it is added again, also from another place", async (
   });
   await add(upload(first));
   expect(await one(plugin)).toEqual({ ...before, source: { kind: "uploaded" } });
+});
+
+it("brings back where a version came from together with its text", async () => {
+  const [plugin, skill] = [unique(), unique()];
+  const text = (body: string) => pluginFiles(plugin, { [skill]: body });
+  await add(upload(text("Uploaded")));
+  const target = { workspaceId, skillId: (await one(plugin)).skills[0]!.id };
+  const first = gitHub.push("acme/" + plugin, text("Acme"));
+  await add(link("acme/" + plugin));
+  gitHub.push("fork/" + plugin, text("Fork"));
+  await add(link("fork/" + plugin));
+  const restore = (number: number, base: number) =>
+    mira.ask(endpoints.restoreSkill, { ...target, number: String(number) }, { base });
+
+  await expect(restore(2, 3)).resolves.toMatchObject({
+    source: { kind: "github", owner: "acme", commit: first, latest: null },
+    newest: { body: "Acme", commit: first },
+  });
+  const copyOf = (version: number) =>
+    mira.ask(endpoints.copySkill, target, {
+      id: randomUUID(),
+      name: unique(),
+      isMine: true,
+      version,
+    });
+  expect((await copyOf(3)).newest.reason).toContain(
+    `github.com/fork/${plugin}/skills/${skill} at `,
+  );
+  expect((await copyOf(1)).newest.reason).toBe(`Copied from ${skill}, version 1`);
+
+  await expect(restore(1, 4)).resolves.toMatchObject({
+    version: 5,
+    source: { kind: "uploaded" },
+    newest: { body: "Uploaded", commit: null },
+  });
+  expect(await listed(jay, workspaceId)).toContain(skill);
+  expect((await edit(jay, target, "Ours")).version).toBe(6);
+  expect((await preview(upload(text("Uploaded")))).skills[0]?.installed).toMatchObject([
+    { state: "same" },
+  ]);
 });
 
 it("offers more parts of a new version and names those it no longer has", async () => {
