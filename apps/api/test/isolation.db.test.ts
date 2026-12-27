@@ -125,6 +125,10 @@ const inputs = (
     ["createIssue", newIssue()],
     ["saveIssueText", { title: "Taken", body: "Taken", baseRevision: 1 }],
     ["changeIssue", { property: "priority", from: "none", to: "high" }],
+    ["createComment", { id: randomUUID(), parentId: null, body: "Taken" }],
+    ["editComment", { body: "Taken" }],
+    ["followIssue", { following: false }],
+    ["readIssueNews", { through: 1 }],
     ["movePage", { parentId: null, afterId: null }],
     ["savePage", { title: "Taken", body: "Taken", baseRevision: 1 }],
     [
@@ -228,6 +232,9 @@ async function world() {
   const { id: invitationId } = await invite(owner, workspaceId, newEmail());
   const page = await addPage(owner, workspaceId);
   await owner.ask(endpoints.createIssue, { workspaceId }, newIssue());
+  const commentId = randomUUID();
+  const comment = { id: commentId, parentId: null, body: "Paid?" };
+  await owner.ask(endpoints.createComment, { workspaceId, number: "1" }, comment);
   const roleId = randomUUID();
   await owner.ask(
     endpoints.saveReadRole,
@@ -433,6 +440,7 @@ async function world() {
     fileId,
     recordingId,
     number: "1",
+    commentId,
   };
 }
 type World = Awaited<ReturnType<typeof world>>;
@@ -556,6 +564,7 @@ const anyParams = {
   fileId: randomUUID(),
   recordingId: randomUUID(),
   number: "1",
+  commentId: randomUUID(),
 };
 
 describe("signed out", () => {

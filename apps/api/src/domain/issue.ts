@@ -1,5 +1,5 @@
-import { day, isOpen, issuePriority, issueStatus, uuid } from "@company/shared";
-import type { IssueActivity } from "@company/shared";
+import { day, isOpen, issuePriority, issueStatus, mentionedIn, uuid } from "@company/shared";
+import type { IssueActivity, IssueComment } from "@company/shared";
 import { z } from "zod";
 
 /** What stands before the numbers of a new workspace: the first letters of its name. */
@@ -85,12 +85,38 @@ function ofEvent(
   }
 }
 
-/** Both come in their order. At the same moment the text comes first. */
+/** Whom a comment names. Nobody once it is deleted. */
+export const namedIn = ({ body }: { body: string | null }) => mentionedIn(body ?? "");
+
+type CommentLine = IssueComment & { parentId: string | null };
+
+/** Deleted ones are left out, except above replies that are still there. */
+function ofComments(comments: Array<CommentLine>): Array<IssueActivity> {
+  const repliesTo = Map.groupBy(
+    comments.filter(({ parentId, body }) => parentId !== null && body !== null),
+    ({ parentId }) => parentId,
+  );
+  return comments.flatMap(({ parentId, ...comment }) => {
+    const replies = repliesTo.get(comment.id) ?? [];
+    return parentId === null && (comment.body !== null || replies.length > 0)
+      ? {
+          kind: "comment" as const,
+          ...comment,
+          replies: replies.map(({ parentId: _, ...reply }) => reply),
+        }
+      : [];
+  });
+}
+
+/** All come in their order. At the same moment the text comes first, and a comment last. */
 export const toActivity = (
   texts: Array<TextLine>,
   events: Array<Signed & WorkEvent>,
+  comments: Array<CommentLine>,
   nameOf: (userId: string) => string,
 ): Array<IssueActivity> =>
-  [...texts.flatMap(ofText), ...events.map((event) => ofEvent(event, nameOf))].toSorted(
-    (one, other) => Date.parse(one.at) - Date.parse(other.at),
-  );
+  [
+    ...texts.flatMap(ofText),
+    ...events.map((event) => ofEvent(event, nameOf)),
+    ...ofComments(comments),
+  ].toSorted((one, other) => Date.parse(one.at) - Date.parse(other.at));

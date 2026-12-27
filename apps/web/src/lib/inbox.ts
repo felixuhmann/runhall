@@ -1,4 +1,5 @@
-import type { Inbox, InboxItem, RequestCard } from "@company/shared";
+import { statusName } from "@company/shared";
+import type { Inbox, InboxItem, IssueNewsItem, RequestCard } from "@company/shared";
 import { pauseText } from "./messages.ts";
 
 export const inboxPath = (workspaceId: string) => `/w/${workspaceId}/inbox`;
@@ -7,10 +8,26 @@ export const requestPath = (workspaceId: string, requestId: string) =>
 export const newsPath = (workspaceId: string, conversationId: string) =>
   `${inboxPath(workspaceId)}/news/${conversationId}`;
 
+export const issueNewsPath = (workspaceId: string, number: number) =>
+  `${inboxPath(workspaceId)}/issues/${number}`;
+
+/** The news of threads and of issues in one list, the newest first. */
+export const newsIn = ({ news, issues }: Inbox) =>
+  [
+    ...news.map((it) => ({ kind: "thread" as const, ...it })),
+    ...issues.map((it) => ({ kind: "issue" as const, ...it })),
+  ].toSorted((one, other) =>
+    (other.items[0]?.at ?? "").localeCompare(one.items[0]?.at ?? "", "en"),
+  );
+
 /** In the order of the list: what waits, then the news. */
-export const pathsOf = (workspaceId: string, { waiting, news }: Inbox) => [
-  ...waiting.map(({ card }) => requestPath(workspaceId, card.id)),
-  ...news.map(({ thread }) => newsPath(workspaceId, thread.id)),
+export const pathsOf = (workspaceId: string, inbox: Inbox) => [
+  ...inbox.waiting.map(({ card }) => requestPath(workspaceId, card.id)),
+  ...newsIn(inbox).map((it) =>
+    it.kind === "thread"
+      ? newsPath(workspaceId, it.thread.id)
+      : issueNewsPath(workspaceId, it.issue.number),
+  ),
 ];
 
 /**
@@ -33,11 +50,23 @@ export function nextPath(
 export type Seen = Record<string, string>;
 
 /** The inbox without news that this person has seen, for a list from before the server knew. */
-export const withoutSeen = ({ waiting, news }: Inbox, seen: Seen): Inbox => ({
-  waiting,
+export const withoutSeen = ({ news, ...others }: Inbox, seen: Seen): Inbox => ({
+  ...others,
   news: news.flatMap(({ thread, items }) => {
     const fresh = items.filter(({ at }) => at > (seen[thread.id] ?? ""));
     return fresh.length > 0 ? [{ thread, items: fresh }] : [];
+  }),
+});
+
+/** Up to which news this person has seen each issue, by its ID. */
+export type SeenIssues = Record<string, number>;
+
+/** The same for the news of issues. */
+export const withoutSeenIssues = ({ issues, ...others }: Inbox, seen: SeenIssues): Inbox => ({
+  ...others,
+  issues: issues.flatMap(({ issue, items }) => {
+    const fresh = items.filter(({ position }) => position > (seen[issue.id] ?? 0));
+    return fresh.length > 0 ? [{ issue, items: fresh }] : [];
   }),
 });
 
@@ -62,3 +91,15 @@ export function describeDecision({ state }: Pick<RequestCard, "state">, left: nu
 
 export const describeItem = (item: InboxItem) =>
   item.kind === "flagged" ? item.line : pauseText(item.reason);
+
+export function describeIssueItem(item: IssueNewsItem) {
+  const who = item.by.name;
+  switch (item.kind) {
+    case "comment":
+      return `${who} ${item.isMention ? "mentioned you" : "commented"}`;
+    case "assigned":
+      return `${who} assigned it to you`;
+    case "closed":
+      return `${who} moved it to ${statusName[item.to]}`;
+  }
+}

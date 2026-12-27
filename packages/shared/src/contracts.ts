@@ -344,7 +344,7 @@ export const messageText = z
   .overwrite((text) => text.replaceAll(/\r\n?/gu, "\n"))
   .max(QUESTION_LENGTH, `Use ${QUESTION_LENGTH.toLocaleString("en")} characters or fewer.`)
   .regex(printableLines, UNPRINTABLE);
-const words = (missing: string) => messageText.refine((text) => text !== "", missing);
+export const words = (missing: string) => messageText.refine((text) => text !== "", missing);
 const saysSomething = (text: string, files: Array<unknown>) => text !== "" || files.length > 0;
 
 export const INSTRUCTIONS_LENGTH = 20_000;
@@ -1042,12 +1042,6 @@ export const inboxNews = z.object({ thread: inboxThread, items: z.array(inboxIte
 export const NEWS_LIMIT = 50;
 /** `through` is from the newest item that the caller saw. Anything after it stays news. */
 export const readInput = z.object({ through: instant });
-export const inbox = z.object({
-  /** Oldest first. */
-  waiting: z.array(inboxRequest),
-  /** The newest `NEWS_LIMIT` threads. */
-  news: z.array(inboxNews),
-});
 
 export const threadMatch = z.object({
   id,
@@ -1093,7 +1087,6 @@ export type ConversationList = z.infer<typeof conversationList>;
 export type InboxRequest = z.infer<typeof inboxRequest>;
 export type InboxNews = z.infer<typeof inboxNews>;
 export type InboxItem = InboxNews["items"][number];
-export type Inbox = z.infer<typeof inbox>;
 export type ReadInput = z.infer<typeof readInput>;
 export type StepResults = z.infer<typeof stepResults>;
 

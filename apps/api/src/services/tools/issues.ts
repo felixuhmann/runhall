@@ -22,7 +22,7 @@ import type { Signer } from "../../repositories/actor-records.ts";
 import type { WorkspaceRecords } from "../../repositories/workspace-records.ts";
 import { problemsIn } from "../agent-pages.ts";
 import { enterAs } from "../gate.ts";
-import { plannedChange, savePlannedChange, searchIssues } from "../issues.ts";
+import { openIssue, plannedChange, savePlannedChange, searchIssues } from "../issues.ts";
 import { wantedBy } from "../passages.ts";
 import { PASSAGE_LENGTH } from "./pages.ts";
 import { prepared, reads, writes } from "./tool.ts";
@@ -169,7 +169,7 @@ async function planNew(
     run: async () => {
       const { issues } = call.records;
       await issues.lockCounter();
-      const number = await issues.create(signerOf(call), {
+      const number = await openIssue(call.records, signerOf(call), {
         id: randomUUID(),
         ...text,
         ...values,

@@ -11,6 +11,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { remarkCallouts } from "@/lib/callouts";
 import { issuePath, linkedIssue } from "@/lib/issues";
 import { isQuickToRender, limitDepth } from "@/lib/markdown-cost";
+import type { Named } from "@/lib/comments";
 import { isOutside, linkedPageId, pagePath } from "@/lib/pages";
 
 function OutsideLink({ href, children }: { href: string; children: ReactNode }) {
@@ -21,7 +22,14 @@ function OutsideLink({ href, children }: { href: string; children: ReactNode }) 
   );
 }
 
-const componentsFor = (workspaceId: string): Components => ({
+/** For text that is shown as it was written, such as code. */
+const withNames = (text: string, people: Array<Named>) =>
+  people.reduce(
+    (named, { userId, name }) => named.replaceAll(`<person:${userId}>`, () => `@${name}`),
+    text,
+  );
+
+const componentsFor = (workspaceId: string, people: Array<Named>): Components => ({
   a: ({ href = "", children }) => {
     const pageId = linkedPageId(href);
     if (pageId) {
@@ -39,8 +47,17 @@ const componentsFor = (workspaceId: string): Components => ({
         </Link>
       );
     }
+    const person = people.find(({ userId }) => href === `person:${userId}`);
+    if (person) {
+      return <span className="font-medium">@{person.name}</span>;
+    }
     return isOutside(href) ? <OutsideLink href={href}>{children}</OutsideLink> : children;
   },
+  code: ({ className, children }) => (
+    <code className={className}>
+      {typeof children === "string" ? withNames(children, people) : children}
+    </code>
+  ),
   img: ({ src, alt }) =>
     typeof src === "string" && isOutside(src) ? (
       <OutsideLink href={src}>Image: {alt || src}</OutsideLink>
@@ -59,18 +76,30 @@ const componentsFor = (workspaceId: string): Components => ({
   ),
 });
 
+const NOBODY: Array<Named> = [];
+
 /**
  * What a page says. HTML in the text shows as text. An image becomes a link, because loading it
  * would tell its host who reads the page. Headings start below the title of the page.
  */
-export function Markdown({ workspaceId, text }: { workspaceId: string; text: string }) {
-  const components = useMemo(() => componentsFor(workspaceId), [workspaceId]);
+export function Markdown({
+  workspaceId,
+  text,
+  people = NOBODY,
+}: {
+  workspaceId: string;
+  text: string;
+  /** Whom `<person:ID>` stands for in a comment. */
+  people?: Array<Named>;
+}) {
+  const components = useMemo(() => componentsFor(workspaceId, people), [workspaceId, people]);
   const isQuick = useMemo(() => isQuickToRender(text), [text]);
+  const asWritten = () => <AsWritten text={withNames(text, people)} />;
   if (!isQuick) {
-    return <AsWritten text={text} />;
+    return asWritten();
   }
   return (
-    <Boundary resetKey={text} fallback={() => <AsWritten text={text} />}>
+    <Boundary resetKey={text} fallback={asWritten}>
       <div className="typeset min-w-0 wrap-anywhere">
         <ReactMarkdown
           remarkPlugins={[remarkGfm, remarkCallouts]}

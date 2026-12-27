@@ -9,6 +9,8 @@ An issue is one piece of work, such as `FOR-12`. Everyone in the workspace sees 
 - `properties` apply at once, each alone. When someone else was faster, nothing is saved and the screen says who set what, or a notice does when the person went on to another issue.
 - `text` saves by itself, as on a [page](pages.md). Unsaved words stay when someone else saves or moves the issue to Trash.
 - `activity` lists every change with its author and time.
+- `comments` stand between the changes, with replies one level deep. `@` mentions a teammate. Only the author changes or deletes one.
+- `following` decides who hears of comments and closing in the [inbox](inbox.md). An assignment and a mention reach a person anyway.
 - `neighbours` go to the previous and next issue of the list someone came from.
 - `trash` saves the text, takes an issue away for up to 30 days and restores it.
 - `links` to an issue show its status, number and title as they are now, on pages, in issues and in answers.
@@ -23,6 +25,7 @@ An issue is one piece of work, such as `FOR-12`. Everyone in the workspace sees 
 - `New issue` is at the top. `+` beside a status adds one with that status.
 - Choose a row to open an issue. The properties stand on its right, and on a narrow screen between the text and the activity.
 - `Copy link` and `…` with `Move to Trash` are at the top of an issue.
+- The box for a comment stands below the activity, `Follow` or `Following` above it on the right. `Reply` stands below a comment, `Edit` and `Delete` in the `…` beside your own.
 - An admin changes `Issue prefix` in `Settings`, then `General`.
 
 ## Driving it with verify-app
@@ -47,6 +50,9 @@ set_property() { # person, property, choice
 - **Search.** Run `app as mira press ControlOrMeta+k` and `app as mira type "for-1"`. `app see mira "Fix the invoice"` finds the issue under `Issues`, above the pages. `total wrong` finds it by its text.
 - **Link.** Create a page and paste the address of the issue into its text. `app see mira "FOR-1 Fix the invoice"` finds the link with the status before it. Change the status as Ana: the link follows within 5 seconds.
 - **Agent.** With `use_model follows`, `tell mira 'Calls: [[{"name":"change_issue","input":{"issue":"FOR-1","status":"in_review"}}]]'`. Open `Changed 1 issue` and the line below it, then `Open Fix the invoice`. The activity names the agent and has `Open thread`. When the thread is Only me, Ana sees the name alone. Set `Change issues` to `Ask` in the `Tools` tab and send another change: the card has the value before and after. Change the same property as Ana, then allow it: nothing is saved, and the card says `Nothing was changed.`
+- **Mention.** Run `app as mira click "getByRole('textbox', { name: 'Comment', exact: true })"`, `app as mira type "Can you look, @an"` and `app see mira "$ANA"`. Then `app as mira press Enter`, `app as mira type "today?"` and `app as mira press ControlOrMeta+Enter`. `app see ana "today?"` finds it in the issue. The [inbox](inbox.md) of Ana has it only while she looks at something else.
+- **Reply, change, delete.** Run `app as ana click "getByRole('button', { name: 'Reply', exact: true })"`, `app as ana type "Yes."` and `app as ana press ControlOrMeta+Enter`. Run `choose mira "Actions for your comment" Delete` and `confirm mira "Delete comment"`. `app see ana "Comment deleted"` finds the place, with her reply below it. `choose ana "Actions for your comment" Edit`, other words and `Save` show `Edited` to Mira.
+- **Unsent words.** `pnpm run test:e2e comments.spec.ts` proves that they survive a lost answer, a deleted comment, Trash and leaving.
 - **Prefix.** Run `app as mira goto "$WORK/settings"`, `app as mira fill "getByLabel('Issue prefix')" "FRM"` and `app as mira click "getByRole('button', { name: 'Save changes' })"`. After `app as ana goto "$WORK/issues/1"`, `app see ana "FRM-1"` finds the new number at the same address.
 - **Trash.** Run `choose ana "More actions" "Move to Trash"` and `confirm ana "Move to Trash"`. After `app as mira goto "$WORK/issues/1"`, `app see mira "FRM-1 is in Trash"` finds it. Run `app as mira click "getByRole('button', { name: 'Restore FRM-1' })"`. `app see mira "The total is wrong."` finds the same issue.
 - **Leaving.** Run `set_property mira Assignee "Ana Rivera"`, `app as mira goto "$WORK/settings/members"` and `choose mira "Actions for Ana Rivera" "Remove"`. `app see mira "Ana Rivera is assigned 1 open issue."` finds the question. Run `confirm mira "Remove member"` and `app as mira goto "$WORK/issues/1"`. `app see mira "Ana Rivera left the workspace, so this issue has no assignee"` finds the reason.
@@ -55,6 +61,9 @@ set_property() { # person, property, choice
 
 ## Gotchas
 
+- Changing a comment tells nobody, also when it mentions someone new. Whoever it named at first keeps their news, also when their name is taken out.
+- Of two teammates with one name, the box writes both with their email, and the comment shows only the name.
+- A comment that is not sent stays when the issue goes to Trash, with `Restore FOR-1` above it, as for unsaved words in the text.
 - An address names an issue by its number alone. `Copy link` leaves out the view.
 - `1 of 11` and the arrows go away when an issue leaves the view it was opened from.
 - A closed issue keeps an assignee who left. Reopening it clears them.

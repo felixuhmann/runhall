@@ -24,7 +24,7 @@ import type { Entry } from "./gate.ts";
 import { Problem } from "./problem.ts";
 import type { Actor, Runtime } from "./runtime.ts";
 
-interface Target {
+export interface Target {
   workspaceId: string;
   number: number;
 }
@@ -54,10 +54,13 @@ const describeIssue = async (
     at: row.savedAt.toISOString(),
   },
   activity: await records.issues.activity(row.id),
+  news: row.news,
+  following: row.follower?.following ?? false,
+  seen: row.follower?.seen ?? null,
 });
 
 /** An issue in Trash gives the same answer as one that is missing. */
-async function liveIssue({ records }: Entry, number: number): Promise<IssueRow> {
+export async function liveIssue({ records }: Entry, number: number): Promise<IssueRow> {
   const row = await records.issues.find({ number });
   if (!row || row.trashedAt) {
     throw new Problem("not_found");
@@ -65,7 +68,7 @@ async function liveIssue({ records }: Entry, number: number): Promise<IssueRow> 
   return row;
 }
 
-const describeNow = async (entry: Entry, number: number) =>
+export const describeNow = async (entry: Entry, number: number) =>
   describeIssue(entry, await liveIssue(entry, number));
 
 /** What a person or an agent that reads in a thread finds. FOR-12 puts that issue first. */
@@ -129,6 +132,24 @@ export function listIssues(
   );
 }
 
+/** Needs the lock on the counter. Whoever creates an issue follows it, and an assignment is news. */
+export async function openIssue(
+  records: WorkspaceRecords,
+  by: Signer,
+  input: CreateIssueInput,
+): Promise<number> {
+  const { id, assigneeId } = input;
+  const number = await records.issues.create(by, input);
+  await records.comments.follow(id, [by.id], 0);
+  if (assigneeId !== null && assigneeId !== by.id) {
+    await recordChange(records, by, id, {
+      kind: "assignee",
+      detail: { from: null, to: assigneeId },
+    });
+  }
+  return number;
+}
+
 /**
  * Takes the counter before it looks for the ID. So of two requests with one ID the second finds the
  * issue, and a request that fails gives its number back.
@@ -152,7 +173,7 @@ export function createIssue(
     if (input.assigneeId !== null) {
       await checkAssignee(entry.records, input.assigneeId);
     }
-    return describeNow(entry, await issues.create(byPerson(actor), input));
+    return describeNow(entry, await openIssue(entry.records, byPerson(actor), input));
   });
 }
 
@@ -161,7 +182,9 @@ export function readIssue(
   actor: Actor,
   { workspaceId, number }: Target,
 ): Promise<Issue> {
-  return enter(database, { userId: actor.id, workspaceId }, (entry) => describeNow(entry, number));
+  return enter(database, { userId: actor.id, workspaceId, isSnapshot: true }, (entry) =>
+    describeNow(entry, number),
+  );
 }
 
 const COLUMNS = {
@@ -184,7 +207,7 @@ type Wished = Partial<
 export async function plannedChange(records: WorkspaceRecords, row: IssueRow, wished: Wished) {
   const { title, body, status, priority, assigneeId, dueOn } = { ...row, ...wished };
   const values = { status, priority, assigneeId, dueOn };
-  const events: Array<Pick<WorkEvent, "kind" | "detail">> = PROPERTIES.flatMap((kind) => {
+  const events: Array<WorkEvent> = PROPERTIES.flatMap((kind) => {
     const [from, to] = [row[COLUMNS[kind]], values[COLUMNS[kind]]];
     return from === to ? [] : [workEvent.parse({ kind, detail: { from, to } })];
   });
@@ -199,17 +222,41 @@ export async function plannedChange(records: WorkspaceRecords, row: IssueRow, wi
 }
 type PlannedChange = Awaited<ReturnType<typeof plannedChange>>;
 
+/**
+ * Adds a change to the activity. An assignment and closing are news, and whoever is assigned follows
+ * the issue from then on. Needs the lock of the issue.
+ */
+async function recordChange(
+  { issues, comments }: WorkspaceRecords,
+  by: Signer,
+  issueId: string,
+  event: WorkEvent,
+) {
+  const assigneeId = event.kind === "assignee" ? event.detail.to : null;
+  const isClosed = event.kind === "status" && isOpen(event.detail.from) && !isOpen(event.detail.to);
+  if (assigneeId === null && !isClosed) {
+    await issues.record(by, issueId, event);
+    return;
+  }
+  const position = await comments.nextNews(issueId);
+  await issues.record(by, issueId, event, position);
+  if (assigneeId !== null) {
+    await comments.follow(issueId, [assigneeId], position - 1);
+  }
+}
+
 /** The values and their lines in the activity are saved together or not at all. */
 export async function savePlannedChange(
-  { issues }: Pick<WorkspaceRecords, "issues">,
+  records: WorkspaceRecords,
   by: Signer,
   { row, values, events, text }: PlannedChange,
 ) {
+  const { issues } = records;
   if (events.length > 0) {
     await issues.change(row.id, values);
   }
   for (const event of events) {
-    await issues.record(by, row.id, event);
+    await recordChange(records, by, row.id, event);
   }
   if (text) {
     const { next, replaces } = nextRevision(row, by);

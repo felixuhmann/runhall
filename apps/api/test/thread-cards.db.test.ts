@@ -292,6 +292,7 @@ describe.concurrent("words of an agent", () => {
     await expect(owner.ask(endpoints.inbox, { workspaceId }, null)).resolves.toEqual({
       waiting: [],
       news: [],
+      issues: [],
     });
   });
 });

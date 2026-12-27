@@ -185,6 +185,7 @@ describe.concurrent("tools for issues", () => {
     });
     expect(kindsOf(issue).toSorted()).toEqual([
       "assignee",
+      "assignee",
       "created",
       "priority",
       "status",
@@ -212,6 +213,21 @@ describe.concurrent("tools for issues", () => {
         issue: null,
       },
     ]);
+  });
+
+  it("tell people of an assignment and of closing, as when a person does it", async () => {
+    const { workspaceId, start } = await team();
+    await start(
+      true,
+      [create({ title: "Offer", assignee: "jay" })],
+      [change("1", { status: "done", assignee: "sam" })],
+    );
+    const newsFor = async (who: Person) =>
+      (await who.ask(endpoints.inbox, { workspaceId }, null)).issues.flatMap(({ items }) =>
+        items.map(({ kind, by }) => `${by.name} ${kind}`),
+      );
+    await expect(newsFor(jay)).resolves.toEqual(["Desk closed", "Desk assigned"]);
+    await expect(newsFor(sam)).resolves.toEqual(["Desk assigned"]);
   });
 
   it("keep the texts of two runs of one agent as two versions", async () => {

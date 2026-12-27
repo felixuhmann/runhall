@@ -1,5 +1,6 @@
-import { inboxNews, NEWS_LIMIT } from "@company/shared";
-import type { Inbox, InboxNews, InboxRequest, ReadInput } from "@company/shared";
+import { inboxNews, issueNews, NEWS_LIMIT, replaceMentions } from "@company/shared";
+import type { Inbox, InboxNews, InboxRequest, IssueNews, ReadInput } from "@company/shared";
+import type { IssueNewsRow } from "../repositories/comment-records.ts";
 import type { NewsRow } from "../repositories/inbox-records.ts";
 import { enter } from "./gate.ts";
 import { Problem } from "./problem.ts";
@@ -16,6 +17,29 @@ function toNews(rows: Array<NewsRow>): Array<InboxNews> {
   );
 }
 
+const EXCERPT_LENGTH = 280;
+/** How a comment begins. */
+const excerpt = (body: string, nameOf: (id: string) => string) => {
+  const text = replaceMentions(body, (id) => `@${nameOf(id)}`);
+  return text.length > EXCERPT_LENGTH
+    ? `${text.slice(0, EXCERPT_LENGTH).toWellFormed().trimEnd()}…`
+    : text;
+};
+
+function toIssueNews(rows: Array<IssueNewsRow>, nameOf: (id: string) => string): Array<IssueNews> {
+  const byIssue = Map.groupBy(rows, ({ issue }) => issue.id);
+  return [...byIssue.values()].map((items) =>
+    issueNews.parse({
+      issue: items[0]?.issue,
+      items: items.map(({ body, at, ...item }) => ({
+        ...item,
+        at: at.toISOString(),
+        text: excerpt(body ?? "", nameOf),
+      })),
+    }),
+  );
+}
+
 /** Oldest card first, because someone waits longest there. The newest news first. */
 export function readInbox(
   { database }: Runtime,
@@ -28,6 +52,7 @@ export function readInbox(
     const places = new Map(
       entries.flatMap((entry) => (entry.kind === "request" ? [[entry.requestId, entry]] : [])),
     );
+    const issues = await records.comments.news(actor.id, NEWS_LIMIT);
     const cards = await toCards(records, await records.requests.list([...places.keys()]));
     return {
       waiting: cards.flatMap((card) => {
@@ -35,6 +60,7 @@ export function readInbox(
         return place ? [{ card, thread: place.thread, isOrigin: place.isOrigin }] : [];
       }),
       news: toNews(entries.filter((entry) => entry.kind !== "request")),
+      issues: toIssueNews(issues.rows, issues.nameOf),
     };
   });
 }

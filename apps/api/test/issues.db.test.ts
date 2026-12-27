@@ -287,13 +287,15 @@ describe("leaving", () => {
 
     const closed = await read(ana, workspaceId, done);
     expect(closed).toMatchObject({ assignee: { userId: sam.id, name: "Sam" } });
-    expect(closed.activity).toHaveLength(1);
+    expect(said(closed.activity).slice(1)).toEqual([
+      { kind: "assignee", from: null, to: { userId: sam.id, name: "Sam" }, by: "Ana" },
+    ]);
     await change(ana, workspaceId, done, { property: "status", from: "done", to: "canceled" });
     expect((await read(ana, workspaceId, done)).assignee).not.toBeNull();
     await change(ana, workspaceId, done, { property: "status", from: "canceled", to: "todo" });
     const again = await read(ana, workspaceId, done);
     expect(again.assignee).toBeNull();
-    expect(said(again.activity).slice(2)).toEqual([
+    expect(said(again.activity).slice(3)).toEqual([
       { kind: "status", from: "canceled", to: "todo", by: "Ana" },
       { ...left, by: "Ana" },
     ]);

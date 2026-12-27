@@ -99,7 +99,7 @@ The founder approved building this slice on 25 December 2026. It covers Markdown
 
 ## Issues
 
-The founder approved building [issues, projects and objectives](work.md) on 27 December 2026. The first of its nine steps is built: issues with a status, a priority, an assignee and a due day, their activity, a list by status and Trash. Everyone in the workspace sees and changes every issue.
+The founder approved building [issues, projects and objectives](work.md) on 27 December 2026. Of its nine steps the first and the third are built: issues with a status, a priority, an assignee and a due day, their activity, a list by status and Trash, and comments with news in the [inbox](README.md#inbox). Everyone in the workspace sees and changes every issue.
 
 ```mermaid
 flowchart LR
@@ -118,6 +118,12 @@ flowchart LR
 **Title and text work like a page.** They are revisions with the same ten minutes, and a save names the revision it began from. Both screens share the saving, the notice about a newer version and the editor. When something newer arrived while a change was on its way, the answer to that change is not shown and the screen loads again. That goes for a page or an issue that went to Trash meanwhile too. In an issue the editor leaves out the toolbar, Ask AI, suggestions, new pages and relations.
 
 **The activity is read, not written twice.** `work_event` holds each change of a property and each move to Trash and back, in the transaction that makes it. Creating an issue and changing its text come from the revisions.
+
+**Comments stand between the changes, in the order of time.** A comment has replies one level deep, which stand below it. It is Markdown and names a teammate as `<person:ID>`, so a new name shows everywhere. `@` in the box offers teammates, and of two with one name it writes the email too. Only its author changes or deletes a comment. A change shows **Edited** and is no news. The comment keeps whom it named when it was written in `named`, and they hear of it whatever the words say later. A deleted comment loses its words, and its place stays only while it has replies. The browser chooses the ID, so sending again after an error makes no second one. An emptied box begins another comment. Words that are not sent stay in their box, and leaving asks first.
+
+**Following decides who hears more.** Whoever creates an issue, is assigned, comments or is mentioned follows it from then on. **Follow** and **Following** beside the activity change that, and nothing but **Follow** brings back someone who stopped. Followers hear of comments and of closing. An assignment and a mention always reach the person they are for, and nobody hears of what they did themselves.
+
+**News have a number, not a time.** Under the lock of the issue, `issue.news` goes up by one for each comment, assignment and closing, and the item keeps that number. `issue_follower.seen` holds the number up to which someone has seen them. So a comment that waited for another one is never missed. An issue comes with its number from the same moment of the database, and a visible window sends exactly that one back.
 
 **The list asks only for what changed.** The browser loads the short form of all issues once. After that it sends the cursor of its last answer every five seconds. The cursor is a transaction ID and not a time, because a transaction can commit long after it began. A trigger writes the ID of the transaction to every changed issue, and the next cursor is the oldest one still open. So a slow save is never missed, and an issue that comes twice replaces itself. After a day the browser loads everything again. The lists, their counts and the previous and next issue all come from this one result. A renamed person changes no issue, so the names of members come from the list of people.
 
@@ -638,9 +644,10 @@ flowchart LR
     R[Open cards] --> W[Waiting for you, oldest first]
     F[Results an agent flagged] --> N[News, newest first]
     P[Paused work] --> N
+    I[Comments, mentions, assignments and closed issues] --> N
     W -->|decide, here or in the chat| X[Gone for every owner]
     W -->|Later| S[Back when the snooze ends]
-    N -->|thread was open, or Mark as read| Y[Gone for this person, up to what they saw]
+    N -->|thread or issue was open, or Mark as read| Y[Gone for this person, up to what they saw]
 ```
 
 **The inbox is a query, not a copy.** One statement in `inbox-records.ts` reads the open rows of `request`, the paused runs and the results of `flag_result` in `event`. So a card that someone decides in the chat is gone from every inbox at once, and nothing has to be kept in step. The transaction sees one moment of the database, so a card that is decided while the list loads is either open in it or absent.
@@ -652,6 +659,8 @@ flowchart LR
 **Later is the snooze of the thread.** It counts for everyone in it, takes all entries of the thread along and brings them back at the chosen time. There is no second kind of putting off. The thread is always the one where the person asked. Someone who cannot open that one has the card without **Later**.
 
 **News need no answer.** An agent flags a result with one line of at most 140 characters, and the last one of each answer counts. The tool has no rule, because it only reaches people who can read the thread anyway. In a task it does nothing, because the answer goes back to the agent that asked. Every paused run below a thread is an item of its own, where the person asked, with its reason, the agent that is stuck and the time in `run.paused_at`. News go for a person once they had the thread open, and for everyone once a person settles it. `conversation.news_until` keeps that when new words bring the thread back, and Undo takes it back. A thread that its own agent settles stays in the news, so an agent can finish quietly and still be read. The list has the 50 newest threads.
+
+**News of issues are a second list.** The query for threads is unchanged. `comment-records.ts` reads what is new for this person in the 50 issues where something happened last, and the browser puts both lists in one order by time. An entry shows who did what, with **Open issue**, **Mark as read** and **Next**. There is no **Later**, because an issue has no snooze. News leave with an issue that goes to Trash and return with it. [Issues](README.md#issues) says who hears of what.
 
 **Thousands of threads take a fraction of a second.** `owners_of` answers who owns many threads at once, for the inbox and the lists of threads. Partial indexes find open cards, paused runs and flagged results. `many-requests.db.test.ts` proves it with 5,000 threads and 200 open cards for one person, while the database still plans for a handful and for no thread that anyone has read.
 
