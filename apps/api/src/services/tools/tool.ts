@@ -30,8 +30,11 @@ type Output = z.core.util.JSONType;
 export interface Card {
   title: string;
   content: RequestContent;
-  /** Whom a page reaches, by ID. The same name can stand for another role by the time it runs. */
-  plan?: Plan;
+  /**
+   * Whom it is about, by ID: the readers of a page, or the people it names. The same name can stand
+   * for someone else by the time it runs.
+   */
+  plan?: Plan | { people: Array<string> };
   /** The person who should answer. */
   askedId?: string;
 }

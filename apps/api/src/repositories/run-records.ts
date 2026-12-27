@@ -535,6 +535,29 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
       return lockRun(conversationId, "latest");
     },
 
+    /**
+     * Whether a person wrote in `conversationId` after what the agent had seen when it made a call in
+     * this step of its own thread. It cannot read another thread, so there the time decides.
+     */
+    hasNewWords: async (conversationId: string, own: { conversationId: string; step: number }) => {
+      const isOwn = conversationId === own.conversationId;
+      const [found] = await tx.$queryRaw<[{ hasNew: boolean }]>`
+        SELECT EXISTS (
+          SELECT 1 FROM "event" step
+          JOIN "event" seen ON seen."workspace_id" = step."workspace_id"
+            AND seen."conversation_id" = step."conversation_id"
+            AND seen."position" = (step."content"->>'seen')::int
+          JOIN "event" words ON words."workspace_id" = step."workspace_id"
+            AND words."conversation_id" = ${conversationId}::uuid
+            AND ${isOwn ? Prisma.sql`words."position" > seen."position"` : Prisma.sql`words."created_at" > seen."created_at"`}
+          WHERE step."workspace_id" = ${workspaceId}::uuid
+            AND step."conversation_id" = ${own.conversationId}::uuid AND step."position" = ${own.step}::int
+            AND words."kind" IN ('question', 'message', 'note', 'continued')
+            AND words."content"->>'text' IS NOT NULL
+        ) AS "hasNew"`;
+      return found.hasNew;
+    },
+
     /** The message, Continue or follow-up that a browser gave this ID. */
     said: async (conversationId: string, id: string) => {
       const stored = await tx.event.findFirst({
@@ -688,9 +711,6 @@ export function runRecords(tx: Transaction, workspaceId: string, queue: Queue) {
           ...(run.status === "running" && { cutOff: true }),
         },
       });
-      if (run.status === "queued" || run.status === "running") {
-        await threads.unsettle(conversationId, runId);
-      }
       await threads.rest(conversationId, runId);
       if (run.text) {
         await append({ conversationId, runId }, { kind: "stopped", content: { text: run.text } });

@@ -400,9 +400,12 @@ describe("the messages of a conversation", () => {
     expect(
       summaryOf([step(2, { lookups: [search, read] }), step(3, { lookups: [search, read] })]),
     ).toBe("Searched 2 times and read 1 page");
-    const change = { kind: "organized" as const, text: "Settled." };
+    const change = { kind: "organized" as const, text: "Settled.", isDone: true };
     const organized = { kind: "result" as const, position: 4, change };
     expect(summaryOf([organized])).toBe("Organized a thread");
+    expect(summaryOf([{ ...organized, change: { ...change, isDone: false } }])).toBe(
+      "Worked on this",
+    );
     expect(summaryOf([before, step(3, { lookups: [read] }), organized])).toBe(
       "Searched once, read 1 page, and organized a thread",
     );
@@ -488,7 +491,7 @@ it("accepts Stop on a finished caller with open tasks", () => {
 });
 
 it("shows what became of a thread that the agent organized, and no other result", () => {
-  const change = { kind: "organized" as const, text: "Renamed to “May payroll”." };
+  const change = { kind: "organized" as const, text: "Renamed to “May payroll”.", isDone: true };
   const thread = conversation([
     question,
     { kind: "result", change, position: 2 },

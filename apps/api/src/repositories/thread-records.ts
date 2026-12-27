@@ -43,33 +43,22 @@ const SETTLES_AT = Prisma.sql`
   CASE WHEN c."put_aside_at" IS NOT NULL AND c."snoozed_until" IS NULL THEN c."put_aside_at"
     ELSE ${QUIET_SINCE} + interval '7 days' END`;
 
-/** Whether the thread `c` works, itself or through the tasks it handed over. */
-const IS_WORKING = Prisma.sql`(r."status" IN ('queued', 'running') OR coalesce(tasks."areWorking", false))`;
-
-/** Whether a card shows in the thread `c` that waits for a person. All of them are found only once. */
-const IS_WAITING = Prisma.sql`c."id" IN (
-  SELECT shown."conversation_id" FROM "request" q
-  JOIN "request_thread" shown ON shown."workspace_id" = q."workspace_id" AND shown."request_id" = q."id"
-  WHERE q."state" = 'open')`;
-
 /**
- * The threads that match, each with its place, which is worked out here and nowhere else. Work that
- * began before a thread settles keeps it active until it ends. So an agent can settle its own
- * thread, and work in a settled one does not bring it back. A thread that waits for a person never
- * settles by itself. Both lookups have a limit, so the
- * database makes them by key for each thread. As a join, it compared every thread with every run
- * when it last counted few of them.
+ * The threads that match, each with its place, which is worked out here and nowhere else. Whatever
+ * holds a thread keeps it active, so a settled one never works or waits. An agent can settle its own
+ * thread, which counts once nothing holds it any more. Both lookups have a limit, so the database
+ * makes them by key for each thread. As a join, it compared every thread with every run when it last
+ * counted few of them.
  */
 const threadsWhere = (which: Prisma.Sql) => Prisma.sql`
   SELECT c."id", c."title", c."private_to" IS NULL AS "shared", c."started_by", c."put_aside_by",
-    c."snoozed_until" AS "snoozedUntil", c."revision", ${IS_WAITING} AS "isWaiting",
-    CASE WHEN r."status" <> 'complete' OR tasks."areWorking" IS NULL THEN r."status"::text
-      WHEN tasks."areWorking" THEN 'running' ELSE 'paused' END AS "status",
+    c."snoozed_until" AS "snoozedUntil", c."revision", coalesce(held."isWaiting", false) AS "isWaiting",
+    CASE WHEN r."status" <> 'complete' OR NOT tasks."areOpen" THEN r."status"::text
+      WHEN held."isWorking" THEN 'running' ELSE 'paused' END AS "status",
     greatest(last."created_at", ${QUIET_SINCE}) AS "at", ${SETTLES_AT} AS "settlesAt",
     CASE
       WHEN c."snoozed_until" > clock_timestamp() THEN 'snoozed'
-      WHEN ${SETTLES_AT} <= clock_timestamp() AND NOT ${IS_WAITING}
-        AND NOT (${IS_WORKING} AND r."created_at" < ${SETTLES_AT}) THEN 'settled'
+      WHEN ${SETTLES_AT} <= clock_timestamp() AND held."thread" IS NULL THEN 'settled'
       ELSE 'active'
     END AS "place"
   FROM "conversation" c
@@ -82,11 +71,14 @@ const threadsWhere = (which: Prisma.Sql) => Prisma.sql`
     SELECT * FROM "run"
     WHERE "workspace_id" = c."workspace_id" AND "conversation_id" = c."id" AND "id" = last."run_id" LIMIT 1
   ) r ON true
-  -- Null without open tasks. One that ended still counts as work until its result is back.
   CROSS JOIN LATERAL (
-    SELECT bool_or(t."state" <> 'waiting') AS "areWorking" FROM "task" t
-    WHERE t."workspace_id" = c."workspace_id" AND t."caller_conversation_id" = c."id" AND t."reported_at" IS NULL
+    SELECT EXISTS (SELECT 1 FROM "task" t WHERE t."workspace_id" = c."workspace_id"
+      AND t."caller_conversation_id" = c."id" AND t."reported_at" IS NULL) AS "areOpen"
   ) tasks
+  LEFT JOIN (
+    SELECT "thread", bool_or("kind" = 'card') AS "isWaiting", bool_or("kind" <> 'card') AS "isWorking"
+    FROM thread_holds() GROUP BY "thread"
+  ) held ON held."thread" = c."id"
   WHERE ${which}`;
 
 /**
@@ -167,9 +159,16 @@ export function threadRecords(tx: Transaction, workspaceId: string) {
       return (await tx.$queryRaw<Array<ThreadRow>>`${threads}`).at(0);
     },
 
+    /** What keeps the thread from being settled now, here and in the tasks at any depth below. */
+    holds: (conversationId: string) => tx.$queryRaw<
+      Array<{ kind: "run" | "task" | "card"; agentId: string | null }>
+    >`
+      SELECT "kind", "agent" AS "agentId" FROM thread_holds() WHERE "thread" = ${conversationId}::uuid`,
+
     /**
-     * Something wakes the thread: a person wrote or woke it, or its work waits for one.
-     * Whatever put it aside is over, so an old snooze can never come back.
+     * Something wakes the thread and every one it works for: a person wrote, decided or woke it, or
+     * its work waits for one. Whatever put them aside is over, so an old snooze can never come back.
+     * Nothing that others wait for may be locked after this.
      */
     wake: async (conversationId: string) => {
       await tx.$executeRaw`
@@ -177,6 +176,7 @@ export function threadRecords(tx: Transaction, workspaceId: string) {
         SET "active_at" = ${NOW}, "put_aside_at" = NULL, "put_aside_by" = NULL, "snoozed_until" = NULL,
           "revision" = "revision" + 1
         WHERE ${isThread(conversationId)}`;
+      await tx.$executeRaw`SELECT wake_above(${conversationId}::uuid)`;
     },
 
     /**
@@ -191,13 +191,11 @@ export function threadRecords(tx: Transaction, workspaceId: string) {
           AND NOT (${SETTLES_AT} <= clock_timestamp() AND r."created_at" >= ${SETTLES_AT})`;
     },
 
-    /** An agent settled its thread for when its reply ends, and this run never got there. */
-    unsettle: async (conversationId: string, runId: string) => {
+    /** Takes back a Settle that waited for the end of work which someone stops. */
+    unsettle: async (conversationId: string) => {
       await tx.$executeRaw`
         UPDATE "conversation" c SET "put_aside_at" = NULL, "put_aside_by" = NULL
-        FROM "run" r
-        WHERE ${isThread(conversationId)} AND r."workspace_id" = c."workspace_id" AND r."id" = ${runId}::uuid
-          AND c."snoozed_until" IS NULL AND c."put_aside_at" > r."created_at"`;
+        WHERE ${isThread(conversationId)} AND c."snoozed_until" IS NULL`;
     },
 
     /** Snoozes the thread until then, or settles it. A snooze that is over still counts as activity. */

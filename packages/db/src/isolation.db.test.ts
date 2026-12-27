@@ -340,9 +340,11 @@ describe("a function that reads past the policies", () => {
       { name: "purge_expired_pages", callers: ["company_app"] },
       { name: "show_request", callers: null },
       { name: "task_threads_of", callers: ["company_app"] },
+      { name: "thread_holds", callers: ["company_app"] },
       { name: "thread_reader", callers: ["company_app"] },
       { name: "threads_above", callers: ["company_app"] },
       { name: "usable_agents", callers: ["company_app"] },
+      { name: "wake_above", callers: ["company_app"] },
     ]);
   });
 });

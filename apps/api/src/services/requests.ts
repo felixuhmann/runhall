@@ -10,7 +10,6 @@ import { enter } from "./gate.ts";
 import { Problem } from "./problem.ts";
 import type { Actor, Runtime } from "./runtime.ts";
 import { transition } from "./tasks.ts";
-import { wakeWithAbove } from "./threads.ts";
 import { settingOf } from "./tools/registry.ts";
 
 interface Target {
@@ -243,12 +242,13 @@ export async function decide(
           },
         ),
       );
+      // Last, because it changes threads above this one without the lock on their runs.
+      await records.threads.wake(conversationId);
       return allowed;
     });
     if (grant) {
       await records.toolRules.allow(grant);
     }
-    await wakeWithAbove(records, conversationId);
     return describe(records, requestId);
   });
 }

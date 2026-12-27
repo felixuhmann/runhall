@@ -5,7 +5,6 @@ import type {
   Thread,
   ThreadPeople,
 } from "@company/shared";
-import { blockersOf } from "../domain/thread.ts";
 import type { ThreadRow } from "../repositories/thread-records.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { enter } from "./gate.ts";
@@ -116,16 +115,6 @@ export function listThreadPeople(
   );
 }
 
-/**
- * Brings back a thread and those it works for, because a card in it waits for a person or someone
- * decided on it. Each is changed as its own reader. The locks on these threads come last.
- */
-export async function wakeWithAbove(records: WorkspaceRecords, conversationId: string) {
-  for (const id of [conversationId, ...(await records.requests.above(conversationId))]) {
-    await records.asThreadReader(id, () => records.threads.wake(id));
-  }
-}
-
 /** Who changes a thread. An agent signs as itself, for the person whose words began its run. */
 interface Organizer {
   actorId: string;
@@ -133,18 +122,29 @@ interface Organizer {
   ownRunId: string | null;
 }
 
+/**
+ * Adds an owner. Someone who names another person gives up their own place. Everyone else who was
+ * responsible until now is kept, also whoever only took over because the owners before them left.
+ */
 async function assign(
   records: WorkspaceRecords,
   { actorId, userId: from }: Organizer,
-  conversationId: string,
+  { id: conversationId, owners }: Thread,
   userId: string,
 ) {
   if (!(await peopleOf(records, conversationId)).some((person) => person.userId === userId)) {
     const name = (await records.runs.names([userId])).get(userId);
     throw name ? new Problem("not_a_reader", { people: [name] }) : new Problem("invalid");
   }
-  const isPassedOn = userId !== from && (await records.threads.removeOwner(conversationId, from));
-  const isNew = await records.threads.addOwner(conversationId, userId);
+  const isPassedOn = userId !== from && owners.some((owner) => owner.userId === from);
+  const isNew = !owners.some((owner) => owner.userId === userId);
+  const kept = owners.filter((owner) => !isPassedOn || owner.userId !== from);
+  for (const id of new Set([...kept.map((owner) => owner.userId), userId])) {
+    await records.threads.addOwner(conversationId, id);
+  }
+  if (isPassedOn) {
+    await records.threads.removeOwner(conversationId, from);
+  }
   if (isNew || isPassedOn) {
     await records.record(actorId, {
       kind: "thread.assigned",
@@ -155,25 +155,36 @@ async function assign(
 
 type Move = Extract<OrganizeInput, { action: "snooze" | "settle" | "wake" | "undo" }>;
 
-/** Throws when someone still works on the thread, here or in a task, or a card waits for a person. */
+/**
+ * Throws while a card waits for a person or someone works, here or in a task at any depth. An agent
+ * can settle the thread of its own run, which counts once that run has ended.
+ */
 export async function checkSettles(
   records: WorkspaceRecords,
   conversationId: string,
-  run: Parameters<typeof blockersOf>[0]["run"],
+  run: { id: string },
   ownRunId: string | null,
 ) {
-  const requests = await records.requests.openIn(conversationId);
-  if (requests.length > 0) {
+  const holds = await records.threads.holds(conversationId);
+  if (holds.some(({ kind }) => kind === "card")) {
+    const requests = await records.requests.openIn(conversationId);
     throw new Problem("request_open", { requests });
   }
-  const agentId = (await records.runs.thread(conversationId))?.agent?.id ?? null;
-  const tasks = await records.tasks.open(conversationId);
-  const blockers = blockersOf({ run, agentId, tasks }, ownRunId);
-  if (blockers.length > 0) {
-    const ids = blockers.filter((id) => id !== null);
+  const working = holds.filter(({ kind }) => kind !== "run" || run.id !== ownRunId);
+  if (working.length > 0) {
+    const ids = working.flatMap(({ agentId }) => agentId ?? []);
     const agents = [...(await records.runs.names(ids)).values()];
     throw new Problem("still_working", agents.length > 0 ? { agents } : {});
   }
+}
+
+/** Changes and messages take turns on the run of a thread. */
+export async function holdThread({ runs }: WorkspaceRecords, conversationId: string) {
+  const run = await runs.hold(conversationId);
+  if (!run) {
+    throw new Problem("not_found");
+  }
+  return run;
 }
 
 /** Whether the thread already stands where this would put it. */
@@ -211,23 +222,20 @@ async function put({ threads }: WorkspaceRecords, by: string, conversationId: st
 
 /**
  * Changes a thread inside a transaction that can already see it and holds a lock on the workspace,
- * so that nobody loses access halfway. The lock on the thread lets changes and messages take turns,
- * and `changeOf` hears how it stands then.
+ * so that nobody loses access halfway. Needs `holdThread`, and `changeOf` hears how the thread stands
+ * then.
  * Whoever comes second has seen an older thread, and nothing of theirs is saved.
  */
 export async function organize(
   records: WorkspaceRecords,
   organizer: Organizer,
   conversationId: string,
+  run: { id: string },
   changeOf: (thread: Thread) => OrganizeInput,
 ): Promise<Thread> {
-  const run = await records.runs.hold(conversationId);
   // A card of a task below can wake it without the lock on its run.
   await records.threads.lock(conversationId);
   const thread = await existing(records, organizer.userId, conversationId);
-  if (!run) {
-    throw new Problem("not_found");
-  }
   const change = changeOf(thread);
   if (change.action === "rename") {
     const title = change.title || null;
@@ -238,7 +246,7 @@ export async function organize(
       await records.threads.rename(conversationId, title);
     }
   } else if (change.action === "assign") {
-    await assign(records, organizer, conversationId, change.userId);
+    await assign(records, organizer, thread, change.userId);
   } else if (!isThere(thread, change)) {
     if (change.action === "settle") {
       await checkSettles(records, conversationId, run, organizer.ownRunId);
@@ -261,7 +269,13 @@ export function organizeThread(
   change: OrganizeInput,
 ): Promise<Thread> {
   const organizer = { actorId: actor.id, userId: actor.id, ownRunId: null };
-  return enter(database, { userId: actor.id, workspaceId, lock: "shared" }, ({ records }) =>
-    organize(records, organizer, conversationId, () => change),
+  return enter(database, { userId: actor.id, workspaceId, lock: "shared" }, async ({ records }) =>
+    organize(
+      records,
+      organizer,
+      conversationId,
+      await holdThread(records, conversationId),
+      () => change,
+    ),
   );
 }

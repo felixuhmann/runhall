@@ -487,7 +487,7 @@ export const change = z.discriminatedUnion("kind", [
   /** Its note about this person. Nobody gets what it says from here. */
   z.object({ kind: z.literal("note"), about: id, isSaved: z.boolean() }),
   /** What became of a thread that it renamed, snoozed, settled, reopened or assigned, in words. */
-  z.object({ kind: z.literal("organized"), text: z.string() }),
+  z.object({ kind: z.literal("organized"), text: z.string(), isDone: z.boolean() }),
 ]);
 const reply = z.object({ text: z.string(), lookups: z.array(lookup) });
 const position = z.int();

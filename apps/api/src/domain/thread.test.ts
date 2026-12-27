@@ -1,5 +1,5 @@
 import { expect, it } from "vite-plus/test";
-import { blockersOf, instantOf } from "./thread.ts";
+import { instantOf } from "./thread.ts";
 
 it.each([
   ["Europe/Vienna", "2027-01-04T09:00", "2027-01-04T08:00"],
@@ -33,27 +33,4 @@ it.each([
   "2027-01-04T25:00",
 ])("%j is no time that clocks show", (local) => {
   expect(instantOf(local, "Europe/Vienna")).toBeNull();
-});
-
-it.each([
-  ["queued", false, ["helpdesk"]],
-  ["running", false, ["helpdesk"]],
-  ["running", true, []],
-  ["paused", false, []],
-  ["complete", false, []],
-  ["stopped", false, []],
-] as const)("work that is %s, its own: %s, is held up by %j", (status, isOwn, blockers) => {
-  const thread = { run: { id: "run", status }, agentId: "helpdesk", tasks: [] };
-  expect(blockersOf(thread, isOwn ? "run" : null)).toEqual(blockers);
-});
-
-it("is held up once by each agent that has a task whose result is not back, also for itself", () => {
-  const run = { id: "run", status: "running" as const };
-  const tasks = [
-    { agentId: "finance", state: "working" },
-    { agentId: "finance", state: "complete" },
-    { agentId: "legal", state: "waiting" },
-  ];
-  expect(blockersOf({ run, agentId: "helpdesk", tasks }, "run")).toEqual(["finance"]);
-  expect(blockersOf({ run, agentId: "helpdesk", tasks }, null)).toEqual(["helpdesk", "finance"]);
 });

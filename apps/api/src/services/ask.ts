@@ -438,30 +438,26 @@ export async function continueTask(
       edge?.callerConversationId === conversationId && edge.conversationId && !edge.endedAt
         ? [edge.conversationId]
         : [];
-    let isContinued = false;
+    // All locks on runs come first, because whoever continues one also wakes the threads above it.
+    const paused: Array<[string, NonNullable<Awaited<ReturnType<typeof runs.hold>>>]> = [];
     for (const id of threads) {
       await records.asThreadReader(id, async () => {
         const run = await runs.hold(id);
-        if (run?.status !== "paused") {
+        if (run?.status === "paused") {
+          paused.push([id, run]);
+        } else {
           const below = await tasks.open(id);
           threads.push(
             ...below.flatMap((it) =>
               it.state === "waiting" && it.conversationId ? [it.conversationId] : [],
             ),
           );
-          return;
         }
-        await continuePaused(runtime, entry, id, run, {
-          id: randomUUID(),
-          text: null,
-          delegateTo: null,
-          by: actor.id,
-        });
-        isContinued = true;
       });
     }
-    if (isContinued) {
-      await records.threads.wake(conversationId);
+    for (const [id, run] of paused) {
+      const words = { id: randomUUID(), text: null, delegateTo: null, by: actor.id };
+      await records.asThreadReader(id, () => continuePaused(runtime, entry, id, run, words));
     }
     return describe(records, conversationId);
   });

@@ -278,7 +278,7 @@ export function summaryOf(work: Array<Work>): string {
     pages > 0 && `read ${pages === 1 ? "1 page" : `${pages} pages`}`,
     written > 0 && `wrote ${written === 1 ? "1 page" : `${written} pages`}`,
     changes.some((change) => change.kind === "note" && change.isSaved) && "updated a note",
-    changes.some(({ kind }) => kind === "organized") && "organized a thread",
+    changes.some((change) => change.kind === "organized" && change.isDone) && "organized a thread",
   ].filter((part) => part !== false);
   const text = listed.format(parts) || "worked on this";
   return text.charAt(0).toUpperCase() + text.slice(1);

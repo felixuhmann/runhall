@@ -2,6 +2,7 @@ import { threadTitle } from "@company/shared";
 import type { OrganizeInput, Thread } from "@company/shared";
 import { z } from "zod";
 import { instantOf, shownIn } from "../../domain/thread.ts";
+import type { Organized } from "../../domain/lookup.ts";
 import { isProblem } from "../problem.ts";
 import { checkSettles, organize, peopleOf } from "../threads.ts";
 import { writes } from "./tool.ts";
@@ -18,53 +19,84 @@ type Input = z.output<typeof input>;
 
 const listed = new Intl.ListFormat("en", { type: "conjunction" });
 
-const isCalled = (name: string, wanted: string) =>
-  name.toLowerCase() === wanted || name.toLowerCase().split(/\s+/u)[0] === wanted;
-
 /** Who is meant by a name, or why that is not clear. */
 async function personCalled({ records }: Call, conversationId: string, given = "") {
   const people = await peopleOf(records, conversationId);
   const wanted = given.trim().toLowerCase();
   const exact = people.filter(({ name }) => name.toLowerCase() === wanted);
-  const found = exact.length > 0 ? exact : people.filter(({ name }) => isCalled(name, wanted));
+  const found =
+    exact.length > 0
+      ? exact
+      : people.filter(({ name }) => name.toLowerCase().split(/\s+/u)[0] === wanted);
   const [person] = found;
   return person && found.length === 1
     ? person
     : `Not assigned: ${found.length > 1 ? `several people are called “${given}”` : `nobody called “${given}” can open this thread`}. It can go to ${listed.format(people.map(({ name }) => name))}.`;
 }
 
-/** What a change goes by. */
-type Seen = Pick<Thread, "title" | "revision" | "owners">;
+interface Planned {
+  changeOf: (thread: Thread) => OrganizeInput;
+  /** What will be new, as lines of a card. */
+  lines: Array<{ name: string; value: string }>;
+  /** Everyone it names. */
+  people: Array<string>;
+}
 
 /** What the tool asks for as a change, or a sentence about what is missing. */
-async function changeFrom(
+async function planned(
   call: Call,
-  conversationId: string,
+  { id: conversationId, owners }: Pick<Thread, "id" | "owners">,
   { action, title, until, person }: Input,
   timeZone: string,
-): Promise<((thread: Seen) => OrganizeInput) | string> {
+): Promise<Planned | string> {
+  const only = (changeOf: Planned["changeOf"]) => ({ changeOf, lines: [], people: [] });
   switch (action) {
     case "rename":
       return title === undefined
         ? "Not renamed: title is missing."
-        : (thread) => ({ action, title, base: thread.title });
+        : {
+            changeOf: (thread) => ({ action, title, base: thread.title }),
+            lines: [{ name: "New name", value: title || "None" }],
+            people: [],
+          };
     case "snooze": {
-      const end = instantOf(until ?? "", timeZone);
+      const end = instantOf(until ?? "", timeZone)?.toISOString();
       if (!end) {
         return "Not snoozed: write until like 2027-01-04T09:00, as the clocks of the person show it.";
       }
-      return end.getTime() <= Date.now()
+      return Date.parse(end) <= Date.now()
         ? "Not snoozed: that time has passed."
-        : ({ revision: base }) => ({ action, until: end.toISOString(), base });
+        : {
+            changeOf: ({ revision: base }) => ({ action, until: end, base }),
+            lines: [{ name: "Until", value: `${shownIn(end, timeZone)}, ${timeZone}` }],
+            people: [],
+          };
     }
     case "settle":
-      return ({ revision: base }) => ({ action, base });
+      return (await call.records.runs.hasNewWords(conversationId, {
+        conversationId: call.job.conversationId,
+        step: call.step,
+      }))
+        ? "Not settled: a person wrote in it after your last look. Ask whether it is done."
+        : only(({ revision: base }) => ({ action, base }));
     case "wake":
     case "reopen":
-      return ({ revision: base }) => ({ action: "wake", base });
+      return only(({ revision: base }) => ({ action: "wake", base }));
     case "assign": {
       const found = await personCalled(call, conversationId, person);
-      return typeof found === "string" ? found : () => ({ action, userId: found.userId });
+      if (typeof found === "string") {
+        return found;
+      }
+      const { userId, name } = found;
+      const before = owners.filter((one) => one.userId === call.run.forId && one.userId !== userId);
+      return {
+        changeOf: () => ({ action, userId }),
+        lines: [
+          { name: "New owner", value: name },
+          ...before.map((one) => ({ name: "Instead of", value: one.name })),
+        ],
+        people: [userId, ...before.map((one) => one.userId)],
+      };
     }
   }
 }
@@ -96,28 +128,6 @@ const titles = {
   assign: "Assign a thread",
 } as const satisfies Record<Input["action"], string>;
 
-/** What will be new, as lines of the card. The other actions say all in their name. */
-async function newOf({ records, run }: Call, thread: Seen, change: OrganizeInput, zone: string) {
-  switch (change.action) {
-    case "rename":
-      return [{ name: "New name", value: change.title || "None" }];
-    case "snooze":
-      return [{ name: "Until", value: `${shownIn(change.until, zone)}, ${zone}` }];
-    case "assign": {
-      const names = await records.runs.names([change.userId]);
-      const before = thread.owners.find(({ userId }) => userId === run.forId);
-      return [
-        { name: "New owner", value: names.get(change.userId) ?? "" },
-        ...(before && before.userId !== change.userId
-          ? [{ name: "Instead of", value: before.name }]
-          : []),
-      ];
-    }
-    default:
-      return [];
-  }
-}
-
 /** Why a change was refused, in words for the model. */
 function whyNot(error: unknown): string {
   if (!isProblem(error)) {
@@ -139,49 +149,49 @@ function whyNot(error: unknown): string {
   }
 }
 
-const refused = (output: string): Outcome => ({ output, isDone: false });
+const outcome = (text: string, isDone: boolean): Outcome => {
+  const output: Organized = { text, isDone };
+  return { output, isDone };
+};
 
 /**
- * What a call would do now, and a way to do it. A string says why it would do nothing. It acts on
- * the thread as it is then, because nobody waits in front of an older one.
+ * What a call would do now, and a way to do it. A string says why it would do nothing. A thread
+ * other than its own is locked here, after the rule, because the call has the workspace for itself.
  */
 async function prepare(call: Call, given: Input): Promise<Approvable | string> {
   const { records, job, run: own, agentId } = call;
   const conversationId = given.threadId ?? job.conversationId;
   const timeZone = (await records.runs.agentOf(job.runId))?.timeZone;
+  const isElsewhere = conversationId !== job.conversationId;
+  const run = isElsewhere ? await records.runs.hold(conversationId) : own;
   const thread = await records.threads.find(own.forId, conversationId);
-  if (!thread || !timeZone) {
+  if (!run || !thread || !timeZone) {
     return "There is no thread with this ID.";
   }
-  const isElsewhere = conversationId !== job.conversationId;
   const about = ({ title, question }: Pick<Thread, "title" | "question">, words: string) =>
     isElsewhere ? `“${title ?? question}”: ${words}` : words;
   try {
-    const changeOf = await changeFrom(call, conversationId, given, timeZone);
-    if (typeof changeOf === "string") {
-      return changeOf;
+    const plan = await planned(call, thread, given, timeZone);
+    if (typeof plan === "string") {
+      return plan;
     }
     if (given.action === "settle") {
-      const run = isElsewhere ? await records.runs.hold(conversationId) : own;
-      await checkSettles(records, conversationId, run ?? own, own.id);
+      await checkSettles(records, conversationId, run, own.id);
     }
     return {
       title: titles[given.action],
       content: {
         kind: "fields",
-        fields: [
-          { name: "Thread", value: thread.title ?? thread.question },
-          ...(await newOf(call, thread, changeOf(thread), timeZone)),
-        ],
+        fields: [{ name: "Thread", value: thread.title ?? thread.question }, ...plan.lines],
       },
+      plan: { people: plan.people },
       run: async () => {
         try {
           const organizer = { actorId: agentId, userId: own.forId, ownRunId: own.id };
-          const changed = await organize(records, organizer, conversationId, changeOf);
-          const output = about(changed, became(changed, given.action, timeZone));
-          return { output, isDone: true };
+          const changed = await organize(records, organizer, conversationId, run, plan.changeOf);
+          return outcome(about(changed, became(changed, given.action, timeZone)), true);
         } catch (error) {
-          return refused(whyNot(error));
+          return outcome(whyNot(error), false);
         }
       },
     };
@@ -201,12 +211,12 @@ export const organizeTools = {
     // while the agent there reaches for this one.
     exclusive: ({ threadId }) => threadId !== undefined,
     description:
-      "Renames, snoozes, wakes, settles, reopens or assigns a thread for everyone in it. Use it only when a person asks. Leave out threadId for this thread. title is the new name, and an empty one takes the name away. until is a local time such as 2027-01-04T09:00, in the time zone of the person you work for. person is the name of the new owner. Settling this thread takes effect when your reply ends, and a new message cancels it. A thread where an agent still works or a request is open cannot be settled, and the result says which.",
+      "Renames, snoozes, wakes, settles, reopens or assigns a thread for everyone in it. Use it only when a person asks. Leave out threadId for this thread. title is the new name, and an empty one takes the name away. until is a local time such as 2027-01-04T09:00, in the time zone of the person you work for. person is the name of the new owner. Settling this thread takes effect when your reply ends, and a new message cancels it. A thread where an agent still works, a request is open or a person wrote something you have not seen cannot be settled, and the result says so.",
     input,
     card: prepare,
     run: async (call, given) => {
       const prepared = await prepare(call, given);
-      return typeof prepared === "string" ? refused(prepared) : prepared.run();
+      return typeof prepared === "string" ? outcome(prepared, false) : prepared.run();
     },
   }),
 };

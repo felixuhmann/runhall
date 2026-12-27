@@ -90,12 +90,6 @@ async function settleTask(records: WorkspaceRecords, conversationId: string) {
     endedAt: ended ? new Date() : null,
     resultPosition: ended ? await tasks.lastReply(run.id) : null,
   });
-  // Nobody sees the thread of a task in a list. What waits for a person there wakes the caller. An
-  // open card did that when it opened, and someone can have snoozed the caller since.
-  if (next.state === "waiting" && next.waitingFor !== "request") {
-    const caller = edge.callerConversationId;
-    await records.asThreadReader(caller, () => records.threads.wake(caller));
-  }
   await tasks.notify(edge.callerConversationId);
 }
 
@@ -252,6 +246,10 @@ export async function stopTree(
       return [];
     }
     const key = { conversationId: id, runId: run.id };
+    // Nobody can settle a thread that works, so an agent did that for when its work ends.
+    if ((await records.threads.holds(id)).some(({ kind }) => kind !== "card")) {
+      await records.threads.unsettle(id);
+    }
     const edge = runId ? await tasks.of(id) : null;
     await dropDueCalls(records, key);
     const isClosed =

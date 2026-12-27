@@ -1,28 +1,5 @@
-import { isUnderWay } from "@company/shared";
-import type { RunStatus } from "@company/shared";
-
 /** Where everyone in a thread has it. */
 export type Place = "active" | "snoozed" | "settled";
-
-interface Work {
-  run: { id: string; status: RunStatus };
-  /** Null for Ask. */
-  agentId: string | null;
-  /** The tasks whose results are not back yet. */
-  tasks: Array<{ agentId: string; state: string }>;
-}
-
-/**
- * Who works in a thread, so that it cannot be settled now. An agent can settle the thread of `ownRunId`, its own
- * work, and that counts once the work ends. A task that is
- * paused holds nothing up. One that waits for an answer does, through its open card.
- */
-export const blockersOf = ({ run, agentId, tasks }: Work, ownRunId: string | null) => [
-  ...new Set([
-    ...(isUnderWay(run.status) && run.id !== ownRunId ? [agentId] : []),
-    ...tasks.filter(({ state }) => state !== "waiting").map((task) => task.agentId),
-  ]),
-];
 
 /** How far the clocks of a time zone are ahead of UTC at this moment, in milliseconds. */
 function offsetOf(timeZone: string, instant: number): number {
