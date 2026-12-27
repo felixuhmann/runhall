@@ -139,6 +139,23 @@ export function unwrap(name: string, input: unknown, tools: Array<Connected>) {
     : { name, input };
 }
 
+function fieldValue(value: z.core.util.JSONType): string {
+  if (typeof value === "boolean") {
+    return value ? "Yes" : "No";
+  }
+  if (typeof value === "string" && value.trim()) {
+    return value;
+  }
+  if (
+    Array.isArray(value) &&
+    value.length &&
+    value.every((item) => typeof item === "string" && item.trim() && !item.includes("\n"))
+  ) {
+    return value.map((item) => "• " + item).join("\n");
+  }
+  return JSON.stringify(value, null, 2);
+}
+
 export function connectedCall(item: Connected, given: unknown, claim: Claim): Outside | Write {
   const { name, server, serverId, account, label, version, connectionId, revision, fingerprint } =
     item;
@@ -166,7 +183,7 @@ export function connectedCall(item: Connected, given: unknown, claim: Claim): Ou
           { name: "Tool", value: name },
           ...Object.entries(input).map(([field, value]) => ({
             name: field,
-            value: typeof value === "string" ? value : JSON.stringify(value, null, 2),
+            value: fieldValue(value),
           })),
         ],
       },

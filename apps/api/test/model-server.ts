@@ -168,6 +168,12 @@ function teammate({ messages, tools }: ChatRequest): Reply {
         .parse(JSON.parse(text));
       return callTool("mcp_call", { name: result.tools[0]?.name, arguments: args });
     }
+    if (text.includes("Waiting for a person.")) {
+      return say("I’m waiting for permission to send the mail.");
+    }
+    if (text.includes("Delivered")) {
+      return say("Mail replied with “Delivered”.");
+    }
     return say(text.slice(0, 2000));
   }
   if (text.startsWith("Note from Runhall")) {

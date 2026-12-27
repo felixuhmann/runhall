@@ -1,8 +1,6 @@
-import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { endpoints } from "../packages/shared/src/index.ts";
-import { callApi, confirm, MODELS, pickModel, test, workspaceIn } from "./person.ts";
+import { confirm, MODELS, pickModel, test } from "./person.ts";
 
 async function signIn(page: Page, name: string) {
   const dialog = page.getByRole("dialog");
@@ -19,21 +17,14 @@ async function signIn(page: Page, name: string) {
 test("connect mail, choose the agent's tools, revoke and reconnect", async ({
   team: { mira, ana, workspace },
 }) => {
-  const workspaceId = workspaceIn(workspace);
-  const agentId = randomUUID();
   await pickModel(mira, workspace, "teammate");
-  await callApi(
-    mira,
-    endpoints.createAgent,
-    { workspaceId, agentId },
-    {
-      name: "Finance",
-      face: "📬",
-      instructions: "Prepare payroll",
-      model: (await callApi(mira, endpoints.modelChoices, { workspaceId }, null)).default,
-      access: { kind: "public", reads: [], edits: [] },
-    },
-  );
+  await mira.goto(workspace + "/agents");
+  await mira.getByRole("button", { name: "New agent" }).click();
+  await mira.getByLabel("Name", { exact: true }).fill("Finance");
+  await mira.getByLabel("Instructions").fill("Prepare payroll");
+  await mira.getByRole("button", { name: "Create agent" }).click();
+  await expect(mira.getByRole("heading", { name: "Finance", level: 1 })).toBeVisible();
+  const agentPath = new URL(mira.url()).pathname;
   await mira.goto(workspace + "/inbox");
   await mira.getByRole("link", { name: "Connections", exact: true }).click();
   await mira.getByRole("button", { name: "Add server" }).click();
@@ -49,7 +40,7 @@ test("connect mail, choose the agent's tools, revoke and reconnect", async ({
   await expect(ana.getByRole("button", { name: "Add server" })).toHaveCount(0);
   await ana.getByRole("button", { name: "Connect", exact: true }).click();
   await signIn(ana, "Personal mail");
-  await mira.goto(workspace + "/agents/" + agentId + "/settings/tools");
+  await mira.goto(agentPath + "/settings/tools");
   await expect(mira.getByText("Workspace default · Team mail")).toBeVisible();
   await mira.getByRole("switch", { name: "send" }).click();
   await mira.getByRole("button", { name: "Save tools" }).click();
@@ -58,9 +49,9 @@ test("connect mail, choose the agent's tools, revoke and reconnect", async ({
   await expect(mira.getByRole("switch", { name: "send" })).toBeChecked();
   await mira.getByRole("button", { name: "Connect", exact: true }).click();
   await signIn(mira, "Finance mail");
-  await expect(mira).toHaveURL(workspace + "/agents/" + agentId + "/settings/tools");
+  await expect(mira).toHaveURL(agentPath + "/settings/tools");
   await expect(mira.getByRole("combobox", { name: "Mail · send" })).toContainText("Ask");
-  await ana.goto(workspace + "/agents/" + agentId);
+  await ana.goto(agentPath);
   const message = ana.getByRole("textbox", { name: "Message" });
   await message.fill("Use mail send");
   await message.press("Enter");

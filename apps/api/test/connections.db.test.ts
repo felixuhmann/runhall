@@ -810,8 +810,8 @@ describe("connected tools in an agent run", () => {
         { name: "Workspace default", value: "workspace mailbox" },
         { name: "Tool", value: "send" },
         { name: "subject", value: "May figures" },
-        { name: "draft", value: "false" },
-        { name: "copies", value: JSON.stringify(["Finance", "Sales"], null, 2) },
+        { name: "draft", value: "No" },
+        { name: "copies", value: "• Finance\n• Sales" },
       ]),
     });
     await approve(requestId, "always");
