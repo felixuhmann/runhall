@@ -321,9 +321,12 @@ async function nextRequest(work: Work): Promise<boolean> {
         }),
   });
 
+  const spender = { personId: agent.forId, agentId, provider: ask.provider };
   if ((outcome.kind === "failed" || outcome.kind === "retry") && outcome.spent) {
     const { spent } = outcome;
-    await run((runs) => runs.addUsage(spent));
+    await enterAs(runtime.database, workspaceId, reader, ({ records }) =>
+      records.models.addUsage(spender, spent),
+    );
   }
   switch (outcome.kind) {
     case "cancelled":
@@ -348,7 +351,14 @@ async function nextRequest(work: Work): Promise<boolean> {
   const { text, spent, isAnswer } = outcome;
   if (toSummarize) {
     const { upTo } = toSummarize;
-    return run((runs) => runs.saveSummary(claim, { ...spent, text, upTo, claim: claim.claim }));
+    const summary = { ...spent, text, upTo, claim: claim.claim };
+    return enterAs(runtime.database, workspaceId, reader, async ({ records }) => {
+      const isSaved = await records.runs.saveSummary(claim, summary);
+      if (isSaved) {
+        await records.models.addUsage(spender, spent);
+      }
+      return isSaved;
+    });
   }
   work.isTooLong = false;
   work.withoutPicture = false;
@@ -371,9 +381,9 @@ async function nextRequest(work: Work): Promise<boolean> {
     if (more === false) {
       await records.runs.lookBackLater(job, runtime.limits);
     }
-    // Writers in the same workspace share one usage row. Take it last.
+    // Other threads of this person and agent share the usage row. Take it last.
     if (more !== null) {
-      await records.runs.addUsage(step);
+      await records.models.addUsage(spender, spent);
     }
     return more ?? false;
   });

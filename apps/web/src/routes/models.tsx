@@ -1,5 +1,5 @@
-import { can, endpoints } from "@company/shared";
-import type { Budget, ModelConnection, ModelSettings } from "@company/shared";
+import { budgetUnitOf, can, endpoints } from "@company/shared";
+import type { ModelConnection, ModelSettings } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Cpu, Pencil, Plus, Trash2, TriangleAlert, Wallet } from "lucide-react";
 import { useState } from "react";
@@ -44,7 +44,7 @@ import {
 } from "@/components/ui/select";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api";
-import { explain, formatAmount } from "@/lib/messages";
+import { explain, formatAmount, formatNames } from "@/lib/messages";
 import { modelsQuery, useChange } from "@/lib/queries";
 import { UnknownScreen } from "@/routes/shell";
 
@@ -81,7 +81,6 @@ function ManageModels() {
               {settings.connections.some(({ models }) => models.length > 0) ? (
                 <DefaultModelCard settings={settings} />
               ) : null}
-              <BudgetCard settings={settings} />
               {settings.connections.map((connection) => (
                 <ConnectionCard
                   key={connection.id}
@@ -200,78 +199,51 @@ function DefaultModelCard({
   );
 }
 
-function BudgetCard({
-  settings: { connections, default: picked, budget, used },
+/** What a provider used this month, and how much it may use. */
+function BudgetRow({
+  connection: { name, models, budget, used },
 }: {
-  settings: ModelSettings;
+  connection: ModelConnection;
 }) {
-  const [isSetting, setIsSetting] = useState(false);
-  const standard = connections
-    .find(({ id }) => id === picked?.connectionId)
-    ?.models.find(({ name }) => name === picked?.model);
-  if (connections.every(({ models }) => models.length === 0)) {
-    return null;
-  }
-  const unit = standard?.reportsCost ? "usd" : "tokens";
-  const uncounted = connections.flatMap(({ name: connection, models }) =>
-    models.flatMap(({ name, reportsCost }) => (reportsCost ? [] : [`${name} · ${connection}`])),
-  );
-  const limit = budget?.unit === unit ? ` of ${formatAmount(unit, budget.amount)}` : "";
+  const unit = budget?.unit ?? budgetUnitOf(models);
+  const uncounted = models.flatMap((model) => (model.reportsCost ? [] : [model.name]));
+  const amount = formatAmount(unit, used[unit]);
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Monthly budget</CardTitle>
-        <CardDescription>
-          Used this month: {formatAmount(unit, used[unit])}
-          {limit}.{budget ? null : " There is no limit."}
-        </CardDescription>
-        <CardAction>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              setIsSetting(true);
-            }}
-          >
-            <Wallet aria-hidden data-icon="inline-start" />
-            Set budget
-          </Button>
-        </CardAction>
-      </CardHeader>
-      {budget && budget.unit !== unit ? (
-        <CardContent>
-          <Alert role="note">
-            <TriangleAlert />
-            <AlertDescription>{explainOtherUnit(budget)}</AlertDescription>
-          </Alert>
-        </CardContent>
-      ) : (budget?.unit ?? unit) === "usd" && uncounted.length > 0 ? (
-        <CardContent>
-          <Alert role="note">
-            <TriangleAlert />
-            <AlertDescription>
-              Dollars here leave out {new Intl.ListFormat("en").format(uncounted)}, because{" "}
-              {uncounted.length === 1 ? "its endpoint does" : "their endpoints do"} not report
-              charges.
-            </AlertDescription>
-          </Alert>
-        </CardContent>
+    <>
+      <Item variant="muted" size="sm">
+        <ItemMedia variant="icon">
+          <Wallet aria-hidden />
+        </ItemMedia>
+        <ItemContent className="min-w-0">
+          <ItemTitle>Monthly budget</ItemTitle>
+          <ItemDescription>
+            {budget
+              ? `Used ${amount} of ${formatAmount(unit, budget.amount)} this month.`
+              : `Used ${amount} this month. Nothing limits it until you set a budget.`}
+          </ItemDescription>
+        </ItemContent>
+        {budget && used[unit] >= budget.amount ? (
+          <ItemActions>
+            <Badge variant="destructive">Used up</Badge>
+          </ItemActions>
+        ) : null}
+      </Item>
+      {budget?.unit === "usd" && uncounted.length > 0 ? (
+        <Alert role="note">
+          <TriangleAlert />
+          <AlertDescription>
+            This budget leaves out {formatNames(uncounted)}, because {name} does not report what{" "}
+            {uncounted.length === 1 ? "it costs" : "they cost"}. Set it again in tokens to count
+            every model.
+          </AlertDescription>
+        </Alert>
       ) : null}
-      <BudgetDialog isOpen={isSetting} onOpenChange={setIsSetting} unit={unit} budget={budget} />
-    </Card>
+    </>
   );
-}
-
-/** What a budget means for a model that is measured in the other unit. */
-function explainOtherUnit({ unit, amount }: Budget): string {
-  const budget = `The budget of ${formatAmount(unit, amount)}`;
-  return unit === "tokens"
-    ? `${budget} still applies. Setting one in US dollars replaces it.`
-    : `${budget} does not count the default model, because its endpoint does not report charges. Set one in tokens.`;
 }
 
 function ConnectionCard({
-  connection: { id: connectionId, name, address, hasKey, models },
+  connection,
   defaultModel,
   onEdit,
   onAddModel,
@@ -282,8 +254,10 @@ function ConnectionCard({
   onEdit: () => void;
   onAddModel: () => void;
 }) {
+  const { id: connectionId, name, address, hasKey, models } = connection;
   const { workspace } = useShell();
   const [isRemoving, setIsRemoving] = useState(false);
+  const [isBudgeting, setIsBudgeting] = useState(false);
   const target = { workspaceId: workspace.id, connectionId };
   const remove = useChange(workspace.id, () => call(endpoints.removeConnection, target, null));
   return (
@@ -315,25 +289,44 @@ function ConnectionCard({
       </CardHeader>
       {models.length > 0 ? (
         <CardContent>
-          <ItemGroup>
-            {models.map(({ name: model, readsPictures }) => (
-              <ModelRow
-                key={model}
-                target={target}
-                model={model}
-                readsPictures={readsPictures}
-                isDefault={defaultModel === model}
-              />
-            ))}
-          </ItemGroup>
+          <div className="grid gap-4">
+            <ItemGroup>
+              {models.map(({ name: model, readsPictures }) => (
+                <ModelRow
+                  key={model}
+                  target={target}
+                  model={model}
+                  readsPictures={readsPictures}
+                  isDefault={defaultModel === model}
+                />
+              ))}
+            </ItemGroup>
+            <BudgetRow connection={connection} />
+          </div>
         </CardContent>
       ) : null}
       <CardFooter>
-        <Button variant="outline" size="sm" onClick={onAddModel}>
-          <Plus aria-hidden data-icon="inline-start" />
-          Add model
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" size="sm" onClick={onAddModel}>
+            <Plus aria-hidden data-icon="inline-start" />
+            Add model
+          </Button>
+          {models.length > 0 ? (
+            <Button
+              variant="outline"
+              size="sm"
+              aria-label={`Set budget of ${name}`}
+              onClick={() => {
+                setIsBudgeting(true);
+              }}
+            >
+              <Wallet aria-hidden data-icon="inline-start" />
+              Set budget
+            </Button>
+          ) : null}
+        </div>
       </CardFooter>
+      <BudgetDialog isOpen={isBudgeting} onOpenChange={setIsBudgeting} connection={connection} />
       <Confirm
         isOpen={isRemoving}
         onOpenChange={setIsRemoving}

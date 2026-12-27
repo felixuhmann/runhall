@@ -19,11 +19,13 @@ import {
   replaceModel,
   requestsAbout,
   say,
+  refusedBy,
   setBudget,
   stop,
   stored,
   unrestricted,
   untilRun,
+  usedUp,
   work,
 } from "./harness.ts";
 import type { Person, Target } from "./harness.ts";
@@ -164,10 +166,10 @@ describe.concurrent("Continue", () => {
     await setBudget(owner, workspaceId, { unit: "usd", amount: 3 * COST });
     const target = await askNew(member, workspaceId, question);
     const paused = await untilRun(member, target, "paused");
-    expect(paused.run.reason).toBe("budget_used_up");
+    expect(paused.run.reason).toEqual(usedUp());
     expect(kindsOf(paused)).toEqual(["question", "step", "step", "step"]);
 
-    const refused = problem(409, "budget_used_up");
+    const refused = refusedBy();
     const other = { workspaceId, conversationId: randomUUID() };
     await expect(
       outcome(member.call(endpoints.ask, other, await askingHelper(member, workspaceId, "Why?"))),
@@ -181,7 +183,7 @@ describe.concurrent("Continue", () => {
     await say(member, target, null);
     const complete = await untilRun(member, target, "complete");
     expect(kindsOf(complete).filter((kind) => kind === "continued")).toHaveLength(1);
-    expect(complete.events[4]).toMatchObject({ text: "Keep it short", reason: "budget_used_up" });
+    expect(complete.events[4]).toMatchObject({ text: "Keep it short", reason: usedUp() });
     const sent = sentTo(question);
     expect(sent.map(repliesIn)).toEqual([0, 1, 2, 3, 4, 5, 6]);
     expect(sent[3]?.messages.at(-1)).toMatchObject({ role: "user", content: "Keep it short" });
@@ -285,7 +287,12 @@ describe.concurrent("what a run used", () => {
     const { run } = await untilRun(member, target, "complete");
     expect(run.used).toEqual({ ...used, isAtLeast: false });
     expect((await stored(workspaceId)).usage).toMatchObject([
-      { cost: used.usd ?? 0, tokens: used.tokens },
+      {
+        cost: used.usd ?? 0,
+        tokensIn: used.tokens * 0.8,
+        tokensOut: used.tokens * 0.2,
+        tokensWithoutPrice: used.usd === null ? used.tokens : 0,
+      },
     ]);
   });
 
@@ -296,7 +303,9 @@ describe.concurrent("what a run used", () => {
     const target = await askNew(member, workspaceId, question);
     await untilRun(member, target, "paused");
     expect(sentTo(question)).toHaveLength(1);
-    expect((await stored(workspaceId)).usage).toMatchObject([{ cost: COST, tokens: 25 }]);
+    expect((await stored(workspaceId)).usage).toMatchObject([
+      { cost: COST, tokensIn: 20, tokensOut: 5 },
+    ]);
   });
 
   it("includes a summary that has no words", async () => {
@@ -305,7 +314,9 @@ describe.concurrent("what a run used", () => {
     const { events, run } = await untilRun(member, target, "paused");
     expect(run.reason).toBe("model_failed");
     expect(events.filter(({ kind }) => kind === "step")).toHaveLength(8);
-    expect((await stored(workspaceId)).usage).toMatchObject([{ tokens: 9 * 25 }]);
+    expect((await stored(workspaceId)).usage).toMatchObject([
+      { tokensIn: 9 * 20, tokensOut: 9 * 5 },
+    ]);
   });
 
   it("does not count against the budget of the next month", async () => {
@@ -315,7 +326,7 @@ describe.concurrent("what a run used", () => {
     await untilRun(member, target, "paused");
     await unrestricted(
       (tx) =>
-        tx.$executeRaw`UPDATE model_usage SET month = month - interval '1 month' WHERE workspace_id = ${workspaceId}::uuid`,
+        tx.$executeRaw`UPDATE model_usage SET day = day - interval '1 month' WHERE workspace_id = ${workspaceId}::uuid`,
     );
     await say(member, target, null);
     const { events } = await untilRun(member, target, "paused");
@@ -379,7 +390,8 @@ describe("a long run", () => {
 
     expect(run.used?.isAtLeast).toBe(false);
     expect(run.used?.usd).toBeCloseTo((29 + summaries.length) * 0.001, 9);
-    expect(usage).toMatchObject([{ tokens: run.used?.tokens }]);
+    const [{ tokensIn = 0, tokensOut = 0 } = {}] = usage;
+    expect(tokensIn + tokensOut).toBe(run.used?.tokens);
   });
 
   it("shows what each step got, as it was then, and only to its asker", async () => {

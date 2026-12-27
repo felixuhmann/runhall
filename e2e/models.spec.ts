@@ -56,6 +56,19 @@ test("the owner connects, picks, changes and removes a model", async ({
   await expect(add).toBeHidden();
   await expect(page.getByText(MODELS + "/v1 · API key stored")).toBeVisible();
 
+  await expect(page.getByText(/Nothing limits it until you set a budget\./u)).toBeVisible();
+  await setBudget(page, "0", "Hosted");
+  const amount = page.getByLabel("Monthly budget in US dollars");
+  await expect(amount).toHaveAccessibleDescription(
+    "Enter an amount above zero, or leave it empty.",
+  );
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await setBudget(page, "12.5", "Hosted");
+  await expect(page.getByText("The budget of Hosted is saved.")).toBeVisible();
+  await page.getByRole("button", { name: "Set budget of Hosted" }).click();
+  await expect(amount).toHaveValue("12.5");
+  await page.getByRole("button", { name: "Cancel" }).click();
+
   // The endpoint does not list this one.
   await page.getByRole("button", { name: "Add model" }).click();
   await expect(add.getByRole("option", { name: "needs-key", exact: true })).toBeDisabled();
@@ -73,22 +86,19 @@ test("the owner connects, picks, changes and removes a model", async ({
   const defaultModel = page.getByRole("combobox", { name: "Default model" });
   await expect(defaultModel).toContainText("needs-key · Hosted");
 
-  await setBudget(page, "0");
-  const amount = page.getByLabel("Monthly budget in US dollars");
-  await expect(amount).toHaveAccessibleDescription(
-    "Enter an amount above zero, or leave it empty.",
-  );
-  await page.getByRole("button", { name: "Cancel" }).click();
-  await setBudget(page, "12.5");
-  await expect(page.getByText("The budget is saved.")).toBeVisible();
-  await expect(page.getByText("of $12.50.")).toBeVisible();
+  // The budget counts dollars, so it leaves the added model out until it is set again in tokens.
+  await expect(page.getByText("Used $0.00 of $12.50 this month.")).toBeVisible();
   await expect(page.getByRole("note")).toHaveText(
-    "Dollars here leave out steps-1-unpriced · Hosted, because its endpoint does not report charges.",
+    "This budget leaves out steps-1-unpriced, because Hosted does not report what it costs. Set it again in tokens to count every model.",
   );
-  await page.reload();
-  await page.getByRole("button", { name: "Set budget" }).click();
-  await expect(amount).toHaveValue("12.5");
-  await page.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Set budget of Hosted" }).click();
+  const tokens = page.getByLabel("Monthly budget in tokens");
+  await expect(tokens).toHaveValue("");
+  await expect(tokens).toHaveAccessibleDescription(/^This replaces the budget of \$12\.50\./u);
+  await tokens.fill("5000");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Used 0 tokens of 5,000 tokens this month.")).toBeVisible();
+  await expect(page.getByRole("note")).toHaveCount(0);
 
   await choose(page, "Actions for Hosted", "Edit");
   const save = page.getByRole("button", { name: "Save changes" });

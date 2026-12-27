@@ -148,7 +148,12 @@ async function look({
     });
     const { spent } = "spent" in outcome ? outcome : {};
     if (spent) {
-      await inRecords((records) => records.runs.addUsage(spent));
+      const spender = {
+        personId: last.agent.forId,
+        agentId: thread.agent.id,
+        provider: ask.provider,
+      };
+      await inRecords(({ models }) => models.addUsage(spender, spent));
     }
     if (outcome.kind !== "done") {
       return;

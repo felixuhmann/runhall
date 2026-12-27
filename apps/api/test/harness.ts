@@ -432,11 +432,20 @@ export async function askNew(
   return target;
 }
 
-export const setBudget = (
+/** For every provider in the workspace, which is one in most tests. */
+export async function setBudget(
   owner: Person,
   workspaceId: string,
   budget: z.input<typeof endpoints.setBudget.input>["budget"],
-) => owner.ask(endpoints.setBudget, { workspaceId }, { budget });
+) {
+  const { connections } = await owner.ask(endpoints.modelSettings, { workspaceId }, null);
+  for (const { id: connectionId } of connections) {
+    await owner.ask(endpoints.setBudget, { workspaceId, connectionId }, { budget });
+  }
+}
+
+/** Why work pauses when a provider has used its budget. */
+export const usedUp = (provider = "Scripted") => ({ kind: "budget_used_up" as const, provider });
 
 /** Without text, this only continues a paused run. */
 export const say = (
@@ -610,8 +619,11 @@ export function stored(workspaceId: string) {
     }),
     notes: await tx.personNote.findMany({ where: { workspaceId }, orderBy: { revision: "asc" } }),
     defaultModel: await tx.defaultModel.findUnique({ where: { workspaceId } }),
-    budget: await tx.budget.findUnique({ where: { workspaceId } }),
-    usage: await tx.modelUsage.findMany({ where: { workspaceId } }),
+    usage: await tx.modelUsage.findMany({
+      where: { workspaceId },
+      omit: { id: true },
+      orderBy: [{ day: "asc" }, { model: "asc" }],
+    }),
     conversations: await tx.conversation.findMany({ where: { workspaceId } }),
     requests: await tx.request.findMany({ where: { workspaceId }, orderBy: { createdAt: "asc" } }),
     toolRules: await tx.agentToolRule.findMany({ where: { workspaceId } }),
@@ -641,10 +653,12 @@ export async function outcome(request: Promise<Response>) {
   return [response.status, await response.text()];
 }
 
-export const problem = (status: number, code: ProblemCode) => [
+export const problem = (status: number, code: ProblemCode, named: { provider?: string } = {}) => [
   status,
-  JSON.stringify({ error: code }),
+  JSON.stringify({ error: code, ...named }),
 ];
+/** What a request for a model of this provider answers when its budget is used up. */
+export const refusedBy = (provider = "Scripted") => problem(409, "budget_used_up", { provider });
 
 /** Runs `work` as if this much time had passed. */
 export async function later<T>(milliseconds: number, work: () => Promise<T>): Promise<T> {

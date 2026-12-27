@@ -19,7 +19,7 @@ import { filesToSend, isSameFiles } from "./files.ts";
 import { enter } from "./gate.ts";
 import type { Entry } from "./gate.ts";
 import { closeQuestions, visibleRequests } from "./requests.ts";
-import { findModel, isSame, openModel } from "./models.ts";
+import { findModel, isSame, openModel, refuse } from "./models.ts";
 import { Problem } from "./problem.ts";
 import { stopTree, transition, visibleTasks } from "./tasks.ts";
 import type { Actor, Runtime } from "./runtime.ts";
@@ -209,7 +209,7 @@ export async function ask(
     const isMoved = !model && current.number !== agent.number;
     if ("refusal" in found || isMoved) {
       if ((await runs.list(conversationId)).length === 0) {
-        throw new Problem("refusal" in found ? found.refusal : "changed_elsewhere");
+        throw refuse("refusal" in found ? found.refusal : "changed_elsewhere");
       }
     } else {
       if (skills.length > 0 && (await runs.list(conversationId)).length === 0) {
@@ -271,7 +271,7 @@ async function checkAllowed(
     openModel(runtime, records.models, workspace.id, picked),
   );
   if ("refusal" in found) {
-    throw new Problem(found.refusal);
+    throw refuse(found.refusal);
   }
   if (current && !isSame(current, picked)) {
     throw new Problem("changed_elsewhere");

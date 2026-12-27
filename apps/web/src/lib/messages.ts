@@ -12,9 +12,12 @@ import type {
   WakeProblem,
   Workspace,
 } from "@company/shared";
-import { agentsOf, codeOf, detailOf, peopleOf, reasonOf, requestsOf } from "./api.ts";
+import { agentsOf, codeOf, detailOf, peopleOf, providerOf, reasonOf, requestsOf } from "./api.ts";
 
-export const pauseText: Record<PauseReason, string> = {
+const usedUp = (provider: string) =>
+  `${provider} has used its budget for this month. The owner can raise it in Models.`;
+
+const pauses: Record<Extract<PauseReason, string>, string> = {
   model_failed: "The model did not finish its answer.",
   model_removed: "The model of this thread was removed. Pick another one to go on.",
   too_many_hand_offs:
@@ -22,12 +25,12 @@ export const pauseText: Record<PauseReason, string> = {
   too_many_steps: "This took 500 steps. The answer covers what it found until then.",
   worker_lost: "This failed several times at the same step.",
   repeated_call: "It did the same thing 20 times in a row.",
-  budget_used_up:
-    "This workspace has used its model budget for this month. Its owner can change it in Models.",
   too_long: "This got too long for the model, even with a summary.",
 };
+export const pauseText = (reason: PauseReason): string =>
+  typeof reason === "string" ? pauses[reason] : usedUp(reason.provider);
 
-const problems: Record<ProblemCode, string> = {
+const problems: Record<Exclude<ProblemCode, "budget_used_up">, string> = {
   invalid: "Something here is not valid. Check it and try again.",
   unauthenticated: "You are signed out. Sign in and try again.",
   forbidden: "Your role does not allow this. Ask the owner or an admin.",
@@ -54,7 +57,6 @@ const problems: Record<ProblemCode, string> = {
   models_full: `This connection has ${MODEL_LIMIT} models. Remove one first.`,
   no_model: "There is no default model yet. The owner of the workspace can choose one in Models.",
   model_removed: "This model was removed. Pick another one.",
-  budget_used_up: pauseText.budget_used_up,
   server_unavailable:
     "Could not reach this MCP server or read its tools. Check the address or try again later.",
   sign_in_failed: "Could not sign in. Check your details and try again.",
@@ -92,13 +94,14 @@ export const commandProblems: Record<ComputerProblem, string> = {
   lost: "The files of this computer are gone, so it stays off. You can start it with an empty home folder in the settings of the agent, under Computer.",
 };
 
-export const draftProblems: Record<DraftProblem, string> = {
+const draftProblems: Record<Extract<DraftProblem, string>, string> = {
   model_removed:
     "The model of this thread was removed. Pick another one in the thread and send a message, then try again.",
-  budget_used_up: problems.budget_used_up,
   model_failed: "The model did not write a draft. Try again.",
   too_long: "This recording is too long for the model of the thread. Show the task in fewer steps.",
 };
+export const explainDraft = (problem: DraftProblem): string =>
+  typeof problem === "string" ? draftProblems[problem] : usedUp(problem.provider);
 
 const reasons = new Map<string, string>([
   ...Object.entries(problems),
@@ -115,6 +118,10 @@ export function explain(error: unknown): string {
   const people = peopleOf(error);
   if (codeOf(error) === "not_a_reader" && people.length > 0) {
     return `${formatNames(people)} cannot open this thread, so this was not sent. Write the whole name of someone who can, or leave out the @.`;
+  }
+  const provider = providerOf(error);
+  if (provider !== undefined) {
+    return usedUp(provider);
   }
   const detail = codeOf(error) === "skill_refused" ? detailOf(error) : undefined;
   if (detail) {

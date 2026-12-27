@@ -43,6 +43,7 @@ import {
   me,
   member,
   modelChoices,
+  modelConnection,
   modelSettings,
   movePageInput,
   organizeInput,
@@ -714,7 +715,7 @@ export const endpoints = {
    * with another question, files or agent answers `already_created`. Answers `skill_gone` when a
    * skill it starts is archived or not for this agent, `file_gone` when a file was deleted before it
    * was sent, `invalid` for a shared thread with anything but a public agent, `model_removed` when
-   * the one it names is gone or the agent has none, and `budget_used_up` when the workspace has used
+   * the one it names is gone or the agent has none, and `budget_used_up` when its provider has used
    * what the owner allows in a month.
    */
   ask: { method: "PUT", path: conversationPath, input: askInput, output: conversation },
@@ -931,12 +932,15 @@ export const endpoints = {
     input: pickedModel,
     output: pickedModel,
   },
-  /** Null means no limit. */
+  /**
+   * Null means no limit. Answers `changed_elsewhere` when the unit is not the one that
+   * `budgetUnitOf` its models gives.
+   */
   setBudget: {
     method: "PUT",
-    path: `${workspacePath}/budget`,
+    path: `${connectionPath}/budget`,
     input: z.object({ budget: budget.nullable() }),
-    output: modelSettings,
+    output: modelConnection,
   },
 
   /** The one the caller works on with this agent: their own with a private one, else the agent's. */

@@ -470,11 +470,11 @@ describe("the messages of a conversation", () => {
 
   it.each([
     // After the step limit the last step is an answer, and the words stand below it.
-    ["too_many_steps", "user"],
-    ["budget_used_up", "assistant"],
+    ["the step limit", "too_many_steps", "user"],
+    ["a budget", { kind: "budget_used_up", provider: "Hosted" }, "assistant"],
   ] as const)(
     "keeps Continue with the run that is paused for %s when words for a teammate follow",
-    (reason, last) => {
+    (_, reason, last) => {
       const note = {
         position: 3,
         kind: "note" as const,

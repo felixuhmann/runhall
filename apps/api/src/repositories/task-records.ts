@@ -1,4 +1,6 @@
-import type { Prisma, Transaction } from "@company/db";
+import { Prisma } from "@company/db";
+import type { Transaction } from "@company/db";
+import type { Reason } from "../domain/run.ts";
 import type { HandBack, Queue } from "./queue.ts";
 
 type Task = Prisma.TaskModel;
@@ -62,11 +64,17 @@ export function taskRecords(tx: Transaction, workspaceId: string, queue: Queue) 
 
     update: (
       id: string,
-      data: Pick<
-        Task,
-        "state" | "waitingFor" | "waitingAgentId" | "handOffs" | "endedAt" | "resultPosition"
-      >,
-    ) => tx.task.updateMany({ where: { workspaceId, id, endedAt: null }, data }),
+      {
+        waitingFor,
+        ...data
+      }: Pick<Task, "state" | "waitingAgentId" | "handOffs" | "endedAt" | "resultPosition"> & {
+        waitingFor: Reason | "request" | null;
+      },
+    ) =>
+      tx.task.updateMany({
+        where: { workspaceId, id, endedAt: null },
+        data: { ...data, waitingFor: waitingFor ?? Prisma.DbNull },
+      }),
 
     report: (ids: Array<string>) =>
       tx.task.updateMany({
@@ -79,7 +87,7 @@ export function taskRecords(tx: Transaction, workspaceId: string, queue: Queue) 
         where: { workspaceId, callerConversationId, reportedAt: null, endedAt: null },
         data: {
           state: "stopped",
-          waitingFor: null,
+          waitingFor: Prisma.DbNull,
           waitingAgentId: null,
           endedAt: new Date(),
           reportedAt: new Date(),

@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
-import type { Prisma, Transaction } from "@company/db";
+import { Prisma } from "@company/db";
+import type { Transaction } from "@company/db";
 import { readStoredDraft } from "../domain/draft.ts";
+import type { Failure } from "../domain/draft.ts";
 import { readLines } from "../domain/recording.ts";
 import type { Lines } from "../domain/recording.ts";
 import type { Queue } from "./queue.ts";
@@ -16,7 +18,7 @@ export function recordingRecords(tx: Transaction, workspaceId: string, queue: Qu
     const attempt = randomUUID();
     const { count } = await tx.recording.updateMany({
       where: { workspaceId, id, drafting: null, ...where },
-      data: { ...data, drafting: attempt, problem: null },
+      data: { ...data, drafting: attempt, problem: Prisma.DbNull },
     });
     if (count === 1) {
       await queue.addDraft(tx, { workspaceId, userId, recordingId: id, attempt });
@@ -81,7 +83,7 @@ export function recordingRecords(tx: Transaction, workspaceId: string, queue: Qu
     },
 
     tryAgain: (recording: { id: string; userId: string }) =>
-      beginDraft(recording, { problem: { not: null } }, {}),
+      beginDraft(recording, { problem: { not: Prisma.DbNull } }, {}),
 
     /** Changes nothing when this attempt is over. */
     saveDraft: (
@@ -94,11 +96,7 @@ export function recordingRecords(tx: Transaction, workspaceId: string, queue: Qu
         data: { ...written, drafting: null },
       }),
 
-    saveProblem: (
-      id: string,
-      attempt: string,
-      problem: NonNullable<Prisma.RecordingModel["problem"]>,
-    ) =>
+    saveProblem: (id: string, attempt: string, problem: Failure) =>
       tx.recording.updateMany({
         where: ofAttempt(id, attempt),
         data: { problem, drafting: null },

@@ -12,6 +12,8 @@ export class Problem extends Error {
   readonly requests: Array<string> | undefined;
   /** What is wrong with the folder or the source of a skill, with `skill_refused`. */
   readonly detail: string | undefined;
+  /** The one that has nothing left this month, with `budget_used_up`. */
+  readonly provider: string | undefined;
 
   constructor(
     code: ProblemCode,
@@ -20,6 +22,7 @@ export class Problem extends Error {
       people?: Array<string>;
       requests?: Array<string>;
       detail?: string;
+      provider?: string;
     },
   ) {
     super(code, options);
@@ -28,6 +31,7 @@ export class Problem extends Error {
     this.people = options?.people;
     this.requests = options?.requests;
     this.detail = options?.detail;
+    this.provider = options?.provider;
   }
 }
 

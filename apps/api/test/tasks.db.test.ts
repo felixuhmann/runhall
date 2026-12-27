@@ -21,6 +21,7 @@ import {
   outcome,
   person,
   problem,
+  refusedBy,
   setBudget,
   pickModel,
   read,
@@ -316,7 +317,7 @@ it.each(["budget_used_up", "model_removed"] as const)(
     const inThread = await outcome(
       jay.call(endpoints.say, leaf, { files: [], skills: [], id: randomUUID(), text: null }),
     );
-    expect(inThread).toEqual(problem(409, reason));
+    expect(inThread).toEqual(reason === "budget_used_up" ? refusedBy() : problem(409, reason));
     expect(await outcome(jay.call(endpoints.continueTask, key, null))).toEqual(inThread);
     expect(await jobsOf(leaf)).toHaveLength(before.length);
     const { log } = await stored(workspaceId);

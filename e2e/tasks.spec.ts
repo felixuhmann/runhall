@@ -1,13 +1,13 @@
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { endpoints } from "../packages/shared/src/index.ts";
+import type { PickedModel } from "../packages/shared/src/index.ts";
 import { callApi, holdAnswer, newMark, pickModel, test, workspaceIn } from "./person.ts";
 
 async function prepare(page: Page, workspace: string) {
   const workspaceId = workspaceIn(workspace);
-  await pickModel(page, workspace, "teammate");
-  const { default: model } = await callApi(page, endpoints.modelChoices, { workspaceId }, null);
-  const create = async (name: string, picked = model) => {
+  const model = await pickModel(page, workspace, "teammate");
+  const create = async (name: string, picked: PickedModel | null = model) => {
     const agentId = crypto.randomUUID();
     await callApi(
       page,
@@ -24,7 +24,7 @@ async function prepare(page: Page, workspace: string) {
     );
     return agentId;
   };
-  return { workspaceId, create };
+  return { workspaceId, connectionId: model.connectionId, create };
 }
 
 for (const width of [1280, 390]) {
@@ -106,7 +106,7 @@ async function tell(page: Page, words: string) {
 test("a task paused two levels down is named and continued from its row, and the results show", async ({
   team: { mira, ana, workspace },
 }) => {
-  const { workspaceId, create } = await prepare(mira, workspace);
+  const { workspaceId, connectionId, create } = await prepare(mira, workspace);
   const lead = await create("Research");
   const middle = await create("Middle");
   const legal = await create("Legal");
@@ -146,12 +146,13 @@ test("a task paused two levels down is named and continued from its row, and the
   await callApi(
     mira,
     endpoints.setBudget,
-    { workspaceId },
+    { workspaceId, connectionId },
     { budget: { unit: "usd", amount: 0.0001 } },
   );
   await hers.getByRole("button", { name: "Continue Ask Legal" }).press("Enter");
-  await expect(hers).toContainText("This workspace has used its model budget");
-  await callApi(mira, endpoints.setBudget, { workspaceId }, { budget: null });
+  await expect(hers).toContainText("Scripted has used its budget");
+  await expect(hers).toContainText("Ask someone who can open the thread with Legal");
+  await callApi(mira, endpoints.setBudget, { workspaceId, connectionId }, { budget: null });
   await hers.getByRole("button", { name: "Continue Ask Legal" }).press("Enter");
 
   const back = mira.getByRole("list", { name: "Results came back" });

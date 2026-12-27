@@ -28,6 +28,7 @@ import {
   stop,
   stored,
   untilRun,
+  usedUp,
 } from "./harness.ts";
 
 it("asks with choices, and the next run has the answers under their questions", async () => {
@@ -488,7 +489,7 @@ it("runs an allowed call without a budget, then pauses", async () => {
   await allow(owner, target, card);
   const paused = await untilRun(owner, target, "paused");
   expect(paused).toMatchObject({
-    run: { reason: "budget_used_up" },
+    run: { reason: usedUp() },
     requests: [{ result: expect.stringContaining("Handed over") }],
   });
   await setBudget(owner, workspaceId, null);

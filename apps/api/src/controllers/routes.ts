@@ -663,7 +663,7 @@ export function registerRoutes(
     pickDefaultModel(runtime, actor, params.workspaceId, input),
   );
   signedIn(endpoints.setBudget, (actor, { input, params }) =>
-    setBudget(runtime, actor, params.workspaceId, input.budget),
+    setBudget(runtime, actor, params, input.budget),
   );
 
   open(endpoints.previewInvitation, ({ input }) => previewInvitation(runtime, input));

@@ -2,11 +2,10 @@ import { randomUUID } from "node:crypto";
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
 import type { SentFile } from "../domain/file.ts";
-import { openCalls, readEvent, tokensOf, wordsIn } from "../domain/run.ts";
+import { openCalls, readEvent, wordsIn } from "../domain/run.ts";
 import { actorFields, nameOf } from "./actor-records.ts";
 import { isLeftOut, withoutNote } from "../domain/remember.ts";
 import type { Draft, Reason, RunEvent, Step, Summary } from "../domain/run.ts";
-import { modelRecords } from "./model-records.ts";
 import { noteRecords } from "./note-records.ts";
 import type { NoteKey } from "./note-records.ts";
 import { pickedModel, unlessModelRemoved } from "./picked-model.ts";
@@ -125,7 +124,7 @@ export function runRecords(
     tx.$queryRaw`SELECT 1 FROM "workspace" WHERE "id" = ${workspaceId}::uuid FOR KEY SHARE`;
 
   /**
-   * Locks the run, so that nobody adds a message before the transaction ends. Counting the usage
+   * Locks the run, so that nobody adds a message before the transaction ends. Adding the usage
    * needs the workspace too, and taking it after the run would deadlock with those who remove runs.
    */
   const finishStep = async (claim: Claim) => {
@@ -169,7 +168,7 @@ export function runRecords(
       INSERT INTO "run" ("workspace_id", "id", "conversation_id", "for_id", "agent_version", "created_at",
         "request_id", "hand_offs", "status", "reason", "paused_at", "job_id")
       VALUES (${workspaceId}::uuid, ${runId}::uuid, ${conversationId}::uuid, ${userId}::uuid, ${version}::int, clock_timestamp(),
-        ${requestId}::uuid, ${handOffs}::int, ${status}::run_status, ${reason ?? null},
+        ${requestId}::uuid, ${handOffs}::int, ${status}::run_status, ${reason ? JSON.stringify(reason) : null}::jsonb,
         ${status === "paused" ? new Date() : null}, ${jobId}::uuid)`;
     // Another agent can start it, and sees none of the skills that only this one has.
     await asThreadReader(conversationId, () =>
@@ -189,7 +188,7 @@ export function runRecords(
       Array<{
         id: string;
         status: RunStatus;
-        reason: string | null;
+        reason: Reason | null;
         claim: number;
         requestId: string;
         handOffs: number;
@@ -221,10 +220,6 @@ export function runRecords(
     (await tx.request.count({
       where: { workspaceId, conversationId, state: "allowed", result: { equals: Prisma.DbNull } },
     })) > 0;
-
-  const addUsage = async (request: Pick<Step, "cost" | "tokens">) => {
-    await modelRecords(tx, workspaceId).addUsage(request.cost ?? 0, tokensOf(request));
-  };
 
   /**
    * Whether this run was longer work that nobody has looked back at, and the last word in its thread.
@@ -326,8 +321,6 @@ export function runRecords(
         },
       })) > 0,
 
-    /** For a request that adds no event. The others count what they used themselves. */
-    addUsage,
     start,
     append,
     requestOf: (runId: string) =>
@@ -836,14 +829,20 @@ export function runRecords(
 
     /** Needs `hold`, and a paused run. */
     continue: async (
-      { conversationId, runId, claim, reason }: Claim & { reason: string | null },
+      { conversationId, runId, claim, reason }: Claim & { reason: Reason | null },
       { skillIds, ...said }: Omit<Said, "text" | "for"> & { text: string | null },
       group?: string,
     ) => {
       const jobId = randomUUID();
       await tx.run.updateMany({
         where: { workspaceId, id: runId },
-        data: { jobId, handOffs: 0, status: "queued", reason: null, draft: Prisma.DbNull },
+        data: {
+          jobId,
+          handOffs: 0,
+          status: "queued",
+          reason: Prisma.DbNull,
+          draft: Prisma.DbNull,
+        },
       });
       const content = {
         ...said,
@@ -927,7 +926,6 @@ export function runRecords(
       const isHeld = await finishStep(claim);
       if (isHeld) {
         await append(claim, { kind: "summary", content: summary });
-        await addUsage(summary);
       }
       return isHeld;
     },
@@ -978,7 +976,7 @@ export function runRecords(
         where: { workspaceId, id: runId },
         data: {
           status: "stopped",
-          reason: null,
+          reason: Prisma.DbNull,
           draft: Prisma.DbNull,
           ...(run.status === "running" && { cutOff: true }),
         },

@@ -113,7 +113,6 @@ model Workspace {
   events      WorkspaceEvent[]
   pages       Page[]
   connections ModelConnection[]
-  budget      Budget?
   usage       ModelUsage[]
   readRoles   ReadRole[]
   actors      Actor[]
@@ -203,6 +202,8 @@ model Actor {
   runs         Run[]
   notes        PersonNote[]
   files        File[]
+  used         ModelUsage[]     @relation("user")
+  worked       ModelUsage[]     @relation("worker")
 
   @@id([workspaceId, id])
   @@unique([workspaceId, id, kind])
@@ -482,13 +483,16 @@ model PageReadRole {
 }
 
 model ModelConnection {
-  workspaceId String   @map("workspace_id") @db.Uuid
-  id          String   @db.Uuid
-  name        String
-  address     String
+  workspaceId  String      @map("workspace_id") @db.Uuid
+  id           String      @db.Uuid
+  name         String
+  address      String
   /// Encrypted by the API, for this address only. Null when the endpoint needs no key.
-  sealedKey   String?  @map("sealed_key")
-  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  sealedKey    String?     @map("sealed_key")
+  /// What it may use in a calendar month, in UTC. Both are null without a limit.
+  budgetUnit   BudgetUnit? @map("budget_unit")
+  budgetAmount Float?      @map("budget_amount")
+  createdAt    DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
 
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   models    Model[]
@@ -533,28 +537,31 @@ enum BudgetUnit {
   @@map("budget_unit")
 }
 
-/// What a workspace may use in a month. Without a row there is no limit.
-model Budget {
-  workspaceId String     @id @map("workspace_id") @db.Uuid
-  unit        BudgetUnit
-  amount      Float
-
-  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-
-  @@map("budget")
-}
-
-/// What endpoints reported for a workspace in one month, in UTC. It outlives the conversations.
+/// What endpoints reported on one day, in UTC. A row outlives the agent, the membership, the provider
+/// and the model it names. The migration makes the rest a unique key, also without an agent.
 model ModelUsage {
-  workspaceId String   @map("workspace_id") @db.Uuid
-  month       DateTime @db.Date
+  id                 String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId        String   @map("workspace_id") @db.Uuid
+  day                DateTime @db.Date
+  /// Whose words began the work.
+  personId           String   @map("person_id") @db.Uuid
+  /// Null for help with writing.
+  agentId            String?  @map("agent_id") @db.Uuid
+  connectionId       String   @map("connection_id") @db.Uuid
+  /// What the provider was called when it last added to this row.
+  connectionName     String   @map("connection_name")
+  model              String
   /// In US dollars.
-  cost        Float
-  tokens      Float
+  cost               Float
+  tokensIn           Float    @map("tokens_in")
+  tokensOut          Float    @map("tokens_out")
+  /// Those of the tokens above whose cost nobody reported.
+  tokensWithoutPrice Float    @map("tokens_without_price")
 
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  person    Actor     @relation("user", fields: [workspaceId, personId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  agent     Actor?    @relation("worker", fields: [workspaceId, agentId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
 
-  @@id([workspaceId, month])
   @@map("model_usage")
 }
 
@@ -673,7 +680,7 @@ model Run {
   noteRevision   Int?      @map("note_revision")
   status         RunStatus @default(queued)
   /// Why it is paused. Null otherwise.
-  reason         String?
+  reason         Json?
   /// When it last paused, which is when its inbox entry is from.
   pausedAt       DateTime? @map("paused_at") @db.Timestamptz(3)
   /// Rises each time a worker takes the run. Only the latest one may write.
@@ -777,7 +784,7 @@ model Task {
   agentId              String    @map("agent_id") @db.Uuid
   title                String
   state                TaskState @default(working)
-  waitingFor           String?   @map("waiting_for")
+  waitingFor           Json?     @map("waiting_for")
   waitingAgentId       String?   @map("waiting_agent_id") @db.Uuid
   handOffs             Int       @map("hand_offs")
   resultPosition       Int?      @map("result_position")
@@ -1219,37 +1226,28 @@ model File {
   @@map("file")
 }
 
-enum DraftProblem {
-  model_removed
-  budget_used_up
-  model_failed
-  too_long
-
-  @@map("draft_problem")
-}
-
 /// A task that someone showed in the browser of an agent. It is deleted when its draft is saved or
 /// discarded, and after a day. Only whoever recorded it sees it.
 model Recording {
-  workspaceId    String        @map("workspace_id") @db.Uuid
+  workspaceId    String   @map("workspace_id") @db.Uuid
   /// Chosen by whoever starts it, so that repeating the request finds it.
-  id             String        @db.Uuid
-  conversationId String        @map("conversation_id") @db.Uuid
-  userId         String        @map("user_id") @db.Uuid
+  id             String   @db.Uuid
+  conversationId String   @map("conversation_id") @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
   /// What they did, in words, without anything secret.
   actions        Json
   /// What the page in view said at the end.
   page           String?
   /// The attempt to write a draft that is under way. Only that one can save.
-  drafting       String?       @db.Uuid
+  drafting       String?  @db.Uuid
   /// Why the last attempt gave none.
-  problem        DraftProblem?
+  problem        Json?
   draft          Json?
   /// The one thing that the recording leaves open.
   question       String?
   /// Empty when its person left the question open.
   answer         String?
-  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   conversation Conversation @relation(fields: [workspaceId, conversationId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
   person       Membership   @relation(fields: [workspaceId, userId], references: [workspaceId, userId], onDelete: Cascade, onUpdate: NoAction)

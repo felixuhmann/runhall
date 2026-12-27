@@ -191,7 +191,7 @@ export function Thread({
                   <AlertDescription>
                     {isNoneLeft
                       ? `The model of this thread was removed. ${workspace.owner.name} owns this workspace and can add another one.`
-                      : pauseText.model_removed}
+                      : pauseText("model_removed")}
                   </AlertDescription>
                 </Alert>
               ) : say.error ? (

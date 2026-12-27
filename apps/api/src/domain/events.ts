@@ -58,4 +58,7 @@ export type WorkspaceEvent =
       detail: { connectionId: string; name: string; address: string; model: string };
     }
   /** Without the amount, which is for the owner only. */
-  | { kind: "models.budget_changed"; detail: { isOn: boolean } };
+  | {
+      kind: "models.budget_changed";
+      detail: { connectionId: string; name: string; address: string; isOn: boolean };
+    };

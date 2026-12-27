@@ -4,10 +4,13 @@ import {
   SKILL_NAME_LENGTH,
   skillDraft,
 } from "@company/shared";
-import type { SkillDraft } from "@company/shared";
+import type { DraftProblem, SkillDraft } from "@company/shared";
 import type { ModelMessage } from "ai";
 import { z } from "zod";
 import type { Lines } from "./recording.ts";
+
+/** Why an attempt gave no draft. */
+export type Failure = DraftProblem;
 
 export const DRAFT_TOOL = "save_draft";
 

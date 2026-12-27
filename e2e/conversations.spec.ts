@@ -206,13 +206,13 @@ test("a person adds messages, continues a paused question and sees what it cost"
   await expect(message(page)).toHaveValue("");
 
   await setBudget(models, "0.0001");
-  await expect(models.getByText("The budget is saved.")).toBeVisible();
+  await expect(models.getByText("The budget of Scripted is saved.")).toBeVisible();
   await held.release();
-  await expect(page.getByRole("status")).toContainText("has used its model budget");
+  await expect(page.getByRole("status")).toContainText("Scripted has used its budget");
   await page.getByRole("button", { name: "Continue" }).click();
-  await expect(page.getByRole("alert")).toContainText("has used its model budget");
+  await expect(page.getByRole("alert")).toContainText("Scripted has used its budget");
   await setBudget(models, "");
-  await expect(models.getByText("There is no monthly budget.")).toBeVisible();
+  await expect(models.getByText("Scripted has no budget now.")).toBeVisible();
   await message(page).fill("Be brief");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("region", { name: "Answer" })).toHaveText("Done after 4 steps.", {

@@ -59,7 +59,7 @@ export function AssistantMessage({
       {message ? <SentFiles files={attachedIn(message.work)} isMine={false} /> : null}
       {message?.continued ? (
         <Interruption title="Paused">
-          {pauseText[message.continued.reason]} {nameFor(message.continued.by, authors)} continued.
+          {pauseText(message.continued.reason)} {nameFor(message.continued.by, authors)} continued.
         </Interruption>
       ) : null}
       {ending?.learned.map((lesson) => (

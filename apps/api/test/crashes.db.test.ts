@@ -166,7 +166,7 @@ it(
     expect(takeovers).toBeGreaterThan(0);
     expect(runs.filter(({ status }) => status !== "complete")).toEqual([]);
     expect([saved, countOf("message"), continued]).toEqual([RUNS * STEPS, RUNS, RUNS]);
-    expect(usage).toMatchObject([{ tokens: saved * 25 }]);
+    expect(usage).toMatchObject([{ tokensIn: saved * 20, tokensOut: saved * 5 }]);
     expect([lost, repeated, disordered]).toEqual([new Set(), new Set(), new Set()]);
     // A worker that dies while it reads passages for the search leaves them to the next one.
     await untilRead();

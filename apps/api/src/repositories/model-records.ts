@@ -1,10 +1,13 @@
 import type { Prisma, Transaction } from "@company/db";
+import type { Step } from "../domain/run.ts";
 
 const connectionFields = {
   id: true,
   name: true,
   address: true,
   sealedKey: true,
+  budgetUnit: true,
+  budgetAmount: true,
   models: {
     select: { name: true, contextWindow: true, reportsCost: true, readsPictures: true },
     orderBy: { name: "asc" },
@@ -17,6 +20,17 @@ export interface TestedModel {
   reportsCost: boolean;
   readsPictures: boolean;
 }
+
+/** Who a request was for. */
+export interface Spender {
+  /** Whose words began the work, also with a public agent. */
+  personId: string;
+  /** Null for help with writing. */
+  agentId: string | null;
+  /** What the provider is called now. */
+  provider: string;
+}
+type Spent = Pick<Step, "connectionId" | "model" | "cost" | "tokens">;
 
 export function modelRecords(tx: Transaction, workspaceId: string) {
   return {
@@ -69,39 +83,43 @@ export function modelRecords(tx: Transaction, workspaceId: string) {
         select: { model: true },
       }),
 
-    budget: () =>
-      tx.budget.findUnique({ where: { workspaceId }, select: { unit: true, amount: true } }),
+    setBudget: (id: string, budget: { unit: "usd" | "tokens"; amount: number } | null) =>
+      tx.modelConnection.updateMany({
+        where: { workspaceId, id },
+        data: { budgetUnit: budget?.unit ?? null, budgetAmount: budget?.amount ?? null },
+      }),
 
-    setBudget: async (budget: { unit: "usd" | "tokens"; amount: number } | null) => {
-      if (budget === null) {
-        await tx.budget.deleteMany({ where: { workspaceId } });
-        return;
-      }
-      await tx.budget.upsert({
-        where: { workspaceId },
-        create: { workspaceId, ...budget },
-        update: budget,
-        select: { unit: true },
-      });
+    /** What a provider reported since the month began, in UTC. Needs the view of the owner. */
+    used: async (connectionId: string) => {
+      const [used] = await tx.$queryRaw<[{ usd: number; tokens: number }]>`
+        SELECT coalesce(sum("cost"), 0) AS "usd", coalesce(sum("tokens_in" + "tokens_out"), 0) AS "tokens"
+        FROM "model_usage"
+        WHERE "workspace_id" = ${workspaceId}::uuid AND "connection_id" = ${connectionId}::uuid
+          AND "day" >= date_trunc('month', now() AT TIME ZONE 'UTC')::date`;
+      return used;
     },
 
-    /** What endpoints reported since the month began, in UTC. */
-    used: async () => {
-      const [used] = await tx.$queryRaw<Array<{ usd: number; tokens: number }>>`
-        SELECT "cost" AS "usd", "tokens" FROM "model_usage"
-        WHERE "workspace_id" = ${workspaceId}::uuid
-          AND "month" = date_trunc('month', now() AT TIME ZONE 'UTC')::date`;
-      return used ?? { usd: 0, tokens: 0 };
-    },
-
-    /** Call this last in a transaction, because everyone else’s runs wait for the row. */
-    addUsage: async (cost: number, tokens: number) => {
+    /**
+     * Adds a request to what its person used today. Call this last in a transaction, because
+     * another thread of the same person and agent waits for the row.
+     */
+    addUsage: async (
+      { personId, agentId, provider }: Spender,
+      { connectionId, model, cost, tokens }: Spent,
+    ) => {
+      const [tokensIn, tokensOut] = [tokens.input ?? 0, tokens.output ?? 0];
       await tx.$executeRaw`
-        INSERT INTO "model_usage" ("workspace_id", "month", "cost", "tokens")
-        VALUES (${workspaceId}::uuid, date_trunc('month', now() AT TIME ZONE 'UTC')::date, ${cost}, ${tokens})
-        ON CONFLICT ("workspace_id", "month") DO UPDATE
-        SET "cost" = "model_usage"."cost" + EXCLUDED."cost",
-            "tokens" = "model_usage"."tokens" + EXCLUDED."tokens"`;
+        INSERT INTO "model_usage" ("workspace_id", "day", "person_id", "agent_id", "connection_id",
+          "connection_name", "model", "cost", "tokens_in", "tokens_out", "tokens_without_price")
+        VALUES (${workspaceId}::uuid, (now() AT TIME ZONE 'UTC')::date, ${personId}::uuid, ${agentId}::uuid,
+          ${connectionId}::uuid, ${provider}, ${model}, ${cost ?? 0}, ${tokensIn}, ${tokensOut},
+          ${cost === null ? tokensIn + tokensOut : 0})
+        ON CONFLICT ("workspace_id", "day", "person_id", "agent_id", "connection_id", "model") DO UPDATE
+        SET "connection_name" = EXCLUDED."connection_name",
+            "cost" = "model_usage"."cost" + EXCLUDED."cost",
+            "tokens_in" = "model_usage"."tokens_in" + EXCLUDED."tokens_in",
+            "tokens_out" = "model_usage"."tokens_out" + EXCLUDED."tokens_out",
+            "tokens_without_price" = "model_usage"."tokens_without_price" + EXCLUDED."tokens_without_price"`;
     },
   };
 }

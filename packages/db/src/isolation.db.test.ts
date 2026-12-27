@@ -72,11 +72,18 @@ const revision = (
 async function connection(tx: Transaction, workspaceId: string) {
   const [id, model] = [randomUUID(), "works"];
   await tx.modelConnection.create({
-    data: { workspaceId, id, name: "Hosted", address: "https://models.example", sealedKey: "x" },
+    data: {
+      workspaceId,
+      id,
+      name: "Hosted",
+      address: "https://models.example",
+      sealedKey: "x",
+      budgetUnit: "usd",
+      budgetAmount: 20,
+    },
   });
   await tx.model.create({ data: { workspaceId, connectionId: id, name: model } });
   await tx.defaultModel.create({ data: { workspaceId, connectionId: id, model } });
-  await tx.budget.create({ data: { workspaceId, unit: "usd", amount: 20 } });
 }
 
 /** An open card. The helper that adds a thread gives its first run the same ID. */
@@ -118,7 +125,20 @@ const addRule = (scope: Parameters<typeof inScope>[1], agentId: string, setBy: s
 const takeBack = (scope: Parameters<typeof inScope>[1], requestId: string) =>
   inScope(db, scope, (tx) => tx.toolGrant.deleteMany({ where: { requestId } }));
 
-const usage = (workspaceId: string) => ({ workspaceId, month: new Date(0), cost: 1, tokens: 1 });
+/** Without an agent, someone used it for help with writing. */
+const usage = (workspaceId: string, personId: string, agentId: string | null = null) => ({
+  workspaceId,
+  day: new Date(0),
+  personId,
+  agentId,
+  connectionId: randomUUID(),
+  connectionName: "Hosted",
+  model: "works",
+  cost: 1,
+  tokensIn: 1,
+  tokensOut: 1,
+  tokensWithoutPrice: 0,
+});
 
 /** Runs as the role that owns the tables, past every policy. */
 const unrestricted = <T>(work: (tx: Transaction) => Promise<T>) =>
@@ -364,7 +384,7 @@ beforeAll(async () => {
       },
     });
     await tx.oAuthAttempt.create({ data: { ...grant, digest: "digest", expiresAt: new Date() } });
-    await tx.modelUsage.create({ data: usage(juniper) });
+    await tx.modelUsage.create({ data: usage(juniper, jay) });
     const role = { workspaceId: juniper, roleId: randomUUID() };
     await tx.readRole.create({ data: { workspaceId: juniper, id: role.roleId, name: "Finance" } });
     await tx.readRoleMember.createMany({ data: { ...role, userId: jay } });
@@ -817,10 +837,9 @@ const connectionCounts = (scope: { userId: string; workspaceId: string }) =>
     await tx.modelConnection.count(),
     await tx.model.count(),
     await tx.defaultModel.count(),
-    await tx.budget.count(),
   ]);
 
-describe("model connections and the budget", () => {
+describe("model connections and their budgets", () => {
   let nia: string;
   let leo: string;
   let atlas: string;
@@ -839,16 +858,16 @@ describe("model connections and the budget", () => {
 
   it("show themselves to the owner of their workspace only", async () => {
     await expect(connectionCounts({ userId: mira, workspaceId: atlas })).resolves.toEqual([
-      1, 1, 1, 1,
+      1, 1, 1,
     ]);
     for (const userId of [nia, leo, jay]) {
-      await expect(connectionCounts({ userId, workspaceId: atlas })).resolves.toEqual([0, 0, 0, 0]);
+      await expect(connectionCounts({ userId, workspaceId: atlas })).resolves.toEqual([0, 0, 0]);
     }
     await expect(connectionCounts({ userId: mira, workspaceId: forma })).resolves.toEqual([
-      0, 0, 0, 0,
+      0, 0, 0,
     ]);
     await expect(connectionCounts({ userId: jay, workspaceId: juniper })).resolves.toEqual([
-      1, 1, 1, 1,
+      1, 1, 1,
     ]);
   });
 
@@ -870,8 +889,6 @@ describe("model connections and the budget", () => {
         tx.model.createMany({ data: { workspaceId: atlas, connectionId, name: "mine" } }),
       (tx: Transaction) =>
         tx.defaultModel.createMany({ data: { workspaceId: atlas, connectionId, model: "works" } }),
-      (tx: Transaction) =>
-        tx.budget.createMany({ data: { workspaceId: atlas, unit: "tokens", amount: 1 } }),
     ];
     for (const scope of [
       { userId: nia, workspaceId: atlas },
@@ -886,12 +903,11 @@ describe("model connections and the budget", () => {
         await tx.modelConnection.updateMany({ where, data: { address: "https://x.example" } }),
         await tx.model.updateMany({ where, data: { contextWindow: 1 } }),
         await tx.defaultModel.updateMany({ where, data: { model: "works" } }),
-        await tx.budget.updateMany({ where, data: { amount: 1 } }),
-        await tx.budget.deleteMany({ where }),
+        await tx.modelConnection.updateMany({ where, data: { budgetAmount: 1 } }),
         await tx.model.deleteMany({ where }),
         await tx.modelConnection.deleteMany({ where }),
       ]);
-      expect(changed).toEqual(Array.from({ length: 7 }, () => ({ count: 0 })));
+      expect(changed).toEqual(Array.from({ length: 6 }, () => ({ count: 0 })));
     }
   });
 
@@ -899,11 +915,9 @@ describe("model connections and the budget", () => {
     await inScope(db, { userId: mira, workspaceId: atlas }, (tx) =>
       tx.workspace.updateMany({ where: { id: atlas }, data: { ownerId: nia } }),
     );
-    await expect(connectionCounts({ userId: nia, workspaceId: atlas })).resolves.toEqual([
-      1, 1, 1, 1,
-    ]);
+    await expect(connectionCounts({ userId: nia, workspaceId: atlas })).resolves.toEqual([1, 1, 1]);
     await expect(connectionCounts({ userId: mira, workspaceId: atlas })).resolves.toEqual([
-      0, 0, 0, 0,
+      0, 0, 0,
     ]);
   });
 });
@@ -911,7 +925,7 @@ describe("model connections and the budget", () => {
 describe("what a workspace used", () => {
   it("is hidden from other workspaces and cannot be written from there", async () => {
     const scope = { userId: mira, workspaceId: forma };
-    const change = { where: { workspaceId: juniper }, data: { tokens: 0 } };
+    const change = { where: { workspaceId: juniper }, data: { cost: 0 } };
     await expect(
       inScope(db, scope, async (tx) => [
         await tx.modelUsage.count(),
@@ -919,11 +933,61 @@ describe("what a workspace used", () => {
       ]),
     ).resolves.toEqual([0, 0]);
     await expect(
-      inScope(db, scope, (tx) => tx.modelUsage.createMany({ data: usage(juniper) })),
+      inScope(db, scope, (tx) => tx.modelUsage.createMany({ data: usage(juniper, jay) })),
     ).rejects.toThrow(/row-level security/u);
     await expect(
       inScope(db, { userId: jay, workspaceId: juniper }, (tx) => tx.modelUsage.deleteMany()),
     ).rejects.toThrow(/permission denied/u);
+  });
+
+  it("shows everything to the owner and admins, and to others what counts for them", async () => {
+    const [ana, kim, leo] = [await person(), await person(), await person()];
+    const team = await workspace(mira);
+    const inTeam = (userId: string) => ({ userId, workspaceId: team });
+    await inScope(db, inTeam(mira), (tx) =>
+      addMembers(tx, team, [
+        { userId: ana, role: "admin" },
+        { userId: kim, role: "member" },
+        { userId: leo, role: "member" },
+      ]),
+    );
+    const helpdesk = await publicAgent(inTeam(mira));
+    const asHelpdesk = { workspaceId: team, agentId: helpdesk, privateTo: null };
+    await inScope(db, inTeam(kim), (tx) => tx.modelUsage.createMany({ data: usage(team, kim) }));
+    await inScope(db, inTeam(leo), (tx) => tx.modelUsage.createMany({ data: usage(team, leo) }));
+    await inScope(db, asHelpdesk, (tx) =>
+      tx.modelUsage.createMany({ data: usage(team, kim, helpdesk) }),
+    );
+
+    const counts = (scope: Parameters<typeof inScope>[1]) =>
+      inScope(db, scope, async (tx) => [
+        await tx.modelUsage.count(),
+        (await tx.modelUsage.updateMany({ data: { cost: 2 } })).count,
+      ]);
+    await expect(counts(inTeam(mira))).resolves.toEqual([3, 3]);
+    await expect(counts(inTeam(ana))).resolves.toEqual([3, 3]);
+    await expect(counts(inTeam(kim))).resolves.toEqual([2, 2]);
+    await expect(counts(inTeam(leo))).resolves.toEqual([1, 1]);
+    await expect(counts(asHelpdesk)).resolves.toEqual([1, 1]);
+    for (const [scope, row] of [
+      [inTeam(leo), usage(team, kim)],
+      [asHelpdesk, usage(team, kim)],
+    ] as const) {
+      await expect(
+        inScope(db, scope, (tx) => tx.modelUsage.createMany({ data: row })),
+      ).rejects.toThrow(/row-level security/u);
+    }
+  });
+
+  it("is one row for a day, person, agent, provider and model, also without an agent", async () => {
+    const row = usage(juniper, jay);
+    const add = (changed: Partial<typeof row>) =>
+      inScope(db, { userId: jay, workspaceId: juniper }, (tx) =>
+        tx.modelUsage.createMany({ data: { ...row, ...changed } }),
+      );
+    await add({});
+    await expect(add({ connectionName: "Renamed" })).rejects.toThrow(/Unique constraint/u);
+    await add({ model: "other" });
   });
 });
 
@@ -1741,10 +1805,9 @@ describe("a public agent", () => {
         await tx.modelConnection.count(),
         await tx.model.count(),
         await tx.defaultModel.count(),
-        await tx.budget.count(),
         await tx.agentShare.count(),
       ]),
-    ).resolves.toEqual([0, 0, 0, 0, 0]);
+    ).resolves.toEqual([0, 0, 0, 0]);
     for (const write of [
       (tx: Transaction) =>
         tx.readRole.createMany({ data: { workspaceId: team, id: randomUUID(), name: "Mine" } }),

@@ -13,7 +13,7 @@ interface Endpoint<Path extends string, Input extends z.ZodType, Output extends 
  * A request the server turned down. `error` is the contract's code or Better Auth's. `agents` names
  * the agents that keep a role from being deleted, and `people` the teammates who cannot open the
  * thread of words for them. `requests` has the titles of the cards that keep a thread from settling.
- * `detail` says what is wrong with a skill.
+ * `detail` says what is wrong with a skill, and `provider` whose budget is used up.
  */
 export class Refusal extends Error {
   readonly error: string;
@@ -21,14 +21,19 @@ export class Refusal extends Error {
   readonly people: Array<string>;
   readonly requests: Array<string>;
   readonly detail: string | undefined;
+  readonly provider: string | undefined;
 
-  constructor(error: string, { agents = [], people = [], requests = [], detail }: Named = {}) {
+  constructor(
+    error: string,
+    { agents = [], people = [], requests = [], detail, provider }: Named = {},
+  ) {
     super(error);
     this.error = error;
     this.agents = agents;
     this.people = people;
     this.requests = requests;
     this.detail = detail;
+    this.provider = provider;
   }
 }
 
@@ -37,6 +42,7 @@ interface Named {
   people?: Array<string> | undefined;
   requests?: Array<string> | undefined;
   detail?: string | undefined;
+  provider?: string | undefined;
 }
 
 const contractBody = problem;
@@ -61,6 +67,11 @@ export function requestsOf(error: unknown): Array<string> {
 /** What is wrong with a skill or its source, in the words of the server. */
 export function detailOf(error: unknown): string | undefined {
   return refusal.extend({ detail: z.string() }).safeParse(error).data?.detail;
+}
+
+/** The provider that has used its budget, when that is why the server refused. */
+export function providerOf(error: unknown): string | undefined {
+  return refusal.extend({ provider: z.string() }).safeParse(error).data?.provider;
 }
 
 export function reasonOf(error: unknown): string | undefined {

@@ -40,7 +40,7 @@ export function TaskGroup({ work }: { work: Array<Work> }) {
       <ul className="divide-y rounded-xl border">
         {tasks.map((task) => (
           <TaskRow
-            key={task.id + task.state + task.reason}
+            key={task.id + task.state + JSON.stringify(task.reason)}
             task={task}
             caller={thread.conversation}
             open={thread.open}
@@ -67,7 +67,7 @@ function labelOf({ state, reason, activity, agent, waitingOn }: Task) {
   if (reason) {
     // A task also waits when an agent it handed on to is paused, any number of levels below.
     const who = waitingOn && waitingOn.id !== agent.id ? `${waitingOn.name} is paused` : "Paused";
-    return `${who}. ${pauseText[reason]}`;
+    return `${who}. ${pauseText(reason)}`;
   }
   if (!activity) {
     return "Working";

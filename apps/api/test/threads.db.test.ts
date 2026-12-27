@@ -21,6 +21,7 @@ import {
   unrestricted,
   untilBlocked,
   untilRun,
+  usedUp,
   work,
 } from "./harness.ts";
 import type { Person, Target } from "./harness.ts";
@@ -158,7 +159,7 @@ describe.concurrent("a snooze", () => {
     await noBudget(costly);
     held.release();
     const { run } = await untilRun(mira, working, "paused");
-    expect(run.reason).toBe("budget_used_up");
+    expect(run.reason).toEqual(usedUp());
     await expect(placeOf(jay, costly, working)).resolves.toEqual({ kind: "active" });
   });
 

@@ -55,7 +55,7 @@ export const onError: ErrorHandler = (error, c) => {
   if (error.cause) {
     logFailure(what, error.cause);
   }
-  const { code, agents, people, requests, detail } = error;
+  const { code, agents, people, requests, detail, provider } = error;
   return c.json(
     {
       error: code,
@@ -63,6 +63,7 @@ export const onError: ErrorHandler = (error, c) => {
       ...(people && { people }),
       ...(requests && { requests }),
       ...(detail && { detail }),
+      ...(provider && { provider }),
     },
     statuses[code],
   );

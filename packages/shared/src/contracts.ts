@@ -4,6 +4,7 @@ import { memberRole, role } from "./access.ts";
 import { lesson, undoneLesson } from "./learning-contracts.ts";
 import { agentSkillIds, startedSkillIds } from "./skill-contracts.ts";
 import { computerProblem, sentFileIds, threadFile } from "./computer-contracts.ts";
+import { budgetUsedUp } from "./recording-contracts.ts";
 
 /** Members plus unexpired invitations. */
 export const SEAT_LIMIT = 20;
@@ -257,6 +258,22 @@ export const modelInput = z.object({ name: modelName });
 /** A model of a connection. The owner picks one as the default, and each thread keeps its own. */
 export const pickedModel = z.object({ connectionId: id, model: modelName });
 
+const BUDGET = "Enter an amount above zero, or leave it empty.";
+const amount = z.number(BUDGET).positive(BUDGET);
+/** What a provider may use in a calendar month, in UTC. */
+export const budget = z.discriminatedUnion("unit", [
+  z.object({ unit: z.literal("usd"), amount: amount.max(1_000_000, "Use 1,000,000 or less.") }),
+  z.object({
+    unit: z.literal("tokens"),
+    amount: amount
+      .int("Enter a whole number of tokens.")
+      .max(1_000_000_000_000, "Use 1,000,000,000,000 or less."),
+  }),
+]);
+/** Dollars only count what an endpoint reports, so they need all its models to report it. */
+export const budgetUnitOf = (models: Array<{ reportsCost: boolean }>): Budget["unit"] =>
+  models.every(({ reportsCost }) => reportsCost) ? "usd" : "tokens";
+
 export const modelConnection = z.object({
   id,
   name: z.string(),
@@ -270,22 +287,13 @@ export const modelConnection = z.object({
       readsPictures: z.boolean(),
     }),
   ),
+  budget: budget.nullable(),
+  /** What it reported this month. `usd` leaves out requests without a charge. */
+  used: z.object({ usd: z.number(), tokens: z.number() }),
 });
 /** A model that an endpoint lists. `title` is what its provider calls it. */
 export const offeredModel = z.object({ name: z.string(), title: z.string().nullable() });
 
-const BUDGET = "Enter an amount above zero, or leave it empty.";
-const amount = z.number(BUDGET).positive(BUDGET);
-/** What a workspace may use in a calendar month, in UTC. */
-export const budget = z.discriminatedUnion("unit", [
-  z.object({ unit: z.literal("usd"), amount: amount.max(1_000_000, "Use 1,000,000 or less.") }),
-  z.object({
-    unit: z.literal("tokens"),
-    amount: amount
-      .int("Enter a whole number of tokens.")
-      .max(1_000_000_000_000, "Use 1,000,000,000,000 or less."),
-  }),
-]);
 /** What anyone in the workspace may pick from, without addresses or keys. */
 export const modelChoices = z.object({
   endpoints: z.array(z.object({ id, name: z.string(), models: z.array(z.string()) })),
@@ -294,9 +302,6 @@ export const modelChoices = z.object({
 export const modelSettings = z.object({
   connections: z.array(modelConnection),
   default: pickedModel.nullable(),
-  budget: budget.nullable(),
-  /** What endpoints reported this month. `usd` leaves out requests without a charge. */
-  used: z.object({ usd: z.number(), tokens: z.number() }),
 });
 /** Why an endpoint or a model failed its test. The endpoint's own words can repeat the key, so they stay out. */
 export const modelFailureReason = z.enum([
@@ -597,15 +602,18 @@ export const change = z.discriminatedUnion("kind", [
 const files = z.array(threadFile);
 const reply = z.object({ text: z.string(), lookups: z.array(lookup) });
 const position = z.int();
-export const pauseReason = z.enum([
-  "model_failed",
-  "model_removed",
-  "too_many_steps",
-  "too_many_hand_offs",
-  "worker_lost",
-  "repeated_call",
-  "budget_used_up",
-  "too_long",
+/** Why work waits for a person. */
+export const pauseReason = z.union([
+  z.enum([
+    "model_failed",
+    "model_removed",
+    "too_many_steps",
+    "too_many_hand_offs",
+    "worker_lost",
+    "repeated_call",
+    "too_long",
+  ]),
+  budgetUsedUp,
 ]);
 /** The skills that someone started with their words. */
 const startedSkills = z.array(runSkill);
@@ -694,7 +702,7 @@ export const runStatus = z.enum(["queued", "running", "complete", "stopped", "pa
 export const isUnderWay = (status: z.infer<typeof runStatus>) =>
   status === "queued" || status === "running";
 /** A thread can wait for its next run, or for a person who decides about a card. */
-export const waitReason = z.enum([...pauseReason.options, "request"]);
+export const waitReason = z.union([pauseReason, z.literal("request")]);
 const doing = z
   .union([
     z.enum(["retrying", "summarizing"]),
@@ -1154,7 +1162,8 @@ export type ProblemCode = z.infer<typeof problemCode>;
  * those that work in the thread. `people` comes with `not_a_reader` and names
  * the teammates who cannot open the thread that a note or a place as its owner is for. `requests`
  * comes with `request_open` and has the titles of the cards that wait for a person. `detail` comes
- * with `skill_refused` and says what is wrong with the folder or its source.
+ * with `skill_refused` and says what is wrong with the folder or its source. `provider` comes with
+ * `budget_used_up` and is the name of the one that has nothing left this month.
  */
 export const problem = z.object({
   error: problemCode,
@@ -1162,4 +1171,5 @@ export const problem = z.object({
   people: z.array(z.string()).optional(),
   requests: z.array(z.string()).optional(),
   detail: z.string().optional(),
+  provider: z.string().optional(),
 });

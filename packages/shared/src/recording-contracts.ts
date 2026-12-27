@@ -6,8 +6,13 @@ const id = z.uuid().toLowerCase();
 /** One thing that a person did, in words, and the page it happened on. */
 export const recordedLine = z.object({ url: z.string(), text: z.string() });
 
+/** `provider` is what it was called then, because it can be renamed or removed. */
+export const budgetUsedUp = z.object({ kind: z.literal("budget_used_up"), provider: z.string() });
 /** Why no draft was written. */
-export const draftProblem = z.enum(["model_removed", "budget_used_up", "model_failed", "too_long"]);
+export const draftProblem = z.union([
+  z.enum(["model_removed", "model_failed", "too_long"]),
+  budgetUsedUp,
+]);
 
 export const ANSWER_LENGTH = 2000;
 
@@ -47,6 +52,7 @@ export const saveDraftInput = createSkillInput.extend({ skillId: id });
 export type Recording = z.infer<typeof recording>;
 export type SkillDraft = z.infer<typeof skillDraft>;
 export type RecordingSummary = z.infer<typeof recordingSummary>;
+export type BudgetUsedUp = z.infer<typeof budgetUsedUp>;
 export type DraftProblem = z.infer<typeof draftProblem>;
 export type AnswerDraftInput = z.infer<typeof answerDraftInput>;
 export type SaveDraftInput = z.infer<typeof saveDraftInput>;

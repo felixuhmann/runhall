@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { requestContent, run as runContract, waitReason } from "@company/shared";
 import { commandId, stoppedReceipt } from "../domain/computer.ts";
 import { freeName } from "../domain/file.ts";
@@ -82,7 +83,7 @@ async function settleTask(records: WorkspaceRecords, conversationId: string) {
   );
   if (
     edge.state === next.state &&
-    edge.waitingFor === next.waitingFor &&
+    isDeepStrictEqual(edge.waitingFor, next.waitingFor) &&
     edge.waitingAgentId === next.waitingAgentId
   ) {
     return;
