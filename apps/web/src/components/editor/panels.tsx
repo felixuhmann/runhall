@@ -203,7 +203,7 @@ export function ImageDialog({ session: { editor }, onClose }: PanelProps) {
         <DialogHeader>
           <DialogTitle>Add an image</DialogTitle>
           <DialogDescription>
-            Pages show an image as a link, so its website does not learn who reads them.
+            It shows as a link, so its website does not learn who reads this.
           </DialogDescription>
         </DialogHeader>
         <form noValidate onSubmit={(event) => void insert(event)}>

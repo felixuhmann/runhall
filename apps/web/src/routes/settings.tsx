@@ -1,6 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { can, editWorkspaceInput, endpoints } from "@company/shared";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, LogOut, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
@@ -34,8 +34,9 @@ import {
 import { Input } from "@/components/ui/input";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api";
+import { describeLeaving } from "@/lib/issues";
 import { explain, formatInstant } from "@/lib/messages";
-import { meQuery, useChange, workspaceQuery } from "@/lib/queries";
+import { issuesQuery, meQuery, useChange, workspaceQuery } from "@/lib/queries";
 
 export function GeneralSettings() {
   const { workspace } = useShell();
@@ -169,6 +170,7 @@ function DangerZone() {
     mutationFn: () => call(endpoints.deleteWorkspace, { workspaceId: workspace.id }, null),
     ...settle,
   });
+  const { data: { issues } = { issues: [] } } = useQuery(issuesQuery(workspace.id));
   const close = () => {
     setOpen(null);
   };
@@ -232,7 +234,7 @@ function DangerZone() {
         onOpenChange={close}
         icon={LogOut}
         title={`Leave ${workspace.name}?`}
-        body="You lose access right away. Threads that only you could read are deleted, and shared threads stay. Agents you shared stay with whoever has them. You need a new invitation to return."
+        body={`You lose access right away. Threads that only you could read are deleted, and shared threads stay. Agents you shared stay with whoever has them. You need a new invitation to return.${describeLeaving("You are", issues, me.user.id)}`}
         action="Leave workspace"
         mutation={leave}
         onDone={done}

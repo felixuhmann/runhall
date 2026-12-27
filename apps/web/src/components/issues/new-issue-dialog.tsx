@@ -1,0 +1,219 @@
+import { createIssueInput, endpoints, issueKey } from "@company/shared";
+import type { CreateIssueInput, Issue } from "@company/shared";
+import { Plus } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
+import { useNavigate } from "react-router";
+import { toast } from "sonner";
+import { PendingButton } from "@/components/buttons";
+import { ErrorText } from "@/components/feedback";
+import { FormField } from "@/components/form-field";
+import {
+  AssigneePicker,
+  DuePicker,
+  PriorityPicker,
+  StatusPicker,
+} from "@/components/issues/pickers";
+import { LeaveGuard } from "@/components/leave-guard";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
+import { call, codeOf } from "@/lib/api";
+import { issuePath } from "@/lib/issues";
+import { askToLeave, formDraft } from "@/lib/leaving";
+import { explain } from "@/lib/messages";
+import { useChange } from "@/lib/queries";
+import { useShell } from "@/hooks/use-shell";
+
+/** What a list already knows about an issue that is added in it. */
+export type IssueStart = Pick<CreateIssueInput, "status" | "assigneeId">;
+
+export function NewIssueDialog({ start, onClose }: { start: IssueStart; onClose: () => void }) {
+  return (
+    <Dialog
+      open
+      onOpenChange={() => {
+        askToLeave(onClose);
+      }}
+    >
+      <DialogContent className="max-h-svh overflow-y-auto sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>New issue</DialogTitle>
+          <DialogDescription className="sr-only">
+            It gets the next number. Everyone in this workspace sees it.
+          </DialogDescription>
+        </DialogHeader>
+        <NewIssueForm start={start} onClose={onClose} />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+const empty = { title: "", body: "" };
+
+/** Whether an earlier try, whose answer got lost, already made the issue as it is asked for now. */
+const isAsSent = (made: Issue, sent: CreateIssueInput) =>
+  made.title === sent.title &&
+  made.body === sent.body &&
+  made.status === sent.status &&
+  made.priority === sent.priority &&
+  (made.assignee?.userId ?? null) === sent.assigneeId &&
+  made.dueOn === sent.dueOn;
+
+function NewIssueForm({ start, onClose }: { start: IssueStart; onClose: () => void }) {
+  const { workspace } = useShell();
+  const navigate = useNavigate();
+  // The same for every try, so that sending again after a lost answer makes one.
+  const [id, setId] = useState(() => crypto.randomUUID());
+  const [text, setText] = useState(empty);
+  const [chosen, setChosen] = useState<Omit<CreateIssueInput, "id" | "title" | "body">>({
+    ...start,
+    priority: "none",
+    dueOn: null,
+  });
+  const [isAnother, setIsAnother] = useState(false);
+  const [problem, setProblem] = useState<{ title?: string; form?: string }>({});
+  const titleBox = useRef<HTMLInputElement>(null);
+  const switchId = useId();
+  const [draft] = useState(formDraft);
+  useEffect(() => {
+    draft.set(Boolean(text.title || text.body), [text.title, text.body].join("\n\n"));
+  }, [draft, text]);
+  const create = useChange(workspace.id, (input: CreateIssueInput) =>
+    call(endpoints.createIssue, { workspaceId: workspace.id }, input),
+  );
+
+  const finish = (made: Issue, sent: CreateIssueInput) => {
+    const key = issueKey(workspace.issuePrefix, made.number);
+    setId(crypto.randomUUID());
+    if (!isAsSent(made, sent)) {
+      setProblem({
+        form: `An earlier try already created ${key}, before you changed this. Create issue adds this one too.`,
+      });
+      return;
+    }
+    toast.success(`${key} created`, {
+      action: {
+        label: "Open",
+        onClick: () => void navigate(issuePath(workspace.id, made.number)),
+      },
+    });
+    setText(empty);
+    draft.set(false);
+    if (isAnother) {
+      titleBox.current?.focus();
+    } else {
+      onClose();
+    }
+  };
+  const submit = () => {
+    const input = createIssueInput.safeParse({ id, ...text, ...chosen });
+    if (!input.success) {
+      const [issue] = input.error.issues;
+      setProblem(
+        issue?.path[0] === "title" ? { title: issue.message } : { form: issue?.message ?? "" },
+      );
+      return;
+    }
+    setProblem({});
+    create.mutate(input.data, {
+      onSuccess: finish,
+      onError: (error) => {
+        if (codeOf(error) === "already_created") {
+          setId(crypto.randomUUID());
+          setProblem({
+            form: "An earlier try already created this issue, and it is in Trash now. Create issue adds it again.",
+          });
+        } else {
+          setProblem({ form: explain(error) });
+        }
+      },
+    });
+  };
+
+  return (
+    <form
+      noValidate
+      className="grid grid-cols-1 gap-6"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!create.isPending) {
+          submit();
+        }
+      }}
+    >
+      <LeaveGuard draft={draft} />
+      <FormField label="Title" error={problem.title}>
+        {(control) => (
+          <Input
+            {...control}
+            ref={titleBox}
+            value={text.title}
+            readOnly={create.isPending}
+            autoComplete="off"
+            onChange={({ target }) => {
+              setText({ ...text, title: target.value });
+            }}
+          />
+        )}
+      </FormField>
+      <FormField label="Description" hint="You can format it with Markdown.">
+        {(control) => (
+          <Textarea
+            {...control}
+            value={text.body}
+            readOnly={create.isPending}
+            className="max-h-96 min-h-32"
+            onChange={({ target }) => {
+              setText({ ...text, body: target.value });
+            }}
+          />
+        )}
+      </FormField>
+      <div className="flex flex-wrap gap-2">
+        <StatusPicker
+          value={chosen.status}
+          onChange={(status) => {
+            setChosen({ ...chosen, status });
+          }}
+        />
+        <PriorityPicker
+          value={chosen.priority}
+          onChange={(priority) => {
+            setChosen({ ...chosen, priority });
+          }}
+        />
+        <AssigneePicker
+          value={chosen.assigneeId}
+          onChange={(assigneeId) => {
+            setChosen({ ...chosen, assigneeId });
+          }}
+        />
+        <DuePicker
+          value={chosen.dueOn}
+          onChange={(dueOn) => {
+            setChosen({ ...chosen, dueOn });
+          }}
+        />
+      </div>
+      {problem.form ? <ErrorText>{problem.form}</ErrorText> : null}
+      <DialogFooter>
+        <div className="flex flex-1 items-center gap-2">
+          <Switch id={switchId} checked={isAnother} onCheckedChange={setIsAnother} />
+          <Label htmlFor={switchId}>Create another</Label>
+        </div>
+        <PendingButton icon={Plus} type="submit" pending={create.isPending}>
+          Create issue
+        </PendingButton>
+      </DialogFooter>
+    </form>
+  );
+}

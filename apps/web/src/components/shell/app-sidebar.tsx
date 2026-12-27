@@ -6,6 +6,7 @@ import {
   BookOpen,
   Bot,
   Check,
+  CircleDot,
   Cpu,
   Inbox,
   Package,
@@ -29,6 +30,7 @@ import { NewAgentDialog } from "@/components/new-agent-dialog";
 import { SearchMenu } from "@/components/search-menu";
 import { AreaRail, railItemClass } from "@/components/shell/area-rail";
 import { InboxPanel } from "@/components/shell/inbox-panel";
+import { IssuesPanel } from "@/components/shell/issues-panel";
 import { PageTree } from "@/components/shell/page-tree";
 import { PanelEdge } from "@/components/shell/panel-edge";
 import {
@@ -68,6 +70,7 @@ interface Props {
 
 const areas = [
   { id: "inbox", title: "Inbox", icon: Inbox, path: "inbox" },
+  { id: "issues", title: "Issues", icon: CircleDot, path: "issues" },
   { id: "brain", title: "Company brain", icon: BookOpen, path: "brain" },
   { id: "agents", title: "Agents", icon: Bot, path: "agents" },
   { id: "connections", title: "Connections", icon: Plug, path: "connections" },
@@ -80,7 +83,7 @@ const areaAt = (base: string, pathname: string) =>
 
 /** A rail with one icon per area, and next to it what the open area holds. */
 export function AppSidebar({ me, workspace, panel }: Props & { panel: Panel }) {
-  const { pathname } = useLocation();
+  const { pathname, search: params } = useLocation();
   const { setOpenMobile } = useSidebar();
   const navigate = useNavigate();
   const [isSearching, setIsSearching] = useState(false);
@@ -91,7 +94,7 @@ export function AppSidebar({ me, workspace, panel }: Props & { panel: Panel }) {
   useNotifier(me.user.id, workspace, inbox.data?.waiting);
   useEffect(() => {
     setOpenMobile(false);
-  }, [pathname, setOpenMobile]);
+  }, [pathname, params, setOpenMobile]);
   const search = () => {
     setOpenMobile(false);
     setIsSearching(true);
@@ -131,6 +134,7 @@ export function AppSidebar({ me, workspace, panel }: Props & { panel: Panel }) {
               ) : null}
             </SidebarHeader>
             {area.id === "inbox" ? <InboxPanel me={me} workspace={workspace} /> : null}
+            {area.id === "issues" ? <IssuesPanel me={me} workspace={workspace} /> : null}
             {area.id === "brain" ? <BrainPanel workspace={workspace} onSearch={search} /> : null}
             {area.id === "agents" ? <AgentsPanel workspace={workspace} /> : null}
             {area.id === "connections" ? <ConnectionsPanel workspace={workspace} /> : null}

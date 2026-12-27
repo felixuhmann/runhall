@@ -43,9 +43,10 @@ import {
 } from "@/components/ui/table";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api";
+import { describeLeaving } from "@/lib/issues";
 import { explain, explainInvite, roleName } from "@/lib/messages";
 import { filterPeople, peopleFilters } from "@/lib/people";
-import { peopleQuery, useChange } from "@/lib/queries";
+import { issuesQuery, peopleQuery, useChange } from "@/lib/queries";
 
 const show = parseAsStringLiteral(peopleFilters.map(({ value }) => value)).withDefault("all");
 
@@ -203,6 +204,7 @@ function MemberMenu({ member, isSelf }: { member: Member; isSelf: boolean }) {
     call(endpoints.transferOwnership, { workspaceId: workspace.id }, { userId }),
   );
   const remove = useChange(workspace.id, () => call(endpoints.removeMember, params, null));
+  const { data: { issues } = { issues: [] } } = useQuery(issuesQuery(workspace.id));
 
   const questions = {
     stepDown: {
@@ -224,7 +226,7 @@ function MemberMenu({ member, isSelf }: { member: Member; isSelf: boolean }) {
     remove: {
       icon: UserMinus,
       title: `Remove ${name}?`,
-      body: `${name} loses access to ${workspace.name} right away. Threads that only they could read are deleted, and shared threads stay. Agents they shared stay with whoever has them. You can invite them again later.`,
+      body: `${name} loses access to ${workspace.name} right away. Threads that only they could read are deleted, and shared threads stay. Agents they shared stay with whoever has them. You can invite them again later.${describeLeaving(`${name} is`, issues, userId)}`,
       action: "Remove member",
       mutation: remove,
       onDone: () => toast.success(`${name} was removed.`),

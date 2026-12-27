@@ -22,7 +22,6 @@ export const issuePriority = z.enum(["none", "urgent", "high", "medium", "low"])
 export type IssuePriority = z.infer<typeof issuePriority>;
 
 const OPEN: ReadonlySet<IssueStatus> = new Set(["backlog", "todo", "in_progress", "in_review"]);
-/** Someone still has to do something about it. */
 export const isOpen = (status: IssueStatus) => OPEN.has(status);
 
 /** A day and never a moment, such as 2027-01-05. PostgreSQL has no year 0. */
@@ -32,7 +31,6 @@ export const day = z.iso.date().refine((value) => !value.startsWith("0000"), "Ch
 export const issueKey = (prefix: string, number: number) => `${prefix}-${number}`;
 
 const issuePerson = z.object({ userId: id, name: z.string() });
-/** The short form, for lists. */
 export const issueSummary = z.object({
   id,
   number: z.int(),
@@ -46,7 +44,6 @@ export const issueSummary = z.object({
 export type IssueSummary = z.infer<typeof issueSummary>;
 
 const line = z.object({ by: author, at: instant });
-/** What happened to an issue, the oldest first. */
 export const issueActivity = z.discriminatedUnion("kind", [
   line.extend({ kind: z.literal("created") }),
   line.extend({ kind: z.literal("title"), from: z.string(), to: z.string() }),
@@ -103,7 +100,6 @@ export const issueList = z.object({
   /** Whether these are all there are, or only what changed. */
   all: z.boolean(),
   issues: z.array(issueSummary),
-  /** Those that went to Trash. */
   gone: z.array(id),
 });
 export type IssueList = z.infer<typeof issueList>;

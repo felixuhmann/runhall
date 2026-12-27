@@ -175,7 +175,9 @@ export const explainAdded = (error: unknown): string =>
 export function explainText(error: unknown, what: "page" | "issue"): string {
   switch (codeOf(error)) {
     case "not_found":
-      return `This ${what} is no longer available to you. Copy your text before you leave.`;
+      return what === "page"
+        ? "This page is no longer available to you. Copy your text before you leave."
+        : "Someone moved this issue to Trash. Restore it there to save your text, or copy it before you leave.";
     case "invalid":
       return "This was not saved. The text has characters that cannot be stored.";
     default:

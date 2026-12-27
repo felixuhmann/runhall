@@ -25,7 +25,6 @@ export const workEvent = z.discriminatedUnion("kind", [
 ]);
 export type WorkEvent = z.infer<typeof workEvent>;
 
-/** Those of whom the activity needs the name. */
 export function peopleIn({ kind, detail }: WorkEvent): Array<string> {
   if (kind === "assignee") {
     return [detail.from, detail.to].filter((id) => id !== null);

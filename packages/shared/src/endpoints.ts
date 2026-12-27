@@ -353,7 +353,6 @@ export const endpoints = {
     input: nothing,
     output: z.array(trashedIssue),
   },
-  /** One in Trash answers `not_found`. */
   issue: { method: "GET", path: issuePath, input: nothing, output: issue },
   /** Title and text, with the answers of `savePage`. */
   saveIssueText: {

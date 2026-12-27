@@ -1,7 +1,7 @@
 import { searchInput } from "@company/shared";
 import type { SearchResults } from "@company/shared";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Bot, FileText, Inbox, Plus, Settings, Trash2 } from "lucide-react";
+import { Bot, CircleDot, FileText, Inbox, Plus, Settings, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { AgentFace } from "@/components/names";
@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/command";
 import { agentsPath } from "@/lib/agents";
 import { conversationPath } from "@/lib/conversations";
+import { issuesPath } from "@/lib/issues";
 import { explain } from "@/lib/messages";
 import { useNewPage } from "@/lib/new-page";
 import { pagePath } from "@/lib/pages";
@@ -121,6 +122,7 @@ function SearchPanel({
   const goTo = (to: string) => () => void navigate(to);
   const screens = [
     { label: "Inbox", icon: Inbox, run: goTo(`${base}/inbox`) },
+    { label: "Issues", icon: CircleDot, run: goTo(issuesPath(workspaceId)) },
     { label: "Agents", icon: Bot, run: goTo(agentsPath(workspaceId)) },
     { label: "New page", icon: Plus, run: onNewPage },
     { label: "Trash", icon: Trash2, run: goTo(`${base}/brain/trash`) },
