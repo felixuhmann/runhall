@@ -1,6 +1,6 @@
 import type { Inbox } from "@company/shared";
 import { describe, expect, it } from "vite-plus/test";
-import { describeDecision, nextPath, pathsOf, wants } from "./inbox.ts";
+import { describeDecision, nextPath, pathsOf, wants, withoutSeen } from "./inbox.ts";
 
 const agent = { id: "a", name: "Finance", face: "🧮" };
 const thread = (id: string) => ({ id, agentId: "a", name: id });
@@ -77,4 +77,31 @@ it("says what a card wants without its title", () => {
   expect(wants({ agent, kind: "question" })).toBe("Finance asks you something");
   expect(wants({ agent, kind: "takeover" })).toBe("Finance asks you to take over");
   expect(wants({ agent, kind: "approval" })).toBe("Finance needs your permission");
+});
+
+const item = (at: string) => ({ kind: "flagged" as const, agent, line: "Ready", at });
+
+describe("the news after a thread was seen", () => {
+  const [old, late] = [item("2026-12-27T09:00:00.000Z"), item("2026-12-27T09:00:01.000Z")];
+  const both: Inbox = {
+    waiting: [],
+    news: [
+      { thread: thread("t1"), items: [late, old] },
+      { thread: thread("t2"), items: [old] },
+    ],
+  };
+
+  it("leave out what was seen, and keep what came later and what is in other threads", () => {
+    expect(withoutSeen(both, { t1: old.at }).news).toEqual([
+      { thread: thread("t1"), items: [late] },
+      { thread: thread("t2"), items: [old] },
+    ]);
+    expect(withoutSeen(both, { t1: late.at }).news).toEqual([
+      { thread: thread("t2"), items: [old] },
+    ]);
+  });
+
+  it("are all there again when nothing counts as seen", () => {
+    expect(withoutSeen(both, { t1: "" })).toEqual(both);
+  });
 });

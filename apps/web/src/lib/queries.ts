@@ -20,6 +20,8 @@ import {
 } from "@tanstack/react-query";
 import { call, codeOf, reasonOf, signIn, verifyEmail } from "./api.ts";
 import { mergeResponse } from "./ask.ts";
+import { withoutSeen } from "./inbox.ts";
+import type { Seen } from "./inbox.ts";
 import { mergeRequests } from "./requests.ts";
 
 const meKey = ["me"];
@@ -137,14 +139,37 @@ export const threadQuery = (workspaceId: string, conversationId: string) =>
     refetchInterval: 5000,
   });
 
+const seenKey = (workspaceId: string) => [...workspaceKey(workspaceId), "seen"];
+
 /** What waits for this person and what is new for them, also while they look at another window. */
 export const inboxQuery = (workspaceId: string) =>
   queryOptions({
     queryKey: [...threadsKey(workspaceId), "inbox"],
-    queryFn: ({ signal }) => call(endpoints.inbox, { workspaceId }, null, signal),
+    queryFn: async ({ client, signal }) => {
+      const loaded = await call(endpoints.inbox, { workspaceId }, null, signal);
+      return withoutSeen(loaded, client.getQueryData<Seen>(seenKey(workspaceId)) ?? {});
+    },
     refetchInterval: 5000,
     refetchIntervalInBackground: true,
   });
+
+/**
+ * Takes the news of a thread up to `through` out of the inbox, also out of a list that is still on
+ * its way. With an empty `through` the next list brings them back.
+ */
+export function markSeen(
+  client: QueryClient,
+  workspaceId: string,
+  conversationId: string,
+  through: string,
+) {
+  const seen = { ...client.getQueryData<Seen>(seenKey(workspaceId)), [conversationId]: through };
+  client.setQueryData<Seen>(seenKey(workspaceId), seen);
+  client.setQueryData(
+    inboxQuery(workspaceId).queryKey,
+    (inbox) => inbox && withoutSeen(inbox, seen),
+  );
+}
 
 /** One card, which stays after someone decided. An answer from before that never opens it again. */
 export const inboxRequestQuery = (workspaceId: string, requestId: string) =>

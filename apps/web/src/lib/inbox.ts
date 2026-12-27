@@ -29,6 +29,18 @@ export function nextPath(
   return after.find((it) => current.includes(it)) ?? current[0] ?? inboxPath(workspaceId);
 }
 
+/** Up to when this person has seen each thread, by its ID. */
+export type Seen = Record<string, string>;
+
+/** The inbox without news that this person has seen, for a list from before the server knew. */
+export const withoutSeen = ({ waiting, news }: Inbox, seen: Seen): Inbox => ({
+  waiting,
+  news: news.flatMap(({ thread, items }) => {
+    const fresh = items.filter(({ at }) => at > (seen[thread.id] ?? ""));
+    return fresh.length > 0 ? [{ thread, items: fresh }] : [];
+  }),
+});
+
 /** What a card wants, in words that never hold anything from a page. */
 export function wants({ agent, kind }: Pick<RequestCard, "agent" | "kind">) {
   switch (kind) {
