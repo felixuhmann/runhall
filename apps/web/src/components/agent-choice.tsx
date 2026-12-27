@@ -63,7 +63,7 @@ export function AgentChoice({
           }}
         >
           <SelectTrigger {...control} className="w-full">
-            <SelectValue placeholder="Choose an agent" />
+            <SelectValue className="min-w-0" placeholder="Choose an agent" />
           </SelectTrigger>
           <SelectContent alignItemWithTrigger={false}>
             {items.map((item) => (

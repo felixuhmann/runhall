@@ -439,4 +439,11 @@ test("an MCP server for one agent stays with it, from its settings and from Conn
   await confirm(ana, "Remove server");
   await expect(ana.getByText("Only this agent")).toHaveCount(0);
   await expect(ana.getByText("read · Changed or unavailable")).toBeVisible();
+
+  const long = "W".repeat(40);
+  await ana.setViewportSize({ width: 390, height: 844 });
+  await ana.goto((await make(ana, long, "private")) + "/settings/tools");
+  await ana.getByRole("button", { name: "Add MCP server" }).click();
+  await expect(who).toContainText(long);
+  expect(await dialog.evaluate((it) => it.scrollWidth - it.clientWidth)).toBe(0);
 });

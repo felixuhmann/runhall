@@ -164,7 +164,7 @@ export function ToolSignIn({ setup, close }: { setup: Setup; close: () => void }
           </>
         ) : (
           <form
-            className="grid gap-4"
+            className="grid grid-cols-1 gap-4"
             onSubmit={(event) => {
               event.preventDefault();
               // A skill can open this dialog from another form, including the message composer.
@@ -186,7 +186,10 @@ export function ToolSignIn({ setup, close }: { setup: Setup; close: () => void }
               });
             }}
           >
-            <fieldset className="grid min-w-0 gap-4" disabled={save.isPending}>
+            <fieldset
+              className="grid min-w-0 grid-cols-1 gap-4 wrap-anywhere"
+              disabled={save.isPending}
+            >
               {setup.kind === "server" ? (
                 <>
                   <AgentChoice value={agentId} onChange={setAgentId} />
