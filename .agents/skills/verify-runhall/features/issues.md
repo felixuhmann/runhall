@@ -52,7 +52,7 @@ set_property() { # person, property, choice
 - An address names an issue by its number alone. `Copy link` leaves out the view.
 - `1 of 11` and the arrows go away when an issue leaves the view it was opened from.
 - A closed issue keeps an assignee who left. Reopening it clears them.
-- An issue whose text cannot be saved does not go to Trash. When someone else moves it there, `Restore FOR-1` stands above the kept words.
+- An issue whose text cannot be saved does not go to Trash. When someone else moves it there, `Restore FOR-1` stands above the kept words, also when they were already in conflict. The conflict is back once the issue is.
 - The question before `Remove` and `Leave workspace` cannot be confirmed while it counts, and offers `Try again` when that fails.
 - Closing `New issue` with unsaved words asks first.
 - The text has no toolbar, Ask AI or `/page`. Select words or type `/` to format it.

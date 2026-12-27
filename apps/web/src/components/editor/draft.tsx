@@ -88,6 +88,7 @@ export function DraftNotice<Saved extends Version>({
   newest,
   what,
   path,
+  gone = null,
   whenGone,
 }: {
   draft: ReturnType<typeof useDraft<Saved>>;
@@ -95,9 +96,20 @@ export function DraftNotice<Saved extends Version>({
   what: "page" | "issue";
   /** Where the newer version is. */
   path: string;
-  /** What can still be done once nobody can open it any more. */
+  /** Why nobody can open it any more, once this window has read that. */
+  gone?: Error | null;
+  /** What can still be done then. */
   whenGone?: ReactNode;
 }) {
+  const problem = gone ?? (state.kind === "failed" ? state.error : null);
+  if (problem) {
+    return (
+      <div className="grid justify-items-start gap-2">
+        <ErrorText>{explainText(problem, what)}</ErrorText>
+        {codeOf(problem) === "not_found" ? whenGone : null}
+      </div>
+    );
+  }
   switch (state.kind) {
     case "conflict":
       return (
@@ -110,13 +122,6 @@ export function DraftNotice<Saved extends Version>({
       );
     case "refused":
       return <ErrorText>{state.reason}</ErrorText>;
-    case "failed":
-      return (
-        <div className="grid justify-items-start gap-2">
-          <ErrorText>{explainText(state.error, what)}</ErrorText>
-          {codeOf(state.error) === "not_found" ? whenGone : null}
-        </div>
-      );
     default:
       return null;
   }

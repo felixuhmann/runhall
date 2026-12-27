@@ -349,6 +349,37 @@ test("moving an issue to Trash saves its text first, or leaves it where it is", 
   await expect(textOf(mira)).toHaveText("2,000 euros");
 });
 
+test("a text in conflict can bring its issue back from Trash", async ({
+  team: { mira, ana, workspace },
+}) => {
+  const address = await seed(mira, workspace, { body: "We launch on May 4." });
+  const target = { workspaceId: workspaceIn(workspace), number: "1" };
+  const url = "**/issues/1/text";
+  await ana.goto(address);
+  await ana.route(url, (route) => route.abort());
+  await textOf(ana).fill("We launch on May 11.");
+  const alert = ana.getByRole("alert");
+  await expect(alert).toContainText("That did not work.");
+  await callApi(mira, endpoints.saveIssueText, target, {
+    title: "Fix the invoice",
+    body: "We launch in June.",
+    baseRevision: 1,
+  });
+  await ana.unroute(url);
+  await textOf(ana).press("ControlOrMeta+s");
+  await expect(alert).toContainText("Someone saved a newer version");
+
+  await callApi(mira, endpoints.trashIssue, target, null);
+  await expect(alert).toContainText("Someone moved this issue to Trash.");
+  await button(ana, "Restore FOR-1").click();
+  await expect(alert).toContainText("Someone saved a newer version");
+  await expect(textOf(ana)).toHaveText("We launch on May 11.");
+  await button(ana, "Save over version 2").click();
+  await expect(saved(ana)).toBeVisible();
+  await mira.goto(address);
+  await expect(textOf(mira)).toHaveText("We launch on May 11.");
+});
+
 test("a link to an issue works alone, from Trash and not from another workspace", async ({
   team: { mira, ana, workspace },
 }) => {

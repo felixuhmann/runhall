@@ -43,7 +43,8 @@ export function IssueScreen() {
   const [draftOf, setDraftOf] = useState<string | null>(null);
   // Text that is saved nowhere stays, so that its writer can still copy it.
   const isKept = draftOf === number && query.data !== undefined;
-  if (codeOf(query.error) === "not_found" && !isKept) {
+  const gone = codeOf(query.error) === "not_found" ? query.error : null;
+  if (gone && !isKept) {
     return <MissingIssue number={number} />;
   }
   return (
@@ -52,6 +53,7 @@ export function IssueScreen() {
         <IssueView
           key={issue.id}
           issue={issue}
+          gone={gone}
           onDraft={(isUnsaved) => {
             setDraftOf(isUnsaved ? number : null);
           }}
@@ -87,7 +89,15 @@ function MissingIssue({ number }: { number: string }) {
   );
 }
 
-function IssueView({ issue, onDraft }: { issue: Issue; onDraft: (isUnsaved: boolean) => void }) {
+function IssueView({
+  issue,
+  gone,
+  onDraft,
+}: {
+  issue: Issue;
+  gone: Error | null;
+  onDraft: (isUnsaved: boolean) => void;
+}) {
   const { workspace } = useShell();
   const chosen = useIssueView();
   const view = chosen === "trash" ? "active" : chosen;
@@ -132,7 +142,7 @@ function IssueView({ issue, onDraft }: { issue: Issue; onDraft: (isUnsaved: bool
             )}
           >
             <Suspense fallback={reading}>
-              <IssueEditor issue={issue} onDraft={onDraft} onState={setDraft} />
+              <IssueEditor issue={issue} gone={gone} onDraft={onDraft} onState={setDraft} />
             </Suspense>
           </Boundary>
         }

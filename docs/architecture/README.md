@@ -123,7 +123,7 @@ flowchart LR
 
 **Who leaves loses open issues only.** Removing someone clears them from every open issue, also in Trash, with a line in the activity that says why. A closed issue keeps the name. Opening it again clears it. The question before removing or leaving counts them when it opens, and nobody can go ahead before the number is known. Those in Trash are not in it. Assigning and removing take turns under the lock of the workspace.
 
-**Trash works as for pages.** An issue there leaves the lists and the counts at once. Its address says so and offers to restore it. Moving one there saves its text first, and it stays when that fails. After 30 days no query returns it, and the hourly job deletes it.
+**Trash works as for pages.** An issue there leaves the lists and the counts at once. Its address says so and offers to restore it. Moving one there saves its text first, and it stays when that fails. Whoever still has unsaved text in it can restore it from there. After 30 days no query returns it, and the hourly job deletes it.
 
 ## Search
 

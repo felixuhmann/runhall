@@ -13,11 +13,14 @@ import { IssueText } from "./issue-text.tsx";
 
 export default function IssueEditor({
   issue,
+  gone,
   onDraft,
   onState,
 }: {
   /** The newest version this window knows. */
   issue: Issue;
+  /** Why it can no longer be read, while there is still a draft of it. */
+  gone: Error | null;
   /** Tells whether something here is not saved. */
   onDraft: (isUnsaved: boolean) => void;
   onState: (draft: Pick<Autosave<Issue>, "state" | "flush">) => void;
@@ -42,6 +45,7 @@ export default function IssueEditor({
             newest={issue}
             what="issue"
             path={issuePath(workspace.id, issue.number)}
+            gone={gone}
             whenGone={
               <RestoreIssue
                 isSmall
