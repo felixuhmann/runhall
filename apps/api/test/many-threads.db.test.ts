@@ -48,7 +48,14 @@ it("lists, counts and searches thousands of threads, whatever the database last 
   await cloned(target, 1000);
   await organize(mira, target, { action: "wake" });
   await cloned(target, 3500);
-  await unrestricted((tx) => openCard(tx, target, at.agentId));
+  await unrestricted(async (tx) => {
+    await openCard(tx, target, at.agentId);
+    // Copies keep the time of the thread, and those with a card have to come first.
+    await tx.conversation.updateMany({
+      where: { workspaceId, id: target.conversationId },
+      data: { activeAt: new Date() },
+    });
+  });
   await cloned(target, 500);
   const counts = { active: 4001, snoozed: 1000, settled: 0 };
   const first = await listOf(mira, at, "active");
@@ -56,8 +63,7 @@ it("lists, counts and searches thousands of threads, whatever the database last 
   const second = await listOf(mira, at, "active", first.next);
   const ids = [...first.conversations, ...second.conversations].map(({ id }) => id);
   expect(new Set(ids).size).toBe(40);
-  // The newest copies have the cards.
-  expect(first.conversations.some(({ isWaiting }) => isWaiting)).toBe(true);
+  expect(first.conversations.every(({ isWaiting }) => isWaiting)).toBe(true);
   const settled = await listOf(mira, at, "settled");
   expect(settled).toEqual({ conversations: [], counts, next: null });
   const { threads } = await mira.ask(endpoints.search, { workspaceId }, { query: "paid" });
