@@ -31,7 +31,7 @@ import { AreaRail, railItemClass } from "@/components/shell/area-rail";
 import { ConversationList } from "@/components/shell/conversation-list";
 import { InboxPanel } from "@/components/shell/inbox-panel";
 import { PageTree } from "@/components/shell/page-tree";
-import { ResizeRail } from "@/components/shell/resize-rail";
+import { PanelEdge } from "@/components/shell/panel-edge";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -57,6 +57,7 @@ import {
 } from "@/components/ui/sidebar";
 import { agentPath, agentsPath } from "@/lib/agents";
 import { useNotifier } from "@/lib/notifications";
+import type { Panel } from "@/lib/panel";
 import { agentsQuery, inboxQuery } from "@/lib/queries";
 import { pluginsPath, skillsPath } from "@/lib/skills";
 
@@ -78,12 +79,7 @@ const areaAt = (base: string, pathname: string) =>
   areas[0];
 
 /** A rail with one icon per area, and next to it what the open area holds. */
-export function AppSidebar({
-  me,
-  workspace,
-  width,
-  onWidthChange,
-}: Props & { width: number; onWidthChange: (width: number) => void }) {
+export function AppSidebar({ me, workspace, panel }: Props & { panel: Panel }) {
   const { pathname } = useLocation();
   const { setOpenMobile } = useSidebar();
   const [isSearching, setIsSearching] = useState(false);
@@ -130,7 +126,7 @@ export function AppSidebar({
             {area.id === "settings" ? <SettingsPanel me={me} workspace={workspace} /> : null}
           </div>
         </div>
-        <ResizeRail width={width} onWidthChange={onWidthChange} />
+        <PanelEdge label="sidebar" side="left" panel={panel} />
       </Sidebar>
       {/* Outside, because on a phone the sidebar goes away when it closes. */}
       <SearchMenu workspaceId={workspace.id} isOpen={isSearching} onOpenChange={setIsSearching} />

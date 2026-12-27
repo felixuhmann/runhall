@@ -133,11 +133,11 @@
   }
 }
 
-/* While someone drags the edge of the sidebar it follows the pointer at once. */
-body[data-sidebar-resizing] {
+/* While someone drags the edge of a panel it follows the pointer at once. */
+body[data-panel-resizing] {
   cursor: ew-resize;
   user-select: none;
 }
-body[data-sidebar-resizing] :is([data-slot="sidebar-gap"], [data-slot="sidebar-container"]) {
+body[data-panel-resizing] :is([data-slot="sidebar-gap"], [data-slot="sidebar-container"]) {
   transition: none;
 }

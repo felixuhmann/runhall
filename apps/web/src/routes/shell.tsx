@@ -11,8 +11,8 @@ import { KeptText } from "@/components/kept-text";
 import { Screen } from "@/components/screen";
 import { AppSidebar } from "@/components/shell/app-sidebar";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
+import { SIDEBAR, usePanel } from "@/lib/panel";
 import { dropWorkspaces, workspaceQuery } from "@/lib/queries";
-import { useSidebarWidth } from "@/lib/sidebar-width";
 
 interface ShellContext {
   me: Me;
@@ -50,7 +50,7 @@ function Shell({ me, workspaceId }: { me: Me; workspaceId: string }) {
   const client = useQueryClient();
   const { pathname } = useLocation();
   const query = useQuery(workspaceQuery(workspaceId));
-  const [width, setWidth] = useSidebarWidth();
+  const panel = usePanel(SIDEBAR);
 
   useEffect(() => {
     dropWorkspaces(client, workspaceId);
@@ -73,10 +73,11 @@ function Shell({ me, workspaceId }: { me: Me; workspaceId: string }) {
     >
       {(workspace) => (
         <SidebarProvider
-          defaultOpen={!document.cookie.includes("sidebar_state=false")}
-          style={{ "--sidebar-width": `${width}px`, "--sidebar-width-icon": "3.5rem" }}
+          open={panel.isOpen}
+          onOpenChange={panel.setIsOpen}
+          style={{ "--sidebar-width": `${panel.width}px`, "--sidebar-width-icon": "3.5rem" }}
         >
-          <AppSidebar me={me} workspace={workspace} width={width} onWidthChange={setWidth} />
+          <AppSidebar me={me} workspace={workspace} panel={panel} />
           <SidebarInset className="h-svh min-w-0 overflow-hidden md:h-[calc(100svh-1rem)] md:border md:border-sidebar-border md:peer-data-[state=expanded]:border-l-0 md:peer-data-[variant=inset]:shadow-none md:peer-data-[variant=inset]:peer-data-[state=expanded]:rounded-l-none">
             {/* If a screen breaks, everything around it stays. */}
             <Boundary
