@@ -2,7 +2,7 @@ import { endpoints } from "@company/shared";
 import type { ToolRule } from "@company/shared";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { allow, calls, cards, jay, onlyCard, owner, team as teamWithCards } from "./cards.ts";
-import { DAY, read, say, stored, unrestricted, untilRun } from "./harness.ts";
+import { DAY, read, say, stored, unrestricted, untilBlocked, untilRun } from "./harness.ts";
 import type { Target } from "./harness.ts";
 import { HOUR, inTime, organize, pass, threadOf } from "./threads.ts";
 
@@ -272,3 +272,61 @@ describe.concurrent("words of an agent", () => {
     });
   });
 });
+
+it("lets an agent write into its paused task while a person continues that task", async () => {
+  const { workspaceId, finance, ask } = await team();
+  const pausing = Array.from({ length: 4 }, (_, index) => ({
+    title: `Part ${index}`,
+    task: "Task Pause here",
+    agentId: finance,
+  }));
+  const nested = calls({ name: "delegate", input: { tasks: pausing } });
+  // The IDs are random. Only a task with a smaller one than its caller would lock in another order.
+  const untilSmaller = async () => {
+    for (;;) {
+      const top = await ask(
+        calls({ name: "delegate", input: { tasks: [{ title: "Middle", task: nested }] } }),
+      );
+      const middle = await vi.waitFor(
+        async () => {
+          const [row] = (await read(owner, top)).tasks;
+          expect(row).toMatchObject({ state: "waiting", reason: "model_failed" });
+          const conversationId = row?.conversationId ?? "";
+          const { tasks } = await read(owner, { workspaceId, conversationId });
+          expect(tasks.map(({ state }) => state)).toEqual(pausing.map(() => "waiting"));
+          return { conversationId, taskId: row?.id ?? "", below: tasks };
+        },
+        { timeout: 20_000, interval: 100 },
+      );
+      const leaf = middle.below.find(({ conversationId: id }) => id && id < middle.conversationId);
+      if (leaf?.conversationId) {
+        return { top, middle, leaf: leaf.conversationId };
+      }
+    }
+  };
+  const { top, middle, leaf } = await untilSmaller();
+  const between = { workspaceId, conversationId: middle.conversationId };
+  const [continuing] = await unrestricted(async (tx) => {
+    await tx.$queryRaw`SELECT 1 FROM "run" WHERE "conversation_id" = ${leaf}::uuid FOR UPDATE`;
+    await say(owner, between, calls(write(leaf, "Look at May.", true)));
+    await untilBlocked(tx);
+    const pressed = owner.call(endpoints.continueTask, { ...top, taskId: middle.taskId }, null);
+    await untilBlocked(tx, 2);
+    return [pressed];
+  });
+  expect((await continuing)?.status).toBe(200);
+  await untilRun(owner, { workspaceId, conversationId: leaf }, "complete");
+  // The results of the tasks start more runs.
+  const { runs, log } = await vi.waitFor(
+    async () => {
+      const all = await stored(workspaceId);
+      expect(all.runs.filter(({ status }) => /queued|running/u.test(status))).toEqual([]);
+      return all;
+    },
+    { timeout: 20_000, interval: 100 },
+  );
+  // After a deadlock another worker would take the run over and hide it.
+  const own = runs.filter(({ conversationId }) => conversationId === middle.conversationId);
+  expect(own.map(({ claim }) => claim)).toEqual(own.map(() => 1));
+  expect(log.filter(({ kind }) => kind === "continued")).toHaveLength(pausing.length);
+}, 60_000);
