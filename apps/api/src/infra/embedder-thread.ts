@@ -5,8 +5,11 @@ import { Tokenizer } from "@huggingface/tokenizers";
 import { InferenceSession, Tensor } from "onnxruntime-node";
 import { z } from "zod";
 
-/** Passages are far shorter. Only 900 rare characters could come near it. */
-const MOST_TOKENS = 1024;
+/**
+ * Passages of words are shorter. Those full of digits have a token for each and would take four times
+ * as long. What is cut off there is still found by its words.
+ */
+const MOST_TOKENS = 512;
 /**
  * Leaves processors to PostgreSQL and to other work. More threads gave little. They wait for work
  * without keeping a processor busy.

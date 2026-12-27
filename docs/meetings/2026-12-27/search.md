@@ -63,7 +63,7 @@ The instructions used to say that search matches words, so models joined many wo
 
 GPT-6.3 Astra reviewed the first version. Fixed: a passage that the model cannot read no longer stops the others, numbers and dates come first as written, quoted words match only as written and in their order, a failed first download no longer leaves PostgreSQL with an unknown password, forgotten spellings leave the list of words, a new name for a thread sends only its first message to the model again, and the model has a thread of its own. Before that, twenty long queries at the same moment kept other requests waiting up to 150 ms. Now it is about 1 ms, also while the worker reads.
 
-The tests of the whole product found one more: renaming a thread while the worker saved meanings for it could end in a deadlock. The worker now skips what someone is changing and comes back to it.
+The tests of the whole product found one more: renaming a thread while the worker saved meanings for it could end in a deadlock. So could deleting an agent with its threads. The worker now skips what someone is changing and comes back to it, and it never waits for a workspace while it has locked a passage.
 
 Left as it is:
 

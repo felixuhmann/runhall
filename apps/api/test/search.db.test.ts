@@ -64,12 +64,12 @@ it("finds a page by what it says once the worker has read it, and by its words a
   for (const query of [PARAPHRASE, "Wie viele Urlaubstage habe ich?", "vacaton", "vaca"]) {
     await expect(pagesFor(mira, workspaceId, query)).resolves.toEqual(["Time off"]);
   }
-  await save(workspaceId, page, { body: "The bakery bakes rye bread on Friday." });
+  await save(workspaceId, page, { title: "Bakery", body: "It bakes rye bread on Friday." });
   // Nothing of the old text is left, not even before the worker has read the new one.
   for (const query of ["vacation", "vacaton", PARAPHRASE]) {
     await expect(pagesFor(mira, workspaceId, query)).resolves.toEqual([]);
   }
-  await expect(pagesFor(mira, workspaceId, "rye")).resolves.toEqual(["Time off"]);
+  await expect(pagesFor(mira, workspaceId, "rye")).resolves.toEqual(["Bakery"]);
 });
 
 it("follows a new title, Trash, a return and the end of a page at once", async () => {

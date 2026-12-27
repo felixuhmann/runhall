@@ -121,7 +121,7 @@ BEGIN
   DELETE FROM public."passage" p WHERE p.workspace_id = NEW.workspace_id
     AND p.conversation_id = NEW.conversation_id AND p.position = NEW.position;
   INSERT INTO public."passage" (workspace_id, conversation_id, position, heading, text)
-    SELECT NEW.workspace_id, NEW.conversation_id, NEW.position,
+    SELECT DISTINCT NEW.workspace_id, NEW.conversation_id, NEW.position,
       public.thread_heading(NEW.workspace_id, NEW.conversation_id), part
     FROM public.passages_in(left(NEW.words, 100000)) part;
   RETURN NULL;
@@ -146,7 +146,7 @@ INSERT INTO "passage" (workspace_id, page_id, heading, text)
   FROM "page" p JOIN "page_revision" r ON r.workspace_id = p.workspace_id AND r.page_id = p.id AND r.number = p.revision,
     passages_in(r.body) part;
 INSERT INTO "passage" (workspace_id, conversation_id, position, heading, text)
-  SELECT e.workspace_id, e.conversation_id, e.position, thread_heading(e.workspace_id, e.conversation_id), part
+  SELECT DISTINCT e.workspace_id, e.conversation_id, e.position, thread_heading(e.workspace_id, e.conversation_id), part
   FROM "event" e, passages_in(left(e.words, 100000)) part WHERE e.words <> '' OR e.position = 1;
 
 DROP FUNCTION events_with(tsquery);
@@ -177,21 +177,21 @@ CREATE FUNCTION unread_passages(most integer) RETURNS TABLE (id uuid, written te
     SELECT p.id, p.heading || E'\n' || p.text FROM public."passage" p WHERE p.meaning IS NULL LIMIT most;
   END;
 -- What changed since then has another ID and waits for its own turn. So does what someone changes at
--- this moment, because waiting for one passage with the lock of another could end in a deadlock.
+-- this moment. The words come first, because they wait for whoever has locked the workspace, and that
+-- one may need these passages. So this never waits with the lock of a passage.
 CREATE FUNCTION keep_meanings(ids uuid[], meanings public.halfvec[]) RETURNS void
   LANGUAGE sql SECURITY DEFINER SET search_path = '' AS $$
+    INSERT INTO public."word" (workspace_id, word)
+      SELECT DISTINCT p.workspace_id, l.lexeme
+      FROM public."passage" p, unnest(to_tsvector('pg_catalog.simple', translate(p.heading || ' ' || p.text, '/', ' '))) l
+      WHERE p.id = ANY(ids) AND p.meaning IS NULL AND l.lexeme ~ '^[[:alpha:]]{4,40}$'
+      ON CONFLICT DO NOTHING;
     WITH free AS MATERIALIZED (
       SELECT p.workspace_id, p.id, m.meaning FROM public."passage" p JOIN unnest(ids, meanings) m(id, meaning) ON p.id = m.id
       WHERE p.meaning IS NULL FOR UPDATE OF p SKIP LOCKED
-    ), kept AS (
-      UPDATE public."passage" p SET meaning = free.meaning FROM free
-      WHERE p.workspace_id = free.workspace_id AND p.id = free.id RETURNING p.workspace_id, p.heading, p.text
     )
-    INSERT INTO public."word" (workspace_id, word)
-      SELECT DISTINCT kept.workspace_id, l.lexeme
-      FROM kept, unnest(to_tsvector('pg_catalog.simple', translate(kept.heading || ' ' || kept.text, '/', ' '))) l
-      WHERE l.lexeme ~ '^[[:alpha:]]{4,40}$'
-      ON CONFLICT DO NOTHING
+    UPDATE public."passage" p SET meaning = free.meaning FROM free
+      WHERE p.workspace_id = free.workspace_id AND p.id = free.id;
   $$;
 -- Forgets the words that no passage has any more.
 CREATE FUNCTION purge_words() RETURNS void
