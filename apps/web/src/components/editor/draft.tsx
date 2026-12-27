@@ -8,7 +8,6 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Autosave } from "@/lib/autosave";
 import { explainText, formatInstant } from "@/lib/messages";
-import { NEW_PAGE_TITLE } from "@/lib/pages";
 import type { TextHandle } from "./text-editor.tsx";
 
 /** Where someone writes: in the title, or at a place in the text. */
@@ -78,18 +77,18 @@ export function useDraft<Saved extends Version>({
       setStart({ text: newest, caret: null });
     }
   };
-  return { handle, autosave, state, start, newest, discard };
+  return { handle, autosave, state, start, discard };
 }
 
 /** Why the last try was not saved, and what can be done about it. */
-export function DraftNotice({
-  draft: { autosave, state, newest, discard },
+export function DraftNotice<Saved extends Version>({
+  draft: { autosave, state, discard },
+  newest,
   what,
   path,
 }: {
-  draft: Pick<ReturnType<typeof useDraft>, "state" | "newest" | "discard"> & {
-    autosave: Pick<Autosave<Version>, "revision" | "overwrite">;
-  };
+  draft: ReturnType<typeof useDraft<Saved>>;
+  newest: Saved;
   what: "page" | "issue";
   /** Where the newer version is. */
   path: string;
@@ -171,7 +170,13 @@ function Conflict({
 }
 
 /** A title and a text to write in. Later changes to `start` do nothing. */
-export function useTitleAndText(ref: Ref<DraftHandle>, start: PageTextInput, caret: Caret | null) {
+export function useTitleAndText(
+  ref: Ref<DraftHandle>,
+  start: PageTextInput,
+  caret: Caret | null,
+  /** Its title only stands in for one, so what someone types replaces it. */
+  isUntitled = false,
+) {
   const [title, setTitle] = useState(start.title);
   const titleBox = useRef<HTMLTextAreaElement>(null);
   const text = useRef<TextHandle>(null);
@@ -189,7 +194,7 @@ export function useTitleAndText(ref: Ref<DraftHandle>, start: PageTextInput, car
       // back to its button. This must come after that.
       queueMicrotask(() => {
         titleBox.current?.focus();
-        if (start.title === NEW_PAGE_TITLE) {
+        if (isUntitled) {
           titleBox.current?.select();
         }
       });

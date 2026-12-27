@@ -1,22 +1,19 @@
-import { getSchema } from "@tiptap/core";
 import type { PageTextInput } from "@company/shared";
 import { useState } from "react";
 import type { ReactNode, Ref } from "react";
 import { PageRelations } from "@/components/page-relations";
 import { Screen } from "@/components/screen";
 import { useShell } from "@/hooks/use-shell";
+import { NEW_PAGE_TITLE } from "@/lib/pages";
 import type { Controls, Panel } from "./commands.ts";
 import { useTitleAndText } from "./draft.tsx";
 import type { Caret, DraftHandle } from "./draft.tsx";
-import { readMarkdown } from "./markdown.ts";
 import { PlainText } from "./plain-text.tsx";
 import { RichText } from "./rich-text.tsx";
-import { schemaExtensions } from "./schema.ts";
+import { canFormat } from "./text-editor.tsx";
 import { TitleBox } from "./title-box.tsx";
 import { useView } from "./view.ts";
 import "./editor.css";
-
-const schema = getSchema(schemaExtensions);
 
 /** A page someone writes in place: its title, its text and the tools for both. */
 export function DocumentEditor({
@@ -50,9 +47,14 @@ export function DocumentEditor({
   const { workspace } = useShell();
   const { view, change } = useView();
   const [panel, setPanel] = useState<Panel | null>(null);
-  const [canFormat] = useState(() => readMarkdown(schema, start.body) !== null);
+  const [isFormatted] = useState(() => canFormat(start.body));
   const [tools, setTools] = useState<HTMLElement | null>(null);
-  const { title, setTitle, titleBox, text } = useTitleAndText(ref, start, caret);
+  const { title, setTitle, titleBox, text } = useTitleAndText(
+    ref,
+    start,
+    caret,
+    start.title === NEW_PAGE_TITLE,
+  );
 
   const controls: Controls = { view, changeView: change, open: setPanel };
   return (
@@ -67,6 +69,7 @@ export function DocumentEditor({
         <TitleBox
           ref={titleBox}
           value={title}
+          placeholder={NEW_PAGE_TITLE}
           onChange={(next) => {
             setTitle(next);
             onEdit();
@@ -76,7 +79,7 @@ export function DocumentEditor({
         <p className="text-sm text-muted-foreground wrap-anywhere">{description}</p>
       </div>
       {notice}
-      {canFormat ? (
+      {isFormatted ? (
         <RichText
           ref={text}
           start={start.body}

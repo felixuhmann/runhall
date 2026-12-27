@@ -70,7 +70,7 @@ export function RichText({
   const { create } = useNewPage(workspace.id);
   const toolbar = useRef<HTMLDivElement>(null);
 
-  const { editor, openLink } = useTextEditor({ ref, start, extensions, onEdit });
+  const { editor, openLink, openLinkAtCaret } = useTextEditor({ ref, start, extensions, onEdit });
   const addPage = () => {
     create(pageId, (id) => {
       editor.chain().focus().insertContent(pageLink(id)).run();
@@ -109,15 +109,7 @@ export function RichText({
           return true;
         },
       }),
-      "Alt-Enter": () => {
-        const href: unknown =
-          editor.getAttributes("link").href ?? editor.getAttributes("image").src;
-        if (typeof href !== "string" || !editor.view.hasFocus()) {
-          return false;
-        }
-        openLink(href);
-        return true;
-      },
+      "Alt-Enter": openLinkAtCaret,
       "Alt-F10": () => {
         toolbar.current?.querySelector<HTMLElement>("button:enabled")?.focus();
         return true;

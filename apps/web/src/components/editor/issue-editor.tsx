@@ -36,7 +36,12 @@ export default function IssueEditor({
         start={start.text}
         caret={start.caret}
         notice={
-          <DraftNotice draft={draft} what="issue" path={issuePath(workspace.id, issue.number)} />
+          <DraftNotice
+            draft={draft}
+            newest={issue}
+            what="issue"
+            path={issuePath(workspace.id, issue.number)}
+          />
         }
         onEdit={autosave.touch}
         onSave={() => void autosave.flush()}

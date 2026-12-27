@@ -1,4 +1,3 @@
-import { getSchema } from "@tiptap/core";
 import type { PageTextInput } from "@company/shared";
 import { keydownHandler } from "@tiptap/pm/keymap";
 import { EditorContent } from "@tiptap/react";
@@ -10,17 +9,13 @@ import type { Panel, TextSession } from "./commands.ts";
 import { useTitleAndText } from "./draft.tsx";
 import type { Caret, DraftHandle } from "./draft.tsx";
 import { LinkCard, LinkDialog } from "./links.tsx";
-import { readMarkdown } from "./markdown.ts";
 import { ImageDialog, TableDialog } from "./panels.tsx";
 import { PlainText } from "./plain-text.tsx";
-import { schemaExtensions } from "./schema.ts";
 import { SlashMenu } from "./slash.tsx";
-import { useTextEditor } from "./text-editor.tsx";
+import { canFormat, useTextEditor } from "./text-editor.tsx";
 import type { TextHandle } from "./text-editor.tsx";
 import { TitleBox } from "./title-box.tsx";
 import "./editor.css";
-
-const schema = getSchema(schemaExtensions);
 
 export function IssueText({
   ref,
@@ -39,7 +34,7 @@ export function IssueText({
   onEdit: () => void;
   onSave: () => void;
 }) {
-  const [canFormat] = useState(() => readMarkdown(schema, start.body) !== null);
+  const [isFormatted] = useState(() => canFormat(start.body));
   const { title, setTitle, titleBox, text } = useTitleAndText(ref, start, caret);
   const shared = { ref: text, start: start.body, onEdit };
   return (
@@ -58,6 +53,7 @@ export function IssueText({
         <TitleBox
           ref={titleBox}
           value={title}
+          placeholder="Title"
           onChange={(next) => {
             setTitle(next);
             onEdit();
@@ -66,7 +62,7 @@ export function IssueText({
         />
       </div>
       {notice}
-      {canFormat ? <FormattedText {...shared} /> : <PlainText {...shared} />}
+      {isFormatted ? <FormattedText {...shared} /> : <PlainText {...shared} />}
     </div>
   );
 }
@@ -83,7 +79,12 @@ function FormattedText({
   onEdit: () => void;
 }) {
   const [panel, setPanel] = useState<Panel | null>(null);
-  const { editor, openLink } = useTextEditor({ ref, start, extensions: NO_EXTENSIONS, onEdit });
+  const { editor, openLink, openLinkAtCaret } = useTextEditor({
+    ref,
+    start,
+    extensions: NO_EXTENSIONS,
+    onEdit,
+  });
   const session: TextSession = { editor, open: setPanel };
   const dialog = {
     session,
@@ -96,13 +97,7 @@ function FormattedText({
       setPanel("link");
       return true;
     },
-    "Alt-Enter": () => {
-      const href: unknown = editor.getAttributes("link").href ?? editor.getAttributes("image").src;
-      if (typeof href === "string") {
-        openLink(href);
-      }
-      return typeof href === "string";
-    },
+    "Alt-Enter": openLinkAtCaret,
   });
   return (
     <>

@@ -1,3 +1,4 @@
+import { getSchema } from "@tiptap/core";
 import type { AnyExtension } from "@tiptap/core";
 import { Placeholder, Selection } from "@tiptap/extensions";
 import { ReactNodeViewRenderer, useEditor } from "@tiptap/react";
@@ -39,6 +40,10 @@ const shared = [
     },
   }),
 ];
+
+const schema = getSchema(schemaExtensions);
+/** Whether the editor can show this Markdown. Otherwise it is edited as plain text. */
+export const canFormat = (body: string) => readMarkdown(schema, body) !== null;
 
 export interface TextHandle {
   read: () => string;
@@ -128,5 +133,15 @@ export function useTextEditor({
     [editor, start],
   );
 
-  return { editor, openLink };
+  /** Follows the link or the image where someone writes. Returns whether there is one. */
+  const openLinkAtCaret = () => {
+    const href: unknown = editor.getAttributes("link").href ?? editor.getAttributes("image").src;
+    if (typeof href !== "string" || !editor.view.hasFocus()) {
+      return false;
+    }
+    openLink(href);
+    return true;
+  };
+
+  return { editor, openLink, openLinkAtCaret };
 }

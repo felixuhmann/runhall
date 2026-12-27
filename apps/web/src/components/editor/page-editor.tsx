@@ -59,7 +59,14 @@ export default function PageEditor({
             {actions(<EditorItems controls={controls} />)}
           </>
         )}
-        notice={<DraftNotice draft={draft} what="page" path={pagePath(workspace.id, page.id)} />}
+        notice={
+          <DraftNotice
+            draft={draft}
+            newest={page}
+            what="page"
+            path={pagePath(workspace.id, page.id)}
+          />
+        }
         onEdit={autosave.touch}
         onSave={() => void autosave.flush()}
       />
