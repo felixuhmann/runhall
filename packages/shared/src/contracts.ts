@@ -514,6 +514,8 @@ export const conversationEvent = z.discriminatedUnion("kind", [
   }),
   /** A call that changes something has ended. Null when the change shows elsewhere or not at all. */
   z.object({ position, kind: z.literal("result"), change: change.nullable() }),
+  /** A person decided about a card. */
+  z.object({ position, kind: z.literal("decided"), runId: id, requestId: id }),
   z.object({
     position,
     kind: z.literal("question"),
@@ -549,6 +551,8 @@ export const conversationEvent = z.discriminatedUnion("kind", [
 export const runStatus = z.enum(["queued", "running", "complete", "stopped", "paused"]);
 export const isUnderWay = (status: z.infer<typeof runStatus>) =>
   status === "queued" || status === "running";
+/** A thread can wait for its next run, or for a person who decides about a card. */
+export const waitReason = z.enum([...pauseReason.options, "request"]);
 /** The work on one question. */
 export const run = z.object({
   id,
@@ -572,7 +576,7 @@ export const task = z.object({
   agent: namedAgent,
   conversationId: id.nullable(),
   state: z.enum(["working", "waiting", "complete", "stopped"]),
-  reason: z.union([pauseReason, z.literal("deleted")]).nullable(),
+  reason: z.union([waitReason, z.literal("deleted")]).nullable(),
   waitingOn: namedAgent.nullable(),
   since: instant,
   endedAt: instant.nullable(),
@@ -589,8 +593,120 @@ export const task = z.object({
 });
 export type Task = z.infer<typeof task>;
 
+export const allowance = z.enum(["once", "thread", "always"]);
+/**
+ * Something an agent waits for a person with. What it asks or wants to do is `requestContent`, which
+ * never changes. The first decision counts, and everyone sees whose it was.
+ */
+export const requestCard = z.object({
+  id,
+  kind: z.enum(["question", "approval"]),
+  /** The thread whose agent asked. */
+  conversationId: id,
+  /**
+   * That thread and those it works for, as far as the caller can open them. In each, the card stands
+   * under the step that asked or handed over the work.
+   */
+  threads: z.array(z.object({ conversationId: id, step: position })),
+  agent: namedAgent,
+  /** How the settings of the agent call what it wants to do. */
+  tool: z.string(),
+  title: z.string(),
+  /** The person the agent wants to hear from. Anyone in the thread can answer. */
+  asked: z.string().nullable(),
+  since: instant,
+  state: z.enum(["open", "answered", "allowed", "declined", "closed"]),
+  /** Null while it is open, and when a message or Stop closed it. */
+  by: z.object({ userId: id, name: z.string() }).nullable(),
+  at: instant.nullable(),
+  answers: z.array(z.string()).nullable(),
+  allowance: allowance.nullable(),
+  /** Whether what someone allowed for the thread or always still holds. */
+  isStillAllowed: z.boolean(),
+  /** Whether the caller can allow it always, which needs the right to use the agent. */
+  canAllowAlways: z.boolean(),
+  /** Whether a public agent asks, so that Always holds for everyone. */
+  isPublic: z.boolean(),
+  reason: z.string().nullable(),
+  /** What the agent got back from the allowed call, and whether that changed anything. */
+  result: z.string().nullable(),
+  isDone: z.boolean().nullable(),
+});
+export type RequestCard = z.infer<typeof requestCard>;
+
+/** The names of the people and roles that can read a page, or null for everyone. */
+const askedQuestion = z.object({ question: z.string(), choices: z.array(z.string()) });
+/** Everything the call will do, whole and in words for people. */
+export const requestContent = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("questions"), questions: z.array(askedQuestion) }),
+  z.object({
+    kind: z.literal("edits"),
+    page: z.object({ id, title: z.string() }),
+    /** Each `new` takes the place of its `old`. An empty `old` adds to the end. */
+    edits: z.array(z.object({ old: z.string(), new: z.string() })),
+    readers: readerNames,
+  }),
+  z.object({
+    kind: z.literal("page"),
+    title: z.string(),
+    body: z.string(),
+    /** The title of the page it goes below. */
+    parent: z.string().nullable(),
+    readers: readerNames,
+  }),
+  z.object({
+    kind: z.literal("fields"),
+    fields: z.array(z.object({ name: z.string(), value: z.string() })),
+  }),
+]);
+export type RequestContent = z.infer<typeof requestContent>;
+
+const allow = z.literal("allow");
+/** One answer for each question, in their order. A card takes one kind of decision. */
+export const decideInput = z.discriminatedUnion("decision", [
+  z.object({
+    decision: z.literal("answer"),
+    answers: z.array(words("Answer every question.")).min(1).max(4),
+  }),
+  z.discriminatedUnion("allowance", [
+    z.object({ decision: allow, allowance: allowance.exclude(["thread"]) }),
+    /** Holds in this thread and in the tasks below it. */
+    z.object({ decision: allow, allowance: allowance.extract(["thread"]), conversationId: id }),
+  ]),
+  z.object({ decision: z.literal("decline"), reason: words("Enter a reason.").nullable() }),
+]);
+export type DecideInput = z.infer<typeof decideInput>;
+
+export const toolRule = z.enum(["on", "ask", "off"]);
+export type ToolRule = z.infer<typeof toolRule>;
+/** A tool of an agent that people can change. */
+export const agentTool = z.object({
+  tool: z.string(),
+  title: z.string(),
+  about: z.string(),
+  rule: toolRule,
+  /** Reading never asks. */
+  choices: z.array(toolRule),
+  /** Who chose the rule, or null while nobody has. */
+  set: z.object({ by: z.string(), at: instant }).nullable(),
+  /** What people allowed on a card and nobody took back, oldest first. Only while it asks. */
+  grants: z.array(
+    z.object({
+      by: z.string(),
+      at: instant,
+      /** For themselves, for one thread and its tasks, or for everyone who uses the agent. */
+      scope: z.enum(["person", "thread", "everyone"]),
+    }),
+  ),
+});
+export type AgentTool = z.infer<typeof agentTool>;
+/** `base` is the rule the person saw. Choosing Ask also takes back what anyone allowed. */
+export const setAgentToolInput = z.object({ rule: toolRule, base: toolRule });
+
 export const conversation = z.object({
   tasks: z.array(task),
+  /** Its own and those of tasks that began here, oldest first. */
+  requests: z.array(requestCard),
   id,
   /** Null for a thread with Ask. */
   agent: namedAgent.nullable(),
@@ -600,7 +716,7 @@ export const conversation = z.object({
   names: z.record(id, z.string()),
   /** Null once its model was removed. The next follow-up or Continue then needs another one. */
   model: askModel.nullable(),
-  /** Each `question` begins the events of the next run. */
+  /** A `question`, or `results` or `decided` of a new run, begins the events of the next run. */
   events: z.array(conversationEvent),
   /** The runs of earlier questions, oldest first. They are complete or stopped. */
   earlier: z.array(run),
@@ -625,6 +741,8 @@ export const conversationList = z.object({
       starter: z.string(),
       isYours: z.boolean(),
       status: runStatus,
+      /** Whether a card in it waits for a person. */
+      isWaiting: z.boolean(),
       /** When something last happened in it. */
       at: instant,
     }),
@@ -636,6 +754,8 @@ export const conversationList = z.object({
 /** What each lookup of one step gave the model, or one change, as Markdown, in the order of the lookups. */
 export const stepResults = z.object({ results: z.array(z.string()) });
 
+export type WaitReason = z.infer<typeof waitReason>;
+export type Allowance = z.infer<typeof allowance>;
 export type AgentInput = z.infer<typeof agentInput>;
 export type AgentRoles = z.infer<typeof agentRoles>;
 export type SetAgentRolesInput = z.infer<typeof setAgentRolesInput>;

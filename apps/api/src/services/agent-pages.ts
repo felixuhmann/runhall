@@ -82,7 +82,7 @@ async function chooseReaders(
 }
 
 /** Null means everyone. */
-interface Plan {
+export interface Plan {
   readers: Selected | null;
 }
 
@@ -95,7 +95,7 @@ export const isSamePlan = (approved: Plan, now: Plan) =>
 
 /**
  * The new page as `writePage` would save it, or why it would not. It saves nothing, so a person can
- * see the page first.
+ * see the page first. The page above it stays as it is until the transaction ends.
  */
 export async function plannedPage(
   records: Records,
@@ -106,6 +106,9 @@ export async function plannedPage(
   if (!checked.success) {
     return { refusal: problemsIn(checked.error) };
   }
+  if (parentId !== null) {
+    await records.pages.lock(parentId);
+  }
   const parent = parentId === null ? null : await records.pages.find(parentId);
   if (parentId !== null && (!parent || parent.trashedAt)) {
     return { refusal: "There is no page with the ID in parentId." };
@@ -114,8 +117,9 @@ export async function plannedPage(
   if (typeof selected === "string") {
     return { refusal: selected };
   }
-  return { page: { parentId, ...checked.data }, readers: selected };
+  return { page: { parentId, ...checked.data }, parent, readers: selected };
 }
+type PlannedPage = Exclude<Awaited<ReturnType<typeof plannedPage>>, { refusal: string }>;
 
 export async function writePage(
   records: Records,
@@ -123,10 +127,15 @@ export async function writePage(
   input: NewPage,
 ): Promise<Written> {
   const plan = await plannedPage(records, writer, input);
-  if ("refusal" in plan) {
-    return refuse(plan.refusal);
-  }
-  const { page, readers } = plan;
+  return "refusal" in plan ? refuse(plan.refusal) : savePlannedPage(records, writer, plan);
+}
+
+/** Looks nothing up again, so that it saves what a person saw. */
+export async function savePlannedPage(
+  records: Records,
+  writer: Writer,
+  { page, readers }: Pick<PlannedPage, "page" | "readers">,
+): Promise<Written> {
   const id = randomUUID();
   await records.pages.create({ id: writer.agentId, runId: writer.runId }, { id, ...page });
   if (readers) {
@@ -150,9 +159,10 @@ interface PageEdits {
 /**
  * The page as it is and as `editPage` would leave it, or why it would not change it. The passages
  * are looked for in the text as it is now, whatever the agent has read. It saves nothing, so a
- * person can see the change first.
+ * person can see the change first. The page stays as it is until the transaction ends.
  */
 export async function plannedEdit({ pages }: Records, { pageId, edits }: PageEdits) {
+  await pages.lock(pageId);
   const row = await pages.find(pageId);
   if (!row || row.trashedAt) {
     return { refusal: NOT_FOUND };
@@ -174,17 +184,23 @@ export async function plannedEdit({ pages }: Records, { pageId, edits }: PageEdi
     : { row, text: checked.data, readers: readersOf(row) };
 }
 
+type PlannedEdit = Exclude<Awaited<ReturnType<typeof plannedEdit>>, { refusal: string }>;
+
 export async function editPage(
   records: Records,
   writer: Writer,
   input: PageEdits,
 ): Promise<Written> {
-  await records.pages.lock(input.pageId);
   const plan = await plannedEdit(records, input);
-  if ("refusal" in plan) {
-    return refuse(plan.refusal);
-  }
-  const { row, text } = plan;
+  return "refusal" in plan ? refuse(plan.refusal) : savePlannedEdit(records, writer, plan);
+}
+
+/** Looks nothing up again, so that it saves what a person saw. */
+export async function savePlannedEdit(
+  records: Records,
+  writer: Writer,
+  { row, text }: Pick<PlannedEdit, "row" | "text">,
+): Promise<Written> {
   await saveText(records, { id: writer.agentId, runId: writer.runId }, row, text);
   return {
     text: `Saved the page [${text.title}](page:${row.id}).`,

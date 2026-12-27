@@ -61,6 +61,9 @@ function labelOf({ state, reason, activity, agent, waitingOn }: Task) {
   if (state === "stopped") {
     return "Stopped";
   }
+  if (reason === "request") {
+    return "Waiting for your decision";
+  }
   if (reason) {
     // A task also waits when an agent it handed on to is paused, any number of levels below.
     const who = waitingOn && waitingOn.id !== agent.id ? `${waitingOn.name} is paused` : "Paused";
@@ -169,7 +172,7 @@ function TaskRow({ caller, task, open }: { caller: Conversation; task: Task; ope
         ) : null}
       </button>
       <span className="ml-auto flex gap-1">
-        {state === "waiting" && reason !== "deleted" && !needsHelp ? (
+        {state === "waiting" && reason !== "deleted" && reason !== "request" && !needsHelp ? (
           <Button
             size="sm"
             variant="outline"

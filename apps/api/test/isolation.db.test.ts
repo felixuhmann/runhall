@@ -16,6 +16,7 @@ import {
   person,
   problem,
   stored,
+  unrestricted,
 } from "./harness.ts";
 import type { Person } from "./harness.ts";
 
@@ -83,6 +84,8 @@ const inputs = (memberId: string, connectionId: string) =>
     ["updateAgent", { version: 1 }],
     ["saveNote", { text: "Taken", baseRevision: 0 }],
     ["restoreRevision", { baseRevision: 1 }],
+    ["setAgentTool", { rule: "off", base: "on" }],
+    ["decide", { decision: "decline", reason: null }],
     ["ask", { agentId: null, shared: false, question: "Who?" }],
     ["say", { id: randomUUID(), text: "Only 2026" }],
     ["stopRun", { runId: randomUUID() }],
@@ -124,6 +127,34 @@ async function world() {
     { workspaceId, agentId: publicAgentId },
     { ...payroll, access: { kind: "public", reads: [], edits: [] } },
   );
+  const asked = randomUUID();
+  await owner.ask(
+    endpoints.ask,
+    { workspaceId, conversationId: asked },
+    { agentId, shared: false, question: "Pay them", model: { connectionId, model: "works" } },
+  );
+  const requestId = randomUUID();
+  // No worker runs here, and only an agent opens a card.
+  await unrestricted(async (tx) => {
+    const run = await tx.run.findFirstOrThrow({ where: { workspaceId, conversationId: asked } });
+    await tx.request.create({
+      data: {
+        workspaceId,
+        id: requestId,
+        conversationId: asked,
+        agentId,
+        runId: run.id,
+        step: 2,
+        call: 1,
+        toolCallId: "call",
+        tool: "delegate",
+        kind: "approval",
+        input: {},
+        title: "Hand over a task",
+        content: { kind: "fields", fields: [] },
+      },
+    });
+  });
   return {
     workspaceId,
     userId: bystander.id,
@@ -134,6 +165,8 @@ async function world() {
     connectionId,
     conversationId,
     taskId: randomUUID(),
+    requestId,
+    tool: "delegate",
     position: "1",
     agentId,
     publicAgentId,
@@ -222,6 +255,8 @@ const anyParams = {
   connectionId: randomUUID(),
   conversationId: randomUUID(),
   taskId: randomUUID(),
+  requestId: randomUUID(),
+  tool: "delegate",
   position: "1",
   agentId: randomUUID(),
   number: "1",

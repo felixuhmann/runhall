@@ -1,0 +1,155 @@
+import { Prisma } from "@company/db";
+import type { Transaction } from "@company/db";
+import { actorFields } from "./actor-records.ts";
+
+const shown = {
+  id: true,
+  kind: true,
+  conversationId: true,
+  step: true,
+  call: true,
+  tool: true,
+  /** Only those that whoever acts can see. */
+  threads: { select: { conversationId: true, step: true } },
+  agentId: true,
+  agent: { select: { name: true, face: true } },
+  title: true,
+  asked: { select: actorFields },
+  createdAt: true,
+  state: true,
+  decidedBy: true,
+  decider: { select: actorFields },
+  decidedAt: true,
+  answers: true,
+  allowance: true,
+  reason: true,
+  result: true,
+  isDone: true,
+} satisfies Prisma.RequestSelect;
+
+type Decision =
+  | { state: "answered"; answers: Array<string> }
+  | { state: "allowed"; allowance: "once" | "thread" | "always" }
+  | { state: "declined"; reason: string | null };
+
+/** Whether an allowed call still has to run. */
+const isDue = {
+  state: "allowed",
+  result: { equals: Prisma.DbNull },
+} satisfies Prisma.RequestWhereInput;
+
+/**
+ * Cards of the threads that whoever acts can see, and of the tasks below them. Everything that
+ * changes one needs the lock on the run of its own thread.
+ */
+export function requestRecords(tx: Transaction, workspaceId: string) {
+  /** Returns false when someone changed it before. */
+  const change = async (
+    where: Prisma.RequestWhereInput,
+    data: Prisma.RequestUncheckedUpdateManyInput,
+  ) => (await tx.request.updateMany({ where: { workspaceId, ...where }, data })).count === 1;
+
+  return {
+    open: async (request: Omit<Prisma.RequestCreateManyInput, "workspaceId">) => {
+      await tx.request.createMany({ data: { workspaceId, ...request } });
+    },
+
+    /** The threads that this one works for, nearest first. */
+    above: async (conversationId: string) => {
+      const rows = await tx.$queryRaw<
+        Array<{ id: string }>
+      >`SELECT id FROM threads_above(${conversationId}::uuid)`;
+      return rows.map(({ id }) => id);
+    },
+
+    /** The card of this very call while it waits, or when it is one of `decided`. */
+    same: async (
+      conversationId: string,
+      { tool, input }: { tool: string; input: Prisma.InputJsonValue },
+      decidedIds: Array<string>,
+    ) => {
+      const found = await tx.request.findMany({
+        where: {
+          workspaceId,
+          conversationId,
+          tool,
+          input: { equals: input },
+          OR: [{ state: "open" }, isDue, { id: { in: decidedIds } }],
+        },
+        select: { id: true, step: true, call: true, state: true, result: true },
+      });
+      const cards = found.map(({ id, step, call, state, result }) => ({
+        requestId: id,
+        step,
+        call,
+        isWaiting: state === "open" || (state === "allowed" && result === null),
+      }));
+      return cards.find(({ isWaiting }) => isWaiting) ?? cards[0];
+    },
+
+    due: (conversationId: string) =>
+      tx.request.findMany({
+        where: { workspaceId, conversationId, ...isDue },
+        select: {
+          id: true,
+          step: true,
+          call: true,
+          toolCallId: true,
+          tool: true,
+          input: true,
+          title: true,
+          content: true,
+          plan: true,
+          decidedBy: true,
+        },
+        orderBy: [{ step: "asc" }, { createdAt: "asc" }],
+      }),
+
+    isOpen: async (conversationId: string) =>
+      (await tx.request.count({ where: { workspaceId, conversationId, state: "open" } })) > 0,
+
+    shown: (conversationId: string) =>
+      tx.request.findMany({
+        where: { workspaceId, threads: { some: { conversationId } } },
+        select: shown,
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      }),
+
+    find: (id: string) =>
+      tx.request.findUnique({
+        where: { workspaceId_id: { workspaceId, id } },
+        select: { ...shown, toolCallId: true, content: true },
+      }),
+
+    /** Whom the work is for. Needs the access of whoever reads in the thread. */
+    forId: async (id: string) => {
+      const { run } = await tx.request.findUniqueOrThrow({
+        where: { workspaceId_id: { workspaceId, id } },
+        select: { run: { select: { forId: true } } },
+      });
+      return run.forId;
+    },
+
+    /** Of the agents that asked, which the acting person can use, and which are public. */
+    access: async (ids: Array<string>) => {
+      const rows = await tx.$queryRaw<Array<{ id: string; canUse: boolean; isPublic: boolean }>>`
+        SELECT r.id, can_use_agent(r.agent_id) AS "canUse",
+          (SELECT t."agentKind" = 'public' FROM thread_reader(r.conversation_id) t) AS "isPublic"
+        FROM "request" r WHERE r.workspace_id = ${workspaceId}::uuid AND r.id = ANY(${ids}::uuid[])`;
+      return new Map(rows.map((row) => [row.id, row]));
+    },
+
+    decide: (id: string, decidedBy: string, decision: Decision) =>
+      change({ id, state: "open" }, { ...decision, decidedBy, decidedAt: new Date() }),
+
+    finish: (id: string, result: Prisma.InputJsonValue, isDone: boolean) =>
+      change({ id, ...isDue }, { result, isDone }),
+
+    close: (conversationId: string, kind?: "question") =>
+      tx.request.updateManyAndReturn({
+        where: { workspaceId, conversationId, state: "open", ...(kind && { kind }) },
+        data: { state: "closed", decidedAt: new Date() },
+        select: { id: true, step: true, call: true, tool: true },
+      }),
+  };
+}

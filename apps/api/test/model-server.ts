@@ -115,6 +115,14 @@ const callTools = (tools: Array<{ name: string; input: object }>, reuse = false)
 const callTool = (name: string, input: object = {}) => callTools([{ name, input }]);
 
 /** Scripted hand-offs. A task sees only its own instructions, so these work at any depth. */
+/** A message is too short for a long page, so "{Words x100}" stands for the words 100 times. */
+const repeated = (_: string, value: unknown) =>
+  typeof value === "string"
+    ? value.replaceAll(/\{(.+?) x(\d+)\}/gu, (_all, words: string, times: string) =>
+        words.repeat(Number(times)),
+      )
+    : value;
+
 function teammate({ messages }: ChatRequest): Reply {
   const last = messages.at(-1);
   const text = String(last?.content);
@@ -127,6 +135,9 @@ function teammate({ messages }: ChatRequest): Reply {
           ? "I used the reports to prepare the May figures. One task was stopped."
           : "I used the reports to prepare the May figures and outline.",
     );
+  }
+  if (text.includes(" answered your questions of call ")) {
+    return say("I used your answers. " + text);
   }
   if (last?.role === "tool") {
     if (first.includes("Reuse IDs.") && messages.filter((it) => it.role === "tool").length === 1) {
@@ -149,7 +160,7 @@ function teammate({ messages }: ChatRequest): Reply {
   }
   const script = /Calls: (.+)/u.exec(text)?.[1];
   if (script) {
-    return callTools(toolCalls.parse(JSON.parse(script)), text.includes("Reuse IDs."));
+    return callTools(toolCalls.parse(JSON.parse(script, repeated)), text.includes("Reuse IDs."));
   }
   if (text.includes("Circle")) {
     const [one, two] =

@@ -10,6 +10,7 @@ import type {
 } from "@company/shared";
 import { agentPath } from "./agents.ts";
 import { formatNames, pauseText } from "./messages.ts";
+import { mergeRequests } from "./requests.ts";
 
 export const askPath = (workspaceId: string) => `/w/${workspaceId}/brain/ask`;
 
@@ -46,6 +47,7 @@ function merge(
   return {
     id: update.id,
     tasks: update.tasks,
+    requests: mergeRequests(saved?.requests ?? [], update.requests),
     agent: update.agent,
     shared: update.shared,
     // An update names only who wrote what it brings.
@@ -71,6 +73,10 @@ export const mergeResponse = (saved: Conversation | undefined, response: Convers
       (isUnderWay(known.status) && !hasEnded(news)),
   );
 
+/** Runhall wakes the agent with these. Each also comes in the middle of a run. */
+const beginsRun = (event: ConversationEvent) =>
+  event.kind === "results" || event.kind === "decided";
+
 export type Turn = ReturnType<typeof turnsOf>[number];
 type Entry = Turn["entries"][number];
 
@@ -85,7 +91,7 @@ export function turnsOf({ events, earlier, run }: Conversation) {
     if (
       event.position === 1 ||
       event.kind === "question" ||
-      (event.kind === "results" && event.runId === runs[starts.length]?.id)
+      (beginsRun(event) && event.runId === runs[starts.length]?.id)
     ) {
       starts.push(index);
     }
@@ -95,6 +101,9 @@ export function turnsOf({ events, earlier, run }: Conversation) {
     return { run: it, ...turnOf(own, it, events) };
   });
 }
+
+/** Can follow an answer without being one of its steps. */
+const later = new Set<ConversationEvent["kind"]>(["note", "decided"]);
 
 function turnOf(
   own: Array<ConversationEvent>,
@@ -106,7 +115,7 @@ function turnOf(
     status === "complete" ||
     (status === "stopped" &&
       own.some((it) => it.kind === "result") &&
-      own.findLast((it) => it.kind !== "note")?.kind === "step") ||
+      own.findLast((it) => !later.has(it.kind))?.kind === "step") ||
     reason === "too_many_steps";
   const answer = isAnswered ? own.findLast((event) => event.kind === "step") : undefined;
   const asked = own.find((event) => event.kind === "question" || event.kind === "task");
@@ -118,6 +127,7 @@ function turnOf(
       event.kind === "question" ||
       event.kind === "task" ||
       (event.kind === "result" && !event.change) ||
+      event.kind === "decided" ||
       event.kind === "stopped" ||
       event === answer ||
       isAfter(event)
@@ -137,7 +147,7 @@ function turnOf(
   return {
     /** Absent when the thread opened with words for a teammate, and nothing was asked yet. */
     question: asked?.text,
-    isReport: own[0]?.kind === "results",
+    isReport: own[0] !== undefined && beginsRun(own[0]),
     by: asked?.by,
     /** What teammates wrote to each other once the work had ended. */
     after: own.flatMap((event) => (event.kind === "note" && isAfter(event) ? [event] : [])),
@@ -285,7 +295,8 @@ export function changeName(change: Change, person: string | null, workspace: str
     : `Could not ${isNew ? "write" : "change"} a page`;
 }
 
-function reachOf(readers: ReaderNames, workspace: string): string {
+/** Who can open a page. */
+export function reachOf(readers: ReaderNames, workspace: string): string {
   if (readers === "everyone") {
     return `Everyone at ${workspace}`;
   }

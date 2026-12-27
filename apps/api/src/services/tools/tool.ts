@@ -1,7 +1,10 @@
 import { tool } from "ai";
 import type { Tool } from "ai";
+import type { RequestContent } from "@company/shared";
 import type { z } from "zod";
+import { SWITCHED_OFF } from "../../domain/request.ts";
 import type { Reader } from "../../repositories/database.ts";
+import type { Plan } from "../agent-pages.ts";
 import type { Job } from "../../repositories/queue.ts";
 import type { WorkspaceRecords } from "../../repositories/workspace-records.ts";
 import type { Runtime } from "../runtime.ts";
@@ -23,13 +26,51 @@ export interface Call extends RunContext {
 
 type Offered = (context: RunContext) => boolean;
 type Output = z.core.util.JSONType;
-interface Write {
+/** What a person sees before they decide. It says everything that `run` does with the same input. */
+export interface Card {
+  title: string;
+  content: RequestContent;
+  /** Whom a page reaches, by ID. The same name can stand for another role by the time it runs. */
+  plan?: Plan;
+  /** The person who should answer. */
+  askedId?: string;
+}
+/** `run` uses what the card was made from and looks nothing up again, so that both are the same. */
+export interface Approvable extends Card {
+  run: () => Promise<Outcome>;
+}
+/** What the model gets back, and whether something changed. People see that on the card. */
+export interface Outcome {
+  output: NonNullable<Output>;
+  isDone: boolean;
+}
+type Does<Result> = (call: Call) => Promise<Result>;
+/** A string instead of a card is an answer for the model, when there is nothing to decide about. */
+type Shows<Shown extends Card = Card> = Does<Shown | string>;
+
+/** Without a card it always runs. A question has only the card. */
+export type Write = {
   exclusive: boolean;
-  run: (call: Call) => Promise<Output>;
+  /** Those that the input names, and null for the calling one. They stay as they are until it is saved. */
+  agentIds: Array<string | null>;
+} & (
+  | { card: Shows<Approvable>; run: Does<Outcome> }
+  | { card: null; run: Does<Output> }
+  | { card: Shows; run: null }
+);
+
+/** How people see a tool in the settings of an agent. */
+export interface Setting {
+  title: string;
+  about: string;
 }
 
-export type ToolSpec = { offered: Offered } & (
-  | { effect: "read"; tool: (context: RunContext) => Tool }
+/** Without a `setting`, nobody can change the rule, because the work of an agent depends on it. */
+export type ToolSpec = { offered: Offered; setting: Setting | null } & (
+  | {
+      effect: "read";
+      tool: (context: RunContext, isSwitchedOff: () => Promise<boolean>) => Tool;
+    }
   | { effect: "write"; tool: Tool; prepare: (input: unknown) => Write }
 );
 
@@ -40,52 +81,107 @@ interface Definition<Input> {
 }
 
 export const unavailable = "This tool is unavailable. Nothing changed.";
+const refused: Write = {
+  exclusive: false,
+  agentIds: [],
+  card: null,
+  run: async () => "The input was invalid. Nothing changed.",
+};
 
 /** The SDK validates the input and runs reads during the step. It can repeat them. */
 export function reads<Input>({
   description,
   input,
   offered,
+  setting,
   run,
 }: Definition<Input> & {
+  setting: Setting | null;
   run: (context: RunContext, input: Input) => Promise<object | string>;
 }): ToolSpec {
   return {
     effect: "read",
     offered,
-    tool: (context) =>
+    setting,
+    tool: (context, isSwitchedOff) =>
       tool({
         description,
         inputSchema: input,
-        execute: async (given) => (offered(context) ? run(context, given) : unavailable),
+        execute: async (given) =>
+          !offered(context)
+            ? unavailable
+            : (await isSwitchedOff())
+              ? SWITCHED_OFF
+              : run(context, given),
       }),
   };
 }
 
+type With<Input, Result> = (call: Call, input: Input) => Promise<Result>;
+
 /** A saved call chooses its lock before entering the transaction that also saves the receipt. */
-export function writes<Input>({
-  description,
-  input,
-  offered,
-  exclusive,
-  run,
-}: Definition<Input> & {
-  exclusive?: (input: Input) => boolean;
-  run: (call: Call, input: Input) => Promise<Output>;
-}): ToolSpec {
+function saved<Input>(
+  { description, input, offered }: Definition<Input>,
+  setting: Setting | null,
+  write: (input: Input) => Write,
+): ToolSpec {
   return {
     effect: "write",
     offered,
+    setting,
     tool: tool({ description, inputSchema: input }),
     prepare: (given) => {
-      const parsed = input.safeParse(given);
-      if (!parsed.success) {
-        return { exclusive: false, run: async () => "The input was invalid. Nothing changed." };
-      }
-      return {
-        exclusive: exclusive?.(parsed.data) ?? false,
-        run: (call) => run(call, parsed.data),
-      };
+      const { data, success } = input.safeParse(given);
+      return success ? write(data) : refused;
     },
   };
 }
+
+/** People can switch it off, or have it ask them first with `card`. */
+export const writes = <Input>({
+  setting,
+  agentIds,
+  card,
+  run,
+  ...definition
+}: Definition<Input> & {
+  setting: Setting;
+  agentIds?: (input: Input) => Write["agentIds"];
+  /** Takes the locks that a change of what it shows needs, so that nothing changes before `run`. */
+  card: With<Input, Approvable | string>;
+  run: With<Input, Outcome>;
+}): ToolSpec =>
+  saved(definition, setting, (input) => ({
+    exclusive: false,
+    agentIds: agentIds?.(input) ?? [],
+    card: (call) => card(call, input),
+    run: (call) => run(call, input),
+  }));
+
+/** Part of how an agent works, so it always runs. */
+export const works = <Input>({
+  exclusive,
+  run,
+  ...definition
+}: Definition<Input> & {
+  exclusive?: (input: Input) => boolean;
+  run: With<Input, Output>;
+}): ToolSpec =>
+  saved(definition, null, (input) => ({
+    exclusive: exclusive?.(input) ?? false,
+    agentIds: [],
+    card: null,
+    run: (call) => run(call, input),
+  }));
+
+/** Only ever shows a card. What a person answers comes back as their words. */
+export const asks = <Input>({
+  card,
+  ...definition
+}: Definition<Input> & { card: With<Input, Card | string> }): ToolSpec =>
+  saved(definition, null, (input) => ({
+    exclusive: false,
+    agentIds: [],
+    card: (call) => card(call, input),
+    run: null,
+  }));

@@ -1,0 +1,517 @@
+import { decideInput, endpoints } from "@company/shared";
+import type { Allowance, Conversation, DecideInput, RequestCard as Card } from "@company/shared";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  Ban,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  CircleHelp,
+  CircleSlash,
+  MessageSquareText,
+  RotateCcw,
+  X,
+} from "lucide-react";
+import { use, useRef, useState } from "react";
+import type { ReactNode } from "react";
+import { PendingButton } from "@/components/buttons";
+import { CallContent } from "@/components/chat/request-content";
+import { noAnswers, Questions } from "@/components/chat/request-questions";
+import type { AnswerDraft } from "@/components/chat/request-questions";
+import { TaskContext } from "@/components/chat/task-group";
+import { ErrorText } from "@/components/feedback";
+import { AgentFace } from "@/components/names";
+import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Spinner } from "@/components/ui/spinner";
+import { Textarea } from "@/components/ui/textarea";
+import { call } from "@/lib/api";
+import type { Work } from "@/lib/ask";
+import { explain, formatInstant } from "@/lib/messages";
+import { conversationQuery, requestContentQuery } from "@/lib/queries";
+import { isCounted, outcomeOf, stepIn } from "@/lib/requests";
+import { useShell } from "@/routes/shell";
+
+/** The cards that these steps, or the tasks they handed over, put in front of people. */
+export function Requests({ work }: { work: Array<Work> }) {
+  const thread = use(TaskContext)?.conversation;
+  if (!thread) {
+    return null;
+  }
+  const steps = new Set(work.flatMap((it) => ("position" in it ? [it.position] : [])));
+  return thread.requests
+    .filter((card) => steps.has(stepIn(card, thread.id) ?? 0))
+    .map((card) => <RequestCard key={card.id} card={card} threadId={thread.id} />);
+}
+
+/** A task thread can be open beside the thread where its work began, and both show the card. */
+const placeOf = (threadId: string, cardId: string) => `request-${threadId}-${cardId}`;
+
+/** Stands above the composer, because a card can be far up by now. */
+export function WaitingRequests({
+  conversation: { id, requests },
+}: {
+  conversation: Conversation;
+}) {
+  const open = requests.filter(({ state }) => state === "open");
+  const [first] = open;
+  if (!first) {
+    return null;
+  }
+  return (
+    <div className="flex items-center gap-3 rounded-xl border px-3 py-1.5 text-sm">
+      <CircleHelp aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+      <p className="min-w-0 flex-1">
+        {open.length === 1 ? "1 request is waiting" : `${open.length} requests are waiting`}
+      </p>
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={() => {
+          const card = document.getElementById(placeOf(id, first.id));
+          card?.scrollIntoView({ block: "center" });
+          card?.focus({ preventScroll: true });
+        }}
+      >
+        <MessageSquareText aria-hidden data-icon="inline-start" />
+        Show
+      </Button>
+    </div>
+  );
+}
+
+interface Draft {
+  answers: AnswerDraft;
+  /** Why not. Null until someone chooses Don’t allow. */
+  reason: string | null;
+}
+const nothingWritten: Draft = { answers: noAnswers, reason: null };
+/** What someone wrote on a card stays while they look at something else. Like a message, not after a reload. */
+const drafts = new Map<string, Draft>();
+
+/** `threadId` is where the person sees the card, and so what “in this thread” means. */
+export function RequestCard({ card, threadId }: { card: Card; threadId: string }) {
+  const { me, workspace } = useShell();
+  const client = useQueryClient();
+  const box = useRef<HTMLElement>(null);
+  const [draft, setShownDraft] = useState(() => drafts.get(card.id) ?? nothingWritten);
+  const setDraft = (next: Draft) => {
+    drafts.set(card.id, next);
+    setShownDraft(next);
+  };
+  const isOpen = card.state === "open";
+  const [isExpanded, setIsExpanded] = useState(isOpen);
+  const content = useQuery({
+    ...requestContentQuery(workspace.id, card.id),
+    enabled: isOpen || isExpanded || card.kind === "question",
+  });
+  const show = (decided: Card) => {
+    for (const { conversationId } of card.threads) {
+      const { queryKey } = conversationQuery(workspace.id, conversationId);
+      client.setQueryData(
+        queryKey,
+        (saved) =>
+          saved && {
+            ...saved,
+            requests: saved.requests.map((it) => (it.id === decided.id ? decided : it)),
+          },
+      );
+      // The run that goes on with it is news too.
+      void client.invalidateQueries({ queryKey });
+    }
+  };
+  const target = { workspaceId: workspace.id, requestId: card.id };
+  const decide = useMutation({
+    mutationFn: (input: DecideInput) => call(endpoints.decide, target, input),
+    onSuccess: (decided, sent) => {
+      // The buttons go away, and focus with them.
+      if (
+        box.current?.contains(document.activeElement) ||
+        document.activeElement === document.body
+      ) {
+        box.current?.focus({ preventScroll: true });
+      }
+      if (isCounted(decided, me.user.id, sent)) {
+        drafts.delete(card.id);
+        setShownDraft(nothingWritten);
+      }
+      show(decided);
+    },
+  });
+  /** What the server would refuse, in words that people can act on. */
+  const [problem, setProblem] = useState<string>();
+  const send = (input: DecideInput) => {
+    const refused = decideInput.safeParse(input).error?.issues[0]?.message;
+    setProblem(refused);
+    if (!refused) {
+      decide.mutate(input);
+    }
+  };
+  const askAgain = useMutation({
+    mutationFn: () => call(endpoints.askAgain, target, null),
+    onSuccess: show,
+  });
+  const isLate = decide.data !== undefined && !isCounted(decide.data, me.user.id, decide.variables);
+  const { agent, kind, title, asked } = card;
+  const isQuestion = kind === "question";
+  return (
+    <section
+      ref={box}
+      id={placeOf(threadId, card.id)}
+      role="group"
+      aria-label={isQuestion ? `${agent.name} asks: ${title}` : `${agent.name}: ${title}`}
+      tabIndex={-1}
+      className="grid scroll-my-6 gap-3 rounded-xl border p-4 text-sm leading-relaxed outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+    >
+      <header className="flex items-start gap-3">
+        <AgentFace face={agent.face} />
+        <div className="min-w-0 flex-1 wrap-anywhere">
+          <p className="text-xs text-muted-foreground">
+            {isQuestion
+              ? `${agent.name} asks${asked ? ` ${asked}` : ""}`
+              : isOpen
+                ? `${agent.name} needs your permission`
+                : `${agent.name} asked for permission`}
+          </p>
+          {isQuestion && content.data ? null : <p className="font-medium">{title}</p>}
+        </div>
+      </header>
+      {content.data?.kind === "questions" ? (
+        isOpen ? (
+          <Questions
+            questions={content.data.questions}
+            draft={draft.answers}
+            setDraft={(answers) => {
+              setDraft({ ...draft, answers });
+            }}
+            isSending={decide.isPending}
+            send={(answers) => {
+              send({ decision: "answer", answers });
+            }}
+          />
+        ) : (
+          <dl className="grid gap-2">
+            {content.data.questions.map(({ question }, index) => (
+              <div key={index} className="wrap-anywhere whitespace-pre-wrap">
+                <dt className="text-muted-foreground">{question}</dt>
+                <dd className="font-medium empty:hidden">{card.answers?.[index]}</dd>
+              </div>
+            ))}
+          </dl>
+        )
+      ) : (
+        <Shown isOpen={isOpen} isExpanded={isExpanded} setIsExpanded={setIsExpanded}>
+          {content.data ? (
+            <CallContent content={content.data} workspace={workspace} />
+          ) : content.error ? (
+            <div className="grid justify-items-start gap-2">
+              <ErrorText>{explain(content.error)}</ErrorText>
+              <PendingButton
+                icon={RotateCcw}
+                variant="outline"
+                size="sm"
+                pending={content.isFetching}
+                onClick={() => void content.refetch()}
+              >
+                Try again
+              </PendingButton>
+            </div>
+          ) : (
+            <Skeleton role="status" aria-label="Loading" className="h-16" />
+          )}
+        </Shown>
+      )}
+      {isOpen && (problem || decide.error) ? (
+        <ErrorText>{problem ?? explain(decide.error)}</ErrorText>
+      ) : null}
+      {isOpen ? (
+        isQuestion ? null : (
+          <Decision
+            card={card}
+            isReady={content.data !== undefined}
+            isSending={decide.isPending}
+            reason={draft.reason}
+            setReason={(reason) => {
+              setDraft({ ...draft, reason });
+            }}
+            allow={(allowance) => {
+              send(
+                allowance === "thread"
+                  ? { decision: "allow", allowance, conversationId: threadId }
+                  : { decision: "allow", allowance },
+              );
+            }}
+            decline={() => {
+              send({ decision: "decline", reason: draft.reason?.trim() || null });
+            }}
+          />
+        )
+      ) : (
+        <Outcome card={card}>
+          {card.isStillAllowed ? (
+            <PendingButton
+              icon={RotateCcw}
+              variant="outline"
+              size="sm"
+              pending={askAgain.isPending}
+              onClick={() => {
+                askAgain.mutate();
+              }}
+            >
+              Ask again
+            </PendingButton>
+          ) : null}
+        </Outcome>
+      )}
+      {askAgain.error ? <ErrorText>{explain(askAgain.error)}</ErrorText> : null}
+      {isOpen || decide.isPending ? null : (
+        <Unsent
+          isQuestion={isQuestion}
+          isLate={isLate}
+          by={card.by?.userId === me.user.id ? null : card.by?.name}
+          text={[...draft.answers.answers.map((it) => it.text), draft.reason ?? ""]
+            .filter((it) => it.trim())
+            .join("\n")}
+          onDismiss={() => {
+            drafts.delete(card.id);
+            setShownDraft(nothingWritten);
+            decide.reset();
+          }}
+        />
+      )}
+    </section>
+  );
+}
+
+/** A decided card keeps what it was about, behind a line that opens. */
+function Shown({
+  isOpen,
+  isExpanded,
+  setIsExpanded,
+  children,
+}: {
+  isOpen: boolean;
+  isExpanded: boolean;
+  setIsExpanded: (isExpanded: boolean) => void;
+  children: ReactNode;
+}) {
+  if (isOpen) {
+    return <div>{children}</div>;
+  }
+  return (
+    <Collapsible open={isExpanded} onOpenChange={setIsExpanded}>
+      <CollapsibleTrigger className="group/line flex items-center gap-2 rounded-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
+        Details
+        <ChevronRight
+          aria-hidden
+          className="size-3.5 transition-transform group-data-panel-open/line:rotate-90"
+        />
+      </CollapsibleTrigger>
+      <CollapsibleContent className="mt-3">{children}</CollapsibleContent>
+    </Collapsible>
+  );
+}
+
+function Decision({
+  card: { agent, tool, canAllowAlways, isPublic },
+  isReady,
+  isSending,
+  reason,
+  setReason,
+  allow,
+  decline,
+}: {
+  card: Card;
+  /** Nobody decides about something they cannot see yet. */
+  isReady: boolean;
+  isSending: boolean;
+  reason: string | null;
+  setReason: (reason: string | null) => void;
+  allow: (allowance: Allowance) => void;
+  decline: () => void;
+}) {
+  if (reason !== null) {
+    return (
+      <div className="grid gap-2">
+        <Textarea
+          aria-label="Reason"
+          placeholder={`Tell ${agent.name} why, or what to do instead. You can leave this empty.`}
+          rows={2}
+          className="max-h-60"
+          autoFocus
+          value={reason}
+          readOnly={isSending}
+          onChange={({ target }) => {
+            setReason(target.value);
+          }}
+        />
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={isSending}
+            onClick={() => {
+              setReason(null);
+            }}
+          >
+            <X aria-hidden data-icon="inline-start" />
+            Cancel
+          </Button>
+          <PendingButton icon={Ban} size="sm" pending={isSending} onClick={decline}>
+            Don’t allow
+          </PendingButton>
+        </div>
+      </div>
+    );
+  }
+  const isOff = !isReady || isSending;
+  /** What someone allows beyond this call has no limits of its own, so it says so. */
+  const free = `“${tool}” needs no permission for anything ${agent.name} has access to`;
+  return (
+    <div className="flex flex-wrap justify-end gap-2">
+      <Button
+        variant="outline"
+        size="sm"
+        disabled={isOff}
+        onClick={() => {
+          setReason("");
+        }}
+      >
+        <Ban aria-hidden data-icon="inline-start" />
+        Don’t allow
+      </Button>
+      <DropdownMenu>
+        <DropdownMenuTrigger render={<Button variant="outline" size="sm" disabled={isOff} />}>
+          More
+          <ChevronDown aria-hidden data-icon="inline-end" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-72">
+          <Choice
+            title="Allow in this thread"
+            about={`${free}, here and in the tasks of this thread.`}
+            onClick={() => {
+              allow("thread");
+            }}
+          />
+          {canAllowAlways ? (
+            <Choice
+              title="Always allow"
+              about={
+                isPublic ? `${free}, for everyone who uses it.` : `${free}, when it works for you.`
+              }
+              onClick={() => {
+                allow("always");
+              }}
+            />
+          ) : null}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <PendingButton
+        icon={Check}
+        size="sm"
+        pending={isSending}
+        disabled={!isReady}
+        onClick={() => {
+          allow("once");
+        }}
+      >
+        Allow once
+      </PendingButton>
+    </div>
+  );
+}
+
+function Choice({ title, about, onClick }: { title: string; about: string; onClick: () => void }) {
+  return (
+    <DropdownMenuItem className="items-start" onClick={onClick}>
+      <Check aria-hidden className="mt-0.5" />
+      <span className="grid gap-0.5">
+        {title}
+        <span className="text-xs text-muted-foreground">{about}</span>
+      </span>
+    </DropdownMenuItem>
+  );
+}
+
+function Outcome({ card, children }: { card: Card; children: ReactNode }) {
+  const { state, at, reason, result, isDone } = card;
+  const Icon =
+    state === "closed" || isDone === false ? CircleSlash : state === "declined" ? Ban : Check;
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t pt-3">
+      <div role="status" className="flex min-w-0 flex-1 items-start gap-2 wrap-anywhere">
+        <Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+        <div className="min-w-0">
+          <p>
+            {outcomeOf(card)}
+            {at ? <span className="text-muted-foreground"> · {formatInstant(at)}</span> : null}
+          </p>
+          {reason ? <p className="whitespace-pre-wrap text-muted-foreground">{reason}</p> : null}
+          {isDone ? <p className="text-muted-foreground">Done.</p> : null}
+          {isDone === false ? (
+            <>
+              <p className="font-medium">Nothing was changed.</p>
+              <p className="whitespace-pre-wrap text-muted-foreground">
+                {card.agent.name} got back: {result}
+              </p>
+            </>
+          ) : null}
+          {state === "allowed" && isDone === null ? (
+            <p className="flex items-center gap-2 text-muted-foreground">
+              <Spinner aria-hidden />
+              Doing it now
+            </p>
+          ) : null}
+        </div>
+      </div>
+      {children}
+    </div>
+  );
+}
+
+/**
+ * What this person wrote and never sent stays until they put it away, and they learn when their own
+ * decision did not count. `by` is who decided, null for themselves and undefined for nobody.
+ */
+function Unsent({
+  isQuestion,
+  isLate,
+  by,
+  text,
+  onDismiss,
+}: {
+  isQuestion: boolean;
+  isLate: boolean;
+  by: string | null | undefined;
+  text: string;
+  onDismiss: () => void;
+}) {
+  if (by === null || (!isLate && !text)) {
+    return null;
+  }
+  return (
+    <div role="alert" className="grid justify-items-start gap-2 rounded-lg bg-muted px-3 py-2">
+      <p>
+        {!by
+          ? `This was closed before you decided.${text ? " This was not sent:" : ""}`
+          : isLate
+            ? `${by} was faster, so your decision did not count.`
+            : `${by} ${isQuestion ? "answered" : "decided"} first. This was not sent:`}
+      </p>
+      {text ? (
+        <p className="whitespace-pre-wrap text-muted-foreground wrap-anywhere">{text}</p>
+      ) : null}
+      <Button variant="outline" size="sm" onClick={onDismiss}>
+        <Check aria-hidden data-icon="inline-start" />
+        Got it
+      </Button>
+    </div>
+  );
+}

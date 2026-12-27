@@ -51,6 +51,7 @@ export interface Told {
  */
 export function agentRecords(tx: Transaction, workspaceId: string) {
   const key = (id: string) => ({ workspaceId_id: { workspaceId, id } });
+  const lockName = (id: string) => `agent:${workspaceId}:${id}`;
 
   /**
    * Adds what the acting person may do with each agent, as the policies decide it. Needs a lock on
@@ -131,10 +132,24 @@ export function agentRecords(tx: Transaction, workspaceId: string) {
     /** Whether the acting person or agent can see it. An agent sees itself until it is deleted. */
     exists: async (id: string) => (await tx.agent.count({ where: { workspaceId, id } })) === 1,
 
-    /** Holds until the transaction ends, so that edits of one agent take turns. */
+    /**
+     * Holds until the transaction ends, so that edits of one agent take turns. It waits for the calls
+     * that hold `lockShared`.
+     */
     lock: async (id: string) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lockName(id)}, 0))`;
       await tx.$queryRaw`
         SELECT 1 FROM "agent" WHERE "workspace_id" = ${workspaceId}::uuid AND "id" = ${id}::uuid FOR UPDATE`;
+    },
+
+    /**
+     * These agents keep their names and versions until the transaction ends. Whoever may not edit an
+     * agent cannot lock its row. They come in one order, so that two calls never wait for each other.
+     */
+    lockShared: async (ids: ReadonlyArray<string>) => {
+      for (const id of [...new Set(ids)].toSorted()) {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(hashtextextended(${lockName(id)}, 0))`;
+      }
     },
 
     /** Returns false when the ID was taken before, also by an agent that is deleted by now. */

@@ -5,13 +5,14 @@ import { HAND_OFFS } from "../../domain/limits.ts";
 import { partOf } from "../../domain/lookup.ts";
 import { enterAs } from "../gate.ts";
 import { resultOfTask, stopTree } from "../tasks.ts";
-import { reads, writes } from "./tool.ts";
-import type { RunContext } from "./tool.ts";
+import { reads, works, writes } from "./tool.ts";
+import type { Call, Outcome, RunContext } from "./tool.ts";
 
 const offered = ({ agentId }: RunContext) => agentId !== null;
 
 const listAgents = reads({
   offered,
+  setting: null,
   description: "Names, IDs and jobs of the agents you can hand work to.",
   input: z.object({}),
   run: ({ runtime, reader, job }) =>
@@ -29,80 +30,119 @@ const assignment = z.object({
   title: z.string().trim().min(1).max(200),
   task: z.string().trim().min(1),
 });
+const assignments = z.object({ tasks: z.array(assignment).min(1).max(10) });
+type Assignments = z.infer<typeof assignments>;
+
+/** Uses the agents as they are given and looks nothing up again. */
+async function handOver(
+  { records, job, reader, run, step, agentId: by }: Call,
+  input: Assignments,
+  agents: Awaited<ReturnType<Call["records"]["agents"]["usable"]>>,
+): Promise<Outcome> {
+  const { conversationId: caller, runId } = job;
+  const privateTo = "userId" in reader ? reader.userId : reader.privateTo;
+  const { tasks, runs } = records;
+  const receipts = [];
+  let accepted = 0;
+  const handOffs = run.handOffs + 1;
+  for (const { agentId = by, title, task } of input.tasks) {
+    const agent = agents.find((it) => it.id === agentId);
+    if (!agent) {
+      receipts.push(
+        `Could not hand over "${title}" to agent ${agentId}. You cannot use that agent.`,
+      );
+      continue;
+    }
+    const taskId = randomUUID();
+    const conversationId = randomUUID();
+    const reason =
+      handOffs > HAND_OFFS ? "too_many_hand_offs" : !agent.model ? "model_removed" : null;
+    await tasks.create(
+      {
+        id: taskId,
+        callerConversationId: caller,
+        callerRunId: runId,
+        agentId,
+        title,
+        conversationId,
+        step,
+        handOffs,
+        ...(reason && { state: "waiting", waitingFor: reason, waitingAgentId: agentId }),
+      },
+      {
+        id: conversationId,
+        privateTo,
+        agentId,
+        agentKind: agent.kind,
+        startedBy: by,
+        connectionId: agent.connectionId,
+        model: agent.model,
+      },
+    );
+    const { requestId, forId } = run;
+    await runs.start(
+      { userId: forId, version: agent.number },
+      { conversationId, runId: randomUUID() },
+      {
+        kind: "task",
+        content: { taskId, title, text: task, by, for: forId, caller, copy: by === agentId },
+      },
+      { requestId, handOffs, group: requestId, ...(reason && { reason }) },
+    );
+    accepted += 1;
+    const pause =
+      reason === "too_many_hand_offs"
+        ? " Paused before starting because eight hand-offs have already run. A person can choose Continue."
+        : reason === "model_removed"
+          ? " Paused before starting because this agent has no model. A person needs to choose one."
+          : "";
+    receipts.push(`Handed over "${title}" to ${agent.name} (task ${taskId}).${pause}`);
+  }
+  const next = accepted
+    ? "Runhall will bring you the results. Do not send these tasks again. Say what you handed over and end your answer."
+    : "Nothing was handed over. Do what you can yourself and explain what you could not do.";
+  return { output: [...receipts, next].join("\n"), isDone: accepted > 0 };
+}
+
 const delegate = writes({
   offered,
+  setting: {
+    title: "Hand work to agents",
+    about: "Gives parts of its work to other agents or to copies of itself.",
+  },
+  agentIds: ({ tasks }) => tasks.map(({ agentId }) => agentId ?? null),
+  card: async (call, input) => {
+    const { agentId: by } = call;
+    const { tasks: wanted } = input;
+    const usable = await call.records.agents.usable();
+    const agents = new Map(usable.map((it) => [it.id, it.name]));
+    const missing = wanted.flatMap(({ agentId }) =>
+      agentId === undefined || agents.has(agentId) ? [] : [agentId],
+    );
+    if (missing.length > 0) {
+      return `You cannot use agent ${missing.join(", ")}. Nothing was changed.`;
+    }
+    return {
+      title: wanted.length === 1 ? "Hand over a task" : `Hand over ${wanted.length} tasks`,
+      content: {
+        kind: "fields",
+        fields: wanted.map(({ agentId, title, task }) => ({
+          name: `${title} · ${
+            agentId === undefined || agentId === by ? "a copy of itself" : agents.get(agentId)
+          }`,
+          value: task,
+        })),
+      },
+      run: () => handOver(call, input, usable),
+    };
+  },
   description:
     "Hand over independent parts of a larger job, or ask an agent whose job fits. Omit agentId for a copy of yourself. Do a single part yourself unless asked to hand it over. Each task gets its own thread and sees none of this conversation. Give the goal, facts, IDs and what you want back. Send all tasks together. Finish your own part, say what you handed over and end your answer. The results come to you together. Do not check on them or send them again.",
-  input: z.object({ tasks: z.array(assignment).min(1).max(10) }),
-  run: async ({ records, job, reader, run, step, agentId: by }, input) => {
-    const { conversationId: caller, runId } = job;
-    const privateTo = "userId" in reader ? reader.userId : reader.privateTo;
-    const { tasks, runs } = records;
-    const agents = await records.agents.usable();
-    const receipts = [];
-    let accepted = 0;
-    const handOffs = run.handOffs + 1;
-    for (const { agentId = by, title, task } of input.tasks) {
-      const agent = agents.find((it) => it.id === agentId);
-      if (!agent) {
-        receipts.push(
-          `Could not hand over "${title}" to agent ${agentId}. You cannot use that agent.`,
-        );
-        continue;
-      }
-      const taskId = randomUUID();
-      const conversationId = randomUUID();
-      const reason =
-        handOffs > HAND_OFFS ? "too_many_hand_offs" : !agent.model ? "model_removed" : null;
-      await tasks.create(
-        {
-          id: taskId,
-          callerConversationId: caller,
-          callerRunId: runId,
-          agentId,
-          title,
-          conversationId,
-          step,
-          handOffs,
-          ...(reason && { state: "waiting", waitingFor: reason, waitingAgentId: agentId }),
-        },
-        {
-          id: conversationId,
-          privateTo,
-          agentId,
-          agentKind: agent.kind,
-          startedBy: by,
-          connectionId: agent.connectionId,
-          model: agent.model,
-        },
-      );
-      const { requestId, forId } = run;
-      await runs.start(
-        { userId: forId, version: agent.number },
-        { conversationId, runId: randomUUID() },
-        {
-          kind: "task",
-          content: { taskId, title, text: task, by, for: forId, caller, copy: by === agentId },
-        },
-        { requestId, handOffs, group: requestId, ...(reason && { reason }) },
-      );
-      accepted += 1;
-      const pause =
-        reason === "too_many_hand_offs"
-          ? " Paused before starting because eight hand-offs have already run. A person can choose Continue."
-          : reason === "model_removed"
-            ? " Paused before starting because this agent has no model. A person needs to choose one."
-            : "";
-      receipts.push(`Handed over "${title}" to ${agent.name} (task ${taskId}).${pause}`);
-    }
-    const next = accepted
-      ? "Runhall will bring you the results. Do not send these tasks again. Say what you handed over and end your answer."
-      : "Nothing was handed over. Do what you can yourself and explain what you could not do.";
-    return [...receipts, next].join("\n");
-  },
+  input: assignments,
+  run: async (call, input) => handOver(call, input, await call.records.agents.usable()),
 });
 
-const tasks = writes({
+const tasks = works({
   offered,
   exclusive: ({ action }) => action === "stop",
   description:

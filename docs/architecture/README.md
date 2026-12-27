@@ -237,6 +237,34 @@ This is part of the seventh step of the [plan for agents](agents.md): the [three
 
 **Ten conversations measure what is remembered.** Four hold a wish or a correction. The others hold a task, a secret, a page that gives orders or a failure, of which nothing belongs in the note. A person reads the report. To run it, set `CONVERSATIONS_ADDRESS`, `CONVERSATIONS_MODEL`, `CONVERSATIONS_KEY_FILE` and `CONVERSATIONS_REPORT` and run `pnpm run test:db ten-conversations.db`. No strong model has been measured yet.
 
+## Questions and approvals
+
+```mermaid
+flowchart LR
+    C[Call of a tool] --> R{Rule of the tool}
+    R -->|On| D[Runs]
+    R -->|Off| N[Not offered]
+    R -->|Ask| K[Card with the exact call]
+    K -->|Allow once| D
+    K -->|Allow in this thread| T[No card in this thread and its tasks] --> D
+    K -->|Always allow| W[No card anywhere] --> D
+    K -->|Don’t allow| M[The agent gets the reason]
+```
+
+**A card is a row in `request`.** It keeps the exact input, what people see and the decision. The page tools, hand-offs and later connected tools use the same card. `ask_person` opens one with up to four questions. The browser reads what a card shows once from its own address, because it never changes and can be a whole page.
+
+**A card shows in every thread above.** The thread whose agent asked has it, and so has each thread that this one works for, up to where a person began the work. `request_thread` lists them, and the database fills it together with the card. Everyone who can open one of them decides. The decision is carried out with the access of the thread whose agent asked, so nobody learns more about the task than the card says.
+
+**What the card showed is what happens.** Before an allowed call runs, the tool makes its card again from what is true now. If that is another card, for example because the agent on it has a new name, nothing runs. The agent learns why and can make the call again, which makes a new card unless someone allowed more than this call. **What is compared is what is used.** A tool looks up a page, its readers or an agent once, makes the card from that and works with exactly that. Before it looks, it takes the lock that a change of it needs, so the change comes first or waits until the call is saved. A call that could not work gets no card at all. The card of a page says who can read it. The request also keeps the IDs of those roles and people, because another role can have the same name by then. What teammates change in the text around an approved passage is no reason to ask again.
+
+**Rules and allowances are two things.** `agent_tool_rule` has one row for each tool whose rule an editor chose. Editors do that in the **Tools** tab, at once and without a new version. `tool_grant` has what people allowed beyond one call. It names the card it came from, so **Ask again** takes back exactly that. It holds for one thread and the tasks below it, for one person of a private agent, or for everyone who uses a public one. It counts only while the rule is Ask, and an editor’s choice ends all of them. Both changes take the same lock, so neither can undo the other. A call shares that lock from the look at its rule until it is saved. Once Off or **Ask again** has returned, nothing that they end can still happen. The tab says who chose the rule and who allowed what.
+
+**A tool without a rule has the default of its family.** All tools of Runhall are one family, which is On. A connected server will be another. The name of its tools in the rules begins with the ID of the server, so two servers with a tool of the same name never share an allowance.
+
+**Some tools have no choice or a smaller one.** Reading is On or Off and never asks, because it changes nothing and shows the agent only what it may open anyway. A few tools have no rule, because the work of an agent depends on them: `ask_person`, `tasks`, `list_agents` and `read_step`.
+
+[How a card survives crashes, Stop and other messages](agent-runs.md#asking-a-person) is part of the runs.
+
 ## Proposed first build
 
 Start with one question two teammates can answer from shared company memory. This is a proposed sequence for building the first workflow. The [full catalog](../CATALOG.md) retains its scope.

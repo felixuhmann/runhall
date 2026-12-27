@@ -296,7 +296,7 @@ describe.concurrent("a run", () => {
 
     // The text around those of an agent has a number that Ask never used for its own.
     const steps = (await stored(workspaceId)).log.filter(({ kind }) => kind === "step");
-    expect(steps[0]?.content).toMatchObject({ instructions: 9 });
+    expect(steps[0]?.content).toMatchObject({ instructions: 11 });
   });
 });
 

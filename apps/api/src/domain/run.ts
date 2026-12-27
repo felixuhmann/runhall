@@ -10,6 +10,18 @@ import { assignment, reports, resultsMessage, taskMessage } from "./task.ts";
 import { lookupOf, resultOf, writtenBy } from "./lookup.ts";
 import { withoutReasoning } from "./reasoning.ts";
 import { isAboutNote, isLeftOut, remembered } from "./remember.ts";
+import {
+  answersMessage,
+  cardOf,
+  closed,
+  closedMessage,
+  decided,
+  declinedMessage,
+  made,
+  madeMessage,
+  stillWaitingMessage,
+  STOPPED,
+} from "./request.ts";
 
 const text = z.object({ text: z.string() });
 /** What a person said, and the actor who said it. */
@@ -38,8 +50,13 @@ const runEvent = z.discriminatedUnion("kind", [
       toolCallId: z.string(),
       tool: z.string(),
       output: z.json(),
+      /** The card that a person decides about, which the same call can have opened before. */
+      waitsFor: cardOf.nullable(),
     }),
   }),
+  z.object({ kind: z.literal("decided"), content: decided }),
+  z.object({ kind: z.literal("made"), content: made }),
+  z.object({ kind: z.literal("closed"), content: closed }),
   /** Begins a run. Only a follow-up has the ID that the browser gave it. */
   z.object({
     kind: z.literal("question"),
@@ -136,7 +153,7 @@ const partsOf = (messages: Array<ModelMessage>) =>
     return message.role === "assistant" || message.role === "tool" ? message.content : [];
   });
 
-/** Reads already answered inside the step need no second result. */
+/** Reads already answered inside the step need no second result. `call` counts all of them from 1. */
 export function openCalls(messages: Array<ModelMessage>) {
   const parts = partsOf(messages);
   const answered = new Set(
@@ -144,6 +161,7 @@ export function openCalls(messages: Array<ModelMessage>) {
   );
   return parts
     .filter((part) => part.type === "tool-call")
+    .map((part, index) => ({ ...part, call: index + 1 }))
     .filter((part) => !answered.has(part.toolCallId));
 }
 
@@ -162,9 +180,7 @@ export function paired(
       type: "tool-result",
       toolName,
       toolCallId,
-      output: result
-        ? { type: "json", value: result.output }
-        : { type: "text", value: "Stopped before this ran. Nothing was changed." },
+      output: result ? { type: "json", value: result.output } : { type: "text", value: STOPPED },
     };
   });
   return [...messages, { role: "tool", content }];
@@ -232,7 +248,13 @@ const listed = new Intl.ListFormat("en", { type: "conjunction" });
  */
 const wordsOf = ({ position, event }: Saved, names: Names, shared: boolean): Array<Placed> => {
   const { content } = event;
-  if (!("by" in content) || "taskId" in content || content.text === null) {
+  if (event.kind === "decided") {
+    const { decision } = event.content;
+    return decision.kind === "answer"
+      ? [user(answersMessage(event.content, decision.answers, names), position)]
+      : [];
+  }
+  if (!("text" in content) || !("by" in content) || "taskId" in content || content.text === null) {
     return [];
   }
   if ("delegateTo" in content && content.delegateTo) {
@@ -271,6 +293,16 @@ function messagesOf(
   if (event.kind === "results") {
     return [{ ...user(resultsMessage(event.content, names), position), isReport: true }];
   }
+  if (event.kind === "decided" && event.content.decision.kind === "decline") {
+    const { reason } = event.content.decision;
+    return [{ ...user(declinedMessage(event.content, reason, names), position), isReport: true }];
+  }
+  if (event.kind === "made") {
+    return [{ ...user(madeMessage(event.content, names), position), isReport: true }];
+  }
+  if (event.kind === "closed") {
+    return [{ ...user(closedMessage(event.content), position), isReport: true }];
+  }
   if (event.kind === "stopped") {
     return [{ role: "assistant", content: event.content.text, position }];
   }
@@ -304,6 +336,26 @@ export function withoutOldReasoning<Row extends Saved & { runId: string }>(
   });
 }
 
+/** The calls of these steps that nobody had decided about before `position`. It never changes later. */
+function waitingIn(saved: Array<Saved>, steps: ReadonlySet<number>, position: number) {
+  const before = saved.filter((row) => row.position < position);
+  const over = new Set(
+    before.flatMap(({ event }) =>
+      event.kind === "decided" || event.kind === "closed" ? [event.content.requestId] : [],
+    ),
+  );
+  const waiting = new Map(
+    before.flatMap(({ event }) => {
+      if (event.kind !== "result" || !event.content.waitsFor || !steps.has(event.content.step)) {
+        return [];
+      }
+      const { waitsFor } = event.content;
+      return over.has(waitsFor.requestId) ? [] : [[waitsFor.requestId, waitsFor] as const];
+    }),
+  );
+  return [...waiting.values()];
+}
+
 const isSummary = ({ event }: Saved) => event.kind === "summary";
 const isStep = ({ event }: Saved) => event.kind === "step";
 
@@ -328,6 +380,8 @@ export function toMessages(saved: Array<Saved>, names?: Names, shared = !!names)
   const { position } = latest;
   const { text: summary, upTo } = latest.event.content;
   const end = ordered.findIndex((row) => row.position === upTo);
+  const replaced = new Set(ordered.slice(0, end + 1).map((row) => row.position));
+  const waiting = waitingIn(saved, replaced, position);
   return [
     ...ordered
       .slice(0, end)
@@ -337,6 +391,7 @@ export function toMessages(saved: Array<Saved>, names?: Names, shared = !!names)
           : wordsOf(row, names, shared),
       ),
     { ...summaryMessage(summary), position },
+    ...(waiting.length > 0 ? [user(stillWaitingMessage(waiting), position)] : []),
     ...ordered.flatMap((row, index) =>
       index > end ? messagesOf(row, index, ordered, names, shared) : [],
     ),
@@ -408,6 +463,9 @@ export function usedBy(own: Array<Saved>, isCutOff: boolean): Run["used"] {
 }
 
 function changeOf(event: Extract<RunEvent, { kind: "result" }>, forId: string): Change | null {
+  if (event.content.waitsFor) {
+    return null;
+  }
   if (isAboutNote(event)) {
     const { data } = remembered.safeParse(event.content.output);
     return { kind: "note", about: forId, isSaved: data?.isSaved ?? false };
@@ -415,12 +473,13 @@ function changeOf(event: Extract<RunEvent, { kind: "result" }>, forId: string): 
   return writtenBy(event.content);
 }
 
+/** Null for what only the card shows. */
 export function toScreen({
   position,
   event,
   runId,
   forId,
-}: OfRun & { forId: string }): ConversationEvent {
+}: OfRun & { forId: string }): ConversationEvent | null {
   const { kind, content } = event;
   switch (kind) {
     case "question":
@@ -434,6 +493,14 @@ export function toScreen({
       };
     case "result":
       return { position, kind, change: changeOf(event, forId) };
+    case "made": {
+      const change = writtenBy(content);
+      return change?.kind === "page" && change.page ? { position, kind: "result", change } : null;
+    }
+    case "closed":
+      return null;
+    case "decided":
+      return { position, kind, runId, requestId: content.requestId };
     case "results":
       return {
         position,
@@ -491,6 +558,6 @@ export const replyOf = (messages: Array<ModelMessage>): Reply => ({
 export const resultsIn = ({ kind, content }: RunEvent): Array<string> =>
   kind === "step"
     ? lookupsOf(content.messages).map(({ output }) => resultOf(output))
-    : kind === "result"
+    : kind === "result" || kind === "made"
       ? [resultOf(content.output)]
       : [];

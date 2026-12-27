@@ -484,6 +484,9 @@ export function stored(workspaceId: string) {
     budget: await tx.budget.findUnique({ where: { workspaceId } }),
     usage: await tx.modelUsage.findMany({ where: { workspaceId } }),
     conversations: await tx.conversation.findMany({ where: { workspaceId } }),
+    requests: await tx.request.findMany({ where: { workspaceId }, orderBy: { createdAt: "asc" } }),
+    toolRules: await tx.agentToolRule.findMany({ where: { workspaceId } }),
+    toolGrants: await tx.toolGrant.findMany({ where: { workspaceId } }),
     tasks: await tx.task.findMany({ where: { workspaceId }, orderBy: { createdAt: "asc" } }),
     runs: await tx.run.findMany({ where: { workspaceId }, orderBy: { createdAt: "asc" } }),
     log: await tx.event.findMany({

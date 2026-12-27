@@ -92,6 +92,8 @@ function NewAgentForm({ from, onCreated }: Props) {
   const { missing, canEdit } = useAccessWith(roles, readRoles);
   const isOutOfReach = kind === "public" && missing.length > 0 && !canEdit;
   const told: AgentInput = { ...written, model: picked ?? startingModel(choices.data) };
+  // Created before the default is known, it would have no model.
+  const isLoading = !picked && choices.isPending;
   const [draft] = useState(formDraft);
   const isUnsaved =
     written.name !== start.name ||
@@ -123,7 +125,7 @@ function NewAgentForm({ from, onCreated }: Props) {
         }
       }}
       onSubmit={() => {
-        if (isOutOfReach) {
+        if (isOutOfReach || isLoading) {
           return;
         }
         const access = kind === "public" ? { kind, ...roles } : { kind };
@@ -163,7 +165,7 @@ function NewAgentForm({ from, onCreated }: Props) {
       ) : null}
       <DialogFooter>
         <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
-        <PendingButton icon={Plus} type="submit" pending={create.isPending}>
+        <PendingButton icon={Plus} type="submit" pending={create.isPending} disabled={isLoading}>
           Create agent
         </PendingButton>
       </DialogFooter>

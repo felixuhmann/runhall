@@ -1,7 +1,7 @@
 import { isUnderWay } from "@company/shared";
 import type { ConversationList as List } from "@company/shared";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { ChevronDown, ChevronRight, CirclePause, Lock } from "lucide-react";
+import { ChevronDown, ChevronRight, CircleHelp, CirclePause, Lock } from "lucide-react";
 import { Link, useMatch } from "react-router";
 import { PendingButton } from "@/components/buttons";
 import { ErrorText } from "@/components/feedback";
@@ -21,8 +21,8 @@ import { conversationsQuery } from "@/lib/queries";
 
 /**
  * The threads this person sees with one agent, or with Ask when that is null. A mark shows which
- * are still working or paused. With a public agent, most are shared, so a lock marks those that
- * are only for this person, and a name those that a teammate started.
+ * are still working, paused or waiting for a person. With a public agent, most are shared, so a lock
+ * marks those that are only for this person, and a name those that a teammate started.
  */
 export function ConversationList({
   workspaceId,
@@ -86,7 +86,7 @@ export function ConversationList({
 
 function Row({
   to,
-  conversation: { question, shared, starter, isYours, status, at },
+  conversation: { question, shared, starter, isYours, status, isWaiting, at },
   isPublic,
 }: {
   to: string;
@@ -114,6 +114,7 @@ function Row({
             {starter}
           </span>
         ) : null}
+        {isWaiting ? <CircleHelp role="img" aria-label="Waiting for someone" /> : null}
         {isUnderWay(status) ? <Spinner role="img" aria-label="Working" /> : null}
         {status === "paused" ? <CirclePause role="img" aria-label="Paused" /> : null}
       </SidebarMenuButton>

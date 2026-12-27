@@ -5,9 +5,14 @@ it("keeps a task open until it has used every report, even one this instant comm
   const run = { status: "complete", reason: null } as const;
   const waiting = { state: "waiting", waitingFor: "model_failed", waitingAgentId: "last" };
   const done = { state: "complete", waitingFor: null, waitingAgentId: null };
-  expect(stateOf(run, "middle", [waiting, done]).state).toBe("working");
-  expect(stateOf(run, "middle", [waiting])).toEqual(waiting);
-  expect(stateOf(run, "middle", [])).toEqual(done);
+  expect(stateOf(run, "middle", [waiting, done], false).state).toBe("working");
+  expect(stateOf(run, "middle", [waiting], false)).toEqual(waiting);
+  expect(stateOf(run, "middle", [], false)).toEqual(done);
+  const asks = { state: "waiting", waitingFor: "request", waitingAgentId: "middle" };
+  expect(stateOf(run, "middle", [], true)).toEqual(asks);
+  expect(stateOf(run, "middle", [waiting], true)).toEqual(asks);
+  expect(stateOf(run, "middle", [done], true).state).toBe("working");
+  expect(stateOf({ status: "running", reason: null }, "middle", [], true).state).toBe("working");
 });
 
 it("leaves short reports intact and shares the remaining space between long ones", () => {
@@ -33,22 +38,24 @@ it.each(["running", "queued", "complete", "stopped"] as const)(
   "follows a %s run until its last child reports",
   (status) => {
     const run = { status, reason: null };
-    expect(stateOf(run, "agent", []).state).toBe(
+    expect(stateOf(run, "agent", [], false).state).toBe(
       status === "running" || status === "queued" ? "working" : status,
     );
     for (const state of ["working", "stopped", "complete"]) {
-      expect(stateOf(run, "agent", [{ state, waitingAgentId: null, waitingFor: null }]).state).toBe(
-        "working",
-      );
+      const child = { state, waitingAgentId: null, waitingFor: null };
+      expect(stateOf(run, "agent", [child], false).state).toBe("working");
     }
   },
 );
 
 it("names the agent's own pause ahead of a child's pause", () => {
   expect(
-    stateOf({ status: "paused", reason: "too_many_steps" }, "middle", [
-      { state: "waiting", waitingAgentId: "last", waitingFor: "model_failed" },
-    ]),
+    stateOf(
+      { status: "paused", reason: "too_many_steps" },
+      "middle",
+      [{ state: "waiting", waitingAgentId: "last", waitingFor: "model_failed" }],
+      false,
+    ),
   ).toEqual({ state: "waiting", waitingAgentId: "middle", waitingFor: "too_many_steps" });
 });
 

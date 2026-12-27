@@ -13,10 +13,15 @@ export function useConversation(workspaceId: string, conversationId: string) {
   const query = useQuery(conversationQuery(workspaceId, conversationId));
   const [attempt, setAttempt] = useState(0);
   const run = query.data?.run;
-  // Each run has its own stream. A shared thread is followed all the time, because teammates write
-  // in it too.
+  // Each run has its own stream, which goes on while a card waits, because someone can decide in
+  // another thread. A shared thread is followed all the time, because teammates write in it too.
   const openRunId =
-    run && (isUnderWay(run.status) || query.data?.tasks.some((it) => it.open)) ? run.id : undefined;
+    run &&
+    (isUnderWay(run.status) ||
+      query.data?.tasks.some((it) => it.open) ||
+      query.data?.requests.some((it) => it.state === "open"))
+      ? run.id
+      : undefined;
   // Once the thread is gone for this person, nothing is tried again. Other failures pass.
   const isGone = codeOf(query.error) === "not_found";
   const isFollowed = !isGone && (openRunId !== undefined || query.data?.shared === true);

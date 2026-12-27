@@ -19,6 +19,7 @@ import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { agentFor } from "./agents.ts";
 import { enter } from "./gate.ts";
 import type { Entry } from "./gate.ts";
+import { closeQuestions, visibleRequests } from "./requests.ts";
 import { findDefaultModel, findModel, isSame, openModel } from "./models.ts";
 import { Problem } from "./problem.ts";
 import { stopTree, transition, visibleTasks } from "./tasks.ts";
@@ -36,6 +37,8 @@ const IDLE_POLL_MS = 2000;
 /** How many conversations a list has at a time. */
 const LIST_LENGTH = 20;
 
+const beginsRun = new Set(["question", "results", "decided"]);
+
 async function describe(
   records: WorkspaceRecords,
   conversationId: string,
@@ -51,9 +54,7 @@ async function describe(
   const news = await runs.events(conversationId, { after });
   // What a run used is added up from all its events, so only when one has begun or ended.
   const isGoingOn =
-    after > 0 &&
-    isUnderWay(latest.status) &&
-    !news.some(({ event }) => event.kind === "question" || event.kind === "results");
+    after > 0 && isUnderWay(latest.status) && !news.some(({ event }) => beginsRun.has(event.kind));
   const events = after > 0 && !isGoingOn ? await runs.events(conversationId) : news;
   const [run, ...earlier] = (isGoingOn ? [latest] : all.toReversed()).map((it) => ({
     ...it,
@@ -67,7 +68,7 @@ async function describe(
   // A follow-up can arrive between reading the runs and reading the events.
   const known = new Set(all.map(({ id }) => id));
   const shown = news.filter(({ runId }) => known.has(runId));
-  const screen = shown.map(toScreen);
+  const screen = shown.flatMap((row) => toScreen(row) ?? []);
   const named = [
     ...namedIn(shown),
     ...screen.flatMap((event) =>
@@ -78,6 +79,7 @@ async function describe(
     id: conversationId,
     ...thread,
     tasks: thread.agent ? await visibleTasks(records, conversationId) : [],
+    requests: thread.agent ? await visibleRequests(records, conversationId) : [],
     names: Object.fromEntries(await runs.names(named)),
     events: screen,
     earlier: earlier.toReversed(),
@@ -305,7 +307,7 @@ export async function say(
     const said = await runs.said(conversationId, id);
     if (
       said &&
-      (!("by" in said.content) ||
+      (!("by" in said.content && "text" in said.content) ||
         said.content.by !== actor.id ||
         said.content.text !== text ||
         (said.kind === "note") !== (mention?.kind === "person") ||
@@ -339,8 +341,12 @@ export async function say(
       const words = said
         ? { id: randomUUID(), text: null, delegateTo: null }
         : { id, text, delegateTo: handOff(mention) };
+      if (words.text !== null) {
+        await closeQuestions(records, { conversationId, runId });
+      }
       await continuePaused(runtime, entry, conversationId, run, { ...words, by: actor.id }, model);
     } else if (!said && text !== null) {
+      await closeQuestions(records, { conversationId, runId });
       if (isUnderWay(status)) {
         if (model) {
           await checkAllowed(runtime, entry, conversationId, model);
@@ -495,7 +501,8 @@ export function stopRun(
 
 /**
  * Every look checks access again, so the stream ends for someone who lost a role or left. A shared
- * thread is followed while nothing runs too, with a look at its last position and status only.
+ * thread is followed while nothing runs too, with a look at its last position and status only. So
+ * is one with an open card, which can be decided in another window.
  * A look that finds nothing new yields null, also while a model says nothing, so that whoever sends
  * can check the session as well.
  */
@@ -511,21 +518,21 @@ export async function* followConversation(
   let quiet: Conversation["run"]["status"] | null = null;
   while (!signal.aborted) {
     const conversation = await enter(runtime.database, request, async ({ records }) => {
-      if (quiet) {
-        const latest = await records.runs.latest(target.conversationId);
-        if (!latest) {
-          throw new Problem("not_found");
-        }
-        if (latest.position === position && latest.run.status === quiet) {
-          return null;
-        }
+      const latest = await records.runs.latest(target.conversationId);
+      if (!latest) {
+        throw new Problem("not_found");
       }
-      return describe(records, target.conversationId, position);
+      if (quiet && latest.position === position && latest.run.status === quiet) {
+        return null;
+      }
+      const news = await describe(records, target.conversationId, position);
+      // Not every event is shown, so the last one of these may not be the last.
+      position = Math.max(latest.position, news.events.at(-1)?.position ?? 0);
+      return news;
     });
     if (conversation) {
       const { events, run } = conversation;
-      position = events.at(-1)?.position ?? position;
-      const state = JSON.stringify([run, conversation.tasks]);
+      const state = JSON.stringify([run, conversation.tasks, conversation.requests]);
       if (events.length > 0 || state !== shown) {
         shown = state;
         yield { position, conversation };
@@ -533,7 +540,8 @@ export async function* followConversation(
         yield null;
       }
       const active = isUnderWay(run.status) || conversation.tasks.some((it) => it.open);
-      if (!active && !conversation.shared) {
+      const waits = conversation.requests.some(({ state }) => state === "open");
+      if (!active && !waits && !conversation.shared) {
         return;
       }
       quiet = active ? null : run.status;

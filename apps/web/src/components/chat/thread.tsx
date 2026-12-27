@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { Audience } from "@/components/chat/audience";
 import { Chat } from "@/components/chat/chat";
 import { ModelName, ModelPicker } from "@/components/chat/model-picker";
+import { WaitingRequests } from "@/components/chat/request-card";
 import { SendFailed } from "@/components/chat/send-failed";
 import {
   Sheet,
@@ -48,10 +49,11 @@ export function Thread({
     setPicked(null);
   });
   const hasTasks = conversation.tasks.some((it) => it.open);
-  // The list in the sidebar says at once that this one started, paused or ended.
+  const isWaiting = conversation.requests.some((it) => it.state === "open");
+  // The list in the sidebar says at once that this one started, paused, waits or ended.
   useEffect(() => {
     void client.invalidateQueries({ queryKey: conversationsQuery(workspace.id, agentId).queryKey });
-  }, [client, workspace.id, agentId, run.id, run.status, hasTasks]);
+  }, [client, workspace.id, agentId, run.id, run.status, hasTasks, isWaiting]);
   const stop = useMutation({
     mutationFn: () =>
       call(endpoints.stopRun, { workspaceId: workspace.id, conversationId }, { runId: run.id }),
@@ -74,7 +76,9 @@ export function Thread({
             ? `${interruption.title}. ${interruption.text}`
             : latest?.question === undefined
               ? undefined
-              : "The answer is ready."
+              : isWaiting
+                ? "A request is waiting for you."
+                : "The answer is ready."
         }
         authors={authors}
         composer={{
@@ -102,6 +106,7 @@ export function Thread({
             />
           ),
         }}
+        waiting={<WaitingRequests conversation={conversation} />}
         error={
           conversation.model === null &&
           !picked &&

@@ -28,6 +28,8 @@ export type Scope = { workspaceId?: string } & (
 export function connect(connectionString: string): Database {
   return new PrismaClient({
     adapter: new PrismaPg({ connectionString, options: "-c role=company_app" }),
+    // On a busy server a request waits for its turn. The defaults of 2 and 5 seconds fail it instead.
+    transactionOptions: { maxWait: 15_000, timeout: 20_000 },
   });
 }
 

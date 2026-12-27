@@ -331,7 +331,10 @@ const callsAbout = (words: string) =>
 const keptIn = ({ workspaceId }: AgentTarget) =>
   unrestricted(async (tx) =>
     JSON.stringify(
-      await tx.event.findMany({ where: { workspaceId, kind: { in: ["step", "result"] } } }),
+      await tx.event.findMany({
+        where: { workspaceId, kind: { in: ["step", "result"] } },
+        orderBy: { createdAt: "asc" },
+      }),
     ),
   );
 const clear = async (who: Person, agent: AgentTarget) => {

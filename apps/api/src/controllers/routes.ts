@@ -71,7 +71,9 @@ import {
 import { readNote, saveNote } from "../services/notes.ts";
 import { isProblem, Problem } from "../services/problem.ts";
 import { deleteReadRole, saveReadRole } from "../services/read-roles.ts";
+import { askAgain, decide, readRequestContent } from "../services/requests.ts";
 import type { Actor, Runtime } from "../services/runtime.ts";
+import { listTools, setTool } from "../services/tool-rules.ts";
 import {
   createWorkspace,
   deleteWorkspace,
@@ -100,6 +102,10 @@ interface Call<Path extends string, Input extends z.ZodType> {
 const countingNumber = z.string().regex(/^[1-9]\d{0,8}$/u);
 /** The names in a path that stand for a counting number. All others stand for an ID. */
 const numbers = new Set(["revision", "position", "number"]);
+/** The service knows which names there are. */
+const names = new Set(["tool"]);
+const schemaOf = (param: string) =>
+  numbers.has(param) ? countingNumber : names.has(param) ? z.string() : uuid;
 
 function parse<S extends z.ZodType>(schema: S, value: unknown): z.output<S> {
   const { data, error } = schema.safeParse(value);
@@ -129,7 +135,7 @@ async function readCall<Path extends string, Input extends z.ZodType>(
   const input = schema.type === "null" ? parse(schema, null) : await readBody(c, schema);
   const params: Record<string, string> = Object.fromEntries(
     Object.entries(c.req.param()).map(([name, value]) => {
-      const { data, error } = (numbers.has(name) ? countingNumber : uuid).safeParse(value);
+      const { data, error } = schemaOf(name).safeParse(value);
       if (error) {
         throw new Problem("not_found");
       }
@@ -309,6 +315,10 @@ export function registerRoutes(
   signedIn(endpoints.setAgentRoles, (actor, { input, params }) =>
     setAgentRoles(runtime, actor, params, input),
   );
+  signedIn(endpoints.agentTools, (actor, { params }) => listTools(runtime, actor, params));
+  signedIn(endpoints.setAgentTool, (actor, { input, params }) =>
+    setTool(runtime, actor, params, input),
+  );
   signedIn(endpoints.updateAgent, (actor, { input, params }) =>
     updateAgent(runtime, actor, params, input.version),
   );
@@ -330,6 +340,11 @@ export function registerRoutes(
     readStepResults(runtime, actor, params, Number(params.position)),
   );
   signedIn(endpoints.say, (actor, { input, params }) => say(runtime, actor, params, input));
+  signedIn(endpoints.requestContent, (actor, { params }) =>
+    readRequestContent(runtime, actor, params),
+  );
+  signedIn(endpoints.decide, (actor, { input, params }) => decide(runtime, actor, params, input));
+  signedIn(endpoints.askAgain, (actor, { params }) => askAgain(runtime, actor, params));
   signedIn(endpoints.stopTask, (actor, { params }) => stopTask(runtime, actor, params));
   signedIn(endpoints.continueTask, (actor, { params }) => continueTask(runtime, actor, params));
   signedIn(endpoints.stopRun, (actor, { input, params }) => stopRun(runtime, actor, params, input));
