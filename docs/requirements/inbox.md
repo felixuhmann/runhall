@@ -66,7 +66,7 @@ Draft · Next · [Source](../meetings/2026-12-25/decisions.md#dec)
 As a thread owner, I want to defer a request until a time or event so I can respond when I have the information.
 
 1. A choice deferred until a reply stays out of the active queue and reappears once on that thread’s next reply.
-2. Later snoozes the thread for everyone in it and keeps the request open there. All its entries leave every inbox. Answering in the thread ends the snooze. Reassigning responsibility updates ownership of the entire eligible thread through [AGENT-10](agents.md#agent-10-transfer-responsibility-for-a-thread).
+2. Later snoozes the thread where the person asked for everyone in it and keeps the request open there. All its entries leave every inbox. Answering in the thread ends the snooze. Reassigning responsibility updates ownership of the entire eligible thread through [AGENT-10](agents.md#agent-10-transfer-responsibility-for-a-thread).
 3. At the chosen time the entries are back in the place their age gives them. Until then the thread stands under Snoozed in the sidebar.
 
 ## DEC-6 Learn what matters to me
@@ -99,4 +99,4 @@ As a thread owner, I want an agent to flag a result worth reading even when it n
 
 1. An agent can flag a result in its thread with one line. Each current owner receives an informational item with that line and a link to the thread. The last line of an answer counts, and replaying the same event adds no duplicate. An agent that works on a task for another one flags nothing, because its answer goes back there.
 2. A notice needs no answer or acknowledgement. Show no implied approval or prepared send action. The workflow continues even if nobody opens it.
-3. Proposed behavior for review — opening the thread or choosing Mark as read clears the notice for that reader only. Settling the thread clears it for everyone, unless its own agent settled it. If the agent later needs a decision, create a distinct shared request that any eligible owner can resolve.
+3. Proposed behavior for review — opening the thread or choosing Mark as read clears the notice for that reader only. A result that came in after the notice was shown stays. Settling the thread clears it for everyone, also when new words bring the thread back, unless its own agent settled it. If the agent later needs a decision, create a distinct shared request that any eligible owner can resolve.
