@@ -954,6 +954,72 @@ describe("a person takes over", () => {
     expect(done.earlier).toHaveLength(1);
     expect((await read(mira, also)).requests[0]?.state).toBe("open");
   });
+  it("answers requests made during control once and never needs a status read to hand back", async () => {
+    const { computer, ask } = await office();
+    const thread = await ask();
+    await untilRun(mira, thread, "complete");
+    await mira.ask(endpoints.takeOver, thread, null);
+    await say(
+      mira,
+      thread,
+      steps([signIn, { ...signIn, input: { reason: "Please enter the code." } }]),
+    );
+    expect((await untilRun(mira, thread, "complete")).requests).toHaveLength(2);
+    const start = computer.asked.length;
+    await mira.ask(endpoints.handBack, thread, null);
+    expect(computer.asked.slice(start)).not.toContain("GET /status");
+    const done = await untilRun(mira, thread, "complete");
+    expect(done.requests.map(({ state }) => state)).toEqual(["answered", "answered"]);
+    expect(done.events.filter(({ kind }) => kind === "decided")).toHaveLength(2);
+    expect(done.earlier).toHaveLength(2);
+  });
+
+  it("answers a task that needs the same computer when the person hands back in the parent", async () => {
+    const { ask } = await office();
+    const parent = await ask([
+      { name: "delegate", input: { tasks: [{ title: "Order", task: steps([signIn]) }] } },
+    ]);
+    await until(async () =>
+      expect((await read(mira, parent)).tasks).toMatchObject([
+        { state: "waiting", reason: "request" },
+      ]),
+    );
+    await mira.ask(endpoints.takeOver, parent, null);
+    await mira.ask(endpoints.handBack, parent, null);
+    expect((await read(mira, parent)).requests).toMatchObject([{ state: "answered" }]);
+    await until(async () =>
+      expect((await read(mira, parent)).tasks).toMatchObject([{ state: "complete", open: false }]),
+    );
+  });
+
+  it("watches for a request even when someone takes over before a task asks", async () => {
+    const { computer, ask, workspaceId } = await office();
+    const parent = await ask([
+      { name: "delegate", input: { tasks: [{ title: "Order", task: steps([signIn]) }] } },
+    ]);
+    const task = await vi.waitFor(async () => {
+      const current = await read(mira, parent);
+      expect(current.tasks).toMatchObject([{ state: "waiting", reason: "request" }]);
+      const [card] = current.requests;
+      if (!card) {
+        throw new Error("Missing task request");
+      }
+      return { workspaceId, conversationId: card.conversationId };
+    }, 15_000);
+    expect(task.conversationId).not.toBe(parent.conversationId);
+    computer.idleAfter(4000);
+    await mira.ask(endpoints.takeOver, task, null);
+    await say(mira, task, steps([signIn]));
+    await untilRun(mira, task, "complete");
+    await until(async () =>
+      expect((await read(mira, parent)).tasks).toMatchObject([{ state: "complete", open: false }]),
+    );
+    expect((await read(mira, task)).requests.map(({ state }) => state)).toEqual([
+      "closed",
+      "answered",
+    ]);
+  });
+
   it("runs again after idle expiry with no browser left to tell it", async () => {
     const { computer, ask } = await office();
     const thread = await ask([signIn]);

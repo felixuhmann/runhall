@@ -59,7 +59,9 @@ export const desktop = z.discriminatedUnion("state", [
     state: z.literal("awake"),
     isPublic: z.boolean(),
     canDrive: z.boolean(),
-    driver: z.object({ name: z.string(), isYou: z.boolean(), until: z.iso.datetime() }).nullable(),
+    driver: z
+      .object({ name: z.string(), isYou: z.boolean(), remainingMs: z.int().nonnegative() })
+      .nullable(),
   }),
 ]);
 export type Desktop = z.infer<typeof desktop>;

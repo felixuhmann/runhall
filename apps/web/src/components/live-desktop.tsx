@@ -5,6 +5,7 @@ import { CornerDownLeft, Delete, RotateCcw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Spinner } from "@/components/ui/spinner";
 import { fillPath } from "@/lib/api";
 import { desktopQuery } from "@/lib/queries";
@@ -15,16 +16,20 @@ export default function Picture({
   conversationId,
   control,
   small = false,
+  leave,
 }: {
   conversationId: string;
   control: boolean;
   small?: boolean;
+  leave?: () => void;
 }) {
   const {
     workspace: { id: workspaceId },
   } = useShell();
   const queries = useQueryClient();
   const host = useRef<HTMLDivElement>(null);
+  const [actual, setActual] = useState(false);
+  const escape = useRef(-Infinity);
   const remote = useRef<RFB | null>(null);
   const [state, setState] = useState<"connecting" | "live" | "ended">("connecting");
   const url = new URL(
@@ -47,7 +52,7 @@ export default function Picture({
     const onConnect = () => {
       setState("live");
       if (control) {
-        client.focus();
+        client.focus({ preventScroll: true });
       }
     };
     const onDisconnect = () => {
@@ -66,6 +71,14 @@ export default function Picture({
       remote.current = null;
     };
   }, [address, control, ended, queries, workspaceId, conversationId]);
+  useEffect(() => {
+    const client = remote.current;
+    if (client && state === "live") {
+      client.scaleViewport = !actual;
+      client.clipViewport = actual;
+      client.dragViewport = actual;
+    }
+  }, [actual, state]);
   if (ended) {
     return small ? null : (
       <div>
@@ -78,7 +91,10 @@ export default function Picture({
   }
   return (
     <>
-      <div className="relative aspect-8/5 max-h-200 w-full">
+      <div
+        className="relative aspect-8/5 w-full overflow-hidden"
+        style={{ maxHeight: "calc(100dvh - 14rem)" }}
+      >
         {state === "connecting" ? (
           <div className="absolute inset-0 grid place-items-center">
             <Spinner aria-label="Connecting" />
@@ -89,9 +105,45 @@ export default function Picture({
           className="absolute inset-0"
           role="group"
           aria-label="Live desktop"
-          inert={!control}
+          inert={!control && !actual}
+          onKeyDownCapture={(event) => {
+            if (!control || event.key !== "Escape" || event.repeat) {
+              return;
+            }
+            if (event.timeStamp - escape.current <= 500) {
+              event.stopPropagation();
+              event.preventDefault();
+              remote.current?.blur();
+              leave?.();
+            }
+            escape.current = event.timeStamp;
+          }}
         />
       </div>
+      {!small && state === "live" ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <ToggleGroup
+            variant="outline"
+            size="sm"
+            aria-label="Picture size"
+            value={[actual ? "actual" : "fit"]}
+            onValueChange={([next]) => {
+              if (next) {
+                setActual(next === "actual");
+              }
+            }}
+          >
+            <ToggleGroupItem value="fit">Fit</ToggleGroupItem>
+            <ToggleGroupItem value="actual">Actual size</ToggleGroupItem>
+          </ToggleGroup>
+          {actual ? <p className="text-xs text-muted-foreground">Drag to move around.</p> : null}
+          {control ? (
+            <p className="text-xs text-muted-foreground">
+              Only you can see this screen. Press Esc twice to reach Hand back.
+            </p>
+          ) : null}
+        </div>
+      ) : null}
       {control && state === "live" ? (
         <div className="hidden items-center gap-2 pointer-coarse:flex">
           <Input

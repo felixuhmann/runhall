@@ -37,6 +37,10 @@ export const closed = cardOf.extend({ because: z.enum(["message", "stopped"]) })
 type Names = ReadonlyMap<string, string> | undefined;
 const NOTE = "Note from Runhall, not from a person: ";
 
+export const handedBackMessage =
+  NOTE +
+  "The person who took over has handed the computer back or was idle for five minutes. Check the page and continue.";
+
 /** One step can call a tool several times, so its name alone would not say which call is meant. */
 const nameOf = ({ step, call }: Pick<Named, "step" | "call">) => `call ${call} in step ${step}`;
 const withTool = (card: Named) => `${nameOf(card)} (${card.tool})`;

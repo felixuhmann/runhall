@@ -76,7 +76,7 @@ describe.concurrent("takeover", () => {
     const [winner, loser, name] = mira.ok
       ? ([mira, jay, "mira"] as const)
       : ([jay, mira, "jay"] as const);
-    expect(winner.status).toBe(204);
+    expect(winner.status).toBe(200);
     expect(loser.status).toBe(409);
     expect(await problemOf(loser)).toMatchObject({
       reason: "busy",
@@ -104,10 +104,10 @@ describe.concurrent("takeover", () => {
       { person: "mira", name: "Mira", thread: "b" },
       AbortSignal.timeout(6000),
     );
-    expect(takeover.status).toBe(204);
+    expect(takeover.status).toBe(200);
     expect(await pending).toMatchObject({ reason: "taken_over" });
     await mira.write("back");
-    expect((await computer.handBack("mira")).status).toBe(204);
+    expect((await computer.handBack("mira")).status).toBe(200);
     expect(await computer.usePage("b", { action: "read", after: 0 })).toMatchObject({
       text: expect.stringContaining("back"),
     });
@@ -172,11 +172,11 @@ describe.concurrent("takeover", () => {
   }) => {
     const { computer } = await withPage(await createComputer(), "/form");
     const jay = await computer.connect("jay");
-    expect((await computer.takeOver("mira", "a")).status).toBe(204);
+    expect((await computer.takeOver("mira", "a")).status).toBe(200);
     await jay.closed;
     const { driver } = status.parse(await (await computer.call("GET", "/status")).json());
     expect(driver?.thread).toBe("a");
-    const remaining = Date.parse(driver?.until ?? "") - Date.now();
+    const remaining = driver?.remainingMs;
     expect(remaining).toBeGreaterThan(290_000);
     expect(remaining).toBeLessThanOrEqual(300_000);
     await expect(computer.connect("jay")).rejects.toThrow("409");
@@ -194,7 +194,9 @@ describe.concurrent("takeover", () => {
     );
     expect((await computer.run("echo goes on")).output).toBe("goes on\n");
 
-    expect((await computer.handBack("mira")).status).toBe(204);
+    const back = await computer.handBack("mira");
+    expect(await back.json()).toMatchObject({ id: driver?.id, person: "mira", thread: "a" });
+    expect(await (await computer.handBack("mira")).json()).toBeNull();
     expect(await textOf(computer)).toContain("Customer");
   });
 
@@ -221,7 +223,7 @@ describe.concurrent("takeover", () => {
     const { status, at } = await overtaken;
     expect(status).toBe(423);
     for (const answer of await Promise.all([first, second, back])) {
-      expect(answer.status).toBe(204);
+      expect(answer.status).toBe(200);
       // Answers that are sent together can arrive in any order.
       expect(answer.at).toBeGreaterThan(at - 100);
     }

@@ -27,8 +27,8 @@ import { z } from "zod";
  * | `POST /threads/:thread/page`                  | `pageAction`  | `page` or `busy`                | `read` |
  * | `GET /threads/:thread/picture`                |               | a tab JPEG or `busy`            | yes    |
  * | `POST /runs/:run/screen?thread=`              | `screenAction`| a screen JPEG or `busy`         | `look` |
- * | `PUT /driver`                                 | `takeover`    | 204 or `busy`                   | yes    |
- * | `DELETE /driver?person=`                      |               | 204 or `busy`                   | yes    |
+ * | `PUT /driver`                                 | `takeover`    | `driver` or `busy`              | yes    |
+ * | `DELETE /driver?person=`                      |               | `driver`, null or `busy`        | yes    |
  * | `PUT /recordings/:id?person=`                 |               | `recording` or `busy`           | yes    |
  * | `GET /recordings/:id?after=`                  |               | `recording`                     | yes    |
  * | `POST /recordings/:id/stop`                   |               | `recording`                     | yes    |
@@ -237,7 +237,7 @@ export const takeover = z.object({
 });
 
 /** Moves on with each key and pressed button of the driver. */
-export const driver = takeover.extend({ since: z.iso.datetime(), until: z.iso.datetime() });
+export const driver = takeover.extend({ id: z.uuid(), remainingMs: z.int().nonnegative() });
 
 export const personQuery = z.object({ person });
 export const viewerQuery = personQuery.extend({ access: z.enum(["watch", "act"]) });

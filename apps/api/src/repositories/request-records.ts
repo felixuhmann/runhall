@@ -1,7 +1,6 @@
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
 import { UNKNOWN } from "../domain/request.ts";
-import type { HandBack, Queue } from "./queue.ts";
 import { actorFields } from "./actor-records.ts";
 import { storable } from "./storable.ts";
 
@@ -45,7 +44,7 @@ const isDue = {
  * Cards of the threads that whoever acts can see, and of the tasks below them. Everything that
  * changes one needs the lock on the run of its own thread.
  */
-export function requestRecords(tx: Transaction, workspaceId: string, queue: Queue) {
+export function requestRecords(tx: Transaction, workspaceId: string) {
   /** Returns false when someone changed it before. */
   const change = async (
     where: Prisma.RequestWhereInput,
@@ -109,19 +108,32 @@ export function requestRecords(tx: Transaction, workspaceId: string, queue: Queu
         orderBy: [{ step: "asc" }, { createdAt: "asc" }],
       }),
 
-    takeovers: ({ conversationId, since }: HandBack) =>
+    /** A card from a task may be visible here but ask about a different computer. */
+    takeoverTasks: (conversationId: string, agentId: string) =>
+      tx.request.findMany({
+        where: {
+          workspaceId,
+          agentId,
+          threads: { some: { conversationId } },
+          conversationId: { not: conversationId },
+          state: "open",
+          kind: "takeover",
+        },
+        distinct: ["conversationId"],
+        select: { conversationId: true },
+        orderBy: { conversationId: "asc" },
+      }),
+
+    takeovers: (conversationId: string) =>
       tx.request.findMany({
         where: {
           workspaceId,
           conversationId,
           state: "open",
           kind: "takeover",
-          createdAt: { lte: new Date(since) },
         },
-        select: { id: true, step: true, call: true, tool: true, agentId: true },
+        select: { id: true, step: true, call: true, tool: true },
       }),
-
-    checkLater: (job: HandBack, when: Date) => queue.addThreadJob(tx, job, when),
 
     isOpen: async (conversationId: string) =>
       (await tx.request.count({ where: { workspaceId, conversationId, state: "open" } })) > 0,
@@ -190,13 +202,13 @@ export function requestRecords(tx: Transaction, workspaceId: string, queue: Queu
         { ...storable({ result }), isDone },
       ),
 
-    close: (conversationId: string, kind?: "without_approval") =>
+    close: (conversationId: string, keep?: "approval") =>
       tx.request.updateManyAndReturn({
         where: {
           workspaceId,
           conversationId,
           state: "open",
-          ...(kind && { kind: { not: "approval" } }),
+          ...(keep && { kind: { not: keep } }),
         },
         data: { state: "closed", decidedAt: new Date() },
         select: { id: true, step: true, call: true, tool: true },

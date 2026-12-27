@@ -40,6 +40,7 @@ export async function controlServer() {
   const pages: Array<unknown> = [];
   let driver: Driver | null = null;
   let idle = 300_000;
+  let deadline = 0;
   let losePage = false;
   let hold: { part: string; at: "before" | "after"; reached: () => void } | null = null;
 
@@ -62,16 +63,20 @@ export async function controlServer() {
       if (driver && driver.person !== (next?.person ?? url.searchParams.get("person"))) {
         return [409, null];
       }
-      driver = next && {
-        ...next,
-        since: new Date().toISOString(),
-        until: new Date(Date.now() + idle).toISOString(),
-      };
-      return [204, null];
+      const previous = driver;
+      if (!next) {
+        driver = null;
+        return [200, previous];
+      }
+      if (!driver) {
+        deadline = Date.now() + idle;
+        driver = { ...next, id: randomUUID(), remainingMs: idle };
+      }
+      return [200, driver];
     }
     if (kind === "status") {
-      if (driver && Date.parse(driver.until) < Date.now()) {
-        driver = null;
+      if (driver) {
+        driver = deadline > Date.now() ? { ...driver, remainingMs: deadline - Date.now() } : null;
       }
       return [
         200,
@@ -109,14 +114,14 @@ export async function controlServer() {
       folders.set(path, folders.get(path) ?? body);
       return [204, null];
     }
+    if (url.pathname.endsWith("/mouse")) {
+      return [204, null];
+    }
     if (method === "DELETE") {
       if (!id) {
         stopped.add(run);
       }
       for (const [name, it] of commands) {
-    if (url.pathname.endsWith("/mouse")) {
-      return [204, null];
-    }
         if ((id ? name === key : name.startsWith(run + " ")) && it.state.state === "running") {
           it.state = stop;
         }
@@ -178,7 +183,9 @@ export async function controlServer() {
         return;
       }
       response.writeHead(status, { [ANSWER_HEADER]: "1" });
-      response.end(Buffer.isBuffer(content) ? content : content && JSON.stringify(content));
+      response.end(
+        Buffer.isBuffer(content) ? content : status === 204 ? null : JSON.stringify(content),
+      );
     })();
   });
   const viewers = new WebSocketServer({ server });
@@ -209,6 +216,7 @@ export async function controlServer() {
   };
   return {
     port,
+    driver: () => driver,
     idleAfter: (ms: number) => {
       idle = ms;
     },

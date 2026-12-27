@@ -111,9 +111,9 @@ async function resume(
     if (!agent) {
       throw new Problem("not_found");
     }
-    const runId = randomUUID();
-    await runs.start({ userId: forId, version: agent.number }, { conversationId, runId }, event, {
-      requestId: group ?? runId,
+    key.runId = randomUUID();
+    await runs.start({ userId: forId, version: agent.number }, key, event, {
+      requestId: group ?? key.runId,
       handOffs: 0,
       goesOnFrom: askedIn,
       ...(group && { group }),
@@ -130,6 +130,7 @@ async function resume(
       await runs.setHandOffs(run.id, 0);
     }
   }
+  return key;
 }
 
 /** What the row and the history keep of a decision. Refuses one that does not fit the card. */
@@ -292,35 +293,48 @@ export function askAgain(
 /** Hand-back and the timer can race. The run lock and the open state give each card one answer. */
 export async function returned(records: WorkspaceRecords, job: HandBack) {
   const { conversationId, by } = job;
-  for (const { id: requestId, step, call, tool } of await records.requests.takeovers(job)) {
-    const latest = await records.runs.hold(conversationId);
-    if (!latest) {
-      return;
+  await answerTakeovers(records, conversationId, by);
+  const thread = await records.runs.thread(conversationId);
+  if (thread?.agent) {
+    for (const { conversationId: task } of await records.requests.takeoverTasks(
+      conversationId,
+      thread.agent.id,
+    )) {
+      await records.asThreadReader(task, () => answerTakeovers(records, task, by));
     }
+  }
+}
+
+async function answerTakeovers(records: WorkspaceRecords, conversationId: string, by: string) {
+  const latest = await records.runs.hold(conversationId);
+  if (!latest) {
+    return;
+  }
+  let resumed: RunKey | undefined;
+  for (const { id: requestId, step, call, tool } of await records.requests.takeovers(
+    conversationId,
+  )) {
     if (!(await records.requests.decide(requestId, by, { state: "answered", answers: [] }))) {
       continue;
     }
-    const forId = await records.requests.forId(requestId);
-    await transition(records, conversationId, () =>
-      resume(
-        records,
-        latest,
-        { conversationId, forId, by },
-        {
-          kind: "decided",
-          content: { requestId, step, call, tool, by, decision: { kind: "handed_back" } },
-        },
-      ),
-    );
+    const event: RunEvent = {
+      kind: "decided",
+      content: { requestId, step, call, tool, by, decision: { kind: "handed_back" } },
+    };
+    if (resumed) {
+      await records.runs.append(resumed, event);
+    } else {
+      const forId = await records.requests.forId(requestId);
+      resumed = await transition(records, conversationId, () =>
+        resume(records, latest, { conversationId, forId, by }, event),
+      );
+    }
   }
 }
 
 /** A person wrote to the agent instead of answering. Needs `hold`. Approvals stay open. */
 export async function closeQuestions({ requests, runs }: WorkspaceRecords, run: RunKey) {
-  for (const { id, step, call, tool } of await requests.close(
-    run.conversationId,
-    "without_approval",
-  )) {
+  for (const { id, step, call, tool } of await requests.close(run.conversationId, "approval")) {
     const content = { requestId: id, step, call, tool, because: "message" as const };
     await runs.append(run, { kind: "closed", content });
   }

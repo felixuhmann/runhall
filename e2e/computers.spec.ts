@@ -367,30 +367,44 @@ python3 -m http.server 8808 --bind 127.0.0.1`;
     [{ name: "browser_act", input: { action: "fill", ref: "first_field", text: "April" } }],
     [{ name: "browser_act", input: { action: "press", text: "Tab" } }],
     [{ name: "ask_to_take_over", input: { reason: "Sign in to Payroll to open the report." } }],
+    [{ name: "browser_read", input: {} }],
   );
-  await mira.getByLabel("Message").fill("Test the payroll form.\n" + task);
+  await mira.getByLabel("Message").fill(task);
   await mira.getByRole("button", { name: "Send" }).click();
   await mira.waitForURL(/\/threads\/[^/]+$/u);
   await expect(openComputer(mira)).toBeVisible({ timeout: 60_000 });
   await ana.goto(mira.url());
   await openComputer(ana).click();
-  const watch = ana.getByRole("dialog");
-  await expect(watch.locator("canvas")).toBeVisible();
-  await openComputer(mira).click();
-  const screen = mira.getByRole("dialog");
-  await expect(screen).toContainText("Everyone who uses this agent can use the accounts");
-  await screen.getByRole("button", { name: "Take over" }).click();
-  await expect(screen).toContainText("after 5 minutes");
-  await expect(watch).toContainText("is using this computer");
+  const watch = ana.getByRole("complementary", { name: "Payroll’s computer" });
+  await expect(watch).toContainText("Only me threads");
   await expect(watch.locator("canvas")).toHaveCount(0);
+  await watch.getByRole("button", { name: "Watch the computer" }).click();
+  await expect(watch.locator("canvas")).toBeVisible();
+  await ana.getByLabel("Message").fill("I can write while I watch.");
+  await expect(watch.locator("canvas")).toBeVisible();
+  await ana.setViewportSize({ width: 390, height: 820 });
+  const phone = ana.getByRole("dialog", { name: "Payroll’s computer" });
+  await phone.getByText("Actual size", { exact: true }).click();
+  await expect(phone.getByText("Drag to move around.")).toBeVisible();
+  await phone.getByText("Fit", { exact: true }).click();
+  await openComputer(mira).click();
+  const screen = mira.getByRole("complementary", { name: "Payroll’s computer" });
+  await expect(screen).toContainText("share signed-in accounts");
+  await screen.getByRole("button", { name: "Take over" }).click();
+  await expect(screen).toContainText("Goes back in 5 min");
+  await expect(phone).toContainText("is using this computer");
+  await expect(phone.locator("canvas")).toHaveCount(0);
   await expect(screen.locator("canvas")).toBeFocused();
   await mira.keyboard.type("473928");
   await mira.keyboard.press("Enter");
-  await screen.getByRole("button", { name: "Hand back" }).click();
-  await expect(mira.getByText("I found the April payroll.", { exact: true })).toBeVisible({
-    timeout: 30_000,
-  });
+  await mira.keyboard.press("Escape");
+  await mira.keyboard.press("Escape");
+  const back = screen.getByRole("button", { name: "Hand back" });
+  await expect(back).toBeFocused();
+  await expect(back).toBeInViewport();
+  await mira.keyboard.press("Enter");
+  await expect(mira.getByText(/Payroll for April/u)).toBeVisible({ timeout: 30_000 });
   await ana.reload();
-  await expect(ana.getByText("I found the April payroll.", { exact: true })).toBeVisible();
+  await expect(ana.getByText(/Payroll for April/u)).toBeVisible();
   await expect(ana.getByRole("main")).not.toContainText("473928");
 });

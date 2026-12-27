@@ -7,7 +7,7 @@ import { settings } from "./settings.ts";
  * counts between the end of the last agent action and the hand-back. This process is the only one that
  * hands the screen out.
  */
-let driver: (Takeover & { since: string; until: number; hasInput: boolean }) | null = null;
+let driver: (Takeover & { id: string; until: number; hasInput: boolean }) | null = null;
 
 /** Browser and screen actions of agents that have begun. */
 const actions = new Set<Promise<unknown>>();
@@ -15,10 +15,10 @@ const actions = new Set<Promise<unknown>>();
 export const currentDriver = (): Driver | null =>
   driver && {
     thread: driver.thread,
-    since: driver.since,
+    id: driver.id,
     person: driver.person,
     name: driver.name,
-    until: new Date(driver.until).toISOString(),
+    remainingMs: Math.max(0, driver.until - Date.now()),
   };
 
 /** Whether keys and clicks of this person reach the screen now. */
@@ -36,7 +36,7 @@ export function keepDriving() {
 }
 
 export function setDriver(next: Takeover | null) {
-  driver = next && { ...next, since: new Date().toISOString(), until: 0, hasInput: false };
+  driver = next && { ...next, id: crypto.randomUUID(), until: 0, hasInput: false };
   keepDriving();
 }
 

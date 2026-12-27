@@ -227,7 +227,9 @@ export function RequestCard({
           card.threads.some((row) => row.conversationId === card.conversationId) ? (
             <ComputerPanel agent={agent} conversationId={card.conversationId} reason={title} />
           ) : (
-            <p>Someone who can open the task needs to take over.</p>
+            <p className="text-muted-foreground">
+              Someone who can open the task needs to take over.
+            </p>
           )
         ) : null
       ) : content.data?.kind === "questions" ? (

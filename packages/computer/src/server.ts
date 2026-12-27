@@ -300,13 +300,11 @@ app.post("/runs/:run/screen", async (c) => {
 });
 
 app.put("/driver", async (c) => {
-  await takeOver(takeover.parse(await c.req.json()));
-  return c.body(null, 204);
+  return c.json(await takeOver(takeover.parse(await c.req.json())));
 });
 
 app.delete("/driver", async (c) => {
-  await handBack(personQuery.parse(c.req.query()).person);
-  return c.body(null, 204);
+  return c.json(await handBack(personQuery.parse(c.req.query()).person));
 });
 
 app.put("/recordings/:id", async (c) => {

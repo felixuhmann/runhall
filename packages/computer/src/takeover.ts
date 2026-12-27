@@ -40,8 +40,9 @@ function refuseOthers(person: string) {
 /** Agents get nothing from the first moment on. The person gets the screen once their actions are over. */
 export const takeOver = ({ person, name, thread }: Takeover) =>
   inTurn(async () => {
-    if (refuseOthers(person)) {
-      return;
+    const current = refuseOthers(person);
+    if (current) {
+      return current;
     }
     setDriver({ person, name, thread });
     closeOtherViewers(person);
@@ -60,13 +61,16 @@ export const takeOver = ({ person, name, thread }: Takeover) =>
       throw error;
     }
     keepDriving();
+    return currentDriver();
   });
 
 export const handBack = (person: string) =>
   inTurn(async () => {
-    if (refuseOthers(person)) {
+    const previous = refuseOthers(person);
+    if (previous) {
       await endTakeover();
     }
+    return previous;
   });
 
 /** Called every second. Someone may have pressed a key again before its turn comes. */

@@ -1,5 +1,5 @@
 import type { Prisma, Transaction } from "@company/db";
-import type { Queue } from "./queue.ts";
+import type { HandBack, Queue } from "./queue.ts";
 
 type Task = Prisma.TaskModel;
 
@@ -86,6 +86,9 @@ export function taskRecords(tx: Transaction, workspaceId: string, queue: Queue) 
         },
         select: { conversationId: true },
       }),
+
+    checkLater: (job: HandBack, when: Date) => queue.addThreadJob(tx, job, when),
+    removeCheck: (id: string) => queue.removeHandBack(tx, id),
 
     notify: (conversationId: string) =>
       queue.addThreadJob(tx, { kind: "deliver", workspaceId, conversationId }),

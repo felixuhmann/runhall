@@ -312,33 +312,27 @@ function follow(request: ChatRequest, isThinking: boolean): Reply {
   ) {
     return failure(400, "prompt is too long");
   }
-  if (
-    text.includes("The person who took over has handed the computer back") &&
-    messages.some((it) => String(it.content).includes("Test the payroll form."))
-  ) {
-    const page = since.findLast((it) => it.role === "tool");
-    if (!page) {
-      return callTool("browser_read", {});
-    }
-    return say(
-      String(page.content).includes("Payroll for April")
-        ? "I found the April payroll."
-        : "The form is still waiting.",
-    );
-  }
-  const script = /Calls: (.+)/u.exec(text)?.[1];
+  const back = text.includes("The person who took over has handed the computer back");
+  const source = back
+    ? messages
+        .slice(0, asked)
+        .findLast((it) => it.role === "user" && typeof it.content === "string")?.content
+    : text;
+  const script = /Calls: (.+)/u.exec(String(source))?.[1];
   const steps = script ? z.array(toolCalls).parse(JSON.parse(script)) : [];
-  const done = since.filter(({ role }) => role === "assistant").length;
-  const step = steps[done];
-  if (step?.[0]?.input.ref === "first_field") {
-    const page = since.findLast((it) => it.role === "tool");
-    const ref = /textbox[^\n]*?\[ref=(\w+)\]/u.exec(String(page?.content))?.[1];
-    if (!ref) {
-      return say("The form is missing.");
+  const offset = back
+    ? steps.findIndex((calls) => calls.some(({ name }) => name === "ask_to_take_over")) + 1
+    : 0;
+  const done = since.filter(({ role }) => role === "assistant").length + offset;
+  const page = since.findLast((it) => it.role === "tool");
+  const step = steps[done]?.map((call) => {
+    if (call.input.ref !== "first_field") {
+      return call;
     }
-    step[0].input.ref = ref;
-  }
-  const reply = step ? callTools(step) : say("Done.");
+    const ref = /textbox[^\n]*?\[ref=(\w+)\]/u.exec(String(page?.content))?.[1];
+    return { ...call, input: { ...call.input, ref } };
+  });
+  const reply = step ? callTools(step) : say(back && page ? told.parse(page.content) : "Done.");
   if (!isThinking) {
     return reply;
   }

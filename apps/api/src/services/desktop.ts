@@ -1,14 +1,15 @@
-import { status } from "@company/computer";
+import { driver as driverSchema, status } from "@company/computer";
 import type { Driver } from "@company/computer";
 import type { Desktop } from "@company/shared";
 import { WebSocket } from "ws";
 import { computerKey } from "../domain/computer.ts";
 import type { HandBack } from "../repositories/queue.ts";
+import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import type { Address } from "./computer-client.ts";
 import { isNobody, sendTo } from "./computer-client.ts";
 import { returned } from "./requests.ts";
 import { enter, enterAs } from "./gate.ts";
-import { Problem } from "./problem.ts";
+import { isProblem, Problem } from "./problem.ts";
 import type { Actor, Runtime } from "./runtime.ts";
 
 interface Target {
@@ -54,34 +55,31 @@ async function awake(runtime: Runtime, screen: Address) {
   return isNobody(answer) ? null : status.parse(await answer.json());
 }
 
-const endOf = (driver: Driver) => new Date(Math.max(Date.now(), Date.parse(driver.until)) + 1000);
+const endOf = (driver: Driver) => new Date(Date.now() + driver.remainingMs + 1000);
 
-/** Only the control server names the thread somebody took over in. Handing back in a
- * different thread of the same computer still answers the original card. */
-async function taken(runtime: Runtime, workspaceId: string, driver: Driver, given: boolean) {
-  if (!driver.thread) {
+/** The thread of the takeover, even when the person hands back from another thread. */
+async function forTakeover(
+  { database }: Runtime,
+  workspaceId: string,
+  driver: Driver,
+  finish: (records: WorkspaceRecords, job: HandBack) => Promise<void>,
+) {
+  const { thread: conversationId, person: by, id } = driver;
+  if (!conversationId) {
     return;
   }
-  const job: HandBack = {
-    kind: "hand_back",
-    workspaceId,
-    conversationId: driver.thread,
-    by: driver.person,
-    since: driver.since,
-  };
-  const { database } = runtime;
-  const reader = await database.threadReader(workspaceId, job.conversationId);
-  if (!reader) {
-    return;
+  const reader = await database.threadReader(workspaceId, conversationId);
+  if (reader) {
+    await database.queue.ready();
+    await enterAs(database, workspaceId, reader, ({ records }) =>
+      finish(records, { kind: "hand_back", workspaceId, conversationId, by, id }),
+    );
   }
-  await database.queue.ready();
-  await enterAs(database, workspaceId, reader, async ({ records }) => {
-    if (given) {
-      await returned(records, job);
-    } else if ((await records.requests.takeovers(job)).length) {
-      await records.requests.checkLater(job, endOf(driver));
-    }
-  });
+}
+
+async function handedBack(records: WorkspaceRecords, job: HandBack) {
+  await records.tasks.removeCheck(job.id);
+  await returned(records, job);
 }
 
 /** A laptop can disappear. Only the computer knows whether input has extended the deadline.
@@ -94,26 +92,67 @@ export async function checkHandBack(runtime: Runtime, job: HandBack) {
     return;
   }
   const screen = await enterAs(database, workspaceId, reader, async ({ records }) => {
-    const [card] = await records.requests.takeovers(job);
-    if (!card) {
-      return;
-    }
-    return records.computers.find({
-      workspaceId,
-      agentId: card.agentId,
-      userId: "userId" in reader ? reader.userId : null,
-    });
+    const thread = await records.runs.thread(conversationId);
+    return (
+      thread?.agent &&
+      records.computers.find({
+        workspaceId,
+        agentId: thread.agent.id,
+        userId: "userId" in reader ? reader.userId : null,
+      })
+    );
   });
-  if (screen === undefined) {
-    return;
-  }
-  const until = screen?.port
+  const driver = screen?.port
     ? (await awake(runtime, { id: screen.id, port: screen.port }))?.driver
     : null;
   await database.queue.ready();
-  await enterAs(database, workspaceId, reader, ({ records }) =>
-    until ? records.requests.checkLater(job, endOf(until)) : returned(records, job),
+  await enterAs(database, workspaceId, reader, async ({ records }) => {
+    if (!(await records.tasks.removeCheck(job.id))) {
+      return;
+    }
+    if (driver) {
+      await records.tasks.checkLater(job, endOf(driver));
+    } else {
+      await returned(records, job);
+    }
+  });
+}
+
+async function changeDriver(
+  runtime: Runtime,
+  screen: Screen,
+  actor: Actor,
+  target: Target,
+  action: "take" | "give",
+) {
+  const signal = AbortSignal.timeout(12_000);
+  const answer = await (
+    action === "take"
+      ? sendTo(runtime, screen, "PUT", "/driver", {
+          signal,
+          json: { person: actor.id, name: actor.name, thread: target.conversationId },
+        })
+      : sendTo(runtime, screen, "DELETE", "/driver?person=" + actor.id, { signal })
+  ).catch(() => null);
+  if (!answer || isNobody(answer) || (!answer.ok && answer.status !== 409)) {
+    throw new Problem("server_unavailable");
+  }
+  if (!answer.ok) {
+    await answer.body?.cancel();
+    return (await awake(runtime, screen))?.driver ?? null;
+  }
+  const driver = driverSchema.nullable().parse(await answer.json());
+  if (!driver) {
+    return null;
+  }
+  if (action === "give") {
+    await forTakeover(runtime, target.workspaceId, driver, handedBack);
+    return null;
+  }
+  await forTakeover(runtime, target.workspaceId, driver, (records, job) =>
+    records.tasks.checkLater(job, endOf(driver)),
   );
+  return driver;
 }
 
 export async function desktopFor(
@@ -129,41 +168,25 @@ export async function desktopFor(
   if (!screen) {
     return { state: "asleep" };
   }
-  if (action !== "look") {
-    if (!screen.canDrive) {
-      throw new Problem("forbidden");
-    }
-    const previous = action === "give" ? (await awake(runtime, screen))?.driver : null;
-    const signal = AbortSignal.timeout(12_000);
-    const answer = await (
-      action === "take"
-        ? sendTo(runtime, screen, "PUT", "/driver", {
-            signal,
-            json: { person: actor.id, name: actor.name, thread: target.conversationId },
-          })
-        : sendTo(runtime, screen, "DELETE", "/driver?person=" + actor.id, { signal })
-    ).catch(() => null);
-    if (!answer || isNobody(answer) || (!answer.ok && answer.status !== 409)) {
-      throw new Problem("server_unavailable");
-    }
-    await answer.body?.cancel();
-    if (answer.ok && previous?.person === actor.id) {
-      await taken(runtime, target.workspaceId, previous, true);
-    }
+  if (action !== "look" && !screen.canDrive) {
+    throw new Problem("forbidden");
   }
-  const current = await awake(runtime, screen).catch(() => null);
-  if (!current) {
+  const driver =
+    action === "look"
+      ? (await awake(runtime, screen).catch(() => null))?.driver
+      : await changeDriver(runtime, screen, actor, target, action);
+  if (driver === undefined) {
     return { state: "asleep" };
-  }
-  const { driver } = current;
-  if (action === "take" && driver?.person === actor.id) {
-    await taken(runtime, target.workspaceId, driver, false);
   }
   return {
     state: "awake",
     canDrive: screen.canDrive,
     isPublic: screen.isPublic,
-    driver: driver && { name: driver.name, isYou: driver.person === actor.id, until: driver.until },
+    driver: driver && {
+      name: driver.name,
+      isYou: driver.person === actor.id,
+      remainingMs: driver.remainingMs,
+    },
   };
 }
 
@@ -197,7 +220,14 @@ export function relay(
       return;
     }
     checking = true;
-    const next = (await signedIn()) && (await screenFor(runtime, actor, target));
+    const next =
+      (await signedIn()) &&
+      (await screenFor(runtime, actor, target).catch((error: unknown) => {
+        if (isProblem(error) && error.code === "not_found") {
+          return null;
+        }
+        throw error;
+      }));
     if (
       !next ||
       next.id !== screen.id ||
@@ -205,6 +235,9 @@ export function relay(
       next.canDrive !== screen.canDrive
     ) {
       close();
+      if (screen.canDrive && (!next || !next.canDrive)) {
+        await changeDriver(runtime, screen, actor, target, "give");
+      }
     }
     checking = false;
   }
