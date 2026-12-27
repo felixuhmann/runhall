@@ -847,18 +847,17 @@ export async function installSkills(
   return enter(runtime.database, { ...request, lock: plugin ? true : "shared" }, async (entry) => {
     const { skills, plugins, connections } = entry.records;
     const rows = found.length ? await skills.all() : [];
-    if (plugin && servers.length) {
-      // Its servers are for everyone, also when its skills are Mine.
-      const record = await plugins.save(null, plugin.name, plugin.source);
+    const save = (userId: string | null) =>
+      plugin ? plugins.save(userId, plugin.name, plugin.source) : null;
+    // Its servers are for everyone, also when its skills are Mine.
+    const ours = servers.length || !isMine ? await save(null) : null;
+    if (ours && servers.length) {
       const current = await connections.servers();
       for (const server of servers) {
-        await installServer(runtime, entry.records, workspaceId, current, record, server);
+        await installServer(runtime, entry.records, workspaceId, current, ours, server);
       }
     }
-    const record =
-      plugin && found.length
-        ? await plugins.save(isMine ? actor.id : null, plugin.name, plugin.source)
-        : null;
+    const record = isMine && found.length ? await save(actor.id) : ours;
     const ids = new Set<string>();
     for (const { id, base, item } of found) {
       const { folder } = item;
