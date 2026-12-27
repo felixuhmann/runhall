@@ -22,6 +22,7 @@ import { z } from "zod";
  * | `DELETE /runs/:run`                           |               | 204, for all commands of a run  | yes    |
  * | `GET /files?path=`                            |               | the bytes                       | yes    |
  * | `PUT /files?path=&overwrite=`                 | the bytes     | 204 or `exists`                 | yes    |
+ * | `PUT /folders?path=`                          | a zip         | 204                             | yes    |
  * | `POST /threads/:thread/page`                  | `pageAction`  | `page` or `busy`                | `read` |
  * | `GET /threads/:thread/picture`                |               | a tab JPEG or `busy`            | yes    |
  * | `POST /runs/:run/screen?thread=`              | `screenAction`| a screen JPEG or `busy`         | `look` |
@@ -36,9 +37,13 @@ import { z } from "zod";
  * page or the screen may have happened, so their result is unknown and they are never sent again. To
  * keep that rare, ask for the status until it answers, and only then send the action.
  *
- * Write files only in the home folder. With `overwrite=false`, an existing file with the same bytes
+ * Write files and folders only in the home folder. With `overwrite=false`, an existing file with the same bytes
  * also answers 204, so a lost reply is safe to retry. Different contents answer `exists` (409).
  * With `overwrite=true`, the complete upload replaces the destination.
+ *
+ * A folder holds what the zip has at its top, with the executable files marked as such. It appears
+ * whole or not at all. When anything has its name already, that stays as it is and the answer is 204
+ * too, because the agent may have changed its copy.
  *
  * A busy tab is still doing the previous action. Read again shortly. Screen input also answers
  * `busy` when another run has the mouse or another thread has the front tab.

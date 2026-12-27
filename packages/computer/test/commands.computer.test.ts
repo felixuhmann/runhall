@@ -395,6 +395,37 @@ describe.concurrent("commands and files", () => {
     );
   });
 
+  test("a folder arrives whole with its executable files, and a copy that is there stays", async ({
+    createComputer,
+  }) => {
+    const computer = await createComputer();
+    const { state } = await computer.run(
+      "mkdir -p ~/made/count/scripts && cd ~/made && echo Zählt > count/Übersicht.md && printf '#!/bin/sh\necho 3\n' > count/scripts/count.sh && chmod +x count/scripts/count.sh && zip -qr ../count.zip count",
+    );
+    expect(state).toMatchObject({ state: "ended", exitCode: 0 });
+    const zip = Buffer.from(
+      await (await computer.call("GET", "/files?path=count.zip")).arrayBuffer(),
+    );
+    const put = async (path: string, bytes = zip) =>
+      (await computer.call("PUT", "/folders?path=" + path, bytes)).status;
+    const target = "threads/a/skills/one";
+    expect(await Promise.all([put(target), put(target)])).toEqual([204, 204]);
+    const look = `cd ~/${target}/count && ./scripts/count.sh && cat Übersicht.md && stat -c %U ~/${target} . scripts/count.sh`;
+    expect((await computer.run(look)).output).toBe("3\nZählt\nagent\nagent\nagent\n");
+
+    await computer.run(`echo changed > ~/${target}/count/Übersicht.md`);
+    expect(await put(target)).toBe(204);
+    expect((await computer.run(`cat ~/${target}/count/*.md; ls -A ~/${target}`)).output).toBe(
+      "changed\ncount\n",
+    );
+
+    expect(await put("threads/a/skills/two", zip.subarray(0, zip.length / 2))).toBe(422);
+    expect(await put("/tmp/two")).toBe(400);
+    expect((await computer.run("ls -A ~/threads/a/skills ~/.runhall/uploads")).output).toBe(
+      "/home/agent/.runhall/uploads:\n\n/home/agent/threads/a/skills:\none\n",
+    );
+  });
+
   test("an upload that a crash cuts off leaves nothing behind", async ({ createComputer }) => {
     const computer = await createComputer();
     await computer.run("mkdir -p ~/threads/a");

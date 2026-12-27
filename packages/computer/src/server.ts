@@ -211,12 +211,17 @@ async function putOnce(part: string, path: string) {
   }
 }
 
-app.put("/files", async (c) => {
-  const query = uploadQuery.parse(c.req.query());
-  const path = atHome(query.path);
+function writablePath(given: string) {
+  const path = atHome(given);
   if (!path.startsWith(HOME + "/")) {
     throw new Problem("invalid", "Files are written into the home folder only.");
   }
+  return path;
+}
+
+app.put("/files", async (c) => {
+  const query = uploadQuery.parse(c.req.query());
+  const path = writablePath(query.path);
   makeFolder(UPLOADS);
   const part = join(UPLOADS, crypto.randomUUID());
   try {
@@ -230,6 +235,42 @@ app.put("/files", async (c) => {
     }
   } finally {
     await rm(part, { force: true });
+  }
+  return c.body(null, 204);
+});
+
+const isThere = (path: string) =>
+  lstat(path).then(
+    () => true,
+    () => false,
+  );
+
+app.put("/folders", async (c) => {
+  const path = writablePath(fileQuery.parse(c.req.query()).path);
+  if (await isThere(path)) {
+    return c.body(null, 204);
+  }
+  makeFolder(UPLOADS);
+  const folder = join(UPLOADS, crypto.randomUUID());
+  const zip = folder + ".zip";
+  try {
+    await pipeline(c.env.incoming, createWriteStream(zip));
+    giveToAgent(zip);
+    makeFolder(folder);
+    await askAsAgent(["unzip", "-q", zip, "-d", folder]).catch((error: unknown) => {
+      console.error(error);
+      throw new Problem("failed", "Could not unpack a folder to " + path);
+    });
+    makeFolder(dirname(path));
+    await rename(folder, path).catch(async (error: unknown) => {
+      // The same request came twice at once, and the other one was first.
+      if (!(await isThere(path))) {
+        throw error;
+      }
+    });
+  } finally {
+    await rm(zip, { force: true });
+    await rm(folder, { recursive: true, force: true });
   }
   return c.body(null, 204);
 });
