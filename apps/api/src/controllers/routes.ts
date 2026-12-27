@@ -29,6 +29,7 @@ import {
   stopTask,
 } from "../services/ask.ts";
 import { logFailure } from "../services/failure-log.ts";
+import { markRead, readInbox, readRequest } from "../services/inbox.ts";
 import { editInstallation, signUpsOn } from "../services/installation.ts";
 import { acceptInvitation, previewInvitation, signUpInvited } from "../services/joining.ts";
 import {
@@ -339,6 +340,9 @@ export function registerRoutes(
   signedIn(endpoints.organize, (actor, { input, params }) =>
     organizeThread(runtime, actor, params, input),
   );
+  signedIn(endpoints.inbox, (actor, { params }) => readInbox(runtime, actor, params.workspaceId));
+  signedIn(endpoints.readThread, (actor, { params }) => markRead(runtime, actor, params));
+  signedIn(endpoints.request, (actor, { params }) => readRequest(runtime, actor, params));
   signedIn(endpoints.modelChoices, (actor, { params }) =>
     listChoices(runtime, actor, params.workspaceId),
   );

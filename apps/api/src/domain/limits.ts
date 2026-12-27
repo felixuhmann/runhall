@@ -20,3 +20,5 @@ export const RUN_LIMITS = {
 export const TASKS_AT_ONCE = 5;
 export const HAND_OFFS = 8;
 export const RESULTS_LENGTH = 16_000;
+/** Characters of the line that an agent puts into the inbox. */
+export const FLAG_LENGTH = 140;

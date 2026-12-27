@@ -253,11 +253,11 @@ beforeAll(async () => {
     { reads: [await role({ userId: jay, workspaceId: juniper }, [jay])] },
   );
   const threadId = await publicThread({ userId: jay, workspaceId: juniper }, helpdesk, true);
-  await inScope(db, { userId: jay, workspaceId: juniper }, (tx) =>
-    tx.threadOwner.createMany({
-      data: { workspaceId: juniper, conversationId: threadId, userId: jay },
-    }),
-  );
+  const opened = { workspaceId: juniper, conversationId: threadId, userId: jay };
+  await inScope(db, { userId: jay, workspaceId: juniper }, async (tx) => {
+    await tx.threadOwner.createMany({ data: opened });
+    await tx.threadRead.createMany({ data: { ...opened, readAt: new Date() } });
+  });
   const shared = await agent({ userId: jay, workspaceId: juniper });
   const nia = await person();
   await inScope(db, { userId: jay, workspaceId: juniper }, async (tx) => {
@@ -1552,6 +1552,31 @@ describe("a public agent", () => {
     expect(alone).toEqual([{ userId: mira }]);
   });
 
+  it("has threads that each person has read by themself, and nobody else learns that", async () => {
+    const shared = await publicThread(inTeam(ana), helpdesk, true);
+    const readBy = (scope: Parameters<typeof inScope>[1], userId: string) =>
+      inScope(db, scope, (tx) =>
+        tx.threadRead.createMany({
+          data: { workspaceId: team, conversationId: shared, userId, readAt: new Date() },
+        }),
+      );
+    await readBy(inTeam(ana), ana);
+    for (const [scope, userId] of [
+      [inTeam(mira), ana],
+      [inTeam(kim), kim],
+      [asAgent(helpdesk), ana],
+      [asAgent(helpdesk, ana), ana],
+    ] as const) {
+      await expect(readBy(scope, userId)).rejects.toThrow(/row-level security/u);
+    }
+    const seen = (scope: Parameters<typeof inScope>[1]) =>
+      inScope(db, scope, (tx) => tx.threadRead.count({ where: { conversationId: shared } }));
+    await expect(seen(inTeam(ana))).resolves.toBe(1);
+    for (const scope of [inTeam(mira), inTeam(kim), asAgent(helpdesk)]) {
+      await expect(seen(scope)).resolves.toBe(0);
+    }
+  });
+
   it("opens an Only me thread of its person with another agent it can use, and sees it after", async () => {
     const open = await publicAgent(inTeam(kim));
     // The agent that hands over the work starts the thread, and signs it.
@@ -1862,7 +1887,13 @@ describe("a public agent", () => {
     await expect(
       inScope(db, asAgent(lawyer), (tx) =>
         tx.requestThread.createMany({
-          data: { workspaceId: team, requestId: card.id, conversationId: hers, step: 2 },
+          data: {
+            workspaceId: team,
+            requestId: card.id,
+            conversationId: hers,
+            step: 2,
+            isOrigin: false,
+          },
         }),
       ),
     ).rejects.toThrow(/permission denied/u);
@@ -1880,6 +1911,10 @@ describe("a public agent", () => {
         (await tx.request.updateMany({ where: { id: card.id }, data: { state: "open" } })).count,
       ]);
       expect(threads.map((it) => it.conversationId).toSorted()).toEqual([...sees].toSorted());
+      // The work began in the first one, also for someone who cannot open the others.
+      expect(threads.filter((it) => it.isOrigin).map((it) => it.conversationId)).toEqual(
+        sees.filter((id) => id === top),
+      );
       expect(changed).toBe(changes);
       await expect(
         inScope(db, scope, (tx) => tx.request.count({ where: { id: card.id } })),

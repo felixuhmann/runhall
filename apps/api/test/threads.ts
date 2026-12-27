@@ -119,3 +119,46 @@ export const holdPlace = (tx: Transaction, { workspaceId, conversationId }: Targ
   tx.$queryRaw`
     SELECT 1 FROM "conversation" WHERE "workspace_id" = ${workspaceId}::uuid
       AND "id" = ${conversationId}::uuid FOR NO KEY UPDATE`;
+
+/** What belongs to a thread, with the columns in which each copy has IDs of its own. */
+const COPIED = {
+  conversation: ["id"],
+  thread_owner: ["conversation_id"],
+  thread_read: ["conversation_id"],
+  run: ["id", "conversation_id"],
+  event: ["run_id", "conversation_id"],
+  request: ["id", "run_id", "conversation_id"],
+  request_thread: ["request_id", "conversation_id"],
+};
+
+/** Copies a thread with all that is in it, as if people had started that many more like it. */
+export const cloned = ({ workspaceId, conversationId }: Target, count: number) =>
+  unrestricted(async (tx) => {
+    // The copies refer to what the original does, and checking that again takes seconds.
+    await tx.$executeRaw`SET LOCAL session_replication_role = replica`;
+    const batch = randomUUID();
+    for (const [table, columns] of Object.entries(COPIED)) {
+      // The same ID for the same original in every table, with the version digits of a UUID.
+      const ids = columns.map((column) => {
+        const old = Prisma.raw(`o."${column}"`);
+        return Prisma.sql`${column}::text, overlay(overlay(md5(${batch} || copy || ${old}) PLACING '4' FROM 13) PLACING '8' FROM 17)::uuid`;
+      });
+      const name = Prisma.raw(`"${table}"`);
+      const thread = Prisma.raw(table === "conversation" ? 'o."id"' : 'o."conversation_id"');
+      await tx.$executeRaw`
+        INSERT INTO ${name}
+        SELECT (jsonb_populate_record(o, jsonb_build_object(${Prisma.join(ids)}))).*
+        FROM ${name} o, generate_series(1, ${count}::int) AS copy
+        WHERE o."workspace_id" = ${workspaceId}::uuid AND ${thread} = ${conversationId}::uuid`;
+    }
+  });
+
+/** The database plans with the few rows of now from here on, whatever comes later. */
+export const countedNow = () =>
+  unrestricted(async (tx) => {
+    for (const name of [...Object.keys(COPIED), "task"]) {
+      const table = Prisma.raw(`"${name}"`);
+      await tx.$executeRaw`ALTER TABLE ${table} SET (autovacuum_enabled = false)`;
+      await tx.$executeRaw`ANALYZE ${table}`;
+    }
+  });

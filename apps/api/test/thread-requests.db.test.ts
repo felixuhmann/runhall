@@ -278,7 +278,9 @@ describe.concurrent("a thread with a card", () => {
       await untilBlocked(tx);
       const { requestId } = await openCard(tx, below, at.agentId);
       const { workspaceId, conversationId } = target;
-      await tx.requestThread.create({ data: { workspaceId, requestId, conversationId, step: 2 } });
+      await tx.requestThread.create({
+        data: { workspaceId, requestId, conversationId, step: 2, isOrigin: false },
+      });
       return [settling];
     });
     await expect(settled[0]).resolves.toEqual([409, waitsForMonth]);

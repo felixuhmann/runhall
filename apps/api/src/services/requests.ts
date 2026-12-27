@@ -21,7 +21,7 @@ type Row = Awaited<ReturnType<WorkspaceRecords["requests"]["shown"]>>[number];
 type Found = NonNullable<Awaited<ReturnType<WorkspaceRecords["requests"]["find"]>>>;
 
 /** As this person sees them. Someone who only sees a thread above may not use the agent. */
-async function toCards(
+export async function toCards(
   { requests, toolRules }: WorkspaceRecords,
   rows: Array<Row>,
 ): Promise<Array<RequestCard>> {
@@ -62,7 +62,7 @@ async function existing({ requests }: WorkspaceRecords, requestId: string): Prom
   return found;
 }
 
-async function describe(records: WorkspaceRecords, requestId: string) {
+export async function describe(records: WorkspaceRecords, requestId: string) {
   const [card] = await toCards(records, [await existing(records, requestId)]);
   if (!card) {
     throw new Problem("not_found");
