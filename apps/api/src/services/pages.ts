@@ -16,7 +16,7 @@ import type {
   TrashedPage,
 } from "@company/shared";
 import { canManageAccess } from "../domain/access.ts";
-import { daysLeft, isSameSitting } from "../domain/page.ts";
+import { daysLeft, nextRevision } from "../domain/page.ts";
 import { snippetOf } from "../domain/search.ts";
 import { authorOf } from "../repositories/actor-records.ts";
 import type { Reader as ThreadReader } from "../repositories/database.ts";
@@ -235,12 +235,10 @@ export async function saveText(
   row: PageRow,
   text: PageTextInput,
 ) {
-  const next = { pageId: row.id, number: row.revision + 1, ...text };
-  if (isSameSitting(row, author)) {
-    await pages.addRevision(author, { ...next, startedAt: row.startedAt });
-    await pages.deleteRevision(row.id, row.revision);
-  } else {
-    await pages.addRevision(author, next);
+  const { next, replaces } = nextRevision(row, author);
+  await pages.addRevision(author, { pageId: row.id, ...next, ...text });
+  if (replaces !== null) {
+    await pages.deleteRevision(row.id, replaces);
   }
 }
 
