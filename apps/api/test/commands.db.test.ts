@@ -954,7 +954,7 @@ describe("a person takes over", () => {
     expect(done.earlier).toHaveLength(1);
     expect((await read(mira, also)).requests[0]?.state).toBe("open");
   });
-  it("answers requests made during control once and never needs a status read to hand back", async () => {
+  it("answers requests made during control once and hands back before refreshing status", async () => {
     const { computer, ask } = await office();
     const thread = await ask();
     await untilRun(mira, thread, "complete");
@@ -967,7 +967,8 @@ describe("a person takes over", () => {
     expect((await untilRun(mira, thread, "complete")).requests).toHaveLength(2);
     const start = computer.asked.length;
     await mira.ask(endpoints.handBack, thread, null);
-    expect(computer.asked.slice(start)).not.toContain("GET /status");
+    expect(computer.asked[start]).toBe("DELETE /driver?person=" + mira.id);
+    expect(computer.driver()).toBeNull();
     const done = await untilRun(mira, thread, "complete");
     expect(done.requests.map(({ state }) => state)).toEqual(["answered", "answered"]);
     expect(done.events.filter(({ kind }) => kind === "decided")).toHaveLength(2);
