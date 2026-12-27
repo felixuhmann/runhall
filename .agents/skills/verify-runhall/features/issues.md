@@ -4,15 +4,15 @@ An issue is one piece of work, such as `FOR-12`. Everyone in the workspace sees 
 
 ## Sub-features
 
-- `create` adds an issue from a dialog. `Create another` keeps the dialog and its choices.
+- `create` adds an issue from a dialog. `Create another` keeps the dialog and its choices. `Open` in the notice keeps the list it was added in, if it is there.
 - `views` are My issues, Active, Backlog and All, each with its count and grouped by status.
-- `properties` apply at once, each alone. When someone else was faster, nothing is saved and the screen says who set what.
+- `properties` apply at once, each alone. When someone else was faster, nothing is saved and the screen says who set what, or a notice does when the person went on to another issue.
 - `text` saves by itself, as on a [page](pages.md). Unsaved words stay when someone else saves or moves the issue to Trash.
 - `activity` lists every change with its author and time.
 - `neighbours` go to the previous and next issue of the list someone came from.
-- `trash` takes an issue away for up to 30 days and restores it.
+- `trash` saves the text, takes an issue away for up to 30 days and restores it.
 - `prefix` changes the letters before all numbers. Links stay the same.
-- `leaving` clears whoever is removed from their open issues.
+- `leaving` counts the open issues of whoever goes, then clears them there.
 
 ## How to get to it (user POV)
 
@@ -52,5 +52,7 @@ set_property() { # person, property, choice
 - An address names an issue by its number alone. `Copy link` leaves out the view.
 - `1 of 11` and the arrows go away when an issue leaves the view it was opened from.
 - A closed issue keeps an assignee who left. Reopening it clears them.
+- An issue whose text cannot be saved does not go to Trash. When someone else moves it there, `Restore FOR-1` stands above the kept words.
+- The question before `Remove` and `Leave workspace` cannot be confirmed while it counts, and offers `Try again` when that fails.
 - Closing `New issue` with unsaved words asks first.
 - The text has no toolbar, Ask AI or `/page`. Select words or type `/` to format it.
