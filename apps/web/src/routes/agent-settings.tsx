@@ -27,6 +27,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
 import { AgentForm } from "@/components/agent-form";
 import { AgentRolesFields, useAccessWith } from "@/components/agent-roles";
+import { AgentTools } from "@/components/agent-tools";
 import { LinkButton, PendingButton } from "@/components/buttons";
 import { Confirm } from "@/components/confirm";
 import { ErrorText, Loaded } from "@/components/feedback";
@@ -67,11 +68,12 @@ import { agentQuery, agentVersionsQuery, peopleQuery, useChange } from "@/lib/qu
 import { LoadedScreen, UnknownScreen, useShell } from "@/routes/shell";
 
 const general = { path: "", label: "General", Content: General };
+const tools = { path: "tools", label: "Tools", Content: AgentTools };
 const versions = { path: "versions", label: "Versions", Content: Versions };
 /** A private agent is shared with people. A public one has roles instead. */
 const tabsOf = {
-  private: [general, { path: "sharing", label: "Sharing", Content: Sharing }, versions],
-  public: [general, { path: "roles", label: "Roles", Content: Roles }, versions],
+  private: [general, { path: "sharing", label: "Sharing", Content: Sharing }, tools, versions],
+  public: [general, { path: "roles", label: "Roles", Content: Roles }, tools, versions],
 };
 
 interface TabProps {
