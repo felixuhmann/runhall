@@ -83,12 +83,19 @@ async function look({
   const looked: Array<ModelMessage> = [{ role: "user", content: LOOK_BACK_PROMPT }];
 
   for (let request = 1; request <= LOOK_BACK_REQUESTS && !signal.aborted; request += 1) {
-    const thread = await inRecords((records) => records.runs.thread(conversationId));
-    const found = await findModel(runtime, reader, workspaceId, thread?.model ?? null);
+    const begun = await inRecords(async ({ runs }) => ({
+      thread: await runs.thread(conversationId),
+      personId: (await runs.agentOf(runId))?.forId,
+    }));
+    const { thread, personId } = begun;
+    if (!thread || !personId) {
+      return;
+    }
+    const found = await findModel(runtime, reader, workspaceId, thread.model, personId);
     const last = await inRecords(async (records) => {
       const { runs, skills, toolRules } = records;
       const agent = await runs.agentOf(runId);
-      if (!agent || !thread || !(await isDue(records))) {
+      if (!agent || !(await isDue(records))) {
         return null;
       }
       const allowed = {
@@ -108,7 +115,7 @@ async function look({
         picked: (await runs.thread(conversationId))?.model,
       };
     });
-    if (!last?.picked || !thread || "refusal" in found) {
+    if (!last?.picked || "refusal" in found) {
       return;
     }
     const { ask } = found;
@@ -149,7 +156,7 @@ async function look({
     const { spent } = "spent" in outcome ? outcome : {};
     if (spent) {
       const spender = {
-        personId: last.agent.forId,
+        personId,
         agentId: thread.agent.id,
         provider: ask.provider,
       };

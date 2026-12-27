@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { endpoints } from "@company/shared";
-import type { PickedModel } from "@company/shared";
+import type { Budget, PickedModel } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import {
   modelServer,
@@ -9,6 +9,7 @@ import {
   requestsAbout,
   say,
   setBudget,
+  setPersonBudget,
   stored,
   unrestricted,
   untilBlocked,
@@ -562,7 +563,18 @@ describe("a look back under way", () => {
     await expect(skillsNamed(id, name)).resolves.toEqual([]);
   });
 
-  it("counts in the budget, and does not begin once that is used up", async () => {
+  it.each([
+    [
+      "its provider",
+      (team: Awaited<ReturnType<typeof skillTeam>>, budget: Budget) =>
+        setBudget(team.mira, team.workspaceId, budget),
+    ],
+    [
+      "the person it counts for",
+      (team: Awaited<ReturnType<typeof skillTeam>>, budget: Budget) =>
+        setPersonBudget(team.mira, team.workspaceId, team.mira, budget),
+    ],
+  ])("counts in the budget of %s, and does not begin once that is used up", async (_, limit) => {
     const team = await skillTeam("learner");
     const agentId = await addAgent(team.mira, team.workspaceId, team.model, [], "public");
     const target = { workspaceId: team.workspaceId, conversationId: randomUUID() };
@@ -585,7 +597,7 @@ describe("a look back under way", () => {
     expect(connections[0]?.used.usd).toBeCloseTo(4 * 0.000125, 9);
     const { usage } = await stored(team.workspaceId);
     expect(usage).toMatchObject([{ personId: team.mira.id, agentId, tokensIn: 4 * 20 }]);
-    await setBudget(team.mira, team.workspaceId, { unit: "usd", amount: 7 * 0.000125 });
+    await limit(team, { unit: "usd", amount: 7 * 0.000125 });
     await say(team.mira, target, longer(changing(name, "Go", "Stop")));
     await untilRun(team.mira, target, "complete");
     await settled(target, 2);

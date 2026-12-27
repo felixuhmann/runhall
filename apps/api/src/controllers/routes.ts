@@ -81,10 +81,12 @@ import {
   changeRole,
   invite,
   listPeople,
+  readBudget,
   removeMember,
   resendInvitation,
   revokeInvitation,
   sendPasswordReset,
+  setPersonBudget,
   transferOwnership,
 } from "../services/people.ts";
 import {
@@ -350,6 +352,10 @@ export function registerRoutes(
   );
 
   signedIn(endpoints.people, (actor, { params }) => listPeople(runtime, actor, params.workspaceId));
+  signedIn(endpoints.personBudget, (actor, { params }) => readBudget(runtime, actor, params));
+  signedIn(endpoints.setPersonBudget, (actor, { input, params }) =>
+    setPersonBudget(runtime, actor, params, input.budget),
+  );
   signedIn(endpoints.changeRole, (actor, { input, params }) =>
     changeRole(runtime, actor, params, input.role),
   );

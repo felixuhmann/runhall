@@ -26,6 +26,7 @@ import {
   requestsAbout,
   say,
   setBudget,
+  setPersonBudget,
   startApp,
   stop,
   stored,
@@ -948,6 +949,7 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
       servers: [{ name: "mailbox", base: null }],
     },
   );
+  await setPersonBudget(owner, workspaceId, member, { unit: "usd", amount: 20 });
   await addPage(owner, other);
   const untouched = await stored(other);
   const before = Object.entries(await stored(workspaceId));

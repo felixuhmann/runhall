@@ -8,8 +8,10 @@ import {
   modelServer,
   requestsAbout,
   setBudget,
+  setPersonBudget,
   stored,
   usedUp,
+  usedUpBy,
   unrestricted,
   untilRun,
   work,
@@ -139,6 +141,12 @@ it("says why there is no draft when the model or the budget is gone", async () =
     problem: usedUp(),
   });
   await setBudget(owner, workspaceId, null);
+  await setPersonBudget(owner, workspaceId, owner, { unit: "usd", amount: 0.0001 });
+  await owner.ask(endpoints.retryDraft, take, null);
+  await expect(untilDraft(owner, take, "failed")).resolves.toMatchObject({
+    problem: usedUpBy(owner),
+  });
+  await setPersonBudget(owner, workspaceId, owner, null);
   const { connectionId, model: name } = (await owner.ask(endpoints.conversation, take, null))
     .model ?? { connectionId: "", model: "" };
   await owner.ask(endpoints.removeModel, { workspaceId, connectionId }, { name });

@@ -56,3 +56,12 @@ it("names the provider whose budget is used up", () => {
   const reason = { kind: "budget_used_up", provider: "Hosted" } as const;
   expect([pauseText(reason), explainDraft(reason)]).toEqual([text, text]);
 });
+
+it("names the person whose budget is used up, and whom to ask", () => {
+  const refused = new Refusal("weekly_budget_used_up", { people: ["Sam"] });
+  const text =
+    "Sam has used their budget for this week. Ask the owner or an admin to raise it in Teammates. It starts again on Monday.";
+  expect(explain(refused)).toBe(text);
+  const reason = { kind: "weekly_budget_used_up", person: "Sam" } as const;
+  expect([pauseText(reason), explainDraft(reason)]).toEqual([text, text]);
+});
