@@ -13,7 +13,7 @@ import { RESPONSE_ALREADY_SENT } from "@hono/node-server/utils/response";
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { askAsAgent, atHome, giveToAgent, HOME, makeFolder } from "./agent.ts";
-import { closeBrowser, takePagePicture, usePage } from "./browser.ts";
+import { closeBrowser, showTab, takePagePicture, usePage } from "./browser.ts";
 import {
   enforceLimits,
   readOutput,
@@ -155,6 +155,11 @@ app.delete("/runs/:run/commands/:id", async (c) => {
   return c.body(null, 204);
 });
 
+app.delete("/runs/:run/mouse", (c) => {
+  releaseMouse(runId.parse(c.req.param("run")));
+  return c.body(null, 204);
+});
+
 app.delete("/runs/:run", async (c) => {
   const run = runId.parse(c.req.param("run"));
   await stopCommands(run, null);
@@ -291,7 +296,7 @@ app.post("/runs/:run/screen", async (c) => {
   const run = runId.parse(c.req.param("run"));
   const thread = threadId.parse(c.req.query("thread"));
   const action = screenAction.parse(await c.req.json());
-  return picture(c, await asAgentAction(() => useScreen(run, thread, action)));
+  return picture(c, await asAgentAction(() => useScreen(run, action, () => showTab(thread))));
 });
 
 app.put("/driver", async (c) => {

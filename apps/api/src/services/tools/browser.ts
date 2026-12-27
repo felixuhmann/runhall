@@ -1,4 +1,4 @@
-import { page } from "@company/computer";
+import { page, pageAction } from "@company/computer";
 import type { PageAction, ScreenAction } from "@company/computer";
 import { z } from "zod";
 import { whyOffText } from "../../domain/computer.ts";
@@ -44,6 +44,9 @@ export async function contactComputer(
     answer = reached.answer;
     home = reached.computer.home;
   } else {
+    if (path.startsWith("/runs/")) {
+      context.mouse.computer = computer;
+    }
     answer = await sendTo(host, computer, "POST", path, { json: action, signal });
     if (isNobody(answer)) {
       await answer.body?.cancel();
@@ -120,18 +123,22 @@ async function actCard({ records, job }: Call, { action, ref, text }: z.infer<ty
     return "Read this page again before acting on it.";
   }
   const line = found.text.split("\n").find((it) => it.includes("[ref=" + ref + "]"));
+  if (ref && !line) {
+    return "Read this page again before acting on it.";
+  }
   const label = line
     ?.split("[ref=")[0]
     ?.trim()
-    .replace(/^- \w+ "(.+)"$/u, "$1")
+    .replace(/^- \w+ "(.*?)"(?: \[[^\]]*\])*$/u, "$1")
     .replace(/^- /u, "");
   return {
     title:
-      titles[action] +
+      "On " +
+      site(found.url) +
+      ": " +
+      titles[action].toLowerCase() +
       " " +
-      (label ? "“" + label.slice(0, 100) + "”" : "the page") +
-      " on " +
-      site(found.url),
+      (label ? "“" + label.slice(0, 100) + "”" : "the page"),
     content: fields({
       Page: found.url,
       ...(line && { Element: line.trim() }),
@@ -178,16 +185,19 @@ export const browserTools = {
     input: act,
     card: actCard,
     run: (context, { action, ref, text }) => {
-      if (action === "press" && text) {
-        return visitPage(context, { action, ref: ref ?? null, key: text });
-      }
-      if (ref && (action === "fill" || action === "select") && text !== undefined) {
-        return visitPage(context, { action, ref, text });
-      }
-      if (ref && (action === "click" || action === "hover")) {
-        return visitPage(context, { action, ref });
-      }
-      throw new Error("Invalid browser action");
+      const { approved } = context;
+      const expect =
+        approved?.kind === "fields"
+          ? approved.fields.find(({ name }) => name === "Element")?.value
+          : null;
+      return visitPage(
+        context,
+        pageAction.parse(
+          action === "press"
+            ? { action, ref: ref ?? null, key: text, expect: ref ? expect : null }
+            : { action, ref, text, expect },
+        ),
+      );
     },
   }),
 };

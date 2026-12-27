@@ -91,7 +91,7 @@ describe.concurrent("takeover", () => {
     await computer.usePage("b", { action: "open", url: SITE + "/form" });
     const mira = await computer.connect("mira");
     const pending = computer
-      .usePage("a", { action: "press", ref: null, key: "a" })
+      .usePage("a", { action: "press", expect: null, ref: null, key: "a" })
       .catch(() => null);
     await vi.waitFor(
       async () =>
@@ -124,7 +124,7 @@ describe.concurrent("takeover", () => {
     const press = await computer.send(
       "POST",
       "/threads/a/page",
-      { action: "press", ref: null, key: "a" },
+      { action: "press", expect: null, ref: null, key: "a" },
       AbortSignal.timeout(35_000),
     );
     expect(await problemOf(press)).toMatchObject({
@@ -253,7 +253,7 @@ describe.concurrent("takeover", () => {
       "/sign-in",
     );
     const ref = refOf(await textOf(computer), "User");
-    const filled = await computer.usePage("a", { action: "fill", ref, text: "mira" });
+    const filled = await computer.usePage("a", { action: "fill", expect: null, ref, text: "mira" });
     expect(filled).toMatchObject({ text: expect.stringContaining("mira") });
     const mira = await computer.connect("mira");
     await computer.takeOver("mira", "a");

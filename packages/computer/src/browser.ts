@@ -322,6 +322,18 @@ async function actInTab(thread: string, action: PageAction, browser: Browser, si
         `Element ${action.ref} is no longer on the page. Read the page again.`,
       );
     }
+    if (action.expect !== null) {
+      const marker = "[ref=" + action.ref + "]";
+      const snapshot = await pageText(tab);
+      if (
+        snapshot
+          .split("\n")
+          .find((line) => line.includes(marker))
+          ?.trim() !== action.expect
+      ) {
+        throw new Problem("failed", "The page changed. Read it again.");
+      }
+    }
     action = { ...action, ref };
   }
   signal.throwIfAborted();
@@ -364,16 +376,20 @@ async function perform(page: Page, action: PageAction) {
   }
 }
 
-/** Everything an agent reads of a page goes through here. */
-async function readPage(tab: Tab, after: number): Promise<ComputerPage> {
-  const { page, notes } = tab;
-  await page.waitForLoadState("domcontentloaded", { timeout: 8000 }).catch(() => null);
-  const snapshot = await hideFields(page, await page.ariaSnapshot({ mode: "ai" }));
+/** Compare approvals with exactly what the agent and the card saw, even on a later page of text. */
+async function pageText(tab: Tab) {
+  const snapshot = await hideFields(tab.page, await tab.page.ariaSnapshot({ mode: "ai" }));
   // Playwright keeps references within a document. Numbering starts over on a new one.
   if (!tab.prefix) {
     tab.prefix = randomBytes(4).toString("hex") + "_";
   }
-  const text = hidePasswords(snapshot).replaceAll(/\[ref=(\w+)\]/gu, "[ref=" + tab.prefix + "$1]");
+  return hidePasswords(snapshot).replaceAll(/\[ref=(\w+)\]/gu, "[ref=" + tab.prefix + "$1]");
+}
+
+async function readPage(tab: Tab, after: number): Promise<ComputerPage> {
+  const { page, notes } = tab;
+  await page.waitForLoadState("domcontentloaded", { timeout: 8000 }).catch(() => null);
+  const text = await pageText(tab);
   const limit = after + PAGE_LIMIT;
   // Keep the words of an element and its reference together when they fit on a line.
   const newline = text.lastIndexOf("\n", limit - 1);
@@ -428,9 +444,13 @@ export const takePagePicture = (thread: string) =>
 
 export async function showTab(thread: string) {
   const tab = tabs.get(thread);
-  if (tab) {
-    await within(tab.page.bringToFront(), null);
+  if (!tab) {
+    return owners.size === 0;
   }
+  return within(
+    tab.page.bringToFront().then(() => true),
+    false,
+  );
 }
 
 /** Records the address in view, where a demonstration begins. */

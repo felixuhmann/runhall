@@ -306,6 +306,13 @@ function follow(request: ChatRequest, isThinking: boolean): Reply {
   }
   const since = messages.slice(asked + 1);
   if (
+    text.includes("Summarize for a picture") &&
+    Array.isArray(messages.at(-1)?.content) &&
+    !JSON.stringify(messages).includes("Summary so far.")
+  ) {
+    return failure(400, "prompt is too long");
+  }
+  if (
     text.includes("The person who took over has handed the computer back") &&
     messages.some((it) => String(it.content).includes("Test the payroll form."))
   ) {
@@ -668,7 +675,9 @@ function answer(input: unknown, authorization = ""): Reply {
     Array.isArray(last?.content) &&
     JSON.stringify(last.content).includes("data:image/png;base64,")
   ) {
-    return request.model === "follows" ? say("RIVER27") : failure(400, "Pictures are unsupported");
+    return request.model === "follows"
+      ? say("The code is river27.")
+      : failure(400, "Pictures are unsupported");
   }
   const [tool] = tools;
   const withTool = (reply: (result: string) => string) =>

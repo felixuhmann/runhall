@@ -18,6 +18,8 @@ import type { Reader } from "../repositories/database.ts";
 import type { Delivery, Listener } from "../repositories/queue.ts";
 import type { Claim } from "../repositories/run-records.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
+import { sendTo } from "./computer-client.ts";
+import type { Address } from "./computer-client.ts";
 import { checkHandBack } from "./desktop.ts";
 import { pictureFor } from "./pictures.ts";
 import { placeOf, settleCalls } from "./calls.ts";
@@ -60,6 +62,7 @@ interface Work {
   /** Whether the endpoint refused the next step because of its length. */
   isTooLong: boolean;
   withoutPicture: boolean;
+  mouse: { computer: Address | null };
 }
 
 /** Returns true when the run cannot pause yet, because an allowed call has to run first. */
@@ -126,13 +129,7 @@ async function nextRequest(work: Work): Promise<boolean> {
   );
   const agentId = thread?.agent?.id ?? null;
   if (agentId && agent && (open.pending.length || open.due.length)) {
-    const pictures = [...open.pending, ...open.due].some((call) => {
-      const name = "toolName" in call ? call.toolName : call.tool;
-      return name === "browser_look" || name.startsWith("screen_");
-    });
-    const model =
-      pictures && (await findModel(runtime, reader, workspaceId, thread?.model ?? null, true));
-    const readsPictures = model && "ask" in model && model.ask.readsPictures;
+    // The model was offered these tools when it made the calls, even if it has changed since.
     if (
       !(await settleCalls(
         {
@@ -143,7 +140,7 @@ async function nextRequest(work: Work): Promise<boolean> {
           loads: null,
           serverSkills: [],
           serverAccess: new Map(),
-          readsPictures,
+          readsPictures: true,
         },
         open,
         connected.tools,
@@ -336,7 +333,7 @@ async function nextRequest(work: Work): Promise<boolean> {
     case "retry":
       return waitToRetry(work, draft, outcome.after);
     case "too_long":
-      if (picture) {
+      if (picture && !older) {
         work.withoutPicture = true;
         return true;
       }
@@ -402,10 +399,19 @@ async function workOnRun(runtime: Runtime, job: Delivery, signal: AbortSignal) {
         tries: 0,
         isTooLong: false,
         withoutPicture: false,
+        mouse: { computer: null },
       };
       let isOpen = true;
       while (isOpen && !signal.aborted) {
         isOpen = await nextRequest(work);
+      }
+      // A missed release expires after a minute. Commands may still be running.
+      if (work.mouse.computer && !signal.aborted) {
+        await sendTo(runtime, work.mouse.computer, "DELETE", "/runs/" + job.runId + "/mouse", {
+          signal: AbortSignal.timeout(2000),
+        })
+          .then((response) => response.body?.cancel())
+          .catch(() => null);
       }
     }
     return true;

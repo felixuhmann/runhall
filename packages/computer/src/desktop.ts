@@ -5,7 +5,7 @@ import { askAsAgent, spawnAsAgent } from "./agent.ts";
 import { isStopped } from "./commands.ts";
 import { SCREEN } from "./contract.ts";
 import type { ScreenAction } from "./contract.ts";
-import { checkFocus } from "./focus.ts";
+import { owners } from "./focus.ts";
 import { currentDriver } from "./driver.ts";
 import { Problem } from "./problem.ts";
 import { createQueue } from "./queue.ts";
@@ -65,7 +65,7 @@ export function releaseMouse(run: string) {
   }
 }
 
-export function useScreen(run: string, thread: string, action: ScreenAction) {
+export function useScreen(run: string, action: ScreenAction, showTab: () => Promise<boolean>) {
   return inTurn(async () => {
     await startDesktop();
     if (isStopped(run) || currentDriver()) {
@@ -80,7 +80,17 @@ export function useScreen(run: string, thread: string, action: ScreenAction) {
         "Another thread is using the mouse. Use the browser tools, or try again in a minute.",
       );
     }
-    await checkFocus(thread);
+    if (owners.size) {
+      // Playwright can report focus in a background tab after filling a field.
+      const active = await askAsAgent([
+        "sh",
+        "-c",
+        'xprop -id "$(xdotool getactivewindow)" WM_CLASS',
+      ]);
+      if (active.toLowerCase().includes("chromium") && !(await showTab())) {
+        throw new Problem("busy", "A tab of another thread may be in front. Open your page again.");
+      }
+    }
     if (isStopped(run) || currentDriver()) {
       throw new Problem("failed", "This action was stopped.");
     }

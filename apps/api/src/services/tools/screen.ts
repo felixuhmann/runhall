@@ -29,7 +29,7 @@ function picture(context: Dispatch, action: ScreenAction | null) {
     return {
       output: {
         picture: file,
-        text: name + " picture saved as " + file.name,
+        text: name + " picture kept in this thread as " + file.name,
         shown: { kind: "picture", file },
       },
       isDone: true,

@@ -788,7 +788,7 @@ describe.concurrent("the browser in a run", () => {
     expect((await toldIn(target))[0]).toContain("Send order");
     const { requests } = await read(mira, target);
     expect(requests).toMatchObject([
-      { title: "Click “Send order” on shop.example", state: "open" },
+      { title: "On shop.example: click “Send order”", state: "open" },
     ]);
     expect(computer.pages).toEqual([
       { action: "open", ...open.input },
@@ -799,7 +799,12 @@ describe.concurrent("the browser in a run", () => {
       { workspaceId, requestId: requests[0]?.id ?? "" },
       { decision: "allow", allowance: "once" },
     );
-    await until(() => expect(computer.pages.at(-1)).toEqual(click.input));
+    await until(() =>
+      expect(computer.pages.at(-1)).toEqual({
+        ...click.input,
+        expect: '- button "Send order" [active] [ref=abc_e1]',
+      }),
+    );
     expect(computer.asked.filter((line) => line.endsWith("/page"))).toEqual(
       Array(3).fill("POST /threads/" + target.conversationId + "/page"),
     );
@@ -820,6 +825,60 @@ describe.concurrent("the browser in a run", () => {
       { action: "read", after: 345 },
     ]);
   });
+});
+
+it("sends both pictures from one step in order and leaves them out of a new home", async () => {
+  const { workspaceId, ask, computer } = await office();
+  const thread = await ask([
+    { name: "browser_look", input: {} },
+    { name: "screen_look", input: { area: null } },
+  ]);
+  await untilRun(mira, thread, "complete");
+  const page = Buffer.from("picture-picture").toString("base64");
+  const desktop = Buffer.from("picture-screen").toString("base64");
+  const body = JSON.stringify(requestsAbout(desktop).at(-1)?.body);
+  expect(body).toContain(page);
+  expect(body.indexOf(page)).toBeLessThan(body.indexOf(desktop));
+  expect(body).toContain("kept in this thread");
+  await unrestricted((tx) =>
+    tx.computer.updateMany({ where: { workspaceId }, data: { homeCreatedAt: new Date() } }),
+  );
+  await say(mira, thread, steps([run("echo new home")]));
+  await untilRun(mira, thread, "complete");
+  expect(computer.started).toContain("echo new home");
+  expect(computer.files.size).toBe(0);
+});
+
+it("summarizes older steps before dropping a picture to fit the context", async () => {
+  const { workspaceId, agentId } = await office();
+  const marker = "Summarize for a picture " + randomUUID();
+  const question =
+    marker +
+    "\n" +
+    steps(
+      [run("echo first")],
+      [run("echo second")],
+      [run("echo third")],
+      [{ name: "browser_look", input: {} }],
+    );
+  const thread = await askNew(mira, workspaceId, question, agentId);
+  await untilRun(mira, thread, "complete");
+  const sent = JSON.stringify(requestsAbout(marker).at(-1)?.body);
+  expect(sent).toContain("Summary so far.");
+  expect(sent).toContain(Buffer.from("picture-picture").toString("base64"));
+});
+
+it("releases the mouse at the end of the run and leaves commands running", async () => {
+  const { computer, ask } = await office();
+  const thread = await ask(
+    [run("sleep 30", 0)],
+    [{ name: "screen_act", input: { action: "press", keys: "Return" } }],
+  );
+  const {
+    run: { id },
+  } = await untilRun(mira, thread, "complete");
+  await until(() => expect(computer.asked).toContain("DELETE /runs/" + id + "/mouse"));
+  expect(computer.stateOf("sleep 30")).toBe("running");
 });
 
 it("sends a picture only to the next model step and saves bytes only in thread files", async () => {

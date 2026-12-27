@@ -89,7 +89,7 @@ export async function controlServer() {
         {
           url: "https://shop.example/order",
           title: "Order",
-          text: '- button "Send order" [ref=abc_e1]',
+          text: '- button "Send order" [active] [ref=abc_e1]',
           next: null,
           notes: [],
         },
@@ -114,6 +114,9 @@ export async function controlServer() {
         stopped.add(run);
       }
       for (const [name, it] of commands) {
+    if (url.pathname.endsWith("/mouse")) {
+      return [204, null];
+    }
         if ((id ? name === key : name.startsWith(run + " ")) && it.state.state === "running") {
           it.state = stop;
         }

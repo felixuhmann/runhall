@@ -90,11 +90,10 @@ async function readsPictures(
     ],
     abortSignal: signal,
     maxRetries: 0,
-    maxOutputTokens: 100,
     onError: () => undefined,
   });
   const result = await reply.text;
-  return result.replaceAll(/\s/gu, "").toUpperCase() === "RIVER27";
+  return result.replaceAll(/\s/gu, "").toUpperCase().includes("RIVER27");
 }
 
 async function testModel(

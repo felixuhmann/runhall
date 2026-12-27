@@ -47,23 +47,71 @@ describe.concurrent("browser", () => {
       text = "text" in answer ? answer.text : text;
       return answer;
     };
-    await act({ action: "fill", ref: refOf(text, "Customer"), text: "Größe & Söhne" });
-    await act({ action: "select", ref: refOf(text, "Country"), text: "Italy" });
-    await act({ action: "click", ref: refOf(text, "Agree") });
-    await act({ action: "click", ref: refOf(text, "Save") });
+    await act({
+      action: "fill",
+      expect: null,
+      ref: refOf(text, "Customer"),
+      text: "Größe & Söhne",
+    });
+    await act({ action: "select", expect: null, ref: refOf(text, "Country"), text: "Italy" });
+    await act({ action: "click", expect: null, ref: refOf(text, "Agree") });
+    await act({ action: "click", expect: null, ref: refOf(text, "Save") });
     expect(text).toContain("Saved Größe & Söhne");
     expect(text).toMatch(/option "Italy" \[selected\]/u);
     expect(text).toMatch(/checkbox "Agree" \[checked\]/u);
 
-    const asked = await act({ action: "click", ref: refOf(text, "Delete") });
+    const asked = await act({ action: "click", expect: null, ref: refOf(text, "Delete") });
     expect(asked).toMatchObject({ notes: ["The page showed “Delete it?”. It was cancelled."] });
     expect(text).toContain("Kept");
 
-    await act({ action: "press", ref: refOf(text, "Count"), key: "Enter" });
+    await act({ action: "press", expect: null, ref: refOf(text, "Count"), key: "Enter" });
     expect(text).toContain("Clicks 1");
 
-    const gone = await act({ action: "click", ref: "e999" });
+    const gone = await act({ action: "click", expect: null, ref: "e999" });
     expect(gone).toMatchObject({ reason: "failed", message: expect.stringContaining("no longer") });
+  });
+
+  test("an approval is only good for the element as shown, for every reference action", async ({
+    createComputer,
+  }) => {
+    const computer = await createComputer();
+    const html = `<body onkeydown="for (const el of document.querySelectorAll('[aria-label]')) el.setAttribute('aria-label', 'Changed')"><button>Change</button>
+      <button aria-label="Cancel" onclick="document.body.append('Acted')">Cancel</button>
+      <input aria-label="Customer"><select aria-label="Country"><option>Italy</option></select>`;
+    await computer.usePage("a", {
+      action: "open",
+      url: "data:text/html," + encodeURIComponent(html),
+    });
+    const text = await read(computer);
+    const approved = (name: string) => {
+      const ref = refOf(text, name);
+      return {
+        ref,
+        expect:
+          text
+            .split("\n")
+            .find((line) => line.includes("[ref=" + ref + "]"))
+            ?.trim() ?? "",
+      };
+    };
+    expect(await computer.usePage("a", { action: "hover", ...approved("Change") })).toMatchObject({
+      text: expect.stringContaining("Cancel"),
+    });
+    expect((await computer.useScreen("first", { action: "press", keys: "a" })).status).toBe(200);
+    for (const action of [
+      { action: "click", ...approved("Cancel") },
+      { action: "press", ...approved("Cancel"), key: "Enter" },
+      { action: "hover", ...approved("Cancel") },
+      { action: "fill", ...approved("Customer"), text: "Acted" },
+      { action: "select", ...approved("Country"), text: "Italy" },
+    ] as const) {
+      expect(await computer.usePage("a", action)).toMatchObject({
+        reason: "failed",
+        message: expect.stringMatching(/Read (it|the page) again/u),
+      });
+    }
+    expect(await read(computer)).toContain("Changed");
+    expect(await read(computer)).not.toContain("Acted");
   });
 
   test("two threads can download at once, keeping the files each already has", async ({
@@ -80,6 +128,7 @@ describe.concurrent("browser", () => {
         const { text } = await open(computer, thread, "/form");
         const answer = await computer.usePage(thread, {
           action: "click",
+          expect: null,
           ref: refOf(text, "Report"),
         });
         const file = thread === "a" ? "report 2.txt" : "report.txt";
@@ -96,7 +145,7 @@ describe.concurrent("browser", () => {
     const computer = await withSite(createComputer);
     const [a, b] = await Promise.all([open(computer, "a", "/form"), open(computer, "b", "/form")]);
     const ref = refOf(a.text, "Count");
-    const click = { action: "click", ref } as const;
+    const click = { action: "click", expect: null, ref } as const;
     expect(b.text).toContain("Count");
     await open(computer, "a", "/form");
     for (const thread of ["a", "b"]) {
@@ -110,10 +159,14 @@ describe.concurrent("browser", () => {
   test("a file chooser leaves the page ready for the next action", async ({ createComputer }) => {
     const computer = await withSite(createComputer);
     const { text } = await open(computer, "a", "/choose");
-    const answer = await computer.usePage("a", { action: "click", ref: refOf(text, "Choose") });
+    const answer = await computer.usePage("a", {
+      action: "click",
+      expect: null,
+      ref: refOf(text, "Choose"),
+    });
     expect(answer).toMatchObject({ notes: [expect.stringContaining("file chooser")] });
     const ref = refOf("text" in answer ? answer.text : "", "Continue");
-    expect(await computer.usePage("a", { action: "click", ref })).toMatchObject({
+    expect(await computer.usePage("a", { action: "click", expect: null, ref })).toMatchObject({
       text: expect.stringContaining("Ready"),
     });
   });
@@ -122,7 +175,11 @@ describe.concurrent("browser", () => {
     const computer = await withSite(createComputer);
     const { text } = await open(computer, "a", "/ticker");
     await sleep(900);
-    const clicked = await computer.usePage("a", { action: "click", ref: refOf(text, "Go") });
+    const clicked = await computer.usePage("a", {
+      action: "click",
+      expect: null,
+      ref: refOf(text, "Go"),
+    });
     expect(clicked).toMatchObject({ text: expect.stringContaining("Done") });
   });
 
@@ -142,13 +199,34 @@ describe.concurrent("browser", () => {
     expect(JSON.stringify(other)).not.toContain("fromA");
   });
 
-  test("a different thread in front refuses desktop input", async ({ createComputer }) => {
+  test("typing brings the background thread forward even after filling by reference", async ({
+    createComputer,
+  }) => {
+    const computer = await withSite(createComputer);
+    await open(computer, "a", "/form");
+    const { text } = await open(computer, "b", "/form");
+    await computer.usePage("b", {
+      action: "fill",
+      ref: refOf(text, "Customer"),
+      expect: null,
+      text: "fromB",
+    });
+    expect(
+      (await computer.useScreen("second", { action: "type", text: "typed" }, "b")).status,
+    ).toBe(200);
+    expect(await read(computer)).not.toContain("typed");
+    expect(await computer.usePage("b", { action: "read", after: 0 })).toMatchObject({
+      text: expect.stringContaining("fromBtyped"),
+    });
+  });
+
+  test("a thread without a tab cannot type in another thread’s tab", async ({ createComputer }) => {
     const computer = await withSite(createComputer);
     await open(computer, "a", "/form");
     await open(computer, "b", "/form");
     await computer.takeOver("mira", "b");
     await computer.handBack("mira");
-    const input = await computer.useScreen("first", { action: "type", text: "wrongtab" });
+    const input = await computer.useScreen("first", { action: "type", text: "wrongtab" }, "c");
     expect(input.status).toBe(409);
     expect(await input.json()).toMatchObject({
       message: expect.stringContaining("another thread"),
@@ -163,7 +241,11 @@ describe.concurrent("browser", () => {
   }) => {
     const computer = await withSite(createComputer);
     const { text } = await open(computer, "a", "/files");
-    const answer = await computer.usePage("a", { action: "click", ref: refOf(text, "Slow") });
+    const answer = await computer.usePage("a", {
+      action: "click",
+      expect: null,
+      ref: refOf(text, "Slow"),
+    });
     expect(answer).toMatchObject({ notes: ["Downloading to ~/threads/a/slow.bin"] });
     expect(await (await computer.call("GET", "/status")).json()).toMatchObject({ downloads: 1 });
     await vi.waitFor(async () => {
@@ -184,7 +266,7 @@ describe.concurrent("browser", () => {
       });
       await computer.startSite();
       const { text } = await open(computer, "a", "/files");
-      await computer.usePage("a", { action: "click", ref: refOf(text, name) });
+      await computer.usePage("a", { action: "click", expect: null, ref: refOf(text, name) });
       await vi.waitFor(async () => {
         expect(await (await computer.call("GET", "/status")).json()).toMatchObject({
           downloads: 0,
@@ -216,6 +298,7 @@ describe.concurrent("browser", () => {
     expect("text" in second && second.text).not.toContain("Row 0");
     const clicked = await computer.usePage("a", {
       action: "click",
+      expect: null,
       ref: refOf(first.text, "First"),
     });
     expect(clicked).toMatchObject({ text: expect.stringContaining("Done") });
@@ -226,11 +309,22 @@ describe.concurrent("browser", () => {
   }) => {
     const computer = await withSite(createComputer);
     const { text } = await open(computer, "a", "/frames");
-    await computer.usePage("a", { action: "fill", ref: refOf(text, "User"), text: "mira" });
+    await computer.usePage("a", {
+      action: "fill",
+      expect: null,
+      ref: refOf(text, "User"),
+      text: "mira",
+    });
     const ref = refOf(await read(computer), "Word");
-    const typed = await computer.usePage("a", { action: "fill", ref, text: "hunter2" });
+    const typed = await computer.usePage("a", {
+      action: "fill",
+      expect: null,
+      ref,
+      text: "hunter2",
+    });
     const shown = await computer.usePage("a", {
       action: "click",
+      expect: null,
       ref: refOf(await read(computer), "Show"),
     });
     for (const answer of [typed, shown]) {
@@ -247,10 +341,10 @@ describe.concurrent("browser", () => {
     const computer = await withSite(createComputer);
     for (const path of ["/sign-in", "/shadow"]) {
       const { text } = await open(computer, "a", path);
-      await computer.usePage("a", { action: "click", ref: refOf(text, "Show") });
+      await computer.usePage("a", { action: "click", expect: null, ref: refOf(text, "Show") });
       const ref = refOf(await read(computer), "Word");
       // Too short to be hidden by its value.
-      const typed = await computer.usePage("a", { action: "fill", ref, text: "xyz" });
+      const typed = await computer.usePage("a", { action: "fill", expect: null, ref, text: "xyz" });
       expect(typed).toMatchObject({ text: expect.stringMatching(/Word.*: \(hidden\)/u) });
       expect(JSON.stringify(typed)).not.toContain("xyz");
     }
@@ -261,11 +355,17 @@ describe.concurrent("browser", () => {
   }) => {
     const computer = await withSite(createComputer);
     const { text } = await open(computer, "a", "/sign-in");
-    await computer.usePage("a", { action: "fill", ref: refOf(text, "User"), text: "mira" });
+    await computer.usePage("a", {
+      action: "fill",
+      expect: null,
+      ref: refOf(text, "User"),
+      text: "mira",
+    });
     const ref = refOf(await read(computer), "Word");
-    await computer.usePage("a", { action: "fill", ref, text: 'hunter 2&"ü' });
+    await computer.usePage("a", { action: "fill", expect: null, ref, text: 'hunter 2&"ü' });
     const sent = await computer.usePage("a", {
       action: "click",
+      expect: null,
       ref: refOf(await read(computer), "Sign in"),
     });
     expect(sent).toMatchObject({
@@ -281,7 +381,7 @@ describe.concurrent("browser", () => {
     const computer = await withSite(createComputer);
     await open(computer, "a", "/form");
     for (const name of ["Count", "Delete"]) {
-      const click = { action: "click", ref: refOf(await read(computer), name) };
+      const click = { action: "click", expect: null, ref: refOf(await read(computer), name) };
       const lost = computer.send("POST", "/threads/a/page", click, AbortSignal.timeout(300));
       await expect(lost).rejects.toThrow("timeout");
       await vi.waitFor(async () => {
@@ -296,6 +396,7 @@ describe.concurrent("browser", () => {
     }
     const next = await computer.usePage("a", {
       action: "hover",
+      expect: null,
       ref: refOf(await read(computer), "Count"),
     });
     expect(next).toMatchObject({ notes: [] });
@@ -307,7 +408,7 @@ describe.concurrent("browser", () => {
     const computer = await withSite(createComputer);
     const { text } = await open(computer, "a", "/form");
     await open(computer, "b", "/sign-in");
-    await computer.usePage("a", { action: "click", ref: refOf(text, "More") });
+    await computer.usePage("a", { action: "click", expect: null, ref: refOf(text, "More") });
     await vi.waitFor(async () => {
       const opened = await computer.usePage("a", { action: "read", after: 0 });
       expect(opened).toMatchObject({
@@ -420,7 +521,7 @@ describe.concurrent("desktop", () => {
     expect(await read(computer)).not.toContain("late");
   });
 
-  test("one run has the mouse until it is stopped, and others may look", async ({
+  test("one run has the mouse until it ends or is stopped, and others may look", async ({
     createComputer,
   }) => {
     const computer = await createComputer();
@@ -428,7 +529,9 @@ describe.concurrent("desktop", () => {
     expect((await computer.useScreen("first", click)).status).toBe(200);
     expect((await computer.useScreen("second", click)).status).toBe(409);
     expect((await computer.useScreen("second", { action: "look", area: null })).status).toBe(200);
-    await computer.call("DELETE", "/runs/first");
+    expect((await computer.call("DELETE", "/runs/first/mouse")).status).toBe(204);
     expect((await computer.useScreen("second", click)).status).toBe(200);
+    await computer.call("DELETE", "/runs/second");
+    expect((await computer.useScreen("first", click)).status).toBe(200);
   });
 });
