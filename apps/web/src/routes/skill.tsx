@@ -168,9 +168,12 @@ function DownloadZip({ skill }: { skill: Skill }) {
 
 function Archived({ skill }: { skill: Skill }) {
   const { workspace } = useShell();
-  const bringBack = useChange(workspace.id, () =>
-    call(endpoints.unarchiveSkill, { workspaceId: workspace.id, skillId: skill.id }, null),
-  );
+  const bringBack = useChange(workspace.id, async () => {
+    const target = { workspaceId: workspace.id, skillId: skill.id };
+    const { name } = await call(endpoints.unarchiveSkill, target, null);
+    // Said here, since this notice is gone as soon as the skill is loaded again.
+    toast.success(`${name} is back.`);
+  });
   return (
     <Alert>
       <Archive />
@@ -182,9 +185,7 @@ function Archived({ skill }: { skill: Skill }) {
             size="sm"
             pending={bringBack.isPending}
             onClick={() => {
-              bringBack.mutate(undefined, {
-                onSuccess: ({ name }) => toast.success(`${name} is back.`),
-              });
+              bringBack.mutate();
             }}
           >
             Bring back
