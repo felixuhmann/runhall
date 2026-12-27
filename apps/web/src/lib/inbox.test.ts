@@ -1,6 +1,6 @@
 import type { Inbox } from "@company/shared";
 import { describe, expect, it } from "vite-plus/test";
-import { describeDecision, nextPath, wants } from "./inbox.ts";
+import { describeDecision, nextPath, pathsOf, wants } from "./inbox.ts";
 
 const agent = { id: "a", name: "Finance", face: "🧮" };
 const thread = (id: string) => ({ id, agentId: "a", name: id });
@@ -28,6 +28,7 @@ const waiting = (id: string, threadId: string): Inbox["waiting"][number] => ({
     isDone: null,
   },
   thread: thread(threadId),
+  isOrigin: true,
 });
 const inbox: Inbox = {
   waiting: [waiting("one", "t1"), waiting("two", "t1"), waiting("three", "t2")],
@@ -36,14 +37,27 @@ const inbox: Inbox = {
 const request = (id: string) => `/w/w/inbox/requests/${id}`;
 
 describe("the next entry", () => {
+  const news = "/w/w/inbox/news/t3";
   it.each([
-    ["is the one after it", request("one"), undefined, request("two")],
-    ["is news after the last request", request("three"), undefined, "/w/w/inbox/news/t3"],
-    ["is the first one after the last", "/w/w/inbox/news/t3", undefined, request("one")],
-    ["is the first one for an entry that is gone", request("gone"), undefined, request("one")],
-    ["leaves out a snoozed thread", request("one"), "t1", request("three")],
-  ])("%s", (_, path, without, next) => {
-    expect(nextPath("w", inbox, path, without)).toBe(next);
+    ["is the one after it", request("one"), request("two")],
+    ["is news after the last request", request("three"), news],
+    ["is the first one after the last", news, request("one")],
+    ["is the first one for an entry that is gone", request("gone"), request("one")],
+  ])("%s", (_, path, next) => {
+    expect(nextPath("w", inbox, path)).toBe(next);
+  });
+
+  it("is the one after it in the list that still had it", () => {
+    const known = pathsOf("w", inbox);
+    const without = (...ids: Array<string>) => ({
+      ...inbox,
+      waiting: inbox.waiting.filter(({ card }) => !ids.includes(card.id)),
+    });
+    expect(nextPath("w", without("two"), request("two"), known)).toBe(request("three"));
+    expect(nextPath("w", without("one", "two"), request("one"), known)).toBe(request("three"));
+    expect(nextPath("w", { waiting: without("two").waiting, news: [] }, news, known)).toBe(
+      request("one"),
+    );
   });
 
   it("is the inbox when nothing else is left", () => {

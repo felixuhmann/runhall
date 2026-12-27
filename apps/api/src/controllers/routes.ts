@@ -341,7 +341,9 @@ export function registerRoutes(
     organizeThread(runtime, actor, params, input),
   );
   signedIn(endpoints.inbox, (actor, { params }) => readInbox(runtime, actor, params.workspaceId));
-  signedIn(endpoints.readThread, (actor, { params }) => markRead(runtime, actor, params));
+  signedIn(endpoints.readThread, (actor, { input, params }) =>
+    markRead(runtime, actor, params, input),
+  );
   signedIn(endpoints.request, (actor, { params }) => readRequest(runtime, actor, params));
   signedIn(endpoints.modelChoices, (actor, { params }) =>
     listChoices(runtime, actor, params.workspaceId),

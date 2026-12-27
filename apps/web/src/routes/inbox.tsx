@@ -1,5 +1,5 @@
 import { SEAT_LIMIT, can, endpoints } from "@company/shared";
-import type { InboxItem, InboxNews, InboxRequest, OrganizeInput } from "@company/shared";
+import type { Inbox as Entries, InboxItem, InboxRequest, OrganizeInput } from "@company/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlarmClock,
@@ -35,10 +35,12 @@ import {
   inboxPath,
   newsPath,
   nextPath,
+  pathsOf,
   requestPath,
 } from "@/lib/inbox";
 import { explain, formatAgo } from "@/lib/messages";
 import { inboxQuery, inboxRequestQuery, threadQuery } from "@/lib/queries";
+import { placeOf } from "@/lib/requests";
 import { useOrganize } from "@/lib/threads";
 import { LoadedScreen, useShell } from "@/routes/shell";
 
@@ -90,101 +92,154 @@ function Request({ requestId }: { requestId: string }) {
   );
 }
 
-function RequestEntry({ request: { card, thread } }: { request: InboxRequest }) {
+const nothing: Entries = { waiting: [], news: [] };
+
+/** Leads from the entry at `path` to the one after it, also when a teammate was faster with either. */
+function useNext(path: string) {
   const { workspace } = useShell();
-  const { data: inbox } = useQuery(inboxQuery(workspace.id));
+  const client = useQueryClient();
   const navigate = useNavigate();
-  const path = requestPath(workspace.id, card.id);
+  const query = inboxQuery(workspace.id);
+  const { data: inbox = nothing } = useQuery(query);
+  const [saved, setSaved] = useState(inbox);
+  if (inbox !== saved && pathsOf(workspace.id, inbox).includes(path)) {
+    setSaved(inbox);
+  }
+  const nextIn = (current: Entries) =>
+    nextPath(workspace.id, current, path, pathsOf(workspace.id, saved));
+  return {
+    next: nextIn(inbox),
+    /** For after a change that has reloaded the inbox. */
+    goOn: () => {
+      void navigate(nextIn(client.getQueryData(query.queryKey) ?? nothing));
+    },
+  };
+}
+
+function RequestEntry({ request: { card, thread, isOrigin } }: { request: InboxRequest }) {
+  const { workspace } = useShell();
+  const client = useQueryClient();
+  const { next, goOn } = useNext(requestPath(workspace.id, card.id));
+  const path = conversationPath(workspace.id, thread.agentId, thread.id);
   return (
     <Screen
       title={card.title}
       workspace={workspace.name}
       trail={[{ label: "Inbox", to: inboxPath(workspace.id) }]}
-      actions={<EntryActions path={path} threadId={thread.id} canWait={card.state === "open"} />}
+      actions={
+        <EntryActions
+          next={next}
+          goOn={goOn}
+          threadId={thread.id}
+          canWait={isOrigin && card.state === "open"}
+        />
+      }
     >
-      <ThreadLine thread={thread} />
+      <p className="truncate text-sm text-muted-foreground" title={thread.name}>
+        {thread.name}
+      </p>
       <RequestCard
         card={card}
         threadId={thread.id}
         onDecided={(decided) => {
-          const others = inbox?.waiting.filter((it) => it.card.id !== card.id) ?? [];
-          toast(describeDecision(decided, others.length));
-          void navigate(inbox ? nextPath(workspace.id, inbox, path) : inboxPath(workspace.id));
+          const inbox = client.getQueryData(inboxQuery(workspace.id).queryKey);
+          toast(describeDecision(decided, inbox?.waiting.length ?? 0));
+          goOn();
         }}
       />
+      <div>
+        <LinkButton
+          icon={MessageSquareText}
+          variant="outline"
+          to={`${path}#${placeOf(thread.id, card.id)}`}
+        >
+          Open thread
+        </LinkButton>
+      </div>
     </Screen>
   );
 }
 
+/** Mounts again for each thread, so that its title gets the focus. */
 export function NewsScreen() {
   const { conversationId = "" } = useParams();
   const { workspace } = useShell();
   const query = useQuery(inboxQuery(workspace.id));
   return (
     <LoadedScreen query={query} workspace={workspace}>
-      {({ news }) => (
-        <News key={conversationId} news={news.find(({ thread }) => thread.id === conversationId)} />
-      )}
+      {(inbox) => <News key={conversationId} inbox={inbox} conversationId={conversationId} />}
     </LoadedScreen>
   );
 }
 
-/** Stays while someone reads it, also when a teammate settles the thread meanwhile. */
-function News({ news }: { news: InboxNews | undefined }) {
-  const { workspace } = useShell();
-  const [shown, setShown] = useState(news);
-  if (news && news !== shown) {
-    setShown(news);
-  }
-  return shown ? <NewsEntry news={shown} /> : <Navigate to={inboxPath(workspace.id)} replace />;
-}
-
-function NewsEntry({ news: { thread, items } }: { news: InboxNews }) {
+function News({ inbox, conversationId }: { inbox: Entries; conversationId: string }) {
   const { workspace } = useShell();
   const client = useQueryClient();
-  const navigate = useNavigate();
   const { queryKey } = inboxQuery(workspace.id);
-  const path = newsPath(workspace.id, thread.id);
+  const { next, goOn } = useNext(newsPath(workspace.id, conversationId));
+  const findIn = ({ news }: Entries) => news.find(({ thread }) => thread.id === conversationId);
   const read = useMutation({
-    mutationFn: () =>
-      call(endpoints.readThread, { workspaceId: workspace.id, conversationId: thread.id }, null),
-    onSuccess: async () => {
-      const inbox = client.getQueryData(queryKey);
-      await client.invalidateQueries({ queryKey });
-      void navigate(inbox ? nextPath(workspace.id, inbox, path) : inboxPath(workspace.id));
-    },
+    mutationFn: (through: string) =>
+      call(endpoints.readThread, { workspaceId: workspace.id, conversationId }, { through }),
+    onSuccess: () => client.invalidateQueries({ queryKey }),
   });
+  const news = findIn(inbox);
+  const [latest] = news?.items ?? [];
   return (
     <Screen
-      title={thread.name}
+      title={news?.thread.name ?? "News"}
       workspace={workspace.name}
       trail={[{ label: "Inbox", to: inboxPath(workspace.id) }]}
-      actions={<EntryActions path={path} threadId={thread.id} canWait />}
+      actions={
+        <EntryActions
+          next={next}
+          goOn={goOn}
+          threadId={conversationId}
+          canWait={news !== undefined}
+        />
+      }
     >
-      <ul aria-label="What happened" className="grid gap-4">
-        {items.map((item, index) => (
-          <NewsItem key={index} item={item} />
-        ))}
-      </ul>
-      {read.error ? <ErrorText>{explain(read.error)}</ErrorText> : null}
-      <div className="flex flex-wrap gap-2">
-        <LinkButton
-          icon={MessageSquareText}
-          to={conversationPath(workspace.id, thread.agentId, thread.id)}
-        >
-          Open thread
-        </LinkButton>
-        <PendingButton
-          icon={Check}
-          variant="outline"
-          pending={read.isPending}
-          onClick={() => {
-            read.mutate();
-          }}
-        >
-          Mark as read
-        </PendingButton>
-      </div>
+      {news && latest ? (
+        <>
+          <ul aria-label="What happened" className="grid gap-4">
+            {news.items.map((item, index) => (
+              <NewsItem key={index} item={item} />
+            ))}
+          </ul>
+          {read.error ? <ErrorText>{explain(read.error)}</ErrorText> : null}
+          <div className="flex flex-wrap gap-2">
+            <LinkButton
+              icon={MessageSquareText}
+              to={conversationPath(workspace.id, news.thread.agentId, conversationId)}
+            >
+              Open thread
+            </LinkButton>
+            <PendingButton
+              icon={Check}
+              variant="outline"
+              pending={read.isPending}
+              onClick={() => {
+                read.mutate(latest.at, {
+                  onSuccess: () => {
+                    // Something can have happened since.
+                    if (!findIn(client.getQueryData(queryKey) ?? nothing)) {
+                      goOn();
+                    }
+                  },
+                });
+              }}
+            >
+              Mark as read
+            </PendingButton>
+          </div>
+        </>
+      ) : (
+        <EmptyState
+          icon={Inbox}
+          title="Nothing new here"
+          body="You have read it, a teammate dealt with it, or you can no longer open the thread."
+        />
+      )}
     </Screen>
   );
 }
@@ -208,45 +263,17 @@ function NewsItem({ item }: { item: InboxItem }) {
   );
 }
 
-function ThreadLine({ thread }: { thread: InboxRequest["thread"] }) {
-  const { workspace } = useShell();
-  return (
-    <div className="flex items-center gap-3 text-sm">
-      <p className="min-w-0 flex-1 truncate text-muted-foreground" title={thread.name}>
-        {thread.name}
-      </p>
-      <LinkButton
-        icon={MessageSquareText}
-        variant="outline"
-        size="sm"
-        to={conversationPath(workspace.id, thread.agentId, thread.id)}
-      >
-        Open thread
-      </LinkButton>
-    </div>
-  );
-}
-
 /** Later snoozes the thread for everyone in it, and all its entries go with it. */
 function EntryActions({
-  path,
+  next,
+  goOn,
   threadId,
   canWait,
-}: {
-  path: string;
-  threadId: string;
-  canWait: boolean;
-}) {
+}: ReturnType<typeof useNext> & { threadId: string; canWait: boolean }) {
   const { me, workspace } = useShell();
-  const { data: inbox } = useQuery(inboxQuery(workspace.id));
   const { data: thread } = useQuery(threadQuery(workspace.id, threadId));
   const organize = useOrganize(workspace.id);
   const [isPicking, setIsPicking] = useState(false);
-  const navigate = useNavigate();
-  const next = inbox ? nextPath(workspace.id, inbox, path) : inboxPath(workspace.id);
-  const goOn = () => {
-    void navigate(inbox ? nextPath(workspace.id, inbox, path, threadId) : inboxPath(workspace.id));
-  };
   const snooze = (until: Date) => {
     if (thread) {
       const change: OrganizeInput = {

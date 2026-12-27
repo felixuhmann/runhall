@@ -56,33 +56,35 @@ export function Thread({
   useEffect(() => {
     void client.invalidateQueries({ queryKey: threadsKey(workspace.id) });
   }, [client, workspace.id, run.id, run.status, hasTasks, isWaiting]);
-  const last = isUnderWay(run.status) ? null : conversation.events.at(-1)?.position;
-  const states = conversation.tasks.map((it) => it.state).join();
+  const { data: through } = useQuery({
+    ...inboxQuery(workspace.id),
+    select: ({ news }) => news.find(({ thread }) => thread.id === conversationId)?.items[0]?.at,
+  });
   // Whoever looks at the thread has seen what happened in it, so it is no news in their inbox.
   useEffect(() => {
-    const { queryKey } = inboxQuery(workspace.id);
-    const read = () => {
+    if (!through) {
+      return;
+    }
+    const read = async () => {
       if (document.visibilityState === "visible") {
-        client.setQueryData(
-          queryKey,
-          (inbox) =>
-            inbox && {
-              ...inbox,
-              news: inbox.news.filter(({ thread }) => thread.id !== conversationId),
-            },
-        );
-        call(endpoints.readThread, { workspaceId: workspace.id, conversationId }, null)
-          // If this fails, the news come back and stay until the next look.
-          .catch(() => undefined)
-          .finally(() => void client.invalidateQueries({ queryKey }));
+        // The inbox can know of something that is not on this screen yet.
+        const { queryKey } = conversationQuery(workspace.id, conversationId);
+        await client.refetchQueries({ queryKey }, { throwOnError: true });
+        const target = { workspaceId: workspace.id, conversationId };
+        await call(endpoints.readThread, target, { through });
+        await client.invalidateQueries({ queryKey: inboxQuery(workspace.id).queryKey });
       }
     };
-    read();
-    document.addEventListener("visibilitychange", read);
-    return () => {
-      document.removeEventListener("visibilitychange", read);
+    const look = () => {
+      // If this fails, the news stay until the next look.
+      read().catch(() => undefined);
     };
-  }, [client, workspace.id, conversationId, run.id, run.status, last, states]);
+    look();
+    document.addEventListener("visibilitychange", look);
+    return () => {
+      document.removeEventListener("visibilitychange", look);
+    };
+  }, [client, workspace.id, conversationId, through]);
   const stop = useMutation({
     mutationFn: () =>
       call(endpoints.stopRun, { workspaceId: workspace.id, conversationId }, { runId: run.id }),

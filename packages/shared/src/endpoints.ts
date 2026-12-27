@@ -37,6 +37,7 @@ import {
   modelSettings,
   movePageInput,
   organizeInput,
+  readInput,
   timeZoneInput,
   page,
   pageListItem,
@@ -426,11 +427,11 @@ export const endpoints = {
     input: organizeInput,
     output: thread,
   },
-  /** The caller has the thread open, so what happened in it so far is no news for them any more. */
+  /** The caller saw what happened in the thread up to then, so it is no news for them any more. */
   readThread: {
     method: "POST",
     path: `${conversationPath}/read`,
-    input: nothing,
+    input: readInput,
     output: nothing,
   },
   /**

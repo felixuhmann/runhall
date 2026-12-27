@@ -39,6 +39,7 @@ const payroll = { name: "Payroll", face: "🧮", instructions: "Prepare payroll"
 /** Valid input for each endpoint that takes any. An endpoint missing here fails its test. */
 const inputs = (memberId: string, connectionId: string) =>
   new Map<string, unknown>([
+    ["readThread", { through: "2026-12-27T09:00:00.000Z" }],
     ["editWorkspace", { name: "Taken", timeZone: "Europe/Vienna" }],
     ["transferOwnership", { userId: memberId }],
     ["changeRole", { role: "admin" }],

@@ -800,10 +800,14 @@ export const conversationList = z.object({
 /** A thread that has something in the inbox. `agentId` is null for Ask. */
 const inboxThread = z.object({ id, agentId: id.nullable(), name: z.string() });
 /**
- * A card that waits for the caller. `thread` is where the work began, or the thread of the agent
- * when the caller cannot open that one.
+ * A card that waits for the caller. `thread` is where the work began. Without `isOrigin`, the caller
+ * cannot open that one, and it is the thread of the agent.
  */
-export const inboxRequest = z.object({ card: requestCard, thread: inboxThread });
+export const inboxRequest = z.object({
+  card: requestCard,
+  thread: inboxThread,
+  isOrigin: z.boolean(),
+});
 /** What an agent put there, or work that only a person can continue. */
 const inboxItem = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("flagged"), agent: namedAgent, line: z.string(), at: instant }),
@@ -815,9 +819,11 @@ const inboxItem = z.discriminatedUnion("kind", [
     at: instant,
   }),
 ]);
-/** What happened in one thread since the caller last had it open, newest first. */
+/** What happened in one thread since the caller last saw it, newest first. */
 export const inboxNews = z.object({ thread: inboxThread, items: z.array(inboxItem).min(1) });
 export const NEWS_LIMIT = 50;
+/** `through` is from the newest item that the caller saw. Anything after it stays news. */
+export const readInput = z.object({ through: instant });
 export const inbox = z.object({
   /** Oldest first. */
   waiting: z.array(inboxRequest),
@@ -861,6 +867,7 @@ export type InboxRequest = z.infer<typeof inboxRequest>;
 export type InboxNews = z.infer<typeof inboxNews>;
 export type InboxItem = InboxNews["items"][number];
 export type Inbox = z.infer<typeof inbox>;
+export type ReadInput = z.infer<typeof readInput>;
 export type StepResults = z.infer<typeof stepResults>;
 
 export type SaveConnectionInput = z.infer<typeof saveConnectionInput>;

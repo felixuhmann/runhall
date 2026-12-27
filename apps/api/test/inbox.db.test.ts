@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { endpoints } from "@company/shared";
-import { describe, expect, it, vi } from "vite-plus/test";
+import { afterAll, describe, expect, it, vi } from "vite-plus/test";
+import { readInbox } from "../src/services/inbox.ts";
+import { createRuntime } from "../src/services/runtime.ts";
 import {
   askPerson,
   calls,
@@ -13,7 +15,7 @@ import {
   team,
   untilSaid,
 } from "./cards.ts";
-import { askNew, outcome, problem, read, say, untilRun } from "./harness.ts";
+import { askNew, options, outcome, problem, read, say, untilRun } from "./harness.ts";
 import type { Person, Target } from "./harness.ts";
 import { HOUR, inTime, organize, pass, threadOf } from "./threads.ts";
 
@@ -26,7 +28,12 @@ const newsFor = async (who: Person, at: { workspaceId: string }) =>
     thread.id,
     ...items.map((item) => (item.kind === "flagged" ? item.line : item.reason)),
   ]);
-const open = (who: Person, target: Target) => who.ask(endpoints.readThread, target, null);
+/** Marks as read what the inbox of this person shows of the thread right now. */
+async function see(who: Person, target: Target) {
+  const { news } = await inboxOf(who, target);
+  const through = news.find(({ thread }) => thread.id === target.conversationId)?.items[0]?.at;
+  await who.ask(endpoints.readThread, target, { through: through ?? "" });
+}
 const flag = (line: string) => ({ name: "flag_result", input: { line } });
 /** Whoever assigns themself joins the owners. */
 const join = (who: Person, target: Target) =>
@@ -42,6 +49,31 @@ const untilWaiting = (target: Target, reason: string) =>
     },
     { timeout: 15_000, interval: 100 },
   );
+
+const runtime = createRuntime(options);
+afterAll(() => Promise.all([runtime.database.close(), runtime.modelFetch.close()]));
+
+/** The inbox of someone who asks for it while a teammate decides, between two of its queries. */
+function inboxDuring(who: Person, { workspaceId }: Target, decided: () => Promise<void>) {
+  const inWorkspace: typeof runtime.database.inWorkspace = (scope, work, settings) =>
+    runtime.database.inWorkspace(
+      scope,
+      (records) => {
+        const entries: typeof records.inbox.entries = async (...asked) => {
+          const found = await records.inbox.entries(...asked);
+          await decided();
+          return found;
+        };
+        return work({ ...records, inbox: { ...records.inbox, entries } });
+      },
+      settings,
+    );
+  return readInbox(
+    { ...runtime, database: { ...runtime.database, inWorkspace } },
+    who,
+    workspaceId,
+  );
+}
 
 describe("what waits", () => {
   it("counts one of two answers at once, tells both whose, and leaves both inboxes", async () => {
@@ -67,6 +99,17 @@ describe("what waits", () => {
       const shown = await who.ask(endpoints.request, { workspaceId, requestId: card.id }, null);
       expect(shown.card).toMatchObject({ state: "answered", by: answers[0].by });
     }
+  });
+
+  it("is as it was at one moment, also when someone answers meanwhile", async () => {
+    const { ask } = await team();
+    const target = await ask(calls(askPerson(MONTH)));
+    const card = await onlyCard(target);
+    const { waiting } = await inboxDuring(owner, target, async () => {
+      await decide(jay, target, card, { decision: "answer", answers: ["May"] });
+    });
+    expect(waiting).toMatchObject([{ card: { id: card.id, state: "open" } }]);
+    await expect(waitingFor(owner, target)).resolves.toEqual([]);
   });
 
   it("goes with a snoozed thread for everyone and is back at the chosen time", async () => {
@@ -173,10 +216,23 @@ describe("what waits", () => {
     await untilWaiting(target, "request");
     const [mine] = (await inboxOf(owner, target)).waiting;
     const named = (await inboxOf(jay, target)).waiting;
-    expect(mine?.thread).toMatchObject({ id: target.conversationId, agentId: boss });
+    expect(mine).toMatchObject({
+      thread: { id: target.conversationId, agentId: boss },
+      isOrigin: true,
+    });
     expect(named).toMatchObject([
-      { card: { id: mine?.card.id }, thread: { id: mine?.card.conversationId, agentId } },
+      {
+        card: { id: mine?.card.id },
+        thread: { id: mine?.card.conversationId, agentId },
+        isOrigin: false,
+      },
     ]);
+    // Later is that of the thread where the work began, also for someone who cannot open it.
+    await organize(owner, target, { action: "snooze", until: inTime(HOUR) });
+    await expect(waitingFor(owner, target)).resolves.toEqual([]);
+    await expect(waitingFor(jay, target)).resolves.toEqual([]);
+    await pass(target, HOUR);
+    await expect(waitingFor(jay, target)).resolves.toEqual([mine?.card.id]);
 
     const other = await ask(calls(delegate(calls(askPerson(MONTH)), agentId)), boss);
     await untilWaiting(other, "request");
@@ -203,7 +259,7 @@ describe("news", () => {
     });
     await expect(newsFor(jay, target)).resolves.toEqual([]);
     await join(jay, target);
-    await open(owner, target);
+    await see(owner, target);
     await expect(newsFor(owner, target)).resolves.toEqual([]);
     await expect(newsFor(jay, target)).resolves.toEqual([
       [target.conversationId, "The report is ready"],
@@ -214,6 +270,37 @@ describe("news", () => {
     await expect(newsFor(jay, target)).resolves.toEqual([
       [target.conversationId, "One more", "The report is ready"],
     ]);
+  });
+
+  it("stays when it came after what someone saw", async () => {
+    const { ask } = await team();
+    const target = await ask(calls(flag("First")));
+    await untilRun(owner, target, "complete");
+    const [first] = (await inboxOf(owner, target)).news;
+    const through = first?.items[0]?.at ?? "";
+    await say(jay, target, calls(flag("Second")));
+    await untilRun(owner, target, "complete");
+    await owner.ask(endpoints.readThread, target, { through });
+    await expect(newsFor(owner, target)).resolves.toEqual([[target.conversationId, "Second"]]);
+    await see(owner, target);
+    // A window that saw less comes too late.
+    await owner.ask(endpoints.readThread, target, { through });
+    await expect(newsFor(owner, target)).resolves.toEqual([]);
+  });
+
+  it("is done for everyone once a person settled it, also after new words, but not after Undo", async () => {
+    const { ask } = await team();
+    const target = await ask(calls(flag("First")));
+    await untilRun(owner, target, "complete");
+    await join(jay, target);
+    await organize(owner, target, { action: "settle" });
+    await expect(newsFor(jay, target)).resolves.toEqual([]);
+    await organize(owner, target, { action: "undo", snoozedUntil: null });
+    await expect(newsFor(jay, target)).resolves.toEqual([[target.conversationId, "First"]]);
+    await organize(owner, target, { action: "settle" });
+    await say(owner, target, calls(flag("Second")));
+    await untilRun(owner, target, "complete");
+    await expect(newsFor(jay, target)).resolves.toEqual([[target.conversationId, "Second"]]);
   });
 
   it("goes with a snoozed thread, and with one that a person settled but not its agent", async () => {
@@ -267,7 +354,7 @@ describe("news", () => {
       [target.conversationId, "model_failed"],
     ]);
     await expect(newsFor(jay, target)).resolves.toEqual([]);
-    await open(owner, target);
+    await see(owner, target);
     await expect(newsFor(owner, target)).resolves.toEqual([]);
     // Someone who saw it and snoozed it wants to hear of it again.
     await organize(owner, target, { action: "snooze", until: inTime(1000) });
@@ -281,28 +368,51 @@ describe("news", () => {
     await expect(newsFor(owner, target)).resolves.toEqual([]);
   });
 
-  it("has a paused task once, where the person asked, and names the agent that is stuck", async () => {
+  it("has each paused run below a thread once, where the person asked, with the agent that is stuck", async () => {
     const { ask, create } = await team();
-    const [middle, legal] = [await create("Middle"), await create("Lawyer")];
-    const target = await ask(calls(delegate(calls(delegate("Pause here", legal)), middle)));
+    const [middle, legal, tax] = await Promise.all(
+      ["Middle", "Lawyer", "Tax"].map((it) => create(it)),
+    );
+    const both = {
+      name: "delegate",
+      input: {
+        tasks: [legal, tax].map((agentId) => ({ title: "Check", task: "Pause here", agentId })),
+      },
+    };
+    const target = await ask(calls(delegate(calls(both), middle)));
     await untilWaiting(target, "model_failed");
     const { news } = await inboxOf(owner, target);
-    expect(news).toMatchObject([
-      {
-        thread: { id: target.conversationId },
-        items: [{ kind: "paused", agent: { id: legal }, reason: "model_failed" }],
-      },
+    expect(news).toMatchObject([{ thread: { id: target.conversationId } }]);
+    const items = news[0]?.items ?? [];
+    expect(new Set(items.map(({ agent }) => agent?.id))).toEqual(new Set([legal, tax]));
+    expect(items).toMatchObject([
+      { kind: "paused", reason: "model_failed" },
+      { kind: "paused", reason: "model_failed" },
     ]);
-    expect(news[0]?.items).toHaveLength(1);
+  });
+
+  it("stays read when a task beside a paused one comes back", async () => {
+    const { ask } = await team();
+    const tasks = ["Pause here", "Wait 2500"].map((task) => ({ title: "Check", task }));
+    const target = await ask(calls({ name: "delegate", input: { tasks } }));
+    await vi.waitFor(
+      async () =>
+        expect(await newsFor(owner, target)).toEqual([[target.conversationId, "model_failed"]]),
+      { timeout: 15_000, interval: 100 },
+    );
+    await see(owner, target);
+    await expect(newsFor(owner, target)).resolves.toEqual([]);
+    await untilSaid(target, "I used the reports");
+    await expect(newsFor(owner, target)).resolves.toEqual([]);
   });
 
   it("is only read by someone who can open the thread", async () => {
     const { ask } = await team();
     const target = await ask(calls(flag("Ready")), undefined, owner, false);
     await untilRun(owner, target, "complete");
-    await expect(outcome(jay.call(endpoints.readThread, target, null))).resolves.toEqual(
-      problem(404, "not_found"),
-    );
+    await expect(
+      outcome(jay.call(endpoints.readThread, target, { through: inTime(0) })),
+    ).resolves.toEqual(problem(404, "not_found"));
     await expect(newsFor(owner, target)).resolves.toHaveLength(1);
   });
 });

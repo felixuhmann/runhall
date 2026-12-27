@@ -12,11 +12,17 @@ interface Named {
   name: string;
   face: string;
 }
+/** Where a card belongs. `isOrigin` is false for someone who cannot open where the work began. */
+interface Placed {
+  thread: InboxThread;
+  isOrigin: boolean;
+}
 export type NewsRow = { thread: InboxThread; at: Date } & (
   | { kind: "flagged"; agent: Named; line: string; reason: null }
   /** `agent` is null for Ask. */
   | { kind: "paused"; agent: Named | null; line: null; reason: string }
 );
+export type EntryRow = ({ kind: "request"; requestId: string } & Placed) | NewsRow;
 
 /** The thread `c` by its title, or by how its first message begins. */
 const THREAD = Prisma.sql`
@@ -25,26 +31,14 @@ const THREAD = Prisma.sql`
     WHERE e."workspace_id" = c."workspace_id" AND e."conversation_id" = c."id" AND e."position" = 1
   )))`;
 
-const IS_SNOOZED = Prisma.sql`coalesce(c."snoozed_until" > clock_timestamp(), false)`;
-
-/** Those of the threads in `found` that this person owns, looked up all at once. */
-const ownedOf = (userId: string) => Prisma.sql`
-  SELECT o."conversation_id" FROM owners_of(ARRAY(SELECT DISTINCT found."id" FROM found)) o
-  WHERE o."user_id" = ${userId}::uuid`;
-
-/** Whether the thread `c` works for another one, whose owners then get what it needs. */
-const IS_TASK = Prisma.sql`EXISTS (
-  SELECT 1 FROM "task" own
-  WHERE own."workspace_id" = c."workspace_id" AND own."conversation_id" = c."id" AND own."ended_at" IS NULL)`;
-
 /**
- * What waits for a person and what is new for them. Nothing here is a record of its own except when
- * they last had a thread open. Row-level security leaves out what they cannot open.
+ * What waits for a person and what is new for them. Nothing here is a record of its own except up
+ * to when they have seen a thread. Row-level security leaves out what they cannot open.
  */
 export function inboxRecords(tx: Transaction, workspaceId: string) {
-  /** Where the work began, or the thread of the agent for someone who cannot open that one. */
-  const placed = Prisma.sql`
-    "request" q JOIN LATERAL (
+  /** The thread `c` that shows the card `q`: where the work began, or else the one of the agent. */
+  const PLACE = Prisma.sql`
+    JOIN LATERAL (
       SELECT c.*, shown."is_origin" FROM "request_thread" shown
       JOIN "conversation" c ON c."workspace_id" = shown."workspace_id" AND c."id" = shown."conversation_id"
       WHERE shown."workspace_id" = q."workspace_id" AND shown."request_id" = q."id"
@@ -52,84 +46,77 @@ export function inboxRecords(tx: Transaction, workspaceId: string) {
     ) c ON true`;
 
   return {
-    /** The open cards for this person, in no order. */
-    waiting: (userId: string) => tx.$queryRaw<Array<{ id: string; thread: InboxThread }>>`
-      WITH found AS MATERIALIZED (
-        SELECT q."id" AS "request_id", q."asked_id", c."is_origin", c."id" FROM ${placed}
-        WHERE q."workspace_id" = ${workspaceId}::uuid AND q."state" = 'open' AND NOT ${IS_SNOOZED}
-      ), owned AS MATERIALIZED (${ownedOf(userId)})
-      SELECT found."request_id" AS "id", ${THREAD} AS "thread" FROM found
-      JOIN "conversation" c ON c."workspace_id" = ${workspaceId}::uuid AND c."id" = found."id"
-      WHERE found."asked_id" = ${userId}::uuid
-        OR (found."is_origin" AND found."id" IN (SELECT "conversation_id" FROM owned))`,
-
-    threadOf: async (requestId: string) => {
-      const rows = await tx.$queryRaw<Array<{ thread: InboxThread }>>`
-        SELECT ${THREAD} AS "thread" FROM ${placed}
-        WHERE q."workspace_id" = ${workspaceId}::uuid AND q."id" = ${requestId}::uuid`;
-      return rows[0]?.thread;
-    },
-
     /**
-     * What happened in the threads of this person since they last had each open, the newest first,
-     * for the newest `limit` threads. Whoever settles a thread is done with its news, for everyone.
-     * An agent that flags a result and settles its own thread is not.
+     * The open cards, and what happened in each thread since this person saw it, for the `limit`
+     * threads with the newest news. The newest first. All of it belongs to the owners of the thread
+     * where the work began, and a card also to whom it names. While that thread is snoozed, nobody
+     * has it.
      */
-    news: (userId: string, limit: number) => tx.$queryRaw<Array<NewsRow>>`
-      WITH happened AS (
+    entries: async (userId: string, limit: number) => tx.$queryRaw<Array<EntryRow>>`
+      WITH waits AS MATERIALIZED (
+        SELECT * FROM waits_for_person() w WHERE NOT coalesce(w."snoozed_until" > clock_timestamp(), false)
+      ), happened AS (
         (
-          SELECT DISTINCT ON (e."conversation_id", e."run_id") e."conversation_id", 'flagged' AS "kind",
-            NULL::uuid AS "agent_id", e."content"->'output'->>'line' AS "line", NULL AS "reason",
-            e."created_at" AS "at"
+          SELECT DISTINCT ON (e."conversation_id", e."run_id") e."conversation_id" AS "thread", 'flagged' AS "kind",
+            NULL::uuid AS "agent", e."content"->'output'->>'line' AS "line", NULL AS "reason", e."created_at" AS "at"
           FROM "event" e
           WHERE e."workspace_id" = ${workspaceId}::uuid AND e."kind" = 'result'
             AND e."content"->>'tool' = 'flag_result' AND e."content"->'output'->>'line' IS NOT NULL
           ORDER BY e."conversation_id", e."run_id", e."position" DESC
         )
         UNION ALL
-        SELECT r."conversation_id", 'paused', NULL, NULL, r."reason", NULL FROM "run" r
-        WHERE r."workspace_id" = ${workspaceId}::uuid AND r."status" = 'paused'
-        UNION ALL
-        SELECT t."caller_conversation_id", 'paused', coalesce(t."waiting_agent_id", t."agent_id"), NULL,
-          t."waiting_for", NULL
-        FROM "task" t
-        WHERE t."workspace_id" = ${workspaceId}::uuid AND t."state" = 'waiting' AND t."reported_at" IS NULL
-          AND t."waiting_for" <> 'request'
-      ), found AS MATERIALIZED (
-        SELECT c."id", h."kind", coalesce(h."agent_id", c."agent_id") AS "agent_id", h."line", h."reason", since."at"
-        FROM happened h
-        JOIN "conversation" c ON c."workspace_id" = ${workspaceId}::uuid AND c."id" = h."conversation_id"
         -- Work that waits is news again when a snooze ends.
-        CROSS JOIN LATERAL (SELECT coalesce(h."at", greatest(c."active_at", c."snoozed_until")) AS "at") since
-        -- By key for each, because a join compared every thread with every other one.
-        WHERE NOT coalesce(since."at" <= (
+        SELECT w."thread", 'paused', w."agent", NULL, w."reason", greatest(w."since", w."snoozed_until")
+        FROM waits w WHERE w."request" IS NULL
+      ), fresh AS MATERIALIZED (
+        SELECT h.*, c."agent_id" FROM happened h
+        JOIN "conversation" c ON c."workspace_id" = ${workspaceId}::uuid AND c."id" = h."thread"
+        WHERE NOT coalesce(c."snoozed_until" > clock_timestamp(), false)
+          AND h."at" > coalesce(greatest(news_done(c), (
+            -- By key for each, because a join compared every thread with every other one.
             SELECT seen."read_at" FROM "thread_read" seen
             WHERE seen."workspace_id" = c."workspace_id" AND seen."conversation_id" = c."id"
               AND seen."user_id" = ${userId}::uuid
-          ), false) AND NOT ${IS_SNOOZED}
-          AND NOT (c."put_aside_at" IS NOT NULL AND c."snoozed_until" IS NULL
-            AND c."put_aside_at" >= since."at" AND c."put_aside_by" IS DISTINCT FROM c."agent_id")
-          AND NOT (h."kind" = 'paused' AND ${IS_TASK})
-      ), owned AS MATERIALIZED (${ownedOf(userId)}), news AS MATERIALIZED (
-        SELECT * FROM found WHERE "id" IN (SELECT "conversation_id" FROM owned)
+          )), '-infinity')
+      ), owned AS MATERIALIZED (
+        SELECT o."conversation_id" FROM owners_of(ARRAY(SELECT "thread" FROM waits UNION SELECT "thread" FROM fresh)) o
+        WHERE o."user_id" = ${userId}::uuid
+      ), news AS MATERIALIZED (
+        SELECT * FROM fresh WHERE "thread" IN (SELECT "conversation_id" FROM owned)
       ), newest AS (
-        SELECT "id", max("at") AS "at" FROM news GROUP BY "id" ORDER BY "at" DESC, "id" DESC LIMIT ${limit}
+        SELECT "thread" FROM news GROUP BY "thread" ORDER BY max("at") DESC, "thread" LIMIT ${limit}
       )
-      SELECT ${THREAD} AS "thread", n."kind", n."line", n."reason", n."at",
-        CASE WHEN a."id" IS NOT NULL THEN json_build_object('id', a."id", 'name', a."name", 'face', a."face") END AS "agent"
-      FROM newest
-      JOIN news n ON n."id" = newest."id"
-      JOIN "conversation" c ON c."workspace_id" = ${workspaceId}::uuid AND c."id" = n."id"
-      LEFT JOIN "actor" a ON a."workspace_id" = c."workspace_id" AND a."id" = n."agent_id"
-      ORDER BY newest."at" DESC, newest."id" DESC, n."at" DESC, a."id"`,
+      SELECT * FROM (
+        SELECT 'request' AS "kind", q."id" AS "requestId", ${THREAD} AS "thread", c."is_origin" AS "isOrigin",
+          NULL AS "agent", NULL AS "line", NULL AS "reason", q."created_at" AS "at"
+        FROM waits w
+        JOIN "request" q ON q."workspace_id" = ${workspaceId}::uuid AND q."id" = w."request" ${PLACE}
+        WHERE q."asked_id" = ${userId}::uuid OR w."thread" IN (SELECT "conversation_id" FROM owned)
+        UNION ALL
+        SELECT n."kind", NULL, ${THREAD}, NULL,
+          CASE WHEN a."id" IS NOT NULL THEN json_build_object('id', a."id", 'name', a."name", 'face', a."face") END,
+          n."line", n."reason", n."at"
+        FROM news n
+        JOIN newest ON newest."thread" = n."thread"
+        JOIN "conversation" c ON c."workspace_id" = ${workspaceId}::uuid AND c."id" = n."thread"
+        LEFT JOIN "actor" a ON a."workspace_id" = c."workspace_id" AND a."id" = coalesce(n."agent", n."agent_id")
+      ) entry ORDER BY "at" DESC, "agent"->>'id'`,
 
-    /** Returns whether they can open the thread. */
-    read: async (conversationId: string, userId: string) => {
+    placeOf: async (requestId: string) => {
+      const rows = await tx.$queryRaw<Array<Placed>>`
+        SELECT ${THREAD} AS "thread", c."is_origin" AS "isOrigin" FROM "request" q ${PLACE}
+        WHERE q."workspace_id" = ${workspaceId}::uuid AND q."id" = ${requestId}::uuid`;
+      return rows[0];
+    },
+
+    /** Keeps up to when they have seen the thread. Returns whether they can open it. */
+    read: async (conversationId: string, userId: string, through: string) => {
       const count = await tx.$executeRaw`
         INSERT INTO "thread_read" ("workspace_id", "conversation_id", "user_id", "read_at")
-        SELECT c."workspace_id", c."id", ${userId}::uuid, clock_timestamp() FROM "conversation" c
+        SELECT c."workspace_id", c."id", ${userId}::uuid, ${through}::timestamptz FROM "conversation" c
         WHERE c."workspace_id" = ${workspaceId}::uuid AND c."id" = ${conversationId}::uuid
-        ON CONFLICT ("workspace_id", "conversation_id", "user_id") DO UPDATE SET "read_at" = excluded."read_at"`;
+        ON CONFLICT ("workspace_id", "conversation_id", "user_id")
+        DO UPDATE SET "read_at" = greatest("thread_read"."read_at", excluded."read_at")`;
       return count === 1;
     },
   };

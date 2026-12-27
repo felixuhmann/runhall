@@ -18,6 +18,8 @@ interface Request {
    * interleave. `"shared"` for writing pages, so that nobody is removed halfway through.
    */
   lock?: true | "shared";
+  /** Several queries that have to agree with each other. Only for reading. */
+  isSnapshot?: boolean;
 }
 
 export interface Entry {
@@ -29,7 +31,7 @@ export interface Entry {
 /** The only way into a workspace for its members. `work` runs in the transaction that checked. */
 export function enter<T>(
   database: Database,
-  { userId, workspaceId, action, lock, signsAs }: Request,
+  { userId, workspaceId, action, lock, signsAs, isSnapshot = false }: Request,
   work: (entry: Entry) => Promise<T>,
 ): Promise<T> {
   return database.inWorkspace(
@@ -49,6 +51,7 @@ export function enter<T>(
       }
       return work({ records, workspace, role });
     },
+    { isSnapshot },
   );
 }
 

@@ -39,7 +39,8 @@ export function openDatabase(url: string, onQueueError: (error: Error) => void) 
     inWorkspace: <T>(
       scope: Scope & { workspaceId: string },
       work: (records: WorkspaceRecords) => Promise<T>,
-    ) => inScope(db, scope, (tx) => work(workspaceRecords(tx, scope, queue))),
+      options?: { isSnapshot?: boolean },
+    ) => inScope(db, scope, (tx) => work(workspaceRecords(tx, scope, queue)), options),
 
     /**
      * Who reads in a thread, which never changes. Null when the thread is gone. A job names only

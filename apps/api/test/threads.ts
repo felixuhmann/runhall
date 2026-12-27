@@ -74,13 +74,14 @@ export const pass = ({ workspaceId, conversationId }: Target, milliseconds: numb
     const which = Prisma.sql`"workspace_id" = ${workspaceId}::uuid`;
     await tx.$executeRaw`
       UPDATE "conversation" SET "active_at" = "active_at" - ${ago},
-        "put_aside_at" = "put_aside_at" - ${ago}, "snoozed_until" = "snoozed_until" - ${ago}
+        "put_aside_at" = "put_aside_at" - ${ago}, "snoozed_until" = "snoozed_until" - ${ago},
+        "news_until" = "news_until" - ${ago}
       WHERE ${which} AND "id" = ${conversationId}::uuid`;
     await tx.$executeRaw`
       UPDATE "event" SET "created_at" = "created_at" - ${ago}
       WHERE ${which} AND "conversation_id" = ${conversationId}::uuid`;
     await tx.$executeRaw`
-      UPDATE "run" SET "created_at" = "created_at" - ${ago}
+      UPDATE "run" SET "created_at" = "created_at" - ${ago}, "paused_at" = "paused_at" - ${ago}
       WHERE ${which} AND "conversation_id" = ${conversationId}::uuid`;
   });
 

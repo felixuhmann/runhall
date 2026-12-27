@@ -344,6 +344,7 @@ describe("a function that reads past the policies", () => {
       { name: "thread_reader", callers: ["company_app"] },
       { name: "threads_above", callers: ["company_app"] },
       { name: "usable_agents", callers: ["company_app"] },
+      { name: "waits_for_person", callers: ["company_app"] },
       { name: "wake_above", callers: ["company_app"] },
     ]);
   });

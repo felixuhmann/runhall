@@ -1,5 +1,5 @@
 import { inboxNews, NEWS_LIMIT } from "@company/shared";
-import type { Inbox, InboxNews, InboxRequest } from "@company/shared";
+import type { Inbox, InboxNews, InboxRequest, ReadInput } from "@company/shared";
 import type { NewsRow } from "../repositories/inbox-records.ts";
 import { enter } from "./gate.ts";
 import { Problem } from "./problem.ts";
@@ -22,16 +22,19 @@ export function readInbox(
   actor: Actor,
   workspaceId: string,
 ): Promise<Inbox> {
-  return enter(database, { userId: actor.id, workspaceId }, async ({ records }) => {
-    const waiting = await records.inbox.waiting(actor.id);
-    const threads = new Map(waiting.map(({ id, thread }) => [id, thread]));
-    const cards = await toCards(records, await records.requests.list([...threads.keys()]));
+  const request = { userId: actor.id, workspaceId, isSnapshot: true };
+  return enter(database, request, async ({ records }) => {
+    const entries = await records.inbox.entries(actor.id, NEWS_LIMIT);
+    const places = new Map(
+      entries.flatMap((entry) => (entry.kind === "request" ? [[entry.requestId, entry]] : [])),
+    );
+    const cards = await toCards(records, await records.requests.list([...places.keys()]));
     return {
       waiting: cards.flatMap((card) => {
-        const thread = threads.get(card.id);
-        return thread ? [{ card, thread }] : [];
+        const place = places.get(card.id);
+        return place ? [{ card, thread: place.thread, isOrigin: place.isOrigin }] : [];
       }),
-      news: toNews(await records.inbox.news(actor.id, NEWS_LIMIT)),
+      news: toNews(entries.filter((entry) => entry.kind !== "request")),
     };
   });
 }
@@ -43,11 +46,11 @@ export function readRequest(
 ): Promise<InboxRequest> {
   return enter(database, { userId: actor.id, workspaceId }, async ({ records }) => {
     const card = await describe(records, requestId);
-    const thread = await records.inbox.threadOf(requestId);
-    if (!thread) {
+    const place = await records.inbox.placeOf(requestId);
+    if (!place) {
       throw new Problem("not_found");
     }
-    return { card, thread };
+    return { card, ...place };
   });
 }
 
@@ -55,9 +58,10 @@ export function markRead(
   { database }: Runtime,
   actor: Actor,
   { workspaceId, conversationId }: { workspaceId: string; conversationId: string },
+  { through }: ReadInput,
 ): Promise<null> {
   return enter(database, { userId: actor.id, workspaceId }, async ({ records }) => {
-    if (!(await records.inbox.read(conversationId, actor.id))) {
+    if (!(await records.inbox.read(conversationId, actor.id, through))) {
       throw new Problem("not_found");
     }
     return null;

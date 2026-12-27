@@ -101,7 +101,7 @@ export function useNotifier(
     (paths: Array<string>) =>
       document.visibilityState === "visible" &&
       document.hasFocus() &&
-      paths.some((path) => pathname.includes(path)),
+      paths.some((path) => pathname.endsWith(path)),
   );
   useEffect(() => {
     const windows = new BroadcastChannel("runhall-looks");
@@ -123,7 +123,13 @@ export function useNotifier(
 
   const announce = useEffectEvent(({ card }: InboxRequest) =>
     navigator.locks.request(TOLD, async () => {
-      const paths = [card.id, ...card.threads.map(({ conversationId }) => conversationId)];
+      const paths = [
+        requestPath(workspace.id, card.id),
+        ...card.threads.flatMap(({ conversationId }) => [
+          `/ask/${conversationId}`,
+          `/threads/${conversationId}`,
+        ]),
+      ];
       if (stateFor(userId) !== "on" || told().has(card.id)) {
         return;
       }
