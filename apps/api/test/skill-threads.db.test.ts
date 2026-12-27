@@ -105,7 +105,7 @@ it("a thread that an agent starts or writes into has the skills of its own agent
   const lead = await addAgent(jay, workspaceId, model, [], "public");
   const share = async (agentId: string, question: string, skills: Array<string>) => {
     const target = { workspaceId, conversationId: randomUUID() };
-    await jay.ask(endpoints.ask, target, { agentId, shared: true, question, skills });
+    await jay.ask(endpoints.ask, target, { files: [], agentId, shared: true, question, skills });
     return { target, thread: await untilRun(jay, target, "complete") };
   };
   const { target: idle } = await share(finance, "Who? Continue.", []);

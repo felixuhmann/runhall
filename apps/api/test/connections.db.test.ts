@@ -869,6 +869,7 @@ describe("connected tools in an agent run", () => {
       const question = (start ? "/letters" : "load letters") + " for " + randomUUID();
       const thread = { workspaceId, conversationId: randomUUID() };
       await owner.ask(endpoints.ask, thread, {
+        files: [],
         agentId,
         model,
         question,
@@ -892,6 +893,7 @@ describe("connected tools in an agent run", () => {
     const thread = { workspaceId, conversationId: randomUUID() };
     try {
       await owner.ask(endpoints.ask, thread, {
+        files: [],
         agentId: privateId,
         model,
         question,
