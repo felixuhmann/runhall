@@ -283,9 +283,12 @@ it(
     let kills = 0;
     while (kills < (isFull ? 6 : 2) && !(await batch.finished())) {
       await sleep(randomInt(100, 600));
-      await workers.shift()?.end("SIGKILL");
+      // In the short test all of them die while they work, or each death could hit an idle one.
+      await batch.untilWorking();
+      const dying = workers.splice(0, isFull ? 1 : 3);
+      await Promise.all(dying.map((worker) => worker.end("SIGKILL")));
       kills += 1;
-      workers.push(await startWorkerProcess());
+      workers.push(...(await Promise.all(dying.map(() => startWorkerProcess()))));
     }
     await batch.untilFinished();
     const runs = await batch.check();
