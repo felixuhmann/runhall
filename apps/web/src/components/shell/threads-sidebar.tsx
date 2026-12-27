@@ -1,7 +1,7 @@
 import type { AgentSummary } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { MessagesSquare, PanelRight, Plus } from "lucide-react";
-import { createContext, use, useEffect, useState } from "react";
+import { createContext, use, useLayoutEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { Link, useLocation, useParams } from "react-router";
 import { AgentFace } from "@/components/names";
@@ -62,8 +62,7 @@ export function ThreadsSpace({ children }: { children: ReactNode }) {
   const isBeside = isWide && hasThreads && panel.isOpen;
   const isShown = isBeside && !isFolded;
   const toggle = () => {
-    if (isWide) {
-      setIsFolded(false);
+    if (isWide && !isFolded) {
       panel.setIsOpen(!isShown);
     } else {
       setOpenedAt(key);
@@ -92,7 +91,7 @@ export function ThreadsSpace({ children }: { children: ReactNode }) {
         ) : null}
       </div>
       <Sheet
-        open={!isWide && openedAt === key}
+        open={(!isWide || isFolded) && openedAt === key}
         onOpenChange={() => {
           setOpenedAt(null);
         }}
@@ -138,7 +137,7 @@ export function ThreadsButton() {
 /** Makes room for something wide in the middle for as long as it is there. */
 export function useFoldedThreads(isFolded: boolean) {
   const setIsFolded = use(ThreadsContext)?.setIsFolded;
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (isFolded && setIsFolded) {
       setIsFolded(true);
       return () => {

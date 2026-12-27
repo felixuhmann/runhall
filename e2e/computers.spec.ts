@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 import { expect } from "@playwright/test";
-import type { Page } from "@playwright/test";
+import type { Locator, Page, WebSocket } from "@playwright/test";
 import { endpoints } from "../packages/shared/src/index.ts";
 import { databaseUrl } from "../scripts/fresh-database.mjs";
 import { computerOf } from "../scripts/remove-computers.mjs";
@@ -392,7 +392,8 @@ python3 -m http.server 8808 --bind 127.0.0.1`;
   await ana.getByLabel("Message").fill("I can write while I watch.");
   await expect(watch.locator("canvas")).toBeVisible();
   await ana.setViewportSize({ width: 390, height: 820 });
-  const phone = ana.getByRole("dialog", { name: "Payroll’s computer" });
+  // The same panel fills the window of a phone, with the connection it had.
+  const phone = watch;
   await phone.getByText("Actual size", { exact: true }).click();
   await expect(phone.getByText("Drag to move around.")).toBeVisible();
   await phone.getByText("Fit", { exact: true }).click();
@@ -434,6 +435,234 @@ python3 -m http.server 8808 --bind 127.0.0.1`;
   await expect(driver).toBeVisible();
   await screen.getByRole("button", { name: "Hand back" }).click();
   await expect(driver).toHaveCount(0);
+});
+
+/** A page that tells its server what a person does on it, open on the computer of a new agent. */
+async function openNotebook(mira: Page, workspace: string, port: number) {
+  const agent = await publicAgent(mira, workspace, "follows");
+  const site = `cat >index.html <<'HTML'
+<title>Notebook</title>
+<style>body {font: 24px system-ui; margin: 8%; height: 100vh}</style>
+<label>Note<input autofocus></label>
+<script>
+const field = document.querySelector("input");
+onclick = (event) => { fetch("/click?" + event.screenX + "," + event.screenY); field.focus(); };
+oninput = () => fetch("/note?" + field.value);
+onkeydown = (event) => { if (event.key === "Escape") fetch("/escape"); };
+</script>
+HTML
+python3 -m http.server ${port} --bind 127.0.0.1 2>/tmp/notebook.log`;
+  await mira.goto(agent);
+  await mira
+    .getByLabel("Message")
+    .fill(
+      steps(
+        [{ name: "run_command", input: { command: site, wait: 1 } }],
+        [{ name: "browser_open", input: { url: `http://127.0.0.1:${port}` } }],
+      ),
+    );
+  await mira.getByRole("button", { name: "Send" }).click();
+  await mira.waitForURL(/\/threads\/[^/]+$/u);
+  await expect(mira.getByRole("region", { name: "Answer" })).toHaveCount(1, { timeout: 60_000 });
+  const name = await computerOf(databaseUrl("runhall_test_e2e"), agent.split("/").at(-1) ?? "");
+  /** What the page told its server so far. */
+  return () =>
+    execFileSync("docker", ["exec", name, "cat", "/tmp/notebook.log"], { encoding: "utf8" });
+}
+
+const computer = (page: Page) => page.getByRole("complementary", { name: "Payroll’s computer" });
+const box = (target: Locator) =>
+  target.evaluate((it) => {
+    const { x, y, width, height } = it.getBoundingClientRect();
+    return { x, y, width, height };
+  });
+
+/** The connections of a window to the screen of a computer. */
+function connectionsOf(page: Page) {
+  const all: Array<WebSocket> = [];
+  page.on("websocket", (socket) => {
+    if (socket.url().includes("/screen")) {
+      all.push(socket);
+    }
+  });
+  return { opened: () => all.length, open: () => all.filter((it) => !it.isClosed()).length };
+}
+
+/** Clicks a place on the picture, and expects the computer to see the pointer right there. */
+async function clickAt(page: Page, sent: () => string, across: number, down: number) {
+  const canvas = computer(page).locator("canvas");
+  // It fills its place, and keeps its shape.
+  await expect
+    .poll(async () => {
+      const place = await box(page.getByRole("group", { name: "Live desktop" }));
+      const { width, height } = await box(canvas);
+      const wide = Math.min(place.width, (place.height * 1280) / 800);
+      return Math.max(Math.abs(width - wide), Math.abs(height - (wide * 800) / 1280));
+    })
+    .toBeLessThan(2);
+  await canvas.scrollIntoViewIfNeeded();
+  const picture = await box(canvas);
+  await page.mouse.click(picture.x + picture.width * across, picture.y + picture.height * down);
+  // One pixel of a small picture is several on the computer.
+  const slack = Math.ceil(1280 / picture.width) + 1;
+  const isThere = () =>
+    [...sent().matchAll(/click\?(\d+),(\d+)/gu)].some(
+      ([, x, y]) =>
+        Math.abs(Number(x) - 1280 * across) <= slack && Math.abs(Number(y) - 800 * down) <= slack,
+    );
+  await expect.poll(isThere, `${across}, ${down} at ${picture.width}`).toBe(true);
+}
+
+test("control survives full screen, another width and a phone", async ({
+  team: { mira, workspace },
+}) => {
+  // oxlint-disable-next-line playwright/no-skipped-test -- Needs the real browser and desktop.
+  test.skip(!hasImage(), "Run pnpm run computer first.");
+  const sent = await openNotebook(mira, workspace, 8810);
+  await mira.setViewportSize({ width: 1440, height: 900 });
+  await mira.getByLabel("Message").fill("A draft");
+  await mira.getByRole("button", { name: "Computer", exact: true }).click();
+  const screen = computer(mira);
+  const connections = connectionsOf(mira);
+  await screen.getByRole("button", { name: "Take over" }).click();
+  await expect(screen.locator("canvas")).toBeFocused();
+  const status = screen.locator("span[role=status]");
+  await expect(status).toHaveText("You have control");
+  await status.evaluate((it) => {
+    const seen = new Set([it.textContent]);
+    new MutationObserver(() => {
+      seen.add(it.isConnected ? it.textContent : "gone");
+      document.body.dataset.seen = [...seen].join();
+    }).observe(document.body, { subtree: true, childList: true, characterData: true });
+  });
+  expect(await box(screen)).toEqual({ x: 0, y: 0, width: 1440, height: 900 });
+  await mira.keyboard.type("April");
+  await expect.poll(sent).toContain("note?April ");
+  await clickAt(mira, sent, 0.31, 0.72);
+
+  // Two Esc lead to Hand back, and nothing outside can be reached from there.
+  await mira.keyboard.press("Escape");
+  await expect.poll(sent).toContain("/escape");
+  await mira.keyboard.press("Escape");
+  await mira.keyboard.press("Escape");
+  await expect(screen.getByRole("button", { name: "Hand back" })).toBeFocused();
+  for (let step = 0; step < 12; step += 1) {
+    await mira.keyboard.press("Tab");
+    const isInside = await screen.evaluate(
+      (it) => document.activeElement === document.body || it.contains(document.activeElement),
+    );
+    expect(isInside).toBe(true);
+  }
+
+  await screen.getByRole("button", { name: "Leave full screen" }).click();
+  await expect(screen.getByRole("button", { name: "Full screen", exact: true })).toBeFocused();
+  await expect(mira.getByLabel("Message")).toHaveValue("A draft");
+  await clickAt(mira, sent, 0.42, 0.66);
+  const width = async () => Math.round((await box(screen)).width);
+  const before = await width();
+  const edge = mira.getByRole("separator", { name: "Width of the computer" });
+  const { x } = await box(edge);
+  await mira.mouse.move(x + 4, 600);
+  await mira.mouse.down();
+  await mira.mouse.move(x + 84, 600, { steps: 5 });
+  await mira.mouse.up();
+  await expect.poll(width).toBe(before - 80);
+  await clickAt(mira, sent, 0.53, 0.81);
+  // The chat keeps a width to read and write in.
+  await edge.press("End");
+  expect((await box(mira.getByLabel("Message"))).width).toBeGreaterThan(300);
+  await edge.press("Home");
+  await expect.poll(width).toBe(280);
+
+  await screen.getByRole("button", { name: "Full screen", exact: true }).click();
+  await clickAt(mira, sent, 0.64, 0.57);
+  await screen.getByRole("button", { name: "Leave full screen" }).click();
+  // Without room for both beside each other, it stands over the chat.
+  await mira.setViewportSize({ width: 1024, height: 768 });
+  expect((await box(screen)).width).toBe(280);
+  await mira.setViewportSize({ width: 900, height: 768 });
+  await expect.poll(width).toBe(900);
+  // Like a larger zoom of the browser, and a phone.
+  await mira.setViewportSize({ width: 720, height: 450 });
+  await clickAt(mira, sent, 0.75, 0.48);
+  await mira.setViewportSize({ width: 390, height: 820 });
+  await clickAt(mira, sent, 0.36, 0.84);
+  await mira.setViewportSize({ width: 1440, height: 900 });
+  await screen.getByRole("button", { name: "Full screen", exact: true }).click();
+  expect(connections.opened()).toBe(1);
+  await screen.locator("canvas").focus();
+  await mira.keyboard.type(" and May");
+  await expect.poll(sent).toContain("note?April%20and%20May ");
+  expect(await mira.locator("body").getAttribute("data-seen")).toBe("You have control");
+  expect(connections.open()).toBe(1);
+
+  await screen.getByRole("button", { name: "Hand back" }).click();
+  await expect(status).toHaveText("You are watching");
+  expect(await width()).toBe(280);
+  await expect(screen.getByRole("button", { name: "Take over" })).toBeFocused();
+  await screen.getByRole("button", { name: "Close computer" }).click();
+  await expect(mira.getByRole("button", { name: "Computer", exact: true })).toBeFocused();
+  await mira.reload();
+  await mira.getByRole("button", { name: "Computer", exact: true }).click();
+  await expect.poll(width).toBe(280);
+});
+
+test("who watches in full screen leaves it by keyboard and hears of a request", async ({
+  browser,
+  team: { mira, ana, workspace },
+}) => {
+  // oxlint-disable-next-line playwright/no-skipped-test -- Needs the real browser and desktop.
+  test.skip(!hasImage(), "Run pnpm run computer first.");
+  await openNotebook(mira, workspace, 8812);
+  await mira.setViewportSize({ width: 1440, height: 900 });
+  await mira.getByRole("button", { name: "Computer", exact: true }).click();
+  const screen = computer(mira);
+  await screen.getByRole("button", { name: "Watch the computer" }).click();
+  await expect(screen.getByText("Actual size", { exact: true })).toBeVisible();
+  const connections = connectionsOf(mira);
+  const enter = screen.getByRole("button", { name: "Full screen", exact: true });
+  const leave = screen.getByRole("button", { name: "Leave full screen" });
+  await enter.press("Enter");
+  await expect(leave).toBeFocused();
+  // Clicking the picture takes the focus away from the button.
+  await mira.mouse.click(700, 600);
+  await mira.keyboard.press("Escape");
+  await expect(enter).toBeFocused();
+  expect((await box(screen)).width).toBeLessThan(800);
+
+  // Whoever chose full screen before taking over is back in it afterwards.
+  await enter.click();
+  await screen.getByRole("button", { name: "Take over" }).click();
+  await expect(screen.getByText("You have control")).toBeVisible();
+  await screen.getByRole("button", { name: "Hand back" }).click();
+  await expect(screen.getByText("You are watching")).toBeVisible();
+  await expect(leave).toBeVisible();
+  await leave.click();
+  // Control that ends elsewhere takes full screen with it.
+  await screen.getByRole("button", { name: "Take over" }).click();
+  await expect(screen.locator("canvas")).toBeFocused();
+  await expect(leave).toBeVisible();
+  const other = await browser.newContext({ storageState: await mira.context().storageState() });
+  const second = await other.newPage();
+  await second.setViewportSize({ width: 1440, height: 900 });
+  await second.goto(mira.url());
+  await second.getByRole("button", { name: "Computer", exact: true }).click();
+  await computer(second).getByRole("button", { name: "Hand back" }).click();
+  await expect(enter).toBeVisible();
+  await expect(screen.getByRole("button", { name: "Take over" })).toBeFocused();
+  await other.close();
+
+  await enter.click();
+  const opened = connections.opened();
+  await ana.goto(mira.url());
+  const ask = { questions: [{ question: "Which month?", choices: ["May", "June"] }] };
+  await ana.getByLabel("Message").fill(steps([{ name: "ask_person", input: ask }]));
+  await ana.getByRole("button", { name: "Send" }).click();
+  await expect(screen.getByText("1 request is waiting")).toBeVisible();
+  await screen.getByRole("button", { name: "Show" }).click();
+  await expect(mira.getByRole("group", { name: "Payroll asks: Which month?" })).toBeFocused();
+  await expect(enter).toBeVisible();
+  expect(connections.opened()).toBe(opened);
 });
 
 test("a person teaches a task, and the agent does it with other data", async ({
