@@ -58,8 +58,12 @@ export async function organizing(who: Person, target: Target, move: Move) {
   );
 }
 
+/** Once more if an answer ended between reading the thread and moving it. */
 export async function organize(who: Person, target: Target, move: Move): Promise<Thread> {
-  const response = await organizing(who, target, move);
+  let response = await organizing(who, target, move);
+  if (response.status === 409) {
+    response = await organizing(who, target, move);
+  }
   const body: unknown = await response.json();
   expect([response.status, body]).toMatchObject([200, {}]);
   return endpoints.organize.output.parse(body);
