@@ -35,7 +35,18 @@ sequenceDiagram
 
 **Adding a tool.** Put a `reads` or `writes` entry in its family under `services/tools`. Each entry gives its description, input schema, `offered` rule and `run` function. Add a new family once in `registry.ts`. The worker checks `offered` when listing tools and again when carrying out a call. A saved write has the step and call ID. The worker parses it before choosing the lock. A task the agent stops is marked reported together with the receipt. The delivery job still checks the remaining siblings.
 
-**Lock order.** Take a PostgreSQL transaction advisory lock keyed by workspace ID, then the workspace row, then the thread and its other rows. Calls and deliveries share the first two locks. The advisory lock on a note about a person comes after the thread and before the events that Clear rewrites. A page is locked after the thread too. Stop and removals take both exclusively. The advisory lock queues later readers behind a waiting writer. The row lock also covers writes and foreign keys that touch the workspace directly.
+**Lock order.** Everyone takes locks in this order and skips what they do not need: workspace, thread, agent, rule, then page or note.
+
+| Lock      | Alone                                               | Shared                                                  |
+| --------- | --------------------------------------------------- | ------------------------------------------------------- |
+| Workspace | Stop, removals, roles, who can use an agent or page | Everything else that writes, also calls and deliveries  |
+| Thread    | Whoever adds to a thread or decides on its cards    | Nobody                                                  |
+| Agent     | Saving or restoring its name and version            | A call that names the agent, until its receipt is saved |
+| Rule      | Choosing a rule, allowing more than once, Ask again | Every call of the agent, until its receipt is saved     |
+| Page      | Saving it, or a page below it                       | Nobody                                                  |
+| Note      | Changing or clearing it, before the stored events   | Nobody                                                  |
+
+The workspace, the agent, the rule and the note are transaction advisory locks. Whoever comes later queues behind a waiting writer. The workspace and an agent that is saved also lock their row, for foreign keys that touch it directly. A thread locks its first and latest run. A model is never asked while one of these is held.
 
 **Continue on a row.** The server checks access to the caller and follows its waiting tasks as each thread's reader. Under each thread lock, the same function as Continue in the thread checks the model, connection and budget before recording a message or queueing work. A refusal rolls the transaction back. A missing model needs a person. The row opens the paused thread when the person can reach it, otherwise it says who can help.
 
@@ -44,6 +55,51 @@ sequenceDiagram
 **One transaction per delivery.** A run change goes through `transition`, which settles its task under the same lock. Each change of task state commits with a job on the separate `threads` queue. The job enters as the caller, takes a shared workspace lock, locks the caller and groups unreported tasks by calling run. While calls remain, the last receipt will ask again. While a sibling works, its last change will ask again. Otherwise it marks finished tasks reported and appends one `results` with their answers and the names and reasons of waiting siblings. The chat shows **Results came back** at that point, with finished and stopped tasks and **Paused** beside waiting siblings. Another delivery sees only what remains. An active run sees the event before it can finish, a paused one on Continue, and an ended one gets a new run for the original request and person, even after a later question. A task stays active until its own children have reported and it has used the answers.
 
 **Limits follow the request.** The queue runs up to five task jobs per request across workers. A hand-off adds one, a return takes the highest count and a person writing or continuing resets it. Eight hand-offs run. The ninth opens a paused task with the next agent’s name. The workspace budget applies to every model request.
+
+## Asking a person
+
+```mermaid
+stateDiagram-v2
+    [*] --> Open: the call gets “waiting” as its result
+    Open --> Answered: someone answers
+    Open --> Declined: someone declines
+    Open --> Allowed: someone allows
+    Open --> Closed: Stop on a task, or a message instead of an answer
+    Allowed --> Handled: the worker runs it once, or Stop comes first
+    Answered --> [*]
+    Declined --> [*]
+    Closed --> [*]
+    Handled --> [*]
+```
+
+**A waiting call is a finished call.** Its `result` event says that a person has to decide and names the card. So every call of a step has a result, the history stays valid for the model, and the run ends like any other. The agent answers messages while the card stays open.
+
+**A decision is one transaction.** It locks the run of the thread, changes the card only while it is open and appends `decided`. The second person finds the card decided and sees by whom. A run under way reads the event before it can finish, a paused one goes on, and an ended one gets a new run that begins with the event. The first run of a task’s caller waits as it does for any open task.
+
+**Notes name the call.** A step can call the same tool twice, so the waiting result, the summary and each decision say “call 2 in step 3”. A step keeps the position of the newest event it had seen. That tells whether the model knew about a decision when it made a call.
+
+**An allowed call runs before the next model request.** The worker takes the input from the card, never from the model. The effect, the result on the card and a `made` event commit together, under the claim of the run. No model or budget is needed for it.
+
+| What happens                                | What is kept                                                                                       |
+| ------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Crash before the card is saved              | The call has no result yet. The next worker makes the card, with the same call ID                  |
+| Crash after the decision, before the call   | The card is allowed without a result. The next worker runs it                                      |
+| Crash during the call                       | Its transaction is gone. The next worker runs it from the start                                    |
+| Crash after the call                        | The card has a result. Nothing runs again                                                          |
+| Decision while the run writes its answer    | The run stays open for another step, or runs the call before it pauses                             |
+| Stop after the decision, before the call    | The call never runs. The card and the model say so                                                 |
+| Stop on a task                              | Its open cards close, also when its last run had ended                                             |
+| Stop on an ordinary thread                  | Its cards stay open. They belong to the thread and not to the run                                  |
+| A message to the agent                      | Open questions close. Approvals stay                                                               |
+| A summary while a card is open              | A note after the summary names what still waits, because the summary replaced the call             |
+| The same call again while its card is open  | No second card. The call gets the same waiting result                                              |
+| A decision while the model writes that call | The model could not know, so the decision counts for this call too. Nothing runs and no card opens |
+| The tool is switched off before the call    | Nothing is changed, and the card and the model say why                                             |
+| The tool is switched off during the call    | Off waits until the call is saved, and holds for every one after it                                |
+| A yes while the next request is prepared    | The call runs first, so the request already has its result                                         |
+| The call would do something else by now     | Runhall compares it with the card. Nothing is changed, and the model may ask anew                  |
+
+**Calls that leave Runhall** come with connected tools. They cannot share a transaction with their result, so they will be a third effect beside `reads` and `writes`, with a branch of its own where an allowed call runs. The card and its states stay as they are.
 
 ## One run, with a crash in the middle
 

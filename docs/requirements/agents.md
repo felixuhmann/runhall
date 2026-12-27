@@ -39,6 +39,7 @@ As the maker of an agent or an admin, I want to inspect and revise its definitio
 4. If the default model is removed, the agent says so and the person picks another one. Nothing replaces it silently.
 5. An agent has a short note about how I like to work. I can read, change and clear it, and nobody else can open it, not even the owner. It is in what the agent gets when I begin something, never when a teammate does. The agent changes it when I ask it to remember something or correct it. Teammates see that it did, not what it says. Once I clear the note, its words are in no thread either.
 6. Text that I have not saved stays on screen to copy when I can no longer change the agent or lose the workspace.
+7. Each tool is On, Ask or Off. With Ask, the agent shows a card with exactly what it wants to do and waits until someone in the thread allows it once, for the thread or always, or declines with a reason. A changed tool applies at once and saves no version. **Ask again** takes back what that card allowed. A tool that only reads is On or Off. If an allowed call would do something else than the card showed, nothing happens and the agent may ask anew.
 
 ## AGENT-3 Create a bot identity
 
@@ -89,7 +90,7 @@ Draft · First · [Source](../meetings/2026-12-25/decisions.md#agent)
 As an agent owner, I want the three-dot menu in chat to open that agent’s current configuration.
 
 1. The menu opens from both the original conversation and its follow-up. It offers configuration, current work and the full roster. Opening and closing it preserves the sidebar, selected thread, audience and environment.
-2. The configuration identifies the agent and version, instructions, model, trigger, context, tools and optional review setting. For each shared connector show the [workspace default or dedicated agent account](integrations.md#link-10-choose-a-connection-for-each-agent-tool) and any missing authorization.
+2. The configuration identifies the agent and version, instructions, model, trigger, context, and each tool with On, Ask or Off. For each shared connector show the [workspace default or dedicated agent account](integrations.md#link-10-choose-a-connection-for-each-agent-tool) and any missing authorization.
 3. Cancel preserves the published definition. Saving an edit produces a new version for subsequent runs and lets me return to the same agent.
 
 ## AGENT-8 Start a company or private thread

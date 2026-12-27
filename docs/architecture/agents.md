@@ -22,9 +22,11 @@ Dashed boxes are new. Solid ones exist and stay the same.
 
 **The founder approved building all of it on 26 December 2026.** It follows the [decisions of 26 December](../meetings/2026-12-26/decisions.md) and uses what the [code of similar products](../research/agent-products.md) taught us. It covers parts of [AGENT-1, 2, 4 and 6 to 12](../requirements/agents.md), [WORK-5](../requirements/work.md#work-5-delegate-with-an-agent-mention), [DEC-1, 4, 5, 7 and 8](../requirements/inbox.md), [LINK-4, 5, 9, 10 and 11](../requirements/integrations.md) and [SKILL-1, 2 and 3](../requirements/skills.md).
 
-**Built so far.** Threads that [keep their own model](README.md#model-connections), [private agents](README.md#private-agents), [public agents](README.md#public-agents), [agents working together](README.md#agents-work-together) and [pages and notes of agents](README.md#pages-and-notes-of-agents).
+**Built so far.** Threads that [keep their own model](README.md#model-connections), [private agents](README.md#private-agents), [public agents](README.md#public-agents), [agents working together](README.md#agents-work-together), [pages and notes of agents](README.md#pages-and-notes-of-agents) and [questions and approvals](README.md#questions-and-approvals).
 
 **What turned out different in step 3.** An Only me thread of someone who leaves is deleted with them, and only shared threads outlive their starter. Copy as public agent copies nothing on the server: it opens the form for a new public agent, filled in, and the person chooses the roles. A role cannot be deleted while an agent reads with it or is edited by it. In a shared thread, choosing a teammate after `@` makes a note to that person by ID. A first message can be such a note, and then starts no work. The agent reads a note in its next step, also during a run, so the label beside it says that it starts no work, not that it is hidden from the agent. A name of a member who cannot use the agent is refused before anything is stored. In someone’s Only me thread an agent sees its own threads with them and those it opened itself, not all of them.
+
+**What turned out different in step 8.** An answer on a card is a decision like any other and stays on the card, with the name of who gave it. A message to the agent closes an open question, and only that. The agent names a person by name, because it never sees IDs. The thread in **Allow in this thread** is the one where the person pressed it, and covers all tasks below it. **Ask again** stands on the decided card, so that whoever allowed something can take it back without being an editor. Reading tools are On or Off and have no Ask. They change nothing and find only what the agent may open, and a card for each search would stop its work.
 
 ## Private and public
 
@@ -159,10 +161,12 @@ sequenceDiagram
 | -------------- | -------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
 | Starts when    | The agent needs a decision or a missing fact                                                       | The agent calls a tool that is set to **Ask**                                                                         |
 | The card shows | Up to 4 questions with up to 4 choices each, the recommended one first, and room for an own answer | The tool, the signed-in account and everything it will send or change                                                 |
-| The person     | Picks or types. Either is an ordinary message, and the next message closes the card                | **Allow once**, **Allow in this thread**, **Always allow** or **Don’t allow**, with a reason. Only the buttons decide |
+| The person     | Picks or types on the card. A message to the agent closes it instead                               | **Allow once**, **Allow in this thread**, **Always allow** or **Don’t allow**, with a reason. Only the buttons decide |
 
 - **Each tool of an agent is on, off or set to Ask.** On from the start are reading, writing pages, and everything on its own computer. Tools of an MCP server start on Ask unless the server marks them as read-only.
-- **A yes stays given.** It counts for the agent and that tool, whatever the content. It is kept beside the agent, not in a version, and applies at once. In a private agent it counts for that person.
+- **A yes stays given.** It counts for the agent and that tool, whatever the content. It is kept beside the agent, not in a version, and applies at once. In a private agent it counts for that person. **Ask again** on the card takes back what that card allowed. Any choice in the settings ends all of them.
+- **A yes counts for what the card showed.** If the call would do something else by the time it runs, it does nothing and the agent may ask anew.
+- **Off always wins**, also over a card that is already allowed and has not run.
 - **The first decision counts** and the thread shows who made it. Nothing times out.
 - **Fewer cards by prompt.** The instructions say to prepare everything and then make one final call, and not to reach a refused result another way.
 - **Owners are told, anyone in the thread may decide.** The agent can also name a person, who then gets the request too. [DEC-4](../requirements/inbox.md#dec-4-resolve-once-across-teammates) now lets only owners answer and changes with this.
