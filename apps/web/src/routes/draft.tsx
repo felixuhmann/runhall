@@ -84,9 +84,10 @@ export function DraftScreen() {
                 <div className="mx-auto grid w-full max-w-6xl grid-cols-1 gap-10 px-4 pt-4 pb-16 md:px-7 lg:h-full lg:grid-cols-5 lg:grid-rows-1 lg:py-0">
                   <div className="grid grid-cols-1 content-start gap-6 wrap-anywhere lg:col-span-3 lg:overflow-y-auto lg:px-1 lg:pt-4 lg:pb-16">
                     <p className="text-sm text-muted-foreground">
-                      Only you see this draft and what you recorded. Runhall deletes both when you
-                      save or discard the draft, and at the latest on{" "}
-                      {formatInstant(new Date(Date.parse(it.at) + KEPT_MS).toISOString())}.
+                      Only you see this draft and what you recorded. You can open both until{" "}
+                      {formatInstant(new Date(Date.parse(it.at) + KEPT_MS).toISOString())}. Runhall
+                      deletes them when you save or discard the draft, and otherwise within an hour
+                      after that time.
                     </p>
                     <DraftState recording={it} thread={thread} />
                   </div>
