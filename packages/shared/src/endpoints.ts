@@ -22,6 +22,7 @@ import {
   mentions,
   pickedModel,
   budget,
+  personBudget,
   changeRoleInput,
   completeInput,
   commandNow,
@@ -116,6 +117,7 @@ import {
   skillZip,
   switchSkillInput,
 } from "./skill-contracts.ts";
+import { ownUsage, ownUsageInput, spending, spendingInput } from "./spending-contracts.ts";
 
 import {
   accountAction,
@@ -286,6 +288,37 @@ export const endpoints = {
     input: nothing,
     output: nothing,
   },
+  /** For the owner, admins and the person. */
+  personBudget: {
+    method: "GET",
+    path: `${workspacePath}/members/:userId/budget`,
+    input: nothing,
+    output: personBudget,
+  },
+  /** Null means no limit. For the owner and admins, also about themselves. */
+  setPersonBudget: {
+    method: "PUT",
+    path: `${workspacePath}/members/:userId/budget`,
+    input: z.object({ budget: budget.nullable() }),
+    output: personBudget,
+  },
+  /**
+   * What everyone used in a month and in the last 12, for the owner and admins. `not_found` for a
+   * person or role that is not there. A POST like every read with an input.
+   */
+  spending: {
+    method: "POST",
+    path: `${workspacePath}/spending`,
+    input: spendingInput,
+    output: spending,
+  },
+  /** The same about the caller alone. */
+  ownUsage: {
+    method: "POST",
+    path: `${workspacePath}/usage`,
+    input: ownUsageInput,
+    output: ownUsage,
+  },
   /** Emails the member a link to choose a new password. The caller never sees it. */
   sendPasswordReset: {
     method: "POST",
@@ -452,7 +485,7 @@ export const endpoints = {
   },
   /**
    * Changes a passage as asked, with the default model, and saves nothing. Answers `no_model`,
-   * `budget_used_up` or `model_failed` when there is no new text.
+   * `budget_used_up`, `weekly_budget_used_up` or `model_failed` when there is no new text.
    */
   rewriteText: {
     method: "POST",

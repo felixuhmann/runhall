@@ -6,7 +6,10 @@ export class Problem extends Error {
   readonly code: ProblemCode;
   /** The agents that have a role, with `role_held`, or those at work, with `still_working`. */
   readonly agents: Array<string> | undefined;
-  /** The teammates who cannot open a thread, with `not_a_reader`. */
+  /**
+   * The teammates who cannot open a thread, with `not_a_reader`, or the one who has nothing left this
+   * week, with `weekly_budget_used_up`.
+   */
   readonly people: Array<string> | undefined;
   /** The titles of the cards that wait for a person, with `request_open`. */
   readonly requests: Array<string> | undefined;

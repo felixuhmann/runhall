@@ -23,6 +23,8 @@ export type WorkspaceEvent =
   | { kind: "member.joined"; detail: { invitationId: string; role: MemberRole } }
   | { kind: "member.role_changed"; detail: { userId: string; from: MemberRole; to: MemberRole } }
   | { kind: "member.removed"; detail: { userId: string } }
+  /** Without the amount, which is for the owner, admins and the person. */
+  | { kind: "member.budget_changed"; detail: { userId: string; isOn: boolean } }
   | {
       kind: "role.saved";
       detail: { roleId: string; name: string; unrestricted: boolean; memberIds: Array<string> };

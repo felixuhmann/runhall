@@ -5,6 +5,7 @@ import {
   Blocks,
   BookOpen,
   Bot,
+  ChartColumn,
   Check,
   CircleDot,
   Cpu,
@@ -116,6 +117,7 @@ export function AppSidebar({ me, workspace, panel }: Props & { panel: Panel }) {
               <AccountMenu
                 me={me}
                 trigger={<button type="button" className={railItemClass} />}
+                usagePath={`${base}/settings/usage`}
                 isCompact
               />
             }
@@ -282,6 +284,9 @@ function SettingsPanel({ me, workspace }: Props) {
         <NavItem to={`${base}/roles`} icon={<Tag aria-hidden />} label="Roles" />
         {can(workspace.role, "models.manage") ? (
           <NavItem to={`${base}/models`} icon={<Cpu aria-hidden />} label="Models" />
+        ) : null}
+        {can(workspace.role, "spending.read") ? (
+          <NavItem to={`${base}/spending`} icon={<ChartColumn aria-hidden />} label="Spending" />
         ) : null}
       </NavGroup>
       {me.installation ? (

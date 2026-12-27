@@ -1,4 +1,5 @@
-import type { Prisma, Transaction } from "@company/db";
+import { Prisma } from "@company/db";
+import type { Transaction } from "@company/db";
 import type { Step } from "../domain/run.ts";
 
 const connectionFields = {
@@ -30,9 +31,27 @@ export interface Spender {
   /** What the provider is called now. */
   provider: string;
 }
+interface Budget {
+  unit: "usd" | "tokens";
+  amount: number;
+}
 type Spent = Pick<Step, "connectionId" | "model" | "cost" | "tokens">;
 
+const today = () => Prisma.sql`(${new Date()}::timestamptz AT TIME ZONE 'UTC')::date`;
+
 export function modelRecords(tx: Transaction, workspaceId: string) {
+  /**
+   * Sums what was reported since the first of the month or since Monday. Rounded, because a sum of
+   * floats can end just below the amount of a budget that it has reached.
+   */
+  const usedSince = async (period: "month" | "week", whose: Prisma.Sql) => {
+    const [used] = await tx.$queryRaw<[{ usd: number; tokens: number }]>`
+      SELECT round(coalesce(sum("cost"), 0)::numeric, 9)::float8 AS "usd", coalesce(sum("tokens_in" + "tokens_out"), 0) AS "tokens"
+      FROM "model_usage"
+      WHERE "workspace_id" = ${workspaceId}::uuid AND ${whose}
+        AND "day" >= date_trunc(${period}, ${today()})::date`;
+    return used;
+  };
   return {
     connections: () =>
       tx.modelConnection.findMany({
@@ -83,21 +102,40 @@ export function modelRecords(tx: Transaction, workspaceId: string) {
         select: { model: true },
       }),
 
-    setBudget: (id: string, budget: { unit: "usd" | "tokens"; amount: number } | null) =>
+    setBudget: (id: string, budget: Budget | null) =>
       tx.modelConnection.updateMany({
         where: { workspaceId, id },
         data: { budgetUnit: budget?.unit ?? null, budgetAmount: budget?.amount ?? null },
       }),
 
     /** What a provider reported since the month began, in UTC. Needs the view of the owner. */
-    used: async (connectionId: string) => {
-      const [used] = await tx.$queryRaw<[{ usd: number; tokens: number }]>`
-        SELECT coalesce(sum("cost"), 0) AS "usd", coalesce(sum("tokens_in" + "tokens_out"), 0) AS "tokens"
-        FROM "model_usage"
-        WHERE "workspace_id" = ${workspaceId}::uuid AND "connection_id" = ${connectionId}::uuid
-          AND "day" >= date_trunc('month', now() AT TIME ZONE 'UTC')::date`;
-      return used;
+    used: (connectionId: string) =>
+      usedSince("month", Prisma.sql`"connection_id" = ${connectionId}::uuid`),
+
+    /** Null without a limit, and for someone who left. Only that person and admins can read it. */
+    budgetOf: (personId: string) =>
+      tx.personBudget.findUnique({
+        where: { workspaceId_personId: { workspaceId, personId } },
+        select: {
+          unit: true,
+          amount: true,
+          member: { select: { user: { select: { name: true } } } },
+        },
+      }),
+
+    setBudgetOf: async (personId: string, budget: Budget | null) => {
+      const key = { workspaceId, personId };
+      await (budget
+        ? tx.personBudget.upsert({
+            where: { workspaceId_personId: key },
+            create: { ...key, ...budget },
+            update: budget,
+          })
+        : tx.personBudget.deleteMany({ where: key }));
     },
+
+    /** What counted for a person since Monday, in UTC. Others need the view of an admin. */
+    usedBy: (personId: string) => usedSince("week", Prisma.sql`"person_id" = ${personId}::uuid`),
 
     /**
      * Adds a request to what its person used today. Call this last in a transaction, because
@@ -111,7 +149,7 @@ export function modelRecords(tx: Transaction, workspaceId: string) {
       await tx.$executeRaw`
         INSERT INTO "model_usage" ("workspace_id", "day", "person_id", "agent_id", "connection_id",
           "connection_name", "model", "cost", "tokens_in", "tokens_out", "tokens_without_price")
-        VALUES (${workspaceId}::uuid, (now() AT TIME ZONE 'UTC')::date, ${personId}::uuid, ${agentId}::uuid,
+        VALUES (${workspaceId}::uuid, ${today()}, ${personId}::uuid, ${agentId}::uuid,
           ${connectionId}::uuid, ${provider}, ${model}, ${cost ?? 0}, ${tokensIn}, ${tokensOut},
           ${cost === null ? tokensIn + tokensOut : 0})
         ON CONFLICT ("workspace_id", "day", "person_id", "agent_id", "connection_id", "model") DO UPDATE

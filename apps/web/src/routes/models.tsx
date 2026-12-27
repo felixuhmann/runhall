@@ -5,7 +5,7 @@ import { Cpu, Pencil, Plus, Trash2, TriangleAlert, Wallet } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { AddModelDialog } from "@/components/add-model-dialog";
-import { BudgetDialog } from "@/components/budget-dialog";
+import { ProviderBudgetDialog } from "@/components/budget-dialog";
 import { Confirm } from "@/components/confirm";
 import { ConnectionDialog } from "@/components/connection-dialog";
 import { EmptyState, Loaded } from "@/components/feedback";
@@ -321,7 +321,11 @@ function ConnectionCard({
           ) : null}
         </div>
       </CardFooter>
-      <BudgetDialog isOpen={isBudgeting} onOpenChange={setIsBudgeting} connection={connection} />
+      <ProviderBudgetDialog
+        isOpen={isBudgeting}
+        onOpenChange={setIsBudgeting}
+        connection={connection}
+      />
       <Confirm
         isOpen={isRemoving}
         onOpenChange={setIsRemoving}

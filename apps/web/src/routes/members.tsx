@@ -10,11 +10,13 @@ import {
   UserMinus,
   UserPlus,
   UserRound,
+  Wallet,
 } from "lucide-react";
 import { parseAsBoolean, parseAsStringLiteral, useQueryState } from "nuqs";
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
+import { PersonBudgetDialog } from "@/components/budget-dialog";
 import { Confirm } from "@/components/confirm";
 import type { Question } from "@/components/confirm";
 import { Loaded } from "@/components/feedback";
@@ -181,9 +183,7 @@ function MemberRow({ member, readRoles }: { member: Member; readRoles: Array<Rea
       email={email}
       role={[roleName[role], ...readable.map((readRole) => readRole.name)].join(", ")}
       menu={
-        can(workspace.role, "people.manage") && !(isSelf && role === "owner") ? (
-          <MemberMenu member={member} isSelf={isSelf} />
-        ) : null
+        can(workspace.role, "people.manage") ? <MemberMenu member={member} isSelf={isSelf} /> : null
       }
     />
   );
@@ -206,6 +206,7 @@ function MemberMenu({ member, isSelf }: { member: Member; isSelf: boolean }) {
   const remove = useChange(workspace.id, () => call(endpoints.removeMember, params, null));
   const [asked, setAsked] = useState<"stepDown" | "transfer" | "remove">("remove");
   const [isAsking, setIsAsking] = useState(false);
+  const [isBudgeting, setIsBudgeting] = useState(false);
   // Removing loads everything again, and the question must not change meanwhile.
   const isCounting = isAsking && asked === "remove" && !remove.isPending;
   const { sentence, ...count } = useLeaving(`${name} is`, userId, isCounting);
@@ -265,6 +266,14 @@ function MemberMenu({ member, isSelf }: { member: Member; isSelf: boolean }) {
             Make {otherRole}
           </DropdownMenuItem>
         )}
+        <DropdownMenuItem
+          onClick={() => {
+            setIsBudgeting(true);
+          }}
+        >
+          <Wallet />
+          Set budget
+        </DropdownMenuItem>
         {isSelf ? null : (
           <DropdownMenuItem
             onClick={() => {
@@ -300,6 +309,7 @@ function MemberMenu({ member, isSelf }: { member: Member; isSelf: boolean }) {
           </DropdownMenuItem>
         )}
       </RowMenu>
+      <PersonBudgetDialog isOpen={isBudgeting} onOpenChange={setIsBudgeting} member={member} />
       <Confirm {...questions[asked]} isOpen={isAsking} onOpenChange={setIsAsking} />
     </>
   );

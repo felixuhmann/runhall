@@ -445,6 +445,20 @@ export async function setBudget(
   }
 }
 
+/** Whoever sets it is the owner or an admin. */
+export const setPersonBudget = (
+  setter: Person,
+  workspaceId: string,
+  { id: userId }: Person,
+  budget: z.input<typeof endpoints.setPersonBudget.input>["budget"],
+) => setter.ask(endpoints.setPersonBudget, { workspaceId, userId }, { budget });
+
+/** Why work pauses when a person has used their budget. */
+export const usedUpBy = ({ name }: Person) => ({
+  kind: "weekly_budget_used_up" as const,
+  person: name,
+});
+
 /** Why work pauses when a provider has used its budget. */
 export const usedUp = (provider = "Scripted") => ({ kind: "budget_used_up" as const, provider });
 
@@ -630,6 +644,10 @@ export function stored(workspaceId: string) {
     }),
     notes: await tx.personNote.findMany({ where: { workspaceId }, orderBy: { revision: "asc" } }),
     defaultModel: await tx.defaultModel.findUnique({ where: { workspaceId } }),
+    personBudgets: await tx.personBudget.findMany({
+      where: { workspaceId },
+      orderBy: { personId: "asc" },
+    }),
     usage: await tx.modelUsage.findMany({
       where: { workspaceId },
       omit: { id: true },
@@ -667,10 +685,14 @@ export async function outcome(request: Promise<Response>) {
 export const problem = (
   status: number,
   code: ProblemCode,
-  named: { provider?: string; blocked?: Blocked } = {},
+  named: { provider?: string; people?: Array<string>; blocked?: Blocked } = {},
 ) => [status, JSON.stringify({ error: code, ...named })];
 /** What a request for a model of this provider answers when its budget is used up. */
 export const refusedBy = (provider = "Scripted") => problem(409, "budget_used_up", { provider });
+
+/** What a request that counts for this person answers when their budget is used up. */
+export const refusedFor = ({ name }: Person) =>
+  problem(409, "weekly_budget_used_up", { people: [name] });
 
 /** Runs `work` as if this much time had passed. */
 export async function later<T>(milliseconds: number, work: () => Promise<T>): Promise<T> {

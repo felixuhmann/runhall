@@ -903,6 +903,16 @@ test("AI goes on with a sentence and changes a selection once someone accepts it
   await ana.keyboard.press("Escape");
   await callApi(mira, endpoints.setBudget, provider, { budget: null });
 
+  const { id: userId } = (await callApi(ana, endpoints.me, {}, null)).user;
+  const person = { workspaceId: provider.workspaceId, userId };
+  const cent = { unit: "usd" as const, amount: 0.0001 };
+  await callApi(mira, endpoints.setPersonBudget, person, { budget: cent });
+  await ana.keyboard.press("ControlOrMeta+.");
+  await button(ana, "Make shorter").click();
+  await expect(askAi.getByRole("alert")).toContainText("Ana Rivera has used their budget");
+  await ana.keyboard.press("Escape");
+  await callApi(mira, endpoints.setPersonBudget, person, { budget: null });
+
   await write(ana, " It moved");
   await expect(ana.getByText("because the supplier was late.")).toBeVisible();
   await ana.keyboard.press("Tab");

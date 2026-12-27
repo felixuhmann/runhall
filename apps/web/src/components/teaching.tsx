@@ -118,7 +118,7 @@ export function Teach({
         </div>
       ) : canStart ? (
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="max-w-prose text-muted-foreground">
+          <p className="min-w-0 flex-1 basis-80 text-muted-foreground">
             Show a task once in the browser and get a draft skill from it. Done sends the pages you
             open, what you click and type, and text from the last page to the model of this thread.
             Runhall leaves out passwords, codes and cards but can miss a field, so sign in first and

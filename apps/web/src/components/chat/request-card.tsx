@@ -1,17 +1,7 @@
 import { decideInput, endpoints } from "@company/shared";
-import type { Allowance, Conversation, DecideInput, RequestCard as Card } from "@company/shared";
+import type { Allowance, DecideInput, RequestCard as Card } from "@company/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  Ban,
-  Check,
-  ChevronDown,
-  ChevronRight,
-  CircleHelp,
-  CircleSlash,
-  MessageSquareText,
-  RotateCcw,
-  X,
-} from "lucide-react";
+import { Ban, Check, ChevronDown, ChevronRight, CircleSlash, RotateCcw, X } from "lucide-react";
 import { use, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { ComputerPanel } from "@/components/computer-panel";
@@ -44,7 +34,7 @@ import {
   requestContentQuery,
   threadsKey,
 } from "@/lib/queries";
-import { isCounted, outcomeOf, placeOf, showCard, stepIn } from "@/lib/requests";
+import { isCounted, outcomeOf, placeOf, stepIn } from "@/lib/requests";
 
 /** The cards that these steps, or the tasks they handed over, put in front of people. */
 export function Requests({ work }: { work: Array<Work> }) {
@@ -56,37 +46,6 @@ export function Requests({ work }: { work: Array<Work> }) {
   return thread.requests
     .filter((card) => steps.has(stepIn(card, thread.id) ?? 0))
     .map((card) => <RequestCard key={card.id} card={card} threadId={thread.id} />);
-}
-
-/** Stands above the composer, because a card can be far up by now. */
-export function WaitingRequests({
-  conversation: { id, requests },
-}: {
-  conversation: Conversation;
-}) {
-  const open = requests.filter(({ state }) => state === "open");
-  const [first] = open;
-  if (!first) {
-    return null;
-  }
-  return (
-    <div className="flex items-center gap-3 rounded-xl border px-3 py-1.5 text-sm">
-      <CircleHelp aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-      <p className="min-w-0 flex-1">
-        {open.length === 1 ? "1 request is waiting" : `${open.length} requests are waiting`}
-      </p>
-      <Button
-        variant="outline"
-        size="sm"
-        onClick={() => {
-          showCard(placeOf(id, first.id));
-        }}
-      >
-        <MessageSquareText aria-hidden data-icon="inline-start" />
-        Show
-      </Button>
-    </div>
-  );
 }
 
 interface Draft {

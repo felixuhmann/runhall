@@ -138,7 +138,7 @@ function TaskRow({ caller, task, open }: { caller: Conversation; task: Task; ope
   // After a refused Continue it is the thread that was refused, not the one this row names.
   const blocked = blockedIn(change.error);
   // Continue can work again next month, so this offers another model beside it.
-  const usedUp = typeof reason === "object" ? reason : null;
+  const usedUp = typeof reason === "object" && reason?.kind === "budget_used_up" ? reason : null;
   const canPick = usedUp !== null || blocked !== undefined;
   const needsModel = reason === "model_removed";
   const pick = useMutation({

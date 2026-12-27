@@ -1,6 +1,7 @@
 import { CONNECTION_LIMIT, FILE_SIZE_LIMIT, MODEL_LIMIT } from "@company/shared";
 import type {
   Budget,
+  BudgetUsedUp,
   ComputerProblem,
   Conversation,
   DraftProblem,
@@ -14,8 +15,10 @@ import type {
 } from "@company/shared";
 import { agentsOf, codeOf, detailOf, peopleOf, providerOf, reasonOf, requestsOf } from "./api.ts";
 
-const usedUp = (provider: string) =>
-  `${provider} has used its budget for this month. The owner can raise it in Models.`;
+const usedUp = (reason: BudgetUsedUp) =>
+  reason.kind === "budget_used_up"
+    ? `${reason.provider} has used its budget for this month. The owner can raise it in Models.`
+    : `${reason.person} has used their budget for this week. Ask the owner or an admin to raise it in Teammates. It starts again on Monday.`;
 
 const pauses: Record<Extract<PauseReason, string>, string> = {
   model_failed: "The model did not finish its answer.",
@@ -28,9 +31,9 @@ const pauses: Record<Extract<PauseReason, string>, string> = {
   too_long: "This got too long for the model, even with a summary.",
 };
 export const pauseText = (reason: PauseReason): string =>
-  typeof reason === "string" ? pauses[reason] : usedUp(reason.provider);
+  typeof reason === "string" ? pauses[reason] : usedUp(reason);
 
-const problems: Record<Exclude<ProblemCode, "budget_used_up">, string> = {
+const problems: Record<Exclude<ProblemCode, BudgetUsedUp["kind"]>, string> = {
   invalid: "Something here is not valid. Check it and try again.",
   unauthenticated: "You are signed out. Sign in and try again.",
   forbidden: "Your role does not allow this. Ask the owner or an admin.",
@@ -101,7 +104,7 @@ const draftProblems: Record<Extract<DraftProblem, string>, string> = {
   too_long: "This recording is too long for the model of the thread. Show the task in fewer steps.",
 };
 export const explainDraft = (problem: DraftProblem): string =>
-  typeof problem === "string" ? draftProblems[problem] : usedUp(problem.provider);
+  typeof problem === "string" ? draftProblems[problem] : usedUp(problem);
 
 const reasons = new Map<string, string>([
   ...Object.entries(problems),
@@ -119,9 +122,13 @@ export function explain(error: unknown): string {
   if (codeOf(error) === "not_a_reader" && people.length > 0) {
     return `${formatNames(people)} cannot open this thread, so this was not sent. Write the whole name of someone who can, or leave out the @.`;
   }
+  const [person] = people;
+  if (codeOf(error) === "weekly_budget_used_up" && person !== undefined) {
+    return usedUp({ kind: "weekly_budget_used_up", person });
+  }
   const provider = providerOf(error);
   if (provider !== undefined) {
-    return usedUp(provider);
+    return usedUp({ kind: "budget_used_up", provider });
   }
   const detail = codeOf(error) === "skill_refused" ? detailOf(error) : undefined;
   if (detail) {

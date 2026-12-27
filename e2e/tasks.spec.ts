@@ -255,6 +255,34 @@ test("a task whose provider has used its budget goes on with another model from 
 const rowOf = (page: Page) =>
   page.getByRole("listitem").filter({ hasText: "Middle · Assess", has: page.getByRole("button") });
 
+test("a task paused for the budget of a person says so on its row and offers no other model", async ({
+  solo: { page, workspace },
+}) => {
+  const steps = await pickModel(page, workspace, "steps-2", "Local");
+  const { workspaceId, create } = await prepare(page, workspace);
+  const [lead, legal] = [await create("Research"), await create("Legal", steps)];
+  const { members } = await callApi(page, endpoints.people, { workspaceId }, null);
+  const mine = { workspaceId, userId: members[0]?.userId ?? "" };
+  const allow = (amount: number) =>
+    callApi(page, endpoints.setPersonBudget, mine, { budget: { unit: "usd", amount } });
+  // Three requests use it up, and the task alone needs three.
+  await allow(0.0003);
+  await page.goto(`${workspace}/agents/${lead}`);
+  await tell(page, calls([task(newMark(), legal, "Ask Legal")]));
+  const row = page
+    .getByRole("listitem")
+    .filter({ hasText: "Legal · Ask Legal", has: page.getByRole("button") });
+  const why = "Mira Klein has used their budget for this week. Ask the owner or an admin";
+  await expect(row).toContainText("Paused. " + why, { timeout: 20_000 });
+  await expect(row.getByRole("button", { name: /^Pick another model/u })).toHaveCount(0);
+  await row.getByRole("button", { name: "Continue Ask Legal" }).press("Enter");
+  await expect(row.getByRole("alert")).toContainText(why);
+  await expect(row.getByRole("button", { name: /^Pick another model/u })).toHaveCount(0);
+  await allow(5);
+  await row.getByRole("button", { name: "Continue Ask Legal" }).press("Enter");
+  await expect(row).toContainText("Done", { timeout: 25_000 });
+});
+
 test("a refused Continue leads to the task it is about, also beside another paused one", async ({
   team: { mira, ana, workspace },
 }) => {

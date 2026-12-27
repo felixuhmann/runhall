@@ -263,7 +263,7 @@ export const pickedModel = z.object({ connectionId: id, model: modelName });
 
 const BUDGET = "Enter an amount above zero, or leave it empty.";
 const amount = z.number(BUDGET).positive(BUDGET);
-/** What a provider may use in a calendar month, in UTC. */
+/** What a provider may use in a calendar month, or a person in a week from Monday, both in UTC. */
 export const budget = z.discriminatedUnion("unit", [
   z.object({ unit: z.literal("usd"), amount: amount.max(1_000_000, "Use 1,000,000 or less.") }),
   z.object({
@@ -293,6 +293,13 @@ export const modelConnection = z.object({
   budget: budget.nullable(),
   /** What it reported this month. `usd` leaves out requests without a charge. */
   used: z.object({ usd: z.number(), tokens: z.number() }),
+});
+/** `unpriced` are the models that a budget in dollars cannot count. */
+export const personBudget = z.object({
+  budget: budget.nullable(),
+  /** What counted for this person this week, with all agents and providers. */
+  used: modelConnection.shape.used,
+  unpriced: z.array(z.object({ provider: z.string(), model: z.string() })),
 });
 /** A model that an endpoint lists. `title` is what its provider calls it. */
 export const offeredModel = z.object({ name: z.string(), title: z.string().nullable() });
@@ -620,11 +627,13 @@ export const pauseReason = z.union([
 ]);
 /**
  * A thread keeps its model. Only when it pauses because of that model or its provider, whoever goes
- * on may pick another one.
+ * on may pick another one. The budget of a person covers every model, so another one does not help.
  */
 export const mayChangeModel = (reason: z.infer<typeof pauseReason> | null) =>
   reason !== null &&
-  (typeof reason === "object" || ["model_removed", "model_failed", "too_long"].includes(reason));
+  (typeof reason === "object"
+    ? reason.kind === "budget_used_up"
+    : ["model_removed", "model_failed", "too_long"].includes(reason));
 /** The skills that someone started with their words. */
 const startedSkills = z.array(runSkill);
 /**
@@ -1083,6 +1092,7 @@ export type PickedModel = z.infer<typeof pickedModel>;
 export type ModelChoices = z.infer<typeof modelChoices>;
 export type ModelConnection = z.infer<typeof modelConnection>;
 export type Budget = z.infer<typeof budget>;
+export type PersonBudget = z.infer<typeof personBudget>;
 export type ModelSettings = z.infer<typeof modelSettings>;
 export type OfferedModel = z.infer<typeof offeredModel>;
 export type ModelFailure = z.infer<typeof modelFailure>;
@@ -1152,6 +1162,7 @@ export const problemCode = z.enum([
   "no_model",
   "model_removed",
   "budget_used_up",
+  "weekly_budget_used_up",
   "server_unavailable",
   "sign_in_failed",
   "model_failed",
@@ -1170,7 +1181,8 @@ export type ProblemCode = z.infer<typeof problemCode>;
 /**
  * `agents` comes with `role_held` and names the agents that have the role, and with `still_working`
  * those that work in the thread. `people` comes with `not_a_reader` and names
- * the teammates who cannot open the thread that a note or a place as its owner is for. `requests`
+ * the teammates who cannot open the thread that a note or a place as its owner is for, and with
+ * `weekly_budget_used_up` the one who has nothing left this week. `requests`
  * comes with `request_open` and has the titles of the cards that wait for a person. `detail` comes
  * with `skill_refused` and says what is wrong with the folder or its source. `provider` comes with
  * `budget_used_up` and is the name of the one that has nothing left this month. `blocked` comes with a
