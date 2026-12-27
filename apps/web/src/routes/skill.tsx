@@ -640,8 +640,10 @@ function Agents({ skill }: { skill: Skill }) {
       <Loaded query={query}>
         {(agents) => {
           const shown = agents.filter(
-            ({ id, canEdit }) =>
-              skill.agents.some((agent) => agent.id === id) || (canEdit && !skill.owner),
+            // A skill of one person works only in their own threads.
+            ({ id, canEdit, canUse }) =>
+              skill.agents.some((agent) => agent.id === id) ||
+              (canEdit && !skill.owner && (canUse || !skill.isMine)),
           );
           return shown.length > 0 ? (
             <ItemGroup>

@@ -430,6 +430,13 @@ python3 -m http.server 8808 --bind 127.0.0.1`;
   await ana.reload();
   await expect(ana.getByText(/Payroll for April/u)).toBeVisible();
   await expect(ana.getByRole("main")).not.toContainText("473928");
+  // Others hear who has control without a reload, also while the agent rests.
+  const driver = ana.getByText("Mira Klein has control");
+  await expect(driver).toHaveCount(0);
+  await screen.getByRole("button", { name: "Take over" }).click();
+  await expect(driver).toBeVisible();
+  await screen.getByRole("button", { name: "Hand back" }).click();
+  await expect(driver).toHaveCount(0);
 });
 
 test("a person teaches a task, and the agent does it with other data", async ({

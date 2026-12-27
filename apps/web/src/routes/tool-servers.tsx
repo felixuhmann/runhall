@@ -2,7 +2,7 @@ import { can, endpoints } from "@company/shared";
 import type { ToolAccount, ToolOwner, ToolServer } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Blocks, Plug, Plus, RefreshCw, Server, Trash2, Unplug, Users } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { toast } from "sonner";
 import { LinkButton, PendingButton } from "@/components/buttons";
 import { Confirm } from "@/components/confirm";
@@ -158,6 +158,7 @@ export function Account({
   onConnect: (setup: Setup) => void;
 }) {
   const { workspace } = useShell();
+  const heading = useId();
   const account = server.accounts.find((item) => item.owner.kind === owner.kind);
   const inherited = server.fallback;
   const target = { workspaceId: workspace.id, serverId: server.id };
@@ -186,7 +187,9 @@ export function Account({
   const inherit = confirmation?.inherit;
   return (
     <div className="grid min-w-0 gap-2">
-      <h3 className="font-medium wrap-anywhere">{title}</h3>
+      <h3 id={heading} className="font-medium wrap-anywhere">
+        {title}
+      </h3>
       {account ? (
         <p className="text-sm wrap-anywhere text-muted-foreground">
           {account.label} ·{" "}
@@ -200,6 +203,7 @@ export function Account({
           variant="outline"
           size="sm"
           disabled={refresh.isPending}
+          aria-describedby={heading}
           onClick={() => onConnect({ kind: "account", title, owner, server, account })}
         >
           <Plug data-icon="inline-start" />

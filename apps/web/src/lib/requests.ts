@@ -47,7 +47,8 @@ export function outcomeOf({ state, allowance, by, kind }: RequestCard): string |
     case "open":
       return null;
     case "answered":
-      return kind === "takeover" ? `Handed back${name}` : `Answered${name}`;
+      // It also goes back by itself, when the person is gone.
+      return kind === "takeover" ? `Taken over${name}, now back with the agent` : `Answered${name}`;
     case "declined":
       return `Not allowed${name}`;
     case "closed":
