@@ -43,7 +43,7 @@ export function TextDialog<Value>({
   icon?: LucideIcon;
   action?: string;
   read: (text: string) => z.ZodSafeParseResult<Value>;
-  edit: ProjectEdit;
+  edit: Omit<ProjectEdit, "send">;
   /** Replaces what the person has seen, which is `seen`. */
   save: (value: Value, seen: string) => Promise<Answer<string>>;
   onClose: () => void;

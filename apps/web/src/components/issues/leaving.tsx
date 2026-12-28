@@ -6,7 +6,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { useShell } from "@/hooks/use-shell";
 import { describeLeaving } from "@/lib/issues";
 import { explain } from "@/lib/messages";
-import { issuesQuery } from "@/lib/queries";
+import { issuesQuery, objectivesQuery } from "@/lib/queries";
 
 /**
  * What the question before someone leaves says about their open work. It counts that while
@@ -14,13 +14,17 @@ import { issuesQuery } from "@/lib/queries";
  */
 export function useLeaving(who: string, userId: string, isAsked: boolean) {
   const { workspace } = useShell();
-  const { data, error, isFetching, refetch } = useQuery({
-    ...issuesQuery(workspace.id),
-    enabled: isAsked,
-    refetchInterval: false,
-  });
-  if (data && !error && !isFetching) {
-    return { sentence: describeLeaving(who, data, userId), isIncomplete: false };
+  const once = { enabled: isAsked, refetchInterval: false } as const;
+  const issues = useQuery({ ...issuesQuery(workspace.id), ...once });
+  const objectives = useQuery({ ...objectivesQuery(workspace.id), ...once });
+  const error = issues.error ?? objectives.error;
+  const isFetching = issues.isFetching || objectives.isFetching;
+  const refetch = () => Promise.all([issues.refetch(), objectives.refetch()]);
+  if (issues.data && objectives.data && !error && !isFetching) {
+    return {
+      sentence: describeLeaving(who, issues.data, objectives.data, userId),
+      isIncomplete: false,
+    };
   }
   return {
     sentence: "",

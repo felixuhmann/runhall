@@ -35,7 +35,7 @@ function closedBy({ baseUrl, workspaceId, isOpen, isHere }: Here) {
         String.raw`(?<![\w-])(?=/?(?:w|join|api/workspaces)/${UUID})`,
       ].join(
         "|",
-      )})(?:/?w/(?<workspace>${UUID})/(?:issues/\\d+|projects/${UUID}|brain/(?<page>${UUID}))(?!/?[\\da-z%-]))?`,
+      )})(?:/?w/(?<workspace>${UUID})/(?:issues/\\d+|projects/(?:objectives/)?${UUID}|brain/(?<page>${UUID}))(?!/?[\\da-z%-]))?`,
     ].join("|"),
     "giu",
   );

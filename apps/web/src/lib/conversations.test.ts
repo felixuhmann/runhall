@@ -560,30 +560,33 @@ describe("the messages of a conversation", () => {
       ]),
     ).toBe("Searched once, read 1 issue, created 1 issue, and changed 1 issue");
     expect(summaryOf([saved("changed", false)])).toBe("Worked on this");
-    const project = { id: first.id, name: "App" };
-    const planned = (isNew: boolean, isSaved = true) => ({
+    const project = { id: first.id, name: "App", kind: "project" as const };
+    const planned = (did: "created" | "changed" | "posted", isSaved = true) => ({
       kind: "result" as const,
       position: 4,
       change: {
         kind: "project" as const,
-        isNew,
+        did,
         text: "Saved.",
         project: isSaved ? project : null,
       },
     });
     const opened = [
-      { kind: "projects" as const, query: null, found: 1 },
-      { kind: "project" as const, project, isDone: true },
+      { kind: "projects" as const, of: "project" as const, query: null, found: 1 },
+      { kind: "project" as const, of: "project" as const, project, isDone: true },
     ];
     expect(
       summaryOf([
         step(3, { lookups: opened }),
-        planned(true),
-        planned(false),
-        planned(false),
-        planned(true, false),
+        planned("created"),
+        planned("changed"),
+        planned("posted"),
+        planned("posted"),
+        planned("created", false),
       ]),
-    ).toBe("Searched once, read 1 project, created 1 project, and changed 1 project");
+    ).toBe(
+      "Searched once, read 1 project, created 1 project, changed 1 project, and posted an update on 1 project",
+    );
     expect(summaryOf([{ kind: "summary", text: "So far", count: 2 }])).toBe("Worked on this");
   });
 

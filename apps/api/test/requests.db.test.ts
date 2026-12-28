@@ -576,6 +576,7 @@ it("lets only editors change tools, one at a time, and never asks before reading
     ["read_project", "on"],
     ["create_project", "on"],
     ["change_project", "on"],
+    ["post_update", "on"],
     ["delegate", "on"],
     ["write_page", "on"],
     ["edit_page", "on"],

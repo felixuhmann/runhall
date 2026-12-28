@@ -1,8 +1,8 @@
 import type { Me, Workspace } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { CircleUserRound, Layers, Trash2 } from "lucide-react";
+import { CircleUserRound, Goal, Layers, Trash2, TriangleAlert } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 import {
   SidebarContent,
   SidebarFooter,
@@ -12,69 +12,85 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@/components/ui/sidebar";
-import { projectViewName, projectsIn, projectsPath, useProjectAddress } from "@/lib/projects";
-import type { ProjectView } from "@/lib/projects";
-import { projectsQuery } from "@/lib/queries";
+import {
+  objectivesPath,
+  projectViewName,
+  projectsIn,
+  projectsPath,
+  useProjectAddress,
+} from "@/lib/projects";
+import { objectivesQuery, projectsQuery } from "@/lib/queries";
 
 const views = [
   { view: "all", icon: Layers },
   { view: "mine", icon: CircleUserRound },
+  { view: "at-risk", icon: TriangleAlert },
 ] as const;
 
 export function ProjectsPanel({ me, workspace }: { me: Me; workspace: Workspace }) {
   const { data } = useQuery(projectsQuery(workspace.id));
+  const { data: objectives } = useQuery(objectivesQuery(workspace.id));
+  const [{ view: shown }] = useProjectAddress();
+  const objectivesAt = objectivesPath(workspace.id);
+  const isInObjectives = useLocation().pathname.startsWith(objectivesAt);
+  const toView = (view: typeof shown) => ({
+    label: projectViewName[view],
+    to: projectsPath(workspace.id, { view }),
+    isActive: !isInObjectives && view === shown,
+  });
   return (
     <>
       <SidebarContent>
         <SidebarGroup className="py-1">
           <SidebarMenu>
             {views.map(({ view, icon }) => (
-              <ViewItem
+              <PanelItem
                 key={view}
-                view={view}
+                {...toView(view)}
                 icon={icon}
-                workspaceId={workspace.id}
                 count={data && projectsIn(view, data, me.user.id).length}
               />
             ))}
+            <PanelItem
+              label="Objectives"
+              to={objectivesAt}
+              icon={Goal}
+              isActive={isInObjectives}
+              count={objectives?.length}
+            />
           </SidebarMenu>
         </SidebarGroup>
       </SidebarContent>
       <SidebarFooter>
         <SidebarMenu>
-          <ViewItem view="trash" icon={Trash2} workspaceId={workspace.id} />
+          <PanelItem {...toView("trash")} icon={Trash2} />
         </SidebarMenu>
       </SidebarFooter>
     </>
   );
 }
 
-function ViewItem({
-  view,
+function PanelItem({
+  label,
+  to,
   icon: Icon,
-  workspaceId,
+  isActive,
   count,
 }: {
-  view: ProjectView;
+  label: string;
+  to: string;
   icon: LucideIcon;
-  workspaceId: string;
+  isActive: boolean;
   count?: number | undefined;
 }) {
-  const [{ view: open }] = useProjectAddress();
-  const isActive = open === view;
   return (
     <SidebarMenuItem>
       <SidebarMenuButton
         isActive={isActive}
-        render={
-          <Link
-            to={projectsPath(workspaceId, { view })}
-            aria-current={isActive ? "page" : undefined}
-          />
-        }
+        render={<Link to={to} aria-current={isActive ? "page" : undefined} />}
       >
         <Icon aria-hidden />
-        <span>{projectViewName[view]}</span>
+        <span>{label}</span>
       </SidebarMenuButton>
       {count === undefined ? null : <SidebarMenuBadge>{count}</SidebarMenuBadge>}
     </SidebarMenuItem>

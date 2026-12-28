@@ -108,7 +108,14 @@ it("deletes a project 30 days after it went to Trash, and keeps its issue", asyn
   const trashedAt = new Date(Date.now() - 30.01 * DAY);
   await unrestricted(async (tx) => {
     await tx.project.createMany({
-      data: { workspaceId, id: projectId, name: "Old", status: "backlog", trashedAt },
+      data: {
+        workspaceId,
+        id: projectId,
+        kind: "project",
+        name: "Old",
+        status: "backlog",
+        trashedAt,
+      },
     });
     await tx.issue.updateMany({ where: { id }, data: { projectId } });
   });

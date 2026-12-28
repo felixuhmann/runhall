@@ -1,19 +1,20 @@
 import { createProjectInput } from "@company/shared";
-import type { ChangeProjectInput, Project } from "@company/shared";
+import type { Objective, Project } from "@company/shared";
 import { Pencil, Plus } from "lucide-react";
 import { useState } from "react";
 import { TextDialog } from "@/components/projects/text-dialog";
 import { Button } from "@/components/ui/button";
 import { useProjectEdit } from "@/hooks/use-project-edit";
+import type { ProjectChange } from "@/hooks/use-project-edit";
 
 const { name: nameInput, summary: summaryInput } = createProjectInput.shape;
 
-const textOf = (project: Project, { property }: { property: "name" | "summary" }) =>
+const textOf = (project: Project | Objective, { property }: { property: "name" | "summary" }) =>
   project[property] ?? "";
 
 /** The name and the summary, each with a dialog to change it. */
-export function ProjectTitle({ project }: { project: Project }) {
-  const { name, summary } = project;
+export function ProjectTitle({ project }: { project: Project | Objective }) {
+  const { kind, name, summary } = project;
   const [open, setOpen] = useState<"name" | "summary" | null>(null);
   const edit = useProjectEdit(project);
   const ask = (what: "name" | "summary") => () => {
@@ -22,7 +23,7 @@ export function ProjectTitle({ project }: { project: Project }) {
   const close = () => {
     setOpen(null);
   };
-  const save = async (input: ChangeProjectInput & { property: "name" | "summary" }) => {
+  const save = async (input: ProjectChange & { property: "name" | "summary" }) => {
     const answer = await edit.send(input);
     return answer.isSaved ? answer : { ...answer, now: answer.now && textOf(answer.now, input) };
   };
@@ -64,7 +65,7 @@ export function ProjectTitle({ project }: { project: Project }) {
       )}
       {open === "name" ? (
         <TextDialog
-          title="Name of the project"
+          title={`Name of the ${kind}`}
           description="Its home page keeps its own title."
           label="Name"
           start={name}

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
-  author,
+  activityLine,
+  day,
   instant,
   lastEdit,
   mention,
@@ -10,7 +11,9 @@ import {
   thread,
   uuid as id,
   words,
+  workPerson,
 } from "./contracts.ts";
+import { projectChoice } from "./project-contracts.ts";
 import { namedAgent } from "./skill-contracts.ts";
 
 export const issueStatus = z.enum([
@@ -56,9 +59,6 @@ export function progressOf(issues: Array<{ status: IssueStatus }>) {
   return { done: counted.filter(({ status }) => status === "done").length, of: counted.length };
 }
 
-/** A day and never a moment, such as 2027-01-05. PostgreSQL has no year 0. */
-export const day = z.iso.date().refine((value) => !value.startsWith("0000"), "Choose a day.");
-
 /** What people call an issue. Its prefix can change and its number cannot. */
 export const issueKey = (prefix: string, number: number) => `${prefix}-${number}`;
 /** The number in FOR-12, for-12 or #12. A key with another prefix names no issue here. */
@@ -101,25 +101,6 @@ export const createLabelInput = z.object({ id, name: labelName });
 export type CreateLabelInput = z.infer<typeof createLabelInput>;
 export const renameLabelInput = z.object({ name: labelName });
 
-export const projectStatus = z.enum(["backlog", "planned", "in_progress", "completed", "canceled"]);
-export type ProjectStatus = z.infer<typeof projectStatus>;
-export const projectStatusName: Record<ProjectStatus, string> = {
-  backlog: "Backlog",
-  planned: "Planned",
-  in_progress: "In progress",
-  completed: "Completed",
-  canceled: "Canceled",
-};
-const OPEN_PROJECT: ReadonlySet<ProjectStatus> = new Set(["backlog", "planned", "in_progress"]);
-export const isOpenProject = (status: ProjectStatus) => OPEN_PROJECT.has(status);
-
-/** What an issue can be put into, with its milestones in the order of their days. */
-export const projectChoice = projectName.extend({
-  status: projectStatus,
-  leadId: id.nullable(),
-  milestones: z.array(projectName),
-});
-export type ProjectChoice = z.infer<typeof projectChoice>;
 /** The milestone is one of that project. Two people who change either meet, so both go together. */
 const assignment = z.object({ projectId: id, milestoneId: id.nullable() }).nullable();
 export type Assignment = z.infer<typeof assignment>;
@@ -129,7 +110,6 @@ export const isSameAssignment = (one: Assignment, other: Assignment) =>
 /** Where an issue stands in the order by hand. Text that is compared as text, never a number. */
 const position = z.string().regex(/^\d+$/u);
 
-export const issuePerson = z.object({ userId: id, name: z.string() });
 export const issueSummary = z.object({
   id,
   number: z.int(),
@@ -137,7 +117,7 @@ export const issueSummary = z.object({
   status: issueStatus,
   priority: issuePriority,
   /** Also someone who left, when the issue was closed before. */
-  assignee: issuePerson.nullable(),
+  assignee: workPerson.nullable(),
   /** The agent that works on it, beside the assignee. */
   agentId: id.nullable(),
   dueOn: day.nullable(),
@@ -163,12 +143,6 @@ export const placement = z
   .nullable();
 export type Placement = z.infer<typeof placement>;
 
-/** `thread` is where an agent did it. Null for a person, and unless the caller can open it. */
-export const activityLine = z.object({
-  by: author,
-  at: instant,
-  thread: z.object({ agentId: id, conversationId: id }).nullable(),
-});
 const comment = activityLine.extend({
   id,
   authorId: id,
@@ -188,8 +162,8 @@ export const issueActivity = z.discriminatedUnion("kind", [
   activityLine.extend({ kind: z.literal("priority"), from: issuePriority, to: issuePriority }),
   activityLine.extend({
     kind: z.literal("assignee"),
-    from: issuePerson.nullable(),
-    to: issuePerson.nullable(),
+    from: workPerson.nullable(),
+    to: workPerson.nullable(),
   }),
   activityLine.extend({ kind: z.literal("agent"), from: named.nullable(), to: named.nullable() }),
   activityLine.extend({ kind: z.literal("due"), from: day.nullable(), to: day.nullable() }),
@@ -198,7 +172,7 @@ export const issueActivity = z.discriminatedUnion("kind", [
   /** With the names they had then. */
   activityLine.extend({ kind: z.literal("project"), from: placement, to: placement }),
   /** `who` was assigned and left the workspace. */
-  activityLine.extend({ kind: z.literal("assignee_left"), who: issuePerson }),
+  activityLine.extend({ kind: z.literal("assignee_left"), who: workPerson }),
   /** The other issue became this to it, or stopped being it. */
   activityLine.extend({
     kind: z.literal("relation"),

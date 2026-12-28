@@ -218,6 +218,7 @@ model Actor {
   issueTexts   IssueRevision[]
   workEvents   WorkEvent[]
   comments     IssueComment[]
+  updates      WorkUpdate[]
 
   @@id([workspaceId, id])
   @@unique([workspaceId, id, kind])
@@ -736,6 +737,7 @@ model Run {
   issueTexts   IssueRevision[]
   workEvents   WorkEvent[]
   comments     IssueComment[]
+  updates      WorkUpdate[]
   requests     Request[]
   skills       RunSkill[]
 
@@ -1473,6 +1475,13 @@ model WorkEvent {
   @@map("work_event")
 }
 
+enum ProjectKind {
+  project
+  objective
+
+  @@map("project_kind")
+}
+
 enum ProjectStatus {
   backlog
   planned
@@ -1483,34 +1492,89 @@ enum ProjectStatus {
   @@map("project_status")
 }
 
-/// Work with an outcome and an end. What it is about stands on its home page, which is a page like
-/// any other. After 30 days in Trash it is deleted, and its page and issues stay.
+/// Work with an outcome and an end, or an objective, which is a goal that projects serve. What it is
+/// about stands on its home page, which is a page like any other. After 30 days in Trash it is
+/// deleted, and its page and issues stay.
 model Project {
   workspaceId String        @map("workspace_id") @db.Uuid
   /// Chosen by whoever creates it, so that repeating the request finds it.
   id          String        @db.Uuid
+  /// It never changes. Only a project has issues, milestones and links beside its home.
+  kind        ProjectKind
   name        String
   /// One line.
   summary     String?
-  /// Someone who left keeps the projects that were closed then.
+  /// The owner of an objective. Someone who left keeps the projects that were closed then.
   leadId      String?       @map("lead_id") @db.Uuid
   status      ProjectStatus
   startOn     DateTime?     @map("start_on") @db.Date
   targetOn    DateTime?     @map("target_on") @db.Date
   trashedAt   DateTime?     @map("trashed_at") @db.Timestamptz(3)
 
-  workspace  Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspace  Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   /// The migration makes this key deferrable.
-  lead       Actor?        @relation(fields: [workspaceId, leadId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  lead       Actor?             @relation(fields: [workspaceId, leadId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
   milestones Milestone[]
   links      ProjectLink[]
   issues     Issue[]
   events     WorkEvent[]
   passages   Passage[]
+  updates    WorkUpdate[]
+  serves     ObjectiveProject[] @relation("project")
+  served     ObjectiveProject[] @relation("objective")
 
   @@id([workspaceId, id])
   @@index([workspaceId, leadId])
   @@map("project")
+}
+
+/// A project that serves an objective. It can serve several.
+model ObjectiveProject {
+  workspaceId String @map("workspace_id") @db.Uuid
+  objectiveId String @map("objective_id") @db.Uuid
+  projectId   String @map("project_id") @db.Uuid
+
+  objective Project @relation("objective", fields: [workspaceId, objectiveId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  project   Project @relation("project", fields: [workspaceId, projectId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([workspaceId, objectiveId, projectId])
+  @@index([workspaceId, projectId])
+  @@map("objective_project")
+}
+
+enum WorkHealth {
+  on_track
+  at_risk
+  off_track
+
+  @@map("work_health")
+}
+
+/// How a project or an objective stands, in the words of a person or an agent. Nobody changes one, and
+/// the newest says how it stands now.
+model WorkUpdate {
+  workspaceId String     @map("workspace_id") @db.Uuid
+  projectId   String     @map("project_id") @db.Uuid
+  /// Chosen by whoever posts it, so that repeating the request finds it.
+  id          String     @db.Uuid
+  health      WorkHealth
+  body        String
+  authorId    String     @map("author_id") @db.Uuid
+  /// The run in which an agent posted it. Null for a person, and once its thread is deleted.
+  runId       String?    @map("run_id") @db.Uuid
+  /// The moment of the statement. The transaction may have started long before it got the lock.
+  createdAt   DateTime   @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz(6)
+
+  project Project @relation(fields: [workspaceId, projectId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  /// The migration makes this key deferrable.
+  author  Actor   @relation(fields: [workspaceId, authorId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  /// The migration sets only `runId` to null.
+  run     Run?    @relation(fields: [workspaceId, runId], references: [workspaceId, id], onDelete: SetNull, onUpdate: NoAction)
+
+  @@id([workspaceId, projectId, id])
+  @@index([workspaceId, projectId, createdAt, id])
+  @@index([workspaceId, runId])
+  @@map("work_update")
 }
 
 model Milestone {

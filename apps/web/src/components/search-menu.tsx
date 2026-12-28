@@ -1,7 +1,7 @@
 import { issueKey, searchInput } from "@company/shared";
 import type { IssueMatch, SearchResults } from "@company/shared";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Bot, Box, CircleDot, FileText, Inbox, Plus, Settings, Trash2 } from "lucide-react";
+import { Bot, Box, CircleDot, FileText, Goal, Inbox, Plus, Settings, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { StatusIcon } from "@/components/issues/icons";
@@ -22,7 +22,7 @@ import { issuePath, issuesPath } from "@/lib/issues";
 import { explain } from "@/lib/messages";
 import { useNewPage } from "@/lib/new-page";
 import { pagePath } from "@/lib/pages";
-import { projectPath, projectsPath } from "@/lib/projects";
+import { objectivesPath, projectPath, projectsPath } from "@/lib/projects";
 import { searchQuery } from "@/lib/queries";
 
 /** Opens with a click or with Command or Control and K. */
@@ -54,7 +54,7 @@ export function SearchMenu({
       open={isOpen}
       onOpenChange={onOpenChange}
       title="Search"
-      description="Find a page, an issue, a project or a thread by its words or by what it says, or go to a screen."
+      description="Find a page, an issue, a project, an objective or a thread by its words or by what it says, or go to a screen."
     >
       <SearchPanel
         workspaceId={workspaceId}
@@ -146,11 +146,13 @@ function SearchPanel({
     enabled: input.success,
     placeholderData: keepPreviousData,
   });
-  const { pages, issuePrefix, issues, projects, threads } = (text.trim() && search.data) || {
+  const { pages, issuePrefix, issues, projects, objectives, threads } = (text.trim() &&
+    search.data) || {
     pages: [],
     issuePrefix: "",
     issues: [],
     projects: [],
+    objectives: [],
     threads: [],
   };
   const isNamed = issues[0]?.isExact === true;
@@ -161,7 +163,13 @@ function SearchPanel({
     id: "",
     among: undefined,
   });
-  const best = ((isNamed ? issues[0] : pages[0]) ?? issues[0] ?? projects[0] ?? threads[0])?.id;
+  const best = (
+    (isNamed ? issues[0] : pages[0]) ??
+    issues[0] ??
+    projects[0] ??
+    objectives[0] ??
+    threads[0]
+  )?.id;
   const selected = chosen.among === search.data ? chosen.id : (best ?? chosen.id);
 
   const base = `/w/${workspaceId}`;
@@ -170,6 +178,7 @@ function SearchPanel({
     { label: "Inbox", icon: Inbox, run: goTo(`${base}/inbox`) },
     { label: "Issues", icon: CircleDot, run: goTo(issuesPath(workspaceId)) },
     { label: "Projects", icon: Box, run: goTo(projectsPath(workspaceId)) },
+    { label: "Objectives", icon: Goal, run: goTo(objectivesPath(workspaceId)) },
     { label: "Agents", icon: Bot, run: goTo(agentsPath(workspaceId)) },
     { label: "New page", icon: Plus, run: onNewPage },
     { label: "Trash", icon: Trash2, run: goTo(`${base}/brain/trash`) },
@@ -205,7 +214,7 @@ function SearchPanel({
         value={text}
         onValueChange={setText}
         maxLength={200}
-        placeholder="Search pages, issues, projects and threads, or go to…"
+        placeholder="Search pages, issues, projects, objectives and threads, or go to…"
       />
       <CommandList>
         <CommandEmpty>
@@ -239,28 +248,35 @@ function SearchPanel({
           </CommandGroup>
         ) : null}
         {isNamed ? null : issueResults}
-        {projects.length > 0 ? (
-          <CommandGroup heading="Projects">
-            {projects.map(({ id, name, summary }) => (
-              <CommandItem
-                key={id}
-                value={id}
-                onSelect={() => {
-                  onDone();
-                  void navigate(projectPath(workspaceId, id));
-                }}
-              >
-                <Box aria-hidden />
-                <span className="grid min-w-0">
-                  <span className="truncate">{name}</span>
-                  {summary ? (
-                    <span className="truncate text-xs text-muted-foreground">{summary}</span>
-                  ) : null}
-                </span>
-              </CommandItem>
-            ))}
-          </CommandGroup>
-        ) : null}
+        {(
+          [
+            { kind: "project", heading: "Projects", icon: Box, found: projects },
+            { kind: "objective", heading: "Objectives", icon: Goal, found: objectives },
+          ] as const
+        ).map(({ kind, heading, icon: Icon, found }) =>
+          found.length > 0 ? (
+            <CommandGroup key={kind} heading={heading}>
+              {found.map(({ id, name, summary }) => (
+                <CommandItem
+                  key={id}
+                  value={id}
+                  onSelect={() => {
+                    onDone();
+                    void navigate(projectPath(workspaceId, { kind, id }));
+                  }}
+                >
+                  <Icon aria-hidden />
+                  <span className="grid min-w-0">
+                    <span className="truncate">{name}</span>
+                    {summary ? (
+                      <span className="truncate text-xs text-muted-foreground">{summary}</span>
+                    ) : null}
+                  </span>
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          ) : null,
+        )}
         {threads.length > 0 ? (
           <CommandGroup heading="Threads">
             {threads.map(({ id, title, agent, snippet, copiedFrom, isTask }) => (

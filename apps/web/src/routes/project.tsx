@@ -1,8 +1,10 @@
 import { TRASH_DAYS, endpoints } from "@company/shared";
-import type { Project } from "@company/shared";
+import type { Objective, Project, ProjectKind } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
+import type { UseQueryResult } from "@tanstack/react-query";
 import { BookOpen, Link2, MoreHorizontal, SquarePen, Trash2 } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
+import type { ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
 import { LinkButton } from "@/components/buttons";
@@ -15,7 +17,9 @@ import { ProjectLinks } from "@/components/projects/links";
 import { ProjectMilestones } from "@/components/projects/milestones";
 import { ProjectProperties } from "@/components/projects/properties";
 import { RestoreProject } from "@/components/projects/restore-project";
+import { ObjectiveProgress, ServedBy } from "@/components/projects/served-by";
 import { ProjectTitle } from "@/components/projects/title";
+import { LatestUpdate, Updates, WriteUpdate } from "@/components/projects/updates";
 import { Screen } from "@/components/screen";
 import { Button } from "@/components/ui/button";
 import {
@@ -31,49 +35,105 @@ import { call, codeOf } from "@/lib/api";
 import { isUnsaved, subscribe } from "@/lib/leaving";
 import { explain } from "@/lib/messages";
 import { pagePath } from "@/lib/pages";
-import { projectPath, projectsPath } from "@/lib/projects";
-import { pageQuery, projectQuery, trashedProjectsQuery, useChange } from "@/lib/queries";
+import { objectivesPath, projectPath, projectsPath } from "@/lib/projects";
+import type { Target } from "@/lib/projects";
+import {
+  objectiveQuery,
+  pageQuery,
+  projectQuery,
+  trashedProjectsQuery,
+  useChange,
+} from "@/lib/queries";
 import { IssueView } from "@/routes/issues";
 import { PageBody } from "@/routes/page";
 import { LoadedScreen } from "@/routes/shell";
 
-type Tab = "overview" | "issues";
+type Tab = "overview" | "issues" | "updates";
+type It = Project | Objective;
 
 export function ProjectScreen({ tab }: { tab: Tab }) {
   const { workspace } = useShell();
   const { projectId = "" } = useParams();
-  const query = useQuery(projectQuery(workspace.id, projectId));
-  const hasDraft = useSyncExternalStore(subscribe, isUnsaved);
-  // A dialog with words that are saved nowhere stays, so that its writer can still use them.
-  const isKept = hasDraft && query.data !== undefined;
-  if (codeOf(query.error) === "not_found" && !isKept) {
-    return <MissingProject projectId={projectId} />;
-  }
   return (
-    <LoadedScreen query={isKept ? { ...query, error: null } : query} workspace={workspace}>
+    <Kept kind="project" id={projectId} query={useQuery(projectQuery(workspace.id, projectId))}>
       {(project) =>
         tab === "issues" ? (
           <ProjectIssues key={project.id} project={project} />
         ) : (
-          <Overview key={project.id} project={project} />
+          <Frame key={project.id} project={project} tab={tab}>
+            <Overview
+              project={project}
+              properties={
+                <>
+                  <ProjectMilestones project={project} />
+                  <ProjectLinks project={project} />
+                </>
+              }
+            />
+          </Frame>
         )
       }
+    </Kept>
+  );
+}
+
+export function ObjectiveScreen({ tab }: { tab: Exclude<Tab, "issues"> }) {
+  const { workspace } = useShell();
+  const { objectiveId = "" } = useParams();
+  return (
+    <Kept
+      kind="objective"
+      id={objectiveId}
+      query={useQuery(objectiveQuery(workspace.id, objectiveId))}
+    >
+      {(objective) => (
+        <Frame key={objective.id} project={objective} tab={tab}>
+          <Overview project={objective} properties={<ObjectiveProgress objective={objective} />}>
+            <ServedBy objective={objective} />
+          </Overview>
+        </Frame>
+      )}
+    </Kept>
+  );
+}
+
+function Kept<Data>({
+  kind,
+  id,
+  query,
+  children,
+}: Target & { query: UseQueryResult<Data>; children: (data: Data) => ReactNode }) {
+  const { workspace } = useShell();
+  const hasDraft = useSyncExternalStore(subscribe, isUnsaved);
+  // A dialog with words that are saved nowhere stays, so that its writer can still use them.
+  const isKept = hasDraft && query.data !== undefined;
+  if (codeOf(query.error) === "not_found" && !isKept) {
+    return <Missing kind={kind} id={id} />;
+  }
+  return (
+    <LoadedScreen query={isKept ? { ...query, error: null } : query} workspace={workspace}>
+      {children}
     </LoadedScreen>
   );
 }
 
-/** A project in Trash can come back. The rest is out of reach. */
-function MissingProject({ projectId }: { projectId: string }) {
+const inTrash: Record<ProjectKind, string> = {
+  project: "Its issues and pages are still where they were.",
+  objective: "Its projects and its home page are still where they were.",
+};
+
+/** What is in Trash can come back. The rest is out of reach. */
+function Missing({ kind, id }: Target) {
   const { workspace } = useShell();
   const { data, isPending } = useQuery(trashedProjectsQuery(workspace.id));
-  const trashed = data?.find(({ id }) => id === projectId);
+  const trashed = data?.find((each) => each.id === id && each.kind === kind);
   return (
     <Screen>
       {trashed ? (
         <EmptyState
           icon={Trash2}
           title={<Heading title={`${trashed.name} is in Trash`} />}
-          body="Its issues and pages are still where they were."
+          body={inTrash[kind]}
         >
           <RestoreProject project={trashed} />
         </EmptyState>
@@ -86,20 +146,39 @@ function MissingProject({ projectId }: { projectId: string }) {
   );
 }
 
-const trailTo = (workspaceId: string) => [{ label: "Projects", to: projectsPath(workspaceId) }];
+const listOf = (workspaceId: string, kind: ProjectKind) =>
+  kind === "project"
+    ? { label: "Projects", to: projectsPath(workspaceId) }
+    : { label: "Objectives", to: objectivesPath(workspaceId) };
 
-function ProjectTabs({ projectId, tab }: { projectId: string; tab: Tab }) {
+const tabs: Record<ProjectKind, Array<{ value: Tab; label: string }>> = {
+  project: [
+    { value: "overview", label: "Overview" },
+    { value: "issues", label: "Issues" },
+    { value: "updates", label: "Updates" },
+  ],
+  objective: [
+    { value: "overview", label: "Overview" },
+    { value: "updates", label: "Updates" },
+  ],
+};
+
+function ProjectTabs({ project, tab }: { project: It; tab: Tab }) {
   const { workspace } = useShell();
-  const base = projectPath(workspace.id, projectId);
+  const base = projectPath(workspace.id, project);
   return (
     <Tabs value={tab} className="mx-4 mb-3">
       <TabsList>
-        <TabsTrigger value="overview" nativeButton={false} render={<Link to={base} />}>
-          Overview
-        </TabsTrigger>
-        <TabsTrigger value="issues" nativeButton={false} render={<Link to={`${base}/issues`} />}>
-          Issues
-        </TabsTrigger>
+        {tabs[project.kind].map(({ value, label }) => (
+          <TabsTrigger
+            key={value}
+            value={value}
+            nativeButton={false}
+            render={<Link to={value === "overview" ? base : `${base}/${value}`} />}
+          >
+            {label}
+          </TabsTrigger>
+        ))}
       </TabsList>
     </Tabs>
   );
@@ -112,45 +191,74 @@ function ProjectIssues({ project }: { project: Project }) {
       list={useIssueList()}
       frame={{
         title: project.name,
-        trail: trailTo(workspace.id),
-        tabs: <ProjectTabs projectId={project.id} tab="issues" />,
+        trail: [listOf(workspace.id, "project")],
+        tabs: <ProjectTabs project={project} tab="issues" />,
       }}
     />
   );
 }
 
-function Overview({ project }: { project: Project }) {
+/** The bar and the tabs around the first tab, which is `children`, or around the updates. */
+function Frame({ project, tab, children }: { project: It; tab: Tab; children: ReactNode }) {
   const { workspace } = useShell();
   return (
     <Screen
       isFilled
       title={project.name}
       workspace={workspace.name}
-      trail={trailTo(workspace.id)}
-      actions={<Actions project={project} />}
-      tools={<ProjectTabs projectId={project.id} tab="overview" />}
+      trail={[listOf(workspace.id, project.kind)]}
+      actions={
+        <>
+          <Actions project={project} />
+          <WriteUpdate project={project} />
+        </>
+      }
+      tools={<ProjectTabs project={project} tab={tab} />}
     >
-      <IssueLayout
-        text={
-          <>
-            <ProjectTitle project={project} />
-            {project.home ? <Home key={project.home.id} home={project.home} /> : null}
-          </>
-        }
-        properties={
-          <>
-            <ProjectProperties project={project} />
-            <ProjectMilestones project={project} />
-            <ProjectLinks project={project} />
-          </>
-        }
-        activity={<ProjectActivity project={project} />}
-      />
+      {tab === "overview" ? (
+        children
+      ) : (
+        <div className="h-full overflow-y-auto border-t">
+          <div className="mx-auto max-w-3xl px-4 pt-4 pb-16 md:px-8 md:pt-8">
+            <Updates project={project} />
+          </div>
+        </div>
+      )}
     </Screen>
   );
 }
 
-/** The text of the page that is the home of the project. Whoever loses access to it sees nothing here. */
+function Overview({
+  project,
+  properties,
+  children,
+}: {
+  project: It;
+  properties: ReactNode;
+  children?: ReactNode;
+}) {
+  return (
+    <IssueLayout
+      text={
+        <>
+          <ProjectTitle project={project} />
+          <LatestUpdate project={project} />
+          {children}
+          {project.home ? <Home key={project.home.id} home={project.home} /> : null}
+        </>
+      }
+      properties={
+        <>
+          <ProjectProperties project={project} />
+          {properties}
+        </>
+      }
+      activity={<ProjectActivity project={project} />}
+    />
+  );
+}
+
+/** The text of the home page. Whoever loses access to it sees nothing here. */
 function Home({ home: { id, title } }: { home: NonNullable<Project["home"]> }) {
   const { workspace } = useShell();
   const { data: page, error } = useQuery({
@@ -183,12 +291,19 @@ function Home({ home: { id, title } }: { home: NonNullable<Project["home"]> }) {
   );
 }
 
-function Actions({ project: { id: projectId, name } }: { project: Project }) {
+const stays: Record<ProjectKind, string> = {
+  project: "Its issues stay, without a project. Its home page stays in the company brain.",
+  objective: "Its projects stay. Its home page stays in the company brain.",
+};
+
+function Actions({ project: { kind, id, name } }: { project: It }) {
   const { workspace } = useShell();
   const navigate = useNavigate();
   const [isTrashing, setIsTrashing] = useState(false);
   const trash = useChange(workspace.id, () =>
-    call(endpoints.trashProject, { workspaceId: workspace.id, projectId }, null),
+    kind === "project"
+      ? call(endpoints.trashProject, { workspaceId: workspace.id, projectId: id }, null)
+      : call(endpoints.trashObjective, { workspaceId: workspace.id, objectiveId: id }, null),
   );
   return (
     <>
@@ -199,7 +314,7 @@ function Actions({ project: { id: projectId, name } }: { project: Project }) {
         title="Copy link"
         onClick={() =>
           void navigator.clipboard
-            .writeText(location.origin + projectPath(workspace.id, projectId))
+            .writeText(location.origin + projectPath(workspace.id, { kind, id }))
             .then(() => toast.success("Link copied."))
         }
       >
@@ -228,12 +343,12 @@ function Actions({ project: { id: projectId, name } }: { project: Project }) {
         onOpenChange={setIsTrashing}
         icon={Trash2}
         title={`Move ${name} to Trash?`}
-        body={`Its issues stay, without a project. Its home page stays in the company brain. You can restore the project for ${TRASH_DAYS} days.`}
+        body={`${stays[kind]} You can restore the ${kind} for ${TRASH_DAYS} days.`}
         action="Move to Trash"
         mutation={trash}
         onDone={() => {
           toast.success(`${name} is in Trash.`);
-          void navigate(projectsPath(workspace.id), { replace: true });
+          void navigate(listOf(workspace.id, kind).to, { replace: true });
         }}
       />
     </>

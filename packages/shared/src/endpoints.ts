@@ -112,11 +112,16 @@ import {
   trashedIssue,
 } from "./issue-contracts.ts";
 import {
+  changeObjectiveInput,
   changeProjectInput,
   createProjectInput,
+  objective,
+  objectiveSummary,
+  postUpdateInput,
   project,
   projectSummary,
   trashedProject,
+  workUpdate,
 } from "./project-contracts.ts";
 import { setLearnsInput } from "./learning-contracts.ts";
 import {
@@ -172,6 +177,7 @@ const workspacePath = "/api/workspaces/:workspaceId";
 const pagePath = `${workspacePath}/pages/:pageId` as const;
 const issuePath = `${workspacePath}/issues/:number` as const;
 const projectPath = `${workspacePath}/projects/:projectId` as const;
+const objectivePath = `${workspacePath}/objectives/:objectiveId` as const;
 const labelPath = `${workspacePath}/labels/:labelId` as const;
 const commentPath = `${issuePath}/comments/:commentId` as const;
 const readRolePath = `${workspacePath}/roles/:roleId` as const;
@@ -486,6 +492,7 @@ export const endpoints = {
     input: createProjectInput,
     output: project,
   },
+  /** Projects and objectives. */
   trashedProjects: {
     method: "GET",
     path: `${workspacePath}/projects/trash`,
@@ -506,6 +513,62 @@ export const endpoints = {
     path: `${projectPath}/restore`,
     input: nothing,
     output: project,
+  },
+  /** The newest first. */
+  projectUpdates: {
+    method: "GET",
+    path: `${projectPath}/updates`,
+    input: nothing,
+    output: z.array(workUpdate),
+  },
+  /** Nobody can change or delete an update. The next one corrects it. */
+  postProjectUpdate: {
+    method: "POST",
+    path: `${projectPath}/updates`,
+    input: postUpdateInput,
+    output: nothing,
+  },
+
+  /** The same as for projects. `leadId` is the owner. */
+  objectives: {
+    method: "GET",
+    path: `${workspacePath}/objectives`,
+    input: nothing,
+    output: z.array(objectiveSummary),
+  },
+  createObjective: {
+    method: "POST",
+    path: `${workspacePath}/objectives`,
+    input: createProjectInput,
+    output: objective,
+  },
+  objective: { method: "GET", path: objectivePath, input: nothing, output: objective },
+  /** Answers `invalid` when a project to add or remove is not there. */
+  changeObjective: {
+    method: "PATCH",
+    path: objectivePath,
+    input: changeObjectiveInput,
+    output: objective,
+  },
+  /** Moves the objective to Trash. Its projects and its home stay. */
+  trashObjective: { method: "DELETE", path: objectivePath, input: nothing, output: nothing },
+  restoreObjective: {
+    method: "POST",
+    path: `${objectivePath}/restore`,
+    input: nothing,
+    output: objective,
+  },
+  objectiveUpdates: {
+    method: "GET",
+    path: `${objectivePath}/updates`,
+    input: nothing,
+    output: z.array(workUpdate),
+  },
+  postObjectiveUpdate: {
+    method: "POST",
+    path: `${objectivePath}/updates`,
+    input: postUpdateInput,
+    output: nothing,
   },
 
   /** Every page the caller can read, without those in Trash. */

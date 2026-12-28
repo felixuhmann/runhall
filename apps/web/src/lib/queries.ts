@@ -32,6 +32,7 @@ import { mergeResponse } from "./conversations.ts";
 import { withoutSeen, withoutSeenIssues } from "./inbox.ts";
 import type { Seen, SeenIssues } from "./inbox.ts";
 import { describeRefusal, mergeIssues, sinceOf } from "./issues.ts";
+import type { Target } from "./projects.ts";
 import { mergeRequests } from "./requests.ts";
 
 const meKey = ["me"];
@@ -173,6 +174,32 @@ export const projectQuery = (workspaceId: string, projectId: string) =>
     refetchInterval: 5000,
   });
 
+export const objectivesQuery = (workspaceId: string) =>
+  queryOptions({
+    queryKey: [...workspaceKey(workspaceId), "objectives"],
+    queryFn: ({ signal }) => call(endpoints.objectives, { workspaceId }, null, signal),
+    refetchInterval: 5000,
+  });
+
+export const objectiveQuery = (workspaceId: string, objectiveId: string) =>
+  queryOptions({
+    queryKey: [...workspaceKey(workspaceId), "objective", objectiveId],
+    queryFn: ({ signal }) => call(endpoints.objective, { workspaceId, objectiveId }, null, signal),
+    refetchInterval: 5000,
+  });
+
+/** Every update of a project or an objective, the newest first. */
+export const updatesQuery = (workspaceId: string, { kind, id }: Target) =>
+  queryOptions({
+    queryKey: [...workspaceKey(workspaceId), "updates", id],
+    queryFn: ({ signal }) =>
+      kind === "project"
+        ? call(endpoints.projectUpdates, { workspaceId, projectId: id }, null, signal)
+        : call(endpoints.objectiveUpdates, { workspaceId, objectiveId: id }, null, signal),
+    refetchInterval: 5000,
+  });
+
+/** Projects and objectives. */
 export const trashedProjectsQuery = (workspaceId: string) =>
   queryOptions({
     queryKey: [...workspaceKey(workspaceId), "projects-trash"],
