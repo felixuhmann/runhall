@@ -402,6 +402,7 @@ export function claude(host: Host, device: string): Harness {
 
   /** Returns false when the session is gone that the turn should go on with. */
   async function work(begin: TurnBegin, io: TurnIO): Promise<boolean> {
+    hideSignIns(device);
     const program = await findProgram(host, "claude");
     if (!program) {
       throw refused("signed_out");

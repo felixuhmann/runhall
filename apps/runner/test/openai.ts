@@ -30,6 +30,8 @@ export interface OpenAiAnswer {
   /** Says after its text and calls that it cannot go on. */
   gaveUp?: { code: string; message: string };
   until?: Promise<unknown>;
+  /** Whether its text is the answer. Null when OpenAI does not say. */
+  phase?: "commentary" | "final_answer" | null;
   /** Waits for this after its text is complete. */
   lingers?: Promise<unknown>;
 }
@@ -189,6 +191,7 @@ export async function startOpenAi(
       isLost = false,
       gaveUp,
       until,
+      phase = code === undefined ? "final_answer" : "commentary",
       lingers,
     } = await next(question);
     if (error) {
@@ -210,7 +213,6 @@ export async function startOpenAi(
     }
     const pieces = [words].flat();
     if (pieces.length > 0) {
-      const phase = code === undefined ? "final_answer" : "commentary";
       const message = { type: "message", role: "assistant", id: "msg_" + id, phase };
       send("response.output_item.added", {
         output_index: index,

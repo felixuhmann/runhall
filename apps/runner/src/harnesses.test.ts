@@ -188,39 +188,58 @@ describe.each(Object.entries(harnesses))("%s", { timeout: 40_000 }, (name, desk)
     }
   });
 
-  it("sends no login that was renewed during the turn, whatever has it", async () => {
-    let refresh = new Set<string>();
-    const all = () => `It says ${[...refresh].join(" ")} there.`;
-    const answers: Array<() => Same> = [
-      () => ({ acts: [{ search: "a" }] }),
-      () => ({ text: pieces(all()), acts: [{ write: "a.txt", content: all() }] }),
-      () => ({ text: pieces(all()) }),
-    ];
-    const { turn, home, ...own } = await desk(() => answers.shift()?.() ?? {}, {
-      found: async () => {
-        // The next request of Codex renews it in a process of its own.
+  it.each(["before its first word", "between two answers"])(
+    "sends no login that was renewed %s, whatever has it",
+    async (when) => {
+      const isFirst = when === "before its first word";
+      /** Every one that there was. */
+      const known = new Set<string>();
+      const all = () => {
+        openAi.refresh.forEach((it) => known.add(it));
+        return `It says ${[...known].join(" ")} there.`;
+      };
+      /** The next request of Codex renews it in a process of its own. */
+      const renew = async () => {
         openAi.access.clear();
         if (name === "claude") {
           await signedIn(home, openAi);
         }
-        return { type: "text", value: "Found" };
-      },
-    });
-    const openAi = "signIn" in own.api ? own.api : await startOpenAi(() => ({}));
-    onTestFinished(openAi.stop);
-    if (name === "claude") {
+      };
+      const answers: Array<() => Same> = [
+        () => ({
+          acts: [{ search: "a" }],
+          ...(isFirst && name === "claude" && { until: renew() }),
+        }),
+        () => ({
+          text: pieces(all()),
+          acts: [{ run: `echo "${all()}"` }, { write: "a.txt", content: all() }],
+        }),
+        () => ({ text: pieces(all()) }),
+      ];
+      const { turn, home, ...own } = await desk(() => answers.shift()?.() ?? {}, {
+        verdict: () => "allow",
+        found: async () => {
+          await (isFirst || renew());
+          return { type: "text", value: "Found" };
+        },
+      });
+      const openAi = "signIn" in own.api ? own.api : await startOpenAi(() => ({}));
+      onTestFinished(openAi.stop);
+      // Someone signs in only once the runner is there.
       await signedIn(home, openAi);
-    }
-    ({ refresh } = openAi);
-    const before = [...refresh];
-    const { said, outcome } = turn();
-    expect(await outcome).toBeNull();
-    expect([...refresh]).not.toEqual(before);
-    const told = JSON.stringify(said);
-    expect(told).toContain("[masked] there.");
-    expect(told).toContain("a.txt");
-    expect(told).not.toContain("LEAK");
-  });
+      all();
+      if (isFirst && name === "codex") {
+        await renew();
+      }
+      const { said, outcome } = turn();
+      expect(await outcome).toBeNull();
+      expect(known.size).toBeGreaterThan(1);
+      const told = JSON.stringify(said);
+      expect(told).toContain("[masked] there.");
+      expect(told).toContain("a.txt");
+      expect(told).not.toContain("LEAK");
+    },
+  );
 
   it("says what an answer cost, also when its provider refuses the next one", async () => {
     const { turn } = await desk(

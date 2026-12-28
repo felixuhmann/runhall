@@ -304,6 +304,7 @@ export function codex(host: Host, device: string): Harness {
   }
 
   async function work(begin: TurnBegin, io: TurnIO): Promise<void> {
+    hideSignIns(device);
     const program = await findProgram(host, "codex");
     const account = await accountIn(device);
     if (!program || !account) {
@@ -324,6 +325,8 @@ export function codex(host: Host, device: string): Harness {
     let writing = "";
     /** A script of before can still make a call after the final answer. That call leaves the words. */
     let isFinal = false;
+    /** The last words that can be the answer, also when a call took them because Codex did not say. */
+    let answer = "";
     /** What no step says yet. */
     let tokens = { input: 0, output: 0 };
     const count = counting();
@@ -572,6 +575,7 @@ export function codex(host: Host, device: string): Harness {
             writing = "";
             text = [text, message.item.text].filter(Boolean).join("\n\n");
             isFinal = message.item.phase === "final_answer";
+            answer = message.item.phase === "commentary" ? "" : message.item.text;
           }
           const its = itemIn(params);
           if (its) {
@@ -590,9 +594,12 @@ export function codex(host: Host, device: string): Harness {
         }
         case "thread/tokenUsage/updated": {
           const { tokenUsage, ...its } = spent.parse(params);
-          if (its.threadId === threadId && its.turnId === turnId) {
+          if (its.threadId === threadId) {
+            // A thread that goes on first says its total, under the turn of before.
             const { input, output } = count(tokenUsage);
-            tokens = { input: tokens.input + input, output: tokens.output + output };
+            if (its.turnId === turnId) {
+              tokens = { input: tokens.input + input, output: tokens.output + output };
+            }
           }
           break;
         }
@@ -638,6 +645,7 @@ export function codex(host: Host, device: string): Harness {
       if (last.status !== "completed") {
         throw last.error ? failureOf(last.error) : failed("retry", "Codex broke off");
       }
+      text ||= answer;
       if (!text) {
         throw failed("failed", "Codex ended without an answer");
       }
@@ -686,7 +694,8 @@ export function codex(host: Host, device: string): Harness {
                 ...common,
                 threadId: oldThread,
                 lastTurnId,
-                excludeTurns: true,
+                // Codex says what the thread used until now only together with its turns.
+                excludeTurns: false,
               })
               .catch(() => null)
           : null;

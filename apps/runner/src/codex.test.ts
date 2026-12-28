@@ -129,7 +129,11 @@ describe("the calls of Codex", { timeout: 30_000 }, () => {
     expect(JSON.stringify(api.asked[0])).toContain("still running. Defaults to 600000 ms");
   });
 
-  it("can begin after the last answer, which still ends the turn", async () => {
+  it.each([
+    { phase: "final_answer" as const, before: "" },
+    // It could also have been about the call, so these words come twice.
+    { phase: null, before: "All is done." },
+  ])("can begin after the last answer, which still ends the turn: $phase", async (it) => {
     const called = Promise.withResolvers<void>();
     const { turn, folder } = await codexDesk(
       [
@@ -139,7 +143,7 @@ describe("the calls of Codex", { timeout: 30_000 }, () => {
             script(command("while [ ! -e go ]; do sleep 0.1; done"), search("late")),
           ].join("\n"),
         },
-        { text: "All is done.", lingers: called.promise },
+        { text: "All is done.", phase: it.phase, lingers: called.promise },
       ],
       {
         found: () => {
@@ -156,7 +160,7 @@ describe("the calls of Codex", { timeout: 30_000 }, () => {
     expect(await outcome).toBeNull();
     expect(steps().map(({ text, calls }) => [text, calls[0]?.tool])).toEqual([
       ["", "mac"],
-      ["", "search_pages"],
+      [it.before, "search_pages"],
       ["All is done.", undefined],
     ]);
   });
@@ -459,6 +463,19 @@ describe("what a turn cost", { timeout: 30_000 }, () => {
     const second = turn({ resume });
     expect(await second.outcome).toBeNull();
     expect(costOf(second.steps())).toEqual([7, 3]);
+  });
+
+  it("counts nothing of before again when OpenAI does not say for the first answer", async () => {
+    const { turn } = await codexDesk([
+      { code: script(search("a")), tokens: { input: 40, output: 6 } },
+      { text: "Done", tokens: { input: 50, output: 7 } },
+      { text: "Again", tokens: null },
+    ]);
+    const first = turn();
+    expect(await first.outcome).toBeNull();
+    const second = turn({ resume: { session: first.steps().at(-1)?.session ?? "", from: 0 } });
+    expect(await second.outcome).toBeNull();
+    expect(costOf(second.steps())).toEqual([0, 0]);
   });
 
   it("begins to count anew when the total of the thread goes down", () => {

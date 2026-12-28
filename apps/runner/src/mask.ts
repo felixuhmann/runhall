@@ -45,11 +45,25 @@ const guesses = [
 
 /** The folders of the devices whose key and login stay here. */
 const devices = new Set<string>();
-/** Keeps them out of all that is masked from now on. */
-export const hideSignIns = (device: string) => void devices.add(device);
 /** What signs this computer in, by its value. An older one can still stand somewhere. */
 const own = new Set<string>();
 let isRead = false;
+function learn() {
+  for (const value of [...devices].flatMap(signInsIn)) {
+    // Something short could also be an ordinary word.
+    if (value.length >= 16) {
+      own.add(value);
+    }
+  }
+}
+/**
+ * Keeps them out of all that is masked from now on. Comes also before each turn, because Codex can renew
+ * its login before it says a word, and still have the one of before.
+ */
+export function hideSignIns(device: string) {
+  devices.add(device);
+  learn();
+}
 /**
  * Reads them again for each part that leaves, because Codex renews its token in a process of its own.
  * Whatever has the new one came after it was saved. Once is enough for all that is masked together.
@@ -58,12 +72,7 @@ function readOwn() {
   if (isRead) {
     return;
   }
-  for (const value of [...devices].flatMap(signInsIn)) {
-    // Something short could also be an ordinary word.
-    if (value.length >= 16) {
-      own.add(value);
-    }
-  }
+  learn();
   isRead = true;
   queueMicrotask(() => {
     isRead = false;
