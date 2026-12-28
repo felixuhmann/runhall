@@ -19,6 +19,7 @@ import {
   issuePath,
   issuesPath,
   linkedIssue,
+  matchingIssues,
   mergeIssues,
   moveIssue,
   pastedIssue,
@@ -37,6 +38,8 @@ const issue = (number: number, rest: Partial<IssueSummary> = {}): IssueSummary =
   priority: "none",
   assignee: null,
   dueOn: null,
+  parent: null,
+  pointsTo: [],
   labelIds: [],
   position: null,
   ...rest,
@@ -139,7 +142,13 @@ describe("a view", () => {
   });
 
   it("gives its own values to an issue that is added in it, or those of a group", () => {
-    const plain = { status: "todo", priority: "none", assigneeId: null, labelIds: [] };
+    const plain = {
+      status: "todo",
+      priority: "none",
+      assigneeId: null,
+      labelIds: [],
+      parent: null,
+    };
     expect(startIn(VIEW_FILTER.all, "mira")).toEqual(plain);
     expect(startIn(VIEW_FILTER.backlog, "mira")).toEqual({ ...plain, status: "backlog" });
     expect(startIn(VIEW_FILTER.mine, "mira")).toEqual({ ...plain, assigneeId: "mira" });
@@ -197,10 +206,18 @@ it("says what a property was, if it was anything", () => {
     { ...line("Mira"), kind: "due" as const, from: null, to: `${now}-01-05` },
     { ...line("Mira"), kind: "due" as const, from: `${now}-01-05`, to: `${now}-02-07` },
     { ...line("Mira"), kind: "due" as const, from: "2020-03-19", to: null },
+    { ...line("Mira"), kind: "relation" as const, side: "parent" as const, number: 2, added: true },
+    {
+      ...line("Mira"),
+      kind: "relation" as const,
+      side: "blocks" as const,
+      number: 3,
+      added: false,
+    },
     { ...line("Mira"), kind: "label" as const, label: { id: "bug", name: "Bug" }, added: true },
     { ...line("Mira"), kind: "label" as const, label: { id: "bug", name: "Bug" }, added: false },
   ];
-  expect(lines.map((each) => describeActivity(each))).toEqual([
+  expect(lines.map((each) => describeActivity(each, "FOR"))).toEqual([
     "Mira moved it from To do to Done",
     "Mira set priority to High",
     "Mira changed priority from High to Medium",
@@ -210,6 +227,8 @@ it("says what a property was, if it was anything", () => {
     "Mira set the due day to 5 January",
     "Mira changed the due day from 5 January to 7 February",
     "Mira removed the due day of 19 Mar 2020",
+    "Mira made this a sub-issue of FOR-2",
+    "Mira marked this as no longer blocking FOR-3",
     "Mira added the label Bug",
     "Mira removed the label Bug",
   ]);
@@ -229,45 +248,110 @@ describe("a change that is refused", () => {
     { ...line("Ana"), kind: "label" as const, label: bug, added: true },
     { ...line("Ana"), kind: "assignee_left" as const, who: { userId: "sam", name: "Sam" } },
     { ...line("Kim"), kind: "due" as const, from: "2020-03-19", to: null },
+    { ...line("Ana"), kind: "relation" as const, side: "parent" as const, number: 2, added: true },
+    { ...line("Sam"), kind: "relation" as const, side: "child" as const, number: 3, added: true },
+    {
+      ...line("Kim"),
+      kind: "relation" as const,
+      side: "duplicate_of" as const,
+      number: 4,
+      added: true,
+    },
+    { ...line("Sam"), kind: "relation" as const, side: "blocks" as const, number: 5, added: true },
   ];
   const elsewhere = refusal("changed_elsewhere");
   const status = { property: "status", from: "todo", to: "canceled" } as const;
 
   it("names who changed the same property last", () => {
     expect(
-      describeRefusal(elsewhere, { property: "priority", from: "low", to: "urgent" }, activity),
+      describeRefusal(
+        elsewhere,
+        { property: "priority", from: "low", to: "urgent" },
+        activity,
+        "FOR",
+      ),
     ).toBe("Ana set priority to High. Your change was not saved.");
     const moved = "Sam moved it to Done. Your change was not saved.";
-    expect(describeRefusal(elsewhere, status, activity)).toBe(moved);
+    expect(describeRefusal(elsewhere, status, activity, "FOR")).toBe(moved);
     expect(
-      describeRefusal(elsewhere, { property: "position", to: "5", change: status }, activity),
+      describeRefusal(
+        elsewhere,
+        { property: "position", to: "5", change: status },
+        activity,
+        "FOR",
+      ),
     ).toBe(moved);
     expect(
-      describeRefusal(elsewhere, { property: "assignee", from: "sam", to: "ana" }, activity),
+      describeRefusal(elsewhere, { property: "assignee", from: "sam", to: "ana" }, activity, "FOR"),
     ).toBe("Sam left the workspace, so this issue has no assignee. Your change was not saved.");
     expect(
-      describeRefusal(elsewhere, { property: "label", from: "bug", to: "idea" }, activity),
+      describeRefusal(elsewhere, { property: "label", from: "bug", to: "idea" }, activity, "FOR"),
     ).toBe("Kim removed the label Bug. Your change was not saved.");
     expect(
       describeRefusal(
         elsewhere,
         { property: "due", from: "2020-03-19", to: "2027-01-05" },
         activity,
+        "FOR",
       ),
     ).toBe("Kim removed the due day. Your change was not saved.");
-    expect(describeRefusal(elsewhere, status, [])).toBe(
+    expect(describeRefusal(elsewhere, status, [], "FOR")).toBe(
       "This changed elsewhere. Your change was not saved.",
     );
   });
 
   it("names what is gone", () => {
-    expect(describeRefusal(refusal("not_found"), "trash", [])).toBe(
+    expect(describeRefusal(refusal("not_found"), "trash", [], "FOR")).toBe(
       "Someone moved this issue to Trash.",
     );
     expect(
-      describeRefusal(refusal("invalid"), { property: "label", from: null, to: "bug" }, []),
+      describeRefusal(refusal("invalid"), { property: "label", from: null, to: "bug" }, [], "FOR"),
     ).toBe("Someone deleted this label. Your change was not saved.");
   });
+
+  it("names what a relation or a parent met", () => {
+    const parent = { property: "parent", from: null, to: 9 } as const;
+    const original = {
+      property: "relation",
+      side: "duplicate_of",
+      other: 9,
+      added: true,
+      status: "todo",
+    } as const;
+    expect(describeRefusal(elsewhere, parent, activity, "FOR")).toBe(
+      "Ana made this a sub-issue of FOR-2. Your change was not saved.",
+    );
+    expect(describeRefusal(elsewhere, original, activity, "FOR")).toBe(
+      "Kim marked this as a duplicate of FOR-4. Your change was not saved.",
+    );
+    const closed = {
+      ...line("Mira"),
+      kind: "status" as const,
+      from: "todo" as const,
+      to: "done" as const,
+    };
+    expect(describeRefusal(elsewhere, original, [...activity, closed], "FOR")).toBe(
+      "Mira moved it to Done. Your change was not saved.",
+    );
+    for (const change of [parent, original]) {
+      expect(describeRefusal(refusal("invalid"), change, [], "FOR")).toBe(
+        "That issue is no longer there. Your change was not saved.",
+      );
+    }
+    expect(describeRefusal(refusal("issue_loop"), parent, activity, "FOR")).toBe(
+      "This would link an issue back to itself.",
+    );
+  });
+});
+
+it("finds an issue by its key or its title, and first the one that is named", () => {
+  const all = [issue(12), issue(2, { title: "Pay for 12 seats" }), issue(1)];
+  const numbers = (text: string) => matchingIssues(all, "FOR", text).map(({ number }) => number);
+  expect(numbers(" SEATS ")).toEqual([2]);
+  expect(numbers("for-1")).toEqual([1, 12]);
+  expect(numbers("1")).toEqual([1, 12, 2]);
+  expect(numbers("")).toEqual([12, 2, 1]);
+  expect(numbers("rent")).toEqual([]);
 });
 
 describe("the address of a list", () => {

@@ -48,7 +48,17 @@ const nothing: Array<ArrangedGroup> = [];
 
 function IssueView({ list }: { list: ShownIssues }) {
   const { me, workspace } = useShell();
-  const { address, setAddress, query, groups = nothing, members, labels, names, pathOf } = list;
+  const {
+    address,
+    setAddress,
+    query,
+    groups = nothing,
+    members,
+    labels,
+    names,
+    ties,
+    pathOf,
+  } = list;
   const view = viewOf(address);
   const { edit, running } = useEdits();
   const [start, setStart] = useState<IssueStart | null>(null);
@@ -126,6 +136,7 @@ function IssueView({ list }: { list: ShownIssues }) {
   const items: Items = {
     address,
     names,
+    ties,
     selected: chosen,
     running,
     drag,

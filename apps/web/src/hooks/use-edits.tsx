@@ -9,7 +9,7 @@ const untilClosed = { duration: Infinity, closeButton: true };
 /** Changes issues and says which changes were refused, wherever the person is by then. */
 export function useEdits() {
   const { workspace } = useShell();
-  const { edits: sent, running } = useIssueEdits(workspace.id);
+  const { edits: sent, running } = useIssueEdits(workspace);
   const sentence = ({ issue, reason }: RefusedEdit) =>
     `${issueKey(workspace.issuePrefix, issue.number)}: ${reason}`;
   const edit = async (edits: Array<IssueEdit>): Promise<Array<RefusedEdit>> => {

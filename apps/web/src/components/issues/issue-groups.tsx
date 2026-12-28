@@ -81,7 +81,7 @@ export function IssueList({ groups, ...rest }: Props) {
     room -= group.issues.length;
   }
   return (
-    <div data-scroller className="h-full overflow-y-auto">
+    <div data-scroller className="@container/list h-full overflow-y-auto">
       {parts.map((part) =>
         part.room > 0 ? <ListGroup key={part.group.key} {...part} {...rest} /> : null,
       )}

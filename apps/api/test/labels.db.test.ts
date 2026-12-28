@@ -47,6 +47,7 @@ const add = (workspaceId: string, labelIds: Array<string> = []) =>
       priority: "none",
       assigneeId: null,
       dueOn: null,
+      parent: null,
       labelIds,
     },
   );

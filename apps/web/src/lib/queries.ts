@@ -12,6 +12,7 @@ import type {
   SkillSummary,
   SpendingInput,
   ThreadPlace,
+  Workspace,
 } from "@company/shared";
 import {
   MutationCache,
@@ -265,7 +266,7 @@ const EDITS_AT_ONCE = 6;
  * and screen shows how all of them stand. Whatever comes after waits for it. One that got no answer
  * is sent once more, because a change that was saved already counts as saved.
  */
-export function useIssueEdits(workspaceId: string) {
+export function useIssueEdits({ id: workspaceId, issuePrefix }: Workspace) {
   const client = useQueryClient();
   const mutationKey = [...workspaceKey(workspaceId), "issue-edits"];
   const send = async ({ issue: { number }, input }: IssueEdit): Promise<string | null> => {
@@ -294,6 +295,7 @@ export function useIssueEdits(workspaceId: string) {
         error instanceof Error ? error : new Error("Unknown"),
         input,
         activity,
+        issuePrefix,
       );
     }
   };

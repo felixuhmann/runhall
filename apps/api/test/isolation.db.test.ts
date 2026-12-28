@@ -75,6 +75,7 @@ const newIssue = () => ({
   priority: "none" as const,
   assigneeId: null,
   dueOn: null,
+  parent: null,
   labelIds: [],
 });
 

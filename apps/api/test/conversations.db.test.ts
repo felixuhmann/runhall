@@ -956,6 +956,8 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
     const issue = {
       title: "Pay Jay",
       body: "",
+      status: "todo" as const,
+      priority: "none" as const,
       assigneeId: null,
       dueOn: null,
       labelIds: [label.id],
@@ -963,7 +965,12 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
     const { number } = await owner.ask(
       endpoints.createIssue,
       { workspaceId: place },
-      { ...issue, id: randomUUID(), status: "todo", priority: "none" },
+      { ...issue, id: randomUUID(), parent: null },
+    );
+    await owner.ask(
+      endpoints.createIssue,
+      { workspaceId: place },
+      { ...issue, id: randomUUID(), parent: number },
     );
     await owner.ask(
       endpoints.changeIssue,

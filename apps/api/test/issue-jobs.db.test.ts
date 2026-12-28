@@ -228,3 +228,29 @@ it.runIf(TASKS_ADDRESS)(
     expect.soft(names).toEqual(["Bug"]);
   },
 );
+
+it.runIf(TASKS_ADDRESS)(
+  "links two issues and splits one with a real model",
+  { timeout: 600_000 },
+  async () => {
+    const { owner, workspaceId, ask, issue } = await office();
+    await addIssue(owner, workspaceId, {
+      title: "Send the offer to Lindner",
+      body: "Work out the price for twelve chairs, then write the letter.",
+      priority: "high",
+    });
+    await addIssue(owner, workspaceId, { title: "Order the chairs", body: "" });
+    await ask("FOR-1 blocks FOR-2, and split FOR-1 into two sub-issues.");
+    const sidesOf = async (number: number) =>
+      (await issue(number)).relations.map(({ side }) => side).toSorted();
+    await expect.soft(sidesOf(1)).resolves.toEqual(["blocks", "child", "child"]);
+    await expect.soft(sidesOf(2)).resolves.toEqual(["blocked_by"]);
+    const { issues } = await owner.ask(endpoints.issues, { workspaceId }, { since: null });
+    expect.soft(issues).toHaveLength(4);
+    console.info(JSON.stringify(issues));
+    const answer = await ask("What is FOR-2 waiting for, and how far is that?");
+    expect.soft(answer).toContain("<issue:1>");
+    await ask("FOR-2 does not have to wait any more.");
+    await expect.soft(sidesOf(2)).resolves.toEqual([]);
+  },
+);

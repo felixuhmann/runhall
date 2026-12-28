@@ -14,6 +14,9 @@ const described = {
 const signed = { by: "Ana", at: "2027-01-05T09:00:00.000Z" };
 const opened = {
   ...described,
+  parent: null,
+  subIssues: { done: 0, of: 0, issues: [] },
+  relations: [],
   createdBy: "Ana",
   lastEdit: signed,
   text: "Send it.",

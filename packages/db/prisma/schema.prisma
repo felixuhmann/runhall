@@ -1357,6 +1357,8 @@ model Issue {
   labels    IssueLabel[]
   comments  IssueComment[]
   followers IssueFollower[]
+  outgoing  IssueRelation[] @relation("source")
+  incoming  IssueRelation[] @relation("target")
   passages  Passage[]
 
   @@id([workspaceId, id])
@@ -1365,6 +1367,32 @@ model Issue {
   @@index([workspaceId, changedXid])
   @@index([workspaceId, assigneeId])
   @@map("issue")
+}
+
+enum IssueRelationKind {
+  parent
+  blocks
+  related
+  duplicate
+
+  @@map("issue_relation_kind")
+}
+
+/// One relation of two issues, stored once and by their numbers. A sub-issue points to its parent,
+/// an issue to the one it blocks, a duplicate to its original, and of two related ones the smaller
+/// number to the other. It outlives Trash and goes with the first of the two that is purged.
+model IssueRelation {
+  workspaceId String            @map("workspace_id") @db.Uuid
+  source      Int
+  kind        IssueRelationKind
+  target      Int
+
+  from Issue @relation("source", fields: [workspaceId, source], references: [workspaceId, number], onDelete: Cascade, onUpdate: NoAction)
+  to   Issue @relation("target", fields: [workspaceId, target], references: [workspaceId, number], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([workspaceId, source, kind, target])
+  @@index([workspaceId, target])
+  @@map("issue_relation")
 }
 
 /// What an issue said after one save, with the same rules as PageRevision.
