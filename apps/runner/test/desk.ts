@@ -137,25 +137,45 @@ export async function codexDesk(
 /** What a model does, whichever it is. A command names the paths that it needs beyond its folder. */
 export type Act =
   | { search: string }
+  | { read: string }
   | { run: string; reads?: Array<string>; writes?: Array<string> }
-  | { write: string; content: string };
+  | { write: string; content: string }
+  /** One whole line of a file. */
+  | { edit: string; old: string; next: string };
 export interface Same {
   text?: string | Array<string>;
   acts?: Array<Act>;
   tokens?: { input: number; output: number };
+  /** The provider takes no more requests on this plan. */
+  isUsedUp?: true;
 }
 
-/** The same as Claude's call. */
-const asClaude = ({ acts, ...rest }: Same): Answer => ({
-  ...rest,
-  calls: (acts ?? []).map((act) =>
-    "search" in act
-      ? ["mcp__runhall__search_pages", { query: act.search }]
-      : "run" in act
-        ? ["Bash", { command: act.run }]
-        : ["Write", { file_path: act.write, content: act.content }],
-  ),
-});
+const claudeCall = (act: Act): [string, object] => {
+  if ("search" in act) {
+    return ["mcp__runhall__search_pages", { query: act.search }];
+  }
+  if ("read" in act) {
+    return ["Read", { file_path: act.read }];
+  }
+  if ("run" in act) {
+    return ["Bash", { command: act.run }];
+  }
+  return "edit" in act
+    ? ["Edit", { file_path: act.edit, old_string: act.old, new_string: act.next }]
+    : ["Write", { file_path: act.write, content: act.content }];
+};
+export const asClaude = ({ acts = [], isUsedUp, ...rest }: Same): Answer =>
+  isUsedUp
+    ? {
+        status: 429,
+        error: { type: "rate_limit_error", message: "Used up" },
+        headers: {
+          "anthropic-ratelimit-unified-status": "rejected",
+          "anthropic-ratelimit-unified-reset": "1900000000",
+          "anthropic-ratelimit-unified-representative-claim": "five_hour",
+        },
+      }
+    : { ...rest, calls: acts.map(claudeCall) };
 
 /** What Codex writes to call its command tool. */
 export const command = (
@@ -184,20 +204,24 @@ export const patch = (...lines: Array<string>) =>
 export const script = (...calls: Array<string>) =>
   calls.map((it) => `try { text(await ${it}); } catch (error) { text(String(error)); }`).join("\n");
 
-const asCodex = ({ acts = [], ...rest }: Same): OpenAiAnswer => ({
-  ...rest,
-  ...(acts.length > 0 && {
-    code: script(
-      ...acts.map((act) =>
-        "search" in act
-          ? `tools.search_pages(${JSON.stringify({ query: act.search })})`
-          : "run" in act
-            ? command(act.run, act)
-            : patch(`*** Add File: ${act.write}`, ...act.content.split("\n").map((it) => "+" + it)),
-      ),
-    ),
-  }),
-});
+const codexCall = (act: Act) => {
+  if ("search" in act) {
+    return `tools.search_pages(${JSON.stringify({ query: act.search })})`;
+  }
+  if ("read" in act) {
+    return command("cat " + act.read);
+  }
+  if ("run" in act) {
+    return command(act.run, act);
+  }
+  return "edit" in act
+    ? patch(`*** Update File: ${act.edit}`, "@@", "-" + act.old, "+" + act.next)
+    : patch(`*** Add File: ${act.write}`, ...act.content.split("\n").map((it) => "+" + it));
+};
+export const asCodex = ({ acts = [], isUsedUp, ...rest }: Same): OpenAiAnswer =>
+  isUsedUp
+    ? { status: 429, error: { code: "subscription_sharing_usage_limit_exceeded", message: "No" } }
+    : { ...rest, ...(acts.length > 0 && { code: script(...acts.map(codexCall)) }) };
 
 /** Both harnesses, for all that has to be the same. */
 export const harnesses = {

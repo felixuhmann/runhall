@@ -1,13 +1,22 @@
 import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
+import { z } from "zod";
+import { signInTo } from "../src/chatgpt-sign-in.ts";
+import { codex } from "../src/codex.ts";
 import { connect, readOrigin } from "../src/connect.ts";
 import { programIn } from "../src/folder.ts";
 import { thisHost } from "../src/host.ts";
 import { run, versionOf } from "../src/run.ts";
+import { codexHost } from "./codex.ts";
+import { asCodex } from "./desk.ts";
+import type { Same } from "./desk.ts";
+import { startOpenAi } from "./openai.ts";
 import { scripted } from "./scripted.ts";
 
 // The runner with a scripted harness, which the program for people does not have. It connects as
 // `runhall connect` does in the foreground, and then takes the version that the server gives out.
+// With `--codex` and answers as JSON it has the real Codex instead and stands in for OpenAI. It prints
+// where that is, for `main.ts chatgpt <device> --openai <address>`, which signs in there.
 const { positionals, values } = parseArgs({
   allowPositionals: true,
   options: {
@@ -16,6 +25,8 @@ const { positionals, values } = parseArgs({
     url: { type: "string", default: "" },
     key: { type: "string", default: "none" },
     models: { type: "string", default: "" },
+    codex: { type: "string" },
+    openai: { type: "string" },
   },
 });
 const { name, url, key, models } = values;
@@ -29,7 +40,17 @@ const { signal } = stop;
 const say = (line: string) => {
   console.info(line);
 };
-const host = thisHost();
+const host = { ...thisHost(), hasDesktop: false };
+const at = (address: string) => ({ endpoints: { auth: address, api: address + "/v1" } });
+const withCodex = async (address: string) => ({
+  ...(await codexHost(host.home, at(address))),
+  data: host.data,
+  hasDesktop: false,
+});
+if (values.openai) {
+  await signInTo(await withCodex(values.openai), positionals[1] ?? "", { say, signal });
+  process.exit();
+}
 const { folder } = await connect(host, {
   origin: readOrigin(positionals[0] ?? ""),
   name,
@@ -38,15 +59,26 @@ const { folder } = await connect(host, {
   say,
   signal,
 });
-const harness = scripted({
-  url,
-  key,
-  models: models.split(",").map((model) => ({
-    name: model,
-    title: model,
-    contextWindow: null,
-  })),
-});
+async function realCodex(script: string) {
+  // eslint-disable-next-line typescript/no-unsafe-type-assertion -- The caller writes it.
+  const answers = z.array(z.json()).parse(JSON.parse(script)) as Array<Same>;
+  const openAi = await startOpenAi(() =>
+    asCodex(answers.shift() ?? { text: "The script is over." }),
+  );
+  say("OpenAI " + openAi.url);
+  return codex(await withCodex(openAi.url), folder);
+}
+const harness = values.codex
+  ? await realCodex(values.codex)
+  : scripted({
+      url,
+      key,
+      models: models.split(",").map((model) => ({
+        name: model,
+        title: model,
+        contextWindow: null,
+      })),
+    });
 let code = 1;
 while (code !== 0) {
   const version = versionOf(await readFile(programIn(folder)));

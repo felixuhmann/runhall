@@ -14,6 +14,9 @@ const say = (line: string) => {
   process.stdout.write(line + "\n");
 };
 
+// A person in a terminal can do nothing about what Node thinks of its own SQLite.
+process.removeAllListeners("warning");
+
 /** The first one with SQLite. */
 const NODE = "22.13";
 

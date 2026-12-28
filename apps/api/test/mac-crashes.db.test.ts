@@ -1,20 +1,24 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
-import type { Answer } from "../../runner/test/anthropic.ts";
-import { claudeDesk } from "./claude.ts";
+import type { Same } from "../../runner/test/desk.ts";
 import { addCheckpoint, countWaiting } from "./crash-desk.ts";
 import { listen } from "./devices.ts";
 import { db, read, unrestricted, untilRun } from "./harness.ts";
+import { macDesks } from "./mac-desk.ts";
 import { noticeLostWorkersAfter, startWorkerProcess } from "./worker-process.ts";
 
 beforeAll(() => noticeLostWorkersAfter(3));
 
-/** A thread whose Claude waits with a card for this command, and then makes it again. */
-const waitingFor = async (command: string, ...rest: Array<Answer>) => {
+/** A thread that waits with a card for this command. The coding tool then makes it again. */
+const waitingFor = async (
+  desk: (typeof macDesks)[keyof typeof macDesks],
+  command: string,
+  ...rest: Array<Same>
+) => {
   const { origin } = await listen();
-  const bash: Answer = { calls: [["Bash", { command }]] };
-  const it = await claudeDesk([bash, { text: "It waits." }, bash, ...rest], {
+  const run: Same = { acts: [{ run: command, writes: ["."] }] };
+  const it = await desk([run, { text: "It waits." }, run, ...rest], {
     origin,
     isApart: true,
   });
@@ -31,7 +35,7 @@ const waitingFor = async (command: string, ...rest: Array<Answer>) => {
       },
       { timeout: 40_000, interval: 200 },
     );
-  return { ...it, bash, worker, target, lines, untilEnd };
+  return { ...it, run, worker, target, lines, untilEnd };
 };
 
 /** Kills the worker while it saves the event that `when` describes. */
@@ -64,40 +68,44 @@ const killAt = async (
   await startWorkerProcess();
 };
 
-describe("a command on the Mac that someone allowed", { timeout: 120_000 }, () => {
-  // It goes on when its runner is killed, and ends with its folder.
-  const HANGS = "echo x >> made; while [ -f made ]; do sleep 0.1; done";
+describe.each(Object.entries(macDesks))(
+  "a command that someone allowed %s",
+  { timeout: 120_000 },
+  (_, desk) => {
+    // It goes on when its runner is killed, and ends with its folder.
+    const HANGS = "echo x >> made; while [ -f made ]; do sleep 0.1; done";
 
-  it("runs once when the worker dies before it says so", async () => {
-    const it = await waitingFor("echo x >> made");
-    it.answers.push(it.bash, { text: "Done." });
-    await killAt("NEW.kind = 'sent'", it);
-    await it.untilEnd();
-    expect(await it.lines()).toBe("x\n");
-    expect(await it.cards(it.target)).toMatchObject([{ mac: "done" }]);
-  });
+    it("runs once when the worker dies before it says so", async () => {
+      const it = await waitingFor(desk, "echo x >> made");
+      it.answers.push(it.run, { text: "Done." });
+      await killAt("NEW.kind = 'sent'", it);
+      await it.untilEnd();
+      expect(await it.lines()).toBe("x\n");
+      expect(await it.cards(it.target)).toMatchObject([{ mac: "done" }]);
+    });
 
-  it("runs once when the worker dies before it saves what came of it", async () => {
-    const it = await waitingFor("echo x >> made", { text: "Done." }, { text: "Done." });
-    await killAt("NEW.kind = 'made'", it);
-    await it.untilEnd();
-    expect(await it.lines()).toBe("x\n");
-    expect(await it.cards(it.target)).toMatchObject([{ mac: "done" }]);
-  });
+    it("runs once when the worker dies before it saves what came of it", async () => {
+      const it = await waitingFor(desk, "echo x >> made", { text: "Done." }, { text: "Done." });
+      await killAt("NEW.kind = 'made'", it);
+      await it.untilEnd();
+      expect(await it.lines()).toBe("x\n");
+      expect(await it.cards(it.target)).toMatchObject([{ mac: "done" }]);
+    });
 
-  it.each(["worker", "runner"])("never runs again when the %s dies meanwhile", async (what) => {
-    const it = await waitingFor(HANGS, { text: "Nobody knows." });
-    await it.decide(it.target, "allow");
-    await vi.waitFor(async () => expect(await it.lines()).toBe("x\n"), { timeout: 30_000 });
-    if (what === "worker") {
-      await it.worker.end("SIGKILL");
-      await startWorkerProcess();
-    } else {
-      await it.restart();
-    }
-    await it.untilEnd();
-    expect(await it.lines()).toBe("x\n");
-    expect(await it.cards(it.target)).toMatchObject([{ mac: "unknown" }]);
-    expect(JSON.stringify(it.api.asked.at(-1)?.messages)).toContain("It may have been done");
-  });
-});
+    it.each(["worker", "runner"])("never runs again when the %s dies meanwhile", async (what) => {
+      const it = await waitingFor(desk, HANGS, { text: "Nobody knows." });
+      await it.decide(it.target, "allow");
+      await vi.waitFor(async () => expect(await it.lines()).toBe("x\n"), { timeout: 30_000 });
+      if (what === "worker") {
+        await it.worker.end("SIGKILL");
+        await startWorkerProcess();
+      } else {
+        await it.restart();
+      }
+      await it.untilEnd();
+      expect(await it.lines()).toBe("x\n");
+      expect(await it.cards(it.target)).toMatchObject([{ mac: "unknown" }]);
+      expect(JSON.stringify(it.api.asked.at(-1))).toContain("It may have been done");
+    });
+  },
+);
