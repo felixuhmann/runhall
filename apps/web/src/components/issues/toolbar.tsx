@@ -34,20 +34,17 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import { Chip, FilterChips, FilterChoices } from "@/components/filters";
+import type { FilterField } from "@/components/filters";
 import { Hint } from "@/components/issues/hint";
 import { AssigneeIcon, PriorityIcon, StatusIcon } from "@/components/issues/icons";
 import { AgentFace } from "@/components/names";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
-  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -62,20 +59,6 @@ import {
 } from "@/lib/issues";
 import type { IssueAddress } from "@/lib/issues";
 
-interface Choice {
-  value: string;
-  name: string;
-  icon?: ReactNode;
-}
-interface Field {
-  field: keyof IssueFilter;
-  name: string;
-  icon: ReactNode;
-  choices: Array<Choice>;
-  /** What a value is called that is no longer among the choices. */
-  gone: string;
-}
-
 const { status, priority, due } = issueFilter.shape;
 
 function fieldsOf(
@@ -83,7 +66,7 @@ function fieldsOf(
   agents: ReadonlyMap<string, NamedAgent>,
   labels: Array<Label>,
   projects: Array<ProjectChoice>,
-): Array<Field> {
+): Array<FilterField<keyof IssueFilter>> {
   return [
     {
       field: "status",
@@ -207,30 +190,6 @@ function Choose<Value extends string>({
   );
 }
 
-function Chip({
-  words,
-  removes,
-  onRemove,
-}: {
-  words: string;
-  removes: string;
-  onRemove: () => void;
-}) {
-  return (
-    <Badge variant="secondary" className="max-w-full">
-      <span className="truncate">{words}</span>
-      <button
-        type="button"
-        aria-label={removes}
-        className="-mr-1 rounded-full p-0.5 outline-none hover:bg-foreground/10 focus-visible:ring-2 focus-visible:ring-ring"
-        onClick={onRemove}
-      >
-        <X aria-hidden className="size-3" />
-      </button>
-    </Badge>
-  );
-}
-
 const layoutIcon: Record<IssueLayout, LucideIcon> = { list: List, board: Columns3 };
 
 export function Toolbar({
@@ -258,7 +217,6 @@ export function Toolbar({
   const fields = fieldsOf(members, agents, labels, projects).filter(
     ({ field }) => field !== "project" || !address.fromProject,
   );
-  const used = fields.filter(({ field }) => address[field].length > 0);
   // Every value comes from the choices of its own field, or stands in the address already.
   const set = (field: keyof IssueFilter, values: Array<string>) => {
     onChange({ [field]: issueFilter.shape[field].parse(values) });
@@ -275,36 +233,7 @@ export function Toolbar({
           </DropdownMenuTrigger>
         </Hint>
         <DropdownMenuContent className="w-48">
-          {fields.map(({ field, name, icon, choices }) => (
-            <DropdownMenuSub key={field}>
-              <DropdownMenuSubTrigger>
-                {icon}
-                {name}
-              </DropdownMenuSubTrigger>
-              <DropdownMenuSubContent className="max-h-96 max-w-64 overflow-y-auto">
-                {choices.map((choice) => {
-                  const values: Array<string> = address[field];
-                  return (
-                    <DropdownMenuCheckboxItem
-                      key={choice.value}
-                      checked={values.includes(choice.value)}
-                      onCheckedChange={(isOn) => {
-                        set(
-                          field,
-                          isOn
-                            ? [...values, choice.value]
-                            : values.filter((value) => value !== choice.value),
-                        );
-                      }}
-                    >
-                      {choice.icon}
-                      <span className="truncate">{choice.name}</span>
-                    </DropdownMenuCheckboxItem>
-                  );
-                })}
-              </DropdownMenuSubContent>
-            </DropdownMenuSub>
-          ))}
+          <FilterChoices fields={fields} values={address} onChange={set} />
         </DropdownMenuContent>
       </DropdownMenu>
       <Choose
@@ -365,18 +294,7 @@ export function Toolbar({
               }}
             />
           ) : null}
-          {used.map(({ field, name, choices, gone }) => (
-            <Chip
-              key={field}
-              words={`${name}: ${address[field]
-                .map((value) => choices.find((choice) => choice.value === value)?.name ?? gone)
-                .join(", ")}`}
-              removes={`Remove filter ${name}`}
-              onRemove={() => {
-                onChange({ [field]: [] });
-              }}
-            />
-          ))}
+          <FilterChips fields={fields} values={address} onChange={set} />
           <Button
             variant="ghost"
             size="xs"

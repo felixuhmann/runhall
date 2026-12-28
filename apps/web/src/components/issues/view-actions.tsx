@@ -16,7 +16,7 @@ import { PendingButton } from "@/components/buttons";
 import { Confirm } from "@/components/confirm";
 import { ErrorText } from "@/components/feedback";
 import { Words } from "@/components/issues/toolbar";
-import { TextDialog } from "@/components/projects/text-dialog";
+import { TextDialog } from "@/components/text-dialog";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,

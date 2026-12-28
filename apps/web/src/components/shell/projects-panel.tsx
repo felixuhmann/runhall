@@ -1,17 +1,9 @@
 import type { Me, Workspace } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { CircleUserRound, Goal, Layers, Trash2, TriangleAlert } from "lucide-react";
-import type { LucideIcon } from "lucide-react";
-import { Link, useLocation } from "react-router";
-import {
-  SidebarContent,
-  SidebarFooter,
-  SidebarGroup,
-  SidebarMenu,
-  SidebarMenuBadge,
-  SidebarMenuButton,
-  SidebarMenuItem,
-} from "@/components/ui/sidebar";
+import { useLocation } from "react-router";
+import { PanelItem } from "@/components/shell/panel-item";
+import { SidebarContent, SidebarFooter, SidebarGroup, SidebarMenu } from "@/components/ui/sidebar";
 import {
   objectivesPath,
   projectViewName,
@@ -67,32 +59,5 @@ export function ProjectsPanel({ me, workspace }: { me: Me; workspace: Workspace 
         </SidebarMenu>
       </SidebarFooter>
     </>
-  );
-}
-
-function PanelItem({
-  label,
-  to,
-  icon: Icon,
-  isActive,
-  count,
-}: {
-  label: string;
-  to: string;
-  icon: LucideIcon;
-  isActive: boolean;
-  count?: number | undefined;
-}) {
-  return (
-    <SidebarMenuItem>
-      <SidebarMenuButton
-        isActive={isActive}
-        render={<Link to={to} aria-current={isActive ? "page" : undefined} />}
-      >
-        <Icon aria-hidden />
-        <span>{label}</span>
-      </SidebarMenuButton>
-      {count === undefined ? null : <SidebarMenuBadge>{count}</SidebarMenuBadge>}
-    </SidebarMenuItem>
   );
 }
