@@ -1,23 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { setTimeout as sleep } from "node:timers/promises";
 import { endpoints } from "@company/shared";
 import type { CreateIssueInput } from "@company/shared";
 import { expect, it } from "vite-plus/test";
-import {
-  addComment,
-  addIssue,
-  connectModels,
-  found,
-  join,
-  person,
-  read,
-  startApp,
-  untilRead,
-  work,
-} from "./harness.ts";
+import { addComment, addIssue, untilRead } from "./harness.ts";
+import { office, TASKS_ADDRESS } from "./office.ts";
 
-const { TASKS_ADDRESS, TASKS_MODEL = "", TASKS_KEY_FILE } = process.env;
 const jobs = [
   "Which of our issues is about customers who cannot pay?",
   "What is still missing for FOR-2, and who works on it?",
@@ -58,75 +45,6 @@ const reasons = [
     reason: /twice|double/iu,
   },
 ];
-
-/** A team of three and an agent on the real model. */
-async function office() {
-  const address = TASKS_ADDRESS ?? "";
-  const options = { privateModelOrigins: [new URL(address).origin] };
-  const owner = await person("Mira", startApp(options));
-  const [ana, ben] = [await person("Ana Rivera"), await person("Ben Fox")];
-  await work(options);
-  const workspaceId = await found(owner);
-  await join(owner, workspaceId, ana);
-  await join(owner, workspaceId, ben);
-  await owner.ask(
-    endpoints.editWorkspace,
-    { workspaceId },
-    { name: "Forma", timeZone: "Europe/Vienna", issuePrefix: "FOR" },
-  );
-  const model = {
-    connectionId: await connectModels(owner, workspaceId, {
-      address,
-      key: TASKS_KEY_FILE ? readFileSync(TASKS_KEY_FILE, "utf8").trim() : null,
-      models: [TASKS_MODEL],
-    }),
-    model: TASKS_MODEL,
-  };
-  const agentId = randomUUID();
-  await owner.ask(
-    endpoints.createAgent,
-    { workspaceId, agentId },
-    {
-      name: "Office",
-      face: "📊",
-      instructions: "Help the team with everyday work. Answer briefly.",
-      model,
-      skillIds: [],
-      access: { kind: "public", reads: [], edits: [] },
-    },
-  );
-  /** Prints what the agent did and returns its answer. */
-  const ask = async (question: string) => {
-    const target = { workspaceId, conversationId: randomUUID() };
-    let thread = await owner.ask(endpoints.ask, target, {
-      question,
-      agentId,
-      shared: true,
-      files: [],
-      skills: [],
-    });
-    while (["queued", "running"].includes(thread.run.status)) {
-      await sleep(500);
-      thread = await read(owner, target);
-    }
-    const answer = thread.events.findLast((it) => it.kind === "step")?.text ?? "";
-    console.info(
-      JSON.stringify({
-        question,
-        looked: thread.events.flatMap((it) => (it.kind === "step" ? it.lookups : [])),
-        changed: thread.events.flatMap((it) => (it.kind === "result" ? [it.change] : [])),
-        answer,
-        cards: thread.requests.map(({ title }) => title),
-        reason: thread.run.reason,
-      }),
-    );
-    expect.soft(thread.run.status).toBe("complete");
-    return answer;
-  };
-  const issue = (number: number) =>
-    owner.ask(endpoints.issue, { workspaceId, number: String(number) }, null);
-  return { owner, ana, ben, workspaceId, ask, issue };
-}
 
 /** Costs money, unless the model is on this computer. Read the answers and what each job changed. */
 it.runIf(TASKS_ADDRESS)(

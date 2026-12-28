@@ -291,6 +291,49 @@ describe.concurrent("sharing an Only me thread", () => {
     });
   });
 
+  it("takes out the closed pages of a project that its agent read and changed", async () => {
+    const { workspaceId, research, done } = await team();
+    const access = { kind: "selected" as const, readerIds: [], roleIds: [] };
+    const { id: pageId } = await addPage(mira, workspaceId, { title: "Pay bands", access });
+    const { id: projectId, home } = await mira.ask(
+      endpoints.createProject,
+      { workspaceId },
+      {
+        id: randomUUID(),
+        name: "Mobile",
+        summary: null,
+        leadId: null,
+        status: "backlog",
+        startOn: null,
+        targetOn: null,
+      },
+    );
+    const source = await done(
+      `Show tools. ${calls(
+        {
+          name: "change_project",
+          input: { projectId, change: { property: "page", pageId } },
+        },
+        { name: "read_project", input: { projectId } },
+      )}`,
+    );
+    const [, answer] = (await preview(source, research)).messages;
+    expect(answer?.text).toBe("(link removed)");
+    const written = (await read(mira, source)).events.at(-1);
+    expect(written).toMatchObject({
+      text: expect.stringMatching(
+        new RegExp(`<page:${pageId}>.*Pay bands.*<page:${pageId}>`, "su"),
+      ),
+    });
+
+    const link = `/w/${workspaceId}/projects/${projectId}`;
+    const said = `Task: [Mobile](${link}) has <page:${home!.id}> and <page:${pageId}>`;
+    const copy = await share(await done(said), research);
+    expect((await read(jay, copy)).events[0]).toMatchObject({
+      text: said.replace(`<page:${pageId}>`, "(link removed)"),
+    });
+  });
+
   it("asks for a new look when a page or the audience changed since", async () => {
     const { workspaceId, research, done } = await team();
     const { id: pageId } = await addPage(mira, workspaceId, { title: "Prices" });
