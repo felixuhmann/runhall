@@ -170,10 +170,14 @@ test("a computer that nobody allows ends, and keeps nothing", async ({
 });
 
 test("a thread of one's own thinks on one's own computer", async ({
-  solo: { page, workspace },
+  browser,
   connect,
   baseURL,
 }) => {
+  const mira = await newPerson(browser, "Mira Klein");
+  const { page } = mira;
+  await signUp(mira);
+  const workspace = await createWorkspace(page, "Forma Studio");
   const workspaceId = workspaceIn(workspace);
   await pickModel(page, workspace, "steps-0");
   const agentId = randomUUID();

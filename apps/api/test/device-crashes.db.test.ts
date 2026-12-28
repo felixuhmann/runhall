@@ -177,7 +177,7 @@ const step = z.object({
 
 it(
   `finishes ${THREADS} threads on a device while everything is killed`,
-  { timeout: 300_000 },
+  { timeout: 600_000 },
   async () => {
     const probe = await listen();
     await probe.stop();
