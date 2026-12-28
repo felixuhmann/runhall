@@ -87,8 +87,8 @@ describe("the saved views of a workspace", () => {
   it("reach everyone with every answer of the list, by name, also when none is left", async () => {
     const workspaceId = await team();
     const { cursor } = await list(workspaceId);
-    const [second, first] = [await add(workspaceId, "zebra"), await add(workspaceId, " Apple ")];
-    expect(first).toEqual({ id: first.id, name: "Apple", settings: high, revision: 1 });
+    const [second, first] = [await add(workspaceId, "Zebra"), await add(workspaceId, " apple ")];
+    expect(first).toEqual({ id: first.id, name: "apple", settings: high, revision: 1 });
     await expect(list(workspaceId, cursor)).resolves.toMatchObject({
       all: false,
       issues: [],
@@ -114,6 +114,15 @@ describe("the saved views of a workspace", () => {
     // Two views can have one name.
     await add(workspaceId, "Fires");
     await expect(views(workspaceId)).resolves.toHaveLength(2);
+  });
+
+  it("stand in an order that capitals do not change", async () => {
+    const workspaceId = await team();
+    const [first = "", second = ""] = [randomUUID(), randomUUID()].toSorted();
+    await create(ana, workspaceId, { id: second, name: "fires" });
+    await create(ana, workspaceId, { id: first, name: "Fires" });
+    const inOrder = (await views(workspaceId)).map(({ id }) => id);
+    expect(inOrder).toEqual([first, second]);
   });
 
   it("refuse what is no view", async () => {

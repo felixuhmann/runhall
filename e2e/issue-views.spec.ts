@@ -125,6 +125,10 @@ test("a view shows the same to everyone, and only Update view changes it", async
   await expect(button(ana, "Board")).toHaveAttribute("aria-pressed", "true");
   await expect(saved(ana, "Urgent work")).toContainText("2");
   await expect(main(ana).getByText("In Active")).toBeVisible();
+  await expect(link(ana, "Urgent work")).toHaveAttribute("aria-current", "page");
+  await expect(ana.getByRole("link", { name: "Active", exact: true })).not.toHaveAttribute(
+    "aria-current",
+  );
   await expectPath(ana, short);
 
   // Ana looks at more. That stays hers, also on an issue, after a reload and in a copied address.
@@ -186,6 +190,10 @@ test("of two different changes one is refused, and its author keeps it", async (
   await expect(ana.getByText("Someone else changed this view since.")).toBeVisible();
   await expect(numbers(ana)).toHaveText(["FOR-4"]);
   await expect(numbers(mira)).toHaveCount(3);
+  await button(ana, "Reset").click();
+  await expect(numbers(ana)).toHaveCount(3);
+  await expect(ana.getByText("Someone else changed this view since.")).toHaveCount(0);
+  await filterBy(ana, "Label", "Design");
   await choose(ana, "View actions", "Save as new view");
   await saveAs(ana, "Design work");
   await expect(numbers(ana)).toHaveText(["FOR-4"]);
@@ -235,8 +243,14 @@ test("a view is renamed and deleted for everyone", async ({ team: { mira, ana, w
   await expect(ana.getByText("This view is unavailable")).toBeVisible();
   await ana.keyboard.press("v");
   await expectPath(ana, `${workspace}/issues?saved=${id}`);
+  await expect(button(ana, "Save view")).toHaveCount(0);
   await ana.getByRole("link", { name: "Open Active" }).click();
   await expect(numbers(ana)).toHaveCount(3);
+  await ana.goto(`${workspace}/issues/1?saved=${id}`);
+  await expect(ana.getByRole("heading", { name: "FOR-1" })).toBeVisible();
+  await expect(link(ana, "Fires")).toHaveCount(0);
+  await expect(ana.getByText(/^\d+ of \d+$/u)).toHaveCount(0);
+  await ana.goto(`${workspace}/issues`);
   const other = await addView(mira, workspace, "Short-lived");
   await link(ana, "Short-lived").click();
   await button(ana, "New issue").click();
@@ -386,7 +400,9 @@ test("on a phone and by keyboard a view is saved, changed and deleted", async ({
   await expect(button(page, "Update view")).toHaveCount(0);
   await button(page, "View actions").focus();
   await page.keyboard.press("Enter");
+  await expect(page.getByRole("menuitem").first()).toBeFocused();
   await page.keyboard.press("End");
+  await expect(page.getByRole("menuitem", { name: "Delete view" })).toBeFocused();
   await page.keyboard.press("Enter");
   await confirm(page, "Delete view");
   await expect(heading(page, "Active")).toBeVisible();
