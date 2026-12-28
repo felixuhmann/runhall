@@ -18,7 +18,7 @@ import { useRef, useState } from "react";
 import { PendingButton } from "@/components/buttons";
 import { ErrorText } from "@/components/feedback";
 import { CommentBox } from "@/components/issues/comment-box";
-import { Box, Comment, sendComment } from "@/components/issues/comments";
+import { Box, Comment } from "@/components/issues/comments";
 import type { OpenBox } from "@/components/issues/comments";
 import { PriorityIcon, StatusIcon } from "@/components/issues/icons";
 import { useShell } from "@/hooks/use-shell";
@@ -111,9 +111,8 @@ export function Activity({ issue, drafts }: { issue: Issue; drafts: CommentDraft
               </Comment>
             </li>
           ) : (
-            // Two events can have the same moment, and they hold nothing that could mix up.
             // oxlint-disable-next-line react/no-array-index-key
-            <li key={`${line.at} ${index}`}>
+            <li key={index}>
               <EventLine line={line} />
             </li>
           ),
@@ -136,7 +135,8 @@ export function Activity({ issue, drafts }: { issue: Issue; drafts: CommentDraft
         icon={Send}
         action="Comment"
         send={(id, body) =>
-          sendComment(
+          call(
+            endpoints.createComment,
             { workspaceId: workspace.id, number: String(issue.number) },
             { id, parentId: null, body },
           )

@@ -118,8 +118,8 @@ export function commentRecords(tx: Transaction, workspaceId: string) {
 
     /**
      * What others did since this person saw each issue, for the `limit` issues with the newest news.
-     * The newest first. An assignment to them and a comment that names them reach them also after
-     * they stopped following.
+     * The newest first. An assignment to them and a comment that named them when it was written reach
+     * them also after they stopped following.
      */
     news: async (userId: string, limit: number) => {
       const rows = await tx.$queryRaw<Array<IssueNewsRow>>`
@@ -129,17 +129,18 @@ export function commentRecords(tx: Transaction, workspaceId: string) {
             AND i."trashed_at" IS NULL AND i."news" > f."seen"
           CROSS JOIN LATERAL (
             SELECT c."position", 'comment' AS "kind", c."author_id" AS "by", c."created_at" AS "at", c."body",
-              c."body" ILIKE '%<person:' || f."user_id" || '>%' AS "isMention", NULL AS "to"
+              f."user_id" = ANY(c."named") AS "isMention", NULL AS "to"
             FROM "issue_comment" c
-            WHERE c."workspace_id" = f."workspace_id" AND c."issue_id" = f."issue_id" AND c."body" IS NOT NULL
+            WHERE c."workspace_id" = f."workspace_id" AND c."issue_id" = f."issue_id"
+              AND c."position" > f."seen" AND c."body" IS NOT NULL
             UNION ALL
             SELECT e."position", CASE e."kind" WHEN 'assignee' THEN 'assigned' ELSE 'closed' END,
               e."actor_id", e."created_at", NULL, false, e."detail"->>'to'
             FROM "work_event" e
-            WHERE e."workspace_id" = f."workspace_id" AND e."issue_id" = f."issue_id"
+            WHERE e."workspace_id" = f."workspace_id" AND e."issue_id" = f."issue_id" AND e."position" > f."seen"
           ) n
           WHERE f."workspace_id" = ${workspaceId}::uuid AND f."user_id" = ${userId}::uuid
-            AND n."position" > f."seen" AND n."by" <> f."user_id"
+            AND n."by" <> f."user_id"
             AND CASE n."kind" WHEN 'assigned' THEN n."to" = f."user_id"::text ELSE f."following" OR n."isMention" END
         ), newest AS (
           SELECT "issue_id" FROM fresh GROUP BY "issue_id" ORDER BY max("at") DESC, "issue_id" LIMIT ${limit}

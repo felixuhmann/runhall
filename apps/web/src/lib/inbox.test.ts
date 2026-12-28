@@ -143,7 +143,7 @@ describe("the news of issues", () => {
   });
 
   it("leave out what was seen, item by item, and nothing of other issues or threads", () => {
-    const seen = (shown: number) => withoutSeenIssues(mixed, { i1: { shown, confirmed: 0 } });
+    const seen = (through: number) => withoutSeenIssues(mixed, { i1: through });
     expect(seen(2)).toEqual({
       ...mixed,
       issues: [news(1, { ...comment, position: 3, at: late }), mixed.issues[1]],

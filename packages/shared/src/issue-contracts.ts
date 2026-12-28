@@ -1,8 +1,6 @@
 import { z } from "zod";
 import {
   author,
-  inboxNews,
-  inboxRequest,
   instant,
   lastEdit,
   pageTextInput,
@@ -195,34 +193,3 @@ export type FollowInput = z.infer<typeof followInput>;
 /** `through` is the newest news that the caller saw. Anything after it stays news. */
 export const readIssueInput = z.object({ through: z.int().min(0).max(2_147_483_647) });
 export type ReadIssueInput = z.infer<typeof readIssueInput>;
-
-const newsOfIssue = line.extend({ position: z.int() });
-const issueNewsItem = z.discriminatedUnion("kind", [
-  newsOfIssue.extend({
-    kind: z.literal("comment"),
-    /** How it begins, with names instead of IDs. */
-    text: z.string(),
-    /** Whether it names the caller. */
-    isMention: z.boolean(),
-  }),
-  /** The caller was assigned. */
-  newsOfIssue.extend({ kind: z.literal("assigned") }),
-  newsOfIssue.extend({ kind: z.literal("closed"), to: issueStatus }),
-]);
-export type IssueNewsItem = z.infer<typeof issueNewsItem>;
-/** What others did about one issue since the caller last saw it, newest first. */
-export const issueNews = z.object({
-  issue: z.object({ id, number: z.int(), title: z.string() }),
-  items: z.array(issueNewsItem).min(1),
-});
-export type IssueNews = z.infer<typeof issueNews>;
-
-export const inbox = z.object({
-  /** Oldest first. */
-  waiting: z.array(inboxRequest),
-  /** The newest `NEWS_LIMIT` threads. */
-  news: z.array(inboxNews),
-  /** The newest `NEWS_LIMIT` issues. */
-  issues: z.array(issueNews),
-});
-export type Inbox = z.infer<typeof inbox>;

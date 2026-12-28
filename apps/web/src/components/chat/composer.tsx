@@ -246,7 +246,7 @@ export function Composer({
             <AttachButton whyNot={whyNoFiles} onChoose={uploads.add} />
             {model}
             {audience}
-            {offer.skills.length > 0 ? <SlashButton onClick={skills.begin} /> : null}
+            {offer.skills.length > 0 ? <SlashButton onClick={() => skills.begin("/")} /> : null}
           </div>
           {isWorking ? (
             <ComposerPrimitive.Cancel asChild>

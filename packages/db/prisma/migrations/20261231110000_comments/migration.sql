@@ -12,6 +12,7 @@ CREATE TABLE "issue_comment" (
     "parent_id" UUID,
     "author_id" UUID NOT NULL,
     "body" TEXT,
+    "named" UUID[] NOT NULL,
     "position" INTEGER NOT NULL,
     "created_at" TIMESTAMPTZ(6) NOT NULL DEFAULT clock_timestamp(),
     "edited_at" TIMESTAMPTZ(3),

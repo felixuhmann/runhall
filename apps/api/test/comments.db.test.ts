@@ -334,6 +334,7 @@ describe("news", () => {
           id: randomUUID(),
           authorId: ana.id,
           body: "Two",
+          named: [],
           position: 2,
         },
       });
@@ -358,6 +359,20 @@ describe("news", () => {
     await expect(newsFor(jay, at)).resolves.toHaveLength(1);
     await erase(ana, at, other);
     await expect(newsFor(jay, at)).resolves.toEqual([]);
+  });
+
+  it("reaches whom a comment named when it was written, whatever its author changes", async () => {
+    const at = await start();
+    await follow(sam, at, false);
+    const id = await write(ana, at, `Paid, ${named(sam)}?`);
+    await edit(ana, at, id, `Paid today, ${named(jay)}?`);
+    await expect(newsFor(sam, at)).resolves.toEqual(["Ana mentioned: Paid today, @Jay?"]);
+    await expect(newsFor(jay, at)).resolves.toEqual(["Ana commented: Paid today, @Jay?"]);
+    await erase(ana, at, id);
+    await expect(newsFor(sam, at)).resolves.toEqual([]);
+    const plain = await write(ana, at, "Anyone?");
+    await edit(ana, at, plain, `Anyone, ${named(sam)}?`);
+    await expect(newsFor(sam, at)).resolves.toEqual([]);
   });
 
   it("leaves with an issue in Trash and comes back with it", async () => {

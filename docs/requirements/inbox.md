@@ -25,7 +25,7 @@ As a teammate, I want one inbox of agent questions, decisions, noteworthy result
 3. Updates to a request keep its position. A routine progress message or receipt creates no decision by itself. Include results the agent flags as worth reading, work that is paused, with its reason, and news of [issues](work.md). The count in the rail covers only what waits. Show the empty state and access to the brain only when neither requests nor notices remain.
 4. Open thread leads to the original request. A restricted agent, private thread or inaccessible citation cannot disclose content through the card, queue or history.
 5. A person can turn on browser notifications for new requests with a click. Each request notifies once while Runhall is open, not when they already look at it, and shows the agent and the workspace but nothing from the request.
-6. Whoever is assigned an issue or mentioned in a comment has it in News. Whoever follows the issue also hears of other comments and of closing. Nobody hears of what they did themselves. Creating an issue, being assigned, commenting and being mentioned begin to follow it, and Following ends that.
+6. Whoever is assigned an issue or mentioned in a comment has it in News. Whoever follows the issue also hears of other comments and of closing. Nobody hears of what they did themselves, and changing a comment is no news. Creating an issue, being assigned, commenting and being mentioned begin to follow it, and Following ends that.
 
 ## DEC-2 Steer the work
 

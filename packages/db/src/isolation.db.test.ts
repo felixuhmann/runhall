@@ -129,6 +129,7 @@ const issueComment = (workspaceId: string, issueId: string, authorId: string) =>
   id: randomUUID(),
   authorId,
   body: "Paid?" as string | null,
+  named: [],
   position: 1,
 });
 
@@ -1288,6 +1289,7 @@ describe("an issue", () => {
       (tx: Transaction) => tx.workEvent.updateMany({ data: { kind: "status" } }),
       (tx: Transaction) => tx.workEvent.deleteMany(),
       (tx: Transaction) => tx.issueComment.updateMany({ data: { position: 9 } }),
+      (tx: Transaction) => tx.issueComment.updateMany({ data: { named: [] } }),
       (tx: Transaction) => tx.issueComment.deleteMany(),
       (tx: Transaction) => tx.issueFollower.deleteMany(),
     ]) {

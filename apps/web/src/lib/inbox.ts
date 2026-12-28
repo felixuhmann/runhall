@@ -58,14 +58,14 @@ export const withoutSeen = ({ news, ...others }: Inbox, seen: Seen): Inbox => ({
   }),
 });
 
-/** Up to which news this person has seen an issue, by its ID: what they saw, and what the server knows. */
-export type SeenIssues = Record<string, { shown: number; confirmed: number }>;
+/** Up to which news this person has seen each issue, by its ID. */
+export type SeenIssues = Record<string, number>;
 
 /** The same for the news of issues. */
 export const withoutSeenIssues = ({ issues, ...others }: Inbox, seen: SeenIssues): Inbox => ({
   ...others,
   issues: issues.flatMap(({ issue, items }) => {
-    const fresh = items.filter(({ position }) => position > (seen[issue.id]?.shown ?? 0));
+    const fresh = items.filter(({ position }) => position > (seen[issue.id] ?? 0));
     return fresh.length > 0 ? [{ issue, items: fresh }] : [];
   }),
 });
