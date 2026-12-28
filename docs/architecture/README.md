@@ -38,6 +38,8 @@ Every screen is built from [shadcn](https://ui.shadcn.com) components in their d
 
 `Screen` in `apps/web/src/components/screen.tsx` draws the bar and the content column.
 
+Each form names what is not saved in it with a `LeaveGuard`. One `LeaveBlocker` above all screens holds back links, Back and closing the window. It saves what saves itself and asks once about the rest, also about what stands behind an open dialog. Closing a dialog asks only about its own words.
+
 ## Foundation
 
 The founder approved building this slice on 25 December 2026. It covers sign-in, workspaces, isolation, teammates, permissions and the application shell. The [decision record](../meetings/2026-12-25/decisions.md#foundation-slice) lists the choices still open for review.

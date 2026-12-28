@@ -3,7 +3,7 @@ import type { Issue } from "@company/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, ChevronUp, Link2, MoreHorizontal, Plus, Trash2 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { Suspense, lazy, useEffect, useMemo, useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
 import { Boundary } from "@/components/boundary";
@@ -43,7 +43,6 @@ import { CommentDrafts } from "@/lib/comments";
 import { issuePath, issuesPath, placeIn, startIn, viewName, viewOf } from "@/lib/issues";
 import type { IssueAddress, IssueStart } from "@/lib/issues";
 import { useKeys } from "@/lib/keys";
-import { allOf } from "@/lib/leaving";
 import { issueQuery, markIssueSeen, trashedIssuesQuery, useTrashIssue } from "@/lib/queries";
 import { LoadedScreen } from "@/routes/shell";
 
@@ -145,10 +144,6 @@ function IssueView({
     };
   }, [isUnsaved, onDraft]);
   const autosave = draft?.autosave;
-  const unsaved = useMemo(
-    () => allOf(autosave ? [autosave, comments.all] : [comments.all]),
-    [autosave, comments],
-  );
   const reading = (
     <>
       <p className="text-3xl font-semibold tracking-tight wrap-anywhere">{issue.title}</p>
@@ -173,7 +168,8 @@ function IssueView({
         </>
       }
     >
-      <LeaveGuard draft={unsaved} />
+      <LeaveGuard draft={comments.all} />
+      <LeaveGuard draft={autosave} />
       <SeeNews issue={issue} />
       <IssueLayout
         text={
