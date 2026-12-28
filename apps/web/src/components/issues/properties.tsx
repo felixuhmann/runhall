@@ -80,8 +80,7 @@ function useIsShown() {
 
 /**
  * Shows the choice while it is on its way. When someone else was faster it says so and shows what
- * they chose, or in a notice when its author is on another screen by then. It never sends a choice
- * again by itself.
+ * they chose, or in a notice when its author is on another screen by then.
  */
 function Property<Value>({
   label,

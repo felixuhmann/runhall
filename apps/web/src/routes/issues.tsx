@@ -74,12 +74,21 @@ function IssueView({ list }: { list: ShownIssues }) {
     }
   });
 
+  /** Afterwards only those of `issues` that were refused stay chosen. Some may need no edit. */
+  const change = async (issues: Array<IssueSummary>, edits: Array<IssueEdit>) => {
+    const refused = await edit(edits);
+    const kept = new Set(refused.map(({ issue }) => issue.id));
+    const done = new Set(issues.flatMap(({ id }) => (kept.has(id) ? [] : [id])));
+    setChosen((known) => new Set([...known].filter((id) => !done.has(id))));
+    return refused;
+  };
+
   const hasLeft = ({ key }: ArrangedGroup) =>
     address.group === "assignee" && key !== "none" && !members.some(({ userId }) => userId === key);
   const place = (issue: IssueSummary, from: string, to: ArrangedGroup, index: number) => {
     const input = moveIssue(address, issue, from, to, index);
     if (input) {
-      void edit([{ issue, input }]);
+      void change([issue], [{ issue, input }]);
     }
   };
   const drag = useDrag({
@@ -94,14 +103,6 @@ function IssueView({ list }: { list: ShownIssues }) {
     onDrop: place,
   });
 
-  /** Afterwards only those of `issues` that were refused stay chosen. Some may need no edit. */
-  const change = async (issues: Array<IssueSummary>, edits: Array<IssueEdit>) => {
-    const refused = await edit(edits);
-    const kept = new Set(refused.map(({ issue }) => issue.id));
-    const done = new Set(issues.flatMap(({ id }) => (kept.has(id) ? [] : [id])));
-    setChosen((known) => new Set([...known].filter((id) => !done.has(id))));
-    return refused;
-  };
   const toggle = ({ id }: IssueSummary) => {
     setChosen(
       new Set(chosen.has(id) ? [...chosen].filter((each) => each !== id) : [...chosen, id]),

@@ -26,7 +26,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import type { DataTag, QueryKey } from "@tanstack/react-query";
-import { call, codeOf, reasonOf, signIn, verifyEmail } from "./api.ts";
+import { call, codeOf, isUnanswered, reasonOf, signIn, verifyEmail } from "./api.ts";
 import { mergeResponse } from "./conversations.ts";
 import { withoutSeen, withoutSeenIssues } from "./inbox.ts";
 import type { Seen, SeenIssues } from "./inbox.ts";
@@ -247,17 +247,25 @@ const EDITS_AT_ONCE = 6;
 
 /**
  * Changes one issue or many, each alone. Gives back those that were refused and why, once every list
- * and screen shows how all of them stand. Whatever comes after waits for it.
+ * and screen shows how all of them stand. Whatever comes after waits for it. One that got no answer
+ * is sent once more, because a change that was saved already counts as saved.
  */
 export function useIssueEdits(workspaceId: string) {
   const client = useQueryClient();
   const mutationKey = [...workspaceKey(workspaceId), "issue-edits"];
   const send = async ({ issue: { number }, input }: IssueEdit): Promise<string | null> => {
     const target = { workspaceId, number: String(number) };
-    try {
-      await (input === "trash"
+    const attempt = () =>
+      input === "trash"
         ? call(endpoints.trashIssue, target, null)
-        : call(endpoints.changeIssue, target, input));
+        : call(endpoints.changeIssue, target, input);
+    try {
+      await attempt().catch((error: unknown) => {
+        if (isUnanswered(error)) {
+          return attempt();
+        }
+        throw error;
+      });
       return null;
     } catch (error) {
       const activity =
