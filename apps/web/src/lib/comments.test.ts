@@ -27,25 +27,35 @@ const sam = person("3", "Sam Lee", "sam@forma.example");
 const otherSam = person("4", "Sam Lee", "sam.lee@forma.example");
 const people = [ana, anaLee, sam, otherSam];
 
-const pickAt = (draft: CommentDraft, who: Mentionable, others: Array<Mentionable>) => {
-  const start = mentionAt(draft.text, draft.text.length)?.start ?? draft.text.length;
+const pickAt = (
+  draft: CommentDraft,
+  who: Mentionable,
+  others: Array<Mentionable>,
+  caret = draft.text.length,
+) => {
+  const start = mentionAt(draft.text, caret)?.start ?? caret;
   const words = wordsFor(who, others);
-  const text = `${draft.text.slice(0, start)}${words} `;
-  return rewrite(draft, text, text.length, { kind: who.kind, id: who.id, start, words });
+  const text = `${draft.text.slice(0, start)}${words} ${draft.text.slice(caret)}`;
+  const picked = { kind: who.kind, id: who.id, start, words };
+  return rewrite(draft, text, { start, end: caret }, start + words.length + 1, picked);
 };
 /** What the menu does: the words of `who` in place of what was typed at the end. */
 const pick = (draft: CommentDraft, who: Mentionable) => pickAt(draft, who, people);
+/** Puts `text` in the place of a part of the draft. */
+const put = (draft: CommentDraft, start: number, end: number, text: string) =>
+  rewrite(
+    draft,
+    draft.text.slice(0, start) + text + draft.text.slice(end),
+    { start, end },
+    start + text.length,
+  );
 const type = (draft: CommentDraft, text: string) =>
-  rewrite(draft, draft.text + text, draft.text.length + text.length);
+  put(draft, draft.text.length, draft.text.length, text);
 /** Puts `text` in the place of `old`, as someone who selects that and types. */
 const replace = (draft: CommentDraft, old: string, text: string, from = 0) => {
   const start = draft.text.indexOf(old, from);
   expect(start).toBeGreaterThanOrEqual(0);
-  return rewrite(
-    draft,
-    draft.text.slice(0, start) + text + draft.text.slice(start + old.length),
-    start + text.length,
-  );
+  return put(draft, start, start + old.length, text);
 };
 
 describe("an address in a comment", () => {
@@ -101,6 +111,9 @@ describe("a name after @", () => {
     ["At @ noon", 5, null],
     ["@ana\nnow", 8, null],
     ["@ana", 0, null],
+    ["cafe\u0301@ana", 9, null],
+    ["\u{10400}@ana", 6, null],
+    ["❤\uFE0F@ana", 6, { start: 2, query: "ana" }],
     ["no", 2, null],
   ])("in “%s”", (text, caret, typed) => {
     expect(mentionAt(text, caret)).toEqual(typed);
@@ -131,7 +144,7 @@ describe("a comment", () => {
     expect(toStored(both)).toBe(`<person:${sam.id}> <person:${otherSam.id}> `);
     expect(toStored(replace(both, first, ""))).toBe(`<person:${otherSam.id}> `);
     // Nothing of a name can go on after the bracket.
-    expect(toStored(replace(replace(both, first, ""), ") ", ")today."))).toBe(
+    expect(toStored(replace(replace(both, first, ""), " ", "today.", second.length - 1))).toBe(
       `<person:${otherSam.id}>today.`,
     );
   });
@@ -167,7 +180,31 @@ describe("a comment", () => {
       expect(toStored(replace(written, ` ${rest}`, ""))).toBe(`<person:${ana.id}>`);
     }
     // Nothing that belongs to a word may stand before it.
-    expect(toStored(rewrite(start, `support${start.text}`, 7))).toBe("support@Ana ");
+    expect(toStored(put(start, 0, 0, "support"))).toBe("support@Ana ");
+  });
+
+  it("names only the last of two that were picked in one place", () => {
+    // Back to the end of the first name, and another one from the menu.
+    const changed = pickAt(pick(newDraft(), ana), anaLee, people, "@Ana".length);
+    expect(changed.text).toBe("@Ana Lee  ");
+    expect(toStored(changed)).toBe(`<person:${anaLee.id}>  `);
+  });
+
+  it("names nobody in what was replaced, also when the new words begin or end like it", () => {
+    const both = pick(type(pick(newDraft(), ana), "and @"), sam);
+    for (const text of ["@Ana.example is old", "@Ana", "Ask @Sam Lee (sam@forma.example) "]) {
+      expect(toStored(put(both, 0, both.text.length, text))).toBe(text);
+    }
+  });
+
+  it("names nobody behind or before a letter of two characters", () => {
+    const start = pick(newDraft(), ana);
+    for (const letter of ["e\u0301", "\u{10400}"]) {
+      expect(toStored(put(start, 0, 0, letter))).toBe(`${letter}@Ana `);
+      expect(toStored(put(start, 4, 4, letter))).toBe(`@Ana${letter} `);
+    }
+    expect(toStored(put(start, 4, 4, "\u0301"))).toBe("@Ana\u0301 ");
+    expect(toStored(put(start, 0, 0, "❤\uFE0F"))).toBe(`❤\uFE0F<person:${ana.id}> `);
   });
 
   it("is another one as soon as its words change", () => {
@@ -186,6 +223,117 @@ describe("a comment", () => {
     expect(typed.text).toBe("@Sam Lee (sam@forma.example), ask @Anna or @Sam Lee.");
     expect(toStored(typed)).toBe(body);
   });
+});
+
+/** The same numbers in every run. */
+function dice(seed: number) {
+  let last = seed;
+  return <Item>(list: ReadonlyArray<Item>) => {
+    last = (last * 48_271) % 2_147_483_647;
+    return list[last % list.length]!;
+  };
+}
+
+/** Whether `words` stand at `start` as whole characters with no letter beside them, as a reader sees it. */
+function standsAlone(text: string, start: number, words: string) {
+  const end = start + words.length;
+  const seen = [...new Intl.Segmenter("en").segment(text)];
+  const places = [...seen.map(({ index }) => index), text.length];
+  const isWord = (at: number) => /^[\p{L}\p{N}_]/u.test(seen[at]?.segment ?? "");
+  const [first, next] = [places.indexOf(start), places.indexOf(end)];
+  return first !== -1 && next !== -1 && !isWord(first - 1) && !(isWord(next - 1) && isWord(next));
+}
+
+it("keeps a mention through thousands of changes only while nobody touches it", () => {
+  const roll = dice(20_261_228);
+  const everyone = [...people, person("5", "Jose\u0301", "jose@forma.example")];
+  const written = [
+    "",
+    " ",
+    "x",
+    ".",
+    "@",
+    "@a",
+    " @sam",
+    "e\u0301",
+    "\u0301",
+    "\u{10400}",
+    "❤\uFE0F",
+  ];
+  const pasted = ["@Ana", "@Ana.example ", " @Ana Lee", "@Jose\u0301 ", "support@Ana"];
+  let draft = newDraft();
+  /** Whose each character is: the mention it was picked with, or nobody’s. */
+  let owners: Array<CommentDraft["mentions"][number] | null> = [];
+  let survived = 0;
+  for (let step = 1; step <= 5000; step += 1) {
+    const { text, mentions } = draft;
+    // Nobody can stand between the two halves of a character.
+    const places = [0];
+    for (const character of text) {
+      places.push(places.at(-1)! + character.length);
+    }
+    const edges = mentions.flatMap(({ start, words }) => [start, start + words.length]);
+    const place = () => roll([places, edges.length > 0 ? edges : places].map(roll));
+    const [caret, other] = [place(), place()];
+    const typed = mentionAt(text, caret);
+    let selected = { start: caret, end: caret };
+    let { start, end } = selected;
+    let words = roll([written, pasted].map(roll));
+    let picked: CommentDraft["mentions"][number] | undefined;
+    const action =
+      text.length > 90 ? "replace" : roll(["type", "replace", "delete", "pick", "pick", "pick"]);
+    if (action === "replace") {
+      [start, end] = [Math.min(caret, other), Math.max(caret, other)];
+      selected = { start, end };
+    } else if (action === "delete") {
+      // Backspace or Delete, with nothing selected.
+      const at = places.indexOf(caret);
+      [start, end] = roll([
+        [places[at - 1] ?? 0, caret],
+        [caret, places[at + 1] ?? caret],
+      ] as const);
+      words = "";
+    } else if (action === "pick" && typed) {
+      const who = roll(everyone);
+      picked = { kind: who.kind, id: who.id, start: typed.start, words: wordsFor(who, everyone) };
+      start = typed.start;
+      selected = { start, end };
+      words = `${picked.words} `;
+    }
+    // The box says nothing when its text stays the same.
+    if (words === text.slice(start, end)) {
+      continue;
+    }
+    const changed = text.slice(0, start) + words + text.slice(end);
+    draft = rewrite(draft, changed, selected, start + words.length, picked);
+
+    const [first, last] = [start, start + (picked?.words.length ?? 0)];
+    owners = [
+      ...owners.slice(0, start),
+      ...Array.from(words.split(""), () => null),
+      ...owners.slice(end),
+    ].map((owner, at) => (picked && at >= first && at < last ? picked : owner));
+    const expected: CommentDraft["mentions"] = [];
+    for (const mention of new Set(owners)) {
+      const at = owners.indexOf(mention);
+      const length = mention?.words.length ?? 0;
+      if (
+        mention &&
+        owners.slice(at, at + length).every((owner) => owner === mention) &&
+        standsAlone(draft.text, at, mention.words)
+      ) {
+        expected.push({ ...mention, start: at });
+      } else {
+        owners = owners.map((owner) => (owner === mention ? null : owner));
+      }
+    }
+    expect(
+      draft.mentions.toSorted((one, other) => one.start - other.start),
+      `change ${step}, from ${JSON.stringify(text)} to ${JSON.stringify(draft.text)}`,
+    ).toEqual(expected);
+    survived += expected.length;
+  }
+  expect(survived).toBeGreaterThan(1000);
 });
 
 const member = (digit: string, name: string) => ({

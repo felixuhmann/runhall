@@ -264,6 +264,67 @@ test("a comment reaches exactly the agents that were picked and still stand in i
   await expect(mira.getByText("Look at")).not.toContainText("<issue:1>");
 });
 
+test("nobody works on a comment that replaced the name of the agent", async ({
+  solo: { page, workspace },
+}) => {
+  await agent(page, workspace, "Research", "public", "works");
+  const operations = await agent(page, workspace, "Research Ops", "public", "works");
+  const path = await addIssue(page, workspace, { title: "Offer" });
+  await page.goto(path);
+  const target = { workspaceId: workspaceIn(workspace), number: numberOf(path) };
+  /** Sends the comment and says what was saved. */
+  const send = async () => {
+    const before = await page.getByRole("article").count();
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await expect(page.getByRole("article")).toHaveCount(before + 1);
+    const { activity } = await callApi(page, endpoints.issue, target, null);
+    return activity.flatMap((line) => (line.kind === "comment" ? [line.body] : [])).at(-1);
+  };
+  const pickResearch = async () => {
+    await box(page).focus();
+    await page.keyboard.type("@rese");
+    await expect(options(page)).toHaveCount(2);
+    await page.keyboard.press("Enter");
+    await expect(box(page)).toHaveValue("@Research ");
+  };
+
+  // Pasting over everything, with words that begin with the same name.
+  const old = "@Research.example is the old address.";
+  await box(page).fill(old);
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("ControlOrMeta+x");
+  await pickResearch();
+  await page.keyboard.type("check the list");
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("ControlOrMeta+v");
+  await expect(box(page)).toHaveValue(old);
+  expect(await send()).toBe(old);
+
+  // An accent that is a character of its own makes an address of it.
+  await pickResearch();
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.type(".example");
+  await box(page).evaluate((input: HTMLTextAreaElement) => {
+    input.setSelectionRange(0, 0);
+  });
+  await page.keyboard.insertText("cafe\u0301");
+  expect((await send())?.trim()).toBe("cafe\u0301@Research.example");
+  await expect(threads(page)).toHaveCount(0);
+
+  // Another name in the place of the first one.
+  await pickResearch();
+  await page.keyboard.press("ArrowLeft");
+  await expect(options(page)).toHaveCount(2);
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(box(page)).toHaveValue("@Research Ops ");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.type("check the dates");
+  expect(await send()).toBe(`<agent:${operations}> check the dates`);
+  await expect(threads(page).getByRole("link")).toHaveCount(1);
+  await expect(threads(page)).toContainText("Research Ops");
+});
+
 test("an agent does not start on a text that is not saved", async ({
   solo: { page, workspace },
 }) => {

@@ -103,6 +103,19 @@ export function CommentBox({
       input.current?.setSelectionRange(input.current.value.length, input.current.value.length);
     }
   }, [isFocused]);
+  /** What was selected before the last change, which the change itself does not say. */
+  const selected = useRef({ start: 0, end: 0 });
+  useEffect(() => {
+    const box = input.current;
+    const remember = () => {
+      if (box) {
+        selected.current = { start: box.selectionStart, end: box.selectionEnd };
+      }
+    };
+    // `onBeforeInput` of React does not come when something is deleted.
+    box?.addEventListener("beforeinput", remember);
+    return () => box?.removeEventListener("beforeinput", remember);
+  }, []);
   const [isSavingText, setIsSavingText] = useState(false);
   const isPending = isSavingText || save.isPending;
   const submit = async () => {
@@ -160,7 +173,8 @@ export function CommentBox({
           readOnly={isPending}
           onChange={(event) => {
             inputProps.onChange(event);
-            write(rewrite(draft, event.target.value, event.target.selectionStart));
+            const { value, selectionStart } = event.target;
+            write(rewrite(draft, value, selected.current, selectionStart));
           }}
           onKeyDown={(event) => {
             if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
@@ -236,9 +250,10 @@ function useMentionMenu(
         </span>
       </span>
     ),
-    onWrite: (text, { start, end }, one) => {
+    onWrite: (text, replaced, caret, one) => {
+      const { start } = replaced;
       const picked = one && { kind: one.kind, id: one.id, start, words: wordsFor(one, all) };
-      write(rewrite(draft, text, end, picked));
+      write(rewrite(draft, text, replaced, caret, picked));
     },
   });
 }

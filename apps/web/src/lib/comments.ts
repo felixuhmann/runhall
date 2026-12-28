@@ -16,6 +16,11 @@ interface Mention extends Pick<Named, "kind" | "id"> {
   start: number;
   words: string;
 }
+/** A part of a text, up to before `end`. */
+export interface Range {
+  start: number;
+  end: number;
+}
 export interface CommentText {
   text: string;
   mentions: Array<Mention>;
@@ -30,13 +35,19 @@ export interface CommentDraft extends CommentText {
 
 export const newDraft = (): CommentDraft => ({ id: crypto.randomUUID(), text: "", mentions: [] });
 
-const inWord = /[\p{L}\p{N}_]/u;
+/** An accent can be a character of its own behind its letter. */
+const endsInWord = /[\p{L}\p{N}_]\p{M}*$/u;
 
 /** The name that someone types after `@`, or null while they write something else. */
 export function mentionAt(text: string, caret: number) {
   const start = text.lastIndexOf("@", caret - 1);
   const query = text.slice(start + 1, caret);
-  if (caret === 0 || start === -1 || inWord.test(text[start - 1] ?? "") || /^\s|\n/u.test(query)) {
+  if (
+    caret === 0 ||
+    start === -1 ||
+    endsInWord.test(text.slice(0, start)) ||
+    /^\s|\n/u.test(query)
+  ) {
     return null;
   }
   return { start, query };
@@ -90,8 +101,8 @@ export const wordsFor = ({ id, name, note }: Mentionable, others: Array<Named>) 
 
 /** Whether a mention stands there by itself. A letter goes on with a name, and not with a note. */
 function stands(text: string, { start, words }: Mention) {
-  const [before = "", next = ""] = [text[start - 1], text[start + words.length]];
-  return !inWord.test(before) && !(inWord.test(words.slice(-1)) && inWord.test(next));
+  const goesOn = endsInWord.test(words) ? /^[\p{L}\p{N}\p{M}_]/u : /^\p{M}/u;
+  return !endsInWord.test(text.slice(0, start)) && !goesOn.test(text.slice(start + words.length));
 }
 
 /** How many characters are the same from the start on, or from the end back. */
@@ -108,13 +119,15 @@ function shared(one: string, other: string, isFromEnd: boolean) {
 }
 
 /**
- * The draft after one change to its text that ended at `caret`, with `picked` if someone was just
- * picked. A mention moves with the words around it. Once something in it changes it is only words,
+ * The draft after one change to its text, with `picked` if someone was just picked. The change took
+ * the place of `replaced` in the old text, which is empty if nothing was selected, and ended at
+ * `caret`. A mention moves with the words around it. Once something in it changes it is only words,
  * also when the same words stand elsewhere or come back.
  */
 export function rewrite(
   { text: before, mentions }: CommentText,
   text: string,
+  replaced: Range,
   caret: number,
   picked?: Mention,
 ): CommentDraft {
@@ -126,7 +139,12 @@ export function rewrite(
     false,
   );
   const kept = mentions.flatMap((mention) => {
-    if (mention.start + mention.words.length <= same) {
+    const end = mention.start + mention.words.length;
+    // New words can begin or end like those they replace, and then the texts alone look unchanged.
+    if (Math.max(mention.start, replaced.start) < Math.min(end, replaced.end)) {
+      return [];
+    }
+    if (end <= same) {
       return [mention];
     }
     return mention.start >= before.length - after
