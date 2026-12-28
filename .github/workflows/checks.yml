@@ -26,7 +26,7 @@ jobs:
     name: Database and API
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    # Each part takes every fourth file of the tests.
+    # Each part takes every fourth file. The crash tests take long for their size and have their own job.
     strategy:
       fail-fast: false
       matrix:
@@ -41,7 +41,22 @@ jobs:
           path: ~/.cache/runhall
           key: search-model-${{ hashFiles('scripts/search-model.mjs') }}
       - run: pnpm run stack
-      - run: pnpm run test:db --shard=${{ matrix.part }}/4
+      - run: pnpm run test:db --exclude '**/*crashes.db.test.ts' --shard=${{ matrix.part }}/4
+  crashes:
+    name: Crashes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/runhall
+          key: search-model-${{ hashFiles('scripts/search-model.mjs') }}
+      - run: pnpm run stack
+      - run: pnpm run test:db crashes.db
   browser:
     name: Browser journeys
     runs-on: ubuntu-24.04
