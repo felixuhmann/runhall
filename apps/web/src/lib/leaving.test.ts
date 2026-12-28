@@ -94,6 +94,19 @@ it("keeps the place of a draft that comes later, and the question when a dialog 
   expect(asking()).toBeUndefined();
 });
 
+it("stays when a form is sent while the text behind it saves", async () => {
+  const [leave, stay] = [vi.fn(), vi.fn()];
+  const form = formDraft();
+  form.set(true, "An issue");
+  guardDraft("text", draft(""));
+  guardDraft("dialog", form);
+  askToLeave(leave, stay);
+  form.setSaving(true);
+  await answered();
+  expect(asking()).toBeUndefined();
+  expect([leave.mock.calls, stay.mock.calls]).toEqual([[], [[]]]);
+});
+
 it("stays without a question while a form is on its way", async () => {
   const [leave, stay] = [vi.fn(), vi.fn()];
   const form = formDraft();

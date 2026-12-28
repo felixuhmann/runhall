@@ -79,6 +79,11 @@ async function saveOrAsk(these: Array<Draft>, { leave, stay }: Question) {
     return;
   }
   const saved = await Promise.all(these.map((draft) => draft.flush()));
+  // Someone can send a form while the text behind it saves.
+  if (these.some((draft) => draft.isSaving())) {
+    stay();
+    return;
+  }
   if (saved.every(Boolean) || drafts.size === 0) {
     leave();
     return;

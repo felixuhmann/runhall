@@ -575,6 +575,22 @@ test("work inside a project stays in it", async ({ team: { mira, workspace } }) 
   await expect(progress(mira)).toContainText("0 of 1 issue");
 });
 
+test("a new issue waits for the list, so it keeps the project it was started in", async ({
+  solo: { page, workspace },
+}) => {
+  const { id } = await addProject(page, workspace);
+  const list = await delayAnswer(page, "POST", "**/issues/list");
+  await page.goto(`${workspace}/projects/${id}/issues`);
+  await list.arrived;
+  await button(page, "New issue").click();
+  await expect(dialog(page)).toHaveCount(0);
+  list.release();
+  await expect(button(page, "Project: Mobile launch")).toBeVisible();
+  await dialog(page).getByLabel("Title").fill("Sign in");
+  await page.keyboard.press("Enter");
+  await expect(numbers(page)).toHaveCount(1);
+});
+
 test("an agent creates a project for everyone, and the thread and the search lead to it", async ({
   team: { mira, ana, workspace },
 }) => {

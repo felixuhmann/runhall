@@ -985,6 +985,34 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
       { workspaceId: place, number: String(number) },
       { id: randomUUID(), parentId: null, body: "Paid?" },
     );
+    const plan = {
+      name: "Pay everyone",
+      summary: null,
+      leadId: null,
+      status: "in_progress" as const,
+      startOn: null,
+      targetOn: null,
+    };
+    const { id: projectId } = await owner.ask(
+      endpoints.createProject,
+      { workspaceId: place },
+      { ...plan, id: randomUUID() },
+    );
+    const { id: objectiveId } = await owner.ask(
+      endpoints.createObjective,
+      { workspaceId: place },
+      { ...plan, id: randomUUID() },
+    );
+    await owner.ask(
+      endpoints.changeObjective,
+      { workspaceId: place, objectiveId },
+      { property: "project", projectId, isServed: true },
+    );
+    await owner.ask(
+      endpoints.postProjectUpdate,
+      { workspaceId: place, projectId },
+      { id: randomUUID(), health: "at_risk", body: "We wait." },
+    );
     await owner.ask(
       endpoints.allowDevice,
       { workspaceId: place },
