@@ -100,6 +100,10 @@ describe("a comment", () => {
     expect(toStored(both)).toBe(`<person:${sam.userId}> <person:${otherSam.userId}> `);
     expect(toStored(rewrite(both, second))).toBe(`<person:${otherSam.userId}> `);
     expect(toStored(rewrite(both, "Ask @Sam Lee"))).toBe("Ask @Sam Lee");
+    // Nothing of a name can go on after the bracket.
+    expect(toStored(rewrite(both, second.trim() + "today."))).toBe(
+      `<person:${otherSam.userId}>today.`,
+    );
   });
 
   it("names nobody who was not picked or whose name was gone in between", () => {
@@ -110,12 +114,12 @@ describe("a comment", () => {
     expect(toStored(rewrite(changed, "@Ana"))).toBe("@Ana");
   });
 
-  it("is another one once its box was emptied, and the same for every other change", () => {
-    const draft = type(newDraft(), "One");
-    expect(type(draft, " more").id).toBe(draft.id);
-    const emptied = rewrite(draft, " ");
-    expect(emptied.text).toBe(" ");
-    expect(emptied.id).not.toBe(draft.id);
+  it("is another one as soon as its words change", () => {
+    const draft = pick(newDraft(), ana);
+    const ids = [draft, type(draft, "!"), rewrite(draft, "Other"), rewrite(draft, "")].map(
+      ({ id }) => id,
+    );
+    expect(new Set(ids).size).toBe(4);
   });
 
   it("comes back as it was written, with the names people have now", () => {

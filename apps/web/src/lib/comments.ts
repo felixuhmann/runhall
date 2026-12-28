@@ -21,7 +21,10 @@ export interface CommentText {
   text: string;
   mentions: Array<Mention>;
 }
-/** A comment that is not sent yet. `id` is the same for every try, so that they make one comment. */
+/**
+ * A comment that is not sent yet. `id` belongs to exactly these words: sending them again makes no
+ * second comment, and other words never change one that arrived without an answer.
+ */
 export interface CommentDraft extends CommentText {
   id: string;
 }
@@ -55,6 +58,9 @@ export const wordsFor = ({ userId, name, email }: Member, people: Array<Named>) 
     ? `@${name} (${email})`
     : `@${name}`;
 
+/** Whether these words end before `next`. A letter goes on with a name, and not with an email. */
+const isWhole = (words: string, next = "") => !inWord.test(words.slice(-1)) || !inWord.test(next);
+
 /** Where someone is mentioned. The longest words come first, because others can begin them. */
 function placesOf({ text, mentions }: CommentText) {
   const longest = mentions.toSorted((one, other) => other.words.length - one.words.length);
@@ -63,7 +69,7 @@ function placesOf({ text, mentions }: CommentText) {
   while (start !== -1) {
     const from = start;
     const mention = longest.find(
-      ({ words }) => text.startsWith(words, from) && !inWord.test(text[from + words.length] ?? ""),
+      ({ words }) => text.startsWith(words, from) && isWhole(words, text[from + words.length]),
     );
     const end = from + (mention?.words.length ?? 1);
     if (mention) {
@@ -76,16 +82,12 @@ function placesOf({ text, mentions }: CommentText) {
 
 /**
  * The draft with other text, and with `picked` if someone was just picked. Whoever no longer stands
- * in the text is not mentioned from then on, also when their name comes back. An emptied draft is
- * another comment, so that it never changes one that arrived without an answer.
+ * in the text is not mentioned from then on, also when their name comes back.
  */
-export function rewrite(draft: CommentDraft, text: string, picked?: Mention): CommentDraft {
-  if (!text.trim()) {
-    return { ...newDraft(), text };
-  }
+export function rewrite(draft: CommentText, text: string, picked?: Mention): CommentDraft {
   const mentions = picked ? [...draft.mentions, picked] : draft.mentions;
   const standing = new Set(placesOf({ text, mentions }).map(({ mention }) => mention));
-  return { ...draft, text, mentions: [...standing] };
+  return { ...newDraft(), text, mentions: [...standing] };
 }
 
 /** What is saved, with `<person:ID>` for whoever is mentioned. */

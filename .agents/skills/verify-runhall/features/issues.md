@@ -65,6 +65,7 @@ set_property() { # person, property, choice
 ## Gotchas
 
 - Changing a comment tells nobody, also when it mentions someone new. Whoever it named at first keeps their news, also when their name is taken out.
+- After a lost answer, the same words make one comment and changed words make another one.
 - An agent that writes `@Ana` when two members are called that gets a refusal, and nothing is saved.
 - Of two teammates with one name, the box writes both with their email, and the comment shows only the name.
 - A comment that is not sent stays when the issue goes to Trash, with `Restore FOR-1` above it, as for unsaved words in the text.

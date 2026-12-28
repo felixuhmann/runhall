@@ -20,6 +20,8 @@ const item = (position: number) => ({
 let known: number;
 /** One for each position that was sent and has no answer yet. */
 let answers: Map<number, (works: boolean) => void>;
+/** Every position that was sent. */
+let sent: Array<number>;
 let client: QueryClient;
 let close: () => void;
 
@@ -31,12 +33,14 @@ const listed = (): Inbox => {
 beforeEach(async () => {
   known = 0;
   answers = new Map();
+  sent = [];
   client = new QueryClient();
   vi.stubGlobal("fetch", (url: string, { body }: RequestInit) => {
     if (url.endsWith(fillPath(endpoints.inbox.path, { workspaceId }))) {
       return Promise.resolve(Response.json(listed()));
     }
     const { through } = endpoints.readIssueNews.input.parse(JSON.parse(String(body)));
+    sent.push(through);
     return new Promise<Response>((resolve, reject) => {
       answers.set(through, (works) => {
         if (works) {
@@ -80,6 +84,21 @@ describe("seeing the news of an issue", () => {
     expect(shown()).toEqual([]);
     answers.get(2)?.(true);
     await newer;
+    expect(shown()).toEqual([]);
+  });
+
+  it("sends a position once, and again only after it failed", async () => {
+    const first = see(2);
+    await Promise.all([see(2), see(1)]);
+    expect(sent).toEqual([2]);
+    answers.get(2)?.(false);
+    await expect(first).rejects.toThrow();
+    const second = see(2);
+    expect(sent).toEqual([2, 2]);
+    answers.get(2)?.(true);
+    await second;
+    await see(2);
+    expect(sent).toEqual([2, 2]);
     expect(shown()).toEqual([]);
   });
 

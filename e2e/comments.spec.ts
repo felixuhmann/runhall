@@ -210,13 +210,10 @@ test("words that are not sent survive errors, other people and Trash", async ({
   await button(ana, "Comment").click();
   await expect(ana.getByRole("alert")).toBeVisible();
   await expect(box(ana)).toHaveValue("Let me look.");
-  await box(ana).press("End");
-  await ana.keyboard.type(" Soon.");
   await box(ana).press("ControlOrMeta+Enter");
   await expect(box(ana)).toHaveValue("");
   await expect(ana.getByRole("alert")).toHaveCount(0);
   await expect(ana.getByRole("article").filter({ hasText: "Let me look." })).toHaveCount(1);
-  await expect(comment(ana, "Let me look. Soon.")).toBeVisible();
 
   // The comment above the box goes, and then the whole issue.
   await callApi(mira, endpoints.deleteComment, { ...target, commentId }, null);
@@ -237,7 +234,7 @@ test("words that are not sent survive errors, other people and Trash", async ({
   await expect(heading(ana, "FOR-1 is in Trash")).toBeVisible();
 });
 
-test("a box that was emptied begins another comment", async ({
+test("changed words are another comment, also after a lost answer", async ({
   team: { mira, ana, workspace },
 }) => {
   const { path, say } = await seed(mira, workspace);
@@ -253,13 +250,47 @@ test("a box that was emptied begins another comment", async ({
     await box(ana, name).fill(`${action} one.`);
     await box(ana, name).press("ControlOrMeta+Enter");
     await expect(ana.getByRole("alert")).toBeVisible();
-    await box(ana, name).fill("");
-    await box(ana, name).fill(`${action} two.`);
+    await box(ana, name).press("ControlOrMeta+a");
+    await ana.keyboard.type(`${action} two, @mi`);
+    await ana.keyboard.press("Enter");
     await box(ana, name).press("ControlOrMeta+Enter");
-    await expect(comment(ana, `${action} two.`)).toBeVisible();
+    await expect(comment(ana, `${action} two, @Mira Klein`)).toBeVisible();
     await expect(comment(ana, `${action} one.`)).toBeVisible();
   }
   await expect(ana.getByText("Edited")).toHaveCount(0);
+  await mira.goto(workspace + "/inbox");
+  await expect(list(mira, "What happened").getByRole("listitem")).toContainText([
+    "Ana Rivera mentioned you",
+    "Ana Rivera commented",
+    "Ana Rivera mentioned you",
+    "Ana Rivera commented",
+  ]);
+});
+
+test("Edit says why it cannot begin without the list of teammates", async ({
+  solo: { page, workspace },
+}) => {
+  const { path, say } = await seed(page, workspace);
+  await say(page, "Paid.");
+  let requests = 0;
+  await page.route("**/people", async (route) => {
+    requests += 1;
+    await route.abort();
+  });
+  await page.goto(path);
+  await choose(page, "Actions for your comment", "Edit");
+  const editing = page.getByRole("article");
+  await expect(editing.getByRole("alert")).toBeVisible();
+  const before = requests;
+  await editing.getByRole("button", { name: "Cancel" }).click();
+  await expect(comment(page, "Paid.")).toBeVisible();
+  expect(requests).toBe(before);
+  await choose(page, "Actions for your comment", "Edit");
+  await expect(editing.getByRole("alert")).toBeVisible();
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await editing.getByRole("button", { name: "Try again" }).click();
+  await expect(box(page, "Your comment")).toHaveValue("Paid.");
+  await expect(box(page, "Your comment")).toBeFocused();
 });
 
 test("with only the keyboard, Edit leads into the box of that comment", async ({
