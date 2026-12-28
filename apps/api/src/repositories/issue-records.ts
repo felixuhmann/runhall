@@ -27,6 +27,9 @@ interface Properties {
   dueOn: string | null;
 }
 
+/** The project it belongs to, and one of the milestones there. */
+type Assignment = { projectId: string; milestoneId: string | null } | null;
+
 interface Text {
   title: string;
   body: string;
@@ -34,6 +37,8 @@ interface Text {
 
 interface SummaryRow extends Omit<Properties, "assigneeId"> {
   labelIds: Array<string>;
+  /** Null while the project is in Trash, although the row keeps both. */
+  assignment: Assignment;
   position: string | null;
   id: string;
   number: number;
@@ -88,12 +93,16 @@ const summary = Prisma.sql`${short}, i."priority"::text AS "priority", i."agent_
   ) AS "pointsTo", ARRAY(
     SELECT il."label_id"::text FROM "issue_label" il
     WHERE il."workspace_id" = i."workspace_id" AND il."issue_id" = i."id" ORDER BY 1
-  ) AS "labelIds"`;
+  ) AS "labelIds", CASE WHEN project."id" IS NOT NULL THEN json_build_object(
+    'projectId', i."project_id", 'milestoneId', i."milestone_id"
+  ) END AS "assignment"`;
 const current = Prisma.sql`
   "issue" i
   JOIN "issue_revision" r
     ON r."workspace_id" = i."workspace_id" AND r."issue_id" = i."id" AND r."number" = i."revision"
-  LEFT JOIN "user" person ON person."id" = i."assignee_id"`;
+  LEFT JOIN "user" person ON person."id" = i."assignee_id"
+  LEFT JOIN "project" ON project."workspace_id" = i."workspace_id" AND project."id" = i."project_id"
+    AND project."trashed_at" IS NULL`;
 
 const asAgent = Prisma.sql`
   json_build_object('id', agent."id", 'name', agent."name", 'face', agent."face")`;
@@ -280,7 +289,8 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
         assigneeId,
         dueOn,
         labelIds,
-      }: { id: string; labelIds: Array<string> } & Text & Properties,
+        assignment,
+      }: { id: string; labelIds: Array<string>; assignment: Assignment } & Text & Properties,
     ) => {
       const { last: number } = await tx.issueCounter.upsert({
         where: { workspaceId },
@@ -297,6 +307,7 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
           priority,
           assigneeId,
           dueOn: dueOn && new Date(dueOn),
+          ...assignment,
         },
       });
       await tx.issueRevision.createMany({
@@ -333,13 +344,26 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
       await tx.issueRevision.deleteMany({ where: { workspaceId, issueId, number } });
     },
 
+    /**
+     * Without an assignment the row keeps the one it has. The project can be in Trash, and nobody
+     * would know that it is lost.
+     */
     change: async (
       id: string,
-      { dueOn, ...values }: Properties & Pick<SummaryRow, "agentId" | "position">,
+      {
+        dueOn,
+        assignment,
+        ...values
+      }: Properties & Pick<SummaryRow, "agentId" | "position"> & { assignment?: Assignment },
     ) => {
       await tx.issue.updateMany({
         where: { workspaceId, id },
-        data: { ...values, dueOn: dueOn && new Date(dueOn) },
+        data: {
+          ...values,
+          dueOn: dueOn && new Date(dueOn),
+          ...(assignment === null && { projectId: null, milestoneId: null }),
+          ...assignment,
+        },
       });
     },
 

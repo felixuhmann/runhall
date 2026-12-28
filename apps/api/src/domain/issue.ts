@@ -6,6 +6,7 @@ import {
   issueStatus,
   label,
   mentionedIn,
+  placement,
   uuid,
 } from "@company/shared";
 import type { IssueActivity, IssueComment, IssueSide } from "@company/shared";
@@ -58,7 +59,8 @@ export function relationAt(number: number, side: IssueSide, other: number): Rela
 export const sideAt = (number: number, { source, kind }: Relation): IssueSide =>
   SIDES[kind][source === number ? 0 : 1];
 
-const change = <Value extends z.ZodType>(value: Value) => z.object({ from: value, to: value });
+export const change = <Value extends z.ZodType>(value: Value) =>
+  z.object({ from: value, to: value });
 /** What is kept of a change. Titles and texts have versions, and the first one says who began. */
 export const workEvent = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("status"), detail: change(issueStatus) }),
@@ -68,6 +70,8 @@ export const workEvent = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("due"), detail: change(day.nullable()) }),
   /** The label as it was then, because it can get another name or go. */
   z.object({ kind: z.literal("label"), detail: z.object({ label, added: z.boolean() }) }),
+  /** The project and the milestone as they were then. */
+  z.object({ kind: z.literal("project"), detail: change(placement) }),
   z.object({ kind: z.literal("assignee_left"), detail: z.object({ userId: uuid }) }),
   z.object({
     kind: z.literal("relation"),
@@ -137,6 +141,8 @@ function ofEvent(
     case "due":
       return { kind, ...signed, ...detail };
     case "label":
+      return { kind, ...signed, ...detail };
+    case "project":
       return { kind, ...signed, ...detail };
     case "relation":
       return { kind, ...signed, ...detail };

@@ -122,6 +122,15 @@ import {
   transferOwnership,
 } from "../services/people.ts";
 import {
+  changeProject,
+  createProject,
+  listProjects,
+  listTrashedProjects,
+  readProject,
+  restoreProject,
+  trashProject,
+} from "../services/projects.ts";
+import {
   answerDraft,
   cancelRecording,
   discardRecording,
@@ -490,6 +499,23 @@ export function registerRoutes(
   signedIn(endpoints.readIssueNews, (actor, { input, params }) =>
     readIssueNews(runtime, actor, issueIn(params), input),
   );
+
+  signedIn(endpoints.projects, (actor, { params }) =>
+    listProjects(runtime, actor, params.workspaceId),
+  );
+  signedIn(endpoints.createProject, (actor, { input, params }) =>
+    createProject(runtime, actor, params.workspaceId, input),
+  );
+  // Ahead of the project, whose path fits it too.
+  signedIn(endpoints.trashedProjects, (actor, { params }) =>
+    listTrashedProjects(runtime, actor, params.workspaceId),
+  );
+  signedIn(endpoints.project, (actor, { params }) => readProject(runtime, actor, params));
+  signedIn(endpoints.changeProject, (actor, { input, params }) =>
+    changeProject(runtime, actor, params, input),
+  );
+  signedIn(endpoints.trashProject, (actor, { params }) => trashProject(runtime, actor, params));
+  signedIn(endpoints.restoreProject, (actor, { params }) => restoreProject(runtime, actor, params));
 
   signedIn(endpoints.pages, (actor, { params }) => listPages(runtime, actor, params.workspaceId));
   signedIn(endpoints.createPage, (actor, { input, params }) =>

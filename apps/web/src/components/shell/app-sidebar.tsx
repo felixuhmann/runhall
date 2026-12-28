@@ -5,6 +5,7 @@ import {
   Blocks,
   BookOpen,
   Bot,
+  Box,
   ChartColumn,
   Check,
   CircleDot,
@@ -32,6 +33,7 @@ import { SearchMenu } from "@/components/search-menu";
 import { AreaRail, railItemClass } from "@/components/shell/area-rail";
 import { InboxPanel } from "@/components/shell/inbox-panel";
 import { IssuesPanel } from "@/components/shell/issues-panel";
+import { ProjectsPanel } from "@/components/shell/projects-panel";
 import { PageTree } from "@/components/shell/page-tree";
 import { PanelEdge } from "@/components/shell/panel-edge";
 import {
@@ -72,6 +74,7 @@ interface Props {
 const areas = [
   { id: "inbox", title: "Inbox", icon: Inbox, path: "inbox" },
   { id: "issues", title: "Issues", icon: CircleDot, path: "issues" },
+  { id: "projects", title: "Projects", icon: Box, path: "projects" },
   { id: "brain", title: "Company brain", icon: BookOpen, path: "brain" },
   { id: "agents", title: "Agents", icon: Bot, path: "agents" },
   { id: "connections", title: "Connections", icon: Plug, path: "connections" },
@@ -137,6 +140,7 @@ export function AppSidebar({ me, workspace, panel }: Props & { panel: Panel }) {
             </SidebarHeader>
             {area.id === "inbox" ? <InboxPanel me={me} workspace={workspace} /> : null}
             {area.id === "issues" ? <IssuesPanel me={me} workspace={workspace} /> : null}
+            {area.id === "projects" ? <ProjectsPanel me={me} workspace={workspace} /> : null}
             {area.id === "brain" ? <BrainPanel workspace={workspace} onSearch={search} /> : null}
             {area.id === "agents" ? <AgentsPanel workspace={workspace} /> : null}
             {area.id === "connections" ? <ConnectionsPanel workspace={workspace} /> : null}

@@ -333,6 +333,7 @@ export const addIssue = (
       dueOn: null,
       parent: null,
       labelIds: [],
+      assignment: null,
       ...input,
     },
   );

@@ -2,13 +2,14 @@ import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { endpoints } from "../packages/shared/src/index.ts";
+import { newAgent } from "./desk.ts";
 import {
   addIssue,
+  addProject,
   callApi,
   choose,
   heading,
   holdAnswer,
-  pickModel,
   test,
   workspaceIn,
 } from "./person.ts";
@@ -20,26 +21,6 @@ const threads = (page: Page) => page.getByRole("region", { name: "Threads" });
 const options = (page: Page) =>
   page.getByRole("listbox", { name: "Teammates and agents" }).getByRole("option");
 const numberOf = (path: string) => path.split("/").at(-1) ?? "";
-
-/** An agent for everyone, or only for whoever has this window. */
-async function agent(
-  page: Page,
-  workspace: string,
-  name: string,
-  kind: "public" | "private" = "public",
-  model = "issue-worker",
-) {
-  const target = { workspaceId: workspaceIn(workspace), agentId: randomUUID() };
-  await callApi(page, endpoints.createAgent, target, {
-    name,
-    face: kind === "public" ? "🦊" : "🔭",
-    instructions: "Help.",
-    model: model === "" ? null : await pickModel(page, workspace, model),
-    skillIds: [],
-    access: kind === "public" ? { kind, reads: [], edits: [] } : { kind },
-  });
-  return target.agentId;
-}
 
 /** Opens the menu of agents and chooses one, with only the keyboard. */
 async function give(page: Page, name: string) {
@@ -54,7 +35,7 @@ async function give(page: Page, name: string) {
 test("someone gives an issue to an agent, which reads what they just wrote and answers there", async ({
   team: { mira, ana, workspace },
 }) => {
-  const cleo = await agent(mira, workspace, "Cleo");
+  const cleo = await newAgent(mira, workspace, "Cleo");
   const path = await addIssue(mira, workspace, { title: "Figures for May" });
   await mira.goto(path);
   await ana.goto(path);
@@ -101,7 +82,7 @@ test("someone gives an issue to an agent, which reads what they just wrote and a
 test("the thread with an agent of one person stays theirs, and everyone reads its comment", async ({
   team: { mira, ana, workspace },
 }) => {
-  await agent(mira, workspace, "Scout", "private");
+  await newAgent(mira, workspace, "Scout", "private");
   const path = await addIssue(mira, workspace, { title: "Offer" });
   await mira.goto(path);
   await ana.goto(path);
@@ -118,8 +99,8 @@ test("the thread with an agent of one person stays theirs, and everyone reads it
 test("someone names an agent in a comment, and keeps their words when it cannot start", async ({
   team: { mira, ana, workspace },
 }) => {
-  const cleo = await agent(mira, workspace, "Ana Rivera", "public", "works");
-  const lost = await agent(mira, workspace, "Lost", "public", "");
+  const cleo = await newAgent(mira, workspace, "Ana Rivera", "public", "works");
+  const lost = await newAgent(mira, workspace, "Lost", "public", "");
   const path = await addIssue(mira, workspace, { title: "Offer" });
   await mira.goto(path);
   await box(mira).fill("@ana");
@@ -182,8 +163,8 @@ test("a comment reaches exactly the agents that were picked and still stand in i
   team: { mira, ana, workspace },
 }) => {
   const [first, second] = [
-    await agent(mira, workspace, "Robin"),
-    await agent(mira, workspace, "Robin"),
+    await newAgent(mira, workspace, "Robin"),
+    await newAgent(mira, workspace, "Robin"),
   ];
   const path = await addIssue(mira, workspace, { title: "Offer" });
   await mira.goto(path);
@@ -267,8 +248,8 @@ test("a comment reaches exactly the agents that were picked and still stand in i
 test("nobody works on a comment that replaced the name of the agent", async ({
   solo: { page, workspace },
 }) => {
-  await agent(page, workspace, "Research", "public", "works");
-  const operations = await agent(page, workspace, "Research Ops", "public", "works");
+  await newAgent(page, workspace, "Research", "public", "works");
+  const operations = await newAgent(page, workspace, "Research Ops", "public", "works");
   const path = await addIssue(page, workspace, { title: "Offer" });
   await page.goto(path);
   const target = { workspaceId: workspaceIn(workspace), number: numberOf(path) };
@@ -328,7 +309,7 @@ test("nobody works on a comment that replaced the name of the agent", async ({
 test("an agent does not start on a text that is not saved", async ({
   solo: { page, workspace },
 }) => {
-  await agent(page, workspace, "Cleo");
+  await newAgent(page, workspace, "Cleo");
   const path = await addIssue(page, workspace, { title: "Offer" });
   await page.goto(path);
   await page.route("**/text", (route) => route.abort());
@@ -349,7 +330,7 @@ test("an agent does not start on a text that is not saved", async ({
 test("a list shows, filters and groups by agent, and nobody starts one there by accident", async ({
   team: { mira, ana, workspace },
 }) => {
-  const scout = await agent(mira, workspace, "Scout", "private", "works");
+  const scout = await newAgent(mira, workspace, "Scout", "private", "works");
   const first = await addIssue(mira, workspace, { title: "With Scout" });
   await addIssue(mira, workspace, { title: "Alone" });
   await callApi(
@@ -382,4 +363,47 @@ test("a list shows, filters and groups by agent, and nobody starts one there by 
   await callApi(mira, endpoints.deleteAgent, target, null);
   await expect(ana.getByText("Agent: Deleted agent")).toBeVisible();
   await expect(ana.getByText("No issues match these filters")).toBeVisible();
+});
+
+test("an issue moves to another project on the board while its agent works", async ({
+  team: { mira, ana, workspace },
+}) => {
+  await newAgent(mira, workspace, "Cleo");
+  const { id: projectId } = await addProject(mira, workspace, { name: "Mobile" });
+  await addProject(mira, workspace, { name: "Web" });
+  const path = await addIssue(mira, workspace, {
+    title: "Figures for May",
+    priority: "high",
+    assignment: { projectId, milestoneId: null },
+  });
+  await mira.goto(path);
+  const { release } = await holdAnswer("Work on FOR-1.", {});
+  await give(mira, "cle");
+  await expect(threads(mira).getByRole("link", { name: /^Cleo Working/u })).toBeVisible();
+
+  await ana.goto(`${workspace}/issues?view=all&group=project&layout=board`);
+  const group = (name: string) => ana.getByRole("region", { name, exact: true });
+  await group("Mobile").getByRole("listitem").dragTo(group("Web"));
+  await expect(group("Web").getByRole("link")).toContainText("Agent Cleo");
+  await expect(button(mira, "Project: Web")).toBeVisible();
+  await expect(button(mira, "Agent: Cleo")).toBeVisible();
+
+  await button(mira, "Add sub-issue").click();
+  const dialog = mira.getByRole("dialog", { name: "New sub-issue of FOR-1" });
+  await expect(dialog.getByRole("button", { name: "Priority: High" })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Project: Web" })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: /^Agent: /u })).toHaveCount(0);
+  await mira.keyboard.type("A part");
+  await mira.keyboard.press("Enter");
+  await expect(dialog).toHaveCount(0);
+  await release();
+  await expect(button(mira, "Status: In review")).toBeVisible();
+  await expect(button(mira, "Project: Web")).toBeVisible();
+  await expect(threads(mira).getByRole("link")).toHaveCount(1);
+
+  await mira.getByRole("link", { name: /A part/u }).click();
+  await expect(heading(mira, "FOR-2")).toBeVisible();
+  await expect(button(mira, "Project: Web")).toBeVisible();
+  await expect(button(mira, "Agent: No agent")).toBeVisible();
+  await expect(threads(mira)).toHaveCount(0);
 });

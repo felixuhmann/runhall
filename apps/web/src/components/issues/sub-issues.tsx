@@ -11,7 +11,7 @@ import { NewIssueDialog } from "@/components/issues/new-issue-dialog";
 import { RestoreIssue } from "@/components/issues/restore-issue";
 import { Button } from "@/components/ui/button";
 import { useShell } from "@/hooks/use-shell";
-import { issuePath, useIssueAddress } from "@/lib/issues";
+import { assignmentTo, issuePath, useIssueAddress } from "@/lib/issues";
 
 const ADD = "Add sub-issue";
 
@@ -88,9 +88,12 @@ export function SubIssues({
             priority: issue.priority,
             assigneeId: null,
             labelIds: [],
+            // Of the same project. Its milestone says when the parent is due, and not this one.
+            assignment: assignmentTo(issue.assignment?.projectId ?? null),
             parent: issue.number,
           }}
           labels={issue.labels}
+          projects={issue.projects}
           pathOf={(made) => issuePath(workspace.id, made.number, address)}
           onDraft={onDraft}
           notice={

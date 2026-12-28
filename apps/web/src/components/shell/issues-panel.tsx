@@ -69,8 +69,8 @@ function ViewItem({
   workspaceId: string;
   count?: number | undefined;
 }) {
-  const [{ view: open, group, order, layout }] = useIssueAddress();
-  const isActive = open === view;
+  const [{ view: open, group, order, layout, fromProject }] = useIssueAddress();
+  const isActive = open === view && !fromProject;
   return (
     <SidebarMenuItem>
       <SidebarMenuButton

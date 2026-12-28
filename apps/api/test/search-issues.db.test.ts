@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { endpoints } from "@company/shared";
 import type { IssueMatch } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
@@ -69,6 +70,48 @@ describe.concurrent("search", () => {
       const { issues } = await search(workspaceId, query);
       expect(issues.filter(({ isExact }) => isExact)).toEqual([]);
     }
+  });
+
+  it("finds a project by its name and its summary, and never by what they were before", async () => {
+    const workspaceId = await found(ana);
+    const add = async (name: string, summary: string | null) => {
+      const projectId = randomUUID();
+      const days = { startOn: null, targetOn: null };
+      await ana.ask(
+        endpoints.createProject,
+        { workspaceId },
+        { id: projectId, name, summary, leadId: null, status: "backlog", ...days },
+      );
+      return { workspaceId, projectId };
+    };
+    const projectsFor = async (query: string) =>
+      (await search(workspaceId, query)).projects.map(({ name }) => name);
+    const billing = await add("Billing v2", "Customers pay without their card");
+    await add("Bakery", null);
+    // Its home has the name as its title too, so people find both.
+    expect((await search(workspaceId, "billing")).pages.map(({ title }) => title)).toEqual([
+      "Billing v2",
+    ]);
+    await expect(projectsFor("billing")).resolves.toEqual(["Billing v2"]);
+    await untilRead();
+    for (const query of ["biling", "customers", "purchases and money"]) {
+      expect((await projectsFor(query))[0]).toBe("Billing v2");
+    }
+    await ana.ask(endpoints.changeProject, billing, {
+      property: "name",
+      from: "Billing v2",
+      to: "Invoices",
+    });
+    // The quotes ask for the word itself, because the meaning is still close.
+    await expect(projectsFor('"billing"')).resolves.toEqual([]);
+    await expect(projectsFor('"invoices"')).resolves.toEqual(["Invoices"]);
+    await expect(
+      ana.ask(endpoints.search, { workspaceId: await found(ana) }, { query: "invoices" }),
+    ).resolves.toMatchObject({ projects: [] });
+    await ana.ask(endpoints.trashProject, billing, null);
+    await expect(projectsFor('"invoices"')).resolves.toEqual([]);
+    await ana.ask(endpoints.restoreProject, billing, null);
+    await expect(projectsFor('"invoices"')).resolves.toEqual(["Invoices"]);
   });
 
   it("follows a new prefix, and leaves the old one to the words", async () => {

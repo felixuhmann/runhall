@@ -2,35 +2,8 @@ import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { endpoints } from "../packages/shared/src/index.ts";
-import { callApi, heading, pickModel, test, workspaceIn } from "./person.ts";
-
-/** An agent that makes the calls a message lists, step by step. */
-async function withDesk(page: Page, workspace: string) {
-  const workspaceId = workspaceIn(workspace);
-  await pickModel(page, workspace, "follows");
-  const { default: model } = await callApi(page, endpoints.modelChoices, { workspaceId }, null);
-  const agentId = randomUUID();
-  await callApi(
-    page,
-    endpoints.createAgent,
-    { workspaceId, agentId },
-    {
-      name: "Desk",
-      face: "🧾",
-      instructions: "Look after issues.",
-      model,
-      skillIds: [],
-      access: { kind: "public", reads: [], edits: [] },
-    },
-  );
-  return { workspaceId, agentId, path: `${workspace}/agents/${agentId}` };
-}
-
-async function say(page: Page, ...steps: Array<Array<{ name: string; input: object }>>) {
-  const box = page.getByRole("textbox", { name: "Message" });
-  await box.fill(`Work. Calls: ${JSON.stringify(steps)}`);
-  await box.press("Enter");
-}
+import { say, withDesk } from "./desk.ts";
+import { callApi, heading, test } from "./person.ts";
 
 const addLabel = (page: Page, workspaceId: string, name: string) =>
   callApi(page, endpoints.createLabel, { workspaceId }, { id: randomUUID(), name });
@@ -105,6 +78,7 @@ test("an agent answers a comment, tells whom it names and leads to its thread", 
       dueOn: null,
       parent: null,
       labelIds: [],
+      assignment: null,
     },
   );
   const asked = randomUUID();
@@ -163,6 +137,7 @@ for (const width of [1280, 390]) {
         dueOn: null,
         parent: null,
         labelIds: [label],
+        assignment: null,
       },
     );
     await callApi(

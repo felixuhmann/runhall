@@ -178,6 +178,7 @@ export function removeMember(
         await records.computers.endCommands({ privateTo: target.userId }, oldestCommand());
       });
       await records.issues.unassign(target.userId);
+      await records.projects.releaseLead(target.userId);
       const { count } = await records.removeMember(target.userId);
       if (count === 0) {
         throw new Problem("not_found");

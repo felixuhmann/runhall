@@ -1,4 +1,4 @@
-import type { IssueFilter, Label } from "@company/shared";
+import type { IssueFilter, Label, ProjectChoice } from "@company/shared";
 import type { NamedFilter } from "./issue-tools.ts";
 import { literal } from "./search.ts";
 
@@ -53,7 +53,7 @@ export function namingIn(text: string, people: Array<{ userId: string; name: str
 }
 
 const lower = (name: string) => name.trim().toLowerCase();
-const isNone = (name: string) => lower(name) === "none";
+export const isNone = (name: string) => lower(name) === "none";
 
 /** The labels with these names, or why one is not there. */
 export function labelsCalled(labels: Array<Label>, given: Array<string>): Array<Label> | string {
@@ -69,21 +69,39 @@ export function labelsCalled(labels: Array<Label>, given: Array<string>): Array<
       )} Only a person can create one.`;
 }
 
+/** Several can have one name, so an agent names a project by its ID. */
+export const projectCalled = <Project extends { id: string }>(
+  projects: Array<Project>,
+  id: string,
+) => projects.find((project) => project.id === lower(id));
+export const noProjectCalled = (id: string) =>
+  `There is no project with the ID “${id}”. It may be in Trash. Look with find_projects.`;
+
 /**
  * A filter with the IDs of whom and what it names, or why one is not there. A name that several people
  * have stands for all of them. `me` is null where several people can write.
  */
 export function filterCalled(
-  { status = [], priority = [], assignee = [], agent = [], label = [], due = [] }: NamedFilter,
+  {
+    status = [],
+    priority = [],
+    assignee = [],
+    agent = [],
+    label = [],
+    project = [],
+    due = [],
+  }: NamedFilter,
   {
     people,
     agents,
     labels,
+    projects,
     me,
   }: {
     people: Array<{ userId: string; name: string }>;
     agents: Array<{ id: string; name: string }>;
     labels: Array<Label>;
+    projects: Array<ProjectChoice>;
     me: string | null;
   },
 ): IssueFilter | string {
@@ -121,6 +139,10 @@ export function filterCalled(
     labels,
     label.filter((name) => !isAbsent(name)),
   );
+  const unknown = project.find((id) => !isNone(id) && !projectCalled(projects, id));
+  if (unknown !== undefined) {
+    return noProjectCalled(unknown);
+  }
   return typeof chosen === "string"
     ? chosen
     : {
@@ -129,6 +151,7 @@ export function filterCalled(
         assignee: wanted,
         agent: working,
         label: [...(label.some(isAbsent) ? ["none" as const] : []), ...chosen.map(({ id }) => id)],
+        project: project.map(lower),
         due,
       };
 }

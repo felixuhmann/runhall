@@ -2,6 +2,7 @@ import {
   NOBODY,
   NO_AGENT,
   NO_LABEL,
+  NO_PROJECT,
   dueName,
   issueFilter,
   issueGroup,
@@ -11,10 +12,18 @@ import {
   priorityName,
   statusName,
 } from "@company/shared";
-import type { IssueFilter, IssueLayout, Label, Member, NamedAgent } from "@company/shared";
+import type {
+  IssueFilter,
+  IssueLayout,
+  Label,
+  Member,
+  NamedAgent,
+  ProjectChoice,
+} from "@company/shared";
 import {
   ArrowUpDown,
   Bot,
+  Box,
   CalendarClock,
   Columns3,
   Layers,
@@ -66,6 +75,7 @@ function fieldsOf(
   members: Array<Member>,
   agents: ReadonlyMap<string, NamedAgent>,
   labels: Array<Label>,
+  projects: Array<ProjectChoice>,
 ): Array<Field> {
   return [
     {
@@ -130,6 +140,16 @@ function fieldsOf(
       gone: "Deleted label",
     },
     {
+      field: "project",
+      name: "Project",
+      icon: <Box aria-hidden />,
+      choices: [
+        { value: "none", name: NO_PROJECT },
+        ...projects.map(({ id, name }) => ({ value: id, name })),
+      ],
+      gone: "Unavailable project",
+    },
+    {
       field: "due",
       name: "Due",
       icon: <CalendarClock aria-hidden />,
@@ -190,6 +210,7 @@ export function Toolbar({
   members,
   agents,
   labels,
+  projects,
 }: {
   address: IssueAddress;
   onChange: (next: Partial<IssueAddress>) => void;
@@ -198,8 +219,11 @@ export function Toolbar({
   members: Array<Member>;
   agents: ReadonlyMap<string, NamedAgent>;
   labels: Array<Label>;
+  projects: Array<ProjectChoice>;
 }) {
-  const fields = fieldsOf(members, agents, labels);
+  const fields = fieldsOf(members, agents, labels, projects).filter(
+    ({ field }) => field !== "project" || !address.fromProject,
+  );
   const used = fields.filter(({ field }) => address[field].length > 0);
   // Every value comes from the choices of its own field, or stands in the address already.
   const set = (field: keyof IssueFilter, values: Array<string>) => {

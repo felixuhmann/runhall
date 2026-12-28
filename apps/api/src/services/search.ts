@@ -20,7 +20,7 @@ export async function search(
 ): Promise<SearchResults> {
   const userId = actor.id;
   const wanted = await wantedBy(runtime, query);
-  const [pages, { issuePrefix, issues }, threads] = await Promise.all([
+  const [pages, { issuePrefix, issues }, threads, projects] = await Promise.all([
     searchPages(runtime, { userId }, workspaceId, wanted, SNIPPET_LENGTH),
     enter(runtime.database, { userId, workspaceId }, async (entry) => ({
       ...(await searchIssues(entry, query, wanted, SNIPPET_LENGTH)),
@@ -34,11 +34,17 @@ export async function search(
         copiedFrom: thread.hit?.copied ? writerOf(thread.hit.copied, names) : null,
       }));
     }),
+    enter(
+      runtime.database,
+      { userId, workspaceId },
+      async ({ records }) => (await records.projects.search(wanted, SEARCH_LIMIT)).found,
+    ),
   ]);
   return {
     pages,
     issuePrefix,
     issues,
+    projects,
     threads: threads.map(({ id, title, agent, handedOverBy, hit, copiedFrom }) => ({
       id,
       title,

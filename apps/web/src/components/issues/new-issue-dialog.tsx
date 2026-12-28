@@ -1,5 +1,5 @@
-import { createIssueInput, endpoints, issueKey } from "@company/shared";
-import type { CreateIssueInput, Issue, Label as IssueLabel } from "@company/shared";
+import { createIssueInput, endpoints, isSameAssignment, issueKey } from "@company/shared";
+import type { CreateIssueInput, Issue, Label as IssueLabel, ProjectChoice } from "@company/shared";
 import { Plus } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
@@ -12,7 +12,9 @@ import { LabelPicker } from "@/components/issues/labels";
 import {
   AssigneePicker,
   DuePicker,
+  MilestonePicker,
   PriorityPicker,
+  ProjectPicker,
   StatusPicker,
 } from "@/components/issues/pickers";
 import { LeaveGuard } from "@/components/leave-guard";
@@ -38,6 +40,7 @@ import { useShell } from "@/hooks/use-shell";
 interface Props {
   start: IssueStart;
   labels: Array<IssueLabel>;
+  projects: Array<ProjectChoice>;
   /** Where the new issue opens. */
   pathOf: (made: Issue) => string;
   /** Stands above the form. */
@@ -86,10 +89,18 @@ const isAsSent = (made: Issue, sent: CreateIssueInput) =>
   (made.assignee?.userId ?? null) === sent.assigneeId &&
   made.dueOn === sent.dueOn &&
   made.parent === sent.parent &&
+  isSameAssignment(made.assignment, sent.assignment) &&
   made.labelIds.length === sent.labelIds.length &&
   made.labelIds.every((id) => sent.labelIds.includes(id));
 
-function NewIssueForm({ start, labels, pathOf, onDraft, onClose }: Omit<Props, "notice">) {
+function NewIssueForm({
+  start,
+  labels,
+  projects,
+  pathOf,
+  onDraft,
+  onClose,
+}: Omit<Props, "notice">) {
   const { workspace } = useShell();
   const navigate = useNavigate();
   // The same for every try, so that sending again after a lost answer makes one.
@@ -101,6 +112,18 @@ function NewIssueForm({ start, labels, pathOf, onDraft, onClose }: Omit<Props, "
   });
   // Someone can delete a label while this is open.
   const labelIds = chosen.labelIds.filter((label) => labels.some((known) => known.id === label));
+  // And someone can move a project to Trash, or delete a milestone.
+  const project = projects.find(({ id: known }) => known === chosen.assignment?.projectId);
+  const milestone = project?.milestones.find(
+    ({ id: known }) => known === chosen.assignment?.milestoneId,
+  );
+  const assignment = project ? { projectId: project.id, milestoneId: milestone?.id ?? null } : null;
+  const lost =
+    chosen.assignment && !project
+      ? "Someone moved the project to Trash. Choose another one, or create the issue without a project."
+      : chosen.assignment?.milestoneId && !milestone
+        ? "Someone deleted the milestone. Choose another one, or create the issue without a milestone."
+        : null;
   const [isAnother, setIsAnother] = useState(false);
   const [problem, setProblem] = useState<{ title?: string; form?: string }>({});
   const titleBox = useRef<HTMLInputElement>(null);
@@ -144,7 +167,7 @@ function NewIssueForm({ start, labels, pathOf, onDraft, onClose }: Omit<Props, "
     }
   };
   const submit = () => {
-    const input = createIssueInput.safeParse({ id, ...text, ...chosen, labelIds });
+    const input = createIssueInput.safeParse({ id, ...text, ...chosen, labelIds, assignment });
     if (!input.success) {
       const [issue] = input.error.issues;
       setProblem(
@@ -153,6 +176,8 @@ function NewIssueForm({ start, labels, pathOf, onDraft, onClose }: Omit<Props, "
       return;
     }
     setProblem({});
+    // Whoever creates it has read what is lost.
+    setChosen({ ...chosen, assignment });
     create.mutate(input.data, {
       onSuccess: finish,
       onError: (error) => {
@@ -239,7 +264,24 @@ function NewIssueForm({ start, labels, pathOf, onDraft, onClose }: Omit<Props, "
             setChosen({ ...chosen, labelIds: next });
           }}
         />
+        <ProjectPicker
+          projects={projects}
+          value={assignment}
+          onChange={(next) => {
+            setChosen({ ...chosen, assignment: next });
+          }}
+        />
+        {assignment ? (
+          <MilestonePicker
+            projects={projects}
+            value={assignment}
+            onChange={(next) => {
+              setChosen({ ...chosen, assignment: next });
+            }}
+          />
+        ) : null}
       </fieldset>
+      {lost ? <ErrorText>{lost}</ErrorText> : null}
       {problem.form ? <ErrorText>{problem.form}</ErrorText> : null}
       <DialogFooter>
         <div className="flex flex-1 items-center gap-2">

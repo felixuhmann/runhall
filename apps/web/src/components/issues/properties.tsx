@@ -1,8 +1,9 @@
 import { issueKey } from "@company/shared";
-import type { ChangeIssueInput, Issue } from "@company/shared";
-import { useState } from "react";
-import type { ReactNode } from "react";
+import type { Assignment, ChangeIssueInput, Issue } from "@company/shared";
+import { ArrowUpRight } from "lucide-react";
+import type { ComponentProps } from "react";
 import { toast } from "sonner";
+import { LinkButton } from "@/components/buttons";
 import { AgentPicker } from "@/components/issues/agent-picker";
 import type { SaveText } from "@/components/issues/comment-box";
 import { ParentPicker } from "@/components/issues/issue-picker";
@@ -10,17 +11,21 @@ import { LabelPicker } from "@/components/issues/labels";
 import {
   AssigneePicker,
   DuePicker,
+  MilestonePicker,
   PriorityPicker,
+  ProjectPicker,
   StatusPicker,
 } from "@/components/issues/pickers";
-import type { PickerProps } from "@/components/issues/pickers";
+import { PropertyRow } from "@/components/property-row";
 import { useIssueEdit } from "@/hooks/use-issue-edit";
 import { useShell } from "@/hooks/use-shell";
+import { projectPath } from "@/lib/projects";
 
 /** What is known about an issue beside its text. Each choice applies at once. */
 export function Properties({ issue, saveText }: { issue: Issue; saveText: SaveText }) {
   const { workspace } = useShell();
   const { assignee, agent } = issue;
+  const project = issue.projects.find(({ id }) => id === issue.assignment?.projectId);
   /** An agent reads the issue at once, so what someone just wrote has to be there. */
   const saveBefore = async (choose: () => void) => {
     if (!saveText || (await saveText())) {
@@ -101,6 +106,39 @@ export function Properties({ issue, saveText }: { issue: Issue; saveText: SaveTe
         {(props) => <LabelPicker {...props} labels={issue.labels} />}
       </Property>
       <Property
+        label="Project"
+        issue={issue}
+        value={issue.assignment}
+        change={(from, to) => ({ property: "project", from, to })}
+      >
+        {(props) => (
+          <>
+            <ProjectPicker {...props} projects={issue.projects} />
+            {project ? (
+              <LinkButton
+                icon={ArrowUpRight}
+                variant="ghost"
+                size="icon-sm"
+                title={`Open ${project.name}`}
+                to={projectPath(workspace.id, project.id)}
+              >
+                <span className="sr-only">Open {project.name}</span>
+              </LinkButton>
+            ) : null}
+          </>
+        )}
+      </Property>
+      {issue.assignment ? (
+        <Property<Assignment>
+          label="Milestone"
+          issue={issue}
+          value={issue.assignment}
+          change={(from, to) => ({ property: "project", from, to })}
+        >
+          {(props) => <MilestonePicker {...props} projects={issue.projects} />}
+        </Property>
+      ) : null}
+      <Property
         label="Parent"
         issue={issue}
         value={issue.parent}
@@ -112,41 +150,9 @@ export function Properties({ issue, saveText }: { issue: Issue; saveText: SaveTe
   );
 }
 
-/** Shows the choice while it is on its way, and what someone else chose when they were faster. */
 function Property<Value>({
-  label,
   issue,
-  value,
-  change,
-  children,
-}: {
-  label: string;
-  issue: Issue;
-  value: Value;
-  change: (from: Value, to: Value) => ChangeIssueInput;
-  children: (props: PickerProps<Value>) => ReactNode;
-}) {
-  const { send, isPending, refusal, forget } = useIssueEdit(issue);
-  const [chosen, setChosen] = useState(value);
-  return (
-    <div className="grid gap-1">
-      <div className="flex min-w-0 items-center gap-2">
-        <span className="w-20 shrink-0 text-sm text-muted-foreground">{label}</span>
-        {children({
-          value: isPending ? chosen : value,
-          onChange: (to, from) => {
-            setChosen(to);
-            void send(change(from, to));
-          },
-          onOpen: forget,
-          isPlain: true,
-        })}
-      </div>
-      {refusal ? (
-        <p role="alert" className="text-sm text-destructive wrap-anywhere">
-          {refusal}
-        </p>
-      ) : null}
-    </div>
-  );
+  ...row
+}: Omit<ComponentProps<typeof PropertyRow<Value, ChangeIssueInput>>, "edit"> & { issue: Issue }) {
+  return <PropertyRow {...row} edit={useIssueEdit(issue)} />;
 }

@@ -239,6 +239,7 @@ describe.concurrent("tools for issues", () => {
         { filters, order, group: "status", layout: "list" },
         looker,
         new Map(),
+        [],
       );
       return flat(shown).map(({ number }) => number);
     });
@@ -842,6 +843,7 @@ describe.concurrent("tools for issues", () => {
         { name: "Assignee", value: "Sam" },
         { name: "Due", value: "No day" },
         { name: "Labels", value: "Bug" },
+        { name: "Project", value: "No project" },
       ],
     });
     await allow(mira, offered, second);

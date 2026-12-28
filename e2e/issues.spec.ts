@@ -626,7 +626,7 @@ test("nobody leaves before it is known how many issues they have", async ({
     await ask();
     const dialog = page.getByRole("alertdialog");
     const go = dialog.getByRole("button", { name: action, exact: true });
-    await expect(dialog.getByText("Counting open issues…")).toBeVisible();
+    await expect(dialog.getByText("Counting open work…")).toBeVisible();
     await expect(go).toBeDisabled();
     await expect(dialog.getByRole("alert")).toBeVisible();
     await expect(go).toBeDisabled();

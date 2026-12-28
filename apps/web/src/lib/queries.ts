@@ -158,6 +158,27 @@ export const issuesQuery = (workspaceId: string) =>
     refetchInterval: 5000,
   });
 
+export const projectsQuery = (workspaceId: string) =>
+  queryOptions({
+    queryKey: [...workspaceKey(workspaceId), "projects"],
+    queryFn: ({ signal }) => call(endpoints.projects, { workspaceId }, null, signal),
+    refetchInterval: 5000,
+  });
+
+/** Also asks again after it went to Trash, so that it opens once someone restores it. */
+export const projectQuery = (workspaceId: string, projectId: string) =>
+  queryOptions({
+    queryKey: [...workspaceKey(workspaceId), "project", projectId],
+    queryFn: ({ signal }) => call(endpoints.project, { workspaceId, projectId }, null, signal),
+    refetchInterval: 5000,
+  });
+
+export const trashedProjectsQuery = (workspaceId: string) =>
+  queryOptions({
+    queryKey: [...workspaceKey(workspaceId), "projects-trash"],
+    queryFn: ({ signal }) => call(endpoints.trashedProjects, { workspaceId }, null, signal),
+  });
+
 /** Also asks again after it went to Trash, so that it opens once someone restores it. */
 export const issueQuery = (workspaceId: string, number: string) =>
   queryOptions({

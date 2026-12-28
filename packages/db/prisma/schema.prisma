@@ -127,6 +127,7 @@ model Workspace {
   issues      Issue[]
   counter     IssueCounter?
   labels      Label[]
+  projects    Project[]
 
   @@unique([id, ownerId])
   @@map("workspace")
@@ -213,6 +214,7 @@ model Actor {
   used         ModelUsage[]     @relation("user")
   worked       ModelUsage[]     @relation("worker")
   assigned     Issue[]
+  leads        Project[]
   issueTexts   IssueRevision[]
   workEvents   WorkEvent[]
   comments     IssueComment[]
@@ -408,6 +410,7 @@ model Page {
   readers   PageReader[]
   readRoles PageReadRole[]
   passages  Passage[]
+  links     ProjectLink[]
 
   @@id([workspaceId, id])
   @@unique([workspaceId, id, revision])
@@ -772,8 +775,8 @@ model Event {
   @@map("event")
 }
 
-/// A part of what the search looks in: of the current text of a page or an issue, or of the words of
-/// an event.
+/// A part of what the search looks in: of the current text of a page or an issue, of the words of an
+/// event, or the name and the summary of a project.
 /// Triggers write it in the transaction that changes the text. The application role only reads it.
 model Passage {
   workspaceId    String                       @map("workspace_id") @db.Uuid
@@ -784,7 +787,8 @@ model Passage {
   issueId        String?                      @map("issue_id") @db.Uuid
   /// Set beside its issue for what a comment says.
   commentId      String?                      @map("comment_id") @db.Uuid
-  /// The title of the page or the issue, or the name of the thread. Empty for a comment.
+  projectId      String?                      @map("project_id") @db.Uuid
+  /// The title of the page or the issue, or the name of the thread or the project. Empty for a comment.
   heading        String
   text           String
   /// What the model for search made of the heading and the text. Null until a worker has read it.
@@ -796,7 +800,9 @@ model Passage {
   event   Event?        @relation(fields: [workspaceId, conversationId, position], references: [workspaceId, conversationId, position], onDelete: Cascade, onUpdate: NoAction)
   issue   Issue?        @relation(fields: [workspaceId, issueId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
   comment IssueComment? @relation(fields: [workspaceId, issueId, commentId], references: [workspaceId, issueId, id], onDelete: Cascade, onUpdate: NoAction)
+  project Project?      @relation(fields: [workspaceId, projectId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
 
+  /// The migration adds a unique index of the projects alone.
   @@id([workspaceId, id])
   @@index([workspaceId, pageId])
   @@index([workspaceId, conversationId, position])
@@ -1022,30 +1028,30 @@ model ToolGrant {
 /// A method that agents load when a task needs it. It is archived and never deleted, because runs,
 /// agents and its history name it.
 model Skill {
-  workspaceId String    @map("workspace_id") @db.Uuid
-  id          String    @db.Uuid
+  workspaceId  String    @map("workspace_id") @db.Uuid
+  id           String    @db.Uuid
   /// The only person who sees a Mine skill, which ends with their membership. Null for a team skill
   /// and for one of an agent.
-  userId      String?   @map("user_id") @db.Uuid
+  userId       String?   @map("user_id") @db.Uuid
   /// The only agent that works with it, which a public one learned or someone added. It ends with the
   /// agent.
-  agentId     String?   @map("agent_id") @db.Uuid
+  agentId      String?   @map("agent_id") @db.Uuid
   /// The name that its newest version has. The migration makes it unique among the skills in use.
-  name        String
+  name         String
   /// The newest one. The migration makes this key deferrable.
-  version     Int
+  version      Int
   /// When someone last looked for an update on GitHub. Null when its newest version was not compared.
-  checkedAt   DateTime? @map("checked_at") @db.Timestamptz(3)
+  checkedAt    DateTime? @map("checked_at") @db.Timestamptz(3)
   /// The commit of the version that waits there, or null.
-  latest      String?
+  latest       String?
   /// The plugin that brought it, and its folder there. Both are null for one that stands alone.
   pluginId     String?   @map("plugin_id") @db.Uuid
   pluginFolder String?   @map("plugin_folder")
   /// Whether every agent has it switched on. Only for a team skill.
-  forAll      Boolean   @default(false) @map("for_all")
-  createdBy   String    @map("created_by") @db.Uuid
-  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  archivedAt  DateTime? @map("archived_at") @db.Timestamptz(3)
+  forAll       Boolean   @default(false) @map("for_all")
+  createdBy    String    @map("created_by") @db.Uuid
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  archivedAt   DateTime? @map("archived_at") @db.Timestamptz(3)
 
   workspace Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   person    Membership?    @relation(fields: [workspaceId, userId], references: [workspaceId, userId], onDelete: Cascade, onUpdate: NoAction)
@@ -1190,7 +1196,7 @@ model Connection {
   catalog     Json
   checkedAt   DateTime    @map("checked_at") @db.Timestamptz(3)
   startedAt   DateTime?   @map("started_at") @db.Timestamptz(3)
-  server      McpServer  @relation(fields: [workspaceId, serverId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  server      McpServer   @relation(fields: [workspaceId, serverId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
   agent       Agent?      @relation(fields: [workspaceId, agentId, agentKind], references: [workspaceId, id, kind], onDelete: Cascade, onUpdate: NoAction)
   member      Membership? @relation(fields: [workspaceId, userId], references: [workspaceId, userId], onDelete: Cascade, onUpdate: NoAction)
 
@@ -1206,7 +1212,7 @@ model OAuthAttempt {
   agentId     String?    @map("agent_id") @db.Uuid
   sealed      String
   expiresAt   DateTime   @map("expires_at") @db.Timestamptz(3)
-  server      McpServer @relation(fields: [workspaceId, serverId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  server      McpServer  @relation(fields: [workspaceId, serverId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
   member      Membership @relation(fields: [workspaceId, userId], references: [workspaceId, userId], onDelete: Cascade, onUpdate: NoAction)
   agent       Agent?     @relation(fields: [workspaceId, agentId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
 
@@ -1359,6 +1365,9 @@ model Issue {
   dueOn       DateTime?     @map("due_on") @db.Date
   /// Digits. Where it stands in the order by hand, in every list. Null until someone placed it.
   position    String?
+  /// Both stay while the project is in Trash. The milestone is always one of that project.
+  projectId   String?       @map("project_id") @db.Uuid
+  milestoneId String?       @map("milestone_id") @db.Uuid
   trashedAt   DateTime?     @map("trashed_at") @db.Timestamptz(3)
   /// How much here could be news so far. Each such event or comment gets the next number.
   news        Int           @default(0)
@@ -1371,6 +1380,9 @@ model Issue {
   /// The migration sets only `agentId` to null.
   agent     Agent?          @relation(fields: [workspaceId, agentId], references: [workspaceId, id], onDelete: SetNull, onUpdate: NoAction)
   current   IssueRevision   @relation("current", fields: [workspaceId, id, revision], references: [workspaceId, issueId, number], onDelete: NoAction, onUpdate: NoAction)
+  project   Project?        @relation(fields: [workspaceId, projectId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  /// The migration sets only `milestoneId` to null when the milestone is deleted.
+  milestone Milestone?      @relation(fields: [workspaceId, projectId, milestoneId], references: [workspaceId, projectId, id], onDelete: NoAction, onUpdate: NoAction)
   revisions IssueRevision[] @relation("history")
   events    WorkEvent[]
   labels    IssueLabel[]
@@ -1387,6 +1399,7 @@ model Issue {
   @@index([workspaceId, changedXid])
   @@index([workspaceId, assigneeId])
   @@index([workspaceId, agentId])
+  @@index([workspaceId, projectId, milestoneId])
   @@map("issue")
 }
 
@@ -1440,11 +1453,13 @@ model IssueRevision {
   @@map("issue_revision")
 }
 
-/// Who changed what about an issue. Only added, never changed. Its title and text have revisions.
+/// Who changed what about an issue or a project, one of the two. Only added, never changed. The title
+/// and the text of an issue have revisions.
 model WorkEvent {
   id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   workspaceId String   @map("workspace_id") @db.Uuid
-  issueId     String   @map("issue_id") @db.Uuid
+  issueId     String?  @map("issue_id") @db.Uuid
+  projectId   String?  @map("project_id") @db.Uuid
   actorId     String   @map("actor_id") @db.Uuid
   kind        String
   detail      Json
@@ -1455,14 +1470,92 @@ model WorkEvent {
   /// The run in which an agent did it. Null for a person, and once its thread is deleted.
   runId       String?  @map("run_id") @db.Uuid
 
-  issue Issue @relation(fields: [workspaceId, issueId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
-  actor Actor @relation(fields: [workspaceId, actorId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  issue   Issue?   @relation(fields: [workspaceId, issueId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  project Project? @relation(fields: [workspaceId, projectId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  actor   Actor    @relation(fields: [workspaceId, actorId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
   /// The migration sets only `runId` to null.
-  run   Run?  @relation(fields: [workspaceId, runId], references: [workspaceId, id], onDelete: SetNull, onUpdate: NoAction)
+  run     Run?     @relation(fields: [workspaceId, runId], references: [workspaceId, id], onDelete: SetNull, onUpdate: NoAction)
 
+  /// The migration adds an index of the events of projects alone.
   @@index([workspaceId, issueId, createdAt])
   @@index([workspaceId, runId])
   @@map("work_event")
+}
+
+enum ProjectStatus {
+  backlog
+  planned
+  in_progress
+  completed
+  canceled
+
+  @@map("project_status")
+}
+
+/// Work with an outcome and an end. What it is about stands on its home page, which is a page like
+/// any other. After 30 days in Trash it is deleted, and its page and issues stay.
+model Project {
+  workspaceId String        @map("workspace_id") @db.Uuid
+  /// Chosen by whoever creates it, so that repeating the request finds it.
+  id          String        @db.Uuid
+  name        String
+  /// One line.
+  summary     String?
+  /// Someone who left keeps the projects that were closed then.
+  leadId      String?       @map("lead_id") @db.Uuid
+  status      ProjectStatus
+  startOn     DateTime?     @map("start_on") @db.Date
+  targetOn    DateTime?     @map("target_on") @db.Date
+  trashedAt   DateTime?     @map("trashed_at") @db.Timestamptz(3)
+
+  workspace  Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  /// The migration makes this key deferrable.
+  lead       Actor?        @relation(fields: [workspaceId, leadId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  milestones Milestone[]
+  links      ProjectLink[]
+  issues     Issue[]
+  events     WorkEvent[]
+  passages   Passage[]
+
+  @@id([workspaceId, id])
+  @@index([workspaceId, leadId])
+  @@map("project")
+}
+
+model Milestone {
+  workspaceId String   @map("workspace_id") @db.Uuid
+  projectId   String   @map("project_id") @db.Uuid
+  /// Chosen by whoever adds it, so that repeating the request finds it.
+  id          String   @db.Uuid
+  name        String
+  dueOn       DateTime @map("due_on") @db.Date
+
+  project Project @relation(fields: [workspaceId, projectId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  issues  Issue[]
+
+  @@id([workspaceId, projectId, id])
+  @@map("milestone")
+}
+
+/// What a project points to: a page, or a web address with a title. Exactly one page is its home.
+/// Whoever cannot open a page does not see that it is linked.
+model ProjectLink {
+  workspaceId String  @map("workspace_id") @db.Uuid
+  projectId   String  @map("project_id") @db.Uuid
+  id          String  @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  isHome      Boolean @map("is_home")
+  pageId      String? @map("page_id") @db.Uuid
+  url         String?
+  title       String?
+
+  project Project @relation(fields: [workspaceId, projectId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  page    Page?   @relation(fields: [workspaceId, pageId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([workspaceId, projectId, id])
+  @@unique([workspaceId, projectId, pageId])
+  @@unique([workspaceId, projectId, url])
+  @@index([workspaceId, pageId])
+  @@map("project_link")
 }
 
 /// A word that a workspace marks its issues with. No two of them differ only in capitals.

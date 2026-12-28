@@ -2,6 +2,7 @@ import { expect } from "@playwright/test";
 import { endpoints } from "../packages/shared/src/index.ts";
 import {
   addPage,
+  addProject,
   callApi,
   createWorkspace,
   heading,
@@ -72,8 +73,25 @@ test("long names fit a narrow screen, and the table keeps its headings", async (
       dueOn: "2031-03-05",
       parent: null,
       labelIds: [],
+      assignment: null,
     },
   );
+  const project = await addProject(page, workspace, {
+    name: LONG,
+    summary: LONG,
+    targetOn: "2031-03-05",
+  });
+  const target = { workspaceId: workspaceIn(workspace), projectId: project.id };
+  await callApi(page, endpoints.changeProject, target, {
+    property: "milestone",
+    id: crypto.randomUUID(),
+    from: null,
+    to: { name: LONG, dueOn: "2031-03-05" },
+  });
+  await callApi(page, endpoints.changeProject, target, {
+    property: "link",
+    to: { kind: "web", url: "https://example.com/" + LONG, title: LONG },
+  });
   const { id: requestId } = await callApi(
     page,
     endpoints.requestDevice,
@@ -88,6 +106,10 @@ test("long names fit a narrow screen, and the table keeps its headings", async (
     [workspace + "/issues"]: "Active",
     [workspace + "/issues/1"]: "WWW-1",
     [workspace + "/issues?view=trash"]: "Trash",
+    [workspace + "/projects"]: "Projects",
+    [`${workspace}/projects/${project.id}`]: LONG,
+    [`${workspace}/projects/${project.id}/issues`]: LONG,
+    [workspace + "/projects?view=trash"]: "Trash",
     [workspace + "/settings"]: "General",
     [workspace + "/settings/installation"]: "This item is unavailable",
     [workspace + "/settings/models"]: "Models",

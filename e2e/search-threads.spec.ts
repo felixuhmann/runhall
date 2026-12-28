@@ -56,7 +56,7 @@ for (const width of [1280, 390]) {
     await expect(mira.getByText("Left as a note. Nothing starts.")).toBeVisible();
 
     await mira.keyboard.press("ControlOrMeta+k");
-    const search = mira.getByPlaceholder("Search pages, issues and threads, or go to…");
+    const search = mira.getByPlaceholder("Search pages, issues, projects and threads, or go to…");
     await expect(search).toBeFocused();
     await mira.keyboard.type("axle");
     await expect(
