@@ -62,6 +62,29 @@ export function outcomeOf({ state, allowance, by, kind }: RequestCard): string |
   }
 }
 
+/**
+ * What becomes of an allowed call that has no result yet. `waitsFor` is the device that its thread waits
+ * for, because nothing happens before that is back.
+ */
+export function progressOf(
+  { state, isDone, mac, agent }: RequestCard,
+  waitsFor: string | null,
+): { text: string; isBusy: boolean } | null {
+  if (state !== "allowed" || isDone !== null) {
+    return null;
+  }
+  if (waitsFor !== null) {
+    return { text: `It happens when ${waitsFor} is back.`, isBusy: false };
+  }
+  return mac === "waiting"
+    ? { text: `Waits until ${agent.name} does it`, isBusy: false }
+    : { text: "Doing it now", isBusy: true };
+}
+
+/** The device that work waits for. Null while it goes on. */
+export const deviceAwaited = (waitsForDevice: boolean, device: string | null) =>
+  waitsForDevice ? device : null;
+
 /** The choice a key picks, or undefined. Keys never allow anything. */
 export function choiceOf(
   {

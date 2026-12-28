@@ -719,7 +719,8 @@ model Run {
   /// The first run of the request, shared by every task it starts.
   requestId      String    @map("request_id") @db.Uuid
   handOffs       Int       @default(0) @map("hand_offs")
-  /// A new job on Continue makes any attempt of the old one stale.
+  /// A new job on Continue makes any attempt of the old one stale. A queued run without one waits for
+  /// the device of its thread, whose next report gives it a job.
   jobId          String?   @map("job_id") @db.Uuid
   /// The revision of the note about that person which it began with and keeps. Null without one.
   noteRevision   Int?      @map("note_revision")

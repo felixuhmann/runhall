@@ -116,6 +116,7 @@ const refused = (
       kind: "refused",
       reason,
       resetsAt: resetsAt ? new Date(resetsAt * 1000).toISOString() : null,
+      isOver: true,
     },
     "The plan or key of Claude Code does not work now: " + reason,
   );
@@ -446,6 +447,8 @@ export function claude(host: Host, device: string): Harness {
     const turn = reading(io, host);
     let child: ChildProcessByStdio<Writable, Readable, null> | undefined;
     let problem: HarnessFailure | null = null;
+    /** Only the first time, because Runhall hears the whole reason at the end. */
+    let isTold = false;
     /** Where each call runs. A command can move those after it into another folder. */
     const folders = new Map<string, string>();
     /** What its commands started. One that has ended is no longer the parent of what it left behind. */
@@ -614,6 +617,11 @@ export function claude(host: Host, device: string): Harness {
     try {
       for await (const message of asking) {
         problem = reasonOf(problem, read(message, turn, begin));
+        if (problem?.part.kind === "refused" && !isTold) {
+          isTold = true;
+          const { reason, resetsAt } = problem.part;
+          io.refused({ reason, resetsAt });
+        }
         // After calls, `goOn` ends it, and what became of them is still said.
         const isRetry = message.type === "system" && message.subtype === "api_retry";
         if (problem && (isRetry || (problem.part.reason === "extra_usage" && turn.hasAnswer()))) {

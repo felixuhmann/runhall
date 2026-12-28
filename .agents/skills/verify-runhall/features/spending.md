@@ -9,7 +9,7 @@ The owner and admins see what everyone used in a month, by person, role, agent, 
 - `roles` adds up everyone who has a role today. Someone with several counts in each.
 - `budgets` shows what is left of each provider’s budget this month and of each person’s this week, and sets the one of a person.
 - `without-price` keeps tokens whose cost nobody reported beside the cost.
-- `device` leaves out what an agent did on a person’s own [device](devices.md).
+- `device` leaves out what an agent did on a person’s own [device](devices.md). After **Continue on company server** the thread counts from there.
 - `own` shows one person only their own usage and budget.
 
 ## How to get to it (user POV)

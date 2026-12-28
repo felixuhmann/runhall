@@ -73,11 +73,14 @@ describe("a call on the computer of the person", () => {
   it("tells the model exactly what to repeat, and that parts are left out", () => {
     const input = { command: "touch a" };
     const words = (more: Partial<MacCall>) =>
-      macAllowed({ step: 3, call: 2 }, "Mira", call("Bash", input, more));
+      macAllowed({ step: 3, call: 2 }, "Mira", call("Bash", input, more), true);
     expect(words({})).toContain("Mira allowed call 2 in step 3 (Bash)");
     expect(words({})).toContain('{"command":"touch a"}');
     expect(words({})).not.toContain("left out");
     expect(words({ isMasked: true })).toContain("left out");
+    expect(macAllowed({ step: 3, call: 2 }, "Mira", call("Bash", input), false)).toBe(
+      "Note from Runhall, not from a person: Mira allowed call 2 in step 3 (Bash). Nothing was done yet.",
+    );
     expect(macWaiting({ step: 3, call: 2 }, "/tmp/other")).toContain("in step 3, in /tmp/other.");
   });
 });
@@ -107,26 +110,49 @@ describe("the session that a turn goes on with", () => {
     position: 9,
     event: { kind: "stopped", content: { text: "Half", command: null } },
   };
+  const now = { runId: randomUUID(), claim: 1 };
+  const own = (rows: Array<Saved>, runId = now.runId) => rows.map((row) => ({ ...row, runId }));
   it("is that of the last answer, and none after anything that the harness does not know", () => {
-    expect(sessionOf([], model, null)).toBeNull();
-    expect(sessionOf([step(1, "a"), step(2, "b")], model, null)).toBe("b");
-    expect(sessionOf([step(1, "a"), step(2, null)], model, null)).toBeNull();
-    expect(sessionOf([step(1, "a"), stopped], model, null)).toBeNull();
-    expect(sessionOf([step(1, "a")], { ...model, model: "opus" }, null)).toBeNull();
-    expect(sessionOf([step(1, "a")], { ...model, deviceId: randomUUID() }, null)).toBeNull();
+    expect(sessionOf(own([]), now, model, null)).toBeNull();
+    expect(sessionOf(own([step(1, "a"), step(2, "b")]), now, model, null)).toBe("b");
+    expect(sessionOf(own([step(1, "a"), step(2, null)]), now, model, null)).toBeNull();
+    expect(sessionOf(own([step(1, "a"), stopped]), now, model, null)).toBeNull();
+    expect(sessionOf(own([step(1, "a")]), now, { ...model, model: "opus" }, null)).toBeNull();
+    expect(
+      sessionOf(own([step(1, "a")]), now, { ...model, deviceId: randomUUID() }, null),
+    ).toBeNull();
     const server: ThreadModel = { connectionId: randomUUID(), model: "sonnet" };
-    expect(sessionOf([step(1, "a"), step(2, null, server)], model, null)).toBeNull();
+    expect(sessionOf(own([step(1, "a"), step(2, null, server)]), now, model, null)).toBeNull();
+  });
+
+  it("is gone once something after that answer was lost, failed or happened elsewhere", () => {
+    const waited: Saved = {
+      position: 9,
+      event: { kind: "waited", content: { deviceId: randomUUID(), hasStarted: false } },
+    };
+    const before = own([step(1, "a")], randomUUID());
+    const next = { runId: now.runId, claim: 1 };
+    expect(sessionOf(before, next, model, null)).toBe("a");
+    expect(sessionOf([...before, ...own([waited])], { ...next, claim: 2 }, model, null)).toBeNull();
+    // The worker that had the run was lost.
+    expect(sessionOf(before, { ...next, claim: 2 }, model, null)).toBeNull();
+    // A run in between ended before the harness heard of it.
+    const words = { text: "Go", by: "", for: null, delegateTo: null, files: [], skills: [] };
+    const said = { ...stopped, event: { kind: "question" as const, content: words } };
+    expect(sessionOf([...before, ...own([said], randomUUID())], next, model, null)).toBeNull();
   });
 
   it("does not know a note about the person that is another one now, or none", () => {
     const knows = step(1, "a", model, 5);
-    expect(sessionOf([knows], model, 5)).toBe("a");
-    expect(sessionOf([knows], model, 6)).toBeNull();
-    expect(sessionOf([knows], model, null)).toBeNull();
+    expect(sessionOf(own([knows]), now, model, 5)).toBe("a");
+    expect(sessionOf(own([knows]), now, model, 6)).toBeNull();
+    expect(sessionOf(own([knows]), now, model, null)).toBeNull();
     // Clearing it leaves no trace of the note in the step.
     const cleared = { ...knows, event: withoutNote(knows.event) };
-    expect(sessionOf([cleared], model, null)).toBeNull();
+    expect(sessionOf(own([cleared]), now, model, null)).toBeNull();
     const other = step(1, "a");
-    expect(sessionOf([{ ...other, event: withoutNote(other.event) }], model, null)).toBe("a");
+    expect(sessionOf(own([{ ...other, event: withoutNote(other.event) }]), now, model, null)).toBe(
+      "a",
+    );
   });
 });

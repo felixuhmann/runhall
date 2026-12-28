@@ -15,12 +15,14 @@ import { useShell } from "@/hooks/use-shell";
 import { conversationPath } from "@/lib/conversations";
 import { formatAgo, formatInstant } from "@/lib/messages";
 
-const stateOf = ({ isWaiting, status }: IssueThread) =>
+const stateOf = ({ isWaiting, waitsForDevice, status }: IssueThread) =>
   isWaiting
     ? "Waits for an answer"
-    : isUnderWay(status)
-      ? "Working"
-      : { paused: "Paused", stopped: "Stopped", complete: "Finished" }[status];
+    : waitsForDevice
+      ? "Waits for your computer"
+      : isUnderWay(status)
+        ? "Working"
+        : { paused: "Paused", stopped: "Stopped", complete: "Finished" }[status];
 
 /** Where agents work on an issue. Everyone sees only the threads that they can open. */
 export function IssueThreads({ threads }: { threads: Array<IssueThread> }) {

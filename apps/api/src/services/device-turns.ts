@@ -109,6 +109,9 @@ export function deviceTurns({
   /** What the harness said about its own calls while a worker that was lost had the run. */
   let left: Array<Word> = [];
   let refusal: Refusal | null = null;
+  /** Whether the harness had begun something that no saved step says. */
+  let hasStarted = false;
+  let isWaiting = false;
   /** The session that ends with the last step. */
   let session: string | null = null;
 
@@ -126,6 +129,63 @@ export function deviceTurns({
         ? records.actingAs(personId, () => work(records.turns))
         : null,
     );
+
+  /**
+   * Why the plan or key failed, also when nobody has read that yet, because a message can have ended the
+   * turn before. Comes before anything that deletes a turn. Needs `hold`, so that no part comes after it.
+   */
+  const readRefusal = async ({ actingAs, turns }: WorkspaceRecords) => {
+    if (!refusal && personId !== null) {
+      const parts = await actingAs(personId, () => turns.left(claim.runId));
+      refusal = parts.findLast((part) => part.kind === "refused") ?? null;
+    }
+    return refusal;
+  };
+
+  /**
+   * Gives the run back until the device reports again, together with what `finish` saves. The device is
+   * locked first, so that a report comes either before this, which is then `back`, or after it and wakes
+   * the run. `refused` when the plan or key failed meanwhile, because then the run has to pause and no
+   * report may wake it. `lost` when the run was stopped or another worker has it.
+   */
+  const letGo = (
+    deviceId: string,
+    finish: (records: WorkspaceRecords) => Promise<void> = async () => undefined,
+  ): Promise<"waits" | "back" | "refused" | "lost"> =>
+    enterAs(database, workspaceId, reader, async ({ records }) => {
+      if (personId === null) {
+        throw new Error("A shared thread has no device");
+      }
+      const { runs, turns, devices } = records;
+      const isReady = await records.actingAs(personId, () => devices.lockReady(deviceId));
+      if (isReady !== false) {
+        return "back";
+      }
+      const run = await runs.hold(claim.conversationId);
+      if (run?.id !== claim.runId || !(await runs.holds(claim))) {
+        return "lost";
+      }
+      const open = turn;
+      const news =
+        open && (await records.actingAs(personId, () => turns.news(open.id, open.heard + 1)));
+      if (news?.part) {
+        // It came back for a moment.
+        return "back";
+      }
+      if (await readRefusal(records)) {
+        return "refused";
+      }
+      await finish(records);
+      await records.actingAs(personId, () => turns.end(claim));
+      await runs.waitForDevice(claim, { deviceId, hasStarted });
+      return "waits";
+    }).then((outcome) => {
+      if (outcome === "waits") {
+        turn = null;
+        isWaiting = true;
+      }
+      return outcome;
+    });
 
   /** Sends each result once. Without its turn, the next request begins one that has them all. */
   async function tell(open: Turn, answers: Answers) {
@@ -178,6 +238,9 @@ export function deviceTurns({
     });
     if (Buffer.byteLength(sent) > DEVICE_MESSAGE_LIMIT - ENVELOPE) {
       return "too_long";
+    }
+    if ((await letGo(deviceId)) !== "back") {
+      return "retry";
     }
     const next = turnBegin.parse(JSON.parse(sent));
     const id = randomUUID();
@@ -251,10 +314,16 @@ export function deviceTurns({
         open.heard += 1;
         if (part.kind === "refused") {
           refusal = part;
-          failure = "failed";
+          failure = part.isOver ? "failed" : null;
         } else if (part.kind === "failed") {
           failure = part.reason;
+        } else if (part.kind === "begun") {
+          hasStarted = true;
         }
+        continue;
+      }
+      if (!part && news?.isAway) {
+        failure = (await letGo(on.picked.deviceId)) === "back" ? null : "retry";
         continue;
       }
       if (part ? !written.startsWith(text) || repeatsCall(open, part) : !news || news.isLost) {
@@ -291,6 +360,7 @@ export function deviceTurns({
         }
         open.heard += 1;
         open.isOver = part.isLast;
+        hasStarted = !part.isLast;
         session = part.session;
         open.last = new Set(part.calls.map(({ callId }) => callId));
         open.waiting = new Set(part.calls.flatMap((it) => (it.tool === MAC ? [] : [it.callId])));
@@ -377,20 +447,27 @@ export function deviceTurns({
       if (personId !== null) {
         const parts = await asPerson((turns) => turns.left(claim.runId));
         left = parts.filter(isWord);
-        refusal = parts.find((part) => part.kind === "refused") ?? null;
+        refusal = parts.findLast((part) => part.kind === "refused") ?? null;
       }
     },
 
     /** Why the plan or key of the person does not work now. Another request must not go out then. */
     refusal: () => refusal,
 
+    readRefusal,
+
+    letGo,
+
+    /** Whether the run waits for its device now. This worker has nothing more to do with it. */
+    isWaiting: () => isWaiting,
+
     session: () => session,
 
     /**
-     * Waits for the next word about the calls of the last step. Null when none will come, and `lost`
-     * when the run is over or another worker has it.
+     * Waits for the next word about the calls of the last step. Null when none will come, `away` when
+     * nobody hears from the device, and `lost` when the run is over or another worker has it.
      */
-    nextWord: async (signal: AbortSignal): Promise<Word | "lost" | null> => {
+    nextWord: async (signal: AbortSignal): Promise<Word | "lost" | "away" | null> => {
       const said = left.shift();
       if (said) {
         return said;
@@ -400,11 +477,17 @@ export function deviceTurns({
       while (open) {
         const news = await asPerson((turns) => turns.news(open.id, open.heard + 1));
         if (news?.part) {
-          if (!isWord(news.part)) {
+          const { part } = news;
+          if (part.kind === "refused" && !part.isOver) {
+            open.heard += 1;
+            refusal = part;
+            continue;
+          }
+          if (!isWord(part)) {
             return null;
           }
           open.heard += 1;
-          return news.part;
+          return part;
         }
         if (
           signal.aborted ||
@@ -413,6 +496,9 @@ export function deviceTurns({
           ))
         ) {
           return "lost";
+        }
+        if (news?.isAway) {
+          return "away";
         }
         if (!news || news.isLost) {
           return null;
@@ -442,14 +528,25 @@ export function deviceTurns({
       return isTold;
     },
 
-    /** Nothing is left to read. In the transaction that pauses the run, or once it is over. */
+    /**
+     * Nothing is left to read. In the transaction that pauses the run, or once this worker is done with
+     * it. Another one that took it since still has to read what the turn had said.
+     */
     end: async (records?: WorkspaceRecords) => {
       turn = null;
-      if (personId !== null) {
-        await (records
-          ? records.actingAs(personId, () => records.turns.end(claim))
-          : asPerson((turns) => turns.end(claim)));
+      if (personId === null) {
+        return;
       }
+      const remove = (inside: WorkspaceRecords) =>
+        inside.actingAs(personId, () => inside.turns.end(claim));
+      await (records
+        ? remove(records)
+        : enterAs(database, workspaceId, reader, async (entry) => {
+            const run = await entry.records.runs.hold(claim.conversationId);
+            if (run?.id !== claim.runId || run.claim === claim.claim) {
+              await remove(entry.records);
+            }
+          }));
     },
   };
 }

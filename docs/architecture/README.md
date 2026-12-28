@@ -759,13 +759,45 @@ sequenceDiagram
 
 **A turn belongs to one claim of a run and to one device.** `is_turn_open` in the database is the only place that says whether it goes on. Stop, a pause and another worker therefore end it without code of their own. A new worker never takes a turn over. It begins one from the saved steps, so a call that has a result does not run again.
 
-**Both ends count.** Each part and each result has a number. The runner keeps a part until it is confirmed and sends it again over the next connection, and the primary key saves it once. The tool starts only after `begun` was confirmed, so a turn that got lost on the way has cost nothing. A runner that started again has forgotten its turns. The worker still reads everything that arrived before, and then begins another turn. So it does for a computer that it has not heard from for a minute. A connection gets a turn only if it has reported the model. One that comes back without it still has what it sent before read to the end. After the usual tries the thread pauses. `turn` and `turn_part` hold nothing once a run is over.
+**Both ends count.** Each part and each result has a number. The runner keeps a part until it is confirmed and sends it again over the next connection, and the primary key saves it once. The tool starts only after `begun` was confirmed, so a turn that got lost on the way has cost nothing. A runner that started again has forgotten its turns. The worker still reads everything that arrived before, and then begins another turn. A connection gets a turn only after it has reported the model. One that comes back without it still has what it sent before read to the end. `turn` and `turn_part` hold nothing once a run is over.
 
-**Only the person of the device can choose it, for a thread that nobody else sees.** The API refuses a device in a Shared thread, one of someone else and a model that the device did not report. A constraint and a foreign key refuse the first two again. **Disconnect** takes the model from every thread on that device, which then pauses like one whose model was removed. When a device no longer offers the model of a thread, its person can pick another one, also after the run has ended.
+**Only the person of the device can choose it, for a thread that nobody else sees.** The API refuses a device in a Shared thread, one of someone else and a model that the device did not report. A constraint and a foreign key refuse the first two again. **Disconnect** takes the model from every thread on that device, which then pauses like one whose model was removed. When a device no longer offers the model of a thread, its person can pick another one. Work that is not done moves to a model of the workspace only with [**Continue on company server**](README.md#when-the-device-is-away). After the run has ended, the next message can take one too, and the thread says so in the same words.
 
 **The next Only me thread starts with what its person picked last** for this agent, as long as that is still there. Whoever never picked anything else than the model of the agent gets its next one too.
 
 **The computer stays awake during a turn**, with `caffeinate` or `systemd-inhibit`. A closed lid still puts it to sleep.
+
+#### When the device is away
+
+This is the fourth step of the [plan for devices](devices.md). It is the same for every coding tool.
+
+```mermaid
+stateDiagram-v2
+    state "Running with a worker" as Running
+    state "Queued without a job" as Waiting
+    state "Paused, and says why" as Paused
+    state "A new run on a company model" as Company
+    [*] --> Running
+    Running --> Waiting: no word for a minute
+    Waiting --> Running: the device reports
+    Waiting --> Paused: Disconnect
+    Running --> Paused: the plan refuses
+    Paused --> Running: Continue or Try again
+    Waiting --> Company: Continue on company server
+    Paused --> Company: Continue on company server
+```
+
+**Waiting is a run that is queued without a job.** So it holds no worker and costs nothing, for days if need be. The worker parks it when the database has not heard from the device for a minute, or at once if the device was offline from the start. Before that it settles the calls of the last step and reads what the device had sent. Both the parking and the report lock the device first and then the run, so neither can miss the other.
+
+**The report of a connection wakes it**, not the connection alone, because only then is it known what the device offers. The job is added in the same transaction. If that fails, the connection ends and the next one tries again. A device that says nothing about its tools within two minutes is let go. A thread that its person cannot open at that moment stays as it is. It goes on with the first report after the access is back, and a device reports every ten minutes.
+
+**The runner lets go too.** After a minute without a word of Runhall it ends its turns, and it counts the time that the computer slept. So nothing that was on its way before a lid closed starts afterwards.
+
+**A wait before the device began counts for nothing.** One after that counts like a lost worker, so a connection that breaks again and again ends in a pause. A hidden event `waited` says which it was.
+
+**Four refusals of a plan pause the thread:** signed out, used up, paid extra usage, and refused as a third-party app. Nothing goes on by itself, also not when the plan resets. The runner reports paid extra usage at once, also while a command still runs, and a new worker reads what the last one had not. So a worker that dies there causes no further request, and neither does a device that goes away. A message that is sent again after the pause does not go on either.
+
+**Continue on company server is a new run in the same thread.** The person picks a model in a dialog that says who pays. The request names the run and the claim that they saw, so it does nothing if the thread went on meanwhile. One transaction checks the budgets, closes the cards of the computer, ends the old run and starts the new one. The old turn is over with it, so whatever the device still sends is refused. The calls on the computer stay in the history, and the instructions say that they cannot be repeated from here. For a later message the person can pick the device again.
 
 **No agent works across the two yet.** An agent on a device has no tool that starts or continues the work of another one, because that would run on the key of the company. `registry.ts` leaves out `delegate`, `tasks`, `start_thread` and `message_thread` in one place. An agent on the server cannot start work in a thread on a device either, neither with a message nor by answering its question. It can leave a note. An agent on a device does not look back yet, and a recording made there cannot be drafted into a skill either.
 
@@ -838,7 +870,7 @@ flowchart LR
 
 Anyone with read access can see live shared work without following the thread. Viewing leaves ownership unchanged. Store a set of owners on each thread. Initialize it from the human starter or the designated owner of a recurring automation. Store each question once and derive inbox entries from current ownership. Self-assignment adds a member. Transfer replaces one owner, moves open and deferred requests and leaves other owners in place. Serialize changes with responses and run starts. Recheck access and ownership when committing a response. Only the first answer to an open revision closes it, cancels timers and publishes one resolution. A distinct informational event can appear without creating a wait. See [shared requests](../requirements/inbox.md#dec-4-resolve-once-across-teammates).
 
-A workspace-funded shared run keeps its worker, tool identity and payer during transfer. An Only me thread has one human owner throughout its lifetime. It can [run on a device](README.md#turns-on-a-device) of that person. No other user can join it, see its live events or trigger a charge. See [provider constraints](../research/thread-sharing.md).
+A workspace-funded shared run keeps its worker, tool identity and payer during transfer. An Only me thread has one human owner throughout its lifetime. It can [run on a device](README.md#turns-on-a-device) of that person, and [wait for it](README.md#when-the-device-is-away). Only that person can move it to a company model, which starts a new run that the workspace pays. No other user can join it, see its live events or trigger a charge. See [provider constraints](../research/thread-sharing.md).
 
 Persist organization on the workspace thread. Snooze and settle apply to every participant. Maintain run status independently. Use a thread revision to invalidate superseded wake timers and publish each transition once to all authorized subscribers. Keep private thread events out of shared feeds.
 
@@ -884,9 +916,9 @@ flowchart LR
 
 **Little leaves the computer.** `mask.ts` replaces what is a key by its form everywhere, also in answers and in the input of Runhall’s tools. In calls on the Mac and their results it also replaces what a name such as `password=` gives away, and cuts after 8 KB. Elsewhere such a guess would break code that Claude writes. So a secret without a known form reaches Runhall if Claude copies it into an answer or a page. Claude itself still sees everything.
 
-**A session goes on where it can.** The next turn continues it if nothing else happened in the thread and the note about the person is the same. Otherwise a new one begins with the history from Runhall. Each thread has a folder in the folder of the device. **Disconnect** removes the program and the key, and keeps the folder of a thread if there are files in it.
+**A session goes on where it can.** The next turn continues it if nothing else happened in the thread and the note about the person is the same. Otherwise a new one begins with the history from Runhall, also after a wait, a pause, a lost worker or an answer of a company model. Each thread has a folder in the folder of the device. **Disconnect** removes the program and the key, and keeps the folder of a thread if there are files in it.
 
-**A plan that does not work pauses the thread** with the reason `plan_failed`: signed out, used up, paid extra usage, or refused as a third-party app. The runner ends the turn at the first sign of paid extra usage, before the next request. Waiting for a computer that is off is the [next step](devices.md#implementation).
+**A plan that does not work pauses the thread** with the reason `plan_failed`: signed out, used up, paid extra usage, or refused as a third-party app. The runner ends the turn at the first sign of paid extra usage, before the next request. See [when the device is away](README.md#when-the-device-is-away).
 
 An independently opened Claude Code client can also [use the gateway](../research/providers.md#using-claude-code-directly). Starting shared work creates a separate workspace job. Neither path supplies the server with a Claude login.
 

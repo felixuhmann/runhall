@@ -170,12 +170,14 @@ describe("a copy in a request to the model", () => {
   const WINDOW = 32_000;
   const LIMIT = WINDOW * COPY.share * CHARS_PER_TOKEN;
   const sent = (events: Array<RunEvent>, threadId: string | null = "thread") =>
-    messagesWithin(saved(...events), NAMES, true, { contextWindow: WINDOW, threadId }).map(
-      ({ role, content }) => ({
-        role,
-        text: typeof content === "string" ? content : JSON.stringify(content),
-      }),
-    );
+    messagesWithin(saved(...events), NAMES, true, {
+      contextWindow: WINDOW,
+      threadId,
+      onDevice: false,
+    }).map(({ role, content }) => ({
+      role,
+      text: typeof content === "string" ? content : JSON.stringify(content),
+    }));
 
   it("says that each message is history, who wrote it and when", () => {
     const messages = sent([

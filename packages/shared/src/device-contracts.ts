@@ -190,8 +190,17 @@ export const turnPart = z.discriminatedUnion("kind", [
   }),
   /** Nothing more comes. `retry` can work later. */
   z.object({ kind: z.literal("failed"), reason: z.enum(["retry", "failed", "too_long"]) }),
-  /** The same, because of the plan or key. `resetsAt` is when a used up plan works again. */
-  z.object({ kind: z.literal("refused"), reason: planFailure, resetsAt: instant.nullable() }),
+  /**
+   * The plan or key does not work now. `resetsAt` is when a used up plan works again. Unless `isOver`,
+   * the answer under way and its calls still end. Runhall hears it at once, because whoever takes over
+   * must not ask again.
+   */
+  z.object({
+    kind: z.literal("refused"),
+    reason: planFailure,
+    resetsAt: instant.nullable(),
+    isOver: z.boolean(),
+  }),
 ]);
 export type TurnPart = z.infer<typeof turnPart>;
 /** The output of a call, as the AI SDK gives it to a provider, or whether a call of its own may run. */
@@ -237,6 +246,8 @@ export const fromDevice = z.discriminatedUnion("type", [
 ]);
 export type FromDevice = z.infer<typeof fromDevice>;
 export const DEVICE_PING_SECONDS = 10;
+/** So long without a word, both ends let go of the turns under way. */
+export const DEVICE_GONE_SECONDS = 60;
 
 /**
  * The runner names its version, the SHA-256 of its program. The API answers any other than its own

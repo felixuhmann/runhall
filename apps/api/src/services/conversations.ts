@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
+import { isDeepStrictEqual } from "node:util";
 import {
   conversation as conversationContract,
   isUnderWay,
@@ -8,6 +9,7 @@ import {
 } from "@company/shared";
 import type {
   AskInput,
+  CompanyInput,
   Conversation,
   SayInput,
   Mention,
@@ -25,6 +27,7 @@ import { agentFor, checkAgent } from "./agents.ts";
 import { filesToSend, isSameFiles } from "./files.ts";
 import { enter } from "./gate.ts";
 import type { Entry } from "./gate.ts";
+import { leaveDevice } from "./mac-calls.ts";
 import { closeQuestions, visibleRequests } from "./requests.ts";
 import { findPlace, openPlace, refuse } from "./models.ts";
 import { isProblem, Problem } from "./problem.ts";
@@ -40,7 +43,7 @@ const POLL_MS = 300;
 /** How often a shared thread is looked at while nothing runs, because someone else can write. */
 const IDLE_POLL_MS = 2000;
 
-const beginsRun = new Set(["question", "results", "decided"]);
+const beginsRun = new Set(["question", "results", "decided", "company"]);
 
 export async function describe(
   records: WorkspaceRecords,
@@ -269,7 +272,10 @@ const isForPerson = (reason: PauseReason) =>
 /**
  * Under the thread lock, check the model and both budgets without leaving this transaction, for work
  * that counts for `personId`. A thread without a model takes the one that comes along, and so does
- * one that paused for a `reason` that allows it or whose device no longer offers its model.
+ * one that paused for a `reason` that allows it or whose device no longer offers its model. Work that
+ * is not done goes from a device only to another one. `continueOnCompany` does the rest, because the
+ * workspace pays then. One that went on without a device can take one with its next message. Returns
+ * the name of the device that the thread leaves for a model of the workspace, if it does.
  */
 async function checkAllowed(
   runtime: Runtime,
@@ -277,8 +283,8 @@ async function checkAllowed(
   conversationId: string,
   personId: string,
   model?: ThreadModel,
-  reason: PauseReason | null = null,
-) {
+  { reason, isNext = false }: { reason: PauseReason | null; isNext?: boolean } = { reason: null },
+): Promise<string | null> {
   const { runs } = records;
   const thread = await runs.thread(conversationId);
   const current = thread?.model;
@@ -301,18 +307,24 @@ async function checkAllowed(
     }
   }
   if (current && modelKey(current) === modelKey(picked)) {
-    return;
+    return null;
   }
+  const leaves = isOnDevice(current) && !isOnDevice(picked);
   const isWithdrawn =
     isOnDevice(current) &&
     "refusal" in
       (await openPlace(runtime, { records, workspace }, current, { personId, privateTo }));
-  if (current && !isWithdrawn && !mayChangeModel(reason)) {
+  const isBack = isNext && isOnDevice(picked) && (await runs.hasLeftDevice(conversationId));
+  const mayChange = leaves
+    ? isNext && isWithdrawn
+    : isWithdrawn || isBack || mayChangeModel(reason);
+  if (current && !mayChange) {
     throw new Problem("changed_elsewhere");
   }
   if (!(await runs.pickModel(conversationId, picked))) {
     throw new Problem("model_removed");
   }
+  return leaves ? (thread?.device ?? null) : null;
 }
 
 export type HeldRun = NonNullable<Awaited<ReturnType<WorkspaceRecords["runs"]["hold"]>>>;
@@ -327,7 +339,7 @@ async function continuePaused(
   words: Words,
   model?: ThreadModel,
 ) {
-  await checkAllowed(runtime, entry, conversationId, run.forId, model, run.reason);
+  await checkAllowed(runtime, entry, conversationId, run.forId, model, { reason: run.reason });
   const { records } = entry;
   const edge = await records.tasks.of(conversationId);
   await transition(records, conversationId, () =>
@@ -368,17 +380,29 @@ async function deliver(
     await runs.setHandOffs(runId, 0);
     await runs.addMessage({ conversationId, runId }, { ...rest, text, by, for: null });
   } else if (text !== null) {
-    await checkAllowed(runtime, entry, conversationId, by, model);
+    const next = { conversationId, runId: randomUUID() };
+    const device = await checkAllowed(runtime, entry, conversationId, by, model, {
+      reason: null,
+      isNext: true,
+    });
+    if (device !== null) {
+      await leaveDevice(records, { conversationId, runId });
+    }
     const { number } = await agentFor(entry, agentId);
     const edge = await records.tasks.of(conversationId);
     await transition(records, conversationId, () =>
       runs.followUp(
         { userId: by, version: number },
-        { conversationId, runId: randomUUID() },
+        next,
         { ...rest, text },
         edge && !edge.endedAt ? run.requestId : undefined,
       ),
     );
+    if (device !== null && model && !isOnDevice(model)) {
+      const from = { runId, claim: run.claim };
+      const content = { id: randomUUID(), by, from, device, picked: model };
+      await runs.append(next, { kind: "company", content });
+    }
   }
 }
 
@@ -426,10 +450,13 @@ export async function say(
       }
       return describe(records, conversationId);
     }
-    // The browser may not know that its message arrived before the pause, and wants to continue.
+    // The browser may not know that its message arrived before the pause, and wants to continue. Only
+    // Continue does that once a plan or key failed, because the next request may cost its person money.
+    const isPlan = typeof run.reason === "object" && run.reason?.kind === "plan_failed";
     const isContinue =
       !said ||
-      (said.kind === "message" &&
+      (!isPlan &&
+        said.kind === "message" &&
         said.runId === runId &&
         !(await runs.hasContinuedAfter({ conversationId, runId }, said.position)));
     if (!said && skills.length > 0) {
@@ -627,6 +654,70 @@ export async function continueTask(
   });
 }
 
+/** The message of `continueOnCompany` in the shared endpoints says what this does. */
+export async function continueOnCompany(
+  runtime: Runtime,
+  actor: Actor,
+  { workspaceId, conversationId }: Target,
+  { id, runId, claim, model }: CompanyInput,
+): Promise<Conversation> {
+  const { database } = runtime;
+  const request = { userId: actor.id, workspaceId };
+  await database.queue.ready();
+  return enter(database, { ...request, lock: "shared" }, async (entry) => {
+    const { records } = entry;
+    const { runs } = records;
+    const run = await runs.hold(conversationId);
+    const thread = await runs.thread(conversationId);
+    if (!run || thread?.privateTo !== actor.id) {
+      throw new Problem("not_found");
+    }
+    const content = { id, by: actor.id, from: { runId, claim }, picked: model };
+    const said = await runs.said(conversationId, id);
+    if (said) {
+      if (
+        said.kind !== "company" ||
+        !isDeepStrictEqual({ ...said.content, ...content }, said.content)
+      ) {
+        throw new Problem("already_created");
+      }
+      return describe(records, conversationId);
+    }
+    if (
+      run.id !== runId ||
+      run.claim !== claim ||
+      !(run.waitsForDevice || run.status === "paused") ||
+      !isOnDevice(thread.model) ||
+      thread.device === null
+    ) {
+      throw new Problem("changed_elsewhere");
+    }
+    const { forId, requestId, agentVersion: version } = run;
+    const { privateTo, device } = thread;
+    const found = await openPlace(runtime, entry, model, { personId: forId, privateTo });
+    if ("refusal" in found) {
+      throw refuse(found.refusal);
+    }
+    await leaveDevice(records, { conversationId, runId });
+    await runs.retire(runId);
+    if (!(await runs.pickModel(conversationId, model))) {
+      throw new Problem("model_removed");
+    }
+    const edge = await records.tasks.of(conversationId);
+    const group = edge && !edge.endedAt ? requestId : undefined;
+    const next = randomUUID();
+    await transition(records, conversationId, () =>
+      runs.start(
+        { userId: forId, version },
+        { conversationId, runId: next },
+        { kind: "company", content: { ...content, device } },
+        { requestId: group ?? next, handOffs: 0, goesOnFrom: runId, ...(group && { group }) },
+      ),
+    );
+    return describe(records, conversationId);
+  });
+}
+
 export function stopRun(
   { database }: Runtime,
   actor: Actor,
@@ -642,7 +733,7 @@ export function stopRun(
 /**
  * Every look checks access again, so the stream ends for someone who lost a role or left. A shared
  * thread is followed while nothing runs too, with a look at its last position and status only. So
- * is one with an open card, which can be decided in another window.
+ * is one with an open card, which can be decided in another window, and one that waits for a device.
  * A look that finds nothing new yields null, also while a model says nothing, so that whoever sends
  * can check the session as well.
  */
@@ -666,6 +757,7 @@ export async function* followConversation(
         quiet &&
         latest.position === position &&
         latest.run.status === quiet.run.status &&
+        latest.run.waitsForDevice === quiet.run.waitsForDevice &&
         (await records.runs.isLookBackPending(target.conversationId)) === quiet.isLookingBack
       ) {
         return null;
@@ -684,8 +776,10 @@ export async function* followConversation(
       } else {
         yield null;
       }
-      const active = isUnderWay(run.status) || conversation.tasks.some((it) => it.open);
-      const waits = conversation.requests.some(({ state }) => state === "open");
+      const active =
+        (isUnderWay(run.status) && !run.waitsForDevice) || conversation.tasks.some((it) => it.open);
+      const waits =
+        run.waitsForDevice || conversation.requests.some(({ state }) => state === "open");
       if (!active && !waits && !isLookingBack && !conversation.shared) {
         return;
       }

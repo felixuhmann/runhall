@@ -1,10 +1,11 @@
 import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { DEVICE_MESSAGE_LIMIT, endpoints, RUNNER_VERSION_HEADER, toDevice } from "@company/shared";
-import type { FromDevice, ToDevice, TurnPart } from "@company/shared";
+import type { FromDevice, PickedModel, ThreadModel, ToDevice, TurnPart } from "@company/shared";
 import { serve } from "@hono/node-server";
 import { afterAll, expect, vi } from "vite-plus/test";
 import { WebSocket } from "ws";
@@ -16,8 +17,17 @@ import { run } from "../../runner/src/run.ts";
 import { createApp } from "../src/controllers/app.ts";
 import type { AppOptions } from "../src/controllers/app.ts";
 import { screenServer } from "../src/controllers/screen-server.ts";
-import { env, modelServer, options, unrestricted } from "./harness.ts";
-import type { Person } from "./harness.ts";
+import {
+  env,
+  found,
+  helperOf,
+  modelServer,
+  options,
+  person,
+  read,
+  unrestricted,
+} from "./harness.ts";
+import type { Person, Target } from "./harness.ts";
 import { runner } from "./runner.ts";
 
 /** Tests run at once here, so what they started ends together. */
@@ -187,9 +197,10 @@ export async function bareDevice(
   const it = await allowed(who, workspaceId, origin);
   const key = await keyOf(it);
 
+  /** Without `names` it does not say what it has. */
   async function dial(
     turns: Array<{ turnId: string; heard: number }> = [],
-    names: Array<string> = [model],
+    names: Array<string> | null = [model],
   ) {
     const socket = new WebSocket(origin.replace("http", "ws") + endpoints.deviceConnection.path, {
       headers: { authorization: "Bearer " + key, [RUNNER_VERSION_HEADER]: runner.version },
@@ -240,9 +251,16 @@ export async function bareDevice(
         : [];
       send({ type: "report", harnesses });
     };
-    offer(names);
+    if (names) {
+      offer(names);
+    }
     return {
       socket,
+      /** Resolves once Runhall knows that it is gone. */
+      hangUp: async () => {
+        socket.terminate();
+        await untilOnline(who, workspaceId, it.requestId, false);
+      },
       heard,
       send,
       offer,
@@ -260,6 +278,65 @@ export async function bareDevice(
     };
   }
   return { ...it, dial };
+}
+
+/** Waits until this person can pick a model of their computer. */
+export const untilOffered = (who: Person, workspaceId: string) =>
+  vi.waitFor(async () => {
+    const { devices } = await who.ask(endpoints.modelChoices, { workspaceId }, null);
+    expect(devices).toHaveLength(1);
+  });
+
+/** Mira and a computer of theirs whose every message the test says. */
+export async function bareDesk(origin: string) {
+  const mira = await person("Mira");
+  const workspaceId = await found(mira);
+  const agentId = await helperOf(mira, workspaceId);
+  const device = await bareDevice(mira, workspaceId, { origin, model: "bare" });
+  const line = await device.dial();
+  const { requestId: deviceId } = device;
+  const picked = { deviceId, harness: "scripted", model: "bare" } satisfies ThreadModel;
+  await untilOffered(mira, workspaceId);
+  const ask = async (question: string) => {
+    const target = { workspaceId, conversationId: randomUUID() };
+    await mira.ask(endpoints.ask, target, {
+      agentId,
+      shared: false,
+      question,
+      files: [],
+      skills: [],
+      model: picked,
+    });
+    return target;
+  };
+  return { mira, workspaceId, agentId, device, deviceId, picked, line, ask };
+}
+
+/** Waits until the thread waits for its device. */
+export const untilWaits = (who: Person, target: Target) =>
+  vi.waitFor(
+    async () => {
+      const seen = await read(who, target);
+      expect([seen.run.status, seen.run.waitsForDevice]).toEqual(["queued", true]);
+      return seen;
+    },
+    { timeout: 30_000, interval: 50 },
+  );
+
+/** Goes on without the device, from the run that this person sees now. */
+export async function goOnCompany(
+  who: Person,
+  target: Target,
+  model: PickedModel,
+  id: string = randomUUID(),
+) {
+  const { run } = await read(who, target);
+  return who.ask(endpoints.continueOnCompany, target, {
+    id,
+    runId: run.id,
+    claim: run.claim,
+    model,
+  });
 }
 
 /** One answer of the model on a device. */
@@ -317,18 +394,27 @@ export async function startDeviceProcess(
     );
     const exit = once(child, "exit");
     await untilOnline(who, workspaceId, it.requestId);
-    return async () => {
-      child.kill("SIGKILL");
-      await exit;
+    return {
+      kill: async () => {
+        child.kill("SIGKILL");
+        await exit;
+      },
+      signal: (signal: "SIGSTOP" | "SIGCONT") => child.kill(signal),
     };
   };
-  let kill = await start();
-  cleanups.push(() => kill());
+  let runner = await start();
+  cleanups.push(() => runner.kill());
   /** Kills the runner, which loses its turns, and starts it again. */
   const restart = async () => {
-    await kill();
+    await runner.kill();
     await untilOnline(who, workspaceId, it.requestId, false);
-    kill = await start();
+    runner = await start();
   };
-  return { ...it, restart };
+  return {
+    ...it,
+    restart,
+    /** Like a lid that closes, until `wake`. */
+    freeze: () => runner.signal("SIGSTOP"),
+    wake: () => runner.signal("SIGCONT"),
+  };
 }

@@ -27,6 +27,7 @@ export type ThreadRow = {
   status: Prisma.RunModel["status"];
   at: Date;
   settlesAt: Date;
+  waitsForDevice: boolean;
   isWaiting: boolean;
   issueNumber: number | null;
   revision: number;
@@ -36,6 +37,9 @@ export type ThreadRow = {
   /** `by` is null when it settled because it was quiet. */
   | { place: "settled"; by: string | null }
 );
+
+/** Whether the run `r` goes on once the device of its thread reports. Every other queued one has a job. */
+export const WAITS_FOR_DEVICE = Prisma.sql`(r."status" = 'queued' AND r."job_id" IS NULL)`;
 
 /** Not that of the transaction, which may have waited long for the lock. Cut like the columns. */
 const NOW = Prisma.sql`date_trunc('milliseconds', clock_timestamp())`;
@@ -74,15 +78,15 @@ const PLACE = Prisma.sql`
   END`;
 
 /**
- * What happened last in each thread `c`. What an agent learned moves no thread up, because nobody
- * wrote. The limit makes the database look it up by key for each thread. As a join, it compared
- * every thread with every event when it last counted few of them.
+ * What happened last in each thread `c`. What an agent learned or that it waits for a device moves no
+ * thread up, because nobody wrote. The limit makes the database look it up by key for each thread. As a
+ * join, it compared every thread with every event when it last counted few of them.
  */
 const LAST = Prisma.sql`
   JOIN LATERAL (
     SELECT e."run_id", e."created_at" FROM "event" e
     WHERE e."workspace_id" = c."workspace_id" AND e."conversation_id" = c."id"
-      AND e."kind" NOT IN ('learned', 'undone')
+      AND e."kind" NOT IN ('learned', 'undone', 'waited')
     ORDER BY e."position" DESC LIMIT 1
   ) last ON true`;
 const AT = Prisma.sql`greatest(last."created_at", ${quietSince(READ_AT)})`;
@@ -91,7 +95,7 @@ const AT = Prisma.sql`greatest(last."created_at", ${quietSince(READ_AT)})`;
 export const threadsWhere = (which: Prisma.Sql) => Prisma.sql`
   SELECT c."id", c."agent_id", c."issue_number", c."title", c."model", c."device_id", c."private_to" IS NULL AS "shared", c."started_by",
     c."put_aside_by", c."snoozed_until" AS "snoozedUntil", c."revision",
-    coalesce(held."isWaiting", false) AS "isWaiting",
+    coalesce(held."isWaiting", false) AS "isWaiting", ${WAITS_FOR_DEVICE} AS "waitsForDevice",
     CASE WHEN r."status" <> 'complete' OR NOT tasks."areOpen" THEN r."status"::text
       WHEN held."isWorking" THEN 'running' ELSE 'paused' END AS "status",
     ${AT} AS "at", ${SETTLES_AT} AS "settlesAt", ${PLACE} AS "place"
@@ -130,7 +134,7 @@ export function threadRecords(tx: Transaction, workspaceId: string) {
       GROUP BY o."conversation_id"
     )
     SELECT t."id", t."title", t."model", d."name" AS "device", t."shared", t."status", t."at", t."place", t."snoozedUntil",
-      t."settlesAt", t."isWaiting", t."revision", i."number" AS "issueNumber", (
+      t."settlesAt", t."isWaiting", t."waitsForDevice", t."revision", i."number" AS "issueNumber", (
         SELECT ${FIRST_WORDS} FROM "event" e
         WHERE e."workspace_id" = ${workspaceId}::uuid AND e."conversation_id" = t."id" AND e."position" = 1
       ) AS "question",
@@ -214,9 +218,9 @@ export function threadRecords(tx: Transaction, workspaceId: string) {
 
     /** The work on an issue as its screen shows it. The latest activity first. */
     ofIssue: (issueNumber: number) => tx.$queryRaw<
-      Array<Pick<ThreadRow, "id" | "agent" | "status" | "isWaiting" | "at">>
+      Array<Pick<ThreadRow, "id" | "agent" | "status" | "waitsForDevice" | "isWaiting" | "at">>
     >`
-      SELECT t."id", t."status", t."isWaiting", t."at",
+      SELECT t."id", t."status", t."waitsForDevice", t."isWaiting", t."at",
         json_build_object('id', a."id", 'name', a."name", 'face', a."face") AS "agent"
       FROM (${threadsWhere(
         Prisma.sql`c."workspace_id" = ${workspaceId}::uuid AND c."issue_number" = ${issueNumber}`,

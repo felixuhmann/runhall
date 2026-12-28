@@ -34,7 +34,7 @@ export const made = cardOf.extend({
   output: z.json(),
 });
 /** Nobody decides about it any more. */
-export const closed = cardOf.extend({ because: z.enum(["message", "stopped"]) });
+export const closed = cardOf.extend({ because: z.enum(["message", "stopped", "device_changed"]) });
 
 type Names = ReadonlyMap<string, string>;
 const NOTE = "Note from Runhall, not from a person: ";
@@ -110,10 +110,16 @@ export function madeMessage(card: z.infer<typeof made>, names: Names) {
     : `${NOTE}${who} allowed ${withTool(card)}, but it did not run. ${output}`;
 }
 
-export const closedMessage = (card: z.infer<typeof closed>) =>
-  card.because === "message"
-    ? `${NOTE}Your request of ${nameOf(card)} is closed, because a person wrote a message instead of answering the card. Read their message. Ask again only if you still need it.`
-    : `${NOTE}The card for ${withTool(card)} was closed by Stop. Nothing was changed.`;
+export function closedMessage(card: z.infer<typeof closed>) {
+  switch (card.because) {
+    case "message":
+      return `${NOTE}Your request of ${nameOf(card)} is closed, because a person wrote a message instead of answering the card. Read their message. Ask again only if you still need it.`;
+    case "stopped":
+      return `${NOTE}The card for ${withTool(card)} was closed by Stop. Nothing was changed.`;
+    case "device_changed":
+      return `${NOTE}The thread left this device. ${withTool(card)} was closed without running.`;
+  }
+}
 
 export const stoppedCommandMessage = (command: AwaitedCommand) =>
   `${NOTE}A person pressed Stop while you waited for command ${command.id}. ${inWords(stoppedReceipt(command))}`;

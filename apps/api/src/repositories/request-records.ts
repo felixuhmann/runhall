@@ -245,13 +245,15 @@ export function requestRecords(tx: Transaction, workspaceId: string) {
         { ...storable({ result }), isDone },
       ),
 
-    close: (conversationId: string, keep?: "approval") =>
+    /** Those of a kind, or all. `mac` are the calls on the computer of the person. */
+    close: (conversationId: string, which: "all" | "questions" | "mac" = "all") =>
       tx.request.updateManyAndReturn({
         where: {
           workspaceId,
           conversationId,
           state: "open",
-          ...(keep && { kind: { not: keep } }),
+          ...(which === "questions" && { kind: { not: "approval" } }),
+          ...(which === "mac" && { tool: MAC_TOOL }),
         },
         data: { state: "closed", decidedAt: new Date() },
         select: { id: true, step: true, call: true, tool: true },

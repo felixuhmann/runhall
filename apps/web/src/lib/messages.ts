@@ -43,30 +43,32 @@ const pauses: Record<Extract<PauseReason, string>, string> = {
   worker_lost: "This failed several times at the same step.",
   repeated_call: "It did the same thing 20 times in a row.",
   too_long: "This got too long for the model, even with a summary.",
+  device_lost: "The connection to the computer kept breaking during the work.",
 };
 
+type PlanPause = Extract<PauseReason, { kind: "plan_failed" }>;
 /** Why the coding tool on the device of a thread cannot go on. */
-const planFailures: Record<PlanFailure, (resetsAt: string | null) => string> = {
-  signed_out: () =>
-    "Claude could not sign in on this device. Run claude there to sign in, or check your API key, then continue.",
-  limit: (at) =>
-    at
-      ? `Your Claude plan is used up. It works again from ${formatInstant(at)}. You can also pick another model.`
-      : "Your Claude plan or credit is used up. Continue once it works again, or pick another model.",
-  extra_usage: (at) =>
-    `Your Claude plan is used up, and Claude began to charge you for extra usage. This stopped, so that it costs no more. ${
-      at ? `Your plan works again from ${formatInstant(at)}. ` : ""
-    }You can also pick another model.`,
-  third_party: () =>
-    "Anthropic did not let Runhall use your Claude plan. Pick another model, or sign in to Claude Code with an API key.",
+const planFailures: Record<PlanFailure, (pause: PlanPause) => string> = {
+  signed_out: ({ harness, device }) =>
+    `${harnessWords[harness].tool} is signed out on ${device}. Sign in there, then press Continue.`,
+  limit: ({ harness, resetsAt }) => {
+    const { name } = harnessWords[harness];
+    return resetsAt
+      ? `Your ${name} plan is used up. It resets on ${formatReset(resetsAt)}. Press Continue then.`
+      : `Your ${name} plan or credit is used up. ${name} did not say when it resets. Press Continue then.`;
+  },
+  extra_usage: ({ resetsAt }) =>
+    `The last request may have cost money, and another try may cost again. Turn extra usage off or wait until your plan resets${
+      resetsAt ? ` on ${formatReset(resetsAt)}` : ""
+    }.`,
+  third_party: ({ harness }) =>
+    `${harnessWords[harness].maker} says third-party apps now draw from your extra usage. Runhall stopped here.`,
 };
 export function pauseText(reason: PauseReason): string {
   if (typeof reason === "string") {
     return pauses[reason];
   }
-  return reason.kind === "plan_failed"
-    ? planFailures[reason.because](reason.resetsAt)
-    : usedUp(reason);
+  return reason.kind === "plan_failed" ? planFailures[reason.because](reason) : usedUp(reason);
 }
 
 const problems: Record<Exclude<ProblemCode, BudgetUsedUp["kind"]>, string> = {
@@ -292,7 +294,12 @@ export const ownComputer: Record<Device["platform"], string> = {
   linux: "your Linux computer",
 };
 
-export const harnessNames: Record<HarnessName, string> = { claude: "Claude", scripted: "Scripted" };
+/** What people call a coding tool with its plan, the tool itself, and who makes it. */
+const harnessWords: Record<HarnessName, { name: string; tool: string; maker: string }> = {
+  claude: { name: "Claude", tool: "Claude Code", maker: "Anthropic" },
+  scripted: { name: "Scripted", tool: "Scripted", maker: "Scripted" },
+};
+export const harnessNameOf = (harness: HarnessName) => harnessWords[harness].name;
 const payers: Record<Payer, string> = {
   plan: "your plan",
   api_key: "your own API key",
@@ -302,7 +309,7 @@ export const payerText = (pays: Payer) => `Uses ${payers[pays]}`;
 
 /** What a coding tool on a device can do now, or what is missing. */
 export function harnessText(it: DeviceHarness): string {
-  const name = harnessNames[it.harness];
+  const name = harnessNameOf(it.harness);
   switch (it.state) {
     case "ready":
       return `${name} · ${it.plan ? `${it.plan} plan` : payers[it.pays]}`;
@@ -336,6 +343,16 @@ const when = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "sh
 export function formatInstant(instant: string): string {
   return when.format(new Date(instant));
 }
+
+const reset = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZoneName: "short",
+});
+/** Such as “29 Dec at 14:00 CET”. The time zone stands there, because plans reset in another one. */
+const formatReset = (instant: string) => reset.format(new Date(instant)).replace(", ", " at ");
 
 const time = new Intl.DateTimeFormat("en", { timeStyle: "short" });
 export const formatTime = (instant: string) => time.format(new Date(instant));

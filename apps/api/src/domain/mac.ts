@@ -133,12 +133,20 @@ export const FILE_CHANGED =
 export const NOT_REPEATED =
   "It was allowed, but Claude did not make the call again. Nothing was done. A new call asks again.";
 
-/** Someone allowed a call. The coding tool ended its turn meanwhile, so it has to make it again. */
+/**
+ * Someone allowed a call. The coding tool ended its turn meanwhile, so it has to make it again. A model
+ * that does not run on the device cannot.
+ */
 export const macAllowed = (
   card: Named,
   who: string | undefined,
   { tool, input, isMasked, isCut }: MacCall,
-) =>
-  `Note from Runhall, not from a person: ${who} allowed ${nameOf(card)} (${tool}). Nothing was done yet. Make exactly this call again now, before anything else. If it was in another folder than that of the thread, go there first, with nothing but cd. A different call or folder asks again.\n${JSON.stringify(input)}${
-    isMasked || isCut ? "\nParts are left out here. Write them as you did before." : ""
-  }`;
+  onDevice: boolean,
+) => {
+  const allowed = `Note from Runhall, not from a person: ${who} allowed ${nameOf(card)} (${tool}). Nothing was done yet.`;
+  return onDevice
+    ? `${allowed} Make exactly this call again now, before anything else. If it was in another folder than that of the thread, go there first, with nothing but cd. A different call or folder asks again.\n${JSON.stringify(input)}${
+        isMasked || isCut ? "\nParts are left out here. Write them as you did before." : ""
+      }`
+    : allowed;
+};

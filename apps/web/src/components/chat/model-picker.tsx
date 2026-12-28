@@ -13,7 +13,7 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
-import { harnessNames, payerText } from "@/lib/messages";
+import { harnessNameOf, payerText } from "@/lib/messages";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 /** An endpoint or a coding tool on a device, and what it offers. */
@@ -22,7 +22,6 @@ export interface ModelSource<Picked extends ThreadModel = ThreadModel> {
   name: string;
   /** Who pays, or why nothing can be picked. Null for an endpoint, which the workspace pays. */
   note: string | null;
-  isOffline: boolean;
   models: Array<Picked>;
   /** What people call a model, by its name. An endpoint has no other words. */
   titles: ReadonlyMap<string, string>;
@@ -33,7 +32,6 @@ export const endpointsOf = ({ endpoints }: ModelChoices): Array<ModelSource<Pick
     id,
     name,
     note: null,
-    isOffline: false,
     models: models.map((model) => ({ connectionId: id, model })),
     titles: new Map(),
   }));
@@ -43,9 +41,8 @@ const devicesOf = ({ devices }: ModelChoices): Array<ModelSource<DeviceModel>> =
   devices.flatMap(({ id: deviceId, name, isOnline, harnesses }) =>
     harnesses.map(({ harness, pays, models }) => ({
       id: `${deviceId}/${harness}`,
-      name: `${name} · ${harnessNames[harness]}`,
-      note: isOnline ? payerText(pays) : "Offline",
-      isOffline: !isOnline,
+      name: `${name} · ${harnessNameOf(harness)}`,
+      note: isOnline ? payerText(pays) : "Offline. Work waits until it is back.",
       models: models.map((model) => ({ deviceId, harness, model: model.name })),
       titles: new Map(models.map((model) => [model.name, model.title])),
     })),
@@ -55,6 +52,18 @@ export const sourcesOf = (choices: ModelChoices, isShared: boolean): Array<Model
   ...endpointsOf(choices),
   ...(isShared ? [] : devicesOf(choices)),
 ];
+
+/** Without what the workspace would begin to pay for: every device, and `current`. */
+export const withoutNewCosts = (
+  sources: Array<ModelSource>,
+  current: ThreadModel,
+): Array<ModelSource> =>
+  sources.flatMap((source) => {
+    const models = source.models.filter(
+      (model) => "deviceId" in model || modelKey(model) === modelKey(current),
+    );
+    return models.length > 0 ? [{ ...source, models }] : [];
+  });
 
 /** What a new agent starts with: the owner's default, or the only one there is. */
 export function startingModel(choices: ModelChoices | undefined): PickedModel | null {
@@ -220,7 +229,7 @@ function Lists<Picked extends ThreadModel>({
     const next = shown.find((each) => each.id === id);
     setChosen(id);
     const current = value && next && has(next, value) ? value : next?.models[0];
-    setHighlighted(current && !next?.isOffline ? modelKey(current) : "");
+    setHighlighted(current ? modelKey(current) : "");
   };
   const onKeyDown = (event: KeyboardEvent) => {
     if (!hasColumns || !source) {
@@ -295,7 +304,6 @@ function Lists<Picked extends ThreadModel>({
               <CommandItem
                 key={key}
                 value={key}
-                disabled={source.isOffline}
                 data-checked={value !== null && modelKey(value) === key}
                 onSelect={() => {
                   onPick(pick);
