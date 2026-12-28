@@ -28,10 +28,6 @@ const bash = (command: string): Answer => ({ calls: [["Bash", { command }]] });
 const text = (words: string): Answer => ({ text: words });
 
 const plan = { env: { CLAUDE_CODE_OAUTH_TOKEN: "sk-ant-oat01-dummy" } };
-const error = (message: string): Answer => ({
-  status: 400,
-  error: { type: "invalid_request_error", message },
-});
 const extra: Answer = {
   text: "Paid.",
   headers: {
@@ -179,23 +175,20 @@ describe.concurrent("the tools of Runhall", { timeout: 120_000 }, () => {
 });
 
 describe.concurrent("a plan or key that does not work", { timeout: 120_000 }, () => {
-  it.each<[string, Array<Answer>, unknown]>([
-    ["extra_usage", [extra], expect.anything()],
-    [
-      "third_party",
-      Array<Answer>(20).fill(
-        error("Third-party apps now draw from your extra usage, not your plan limits."),
-      ),
-      null,
-    ],
-  ])("pauses the run: %s", async (because, failures, resetsAt) => {
-    const it = await desk([bash("touch made"), text("It waits."), ...failures], plan);
+  it("pauses once Anthropic charges for more than the plan", async () => {
+    const it = await desk([bash("touch made"), text("It waits."), extra], plan);
     const { target, folder } = await it.newThread();
     await it.ask(target);
     await untilAnswer(it, target, "It waits.");
     await say(it.mira, target, "And now?");
     const { run } = await untilRun(it.mira, target, "paused");
-    expect(run.reason).toEqual({ kind: "plan_failed", harness: "claude", because, resetsAt });
+    expect(run.reason).toEqual({
+      kind: "plan_failed",
+      harness: "claude",
+      because: "extra_usage",
+      device: "Sam’s MacBook",
+      resetsAt: "2030-03-17T17:46:40.000Z",
+    });
     // A decision does not spend anything by itself.
     const requests = it.api.asked.length;
     await it.decide(target, "allow");
@@ -250,6 +243,7 @@ it.concurrent(
         signal: new AbortController().signal,
         draft: () => undefined,
         did: () => undefined,
+        refused: () => undefined,
         ask: () => Promise.reject(new Error("It asks nothing")),
         step: ({ text: said }) => steps.push(said),
         result: () => sleep(65_000, { type: "text", value: "After a while" }),

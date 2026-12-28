@@ -31,6 +31,11 @@ export interface TurnIO {
   ask: (asks: Omit<Part<"asks">, "kind">) => Promise<Verdict>;
   /** Says what became of a call of its own. */
   did: (did: Did) => void;
+  /**
+   * Says that the plan or key does not work any more, while the answer under way and its calls still
+   * end. The harness then asks its model nothing more, and fails with the same once they have.
+   */
+  refused: (refusal: Pick<Part<"refused">, "reason" | "resetsAt">) => void;
   /** Aborts when nobody waits for the turn any more. */
   signal: AbortSignal;
 }
@@ -63,9 +68,21 @@ export const isHarnessFailure = (error: unknown): error is HarnessFailure =>
 /** The plan or key does not work now. */
 export const refused = (tool: string, reason: PlanFailure, resetsAt: string | null) =>
   new HarnessFailure(
-    { kind: "refused", reason, resetsAt },
+    { kind: "refused", reason, resetsAt, isOver: true },
     `The plan or key of ${tool} does not work now: ${reason}`,
   );
+
+/** Says at once that the plan or key refuses, but only once. The turn fails with the whole reason later. */
+export function tellRefusal(io: TurnIO) {
+  let isTold = false;
+  return (problem: HarnessFailure | null) => {
+    if (problem?.part.kind === "refused" && !isTold) {
+      isTold = true;
+      const { reason, resetsAt } = problem.part;
+      io.refused({ reason, resetsAt });
+    }
+  };
+}
 
 /** Where the program of a harness is, or what is wrong with it. Its command has the same name. */
 export async function installed(

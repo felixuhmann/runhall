@@ -104,6 +104,7 @@ describe.concurrent("asking", () => {
       requests: [],
       names: { [member.id]: "Member" },
       model: { connectionId: expect.any(String), model: "researcher" },
+      device: null,
       isLookingBack: false,
       events: [
         {
@@ -140,6 +141,8 @@ describe.concurrent("asking", () => {
         id: expect.any(String),
         status: "complete",
         reason: null,
+        claim: 1,
+        waitsForDevice: false,
         draft: null,
         used: { usd: 0.000375, tokens: 75, isAtLeast: false },
       },
@@ -727,6 +730,7 @@ describe.concurrent("the list of conversations", () => {
       shared: false,
       starter: "Member",
       device: null,
+      waitsForDevice: false,
       isYours: true,
       owners: [{ userId: member.id, name: "Member" }],
       isWaiting: false,

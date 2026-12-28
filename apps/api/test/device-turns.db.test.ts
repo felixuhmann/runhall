@@ -4,7 +4,7 @@ import type { Conversation, ThreadModel, TurnBegin } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { runtimeOptions } from "../src/infra/options.ts";
 import { scripted } from "../../runner/test/scripted.ts";
-import { listen, startDevice, untilOnline } from "./devices.ts";
+import { listen, startDevice, untilOffered, untilOnline } from "./devices.ts";
 import {
   addIssue,
   addPage,
@@ -77,10 +77,7 @@ async function desk({
     ],
   });
   const { requestId: deviceId } = device;
-  await vi.waitFor(async () => {
-    const { devices } = await mira.ask(endpoints.modelChoices, { workspaceId }, null);
-    expect(devices).toHaveLength(1);
-  });
+  await untilOffered(mira, workspaceId);
   const on = (model: string): ThreadModel => ({ deviceId, harness: "scripted", model });
   const ask = async (question: string, model = "follows") => {
     const target = { workspaceId, conversationId: randomUUID() };

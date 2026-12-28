@@ -24,6 +24,7 @@ import {
   isHarnessFailure,
   oneByOne,
   refused as refusedBy,
+  tellRefusal,
 } from "./harness.ts";
 import type { Harness, HarnessFailure, TurnIO } from "./harness.ts";
 import { findProgram } from "./host.ts";
@@ -408,6 +409,7 @@ export function claude(host: Host, device: string): Harness {
     const turn = reading(io, host);
     let child: ChildProcessByStdio<Writable, Readable, null> | undefined;
     let problem: HarnessFailure | null = null;
+    const tell = tellRefusal(io);
     /** Where each call runs. A command can move those after it into another folder. */
     const folders = new Map<string, string>();
     const processes = startedBy(host, () => child?.pid);
@@ -549,6 +551,7 @@ export function claude(host: Host, device: string): Harness {
     try {
       for await (const message of asking) {
         problem = reasonOf(problem, read(message, turn, begin));
+        tell(problem);
         // After calls, `goOn` ends it, and what became of them is still said.
         const isRetry = message.type === "system" && message.subtype === "api_retry";
         if (problem && (isRetry || (problem.part.reason === "extra_usage" && turn.hasAnswer()))) {

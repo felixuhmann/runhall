@@ -7,12 +7,15 @@ import { ComputerPanel, ComputerSpace } from "@/components/computer-panel";
 import { Audience } from "@/components/chat/audience";
 import { ChatGptPlan } from "@/components/chat-gpt";
 import { Chat } from "@/components/chat/chat";
+import { CompanyButton, ContinueOnCompany } from "@/components/chat/continue-on-company";
+import type { Interrupted } from "@/components/chat/continue-on-company";
 import {
   isCodex,
   ModelName,
   ModelPicker,
   sourcesOf,
   stillOffered,
+  withoutNewCosts,
 } from "@/components/chat/model-picker";
 import { WaitingRequests } from "@/components/chat/waiting-requests";
 import { SendFailed } from "@/components/chat/send-failed";
@@ -32,11 +35,12 @@ import { call, codeOf } from "@/lib/api";
 import {
   activityOf,
   interruptionOf,
+  mayCostAgain,
   mergeResponse,
   messagesOf,
   turnsOf,
 } from "@/lib/conversations";
-import { explain } from "@/lib/messages";
+import { explain, pauseText } from "@/lib/messages";
 import {
   agentQuery,
   agentsQuery,
@@ -68,11 +72,35 @@ export function Thread({
       : undefined;
   const agentId = agent.id;
   const choices = useQuery(modelChoicesQuery(workspace.id));
-  const sources = choices.data && sourcesOf(choices.data, conversation.shared);
-  const isNoneLeft = sources?.length === 0;
+  const all = choices.data && sourcesOf(choices.data, conversation.shared);
+  const isNoneLeft = all?.length === 0;
   const [picked, setPicked] = useState<ThreadModel | null>(null);
-  const model = stillOffered(sources, conversation.model);
-  const mayPick = !model || mayChangeModel(run.reason);
+  const [interrupted, setInterrupted] = useState<Interrupted>();
+  const isWorking = isUnderWay(run.status);
+  // Its device may say that it is signed out, and then offers nothing until Continue tried it again.
+  const isHeld =
+    run.waitsForDevice || (typeof run.reason === "object" && run.reason?.kind === "plan_failed");
+  const model = isHeld ? conversation.model : stillOffered(all, conversation.model);
+  const { device } = conversation;
+  const isBack =
+    !isWorking &&
+    run.status !== "paused" &&
+    conversation.events.some(({ kind }) => kind === "company");
+  const mayPick = !model || mayChangeModel(run.reason) || isBack;
+  // Work that is not done leaves its device for a model that the workspace pays in a dialog of its own.
+  const isOnDevice = device !== null && (isWorking || run.status === "paused");
+  const current = isOnDevice ? conversation.model : model;
+  const sources =
+    all && current && ("deviceId" in current || isBack) ? withoutNewCosts(all, current) : all;
+  const mayLeave =
+    device !== null &&
+    (run.waitsForDevice || (run.status === "paused" && (!model || mayChangeModel(run.reason)))) ? (
+      <CompanyButton
+        onClick={() => {
+          setInterrupted({ runId: run.id, claim: run.claim, device });
+        }}
+      />
+    ) : null;
   const say = useSay(workspace.id, conversationId, mayPick ? picked : null, () => {
     setPicked(null);
   });
@@ -137,7 +165,7 @@ export function Thread({
       client.setQueryData(queryKey, (saved) => mergeResponse(saved, stopped));
     },
   });
-  const isWorking = isUnderWay(run.status);
+  const waitsFor = run.waitsForDevice ? (device ?? undefined) : undefined;
   const turns = turnsOf(conversation);
   const latest = turns.at(-1);
   const interruption = latest && interruptionOf(latest);
@@ -148,7 +176,16 @@ export function Thread({
         <ComputerSpace>
           <Chat
             messages={messagesOf(turns)}
-            activity={isWorking ? activityOf(run) : hasTasks ? "Waiting for tasks" : undefined}
+            activity={
+              waitsFor
+                ? `Waiting for ${waitsFor}. Work continues automatically when it’s back.`
+                : isWorking
+                  ? activityOf(run)
+                  : hasTasks
+                    ? "Waiting for tasks"
+                    : undefined
+            }
+            waitsFor={waitsFor}
             ending={
               interruption
                 ? `${interruption.title}. ${interruption.text}`
@@ -162,26 +199,29 @@ export function Thread({
             composer={{
               agentId,
               shared: conversation.shared,
-              placeholder: isWorking
-                ? `Add something while ${agent.name} works`
-                : run.status === "paused"
-                  ? "Add a message to continue with"
-                  : conversation.shared
-                    ? `Write to ${agent.name}, or use @ for an agent or teammate`
-                    : `Write to ${agent.name}`,
+              placeholder: waitsFor
+                ? "Add something for when it continues"
+                : isWorking
+                  ? `Add something while ${agent.name} works`
+                  : run.status === "paused"
+                    ? "Add a message to continue with"
+                    : conversation.shared
+                      ? `Write to ${agent.name}, or use @ for an agent or teammate`
+                      : `Write to ${agent.name}`,
               plan: isCodex(picked ?? model) ? <ChatGptPlan /> : null,
               audience: isPublic ? <Audience isShared={conversation.shared} /> : null,
-              model: !sources ? null : model && !mayPick ? (
-                <ModelName sources={sources} value={model} />
-              ) : (
-                <ModelPicker
-                  sources={sources}
-                  preferred={choices.data.default}
-                  value={picked ?? model}
-                  onOpen={() => void choices.refetch()}
-                  onChange={setPicked}
-                />
-              ),
+              model:
+                !all || !sources ? null : model && !(mayPick && sources.length > 0) ? (
+                  <ModelName sources={all} value={model} />
+                ) : (
+                  <ModelPicker
+                    sources={sources}
+                    preferred={choices.data.default}
+                    value={picked ?? model}
+                    onOpen={() => void choices.refetch()}
+                    onChange={setPicked}
+                  />
+                ),
             }}
             waiting={
               <>
@@ -192,10 +232,19 @@ export function Thread({
                   working={isWorking}
                 />
                 <WaitingRequests threadId={conversationId} requests={conversation.requests} />
+                {run.reason && mayCostAgain(run) ? (
+                  <Alert>
+                    <TriangleAlert />
+                    <AlertDescription>{pauseText(run.reason)}</AlertDescription>
+                  </Alert>
+                ) : null}
               </>
             }
             error={
-              model === null && !picked && (run.reason !== "model_removed" || isNoneLeft) ? (
+              model === null &&
+              !picked &&
+              !isOnDevice &&
+              (run.reason !== "model_removed" || isNoneLeft) ? (
                 <Alert>
                   <TriangleAlert />
                   <AlertDescription>
@@ -223,9 +272,20 @@ export function Thread({
                   }
                 : undefined
             }
+            leave={mayLeave}
           />
         </ComputerSpace>
       </div>
+      {interrupted ? (
+        <ContinueOnCompany
+          conversation={conversation}
+          interrupted={interrupted}
+          request={turns.findLast(({ question }) => question !== undefined)?.question}
+          onClose={() => {
+            setInterrupted(undefined);
+          }}
+        />
+      ) : null}
       <Sheet
         open={!!task}
         onOpenChange={(open) => {

@@ -6,7 +6,8 @@ import {
   useSmooth,
 } from "@assistant-ui/react";
 import { isUnderWay } from "@company/shared";
-import { Check, CirclePause, Copy, Play } from "lucide-react";
+import { Check, CirclePause, Copy, Laptop, Play, RotateCcw } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { ManageUsage } from "@/components/chat-gpt";
 import { SentFiles } from "@/components/chat/files";
@@ -18,7 +19,7 @@ import { Markdown } from "@/components/markdown";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { useShell } from "@/hooks/use-shell";
-import { attachedIn, interruptionOf, nameFor } from "@/lib/conversations";
+import { attachedIn, interruptionOf, mayCostAgain, nameFor } from "@/lib/conversations";
 import type { Authors, ChatMessage, Turn } from "@/lib/conversations";
 import { describeUsed, isAboutUsage, pauseText } from "@/lib/messages";
 
@@ -26,18 +27,25 @@ import { describeUsed, isAboutUsage, pauseText } from "@/lib/messages";
 export function AssistantMessage({
   message,
   activity,
+  waitsFor,
   authors,
   isLatest,
   resume,
+  leave,
 }: {
   message: Extract<ChatMessage, { role: "assistant" }> | undefined;
   activity: string | undefined;
+  /** The name of the computer that it goes on with once that is back. */
+  waitsFor: string | undefined;
   /** Who writes in a shared thread. Absent where only one person does. */
   authors: Authors | undefined;
   isLatest: boolean;
   resume: (() => void) | undefined;
+  /** A way to go on without the computer. */
+  leave: ReactNode;
 }) {
-  const current = isLatest ? (activity ?? (message ? undefined : "Thinking")) : undefined;
+  const current =
+    isLatest && !waitsFor ? (activity ?? (message ? undefined : "Thinking")) : undefined;
   const ending = message?.ending;
   const isFinished = ending !== undefined && !isUnderWay(ending.run.status);
   return (
@@ -66,12 +74,18 @@ export function AssistantMessage({
       {ending?.learned.map((lesson) => (
         <LearnedLine key={lesson.position} lesson={lesson} authors={authors} />
       ))}
+      {message && isLatest && waitsFor ? (
+        <Interruption icon={Laptop} title={`Waiting for ${waitsFor}`} actions={leave}>
+          Work continues automatically when it’s back.
+        </Interruption>
+      ) : null}
       {ending && isFinished ? (
         <Ending
           turn={ending}
           isLatest={isLatest}
           hasText={message.text !== ""}
           resume={isLatest ? resume : undefined}
+          leave={isLatest ? leave : undefined}
         />
       ) : null}
     </MessagePrimitive.Root>
@@ -89,21 +103,34 @@ function Ending({
   isLatest,
   hasText,
   resume,
+  leave,
 }: {
   turn: Turn;
   isLatest: boolean;
   hasText: boolean;
   resume: (() => void) | undefined;
+  leave: ReactNode;
 }) {
   const used = turn.run.used && describeUsed(turn.run.used);
   const interruption = interruptionOf(turn);
+  const [Icon, again] = mayCostAgain(turn.run) ? [RotateCcw, "Try again"] : [Play, "Continue"];
   return (
     <>
       {interruption ? (
         <Interruption
           title={interruption.title}
-          resume={resume}
-          usage={isAboutUsage(turn.run.reason) ? <ManageUsage /> : null}
+          actions={
+            <>
+              {isAboutUsage(turn.run.reason) ? <ManageUsage /> : null}
+              {resume ? (
+                <Button size="sm" variant="outline" onClick={resume}>
+                  <Icon aria-hidden data-icon="inline-start" />
+                  {again}
+                </Button>
+              ) : null}
+              {leave}
+            </>
+          }
         >
           {interruption.text}
         </Interruption>
@@ -134,30 +161,24 @@ function Ending({
 }
 
 function Interruption({
+  icon: Icon = CirclePause,
   title,
   children,
-  resume,
-  usage,
+  actions,
 }: {
+  icon?: LucideIcon;
   title: string;
   children: ReactNode;
-  resume?: (() => void) | undefined;
-  usage?: ReactNode;
+  actions?: ReactNode;
 }) {
   return (
     <div className="flex w-fit max-w-full flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-dashed px-3 py-2 text-sm">
-      <CirclePause aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-      <div className={`min-w-0 flex-1 ${usage ? "basis-60" : ""}`}>
+      <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+      <div className="flex-1 basis-[min(20rem,calc(100%-2rem))]">
         <p className="font-medium">{title}</p>
         <p className="wrap-anywhere text-muted-foreground empty:hidden">{children}</p>
       </div>
-      {usage}
-      {resume ? (
-        <Button size="sm" variant="outline" onClick={resume}>
-          <Play aria-hidden data-icon="inline-start" />
-          Continue
-        </Button>
-      ) : null}
+      <div className="flex flex-wrap gap-2 empty:hidden">{actions}</div>
     </div>
   );
 }

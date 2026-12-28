@@ -557,6 +557,12 @@ export const sayInput = z
 /** Names the run, because a follow-up may have begun since. */
 export const stopInput = z.object({ runId: id });
 
+/**
+ * Goes on with a model of the workspace. `runId` and `claim` are of the run that the person saw wait or
+ * pause, so that nothing happens when it went on since. The browser chose `id`.
+ */
+export const companyInput = z.object({ id, runId: id, claim: z.int(), model: pickedModel });
+
 const threadName = z.object({ id, title: z.string(), agentId: id });
 /** As it was when an agent saw or saved it. */
 export const issueName = z.object({ number: z.int(), key: z.string(), title: z.string() });
@@ -713,25 +719,32 @@ export const pauseReason = z.union([
     "worker_lost",
     "repeated_call",
     "too_long",
+    /** The connection to the device broke again and again while it worked. */
+    "device_lost",
   ]),
   budgetUsedUp,
-  /** `resetsAt` is when a used up plan works again. */
+  /**
+   * The plan or key of the person does not work now on `device`, which is the name of the computer.
+   * `resetsAt` is when a used up plan works again.
+   */
   z.object({
     kind: z.literal("plan_failed"),
-    harness: harnessName,
     because: planFailure,
+    harness: harnessName,
+    device: z.string(),
     resetsAt: instant.nullable(),
   }),
 ]);
 /**
  * A thread keeps its model. Only when it pauses because of that model or its provider, whoever goes
  * on may pick another one. The budget of a person covers every model, so another one does not help.
+ * From a device it then goes only to another one of the same person. `continueOnCompany` does the rest.
  */
 export const mayChangeModel = (reason: z.infer<typeof pauseReason> | null) =>
   reason !== null &&
   (typeof reason === "object"
     ? reason.kind !== "weekly_budget_used_up"
-    : ["model_removed", "model_failed", "too_long"].includes(reason));
+    : ["model_removed", "model_failed", "too_long", "device_lost"].includes(reason));
 /** The skills that someone started with their words. */
 const startedSkills = z.array(runSkill);
 /**
@@ -805,6 +818,18 @@ export const conversationEvent = z.discriminatedUnion("kind", [
     skills: startedSkills,
     files,
   }),
+  /**
+   * Begins the run `runId`, or stands after its question. Its person went on with a model of the
+   * workspace after `device`, the name of the computer that the thread had run on.
+   */
+  z.object({
+    position,
+    kind: z.literal("company"),
+    runId: id,
+    by: id,
+    device: z.string(),
+    model: z.string(),
+  }),
   /** `change` is about the command that it waited for. */
   z.object({
     position,
@@ -845,6 +870,10 @@ const doing = z
 export const run = z.object({
   id,
   status: runStatus,
+  /** Rises each time a worker takes it. */
+  claim: z.int(),
+  /** Whether it goes on by itself once the device of the thread is back. It is `queued` until then. */
+  waitsForDevice: z.boolean(),
   /** Null unless the run is paused. */
   reason: pauseReason.nullable(),
   /** The step in progress, or the one that was cut off when the run paused. */
@@ -1063,7 +1092,9 @@ export const conversation = z.object({
    * follow-up or Continue then needs another one.
    */
   model: threadModel.nullable(),
-  /** A `question`, or `results` or `decided` of a new run, begins the events of the next run. */
+  /** The name of the computer it runs on. Null for a model of the workspace. */
+  device: z.string().nullable(),
+  /** A `question` or `company`, or `results` or `decided` of a new run, begins the events of the next. */
   events: z.array(conversationEvent),
   /** The runs of earlier questions, oldest first. They are complete or stopped. */
   earlier: z.array(run),
@@ -1094,6 +1125,8 @@ export const thread = z.object({
   /** Who is responsible for it, by name. Never empty. */
   owners: z.array(threadPerson),
   status: runStatus,
+  /** Whether its work goes on by itself once `device` is back. */
+  waitsForDevice: z.boolean(),
   /** Whether a card in it or in a task below waits for a person. It is why a snoozed one came back. */
   isWaiting: z.boolean(),
   /** The issue that it is the work on. Null for any other thread, and while the issue is in Trash. */
@@ -1238,6 +1271,7 @@ export type Agent = z.infer<typeof agent>;
 export type AskInput = z.infer<typeof askInput>;
 export type SayInput = z.infer<typeof sayInput>;
 export type StopInput = z.infer<typeof stopInput>;
+export type CompanyInput = z.infer<typeof companyInput>;
 export type Lookup = z.infer<typeof lookup>;
 export type ReaderNames = z.infer<typeof readerNames>;
 export type Change = z.infer<typeof change>;

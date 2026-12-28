@@ -107,12 +107,31 @@ export async function dropAllowed(
   }
 }
 
-/** Nobody hears any more what became of the calls of a run that someone stops. Needs `hold`. */
+/**
+ * The thread leaves the device. Nothing that its cards show can run any more, also what someone allowed
+ * and no call has used. Needs `hold`.
+ */
+export async function leaveDevice(records: WorkspaceRecords, key: RunKey) {
+  for (const { id, ...card } of await records.requests.close(key.conversationId, "mac")) {
+    const content = { requestId: id, ...card, because: "device_changed" as const };
+    await records.runs.append(key, { kind: "closed", content });
+  }
+  await dropAllowed(records, key);
+}
+
+/**
+ * Nobody hears any more what becomes of the calls of a run that someone stops. What the device had
+ * said before still counts, also when no worker has read it. Needs `hold`.
+ */
 export async function stopMacCalls(records: WorkspaceRecords, key: RunKey, text: string) {
-  for (const call of await records.runs.pending(key.runId)) {
-    if (call.toolName === MAC) {
-      await endCall(records, key, call, { status: "unknown", text: MAC_STOPPED });
-    }
+  const { runs, turns } = records;
+  const calls = (await runs.pending(key.runId)).filter(({ toolName }) => toolName === MAC);
+  const privateTo = calls.length > 0 && (await runs.thread(key.conversationId))?.privateTo;
+  const parts = privateTo ? await records.actingAs(privateTo, () => turns.left(key.runId)) : [];
+  const done = new Map(parts.flatMap((it) => (it.kind === "did" ? [[it.callId, it]] : [])));
+  for (const call of calls) {
+    const unknown = { status: "unknown" as const, text: MAC_STOPPED };
+    await endCall(records, key, call, done.get(call.toolCallId) ?? unknown);
   }
   await dropAllowed(records, key, { text });
 }
@@ -195,10 +214,10 @@ async function answer(
 
 /**
  * Follows the calls that the harness made with tools of its own until each has a result. The harness
- * runs them in any order. Returns false once the run was stopped or changed hands.
+ * runs them in any order. Returns false once the run waits for its device, was stopped or changed hands.
  */
 export async function settleMacCalls(context: Settling, calls: Array<Pending>): Promise<boolean> {
-  const { runtime, reader, job, claim, signal, turns } = context;
+  const { runtime, reader, job, claim, signal, deviceId, turns } = context;
   const { conversationId } = claim;
   const left = new Map(calls.map((call) => [call.toolCallId, call]));
   const asked = new Set<string>();
@@ -221,12 +240,38 @@ export async function settleMacCalls(context: Settling, calls: Array<Pending>): 
       "shared",
     );
 
+  /** The turn is over or its computer is lost. Whatever may have run counts as unknown. */
+  const endLeft = async (records: WorkspaceRecords) => {
+    for (const call of left.values()) {
+      const isSafe = asked.has(call.toolCallId) && !(await cardFor(records, conversationId, call));
+      await endCall(
+        records,
+        claim,
+        call,
+        isSafe
+          ? { status: "not_run", text: MAC_NOT_TOLD }
+          : { status: "unknown", text: MAC_UNKNOWN },
+      );
+    }
+    await records.tasks.notifyOfResults(conversationId);
+  };
+
   while (left.size > 0) {
     const word = await turns.nextWord(signal);
     if (word === "lost") {
       return false;
     }
-    if (!word) {
+    if (word === "away" && deviceId !== null) {
+      const outcome = await turns.letGo(deviceId, endLeft);
+      if (outcome === "back") {
+        continue;
+      }
+      if (outcome === "refused") {
+        break;
+      }
+      return false;
+    }
+    if (!word || word === "away") {
       break;
     }
     const call = left.get(word.callId);
@@ -249,20 +294,8 @@ export async function settleMacCalls(context: Settling, calls: Array<Pending>): 
     }
   }
 
-  // The turn is over or its computer is lost. Whatever may have run counts as unknown.
   const isOurs = await underClaim(async (records) => {
-    for (const call of left.values()) {
-      const isSafe = asked.has(call.toolCallId) && !(await cardFor(records, conversationId, call));
-      await endCall(
-        records,
-        claim,
-        call,
-        isSafe
-          ? { status: "not_run", text: MAC_NOT_TOLD }
-          : { status: "unknown", text: MAC_UNKNOWN },
-      );
-    }
-    await records.tasks.notifyOfResults(conversationId);
+    await endLeft(records);
     return true;
   });
   return isOurs !== null;

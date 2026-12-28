@@ -19,6 +19,7 @@ import {
   isHarnessFailure,
   oneByOne,
   refused as refusedBy,
+  tellRefusal,
 } from "./harness.ts";
 import type { Harness, HarnessFailure, TurnIO } from "./harness.ts";
 import { findProgram } from "./host.ts";
@@ -280,6 +281,7 @@ export function codex(host: Host, device: string): Harness {
     let turnId = "";
     let threadId = "";
     let isOver = false;
+    const tell = tellRefusal(io);
     const over = Promise.withResolvers<z.infer<typeof completed>["turn"]>();
     /** Takes the calls one after the other, as Codex began them. */
     let line = Promise.resolve();
@@ -509,13 +511,16 @@ export function codex(host: Host, device: string): Harness {
           tokens = { input: tokens.input + inputTokens, output: tokens.output + outputTokens };
           break;
         }
-        case "turn/completed":
+        case "turn/completed": {
           isOver = true;
+          const { turn } = completed.parse(params);
+          tell(turn.error ? failureOf(turn.error) : null);
           for (const { end } of calls.values()) {
             end.resolve(null);
           }
-          over.resolve(completed.parse(params).turn);
+          over.resolve(turn);
           break;
+        }
       }
     }
 
@@ -536,6 +541,7 @@ export function codex(host: Host, device: string): Harness {
     }
     const ending = endingOf(io.signal, end);
     const stop = (problem: HarnessFailure) => {
+      tell(problem);
       over.reject(problem);
       void ending.stop();
     };

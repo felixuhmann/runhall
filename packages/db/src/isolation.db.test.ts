@@ -698,6 +698,7 @@ describe("a function that reads past the policies", () => {
       { name: "draft_turn", callers: ["company_app"] },
       { name: "end_draft_attempt", callers: ["company_app"] },
       { name: "existing_computers", callers: ["company_app"] },
+      { name: "forget_harness", callers: null },
       { name: "hold_devices", callers: ["company_app"] },
       { name: "index_comment", callers: null },
       { name: "index_event", callers: null },

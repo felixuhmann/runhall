@@ -5,7 +5,7 @@ import { endpoints } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { BEATS, beatsIn } from "../../runner/test/desk.ts";
 import type { Act, Same } from "../../runner/test/desk.ts";
-import { listen } from "./devices.ts";
+import { goOnCompany, listen, untilWaits } from "./devices.ts";
 import {
   outcome,
   pickModel,
@@ -35,7 +35,7 @@ const change = (price: string): Same => ({
 const run = (command: string): Same => ({ acts: [{ run: command, writes: ["."] }] });
 const touch = (name: string) => run("touch " + name);
 const text = (words: string): Same => ({ text: words });
-const usedUp: Same = { isUsedUp: true };
+const usedUp: Same = { refuses: "limit" };
 const write: Act = { write: "a.txt", content: "a" };
 const search = (query: string): Act => ({ search: query });
 const plan = { env: { CLAUDE_CODE_OAUTH_TOKEN: "sk-ant-oat01-dummy" } };
@@ -233,7 +233,7 @@ describe.concurrent.each(Object.entries(macDesks))("%s", { timeout: 120_000 }, (
     await say(mira, target, "Go on");
     await untilRun(mira, target, "paused");
     await it.decide(target, "allow");
-    await say(mira, target, null, undefined, await pickModel(mira, workspaceId, "works"));
+    await goOnCompany(mira, target, await pickModel(mira, workspaceId, "works"));
     await vi.waitFor(async () => expect((await ends(it, target)).at(-1)?.[2]).toBe("not_run"), {
       timeout: 30_000,
     });
@@ -303,30 +303,84 @@ describe.concurrent.each(Object.entries(macDesks))("%s", { timeout: 120_000 }, (
     });
   });
 
-  it("pauses when the plan is used up, and goes on when someone continues", async () => {
-    const it = await open([touch("made"), text("It waits."), usedUp]);
+  it.each(["signed_out", "limit", "third_party"] as const)(
+    "pauses once for %s, and goes on when someone continues",
+    async (because) => {
+      // Claude Code asks more than once about some of them.
+      const refusals = Array.from({ length: 20 }, (): Same => ({ refuses: because }));
+      const it = await open([touch("made"), text("It waits."), ...refusals]);
+      const { target, folder } = await it.newThread();
+      await it.ask(target);
+      await untilAnswer(it, target, "It waits.");
+      await say(it.mira, target, "And now?");
+      const { run: paused } = await untilRun(it.mira, target, "paused");
+      expect(paused.reason).toEqual({
+        kind: "plan_failed",
+        harness: name,
+        because,
+        device: "Sam’s MacBook",
+        resetsAt: name === "claude" && because === "limit" ? "2030-03-17T17:46:40.000Z" : null,
+      });
+      // A decision does not spend anything by itself.
+      const requests = it.api.asked.length;
+      await it.decide(target, "allow");
+      expect((await read(it.mira, target)).run.status).toBe("paused");
+      expect(it.api.asked).toHaveLength(requests);
+
+      it.answers.splice(0, Infinity, touch("made"), text("Done."));
+      await say(it.mira, target, null);
+      await untilAnswer(it, target, "Done.");
+      expect(existsSync(resolve(folder, "made"))).toBe(true);
+      expect((await stored(target.workspaceId)).usage).toEqual([]);
+    },
+  );
+
+  it("waits while its computer is away, and goes on by itself with the whole thread", async () => {
+    const it = await desk([text("One."), text("Two.")], { origin, isApart: true });
+    const { mira } = it;
+    const { target } = await it.newThread();
+    await it.ask(target, "First question");
+    await untilAnswer(it, target, "One.");
+    await it.runner().away();
+    await say(mira, target, "Second question");
+    expect(await untilWaits(mira, target)).toMatchObject({ device: "Sam’s MacBook" });
+    await say(mira, target, "And hurry");
+    expect(it.api.asked).toHaveLength(1);
+    await it.runner().back();
+    await untilAnswer(it, target, "Two.");
+    expect(it.api.asked).toHaveLength(2);
+    const told = JSON.stringify(it.api.asked[1]);
+    for (const words of ["First question", "One.", "Second question", "And hurry"]) {
+      expect(told.split(words)).toHaveLength(2);
+    }
+  });
+
+  it("goes on with the company once its plan is used up, and later on the computer again", async () => {
+    const it = await open([touch("made"), text("It waits."), usedUp, text("Back here.")]);
+    const { mira, workspaceId } = it;
     const { target, folder } = await it.newThread();
     await it.ask(target);
     await untilAnswer(it, target, "It waits.");
-    await say(it.mira, target, "And now?");
-    const { run: paused } = await untilRun(it.mira, target, "paused");
-    expect(paused.reason).toEqual({
-      kind: "plan_failed",
-      harness: name,
-      because: "limit",
-      resetsAt: name === "claude" ? "2030-03-17T17:46:40.000Z" : null,
-    });
-    // A decision does not spend anything by itself.
-    const requests = it.api.asked.length;
-    await it.decide(target, "allow");
-    expect((await read(it.mira, target)).run.status).toBe("paused");
-    expect(it.api.asked).toHaveLength(requests);
+    await say(mira, target, "Go on");
+    await untilRun(mira, target, "paused");
+    const model = await pickModel(mira, workspaceId, "works");
+    const went = await goOnCompany(mira, target, model);
+    expect(went).toMatchObject({ shared: false, model, device: null });
+    const done = await untilRun(mira, target, "complete");
+    expect(done.events.filter(({ kind }) => kind === "company")).toMatchObject([
+      { device: "Sam’s MacBook", model: "works" },
+    ]);
+    expect(done.requests).toMatchObject([{ state: "closed" }]);
+    expect(it.api.asked).toHaveLength(3);
 
-    it.answers.splice(0, Infinity, touch("made"), text("Done."));
-    await say(it.mira, target, null);
-    await untilAnswer(it, target, "Done.");
-    expect(existsSync(resolve(folder, "made"))).toBe(true);
-    expect((await stored(target.workspaceId)).usage).toEqual([]);
+    await say(mira, target, "Back home", undefined, it.modelOn(it.device.requestId));
+    await untilAnswer(it, target, "Back here.");
+    expect(it.begun.at(-1)?.resume).toBeNull();
+    const told = JSON.stringify(it.api.asked[3]);
+    for (const words of ["Please do it", "It waits.", "Go on", "Back home"]) {
+      expect(told).toContain(words);
+    }
+    expect(existsSync(resolve(folder, "made"))).toBe(false);
   });
 
   it("goes on with its session after the next message and brings only what is new", async () => {

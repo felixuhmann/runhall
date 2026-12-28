@@ -132,6 +132,10 @@ const onDevice = (
   };
   return { kind: "step", content } satisfies RunEvent;
 };
+const waited = (hasStarted: boolean): RunEvent => ({
+  kind: "waited",
+  content: { deviceId: JAY, hasStarted },
+});
 const times = (count: number, event: RunEvent) => Array.from({ length: count }, () => event);
 
 describe("a run pauses", () => {
@@ -174,6 +178,9 @@ describe("a run pauses", () => {
     ["5 workers since a step", [question(), answer("", { claim: 3 })], 8, null],
     ["6 workers since a step", [question(), answer("", { claim: 3 })], 9, "worker_lost"],
     ["6 workers, but Continue in between", [question(), continued(null, 6)], 7, null],
+    ["6 waits before the device ever began", [question(), ...times(6, waited(false))], 7, null],
+    ["6 waits after it began", [question(), ...times(6, waited(true))], 7, "device_lost"],
+    ["6 workers and a wait", [question(), waited(false)], 7, "worker_lost"],
   ])("for lost workers: %s", (_, events, claim, reason) => {
     expect(reasonToPause(saved(...events), { claim, handOffs: 0 }, 500)).toBe(reason);
   });

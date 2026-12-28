@@ -51,6 +51,7 @@ function merge(
     // An update names only who wrote what it brings.
     names: { ...saved?.names, ...update.names },
     model: update.model,
+    device: update.device,
     events: [...events.values()].toSorted((a, b) => a.position - b.position),
     earlier,
     run,
@@ -72,9 +73,9 @@ export const mergeResponse = (saved: Conversation | undefined, response: Convers
       (isUnderWay(known.status) && !hasEnded(news)),
   );
 
-/** Runhall wakes the agent with these. Each also comes in the middle of a run. */
+/** What begins a run without a question. The first two also come in the middle of one. */
 const beginsRun = (event: ConversationEvent) =>
-  event.kind === "results" || event.kind === "decided";
+  event.kind === "results" || event.kind === "decided" || event.kind === "company";
 /** What the agent learned, and who took it back. */
 export type Learned = Extract<ConversationEvent, { kind: "learned" }> & { undoneBy: string | null };
 /** A message of a private thread that someone shared as this one. */
@@ -104,7 +105,9 @@ export function turnsOf({ events, earlier, run }: Conversation) {
   }
   return runs.map((it, index) => {
     const own = events.slice(starts[index], starts[index + 1]);
-    return { run: it, ...turnOf(own, it, events) };
+    /** Its person went on without the device, so the run below has its end. */
+    const isLeft = events[starts[index + 1] ?? -1]?.kind === "company";
+    return { run: it, isLeft, ...turnOf(own, it, events) };
   });
 }
 
@@ -192,6 +195,8 @@ export type ChatMessage =
       to?: Array<string> | undefined;
       /** The tasks whose results came back here, instead of words. The agent goes on with them. */
       results?: Extract<ConversationEvent, { kind: "results" }> | undefined;
+      /** The model of the workspace that its person went on with, instead of words. */
+      company?: string | undefined;
       /** What was shared from a private thread, instead of words. */
       history?: Array<Copied> | undefined;
     }
@@ -258,6 +263,9 @@ export const messagesOf = (turns: Array<Turn>): Array<ChatMessage> =>
       if (entry.kind === "results") {
         const id = `${run.id}-${entry.position}-results`;
         messages.push({ id, role: "user", text: "", results: entry });
+      } else if (entry.kind === "company") {
+        const id = `${run.id}-company`;
+        messages.push({ id, role: "user", text: "", company: entry.model });
       } else if (entry.text !== null) {
         messages.push(said(run, entry));
       }
@@ -600,12 +608,12 @@ function pauseOf({ run, entries }: Pick<Turn, "run" | "entries">): string | null
 
 /** How a question ended when it did not end with an answer. */
 export function interruptionOf(turn: Turn): { title: string; text: string } | null {
-  const { run, entries, partial } = turn;
-  if (run.status !== "stopped" && !run.reason) {
+  const { run, entries, partial, isLeft } = turn;
+  if (isLeft || (run.status !== "stopped" && !run.reason)) {
     return null;
   }
   const kept =
-    entries.some(({ kind }) => kind !== "results") || partial
+    entries.some(({ kind }) => kind !== "results" && kind !== "company") || partial
       ? "What it found so far stays here."
       : null;
   return {
@@ -613,6 +621,10 @@ export function interruptionOf(turn: Turn): { title: string; text: string } | nu
     text: [pauseOf(turn), kept].filter(Boolean).join(" "),
   };
 }
+
+/** Whether another try can cost the person money beyond their plan. */
+export const mayCostAgain = ({ reason }: Run) =>
+  typeof reason === "object" && reason?.kind === "plan_failed" && reason.because === "extra_usage";
 
 /** What happens right now, in words that change only when it does. */
 export function activityOf({ status, draft }: Run): string {

@@ -298,7 +298,7 @@ async function answerTakeovers(records: WorkspaceRecords, conversationId: string
 
 /** A person wrote to the agent instead of answering. Needs `hold`. Approvals stay open. */
 export async function closeQuestions({ requests, runs }: WorkspaceRecords, run: RunKey) {
-  for (const { id, step, call, tool } of await requests.close(run.conversationId, "approval")) {
+  for (const { id, step, call, tool } of await requests.close(run.conversationId, "questions")) {
     const content = { requestId: id, step, call, tool, because: "message" as const };
     await runs.append(run, { kind: "closed", content });
   }

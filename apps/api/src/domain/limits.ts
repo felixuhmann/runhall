@@ -18,6 +18,8 @@ export const RUN_LIMITS = {
   toolSilence: 60_000,
   toolTotal: 300_000,
   discovery: 20_000,
+  /** Milliseconds a computer has after it connects to say what it offers. */
+  report: 2 * 60_000,
   /** Milliseconds a model may send nothing. Private addresses are often slow computers. */
   silence: 2 * 60_000,
   privateSilence: 5 * 60_000,

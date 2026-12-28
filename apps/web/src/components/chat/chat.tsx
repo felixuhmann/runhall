@@ -8,7 +8,15 @@ import {
 import type { AppendMessage, ThreadMessageLike } from "@assistant-ui/react";
 import { messageText } from "@company/shared";
 import type { Conversation, MentionChoice, SayInput } from "@company/shared";
-import { ArrowDown, Blocks, Check, CirclePause, MessageCircleQuestion, X } from "lucide-react";
+import {
+  ArrowDown,
+  Blocks,
+  Check,
+  CirclePause,
+  MessageCircleQuestion,
+  Server,
+  X,
+} from "lucide-react";
 import { use, useEffect, useRef, useState } from "react";
 import type { ComponentProps, ReactNode, Ref } from "react";
 import { Link } from "react-router";
@@ -51,6 +59,7 @@ const textOf = ({ content }: AppendMessage) =>
 export function Chat({
   messages,
   activity,
+  waitsFor,
   ending,
   welcome,
   below,
@@ -62,10 +71,13 @@ export function Chat({
   send,
   stop,
   resume,
+  leave,
 }: {
   messages: Array<ChatMessage>;
   /** What happens right now. Absent when nothing does. */
   activity: string | undefined;
+  /** The name of the computer that the work waits for. */
+  waitsFor?: string | undefined;
   /** How it ended, for people who do not see the screen. */
   ending?: string | undefined;
   /** Stands above the composer while there are no messages, and `below` under it. */
@@ -86,6 +98,8 @@ export function Chat({
   stop?: () => Promise<Conversation>;
   /** Continues a paused run without a message. */
   resume?: (() => void) | undefined;
+  /** A way to go on without the computer that the work needs. */
+  leave?: ReactNode;
 }) {
   const [choice, choose] = useState<MentionChoice>();
   const { workspace } = useShell();
@@ -200,8 +214,10 @@ export function Chat({
                         message={own}
                         isLatest={own === undefined || own === latestAnswer(messages)}
                         activity={activity}
+                        waitsFor={waitsFor}
                         authors={authors}
                         resume={resume}
+                        leave={leave}
                       />
                     );
                   }}
@@ -277,7 +293,7 @@ function StartedSkill({ skill: { id, name, version } }: { skill: Started }) {
  * the right.
  */
 function UserMessage({
-  message: { text, by, for: person, to, results, history, files, skills },
+  message: { text, by, for: person, to, results, company, history, files, skills },
   authors,
   ref,
 }: {
@@ -287,6 +303,14 @@ function UserMessage({
 }) {
   if (results) {
     return <Results results={results} />;
+  }
+  if (company) {
+    return (
+      <MessagePrimitive.Root className="flex items-center gap-2 px-2 text-xs text-muted-foreground">
+        <Server aria-hidden className="size-3.5 shrink-0" />
+        <p className="min-w-0 wrap-anywhere">You continued on the company server with {company}.</p>
+      </MessagePrimitive.Root>
+    );
   }
   if (history) {
     return <History history={history} names={authors?.names ?? {}} ref={ref} />;

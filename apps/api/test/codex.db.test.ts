@@ -6,8 +6,8 @@ import { endpoints } from "@company/shared";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { command, script } from "../../runner/test/desk.ts";
 import type { OpenAiAnswer } from "../../runner/test/openai.ts";
-import { listen } from "./devices.ts";
-import { stored, work } from "./harness.ts";
+import { listen, untilWaits } from "./devices.ts";
+import { say, stored, untilRun, work } from "./harness.ts";
 import { codexDesk } from "./mac-desk.ts";
 import { untilAnswer } from "./mac-threads.ts";
 
@@ -21,6 +21,7 @@ const touchIn = (workdir: string) => ({
   code: script(command("touch made", { writes: ["."], workdir })),
 });
 const text = (words: string): OpenAiAnswer => ({ text: words });
+const refused: OpenAiAnswer = { status: 403, error: { code: "not_eligible", message: "No" } };
 
 describe.concurrent("Codex", { timeout: 120_000 }, () => {
   it("asks again in another folder, and says which one it is", async () => {
@@ -49,6 +50,37 @@ describe.concurrent("Codex", { timeout: 120_000 }, () => {
     await it.decide(target, "allow");
     await untilAnswer(it, target, "Done.");
     expect([folder, dir].map((it) => existsSync(resolve(it, "made")))).toEqual([false, true]);
+  });
+
+  it("keeps the model of its threads while OpenAI does not say which there are", async () => {
+    const it = await codexDesk([text("One."), text("Two."), text("Three."), refused], {
+      origin,
+      isApart: true,
+    });
+    const { mira, workspaceId } = it;
+    const [quiet, waiting] = [await it.newThread(), await it.newThread()].map(
+      ({ target }) => target,
+    );
+    if (!quiet || !waiting) {
+      throw new Error("No thread");
+    }
+    await it.ask(quiet);
+    await untilAnswer(it, quiet, "One.");
+    await it.runner().away();
+    await it.ask(waiting);
+    await untilWaits(mira, waiting);
+    it.api.list.status = 503;
+    await it.runner().back();
+    await untilAnswer(it, waiting, "Two.");
+    const { devices } = await mira.ask(endpoints.modelChoices, { workspaceId }, null);
+    expect(devices).toMatchObject([{ harnesses: [{ harness: "codex", models: [] }] }]);
+    await say(mira, quiet, "And now?");
+    await untilAnswer(it, quiet, "Three.");
+    // OpenAI itself says what is wrong.
+    await say(mira, quiet, "And again?");
+    const { run, model } = await untilRun(mira, quiet, "paused");
+    expect(run.reason).toMatchObject({ kind: "plan_failed", because: "third_party" });
+    expect(model).toEqual(it.modelOn(it.device.requestId));
   });
 
   it("uses the tools of Runhall with each form of their input", async () => {

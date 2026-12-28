@@ -7,7 +7,7 @@ import { connect, readOrigin } from "../src/connect.ts";
 import { programIn } from "../src/folder.ts";
 import { thisHost } from "../src/host.ts";
 import { run, versionOf } from "../src/run.ts";
-import { codexHost } from "./codex.ts";
+import { codexHost, signedIn } from "./codex.ts";
 import { asCodex } from "./desk.ts";
 import type { Same } from "./desk.ts";
 import { startOpenAi } from "./openai.ts";
@@ -47,18 +47,25 @@ const withCodex = async (address: string) => ({
   data: host.data,
   hasDesktop: false,
 });
+const [target = "", known = ""] = positionals;
 if (values.openai) {
-  await signInTo(await withCodex(values.openai), positionals[1] ?? "", { say, signal });
+  await signInTo(await withCodex(values.openai), known, { say, signal });
   process.exit();
 }
-const { folder } = await connect(host, {
-  origin: readOrigin(positionals[0] ?? ""),
-  name,
-  program: await readFile(import.meta.filename),
-  opensBrowser: false,
-  say,
-  signal,
-});
+// `run <folder>` starts one again that has connected before.
+const folder =
+  target === "run"
+    ? known
+    : (
+        await connect(host, {
+          origin: readOrigin(target),
+          name,
+          program: await readFile(import.meta.filename),
+          opensBrowser: false,
+          say,
+          signal,
+        })
+      ).folder;
 async function realCodex(script: string) {
   // eslint-disable-next-line typescript/no-unsafe-type-assertion -- The caller writes it.
   const answers = z.array(z.json()).parse(JSON.parse(script)) as Array<Same>;
@@ -66,6 +73,10 @@ async function realCodex(script: string) {
     asCodex(answers.shift() ?? { text: "The script is over." }),
   );
   say("OpenAI " + openAi.url);
+  if (target === "run") {
+    // The stand-in is a new one, and knows nobody yet.
+    await signedIn(folder, openAi);
+  }
   return codex(await withCodex(openAi.url), folder);
 }
 const harness = values.codex

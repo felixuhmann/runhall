@@ -428,15 +428,41 @@ describe("the end of a turn", { timeout: 30_000 }, () => {
     },
   );
 
+  it("says at once that the plan refuses while a command still runs, and what became of that", async () => {
+    const { turn, folder, api } = await codexDesk(
+      [
+        { code: script(command(BEATS, { writes: ["."], yield_time_ms: 300 })) },
+        failing(429, "subscription_sharing_usage_limit_exceeded"),
+      ],
+      { verdict: allow },
+    );
+    const { said, outcome } = turn();
+    const limit = { kind: "refused", reason: "limit", resetsAt: null };
+    expect(await outcome).toEqual({ ...limit, isOver: true });
+    expect(said.filter(({ kind }) => kind === "refused" || kind === "did")).toMatchObject([
+      { ...limit, isOver: false },
+      { kind: "did", status: "failed" },
+    ]);
+    expect(api.asked).toHaveLength(2);
+    expect(await beatsIn(folder)).toBe("over");
+  });
+
   it("tells Codex nothing more once someone signed out", async () => {
     const answer = Promise.withResolvers<{ type: "text"; value: string }>();
     const { turn, api, harness, home } = await codexDesk([{ code: script(search("a")) }], {
       found: () => answer.promise,
     });
-    const { steps, outcome } = turn();
+    const { said, steps, outcome } = turn();
     await vi.waitFor(() => expect(steps()).toHaveLength(1), { timeout: 15_000 });
     await signOut(home);
     await harness.report();
+    // Runhall hears it before the turn is over.
+    expect(said.at(-1)).toEqual({
+      kind: "refused",
+      reason: "signed_out",
+      resetsAt: null,
+      isOver: false,
+    });
     answer.resolve({ type: "text", value: "Found" });
     expect(await outcome).toMatchObject({ kind: "refused", reason: "signed_out" });
     expect(api.asked).toHaveLength(1);

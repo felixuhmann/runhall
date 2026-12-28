@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { FromDevice, TurnBegin } from "@company/shared";
-import { expect, it, vi } from "vite-plus/test";
-import { failed } from "./harness.ts";
+import { expect, it, onTestFinished, vi } from "vite-plus/test";
+import { failed, HarnessFailure } from "./harness.ts";
 import type { TurnIO } from "./harness.ts";
 import { openTurns } from "./turns.ts";
 
@@ -174,5 +174,75 @@ it("fails a step that is too large to send", async () => {
   ack(1);
   await vi.waitFor(() => {
     expect(parts(sent).at(-1)).toEqual([2, { kind: "failed", reason: "failed" }]);
+  });
+});
+
+it("lets go of a turn once nobody has heard from Runhall for a minute", async () => {
+  vi.useFakeTimers();
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const ended = vi.fn();
+  const { turns, line, ack, slept } = await desk(async (io) => {
+    io.step(step("", "a"));
+    await io.result("a").catch(ended);
+  });
+  ack(1);
+  turns.disconnected();
+  await vi.advanceTimersByTimeAsync(55_000);
+  expect(ended).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(ended).toHaveBeenCalledTimes(1);
+  expect(slept).toHaveBeenCalledTimes(1);
+  expect((await line())[0]).toEqual({ type: "resume", turns: [] });
+});
+
+it("keeps a turn as long as Runhall says anything", async () => {
+  vi.useFakeTimers();
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const ended = vi.fn();
+  const { turns, ack } = await desk(async (io) => {
+    io.step(step("", "a"));
+    await io.result("a").catch(ended);
+  });
+  ack(1);
+  for (let ping = 0; ping < 12; ping += 1) {
+    await vi.advanceTimersByTimeAsync(10_000);
+    turns.heard();
+  }
+  expect(ended).not.toHaveBeenCalled();
+});
+
+it("starts nothing that was on its way while the computer slept", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const { turns, run, ack } = await desk(() => Promise.resolve());
+  // No timer ran meanwhile.
+  vi.setSystemTime(Date.now() + 61_000);
+  turns.heard();
+  ack(1);
+  expect(run).not.toHaveBeenCalled();
+});
+
+it("says at once that a plan is used up, and still what became of the calls", async () => {
+  const refusal = { reason: "extra_usage", resetsAt: null } as const;
+  const { sent, ack } = await desk((io) => {
+    io.refused(refusal);
+    io.did({ callId: "a", status: "done", text: "Two files" });
+    return Promise.reject(
+      new HarnessFailure({ kind: "refused", ...refusal, isOver: true }, "Used up"),
+    );
+  });
+  ack(1);
+  await vi.waitFor(() => {
+    expect(parts(sent).slice(1)).toEqual([
+      [2, { kind: "refused", ...refusal, isOver: false }],
+      [3, { kind: "did", callId: "a", status: "done", text: "Two files" }],
+      [4, { kind: "refused", ...refusal, isOver: true }],
+    ]);
   });
 });

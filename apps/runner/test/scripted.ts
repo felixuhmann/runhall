@@ -8,7 +8,8 @@ import type {
 } from "@ai-sdk/provider";
 import type { ReadyHarness } from "@company/shared";
 import { z } from "zod";
-import { failed } from "../src/harness.ts";
+import { planFailure } from "@company/shared";
+import { failed, HarnessFailure } from "../src/harness.ts";
 import type { Harness, TurnIO } from "../src/harness.ts";
 
 /** Runhall made these with the same package, so they are taken as they are. */
@@ -23,6 +24,23 @@ function failureOf(error: unknown) {
   const { isRetryable, message, responseBody = "" } = error;
   const isTooLong = /too long|maximum context/u.test(message + responseBody);
   return failed(isTooLong ? "too_long" : isRetryable ? "retry" : "failed", message);
+}
+
+/** `Refuse: limit` in the last message says that the plan does not work now, until another message. */
+function refusalIn(prompt: LanguageModelV4Prompt) {
+  const said = JSON.stringify(prompt.findLast(({ role }) => role === "user") ?? null);
+  const reason = planFailure.safeParse(/Refuse: (\w+)/u.exec(said)?.[1]);
+  return reason.success
+    ? new HarnessFailure(
+        {
+          kind: "refused",
+          reason: reason.data,
+          resetsAt: reason.data === "signed_out" ? null : "2030-12-29T13:00:00.000Z",
+          isOver: true,
+        },
+        "The scripted plan does not work now",
+      )
+    : null;
 }
 
 /**
@@ -80,6 +98,10 @@ export function scripted(
     run: async ({ model, instructions, prompt: given, tools: offered }, io) => {
       const tools = offered.map((tool) => usable.parse({ type: "function", ...tool }));
       const prompt = asked.parse([{ role: "system", content: instructions }, ...given]);
+      const refusal = refusalIn(prompt);
+      if (refusal) {
+        throw refusal;
+      }
       for (;;) {
         const { text, calls } = await answer(model, prompt, tools, io).catch((error: unknown) => {
           throw failureOf(error);

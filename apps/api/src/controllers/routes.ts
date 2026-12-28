@@ -39,6 +39,7 @@ import {
   readStepResults,
   say,
   stopRun,
+  continueOnCompany,
   continueTask,
   stopTask,
 } from "../services/conversations.ts";
@@ -738,6 +739,9 @@ export function registerRoutes(
     undoLesson(runtime, actor, params, Number(params.position)),
   );
   signedIn(endpoints.stopRun, (actor, { input, params }) => stopRun(runtime, actor, params, input));
+  signedIn(endpoints.continueOnCompany, (actor, { input, params }) =>
+    continueOnCompany(runtime, actor, params, input),
+  );
   signedIn(endpoints.command, (actor, { params }) => readCommand(runtime, actor, params));
   signedIn(endpoints.stopCommand, (actor, { params }) => stopCommand(runtime, actor, params));
   signedIn(endpoints.desktop, (actor, { params }) => desktopFor(runtime, actor, params, "look"));

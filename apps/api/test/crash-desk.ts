@@ -1,8 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Transaction } from "@company/db";
 import { endpoints } from "@company/shared";
-import { expect, vi } from "vite-plus/test";
-import { startDeviceProcess } from "./devices.ts";
+import { startDeviceProcess, untilOffered } from "./devices.ts";
 import { found, helperOf, modelServer, stored } from "./harness.ts";
 import type { Person } from "./harness.ts";
 
@@ -14,10 +13,7 @@ export async function crashDesk(mira: Person, origin: string) {
     origin,
     model: [modelServer.origin + "/v1"],
   });
-  await vi.waitFor(async () => {
-    const { devices } = await mira.ask(endpoints.modelChoices, { workspaceId }, null);
-    expect(devices).toHaveLength(1);
-  });
+  await untilOffered(mira, workspaceId);
   const ask = async (question: string, model = "follows") => {
     const target = { workspaceId, conversationId: randomUUID() };
     await mira.ask(endpoints.ask, target, {

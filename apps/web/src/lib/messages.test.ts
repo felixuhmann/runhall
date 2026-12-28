@@ -1,3 +1,4 @@
+import type { HarnessName, PlanFailure } from "@company/shared";
 import { expect, it } from "vite-plus/test";
 import { Refusal } from "./api.ts";
 import {
@@ -58,6 +59,31 @@ it("names the provider whose budget is used up", () => {
   expect([pauseText(reason), explainDraft(reason)]).toEqual([text, text]);
 });
 
+const refusedBy = (
+  because: PlanFailure,
+  resetsAt: string | null = null,
+  harness: HarnessName = "claude",
+) => pauseText({ kind: "plan_failed", because, harness, device: "Mira's MacBook", resetsAt });
+
+it("says why a plan does not work, and what to do about it", () => {
+  const at = "2026-12-29T13:00:00.000Z";
+  // In the time zone of whoever reads it.
+  const reset = /29 Dec at \d\d:00 \S+\./u;
+  expect(refusedBy("signed_out")).toBe(
+    "Claude Code is signed out on Mira's MacBook. Sign in there, then press Continue.",
+  );
+  expect(refusedBy("limit", at)).toMatch(/^Your Claude plan is used up\. It resets on 29 Dec/u);
+  expect(refusedBy("limit", at)).toMatch(reset);
+  expect(refusedBy("limit")).toContain("Claude did not say when it resets.");
+  expect(refusedBy("extra_usage")).toBe(
+    "The last request may have cost money, and another try may cost again. Turn extra usage off or wait until your plan resets.",
+  );
+  expect(refusedBy("extra_usage", at)).toMatch(reset);
+  expect(refusedBy("third_party")).toBe(
+    "Anthropic says third-party apps now draw from your extra usage. Runhall stopped here.",
+  );
+});
+
 it("names the person whose budget is used up, and whom to ask", () => {
   const refused = new Refusal("weekly_budget_used_up", { people: ["Sam"] });
   const text =
@@ -68,16 +94,16 @@ it("names the person whose budget is used up, and whom to ask", () => {
 });
 
 it("says what the coding tool of a thread needs, without a word about the other one", () => {
-  const all = (["signed_out", "limit", "third_party"] as const).map((because) =>
-    (["claude", "codex"] as const).map((harness) =>
-      pauseText({ kind: "plan_failed", harness, because, resetsAt: null }),
-    ),
-  );
-  for (const [ofClaude, ofCodex] of all) {
-    expect(ofClaude).toMatch(/Claude/u);
+  for (const because of ["signed_out", "limit", "third_party"] as const) {
+    const ofCodex = refusedBy(because, null, "codex");
     expect(ofCodex).toMatch(/ChatGPT/u);
     expect(ofCodex).not.toMatch(/Claude|Anthropic/u);
   }
+  expect(refusedBy("signed_out", null, "codex")).toMatch(
+    /Codex on Mira's MacBook\. .* in Your devices, then press Continue\.$/u,
+  );
+  // What to press is the same as for Claude.
+  expect(refusedBy("limit", null, "codex")).toMatch(/Manage usage, then press Continue\.$/u);
   expect(
     harnessText({ harness: "codex", state: "outdated", version: "0.170.0", needs: "0.180.0" }),
   ).toBe("Codex · version 0.170.0 is too old. Run codex update there. It needs 0.180.0.");

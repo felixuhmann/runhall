@@ -281,9 +281,16 @@ describe("the end of a turn", { timeout: 40_000 }, () => {
         finished,
       });
       const { said, outcome } = turn();
-      expect(await outcome).toEqual({ kind: "refused", reason: "extra_usage", resetsAt });
+      expect(await outcome).toEqual({
+        kind: "refused",
+        reason: "extra_usage",
+        resetsAt,
+        isOver: true,
+      });
       expect(api.asked).toHaveLength(1);
-      expect(said.filter((it) => it.kind === "did")).toHaveLength(ran);
+      // Runhall hears of it before the calls of this answer have ended.
+      const told = said.filter(({ kind }) => kind === "refused" || kind === "did");
+      expect(told.map(({ kind }) => kind)).toEqual(["refused", ...Array<string>(ran).fill("did")]);
     },
   );
 
@@ -292,7 +299,12 @@ describe("the end of a turn", { timeout: 40_000 }, () => {
       settings: plan,
     });
     const { steps, outcome } = turn();
-    expect(await outcome).toEqual({ kind: "refused", reason: "extra_usage", resetsAt });
+    expect(await outcome).toEqual({
+      kind: "refused",
+      reason: "extra_usage",
+      resetsAt,
+      isOver: true,
+    });
     expect(steps()).toMatchObject([{ text: "Paid", isLast: false, session: null }]);
     expect(api.asked).toHaveLength(1);
   });

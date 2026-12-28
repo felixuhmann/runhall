@@ -1,6 +1,15 @@
-import { deviceHarnesses, harnessName, toDevice, turnPart } from "@company/shared";
+import {
+  DEVICE_GONE_SECONDS,
+  deviceHarnesses,
+  harnessName,
+  toDevice,
+  turnPart,
+} from "@company/shared";
 import type { DeviceModel, FromDevice, ThreadModel, turnBegin, turnResult } from "@company/shared";
 import type { z } from "zod";
+
+/** How long a turn waits for a computer that nobody hears from. The runner gives up after the same. */
+export const PATIENCE_SECONDS = DEVICE_GONE_SECONDS;
 
 /** What the database has about devices and their turns, in the words that both ends use. */
 export const readHarnesses = (stored: unknown) => deviceHarnesses.parse(stored);

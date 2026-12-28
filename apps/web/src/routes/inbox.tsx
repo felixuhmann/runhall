@@ -53,7 +53,7 @@ import {
 import { issuePath } from "@/lib/issues";
 import { explain, formatAgo } from "@/lib/messages";
 import { inboxQuery, inboxRequestQuery, markIssueSeen, threadQuery } from "@/lib/queries";
-import { placeOf } from "@/lib/requests";
+import { deviceAwaited, placeOf } from "@/lib/requests";
 import { useOrganize } from "@/lib/threads";
 import { LoadedScreen } from "@/routes/shell";
 
@@ -133,6 +133,7 @@ function RequestEntry({ request: { card, thread, isOrigin } }: { request: InboxR
   const { workspace } = useShell();
   const client = useQueryClient();
   const { next, goOn } = useNext(requestPath(workspace.id, card.id));
+  const { data: at } = useQuery(threadQuery(workspace.id, thread.id));
   const path = conversationPath(workspace.id, thread.agentId, thread.id);
   const entry = (
     <Screen
@@ -154,6 +155,9 @@ function RequestEntry({ request: { card, thread, isOrigin } }: { request: InboxR
       <RequestCard
         card={card}
         threadId={thread.id}
+        waitsFor={
+          at && card.conversationId === at.id ? deviceAwaited(at.waitsForDevice, at.device) : null
+        }
         onDecided={(decided) => {
           const inbox = client.getQueryData(inboxQuery(workspace.id).queryKey);
           toast(describeDecision(decided, inbox?.waiting.length ?? 0));

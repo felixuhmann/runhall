@@ -472,6 +472,14 @@ export async function openPlace(
     throw new Problem("device_in_shared");
   }
   const device = await records.actingAs(privateTo, () => records.devices.find(picked.deviceId));
+  const known = device?.harnesses.find(({ harness }) => harness === picked.harness);
+  const isUnsure =
+    known?.state === "signed_out" || (known?.state === "ready" && known.models.length === 0);
+  if (isUnsure && runtime.harnesses.includes(picked.harness)) {
+    // Its person may have signed in since, or its provider did not list the models. Only the tool itself
+    // can find out, and says why if it does not work.
+    return { ask: { picked, contextWindow: null } };
+  }
   const model =
     device &&
     offeredBy(runtime, device)

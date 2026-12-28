@@ -3,7 +3,7 @@ import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import type { HarnessName, TurnBegin, TurnPart } from "@company/shared";
+import type { HarnessName, PlanFailure, TurnBegin, TurnPart } from "@company/shared";
 import { onTestFinished } from "vite-plus/test";
 import { claude } from "../src/claude.ts";
 import { codex } from "../src/codex.ts";
@@ -81,6 +81,7 @@ function runhall(
       draft: (text) => said.push({ kind: "draft", text }),
       step: (step) => said.push({ kind: "step", ...step }),
       did: (did) => said.push({ kind: "did", ...did }),
+      refused: (refusal) => said.push({ kind: "refused", ...refusal, isOver: false }),
       result: (callId) => Promise.race([found(callId), untilStop()]),
       ask: async (asks) => {
         said.push({ kind: "asks", ...asks });
@@ -138,22 +139,31 @@ export async function codexDesk(
 /** What a model does, whichever it is. A command names the paths that it needs beyond its folder. */
 export type Act =
   | { search: string }
+  /** Writes a page of the workspace with this title. */
+  | { page: string }
   | { read: string }
   | { run: string; reads?: Array<string>; writes?: Array<string> }
   | { write: string; content: string }
   /** One whole line of a file. */
   | { edit: string; old: string; next: string };
+type Refuses = Exclude<PlanFailure, "extra_usage">;
 export interface Same {
   text?: string | Array<string>;
   acts?: Array<Act>;
   tokens?: { input: number; output: number };
-  /** The provider takes no more requests on this plan. */
-  isUsedUp?: true;
+  /** Its provider refuses it because of the plan. */
+  refuses?: Refuses;
+  /** Waits for this before it ends. */
+  until?: Promise<unknown>;
 }
 
+const pageOf = (title: string) => ({ title, body: "Costs fell.", readers: "everyone" });
 const claudeCall = (act: Act): [string, object] => {
   if ("search" in act) {
     return ["mcp__runhall__search_pages", { query: act.search }];
+  }
+  if ("page" in act) {
+    return ["mcp__runhall__write_page", pageOf(act.page)];
   }
   if ("read" in act) {
     return ["Read", { file_path: act.read }];
@@ -165,18 +175,27 @@ const claudeCall = (act: Act): [string, object] => {
     ? ["Edit", { file_path: act.edit, old_string: act.old, new_string: act.next }]
     : ["Write", { file_path: act.write, content: act.content }];
 };
-export const asClaude = ({ acts = [], isUsedUp, ...rest }: Same): Answer =>
-  isUsedUp
-    ? {
-        status: 429,
-        error: { type: "rate_limit_error", message: "Used up" },
-        headers: {
-          "anthropic-ratelimit-unified-status": "rejected",
-          "anthropic-ratelimit-unified-reset": "1900000000",
-          "anthropic-ratelimit-unified-representative-claim": "five_hour",
-        },
-      }
-    : { ...rest, calls: acts.map(claudeCall) };
+const claudeRefusals: Record<Refuses, Answer> = {
+  signed_out: { status: 401, error: { type: "authentication_error", message: "Invalid token" } },
+  limit: {
+    status: 429,
+    error: { type: "rate_limit_error", message: "Used up" },
+    headers: {
+      "anthropic-ratelimit-unified-status": "rejected",
+      "anthropic-ratelimit-unified-reset": "1900000000",
+      "anthropic-ratelimit-unified-representative-claim": "five_hour",
+    },
+  },
+  third_party: {
+    status: 400,
+    error: {
+      type: "invalid_request_error",
+      message: "Third-party apps now draw from your extra usage, not your plan limits.",
+    },
+  },
+};
+export const asClaude = ({ acts = [], refuses, ...rest }: Same): Answer =>
+  refuses ? claudeRefusals[refuses] : { ...rest, calls: acts.map(claudeCall) };
 
 /** What Codex writes to call its command tool. */
 export const command = (
@@ -217,6 +236,9 @@ const codexCall = (act: Act) => {
   if ("search" in act) {
     return `tools.search_pages(${JSON.stringify({ query: act.search })})`;
   }
+  if ("page" in act) {
+    return `tools.write_page(${JSON.stringify(pageOf(act.page))})`;
+  }
   if ("read" in act) {
     return command("cat " + act.read);
   }
@@ -227,9 +249,20 @@ const codexCall = (act: Act) => {
     ? patch(`*** Update File: ${act.edit}`, "@@", "-" + act.old, "+" + act.next)
     : patch(`*** Add File: ${act.write}`, ...act.content.split("\n").map((it) => "+" + it));
 };
-export const asCodex = ({ acts = [], isUsedUp, ...rest }: Same): OpenAiAnswer =>
-  isUsedUp
-    ? { status: 429, error: { code: "subscription_sharing_usage_limit_exceeded", message: "No" } }
+const codexRefusals: Record<Refuses, OpenAiAnswer> = {
+  signed_out: { status: 401, error: { code: "subscription_sharing_invalid_user", message: "No" } },
+  limit: {
+    status: 429,
+    error: { code: "subscription_sharing_usage_limit_exceeded", message: "No" },
+  },
+  third_party: {
+    status: 403,
+    error: { code: "subscription_sharing_user_not_eligible", message: "No" },
+  },
+};
+export const asCodex = ({ acts = [], refuses, ...rest }: Same): OpenAiAnswer =>
+  refuses
+    ? codexRefusals[refuses]
     : { ...rest, ...(acts.length > 0 && { code: patiently(script(...acts.map(codexCall))) }) };
 
 /** Both harnesses, for all that has to be the same. */

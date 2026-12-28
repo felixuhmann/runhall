@@ -1,5 +1,12 @@
-import { DEVICE_MESSAGE_LIMIT, STEP_LIMIT, turnPart } from "@company/shared";
-import type { FromDevice, ToDevice, TurnBegin, TurnPart, TurnResult } from "@company/shared";
+import { DEVICE_GONE_SECONDS, DEVICE_MESSAGE_LIMIT, STEP_LIMIT, turnPart } from "@company/shared";
+import type {
+  DeviceHarness,
+  FromDevice,
+  ToDevice,
+  TurnBegin,
+  TurnPart,
+  TurnResult,
+} from "@company/shared";
 import { isHarnessFailure } from "./harness.ts";
 import type { Failure, Harness } from "./harness.ts";
 
@@ -7,6 +14,8 @@ import type { Failure, Harness } from "./harness.ts";
 const DRAFT_MS = 400;
 /** How often Runhall hears what this computer offers, because a person can install or sign in. */
 const REPORT_MS = 10 * 60_000;
+/** How often this looks whether Runhall is gone. */
+const LOOK_MS = 5000;
 /** The rest of the message around a part. */
 const ENVELOPE = 1000;
 
@@ -47,6 +56,11 @@ export function openTurns(
   let send: Send | null = null;
   let sleep: (() => void) | null = null;
   let reports: NodeJS.Timeout | undefined;
+  let reported: Array<DeviceHarness> = [];
+  /** By the clock on the wall, because the time that the computer slept counts too. */
+  let heardAt = Date.now();
+  /** Only while it has turns. */
+  let looking: NodeJS.Timeout | undefined;
 
   function lookAfterSleep() {
     const isBusy = [...turns.values()].some(({ isOver }) => !isOver);
@@ -78,6 +92,22 @@ export function openTurns(
     lookAfterSleep();
   }
 
+  /**
+   * Runhall does not wait for these any more, so nothing more may happen here. It never hears what they
+   * had not sent.
+   */
+  function letGo() {
+    if (Date.now() - heardAt < DEVICE_GONE_SECONDS * 1000) {
+      return;
+    }
+    for (const turn of turns.values()) {
+      finish(turn);
+    }
+    turns.clear();
+    clearInterval(looking);
+    looking = undefined;
+  }
+
   function add(turn: Turn, part: TurnPart) {
     clearTimeout(turn.draft?.timer);
     turn.draft = null;
@@ -103,6 +133,7 @@ export function openTurns(
     // Another connection has begun meanwhile, and reports for itself.
     if (to && send === to) {
       to({ type: "report", harnesses: offers });
+      reported = offers;
       clearTimeout(reports);
       reports = setTimeout(() => void report(), REPORT_MS).unref();
     }
@@ -143,6 +174,11 @@ export function openTurns(
             add(turn, { kind: "did", ...did });
           }
         },
+        refused: (refusal) => {
+          if (!turn.isOver) {
+            add(turn, { kind: "refused", ...refusal, isOver: false });
+          }
+        },
         draft: (text) => {
           if (turn.isOver || text.length > STEP_LIMIT) {
             return;
@@ -176,6 +212,10 @@ export function openTurns(
           }
         },
       });
+      if (reported.some((it) => it.harness === begin.harness && it.state !== "ready")) {
+        // Its person has signed in since.
+        void report();
+      }
       // A harness that ended without its last step has lost something on the way.
       fail(turn, { kind: "failed", reason: "retry" });
     } catch (error) {
@@ -189,6 +229,8 @@ export function openTurns(
   return {
     /** Runhall listens on a new connection. It first hears which turns are still here. */
     connected: async (to: Send) => {
+      letGo();
+      heardAt = Date.now();
       send = to;
       to({
         type: "resume",
@@ -204,6 +246,12 @@ export function openTurns(
 
     disconnected: () => {
       send = null;
+    },
+
+    /** Any word of Runhall. What was on its way while the computer slept must not start anything. */
+    heard: () => {
+      letGo();
+      heardAt = Date.now();
     },
 
     take: (message: Exclude<ToDevice, { type: "ping" }>) => {
@@ -222,6 +270,7 @@ export function openTurns(
           stop: new AbortController(),
         };
         turns.set(turnId, begun);
+        looking ??= setInterval(letGo, LOOK_MS).unref();
         add(begun, { kind: "begun" });
         lookAfterSleep();
       }
@@ -239,6 +288,10 @@ export function openTurns(
       } else if (message.type === "stop") {
         finish(turn);
         turns.delete(turnId);
+        if (turns.size === 0) {
+          clearInterval(looking);
+          looking = undefined;
+        }
       }
     },
 
@@ -248,6 +301,7 @@ export function openTurns(
     /** The runner stops, and everything it runs with it. */
     end: () => {
       clearTimeout(reports);
+      clearInterval(looking);
       for (const turn of turns.values()) {
         finish(turn);
       }

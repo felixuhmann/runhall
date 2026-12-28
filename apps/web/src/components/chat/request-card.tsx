@@ -34,7 +34,7 @@ import {
   requestContentQuery,
   threadsKey,
 } from "@/lib/queries";
-import { isCounted, outcomeOf, placeOf, stepIn } from "@/lib/requests";
+import { deviceAwaited, isCounted, outcomeOf, placeOf, progressOf, stepIn } from "@/lib/requests";
 
 /** The cards that these steps, or the tasks they handed over, put in front of people. */
 export function Requests({ work }: { work: Array<Work> }) {
@@ -45,7 +45,19 @@ export function Requests({ work }: { work: Array<Work> }) {
   const steps = new Set(work.flatMap((it) => ("position" in it ? [it.position] : [])));
   return thread.requests
     .filter((card) => steps.has(stepIn(card, thread.id) ?? 0))
-    .map((card) => <RequestCard key={card.id} card={card} threadId={thread.id} />);
+    .map((card) => (
+      <RequestCard
+        key={card.id}
+        card={card}
+        threadId={thread.id}
+        // A task has a run of its own.
+        waitsFor={
+          card.conversationId === thread.id
+            ? deviceAwaited(thread.run.waitsForDevice, thread.device)
+            : null
+        }
+      />
+    ));
 }
 
 interface Draft {
@@ -58,17 +70,20 @@ const nothingWritten: Draft = { answers: noAnswers, reason: null };
 const drafts = new Map<string, Draft>();
 
 /**
- * `threadId` is where the person sees the card, and so what “in this thread” means. `onDecided`
+ * `threadId` is where the person sees the card, and so what “in this thread” means. `waitsFor` is the
+ * device without which the thread of the card cannot go on now. `onDecided`
  * hears only of a decision that counts, once the inbox is up to date, and not when the person has
  * gone on meanwhile.
  */
 export function RequestCard({
   card,
   threadId,
+  waitsFor,
   onDecided,
 }: {
   card: Card;
   threadId: string;
+  waitsFor: string | null;
   onDecided?: (decided: Card) => void;
 }) {
   const { me, workspace } = useShell();
@@ -262,7 +277,7 @@ export function RequestCard({
           />
         )
       ) : (
-        <Outcome card={card}>
+        <Outcome card={card} waitsFor={waitsFor}>
           {card.isStillAllowed ? (
             <PendingButton
               icon={RotateCcw}
@@ -452,7 +467,16 @@ function Choice({ title, about, onClick }: { title: string; about: string; onCli
   );
 }
 
-function Outcome({ card, children }: { card: Card; children: ReactNode }) {
+function Outcome({
+  card,
+  waitsFor,
+  children,
+}: {
+  card: Card;
+  waitsFor: string | null;
+  children: ReactNode;
+}) {
+  const progress = progressOf(card, waitsFor);
   const { state, at, reason, result, isDone } = card;
   const Icon =
     state === "closed" || isDone === false ? CircleSlash : state === "declined" ? Ban : Check;
@@ -486,10 +510,10 @@ function Outcome({ card, children }: { card: Card; children: ReactNode }) {
               </p>
             </>
           ) : null}
-          {state === "allowed" && isDone === null ? (
+          {progress ? (
             <p className="flex items-center gap-2 text-muted-foreground">
-              {card.mac === "waiting" ? null : <Spinner aria-hidden />}
-              {card.mac === "waiting" ? `Waits until ${card.agent.name} does it` : "Doing it now"}
+              {progress.isBusy ? <Spinner aria-hidden /> : null}
+              {progress.text}
             </p>
           ) : null}
         </div>

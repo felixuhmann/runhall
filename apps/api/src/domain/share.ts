@@ -54,6 +54,8 @@ function saidIn({
     case "summary":
     case "learned":
     case "undone":
+    case "waited":
+    case "company":
       return null;
   }
 }
@@ -125,7 +127,11 @@ export function messagesWithin(
   saved: Array<Saved>,
   names: ReadonlyMap<string, string>,
   shared: boolean,
-  { contextWindow, threadId }: { contextWindow: number | null; threadId: string | null },
+  {
+    contextWindow,
+    threadId,
+    onDevice,
+  }: { contextWindow: number | null; threadId: string | null; onDevice: boolean },
 ): Array<Placed> {
   const summary = saved.findLast(({ event }) => event.kind === "summary")?.event;
   const covered = summary?.kind === "summary" ? summary.content.upTo : 0;
@@ -156,7 +162,7 @@ export function messagesWithin(
       return position <= covered ? [row] : length > 0 ? [shorter] : [];
     })
     .toReversed();
-  const messages = toMessages(kept, names, shared);
+  const messages = toMessages(kept, names, shared, onDevice);
   return isShortened
     ? [{ role: "user", content: shortened(threadId), position: 1 }, ...messages]
     : messages;

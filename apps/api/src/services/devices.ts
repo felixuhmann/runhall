@@ -7,6 +7,7 @@ import { hashToken } from "../domain/token.ts";
 import { enter } from "./gate.ts";
 import { Problem } from "./problem.ts";
 import type { Actor, Runtime } from "./runtime.ts";
+import { transition } from "./tasks.ts";
 
 /** The program for computers that this installation gives out. */
 export interface RunnerFiles {
@@ -128,9 +129,15 @@ export function disconnectDevice(
   actor: Actor,
   { workspaceId, deviceId }: { workspaceId: string; deviceId: string },
 ): Promise<null> {
-  return enter(database, { userId: actor.id, workspaceId }, async ({ records }) => {
+  // For itself, because threads on the device change with it.
+  return enter(database, { userId: actor.id, workspaceId, lock: true }, async ({ records }) => {
+    const waiting = await records.runs.waitingOn(deviceId);
     if (!(await records.devices.remove(deviceId))) {
       throw new Problem("not_found");
+    }
+    // Each has paused by now, which whoever handed it over has to know.
+    for (const id of waiting) {
+      await records.asThreadReader(id, () => transition(records, id, async () => undefined));
     }
     return null;
   });

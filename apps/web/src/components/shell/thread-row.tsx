@@ -190,7 +190,7 @@ function Audience({ thread: { shared, owners } }: { thread: Thread }) {
 
 /** What goes on in the thread, or how long ago something last did. */
 function State({ thread, now }: { thread: Thread; now: number }) {
-  const { place, isWaiting, status, at } = thread;
+  const { place, isWaiting, waitsForDevice, device, status, at } = thread;
   if (place.kind === "snoozed") {
     return (
       <Marked className="text-blue-700 dark:text-blue-400" icon={<AlarmClock aria-hidden />}>
@@ -206,6 +206,13 @@ function State({ thread, now }: { thread: Thread; now: number }) {
         icon={<CircleHelp aria-hidden />}
       >
         Waiting
+      </Marked>
+    );
+  }
+  if (waitsForDevice) {
+    return (
+      <Marked className="font-medium" icon={<Laptop aria-hidden />}>
+        Waiting<span className="sr-only"> for {device}</span>
       </Marked>
     );
   }

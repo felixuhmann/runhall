@@ -107,7 +107,8 @@ async function macDesk<Given extends Answer | OpenAiAnswer | Same, Api extends S
     ? await startDeviceProcess(mira, workspaceId, { origin, model: [api.url, home, model.harness] })
     : null;
   const device = apart ?? (await connect());
-  const restart = () => (apart ?? expect.unreachable("Its runner is no process")).restart();
+  /** The runner as a process, which a test can kill or freeze. */
+  const runner = () => apart ?? expect.unreachable("Its runner is no process");
   const untilOffered = (count: number) =>
     vi.waitFor(
       async () => {
@@ -155,7 +156,7 @@ async function macDesk<Given extends Answer | OpenAiAnswer | Same, Api extends S
     begun,
     device,
     connect,
-    restart,
+    runner,
     modelOn,
     untilOffered,
     newThread,

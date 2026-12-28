@@ -44,37 +44,37 @@ const pauses: Record<Extract<PauseReason, string>, string> = {
   worker_lost: "This failed several times at the same step.",
   repeated_call: "It did the same thing 20 times in a row.",
   too_long: "This got too long for the model, even with a summary.",
+  device_lost: "The connection to the computer kept breaking during the work.",
 };
 
+type PlanPause = Extract<PauseReason, { kind: "plan_failed" }>;
 /** Why the coding tool on the device of a thread cannot go on. */
-type PlanFailures = Record<PlanFailure, (resetsAt: string | null) => string>;
-const claudeFailures: PlanFailures = {
-  signed_out: () =>
-    "Claude could not sign in on this device. Run claude there to sign in, or check your API key, then continue.",
-  limit: (at) =>
-    at
-      ? `Your Claude plan is used up. It works again from ${formatInstant(at)}. You can also pick another model.`
-      : "Your Claude plan or credit is used up. Continue once it works again, or pick another model.",
-  extra_usage: (at) =>
-    `Your Claude plan is used up, and Claude began to charge you for extra usage. This stopped, so that it costs no more. ${
-      at ? `Your plan works again from ${formatInstant(at)}. ` : ""
-    }You can also pick another model.`,
-  third_party: () =>
-    "Anthropic did not let Runhall use your Claude plan. Pick another model, or sign in to Claude Code with an API key.",
-};
-const chatGptLimit =
-  "ChatGPT takes no more requests from Runhall for now. Your plan may be used up, or there were too many at once. Look at Manage usage, then continue, or pick another model.";
-const planFailures: Record<HarnessName, PlanFailures> = {
-  claude: claudeFailures,
-  scripted: claudeFailures,
-  codex: {
-    signed_out: () =>
-      "ChatGPT did not accept the sign-in on this device. You may be signed out there, or Runhall may not use your plan any more. Look at Manage usage, sign in again from Your devices, then continue.",
-    limit: () => chatGptLimit,
-    extra_usage: () => chatGptLimit,
-    third_party: () =>
-      "ChatGPT doesn't allow this account to use its plan here. Pick another model, or sign in with another account from Your devices.",
+type PlanFailures = Record<PlanFailure, (pause: PlanPause) => string>;
+const planFailures: PlanFailures = {
+  signed_out: ({ harness, device }) =>
+    `${harnessWords[harness].tool} is signed out on ${device}. Sign in there, then press Continue.`,
+  limit: ({ harness, resetsAt }) => {
+    const { name } = harnessWords[harness];
+    return resetsAt
+      ? `Your ${name} plan is used up. It resets on ${formatReset(resetsAt)}. Press Continue then.`
+      : `Your ${name} plan or credit is used up. ${name} did not say when it resets. Press Continue then.`;
   },
+  extra_usage: ({ resetsAt }) =>
+    `The last request may have cost money, and another try may cost again. Turn extra usage off or wait until your plan resets${
+      resetsAt ? ` on ${formatReset(resetsAt)}` : ""
+    }.`,
+  third_party: ({ harness }) =>
+    `${harnessWords[harness].maker} says third-party apps now draw from your extra usage. Runhall stopped here.`,
+};
+/** OpenAI says less: neither when a plan resets, nor whether it is used up or the sign-in is gone. */
+const chatGptFailures: PlanFailures = {
+  ...planFailures,
+  signed_out: ({ device }) =>
+    `ChatGPT did not accept the sign-in of Codex on ${device}. You may be signed out there, or Runhall may not use your plan any more. Sign in there with the command in Your devices, then press Continue.`,
+  limit: () =>
+    "ChatGPT takes no more requests from Runhall for now. Your plan may be used up, or there were too many at once. Look at Manage usage, then press Continue.",
+  third_party: () =>
+    "ChatGPT doesn’t allow this account to use its plan here. Runhall stopped here.",
 };
 /** Whether ChatGPT's own page about usage may show why a thread does not go on. */
 export const isAboutUsage = (reason: PauseReason | null) =>
@@ -88,7 +88,7 @@ export function pauseText(reason: PauseReason): string {
     return pauses[reason];
   }
   return reason.kind === "plan_failed"
-    ? planFailures[reason.harness][reason.because](reason.resetsAt)
+    ? harnessWords[reason.harness].failures[reason.because](reason)
     : usedUp(reason);
 }
 
@@ -315,11 +315,16 @@ export const ownComputer: Record<Device["platform"], string> = {
   linux: "your Linux computer",
 };
 
-export const harnessNames: Record<HarnessName, string> = {
-  claude: "Claude",
-  codex: "Codex",
-  scripted: "Scripted",
+/** What people call a coding tool with its plan, the tool itself, who makes it, and why it cannot go on. */
+const harnessWords: Record<
+  HarnessName,
+  { name: string; tool: string; maker: string; failures: PlanFailures }
+> = {
+  claude: { name: "Claude", tool: "Claude Code", maker: "Anthropic", failures: planFailures },
+  codex: { name: "Codex", tool: "Codex", maker: "OpenAI", failures: chatGptFailures },
+  scripted: { name: "Scripted", tool: "Scripted", maker: "Scripted", failures: planFailures },
 };
+export const harnessNameOf = (harness: HarnessName) => harnessWords[harness].name;
 const payers: Record<Payer, string> = {
   plan: "your plan",
   api_key: "your own API key",
@@ -342,7 +347,7 @@ const updates: Record<HarnessName, string> = {
 
 /** What a coding tool on a device can do now, or what is missing. */
 export function harnessText(it: DeviceHarness): string {
-  const name = harnessNames[it.harness];
+  const name = harnessNameOf(it.harness);
   switch (it.state) {
     case "ready":
       if (it.models.length === 0) {
@@ -383,6 +388,16 @@ const when = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "sh
 export function formatInstant(instant: string): string {
   return when.format(new Date(instant));
 }
+
+const reset = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZoneName: "short",
+});
+/** Such as “29 Dec at 14:00 CET”. The time zone stands there, because plans reset in another one. */
+const formatReset = (instant: string) => reset.format(new Date(instant)).replace(", ", " at ");
 
 const time = new Intl.DateTimeFormat("en", { timeStyle: "short" });
 export const formatTime = (instant: string) => time.format(new Date(instant));

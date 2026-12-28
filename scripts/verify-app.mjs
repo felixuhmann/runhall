@@ -26,7 +26,7 @@ const CODEX = [
   { text: "The offer waits for you." },
   OFFER,
   { text: "The offer is written." },
-  { isUsedUp: true },
+  { refuses: "limit" },
   { text: "Here I am again." },
 ];
 
@@ -278,20 +278,28 @@ async function computer(change, agent) {
   say(name);
 }
 
+/** What closing and opening the lid does to a runner. */
+const lids = { "--sleep": "SIGSTOP", "--wake": "SIGCONT" };
+
 const hasLink = (output) => readFileSync(output, "utf8").includes("Open ");
 
 /**
  * Runs the command from Your devices as a computer of its own, which touches nothing else on this one.
  * With `--scripted` it is a computer whose coding tool follows a script, and with `--codex` one with the
- * real Codex and a stand-in for OpenAI. `--sign-in <device>` signs that one in to it. Without a command
- * it prints what that computer said since.
+ * real Codex and a stand-in for OpenAI. `--sign-in <device>` signs that one in to it. `--sleep` freezes
+ * a computer as a closed lid does, until `--wake`. Without a command it prints what it said since.
  */
 async function runner(name, command, device) {
   const instance = requireInstance();
   const home = resolve(runners, name);
   const said = resolve(home, "output.log");
   const output = command === "--sign-in" ? resolve(home, "sign-in.log") : said;
-  if (command) {
+  const pidFile = resolve(home, "pid");
+  if (lids[command]) {
+    for (const pid of processTree(Number(readFileSync(pidFile, "utf8")))) {
+      process.kill(pid, lids[command]);
+    }
+  } else if (command) {
     mkdirSync(home, { recursive: true });
     const own = ["node", "apps/runner/test/main.ts"];
     const openAi =
@@ -316,6 +324,9 @@ async function runner(name, command, device) {
     });
     child.unref();
     const { pid } = child;
+    if (output === said) {
+      writeFileSync(pidFile, String(pid));
+    }
     writeFileSync(
       stateFile,
       JSON.stringify({ ...instance, runnerPids: [...instance.runnerPids, pid] }),

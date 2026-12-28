@@ -100,7 +100,7 @@ describe.each(Object.entries(macDesks))(
         await it.worker.end("SIGKILL");
         await startWorkerProcess();
       } else {
-        await it.restart();
+        await it.runner().restart();
       }
       await it.untilEnd();
       expect(await it.lines()).toBe("x\n");
