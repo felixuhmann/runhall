@@ -607,9 +607,15 @@ model Conversation {
   /// Null for a shared thread of a public agent, which everyone sees who can use that agent.
   privateTo    String?   @map("private_to") @db.Uuid
   startedBy    String    @map("started_by") @db.Uuid
-  /// The model it runs on. Both are null once that model was removed.
+  /// The model it runs on, of a provider or of `harness` on a device of `privateTo`. All four are null
+  /// once that model or device was removed.
   connectionId String?   @map("connection_id") @db.Uuid
+  deviceId     String?   @map("device_id") @db.Uuid
+  harness      String?
   model        String?
+  /// When a person last chose that model for an Only me thread. Their next one with the agent starts
+  /// with it.
+  pickedAt     DateTime? @map("picked_at") @db.Timestamptz(3)
   /// Null shows how its first message begins.
   title        String?
   /// When someone snoozed or settled it, and who. Both are null again once something wakes it.
@@ -636,6 +642,8 @@ model Conversation {
   agent      Agent           @relation(fields: [workspaceId, agentId, agentKind], references: [workspaceId, id, kind], onDelete: Cascade, onUpdate: NoAction)
   /// The migration sets only `connectionId` and `model` to null.
   picked     Model?          @relation(fields: [workspaceId, connectionId, model], references: [workspaceId, connectionId, name], onDelete: SetNull, onUpdate: NoAction)
+  /// The migration sets only `deviceId` to null, and a trigger then clears `harness` and `model`.
+  device     Device?         @relation(fields: [workspaceId, privateTo, deviceId], references: [workspaceId, userId, id], onDelete: SetNull, onUpdate: NoAction)
   /// The migration makes this key deferrable, like that of the starter.
   putter     Actor?          @relation("putter", fields: [workspaceId, putAsideBy], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
   /// The migration sets only `issueNumber` to null.
@@ -723,7 +731,7 @@ model Run {
   claim          Int       @default(0)
   /// The step in progress, as far as it can be shown.
   draft          Json?
-  /// Whether a model request ended without saying what it used.
+  /// Whether a model request that the workspace pays for ended without saying what it used.
   cutOff         Boolean   @default(false) @map("cut_off")
   /// The attempt that looks back at it, and 0 while that is only planned. Null without one.
   lookBack       Int?      @map("look_back")
@@ -740,6 +748,7 @@ model Run {
   updates      WorkUpdate[]
   requests     Request[]
   skills       RunSkill[]
+  turn         Turn?
 
   @@id([workspaceId, id])
   @@unique([workspaceId, conversationId, id])
@@ -1728,11 +1737,64 @@ model Device {
   connection  String?        @db.Uuid
   /// When the computer last answered over it.
   seenAt      DateTime?      @map("seen_at") @db.Timestamptz(3)
+  /// The coding tools on it and their models, as it last reported them.
+  harnesses   Json           @default("[]")
+  /// The connection over which it did. It gets no turn before it has reported over the present one.
+  reportedBy  String?        @map("reported_by") @db.Uuid
   createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  person Membership @relation(fields: [workspaceId, userId], references: [workspaceId, userId], onDelete: Cascade, onUpdate: NoAction)
+  person  Membership     @relation(fields: [workspaceId, userId], references: [workspaceId, userId], onDelete: Cascade, onUpdate: NoAction)
+  threads Conversation[]
+  turns   Turn[]
 
   @@id([workspaceId, id])
-  @@index([workspaceId, userId])
+  @@unique([workspaceId, userId, id])
   @@map("device")
+}
+
+/// What a device works on for a run: one session of a harness that can take many steps. It is open while
+/// the run is running under this claim. Only the person of the device sees it.
+model Turn {
+  workspaceId String   @map("workspace_id") @db.Uuid
+  id          String   @default(uuid()) @db.Uuid
+  runId       String   @map("run_id") @db.Uuid
+  /// The claim of the worker that began it. Another worker begins its own.
+  claim       Int
+  deviceId    String   @map("device_id") @db.Uuid
+  /// Everything that the harness needs to begin.
+  begin       Json
+  /// The step being written, and the number that its part will have.
+  draft       Json?
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  run    Run        @relation(fields: [workspaceId, runId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  device Device     @relation(fields: [workspaceId, deviceId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  parts  TurnPart[]
+
+  @@id([workspaceId, id])
+  @@unique([workspaceId, runId])
+  @@index([workspaceId, deviceId])
+  @@map("turn")
+}
+
+/// Up comes from the device, and down goes to it.
+enum TurnDirection {
+  up
+  down
+
+  @@map("turn_direction")
+}
+
+/// Whoever sends a part numbers it, from 1 in each direction, so that sending it again changes nothing.
+model TurnPart {
+  workspaceId String        @map("workspace_id") @db.Uuid
+  turnId      String        @map("turn_id") @db.Uuid
+  direction   TurnDirection
+  number      Int
+  content     Json
+
+  turn Turn @relation(fields: [workspaceId, turnId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([workspaceId, turnId, direction, number])
+  @@map("turn_part")
 }

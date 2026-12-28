@@ -112,12 +112,15 @@ export function describeProjectActivity(line: ProjectActivity, kind: ProjectKind
   }
 }
 
+type Refused = Pick<Project, "kind" | "activity" | "links"> | Pick<Objective, "kind" | "activity">;
 /** Why a change was not saved. What someone else did instead comes from the newest line about it. */
 export function describeProjectRefusal(
   error: unknown,
-  { property }: ChangeProjectInput | ChangeObjectiveInput,
-  { kind, activity }: Pick<Project | Objective, "kind" | "activity">,
+  input: ChangeProjectInput | ChangeObjectiveInput,
+  project: Refused,
 ): string {
+  const { kind, activity } = project;
+  const { property } = input;
   const code = codeOf(error);
   if (code === "not_found") {
     return `Someone moved this ${kind} to Trash.`;
@@ -133,6 +136,15 @@ export function describeProjectRefusal(
   }
   if (code !== "changed_elsewhere") {
     return explain(error);
+  }
+  if (input.property === "link" && project.kind === "project") {
+    const { to } = input;
+    const known = project.links.find(
+      (link) => link.kind === "web" && to.kind === "web" && link.url === to.url,
+    );
+    return known
+      ? `This address is already linked as “${known.title}”.`
+      : "This changed elsewhere. The link was not added.";
   }
   const line = activity.findLast(
     (it) => it.kind === property || (it.kind === "lead_left" && property === "lead"),

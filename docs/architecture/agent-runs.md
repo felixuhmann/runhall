@@ -51,7 +51,7 @@ sequenceDiagram
 | Issue               | Changing or deleting it, adding a sub-issue, comments, following and reading                                             | Nobody                                                  |
 | Counter             | Creating an issue, until it is saved                                                                                     | Nobody                                                  |
 
-The workspace, the threads of an issue, the agent, the rule and the note are transaction advisory locks. Whoever comes later queues behind a waiting writer. The workspace and an agent that is saved also lock their row, for foreign keys that touch it directly. A thread locks its first and latest run. Whoever needs several threads takes them in the order of their IDs: a call that writes into another thread, and **Continue** on a row. A call that saves the agent itself takes that lock before the one on its rule. A skill, the counter and an issue lock their row. A run takes no such lock, because it keeps the version it began with and versions never change. Switching a skill on or off for one agent saves the agent, so it takes the lock of the agent and not that of the skill. Installing several skills takes their names in alphabetical order. The place of a thread is the row of the `conversation`. A card or a pause in a task wakes the threads above it without the lock on their runs, from the lowest to the highest, so this lock comes last. A task can do that while it holds an issue, so nobody locks the place of a thread before an issue. A person who gives work to agents first takes the lock on the threads of the issue, because a thread that does not exist yet has no row to lock. Under it they find the threads, lock their runs in the order of their IDs, then the agents and then the issue, and read it again. The worker never takes this lock, so an agent that comments does not wait for people who write to it. **Continue** on a row locks all runs that it continues before it wakes the first thread. Two calls take a lock out of order. `organize_thread` for another thread locks that thread after the rule. It has the workspace for itself, so nobody else holds anything. Answering a task takes the workspace exclusively too, then locks the caller and the task in that order. A model is never asked and nothing is downloaded while one of these is held.
+The workspace, the threads of an issue, the agent, the rule, the note and the counter of issues are transaction advisory locks. Whoever comes later queues behind a waiting writer. Whoever waits for a row can be overtaken, which made new issues fail when 20 people created them at once. The workspace and an agent that is saved also lock their row, for foreign keys that touch it directly. A thread locks its first and latest run. Whoever needs several threads takes them in the order of their IDs: a call that writes into another thread, and **Continue** on a row. A call that saves the agent itself takes that lock before the one on its rule. A skill and an issue lock their row. A run takes no such lock, because it keeps the version it began with and versions never change. Switching a skill on or off for one agent saves the agent, so it takes the lock of the agent and not that of the skill. Installing several skills takes their names in alphabetical order. The place of a thread is the row of the `conversation`. A card or a pause in a task wakes the threads above it without the lock on their runs, from the lowest to the highest, so this lock comes last. A task can do that while it holds an issue, so nobody locks the place of a thread before an issue. A person who gives work to agents first takes the lock on the threads of the issue, because a thread that does not exist yet has no row to lock. Under it they find the threads, lock their runs in the order of their IDs, then the agents and then the issue, and read it again. The worker never takes this lock, so an agent that comments does not wait for people who write to it. **Continue** on a row locks all runs that it continues before it wakes the first thread. Two calls take a lock out of order. `organize_thread` for another thread locks that thread after the rule. It has the workspace for itself, so nobody else holds anything. Answering a task takes the workspace exclusively too, then locks the caller and the task in that order. A model is never asked and nothing is downloaded while one of these is held.
 
 **Continue on a row.** The server checks access to the caller and follows its waiting tasks as each thread's reader, without a lock. Then it locks those that are paused and looks again. Under these locks, the same function as Continue in the thread checks the model, the connection and both budgets before recording a message or queueing work. A refusal rolls the transaction back. A missing model needs a person. The row opens the paused thread when the person can reach it, otherwise it says who can help.
 
@@ -109,6 +109,20 @@ stateDiagram-v2
 **Calls that leave Runhall** use `outside`. Prepare with the thread unlocked. Immediately before sending, await `markSent(detail, check)` and send only if it returns true. The optional check sees the locked call. Only public details belong in the event. Stop, a lost claim or a changed rule can still prevent the send. The transaction commits `sent` before the network request.
 
 The first answer wins under the thread lock, even if Stop came meanwhile. A direct call gets a `result`. An approved one already has a waiting result, so its answer goes on the card and in `made`. If a worker takes over after `sent` and finds no answer, it records the outcome as unknown. It never sends again, even if the previous worker died just before the request left. A tool that `repeats` is the exception. Its call is made again and learns what the last worker had noted as sent, so the tool itself sees to it that nothing happens twice, as [commands on a computer](README.md#computers-of-agents) do.
+
+## Thinking on a person’s own computer
+
+In an Only me thread, a [turn on a device](README.md#turns-on-a-device) can take the place of the model requests. The worker still saves every step and runs every call.
+
+| What happens                                        | What is kept                                                                                  |
+| --------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| The connection breaks                               | The turn goes on. What was not confirmed is sent again                                        |
+| The API with the connection crashes                 | The same, over another API                                                                    |
+| The runner crashes or starts again                  | Its turn is lost. The worker reads what came before and begins another from the saved steps   |
+| The worker crashes                                  | Its turn is over. The next worker begins another, and a call with a result does not run again |
+| The worker crashes before the device hears a result | The result is saved, so the next turn has it from the start                                   |
+| Stop, or another worker takes the run               | The runner stops the coding tool. A step that comes later is refused                          |
+| A person writes during a turn                       | The next request begins another turn with the message                                         |
 
 ## One run, with a crash in the middle
 
@@ -238,14 +252,14 @@ The worker’s one operation is “do the next step of this run from what is sav
 
 [Connected tools](README.md#tool-identity) keep the definitions and account revisions of their first step on the run. A later approval uses the original run’s snapshot. The gateway lists tools again before dispatch. The transaction that records `sent` checks the account revision and selected tool under the account lock. The call’s own result, protocol error or HTTP 4xx decides the outcome. A lost reply, HTTP 5xx or crash after the mark leaves the effect unknown. A blocked result means nothing was sent, even when Stop arrived just after the mark. Never repeat the call on recovery.
 
-| Next                        | How it fits                                                            |
-| --------------------------- | ---------------------------------------------------------------------- |
-| Questions and approvals     | A run waits without a worker until someone answers                     |
-| Schedules and webhooks      | They add a run                                                         |
-| Helpers working in parallel | A run starts child runs and receives their results                     |
-| Outside writes              | Save the intent before sending and check the destination after a crash |
-| Files and code              | Built as [one computer for each agent](agents.md#the-computer)         |
-| Paired Mac                  | Claude Code and Codex add events to the same thread                    |
+| Next                        | How it fits                                                                   |
+| --------------------------- | ----------------------------------------------------------------------------- |
+| Questions and approvals     | A run waits without a worker until someone answers                            |
+| Schedules and webhooks      | They add a run                                                                |
+| Helpers working in parallel | A run starts child runs and receives their results                            |
+| Outside writes              | Save the intent before sending and check the destination after a crash        |
+| Files and code              | Built as [one computer for each agent](agents.md#the-computer)                |
+| A person’s own computer     | Built for the [turns](README.md#turns-on-a-device), without a coding tool yet |
 
 ## Files and code
 

@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { DEVICE_CLOSED, DEVICE_PING_SECONDS, fromDevice } from "@company/shared";
-import type { ToDevice } from "@company/shared";
+import type { FromDevice, ToDevice } from "@company/shared";
 import { WebSocket } from "ws";
+import type { SentDraft } from "../domain/turn.ts";
 import type { DeviceOfKey } from "../repositories/device-records.ts";
 import { logFailure } from "./failure-log.ts";
 import { enter } from "./gate.ts";
@@ -11,10 +12,23 @@ import type { Runtime } from "./runtime.ts";
 /** The runner connects again after this one. */
 const RESTART = 1012;
 
+/** How often this process looks for turns: often while it has one, and otherwise every second. */
+const TICK_MS = 200;
+const SECOND = 1000 / TICK_MS;
+
 interface Held {
   device: DeviceOfKey;
   socket: WebSocket;
   hasAnswered: boolean;
+  /**
+   * The turns that the computer has, and the number of the last result that went down in each. Null
+   * until it said which.
+   */
+  turns: Map<string, number> | null;
+  /** Its messages, one after the other. */
+  reading: Promise<void>;
+  /** The newest draft of each turn that waits to be saved. */
+  drafts: Map<string, SentDraft>;
 }
 
 function end(socket: WebSocket, code: number) {
@@ -43,8 +57,9 @@ function read(data: string) {
  */
 export function deviceSockets({ database }: Runtime) {
   const held = new Map<string, Held>();
-  let seconds = 0;
+  let ticks = 0;
   let looking: Promise<void> | undefined;
+  let telling: Promise<void> | undefined;
   let stopped: Promise<unknown> | undefined;
 
   const release = ({ workspaceId, userId, id }: DeviceOfKey, connection: string) =>
@@ -75,28 +90,99 @@ export function deviceSockets({ database }: Runtime) {
     }
   }
 
+  /** Brings turns and results to the computers, and says which turns are over. */
+  async function tell() {
+    const news = await database.devices.turnNews(
+      [...held].flatMap(([connection, { device, turns }]) =>
+        turns
+          ? [
+              {
+                connection,
+                workspaceId: device.workspaceId,
+                deviceId: device.id,
+                turns: [...turns].map(([turnId, heard]) => ({ turnId, heard })),
+              },
+            ]
+          : [],
+      ),
+    );
+    for (const { connection, message } of news) {
+      const one = held.get(connection);
+      if (one?.turns && "turnId" in message) {
+        const { type, turnId } = message;
+        if (type === "stop") {
+          one.turns.delete(turnId);
+        } else {
+          one.turns.set(turnId, "number" in message ? message.number : 0);
+        }
+        send(one.socket, message);
+      }
+    }
+  }
+
+  async function take(connection: string, one: Held, message: FromDevice) {
+    const { device, socket } = one;
+    switch (message.type) {
+      case "pong":
+        return;
+      case "resume":
+        one.turns ??= new Map(message.turns.map(({ turnId, heard }) => [turnId, heard]));
+        return;
+      case "report":
+        await database.inWorkspace(device, ({ devices }) =>
+          devices.report(device.id, connection, message.harnesses),
+        );
+        return;
+      case "part": {
+        const { turnId, number } = message;
+        const isOpen = await database.devices.addTurnPart(connection, message);
+        if (!isOpen) {
+          one.turns?.delete(turnId);
+        }
+        send(socket, isOpen ? { type: "ack", turnId, number } : { type: "stop", turnId });
+        return;
+      }
+      case "draft": {
+        const newest = one.drafts.get(message.turnId) ?? message;
+        one.drafts.delete(message.turnId);
+        await database.devices.draftTurn(connection, newest);
+      }
+    }
+  }
+
+  /** Each computer connects again, to a process that works. */
+  const letGo = (what: string) => (error: unknown) => {
+    logFailure(what, error);
+    for (const { socket } of held.values()) {
+      end(socket, RESTART);
+    }
+    held.clear();
+  };
+
   const timer = setInterval(() => {
-    seconds += 1;
-    if (seconds % DEVICE_PING_SECONDS === 0) {
-      for (const { socket } of held.values()) {
+    const all = [...held.values()];
+    ticks += 1;
+    if (ticks % (DEVICE_PING_SECONDS * SECOND) === 0) {
+      for (const { socket } of all) {
         send(socket, { type: "ping" });
       }
     }
-    if (looking || held.size === 0) {
-      return;
+    const isSecond = ticks % SECOND === 0;
+    if (isSecond && !looking && all.length > 0) {
+      looking = look()
+        .catch(letGo("Looking after the connections of devices failed"))
+        .finally(() => {
+          looking = undefined;
+        });
     }
-    looking = look()
-      .catch((error: unknown) => {
-        logFailure("Looking after the connections of devices failed", error);
-        for (const { socket } of held.values()) {
-          end(socket, RESTART);
-        }
-        held.clear();
-      })
-      .finally(() => {
-        looking = undefined;
-      });
-  }, 1000);
+    if (!telling && all.some(({ turns }) => turns !== null && (isSecond || turns.size > 0))) {
+      telling = tell()
+        .catch(letGo("Bringing turns to devices failed"))
+        .finally(() => {
+          telling = undefined;
+        });
+    }
+  }, TICK_MS);
 
   return {
     /** Takes over a connection whose key was right a moment ago. */
@@ -116,11 +202,25 @@ export function deviceSockets({ database }: Runtime) {
         if (!one) {
           return;
         }
-        if (isBinary || !read(data.toString())) {
+        const message = isBinary ? undefined : read(data.toString());
+        if (!message) {
           socket.terminate();
           return;
         }
         one.hasAnswered = true;
+        if (message.type === "draft") {
+          const isWaiting = one.drafts.has(message.turnId);
+          one.drafts.set(message.turnId, message);
+          if (isWaiting) {
+            return;
+          }
+        }
+        one.reading = one.reading
+          .then(() => (held.has(connection) ? take(connection, one, message) : undefined))
+          .catch((error: unknown) => {
+            logFailure("Reading from a device failed", error);
+            end(socket, RESTART);
+          });
       });
       try {
         const isClaimed = await enter(database, { workspaceId, userId }, ({ records }) =>
@@ -144,7 +244,14 @@ export function deviceSockets({ database }: Runtime) {
         await release(device, connection);
         return;
       }
-      held.set(connection, { device, socket, hasAnswered: false });
+      held.set(connection, {
+        device,
+        socket,
+        hasAnswered: false,
+        turns: null,
+        reading: Promise.resolve(),
+        drafts: new Map(),
+      });
       send(socket, { type: "ping" });
     },
 
@@ -157,7 +264,7 @@ export function deviceSockets({ database }: Runtime) {
         for (const [, { socket }] of now) {
           end(socket, RESTART);
         }
-        await looking;
+        await Promise.all([looking, telling, ...now.map(([, { reading }]) => reading)]);
         await Promise.all(now.map(([connection, { device }]) => release(device, connection)));
       })();
       return stopped;

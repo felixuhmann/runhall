@@ -112,6 +112,25 @@ const searches = (...queries: Array<string>): Array<ModelMessage> => [
 const search = (...queries: Array<string>) => step(searches(...queries));
 const answer = (text: string, reported?: Partial<Step>) =>
   step([{ role: "assistant", content: text }], reported);
+const onDevice = (
+  text: string,
+  tokens = { input: 20 as number | null, output: 5 as number | null },
+) => {
+  const { connectionId: _, ...picked } = { ...SCRIPTED, deviceId: randomUUID() };
+  const content: Step = {
+    messages: [{ role: "assistant", content: text }],
+    ...picked,
+    harness: "scripted",
+    instructions: 1,
+    note: null,
+    seen: 1_000_000,
+    tokens,
+    cost: null,
+    milliseconds: 1,
+    claim: 1,
+  };
+  return { kind: "step", content } satisfies RunEvent;
+};
 const times = (count: number, event: RunEvent) => Array.from({ length: count }, () => event);
 
 describe("a run pauses", () => {
@@ -585,6 +604,12 @@ describe("what a run used", () => {
       [answer("Yes."), answer("No.", nothing)],
       { usd: null, tokens: 25, isAtLeast: true },
     ],
+    [
+      "some ran on a device",
+      [onDevice("Yes."), onDevice("No.", nothing.tokens), answer("Done.")],
+      { usd: 0.25, tokens: 50, isAtLeast: false },
+    ],
+    ["all ran on a device", [onDevice("Yes.")], { usd: null, tokens: 25, isAtLeast: false }],
     ["there was no request", [], { usd: null, tokens: 0, isAtLeast: false }],
   ])("when %s", (_, events, used) => {
     expect(usedBy(saved(question(), ...events), false)).toEqual(used);

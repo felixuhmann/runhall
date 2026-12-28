@@ -135,9 +135,14 @@ function IssueView({
 }) {
   const { workspace } = useShell();
   const list = useIssueList();
-  const address = { ...list.address, view: viewOf(list.address) };
   /** The one whose issues it was opened from. It can be in another one by now. */
-  const project = issue.projects.find(({ id }) => id === address.fromProject);
+  const project = issue.projects.find(({ id }) => id === list.address.fromProject);
+  // Without a project that went to Trash, so that the way back leads to a list.
+  const address = {
+    ...list.address,
+    view: viewOf(list.address),
+    fromProject: project?.id ?? null,
+  };
   const [draft, setDraft] = useState<IssueDraft | null>(null);
   const [hasText, setHasText] = useState(false);
   const [hasComment, setHasComment] = useState(false);

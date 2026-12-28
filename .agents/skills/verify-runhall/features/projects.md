@@ -65,5 +65,6 @@ Preconditions:
 - A project that is completed or canceled is never under `At risk`.
 - `100 %` means that nothing is left. Less than that is rounded down, and a project without issues shows `0 %`.
 - `Copy link`, `…` and `Write update` are on `Overview` and `Updates`, not on `Issues`.
+- An issue that was opened from a project leads back to `All` once that project is in Trash, with the same grouping and layout.
 - An issue whose project is in Trash shows `No project`. Choosing that again changes nothing, and a restore brings the project back.
 - The activity says nothing of links and milestones.

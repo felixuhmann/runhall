@@ -42,7 +42,7 @@ Draft · First · [Source](../meetings/2026-12-25/decisions.md#model)
 
 As a member, I want to use an eligible personal subscription for private work with a company agent on my paired device.
 
-1. Before starting, I can see the workspace, device, model provider, payer and audience. A supported personal sign-in stays on my device. I can disconnect that device independently.
+1. Before starting, I can see the workspace, device, model, payer and audience. A supported personal sign-in stays on my device. I can disconnect that device independently.
 2. Only my own eligible requests or expressly authorized personal schedules can use my plan. A teammate’s reply, workspace webhook or shared automation never uses it. No personal provider credentials reach the workspace server.
 3. If the device disconnects or reaches a limit, shared jobs continue independently. The personal job waits. Using workspace credits requires an explicit choice and reconciliation of any previous side effects.
 4. Personal subscription runs require Only me from creation through termination. Other members cannot discover, watch, join, answer or take over. A local harness connection alone grants no subscription rights.
@@ -85,9 +85,9 @@ Draft · First · [Source](../meetings/2026-12-25/decisions.md#model)
 
 As a teammate, I want to choose an environment for one request while preserving the defaults for everyone else.
 
-1. Choose an eligible environment in chat. The company server and Runhall Cloud use the workspace API. Personal subscription billing is available only in Only me on an eligible paired device. Show the payer as read-only. Show when a provider or device is unavailable before sending a request.
+1. Choose an eligible environment in chat, where my devices stand beside the models of the workspace. The company server and Runhall Cloud use the workspace API. Personal subscription billing is available only in Only me on an eligible paired device. Show the payer as read-only. Show when a device is offline before sending a request. My next Only me thread with the same agent starts with what I chose last.
 2. The workspace default applies to new shared jobs unless an agent has its own override. Scheduled jobs, webhooks and teammate replies cannot select another person’s device or subscription.
-3. Only I can follow my personal run in the companion and web app. After it stops, I can contribute permitted content through [a shared copy](providers.md#model-11-share-a-finished-private-conversation).
+3. Only I can follow my personal run, in the web app. After it stops, I can contribute permitted content through [a shared copy](providers.md#model-11-share-a-finished-private-conversation).
 
 ## MODEL-8 Recover an interrupted run
 
@@ -95,7 +95,7 @@ Draft · First · [Source](../meetings/2026-12-24/decisions.md#model)
 
 As a member, I want to decide what happens when my computer disconnects or my subscription reaches a limit so I can finish work without paying twice.
 
-1. Run history identifies the originating agent, environment, payer, last confirmed effect and reason for interruption within the viewer’s access.
+1. Run history identifies the originating agent, environment, model, last confirmed effect and reason for interruption within the viewer’s access.
 2. Waiting incurs no new company charge. Before continuing elsewhere, show the permitted context, remaining work, destination and estimated cost or an explicit unknown cost.
 3. Explicit recovery starts a new, separately funded private run with permitted context and prevents the old device from resuming the same work. A confirmed delivery is never resent. An uncertain delivery requires reconciliation before retry. Recovery never shares the thread.
 
@@ -106,8 +106,8 @@ Draft · First · [Source](../meetings/2026-12-25/decisions.md#model)
 As a thread creator, I want to see who can join a conversation and where each person’s requests will run.
 
 1. Choose Shared or Only me. Show the effective host, audience, model provider and payer. Apply request, thread, agent and workspace preferences in that order only within the allowed choices.
-2. Shared requires the workspace API on the company server or Runhall Cloud. Reject personal billing and personal credentials at dispatch, including stale clients, retries, scheduled jobs and MCP requests. Offer a private spinoff for personal work.
-3. Only me permits a workspace-funded private run or an eligible personal run. Selecting Shared on an empty draft requires a workspace host and shared connectors before starting. Never silently change who pays. Changing defaults cannot move a running job.
+2. Shared requires the workspace API on the company server or Runhall Cloud. My devices are not offered there. Reject personal billing and personal credentials at dispatch, including stale clients, retries, scheduled jobs and MCP requests. Offer a private spinoff for personal work.
+3. Only me permits a workspace-funded private run or an eligible personal run. Selecting Shared on an empty draft requires a workspace host and shared connectors before starting. Never silently change who pays. Changing defaults cannot move a running job. When I disconnect a device, its threads pause until I choose something else.
 4. Following a private session from another device as the same user does not change its host. The initial design offers no general transfer of live provider sessions across machines. [Research](../research/thread-sharing.md) distinguishes remote control, moving history and team sharing.
 
 ## MODEL-10 Use the full workspace on macOS
@@ -136,4 +136,4 @@ As the creator of a private conversation, I want to share what I learned with te
 
 See [provider terms and T3 Code source](../research/thread-sharing.md). The copy requires no live session migration.
 
-Built for threads on company models, see [the design](../architecture/README.md#share-after-a-private-run). Still open: a summary that I write instead of the messages, and a list of citations beside the links in the text. The transcripts of personal subscriptions follow with [agents on your own plan](../architecture/devices.md).
+Built for threads on company models and on my devices, see [the design](../architecture/README.md#share-after-a-private-run). Still open: a summary that I write instead of the messages, and a list of citations beside the links in the text.

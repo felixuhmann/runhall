@@ -1,4 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
+import { modelKey } from "@company/shared";
+import type { ThreadModel } from "@company/shared";
 import { findOlder, SUMMARY_INSTRUCTIONS, summaryPrompt } from "../domain/compaction.ts";
 import { CONTEXT_SHARE, LONGEST_WAIT_MS, LOOK_BACKS_AT_ONCE } from "../domain/limits.ts";
 import { withNote } from "../domain/note.ts";
@@ -7,12 +9,14 @@ import {
   namedIn,
   contextSize,
   hasNewSummary,
+  isWaitingForPerson,
   LAST_STEP,
   reasonToPause,
   stepsSinceContinue,
   withoutOldReasoning,
 } from "../domain/run.ts";
 import type { Draft, Reason } from "../domain/run.ts";
+import { isOnDevice } from "../domain/turn.ts";
 import { messagesWithin } from "../domain/share.ts";
 import type { Reader } from "../repositories/database.ts";
 import type { Delivery, Listener } from "../repositories/queue.ts";
@@ -27,12 +31,14 @@ import { deliver, transition } from "./tasks.ts";
 import { skillNotes } from "../domain/skill-use.ts";
 import { serverAccess } from "./connections.ts";
 import { toolsAtStart } from "./tools/connected.ts";
+import { deviceTurns } from "./device-turns.ts";
 import { settingOf, toolsFor } from "./tools/registry.ts";
 import { logFailure } from "./failure-log.ts";
 import { enterAs } from "./gate.ts";
 import { lookBack } from "./look-back.ts";
 import { instructionsFor, requestModel, TICK_MS } from "./model-request.ts";
-import { findModel, isSame } from "./models.ts";
+import type { Spent } from "./model-request.ts";
+import { findPlace } from "./models.ts";
 import { isProblem } from "./problem.ts";
 import type { Runtime } from "./runtime.ts";
 
@@ -63,6 +69,7 @@ interface Work {
   isTooLong: boolean;
   withoutPicture: boolean;
   mouse: { computer: Address | null };
+  turns: ReturnType<typeof deviceTurns>;
 }
 
 /** Returns true when the run cannot pause yet, because an allowed call has to run first. */
@@ -80,16 +87,22 @@ async function pause(work: Work, reason: Reason, isCutOff = false) {
 }
 
 /** Waits longer after each try. Returns false when there is nothing to come back to. */
-async function waitToRetry(work: Work, draft: Draft, after: number): Promise<boolean> {
+async function waitToRetry(
+  work: Work,
+  draft: Draft,
+  { after, isCutOff }: { after: number; isCutOff: boolean },
+): Promise<boolean> {
   const { runtime, claim, signal } = work;
   const run = asReader(work);
   const wait = Math.max(runtime.limits.retries[work.tries] ?? Infinity, after);
   if (wait > LONGEST_WAIT_MS) {
-    return pause(work, "model_failed", true);
+    return pause(work, "model_failed", isCutOff);
   }
   work.tries += 1;
   const until = Date.now() + wait;
-  let isHeld = await run((runs) => runs.saveDraft(claim, { ...draft, doing: "retrying" }, true));
+  let isHeld = await run((runs) =>
+    runs.saveDraft(claim, { ...draft, doing: "retrying" }, isCutOff),
+  );
   while (isHeld && !signal.aborted && Date.now() < until) {
     await sleep(Math.min(TICK_MS, until - Date.now()), undefined, { signal }).catch(
       () => undefined,
@@ -128,6 +141,7 @@ async function nextRequest(work: Work): Promise<boolean> {
   }
   const { thread, agent, open, connected } = begun;
   const agentId = thread.agent.id;
+  const onDevice = isOnDevice(thread.model);
   if (open.pending.length || open.due.length) {
     // The model was offered these tools when it made the calls, even if it has changed since.
     if (
@@ -141,19 +155,37 @@ async function nextRequest(work: Work): Promise<boolean> {
           serverSkills: [],
           serverAccess: new Map(),
           readsPictures: true,
+          onDevice,
         },
         open,
         connected.tools,
+        work.turns.passOn,
       ))
     ) {
       return false;
     }
   }
-  const found = await findModel(runtime, reader, workspaceId, thread.model, agent.forId);
+  // A turn under way still has steps to read when its device no longer offers the model. The API
+  // gives a device no other turn on that one.
+  const openOn = onDevice ? work.turns.openOn() : null;
+  const found = openOn
+    ? { ask: openOn }
+    : await findPlace(runtime, reader, workspaceId, thread.model, {
+        personId: agent.forId,
+        privateTo: thread.privateTo,
+      });
   if ("refusal" in found) {
     return pause(work, found.refusal);
   }
-  const { ask } = found;
+  const ask =
+    "model" in found.ask
+      ? found.ask
+      : {
+          ...found.ask,
+          model: work.turns.model(found.ask),
+          readsPictures: false,
+          silence: Infinity,
+        };
   const { readsPictures } = ask;
   // The last look before the request, so that nothing more goes out after Stop, without access or
   // to a model that was removed.
@@ -189,7 +221,7 @@ async function nextRequest(work: Work): Promise<boolean> {
     return false;
   }
   const { saved, note } = last;
-  if (last.isCallDue || !last.picked || !isSame(last.picked, ask.picked)) {
+  if (last.isCallDue || !last.picked || modelKey(last.picked) !== modelKey(ask.picked)) {
     return true;
   }
   const own = saved.filter((row) => row.runId === runId);
@@ -266,8 +298,9 @@ async function nextRequest(work: Work): Promise<boolean> {
   }
   const lost = new AbortController();
   let draft: Draft = { text: "", lookups: [], doing: null, command: null };
-  const outcome = await requestModel({
+  const outcome = await requestModel<ThreadModel>({
     ask,
+    mayBeEmpty: onDevice && !toSummarize && isWaitingForPerson(own),
     signal: AbortSignal.any([signal, lost.signal]),
     onProgress: async (reply) => {
       const isEmpty = !reply.text && reply.lookups.length === 0;
@@ -313,6 +346,7 @@ async function nextRequest(work: Work): Promise<boolean> {
                     ...work,
                     agentId,
                     readsPictures,
+                    onDevice,
                     skills: last.skills,
                     loads: null,
                     serverSkills,
@@ -326,20 +360,23 @@ async function nextRequest(work: Work): Promise<boolean> {
         }),
   });
 
-  const spender = { personId: agent.forId, agentId, provider: ask.provider };
+  /** Nothing on a device costs the workspace anything. */
+  const addUsage = async ({ models }: WorkspaceRecords, spent: Spent) => {
+    if ("provider" in ask && "connectionId" in spent) {
+      await models.addUsage({ personId: agent.forId, agentId, provider: ask.provider }, spent);
+    }
+  };
   if ((outcome.kind === "failed" || outcome.kind === "retry") && outcome.spent) {
     const { spent } = outcome;
-    await enterAs(runtime.database, workspaceId, reader, ({ records }) =>
-      records.models.addUsage(spender, spent),
-    );
+    await enterAs(runtime.database, workspaceId, reader, ({ records }) => addUsage(records, spent));
   }
   switch (outcome.kind) {
     case "cancelled":
       return false;
     case "failed":
-      return pause(work, "model_failed", outcome.isCutOff);
+      return pause(work, "model_failed", outcome.isCutOff && !onDevice);
     case "retry":
-      return waitToRetry(work, draft, outcome.after);
+      return waitToRetry(work, draft, { after: outcome.after, isCutOff: !onDevice });
     case "too_long":
       if (picture && !older) {
         work.withoutPicture = true;
@@ -353,14 +390,16 @@ async function nextRequest(work: Work): Promise<boolean> {
     case "done":
   }
   work.tries = 0;
-  const { text, spent, isAnswer } = outcome;
+  const { text, spent } = outcome;
+  // A step on a device can come before another one without calling anything.
+  const isAnswer = outcome.isAnswer && !(onDevice && work.turns.openOn());
   if (toSummarize) {
     const { upTo } = toSummarize;
     const summary = { ...spent, text, upTo, claim: claim.claim };
     return enterAs(runtime.database, workspaceId, reader, async ({ records }) => {
       const isSaved = await records.runs.saveSummary(claim, summary);
       if (isSaved) {
-        await records.models.addUsage(spender, spent);
+        await addUsage(records, spent);
       }
       return isSaved;
     });
@@ -375,7 +414,7 @@ async function nextRequest(work: Work): Promise<boolean> {
     seen: saved.at(-1)?.position ?? 0,
     claim: claim.claim,
   };
-  return enterAs(runtime.database, workspaceId, reader, async ({ records }) => {
+  const isMore = await enterAs(runtime.database, workspaceId, reader, async ({ records }) => {
     const key = { agentId, userId: agent.forId };
     const more = await transition(
       records,
@@ -388,10 +427,14 @@ async function nextRequest(work: Work): Promise<boolean> {
     }
     // Other threads of this person and agent share the usage row. Take it last.
     if (more !== null) {
-      await records.models.addUsage(spender, spent);
+      await addUsage(records, spent);
     }
     return more ?? false;
   });
+  if (isMore) {
+    await work.turns.passOn();
+  }
+  return isMore;
 }
 
 /** Returns false when another worker has to try again. */
@@ -415,10 +458,15 @@ async function workOnRun(runtime: Runtime, job: Delivery, signal: AbortSignal) {
         isTooLong: false,
         withoutPicture: false,
         mouse: { computer: null },
+        turns: deviceTurns({ runtime, workspaceId: job.workspaceId, reader, claim }),
       };
       let isOpen = true;
-      while (isOpen && !signal.aborted) {
-        isOpen = await nextRequest(work);
+      try {
+        while (isOpen && !signal.aborted) {
+          isOpen = await nextRequest(work);
+        }
+      } finally {
+        await work.turns.end();
       }
       // A missed release expires after a minute. Commands may still be running.
       if (work.mouse.computer && !signal.aborted) {

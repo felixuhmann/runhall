@@ -1,0 +1,149 @@
+import { randomUUID } from "node:crypto";
+import type { FromDevice, TurnBegin } from "@company/shared";
+import { expect, it, vi } from "vite-plus/test";
+import { HarnessFailure } from "./harness.ts";
+import type { TurnIO } from "./harness.ts";
+import { openTurns } from "./turns.ts";
+
+const begin: TurnBegin = {
+  conversationId: randomUUID(),
+  harness: "scripted",
+  model: "works",
+  instructions: "",
+  prompt: [],
+  tools: [],
+};
+const step = (text: string, ...callIds: Array<string>) => ({
+  text,
+  calls: callIds.map((callId) => ({ callId, tool: "search_pages", input: "{}" })),
+  tokens: { input: null, output: null },
+  isLast: callIds.length === 0,
+});
+
+const parts = (sent: Array<FromDevice>) =>
+  sent.flatMap((message) => (message.type === "part" ? [[message.number, message.part]] : []));
+
+/** A runner with one turn, and what goes over its connection. */
+async function desk(work: (io: TurnIO) => Promise<void>) {
+  const slept = vi.fn();
+  const stayAwake = vi.fn(() => slept);
+  const run = vi.fn((_: TurnBegin, io: TurnIO) => work(io));
+  const turns = openTurns([{ name: "scripted", report: () => Promise.resolve(null), run }], {
+    say: vi.fn(),
+    stayAwake,
+  });
+  const line = async () => {
+    const sent: Array<FromDevice> = [];
+    await turns.connected((message) => {
+      sent.push(message);
+    });
+    return sent;
+  };
+  const turnId = randomUUID();
+  const sent = await line();
+  turns.take({ type: "begin", turnId, begin });
+  const ack = (number: number) => {
+    turns.take({ type: "ack", turnId, number });
+  };
+  const result = (number: number, callId: string, output: string) => {
+    turns.take({ type: "result", turnId, number, result: { callId, output } });
+  };
+  return { turns, turnId, run, sent, line, ack, result, stayAwake, slept };
+}
+
+it("starts only once Runhall has heard that it has the turn, and only once", async () => {
+  const { turns, turnId, run, sent, ack } = await desk(() => Promise.resolve());
+  expect(parts(sent)).toEqual([[1, { kind: "begun" }]]);
+  expect(run).not.toHaveBeenCalled();
+  turns.take({ type: "begin", turnId, begin });
+  ack(1);
+  ack(1);
+  expect(run).toHaveBeenCalledTimes(1);
+});
+
+it("gives a result to a call that asks before or after it, each only once", async () => {
+  const heard: Array<unknown> = [];
+  const { sent, ack, result } = await desk(async (io) => {
+    // Some harnesses run a call before they show the step that made it.
+    const early = io.result("a");
+    io.step(step("", "a", "b"));
+    heard.push(await early, await io.result("b"));
+    io.step(step("Done."));
+  });
+  ack(1);
+  result(2, "b", "second");
+  result(2, "b", "again");
+  expect(heard).toEqual([]);
+  // Of two that crossed, the older one says nothing new.
+  result(3, "a", "first");
+  await vi.waitFor(() => {
+    expect(heard).toEqual(["first", "second"]);
+  });
+  await vi.waitFor(() => {
+    expect(parts(sent).at(-1)).toEqual([3, { kind: "step", ...step("Done.") }]);
+  });
+});
+
+it("says again what Runhall has not confirmed, over the next connection", async () => {
+  const { turns, turnId, line, ack, result } = await desk(async (io) => {
+    io.step(step("Look.", "a"));
+    await io.result("a");
+    io.step(step("Done."));
+  });
+  ack(1);
+  turns.disconnected();
+  result(1, "a", "Nothing");
+  const next = await line();
+  expect(next[0]).toEqual({ type: "resume", turns: [{ turnId, heard: 1 }] });
+  await vi.waitFor(() => {
+    expect(parts(next).map(([number]) => number)).toEqual([2, 3]);
+  });
+  ack(2);
+  turns.disconnected();
+  expect(parts(await line()).map(([number]) => number)).toEqual([3]);
+});
+
+it("ends the work and the waiting calls when Runhall stops the turn", async () => {
+  const ended = vi.fn();
+  const { turns, turnId, sent, line, ack, stayAwake, slept } = await desk(async (io) => {
+    io.step(step("", "a"));
+    await io.result("a").catch(ended);
+    expect(io.signal.aborted).toBe(true);
+    io.step(step("Too late."));
+    await expect(io.result("b")).rejects.toThrow("over");
+  });
+  expect([stayAwake.mock.calls.length, slept.mock.calls.length]).toEqual([1, 0]);
+  ack(1);
+  turns.take({ type: "stop", turnId });
+  await vi.waitFor(() => {
+    expect(ended).toHaveBeenCalledTimes(1);
+  });
+  expect(slept).toHaveBeenCalledTimes(1);
+  expect(JSON.stringify(sent)).not.toContain("Too late.");
+  turns.disconnected();
+  expect((await line())[0]).toEqual({ type: "resume", turns: [] });
+});
+
+it.each([
+  ["what a harness knows", () => Promise.reject(new HarnessFailure("too_long", "")), "too_long"],
+  ["any other error", () => Promise.reject(new Error("Broken")), "retry"],
+  ["an end without a last step", () => Promise.resolve(), "retry"],
+])("tells Runhall about %s", async (_, work, reason) => {
+  const { sent, ack, slept } = await desk(work);
+  ack(1);
+  await vi.waitFor(() => {
+    expect(parts(sent).at(-1)).toEqual([2, { kind: "failed", reason }]);
+  });
+  expect(slept).toHaveBeenCalledTimes(1);
+});
+
+it("fails a step that is too large to send", async () => {
+  const { sent, ack } = await desk((io) => {
+    io.step(step("語".repeat(500_001)));
+    return Promise.resolve();
+  });
+  ack(1);
+  await vi.waitFor(() => {
+    expect(parts(sent).at(-1)).toEqual([2, { kind: "failed", reason: "failed" }]);
+  });
+});

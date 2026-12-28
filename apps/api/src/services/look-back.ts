@@ -1,3 +1,4 @@
+import { modelKey } from "@company/shared";
 import type { ModelMessage, ToolSet } from "ai";
 import { LEARNS_WITH, LOOK_BACK_PROMPT, LOOK_BACK_TOOLS } from "../domain/learning.ts";
 import { LOOK_BACK_REQUESTS } from "../domain/limits.ts";
@@ -10,7 +11,7 @@ import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { placeOf, ruleFor } from "./calls.ts";
 import { enterAs } from "./gate.ts";
 import { instructionsFor, requestModel } from "./model-request.ts";
-import { findModel, isSame } from "./models.ts";
+import { findPlace } from "./models.ts";
 import type { Runtime } from "./runtime.ts";
 import { prepareWrite, ruleOf, toolsFor } from "./tools/registry.ts";
 
@@ -92,7 +93,10 @@ async function look({
     if (!thread || !personId) {
       return;
     }
-    const found = await findModel(runtime, reader, workspaceId, thread.model, personId);
+    const found = await findPlace(runtime, reader, workspaceId, thread.model, {
+      personId,
+      privateTo: thread.privateTo,
+    });
     const last = await inRecords(async (records) => {
       const { runs, skills, toolRules } = records;
       const agent = await runs.agentOf(runId);
@@ -120,7 +124,7 @@ async function look({
       return;
     }
     const { ask } = found;
-    if (!isSame(last.picked, ask.picked)) {
+    if (!("model" in ask) || modelKey(last.picked) !== modelKey(ask.picked)) {
       return;
     }
     const context = {
@@ -133,6 +137,7 @@ async function look({
       serverSkills: [],
       serverAccess: new Map(),
       readsPictures: false,
+      onDevice: false,
       signal,
     };
     const kept = withoutOldReasoning(last.saved, { runId, model: ask.picked });

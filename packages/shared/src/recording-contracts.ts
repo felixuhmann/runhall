@@ -16,7 +16,7 @@ export const budgetUsedUp = z.discriminatedUnion("kind", [
 ]);
 /** Why no draft was written. */
 export const draftProblem = z.union([
-  z.enum(["model_removed", "model_failed", "too_long"]),
+  z.enum(["model_removed", "on_device", "model_failed", "too_long"]),
   budgetUsedUp,
 ]);
 

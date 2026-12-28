@@ -7,6 +7,8 @@
     "build": "vp pack && pnpm --dir dist pack --out runner.tgz"
   },
   "devDependencies": {
+    "@ai-sdk/openai-compatible": "3.0.112",
+    "@ai-sdk/provider": "4.0.43",
     "@company/shared": "workspace:*",
     "@types/ws": "8.18.2",
     "typescript": "~7.0.0",
