@@ -128,6 +128,10 @@ const inputs = (
     ["createLabel", { id: randomUUID(), name: "Taken" }],
     ["renameLabel", { name: "Taken" }],
     ["changeIssue", { property: "priority", from: "none", to: "high" }],
+    ["createComment", { id: randomUUID(), parentId: null, body: "Taken" }],
+    ["editComment", { body: "Taken" }],
+    ["followIssue", { following: false }],
+    ["readIssueNews", { through: 1 }],
     ["movePage", { parentId: null, afterId: null }],
     ["savePage", { title: "Taken", body: "Taken", baseRevision: 1 }],
     [
@@ -233,6 +237,9 @@ async function world() {
   const label = { id: randomUUID(), name: "Salaries" };
   await owner.ask(endpoints.createLabel, { workspaceId }, label);
   await owner.ask(endpoints.createIssue, { workspaceId }, { ...newIssue(), labelIds: [label.id] });
+  const commentId = randomUUID();
+  const comment = { id: commentId, parentId: null, body: "Paid?" };
+  await owner.ask(endpoints.createComment, { workspaceId, number: "1" }, comment);
   const roleId = randomUUID();
   await owner.ask(
     endpoints.saveReadRole,
@@ -439,6 +446,7 @@ async function world() {
     recordingId,
     number: "1",
     labelId: label.id,
+    commentId,
   };
 }
 type World = Awaited<ReturnType<typeof world>>;
@@ -563,6 +571,7 @@ const anyParams = {
   recordingId: randomUUID(),
   number: "1",
   labelId: randomUUID(),
+  commentId: randomUUID(),
 };
 
 describe("signed out", () => {

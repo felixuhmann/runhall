@@ -191,6 +191,7 @@ test("an issue from new to done without a mouse", async ({ team: { mira, workspa
 
 test("a letter is a letter wherever someone writes", async ({ solo: { page, workspace } }) => {
   await addIssue(page, workspace, { body: "The total is wrong." });
+  await addIssue(page, workspace, { title: "Another one" });
   const expectNoDialog = () => expect(dialog(page)).toHaveCount(0);
 
   await page.goto(`${workspace}/issues/1`);
@@ -205,6 +206,13 @@ test("a letter is a letter wherever someone writes", async ({ solo: { page, work
   await expect(text).toHaveText("csc The total is wrong.");
   await expectNoDialog();
   await expect(page.getByTitle("Saved", { exact: true })).toBeVisible();
+  const comment = page.getByRole("textbox", { name: "Comment", exact: true });
+  await comment.focus();
+  await page.keyboard.type("cxjk CX");
+  await expect(comment).toHaveValue("cxjk CX");
+  await expectNoDialog();
+  await expect(heading(page, "FOR-1")).toBeVisible();
+  await comment.fill("");
 
   await page.goto(`${workspace}/issues`);
   await item(page, "FOR-1").getByRole("link").focus();
@@ -261,6 +269,25 @@ test("a card dropped on In review changes its status, and stays where it was put
   }
   await choose(ana, "Actions for FOR-5", "Move to top");
   await expect(numbersIn(mira, "In review")).toHaveText(["FOR-5", "FOR-3", "FOR-4", "FOR-1"]);
+});
+
+test("a card dropped on someone is news for them", async ({ team: { mira, ana, workspace } }) => {
+  await addIssue(mira, workspace, { title: "One" });
+  await addIssue(mira, workspace, { title: "Two" });
+  await addIssue(mira, workspace, { title: "Three", assigneeId: await idOf(mira) });
+  await ana.goto(`${workspace}/inbox`);
+  await expect(ana.getByText("You are all caught up")).toBeVisible();
+  const news = ana.getByRole("list", { name: "News", exact: true }).getByRole("link");
+  await mira.goto(`${workspace}/issues?layout=board&group=assignee`);
+  await item(mira, "FOR-1").dragTo(group(mira, "Ana Rivera"));
+  await expect(numbersIn(mira, "Ana Rivera")).toHaveText(["FOR-1"]);
+  await expect(news).toContainText(["Mira Klein assigned you"]);
+  // With an order by hand the place and the person are sent together.
+  await pick(mira, /^Order: /u, "By hand");
+  await item(mira, "FOR-2").dragTo(item(mira, "FOR-1"), { targetPosition: { x: 100, y: 5 } });
+  await expect(numbersIn(mira, "Ana Rivera")).toHaveText(["FOR-2", "FOR-1"]);
+  await expect(news).toHaveCount(2);
+  await expect(news.first()).toContainText("Two");
 });
 
 test("a drop that someone else was faster than goes back and says so", async ({

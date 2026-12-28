@@ -605,6 +605,14 @@ export function stored(workspaceId: string) {
       include: { issues: true },
       orderBy: { id: "asc" },
     }),
+    comments: await tx.issueComment.findMany({
+      where: { workspaceId },
+      orderBy: [{ issueId: "asc" }, { position: "asc" }],
+    }),
+    followers: await tx.issueFollower.findMany({
+      where: { workspaceId },
+      orderBy: [{ issueId: "asc" }, { userId: "asc" }],
+    }),
     issueCounter: await tx.issueCounter.findUnique({ where: { workspaceId } }),
     skills: await tx.skill.findMany({
       where: { workspaceId },

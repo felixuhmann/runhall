@@ -2,7 +2,8 @@ import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
 import { OPEN_STATUSES, peopleIn, toActivity, workEvent } from "../domain/issue.ts";
 import type { TextLine, WorkEvent } from "../domain/issue.ts";
-import { actorFields, authorOf, nameOf } from "./actor-records.ts";
+import { actorFields, authorOf, namesOf } from "./actor-records.ts";
+import { commentRecords } from "./comment-records.ts";
 
 /** What someone chooses for an issue, beside its text. */
 interface Properties {
@@ -39,6 +40,9 @@ interface IssueRow extends SummaryRow {
   savedAt: Date;
   /** When its author began the current version. */
   startedAt: Date;
+  news: number;
+  /** Null for someone who never had to do with it. */
+  follower: { following: boolean; seen: number } | null;
 }
 
 // The day is read as text, because a `Date` would be a moment in some time zone.
@@ -64,8 +68,10 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
     actorId: string,
     issueId: string,
     event: Pick<WorkEvent, "kind" | "detail">,
+    /** Its number among the news of the issue, for what can be news. */
+    position: number | null = null,
   ) => {
-    await tx.workEvent.createMany({ data: { workspaceId, issueId, actorId, ...event } });
+    await tx.workEvent.createMany({ data: { workspaceId, issueId, actorId, position, ...event } });
   };
   return {
     /** Holds until the transaction ends, so that new issues take turns. The first one makes it. */
@@ -86,7 +92,10 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
       const [row] = await tx.$queryRaw<Array<IssueRow>>`
         SELECT ${summary}, i."assignee_id" AS "assigneeId", r."body", i."revision", coalesce(account."name", author."name") AS "savedBy",
           author."face" AS "savedByFace", r."author_id" AS "savedById",
-          r."created_at" AS "savedAt", r."started_at" AS "startedAt"
+          r."created_at" AS "savedAt", r."started_at" AS "startedAt", i."news", (
+            SELECT json_build_object('following', f."following", 'seen', f."seen") FROM "issue_follower" f
+            WHERE f."workspace_id" = i."workspace_id" AND f."issue_id" = i."id" AND f."user_id" = scope_user()
+          ) AS "follower"
         FROM ${current}
         JOIN "actor" author ON author."workspace_id" = r."workspace_id" AND author."id" = r."author_id"
         LEFT JOIN "user" account ON account."id" = author."user_id"
@@ -251,11 +260,6 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
         by: authorOf(actor),
         at: createdAt.toISOString(),
       }));
-      const people = await tx.actor.findMany({
-        where: { workspaceId, id: { in: events.flatMap(peopleIn) } },
-        select: { id: true, ...actorFields },
-      });
-      const names = new Map(people.map((person) => [person.id, nameOf(person)]));
       return toActivity(
         texts.map(({ name, face, at, ...text }) => ({
           ...text,
@@ -263,7 +267,8 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
           at: at.toISOString(),
         })),
         events,
-        (userId) => names.get(userId) ?? "",
+        await commentRecords(tx, workspaceId).list(issueId),
+        await namesOf(tx, workspaceId, events.flatMap(peopleIn)),
       );
     },
   };

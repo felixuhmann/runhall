@@ -159,6 +159,7 @@ model Membership {
   computers   Computer[]
   recordings  Recording[]
   budget      PersonBudget?
+  follows     IssueFollower[]
 
   @@id([workspaceId, userId])
   @@index([userId])
@@ -213,6 +214,7 @@ model Actor {
   assigned     Issue[]
   issueTexts   IssueRevision[]
   workEvents   WorkEvent[]
+  comments     IssueComment[]
 
   @@id([workspaceId, id])
   @@unique([workspaceId, id, kind])
@@ -1330,6 +1332,8 @@ model Issue {
   /// Digits. Where it stands in the order by hand, in every list. Null until someone placed it.
   position    String?
   trashedAt   DateTime?     @map("trashed_at") @db.Timestamptz(3)
+  /// How much here could be news so far. Each such event or comment gets the next number.
+  news        Int           @default(0)
   /// The transaction that changed it last. A trigger sets it.
   changedXid  BigInt        @default(0) @map("changed_xid")
 
@@ -1340,6 +1344,8 @@ model Issue {
   revisions IssueRevision[] @relation("history")
   events    WorkEvent[]
   labels    IssueLabel[]
+  comments  IssueComment[]
+  followers IssueFollower[]
 
   @@id([workspaceId, id])
   @@unique([workspaceId, number])
@@ -1377,6 +1383,8 @@ model WorkEvent {
   actorId     String   @map("actor_id") @db.Uuid
   kind        String
   detail      Json
+  /// Its number among the news of the issue, or null for what is never news.
+  position    Int?
   /// The moment of the statement, because one transaction can add two.
   createdAt   DateTime @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz(6)
 
@@ -1412,4 +1420,49 @@ model IssueLabel {
   @@id([workspaceId, issueId, labelId])
   @@index([workspaceId, labelId])
   @@map("issue_label")
+}
+
+/// What someone wrote below an issue. Deleting it empties it, so that its replies and a repeated
+/// request still find it.
+model IssueComment {
+  workspaceId String    @map("workspace_id") @db.Uuid
+  issueId     String    @map("issue_id") @db.Uuid
+  /// Chosen by whoever writes it, so that repeating the request finds it.
+  id          String    @db.Uuid
+  /// Set for a reply. A reply has none itself.
+  parentId    String?   @map("parent_id") @db.Uuid
+  authorId    String    @map("author_id") @db.Uuid
+  /// Markdown that names people as `<person:ID>`. Null once deleted.
+  body        String?
+  /// Whom it named when it was written. They hear of it, and an edit tells nobody.
+  named       String[]  @db.Uuid
+  /// Its number among the news of the issue.
+  position    Int
+  createdAt   DateTime  @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz(6)
+  editedAt    DateTime? @map("edited_at") @db.Timestamptz(3)
+
+  issue   Issue          @relation(fields: [workspaceId, issueId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  author  Actor          @relation(fields: [workspaceId, authorId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  parent  IssueComment?  @relation("replies", fields: [workspaceId, issueId, parentId], references: [workspaceId, issueId, id], onDelete: NoAction, onUpdate: NoAction)
+  replies IssueComment[] @relation("replies")
+
+  @@id([workspaceId, issueId, id])
+  @@map("issue_comment")
+}
+
+/// Whether someone follows an issue, and up to which of its news they have seen. Someone who stopped
+/// keeps the row, so that nothing but Follow brings them back.
+model IssueFollower {
+  workspaceId String  @map("workspace_id") @db.Uuid
+  issueId     String  @map("issue_id") @db.Uuid
+  userId      String  @map("user_id") @db.Uuid
+  following   Boolean
+  seen        Int
+
+  issue  Issue      @relation(fields: [workspaceId, issueId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  member Membership @relation(fields: [workspaceId, userId], references: [workspaceId, userId], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([workspaceId, issueId, userId])
+  @@index([workspaceId, userId])
+  @@map("issue_follower")
 }

@@ -1,10 +1,17 @@
-import { SEAT_LIMIT, can, endpoints } from "@company/shared";
-import type { Inbox as Entries, InboxItem, InboxRequest, OrganizeInput } from "@company/shared";
+import { SEAT_LIMIT, can, endpoints, issueKey } from "@company/shared";
+import type {
+  Inbox as Entries,
+  InboxItem,
+  InboxRequest,
+  IssueNewsItem,
+  OrganizeInput,
+} from "@company/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlarmClock,
   ArrowRight,
   Check,
+  CircleDot,
   Inbox,
   MessageSquareText,
   UserPlus,
@@ -17,6 +24,7 @@ import { LinkButton, PendingButton } from "@/components/buttons";
 import { RequestCard } from "@/components/chat/request-card";
 import { ComputerSpace } from "@/components/computer-panel";
 import { EmptyState, ErrorText } from "@/components/feedback";
+import { AuthorFace } from "@/components/author";
 import { AgentFace } from "@/components/names";
 import { Screen } from "@/components/screen";
 import { ThreadDialog } from "@/components/thread-forms";
@@ -32,15 +40,18 @@ import { call } from "@/lib/api";
 import { conversationPath } from "@/lib/conversations";
 import {
   describeDecision,
+  describeIssueItem,
   describeItem,
   inboxPath,
+  issueNewsPath,
   newsPath,
   nextPath,
   pathsOf,
   requestPath,
 } from "@/lib/inbox";
+import { issuePath } from "@/lib/issues";
 import { explain, formatAgo } from "@/lib/messages";
-import { inboxQuery, inboxRequestQuery, threadQuery } from "@/lib/queries";
+import { inboxQuery, inboxRequestQuery, markIssueSeen, threadQuery } from "@/lib/queries";
 import { placeOf } from "@/lib/requests";
 import { useOrganize } from "@/lib/threads";
 import { LoadedScreen } from "@/routes/shell";
@@ -93,7 +104,7 @@ function Request({ requestId }: { requestId: string }) {
   );
 }
 
-const nothing: Entries = { waiting: [], news: [] };
+const nothing: Entries = { waiting: [], news: [], issues: [] };
 
 /** Leads from the entry at `path` to the one after it, also when a teammate was faster with either. */
 function useNext(path: string) {
@@ -267,6 +278,99 @@ function NewsItem({ item }: { item: InboxItem }) {
   );
 }
 
+/** Mounts again for each issue, so that its title gets the focus. */
+export function IssueNewsScreen() {
+  const { number = "" } = useParams();
+  const { workspace } = useShell();
+  const query = useQuery(inboxQuery(workspace.id));
+  return (
+    <LoadedScreen query={query} workspace={workspace}>
+      {(inbox) => <NewsOfIssue key={number} inbox={inbox} number={Number(number)} />}
+    </LoadedScreen>
+  );
+}
+
+function NewsOfIssue({ inbox, number }: { inbox: Entries; number: number }) {
+  const { workspace } = useShell();
+  const client = useQueryClient();
+  const { next, goOn } = useNext(issueNewsPath(workspace.id, number));
+  const findIn = ({ issues }: Entries) => issues.find(({ issue }) => issue.number === number);
+  const read = useMutation({
+    mutationFn: ({ issue, through }: { issue: { id: string; number: number }; through: number }) =>
+      markIssueSeen(client, workspace.id, issue, through),
+  });
+  const news = findIn(inbox);
+  const key = issueKey(workspace.issuePrefix, number);
+  return (
+    <Screen
+      title={news ? `${key} ${news.issue.title}` : "News"}
+      workspace={workspace.name}
+      trail={[{ label: "Inbox", to: inboxPath(workspace.id) }]}
+      actions={<NextEntry next={next} />}
+    >
+      {news ? (
+        <>
+          <ul aria-label="What happened" className="grid gap-4">
+            {news.items.map((item) => (
+              <IssueItem key={item.position} item={item} />
+            ))}
+          </ul>
+          <div className="flex flex-wrap gap-2">
+            <LinkButton icon={CircleDot} to={issuePath(workspace.id, number)}>
+              Open issue
+            </LinkButton>
+            <PendingButton
+              icon={Check}
+              variant="outline"
+              pending={read.isPending}
+              onClick={() => {
+                const through = Math.max(...news.items.map(({ position }) => position));
+                read.mutate(
+                  { issue: news.issue, through },
+                  {
+                    onSuccess: () => {
+                      // Something can have happened since.
+                      if (
+                        !findIn(client.getQueryData(inboxQuery(workspace.id).queryKey) ?? nothing)
+                      ) {
+                        goOn();
+                      }
+                    },
+                  },
+                );
+              }}
+            >
+              Mark as read
+            </PendingButton>
+          </div>
+        </>
+      ) : (
+        <EmptyState
+          icon={Inbox}
+          title="Nothing new here"
+          body="You have read it, or the issue is in Trash."
+        />
+      )}
+      {read.error ? <ErrorText>{explain(read.error)}</ErrorText> : null}
+    </Screen>
+  );
+}
+
+function IssueItem({ item }: { item: IssueNewsItem }) {
+  return (
+    <li className="flex items-start gap-3 rounded-xl border p-4 text-sm leading-relaxed">
+      <AuthorFace by={item.by} />
+      <div className="min-w-0 flex-1 wrap-anywhere">
+        <p>
+          <span className="font-medium">{describeIssueItem(item)}</span>{" "}
+          <span className="text-xs text-muted-foreground">· {formatAgo(item.at)}</span>
+        </p>
+        {item.kind === "comment" ? <p className="whitespace-pre-line">{item.text}</p> : null}
+      </div>
+    </li>
+  );
+}
+
 /** Later snoozes the thread for everyone in it, and all its entries go with it. */
 function EntryActions({
   next,
@@ -315,11 +419,7 @@ function EntryActions({
           </DropdownMenuContent>
         </DropdownMenu>
       ) : null}
-      {next === inboxPath(workspace.id) ? null : (
-        <LinkButton icon={ArrowRight} variant="outline" size="sm" to={next}>
-          Next
-        </LinkButton>
-      )}
+      <NextEntry next={next} />
       {isPicking && thread ? (
         <ThreadDialog
           workspaceId={workspace.id}
@@ -334,6 +434,15 @@ function EntryActions({
         />
       ) : null}
     </>
+  );
+}
+
+function NextEntry({ next }: Pick<ReturnType<typeof useNext>, "next">) {
+  const { workspace } = useShell();
+  return next === inboxPath(workspace.id) ? null : (
+    <LinkButton icon={ArrowRight} variant="outline" size="sm" to={next}>
+      Next
+    </LinkButton>
   );
 }
 

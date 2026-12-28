@@ -304,8 +304,11 @@ export function formatDay(day: string, isLong = false, now = new Date()): string
   return (isThisYear ? (isLong ? long : short) : withYear).format(new Date(day));
 }
 
+/** Everything in the activity except comments, which stand there with their own words. */
+export type IssueEvent = Exclude<IssueActivity, { kind: "comment" }>;
+
 /** With `isShort` only what a property became, and not what it was. */
-export function describeActivity(line: IssueActivity, isShort = false): string {
+export function describeActivity(line: IssueEvent, isShort = false): string {
   const who = line.by.name;
   switch (line.kind) {
     case "created":
@@ -372,11 +375,13 @@ export function describeRefusal(
   if (code !== "changed_elsewhere" || !change) {
     return explain(error);
   }
-  const line = activity.findLast((each) =>
-    each.kind === "label"
-      ? change.property === "label" && !each.added && each.label.id === change.from
-      : each.kind === change.property ||
-        (each.kind === "assignee_left" && change.property === "assignee"),
-  );
+  const line = activity
+    .filter((each) => each.kind !== "comment")
+    .findLast((each) =>
+      each.kind === "label"
+        ? change.property === "label" && !each.added && each.label.id === change.from
+        : each.kind === change.property ||
+          (each.kind === "assignee_left" && change.property === "assignee"),
+    );
   return `${line ? describeActivity(line, true) : "This changed elsewhere"}. Your change was not saved.`;
 }
