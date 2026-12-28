@@ -30,6 +30,8 @@ export interface OpenAiAnswer {
   /** Says after its text and calls that it cannot go on. */
   gaveUp?: { code: string; message: string };
   until?: Promise<unknown>;
+  /** Waits for this after its text is complete. */
+  lingers?: Promise<unknown>;
 }
 
 const PLAN = "openid profile email offline_access resource.invoke chatgpt.tokens.use.direct";
@@ -187,6 +189,7 @@ export async function startOpenAi(
       isLost = false,
       gaveUp,
       until,
+      lingers,
     } = await next(question);
     if (error) {
       json(res, status, { error: { type: "invalid_request_error", ...error } });
@@ -207,7 +210,8 @@ export async function startOpenAi(
     }
     const pieces = [words].flat();
     if (pieces.length > 0) {
-      const message = { type: "message", role: "assistant", id: "msg_" + id };
+      const phase = code === undefined ? "final_answer" : "commentary";
+      const message = { type: "message", role: "assistant", id: "msg_" + id, phase };
       send("response.output_item.added", {
         output_index: index,
         item: { ...message, content: [] },
@@ -222,6 +226,7 @@ export async function startOpenAi(
       }
       await until;
       done({ ...message, content: [{ type: "output_text", text: pieces.join("") }] });
+      await lingers;
     }
     if (code !== undefined) {
       done({

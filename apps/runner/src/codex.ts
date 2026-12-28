@@ -153,7 +153,13 @@ const settingsFor = (
 const started = z.object({ thread: z.object({ id: z.string() }) });
 const turnStarted = z.object({ turn: z.object({ id: z.string() }) });
 const delta = z.object({ delta: z.string() });
-const written = z.object({ item: z.object({ type: z.literal("agentMessage"), text: z.string() }) });
+const written = z.object({
+  item: z.object({
+    type: z.literal("agentMessage"),
+    text: z.string(),
+    phase: z.string().nullable(),
+  }),
+});
 const patched = z.object({ itemId: z.string(), changes: z.unknown() });
 const spent = z.object({ threadId: z.string(), turnId: z.string(), tokenUsage: usage });
 const toolAsks = z.object({
@@ -316,6 +322,8 @@ export function codex(host: Host, device: string): Harness {
     let unsent = 0;
     let text = "";
     let writing = "";
+    /** A script of before can still make a call after the final answer. That call leaves the words. */
+    let isFinal = false;
     /** What no step says yet. */
     let tokens = { input: 0, output: 0 };
     const count = counting();
@@ -364,14 +372,14 @@ export function codex(host: Host, device: string): Harness {
       }
       const call: Call = {
         its,
-        text,
+        text: isFinal ? "" : text,
         tokens,
         asks: Promise.withResolvers(),
         hasAsked: false,
         end: Promise.withResolvers(),
       };
       calls.set(its.id, call);
-      text = "";
+      text = isFinal ? text : "";
       tokens = { input: 0, output: 0 };
       unsent += 1;
       line = line.then(() => (its.type === "dynamicToolCall" ? takeOurs(call) : takeOwn(call)));
@@ -563,6 +571,7 @@ export function codex(host: Host, device: string): Harness {
           if (message) {
             writing = "";
             text = [text, message.item.text].filter(Boolean).join("\n\n");
+            isFinal = message.item.phase === "final_answer";
           }
           const its = itemIn(params);
           if (its) {

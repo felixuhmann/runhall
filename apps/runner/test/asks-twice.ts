@@ -40,7 +40,10 @@ async function work() {
   await ask("again");
   writeFileSync("answers.json", JSON.stringify(answers));
   say({ method: "item/completed", params: command({ status: "completed", exitCode: 0 }) });
-  say({ method: "item/completed", params: { item: { type: "agentMessage", text: "Done" } } });
+  say({
+    method: "item/completed",
+    params: { item: { type: "agentMessage", text: "Done", phase: "final_answer" } },
+  });
   say({ method: "turn/completed", params: { turn: { id: "turn", status: "completed" } } });
 }
 

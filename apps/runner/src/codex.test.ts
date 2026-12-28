@@ -129,6 +129,38 @@ describe("the calls of Codex", { timeout: 30_000 }, () => {
     expect(JSON.stringify(api.asked[0])).toContain("still running. Defaults to 600000 ms");
   });
 
+  it("can begin after the last answer, which still ends the turn", async () => {
+    const called = Promise.withResolvers<void>();
+    const { turn, folder } = await codexDesk(
+      [
+        {
+          code: [
+            '// @exec: {"yield_time_ms": 300}',
+            script(command("while [ ! -e go ]; do sleep 0.1; done"), search("late")),
+          ].join("\n"),
+        },
+        { text: "All is done.", lingers: called.promise },
+      ],
+      {
+        found: () => {
+          called.resolve();
+          return Promise.resolve({ type: "text", value: "Found" });
+        },
+      },
+    );
+    const { said, steps, outcome } = turn();
+    await vi.waitFor(() => expect(said.at(-1)).toMatchObject({ text: "All is " }), {
+      timeout: 15_000,
+    });
+    await writeFile(resolve(folder, "go"), "");
+    expect(await outcome).toBeNull();
+    expect(steps().map(({ text, calls }) => [text, calls[0]?.tool])).toEqual([
+      ["", "mac"],
+      ["", "search_pages"],
+      ["All is done.", undefined],
+    ]);
+  });
+
   it("come one after the other, also those that it makes at the same time", async () => {
     const all = [
       command("echo one >> log.txt", { writes: ["."] }),
@@ -189,16 +221,15 @@ describe("the calls of Codex", { timeout: 30_000 }, () => {
 
   it("show what they ask for, and another place or more files is another call", async () => {
     const { turn, folder } = await codexDesk([
-      {
-        code: script(
-          command('echo it\'s "$HOME"; cat a', { reads: ["/etc/a"], writes: ["b"] }),
-          command("cat a", { reads: ["/etc/a"] }),
-          command("cat a", { reads: ["/etc/a"], justification: "Other words" }),
-          command("cat a", { reads: ["/etc/b"] }),
-          command("cat a", { reads: ["/etc/a"], workdir: "dir" }),
-          command("cat a", { sandbox_permissions: "require_escalated", justification: "All" }),
-        ),
-      },
+      ...[
+        command('echo it\'s "$HOME"; cat a', { reads: ["/etc/a"], writes: ["b"] }),
+        command("cat a", { reads: ["/etc/a"] }),
+        command("cat a", { reads: ["/etc/a"], justification: "Other words" }),
+        command("cat a", { reads: ["/etc/b"] }),
+        command("cat a", { reads: ["/etc/a"], workdir: "dir" }),
+        command("cat a", { sandbox_permissions: "require_escalated", justification: "All" }),
+        // The note about a refusal lets the model answer while its script goes on.
+      ].map((one) => ({ code: script(one) })),
       { text: "Done" },
     ]);
     await mkdir(resolve(folder, "dir"), { recursive: true });
