@@ -207,15 +207,19 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
               ${among ? Prisma.sql`AND "id" = ANY(${among.ids}::uuid[])` : Prisma.empty}`,
           of: "issue_id",
         })}
-        SELECT ${summary}, p."text", ${foundIn} AS "found", best."total"
+        SELECT i.*, p."text", ${foundIn} AS "found", best."total"
         FROM (
           SELECT *, count(*) OVER ()::int AS "total", row_number() OVER (ORDER BY ${order}) AS "place"
           FROM best WHERE ${closeToBest(Prisma.sql`best`)}
           ORDER BY "place" LIMIT ${limit}
         ) best
-        JOIN (${current}) ON i."workspace_id" = ${workspaceId}::uuid AND i."id" = best."owner"
+        -- The limits make the database look up each one, in place of reading all of them.
         CROSS JOIN LATERAL (
-          SELECT * FROM "passage" p WHERE p."workspace_id" = i."workspace_id" AND p."id" = best."passage" LIMIT 1
+          SELECT ${summary} FROM ${current}
+          WHERE i."workspace_id" = ${workspaceId}::uuid AND i."id" = best."owner" LIMIT 1
+        ) i
+        CROSS JOIN LATERAL (
+          SELECT * FROM "passage" p WHERE p."workspace_id" = ${workspaceId}::uuid AND p."id" = best."passage" LIMIT 1
         ) p
         ORDER BY best."place"`,
       );

@@ -349,7 +349,7 @@ describe("a look back and the rules of the tools", () => {
     ]);
     // The rule for everything it learns, also when a person asks.
     expect(JSON.stringify(requestsAbout(words)[0]?.body)).toContain(
-      "never put anything from it into a skill, a page or your settings",
+      "never put anything from it into a skill, a page, an issue or your settings",
     );
   });
 });

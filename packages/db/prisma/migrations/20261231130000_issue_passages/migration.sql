@@ -39,3 +39,40 @@ BEGIN
 END $$;
 CREATE TRIGGER index_issue AFTER INSERT ON "issue_revision" FOR EACH ROW EXECUTE FUNCTION index_issue();
 REVOKE EXECUTE ON FUNCTION index_issue() FROM PUBLIC;
+
+-- One search looks only at pages, threads or issues, so each kind has an index for its words.
+DROP INDEX "passage_words_idx";
+CREATE INDEX "passage_words_of_page_idx" ON "passage" USING gin ("words") WHERE "page_id" IS NOT NULL;
+CREATE INDEX "passage_words_of_thread_idx" ON "passage" USING gin ("words") WHERE "conversation_id" IS NOT NULL;
+CREATE INDEX "passage_words_of_issue_idx" ON "passage" USING gin ("words") WHERE "issue_id" IS NOT NULL;
+
+-- As before, among the passages that have this column. A part for another column reads nothing.
+DROP FUNCTION passages_with(real[], tsquery);
+CREATE FUNCTION passages_with(owner text, weights real[], wanted tsquery) RETURNS TABLE (id uuid, rank real)
+  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
+  BEGIN ATOMIC
+    SELECT p.id, ts_rank(weights, p.words, wanted) FROM public."passage" p
+      WHERE owner = 'page_id' AND p.page_id IS NOT NULL
+        AND p.workspace_id = public.scope_workspace() AND p.words @@ wanted
+    UNION ALL SELECT p.id, ts_rank(weights, p.words, wanted) FROM public."passage" p
+      WHERE owner = 'conversation_id' AND p.conversation_id IS NOT NULL
+        AND p.workspace_id = public.scope_workspace() AND p.words @@ wanted
+    UNION ALL SELECT p.id, ts_rank(weights, p.words, wanted) FROM public."passage" p
+      WHERE owner = 'issue_id' AND p.issue_id IS NOT NULL
+        AND p.workspace_id = public.scope_workspace() AND p.words @@ wanted;
+  END;
+-- Looks up each word and stops at the first passage. As a join, or with a scan of the table, it would
+-- compare every word with every passage.
+CREATE OR REPLACE FUNCTION purge_words() RETURNS void
+  LANGUAGE sql SECURITY DEFINER SET search_path = '' SET enable_seqscan = off
+  BEGIN ATOMIC
+    DELETE FROM public."word" w WHERE (
+      SELECT true FROM (
+        SELECT workspace_id, words FROM public."passage" WHERE page_id IS NOT NULL
+        UNION ALL SELECT workspace_id, words FROM public."passage" WHERE conversation_id IS NOT NULL
+        UNION ALL SELECT workspace_id, words FROM public."passage" WHERE issue_id IS NOT NULL
+      ) p WHERE p.workspace_id = w.workspace_id AND p.words @@ (w.word || ':AC')::tsquery LIMIT 1
+    ) IS NULL;
+  END;
+REVOKE EXECUTE ON FUNCTION passages_with(text, real[], tsquery) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION passages_with(text, real[], tsquery) TO company_app;
