@@ -42,27 +42,29 @@ export function ProjectTitle({ project }: { project: Project | Objective }) {
           <Pencil aria-hidden />
         </Button>
       </div>
-      {summary === null ? (
-        <div>
-          <Button variant="ghost" size="sm" className="-ml-2.5" onClick={ask("summary")}>
-            <Plus aria-hidden data-icon="inline-start" />
-            Add summary
-          </Button>
-        </div>
-      ) : (
-        <div className="flex items-start gap-2">
+      <div className="flex items-start gap-2">
+        {summary === null ? null : (
           <p className="min-w-0 pt-0.5 text-muted-foreground wrap-anywhere">{summary}</p>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Edit summary"
-            title="Edit summary"
-            onClick={ask("summary")}
-          >
+        )}
+        {/* One button for both, so that the focus finds it again after the first summary. */}
+        <Button
+          variant="ghost"
+          size={summary === null ? "sm" : "icon-sm"}
+          className={summary === null ? "-ml-2.5" : ""}
+          aria-label={summary === null ? undefined : "Edit summary"}
+          title={summary === null ? undefined : "Edit summary"}
+          onClick={ask("summary")}
+        >
+          {summary === null ? (
+            <>
+              <Plus aria-hidden data-icon="inline-start" />
+              Add summary
+            </>
+          ) : (
             <Pencil aria-hidden />
-          </Button>
-        </div>
-      )}
+          )}
+        </Button>
+      </div>
       {open === "name" ? (
         <TextDialog
           title={`Name of the ${kind}`}

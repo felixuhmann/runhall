@@ -1,6 +1,6 @@
 import { leadName } from "@company/shared";
 import type { Objective, Project } from "@company/shared";
-import { Box, Goal } from "lucide-react";
+import { Goal } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 import { Link } from "react-router";
 import { DayPicker } from "@/components/issues/pickers";
@@ -52,14 +52,7 @@ export function ProjectProperties({ project }: { project: Project | Objective })
         <Fact label="Objectives">
           <Objectives objectives={project.objectives} />
         </Fact>
-      ) : (
-        <Fact label="Projects">
-          <span className="flex min-h-7 items-center gap-1.5 px-2.5 tabular-nums">
-            <Box aria-hidden className="size-4 text-muted-foreground" />
-            {project.projects.length}
-          </span>
-        </Fact>
-      )}
+      ) : null}
     </section>
   );
 }

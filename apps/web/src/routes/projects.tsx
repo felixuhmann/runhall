@@ -45,7 +45,7 @@ const nothing = {
   "at-risk": {
     icon: CircleCheck,
     title: "No projects at risk",
-    body: "Open projects show up here when their latest update says at risk or off track.",
+    body: "Open projects show up here when their latest update says At risk or Off track.",
   },
 };
 

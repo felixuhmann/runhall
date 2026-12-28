@@ -9,6 +9,8 @@ import type {
   IssueList,
   IssueSummary,
   Me,
+  Objective,
+  Project,
   SkillSummary,
   SpendingInput,
   ThreadPlace,
@@ -32,7 +34,6 @@ import { mergeResponse } from "./conversations.ts";
 import { withoutSeen, withoutSeenIssues } from "./inbox.ts";
 import type { Seen, SeenIssues } from "./inbox.ts";
 import { describeRefusal, mergeIssues, sinceOf } from "./issues.ts";
-import type { Target } from "./projects.ts";
 import { mergeRequests } from "./requests.ts";
 
 const meKey = ["me"];
@@ -188,15 +189,22 @@ export const objectiveQuery = (workspaceId: string, objectiveId: string) =>
     refetchInterval: 5000,
   });
 
-/** Every update of a project or an objective, the newest first. */
-export const updatesQuery = (workspaceId: string, { kind, id }: Target) =>
+/**
+ * Every update of a project or an objective, the newest first. `latest` comes with the project every
+ * few seconds, so only a newer one loads them all again.
+ */
+export const updatesQuery = (
+  workspaceId: string,
+  { kind, id, latest }: Pick<Project | Objective, "kind" | "id" | "latest">,
+) =>
   queryOptions({
-    queryKey: [...workspaceKey(workspaceId), "updates", id],
+    queryKey: [...workspaceKey(workspaceId), "updates", id, latest?.id],
     queryFn: ({ signal }) =>
       kind === "project"
         ? call(endpoints.projectUpdates, { workspaceId, projectId: id }, null, signal)
         : call(endpoints.objectiveUpdates, { workspaceId, objectiveId: id }, null, signal),
-    refetchInterval: 5000,
+    // Someone goes on reading while the newer one loads.
+    placeholderData: (shown, query) => (query?.queryKey.includes(id) ? shown : undefined),
   });
 
 /** Projects and objectives. */
