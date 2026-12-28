@@ -12,6 +12,7 @@ import {
 import type { ArrangedGroup } from "@company/shared";
 import { cn } from "cn";
 import { Bot, Box, Building2, Plus, Tag } from "lucide-react";
+import { Board, BoardColumn } from "@/components/board";
 import { AssigneeIcon, PriorityIcon, StatusIcon } from "@/components/issues/icons";
 import { IssueCard, Row, ShowMore } from "@/components/issues/issue-item";
 import type { Items } from "@/components/issues/issue-item";
@@ -142,14 +143,11 @@ function ListGroup({
 }
 
 export const IssueBoard = ({ groups, ...rest }: Props) => (
-  <div
-    data-board
-    className="flex h-full gap-3 overflow-x-auto px-4 pb-4 max-sm:snap-x max-sm:snap-mandatory"
-  >
+  <Board>
     {groups.map((group) => (
       <Column key={group.key} group={group} {...rest} />
     ))}
-  </div>
+  </Board>
 );
 
 function Column({ group, ...rest }: Omit<Props, "groups"> & { group: ArrangedGroup }) {
@@ -157,36 +155,27 @@ function Column({ group, ...rest }: Omit<Props, "groups"> & { group: ArrangedGro
   const { shown } = rest.items;
   const count = shown.countIn(group.key);
   return (
-    <section
+    <BoardColumn
       {...section}
-      className={cn(
-        "flex h-full w-5/6 shrink-0 snap-center flex-col rounded-xl bg-muted/50 sm:w-80",
-        isOver && "bg-muted ring-2 ring-ring/50 ring-inset",
-      )}
+      isOver={isOver}
+      header={
+        <div className="flex h-11 shrink-0 items-center gap-2 pr-2 pl-3 text-sm">{header}</div>
+      }
     >
-      <div className="flex h-11 shrink-0 items-center gap-2 pr-2 pl-3 text-sm">{header}</div>
-      <div data-scroller className="min-h-0 flex-1 overflow-y-auto px-2 pt-1 pb-2">
-        <ul className="grid gap-2">
-          {group.issues.slice(0, count).map((issue, index) => (
-            <IssueCard
-              key={issue.id}
-              issue={issue}
-              index={index}
-              group={group}
-              items={rest.items}
-            />
-          ))}
-        </ul>
-        {group.issues.length > count ? (
-          <ShowMore
-            key={count}
-            within={count === 0 ? "[data-board]" : "[data-scroller]"}
-            onMore={() => {
-              shown.more(group.key);
-            }}
-          />
-        ) : null}
-      </div>
-    </section>
+      <ul className="grid gap-2">
+        {group.issues.slice(0, count).map((issue, index) => (
+          <IssueCard key={issue.id} issue={issue} index={index} group={group} items={rest.items} />
+        ))}
+      </ul>
+      {group.issues.length > count ? (
+        <ShowMore
+          key={count}
+          within={count === 0 ? "[data-board]" : "[data-scroller]"}
+          onMore={() => {
+            shown.more(group.key);
+          }}
+        />
+      ) : null}
+    </BoardColumn>
   );
 }

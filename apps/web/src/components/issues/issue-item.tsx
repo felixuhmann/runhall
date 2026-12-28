@@ -51,7 +51,7 @@ export interface Items {
   selected: ReadonlySet<string>;
   /** On their way to the server. */
   running: ReadonlySet<string>;
-  drag: Dragging;
+  drag: Dragging<IssueSummary, ArrangedGroup>;
   shown: Shown;
   toggle: (issue: IssueSummary) => void;
   ask: (what: Changed, issues: Array<IssueSummary>) => void;
