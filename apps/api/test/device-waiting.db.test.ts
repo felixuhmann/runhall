@@ -481,6 +481,29 @@ describe.concurrent("a device that is disconnected or out of reach", () => {
   });
 });
 
+/** A message has the worker leave a turn whose paid answer it has not read, and the network is cut. */
+const unread = async (it: Desk, isOver: boolean) => {
+  const { mira, workspaceId, line } = it;
+  const target = await it.ask("Hello");
+  const { say: tell } = await line.begin();
+  await say(mira, target, "And hurry");
+  await locked(it, async (tx) => {
+    tell(2, stepOf("I write.", page("a", "Report")));
+    tell(3, { kind: "refused", reason: "extra_usage", resetsAt: null, isOver });
+    await untilWants(tx, /FOR NO KEY UPDATE/u);
+    await vi.waitFor(async () => {
+      const saved = { workspaceId, number: 3, direction: "up" as const };
+      expect(await unrestricted((other) => other.turnPart.count({ where: saved }))).toBe(1);
+    });
+    const seenAt = new Date(Date.now() - 61_000);
+    await tx.device.update({
+      where: { workspaceId_id: { workspaceId, id: it.deviceId } },
+      data: { connection: null, seenAt },
+    });
+  });
+  return target;
+};
+
 describe.concurrent("a plan or key that does not work", () => {
   const resetsAt = "2030-03-17T17:46:40.000Z";
   it.each(["signed_out", "limit", "extra_usage", "third_party"] as const)(
@@ -551,6 +574,39 @@ describe.concurrent("a plan or key that does not work", () => {
     const back = await it.device.dial();
     await untilOnline(mira, it.workspaceId, it.deviceId);
     expect(begunOn(back)).toEqual([]);
+  });
+
+  it.each([false, true])(
+    "pauses for a paid answer that a message kept from being read, also when it ended the turn: %s",
+    async (isOver) => {
+      const it = await lockable();
+      const target = await unread(it, isOver);
+      const { run } = await untilRun(it.mira, target, "paused");
+      expect(run.reason).toMatchObject({ kind: "plan_failed", because: "extra_usage" });
+      expect(await titlesOf(it.workspaceId)).toEqual(["Report"]);
+      expect(await waitsOf(target)).toEqual([]);
+      const back = await it.device.dial();
+      await untilOnline(it.mira, it.workspaceId, it.deviceId);
+      await sleep(1500);
+      expect(begunOn(back)).toEqual([]);
+      expect((await runsOf(target)).map(({ claim }) => claim)).toEqual([1]);
+    },
+  );
+
+  it("says that the plan failed also when something else pauses the thread first", async () => {
+    const it = await desk();
+    const { mira, line } = it;
+    const target = await it.ask("Hello");
+    const { say: tell } = await line.begin();
+    await say(mira, target, "And hurry");
+    line.offer([]);
+    await untilOffersNone(it);
+    // Nobody reads it before the answer, and after that the message needs a model that is gone.
+    tell(3, { kind: "refused", reason: "extra_usage", resetsAt: null, isOver: false });
+    await line.next("ack");
+    tell(2, stepOf("Here."));
+    const { run } = await untilRun(mira, target, "paused");
+    expect(run.reason).toMatchObject({ kind: "plan_failed", because: "extra_usage" });
   });
 
   it("asks nothing more when a message from before the pause is sent again", async () => {

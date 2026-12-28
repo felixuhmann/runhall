@@ -131,6 +131,18 @@ export function deviceTurns({
     );
 
   /**
+   * Why the plan or key failed, also when nobody has read that yet, because a message can have ended the
+   * turn before. Comes before anything that deletes a turn. Needs `hold`, so that no part comes after it.
+   */
+  const readRefusal = async ({ actingAs, turns }: WorkspaceRecords) => {
+    if (!refusal && personId !== null) {
+      const parts = await actingAs(personId, () => turns.left(claim.runId));
+      refusal = parts.findLast((part) => part.kind === "refused") ?? null;
+    }
+    return refusal;
+  };
+
+  /**
    * Gives the run back until the device reports again, together with what `finish` saves. The device is
    * locked first, so that a report comes either before this, which is then `back`, or after it and wakes
    * the run. `refused` when the plan or key failed meanwhile, because then the run has to pause and no
@@ -160,7 +172,7 @@ export function deviceTurns({
         // It came back for a moment.
         return "back";
       }
-      if (refusal) {
+      if (await readRefusal(records)) {
         return "refused";
       }
       await finish(records);
@@ -441,6 +453,8 @@ export function deviceTurns({
 
     /** Why the plan or key of the person does not work now. Another request must not go out then. */
     refusal: () => refusal,
+
+    readRefusal,
 
     letGo,
 

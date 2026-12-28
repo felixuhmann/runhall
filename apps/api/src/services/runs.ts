@@ -76,14 +76,20 @@ interface Work {
   turns: ReturnType<typeof deviceTurns>;
 }
 
-/** Returns true when the run cannot pause yet, because an allowed call has to run first. */
+/**
+ * Pauses for this reason, or for the plan or key of the person when that does not work now. Returns true
+ * when the run cannot pause yet, because an allowed call has to run first.
+ */
 async function pause(work: Work, reason: Reason, isCutOff = false) {
   const { runtime, job, reader, claim } = work;
   return enterAs(runtime.database, job.workspaceId, reader, async ({ records }) => {
+    await records.runs.hold(job.conversationId);
+    const refusal = await work.turns.readRefusal(records);
+    const why = refusal ? await planFailed(records, job, refusal) : reason;
     const outcome = await transition(
       records,
       job.conversationId,
-      () => records.runs.pause(claim, reason, isCutOff),
+      () => records.runs.pause(claim, why, isCutOff),
       (it) => it === "paused",
     );
     if (outcome === "paused") {
@@ -94,22 +100,20 @@ async function pause(work: Work, reason: Reason, isCutOff = false) {
 }
 
 /** The plan or key of the person does not work now on the device that the thread runs on. */
-async function pauseForPlan(work: Work, { reason: because, resetsAt }: Refusal) {
-  const { runtime, job, reader } = work;
-  const place = await enterAs(runtime.database, job.workspaceId, reader, async ({ records }) => {
-    const thread = await records.runs.thread(job.conversationId);
-    const { model, privateTo = null } = thread ?? {};
-    const device =
-      isOnDevice(model) && privateTo !== null
-        ? await records.actingAs(privateTo, () => records.devices.find(model.deviceId))
-        : undefined;
-    return isOnDevice(model) && device ? { harness: model.harness, device: device.name } : null;
-  });
-  // Null once its person disconnected the device.
-  return pause(
-    work,
-    place ? { kind: "plan_failed", because, ...place, resetsAt } : "model_removed",
-  );
+async function planFailed(
+  { runs, devices, actingAs }: WorkspaceRecords,
+  { conversationId }: Delivery,
+  { reason: because, resetsAt }: Refusal,
+): Promise<Reason> {
+  const { model, privateTo = null } = (await runs.thread(conversationId)) ?? {};
+  const device =
+    isOnDevice(model) && privateTo !== null
+      ? await actingAs(privateTo, () => devices.find(model.deviceId))
+      : undefined;
+  // Its person can have disconnected the device since.
+  return isOnDevice(model) && device
+    ? { kind: "plan_failed", because, harness: model.harness, device: device.name, resetsAt }
+    : "model_removed";
 }
 
 /** Waits longer after each try. Returns false when there is nothing to come back to. */
@@ -208,9 +212,9 @@ async function nextRequest(work: Work): Promise<boolean> {
   if (onMac.length > 0 && !(await settleMacCalls({ ...work, agentId, deviceId }, onMac))) {
     return false;
   }
-  const refusal = work.turns.refusal();
-  if (refusal) {
-    return pauseForPlan(work, refusal);
+  // `pause` says that it was the plan.
+  if (work.turns.refusal()) {
+    return pause(work, "model_failed");
   }
   // A turn under way still has steps to read when its device no longer offers the model. The API
   // gives a device no other turn on that one.
@@ -429,9 +433,8 @@ async function nextRequest(work: Work): Promise<boolean> {
     const { spent } = outcome;
     await enterAs(runtime.database, workspaceId, reader, ({ records }) => addUsage(records, spent));
   }
-  const failure = work.turns.refusal();
-  if (failure && outcome.kind !== "done" && outcome.kind !== "cancelled") {
-    return pauseForPlan(work, failure);
+  if (work.turns.refusal() && outcome.kind !== "done" && outcome.kind !== "cancelled") {
+    return pause(work, "model_failed");
   }
   switch (outcome.kind) {
     case "cancelled":
