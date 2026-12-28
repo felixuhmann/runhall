@@ -206,26 +206,37 @@ export const pageListItem = z.object({
 export const author = z.object({ name: z.string(), face: z.string().nullable() });
 /** Who saved something, and when. */
 export const lastEdit = z.object({ by: author, at: instant });
-/** The thread in which an agent saved a page. Null unless the caller can open it. */
-const pageEdit = lastEdit.extend({
+/** A day and never a moment, such as 2027-01-05. PostgreSQL has no year 0. */
+export const day = z.iso.date().refine((value) => !value.startsWith("0000"), "Choose a day.");
+/** Whoever is responsible for something. */
+export const workPerson = z.object({ userId: id, name: z.string() });
+/** `thread` is where an agent did it. Null for a person, and unless the caller can open it. */
+export const activityLine = lastEdit.extend({
   thread: z.object({ agentId: id, conversationId: id }).nullable(),
 });
+
+/** An objective is a goal that projects serve. */
+export const projectKind = z.enum(["project", "objective"]);
+export type ProjectKind = z.infer<typeof projectKind>;
 export const projectName = z.object({ id, name: z.string() });
 export type ProjectName = z.infer<typeof projectName>;
+/** Names either of the two. */
+export const projectRef = projectName.extend({ kind: projectKind });
+export type ProjectRef = z.infer<typeof projectRef>;
 export const page = z.object({
   id,
   parentId: id.nullable(),
   title: z.string(),
   body: z.string(),
   revision: z.int(),
-  lastEdit: pageEdit,
+  lastEdit: activityLine,
   access: pageAccess,
   canManageAccess: z.boolean(),
-  /** Those that link to it, by name. */
-  projects: z.array(projectName),
+  /** Those that link to it, by name, and objectives that have it as their home. */
+  projects: z.array(projectRef),
 });
 export const trashedPage = z.object({ id, title: z.string(), daysLeft: z.int() });
-export const pageRevisionSummary = pageEdit.extend({ number: z.int(), title: z.string() });
+export const pageRevisionSummary = activityLine.extend({ number: z.int(), title: z.string() });
 export const pageRevision = pageRevisionSummary.extend({ body: z.string() });
 /** The words around a hit, in segments. */
 export const snippet = z.array(z.object({ text: z.string(), hit: z.boolean() }));
@@ -572,10 +583,16 @@ export const lookup = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("issue"), issue: issueName.nullable(), isDone: z.boolean() }),
   z.object({
     kind: z.literal("projects"),
+    of: projectKind,
     query: z.string().nullable(),
     found: z.int().nullable(),
   }),
-  z.object({ kind: z.literal("project"), project: projectName.nullable(), isDone: z.boolean() }),
+  z.object({
+    kind: z.literal("project"),
+    of: projectKind,
+    project: projectName.nullable(),
+    isDone: z.boolean(),
+  }),
   /** `file` is null for its instructions. `skill` is null until it loads, and when there is none. */
   z.object({
     kind: z.literal("skill"),
@@ -654,9 +671,9 @@ export const change = z.discriminatedUnion("kind", [
   }),
   z.object({
     kind: z.literal("project"),
-    isNew: z.boolean(),
+    did: z.enum(["created", "changed", "posted"]),
     text: z.string(),
-    project: projectName.nullable(),
+    project: projectRef.nullable(),
   }),
   /** Null when nothing was sent. `isNew` for one that it started. */
   z.object({ kind: z.literal("thread"), isNew: z.boolean(), thread: threadName.nullable() }),
@@ -1266,7 +1283,7 @@ export type PageRevisionSummary = z.infer<typeof pageRevisionSummary>;
 export type PageRevision = z.infer<typeof pageRevision>;
 export type PageMatch = z.infer<typeof pageMatch>;
 
-export type PageEdit = z.infer<typeof pageEdit>;
+export type PageEdit = z.infer<typeof activityLine>;
 export type AgentChange = z.infer<typeof agentChange>;
 export type PersonNote = z.infer<typeof personNote>;
 export type SaveNoteInput = z.infer<typeof saveNoteInput>;

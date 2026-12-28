@@ -58,7 +58,7 @@ invite() { # person, path of the workspace, address
 }
 find_page() { # person, words
   app as "$1" press ControlOrMeta+k
-  app as "$1" fill "getByPlaceholder('Search pages, issues, projects and threads, or go to…')" "$2"
+  app as "$1" fill "getByPlaceholder('Search pages, issues, projects, objectives and threads, or go to…')" "$2"
 }
 workspace_of() { # person, prints /w/<id> for the open workspace
   app as "$1" --raw eval "location.pathname.split('/').slice(0, 3).join('/')" | tr -d '"'
@@ -100,7 +100,7 @@ An H1 and one paragraph on what a person can do, then exactly these sections: `S
 11. [Skills](skills.md) covers writing, uploading and installing skills, switching them on, starting them with `/`, their versions and updates, and archiving them.
 12. [Connections](connections.md) covers MCP servers, plugins, accounts and the tools of an agent.
 13. [Issues](issues.md) covers adding issues, changing their properties and text, two people changing one, their lists, links and Trash, and what happens when an assignee leaves.
-14. [Projects](projects.md) covers making a project with its home page, planning it with milestones and links, its issues and progress, and its Trash.
+14. [Projects](projects.md) covers making a project with its home page, planning it with milestones and links, its issues and progress, updates with health, objectives, and its Trash.
 15. [Computers](computers.md) covers sending files to an agent, downloading them, the computer of an agent, its commands, the files it attaches, watching its screen, taking over and teaching a task.
 16. [Spending](spending.md) covers what everyone used in a month, by person and role, and what one person finds about themselves behind their picture.
 17. [Your devices](devices.md) covers connecting your own computer with a code, seeing whether it is online and disconnecting it.

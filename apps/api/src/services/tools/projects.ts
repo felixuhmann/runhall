@@ -1,29 +1,41 @@
 import { randomUUID } from "node:crypto";
 import {
-  NO_LEAD,
+  changeObjectiveInput,
   changeProjectInput,
   createProjectInput,
+  healthName,
+  leadName,
+  noLead,
+  postUpdateInput,
+  projectKind,
   projectStatus,
   projectStatusName,
   SEARCH_LIMIT,
   uuid,
+  workHealth,
 } from "@company/shared";
-import type { ChangeProjectInput } from "@company/shared";
+import type { ChangeObjectiveInput, ChangeProjectInput, ProjectKind } from "@company/shared";
 import { z } from "zod";
 import { NOT_FOUND } from "../../domain/lookup.ts";
 import { noProjectCalled } from "../../domain/names.ts";
-import { countProject } from "../../domain/project.ts";
-import type { ProjectEvent, ProjectValues } from "../../domain/project.ts";
+import { countProject, countProjects } from "../../domain/project.ts";
+import type { ProjectEvent, ProjectRow, ProjectValues } from "../../domain/project.ts";
 import { findProjectsTool, readProjectTool } from "../../domain/project-tools.ts";
-import type { ChangedProject } from "../../domain/project-tools.ts";
+import type { ChangedProject, FoundProject } from "../../domain/project-tools.ts";
 import type { Signer } from "../../repositories/actor-records.ts";
 import type { WorkspaceRecords } from "../../repositories/workspace-records.ts";
 import { problemsIn } from "../agent-pages.ts";
 import { enterAs } from "../gate.ts";
 import { wantedBy } from "../passages.ts";
 import { isProblem } from "../problem.ts";
-import { createWithHome, planProjectChange, saveProjectChange } from "../projects.ts";
-import type { ProjectPlan, ProjectRow } from "../projects.ts";
+import {
+  addUpdate,
+  createWithHome,
+  planProjectChange,
+  recordsOf,
+  saveProjectChange,
+} from "../projects.ts";
+import type { ProjectPlan } from "../projects.ts";
 import { memberCalled } from "./people.ts";
 import { prepared, reads, writes } from "./tool.ts";
 import type { Approvable, Call, Outcome } from "./tool.ts";
@@ -35,26 +47,31 @@ const saved = <Output extends ChangedProject>(output: Output): Outcome => ({
   isDone: true,
 });
 
-function forModel(row: ProjectRow) {
+const valuesFor = (row: ProjectRow) => ({
+  id: row.id,
+  name: row.name,
+  summary: row.summary,
+  status: row.status,
+  lead: row.lead?.name ?? null,
+  start: row.startOn,
+  target: row.targetOn,
+  latest: row.latest && { ...row.latest, by: row.latest.by.name },
+});
+function projectForModel(row: ProjectRow) {
   const { progress, milestones } = countProject(row);
-  return {
-    id: row.id,
-    name: row.name,
-    summary: row.summary,
-    status: row.status,
-    lead: row.lead?.name ?? null,
-    start: row.startOn,
-    target: row.targetOn,
-    issues: progress,
-    milestones,
-  };
+  return { kind: "project" as const, ...valuesFor(row), issues: progress, milestones };
 }
+const objectiveForModel = (row: ProjectRow) => ({
+  kind: "objective" as const,
+  ...valuesFor(row),
+  completed: countProjects(row.projects),
+});
 
-/** The project with this ID, or why there is none. */
-async function projectWith({ projects }: WorkspaceRecords, given: string) {
+/** The project or the objective with this ID, or why there is none. */
+async function projectWith(records: WorkspaceRecords, kind: ProjectKind, given: string) {
   const { data: id } = uuid.safeParse(given.trim());
-  const row = id && (await projects.find(id));
-  return row && !row.trashedAt ? row : noProjectCalled(given);
+  const row = id && (await recordsOf(records, kind).find(id));
+  return row && !row.trashedAt ? row : noProjectCalled(given, kind);
 }
 
 type Stands = Omit<ProjectValues, "name" | "leadId"> & {
@@ -62,20 +79,27 @@ type Stands = Omit<ProjectValues, "name" | "leadId"> & {
   lead: { name: string } | null;
 };
 /** What people and models read about each property, and which changes are about it. */
-const properties: Array<{
+const propertiesOf = (
+  kind: ProjectKind,
+): Array<{
   name: string;
   kinds: Array<ProjectEvent["kind"]>;
   say: (project: Stands) => string;
-}> = [
+}> => [
   { name: "Name", kinds: ["name"], say: ({ name }) => name },
   { name: "Summary", kinds: ["summary"], say: ({ summary }) => summary ?? "No summary" },
-  { name: "Status", kinds: ["status"], say: ({ status }) => projectStatusName[status] },
-  { name: "Lead", kinds: ["lead", "lead_left"], say: ({ lead }) => lead?.name ?? NO_LEAD },
+  { name: "Status", kinds: ["status"], say: ({ status }) => projectStatusName[kind][status] },
+  {
+    name: leadName[kind],
+    kinds: ["lead", "lead_left"],
+    say: ({ lead }) => lead?.name ?? noLead[kind],
+  },
   { name: "Start", kinds: ["start"], say: ({ startOn }) => startOn ?? "No day" },
   { name: "Target", kinds: ["target"], say: ({ targetOn }) => targetOn ?? "No day" },
 ];
 
 const createInput = z.object({
+  kind: projectKind,
   name: z.string(),
   summary: z.string().nullable().optional(),
   lead: z.string().nullable().optional(),
@@ -87,9 +111,10 @@ const createInput = z.object({
 async function planNew(
   call: Call,
   {
+    kind,
     lead: called = null,
     summary = null,
-    status = "backlog",
+    status = kind === "project" ? "backlog" : "in_progress",
     start = null,
     target = null,
     name,
@@ -112,11 +137,11 @@ async function planNew(
     return refused(problemsIn(error));
   }
   return {
-    title: `Create the project “${data.name}”`,
+    title: `Create the ${kind} “${data.name}”`,
     content: {
       kind: "fields",
       fields: [
-        ...properties.flatMap((it) =>
+        ...propertiesOf(kind).flatMap((it) =>
           it.name === "Name" ? [] : [{ name: it.name, value: it.say({ ...data, lead }) }],
         ),
         { name: "Home page", value: "A new page that everyone can read" },
@@ -124,10 +149,10 @@ async function planNew(
     },
     plan: { ids: lead ? [lead.userId] : [] },
     run: async () => {
-      const { id, home } = await createWithHome(call.records, signerOf(call), data);
+      const { id, home } = await createWithHome(call.records, signerOf(call), kind, data);
       return saved({
-        text: `Created the project “${data.name}”.`,
-        project: { id, name: data.name },
+        text: `Created the ${kind} “${data.name}”.`,
+        project: { kind, id, name: data.name },
         home,
       });
     },
@@ -136,7 +161,8 @@ async function planNew(
 
 const text = z.string().nullable();
 const changeInput = z.object({
-  projectId: z.string(),
+  kind: projectKind,
+  id: z.string(),
   change: z.discriminatedUnion("property", [
     z.object({ property: z.enum(["name", "summary", "lead", "start", "target"]), to: text }),
     z.object({ property: z.literal("status"), to: projectStatus }),
@@ -148,9 +174,11 @@ const changeInput = z.object({
     z.object({ property: z.literal("page"), pageId: z.string() }),
     z.object({ property: z.literal("web"), url: z.string(), title: z.string() }),
     z.object({ property: z.literal("unlink"), id: z.string() }),
+    z.object({ property: z.literal("project"), projectId: z.string(), isServed: z.boolean() }),
   ]),
 });
 type Given = z.output<typeof changeInput>["change"];
+const ofProjects = new Set<Given["property"]>(["milestone", "page", "web", "unlink"]);
 
 /** The change with the values of now as what the agent saw. It holds the workspace alone. */
 function asChange(row: ProjectRow, given: Given, leadId: string | null) {
@@ -180,14 +208,15 @@ function asChange(row: ProjectRow, given: Given, leadId: string | null) {
     case "web":
       return { property: "link", to: { kind: "web", url: given.url, title: given.title } };
     case "unlink":
+    case "project":
       return given;
   }
 }
 
 const sayMilestone = ({ name, dueOn }: { name: string; dueOn: string }) => `${name}, ${dueOn}`;
 /**
- * What a card says about a milestone or a link. Not everyone who sees the card can open a page that
- * it names, so its title stays out.
+ * What a card says about a milestone, a link or a project of an objective. Not everyone who sees the
+ * card can open a page that it names, so its title stays out.
  */
 async function partIn(
   { projects }: WorkspaceRecords,
@@ -215,6 +244,15 @@ async function partIn(
         : { name: "Link", value: `${to.title}, ${to.url}` },
     ];
   }
+  if (part.property === "project") {
+    const project = await projects.find(part.projectId);
+    return [
+      {
+        name: part.isServed ? "Adds the project" : "Removes the project",
+        value: project?.name ?? "",
+      },
+    ];
+  }
   const { links } = await projects.links(row.id);
   return links
     .filter(({ id }) => id === part.id)
@@ -224,20 +262,30 @@ async function partIn(
     }));
 }
 
-/** Why a link cannot be there. Nothing else is refused, because the values of now are what it saw. */
-const whyNot = (input: ChangeProjectInput) =>
-  input.property === "link" && input.to.kind === "web"
-    ? "The project links to this address already, with another title. Take that link away first."
-    : NOT_FOUND;
+/** Why a link or a project cannot be there. Of everything else the agent saw what stands there now. */
+const whyNot = (input: ChangeProjectInput | ChangeObjectiveInput) =>
+  input.property === "project"
+    ? noProjectCalled(input.projectId)
+    : input.property === "link" && input.to.kind === "web"
+      ? "The project links to this address already, with another title. Take that link away first."
+      : NOT_FOUND;
 
 async function planChange(
   call: Call,
-  { projectId, change }: z.output<typeof changeInput>,
+  { kind, id: given, change }: z.output<typeof changeInput>,
 ): Promise<Approvable | string> {
   const { records } = call;
-  const row = await projectWith(records, projectId);
+  const row = await projectWith(records, kind, given);
   if (typeof row === "string") {
     return refused(row);
+  }
+  if (kind === "objective" && ofProjects.has(change.property)) {
+    return refused(
+      "Only a project has milestones and links. An objective has a home and projects.",
+    );
+  }
+  if (kind === "project" && change.property === "project") {
+    return refused("A project has no projects. Change the objective that it serves.");
   }
   const lead =
     change.property === "lead" && change.to !== null ? await memberCalled(call, change.to) : null;
@@ -253,9 +301,9 @@ async function planChange(
       `“${row.name}” has no milestone with the ID “${change.id}”. Read the project again.`,
     );
   }
-  const { data: input, error } = changeProjectInput.safeParse(
-    asChange(row, change, lead?.userId ?? null),
-  );
+  const { data: input, error } = (
+    kind === "project" ? changeProjectInput : changeObjectiveInput
+  ).safeParse(asChange(row, change, lead?.userId ?? null));
   if (error) {
     return refused(problemsIn(error));
   }
@@ -274,44 +322,90 @@ async function planChange(
   const { values, events } = plan;
   const next = { ...row, ...values, lead: "leadId" in values ? lead : row.lead };
   const fields = [
-    ...properties.flatMap(({ name, kinds, say }) =>
-      events.some(({ kind }) => kinds.includes(kind))
+    ...propertiesOf(kind).flatMap(({ name, kinds, say }) =>
+      events.some((event) => kinds.includes(event.kind))
         ? [{ name, value: `${say(row)} → ${say(next)}` }]
         : [],
     ),
     ...(await partIn(records, plan)),
   ];
   return {
-    title: `Change the project “${row.name}”`,
+    title: `Change the ${kind} “${row.name}”`,
     content: { kind: "fields", fields },
     // The call names everything else by its ID.
     plan: {
       ids: "leadId" in values ? [row.leadId, values.leadId].flatMap((id) => id ?? []) : [],
     },
     run: async () => {
-      await saveProjectChange(records, signerOf(call), plan);
+      await saveProjectChange(recordsOf(records, kind), signerOf(call), plan);
       const what = fields.map(({ name, value }) => `${name.toLowerCase()} ${value}`).join(", ");
       return saved({
-        text: `Changed the project “${row.name}”: ${what}.`,
-        project: { id: row.id, name: next.name },
+        text: `Changed the ${kind} “${row.name}”: ${what}.`,
+        project: { kind, id: row.id, name: next.name },
       });
     },
   };
 }
 
-/** Everyone in a workspace can see and change its projects, and so can every agent. */
+const updateInput = z.object({
+  kind: projectKind,
+  id: z.string(),
+  health: workHealth,
+  text: z.string(),
+});
+
+async function planUpdate(
+  call: Call,
+  { kind, id: given, health, text }: z.output<typeof updateInput>,
+): Promise<Approvable | string> {
+  const row = await projectWith(call.records, kind, given);
+  if (typeof row === "string") {
+    return refused(row);
+  }
+  const { data, error } = postUpdateInput.safeParse({ id: randomUUID(), health, body: text });
+  if (error) {
+    return refused(problemsIn(error));
+  }
+  const { id, name } = row;
+  return {
+    title: `Post an update on the ${kind} “${name}”`,
+    content: {
+      kind: "fields",
+      fields: [
+        { name: "Health", value: healthName[health] },
+        { name: "Update", value: data.body },
+        { name: "Readers", value: "Everyone in the workspace. Nobody can change or delete it." },
+      ],
+    },
+    run: async () => {
+      await addUpdate(call.records, signerOf(call), { kind, id }, data);
+      return saved({
+        text: `Posted an update on the ${kind} “${name}”: ${healthName[health]}.`,
+        project: { kind, id, name },
+      });
+    },
+  };
+}
+
+/** Everyone in a workspace can see and change its projects and objectives, and so can every agent. */
 export const projectTools = {
   find_projects: reads({
-    setting: { title: "Find projects", about: "Finds projects by their names and summaries." },
+    setting: {
+      title: "Find projects and objectives",
+      about: "Finds them by their names and summaries.",
+    },
     description:
-      "Finds projects, the best match of words first, or all by name without words. At most 20 of total come. issues says how many are done, without canceled ones and duplicates.",
+      "Finds projects, or objectives, which are goals that projects serve. The best match of words first, or all by name without words. At most 20 of total come. issues and completed say how much is done, without what is canceled or a duplicate.",
     input: findProjectsTool.input,
     run: async (
       { runtime, reader, job: { workspaceId } },
-      { words },
+      { kind, words },
     ): Promise<z.output<typeof findProjectsTool.output>> => {
       const wanted = words === undefined ? null : await wantedBy(runtime, words);
-      return enterAs(runtime.database, workspaceId, reader, async ({ records: { projects } }) => {
+      const forModel: (row: ProjectRow) => FoundProject =
+        kind === "project" ? projectForModel : objectiveForModel;
+      return enterAs(runtime.database, workspaceId, reader, async ({ records }) => {
+        const projects = recordsOf(records, kind);
         const all = await projects.live();
         if (!wanted) {
           return { total: all.length, projects: all.slice(0, SEARCH_LIMIT).map(forModel) };
@@ -323,23 +417,41 @@ export const projectTools = {
     },
   }),
   read_project: reads({
-    setting: { title: "Read projects", about: "Opens a project with its milestones and links." },
+    setting: {
+      title: "Read projects and objectives",
+      about: "Opens one with its latest update and what belongs to it.",
+    },
     description:
-      "Returns a project as it is now, with its milestones by day, its links and its home. home is a page: open it with read_page and write it with edit_page. Pages that you cannot open are left out.",
+      "Returns a project with its milestones by day, its links and the objectives it serves, or an objective with its projects. home is a page: open it with read_page and write it with edit_page. Pages that you cannot open are left out.",
     input: readProjectTool.input,
-    run: ({ runtime, reader, job: { workspaceId } }, { projectId }) =>
+    run: ({ runtime, reader, job: { workspaceId } }, { kind, id: given }) =>
       enterAs(
         runtime.database,
         workspaceId,
         reader,
         async ({ records }): Promise<z.output<typeof readProjectTool.output> | string> => {
-          const row = await projectWith(records, projectId);
+          const row = await projectWith(records, kind, given);
           if (typeof row === "string") {
             return row;
           }
-          const { home, links } = await records.projects.links(row.id);
+          const projects = recordsOf(records, kind);
+          const { home, links } = await projects.links(row.id);
+          const [update] = await projects.updates(row.id, 1);
+          const latest = update
+            ? { health: update.health, by: update.by.name, at: update.at, text: update.body }
+            : null;
+          if (kind === "objective") {
+            const served = await records.projects.withIds(row.projects.map(({ id }) => id));
+            return {
+              ...objectiveForModel(row),
+              latest,
+              home,
+              projects: served.map(projectForModel),
+            };
+          }
           return {
-            ...forModel(row),
+            ...projectForModel(row),
+            latest,
             milestones: countProject(row).milestoneDetails.map(
               ({ id, name, dueOn, progress, isDone }) => ({
                 id,
@@ -349,6 +461,7 @@ export const projectTools = {
                 isDone,
               }),
             ),
+            objectives: row.objectives,
             home,
             links: links.map((link) =>
               link.kind === "page"
@@ -360,20 +473,34 @@ export const projectTools = {
       ),
   }),
   create_project: writes({
-    setting: { title: "Create projects", about: "Creates projects, each with a page as its home." },
+    setting: {
+      title: "Create projects and objectives",
+      about: "Creates them, each with a page as its home.",
+    },
     description:
-      "Creates a project under your name, with a new page as its home. Everyone in the workspace and every agent can read both, also when you work in an Only me thread, so leave out what only the person you work for should know. Look with find_projects first. summary is one line. lead is the name of a member. start and target are days such as 2027-01-05.",
+      "Creates a project or an objective under your name, with a new page as its home. Everyone in the workspace and every agent can read both, also when you work in an Only me thread, so leave out what only the person you work for should know. Look with find_projects first. summary is one line. lead is the name of a member. An objective calls it owner. start and target are days such as 2027-01-05.",
     input: createInput,
     // Nobody leaves the workspace while they become the lead.
     exclusive: () => true,
     ...prepared(planNew),
   }),
   change_project: writes({
-    setting: { title: "Change projects", about: "Changes a project, its milestones and links." },
+    setting: {
+      title: "Change projects and objectives",
+      about: "Changes one, its milestones and links, or the projects of an objective.",
+    },
     description:
-      "Changes one thing about a project for everyone, under your name. Read the project first. null clears a summary, lead, start or target. milestone without id adds one and needs a name and a due day. With id it changes what you give, and to: null removes it from its issues too. page links to a page and web to an address. unlink takes the id of a link.",
+      "Changes one thing about a project or an objective for everyone, under your name. Read it first. null clears a summary, lead, start or target. milestone without id adds one and needs a name and a due day. With id it changes what you give, and to: null removes it from its issues too. page links to a page and web to an address. unlink takes the id of a link. Only an objective has project, which adds a project that serves it, or removes it.",
     input: changeInput,
     exclusive: () => true,
     ...prepared(planChange),
+  }),
+  post_update: writes({
+    setting: { title: "Post updates", about: "Says how a project or an objective stands." },
+    description:
+      "Posts how a project or an objective stands, under your name. Read it and its latest update first. Everyone in the workspace sees the update, also when you work in an Only me thread, and nobody can change or delete it: the next one corrects it.",
+    input: updateInput,
+    exclusive: () => true,
+    ...prepared(planUpdate),
   }),
 };

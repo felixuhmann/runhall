@@ -8,17 +8,9 @@ import { AgentRolesFields, useAccessWith } from "@/components/agent-roles";
 import { PendingButton } from "@/components/buttons";
 import { startingModel } from "@/components/chat/model-picker";
 import { ErrorText } from "@/components/feedback";
+import { CancelButton, FormDialog } from "@/components/form-dialog";
 import { LeaveGuard } from "@/components/leave-guard";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   Field,
   FieldContent,
@@ -31,7 +23,7 @@ import { useShell } from "@/hooks/use-shell";
 import { isSameSkills, writtenIn } from "@/lib/agents";
 import { call, codeOf } from "@/lib/api";
 import { someFace } from "@/lib/faces";
-import { askToClose, formDraft } from "@/lib/leaving";
+import { formDraft } from "@/lib/leaving";
 import { explain } from "@/lib/messages";
 import { modelChoicesQuery, peopleQuery, skillsQuery, useChange } from "@/lib/queries";
 
@@ -48,26 +40,23 @@ export function NewAgentDialog({
   ...props
 }: Props & { isOpen: boolean; onOpenChange: (isOpen: boolean) => void }) {
   return (
-    <Dialog
-      open={isOpen}
-      onOpenChange={(next) => {
-        askToClose(() => {
-          onOpenChange(next);
-        });
+    <FormDialog
+      isOpen={isOpen}
+      onClose={() => {
+        onOpenChange(false);
       }}
+      className="sm:max-w-lg"
     >
-      <DialogContent className="max-h-svh overflow-y-auto sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>{props.from ? "Copy as public agent" : "New agent"}</DialogTitle>
-          <DialogDescription>
-            {props.from
-              ? `${props.from.name} stays private and keeps its threads. The copy works with roles of its own and starts without threads.`
-              : "It knows how you want one kind of work done. Choose who it is for, and what it can read."}
-          </DialogDescription>
-        </DialogHeader>
-        <NewAgentForm {...props} />
-      </DialogContent>
-    </Dialog>
+      <DialogHeader>
+        <DialogTitle>{props.from ? "Copy as public agent" : "New agent"}</DialogTitle>
+        <DialogDescription>
+          {props.from
+            ? `${props.from.name} stays private and keeps its threads. The copy works with roles of its own and starts without threads.`
+            : "It knows how you want one kind of work done. Choose who it is for, and what it can read."}
+        </DialogDescription>
+      </DialogHeader>
+      <NewAgentForm {...props} />
+    </FormDialog>
   );
 }
 
@@ -120,6 +109,9 @@ function NewAgentForm({ from, onCreated }: Props) {
   const create = useChange(workspace.id, (input: CreateAgentInput) =>
     call(endpoints.createAgent, { workspaceId: workspace.id, agentId }, input),
   );
+  useEffect(() => {
+    draft.setSaving(create.isPending);
+  }, [draft, create.isPending]);
   return (
     <AgentForm
       agentId={null}
@@ -181,7 +173,7 @@ function NewAgentForm({ from, onCreated }: Props) {
         </ErrorText>
       ) : null}
       <DialogFooter>
-        <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
+        <CancelButton isSaving={create.isPending} />
         <PendingButton icon={Plus} type="submit" pending={create.isPending} disabled={isLoading}>
           Create agent
         </PendingButton>

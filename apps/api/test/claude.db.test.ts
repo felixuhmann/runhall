@@ -347,6 +347,60 @@ describe.concurrent("the calls of one answer", { timeout: 120_000 }, () => {
   });
 });
 
+describe.concurrent("the tools of Runhall", { timeout: 120_000 }, () => {
+  it("reach Claude with each form of their input", async () => {
+    const it = await desk([]);
+    const { mira, workspaceId } = it;
+    const values = {
+      status: "in_progress" as const,
+      summary: null,
+      leadId: null,
+      startOn: null,
+      targetOn: null,
+    };
+    const [id, projectId] = [randomUUID(), randomUUID()];
+    await mira.ask(
+      endpoints.createObjective,
+      { workspaceId },
+      { id, name: "Ten teams", ...values },
+    );
+    await mira.ask(
+      endpoints.createProject,
+      { workspaceId },
+      { id: projectId, name: "App", ...values },
+    );
+    const changes = [
+      { property: "status", to: "completed" },
+      { property: "project", projectId, isServed: true },
+    ];
+    it.answers.push(
+      { calls: [["ToolSearch", { query: "select:mcp__runhall__change_project" }]] },
+      {
+        calls: changes.map((given) => [
+          "mcp__runhall__change_project",
+          { kind: "objective", id, change: given },
+        ]),
+      },
+      text("Ready."),
+    );
+    const { target } = await it.newThread();
+    await it.ask(target);
+    await untilAnswer(it, target, "Ready.");
+    const offered = JSON.stringify(it.api.asked[0]);
+    for (const { name } of it.begun[0]?.tools ?? []) {
+      expect(offered).toContain(`mcp__runhall__${name}`);
+    }
+    const sent = it.begun[0]?.tools.find(({ name }) => name === "change_project");
+    const loaded = it.api.asked[1]?.tools.find(({ name }) => name.endsWith("change_project"));
+    expect(loaded).toMatchObject({ input_schema: sent?.inputSchema });
+    const { projects } = await stored(workspaceId);
+    expect(projects.find((project) => project.id === id)).toMatchObject({
+      status: "completed",
+      served: [{ projectId }],
+    });
+  });
+});
+
 describe.concurrent("what reaches Runhall", { timeout: 120_000 }, () => {
   it("has neither a key nor more than 8 KB of a file", async () => {
     const PEM = `-----BEGIN PRIVATE KEY-----\nMIIEow${"k".repeat(80)}\nQmFz${"q".repeat(80)}\n-----END PRIVATE KEY-----`;

@@ -130,3 +130,32 @@ it.runIf(TASKS_ADDRESS)(
     expect.soft((await issues())[0]?.assignment).toBeNull();
   },
 );
+
+it.runIf(TASKS_ADDRESS)(
+  "says how a project stands and what it is for, with a real model",
+  { timeout: 600_000 },
+  async () => {
+    const { owner, workspaceId, ask, project, add } = await projectOffice();
+    const [mobile, website] = [await add("Mobile"), await add("Website")];
+    await ask(
+      "We want ten paying teams by 31 March 2027. Please make that an objective that I own. Mobile and Website both serve it.",
+    );
+    const made = await owner.ask(endpoints.objectives, { workspaceId }, null);
+    expect
+      .soft(made)
+      .toMatchObject([
+        { lead: { userId: owner.id }, targetOn: "2027-03-31", progress: { done: 0, of: 2 } },
+      ]);
+
+    await ask(
+      "Please post an update on Mobile: the store has not checked the app yet, so we may be a week late.",
+    );
+    const { latest } = await project(mobile.id);
+    expect.soft(latest).toMatchObject({ health: "at_risk" });
+    expect.soft((await project(website.id)).latest).toBeNull();
+    const stands = await ask("Which of our projects are at risk, and why?");
+    expect.soft(stands).toMatch(/Mobile/u);
+    expect.soft(stands).toMatch(/store/iu);
+    console.info(JSON.stringify({ made, latest }));
+  },
+);

@@ -16,7 +16,8 @@ import {
 } from "./issue-filter.ts";
 import type { IssueArrangement, IssueFilter, Looker } from "./issue-filter.ts";
 import { issuePriority, issueStatus } from "./issue-contracts.ts";
-import type { IssueSummary, ProjectChoice } from "./issue-contracts.ts";
+import type { IssueSummary } from "./issue-contracts.ts";
+import type { ProjectChoice } from "./project-contracts.ts";
 
 const [mira, zoe, bug, design, cleo, scout] = [
   "00000000-0000-4000-8000-000000000001",

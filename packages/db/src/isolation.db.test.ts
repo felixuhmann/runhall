@@ -124,7 +124,14 @@ async function project(scope: { userId: string; workspaceId: string }) {
   const pageId = await page(scope);
   await inScope(db, scope, async (tx) => {
     await tx.project.createMany({
-      data: { workspaceId, id, name: "Mobile launch", status: "backlog", leadId: userId },
+      data: {
+        workspaceId,
+        id,
+        kind: "project",
+        name: "Mobile launch",
+        status: "backlog",
+        leadId: userId,
+      },
     });
     await tx.projectLink.createMany({
       data: [homeOf(workspaceId, id, pageId), webOf(workspaceId, id)],
@@ -134,6 +141,34 @@ async function project(scope: { userId: string; workspaceId: string }) {
   });
   return { id, milestoneId, pageId };
 }
+/** Adds an objective, as the API does, that these projects serve. */
+async function objective(
+  scope: { userId: string; workspaceId: string },
+  ...projectIds: Array<string>
+) {
+  const { workspaceId, userId } = scope;
+  const id = randomUUID();
+  const pageId = await page(scope);
+  await inScope(db, scope, async (tx) => {
+    await tx.project.createMany({
+      data: { workspaceId, id, kind: "objective", name: "Ten teams", status: "in_progress" },
+    });
+    await tx.projectLink.createMany({ data: homeOf(workspaceId, id, pageId) });
+    await tx.objectiveProject.createMany({
+      data: projectIds.map((projectId) => ({ workspaceId, objectiveId: id, projectId })),
+    });
+    await tx.workUpdate.createMany({ data: updateOf(workspaceId, id, userId) });
+  });
+  return id;
+}
+const updateOf = (workspaceId: string, projectId: string, authorId: string) => ({
+  workspaceId,
+  projectId,
+  id: randomUUID(),
+  health: "at_risk" as const,
+  body: "We wait for the store.",
+  authorId,
+});
 const homeOf = (workspaceId: string, projectId: string, pageId: string) => ({
   workspaceId,
   projectId,
@@ -497,6 +532,7 @@ let studio: string;
 let secret: string;
 let secretIssue: string;
 let secretProject: string;
+let secretObjective: string;
 
 beforeAll(async () => {
   mira = await person();
@@ -516,6 +552,7 @@ beforeAll(async () => {
   await relation({ userId: jay, workspaceId: juniper }, secretIssue);
   await labelOf({ userId: jay, workspaceId: juniper }, secretIssue);
   secretProject = (await project({ userId: jay, workspaceId: juniper })).id;
+  secretObjective = await objective({ userId: jay, workspaceId: juniper }, secretProject);
   await unrestricted((tx) =>
     tx.word.createMany({ data: { workspaceId: juniper, word: "salaries" } }),
   );
@@ -1632,7 +1669,13 @@ describe("a project", () => {
     for (const work of [
       (tx: Transaction) =>
         tx.project.createMany({
-          data: { workspaceId: juniper, id: randomUUID(), name: "Taken", status: "backlog" },
+          data: {
+            workspaceId: juniper,
+            id: randomUUID(),
+            kind: "project",
+            name: "Taken",
+            status: "backlog",
+          },
         }),
       (tx: Transaction) => tx.milestone.createMany({ data: milestoneOf(juniper, secretProject) }),
       (tx: Transaction) => tx.projectLink.createMany({ data: webOf(juniper, secretProject) }),
@@ -1737,6 +1780,97 @@ describe("a project", () => {
     await assign(await issue(scope), id, milestoneId, scope);
     await inScope(db, scope, (tx) => tx.workspace.deleteMany({ where: { id: gone } }));
     await expect(unrestricted((tx) => tx.project.count({ where: { id } }))).resolves.toBe(0);
+  });
+});
+
+const objectiveCounts = (scope: Parameters<typeof inScope>[1], id: string) =>
+  inScope(db, scope, async (tx) => ({
+    objectives: await tx.project.count({ where: { id } }),
+    projects: await tx.objectiveProject.count({ where: { objectiveId: id } }),
+    updates: await tx.workUpdate.count({ where: { projectId: id } }),
+  }));
+
+const pair = (objectiveId: string, projectId: string, workspaceId = forma) => ({
+  workspaceId,
+  objectiveId,
+  projectId,
+});
+
+describe("an objective", () => {
+  const all = { objectives: 1, projects: 2, updates: 1 };
+  const none = { objectives: 0, projects: 0, updates: 0 };
+
+  it("shows itself, its projects and its updates to its workspace, and to nobody else", async () => {
+    const [mobile, web] = [await project(inForma(mira)), await project(inForma(mira))];
+    const id = await objective(inForma(mira), mobile.id, web.id);
+    const helpdesk = await publicAgent(inForma(mira));
+    await expect(objectiveCounts(inForma(mira), id)).resolves.toEqual(all);
+    await expect(
+      objectiveCounts({ workspaceId: forma, agentId: helpdesk, privateTo: null }, id),
+    ).resolves.toEqual(all);
+    await expect(objectiveCounts({ userId: jay, workspaceId: juniper }, id)).resolves.toEqual(none);
+    await expect(objectiveCounts(inForma(mira), secretObjective)).resolves.toEqual(none);
+  });
+
+  it("has no milestones and no links beside its home, and only projects serve it", async () => {
+    const mobile = await project(inForma(mira));
+    const [id, other] = [await objective(inForma(mira)), await objective(inForma(mira))];
+    for (const work of [
+      (tx: Transaction) => tx.milestone.createMany({ data: milestoneOf(forma, id) }),
+      (tx: Transaction) => tx.projectLink.createMany({ data: webOf(forma, id) }),
+      (tx: Transaction) => tx.objectiveProject.createMany({ data: pair(id, other) }),
+      (tx: Transaction) => tx.objectiveProject.createMany({ data: pair(mobile.id, mobile.id) }),
+      (tx: Transaction) => tx.objectiveProject.createMany({ data: pair(id, secretProject) }),
+      (tx: Transaction) =>
+        tx.objectiveProject.createMany({ data: pair(secretObjective, secretProject, juniper) }),
+    ]) {
+      await expect(inScope(db, inForma(mira), work)).rejects.toThrow(/row-level security/u);
+    }
+  });
+
+  it("keeps an update as its signer wrote it", async () => {
+    const id = await objective(inForma(mira));
+    for (const data of [
+      updateOf(forma, id, jay),
+      updateOf(juniper, secretObjective, mira),
+      updateOf(forma, secretObjective, mira),
+    ]) {
+      await expect(
+        inScope(db, inForma(mira), (tx) => tx.workUpdate.createMany({ data })),
+      ).rejects.toThrow(/row-level security/u);
+    }
+    for (const work of [
+      (tx: Transaction) => tx.workUpdate.updateMany({ data: { body: "All is well." } }),
+      (tx: Transaction) => tx.workUpdate.deleteMany(),
+    ]) {
+      await expect(inScope(db, inForma(mira), work)).rejects.toThrow(/permission denied/u);
+    }
+  });
+
+  it("loses a project that is purged, and goes with its updates when it is purged", async () => {
+    const [mobile, web] = [await project(inForma(mira)), await project(inForma(mira))];
+    const id = await objective(inForma(mira), mobile.id, web.id);
+    await trashProject(mobile.id, 30.01);
+    await db.$queryRaw`SELECT purge_expired_projects()::text`;
+    await expect(objectiveCounts(inForma(mira), id)).resolves.toEqual({ ...all, projects: 1 });
+    await trashProject(id, 30.01);
+    await db.$queryRaw`SELECT purge_expired_projects()::text`;
+    const left = await unrestricted(async (tx) => [
+      await tx.workUpdate.count({ where: { projectId: id } }),
+      await tx.objectiveProject.count({ where: { objectiveId: id } }),
+      await tx.project.count({ where: { id: web.id } }),
+    ]);
+    expect(left).toEqual([0, 0, 1]);
+  });
+
+  it("goes with its workspace, in one statement, with updates of a person", async () => {
+    const gone = await workspace(mira);
+    const scope = { userId: mira, workspaceId: gone };
+    const id = await objective(scope, (await project(scope)).id);
+    await inScope(db, scope, (tx) => tx.workspace.deleteMany({ where: { id: gone } }));
+    await expect(
+      unrestricted((tx) => tx.workUpdate.count({ where: { projectId: id } })),
+    ).resolves.toBe(0);
   });
 });
 

@@ -651,6 +651,15 @@ export function stored(workspaceId: string) {
       where: { workspaceId },
       orderBy: { createdAt: "asc" },
     }),
+    projects: await tx.project.findMany({
+      where: { workspaceId },
+      include: { served: { orderBy: { projectId: "asc" } } },
+      orderBy: { id: "asc" },
+    }),
+    updates: await tx.workUpdate.findMany({
+      where: { workspaceId },
+      orderBy: { createdAt: "asc" },
+    }),
     labels: await tx.label.findMany({
       where: { workspaceId },
       include: { issues: true },
