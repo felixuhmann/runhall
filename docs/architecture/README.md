@@ -915,6 +915,7 @@ flowchart LR
 - One signs in with ChatGPT, agrees to work in the background, and finds **Using ChatGPT plan** and **Manage usage** beside the picker. OpenAI asks for all of it.
 - A card says **Run** and **Change** as for Claude Code, but reading a file is a command such as `cat`. A card for several files lists each one.
 - A command can fail once before Codex asks for what it needs.
+- Codex can answer while a long command still runs. The command then ends with the answer, and its card says that a part of it may have been done. Claude Code waits for each command.
 - A pause for the limit names no time and can come from too many requests at once, because OpenAI does not say which it was. **Manage usage** comes before **Continue**.
 - Runhall cannot see whether credits that someone bought pay for a request. ChatGPT shows it.
 - Codex searches the web without asking, at OpenAI. Some models have no such search.

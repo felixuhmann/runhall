@@ -205,6 +205,14 @@ export const patch = (...lines: Array<string>) =>
 export const script = (...calls: Array<string>) =>
   calls.map((it) => `try { text(await ${it}); } catch (error) { text(String(error)); }`).join("\n");
 
+/**
+ * Codex lets its model go on after ten seconds, and a command ends with the answer. This is the
+ * longest that it can wait, so that a test does not depend on how fast the computer is.
+ */
+const PATIENCE_MS = 30_000;
+const patiently = (code: string) =>
+  `// @exec: ${JSON.stringify({ yield_time_ms: PATIENCE_MS })}\n${code}`;
+
 const codexCall = (act: Act) => {
   if ("search" in act) {
     return `tools.search_pages(${JSON.stringify({ query: act.search })})`;
@@ -213,7 +221,7 @@ const codexCall = (act: Act) => {
     return command("cat " + act.read);
   }
   if ("run" in act) {
-    return command(act.run, act);
+    return command(act.run, { ...act, yield_time_ms: PATIENCE_MS });
   }
   return "edit" in act
     ? patch(`*** Update File: ${act.edit}`, "@@", "-" + act.old, "+" + act.next)
@@ -222,7 +230,7 @@ const codexCall = (act: Act) => {
 export const asCodex = ({ acts = [], isUsedUp, ...rest }: Same): OpenAiAnswer =>
   isUsedUp
     ? { status: 429, error: { code: "subscription_sharing_usage_limit_exceeded", message: "No" } }
-    : { ...rest, ...(acts.length > 0 && { code: script(...acts.map(codexCall)) }) };
+    : { ...rest, ...(acts.length > 0 && { code: patiently(script(...acts.map(codexCall))) }) };
 
 /** Both harnesses, for all that has to be the same. */
 export const harnesses = {
