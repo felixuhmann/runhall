@@ -36,6 +36,19 @@ it("gives Claude no tools for the last step before a pause", { timeout: 60_000 }
   expect((await read(mira, target)).run.reason).toBe("too_many_steps");
 });
 
+it("lets the turn before the last step ask nothing more", async () => {
+  const { mira, line, ask } = await bareDesk(origin);
+  const target = await ask("Look");
+  const call = { callId: "a", tool: "tasks", input: { action: "list" } };
+  (await line.begin()).say(2, stepOf("", call));
+  const last = await line.begin();
+  expect([last.begin.own, last.begin.tools]).toEqual([false, []]);
+  // With its result, the harness would go on there with all its tools.
+  expect(line.heard.filter(({ type }) => type === "result")).toEqual([]);
+  last.say(2, stepOf("That is all."));
+  await untilRun(mira, target, "paused");
+});
+
 it("forgets a look back without its worker once the person writes again", async () => {
   const { mira, line, device, ask } = await bareDesk(origin);
   const target = await ask("First");

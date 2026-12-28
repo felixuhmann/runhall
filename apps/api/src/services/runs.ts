@@ -12,6 +12,7 @@ import {
   hasNewSummary,
   isWaitingForPerson,
   LAST_STEP,
+  openCalls,
   reasonToPause,
   sessionOf,
   stepsSinceContinue,
@@ -75,7 +76,15 @@ interface Work {
   withoutPicture: boolean;
   mouse: { computer: Address | null };
   turns: ReturnType<typeof deviceTurns>;
+  /** Whether the harness may go on with the results of the last step before the next request. */
+  passesOn: boolean;
 }
+
+const passOn = async ({ turns, passesOn }: Work) => {
+  if (passesOn) {
+    await turns.passOn();
+  }
+};
 
 /**
  * Pauses for this reason, or for the plan or key of the person when that does not work now. Returns true
@@ -204,7 +213,7 @@ async function nextRequest(work: Work): Promise<boolean> {
         },
         { pending, due: open.due },
         connected.tools,
-        work.turns.passOn,
+        () => passOn(work),
       ))
     ) {
       return false;
@@ -497,8 +506,13 @@ async function nextRequest(work: Work): Promise<boolean> {
     }
     return more ?? false;
   });
+  // The last step takes another turn, so the harness would ask for one more in this one, with all its
+  // tools. A call of its own may still wait for the results.
+  work.passesOn =
+    stepsSinceContinue(own) < runtime.limits.steps - 2 ||
+    openCalls(outcome.messages).some(({ toolName }) => toolName === MAC);
   if (isMore) {
-    await work.turns.passOn();
+    await passOn(work);
   }
   return isMore;
 }
@@ -531,6 +545,7 @@ async function workOnRun(runtime: Runtime, job: Delivery, signal: AbortSignal) {
           claim,
           isHeld: ({ runs }) => runs.keep(claim),
         }),
+        passesOn: true,
       };
       await work.turns.pickUp();
       let isOpen = true;
