@@ -4,26 +4,17 @@ import { useState } from "react";
 import type { z } from "zod";
 import { PendingButton } from "@/components/buttons";
 import { ErrorText } from "@/components/feedback";
+import { CancelButton, FormDialog } from "@/components/form-dialog";
 import { FormField } from "@/components/form-field";
 import { LeaveGuard } from "@/components/leave-guard";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useFormDraft } from "@/hooks/use-form-draft";
 import type { Answer, ProjectEdit } from "@/hooks/use-project-edit";
-import { askToClose } from "@/lib/leaving";
 
 /**
  * Asks for one line. It stays open with what someone wrote until that is saved. After somebody else
- * was faster it shows what stands there now, and only that can be replaced by the next try. It does
- * not close while it saves, so that the answer cannot close another dialog.
+ * was faster it shows what stands there now, and only that can be replaced by the next try.
  */
 export function TextDialog<Value>({
   title,
@@ -53,15 +44,10 @@ export function TextDialog<Value>({
   const [seen, setSeen] = useState(start);
   const [isReplaced, setIsReplaced] = useState(false);
   const [problem, setProblem] = useState<string>();
-  const draft = useFormDraft(text !== seen, text);
+  const draft = useFormDraft(text !== seen, text, isPending);
   const close = () => {
     forget();
     onClose();
-  };
-  const ask = () => {
-    if (!isPending) {
-      askToClose(close);
-    }
   };
   const submit = async () => {
     const { data, error } = read(text);
@@ -78,52 +64,48 @@ export function TextDialog<Value>({
     }
   };
   return (
-    <Dialog open onOpenChange={ask}>
-      <DialogContent className="max-h-svh overflow-y-auto" showCloseButton={!isPending}>
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription className="wrap-anywhere">{description}</DialogDescription>
-        </DialogHeader>
-        <form
-          noValidate
-          className="grid gap-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (!isPending) {
-              void submit();
-            }
-          }}
-        >
-          <LeaveGuard draft={draft} />
-          <FormField label={label} error={problem}>
-            {(control) => (
-              <Input
-                {...control}
-                value={text}
-                readOnly={isPending}
-                autoComplete="off"
-                onChange={({ target }) => {
-                  setText(target.value);
-                }}
-              />
-            )}
-          </FormField>
-          {refusal ? (
-            <ErrorText>
-              {refusal}
-              {isReplaced ? ` ${seen ? `It is now “${seen}”.` : "It is empty now."}` : null}
-            </ErrorText>
-          ) : null}
-          <DialogFooter>
-            <Button type="button" variant="outline" disabled={isPending} onClick={ask}>
-              Cancel
-            </Button>
-            <PendingButton icon={icon} type="submit" pending={isPending}>
-              {action}
-            </PendingButton>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <FormDialog onClose={close}>
+      <DialogHeader>
+        <DialogTitle>{title}</DialogTitle>
+        <DialogDescription className="wrap-anywhere">{description}</DialogDescription>
+      </DialogHeader>
+      <form
+        noValidate
+        className="grid gap-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!isPending) {
+            void submit();
+          }
+        }}
+      >
+        <LeaveGuard draft={draft} />
+        <FormField label={label} error={problem}>
+          {(control) => (
+            <Input
+              {...control}
+              value={text}
+              readOnly={isPending}
+              autoComplete="off"
+              onChange={({ target }) => {
+                setText(target.value);
+              }}
+            />
+          )}
+        </FormField>
+        {refusal ? (
+          <ErrorText>
+            {refusal}
+            {isReplaced ? ` ${seen ? `It is now “${seen}”.` : "It is empty now."}` : null}
+          </ErrorText>
+        ) : null}
+        <DialogFooter>
+          <CancelButton isSaving={isPending} />
+          <PendingButton icon={icon} type="submit" pending={isPending}>
+            {action}
+          </PendingButton>
+        </DialogFooter>
+      </form>
+    </FormDialog>
   );
 }

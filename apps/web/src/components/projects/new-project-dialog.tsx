@@ -6,24 +6,16 @@ import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { PendingButton } from "@/components/buttons";
 import { ErrorText } from "@/components/feedback";
+import { CancelButton, FormDialog } from "@/components/form-dialog";
 import { FormField } from "@/components/form-field";
 import { DayPicker } from "@/components/issues/pickers";
 import { LeadPicker, ProjectStatusPicker } from "@/components/projects/pickers";
 import { LeaveGuard } from "@/components/leave-guard";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useFormDraft } from "@/hooks/use-form-draft";
 import { useShell } from "@/hooks/use-shell";
 import { call, codeOf } from "@/lib/api";
-import { askToClose } from "@/lib/leaving";
 import { explain } from "@/lib/messages";
 import { projectPath } from "@/lib/projects";
 import { useChange } from "@/lib/queries";
@@ -35,20 +27,13 @@ interface New {
 
 export function NewProjectDialog({ kind, onClose }: New) {
   return (
-    <Dialog
-      open
-      onOpenChange={() => {
-        askToClose(onClose);
-      }}
-    >
-      <DialogContent className="max-h-svh overflow-y-auto sm:max-w-xl">
-        <DialogHeader>
-          <DialogTitle>New {kind}</DialogTitle>
-          <DialogDescription>Everyone can see the {kind} and its new home page.</DialogDescription>
-        </DialogHeader>
-        <NewProjectForm kind={kind} onClose={onClose} />
-      </DialogContent>
-    </Dialog>
+    <FormDialog onClose={onClose} className="sm:max-w-xl">
+      <DialogHeader>
+        <DialogTitle>New {kind}</DialogTitle>
+        <DialogDescription>Everyone can see the {kind} and its new home page.</DialogDescription>
+      </DialogHeader>
+      <NewProjectForm kind={kind} onClose={onClose} />
+    </FormDialog>
   );
 }
 
@@ -74,16 +59,17 @@ function NewProjectForm({ kind, onClose }: New) {
     targetOn: null,
   });
   const [problem, setProblem] = useState<{ name?: string; summary?: string; form?: string }>({});
-  const draft = useFormDraft(
-    Boolean(text.name || text.summary),
-    [text.name, text.summary].join("\n\n"),
-  );
   const create = useChange(
     workspace.id,
     (input: CreateProjectInput): Promise<Project | Objective> =>
       kind === "project"
         ? call(endpoints.createProject, { workspaceId: workspace.id }, input)
         : call(endpoints.createObjective, { workspaceId: workspace.id }, input),
+  );
+  const draft = useFormDraft(
+    Boolean(text.name || text.summary),
+    [text.name, text.summary].join("\n\n"),
+    create.isPending,
   );
   const submit = () => {
     const { data, error } = createProjectInput.safeParse({
@@ -201,15 +187,7 @@ function NewProjectForm({ kind, onClose }: New) {
       </fieldset>
       {problem.form ? <ErrorText>{problem.form}</ErrorText> : null}
       <DialogFooter>
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => {
-            askToClose(onClose);
-          }}
-        >
-          Cancel
-        </Button>
+        <CancelButton isSaving={create.isPending} />
         <PendingButton icon={Plus} type="submit" pending={create.isPending}>
           Create {kind}
         </PendingButton>

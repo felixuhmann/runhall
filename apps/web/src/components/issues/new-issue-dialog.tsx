@@ -7,6 +7,7 @@ import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { PendingButton } from "@/components/buttons";
 import { ErrorText } from "@/components/feedback";
+import { FormDialog } from "@/components/form-dialog";
 import { FormField } from "@/components/form-field";
 import { LabelPicker } from "@/components/issues/labels";
 import {
@@ -18,21 +19,14 @@ import {
   StatusPicker,
 } from "@/components/issues/pickers";
 import { LeaveGuard } from "@/components/leave-guard";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { call, codeOf } from "@/lib/api";
 import type { IssueStart } from "@/lib/issues";
-import { askToClose, formDraft } from "@/lib/leaving";
+import { formDraft } from "@/lib/leaving";
 import { explain } from "@/lib/messages";
 import { useChange } from "@/lib/queries";
 import { useShell } from "@/hooks/use-shell";
@@ -54,27 +48,20 @@ export function NewIssueDialog({ notice, ...form }: Props) {
   const { start, onClose } = form;
   const { workspace } = useShell();
   return (
-    <Dialog
-      open
-      onOpenChange={() => {
-        askToClose(onClose);
-      }}
-    >
-      <DialogContent className="max-h-svh overflow-y-auto sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>
-            {start.parent === null
-              ? "New issue"
-              : `New sub-issue of ${issueKey(workspace.issuePrefix, start.parent)}`}
-          </DialogTitle>
-          <DialogDescription className="sr-only">
-            It gets the next number. Everyone in this workspace sees it.
-          </DialogDescription>
-        </DialogHeader>
-        {notice}
-        <NewIssueForm {...form} />
-      </DialogContent>
-    </Dialog>
+    <FormDialog onClose={onClose} className="sm:max-w-2xl">
+      <DialogHeader>
+        <DialogTitle>
+          {start.parent === null
+            ? "New issue"
+            : `New sub-issue of ${issueKey(workspace.issuePrefix, start.parent)}`}
+        </DialogTitle>
+        <DialogDescription className="sr-only">
+          It gets the next number. Everyone in this workspace sees it.
+        </DialogDescription>
+      </DialogHeader>
+      {notice}
+      <NewIssueForm {...form} />
+    </FormDialog>
   );
 }
 
@@ -141,6 +128,9 @@ function NewIssueForm({
   const create = useChange(workspace.id, (input: CreateIssueInput) =>
     call(endpoints.createIssue, { workspaceId: workspace.id }, input),
   );
+  useEffect(() => {
+    draft.setSaving(create.isPending);
+  }, [draft, create.isPending]);
 
   const finish = (made: Issue, sent: CreateIssueInput) => {
     const key = issueKey(workspace.issuePrefix, made.number);

@@ -62,6 +62,9 @@ export class Autosave<Saved extends PageTextInput & { revision: number }> {
 
   isUnsaved = () => this.#isUnsaved || this.#running !== null;
 
+  /** It saves by itself, so leaving waits for that and does not have to stay. */
+  isSaving = () => false;
+
   unsavedText = () => {
     const text = this.isUnsaved() ? this.#read() : undefined;
     return text ? `${text.title}\n\n${text.body}` : "";
