@@ -317,7 +317,7 @@ test("an agent looks after customers, and asks before it moves anything to Trash
   await issue.getByRole("button", { name: "Allow once" }).click();
   await company.getByRole("button", { name: "Allow once" }).click();
   await expect(mira.getByText(/Allowed once by Mira Klein/u)).toHaveCount(2);
-  await expect(mira.getByRole("region", { name: "Answer" }).last()).toContainText("Done.");
+  await expect(mira.getByRole("region", { name: "Answer" })).toHaveText(["Done.", "Done."]);
   await ana.goto(`${workspace}/sales/trash`);
   await expect(row(ana, "Ren Ito")).toContainText("went along with Northstar");
   await button(ana, "Restore Northstar").click();
