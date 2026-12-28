@@ -148,8 +148,7 @@ export function deviceTurns({
    */
   const readRefusal = async ({ actingAs, turns }: WorkspaceRecords) => {
     if (!refusal && personId !== null) {
-      const parts = await actingAs(personId, () => turns.left(claim.runId));
-      refusal = parts.findLast((part) => part.kind === "refused") ?? null;
+      refusal = await actingAs(personId, () => turns.refusal(claim.runId));
     }
     return refusal;
   };

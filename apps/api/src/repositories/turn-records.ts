@@ -30,8 +30,13 @@ export function turnRecords(tx: Transaction, workspaceId: string) {
     return rows.flatMap(({ content }): Part | Array<Part> => readPart(content) ?? []);
   };
 
+  /** Why the plan or key failed there. Needs the lock on the run, so that no part comes after it. */
+  const refusal = async (runId: string): Promise<Refusal | null> =>
+    (await left(runId)).findLast((part) => part.kind === "refused") ?? null;
+
   return {
     left,
+    refusal,
 
     /**
      * Takes the place of the turn that the run had. When the plan or key of the person has just failed
@@ -41,9 +46,9 @@ export function turnRecords(tx: Transaction, workspaceId: string) {
       { runId, claim }: Claim,
       { id, deviceId, begin }: { id: string; deviceId: string; begin: Begin },
     ): Promise<Refusal | null> => {
-      const refusal = (await left(runId)).findLast((part) => part.kind === "refused");
-      if (refusal) {
-        return refusal;
+      const refused = await refusal(runId);
+      if (refused) {
+        return refused;
       }
       await tx.turn.deleteMany({ where: { workspaceId, runId } });
       await tx.turn.createMany({

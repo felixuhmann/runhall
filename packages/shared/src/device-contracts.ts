@@ -110,7 +110,7 @@ export const turnBegin = z.object({
   prompt: z.array(z.json()),
   /**
    * Whether the harness has its own tools as well. Without them it takes a session that nothing can go
-   * on from, as for a summary.
+   * on from, as for a summary or the last step before a pause.
    */
   own: z.boolean(),
   tools: z.array(z.object({ name: z.string(), description: z.string(), inputSchema: z.json() })),

@@ -326,12 +326,14 @@ async function nextRequest(work: Work): Promise<boolean> {
   const toSummarize = work.isTooLong || isFull ? older : null;
   const isLast = stepsSinceContinue(own) === runtime.limits.steps - 1;
 
+  // Without tools of Runhall, the harness has none of its own either.
+  const hasTools = !toSummarize && !isLast;
   session = {
-    own: !toSummarize,
+    own: hasTools,
     from:
-      toSummarize || work.tries > 0
-        ? null
-        : sessionOf(saved, claim, ask.picked, note?.revision ?? null),
+      hasTools && work.tries === 0
+        ? sessionOf(saved, claim, ask.picked, note?.revision ?? null)
+        : null,
   };
 
   const instructions = instructionsFor(agent, last.skills, {

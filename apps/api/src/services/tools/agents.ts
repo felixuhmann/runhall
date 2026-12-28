@@ -39,12 +39,29 @@ const assignment = z.object({
 const assignments = z.object({ tasks: z.array(assignment).min(1).max(10) });
 type Assignments = z.infer<typeof assignments>;
 
+/**
+ * Whether the plan or key has failed in the turn that makes this call. What starts or goes on because
+ * of it would make another request there before its person says so.
+ */
+const isPlanOut = async ({ records, reader, job }: Call) => {
+  const personId = "userId" in reader ? reader.userId : reader.privateTo;
+  return (
+    personId !== null &&
+    (await records.actingAs(personId, () => records.turns.refusal(job.runId))) !== null
+  );
+};
+
 /** Uses the agents as they are given and looks nothing up again. */
 async function handOver(
   call: Call,
   input: Assignments,
   agents: Awaited<ReturnType<Call["records"]["agents"]["usable"]>>,
 ): Promise<Outcome> {
+  if (await isPlanOut(call)) {
+    const output =
+      "Nothing was handed over, because the plan or key of the person stopped working. Hand it over again if it is still needed.";
+    return { output, isDone: false };
+  }
   const { records, job, reader, run, step, agentId: by } = call;
   const { conversationId: caller, runId } = job;
   const privateTo = "userId" in reader ? reader.userId : reader.privateTo;
@@ -180,10 +197,11 @@ const { answers } = decideInput.options[0].shape;
  * Needs the exclusive workspace lock, because it holds the run of another thread.
  */
 async function answerTask(
-  { records, run, job, agentId: by }: Call,
+  call: Call,
   own: Array<{ conversationId: string | null }>,
   { questionId, answers: given }: { questionId: string; answers: Array<string> },
 ) {
+  const { records, run, job, agentId: by } = call;
   const found = await records.requests.find(questionId);
   const thread = found && (await records.runs.thread(found.conversationId));
   if (
@@ -203,6 +221,9 @@ async function answerTask(
   const caller = await records.runs.thread(job.conversationId);
   if (!isSamePayer(caller?.model ?? null, thread.model)) {
     return "Someone else may pay for that task, so only people answer it. Nothing was changed.";
+  }
+  if (await isPlanOut(call)) {
+    return "Nothing was answered, because the plan or key of the person stopped working. Answer again if the question is still open.";
   }
   const answered = answersTo(found, given);
   if (!answered) {
@@ -224,16 +245,16 @@ async function answerTask(
       : "Answered. The task goes on, and its result comes to you by itself. End your answer.";
 }
 
-/** What each action needs. A model gets one flat input, because some endpoints and tools take no other. */
+/** What each action takes. A model gets one flat input, because some endpoints and tools take no other. */
 const taskAction = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("list") }),
-  z.object({
+  z.strictObject({ action: z.literal("list") }),
+  z.strictObject({
     action: z.literal("read"),
     taskId: z.uuid(),
     from: z.int().nonnegative().optional(),
   }),
-  z.object({ action: z.literal("answer"), questionId: z.uuid(), answers }),
-  z.object({ action: z.literal("stop"), taskId: z.uuid() }),
+  z.strictObject({ action: z.literal("answer"), questionId: z.uuid(), answers }),
+  z.strictObject({ action: z.literal("stop"), taskId: z.uuid() }),
 ]);
 const taskInput = z.object({
   action: z.enum(["list", "read", "answer", "stop"]),
@@ -252,7 +273,7 @@ const tasks = works({
     const { records, job } = call;
     const { data: input } = taskAction.safeParse(given);
     if (!input) {
-      return "Nothing was done. read and stop need taskId, and answer needs questionId and answers.";
+      return "Nothing was done. list needs nothing else, read needs taskId and may have from, answer needs questionId and answers, and stop needs only taskId.";
     }
     const own = await records.tasks.from(job.conversationId);
     if (input.action === "list") {

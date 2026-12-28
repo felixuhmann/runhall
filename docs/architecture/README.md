@@ -803,7 +803,7 @@ stateDiagram-v2
 
 This is the first half of the fifth step of the [plan for devices](devices.md). It is the same for every coding tool.
 
-**A task stays where its caller is.** It takes over the device, the coding tool, the model and the person of the thread that hands it over. They are copied once, under the lock of the caller, also when the hand-off happens after **Allow**. The agent, its tools, its accounts and its folder are those of the agent that was asked. If the model of the caller was removed meanwhile, the task starts paused and asks for one. It never starts on the key of the company.
+**A task stays where its caller is.** It takes over the device, the coding tool, the model and the person of the thread that hands it over. They are copied once, under the lock of the caller, also when the hand-off happens after **Allow**. The agent, its tools, its accounts and its folder are those of the agent that was asked. If the model of the caller was removed meanwhile, the task starts paused and asks for one. It never starts on the key of the company. If the plan has refused in the turn that hands over, nothing is handed over, because the task would make the next request before its person says so. The agent hears that and can do it again after **Try again**. The same holds for an answer to a task.
 
 **Each thread waits, pauses and moves by itself.** A task whose device is away counts as working, and its row says **Waiting for** and the name of the device. A task that the plan refused shows the reason in its row. **Continue** there opens the thread, which says what another try may cost, and offers **Continue on company server** too. That moves only this one thread. It keeps its caller and reports once. **Continue** for a whole branch passes over every thread that a plan paused. After **Disconnect** a task that waited is paused, and its caller hears of it like of any other pause. One case is left: the caller does not hear of a task that its person cannot open at that moment, and the task counts as working until someone goes on with it or stops it.
 
@@ -817,9 +817,9 @@ This is the first half of the fifth step of the [plan for devices](devices.md). 
 
 An agent [looks back](README.md#learning) with the device and the model of its thread, never with the key of the company. Nobody asked for it, so it ends quietly when the device is away, the plan refuses or the model was changed. Nothing pauses and nothing is tried again. The mark on the thread stays, so later work can still teach something.
 
-**It is a short session of its own.** `own: false` in the begin of a turn means that the coding tool has no tools of its own, keeps no session and does not touch the folder of the thread. A summary uses the same. A look back gets only the tools for skills, and not the note about the person.
+**It is a short session of its own.** `own: false` in the begin of a turn means that the coding tool has no tools of its own, keeps no session and does not touch the folder of the thread. A summary and the last step before a pause use the same, so a request without tools of Runhall has none at all. A look back gets only the tools for skills, and not the note about the person.
 
-**Its turn has a negative claim**, the number of the look back. The run is over by then, so `is_turn_open` compares that number, at the begin and at every part. A run and a look back remove only their own turns. Anything new in the thread ends it.
+**Its turn has a negative claim**, the number of the look back. The run is over by then, so `is_turn_open` compares that number, at the begin and at every part. A run and a look back remove only their own turns. Anything new in the thread ends it, also when its worker is gone: the event and the end of the look back are one transaction.
 
 ## Owners, snooze and settle
 
@@ -936,7 +936,7 @@ flowchart LR
 
 **Little leaves the computer.** `mask.ts` replaces what is a key by its form everywhere, also in answers and in the input of Runhall’s tools. In calls on the Mac and their results it also replaces what a name such as `password=` gives away, and cuts after 8 KB. Elsewhere such a guess would break code that Claude writes. So a secret without a known form reaches Runhall if Claude copies it into an answer or a page. Claude itself still sees everything.
 
-**A session goes on where it can.** The next turn continues it if nothing else happened in the thread and the note about the person is the same. Otherwise a new one begins with the history from Runhall, also after a wait, a pause, a lost worker or an answer of a company model. A summary and a look back leave no session behind. Each thread has a folder in the folder of the device. **Disconnect** removes the program and the key, and keeps the folder of a thread if there are files in it.
+**A session goes on where it can.** The next turn continues it if nothing else happened in the thread and the note about the person is the same. Otherwise a new one begins with the history from Runhall, also after a wait, a pause, a lost worker or an answer of a company model. A summary, a look back and the last step before a pause leave no session behind. Each thread has a folder in the folder of the device. **Disconnect** removes the program and the key, and keeps the folder of a thread if there are files in it.
 
 **A plan that does not work pauses the thread** with the reason `plan_failed`: signed out, used up, paid extra usage, or refused as a third-party app. The runner ends the turn at the first sign of paid extra usage, before the next request. See [when the device is away](README.md#when-the-device-is-away).
 

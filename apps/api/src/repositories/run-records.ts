@@ -122,6 +122,11 @@ export function runRecords(
       _max: { position: true },
     });
     await insert({ conversationId, runId }, (last.position ?? 0) + 1, [event]);
+    // Ends a look back that has begun, also when its worker is gone.
+    await tx.run.updateMany({
+      where: { workspaceId, conversationId, lookBack: { gt: 0 } },
+      data: { lookBack: null },
+    });
     if (WAKING.has(event.kind)) {
       const isFromAgent = "for" in event.content && event.content.for !== null;
       await (isFromAgent ? threads.stir(conversationId) : threads.wake(conversationId));

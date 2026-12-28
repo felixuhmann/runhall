@@ -71,6 +71,7 @@ async function handedOver(it: Desk, titles: Array<string>, agentId?: string) {
   return { target, threads };
 }
 
+const begunOn = ({ heard }: Line) => heard.filter(({ type }) => type === "begin");
 /** Takes the next turn, which has to be of this thread. */
 async function turnOf(line: Line, { conversationId }: Target): Promise<Begun> {
   const turn = await line.begin();
@@ -160,10 +161,17 @@ describe.concurrent("tasks that an agent on a device hands over", () => {
     expect(JSON.stringify(caller.begin.prompt)).toContain(card?.id);
     caller.say(2, answer("a", { answers: ["May"] }));
     expect(JSON.stringify(await line.next("result"))).toContain("answer needs questionId");
-    expect((await read(mira, thread!)).requests).toMatchObject([{ state: "open" }]);
-    caller.say(3, answer("b", { questionId: card?.id, answers: ["May"] }));
+    const { taskId } = thread!;
+    const both = { action: "stop", taskId, questionId: card?.id, answers: ["May"] };
+    caller.say(3, stepOf("", { callId: "b", tool: "tasks", input: both }));
+    expect(JSON.stringify(await line.next("result"))).toContain("stop needs only taskId");
+    expect(await read(mira, thread!)).toMatchObject({
+      run: { status: "complete" },
+      requests: [{ state: "open" }],
+    });
+    caller.say(4, answer("c", { questionId: card?.id, answers: ["May"] }));
     expect(JSON.stringify(await line.next("result"))).toContain("Answered");
-    caller.say(4, stepOf("Answered."));
+    caller.say(5, stepOf("Answered."));
     const after = await turnOf(line, thread!);
     expect(JSON.stringify(after.begin.prompt)).toContain("May");
     after.say(2, stepOf("May it is."));
@@ -293,6 +301,56 @@ describe.concurrent("tasks whose device is away", () => {
     expect(await usedBy(workspaceId)).toEqual([]);
     await say(mira, target, "Go on", undefined, company);
     await untilRun(mira, target, "complete");
+  });
+});
+
+describe.concurrent("an answer that the plan no longer covers", () => {
+  const paid = {
+    kind: "refused" as const,
+    reason: "extra_usage" as const,
+    resetsAt: null,
+    isOver: false,
+  };
+
+  it("hands nothing over until its person tries again", async () => {
+    const it = await desk();
+    const { mira, workspaceId, line } = it;
+    const target = await it.ask("Plan");
+    const caller = await line.begin();
+    caller.say(2, paid);
+    caller.say(3, stepOf("", handOver(["costs"])));
+    const { run, tasks } = await untilRun(mira, target, "paused");
+    expect([run.reason, tasks]).toMatchObject([{ because: "extra_usage" }, []]);
+    expect(begunOn(line)).toEqual([]);
+    await say(mira, target, null);
+    const again = await turnOf(line, target);
+    expect(JSON.stringify(again.begin.prompt)).toContain("Nothing was handed over");
+    again.say(2, stepOf("", handOver(["costs"])));
+    await line.next("result");
+    again.say(3, stepOf("I wait."));
+    const [task] = (await untilRun(mira, target, "complete")).tasks;
+    await turnOf(line, { workspaceId, conversationId: task?.conversationId ?? "" });
+  });
+
+  it("does not let a task go on either, and leaves its question to the person", async () => {
+    const it = await desk();
+    const { mira, line } = it;
+    const { target, threads } = await handedOver(it, ["costs"]);
+    const [thread] = threads;
+    const task = await turnOf(line, thread!);
+    task.say(2, stepOf("", { callId: "ask", tool: "ask_person", input: { questions } }));
+    await line.next("result");
+    task.say(3, stepOf("I wait."));
+    const caller = await turnOf(line, target);
+    const [card] = (await read(mira, thread!)).requests;
+    caller.say(2, paid);
+    caller.say(3, answer("a", { questionId: card?.id, answers: ["May"] }));
+    await untilRun(mira, target, "paused");
+    expect(await read(mira, thread!)).toMatchObject({
+      run: { status: "complete" },
+      requests: [{ state: "open" }],
+    });
+    expect(begunOn(line)).toEqual([]);
   });
 });
 
