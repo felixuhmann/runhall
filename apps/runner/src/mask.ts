@@ -8,10 +8,10 @@ const MASKED = "[masked]";
 
 /** What people call something that signs in. Code says it too. */
 const NAME = String.raw`(?:password|passwd|secret|token|(?:api|access|private|secret)[_-]?key)(?:\\?["'])?\s*`;
-/** The type that code can have between a name and its value, such as `: str | None`. */
-const TYPE = String.raw`[?!]?:[ \t]*&?[\w.<>[\]]+(?:[ \t]*\|[ \t]*[\w.<>[\]]+)*`;
-/** Quotes can be escaped, because this also reads JSON. Python can have a letter before them. */
-const QUOTE = "[bfru]{0,2}(\\\\?[\"'`])";
+/** The end of a line, which is escaped in JSON. */
+const END = String.raw`(?:\\r)?\\n|[\r\n]`;
+/** From the sign after a name with a type to the value. It is no sign that compares, and no arrow. */
+const TYPED = String.raw`[?!]?:(?:(?!${END}|=)[^]|==+|=>){0,500}?=(?![=>])[ \t]*`;
 const KEY = "(?:RSA |EC |DSA |OPENSSH |ENCRYPTED |PGP )?PRIVATE KEY(?: BLOCK)?";
 /**
  * What signs someone in and shows it by its form. Each keeps what is in its first group. An address
@@ -27,20 +27,19 @@ const forms = [
   /()\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*/gu,
   /(:\/\/[^\s/:@]*:)(?!\$?\{[^\s/@]*\}@|\$[A-Za-z_]\w*@|<[^\s/@<>]+>@)[^\s/@]+(?=@)/gu,
 ];
+/** With a type before the value, the rest of the line goes. Either can be anything. */
+const typed = new RegExp(String.raw`(${NAME}${TYPED})(?!\s)(?:(?!${END})[^])+`, "giu");
 /** What only looks like it, from its name or its place. */
 const guesses = [
   /(\bBearer\s+)[\w.~+/=-]{16,}/giu,
   // The middle of a private key, which can come without its first line, and with numbers before each.
   /()(?<![\w+/])[\w+/]{64}(?:(?:\\r)?(?:\\n|\s)+(?:\d+(?:→|\t|\\t))?[\w+/]{64})+(?:(?:\\r)?(?:\\n|\s)+(?:\d+(?:→|\t|\\t))?[\w+/]+={0,2})?(?![\w+/])/gu,
+  // Quotes can be escaped, because this also reads JSON. Python can have a letter before them.
   new RegExp(
-    `(${NAME}(?:${TYPE}[ \\t]*=|:=|[=:])\\s*${QUOTE})(?!\\[masked\\])(?:(?!\\2)(?:\\\\.|[^\\\\\\n]))+`,
+    String.raw`(${NAME}[=:]\s*[bfru]{0,2}(\\?["'${"`"}]))(?!\[masked\])(?:(?!\2)(?:\\.|[^\\\n]))+`,
     "giu",
   ),
-  // A type stays. Without a space after it, it can be a key that ends with this sign.
-  new RegExp(
-    `(${NAME}(?!${TYPE}[ \\t]+=[ \\t]*${QUOTE})[=:]\\s*)(?!\\s|\\[masked\\])[^\\s"'\\\\,;&]{4,}`,
-    "giu",
-  ),
+  new RegExp(String.raw`(${NAME}[=:]\s*)(?!\s|\[masked\])[^\s"'\\,;&]{4,}`, "giu"),
 ];
 
 const without = (patterns: Array<RegExp>, text: string) =>
@@ -53,7 +52,10 @@ const without = (patterns: Array<RegExp>, text: string) =>
 export const masked = (text: string): string => without(forms, text);
 
 /** Leaves out more, in what comes from this computer and what only a card shows. */
-export const maskedHere = (text: string): string => without([...forms, ...guesses], text);
+export const maskedHere = (text: string): string => without([...forms, typed, ...guesses], text);
+
+/** The same for a command, without `typed`. A person who allows it has to see what comes after. */
+const maskedCommand = (text: string) => without([...forms, ...guesses], text);
 
 /** The same while the model still writes, without the end that can turn out to be a key. */
 export function maskedDraft(text: string): string {
@@ -110,7 +112,8 @@ function shownInput(input: Input, bytes: number) {
     return left > 0;
   };
   const short = (text: string, name = "") => {
-    const clean = isSecretName(name) ? MASKED : maskedHere(text);
+    const mask = name === "command" ? maskedCommand : maskedHere;
+    const clean = isSecretName(name) ? MASKED : mask(text);
     isMasked ||= clean !== text;
     const start = cutAt(clean, left);
     isCut ||= start !== clean;

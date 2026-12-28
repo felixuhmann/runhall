@@ -40,17 +40,27 @@ describe("what signs someone in", () => {
     ["AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG", "AWS_SECRET_ACCESS_KEY=[masked]"],
     ['password="abc secret phrase" next', 'password="[masked]" next'],
     ["password: 'it is \"mine\" now'", "password: '[masked]'"],
-    // With the type of the name between it and the value, in Python and in TypeScript.
-    ['api_key: str = "plainkey9912"', 'api_key: str = "[masked]"'],
-    ["password: str | None = 'plain key'", "password: str | None = '[masked]'"],
-    ['api_key:str="plainkey9912"', 'api_key:[masked]"[masked]"'],
-    ['const token: string = "plainkey9912";', 'const token: string = "[masked]";'],
-    ["token?: string | undefined = `plainkey`", "token?: string | undefined = `[masked]`"],
-    ['token := "plainkey9912"', 'token := "[masked]"'],
     ['api_key = b"plainkey9912"', 'api_key = b"[masked]"'],
+    // With a type between the name and the value, all of the line after it.
+    ['api_key: str = "plainkey9912"', "api_key: str = [masked]"],
+    ["password: str | None = 'plain key'", "password: str | None = [masked]"],
+    ['api_key: Optional[str] = "plainkey9914"', "api_key: [masked] = [masked]"],
+    ['password: str = """plain key"""  # Mine', "password: str = [masked]"],
+    ['api_key: "str" = "plainkey9916"', 'api_key: "[masked]" = [masked]'],
+    ["pin_token: int = 76439813\nnext = 1", "pin_token: int = [masked]\nnext = 1"],
+    ["const token: number = 76439813;", "const token: [masked] = [masked]"],
+    ['const token: string = "plainkey9912";', "const token: [masked] = [masked]"],
+    ["token?: () => string = () => `plainkey`", "token?: () => string = [masked]"],
+    ['api_key:str="plainkey9912"', "api_key:[masked]"],
+    ['token := "plainkey9912"', "token := [masked]"],
+    [
+      String.raw`{"text":"pin_token: int = 7643\nnext = \"a\""}`,
+      String.raw`{"text":"pin_token: int = [masked]\nnext = \"a\""}`,
+    ],
     // What only looks like a type.
-    ['echo "secret: YWJjZGVm=" && echo "x"', 'echo "secret: [masked]"[masked]"x"'],
-    ['password: hunter2 and token = "abc"', 'password: [masked] and token = "[masked]"'],
+    ['echo "secret: YWJjZGVm=" && echo "x"', 'echo "secret: [masked]'],
+    ['password: hunter2 and token = "abc"', "password: [masked] and token = [masked]"],
+    ["secret: YWJjZGVm=\nother: value", "secret: [masked]\nother: value"],
     // The rest of a key that is read without its first line, also as Claude Code numbers lines.
     [`${LINE}\n${LINE}\nQmFz==\n-----END`, "[masked]\n-----END"],
     [`    7→${LINE}\n    8→${LINE}\n`, "    7→[masked]\n"],
@@ -64,6 +74,8 @@ describe("what signs someone in", () => {
     const sha = "0123456789abcdef".repeat(4);
     const text = `The token of the task is skipped: https://example.com:8080/a@b, sk-12, ${sha}.`;
     expect(maskedHere(text)).toBe(text);
+    const code = 'name: str = "Mira"\nconst size: number = 76439813;';
+    expect(maskedHere(code)).toBe(code);
   });
 
   it("is no code of a call of Runhall, whatever its names are", () => {
@@ -75,6 +87,7 @@ describe("what signs someone in", () => {
         "const token = await getToken();",
         'api_key: str = "plainkey9912"',
         'const token: string = "plainkey9912";',
+        'pin_token: int = 76439813; api_key: "str" = """plainkey9916"""',
         'API_KEY="$(cat key)" password=hunter2000 ./run',
         'fetch(url, { headers: { Authorization: "Bearer abcdefghijklmnopqrst" } })',
         "postgres://app:${DB_PASSWORD}@db/x postgres://app:$DB_PASSWORD@db/x",
@@ -117,6 +130,17 @@ describe("a call as Runhall may see it", () => {
     expect(macCallOf("X", { command: "ls" }, "linux")).toMatchObject({
       isMasked: false,
       isCut: false,
+    });
+  });
+
+  it("shows the rest of a command after a name with a type", () => {
+    const command = 'curl -H "X-Token: abcd1234" "https://x.test/?a=1"; rm -rf build';
+    expect(macCallOf("Bash", { command }, "macos").input).toEqual({
+      command: command.replace("abcd1234", "[masked]"),
+    });
+    const content = "pin_token: int = 76439813";
+    expect(macCallOf("Write", { content }, "macos").input).toEqual({
+      content: "pin_token: int = [masked]",
     });
   });
 
