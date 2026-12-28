@@ -89,7 +89,8 @@ export function issueLookup(toolName: string, input: unknown, output?: unknown):
           kind: "issues",
           query: call.words?.trim() || null,
           filter: filterInWords(call),
-          found: isDone ? (result?.total ?? 0) : null,
+          // A refusal is no search that found nothing.
+          found: result?.total ?? null,
         }
       : null;
   }

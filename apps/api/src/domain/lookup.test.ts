@@ -35,7 +35,7 @@ describe("a call about issues", () => {
     expect(search({ total: 21, issues: [described] })).toEqual({ ...found, found: 21 });
     expect(search("This contains characters that cannot be saved.")).toEqual({
       ...found,
-      found: 0,
+      found: null,
     });
     const filter = {
       status: ["in_review"],

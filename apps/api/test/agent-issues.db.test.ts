@@ -170,7 +170,7 @@ describe.concurrent("tools for issues", () => {
       { kind: "issues", query: "#2", filter: [], found: 1 },
       { kind: "issues", query: null, filter: [], found: 2 },
       { kind: "issues", query: "zeppelin", filter: [], found: 0 },
-      { kind: "issues", query: "check\u0007out", filter: [], found: 0 },
+      { kind: "issues", query: "check\u0007out", filter: [], found: null },
     ]);
   });
 
