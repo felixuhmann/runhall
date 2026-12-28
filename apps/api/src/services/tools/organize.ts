@@ -176,7 +176,7 @@ async function prepare(call: Call, given: Input): Promise<Approvable | string> {
         kind: "fields",
         fields: [{ name: "Thread", value: thread.title ?? thread.question }, ...plan.lines],
       },
-      plan: { people: plan.people },
+      plan: { ids: plan.people },
       run: async () => {
         try {
           const organizer = { actorId: agentId, userId: own.forId, ownRunId: own.id };

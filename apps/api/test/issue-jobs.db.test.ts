@@ -180,7 +180,7 @@ it.runIf(TASKS_ADDRESS)(
     for (const [index, { question, reason }] of reasons.entries()) {
       const answer = await ask(question);
       expect.soft(answer).toMatch(reason);
-      expect.soft(answer).toContain(`(issue:${index + 1})`);
+      expect.soft(answer).toContain(`<issue:${index + 1}>`);
     }
     await ask("Ask Ana in a comment on FOR-1 whether the provider has answered.");
     const { activity } = await issue(1);
@@ -219,7 +219,7 @@ it.runIf(TASKS_ADDRESS)(
       ["What is overdue?", 5],
     ];
     for (const [question, number] of questions) {
-      const links = (await ask(question)).matchAll(/\(issue:(\d+)\)/gu);
+      const links = (await ask(question)).matchAll(/<issue:(\d+)>/gu);
       expect.soft([...new Set([...links].map((link) => Number(link[1])))]).toEqual([number]);
     }
     await ask("FOR-1 is a bug. Please label it.");

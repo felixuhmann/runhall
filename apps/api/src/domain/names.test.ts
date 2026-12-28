@@ -58,6 +58,9 @@ it("reads the names in a filter, where one name can stand for several people", (
     assignee: ["Jay Park", "Jay Fox", "me", "none"],
     label: ["none", "Bug"],
   });
+  expect(
+    filterCalled({ label: ["none"] }, { people, labels: [{ id: "N", name: "None" }], me: null }),
+  ).toEqual({ ...nothing, label: ["N"] });
   expect(read({ assignee: ["Kim"] })).toBe(
     "There is no person called “Kim”. The people are Jay Park, Jay Fox, and Ana.",
   );

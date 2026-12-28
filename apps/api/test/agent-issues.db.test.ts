@@ -377,6 +377,31 @@ describe.concurrent("tools for issues", () => {
     },
   );
 
+  it("save nothing when another label has the name by the time someone allows it", async () => {
+    const { workspaceId, agentId, start } = await team();
+    await addIssue(mira, workspaceId);
+    for (const [tool, call] of [
+      ["change_issue", change("1", { addLabels: ["Late"], priority: "high" })],
+      ["create_issue", create({ title: "Offer", labels: ["Late"] })],
+    ] as const) {
+      await mira.ask(
+        endpoints.setAgentTool,
+        { workspaceId, agentId, tool },
+        { rule: "ask", base: "on" },
+      );
+      const labelId = await addLabel(workspaceId, "Late");
+      const asked = await start(true, [call]);
+      const card = await onlyCard(asked, mira);
+      await jay.ask(endpoints.renameLabel, { workspaceId, labelId }, { name: `Old ${tool}` });
+      const other = await addLabel(workspaceId, "Late");
+      await allow(mira, asked, card);
+      await untilRun(mira, asked, "complete");
+      await jay.ask(endpoints.deleteLabel, { workspaceId, labelId: other }, null);
+    }
+    const { issues } = await mira.ask(endpoints.issues, { workspaceId }, { since: null });
+    expect(issues).toMatchObject([{ number: 1, priority: "none", labelIds: [] }]);
+  });
+
   it("read an issue by any spelling of its key, and say why there is none", async () => {
     const { workspaceId, start } = await team();
     await addIssue(jay, workspaceId, {

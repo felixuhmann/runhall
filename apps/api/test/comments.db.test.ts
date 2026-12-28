@@ -273,9 +273,7 @@ describe("news", () => {
       { items: [{ text: `@Sam ${"word ".repeat(52)}<issue:1>…` }] },
     ]);
     await write(ana, at, `**${"word ".repeat(60)}**`);
-    expect((await newsFor(sam, at)).at(-1)).toBe(
-      `Ana Rivera commented: **${"word ".repeat(55)}wor…**`,
-    );
+    expect((await newsFor(sam, at)).at(-1)).toBe(`Ana commented: **${"word ".repeat(55)}wor…**`);
   });
 
   it("is an assignment for whoever got it, also in a new issue, and closing for whoever follows", async () => {

@@ -204,7 +204,7 @@ async function planNew(
         })),
       ],
     },
-    plan: { people: member ? [member.userId] : [] },
+    plan: { ids: [...(member ? [member.userId] : []), ...labels.map(({ id }) => id)] },
     run: async () => {
       const { issues } = call.records;
       await issues.lockCounter();
@@ -292,7 +292,9 @@ async function planChange(
       edits.length > 0
         ? { kind: "changes", fields, text: "Description", edits, skillIds: [] }
         : { kind: "fields", fields },
-    plan: { people: member ? [member.userId] : [] },
+    plan: {
+      ids: [...(member ? [member.userId] : []), ...[...added, ...removed].map(({ id }) => id)],
+    },
     run: async () => {
       await savePlannedChange(records, signerOf(call), plan);
       return saved(`Changed ${key}: ${what.join(", ")}.`, { number, key, title: text.title });
@@ -375,7 +377,7 @@ async function planComment(
         { name: "Comment", value: withNames(body, memberName) },
       ],
     },
-    plan: { people },
+    plan: { ids: people },
     run: async () => {
       await addComment(records, signerOf(call), row.id, {
         id: randomUUID(),

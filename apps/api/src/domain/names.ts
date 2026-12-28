@@ -101,9 +101,11 @@ export function filterCalled(
     }
     wanted.push(...found);
   }
+  // A label can really have this name.
+  const isAbsent = (name: string) => isNone(name) && !labels.some((it) => isNone(it.name));
   const chosen = labelsCalled(
     labels,
-    label.filter((name) => !isNone(name)),
+    label.filter((name) => !isAbsent(name)),
   );
   return typeof chosen === "string"
     ? chosen
@@ -111,7 +113,7 @@ export function filterCalled(
         status,
         priority,
         assignee: wanted,
-        label: [...(label.some(isNone) ? ["none" as const] : []), ...chosen.map(({ id }) => id)],
+        label: [...(label.some(isAbsent) ? ["none" as const] : []), ...chosen.map(({ id }) => id)],
         due,
       };
 }
