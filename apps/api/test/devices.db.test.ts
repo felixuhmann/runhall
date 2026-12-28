@@ -339,6 +339,10 @@ describe.concurrent("connecting a computer", () => {
     expect(await outcome(mira.call(endpoints.allowDevice, { workspaceId }, input))).toEqual(
       problem(409, "wrong_account"),
     );
+    // Also when the one signed in is not even a member.
+    expect(await outcome(outsider.call(endpoints.allowDevice, { workspaceId }, input))).toEqual(
+      problem(409, "wrong_account"),
+    );
     expect((await stored(requestId))?.wrongTries).toBe(0);
     expect((await allow(sam, workspaceId, it)).status).toBe(200);
   });

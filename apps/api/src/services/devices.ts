@@ -79,13 +79,13 @@ export async function allowDevice(
   workspaceId: string,
   { requestId, code, userId }: Input<"allowDevice">,
 ): Promise<null> {
+  if (userId !== actor.id) {
+    throw new Problem("wrong_account");
+  }
   const triesLeft = await enter(
     database,
     { userId: actor.id, workspaceId, lock: "shared" },
     async ({ records: { devices } }) => {
-      if (userId !== actor.id) {
-        throw new Problem("wrong_account");
-      }
       const request = await devices.lockRequest(requestId, DEVICE_CODE_TRIES);
       if (!request) {
         throw new Problem("not_found");

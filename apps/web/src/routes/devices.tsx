@@ -44,7 +44,7 @@ export function Devices() {
         {({ devices, command }) => (
           <>
             {devices.length > 0 ? (
-              <ItemGroup>
+              <ItemGroup aria-label="Devices">
                 {devices.map((device) => (
                   <DeviceItem key={device.id} device={device} />
                 ))}
