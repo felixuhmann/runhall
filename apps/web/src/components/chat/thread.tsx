@@ -1,4 +1,4 @@
-import { endpoints, isUnderWay, mayChangeModel } from "@company/shared";
+import { endpoints, isPlanPause, isUnderWay, mayChangeModel } from "@company/shared";
 import type { Conversation, Task, ThreadModel } from "@company/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { TriangleAlert } from "lucide-react";
@@ -76,8 +76,7 @@ export function Thread({
   const [interrupted, setInterrupted] = useState<Interrupted>();
   const isWorking = isUnderWay(run.status);
   // Its device may say that it is signed out, and then offers nothing until Continue tried it again.
-  const isHeld =
-    run.waitsForDevice || (typeof run.reason === "object" && run.reason?.kind === "plan_failed");
+  const isHeld = run.waitsForDevice || isPlanPause(run.reason);
   const model = isHeld ? conversation.model : stillOffered(all, conversation.model);
   const { device } = conversation;
   const isBack =

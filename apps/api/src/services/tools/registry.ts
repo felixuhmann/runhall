@@ -70,8 +70,8 @@ export const changeableTools = (hasComputers: boolean) =>
       : [],
   );
 
-/** These start or continue the work of another agent, which would cost the workspace. */
-const startOthers = new Set(["delegate", "tasks", "start_thread", "message_thread"]);
+/** These start work in a thread that does not take over the device, so someone else may pay for it. */
+const startOthers = new Set(["start_thread", "message_thread"]);
 
 const isOffered = (context: RunContext, name: string, { offered }: ToolSpec) =>
   !(context.onDevice && startOthers.has(name)) && offered(context);

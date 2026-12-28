@@ -3,6 +3,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
 import {
   conversation as conversationContract,
+  isPlanPause,
   isUnderWay,
   mayChangeModel,
   modelKey,
@@ -452,10 +453,9 @@ export async function say(
     }
     // The browser may not know that its message arrived before the pause, and wants to continue. Only
     // Continue does that once a plan or key failed, because the next request may cost its person money.
-    const isPlan = typeof run.reason === "object" && run.reason?.kind === "plan_failed";
     const isContinue =
       !said ||
-      (!isPlan &&
+      (!isPlanPause(run.reason) &&
         said.kind === "message" &&
         said.runId === runId &&
         !(await runs.hasContinuedAfter({ conversationId, runId }, said.position)));
@@ -622,7 +622,8 @@ export async function continueTask(
     const held = [];
     for (const id of paused.toSorted()) {
       const run = await records.asThreadReader(id, () => runs.hold(id));
-      if (run?.status === "paused") {
+      // A plan or key goes on only from its own thread, which says what another try may cost.
+      if (run?.status === "paused" && !isPlanPause(run.reason)) {
         held.push({ id, run });
       }
     }

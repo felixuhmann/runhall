@@ -6,9 +6,10 @@ import { freeName } from "../domain/file.ts";
 import { isForPerson, STOPPED, UNKNOWN } from "../domain/request.ts";
 import { attachedIn, replyOf } from "../domain/run.ts";
 import { stateOf } from "../domain/task.ts";
+import { isSamePayer } from "../domain/turn.ts";
 import type { Question, Reports } from "../domain/task.ts";
 import type { ThreadJob } from "../repositories/queue.ts";
-import { OPEN } from "../repositories/run-records.ts";
+import { isWaiting, OPEN } from "../repositories/run-records.ts";
 import type { RunKey } from "../repositories/run-records.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { oldestCommand } from "./computer-client.ts";
@@ -41,6 +42,7 @@ export async function visibleTasks({ tasks }: WorkspaceRecords, conversationId: 
         state === "working" && run
           ? {
               status: run.status,
+              waitsFor: isWaiting(run, run.jobId) ? (thread.device?.name ?? null) : null,
               doing: draft?.doing ?? null,
               lookup: draft?.lookups.at(-1) ?? null,
               command: draft?.command?.command ?? null,
@@ -138,11 +140,17 @@ async function filesOfTask({ runs, files }: WorkspaceRecords, task: Task, conver
 
 /**
  * What these tasks ask that whoever handed them over may answer, by the ID of the task. A person
- * decides about approvals, and answers what the agent asked them by name. A task further down asks
- * its own caller. Needs the access of the caller, who hears nothing of a task it can no longer open.
+ * decides about approvals, and answers what the agent asked them by name and what someone else would
+ * pay for. A task further down asks its own caller. Needs the access of the caller, who hears nothing
+ * of a task it can no longer open.
  */
-export async function questionsOf({ requests, runs }: WorkspaceRecords, group: Array<Task>) {
+export async function questionsOf(
+  { requests, runs }: WorkspaceRecords,
+  caller: string,
+  group: Array<Task>,
+) {
   const asked = new Map<string, Array<Question>>();
+  const own = (await runs.thread(caller))?.model ?? null;
   for (const { id, state, waitingFor, conversationId } of group) {
     if (state === "waiting" && waitingFor === "request" && conversationId) {
       const open = (await requests.questions(conversationId)).flatMap((it) => {
@@ -151,7 +159,8 @@ export async function questionsOf({ requests, runs }: WorkspaceRecords, group: A
           ? [{ requestId: it.id, questions: shown.questions }]
           : [];
       });
-      if (open.length > 0 && (await runs.thread(conversationId))) {
+      const thread = open.length > 0 && (await runs.thread(conversationId));
+      if (thread && isSamePayer(own, thread.model)) {
         asked.set(id, open);
       }
     }
@@ -172,7 +181,7 @@ async function wake(
   if (group.some((task) => task.state === "working")) {
     return;
   }
-  const asked = await questionsOf(records, group);
+  const asked = await questionsOf(records, conversationId, group);
   if (!done.length) {
     const told = asked.size > 0 && (await runs.questionsTold(conversationId));
     if (!told || [...asked.values()].flat().every(({ requestId }) => told.has(requestId))) {

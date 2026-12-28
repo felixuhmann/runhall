@@ -2,6 +2,7 @@ import {
   DEVICE_GONE_SECONDS,
   deviceHarnesses,
   harnessName,
+  modelKey,
   toDevice,
   turnPart,
 } from "@company/shared";
@@ -23,6 +24,15 @@ export const deviceModelOf = (stored: {
 
 export const isOnDevice = (model: ThreadModel | null | undefined): model is DeviceModel =>
   !!model && "deviceId" in model;
+
+/**
+ * Whether one agent may make another one go on: both on the same choice on a device, or both on models
+ * of the workspace. Otherwise one would spend what the other never chose.
+ */
+export const isSamePayer = (one: ThreadModel | null, other: ThreadModel | null) =>
+  !!one &&
+  !!other &&
+  (isOnDevice(one) || isOnDevice(other) ? modelKey(one) === modelKey(other) : true);
 
 export type Harnesses = ReturnType<typeof readHarnesses>;
 export type Begin = z.infer<typeof turnBegin>;

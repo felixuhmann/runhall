@@ -1,0 +1,316 @@
+import { randomUUID } from "node:crypto";
+import { endpoints } from "@company/shared";
+import type { ToDevice, TurnPart } from "@company/shared";
+import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
+import {
+  bareDesk,
+  goOnCompany,
+  heardSecondsAgo,
+  listen,
+  stepOf,
+  untilOffered,
+  untilWaits,
+} from "./devices.ts";
+import { pickModel, read, requestsAbout, say, stored, untilRun, work } from "./harness.ts";
+import type { Person, Target } from "./harness.ts";
+
+const api = await listen({ limits: { report: 60_000 } });
+
+beforeAll(async () => {
+  await work({ limits: { retries: [100, 100] } });
+});
+
+type Desk = Awaited<ReturnType<typeof bareDesk>>;
+type Line = Desk["line"];
+type Begun = Omit<Extract<ToDevice, { type: "begin" }>, "type"> & {
+  say: (number: number, part: TurnPart) => void;
+};
+const questions = [{ question: "Which month?", choices: ["May", "June"] }];
+
+/** Mira's computer, and another agent of theirs on a model that the workspace pays. */
+async function desk() {
+  const it = await bareDesk(api.origin);
+  const { mira, workspaceId } = it;
+  const company = await pickModel(mira, workspaceId, "works");
+  const agentId = randomUUID();
+  await mira.ask(
+    endpoints.createAgent,
+    { workspaceId, agentId },
+    {
+      name: "Finance",
+      face: "📊",
+      instructions: "Look at costs.",
+      model: company,
+      access: { kind: "private" },
+      skillIds: [],
+    },
+  );
+  return { ...it, company, financeId: agentId };
+}
+
+const handOver = (titles: Array<string>, agentId?: string) => ({
+  callId: "hand-over",
+  tool: "delegate",
+  input: { tasks: titles.map((title) => ({ title, task: `Look at ${title}`, agentId })) },
+});
+
+/** Mira's agent on the device hands these over and ends its answer. */
+async function handedOver(it: Desk, titles: Array<string>, agentId?: string) {
+  const target = await it.ask("Plan");
+  const caller = await it.line.begin();
+  caller.say(2, stepOf("", handOver(titles, agentId)));
+  await it.line.next("result");
+  caller.say(3, stepOf("I wait for them."));
+  const { tasks } = await untilRun(it.mira, target, "complete");
+  expect(tasks.map(({ title }) => title)).toEqual(titles);
+  const threads = tasks.map(({ id, conversationId }) => ({
+    taskId: id,
+    workspaceId: it.workspaceId,
+    conversationId: conversationId ?? "",
+  }));
+  return { target, threads };
+}
+
+/** Takes the next turn, which has to be of this thread. */
+async function turnOf(line: Line, { conversationId }: Target): Promise<Begun> {
+  const turn = await line.begin();
+  expect(turn.begin.conversationId).toBe(conversationId);
+  return turn;
+}
+
+const answer = (callId: string, more: object) =>
+  stepOf("", { callId, tool: "tasks", input: { action: "answer", ...more } });
+
+const untilTask = (who: Person, target: Target, expected: object, place = 0) =>
+  vi.waitFor(
+    async () => {
+      const { tasks } = await read(who, target);
+      expect(tasks[place]).toMatchObject(expected);
+      return tasks;
+    },
+    { timeout: 20_000 },
+  );
+const resultsIn = async (who: Person, target: Target) =>
+  (await read(who, target)).events.flatMap((event) => (event.kind === "results" ? [event] : []));
+const chosenIn = async ({ workspaceId, conversationId }: Target) => {
+  const thread = (await stored(workspaceId)).conversations.find(({ id }) => id === conversationId);
+  return [thread?.deviceId, thread?.harness, thread?.model, thread?.connectionId];
+};
+const usedBy = async (workspaceId: string) => (await stored(workspaceId)).usage;
+
+/** The connection breaks, and Runhall has not heard from the computer for a minute. */
+async function loses({ deviceId, line }: Desk) {
+  await line.hangUp();
+  await heardSecondsAgo(deviceId, 61);
+}
+
+describe.concurrent("tasks that an agent on a device hands over", () => {
+  it("run on the same device, also by an agent with a model of the workspace", async () => {
+    const it = await desk();
+    const { mira, workspaceId, deviceId, line, financeId } = it;
+    const { target, threads } = await handedOver(it, ["the zebra costs"], financeId);
+    const [thread] = threads;
+    const task = await turnOf(line, thread!);
+    expect(task.begin).toMatchObject({ harness: "scripted", model: "bare" });
+    expect(task.begin.instructions).toContain("Look at costs.");
+    const seen = await read(mira, thread!);
+    expect([seen.agent.id, seen.device, seen.shared]).toEqual([financeId, "Sam’s MacBook", false]);
+    expect(await chosenIn(thread!)).toEqual([deviceId, "scripted", "bare", null]);
+    task.say(2, stepOf("They fell by 7%."));
+    const next = await turnOf(line, target);
+    expect(JSON.stringify(next.begin.prompt)).toContain("They fell by 7%.");
+    next.say(2, stepOf("Costs fell."));
+    await untilTask(mira, target, { state: "complete", open: false });
+    expect(await resultsIn(mira, target)).toHaveLength(1);
+    expect(await usedBy(workspaceId)).toEqual([]);
+    expect(requestsAbout("the zebra costs")).toHaveLength(0);
+  });
+
+  it("run five at a time, and the caller hears all of them together", async () => {
+    const it = await desk();
+    const { mira, workspaceId, line } = it;
+    const titles = ["May", "June", "July", "August", "September"];
+    const { target } = await handedOver(it, titles);
+    const turns = [];
+    for (const _ of titles) {
+      turns.push(await line.begin());
+    }
+    expect(new Set(turns.map(({ begin }) => begin.conversationId)).size).toBe(5);
+    for (const { say: tell } of turns) {
+      tell(2, stepOf("Looked."));
+    }
+    const next = await turnOf(line, target);
+    next.say(2, stepOf("All looked at."));
+    await untilTask(mira, target, { open: false }, 4);
+    expect(await resultsIn(mira, target)).toMatchObject([{ done: titles.map(() => ({})) }]);
+    expect(await usedBy(workspaceId)).toEqual([]);
+  });
+
+  it("get an answer from the agent on the same choice, which says what is missing", async () => {
+    const it = await desk();
+    const { mira, workspaceId, line } = it;
+    const { target, threads } = await handedOver(it, ["costs"]);
+    const [thread] = threads;
+    const task = await turnOf(line, thread!);
+    task.say(2, stepOf("", { callId: "ask", tool: "ask_person", input: { questions } }));
+    await line.next("result");
+    task.say(3, stepOf("I wait."));
+    const caller = await turnOf(line, target);
+    const [card] = (await read(mira, thread!)).requests;
+    expect(JSON.stringify(caller.begin.prompt)).toContain(card?.id);
+    caller.say(2, answer("a", { answers: ["May"] }));
+    expect(JSON.stringify(await line.next("result"))).toContain("answer needs questionId");
+    expect((await read(mira, thread!)).requests).toMatchObject([{ state: "open" }]);
+    caller.say(3, answer("b", { questionId: card?.id, answers: ["May"] }));
+    expect(JSON.stringify(await line.next("result"))).toContain("Answered");
+    caller.say(4, stepOf("Answered."));
+    const after = await turnOf(line, thread!);
+    expect(JSON.stringify(after.begin.prompt)).toContain("May");
+    after.say(2, stepOf("May it is."));
+    (await turnOf(line, target)).say(2, stepOf("Done."));
+    await untilTask(mira, target, { state: "complete", open: false });
+    expect(await usedBy(workspaceId)).toEqual([]);
+  });
+
+  it("start paused when the call was allowed after the device had gone", async () => {
+    const it = await desk();
+    const { mira, workspaceId, agentId, deviceId, line, financeId, company } = it;
+    const rule = { workspaceId, agentId, tool: "delegate" };
+    await mira.ask(endpoints.setAgentTool, rule, { rule: "ask", base: "on" });
+    const target = await it.ask("Plan");
+    const caller = await line.begin();
+    caller.say(2, stepOf("", handOver(["costs"], financeId)));
+    await line.next("result");
+    caller.say(3, stepOf("I wait."));
+    const { requests } = await untilRun(mira, target, "complete");
+    await mira.ask(endpoints.disconnectDevice, { workspaceId, deviceId }, null);
+    const key = { workspaceId, requestId: requests[0]?.id ?? "" };
+    await mira.ask(endpoints.decide, key, { decision: "allow", allowance: "once" });
+    const [task] = await untilTask(mira, target, { state: "waiting", reason: "model_removed" });
+    const thread = { workspaceId, conversationId: task?.conversationId ?? "" };
+    expect((await read(mira, thread)).run).toMatchObject({
+      status: "paused",
+      reason: "model_removed",
+    });
+    expect(await chosenIn(thread)).toEqual([null, null, null, null]);
+    expect(await usedBy(workspaceId)).toEqual([]);
+    // Its person decides what pays for it.
+    await say(mira, thread, "Go on", undefined, company);
+    await untilRun(mira, thread, "complete");
+  });
+});
+
+describe.concurrent("tasks whose device is away", () => {
+  it("wait for it as work under way, and go on once", async () => {
+    const it = await desk();
+    const { mira, device, line } = it;
+    const { target, threads } = await handedOver(it, ["costs"]);
+    const [thread] = threads;
+    await turnOf(line, thread!);
+    await loses(it);
+    await untilWaits(mira, thread!);
+    await untilTask(mira, target, {
+      state: "working",
+      reason: null,
+      open: true,
+      activity: { status: "queued", waitsFor: "Sam’s MacBook" },
+    });
+    expect((await read(mira, target)).run.status).toBe("complete");
+    const back = await device.dial();
+    const again = await turnOf(back, thread!);
+    await untilTask(mira, target, { state: "working", activity: { waitsFor: null } });
+    again.say(2, stepOf("They fell."));
+    (await turnOf(back, target)).say(2, stepOf("Done."));
+    await untilTask(mira, target, { state: "complete", open: false });
+    expect(await resultsIn(mira, target)).toHaveLength(1);
+  });
+
+  it("move alone to the company server and still report to a caller on the device, once", async () => {
+    const it = await desk();
+    const { mira, workspaceId, deviceId, device, line, company } = it;
+    const { target, threads } = await handedOver(it, ["costs"]);
+    const [thread] = threads;
+    await turnOf(line, thread!);
+    await loses(it);
+    await untilWaits(mira, thread!);
+    await goOnCompany(mira, thread!, company);
+    await untilRun(mira, thread!, "complete");
+    // Its caller stays on the device, so it waits there for its turn.
+    await untilWaits(mira, target);
+    expect(await chosenIn(target)).toEqual([deviceId, "scripted", "bare", null]);
+    const back = await device.dial();
+    (await turnOf(back, target)).say(2, stepOf("Done."));
+    await untilTask(mira, target, { state: "complete", open: false });
+    expect(await resultsIn(mira, target)).toHaveLength(1);
+    expect((await stored(workspaceId)).tasks).toMatchObject([
+      { callerConversationId: target.conversationId, conversationId: thread!.conversationId },
+    ]);
+  });
+
+  it("stay on the device when their caller moves, and report to it there", async () => {
+    const it = await desk();
+    const { mira, workspaceId, deviceId, device, line, company } = it;
+    const { target, threads } = await handedOver(it, ["costs"]);
+    const [thread] = threads;
+    await turnOf(line, thread!);
+    await loses(it);
+    await untilWaits(mira, thread!);
+    await say(mira, target, "And then?");
+    await untilWaits(mira, target);
+    await goOnCompany(mira, target, company);
+    await untilRun(mira, target, "complete");
+    expect(await chosenIn(thread!)).toEqual([deviceId, "scripted", "bare", null]);
+    await untilWaits(mira, thread!);
+    const back = await device.dial();
+    (await turnOf(back, thread!)).say(2, stepOf("They fell."));
+    await untilTask(mira, target, { state: "complete", open: false });
+    await untilRun(mira, target, "complete");
+    expect(await resultsIn(mira, target)).toHaveLength(1);
+    expect(back.heard.filter(({ type }) => type === "begin")).toEqual([]);
+    expect(await usedBy(workspaceId)).not.toEqual([]);
+  });
+
+  it("pause at Disconnect, and their caller still hears what the others found", async () => {
+    const it = await desk();
+    const { mira, workspaceId, deviceId, line, company } = it;
+    const { target, threads } = await handedOver(it, ["May", "June"]);
+    const turns = [await line.begin(), await line.begin()];
+    const first = turns.find(({ begin }) => begin.conversationId === threads[0]?.conversationId);
+    first?.say(2, stepOf("May was cheap."));
+    await untilTask(mira, target, { state: "complete" });
+    await loses(it);
+    await untilWaits(mira, threads[1]!);
+    expect(await resultsIn(mira, target)).toEqual([]);
+    await mira.ask(endpoints.disconnectDevice, { workspaceId, deviceId }, null);
+    await untilTask(mira, target, { state: "waiting", reason: "model_removed" }, 1);
+    await vi.waitFor(
+      async () => {
+        expect(await resultsIn(mira, target)).toMatchObject([{ done: [{}], waiting: [{}] }]);
+      },
+      { timeout: 20_000 },
+    );
+    expect((await untilRun(mira, target, "paused")).run.reason).toBe("model_removed");
+    expect(await usedBy(workspaceId)).toEqual([]);
+    await say(mira, target, "Go on", undefined, company);
+    await untilRun(mira, target, "complete");
+  });
+});
+
+it("does not try a failed plan again from the row of a task", async () => {
+  const it = await desk();
+  const { mira, line } = it;
+  const { target, threads } = await handedOver(it, ["costs", "sales"]);
+  const turns = [await line.begin(), await line.begin()];
+  const of = (place: number) =>
+    turns.find(({ begin }) => begin.conversationId === threads[place]?.conversationId);
+  const refused = { kind: "refused" as const, reason: "extra_usage" as const, resetsAt: null };
+  of(0)?.say(2, { ...refused, isOver: true });
+  await untilTask(mira, target, { state: "waiting", reason: { kind: "plan_failed" } });
+  const key = { ...target, taskId: threads[0]!.taskId };
+  await mira.ask(endpoints.continueTask, key, null);
+  expect((await read(mira, threads[0]!)).run.status).toBe("paused");
+  // In its own thread it does.
+  await untilOffered(mira, target.workspaceId);
+  await say(mira, threads[0]!, null);
+  await turnOf(line, threads[0]!);
+});

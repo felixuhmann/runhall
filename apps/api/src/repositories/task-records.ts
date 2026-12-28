@@ -45,10 +45,11 @@ export function taskRecords(tx: Transaction, workspaceId: string, queue: Queue) 
           thread: {
             select: {
               id: true,
+              device: { select: { name: true } },
               runs: {
                 take: 1,
                 orderBy: { createdAt: "desc" },
-                select: { status: true, draft: true },
+                select: { status: true, draft: true, jobId: true },
               },
             },
           },

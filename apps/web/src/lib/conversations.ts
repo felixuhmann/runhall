@@ -1,4 +1,4 @@
-import { answerIn, isUnderWay } from "@company/shared";
+import { answerIn, isPlanPause, isUnderWay } from "@company/shared";
 import type {
   Change,
   CommandOutcome,
@@ -624,7 +624,7 @@ export function interruptionOf(turn: Turn): { title: string; text: string } | nu
 
 /** Whether another try can cost the person money beyond their plan. */
 export const mayCostAgain = ({ reason }: Run) =>
-  typeof reason === "object" && reason?.kind === "plan_failed" && reason.because === "extra_usage";
+  isPlanPause(reason) && reason.because === "extra_usage";
 
 /** What happens right now, in words that change only when it does. */
 export function activityOf({ status, draft }: Run): string {

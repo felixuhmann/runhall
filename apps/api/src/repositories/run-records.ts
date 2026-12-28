@@ -79,7 +79,7 @@ type RunStatus = Prisma.RunModel["status"];
 /** What people add to a thread, which wakes it for everyone. An agent can write the same. */
 const WAKING = new Set<RunEvent["kind"]>(["question", "message", "note", "continued", "company"]);
 
-const isWaiting = ({ status }: { status: RunStatus }, jobId: string | null) =>
+export const isWaiting = ({ status }: { status: RunStatus }, jobId: string | null) =>
   status === "queued" && jobId === null;
 
 /** What goes on, or could be continued. */
