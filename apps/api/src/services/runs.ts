@@ -218,14 +218,15 @@ async function nextRequest(work: Work): Promise<boolean> {
     return pause(work, "model_failed");
   }
   // A turn under way still has steps to read when its device no longer offers the model. The API
-  // gives a device no other turn on that one.
-  const openOn = onDevice ? work.turns.openOn() : null;
-  const found = openOn
-    ? { ask: openOn }
-    : await findPlace(runtime, reader, workspaceId, thread.model, {
-        personId: agent.forId,
-        privateTo: thread.privateTo,
-      });
+  // gives a device no other turn on that one. Its person can have picked another model since.
+  const openOn = work.turns.openOn();
+  const found =
+    openOn && thread.model && modelKey(openOn.picked) === modelKey(thread.model)
+      ? { ask: openOn }
+      : await findPlace(runtime, reader, workspaceId, thread.model, {
+          personId: agent.forId,
+          privateTo: thread.privateTo,
+        });
   if ("refusal" in found) {
     return pause(work, found.refusal);
   }

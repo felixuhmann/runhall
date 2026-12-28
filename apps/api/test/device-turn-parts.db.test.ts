@@ -434,6 +434,25 @@ describe.concurrent("what ends a turn", () => {
     await expect(untilRun(mira, target, "complete")).resolves.toMatchObject({ model });
   });
 
+  it("goes on with a model that its person picks while the turn on the old one is open", async () => {
+    const { mira, workspaceId, picked, line, ask } = await desk();
+    const target = await ask("Write");
+    const { say: tell } = await line.begin();
+    line.offer(["newer"]);
+    await vi.waitFor(async () => {
+      const { devices } = await mira.ask(endpoints.modelChoices, { workspaceId }, null);
+      expect(JSON.stringify(devices)).toContain("newer");
+    });
+    const model = { ...picked, model: "newer" };
+    await say(mira, target, "Go on", undefined, model);
+    tell(2, stepOf("I look.", search("a")));
+    const { begin, say: tellNext } = await line.begin();
+    expect(begin.model).toBe("newer");
+    expect(JSON.stringify(begin.prompt)).toContain("I look.");
+    tellNext(2, stepOf("Here."));
+    await expect(untilRun(mira, target, "complete")).resolves.toMatchObject({ model });
+  });
+
   it("pauses when the device is disconnected, and goes on with another model", async () => {
     const { mira, workspaceId, agentId, deviceId, picked, line, ask } = await desk();
     const target = await ask("Write");
