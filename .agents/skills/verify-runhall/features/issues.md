@@ -72,6 +72,7 @@ set_property() { # person, property, choice
 - With an order other than By hand, a drop inside the same group does nothing.
 - A long list draws 100 issues and a column 50. Scroll or press `Show more` for the rest.
 - Changing a comment tells nobody, also when it mentions someone new. Whoever it named at first keeps their news, also when their name is taken out.
+- After a lost answer, the same words make one comment and changed words make another one.
 - Of two teammates with one name, the box writes both with their email, and the comment shows only the name.
 - A comment that is not sent stays when the issue goes to Trash, with `Restore FOR-1` above it, as for unsaved words in the text.
 - An address names an issue by its number alone. `Copy link` leaves out the view.
