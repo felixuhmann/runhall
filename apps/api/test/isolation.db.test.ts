@@ -80,6 +80,16 @@ const newIssue = () => ({
   assignment: null,
 });
 
+const newProject = () => ({
+  id: randomUUID(),
+  name: "Salaries",
+  summary: null,
+  leadId: null,
+  status: "backlog" as const,
+  startOn: null,
+  targetOn: null,
+});
+
 /** Valid input for each endpoint that takes any. An endpoint missing here fails its test. */
 const mail = {
   name: "Mail",
@@ -134,6 +144,8 @@ const inputs = (
     ["createLabel", { id: randomUUID(), name: "Taken" }],
     ["renameLabel", { name: "Taken" }],
     ["changeIssue", { property: "priority", from: "none", to: "high" }],
+    ["createProject", newProject()],
+    ["changeProject", { property: "name", from: "Salaries", to: "Taken" }],
     ["createComment", { id: randomUUID(), parentId: null, body: "Taken" }],
     ["editComment", { body: "Taken" }],
     ["followIssue", { following: false }],
@@ -246,6 +258,8 @@ async function world() {
   const label = { id: randomUUID(), name: "Salaries" };
   await owner.ask(endpoints.createLabel, { workspaceId }, label);
   await owner.ask(endpoints.createIssue, { workspaceId }, { ...newIssue(), labelIds: [label.id] });
+  const project = newProject();
+  await owner.ask(endpoints.createProject, { workspaceId }, project);
   const commentId = randomUUID();
   const comment = { id: commentId, parentId: null, body: "Paid?" };
   await owner.ask(endpoints.createComment, { workspaceId, number: "1" }, comment);
@@ -475,6 +489,7 @@ async function world() {
     recordingId,
     number: "1",
     labelId: label.id,
+    projectId: project.id,
     commentId,
   };
 }
@@ -610,6 +625,7 @@ const anyParams = {
   recordingId: randomUUID(),
   number: "1",
   labelId: randomUUID(),
+  projectId: randomUUID(),
   commentId: randomUUID(),
   deviceId: randomUUID(),
 };

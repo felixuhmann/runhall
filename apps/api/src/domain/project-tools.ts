@@ -18,7 +18,7 @@ const described = projectName.extend({
   issues: progress,
   milestones: progress,
 });
-const page = z.object({ title: z.string(), page: z.string() });
+const page = z.object({ id: z.string(), title: z.string() });
 
 export const findProjectsTool = {
   input: z.object({ words: searchInput.shape.query.optional() }),
@@ -38,7 +38,8 @@ export const readProjectTool = {
     home: page.nullable(),
     links: z.array(
       z.union([
-        page.extend({ id: z.string() }),
+        /** `id` is of the link. */
+        page.extend({ pageId: z.string() }),
         z.object({ id: z.string(), title: z.string(), url: z.string() }),
       ]),
     ),
@@ -112,8 +113,9 @@ export function projectsInWords(
       ...milestones.map(
         ({ name, due, issues: own }) => `- **${escaped(name)}** · ${due} · ${done(own)}`,
       ),
-      ...[...(home ? [home] : []), ...links].map((link) =>
-        "url" in link ? `- [${escaped(link.title)}](${link.url})` : `- ${link.page}`,
+      ...(home ? [`- <page:${home.id}>`] : []),
+      ...links.map((link) =>
+        "url" in link ? `- [${escaped(link.title)}](${link.url})` : `- <page:${link.pageId}>`,
       ),
     ].join("\n"),
   ].join("\n\n");

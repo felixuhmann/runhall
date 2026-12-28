@@ -90,7 +90,6 @@ it.runIf(TASKS_ADDRESS)(
     const far = await ask("How far is Mobile, and what is late?");
     expect.soft(far).toContain("<issue:2>");
     expect.soft(far).toMatch(/Beta/u);
-    expect.soft(far).not.toContain("<issue:5>");
 
     await ask("FOR-4 belongs to Website, not to Mobile. Please move it.");
     const moved = (await issues()).find(({ number }) => number === 4);

@@ -49,7 +49,6 @@ function forModel(row: ProjectRow) {
     milestones,
   };
 }
-const linkTo = ({ id, title }: { id: string; title: string }) => ({ title, page: `<page:${id}>` });
 
 /** The project with this ID, or why there is none. */
 async function projectWith({ projects }: WorkspaceRecords, given: string) {
@@ -129,7 +128,7 @@ async function planNew(
       return saved({
         text: `Created the project “${data.name}”.`,
         project: { id, name: data.name },
-        home: home && linkTo(home).page,
+        home,
       });
     },
   };
@@ -353,10 +352,10 @@ export const projectTools = {
               due: dueOn,
               issues: progress,
             })),
-            home: home && linkTo(home),
+            home,
             links: links.map((link) =>
               link.kind === "page"
-                ? { id: link.id, ...linkTo({ id: link.pageId, title: link.title }) }
+                ? { id: link.id, title: link.title, pageId: link.pageId }
                 : { id: link.id, title: link.title, url: link.url },
             ),
           };
