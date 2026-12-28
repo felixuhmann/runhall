@@ -75,6 +75,7 @@ const newIssue = () => ({
   assigneeId: null,
   dueOn: null,
   parent: null,
+  labelIds: [],
 });
 
 /** Valid input for each endpoint that takes any. An endpoint missing here fails its test. */
@@ -125,6 +126,8 @@ const inputs = (
     ["issues", { since: null }],
     ["createIssue", newIssue()],
     ["saveIssueText", { title: "Taken", body: "Taken", baseRevision: 1 }],
+    ["createLabel", { id: randomUUID(), name: "Taken" }],
+    ["renameLabel", { name: "Taken" }],
     ["changeIssue", { property: "priority", from: "none", to: "high" }],
     ["createComment", { id: randomUUID(), parentId: null, body: "Taken" }],
     ["editComment", { body: "Taken" }],
@@ -232,7 +235,9 @@ async function world() {
   await owner.ask(endpoints.removeMember, { workspaceId, userId: removed.id }, null);
   const { id: invitationId } = await invite(owner, workspaceId, newEmail());
   const page = await addPage(owner, workspaceId);
-  await owner.ask(endpoints.createIssue, { workspaceId }, newIssue());
+  const label = { id: randomUUID(), name: "Salaries" };
+  await owner.ask(endpoints.createLabel, { workspaceId }, label);
+  await owner.ask(endpoints.createIssue, { workspaceId }, { ...newIssue(), labelIds: [label.id] });
   const commentId = randomUUID();
   const comment = { id: commentId, parentId: null, body: "Paid?" };
   await owner.ask(endpoints.createComment, { workspaceId, number: "1" }, comment);
@@ -441,6 +446,7 @@ async function world() {
     fileId,
     recordingId,
     number: "1",
+    labelId: label.id,
     commentId,
   };
 }
@@ -565,6 +571,7 @@ const anyParams = {
   fileId: randomUUID(),
   recordingId: randomUUID(),
   number: "1",
+  labelId: randomUUID(),
   commentId: randomUUID(),
 };
 

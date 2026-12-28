@@ -1,11 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 import type { Page, Route } from "@playwright/test";
-import type { z } from "zod";
 import { endpoints } from "../packages/shared/src/index.ts";
-import type { createIssueInput } from "../packages/shared/src/index.ts";
 import {
   actOn,
+  addIssue as seed,
   callApi,
   choose,
   confirm,
@@ -27,31 +26,6 @@ const properties = (page: Page) => page.getByRole("region", { name: "Properties"
 const view = (page: Page, name: string) =>
   page.getByRole("listitem").filter({ has: page.getByRole("link", { name, exact: true }) });
 const saved = (page: Page) => page.getByTitle("Saved", { exact: true });
-
-/** Adds an issue as an agent would. Returns the address of it. */
-async function seed(
-  page: Page,
-  workspace: string,
-  more: Partial<z.input<typeof createIssueInput>>,
-) {
-  const { number } = await callApi(
-    page,
-    endpoints.createIssue,
-    { workspaceId: workspaceIn(workspace) },
-    {
-      id: randomUUID(),
-      title: "Fix the invoice",
-      body: "",
-      status: "todo",
-      priority: "none",
-      assigneeId: null,
-      dueOn: null,
-      parent: null,
-      ...more,
-    },
-  );
-  return `${workspace}/issues/${number}`;
-}
 
 const idOf = async (page: Page) => (await callApi(page, endpoints.me, {}, null)).user.id;
 
@@ -240,7 +214,7 @@ test("a change that is refused says so, wherever its author is by then", async (
   const next = await delayAnswer(ana, "PATCH", "**/issues/1");
   await pick(ana, "Low");
   await next.arrived;
-  await ana.getByRole("link", { name: "Previous issue" }).click();
+  await ana.getByRole("link", { name: "Next issue" }).click();
   await expect(titleOf(ana)).toHaveValue("Second");
   next.release();
   await expect(

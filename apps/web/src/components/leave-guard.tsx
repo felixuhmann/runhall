@@ -1,5 +1,5 @@
 import { LogOut } from "lucide-react";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useId, useSyncExternalStore } from "react";
 import { useBlocker } from "react-router";
 import {
   AlertDialog,
@@ -11,52 +11,63 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { guardLeaving } from "@/lib/leaving";
+import {
+  askToLeave,
+  dropGuard,
+  guardDraft,
+  isUnsaved,
+  questionFor,
+  saveLast,
+  subscribe,
+} from "@/lib/leaving";
 import type { Draft } from "@/lib/leaving";
 
 /**
- * Keeps an unsaved draft from getting lost on links, Back, signing out and closing the window. It
- * saves the draft first, and asks when that fails.
+ * Keeps what any `LeaveGuard` holds from getting lost on links, Back and closing the window. The app
+ * has it once above all screens, because React Router asks only one blocker.
  */
-export function LeaveGuard({ draft }: { draft: Draft }) {
-  const [isAsked, setIsAsked] = useState(false);
-  const leave = useRef<() => void>(null);
+export function LeaveBlocker() {
   const { state, proceed, reset } = useBlocker(
     ({ currentLocation: from, nextLocation: to }) =>
-      from.pathname + from.search !== to.pathname + to.search && draft.isUnsaved(),
-  );
-  const saveOrAsk = useEffectEvent(async (next: () => void) => {
-    leave.current = next;
-    if (await draft.flush()) {
-      next();
-    } else {
-      setIsAsked(true);
-    }
-  });
-  useEffect(
-    () =>
-      guardLeaving(
-        (next) => void saveOrAsk(next),
-        () => draft.saveLast(),
-        () => draft.unsavedText(),
-      ),
-    [draft],
+      from.pathname + from.search !== to.pathname + to.search && isUnsaved(),
   );
   useEffect(() => {
     if (state === "blocked") {
-      // It asks only after a save that failed.
-      // oxlint-disable-next-line react/set-state-in-effect
-      void saveOrAsk(proceed);
+      askToLeave(proceed, reset);
     }
-  }, [state, proceed]);
+  }, [state, proceed, reset]);
+  useEffect(() => {
+    const warn = (event: BeforeUnloadEvent) => {
+      if (!saveLast()) {
+        event.preventDefault();
+      }
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => {
+      window.removeEventListener("beforeunload", warn);
+    };
+  }, []);
+  return null;
+}
+
+/**
+ * Names a draft that must not get lost. Leaving saves every draft on the screen first, and asks when
+ * that fails for one of them. Place it inside the dialog whose words it holds.
+ */
+export function LeaveGuard({ draft }: { draft: Draft | undefined }) {
+  const id = useId();
+  const question = useSyncExternalStore(subscribe, () => questionFor(id));
+  useEffect(() => {
+    guardDraft(id, draft);
+  }, [id, draft]);
+  useEffect(
+    () => () => {
+      dropGuard(id);
+    },
+    [id],
+  );
   return (
-    <AlertDialog
-      open={isAsked}
-      onOpenChange={() => {
-        setIsAsked(false);
-        reset?.();
-      }}
-    >
+    <AlertDialog open={question !== null} onOpenChange={() => question?.stay()}>
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>Leave without saving?</AlertDialogTitle>
@@ -66,13 +77,7 @@ export function LeaveGuard({ draft }: { draft: Draft }) {
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Keep editing</AlertDialogCancel>
-          <Button
-            variant="destructive"
-            onClick={() => {
-              setIsAsked(false);
-              leave.current?.();
-            }}
-          >
+          <Button variant="destructive" onClick={() => question?.leave()}>
             <LogOut aria-hidden data-icon="inline-start" />
             Leave without saving
           </Button>

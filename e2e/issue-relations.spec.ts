@@ -4,7 +4,7 @@ import type { Page } from "@playwright/test";
 import type { z } from "zod";
 import { endpoints } from "../packages/shared/src/index.ts";
 import type { changeIssueInput, createIssueInput } from "../packages/shared/src/index.ts";
-import { callApi, choose, heading, test, workspaceIn } from "./person.ts";
+import { addIssue, callApi, choose, heading, test, workspaceIn } from "./person.ts";
 
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const region = (page: Page, name: string) =>
@@ -20,21 +20,7 @@ async function seed(
   ...issues: Array<{ title: string } & Partial<z.input<typeof createIssueInput>>>
 ) {
   for (const issue of issues) {
-    await callApi(
-      page,
-      endpoints.createIssue,
-      { workspaceId: workspaceIn(workspace) },
-      {
-        id: randomUUID(),
-        body: "",
-        status: "todo",
-        priority: "none",
-        assigneeId: null,
-        dueOn: null,
-        parent: null,
-        ...issue,
-      },
-    );
+    await addIssue(page, workspace, issue);
   }
 }
 
@@ -252,10 +238,7 @@ test("a row keeps its marks on a phone, and long titles push nothing out of sigh
   await expect(remove).toBeInViewport({ ratio: 1 });
 });
 
-// The router hears only one LeaveGuard, so that of the dialog hides that of the issue. Step 2 repairs
-// this for all dialogs, and this runs once both steps are joined.
-// oxlint-disable-next-line playwright/no-skipped-test
-test.skip("one question before leaving covers the text and a sub-issue that is open", async ({
+test("one question before leaving covers the text and a sub-issue that is open", async ({
   solo: { page, workspace },
 }) => {
   await seed(page, workspace, { title: "Invoice" });
@@ -360,4 +343,116 @@ test("a long parent leaves room, and a closed picker says nothing", async ({
   await pick(page, "FOR-1");
   await expect(headings).toHaveText(["Related", ...names]);
   await expect(button(page, "Add relation")).toBeFocused();
+});
+
+test("rows and cards keep their marks whatever the filter hides", async ({
+  solo: { page, workspace },
+}) => {
+  await seed(
+    page,
+    workspace,
+    { title: "Invoice", priority: "high" },
+    { title: "Find the error", parent: 1, status: "done" },
+    { title: "Send it again", parent: 1 },
+    { title: "Ask the bank", status: "backlog" },
+  );
+  await change(page, workspace, 4, {
+    property: "relation",
+    side: "blocks",
+    other: 1,
+    added: true,
+    status: "backlog",
+  });
+  for (const layout of ["list", "board"]) {
+    await page.goto(`${workspace}/issues?priority=high&layout=${layout}`);
+    const shown = page.getByRole("main").getByRole("link", { name: /FOR-\d/u });
+    await expect(shown).toHaveCount(1);
+    await expect(shown).toHaveAccessibleName(/1 of 2 sub-issues done Blocked by FOR-4/u);
+  }
+});
+
+test("a card and a selection that leave Duplicate lose their originals", async ({
+  solo: { page, workspace },
+}) => {
+  const titles = ["Total is wrong", "Wrong total", "Total wrong again", "Total too high"];
+  await seed(page, workspace, ...titles.map((title) => ({ title })));
+  for (const number of [2, 3, 4]) {
+    await change(page, workspace, number, {
+      property: "relation",
+      side: "duplicate_of",
+      other: 1,
+      added: true,
+      status: "todo",
+    });
+  }
+  const originals = async (number: number) => {
+    const target = { workspaceId: workspaceIn(workspace), number: String(number) };
+    const { status, pointsTo } = await callApi(page, endpoints.issue, target, null);
+    return [status, pointsTo.map((other) => other.number)];
+  };
+  const card = (key: string) =>
+    page
+      .getByRole("main")
+      .getByRole("listitem")
+      .filter({ has: page.getByText(key, { exact: true }) });
+  await page.setViewportSize({ width: 2200, height: 900 });
+  await page.goto(`${workspace}/issues?view=all&layout=board&order=manual`);
+  const duplicates = region(page, "Duplicate").getByRole("listitem");
+  await expect(duplicates).toHaveCount(3);
+  await card("FOR-2").dragTo(region(page, "In review"));
+  await expect(region(page, "In review").getByRole("listitem")).toHaveCount(1);
+  expect(await originals(2)).toEqual(["in_review", []]);
+
+  for (const key of ["FOR-3", "FOR-4"]) {
+    await page.getByRole("checkbox", { name: `Select ${key}` }).check();
+  }
+  await page
+    .getByRole("group", { name: "Selection" })
+    .getByRole("button", { name: "Status", exact: true })
+    .click();
+  await page.getByRole("option", { name: "To do" }).click();
+  await expect(duplicates).toHaveCount(0);
+  expect(await originals(3)).toEqual(["todo", []]);
+  expect(await originals(4)).toEqual(["todo", []]);
+
+  // Dropped on Duplicate it closes without an original, as with the status.
+  await card("FOR-1").dragTo(region(page, "Duplicate"));
+  await expect(duplicates).toHaveCount(1);
+  expect(await originals(1)).toEqual(["duplicate", []]);
+});
+
+test("a sub-issue starts with labels, and C adds an ordinary issue", async ({
+  team: { mira, ana, workspace },
+}) => {
+  await seed(mira, workspace, { title: "Invoice", priority: "high" });
+  const workspaceId = workspaceIn(workspace);
+  await callApi(mira, endpoints.createLabel, { workspaceId }, { id: randomUUID(), name: "Bug" });
+  await mira.goto(workspace + "/issues/1");
+  await button(mira, "Add sub-issue").click();
+  const dialog = mira.getByRole("dialog", { name: "New sub-issue of FOR-1" });
+  await dialog.getByLabel("Title").fill("Find the error");
+  await dialog.getByRole("button", { name: "Labels: No label" }).click();
+  await mira.getByRole("option", { name: "Bug" }).click();
+  await mira.keyboard.press("Escape");
+  await dialog.getByRole("button", { name: "Create issue" }).click();
+  await region(mira, "Sub-issues").getByRole("link", { name: "Find the error" }).click();
+  await expect(button(mira, "Labels: Bug")).toBeVisible();
+  await expect(button(mira, "Parent: FOR-1 Invoice")).toBeVisible();
+
+  await mira.getByRole("heading", { name: "Activity" }).click();
+  await mira.keyboard.press("c");
+  const plain = mira.getByRole("dialog", { name: "New issue", exact: true });
+  await plain.getByLabel("Title").fill("Buy stamps");
+  // What someone writes here stays too when the issue behind it goes.
+  const isGone = mira.waitForResponse(
+    (response) => response.url().endsWith("/issues/2") && response.status() === 404,
+  );
+  await callApi(ana, endpoints.trashIssue, { workspaceId, number: "2" }, null);
+  await isGone;
+  await expect(plain.getByLabel("Title")).toHaveValue("Buy stamps");
+  await plain.getByRole("button", { name: "Create issue" }).click();
+  await expect(mira.getByText("FOR-3 created")).toBeVisible();
+  await expect(heading(mira, "FOR-2 is in Trash")).toBeVisible();
+  await mira.goto(workspace + "/issues/3");
+  await expect(button(mira, "Parent: No parent")).toBeVisible();
 });

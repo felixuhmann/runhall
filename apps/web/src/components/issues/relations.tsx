@@ -1,5 +1,5 @@
 import { issueKey } from "@company/shared";
-import type { ChangeIssueInput, Issue, IssueStatus, RelationSide } from "@company/shared";
+import type { Issue, IssueStatus, RelationSide } from "@company/shared";
 import { Ban, CircleEqual, Hand, Link2, Plus, X } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useRef, useState } from "react";
@@ -16,8 +16,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useIssueEdit } from "@/hooks/use-issue-edit";
 import { useShell } from "@/hooks/use-shell";
-import { issuePath } from "@/lib/issues";
-import type { View } from "@/lib/issues";
+import { issuePath, useIssueAddress } from "@/lib/issues";
 
 type Side =
   | { side: RelationSide; name: string; icon: LucideIcon }
@@ -32,8 +31,9 @@ const SIDES: Array<Side> = [
 ];
 
 /** What other issues are to this one, beside its parent and its sub-issues. */
-export function Relations({ issue, view }: { issue: Issue; view: View }) {
+export function Relations({ issue }: { issue: Issue }) {
   const { workspace } = useShell();
+  const [address] = useIssueAddress();
   /** What the person is choosing an issue for, and the status they saw when they began. */
   const [picking, setPicking] = useState<{
     side: RelationSide;
@@ -41,9 +41,15 @@ export function Relations({ issue, view }: { issue: Issue; view: View }) {
     status: IssueStatus;
   } | null>(null);
   const addButton = useRef<HTMLButtonElement>(null);
-  const { send, sent, refusal, forget } = useIssueEdit(issue, (input: ChangeIssueInput) => input);
+  const { send, isPending, refusal, forget } = useIssueEdit(issue);
   const othersAt = (wanted: Side["side"]) =>
     issue.relations.flatMap(({ side, issue: other }) => (side === wanted ? [other] : []));
+  const remove = async (side: RelationSide, other: number) => {
+    const { status } = issue;
+    if (await send({ property: "relation", side, other, added: false, status })) {
+      addButton.current?.focus();
+    }
+  };
   const isDuplicate = issue.pointsTo.some(({ kind }) => kind === "duplicate");
   return (
     <section aria-label="Relations" className="mt-6 grid content-start gap-4 text-sm">
@@ -58,7 +64,7 @@ export function Relations({ issue, view }: { issue: Issue; view: View }) {
                 return (
                   <li key={id} className="flex min-h-8 items-center gap-1">
                     <Link
-                      to={issuePath(workspace.id, number, view)}
+                      to={issuePath(workspace.id, number, address)}
                       title={title}
                       className="flex min-w-0 flex-1 items-center gap-2 rounded-md outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
                     >
@@ -70,18 +76,9 @@ export function Relations({ issue, view }: { issue: Issue; view: View }) {
                         size="icon-sm"
                         aria-label={`Remove ${key} from ${name}`}
                         title="Remove"
-                        disabled={sent !== null}
+                        disabled={isPending}
                         onClick={() => {
-                          send(
-                            {
-                              property: "relation",
-                              side,
-                              other: number,
-                              added: false,
-                              status: issue.status,
-                            },
-                            { onSuccess: () => addButton.current?.focus() },
-                          );
+                          void remove(side, number);
                         }}
                       >
                         <X aria-hidden />
@@ -107,7 +104,7 @@ export function Relations({ issue, view }: { issue: Issue; view: View }) {
               <PendingButton
                 ref={addButton}
                 icon={Plus}
-                pending={sent !== null}
+                pending={isPending}
                 variant="ghost"
                 size="sm"
                 className="-ml-2.5"
@@ -145,7 +142,7 @@ export function Relations({ issue, view }: { issue: Issue; view: View }) {
           onPick={(other) => {
             if (other !== null) {
               const { side, status } = picking;
-              send({ property: "relation", side, other, added: true, status });
+              void send({ property: "relation", side, other, added: true, status });
             }
           }}
           onClose={() => {

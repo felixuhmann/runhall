@@ -1,21 +1,17 @@
-import { endpoints, issueKey } from "@company/shared";
+import { issueKey } from "@company/shared";
 import type { ChangeIssueInput, Issue } from "@company/shared";
-import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { useShell } from "@/hooks/use-shell";
-import { call } from "@/lib/api";
-import { describeRefusal } from "@/lib/issues";
-import { issueQuery, useIssueChange } from "@/lib/queries";
+import { useIssueEdits } from "@/lib/queries";
 
 /**
- * Changes one property or relation at once. `refusal` says why that did not work, or a notice does
- * when its author is on another screen by then. It never sends a choice again by itself.
+ * Changes one property or relation of the issue on the screen. `refusal` says why that did not work,
+ * or a notice does when its author is on another screen by then.
  */
-export function useIssueEdit<Input>(issue: Issue, change: (input: Input) => ChangeIssueInput) {
+export function useIssueEdit(issue: Issue) {
   const { workspace } = useShell();
-  const target = { workspaceId: workspace.id, number: String(issue.number) };
-  const client = useQueryClient();
+  const { mutateAsync, reset, isPending, data: refused } = useIssueEdits(workspace).edits;
   const isShown = useRef(false);
   useEffect(() => {
     isShown.current = true;
@@ -23,25 +19,17 @@ export function useIssueEdit<Input>(issue: Issue, change: (input: Input) => Chan
       isShown.current = false;
     };
   }, []);
-  const describe = (problem: Error, input: Input, { activity }: Issue) =>
-    describeRefusal(problem, change(input), activity, workspace.issuePrefix);
-  const { mutate, reset, variables, isPending, error } = useIssueChange(
-    workspace.id,
-    issue.number,
-    (input: Input) => call(endpoints.changeIssue, target, change(input)),
-    (problem, input) => {
-      if (!isShown.current) {
-        const now = client.getQueryData(issueQuery(workspace.id, target.number).queryKey) ?? issue;
-        const key = issueKey(workspace.issuePrefix, issue.number);
-        toast.error(`${key}: ${describe(problem, input, now)}`);
-      }
-    },
-  );
   return {
-    send: mutate,
-    /** What is on its way. */
-    sent: isPending ? variables : null,
-    refusal: error ? describe(error, variables, issue) : null,
+    /** Resolves to whether it is saved. */
+    send: async (input: ChangeIssueInput) => {
+      const [late] = await mutateAsync([{ issue, input }]);
+      if (late && !isShown.current) {
+        toast.error(`${issueKey(workspace.issuePrefix, issue.number)}: ${late.reason}`);
+      }
+      return !late;
+    },
+    isPending,
+    refusal: refused?.[0]?.reason ?? null,
     forget: () => {
       if (!isPending) {
         reset();

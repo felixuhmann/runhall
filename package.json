@@ -16,7 +16,8 @@
     "test:crashes": "FULL_CRASH_TEST=1 node --env-file-if-exists=.env node_modules/vite-plus/bin/vp test run --config vitest.db.config.ts crashes.db --reporter=default --no-file-parallelism",
     "test:computer": "node --env-file-if-exists=.env node_modules/vite-plus/bin/vp test run --config vitest.computer.config.ts",
     "verify": "pnpm run catalog && pnpm run check && pnpm run test:rules",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test --project=journeys",
+    "test:speed": "playwright test --project=speed"
   },
   "devDependencies": {
     "@cloudflare/oxlint-config": "0.4.0",

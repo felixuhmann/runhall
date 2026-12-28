@@ -35,6 +35,8 @@ const toSummary = ({
   dueOn,
   parent,
   pointsTo,
+  labelIds,
+  position,
 }: SummaryRow): IssueSummary => ({
   id,
   number,
@@ -45,6 +47,8 @@ const toSummary = ({
   dueOn,
   parent,
   pointsTo,
+  labelIds,
+  position,
 });
 
 const describe = async ({ records }: Entry, row: IssueRow): Promise<Issue> => ({
@@ -55,6 +59,7 @@ const describe = async ({ records }: Entry, row: IssueRow): Promise<Issue> => ({
     by: { name: row.savedBy, face: row.savedByFace },
     at: row.savedAt.toISOString(),
   },
+  labels: await records.labels.all(),
   activity: await records.issues.activity(row.id),
   relations: await records.issues.relations(row.number),
   news: row.news,
@@ -81,6 +86,14 @@ async function checkAssignee(records: WorkspaceRecords, userId: string | null) {
   }
 }
 
+/** Needs either workspace lock, so that no label chosen here can be deleted in between. */
+async function checkLabels(records: WorkspaceRecords, ids: Array<string>) {
+  const known = new Set((await records.labels.all()).map(({ id }) => id));
+  if (!ids.every((id) => known.has(id))) {
+    throw new Problem("invalid");
+  }
+}
+
 export function listIssues(
   { database }: Runtime,
   actor: Actor,
@@ -97,6 +110,7 @@ export function listIssues(
         all: since === null,
         issues: rows.filter(({ trashedAt }) => !trashedAt).map(toSummary),
         gone: rows.filter(({ trashedAt }) => trashedAt).map(({ id }) => id),
+        labels: await records.labels.all(),
       };
     },
   );
@@ -128,10 +142,12 @@ export function createIssue(
       return describe(entry, known);
     }
     await checkAssignee(entry.records, input.assigneeId);
+    const labelIds = [...new Set(input.labelIds)];
+    await checkLabels(entry.records, labelIds);
     if (input.parent !== null) {
       await checkOther(entry.records, input.parent);
     }
-    const number = await issues.create(actor.id, input);
+    const number = await issues.create(actor.id, { ...input, labelIds });
     await comments.follow(input.id, [actor.id], 0);
     if (input.assigneeId !== null && input.assigneeId !== actor.id) {
       await recordChange(entry.records, actor, input.id, {
@@ -256,7 +272,7 @@ async function recordChange(
   { issues, comments }: WorkspaceRecords,
   actor: Actor,
   issueId: string,
-  { property, from, to }: ValueChange,
+  { property, from, to }: Exclude<ValueChange, { property: "label" | "position" }>,
 ) {
   const event = { kind: property, detail: { from, to } };
   const assigneeId = property === "assignee" ? to : null;
@@ -287,6 +303,19 @@ async function applyChange(
   row: IssueRow,
   input: ValueChange,
 ) {
+  if (input.property === "position") {
+    if (input.change) {
+      await applyChange(records, actor, row, input.change);
+    }
+    if (row.position !== input.to) {
+      await records.issues.change(row.id, { position: input.to });
+    }
+    return;
+  }
+  if (input.property === "label") {
+    await changeLabel(records, actor, row, input);
+    return;
+  }
   const { property, from, to } = input;
   const column = COLUMNS[property];
   if (row[column] === to) {
@@ -307,6 +336,44 @@ async function applyChange(
   if (property === "status" && original !== undefined) {
     await saveRelation(records, actor, relationAt(row.number, "duplicate_of", original), false);
   }
+}
+
+/** Puts `to` in the place of `from` and leaves all other labels alone. */
+async function changeLabel(
+  records: WorkspaceRecords,
+  actor: Actor,
+  { id: issueId, labelIds }: IssueRow,
+  { from, to }: { from: string | null; to: string | null },
+) {
+  const isOff = from === null || !labelIds.includes(from);
+  const isOn = to === null || labelIds.includes(to);
+  if (from === to || (isOff && isOn)) {
+    return;
+  }
+  if (from !== null && isOff) {
+    throw new Problem("changed_elsewhere");
+  }
+  const all = await records.labels.all();
+  const removed = all.find(({ id }) => id === from);
+  const added = all.find(({ id }) => id === to);
+  if (!isOn && !added) {
+    throw new Problem("invalid");
+  }
+  if (removed) {
+    await records.labels.takeOff(issueId, removed.id);
+    await records.issues.record(actor.id, issueId, {
+      kind: "label",
+      detail: { label: removed, added: false },
+    });
+  }
+  if (added && !isOn) {
+    await records.labels.putOn(issueId, added.id);
+    await records.issues.record(actor.id, issueId, {
+      kind: "label",
+      detail: { label: added, added: true },
+    });
+  }
+  await records.issues.touch([issueId]);
 }
 
 /** As `applyChange`, for what stands between two issues. Needs the workspace alone. */

@@ -4,6 +4,7 @@ import type { Page } from "@playwright/test";
 import { endpoints } from "../packages/shared/src/index.ts";
 import {
   addAgent,
+  addIssue,
   callApi,
   choose,
   confirm,
@@ -35,26 +36,11 @@ const width = (page: Page) => page.evaluate(() => document.documentElement.scrol
 
 /** Adds an issue and tells how to reach it. */
 async function seed(page: Page, workspace: string, title = "Fix the invoice") {
-  const workspaceId = workspaceIn(workspace);
-  const { number } = await callApi(
-    page,
-    endpoints.createIssue,
-    { workspaceId },
-    {
-      id: randomUUID(),
-      title,
-      body: "",
-      status: "todo",
-      priority: "none",
-      assigneeId: null,
-      dueOn: null,
-      parent: null,
-    },
-  );
-  const target = { workspaceId, number: String(number) };
+  const path = await addIssue(page, workspace, { title });
+  const target = { workspaceId: workspaceIn(workspace), number: path.split("/").at(-1) ?? "" };
   return {
     target,
-    path: `${workspace}/issues/${number}`,
+    path,
     /** Adds a comment and returns its ID. */
     say: async (who: Page, body: string) => {
       const id = randomUUID();
@@ -207,6 +193,109 @@ test("words that are not sent survive errors, other people and Trash", async ({
   await expect(reply).toHaveValue("The second one.");
   await button(ana, "Cancel").click();
   await expect(heading(ana, "FOR-1 is in Trash")).toBeVisible();
+});
+
+test("going to another issue asks first while a comment is not sent", async ({
+  solo: { page, workspace },
+}) => {
+  await seed(page, workspace);
+  await addIssue(page, workspace, { title: "Another one" });
+  const { path } = await seed(page, workspace, "The last one");
+  await page.goto(path.replace(/3$/u, "2"));
+  const asked = page.getByRole("alertdialog");
+  await box(page).fill("Which total is right?");
+  for (const leave of [
+    () => page.getByRole("link", { name: "Previous issue" }).click(),
+    () => page.getByRole("link", { name: "Next issue" }).click(),
+    () => page.keyboard.press("j"),
+    () => page.keyboard.press("k"),
+  ]) {
+    await box(page).blur();
+    await leave();
+    await expect(asked).toBeVisible();
+    await button(page, "Keep editing").click();
+    await expect(asked).toHaveCount(0);
+    await expect(heading(page, "FOR-2")).toBeVisible();
+    await expect(box(page)).toHaveValue("Which total is right?");
+  }
+  await box(page).blur();
+  await page.keyboard.press("j");
+  await button(page, "Leave without saving").click();
+  await expect(heading(page, "FOR-1")).toBeVisible();
+  await expect(box(page)).toHaveValue("");
+  // Nothing is left to ask about.
+  await page.keyboard.press("k");
+  await expect(heading(page, "FOR-2")).toBeVisible();
+  await expect(box(page)).toHaveValue("");
+});
+
+test("a dialog in front does not hide what is unsaved behind it", async ({
+  solo: { page, workspace },
+}) => {
+  const { path, say } = await seed(page, workspace);
+  await say(page, "Which total is right?");
+  await page.goto(`${workspace}/issues`);
+  await page.getByRole("link", { name: /Fix the invoice/u }).click();
+  await expect(heading(page, "FOR-1")).toBeVisible();
+  const [asked, dialog] = [page.getByRole("alertdialog"), page.getByRole("dialog")];
+  const title = dialog.getByLabel("Title");
+  const text = page.locator("main").getByLabel("Text", { exact: true });
+  const reply = page.locator("main").getByLabel("Reply to Mira Klein", { exact: true });
+  const words = page.locator("main").getByLabel("Comment", { exact: true });
+  const back = () => page.goBack();
+  // Nobody can reach a link behind a dialog, but the app can follow one.
+  const link = () => page.locator(`a[href="${workspace}/inbox"]`).first().dispatchEvent("click");
+  const open = async () => {
+    await page.locator("body").press("c");
+    await expect(title).toBeFocused();
+  };
+  const expectQuestion = async () => {
+    for (const leave of [back, link]) {
+      await leave();
+      await expect(asked).toBeVisible();
+      await button(page, "Keep editing").click();
+      await expect(asked).toHaveCount(0);
+      await expect(dialog).toBeVisible();
+      expect(page.url()).toContain(path);
+    }
+  };
+
+  await words.fill("The first one?");
+  await words.blur();
+  await open();
+  await expectQuestion();
+  // Closing it asks only about its own words.
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(words).toHaveValue("The first one?");
+
+  await words.fill("");
+  await button(page, "Reply").click();
+  await reply.fill("The second one.");
+  await reply.blur();
+  await open();
+  await expectQuestion();
+  await title.fill("Ask the bank");
+  await expectQuestion();
+  await page.keyboard.press("Escape");
+  await expect(asked).toBeVisible();
+  await button(page, "Leave without saving").click();
+  await expect(dialog).toHaveCount(0);
+  await expect(reply).toHaveValue("The second one.");
+  await button(page, "Cancel").click();
+
+  // A text saves itself, and only when that fails there is something to ask.
+  await page.route("**/issues/1/text", (route) => route.abort());
+  await text.fill("The total is wrong.");
+  await text.blur();
+  await open();
+  await expectQuestion();
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await back();
+  await expect(heading(page, "Active")).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  await page.goto(path);
+  await expect(text).toHaveText("The total is wrong.");
 });
 
 test("changed words are another comment, also after a lost answer", async ({

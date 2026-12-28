@@ -1,11 +1,16 @@
 # Issues
 
-An issue is one piece of work, such as `FOR-12`. Everyone in the workspace sees and changes every issue. It has a title, a text, a status, a priority, an assignee and a due day, and it shows what happened to it.
+An issue is one piece of work, such as `FOR-12`. Everyone in the workspace sees and changes every issue. It has a title, a text, a status, a priority, an assignee, a due day and labels, and it shows what happened to it.
 
 ## Sub-features
 
 - `create` adds an issue from a dialog. `Create another` keeps the dialog and its choices. `Open` in the notice keeps the list it was added in, if it is there.
-- `views` are My issues, Active, Backlog and All, each with its count and grouped by status.
+- `views` are My issues, Active, Backlog and All, each with its count.
+- `shown` is a list or a board, filtered, grouped by status, priority, assignee or label and ordered by priority, by hand, by the newest or by the due day. The address keeps all of it.
+- `labels` are the same for the whole workspace. Anyone creates, renames and deletes them.
+- `move` drags a row or a card to another group, and with the order By hand to a place in it. The menu of the issue does the same.
+- `several` changes all selected issues at once. Only those that someone else was faster with stay selected, and a notice names what happened to each.
+- `keys` are `C` `J` `K` `X` `S` `P` `A` `L` `I` `F` `V` and Escape in a list, and `C` `J` `K` `S` `P` `A` `L` `I` on an issue.
 - `properties` apply at once, each alone. When someone else was faster, nothing is saved and the screen says who set what, or a notice does when the person went on to another issue.
 - `text` saves by itself, as on a [page](pages.md). Unsaved words stay when someone else saves or moves the issue to Trash.
 - `activity` lists every change with its author and time.
@@ -22,7 +27,9 @@ An issue is one piece of work, such as `FOR-12`. Everyone in the workspace sees 
 ## How to get to it (user POV)
 
 - Choose `Issues` in the sidebar, then a view. `Trash` is at the bottom.
-- `New issue` is at the top. `+` beside a status adds one with that status.
+- `New issue` is at the top. `+` beside a group adds one with its value.
+- `Filter`, `Group`, `Order` and `List` or `Board` stand above the issues. On a phone they are icons.
+- Point at an issue for its checkbox and its `…` menu. On a touch screen both always show.
 - Choose a row to open an issue. The properties stand on its right, and on a narrow screen between the text and the activity.
 - `Add sub-issue` stands below the text, and becomes `+` once there is one. `Parent` is the last property.
 - `Add relation` stands below the properties. `✕` beside an issue removes it from there.
@@ -48,6 +55,10 @@ set_property() { # person, property, choice
 - **Second view.** Run `app as ana goto "$WORK/issues/1"`. `app see ana "Mira Klein created this issue"` finds the activity.
 - **Change.** Run `app as mira goto "$WORK/issues/1"` and `set_property mira Status "In progress"`. `app see ana "Mira Klein moved it from To do to In progress"` finds it within 5 seconds, without a reload.
 - **Same property.** Open the menu as Ana with `app as ana click "getByRole('button', { name: /^Priority: / })"`. Run `set_property mira Priority High`, then `app as ana click "getByRole('menuitemradio', { name: 'Low', exact: true })"`. `app see ana "Mira Klein set priority to High. Your change was not saved."` finds the refusal, and the priority is High for both.
+- **Label.** Run `app as mira click "getByRole('button', { name: /^Labels: / })"`, `app as mira fill "getByPlaceholder('Find or create a label…')" "Bug"` and `app as mira click "getByRole('option', { name: 'Create label “Bug”' })"`. `app see ana "Mira Klein added the label Bug"` finds it. Close the menu with `app as mira press Escape`.
+- **Board.** Run `app as ana goto "$WORK/issues?view=all&group=status&layout=board&priority=high"`. `app see ana "Priority: High"` finds the filter. Run `app as ana reload`. The board still shows only FOR-1, in `In progress`.
+- **Move.** Run `choose ana "Actions for FOR-1" "Status…"`, `app as ana fill "getByRole('combobox')" "In review"` and `app as ana press Enter`. `app see mira "Ana Rivera moved it from In progress to In review"` finds it. Drag the card back with `app as ana drag "getByRole('main').getByRole('listitem').filter({ hasText: 'FOR-1' })" "getByRole('region', { name: 'In progress' })"`.
+- **Keys.** Run `app as ana press j`, `app as ana press x` and `app see ana "1 selected"`. Run `app as ana press Escape`, `app as ana press v` for the list and `app as ana press v` for the board.
 - **Write.** Run `app as mira fill "getByRole('textbox', { name: 'Text', exact: true })" "The total is wrong."` and `app as mira press ControlOrMeta+s`. `app see ana "The total is wrong."` finds it.
 - **Mention.** Run `app as mira click "getByRole('textbox', { name: 'Comment', exact: true })"`, `app as mira type "Can you look, @an"` and `app see mira "$ANA"`. Then `app as mira press Enter`, `app as mira type "today?"` and `app as mira press ControlOrMeta+Enter`. `app see ana "today?"` finds it in the issue. The [inbox](inbox.md) of Ana has it only while she looks at something else.
 - **Reply, change, delete.** Run `app as ana click "getByRole('button', { name: 'Reply', exact: true })"`, `app as ana type "Yes."` and `app as ana press ControlOrMeta+Enter`. Run `choose mira "Actions for your comment" Delete` and `confirm mira "Delete comment"`. `app see ana "Comment deleted"` finds the place, with her reply below it. `choose ana "Actions for your comment" Edit`, other words and `Save` show `Edited` to Mira.
@@ -63,6 +74,11 @@ set_property() { # person, property, choice
 
 ## Gotchas
 
+- An issue with two labels stands in both groups and counts once in `3 of 11`. With several labels it cannot be dragged to `No label`.
+- An issue that leaves the list, such as by a filter, is no longer selected, also when it comes back.
+- A label that someone deletes goes from a new issue that is still being written.
+- With an order other than By hand, a drop inside the same group does nothing.
+- A long list draws 100 issues and a column 50. Scroll or press `Show more` for the rest.
 - Changing a comment tells nobody, also when it mentions someone new. Whoever it named at first keeps their news, also when their name is taken out.
 - After a lost answer, the same words make one comment and changed words make another one.
 - Of two teammates with one name, the box writes both with their email, and the comment shows only the name.

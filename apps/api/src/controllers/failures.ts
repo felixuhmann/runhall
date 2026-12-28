@@ -14,6 +14,7 @@ const statuses = {
   seats_full: 409,
   role_exists: 409,
   role_held: 409,
+  label_exists: 409,
   not_a_reader: 409,
   still_working: 409,
   request_open: 409,

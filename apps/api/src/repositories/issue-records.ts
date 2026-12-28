@@ -20,6 +20,8 @@ interface Text {
 }
 
 interface SummaryRow extends Omit<Properties, "assigneeId"> {
+  labelIds: Array<string>;
+  position: string | null;
   id: string;
   number: number;
   title: string;
@@ -52,7 +54,7 @@ const short = Prisma.sql`
   ) END AS "assignee"`;
 // The day is read as text, because a `Date` would be a moment in some time zone.
 const summary = Prisma.sql`${short}, i."priority"::text AS "priority",
-  to_char(i."due_on", 'YYYY-MM-DD') AS "dueOn", i."trashed_at" AS "trashedAt", (
+  to_char(i."due_on", 'YYYY-MM-DD') AS "dueOn", i."trashed_at" AS "trashedAt", i."position", (
     SELECT e."target" FROM "issue_relation" e
     WHERE e."workspace_id" = i."workspace_id" AND e."source" = i."number" AND e."kind" = 'parent'
   ) AS "parent", (
@@ -60,7 +62,10 @@ const summary = Prisma.sql`${short}, i."priority"::text AS "priority",
       json_agg(json_build_object('kind', e."kind", 'number', e."target") ORDER BY e."kind", e."target"), '[]'
     ) FROM "issue_relation" e
     WHERE e."workspace_id" = i."workspace_id" AND e."source" = i."number" AND e."kind" <> 'parent'
-  ) AS "pointsTo"`;
+  ) AS "pointsTo", ARRAY(
+    SELECT il."label_id"::text FROM "issue_label" il
+    WHERE il."workspace_id" = i."workspace_id" AND il."issue_id" = i."id" ORDER BY 1
+  ) AS "labelIds"`;
 const current = Prisma.sql`
   "issue" i
   JOIN "issue_revision" r
@@ -148,7 +153,16 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
     /** Needs the lock on the counter. Gives the issue the next number. */
     create: async (
       authorId: string,
-      { id, title, body, status, priority, assigneeId, dueOn }: { id: string } & Text & Properties,
+      {
+        id,
+        title,
+        body,
+        status,
+        priority,
+        assigneeId,
+        dueOn,
+        labelIds,
+      }: { id: string; labelIds: Array<string> } & Text & Properties,
     ) => {
       const { last: number } = await tx.issueCounter.update({
         where: { workspaceId },
@@ -168,6 +182,9 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
       });
       await tx.issueRevision.createMany({
         data: { workspaceId, issueId: id, number: 1, title, body, authorId },
+      });
+      await tx.issueLabel.createMany({
+        data: labelIds.map((labelId) => ({ workspaceId, issueId: id, labelId })),
       });
       return number;
     },
@@ -195,7 +212,10 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
       await tx.issueRevision.deleteMany({ where: { workspaceId, issueId, number } });
     },
 
-    change: async (id: string, { dueOn, ...values }: Partial<Properties>) => {
+    change: async (
+      id: string,
+      { dueOn, ...values }: Partial<Properties & { position: string }>,
+    ) => {
       await tx.issue.updateMany({
         where: { workspaceId, id },
         data: { ...values, ...(dueOn !== undefined && { dueOn: dueOn && new Date(dueOn) }) },

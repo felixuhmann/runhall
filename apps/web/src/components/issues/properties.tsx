@@ -1,6 +1,8 @@
 import type { ChangeIssueInput, Issue } from "@company/shared";
+import { useState } from "react";
 import type { ReactNode } from "react";
 import { ParentPicker } from "@/components/issues/issue-picker";
+import { LabelPicker } from "@/components/issues/labels";
 import {
   AssigneePicker,
   DuePicker,
@@ -9,10 +11,9 @@ import {
 } from "@/components/issues/pickers";
 import type { PickerProps } from "@/components/issues/pickers";
 import { useIssueEdit } from "@/hooks/use-issue-edit";
-import type { View } from "@/lib/issues";
 
 /** What is known about an issue beside its text. Each choice applies at once. */
-export function Properties({ issue, view }: { issue: Issue; view: View }) {
+export function Properties({ issue }: { issue: Issue }) {
   const { assignee } = issue;
   return (
     <section aria-label="Properties" className="grid content-start gap-1">
@@ -49,12 +50,24 @@ export function Properties({ issue, view }: { issue: Issue; view: View }) {
         {(props) => <DuePicker {...props} />}
       </Property>
       <Property
+        label="Labels"
+        issue={issue}
+        value={issue.labelIds}
+        change={(from, to) => ({
+          property: "label",
+          from: from.find((id) => !to.includes(id)) ?? null,
+          to: to.find((id) => !from.includes(id)) ?? null,
+        })}
+      >
+        {(props) => <LabelPicker {...props} labels={issue.labels} />}
+      </Property>
+      <Property
         label="Parent"
         issue={issue}
         value={issue.parent}
         change={(from, to) => ({ property: "parent", from, to })}
       >
-        {(props) => <ParentPicker {...props} issue={issue} view={view} />}
+        {(props) => <ParentPicker {...props} issue={issue} />}
       </Property>
     </section>
   );
@@ -74,18 +87,17 @@ function Property<Value>({
   change: (from: Value, to: Value) => ChangeIssueInput;
   children: (props: PickerProps<Value>) => ReactNode;
 }) {
-  const { send, sent, refusal, forget } = useIssueEdit(
-    issue,
-    ({ from, to }: { from: Value; to: Value }) => change(from, to),
-  );
+  const { send, isPending, refusal, forget } = useIssueEdit(issue);
+  const [chosen, setChosen] = useState(value);
   return (
     <div className="grid gap-1">
       <div className="flex min-w-0 items-center gap-2">
         <span className="w-20 shrink-0 text-sm text-muted-foreground">{label}</span>
         {children({
-          value: sent ? sent.to : value,
+          value: isPending ? chosen : value,
           onChange: (to, from) => {
-            send({ from, to });
+            setChosen(to);
+            void send(change(from, to));
           },
           onOpen: forget,
           isPlain: true,

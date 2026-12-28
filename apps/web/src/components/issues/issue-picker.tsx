@@ -18,8 +18,7 @@ import {
   CommandList,
 } from "@/components/ui/command";
 import { useShell } from "@/hooks/use-shell";
-import { issuePath, matchingIssues } from "@/lib/issues";
-import type { View } from "@/lib/issues";
+import { issuePath, matchingIssues, useIssueAddress } from "@/lib/issues";
 import { issuesQuery } from "@/lib/queries";
 import { withinIssue } from "@/lib/relations";
 
@@ -105,12 +104,12 @@ const NO_PARENT = "No parent";
 /** A parent in Trash shows as none, and choosing another one still replaces it. */
 export function ParentPicker({
   issue,
-  view,
   value,
   onChange,
   onOpen,
-}: Omit<PickerProps<number | null>, "isPlain"> & { issue: Issue; view: View }) {
+}: Omit<PickerProps<number | null>, "isPlain"> & { issue: Issue }) {
   const { workspace } = useShell();
+  const [address] = useIssueAddress();
   const { data } = useQuery(issuesQuery(workspace.id));
   /** The parent when the picker opened, or null while it is closed. */
   const [open, setOpen] = useState<{ seen: number | null } | null>(null);
@@ -143,7 +142,7 @@ export function ParentPicker({
           variant="ghost"
           size="icon-sm"
           title={`Open ${key}`}
-          to={issuePath(workspace.id, parent.number, view)}
+          to={issuePath(workspace.id, parent.number, address)}
         >
           <span className="sr-only">Open {key}</span>
         </LinkButton>

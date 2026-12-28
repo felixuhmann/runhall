@@ -11,26 +11,24 @@ import { NewIssueDialog } from "@/components/issues/new-issue-dialog";
 import { RestoreIssue } from "@/components/issues/restore-issue";
 import { Button } from "@/components/ui/button";
 import { useShell } from "@/hooks/use-shell";
-import { NOBODY, issuePath } from "@/lib/issues";
-import type { View } from "@/lib/issues";
+import { NOBODY, issuePath, useIssueAddress } from "@/lib/issues";
 import { progressOf } from "@/lib/relations";
 
 const ADD = "Add sub-issue";
 
 export function SubIssues({
   issue,
-  view,
   isGone,
   onDraft,
 }: {
   issue: Issue;
-  view: View;
   /** Whether nobody can open the issue any more, while something unsaved keeps it on the screen. */
   isGone: boolean;
   /** Tells whether someone is writing a new one. */
   onDraft: (isUnsaved: boolean) => void;
 }) {
   const { workspace } = useShell();
+  const [address] = useIssueAddress();
   const [isAdding, setIsAdding] = useState(false);
   const children = issue.relations.flatMap(({ side, issue: child }) =>
     side === "child" ? [child] : [],
@@ -69,7 +67,7 @@ export function SubIssues({
           {children.map(({ id, number, title, status, assignee }) => (
             <li key={id}>
               <Link
-                to={issuePath(workspace.id, number, view)}
+                to={issuePath(workspace.id, number, address)}
                 title={title}
                 className="flex h-10 items-center gap-3 pr-3 pl-4 outline-none hover:bg-muted/40 focus-visible:bg-muted"
               >
@@ -89,9 +87,11 @@ export function SubIssues({
             status: "todo",
             priority: issue.priority,
             assigneeId: null,
+            labelIds: [],
             parent: issue.number,
           }}
-          view={view}
+          labels={issue.labels}
+          pathOf={(made) => issuePath(workspace.id, made.number, address)}
           onDraft={onDraft}
           notice={
             isGone ? (

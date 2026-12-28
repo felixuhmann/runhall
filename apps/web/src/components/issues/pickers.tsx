@@ -29,7 +29,7 @@ export interface PickerProps<Value> {
   onOpen?: () => void;
 }
 
-interface Option<Value> {
+export interface Option<Value> {
   value: Value;
   label: string;
   icon: ReactNode;
@@ -41,7 +41,7 @@ export const pickerTrigger = (label: string, name: string, isPlain: boolean) =>
     variant: isPlain ? "ghost" : "outline",
     size: "sm",
     "aria-label": `${label}: ${name}`,
-    className: "max-w-full min-w-0 shrink",
+    className: "h-auto min-h-7 max-w-full min-w-0 shrink",
   }) as const;
 
 function Menu<Value extends string | null>({
@@ -93,24 +93,35 @@ function Menu<Value extends string | null>({
   );
 }
 
-const statuses = issueStatus.options.map((status) => ({
+export const statusOptions = issueStatus.options.map((status) => ({
   value: status,
   label: statusName[status],
   icon: <StatusIcon status={status} />,
 }));
-const priorities = issuePriority.options.map((priority) => ({
+export const priorityOptions = issuePriority.options.map((priority) => ({
   value: priority,
   label: priorityName[priority],
   icon: <PriorityIcon priority={priority} />,
 }));
 
 export const StatusPicker = (props: PickerProps<IssueStatus>) => (
-  <Menu label="Status" options={statuses} {...props} />
+  <Menu label="Status" options={statusOptions} {...props} />
 );
 
 export const PriorityPicker = (props: PickerProps<IssuePriority>) => (
-  <Menu label="Priority" options={priorities} {...props} />
+  <Menu label="Priority" options={priorityOptions} {...props} />
 );
+
+export const assigneeOptions = (
+  people: Array<{ userId: string; name: string }>,
+): Array<Option<string | null>> => [
+  { value: null, label: NOBODY, icon: <AssigneeIcon name={undefined} /> },
+  ...people.map(({ userId, name }) => ({
+    value: userId,
+    label: name,
+    icon: <AssigneeIcon name={name} />,
+  })),
+];
 
 /** `former` is someone who left and still stands on a closed issue. */
 export function AssigneePicker({
@@ -124,20 +135,7 @@ export function AssigneePicker({
     former && !members.some(({ userId }) => userId === former.userId)
       ? [...members, former]
       : members;
-  return (
-    <Menu
-      label="Assignee"
-      options={[
-        { value: null, label: NOBODY, icon: <AssigneeIcon name={undefined} /> },
-        ...people.map(({ userId, name }) => ({
-          value: userId,
-          label: name,
-          icon: <AssigneeIcon name={name} />,
-        })),
-      ]}
-      {...props}
-    />
-  );
+  return <Menu label="Assignee" options={assigneeOptions(people)} {...props} />;
 }
 
 export function DuePicker({

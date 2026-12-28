@@ -4,7 +4,7 @@ import { expect, test as base } from "@playwright/test";
 import type { APIRequestContext, Browser, Page, PlaywrightWorkerArgs } from "@playwright/test";
 import type { z } from "zod";
 import { endpoints } from "../packages/shared/src/index.ts";
-import type { PickedModel } from "../packages/shared/src/index.ts";
+import type { PickedModel, createIssueInput } from "../packages/shared/src/index.ts";
 import { linkFor } from "./mail.ts";
 
 const ORIGIN = "http://127.0.0.1:" + process.env.E2E_WEB_PORT;
@@ -276,6 +276,32 @@ export async function addPage(page: Page, title: string, text: string, parent?: 
   await expect(heading(page, title)).toBeVisible();
   await expect(page.getByTitle("Saved", { exact: true })).toBeVisible();
   return new URL(page.url()).pathname;
+}
+
+/** Adds an issue as an agent would. Returns the address of it. */
+export async function addIssue(
+  page: Page,
+  workspace: string,
+  more: Partial<z.input<typeof createIssueInput>>,
+) {
+  const { number } = await callApi(
+    page,
+    endpoints.createIssue,
+    { workspaceId: workspaceIn(workspace) },
+    {
+      id: randomUUID(),
+      title: "Fix the invoice",
+      body: "",
+      status: "todo",
+      priority: "none",
+      assigneeId: null,
+      dueOn: null,
+      labelIds: [],
+      parent: null,
+      ...more,
+    },
+  );
+  return `${workspace}/issues/${number}`;
 }
 
 /** Opens a menu and chooses from it. */

@@ -126,6 +126,7 @@ model Workspace {
   words       Word[]
   issues      Issue[]
   counter     IssueCounter?
+  labels      Label[]
 
   @@unique([id, ownerId])
   @@map("workspace")
@@ -1328,6 +1329,8 @@ model Issue {
   /// Someone who left keeps the issues that were closed then.
   assigneeId  String?       @map("assignee_id") @db.Uuid
   dueOn       DateTime?     @map("due_on") @db.Date
+  /// Digits. Where it stands in the order by hand, in every list. Null until someone placed it.
+  position    String?
   trashedAt   DateTime?     @map("trashed_at") @db.Timestamptz(3)
   /// How much here could be news so far. Each such event or comment gets the next number.
   news        Int           @default(0)
@@ -1340,6 +1343,7 @@ model Issue {
   current   IssueRevision   @relation("current", fields: [workspaceId, id, revision], references: [workspaceId, issueId, number], onDelete: NoAction, onUpdate: NoAction)
   revisions IssueRevision[] @relation("history")
   events    WorkEvent[]
+  labels    IssueLabel[]
   comments  IssueComment[]
   followers IssueFollower[]
   outgoing  IssueRelation[] @relation("source")
@@ -1417,6 +1421,33 @@ model WorkEvent {
 
   @@index([workspaceId, issueId, createdAt])
   @@map("work_event")
+}
+
+/// A word that a workspace marks its issues with. No two of them differ only in capitals.
+model Label {
+  workspaceId String @map("workspace_id") @db.Uuid
+  /// Chosen by whoever creates it, so that repeating the request finds it.
+  id          String @db.Uuid
+  name        String
+
+  workspace Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  issues    IssueLabel[]
+
+  @@id([workspaceId, id])
+  @@map("label")
+}
+
+model IssueLabel {
+  workspaceId String @map("workspace_id") @db.Uuid
+  issueId     String @map("issue_id") @db.Uuid
+  labelId     String @map("label_id") @db.Uuid
+
+  issue Issue @relation(fields: [workspaceId, issueId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  label Label @relation(fields: [workspaceId, labelId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([workspaceId, issueId, labelId])
+  @@index([workspaceId, labelId])
+  @@map("issue_label")
 }
 
 /// What someone wrote below an issue. Deleting it empties it, so that its replies and a repeated

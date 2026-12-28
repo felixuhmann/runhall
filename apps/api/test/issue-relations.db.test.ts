@@ -4,6 +4,7 @@ import { endpoints } from "@company/shared";
 import type {
   ChangeIssueInput,
   CreateIssueInput,
+  GroupChange,
   Issue,
   IssueList,
   IssueSide,
@@ -46,6 +47,7 @@ const draft = (input: Partial<CreateIssueInput> = {}): CreateIssueInput => ({
   priority: "none",
   assigneeId: null,
   dueOn: null,
+  labelIds: [],
   parent: null,
   ...input,
 });
@@ -99,6 +101,12 @@ const status = (from: IssueStatus, to: IssueStatus): ChangeIssueInput => ({
   property: "status",
   from,
   to,
+});
+
+const drop = (part: GroupChange): ChangeIssueInput => ({
+  property: "position",
+  to: "5",
+  change: part,
 });
 
 const sides = ({ relations }: Issue): Array<[IssueSide, number]> =>
@@ -454,6 +462,31 @@ describe("a duplicate", () => {
     const original = await read(workspaceId, 2);
     expect(original.status).toBe("todo");
     expect(history(original)).toEqual(["+duplicated_by 1", "-duplicated_by 1"]);
+  });
+
+  it("loses its original however its status changes", async () => {
+    const workspaceId = await team(3);
+    await saved(workspaceId, 1, add("duplicate_of", 2));
+    const late = change(workspaceId, 1, drop({ property: "status", from: "todo", to: "done" }));
+    await expect(outcome(late)).resolves.toEqual(elsewhere);
+    expect(await read(workspaceId, 1)).toMatchObject({
+      position: null,
+      pointsTo: [{ kind: "duplicate", number: 2 }],
+    });
+    await saved(workspaceId, 1, drop({ property: "priority", from: "none", to: "high" }));
+    expect(sides(await read(workspaceId, 1))).toEqual([["duplicate_of", 2]]);
+    const opened = await saved(
+      workspaceId,
+      1,
+      drop({ property: "status", from: "duplicate", to: "in_review" }),
+    );
+    expect(opened).toMatchObject({ status: "in_review", position: "5", pointsTo: [] });
+    expect(history(opened)).toEqual(["+duplicate_of 2", "-duplicate_of 2"]);
+    expect(history(await read(workspaceId, 2))).toEqual(["+duplicated_by 1", "-duplicated_by 1"]);
+    // Dropped on Duplicate it closes without an original, as with the status.
+    await expect(
+      saved(workspaceId, 3, drop({ property: "status", from: "todo", to: "duplicate" })),
+    ).resolves.toMatchObject({ status: "duplicate", position: "5", pointsTo: [] });
   });
 
   it("stays closed without an original", async () => {
