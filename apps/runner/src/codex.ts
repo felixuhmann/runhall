@@ -597,8 +597,9 @@ export function codex(host: Host, device: string): Harness {
         }
         case "thread/tokenUsage/updated": {
           const { tokenUsage, ...its } = spent.parse(params);
-          if (its.threadId === threadId) {
-            // A thread that goes on first says its total, under the turn of before.
+          // A thread that goes on first says its total, under the turn of before. That can come together
+          // with the thread itself, before its ID is known here.
+          if (!threadId || its.threadId === threadId) {
             const { input, output } = count(tokenUsage);
             if (its.turnId === turnId) {
               answer = isAnswerOver ? "" : answer;

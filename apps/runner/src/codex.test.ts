@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { promisify } from "node:util";
 import { CLOCK, macCall } from "@company/shared";
@@ -483,13 +483,20 @@ describe("what a turn cost", { timeout: 30_000 }, () => {
   });
 
   it("counts nothing of before again when OpenAI does not say for the first answer", async () => {
-    const { turn } = await codexDesk([
+    const { turn, home } = await codexDesk([
       { code: script(search("a")), tokens: { input: 40, output: 6 } },
       { text: "Done", tokens: { input: 50, output: 7 } },
       { text: "Again", tokens: null },
     ]);
     const first = turn();
     expect(await first.outcome).toBeNull();
+    // The total of before can come together with the thread itself.
+    const program = resolve(home, "bin/codex");
+    const real = await realpath(program);
+    const batches = resolve(import.meta.dirname, "../test/in-batches.ts");
+    await rm(program);
+    const shim = `#!/bin/sh\nexec "${process.execPath}" "${batches}" "${real}" "$@"\n`;
+    await writeFile(program, shim, { mode: 0o755 });
     const second = turn({ resume: { session: first.steps().at(-1)?.session ?? "", from: 0 } });
     expect(await second.outcome).toBeNull();
     expect(costOf(second.steps())).toEqual([0, 0]);
