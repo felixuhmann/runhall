@@ -30,10 +30,10 @@ it("takes only what signs in out of the settings of Claude Code", async () => {
 });
 
 it.each([
-  [{ tokenSource: "claude.ai", subscriptionType: "Claude Max" }, "plan", "Claude Max"],
+  [{ apiProvider: "firstParty" as const, subscriptionType: "Claude Max" }, "plan", "Claude Max"],
   [{ tokenSource: "CLAUDE_CODE_OAUTH_TOKEN" }, "plan", null],
   [{ tokenSource: "apiKeyHelper" }, "api_key", null],
-  [{ apiKeySource: "ANTHROPIC_API_KEY", subscriptionType: "Claude Max" }, "api_key", null],
+  [{ tokenSource: "none", apiKeySource: "ANTHROPIC_API_KEY" }, "api_key", null],
   [{ apiProvider: "bedrock" as const }, "cloud", null],
 ])("says who pays for %j", (account, pays, plan) => {
   expect(payerOf(account)).toEqual({ pays, plan });

@@ -57,11 +57,9 @@ export function payerOf({
   if (apiKeySource !== "none" || ["apiKeyHelper", "ANTHROPIC_AUTH_TOKEN"].includes(tokenSource)) {
     return { pays: "api_key", plan: null };
   }
-  if (tokenSource === "none") {
-    return null;
+  // A sign-in with a plan names only the plan. A long-lived token of one does not name it.
+  if (subscriptionType || tokenSource === "CLAUDE_CODE_OAUTH_TOKEN") {
+    return { pays: "plan", plan: subscriptionType ?? null };
   }
-  // A long-lived token of a plan does not name it.
-  return subscriptionType || tokenSource === "CLAUDE_CODE_OAUTH_TOKEN"
-    ? { pays: "plan", plan: subscriptionType ?? null }
-    : { pays: "api_key", plan: null };
+  return tokenSource === "none" ? null : { pays: "api_key", plan: null };
 }
