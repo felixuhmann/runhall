@@ -2,7 +2,7 @@ import { TRASH_DAYS, endpoints } from "@company/shared";
 import type { Project } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { BookOpen, Link2, MoreHorizontal, SquarePen, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
 import { LinkButton } from "@/components/buttons";
@@ -28,6 +28,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useIssueList } from "@/hooks/use-issue-list";
 import { useShell } from "@/hooks/use-shell";
 import { call, codeOf } from "@/lib/api";
+import { isUnsaved, subscribe } from "@/lib/leaving";
 import { explain } from "@/lib/messages";
 import { pagePath } from "@/lib/pages";
 import { projectPath, projectsPath } from "@/lib/projects";
@@ -42,11 +43,14 @@ export function ProjectScreen({ tab }: { tab: Tab }) {
   const { workspace } = useShell();
   const { projectId = "" } = useParams();
   const query = useQuery(projectQuery(workspace.id, projectId));
-  if (codeOf(query.error) === "not_found") {
+  const hasDraft = useSyncExternalStore(subscribe, isUnsaved);
+  // A dialog with words that are saved nowhere stays, so that its writer can still use them.
+  const isKept = hasDraft && query.data !== undefined;
+  if (codeOf(query.error) === "not_found" && !isKept) {
     return <MissingProject projectId={projectId} />;
   }
   return (
-    <LoadedScreen query={query} workspace={workspace}>
+    <LoadedScreen query={isKept ? { ...query, error: null } : query} workspace={workspace}>
       {(project) =>
         tab === "issues" ? (
           <ProjectIssues key={project.id} project={project} />

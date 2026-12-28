@@ -5,10 +5,10 @@ import type { z } from "zod";
 import { PendingButton } from "@/components/buttons";
 import { ErrorText } from "@/components/feedback";
 import { FormField } from "@/components/form-field";
+import { LeaveGuard } from "@/components/leave-guard";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
-  DialogClose,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -16,9 +16,14 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import type { ProjectEdit } from "@/hooks/use-project-edit";
+import { useFormDraft } from "@/hooks/use-form-draft";
+import type { Answer, ProjectEdit } from "@/hooks/use-project-edit";
+import { askToClose } from "@/lib/leaving";
 
-/** Asks for one line. It stays open with what someone wrote until that is saved. */
+/**
+ * Asks for one line. It stays open with what someone wrote until that is saved. After somebody else
+ * was faster it shows what stands there now, and only that can be replaced by the next try.
+ */
 export function TextDialog<Value>({
   title,
   description,
@@ -39,25 +44,38 @@ export function TextDialog<Value>({
   action?: string;
   read: (text: string) => z.ZodSafeParseResult<Value>;
   edit: ProjectEdit;
-  /** Resolves to whether it is saved. */
-  save: (value: Value) => Promise<boolean>;
+  /** Replaces what the person has seen, which is `seen`. */
+  save: (value: Value, seen: string) => Promise<Answer<string>>;
   onClose: () => void;
 }) {
   const [text, setText] = useState(start);
+  const [seen, setSeen] = useState(start);
+  const [isReplaced, setIsReplaced] = useState(false);
   const [problem, setProblem] = useState<string>();
+  const draft = useFormDraft(text !== seen, text);
   const close = () => {
     forget();
     onClose();
   };
+  const ask = () => {
+    askToClose(close);
+  };
   const submit = async () => {
     const { data, error } = read(text);
     setProblem(error?.issues[0]?.message);
-    if (!error && (await save(data))) {
+    if (error) {
+      return;
+    }
+    const answer = await save(data, seen);
+    if (answer.isSaved) {
       close();
+    } else if (answer.now !== null) {
+      setSeen(answer.now);
+      setIsReplaced(true);
     }
   };
   return (
-    <Dialog open onOpenChange={close}>
+    <Dialog open onOpenChange={ask}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
@@ -73,6 +91,7 @@ export function TextDialog<Value>({
             }
           }}
         >
+          <LeaveGuard draft={draft} />
           <FormField label={label} error={problem}>
             {(control) => (
               <Input
@@ -86,9 +105,16 @@ export function TextDialog<Value>({
               />
             )}
           </FormField>
-          {refusal ? <ErrorText>{refusal}</ErrorText> : null}
+          {refusal ? (
+            <ErrorText>
+              {refusal}
+              {isReplaced ? ` ${seen ? `It is now “${seen}”.` : "It is empty now."}` : null}
+            </ErrorText>
+          ) : null}
           <DialogFooter>
-            <DialogClose render={<Button type="button" variant="outline" />}>Cancel</DialogClose>
+            <Button type="button" variant="outline" onClick={ask}>
+              Cancel
+            </Button>
             <PendingButton icon={icon} type="submit" pending={isPending}>
               {action}
             </PendingButton>

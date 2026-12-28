@@ -118,6 +118,12 @@ function NewIssueForm({
     ({ id: known }) => known === chosen.assignment?.milestoneId,
   );
   const assignment = project ? { projectId: project.id, milestoneId: milestone?.id ?? null } : null;
+  const lost =
+    chosen.assignment && !project
+      ? "Someone moved the project to Trash. Choose another one, or create the issue without a project."
+      : chosen.assignment?.milestoneId && !milestone
+        ? "Someone deleted the milestone. Choose another one, or create the issue without a milestone."
+        : null;
   const [isAnother, setIsAnother] = useState(false);
   const [problem, setProblem] = useState<{ title?: string; form?: string }>({});
   const titleBox = useRef<HTMLInputElement>(null);
@@ -170,6 +176,8 @@ function NewIssueForm({
       return;
     }
     setProblem({});
+    // Whoever creates it has read what is lost.
+    setChosen({ ...chosen, assignment });
     create.mutate(input.data, {
       onSuccess: finish,
       onError: (error) => {
@@ -273,6 +281,7 @@ function NewIssueForm({
           />
         ) : null}
       </fieldset>
+      {lost ? <ErrorText>{lost}</ErrorText> : null}
       {problem.form ? <ErrorText>{problem.form}</ErrorText> : null}
       <DialogFooter>
         <div className="flex flex-1 items-center gap-2">

@@ -1,5 +1,5 @@
 import { createProjectInput } from "@company/shared";
-import type { Project } from "@company/shared";
+import type { ChangeProjectInput, Project } from "@company/shared";
 import { Pencil, Plus } from "lucide-react";
 import { useState } from "react";
 import { TextDialog } from "@/components/projects/text-dialog";
@@ -8,21 +8,23 @@ import { useProjectEdit } from "@/hooks/use-project-edit";
 
 const { name: nameInput, summary: summaryInput } = createProjectInput.shape;
 
+const textOf = (project: Project, { property }: { property: "name" | "summary" }) =>
+  project[property] ?? "";
+
 /** The name and the summary, each with a dialog to change it. */
 export function ProjectTitle({ project }: { project: Project }) {
   const { name, summary } = project;
-  /** What stood there when the dialog opened. */
-  const [open, setOpen] = useState<
-    Pick<Project, "name" | "summary"> & { what: "name" | "summary" }
-  >();
+  const [open, setOpen] = useState<"name" | "summary" | null>(null);
   const edit = useProjectEdit(project);
-  // After a refusal the person has read what it is now.
-  const seen = edit.refusal ? project : open;
   const ask = (what: "name" | "summary") => () => {
-    setOpen({ name, summary, what });
+    setOpen(what);
   };
   const close = () => {
-    setOpen(undefined);
+    setOpen(null);
+  };
+  const save = async (input: ChangeProjectInput & { property: "name" | "summary" }) => {
+    const answer = await edit.send(input);
+    return answer.isSaved ? answer : { ...answer, now: answer.now && textOf(answer.now, input) };
   };
   return (
     <div className="grid gap-1">
@@ -60,27 +62,27 @@ export function ProjectTitle({ project }: { project: Project }) {
           </Button>
         </div>
       )}
-      {open?.what === "name" ? (
+      {open === "name" ? (
         <TextDialog
           title="Name of the project"
           description="Its home page keeps its own title."
           label="Name"
-          start={open.name}
+          start={name}
           read={(text) => nameInput.safeParse(text)}
           edit={edit}
-          save={(to) => edit.send({ property: "name", from: seen?.name ?? name, to })}
+          save={(to, from) => save({ property: "name", from, to })}
           onClose={close}
         />
       ) : null}
-      {open?.what === "summary" ? (
+      {open === "summary" ? (
         <TextDialog
           title="Summary"
           description="One line about what it is for. Lists and agents show it."
           label="Summary"
-          start={open.summary ?? ""}
+          start={summary ?? ""}
           read={(text) => summaryInput.safeParse(text.trim() || null)}
           edit={edit}
-          save={(to) => edit.send({ property: "summary", from: seen ? seen.summary : summary, to })}
+          save={(to, seen) => save({ property: "summary", from: seen || null, to })}
           onClose={close}
         />
       ) : null}

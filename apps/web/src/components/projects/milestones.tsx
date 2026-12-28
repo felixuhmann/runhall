@@ -1,18 +1,19 @@
 import { endpoints, milestoneInput } from "@company/shared";
 import type { Milestone, MilestoneInput, Project } from "@company/shared";
 import { Check, Pencil, Plus, Trash2 } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { PendingButton } from "@/components/buttons";
 import { Confirm } from "@/components/confirm";
 import { ErrorText } from "@/components/feedback";
 import { FormField } from "@/components/form-field";
+import { LeaveGuard } from "@/components/leave-guard";
 import { ProjectProgress } from "@/components/projects/project-progress";
 import { ProjectStatusIcon } from "@/components/projects/project-status";
 import { RowMenu } from "@/components/row-menu";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
-  DialogClose,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -21,28 +22,33 @@ import {
 } from "@/components/ui/dialog";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { useFormDraft } from "@/hooks/use-form-draft";
 import { useProjectEdit } from "@/hooks/use-project-edit";
 import type { ProjectEdit } from "@/hooks/use-project-edit";
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api";
 import { formatDay } from "@/lib/issues";
+import { askToClose } from "@/lib/leaving";
 import { countOf, milestoneStatus } from "@/lib/projects";
-import { useChange } from "@/lib/queries";
+import { projectQuery, useChange } from "@/lib/queries";
 
-/** What someone saw when they opened the dialog of a milestone, or null for a new one. */
-interface Open {
+/** `start` is what someone saw when they opened the dialog, or null for a new one. */
+interface Open<Start = MilestoneInput | null> {
   id: string;
-  seen: MilestoneInput | null;
+  start: Start;
 }
-const valuesOf = ({ name, dueOn }: MilestoneInput): MilestoneInput => ({ name, dueOn });
+const empty: MilestoneInput = { name: "", dueOn: "" };
+const milestoneIn = (project: Project | undefined, wanted: string): MilestoneInput | null => {
+  const found = project?.milestoneDetails.find(({ id }) => id === wanted);
+  return found ? { name: found.name, dueOn: found.dueOn } : null;
+};
 
 /** How far the project is, as a whole and for each milestone. */
 export function ProjectMilestones({ project }: { project: Project }) {
   const { progress, milestones, milestoneDetails } = project;
   const [open, setOpen] = useState<Open | null>(null);
-  const [deleting, setDeleting] = useState<(Open & { name: string }) | null>(null);
+  const [deleting, setDeleting] = useState<Open<MilestoneInput> | null>(null);
   const edit = useProjectEdit(project);
-  const current = milestoneDetails.find(({ id }) => id === open?.id);
   return (
     <section aria-label="Progress" className="mt-6 grid content-start gap-3 text-sm">
       <h2 className="text-muted-foreground tabular-nums">
@@ -57,13 +63,15 @@ export function ProjectMilestones({ project }: { project: Project }) {
               key={milestone.id}
               milestone={milestone}
               onEdit={() => {
-                setOpen({ id: milestone.id, seen: valuesOf(milestone) });
+                setOpen({
+                  id: milestone.id,
+                  start: { name: milestone.name, dueOn: milestone.dueOn },
+                });
               }}
               onDelete={() => {
                 setDeleting({
                   id: milestone.id,
-                  seen: valuesOf(milestone),
-                  name: milestone.name,
+                  start: { name: milestone.name, dueOn: milestone.dueOn },
                 });
               }}
             />
@@ -76,7 +84,7 @@ export function ProjectMilestones({ project }: { project: Project }) {
           size="sm"
           className="-ml-2.5"
           onClick={() => {
-            setOpen({ id: crypto.randomUUID(), seen: null });
+            setOpen({ id: crypto.randomUUID(), start: null });
           }}
         >
           <Plus aria-hidden data-icon="inline-start" />
@@ -86,8 +94,7 @@ export function ProjectMilestones({ project }: { project: Project }) {
       {open ? (
         <MilestoneDialog
           key={open.id}
-          // After a refusal the person has read what it is now.
-          open={edit.refusal ? { ...open, seen: current ? valuesOf(current) : null } : open}
+          open={open}
           edit={edit}
           onClose={() => {
             edit.forget();
@@ -146,14 +153,16 @@ function MilestoneRow({
 
 function DeleteMilestone({
   project,
-  milestone: { id, seen, name },
+  milestone: { id, start },
   onClose,
 }: {
   project: Project;
-  milestone: Open & { name: string };
+  milestone: Open<MilestoneInput>;
   onClose: () => void;
 }) {
   const { workspace } = useShell();
+  const client = useQueryClient();
+  const [seen, setSeen] = useState(start);
   const remove = useChange(workspace.id, () =>
     call(
       endpoints.changeProject,
@@ -161,22 +170,29 @@ function DeleteMilestone({
       { property: "milestone", id, from: seen, to: null },
     ),
   );
+  const tryToRemove = () =>
+    remove.mutateAsync().catch((error: unknown) => {
+      // The project has loaded again. The next try deletes what the title says now.
+      const { queryKey } = projectQuery(workspace.id, project.id);
+      setSeen(milestoneIn(client.getQueryData(queryKey), id) ?? seen);
+      throw error;
+    });
   return (
     <Confirm
       isOpen
       onOpenChange={onClose}
       icon={Trash2}
-      title={`Delete the milestone ${name}?`}
-      body="Its issues stay in the project, without a milestone."
+      title={`Delete the milestone ${seen.name}?`}
+      body={`Its day is ${formatDay(seen.dueOn, true)}. Its issues stay in the project, without a milestone.`}
       action="Delete milestone"
-      mutation={remove}
+      mutation={{ ...remove, mutateAsync: tryToRemove }}
       onDone={onClose}
     />
   );
 }
 
 function MilestoneDialog({
-  open: { id, seen },
+  open: { id, start },
   edit: { send, isPending, refusal },
   onClose,
 }: {
@@ -184,21 +200,52 @@ function MilestoneDialog({
   edit: ProjectEdit;
   onClose: () => void;
 }) {
-  const [isNew] = useState(seen === null);
-  const [values, setValues] = useState<MilestoneInput>(seen ?? { name: "", dueOn: "" });
+  const isNew = start === null;
+  const [seen, setSeen] = useState(start);
+  const [values, setValues] = useState(start ?? empty);
+  /** What somebody else did to it meanwhile. */
+  const [late, setLate] = useState<"changed" | "deleted" | null>(null);
   const [problems, setProblems] = useState<Partial<MilestoneInput>>({});
+  const { name: seenName, dueOn: seenDay } = seen ?? empty;
+  const draft = useFormDraft(
+    values.name !== seenName || values.dueOn !== seenDay,
+    [values.name, values.dueOn].join("\n\n"),
+  );
+  const ask = () => {
+    askToClose(onClose);
+  };
   const submit = async () => {
     const { data, error } = milestoneInput.safeParse(values);
     const say = (field: keyof MilestoneInput) =>
       error?.issues.find(({ path }) => path[0] === field)?.message;
     const [name, dueOn] = [say("name"), say("dueOn") && "Choose a day."];
     setProblems({ ...(name && { name }), ...(dueOn && { dueOn }) });
-    if (data && (await send({ property: "milestone", id, from: seen, to: data }))) {
-      onClose();
+    if (!data) {
+      return;
     }
+    const answer = await send({ property: "milestone", id, from: seen, to: data });
+    if (answer.isSaved) {
+      onClose();
+      return;
+    }
+    if (answer.now === null) {
+      return;
+    }
+    const now = milestoneIn(answer.now, id);
+    if (now === null) {
+      setLate("deleted");
+      return;
+    }
+    // What this person left alone follows the newer one, so that Save does not turn it back.
+    setValues({
+      name: values.name === seenName ? now.name : values.name,
+      dueOn: values.dueOn === seenDay ? now.dueOn : values.dueOn,
+    });
+    setSeen(now);
+    setLate("changed");
   };
   return (
-    <Dialog open onOpenChange={onClose}>
+    <Dialog open onOpenChange={ask}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{isNew ? "New milestone" : "Edit milestone"}</DialogTitle>
@@ -211,11 +258,12 @@ function MilestoneDialog({
           className="grid gap-4"
           onSubmit={(event) => {
             event.preventDefault();
-            if (!isPending) {
+            if (!isPending && late !== "deleted") {
               void submit();
             }
           }}
         >
+          <LeaveGuard draft={draft} />
           <FormField label="Name" error={problems.name}>
             {(control) => (
               <Input
@@ -244,12 +292,23 @@ function MilestoneDialog({
               />
             )}
           </FormField>
-          {refusal ? <ErrorText>{refusal}</ErrorText> : null}
+          {refusal ? (
+            <ErrorText>
+              {late === "deleted"
+                ? "Someone deleted this milestone. Your change was not saved."
+                : refusal}
+              {late === "changed" ? ` It is now “${seenName}”, ${formatDay(seenDay, true)}.` : null}
+            </ErrorText>
+          ) : null}
           <DialogFooter>
-            <DialogClose render={<Button type="button" variant="outline" />}>Cancel</DialogClose>
-            <PendingButton icon={isNew ? Plus : Check} type="submit" pending={isPending}>
-              {isNew ? "Add milestone" : "Save"}
-            </PendingButton>
+            <Button type="button" variant="outline" onClick={ask}>
+              Cancel
+            </Button>
+            {late === "deleted" ? null : (
+              <PendingButton icon={isNew ? Plus : Check} type="submit" pending={isPending}>
+                {isNew ? "Add milestone" : "Save"}
+              </PendingButton>
+            )}
           </DialogFooter>
         </form>
       </DialogContent>

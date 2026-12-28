@@ -5,9 +5,10 @@ A project is work with an outcome and an end, such as `Mobile launch`. Everyone 
 ## Sub-features
 
 - `create` adds a project from a dialog, together with the page that is its home.
-- `table` lists every project with status, lead, progress, issues and target day. `Filter` picks a status. `My projects` has those someone leads.
+- `table` lists every project with status, lead, progress, milestones, issues and target day. `Filter` picks a status. `My projects` has those someone leads.
 - `overview` has the summary, the progress, the home page, the links, the properties and the activity.
 - `properties` are `Status`, `Lead`, `Start` and `Target`. They apply at once, each alone. When someone else was faster, nothing is saved and the screen says so.
+- `dialogs` for the name, the summary, a milestone and a link ask before words are lost. After a refusal they show the value as it is now, and `Save` replaces only that one.
 - `milestones` stand in the order of their days, each with a bar.
 - `links` lead to pages and web addresses. A page that someone may not open is not there for them.
 - `issues` is the list or board of [issues](issues.md) in this project. What someone adds there is in it too.
@@ -23,7 +24,7 @@ A project is work with an outcome and an end, such as `Mobile launch`. Everyone 
 - Choose `Projects` in the sidebar, then `All` or `My projects`. `Trash` is at the bottom.
 - `New project` is at the top. Choose a row to open a project.
 - `Overview` and `Issues` are tabs under the name. The pencil beside the name and the summary changes them.
-- `Add milestone` and `Add link` stand beside their lists. `…` beside a milestone has `Edit` and `Delete`. `✕` beside a link removes it.
+- `Add milestone` and `Add link` stand beside their lists. `…` beside a milestone has `Edit` and `Delete`. `✕` beside a link asks, then removes it.
 - `Copy link` and `…` with `Move to Trash` are at the top of `Overview`.
 - An issue has `Project` and `Milestone` in its properties and in `New issue`, and `Project…` in its `…` menu. Several selected issues get a project together.
 
@@ -36,6 +37,8 @@ Preconditions:
 - **Create.** Run `app as mira goto "$WORK/projects"`, `app as mira click "getByRole('button', { name: 'New project' }).first()"`, `app as mira fill "getByLabel('Name')" "Mobile launch"`, `app as mira fill "getByLabel('Summary')" "The app is in both stores"` and `app as mira click "getByRole('button', { name: 'Create project' })"`. Run `PROJECT=$(app as mira --raw eval "location.pathname" | tr -d '"')`. `app see mira "This page is empty."` finds the home page.
 - **One home.** Run `app as ana goto "$WORK/projects"`. The table has one row. In `Company brain` there is one page `Mobile launch`, and `Relations` below it names the project. Write in that page as Ana: `Home page` on the project shows it to Mira within 5 seconds.
 - **Plan.** Run `set_property mira Status "In progress"` and `set_property mira Lead "Ana Rivera"`. Run `app as mira click "getByRole('button', { name: 'Add milestone' })"`, fill `Name` with `Beta` and `Day` with `2027-01-08`, and press Enter. `app as ana goto "$PROJECT"` and `app see ana "Beta"` find it. `My projects` has the project for Ana and not for Mira.
+- **Two at once.** Open `Edit summary` as Mira and write something. Change the summary as Ana, then choose `Save` as Mira: nothing is saved, and the dialog says `It is now “…”.` Change it once more as Ana: `Save` is refused again. The next `Save` goes through. Delete a milestone as Ana while Mira edits it: the dialog says so and has no `Save`.
+- **Words that stay.** Press `c` in `Issues` of the project as Mira and fill `Title`. Move the project to Trash as Ana: the dialog says so within 5 seconds, has `Project: No project` and still creates the issue.
 - **Issues.** Run `app as mira click "getByRole('tab', { name: 'Issues' })"` and `app as mira press c`. The dialog has `Project: Mobile launch`. Fill `Title` and create it. Open it and run `set_property mira Milestone "Beta"`. `app see ana "0 of 1 issue"` finds it on the overview.
 - **Progress.** Run `set_property mira Status Done` on the issue. `app see ana "1 of 1 milestone"` finds it, and the project stays `In progress`.
 - **Hidden page.** Restrict a page as Mira so that Ana cannot open it, and add it to the project with `Add link`. Mira sees its title under `Links`. `app as ana --raw eval "document.body.innerText"` has neither the title nor a number that counts it.
@@ -52,4 +55,5 @@ Preconditions:
 - `Filter` has no `Project` inside a project.
 - `100 %` means that nothing is left. Less than that is rounded down, and a project without issues shows `0 %`.
 - `Copy link` and `…` are on `Overview` only.
+- An issue whose project is in Trash shows `No project`. Choosing that again changes nothing, and a restore brings the project back.
 - The activity says nothing of links and milestones.

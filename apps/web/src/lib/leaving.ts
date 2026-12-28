@@ -112,6 +112,7 @@ export function formDraft(onChange?: (isUnsaved: boolean) => void) {
       if (next !== isUnsaved) {
         isUnsaved = next;
         onChange?.(next);
+        ask(question);
       }
     },
     unsavedText: () => (isUnsaved ? written : ""),

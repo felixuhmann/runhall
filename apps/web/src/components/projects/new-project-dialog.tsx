@@ -1,7 +1,7 @@
 import { createProjectInput, endpoints } from "@company/shared";
 import type { CreateProjectInput, Project } from "@company/shared";
 import { Plus } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { PendingButton } from "@/components/buttons";
@@ -20,9 +20,10 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { useFormDraft } from "@/hooks/use-form-draft";
 import { useShell } from "@/hooks/use-shell";
 import { call, codeOf } from "@/lib/api";
-import { askToClose, formDraft } from "@/lib/leaving";
+import { askToClose } from "@/lib/leaving";
 import { explain } from "@/lib/messages";
 import { projectPath } from "@/lib/projects";
 import { useChange } from "@/lib/queries";
@@ -68,10 +69,10 @@ function NewProjectForm({ onClose }: { onClose: () => void }) {
     targetOn: null,
   });
   const [problem, setProblem] = useState<{ name?: string; summary?: string; form?: string }>({});
-  const [draft] = useState(() => formDraft());
-  useEffect(() => {
-    draft.set(Boolean(text.name || text.summary), [text.name, text.summary].join("\n\n"));
-  }, [draft, text]);
+  const draft = useFormDraft(
+    Boolean(text.name || text.summary),
+    [text.name, text.summary].join("\n\n"),
+  );
   const create = useChange(workspace.id, (input: CreateProjectInput) =>
     call(endpoints.createProject, { workspaceId: workspace.id }, input),
   );

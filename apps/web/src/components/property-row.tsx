@@ -14,7 +14,7 @@ export function PropertyRow<Value, Input>({
   value: Value;
   change: (from: Value, to: Value) => Input;
   edit: {
-    send: (input: Input) => Promise<boolean>;
+    send: (input: Input) => void;
     isPending: boolean;
     refusal: string | null;
     forget: () => void;
@@ -30,7 +30,7 @@ export function PropertyRow<Value, Input>({
           value: isPending ? chosen : value,
           onChange: (to, from) => {
             setChosen(to);
-            void send(change(from, to));
+            send(change(from, to));
           },
           onOpen: forget,
           isPlain: true,

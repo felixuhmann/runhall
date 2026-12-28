@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
+import type { ChangeProjectInput } from "../packages/shared/src/index.ts";
 import { endpoints } from "../packages/shared/src/index.ts";
 import { say, withDesk } from "./desk.ts";
 import {
@@ -124,7 +125,7 @@ for (const width of [1280, 390]) {
     await expect(button(ana, "Status: Backlog")).toBeVisible();
     await ana.goto(`${workspace}/projects`);
     await expect(row(ana, "Mobile launch")).toContainText("50 %");
-    await expect(row(ana, "Mobile launch")).toContainText("3");
+    await expect(row(ana, "Mobile launch")).toContainText("1 of 3 milestones");
     expect(await ana.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
   });
 }
@@ -214,7 +215,9 @@ test("a project is planned with the keyboard", async ({ team: { mira, ana, works
   });
   await dialog(mira).getByLabel("Name").fill("Open beta");
   await mira.keyboard.press("Enter");
-  await expect(dialog(mira).getByRole("alert")).toContainText("This changed elsewhere");
+  await expect(dialog(mira).getByRole("alert")).toContainText(
+    /This changed elsewhere.*It is now “First users”, 5 Jan/u,
+  );
   await expect(dialog(mira).getByLabel("Name")).toHaveValue("Open beta");
   await button(mira, "Save").click();
   await expect(dialog(mira)).toHaveCount(0);
@@ -245,6 +248,11 @@ test("a project is planned with the keyboard", async ({ team: { mira, ana, works
     "https://example.com/retries",
   );
   await button(mira, "Remove the link Retries").press("Enter");
+  await mira.getByRole("alertdialog").getByRole("button", { name: "Cancel" }).press("Enter");
+  await expect(button(mira, "Remove the link Retries")).toBeFocused();
+  await mira.keyboard.press("Enter");
+  await expect(mira.getByRole("alertdialog")).toContainText("Remove the link Retries?");
+  await mira.getByRole("alertdialog").getByRole("button", { name: "Remove link" }).press("Enter");
   await expect(links.getByRole("link")).toHaveText(["Test plan"]);
   await expect(button(mira, "Add link")).toBeFocused();
 
@@ -256,6 +264,151 @@ test("a project is planned with the keyboard", async ({ team: { mira, ana, works
   await expect(activity).toContainText("Mira Klein made Ana Rivera the lead");
   await mira.goto(`${workspace}/projects?view=mine`);
   await expect(mira.getByText("You lead no project")).toBeVisible();
+});
+
+test("a new issue keeps its words when its project goes to Trash", async ({
+  team: { mira, ana, workspace },
+}) => {
+  const workspaceId = workspaceIn(workspace);
+  const web = await addProject(mira, workspace, { name: "Web" });
+  const chooseWeb = async () => {
+    await pick(mira, "Project: No project", "Web");
+    await expect(dialog(mira).getByRole("alert")).toHaveCount(0);
+  };
+  for (const { title, goOn } of [
+    { title: "Sign in", goOn: () => Promise.resolve() },
+    { title: "Dark mode", goOn: chooseWeb },
+  ]) {
+    const { id } = await addProject(mira, workspace, { name: "Mobile launch" });
+    await mira.goto(`${workspace}/projects/${id}/issues`);
+    await button(mira, "New issue").first().click();
+    await dialog(mira).getByLabel("Title").fill(title);
+    await expect(button(mira, "Project: Mobile launch")).toBeVisible();
+    await callApi(ana, endpoints.trashProject, { workspaceId, projectId: id }, null);
+    await expect(dialog(mira).getByRole("alert")).toContainText(
+      "Someone moved the project to Trash.",
+    );
+    await expect(button(mira, "Project: No project")).toBeVisible();
+    await expect(dialog(mira).getByLabel("Title")).toHaveValue(title);
+    await goOn();
+    await button(mira, "Create issue").click();
+    await expect(heading(mira, "Mobile launch is in Trash")).toBeVisible();
+  }
+  const { issues } = await callApi(mira, endpoints.issues, { workspaceId }, { since: null });
+  const places = issues.map(({ title, assignment }) => [title, assignment?.projectId ?? null]);
+  expect(Object.fromEntries(places)).toEqual({ "Sign in": null, "Dark mode": web.id });
+});
+
+test("nobody saves over a change of a project that they have not seen", async ({
+  team: { mira, ana, workspace },
+}) => {
+  const { id } = await addProject(mira, workspace, { summary: "One" });
+  const target = { workspaceId: workspaceIn(workspace), projectId: id };
+  const change = (input: ChangeProjectInput) =>
+    callApi(ana, endpoints.changeProject, target, input);
+  const alert = dialog(mira).getByRole("alert");
+  await mira.goto(`${workspace}/projects/${id}`);
+  await button(mira, "Edit summary").click();
+  await dialog(mira).getByLabel("Summary").fill("Mine");
+  await change({ property: "summary", from: "One", to: "Two" });
+  await button(mira, "Save").click();
+  await expect(alert).toContainText("It is now “Two”.");
+  // It is on the screen behind the dialog, but the dialog has said nothing of it.
+  await change({ property: "summary", from: "Two", to: "Three" });
+  await expect(mira.getByText("Three", { exact: true })).toBeAttached();
+  await expect(alert).toContainText("It is now “Two”.");
+  await button(mira, "Save").click();
+  await expect(alert).toContainText("It is now “Three”.");
+  await expect(dialog(mira).getByLabel("Summary")).toHaveValue("Mine");
+  await button(mira, "Save").click();
+  await expect(dialog(mira)).toHaveCount(0);
+  await expect(mira.getByText("Mine", { exact: true })).toBeVisible();
+
+  const milestoneId = randomUUID();
+  const beta = { name: "Beta", dueOn: "2027-01-05" };
+  const later = { name: "First users", dueOn: "2027-01-08" };
+  const milestone = { property: "milestone", id: milestoneId } as const;
+  await change({ ...milestone, from: null, to: beta });
+  // Only the name is hers, so the day of Ana stays.
+  await choose(mira, "Actions for Beta", "Edit");
+  await dialog(mira).getByLabel("Name").fill("Open beta");
+  await change({ ...milestone, from: beta, to: later });
+  await button(mira, "Save").click();
+  await expect(alert).toContainText("It is now “First users”, 8 Jan");
+  await expect(dialog(mira).getByLabel("Day")).toHaveValue(later.dueOn);
+  await button(mira, "Save").click();
+  await expect(dialog(mira)).toHaveCount(0);
+  const mine = { ...later, name: "Open beta" };
+
+  await choose(mira, "Actions for Open beta", "Delete");
+  await change({ ...milestone, from: mine, to: beta });
+  await confirm(mira, "Delete milestone");
+  const question = mira.getByRole("alertdialog");
+  await expect(question).toContainText("Delete the milestone Beta?");
+  await expect(question.getByRole("alert")).toBeVisible();
+  await question.getByRole("button", { name: "Cancel" }).click();
+
+  await choose(mira, "Actions for Beta", "Edit");
+  await dialog(mira).getByLabel("Name").fill("Open beta");
+  await change({ ...milestone, from: beta, to: null });
+  await button(mira, "Save").click();
+  await expect(alert).toContainText("Someone deleted this milestone.");
+  await expect(dialog(mira).getByLabel("Name")).toHaveValue("Open beta");
+  await expect(button(mira, "Save")).toHaveCount(0);
+  await dialog(mira).getByLabel("Name").press("Enter");
+  await expect(dialog(mira)).toBeVisible();
+  const { milestoneDetails } = await callApi(ana, endpoints.project, target, null);
+  expect(milestoneDetails).toEqual([]);
+});
+
+test("the dialogs of a project ask before words are lost", async ({
+  solo: { page, workspace },
+}) => {
+  const { id } = await addProject(page, workspace, { summary: "One" });
+  await page.goto(`${workspace}/projects`);
+  await page.getByRole("link", { name: "Mobile launch" }).click();
+  await expect(heading(page, "Mobile launch")).toBeVisible();
+  const asked = page.getByRole("alertdialog");
+  const leaving = [
+    () => page.keyboard.press("Escape"),
+    () => button(page, "Cancel").click(),
+    () => page.mouse.click(5, 5),
+    () => page.goBack(),
+  ];
+  const cases = [
+    { open: () => button(page, "Edit summary").click(), label: "Summary" },
+    { open: () => button(page, "Add milestone").click(), label: "Name" },
+    {
+      open: async () => {
+        await button(page, "Add link").click();
+        await page.getByRole("combobox", { name: "Add link" }).fill("example.com/retries");
+        await page.getByRole("option").click();
+      },
+      label: "Title",
+    },
+  ];
+  for (const { open, label } of cases) {
+    const words = dialog(page).getByLabel(label);
+    // Nothing is lost yet.
+    await open();
+    await expect(words).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(dialog(page)).toHaveCount(0);
+    await open();
+    await words.fill("Words that nobody saved");
+    for (const leave of leaving) {
+      await leave();
+      await expect(asked).toContainText("Leave without saving?");
+      await button(page, "Keep editing").click();
+      await expect(asked).toHaveCount(0);
+      await expect(words).toHaveValue("Words that nobody saved");
+    }
+    expect(page.url()).toContain(id);
+    await page.keyboard.press("Escape");
+    await button(page, "Leave without saving").click();
+    await expect(dialog(page)).toHaveCount(0);
+  }
+  await expect(page.getByText("One", { exact: true })).toBeVisible();
 });
 
 test("work inside a project stays in it", async ({ team: { mira, workspace } }) => {

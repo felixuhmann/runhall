@@ -31,6 +31,7 @@ import {
 import { useShell } from "@/hooks/use-shell";
 import { formatDay } from "@/lib/issues";
 import {
+  countOf,
   percentOf,
   projectPath,
   projectViewName,
@@ -191,7 +192,7 @@ function ProjectTable({ projects }: { projects: Array<ProjectSummary> }) {
 
 function ProjectRow({ project }: { project: ProjectSummary }) {
   const { workspace } = useShell();
-  const { id, name, summary, status, lead, progress, targetOn, issueCount } = project;
+  const { id, name, summary, status, lead, progress, milestones, targetOn, issueCount } = project;
   const below = [
     lead?.name ?? NO_LEAD,
     ...(targetOn ? [formatDay(targetOn)] : []),
@@ -240,6 +241,11 @@ function ProjectRow({ project }: { project: ProjectSummary }) {
             {percentOf(progress)} %
           </span>
         </span>
+        {milestones.of > 0 ? (
+          <p className="text-xs text-muted-foreground tabular-nums">
+            {countOf(milestones, "milestone")}
+          </p>
+        ) : null}
       </TableCell>
       <TableCell className="hidden @2xl:table-cell">
         {targetOn ? formatDay(targetOn) : "–"}

@@ -1,10 +1,11 @@
-import { projectTarget, webAddress } from "@company/shared";
+import { endpoints, projectTarget, webAddress } from "@company/shared";
 import type { Project, ProjectLink } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { FileText, Globe, Plus, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { Link } from "react-router";
 import { PendingButton } from "@/components/buttons";
+import { Confirm } from "@/components/confirm";
 import { TextDialog } from "@/components/projects/text-dialog";
 import { Button } from "@/components/ui/button";
 import {
@@ -18,8 +19,9 @@ import {
 } from "@/components/ui/command";
 import { useProjectEdit } from "@/hooks/use-project-edit";
 import { useShell } from "@/hooks/use-shell";
+import { call } from "@/lib/api";
 import { addressFrom, pagePath, pastedPage } from "@/lib/pages";
-import { pagesQuery } from "@/lib/queries";
+import { pagesQuery, useChange } from "@/lib/queries";
 
 const [, webTarget] = projectTarget.options;
 const linkClass =
@@ -32,6 +34,7 @@ export function ProjectLinks({ project }: { project: Project }) {
   const [url, setUrl] = useState<string | null>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   const edit = useProjectEdit(project);
+  const [removing, setRemoving] = useState<ProjectLink | null>(null);
   const { links, home } = project;
   return (
     <section aria-label="Links" className="mt-6 grid content-start gap-1 text-sm">
@@ -46,13 +49,8 @@ export function ProjectLinks({ project }: { project: Project }) {
                 size="icon-sm"
                 aria-label={`Remove the link ${link.title}`}
                 title="Remove"
-                disabled={edit.isPending}
                 onClick={() => {
-                  void edit.send({ property: "unlink", id: link.id }).then((isDone) => {
-                    if (isDone) {
-                      addButton.current?.focus();
-                    }
-                  });
+                  setRemoving(link);
                 }}
               >
                 <X aria-hidden />
@@ -109,13 +107,61 @@ export function ProjectLinks({ project }: { project: Project }) {
           action="Add link"
           read={(title) => webTarget.safeParse({ kind: "web", url, title })}
           edit={edit}
-          save={(to) => edit.send({ property: "link", to })}
+          save={async (to) => {
+            const answer = await edit.send({ property: "link", to });
+            return answer.isSaved ? answer : { ...answer, now: null };
+          }}
           onClose={() => {
             setUrl(null);
           }}
         />
       )}
+      {removing ? (
+        <RemoveLink
+          project={project}
+          link={removing}
+          onClose={() => {
+            setRemoving(null);
+          }}
+          onDone={() => {
+            addButton.current?.focus();
+          }}
+        />
+      ) : null}
     </section>
+  );
+}
+
+function RemoveLink({
+  project: { id: projectId, name },
+  link: { id, kind, title },
+  onClose,
+  onDone,
+}: {
+  project: Project;
+  link: ProjectLink;
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const { workspace } = useShell();
+  const remove = useChange(workspace.id, () =>
+    call(
+      endpoints.changeProject,
+      { workspaceId: workspace.id, projectId },
+      { property: "unlink", id },
+    ),
+  );
+  return (
+    <Confirm
+      isOpen
+      onOpenChange={onClose}
+      icon={X}
+      title={`Remove the link ${title}?`}
+      body={`It leaves ${name} for everyone.${kind === "page" ? " The page stays." : ""}`}
+      action="Remove link"
+      mutation={remove}
+      onDone={onDone}
+    />
   );
 }
 
