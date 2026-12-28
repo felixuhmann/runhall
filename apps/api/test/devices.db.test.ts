@@ -1,4 +1,3 @@
-import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { existsSync } from "node:fs";
@@ -36,6 +35,7 @@ import {
   keyOf,
   listen,
   listOf,
+  startApiProcess,
   startDevice,
   untilOnline,
 } from "./devices.ts";
@@ -395,38 +395,15 @@ describe.concurrent("a connected computer", () => {
     const probe = await listen();
     await probe.stop();
     const { port } = probe;
-    const start = async () => {
-      const child = spawn(
-        process.execPath,
-        ["--import", "tsx", "test/device-process.ts", String(port)],
-        {
-          cwd: resolve(import.meta.dirname, ".."),
-          env: {
-            ...process.env,
-            DATABASE_URL: env.DATABASE_URL,
-            BASE_URL: env.BASE_URL,
-            NODE_ENV: "development",
-          },
-          stdio: ["ignore", "pipe", "inherit"],
-        },
-      );
-      cleanups.push(() => {
-        child.kill("SIGKILL");
-      });
-      await once(child.stdout, "data");
-      return child;
-    };
-    const first = await start();
+    const first = await startApiProcess(port);
     const { sam, workspaceId } = await team();
     const { requestId } = await device(sam, workspaceId, "http://127.0.0.1:" + port);
-    const killed = once(first, "exit");
-    first.kill("SIGKILL");
-    await killed;
+    await first.kill();
     // Nobody could say so, and it is too early to tell.
     expect(await listOf(sam, workspaceId)).toMatchObject([{ isOnline: true }]);
     await heardSecondsAgo(requestId, 31);
     expect(await listOf(sam, workspaceId)).toMatchObject([{ isOnline: false }]);
-    await start();
+    await startApiProcess(port);
     await untilOnline(sam, workspaceId, requestId);
   });
 });

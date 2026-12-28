@@ -11,6 +11,7 @@ import { scripted } from "./scripted.ts";
 const { positionals, values } = parseArgs({
   allowPositionals: true,
   options: {
+    foreground: { type: "boolean" },
     name: { type: "string" },
     url: { type: "string", default: "" },
     key: { type: "string", default: "none" },

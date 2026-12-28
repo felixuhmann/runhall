@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -15,7 +16,7 @@ import { run } from "../../runner/src/run.ts";
 import { createApp } from "../src/controllers/app.ts";
 import type { AppOptions } from "../src/controllers/app.ts";
 import { screenServer } from "../src/controllers/screen-server.ts";
-import { options, unrestricted } from "./harness.ts";
+import { env, modelServer, options, unrestricted } from "./harness.ts";
 import type { Person } from "./harness.ts";
 import { runner } from "./runner.ts";
 
@@ -47,6 +48,33 @@ export async function listen(overrides: Partial<AppOptions> = {}, port = 0) {
   };
   cleanups.push(stop);
   return { app, stop, port: address.port, origin: "http://127.0.0.1:" + address.port };
+}
+
+/** One in a process of its own, which a test can kill. */
+export async function startApiProcess(port: number) {
+  const child = spawn(
+    process.execPath,
+    ["--import", "tsx", "test/device-process.ts", String(port)],
+    {
+      cwd: resolve(import.meta.dirname, ".."),
+      env: {
+        ...process.env,
+        DATABASE_URL: env.DATABASE_URL,
+        BASE_URL: env.BASE_URL,
+        NODE_ENV: "development",
+        TEST_TOOL_PORT: new URL(modelServer.origin).port,
+      },
+      stdio: ["ignore", "pipe", "inherit"],
+    },
+  );
+  const exit = once(child, "exit");
+  const kill = async () => {
+    child.kill("SIGKILL");
+    await exit;
+  };
+  cleanups.push(kill);
+  await once(child.stdout, "data");
+  return { kill };
 }
 
 /** A computer with a home folder of its own and a service manager that only writes down what it is told. */
