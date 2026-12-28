@@ -23,8 +23,9 @@ async function main(): Promise<number> {
     throw new Error("Use the command from Your devices in Runhall.");
   }
   const stop = new AbortController();
-  for (const signal of ["SIGINT", "SIGTERM"] as const) {
-    process.once(signal, () => {
+  // `npx` passes Ctrl-C on, so it comes twice, and the second one may not end the cleaning up.
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
+    process.on(signal, () => {
       stop.abort();
     });
   }
