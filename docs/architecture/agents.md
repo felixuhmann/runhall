@@ -266,6 +266,7 @@ A database transaction has the access of a person or of an agent, never of both.
 - Public agents do not call private ones. In Grok Bot they can, for the person who asks. Here it would mix that person’s accounts into a public agent.
 - An agent can change its own name, instructions and skills in the chat when the person asking may edit it. This saves a version with **Undo**.
 - Quiet threads settle after 7 days, as in T3 Code.
+- A person can start an agent from an issue. It works there in [one thread](README.md#an-agent-works-on-an-issue) and reports with a comment.
 
 ## Scope
 

@@ -102,7 +102,7 @@ The founder approved building this slice on 25 December 2026. It covers Markdown
 
 ## Issues
 
-The founder approved building [issues, projects and objectives](work.md) on 27 December 2026. The first three of its nine steps are built: issues with a status, a priority, an assignee, a due day and labels, their activity and Trash, shown as a list or a board with filters, and comments with news in the [inbox](README.md#inbox). Everyone in the workspace sees and changes every issue. Of the fourth, search and the tools of agents are here too.
+The founder approved building [issues, projects and objectives](work.md) on 27 December 2026. The first five of its nine steps are built: issues with a status, a priority, an assignee, an agent, a due day and labels, their activity and Trash, shown as a list or a board with filters, comments with news in the [inbox](README.md#inbox), search, the tools of agents, and agents that [work on an issue](README.md#an-agent-works-on-an-issue). Everyone in the workspace sees and changes every issue.
 
 ```mermaid
 flowchart LR
@@ -122,7 +122,7 @@ flowchart LR
 
 **The activity is read, not written twice.** `work_event` holds each change of a property and each move to Trash and back, in the transaction that makes it. Creating an issue and changing its text come from the revisions.
 
-**Comments stand between the changes, in the order of time.** A comment has replies one level deep, which stand below it. It is Markdown and names a teammate as `<person:ID>`, so a new name shows everywhere. `@` in the box offers teammates, and of two with one name it writes the email too. Only its author changes or deletes a comment. A change shows **Edited** and is no news. The comment keeps whom it named when it was written in `named`, and they hear of it whatever the words say later. A deleted comment loses its words, and its place stays only while it has replies. The browser chooses the ID, so sending again after an error makes no second one. Changed words are always another comment. So someone who corrects a comment after a lost answer can have two, sees both and deletes one, and nobody loses words they have read. Words that are not sent stay in their box, and leaving asks first.
+**Comments stand between the changes, in the order of time.** A comment has replies one level deep, which stand below it. It is Markdown and names a teammate as `<person:ID>` and an agent as `<agent:ID>`, so a new name shows everywhere. `@` in the box offers teammates and agents, and of two with one name it writes the email, or who can use the agent, too. Only its author changes or deletes a comment. A change shows **Edited** and is no news. The comment keeps whom it named when it was written in `named`, and they hear of it whatever the words say later. A deleted comment loses its words, and its place stays only while it has replies. The browser chooses the ID, so sending again after an error makes no second one. Changed words are always another comment. So someone who corrects a comment after a lost answer can have two, sees both and deletes one, and nobody loses words they have read. Words that are not sent stay in their box, and leaving asks first.
 
 **Following decides who hears more.** Whoever creates an issue, is assigned, comments or is mentioned follows it from then on. **Follow** and **Following** beside the activity change that, and nothing but **Follow** brings back someone who stopped. Followers hear of comments and of closing. An assignment and a mention always reach the person they are for, and nobody hears of what they did themselves. A card dropped on someone is an assignment too. A comment changes nothing in a list, on the board or in a filter.
 
@@ -146,11 +146,38 @@ flowchart LR
 
 **Agents have five tools for issues.** `find_issues`, `read_issue`, `create_issue`, `change_issue` and `comment_on_issue` are On for every agent, and an editor can set the three that write to [Ask](README.md#questions-and-approvals). An agent names an issue as people do, `FOR-12`, `#12` or `12`. A key with any other prefix, also one the workspace had before, is refused with an example of how keys look now, because it could be of another tracker. A click, a drop on the board, a change to several issues and a tool share the part that works out a change and saves it. `change_issue` locks the issue, checks everything in the call and then saves all of it or nothing. It changes passages of the text, as `edit_page` does, so words that someone wrote meanwhile stay. It does not say which value it saw: its description tells it to read the issue first, and the activity names the value before. The issue and its comments are under the name of the agent, and a line leads to its thread for those who can open it. A step in a thread keeps the key and the title as they were when the agent saw or saved the issue. Everyone sees what an agent does here, also from an Only me thread. The description of the tool says so.
 
-**An agent filters as people do.** `find_issues` takes the status, priority, assignee, label and due day of the toolbar, and the order. The same code in `issue-filter.ts` reads both, so the same filter finds the same issues. An agent writes names, and a name that several people have stands for all of them. `none` is an issue without a label, unless a label has this name. `me` is the person it works for, and is refused in a shared thread of a public agent. With words, the filter comes before the search, so it finds a match behind any number of issues that do not fit. The answer has at most 20 issues and says how many there are. Labels go on and off by name, and all others stay. No tool creates one: an unknown name is refused with the names there are.
+**An agent filters as people do.** `find_issues` takes the status, priority, assignee, agent, label and due day of the toolbar, and the order. The same code in `issue-filter.ts` reads both, so the same filter finds the same issues. An agent writes names, and a name that several people have stands for all of them. `none` is an issue without a label, unless a label has this name. `me` is the person it works for, and is refused in a shared thread of a public agent. With words, the filter comes before the search, so it finds a match behind any number of issues that do not fit. The answer has at most 20 issues and says how many there are. Labels go on and off by name, and all others stay. No tool creates one: an unknown name is refused with the names there are.
 
 **An agent comments as a person does.** `comment_on_issue` uses the same function as the screen, so followers and whoever is named hear of it, and assigning or closing by an agent is news too. The agent itself follows nothing. It names people as `@Ana` or `@Ana Rivera`. A name that several members have is refused, and an `@` before anything else stays as it is. The comment, its number, the news and the receipt of the call are one transaction, so a crash leaves exactly one comment. `read_issue` lists the newest 30 comments, the oldest first, and says how to read those before them. Each has an ID, which the agent gives to answer it.
 
 **A link to an issue is `<issue:12>`.** It shows the status, the number and the title as they are now, on pages, in issues and in answers. It holds the number, which people and models read and addresses use. So it means another issue when someone copies the text into another workspace. Pasting the address of an issue makes such a link. The box for a comment is plain text, so an address of an issue or a page stays there as it is and becomes a link when the comment is sent. **Edit** shows the address again. Code stays as it was written, both ways. Agents are told to write this link too, so a thread shows how an issue stands today, not how it stood when the agent answered. The list of issues and the answer of a search carry the prefix they were read with, so both show a new one with the next answer.
+
+### An agent works on an issue
+
+```mermaid
+flowchart LR
+    A[Agent: from None to Cleo] -->|"Work on FOR-12."| Q{Has the agent a thread<br/>of this issue?}
+    M["Comment: @Cleo the total is wrong"] -->|the whole comment, once| Q
+    Q -->|no| N[New thread, Work on FOR-12]
+    Q -->|yes| E[Next message in it]
+    N & E --> W[The agent works]
+    W -->|comment_on_issue, In review| I[Issue]
+    W -->|question or approval| B[Inbox of the owner]
+```
+
+**The agent stands beside the assignee.** `issue.agent_id` is a property like the others. Choosing an agent sends “Work on FOR-12.” and moves an issue in Backlog or To do to In progress. The assignee stays. Whoever chose it follows the issue from then on. Another agent or none stops nothing: **Stop** is in the thread. Deleting an agent takes it off its issues, with a line in the activity.
+
+**A mention sends the comment.** When a person names agents in a new comment or a reply, each of them gets the whole text once, and no property changes. Editing a comment and what an agent writes start nothing, so two agents cannot keep calling each other. The box offers no agents while someone edits.
+
+**One thread for each issue and agent.** `conversation.issue_number` names the issue. With a public agent everyone shares the thread. With a private agent each person has their own, in **Only me**. A partial unique index keeps it that way. The issue lists the threads below its properties, with the agent, the state and the time, only for those who can open them. The bar of the thread leads back to the issue. Everyone sees which agent works on it and what it wrote.
+
+**It is sent or it is not.** The choice or the comment, the thread, the message and the job are one transaction. A budget that is used up, an agent without a model or one that the person cannot use refuses all of it. The words stay in the box and the screen says why. A choice that already holds counts as saved and sends nothing, and a repeated comment is recognised by its ID, also when its words changed. The text of the issue is saved first, so the agent never reads an older one. When that fails, nothing starts.
+
+**Nobody starts work by accident.** Choosing an agent has no key, a card cannot be dragged to another agent, and a change to several issues does not offer it. An agent has no tool to choose one.
+
+**The agent reports with a tool.** Only a thread of an issue has the instructions for this: read the issue first, ask in the thread, report once with `comment_on_issue`, use In review when a person should look and close nothing unasked. `flag_result` does nothing here, because the comment is news already and the result would arrive twice. Nothing copies its answers, so a private exchange never lands on the issue.
+
+**People take turns, the worker does not wait for them.** Whoever gives work takes one advisory lock for the threads of the issue, so the second finds the thread that the first began. The [order of locks](agent-runs.md#handing-over-work) has the rest.
 
 ## Search
 

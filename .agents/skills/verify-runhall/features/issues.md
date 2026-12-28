@@ -1,12 +1,12 @@
 # Issues
 
-An issue is one piece of work, such as `FOR-12`. Everyone in the workspace sees and changes every issue. It has a title, a text, a status, a priority, an assignee, a due day and labels, and it shows what happened to it.
+An issue is one piece of work, such as `FOR-12`. Everyone in the workspace sees and changes every issue. It has a title, a text, a status, a priority, an assignee, an agent, a due day and labels, and it shows what happened to it.
 
 ## Sub-features
 
 - `create` adds an issue from a dialog. `Create another` keeps the dialog and its choices. `Open` in the notice keeps the list it was added in, if it is there.
 - `views` are My issues, Active, Backlog and All, each with its count.
-- `shown` is a list or a board, filtered, grouped by status, priority, assignee or label and ordered by priority, by hand, by the newest or by the due day. The address keeps all of it.
+- `shown` is a list or a board, filtered, grouped by status, priority, assignee, agent or label and ordered by priority, by hand, by the newest or by the due day. The address keeps all of it.
 - `labels` are the same for the whole workspace. Anyone creates, renames and deletes them.
 - `move` drags a row or a card to another group, and with the order By hand to a place in it. The menu of the issue does the same.
 - `several` changes all selected issues at once. Only those that someone else was faster with stay selected, and a notice names what happened to each.
@@ -14,12 +14,13 @@ An issue is one piece of work, such as `FOR-12`. Everyone in the workspace sees 
 - `properties` apply at once, each alone. When someone else was faster, nothing is saved and the screen says who set what, or a notice does when the person went on to another issue.
 - `text` saves by itself, as on a [page](pages.md). Unsaved words stay when someone else saves or moves the issue to Trash.
 - `activity` lists every change with its author and time.
-- `comments` stand between the changes, with replies one level deep. `@` mentions a teammate. Only the author changes or deletes one.
+- `comments` stand between the changes, with replies one level deep. `@` mentions a teammate, or an agent that then works on it. Only the author changes or deletes one.
 - `following` decides who hears of comments and closing in the [inbox](inbox.md). An assignment and a mention reach a person anyway.
 - `neighbours` go to the previous and next issue of the list someone came from.
 - `trash` saves the text, takes an issue away for up to 30 days and restores it.
 - `links` to an issue show its status, number and title as they are now, on pages, in issues and in answers.
 - `search` puts `FOR-1` first and finds issues by their words and by what they and their comments say.
+- `delegate` chooses an agent, which starts at once. The assignee stays. `Threads` below the properties lists where agents work on the issue, for those who can open them.
 - `agents` find, read, create and change issues and comment on them, and sign with their own name.
 - `prefix` changes the letters before all numbers. Links stay the same.
 - `leaving` counts the open issues of whoever goes, then clears them there.
@@ -66,6 +67,10 @@ set_property() { # person, property, choice
 - **Reply, change, delete.** Run `app as ana click "getByRole('button', { name: 'Reply', exact: true })"`, `app as ana type "Yes."` and `app as ana press ControlOrMeta+Enter`. Run `choose mira "Actions for your comment" Delete` and `confirm mira "Delete comment"`. `app see ana "Comment deleted"` finds the place, with her reply below it. `choose ana "Actions for your comment" Edit`, other words and `Save` show `Edited` to Mira.
 - **Address in a comment.** Paste the address of an issue and of a page into the box. They stay as they are. After `Comment` both are links with their title. `Edit` shows the addresses again. Write `<issue:1>` in a comment twice, once as code, then choose `Edit`: only the other one becomes an address, and after `Save` the code still says `<issue:1>`.
 - **Comment of an agent.** With `use_model follows`, `tell mira 'Calls: [[{"name":"comment_on_issue","input":{"issue":"FOR-1","text":"@Ana the total is right now."}}]]'`. The thread says `Commented on 1 issue`, and the line below it leads to the issue. The comment has the name of the agent and `Open thread`. Ana has it in her inbox. When the thread is Only me, she sees the comment without `Open thread`. With `Comment on issues` set to `Ask`, the card shows the issue and the words with the name.
+- **Delegate.** Run `use_model issue-worker` and create a public agent Cleo with it. On an issue in `To do`, run `app as mira click "getByRole('button', { name: /^Agent: / })"`. The menu says that it starts right away. Run `app as mira click "getByRole('option', { name: 'Cleo' })"`. The status is `In progress` at once, the assignee stays, and `Threads` shows Cleo. `app see ana "The figures are ready."` finds the comment of Cleo, and the status is `In review`. As Ana, open Cleo under `Threads`: the message of Mira says `Work on FOR-1.`, and the bar above it leads back to the issue. Choosing Cleo again sends nothing. `Remove agent` leaves the thread where it is.
+- **Private agent.** Choose a private agent of Mira for an issue that Ana looks at. She sees its name and its comment, and no `Threads`.
+- **Mention of an agent.** Type `@cle` in the comment box, choose Cleo and send more words. The same thread has the whole comment as its next message, and the status stays. `Edit` with another `@` offers teammates only and starts nothing. With an agent without a model the words stay in the box and the screen says why.
+- **Agent as a filter.** `Filter`, then `Agent`, and `Group`, then `Agent`, show the same issues and counts on the list and the board. A card cannot be dragged to another agent, and no key opens the menu of agents.
 - **Search by a comment.** `total right` in Search finds the issue once, with the words of the comment below its title. After the comment is deleted it finds nothing.
 - **Unsent words.** `pnpm run test:e2e comments.spec.ts` proves that they survive a lost answer, a deleted comment, Trash and leaving.
 - **Prefix.** Run `app as mira goto "$WORK/settings"`, `app as mira fill "getByLabel('Issue prefix')" "FRM"` and `app as mira click "getByRole('button', { name: 'Save changes' })"`. After `app as ana goto "$WORK/issues/1"`, `app see ana "FRM-1"` finds the new number at the same address.
