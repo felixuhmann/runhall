@@ -174,7 +174,7 @@ export function instructionsFor(
 export const TICK_MS = 500;
 
 /** Characters in one reply, thinking included. Far above what models write unless they are stuck. */
-const REPLY_LIMIT = 500_000;
+export const REPLY_LIMIT = 500_000;
 
 /** Why an endpoint ended a reply that is not finished. */
 const CUT_SHORT = new Set(["length", "content-filter"]);

@@ -166,9 +166,11 @@ describe.concurrent("the parts of a turn", () => {
       const summary = await line.begin();
       expect(summary.begin.instructions).toContain("summarization");
       expect(summary.begin.tools).toEqual([]);
-      summary.say(2, stepOf("The short version."));
+      summary.say(2, { ...stepOf("I sum up."), isLast: false });
+      summary.say(3, stepOf("The short version."));
       const again = await line.begin();
       const prompt = JSON.stringify(again.begin.prompt);
+      expect(prompt).not.toContain("I sum up.");
       expect(prompt).toContain("The short version.");
       expect(prompt).not.toContain("The old step.");
       again.say(2, stepOf("Done."));
@@ -240,11 +242,20 @@ describe.concurrent("the parts of a turn", () => {
     });
   });
 
-  it("counts what goes into the tools towards the limit of an answer", async () => {
+  it.each([
+    ["what goes into the tools", [stepOf("a".repeat(500_000), page("a", "Long"))]],
+    ["empty space before a call", [stepOf(" ".repeat(500_000), page("a", "Long"))]],
+    [
+      "a step of empty space",
+      [{ ...stepOf(" ".repeat(500_000)), isLast: false }, stepOf("Next.", page("a", "Long"))],
+    ],
+  ])("counts %s towards the limit of an answer", async (_, steps) => {
     const { mira, workspaceId, line, ask } = await desk();
     const target = await ask("Write");
     const { say: tell } = await line.begin();
-    tell(2, stepOf("a".repeat(500_000), page("a", "Long")));
+    for (const [index, step] of steps.entries()) {
+      tell(index + 2, step);
+    }
     await expect(untilRun(mira, target, "paused")).resolves.toMatchObject({
       run: { reason: "model_failed" },
     });
@@ -275,7 +286,7 @@ async function addPart(tx: Transaction, via: string, turnId: string) {
 }
 
 /** A computer that sends two steps, of which the worker has read one when the runner restarts. */
-async function forgotten(unread: TurnPart) {
+async function forgotten(unread: TurnPart, { isOffered = true } = {}) {
   const { mira, workspaceId, device, line, ask } = await desk();
   const target = await ask("Write");
   const { say: tell } = await line.begin();
@@ -289,10 +300,17 @@ async function forgotten(unread: TurnPart) {
       tell(3, unread);
       await line.next("ack");
       line.socket.terminate();
-      const back = await device.dial();
-      // Once another turn has begun, the API knows that this one is lost.
-      await ask("Another");
-      await back.next("begin");
+      const back = await device.dial([], isOffered ? undefined : []);
+      if (isOffered) {
+        // Once another turn has begun, the API knows that this one is lost.
+        await ask("Another");
+        await back.next("begin");
+      } else {
+        await vi.waitFor(async () => {
+          const { devices } = await mira.ask(endpoints.modelChoices, { workspaceId }, null);
+          expect(devices).toEqual([]);
+        });
+      }
       return back;
     },
     { timeout: 30_000 },
@@ -387,6 +405,23 @@ describe.concurrent("what ends a turn", () => {
     await untilRun(mira, target, "complete");
     expect(await answersIn(mira, target)).toEqual(["One.", "Two.", "Done."]);
     expect(await written(workspaceId)).toEqual(["Kept"]);
+  });
+
+  it("still takes an answer that came before the computer lost the model", async () => {
+    const { mira, target } = await forgotten(stepOf("Two."), { isOffered: false });
+    await untilRun(mira, target, "complete");
+    expect(await answersIn(mira, target)).toEqual(["One.", "Two."]);
+  });
+
+  it("still runs a call that came before the computer lost the model, and then pauses", async () => {
+    const { mira, workspaceId, target, next } = await forgotten(stepOf("", page("a", "Kept")), {
+      isOffered: false,
+    });
+    await expect(untilRun(mira, target, "paused")).resolves.toMatchObject({
+      run: { reason: "model_removed" },
+    });
+    expect(await written(workspaceId)).toEqual(["Kept"]);
+    expect(next.heard.filter(({ type }) => type === "begin")).toEqual([]);
   });
 
   it("still says why the computer gave up before it forgot the turn", async () => {
