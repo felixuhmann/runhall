@@ -9,6 +9,12 @@
     "typecheck": {
       "dependsOn": ["^typecheck"]
     },
+    // The API gives out the program for computers, and reads it when it starts.
+    "@company/api#dev": {
+      "dependsOn": ["@company/runner#build"],
+      "persistent": true,
+      "cache": false
+    },
     "dev": {
       "persistent": true,
       "cache": false

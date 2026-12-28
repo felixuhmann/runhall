@@ -1,6 +1,7 @@
 export * from "./access.ts";
 export * from "./computer-contracts.ts";
 export * from "./contracts.ts";
+export * from "./device-contracts.ts";
 export * from "./endpoints.ts";
 export * from "./inbox-contracts.ts";
 export * from "./issue-contracts.ts";

@@ -395,6 +395,14 @@ const recording = (workspaceId: string, conversationId: string, userId: string) 
   actions: [{ url: "https://shop.example", text: "Click the button “Send”" }],
   drafting: randomUUID(),
 });
+const device = (workspaceId: string, userId: string) => ({
+  workspaceId,
+  id: randomUUID(),
+  userId,
+  name: "MacBook",
+  platform: "macos" as const,
+  keyHash: randomUUID(),
+});
 const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000);
 
 const invitation = (workspaceId: string, invitedBy: string) => ({
@@ -528,6 +536,7 @@ beforeAll(async () => {
     await tx.file.createMany({ data: file(juniper, jay) });
     await tx.computer.createMany({ data: computer(juniper, shared, jay) });
     await tx.recording.createMany({ data: recording(juniper, caller, jay) });
+    await tx.device.createMany({ data: device(juniper, jay) });
   });
 });
 afterAll(() => db.$disconnect());
@@ -543,7 +552,7 @@ describe("the application role", () => {
     const open = await db.$queryRaw`
       SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
       WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND NOT c.relrowsecurity
-        AND c.relname NOT IN ('user', 'session', 'account', 'verification', 'installation', '_prisma_migrations')`;
+        AND c.relname NOT IN ('user', 'session', 'account', 'verification', 'installation', 'device_request', '_prisma_migrations')`;
     expect(open).toEqual([]);
   });
 });
@@ -563,8 +572,10 @@ describe("a function that reads past the policies", () => {
       { name: "can_edit_agent", callers: ["company_app"] },
       { name: "can_use_agent", callers: ["company_app"] },
       { name: "clear_own_note_events", callers: ["company_app"] },
+      { name: "device_of_key", callers: ["company_app"] },
       { name: "end_draft_attempt", callers: ["company_app"] },
       { name: "existing_computers", callers: ["company_app"] },
+      { name: "hold_devices", callers: ["company_app"] },
       { name: "index_event", callers: null },
       { name: "index_page", callers: null },
       { name: "index_title", callers: null },
@@ -574,6 +585,7 @@ describe("a function that reads past the policies", () => {
       { name: "keep_meanings", callers: ["company_app"] },
       { name: "own_note_events", callers: ["company_app"] },
       { name: "passages_with", callers: ["company_app"] },
+      { name: "purge_device_requests", callers: ["company_app"] },
       { name: "purge_expired_issues", callers: ["company_app"] },
       { name: "purge_expired_pages", callers: ["company_app"] },
       { name: "purge_recordings", callers: ["company_app"] },
@@ -3464,6 +3476,32 @@ describe("a file and a computer", () => {
     await db.$executeRaw`SELECT purge_unsent_files()`;
     const left = await inScope(db, inTeam(ana), (tx) => tx.file.findMany({ select: { id: true } }));
     expect(left.map(({ id }) => id).toSorted()).toEqual([recent.id, sent.id].toSorted());
+  });
+
+  it("shows a device to whoever connected it only, and to no agent", async () => {
+    const mine = device(team, ana);
+    await inScope(db, inTeam(ana), (tx) => tx.device.createMany({ data: mine }));
+    const count = (scope: Scope) => inScope(db, scope, (tx) => tx.device.count());
+    await expect(count(inTeam(ana))).resolves.toBe(1);
+    for (const scope of [
+      inTeam(mira),
+      inTeam(kim),
+      { userId: ana, workspaceId: forma },
+      asAgent(helpdesk),
+      asAgent(helpdesk, ana),
+      // Her own private agent works with her access, and signs as itself.
+      { ...inTeam(ana), actorId: payroll },
+    ]) {
+      await expect(count(scope)).resolves.toBe(0);
+      const { count: removed } = await inScope(db, scope, (tx) =>
+        tx.device.deleteMany({ where: { id: mine.id } }),
+      );
+      expect(removed).toBe(0);
+      await expect(
+        inScope(db, scope, (tx) => tx.device.createMany({ data: device(team, ana) })),
+      ).rejects.toThrow(/row-level security/u);
+    }
+    await expect(count(inTeam(ana))).resolves.toBe(1);
   });
 
   it("shows a recording to whoever made it only, for a day, and to no agent", async () => {

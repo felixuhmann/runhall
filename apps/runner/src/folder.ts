@@ -1,0 +1,47 @@
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { basename, dirname, resolve } from "node:path";
+import { uuid } from "@company/shared";
+import { z } from "zod";
+import type { Host } from "./host.ts";
+
+/** What this computer keeps about one connection to one workspace. The name of its folder is its ID. */
+const storedDevice = z.object({ origin: z.string(), key: z.string() });
+export type StoredDevice = z.infer<typeof storedDevice>;
+
+const FOLDERS = "devices";
+export const programIn = (folder: string) => resolve(folder, "runhall.mjs");
+export const logIn = (folder: string) => resolve(folder, "runner.log");
+const keyIn = (folder: string) => resolve(folder, "device.json");
+
+/** Removing a device removes its folder, so nothing else may ever pass for one. */
+export const isDeviceFolder = (folder: string) =>
+  basename(dirname(folder)) === FOLDERS && uuid.safeParse(basename(folder)).success;
+
+/** The program goes along, because `npx` can empty its cache at any time. Only this person reads it. */
+export async function saveDevice(
+  host: Host,
+  id: string,
+  device: StoredDevice,
+  program: Uint8Array,
+): Promise<string> {
+  const folder = resolve(host.data, FOLDERS, id);
+  await mkdir(folder, { recursive: true, mode: 0o700 });
+  await writeFile(keyIn(folder), JSON.stringify(device), { mode: 0o600 });
+  await writeFile(programIn(folder), program, { mode: 0o700 });
+  return folder;
+}
+
+/** Null once the key is gone, which is the first thing that Disconnect removes. */
+export async function readDevice(folder: string): Promise<StoredDevice | null> {
+  try {
+    return storedDevice.parse(JSON.parse(await readFile(keyIn(folder), "utf8")));
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") {
+      return null;
+    }
+    throw error;
+  }
+}
+
+export const removeKey = (folder: string) => rm(keyIn(folder), { force: true });
+export const removeFolder = (folder: string) => rm(folder, { recursive: true, force: true });

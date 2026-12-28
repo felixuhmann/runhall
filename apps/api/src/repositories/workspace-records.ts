@@ -7,6 +7,7 @@ import { commentRecords } from "./comment-records.ts";
 import { inboxRecords } from "./inbox-records.ts";
 import { connectionRecords } from "./connection-records.ts";
 import { computerRecords } from "./computer-records.ts";
+import { deviceRecords } from "./device-records.ts";
 import { fileRecords } from "./file-records.ts";
 import { issueRecords } from "./issue-records.ts";
 import { labelRecords } from "./label-records.ts";
@@ -111,6 +112,7 @@ export function workspaceRecords(
     computers: computerRecords(tx, workspaceId, queue),
     files: fileRecords(tx, workspaceId),
     recordings: recordingRecords(tx, workspaceId, queue),
+    devices: deviceRecords(tx, workspaceId),
 
     /**
      * Check access, read the owner's model settings, end work a person can no longer do, or let an
