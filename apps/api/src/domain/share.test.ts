@@ -218,6 +218,22 @@ describe("a copy in a request to the model", () => {
     expect(all).not.toContain("read_thread");
   });
 
+  it("cuts a table in quotes, whose marks count too, and never drops it", () => {
+    const text = `Monthly report:\n${'"a","b"\n'.repeat(LIMIT / 4)}`;
+    const [, report = { text: "" }] = sent([copied(text), question("And now?", [])]);
+    expect(report.text).toContain("Monthly report:");
+    expect(JSON.stringify(report.text).length).toBeGreaterThan(LIMIT * 0.9);
+    expect(JSON.stringify(report.text).length).toBeLessThanOrEqual(LIMIT);
+  });
+
+  it("counts what stands around many short ones", () => {
+    const many = Array.from({ length: 1000 }, () => copied("Fine", { by: OTHER, for: MIRA }));
+    const messages = sent(many).slice(1);
+    const size = messages.reduce((sum, { text }) => sum + JSON.stringify(text).length, 0);
+    expect(size).toBeLessThanOrEqual(LIMIT);
+    expect(size).toBeGreaterThan(LIMIT * 0.9);
+  });
+
   it("adds nothing to a copy that fits", () => {
     expect(sent([copied("Short.")])).toHaveLength(1);
   });

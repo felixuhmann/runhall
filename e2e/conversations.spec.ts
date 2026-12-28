@@ -141,7 +141,7 @@ test("a member starts a thread on another endpoint, and picks again once its mod
   await expect(mira.getByText("researcher was removed.")).toBeVisible();
   await message(ana).fill("And then?");
   await ana.keyboard.press("Enter");
-  await expect(ana.getByText("Mira Klein owns this workspace and can add another")).toBeVisible();
+  await expect(ana.getByText("Mira Klein owns this workspace and can add one")).toBeVisible();
 });
 
 test("a run whose model is removed pauses, and continues with the one picked next", async ({

@@ -114,6 +114,8 @@ export const joinPreview = z.object({
 /** A page in Trash can be restored for this long. The database applies the same limit. */
 export const TRASH_DAYS = 30;
 export const PAGE_BODY_LENGTH = 100_000;
+/** How much of its first message names a thread without a title. */
+export const THREAD_NAME_LENGTH = 200;
 /** How many pages, issues and threads one search returns, of each. */
 export const SEARCH_LIMIT = 20;
 
@@ -953,7 +955,7 @@ export const conversation = z.object({
   shared: z.boolean(),
   /** The names of those who said something in `events`, by their ID. */
   names: z.record(id, z.string()),
-  /** Null once its model was removed. The next follow-up or Continue then needs another one. */
+  /** Null once its model was removed, and in a copy for an agent without one. The next follow-up or Continue then needs another one. */
   model: pickedModel.nullable(),
   /** A `question`, or `results` or `decided` of a new run, begins the events of the next run. */
   events: z.array(conversationEvent),

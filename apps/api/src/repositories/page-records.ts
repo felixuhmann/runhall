@@ -127,6 +127,16 @@ export function pageRecords(tx: Transaction, workspaceId: string) {
       return new Set(found.map(({ id }) => id));
     },
 
+    /** Those of them that are a page, also a closed one, or a thread that the acting person can open. */
+    here: async (ids: Array<string>) => {
+      const found = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT named.id FROM unnest(${ids}::uuid[]) AS named(id)
+        WHERE is_page_within(named.id, named.id) OR EXISTS (
+          SELECT 1 FROM "conversation" c WHERE c."workspace_id" = ${workspaceId}::uuid AND c."id" = named.id
+        )`;
+      return new Set(found.map(({ id }) => id));
+    },
+
     /** Whether a page is `topId` or below it, also through pages the acting person cannot open. */
     isWithin: async (id: string, topId: string) => {
       const [row] = await tx.$queryRaw<Array<{ isWithin: boolean }>>`

@@ -51,20 +51,10 @@ function pageAt(address: string, { baseUrl, workspaceId }: Here): string | null 
   return isHere || /^\/(?:w|join|api)\//u.test(path) ? null : undefined;
 }
 
-/** Addresses of this installation that stand in a text without being a link. */
-function bareAddresses(baseUrl: string) {
-  const host = new URL(baseUrl).host.replaceAll(/[.[\]]/gu, String.raw`\$&`);
-  const rest = String.raw`[^\s<>"'\x60)\]|]*`;
-  return new RegExp(
-    [
-      String.raw`\bpage:${UUID}\b`,
-      String.raw`(?:https?:)?//${host}(?![\w-]|\.\w)${rest}`,
-      String.raw`(?<![\w.-])${host}/${rest}`,
-      String.raw`(?<![\w.~%/-])/(?:w|join|api/workspaces)/${UUID}${rest}`,
-    ].join("|"),
-    "giu",
-  );
-}
+const REST = String.raw`[^\s<>"'\x60)\]|]`;
+/** What can lead somewhere here, whatever stands around it, also the name of a host. */
+const addresses = new RegExp(`page:${UUID}|/(?:w|join|api/workspaces)/${UUID}${REST}*`, "giu");
+const ids = new RegExp(UUID, "giu");
 
 const parser = unified().use(remarkParse).use(remarkGfm).freeze();
 
@@ -78,36 +68,37 @@ function nodesOf(text: string): Array<Nodes> {
   return nodes;
 }
 
-/**
- * Where a link begins that has its address at `address`, also inside code, where the parser sees
- * none. Returns `address` when it stands alone.
- */
-function linkStart(text: string, address: number): number {
-  const opened = text[address - 1] === "<" ? address - 1 : address;
-  if (text.slice(opened - 2, opened) !== "](") {
-    return address;
-  }
-  let depth = 0;
-  for (let at = opened - 2; at >= 0 && text[at] !== "\n"; at -= 1) {
-    depth += text[at] === "]" ? 1 : text[at] === "[" ? -1 : 0;
-    if (depth === 0) {
-      return at;
-    }
-  }
-  return address;
-}
+/** What goes as a whole when a closed address is left in it, because its title may stand beside it. */
+const BLOCKS = new Set(["paragraph", "heading", "tableRow", "code", "inlineCode"]);
 
 const REMOVED = "(link removed)";
 const TOO_COMPLEX = "(This message was left out, because its links could not be checked.)";
 
+/** The parser does not say where it found some addresses. They are left in the text, so a block goes. */
+const rangeOf = ({ type, position }: Nodes) =>
+  position?.start.offset !== undefined && position.end.offset !== undefined
+    ? [
+        {
+          start: position.start.offset,
+          end: position.end.offset,
+          isShown: type !== "definition",
+        },
+      ]
+    : [];
+const isAt = (index: number, { start, end }: { start: number; end: number }) =>
+  start <= index && index < end;
+
 /**
  * Takes every link into this installation out of a text, with its words, unless it leads to an
- * issue or to a page that `isOpen` lets through. The words are often the title of the page.
+ * issue or to a page that `isOpen` lets through. The words are often the title of the page. An
+ * address that is no link, or the ID alone of something that `isHere`, takes the block around it
+ * along.
  */
 export function withoutClosedLinks(
   written: string,
   here: Here,
-  isOpen: (pageId: string) => boolean,
+  isOpen: (id: string) => boolean,
+  isHere: (id: string) => boolean,
 ): { text: string; removed: number } {
   // The parser counts without it.
   const text = written.replace(/^\u{FEFF}/u, "");
@@ -115,38 +106,41 @@ export function withoutClosedLinks(
     const page = pageAt(address, here);
     return page === null || (page !== undefined && !isOpen(page));
   };
-  const cuts: Array<{ start: number; end: number; isShown: boolean }> = [];
-  for (const { 0: found, index } of text.matchAll(bareAddresses(here.baseUrl))) {
-    const address = found.replace(/[.,;:!?*_]+$/u, "");
-    if (isClosed(address)) {
-      const start = linkStart(text, index);
-      const after = index + address.length;
-      const closing = start < index ? text.slice(after, after + 300).search(/[)\n]/u) : -1;
-      const end = text[after + closing] === ")" ? after + closing + 1 : after;
-      cuts.push({ start, end, isShown: true });
-    }
-  }
+  const closed = [
+    ...Array.from(text.matchAll(addresses)).filter(([address]) =>
+      isClosed(address.replace(/[.,;:!?*_~]+$/u, "")),
+    ),
+    ...Array.from(text.matchAll(ids)).filter(([found]) => {
+      const id = found.toLowerCase();
+      return isHere(id) && !isOpen(id);
+    }),
+  ];
   if (!isQuickToRender(text)) {
-    return cuts.length > 0 ? { text: TOO_COMPLEX, removed: cuts.length } : { text, removed: 0 };
+    return closed.length > 0 ? { text: TOO_COMPLEX, removed: 1 } : { text, removed: 0 };
   }
   const nodes = nodesOf(text);
-  const closed = new Map<string, boolean>();
-  for (const node of nodes) {
-    // The first definition of a name counts.
-    if (node.type === "definition" && !closed.has(node.identifier)) {
-      closed.set(node.identifier, isClosed(node.url));
-    }
-  }
-  for (const node of nodes) {
-    const isCut =
+  const definitions = new Set(
+    nodes.flatMap((node) =>
+      node.type === "definition" && isClosed(node.url) ? [node.identifier] : [],
+    ),
+  );
+  const cuts = nodes
+    .filter((node) =>
       node.type === "link" || node.type === "image" || node.type === "definition"
         ? isClosed(node.url)
         : (node.type === "linkReference" || node.type === "imageReference") &&
-          closed.get(node.identifier);
-    const start = node.position?.start.offset;
-    const end = node.position?.end.offset;
-    if (isCut && start !== undefined && end !== undefined) {
-      cuts.push({ start, end, isShown: node.type !== "definition" });
+          definitions.has(node.identifier),
+    )
+    .flatMap(rangeOf);
+  // Each level of the text comes after the one around it. The first is the text and what is right in it.
+  const [root] = nodes;
+  const outer = root && "children" in root ? root.children.length : 0;
+  const blocks = nodes
+    .filter(({ type }, index) => index <= outer || BLOCKS.has(type))
+    .flatMap(rangeOf);
+  for (const { index } of closed) {
+    if (!cuts.some((cut) => isAt(index, cut))) {
+      cuts.push(...blocks.filter((block) => isAt(index, block)).slice(-1));
     }
   }
   let result = "";
@@ -165,6 +159,6 @@ export function withoutClosedLinks(
   return { text: result + text.slice(at), removed };
 }
 
-/** The pages that a text may link to, in any form. */
-export const pagesNamedIn = (text: string): Array<string> =>
-  Array.from(text.matchAll(new RegExp(UUID, "giu")), ([id]) => id.toLowerCase());
+/** The IDs in a text, of pages, threads and anything else. */
+export const idsIn = (text: string): Array<string> =>
+  Array.from(text.matchAll(ids), ([id]) => id.toLowerCase());

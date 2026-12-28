@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { answerIn } from "@company/shared";
 import type { Run, ShareInput, SharePreview } from "@company/shared";
-import { CHARS_PER_TOKEN } from "./compaction.ts";
+import { estimateTokens } from "./compaction.ts";
 import type { Placed } from "./compaction.ts";
 import { COPY } from "./limits.ts";
 import { attachedIn, NOTE, replyOf, toMessages, toScreen } from "./run.ts";
@@ -129,8 +129,9 @@ export function messagesWithin(
 ): Array<Placed> {
   const summary = saved.findLast(({ event }) => event.kind === "summary")?.event;
   const covered = summary?.kind === "summary" ? summary.content.upTo : 0;
-  let left = Math.floor((contextWindow ?? COPY.window) * COPY.share * CHARS_PER_TOKEN);
+  let left = Math.floor((contextWindow ?? COPY.window) * COPY.share);
   let isShortened = false;
+  const sizeOf = (row: Saved) => estimateTokens(toMessages([row], names, shared));
   const kept = saved
     .toReversed()
     .flatMap((row): Array<Saved> => {
@@ -138,20 +139,21 @@ export function messagesWithin(
       if (event.kind !== "copied") {
         return [row];
       }
-      const { text } = event.content;
-      const size = JSON.stringify(event.content).length;
-      const room = left - (size - text.length);
-      left = Math.max(0, left - size);
-      if (room >= text.length) {
+      let size = sizeOf(row);
+      if (size <= left) {
+        left -= size;
         return [row];
       }
       isShortened = true;
-      if (position <= covered) {
-        return [row];
+      let { length } = event.content.text;
+      let shorter = row;
+      while (size > left && length > 0) {
+        length = Math.floor((length * left) / size);
+        shorter = { position, event: { kind: "copied", content: cut(event.content, length) } };
+        size = sizeOf(shorter);
       }
-      return room > 0
-        ? [{ position, event: { kind: "copied", content: cut(event.content, room) } }]
-        : [];
+      left = 0;
+      return position <= covered ? [row] : length > 0 ? [shorter] : [];
     })
     .toReversed();
   const messages = toMessages(kept, names, shared);

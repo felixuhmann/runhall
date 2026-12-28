@@ -1,3 +1,4 @@
+import { THREAD_NAME_LENGTH } from "@company/shared";
 import type { ShareInput, SharePreview } from "@company/shared";
 
 type Message = SharePreview["messages"][number];
@@ -33,8 +34,11 @@ export function chosenIn(
         leftOut: messages
           .filter((message) => !included.includes(message))
           .map(({ position }) => position),
-        files: chosen.map(({ id }) => id),
-        name: first.text || (first.files.find(({ id }) => files.has(id))?.name ?? ""),
+        files: [...new Set(chosen.map(({ id }) => id))],
+        // PostgreSQL counts whole characters.
+        name: Array.from(first.text || (first.files.find(({ id }) => files.has(id))?.name ?? ""))
+          .slice(0, THREAD_NAME_LENGTH)
+          .join(""),
       }
     : null;
 }

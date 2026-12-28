@@ -30,6 +30,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useShell } from "@/hooks/use-shell";
 import { call, codeOf } from "@/lib/api";
 import { conversationPath, writerIn } from "@/lib/conversations";
 import { explain, explainShare, formatInstant, formatNames, formatSize } from "@/lib/messages";
@@ -49,6 +50,7 @@ export function ShareThreadDialog({
   onClose: () => void;
   finalFocus: false | (() => HTMLElement | null);
 }) {
+  const { workspace } = useShell();
   const client = useQueryClient();
   const navigate = useNavigate();
   const agents = useQuery(agentsQuery(workspaceId));
@@ -64,6 +66,8 @@ export function ShareThreadDialog({
   const [files, setFiles] = useState<ReadonlySet<string>>(new Set());
   const [sent, setSent] = useState<ShareInput>();
   const { data } = preview;
+  // The list of agents can be older than what stands below it.
+  const options = offered.map((it) => (it.id === data?.agent.id ? { ...it, ...data.agent } : it));
   const decisions = decided ?? decideAll(data?.messages ?? [], true);
   const chosen = data && chosenIn(data, decisions, files);
 
@@ -106,7 +110,8 @@ export function ShareThreadDialog({
         <DialogHeader>
           <DialogTitle>Share with workspace</DialogTitle>
           <DialogDescription>
-            This copies messages into a new Shared thread. The original stays with you.
+            This copies messages into a new Shared thread in {workspace.name}. The original stays
+            with you.
           </DialogDescription>
         </DialogHeader>
         <form
@@ -133,11 +138,15 @@ export function ShareThreadDialog({
               <FormField label="Agent">
                 {(control) => (
                   <Select
-                    items={offered.map(({ id, name }) => ({ value: id, label: name }))}
+                    items={options.map(({ id, name }) => ({ value: id, label: name }))}
                     value={agent?.id ?? null}
                     disabled={isFixed}
                     onValueChange={(next) => {
                       share.reset();
+                      // What another agent shows for the first time stays out until someone looks.
+                      if (data) {
+                        setDecided(decisions);
+                      }
                       setPicked(next);
                     }}
                   >
@@ -145,7 +154,7 @@ export function ShareThreadDialog({
                       <SelectValue className="min-w-0" placeholder="Choose a public agent" />
                     </SelectTrigger>
                     <SelectContent alignItemWithTrigger={false}>
-                      {offered.map(({ id, name, face }) => (
+                      {options.map(({ id, name, face }) => (
                         <SelectItem key={id} value={id} label={name}>
                           <AgentFace face={face} />
                           <span className="truncate">{name}</span>
@@ -197,7 +206,7 @@ export function ShareThreadDialog({
 const Fact = ({ title, children }: { title: string; children: ReactNode }) => (
   <div className="grid gap-0.5 sm:grid-cols-[7rem_1fr] sm:gap-3">
     <dt className="text-muted-foreground">{title}</dt>
-    <dd className="line-clamp-4 min-w-0 wrap-anywhere">{children}</dd>
+    <dd className="min-w-0 wrap-anywhere">{children}</dd>
   </div>
 );
 
@@ -308,7 +317,7 @@ function Messages({
   );
 }
 
-/** Three lines are about this long in the narrowest dialog. */
+/** Three lines are about this long in the narrowest dialog. A shorter text is always whole. */
 const SHORT = 110;
 
 function MessageRow({
@@ -351,7 +360,7 @@ function MessageRow({
       <div className="grid min-w-0 justify-items-start gap-1.5 pl-6.5">
         {text === "" ? null : (
           <p
-            className={`whitespace-pre-wrap wrap-anywhere ${isWhole ? "" : "line-clamp-3"} ${isAlong ? "" : "text-muted-foreground"}`}
+            className={`whitespace-pre-wrap wrap-anywhere ${isLong && !isWhole ? "line-clamp-3" : ""} ${isAlong ? "" : "text-muted-foreground"}`}
           >
             {text}
           </p>
@@ -385,7 +394,7 @@ function MessageRow({
               }}
             />
             <File aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-            <span className="truncate">{name}</span>
+            <span className="min-w-0 wrap-anywhere">{name}</span>
             <span className="shrink-0 text-xs text-muted-foreground">{formatSize(size)}</span>
           </label>
         ))}

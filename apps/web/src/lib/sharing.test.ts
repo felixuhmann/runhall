@@ -38,6 +38,13 @@ it("names the copy after the first thing that goes along", () => {
   });
 });
 
+it("shows the name as short as the copy gets it, and names a file once", () => {
+  const messages = [message(1, "🙂".repeat(201), [file]), message(2, "Again", [file])];
+  expect(
+    chosenIn({ ...preview, messages }, decideAll(messages, true), new Set(["plan"])),
+  ).toMatchObject({ name: "🙂".repeat(200), files: ["plan"] });
+});
+
 it("shares nothing when only a message without its file is left", () => {
   const first = new Map(decideAll(preview.messages, false)).set(1, { text: "", isIncluded: true });
   expect(chosenIn(preview, first, NONE)).toBeNull();

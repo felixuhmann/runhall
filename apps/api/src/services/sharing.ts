@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { pauseReason } from "@company/shared";
 import type { Conversation, ShareInput, SharePreview, ThreadFile } from "@company/shared";
-import { pagesNamedIn, withoutClosedLinks } from "../domain/links.ts";
+import { idsIn, withoutClosedLinks } from "../domain/links.ts";
 import type { Copied } from "../domain/run.ts";
 import { offeredIn, requestOf, reviewOf } from "../domain/share.ts";
 import { pickedModel } from "../repositories/picked-model.ts";
@@ -58,9 +58,10 @@ async function prepare(
     throw new Problem("invalid");
   }
   const offered = offeredIn(await runs.events(conversationId), ended, writer);
-  const named = offered.flatMap(({ text }) => pagesNamedIn(text));
+  const named = [...new Set(offered.flatMap(({ text }) => idsIn(text)))];
   // Everyone who can use the agent can read what it reads in a shared thread.
-  const open = await records.actingAs({ agentId }, () => pages.readable([...new Set(named)]));
+  const open = await records.actingAs({ agentId }, () => pages.readable(named));
+  const known = await pages.here(named);
   const here = { baseUrl, workspaceId: workspace.id };
   const shown: Omit<SharePreview, "review"> = {
     agent: { id: agent.id, name: agent.name, face: agent.face },
@@ -70,7 +71,12 @@ async function prepare(
       await runs.names(offered.flatMap(({ by, for: person }) => (person ? [by, person] : [by]))),
     ),
     messages: offered.map((message) => {
-      const { text, removed } = withoutClosedLinks(message.text, here, (id) => open.has(id));
+      const { text, removed } = withoutClosedLinks(
+        message.text,
+        here,
+        (id) => open.has(id),
+        (id) => known.has(id),
+      );
       return { ...message, text, linksRemoved: removed };
     }),
   };
@@ -156,35 +162,37 @@ export function shareThread(
         throw new Problem("already_created");
       }
       await threads.addOwner(id, actor.id);
-      const copyFile = async ({ id: from, name, size }: ThreadFile) => {
-        const file = { id: randomUUID(), name, size };
-        if (!(await files.copy(from, file, id))) {
-          throw new Problem("file_gone");
+      // The same file can come with several messages.
+      const copies = new Map<string, ThreadFile>();
+      for (const { id: from, name, size } of [first, ...others].flatMap((it) => it.files)) {
+        if (!copies.has(from)) {
+          const file = { id: randomUUID(), name, size };
+          if (!(await files.copy(from, file, id))) {
+            throw new Problem("file_gone");
+          }
+          copies.set(from, file);
         }
-        return file;
-      };
-      const copied = async (
+      }
+      const copied = (
         { text, by, for: person, isAnswer, at, files: sent }: SharePreview["messages"][number],
         its: string | null,
-      ): Promise<{ kind: "copied"; content: Copied }> => {
-        const copies = [];
-        for (const file of sent) {
-          copies.push(await copyFile(file));
-        }
-        return {
-          kind: "copied",
-          content: { text, by, for: person, isAnswer, at, files: copies, request: its },
-        };
-      };
-      const events = [];
-      for (const message of others) {
-        events.push(await copied(message, null));
-      }
+      ): { kind: "copied"; content: Copied } => ({
+        kind: "copied",
+        content: {
+          text,
+          by,
+          for: person,
+          isAnswer,
+          at,
+          files: sent.flatMap(({ id: from }) => copies.get(from) ?? []),
+          request: its,
+        },
+      });
       await runs.addCopied(
         { userId: actor.id, version: agent.number },
         { conversationId: id, runId: randomUUID() },
-        await copied(first, request),
-        events,
+        copied(first, request),
+        others.map((message) => copied(message, null)),
       );
       return describe(records, id);
     },

@@ -273,6 +273,24 @@ describe.concurrent("sharing an Only me thread", () => {
     expect((await stored(workspaceId)).log.some(({ kind }) => kind === "copied")).toBe(false);
   });
 
+  it("takes out what stands beside the ID of a closed page or of a thread", async () => {
+    const { workspaceId, research, done } = await team();
+    const { id: closed } = await addPage(mira, workspaceId, {
+      title: "Pay bands",
+      access: { kind: "selected", readerIds: [], roleIds: [] },
+    });
+    const { id: open } = await addPage(mira, workspaceId, { title: "Prices" });
+    const { conversationId } = await done("Task about May");
+    const other = randomUUID();
+    const source = await done(
+      `Task about June\n\nPay bands: ${closed}\n\nPrices: ${open}\n\nA thread: ${conversationId}\n\nOrder ${other}`,
+    );
+    expect((await preview(source, research)).messages[0]).toMatchObject({
+      text: `Task about June\n\n(link removed)\n\nPrices: ${open}\n\n(link removed)\n\nOrder ${other}`,
+      linksRemoved: 2,
+    });
+  });
+
   it("asks for a new look when a page or the audience changed since", async () => {
     const { workspaceId, research, done } = await team();
     const { id: pageId } = await addPage(mira, workspaceId, { title: "Prices" });
@@ -306,6 +324,35 @@ describe.concurrent("sharing an Only me thread", () => {
       "Ana",
       "Jay",
       "Mira",
+    ]);
+  });
+
+  it("copies a file once that came with two messages", async () => {
+    const { workspaceId, research, done } = await team();
+    const plan = await mira.upload(workspaceId, "plan.csv", "a,1");
+    const source = await done("Task with a file", { files: [plan.id] });
+    const { runId } = (await threadIn(source)).log[0]!;
+    const content = {
+      id: randomUUID(),
+      text: "Again",
+      by: mira.id,
+      for: null,
+      to: [],
+      files: [plan],
+    };
+    await unrestricted((tx) =>
+      tx.event.create({
+        data: { ...source, runId, position: 3, kind: "note", words: "Again", content },
+      }),
+    );
+    const copy = await share(source, research, { files: [plan.id] });
+    const { files, log } = await threadIn(copy);
+    expect(files).toMatchObject([{ name: "plan.csv" }]);
+    const sent = [{ id: files[0]!.id, name: "plan.csv", size: 3 }];
+    expect(log.map((event) => event.content)).toMatchObject([
+      { files: sent },
+      { files: [] },
+      { files: sent },
     ]);
   });
 
