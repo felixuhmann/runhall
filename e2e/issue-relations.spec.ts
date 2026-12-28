@@ -321,6 +321,23 @@ test("one question before leaving covers the text and a sub-issue that is open",
   await expect(heading(page, "Active")).toBeVisible();
 });
 
+test("a parent in Trash goes away also while the list is old", async ({
+  team: { mira, ana, workspace },
+}) => {
+  await seed(mira, workspace, { title: "Launch" }, { title: "Photos", parent: 1 });
+  await ana.goto(workspace + "/issues/2");
+  await expect(button(ana, "Parent: FOR-1 Launch")).toBeVisible();
+  await ana.route("**/issues/list", (route) => route.abort());
+  await callApi(
+    mira,
+    endpoints.trashIssue,
+    { workspaceId: workspaceIn(workspace), number: "1" },
+    null,
+  );
+  await expect(button(ana, "Parent: No parent")).toBeVisible();
+  await expect(ana.getByRole("link", { name: "Open FOR-1" })).toHaveCount(0);
+});
+
 test("a sub-issue that someone writes survives when its parent goes to Trash", async ({
   team: { mira, ana, workspace },
 }) => {

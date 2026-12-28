@@ -99,7 +99,10 @@ export function IssuePicker({
   );
 }
 
-/** A parent in Trash shows as none, and choosing another one still replaces it. */
+/**
+ * A parent in Trash shows as none, and choosing another one still replaces it. The list names only
+ * one that is chosen and not saved yet, because it can be older than the issue.
+ */
 export function ParentPicker({
   issue,
   value,
@@ -113,8 +116,9 @@ export function ParentPicker({
   const [open, setOpen] = useState<{ seen: number | null } | null>(null);
   const all = data?.issues ?? [];
   const parent =
-    issue.relations.find(({ side, issue: { number } }) => side === "parent" && number === value)
-      ?.issue ?? all.find(({ number }) => number === value);
+    value === issue.parent
+      ? issue.relations.find(({ side }) => side === "parent")?.issue
+      : all.find(({ number }) => number === value);
   const key = parent && issueKey(workspace.issuePrefix, parent.number);
   return (
     <>
