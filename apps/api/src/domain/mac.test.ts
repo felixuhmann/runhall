@@ -33,11 +33,11 @@ describe("a call on the computer of the person", () => {
 
   it("shows the whole path, both sides of a change and every other field on its card", () => {
     const input = {
+      new_field: { deep: 1 },
       file_path: "/Users/mira/offer.txt",
       old_string: "ten",
       new_string: "nine",
       replace_all: true,
-      new_field: { deep: 1 },
     };
     const { title, content } = macCard(call("Edit", input, { isCut: true }));
     expect(title).toBe("On your Mac: Change offer.txt");

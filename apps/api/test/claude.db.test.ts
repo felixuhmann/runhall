@@ -1,10 +1,16 @@
+import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { resolve } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { endpoints } from "@company/shared";
 import type { Conversation } from "@company/shared";
-import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
+import { beforeAll, describe, expect, it, onTestFinished, vi } from "vite-plus/test";
+import { claude } from "../../runner/src/claude.ts";
+import { startAnthropic } from "../../runner/test/anthropic.ts";
 import type { Answer } from "../../runner/test/anthropic.ts";
+import { claudeHost } from "../../runner/test/claude.ts";
 import { claudeDesk, claudeOn } from "./claude.ts";
 import { listen } from "./devices.ts";
 import {
@@ -170,20 +176,21 @@ describe.concurrent("a change on the Mac", { timeout: 120_000 }, () => {
     ]);
   });
 
-  it("happens once when Claude makes the allowed call twice in one answer", async () => {
-    const add: [string, object] = ["Bash", { command: "echo x >> made" }];
+  it("uses what someone allowed once when Claude makes two such calls at the same time", async () => {
+    // Claude Code reads side by side, and asks for what is outside of the folder.
+    const outside: [string, object] = ["Read", { file_path: "/etc/hosts" }];
     const it = await desk([
-      { calls: [add] },
+      { calls: [outside] },
       text("It waits."),
-      { calls: [add, add] },
+      { calls: [outside, outside] },
       text("One waits."),
     ]);
-    const { target, folder } = await it.newThread();
+    const { target } = await it.newThread();
     await it.ask(target);
     await untilAnswer(it, target, "It waits.");
     await it.decide(target, "allow");
     await untilAnswer(it, target, "One waits.");
-    expect(await readFile(resolve(folder, "made"), "utf8")).toBe("x\n");
+    expect(await eventsOf(target, "sent")).toHaveLength(1);
     expect((await it.cards(target)).map(({ state, mac }) => [state, mac])).toEqual([
       ["allowed", "done"],
       ["open", "waiting"],
@@ -433,4 +440,38 @@ describe.concurrent("the session of a thread", { timeout: 120_000 }, () => {
     await untilAnswer(it, target, "Four.");
     expect(it.begun[3]?.resume?.session).not.toBe(it.begun[1]?.resume?.session);
   });
+});
+
+it("waits longer than a minute for one of Runhall’s tools", { timeout: 150_000 }, async () => {
+  const home = await mkdtemp(resolve(tmpdir(), "runhall-claude-"));
+  const script: Array<Answer> = [{ calls: [search("zebra")] }, text("Ready.")];
+  const api = await startAnthropic(() => script.shift() ?? {});
+  onTestFinished(async () => {
+    api.stop();
+    await rm(home, { recursive: true, force: true, maxRetries: 5 });
+  });
+  const steps: Array<string> = [];
+  await claude(await claudeHost(home, api.url), home).run(
+    {
+      conversationId: randomUUID(),
+      harness: "claude",
+      model: "sonnet",
+      instructions: "",
+      prompt: [{ role: "user", content: [{ type: "text", text: "Hello" }] }],
+      tools: [
+        { name: "search_pages", description: "Finds pages", inputSchema: { type: "object" } },
+      ],
+      resume: null,
+    },
+    {
+      signal: new AbortController().signal,
+      draft: () => undefined,
+      did: () => undefined,
+      ask: () => Promise.reject(new Error("It asks nothing")),
+      step: ({ text: said }) => steps.push(said),
+      result: () => sleep(65_000, { type: "text", value: "After a while" }),
+    },
+  );
+  expect(steps).toEqual(["", "Ready."]);
+  expect(JSON.stringify(api.asked[1]?.messages)).toContain("After a while");
 });

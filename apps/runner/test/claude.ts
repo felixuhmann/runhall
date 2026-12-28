@@ -26,6 +26,8 @@ export async function claudeHost(home: string, url: string, settings: object = {
   const path = "/usr/bin:/bin:/usr/sbin:/sbin";
   return {
     ...thisHost(),
+    // The same words everywhere.
+    platform: "macos",
     home: await realpath(home),
     path,
     programs: [bin],

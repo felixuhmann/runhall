@@ -58,6 +58,7 @@ export function macTitle({ tool, input }: MacCall): string {
 
 const places = { macos: "On your Mac", linux: "On your Linux computer" };
 
+/** In the order of the card, because the database keeps none. */
 const names = new Map([
   ["command", "Command"],
   ["file_path", "File"],
@@ -73,14 +74,17 @@ const names = new Map([
 export function macCard(call: MacCall): { title: string; content: RequestContent } {
   const { old_string: old, new_string: next, ...rest } = call.input;
   const isEdit = typeof old === "string" && typeof next === "string";
+  const input = isEdit ? rest : call.input;
+  const known = [...names.keys()].filter((name) => name in input);
+  const others = Object.keys(input).filter((name) => !names.has(name));
   return {
     title: `${places[call.platform]}: ${macTitle(call)}`,
     content: {
       kind: "mac",
       platform: call.platform,
-      fields: Object.entries(isEdit ? rest : call.input).map(([name, value]) => ({
+      fields: [...known, ...others].map((name) => ({
         name: names.get(name) ?? shown(name),
-        value: shown(typeof value === "string" ? value : JSON.stringify(value)),
+        value: shown(typeof input[name] === "string" ? input[name] : JSON.stringify(input[name])),
       })),
       edits: isEdit ? [{ old: shown(old), new: shown(next) }] : [],
       isMasked: call.isMasked,

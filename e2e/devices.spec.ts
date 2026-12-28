@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
+import { z } from "zod";
 import { endpoints } from "../packages/shared/src/index.ts";
 import { linkFor } from "./mail.ts";
 import {
@@ -32,22 +33,45 @@ interface Computer {
   /** The exit code. */
   ended: Promise<unknown>;
   devices: () => Promise<Array<string>>;
+  /** The folder of the runner. */
+  data: string;
 }
 
-const test = base.extend<{ connect: (command: string, name: string) => Promise<Computer> }>({
-  /** Runs the command as a person would, on a computer with nothing on it. */
+/** What the model of Claude Code answers, one after the other. */
+type Script = Array<{ text?: string; calls?: Array<[tool: string, input: object]> }>;
+
+const environment = z.record(z.string(), z.string());
+
+const test = base.extend<{
+  connect: (command: string, name: string, script?: Script) => Promise<Computer>;
+}>({
+  /**
+   * Runs the command as a person would, on a computer with nothing on it but Claude Code. That asks a
+   * stand-in for its model.
+   */
   // oxlint-disable-next-line no-empty-pattern -- Playwright reads what a fixture needs from here.
   connect: async ({}, provide) => {
     const home = await mkdtemp(resolve(tmpdir(), "runhall-test-"));
     const stops: Array<() => void> = [];
-    await provide(async (command, name) => {
+    await provide(async (command, name, script = []) => {
       const data = resolve(home, name);
+      const standIn = spawn(
+        "node",
+        // It runs as a program of its own, like the other stand-ins.
+        // fallow-ignore-next-line boundary-violation
+        ["apps/runner/test/claude-home.ts", home, JSON.stringify(script)],
+        { stdio: ["ignore", "pipe", "inherit"] },
+      );
+      stops.push(() => {
+        standIn.kill();
+      });
+      const [printed] = z.tuple([z.instanceof(Buffer)]).parse(await once(standIn.stdout, "data"));
       const [program = "", ...args] = command.split(" ");
       const runner = spawn(program, [...args, "--foreground", "--name", name], {
         // A group of its own, because npx starts others.
         detached: true,
         env: {
-          PATH: process.env.PATH,
+          ...environment.parse(JSON.parse(printed.toString())),
           HOME: home,
           RUNHALL_HOME: data,
           npm_config_cache: resolve(home, "cache"),
@@ -70,12 +94,12 @@ const test = base.extend<{ connect: (command: string, name: string) => Promise<C
       await expect.poll(() => said, { timeout: 60_000 }).toMatch(/Code\s+\S+/u);
       const [, link = "", code = ""] = /Open\s+(\S+)\s+Code\s+(\S+)/u.exec(said) ?? [];
       const devices = () => readdir(resolve(data, "devices"));
-      return { link, code, said: () => said, ended, devices };
+      return { link, code, said: () => said, ended, devices, data };
     });
     for (const stop of stops) {
       stop();
     }
-    await rm(home, { recursive: true, force: true });
+    await rm(home, { recursive: true, force: true, maxRetries: 5 });
   },
 });
 
@@ -248,7 +272,7 @@ test("a thread of one's own thinks on one's own computer", async ({
             isOnline: false,
             harnesses: device.harnesses.map((harness) => ({
               ...harness,
-              models: [{ name, contextWindow: null }],
+              models: [{ name, title: name, contextWindow: null }],
             })),
           })),
         },
@@ -270,4 +294,70 @@ test("a thread of one's own thinks on one's own computer", async ({
   await threads.getByRole("link", { name: /Look it up/u }).click();
   await expect(page.getByText("The model of this thread was removed.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Pick a model" })).toBeVisible();
+});
+
+test("Claude on one's own computer changes a file only once someone allows it", async ({
+  browser,
+  connect,
+}) => {
+  const mira = await newPerson(browser, "Mira Klein");
+  const { page } = mira;
+  await signUp(mira);
+  const workspace = await createWorkspace(page, "Forma Studio");
+  const workspaceId = workspaceIn(workspace);
+  const agentId = randomUUID();
+  await callApi(
+    page,
+    endpoints.createAgent,
+    { workspaceId, agentId },
+    {
+      name: "Support",
+      face: "🛟",
+      instructions: "Help.",
+      model: null,
+      skillIds: [],
+      access: { kind: "public", reads: [], edits: [] },
+    },
+  );
+  const write: Script[number] = {
+    calls: [["Write", { file_path: "offer.txt", content: "Nine euros\npassword=hunter2000" }]],
+  };
+  // The command that people get, with everything that it brings along.
+  const computer = await connect(await commandIn(page, workspace), "Studio", [
+    write,
+    { text: "It waits for you." },
+    write,
+    { text: "The offer is written." },
+  ]);
+  await page.goto(computer.link);
+  await enter(page, computer.code);
+  await expect(devices(page)).toContainText("Claude · your own API key");
+
+  await page.goto(`${workspace}/agents/${agentId}`);
+  await page.getByRole("button", { name: "Who sees this thread: Shared" }).click();
+  await page.getByRole("menuitemradio", { name: /^Only me/u }).click();
+  await page.getByRole("button", { name: "Pick a model" }).click();
+  await expect(page.getByText("Uses your own API key")).toBeVisible();
+  await page.getByRole("option", { name: "Sonnet", exact: true }).click();
+  await page.getByLabel("Message").fill("Write the offer on my Mac");
+  await page.getByRole("button", { name: "Send" }).click();
+
+  const card = page.getByRole("group", { name: /Write offer\.txt/u });
+  await expect(card).toContainText("Nine euros");
+  await expect(card).toContainText("Parts are hidden");
+  await expect(card).not.toContainText("hunter2000");
+  await expect(card.getByRole("button", { name: "Allow once" })).toBeVisible();
+  await expect(card.getByRole("button", { name: /this thread|always/iu })).toHaveCount(0);
+  await expect(page.getByText("It waits for you.")).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 820 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await page.setViewportSize({ width: 1280, height: 800 });
+
+  const [id = ""] = await computer.devices();
+  const files = () =>
+    readdir(resolve(computer.data, "devices", id, "threads"), { recursive: true });
+  expect((await files()).join()).not.toContain("offer.txt");
+  await card.getByRole("button", { name: "Allow once" }).click();
+  await expect(page.getByText("The offer is written.")).toBeVisible();
+  expect((await files()).join()).toContain("offer.txt");
 });
