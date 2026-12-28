@@ -2,7 +2,16 @@ import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { endpoints } from "../packages/shared/src/index.ts";
-import { addIssue, callApi, heading, holdAnswer, pickModel, test, workspaceIn } from "./person.ts";
+import {
+  addIssue,
+  callApi,
+  choose,
+  heading,
+  holdAnswer,
+  pickModel,
+  test,
+  workspaceIn,
+} from "./person.ts";
 
 const button = (page: Page, name: string | RegExp) => page.getByRole("button", { name });
 const box = (page: Page) => page.getByRole("textbox", { name: "Comment", exact: true });
@@ -134,6 +143,15 @@ test("someone names an agent in a comment, and keeps their words when it cannot 
   await button(mira, /^Comment$/u).click();
   await expect(mira.getByText(/^This agent has no model to work with/u)).toBeVisible();
   await expect(box(mira)).toHaveValue("@Lost please look");
+  // No agent hears about a change to a comment, so the menu there offers none.
+  await choose(mira, "Actions for your comment", "Edit");
+  await expect(mira.getByRole("textbox", { name: "Your comment" })).toBeFocused();
+  await mira.keyboard.type(" @ana");
+  await expect(
+    mira.getByRole("listbox", { name: "Teammates", exact: true }).getByRole("option"),
+  ).toHaveCount(1);
+  await mira.keyboard.press("Escape");
+  await button(mira, "Cancel").click();
   await ana.goto(path);
   await expect(ana.getByRole("article")).toHaveCount(1);
   // The menu says it too, and the issue has no agent.
