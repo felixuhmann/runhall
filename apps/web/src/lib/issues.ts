@@ -11,7 +11,6 @@ import {
   issuePriority,
   issueStatus,
   issueView,
-  matches,
   noFilter,
   partOf,
   positionBetween,
@@ -19,6 +18,7 @@ import {
   statusName,
   todayIn,
   uuid,
+  viewSettings,
 } from "@company/shared";
 import type {
   ArrangedGroup,
@@ -40,6 +40,8 @@ import type {
   Looker,
   Me,
   Placement,
+  SavedView,
+  ViewSettings,
   Workspace,
 } from "@company/shared";
 import {
@@ -47,6 +49,7 @@ import {
   createParser,
   createSerializer,
   parseAsArrayOf,
+  parseAsInteger,
   parseAsStringLiteral,
   useQueryStates,
 } from "nuqs";
@@ -113,20 +116,90 @@ const address = {
     parse: (text) => uuid.safeParse(text).data ?? null,
     serialize: String,
   }),
+  /** The ID of a saved view. Alone it stands for the view as it is now. */
+  saved: createParser<string | null>({
+    parse: (text) => uuid.safeParse(text).data ?? null,
+    serialize: String,
+  }),
+  /** The revision that someone began to change. Then everything else here is what they chose. */
+  edit: parseAsInteger,
 };
 export type IssueAddress = inferParserType<typeof address>;
-/** Within a project its own address says which one, and there are no views. */
-export function useIssueAddress() {
-  const { projectId } = useParams();
-  const [shown, setShown] = useQueryStates(address);
-  const within = useMemo((): IssueAddress => {
-    const fromProject = projectId ?? shown.fromProject;
-    return fromProject ? { ...shown, view: "all", fromProject } : shown;
-  }, [projectId, shown]);
-  return [within, setShown] as const;
-}
 export const readAddress = createLoader(address);
 const withAddress = createSerializer(address);
+const usual = readAddress("");
+
+/** What an address shows, or null for a saved view that is not among these. */
+export function resolveAddress(
+  written: IssueAddress,
+  views: Array<SavedView>,
+): IssueAddress | null {
+  const { saved, edit } = written;
+  if (saved === null || edit !== null) {
+    return written;
+  }
+  const view = views.find(({ id }) => id === saved);
+  return view ? { ...usual, ...view.settings, saved } : null;
+}
+
+/** With the first change to a saved view the address holds all of what it showed. */
+export const changeOf = (
+  shown: IssueAddress,
+  next: Partial<IssueAddress>,
+  view: SavedView | undefined,
+): Partial<IssueAddress> =>
+  view && shown.edit === null ? { ...shown, ...next, edit: view.revision } : next;
+
+/**
+ * Once `sent` is saved as `revision` the address stands for the view again. What someone changed
+ * while that was on its way stays theirs.
+ */
+export const afterUpdate = (
+  written: IssueAddress,
+  sent: ViewSettings,
+  revision: number,
+): Partial<IssueAddress> =>
+  JSON.stringify(viewSettings.parse(written)) === JSON.stringify(viewSettings.parse(sent))
+    ? { ...usual, saved: written.saved }
+    : { edit: revision };
+
+const noViews: Array<SavedView> = [];
+
+/**
+ * The list that the address names, with the saved views there are. Within a project its own address
+ * says which one, and there are no views.
+ */
+export function useIssueAddress(views = noViews) {
+  const { projectId } = useParams();
+  const [query, setQuery] = useQueryStates(address);
+  const written = useMemo((): IssueAddress => {
+    const fromProject = projectId ?? query.fromProject;
+    return fromProject ? { ...query, view: "all", fromProject } : query;
+  }, [projectId, query]);
+  const shown = useMemo(() => resolveAddress(written, views), [written, views]);
+  const savedView = views.find(({ id }) => id === written.saved);
+  return {
+    /** Of a saved view that is not there, or not yet, this has only the ID. */
+    address: shown ?? written,
+    isThere: shown !== null,
+    savedView,
+    change: (next: Partial<IssueAddress>) => {
+      if (shown) {
+        void setQuery(changeOf(shown, next, savedView));
+      }
+    },
+    reset: () => {
+      void setQuery({ ...usual, saved: written.saved });
+    },
+    finishUpdate: (sent: ViewSettings, revision: number) => {
+      void setQuery((now) => afterUpdate(now, sent, revision));
+    },
+  };
+}
+
+/** A saved view without changes is named by its ID alone, so that a link shows what it is by then. */
+const linked = (shown: Partial<IssueAddress>): Partial<IssueAddress> =>
+  shown.saved && !shown.edit ? { saved: shown.saved } : shown;
 
 export const issuesPath = (workspaceId: string, shown: Partial<IssueAddress> = {}) =>
   shown.fromProject
@@ -135,12 +208,12 @@ export const issuesPath = (workspaceId: string, shown: Partial<IssueAddress> = {
         view: null,
         fromProject: null,
       })
-    : withAddress(`/w/${workspaceId}/issues`, shown);
+    : withAddress(`/w/${workspaceId}/issues`, linked(shown));
 
 /** Only the number, so that a link outlives a change of the prefix. */
 export const issuePath = (workspaceId: string, number: number, shown: Partial<IssueAddress> = {}) =>
   withAddress(`/w/${workspaceId}/issues/${number}`, {
-    ...shown,
+    ...linked(shown),
     ...(shown.fromProject ? { view: null } : null),
   });
 
@@ -156,13 +229,22 @@ export const pastedIssue = (text: string, here: Here) =>
   linkedIssue(`issue:${addressIn("issues", text, here)}`);
 
 /** An issue that was opened from Trash stands among the active ones. */
-export const viewOf = ({ view }: IssueAddress): IssueView => (view === "trash" ? "active" : view);
+export const viewOf = ({ view }: Pick<IssueAddress, "view">): IssueView =>
+  view === "trash" ? "active" : view;
 
-/** What someone cannot take away here: the filter of the view, or the project that is open. */
-export const scopeOf = (shown: IssueAddress): IssueFilter =>
+/** Someone who changes a view that is gone keeps their list, but not its name. */
+export const titleOf = ({ view, saved }: IssueAddress, savedView: SavedView | undefined) =>
+  saved === null ? viewName[view] : (savedView?.name ?? "Saved view");
+
+/** An address, or what a saved view keeps of one. */
+type Shown = Omit<IssueAddress, "fromProject" | "saved" | "edit"> &
+  Partial<Pick<IssueAddress, "fromProject">>;
+
+/** What stands before the filters someone chose: that of the view, or the project that is open. */
+const scopeOf = (shown: Shown): IssueFilter =>
   shown.fromProject ? { ...noFilter, project: [shown.fromProject] } : VIEW_FILTER[viewOf(shown)];
 
-export function arrangementOf(shown: IssueAddress): IssueArrangement {
+export function arrangementOf(shown: Shown): IssueArrangement {
   const { status, priority, assignee, agent, label, project, due, group, order, layout } = shown;
   return {
     filters: [scopeOf(shown), { status, priority, assignee, agent, label, project, due }],
@@ -172,8 +254,12 @@ export function arrangementOf(shown: IssueAddress): IssueArrangement {
   };
 }
 
+/** What a saved view began from narrows it like a filter, and goes like one. */
+export const hasScope = ({ saved, view }: IssueAddress) => saved !== null && view !== "all";
 export const hasFilter = (shown: IssueAddress) =>
-  issueFilter.keyof().options.some((field) => shown[field].length > 0);
+  hasScope(shown) || issueFilter.keyof().options.some((field) => shown[field].length > 0);
+export const withoutFilters = ({ saved }: IssueAddress): Partial<IssueAddress> =>
+  saved === null ? noFilter : { ...noFilter, view: "all" };
 
 /** The day is that of the last answer, so that an open list notices midnight. */
 export const lookerAt = (me: Me, { timeZone }: Workspace, answeredAt: number): Looker => ({
@@ -181,43 +267,65 @@ export const lookerAt = (me: Me, { timeZone }: Workspace, answeredAt: number): L
   today: todayIn(timeZone, new Date(answeredAt)),
 });
 
-export const isIn = (view: IssueView, issue: IssueSummary, looker: Looker) =>
-  matches(issue, VIEW_FILTER[view], looker);
-
 /** What someone already knows about an issue that they add. */
 export type IssueStart = Pick<
   CreateIssueInput,
   "status" | "priority" | "assigneeId" | "labelIds" | "assignment" | "parent"
 >;
 
-/** An issue that is added in a view or a project, or in one of the groups there, belongs there. */
-export function startIn(
-  { status: [status = "todo", ...others], assignee, project: [project] }: IssueFilter,
-  userId: string,
-  within?: { group: IssueGroup; key: string },
-): IssueStart {
+/**
+ * What is left when each of these allows only some. An empty one allows everything. A value can
+ * come twice, because someone can filter by Me and by their own name.
+ */
+function allowedBy<Value>(lists: Array<Array<Value>>): Array<Value> {
+  const [first = [], ...others] = lists.filter((list) => list.length > 0);
+  return [...new Set(first)].filter((value) => others.every((other) => other.includes(value)));
+}
+const only = <Value>(values: Array<Value>) => (values.length === 1 ? values[0] : undefined);
+
+/** A group as someone saw it. Another person can group the view in another way at any time. */
+export interface Within {
+  group: IssueGroup;
+  key: string;
+}
+
+/**
+ * An issue that is added in a list, or in one of its groups, belongs there. It starts with what the
+ * filters leave no choice about.
+ */
+export function startIn(shown: Shown, userId: string, within?: Within): IssueStart {
+  const { filters } = arrangementOf(shown);
+  const assignees = filters.map(({ assignee }) =>
+    assignee.map((value) => (value === "me" ? userId : value)),
+  );
+  const label = only(allowedBy(filters.map((filter) => filter.label))) ?? "none";
+  const project = only(allowedBy(filters.map((filter) => filter.project))) ?? "none";
+  const labelIds = label === "none" ? [] : [label];
   const start: IssueStart = {
-    status: others.length > 0 ? "todo" : status,
-    priority: "none",
-    assigneeId: assignee.includes("me") ? userId : null,
-    labelIds: [],
-    assignment: assignmentTo(project ?? null),
+    status: only(allowedBy(filters.map(({ status }) => status))) ?? "todo",
+    priority: only(allowedBy(filters.map(({ priority }) => priority))) ?? "none",
+    assigneeId: idOf(only(allowedBy(assignees)) ?? "none"),
+    labelIds,
+    assignment: assignmentTo(idOf(project)),
     parent: null,
   };
-  switch (within?.group) {
+  if (!within) {
+    return start;
+  }
+  const { group, key } = within;
+  switch (group) {
     case "status":
-      return { ...start, status: issueStatus.parse(within.key) };
+      return { ...start, status: issueStatus.parse(key) };
     case "priority":
-      return { ...start, priority: issuePriority.parse(within.key) };
+      return { ...start, priority: issuePriority.parse(key) };
     case "assignee":
-      return { ...start, assigneeId: idOf(within.key) };
+      return { ...start, assigneeId: idOf(key) };
     case "label":
-      return { ...start, labelIds: within.key === "none" ? [] : [within.key] };
+      return { ...start, labelIds: key === "none" ? [] : [...new Set([key, ...labelIds])] };
     case "project":
-      return { ...start, assignment: assignmentTo(idOf(within.key)) };
+      return { ...start, assignment: assignmentTo(idOf(key)) };
     // An agent starts to work as soon as it gets an issue, so nobody adds one there in passing.
     case "agent":
-    case undefined:
       return start;
   }
 }
@@ -326,6 +434,7 @@ export function mergeIssues(known: IssueList | undefined, answer: IssueList): Is
     labels: answer.labels,
     agents: answer.agents,
     projects: answer.projects,
+    views: answer.views,
   };
 }
 

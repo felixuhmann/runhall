@@ -2,7 +2,7 @@ import { randomInt, randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { connect } from "@company/db";
 import type { Transaction } from "@company/db";
-import { endpoints, FILE_NAME_HEADER, isUnderWay } from "@company/shared";
+import { endpoints, FILE_NAME_HEADER, isUnderWay, noFilter } from "@company/shared";
 import type {
   Blocked,
   Conversation,
@@ -13,6 +13,7 @@ import type {
   ThreadModel,
   ProblemCode,
   RunStatus,
+  ViewSettings,
 } from "@company/shared";
 import { afterAll, expect, vi } from "vite-plus/test";
 import type { z } from "zod";
@@ -199,6 +200,16 @@ export function browser(target = app, address = newAddress()) {
     },
   };
 }
+
+export const viewOf = (more: Partial<ViewSettings> = {}): ViewSettings => ({
+  ...noFilter,
+  view: "active",
+  group: "status",
+  order: "priority",
+  layout: "list",
+  ...more,
+});
+export const newView = () => ({ id: randomUUID(), name: "Urgent work", settings: viewOf() });
 
 export const newEmail = () => randomUUID() + "@example.test";
 export const PASSWORD = "correct horse battery";
@@ -665,6 +676,7 @@ export function stored(workspaceId: string) {
       include: { issues: true },
       orderBy: { id: "asc" },
     }),
+    views: await tx.savedView.findMany({ where: { workspaceId }, orderBy: { id: "asc" } }),
     comments: await tx.issueComment.findMany({
       where: { workspaceId },
       orderBy: [{ issueId: "asc" }, { position: "asc" }],

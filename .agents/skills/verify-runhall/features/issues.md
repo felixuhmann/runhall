@@ -7,6 +7,7 @@ An issue is one piece of work, such as `FOR-12`. Everyone in the workspace sees 
 - `create` adds an issue from a dialog. `Create another` keeps the dialog and its choices. `Open` in the notice keeps the list it was added in, if it is there.
 - `views` are My issues, Active, Backlog and All, each with its count.
 - `shown` is a list or a board, filtered, grouped by status, priority, assignee, agent, project or label and ordered by priority, by hand, by the newest or by the due day. The address keeps all of it.
+- `saved views` keep what is shown under a name, for everyone. Changes to an open one stay with whoever makes them until `Update view`.
 - `labels` are the same for the whole workspace. Anyone creates, renames and deletes them.
 - `move` drags a row or a card to another group, and with the order By hand to a place in it. The menu of the issue does the same.
 - `several` changes all selected issues at once. Only those that someone else was faster with stay selected, and a notice names what happened to each.
@@ -33,6 +34,7 @@ An issue is one piece of work, such as `FOR-12`. Everyone in the workspace sees 
 - Choose `Issues` in the sidebar, then a view. `Trash` is at the bottom.
 - `New issue` is at the top. `+` beside a group adds one with its value.
 - `Filter`, `Group`, `Order` and `List` or `Board` stand above the issues. On a phone they are icons.
+- `Save view` stands beside them, and `+` beside `Views` in the sidebar does the same. In a saved view `…` has `Save as new view`, `Rename view` and `Delete view`. `Update view` and `Reset` appear once something is changed.
 - Point at an issue for its checkbox and its `…` menu. On a touch screen both always show.
 - Choose a row to open an issue. The properties stand on its right, and on a narrow screen between the text and the activity.
 - `Add sub-issue` stands below the text, and becomes `+` once there is one. `Parent` is the last property. A new one starts with the priority and the project of its parent, never with its agent or milestone.
@@ -61,6 +63,9 @@ set_property() { # person, property, choice
 - **Same property.** Open the menu as Ana with `app as ana click "getByRole('button', { name: /^Priority: / })"`. Run `set_property mira Priority High`, then `app as ana click "getByRole('menuitemradio', { name: 'Low', exact: true })"`. `app see ana "Mira Klein set priority to High. Your change was not saved."` finds the refusal, and the priority is High for both.
 - **Label.** Run `app as mira click "getByRole('button', { name: /^Labels: / })"`, `app as mira fill "getByPlaceholder('Find or create a label…')" "Bug"` and `app as mira click "getByRole('option', { name: 'Create label “Bug”' })"`. `app see ana "Mira Klein added the label Bug"` finds it. Close the menu with `app as mira press Escape`.
 - **Board.** Run `app as ana goto "$WORK/issues?view=all&group=status&layout=board&priority=high"`. `app see ana "Priority: High"` finds the filter. Run `app as ana reload`. The board still shows only FOR-1, in `In progress`.
+- **Saved view.** Run `app as mira goto "$WORK/issues?priority=high&group=project"`, `app as mira click "getByRole('main').getByRole('button', { name: 'Save view' })"`, `app as mira fill "getByRole('dialog').getByLabel('Name')" "Urgent work"` and `app as mira click "getByRole('dialog').getByRole('button', { name: 'Save view' })"`. The address holds only `saved`. `app see ana "Urgent work"` finds it in the sidebar within 5 seconds. Run `app as ana click "getByRole('link', { name: 'Urgent work' })"` and `app as ana click "getByRole('button', { name: 'Remove filter Priority' })"`. `app see ana "Update view"` finds the button, and Mira still sees `Priority: High`. Run `app as ana click "getByRole('button', { name: 'Update view' })"`: the filter goes away for Mira within 5 seconds.
+- **Two updates of a view.** Run `app as mira press v` and, as Ana, choose another `Group`. Then choose `Update view` as Mira and as Ana. `app see ana "Someone else changed this view since."` finds the refusal, and the changes of Ana stay until `Reset`.
+- **Delete a view.** Run `choose mira "View actions" "Delete view"` and `confirm mira "Delete view"`. `app see ana "This view is unavailable"` finds it within 5 seconds, or `Someone deleted this view.` when Ana has changes.
 - **Move.** Run `choose ana "Actions for FOR-1" "Status…"`, `app as ana fill "getByRole('combobox')" "In review"` and `app as ana press Enter`. `app see mira "Ana Rivera moved it from In progress to In review"` finds it. Drag the card back with `app as ana drag "getByRole('main').getByRole('listitem').filter({ hasText: 'FOR-1' })" "getByRole('region', { name: 'In progress' })"`.
 - **Keys.** Run `app as ana press j`, `app as ana press x` and `app see ana "1 selected"`. Run `app as ana press Escape`, `app as ana press v` for the list and `app as ana press v` for the board.
 - **Write.** Run `app as mira fill "getByRole('textbox', { name: 'Text', exact: true })" "The total is wrong."` and `app as mira press ControlOrMeta+s`. `app see ana "The total is wrong."` finds it.
@@ -92,7 +97,13 @@ set_property() { # person, property, choice
 
 - An issue with two labels stands in both groups and counts once in `3 of 11`. With several labels it cannot be dragged to `No label`.
 - An issue that leaves the list, such as by a filter, is no longer selected, also when it comes back.
+- `In Active` in a saved view is what it began from. Remove it, or choose `Clear filters`, to see closed issues too.
+- The number beside a view counts what it shows to you as it is saved, not with your changes. `Me` and `My issues` mean whoever looks.
+- A new issue in a view starts with what its filters leave no choice about, and never with an agent. So a filter for Ana or Sam assigns nobody, also when Ana adds it.
+- A saved view keeps a filter whose label or project is gone. The filter says so, and `✕` removes it.
+- The Issues tab of a project has no saved views.
 - A label that someone deletes goes from a new issue that is still being written.
+- An assignee who leaves goes from it too, and a line in the dialog says so.
 - With an order other than By hand, a drop inside the same group does nothing.
 - A long list draws 100 issues and a column 50. Scroll or press `Show more` for the rest.
 - Changing a comment tells nobody, also when it mentions someone new. Whoever it named at first keeps their news, also when their name is taken out.

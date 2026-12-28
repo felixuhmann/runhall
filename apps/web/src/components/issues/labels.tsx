@@ -32,7 +32,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { useShell } from "@/hooks/use-shell";
 import { call } from "@/lib/api";
 import { explain } from "@/lib/messages";
-import { issuesQuery, useLabelChange } from "@/lib/queries";
+import { issuesQuery, useListChange } from "@/lib/queries";
 
 /** The first ones by name, and how many more there are. */
 export function LabelChips({ names, most }: { names: Array<string>; most: number }) {
@@ -65,7 +65,7 @@ export const LabelCount = ({ names }: { names: Array<string> }) => (
 
 function useCreateLabel() {
   const { workspace } = useShell();
-  return useLabelChange(workspace.id, (input: CreateLabelInput) =>
+  return useListChange(workspace.id, (input: CreateLabelInput) =>
     call(endpoints.createLabel, { workspaceId: workspace.id }, input),
   );
 }
@@ -289,10 +289,10 @@ function EditedLabel({ label: { id, name } }: { label: Label }) {
   const [isDeleting, setIsDeleting] = useState(false);
   const { data } = useQuery(issuesQuery(workspace.id));
   const count = data?.issues.filter(({ labelIds }) => labelIds.includes(id)).length ?? 0;
-  const rename = useLabelChange(workspace.id, (input: { name: string }) =>
+  const rename = useListChange(workspace.id, (input: { name: string }) =>
     call(endpoints.renameLabel, target, input),
   );
-  const remove = useLabelChange<null, void>(workspace.id, () =>
+  const remove = useListChange<null, void>(workspace.id, () =>
     call(endpoints.deleteLabel, target, null),
   );
   const input = renameLabelInput.safeParse({ name: text });

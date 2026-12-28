@@ -532,6 +532,7 @@ let studio: string;
 let secret: string;
 let secretIssue: string;
 let secretProject: string;
+let secretView: string;
 let secretObjective: string;
 
 beforeAll(async () => {
@@ -551,6 +552,7 @@ beforeAll(async () => {
   secretIssue = await issue({ userId: jay, workspaceId: juniper });
   await relation({ userId: jay, workspaceId: juniper }, secretIssue);
   await labelOf({ userId: jay, workspaceId: juniper }, secretIssue);
+  secretView = await savedView({ userId: jay, workspaceId: juniper });
   secretProject = (await project({ userId: jay, workspaceId: juniper })).id;
   secretObjective = await objective({ userId: jay, workspaceId: juniper }, secretProject);
   await unrestricted((tx) =>
@@ -1780,6 +1782,56 @@ describe("a project", () => {
     await assign(await issue(scope), id, milestoneId, scope);
     await inScope(db, scope, (tx) => tx.workspace.deleteMany({ where: { id: gone } }));
     await expect(unrestricted((tx) => tx.project.count({ where: { id } }))).resolves.toBe(0);
+  });
+});
+
+const settings = {
+  view: "all",
+  status: [],
+  priority: ["high"],
+  assignee: [],
+  agent: [],
+  label: [],
+  project: [],
+  due: [],
+  group: "status",
+  order: "priority",
+  layout: "list",
+};
+async function savedView(scope: { userId: string; workspaceId: string }) {
+  const id = randomUUID();
+  await inScope(db, scope, (tx) =>
+    tx.savedView.createMany({
+      data: { workspaceId: scope.workspaceId, id, name: "Now", settings },
+    }),
+  );
+  return id;
+}
+
+describe("a saved view", () => {
+  it("is there for everyone in its workspace, and for nobody else", async () => {
+    const id = await savedView(inForma(mira));
+    const count = (scope: Parameters<typeof inScope>[1]) =>
+      inScope(db, scope, (tx) => tx.savedView.count({ where: { id } }));
+    const agentId = await publicAgent(inForma(mira));
+    await expect(count({ workspaceId: forma, agentId, privateTo: null })).resolves.toBe(1);
+    await expect(count({ userId: jay, workspaceId: juniper })).resolves.toBe(0);
+  });
+
+  it("cannot be written, changed or deleted from another workspace", async () => {
+    await expect(
+      inScope(db, inForma(mira), (tx) =>
+        tx.savedView.createMany({
+          data: { workspaceId: juniper, id: randomUUID(), name: "Taken", settings },
+        }),
+      ),
+    ).rejects.toThrow(/row-level security/u);
+    const where = { id: secretView };
+    const changed = await inScope(db, inForma(mira), async (tx) => [
+      await tx.savedView.updateMany({ where, data: { name: "Taken" } }),
+      await tx.savedView.deleteMany({ where }),
+    ]);
+    expect(changed).toEqual([{ count: 0 }, { count: 0 }]);
   });
 });
 

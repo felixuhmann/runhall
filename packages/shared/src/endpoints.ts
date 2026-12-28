@@ -103,14 +103,20 @@ import {
   editCommentInput,
   followInput,
   issue,
-  issueList,
-  issuesInput,
   label,
   readIssueInput,
   renameLabelInput,
   saveIssueTextInput,
   trashedIssue,
 } from "./issue-contracts.ts";
+import {
+  createViewInput,
+  issueList,
+  issuesInput,
+  renameViewInput,
+  savedView,
+  updateViewInput,
+} from "./issue-filter.ts";
 import {
   changeObjectiveInput,
   changeProjectInput,
@@ -179,6 +185,7 @@ const issuePath = `${workspacePath}/issues/:number` as const;
 const projectPath = `${workspacePath}/projects/:projectId` as const;
 const objectivePath = `${workspacePath}/objectives/:objectiveId` as const;
 const labelPath = `${workspacePath}/labels/:labelId` as const;
+const viewPath = `${workspacePath}/views/:viewId` as const;
 const commentPath = `${issuePath}/comments/:commentId` as const;
 const readRolePath = `${workspacePath}/roles/:roleId` as const;
 const conversationPath = `${workspacePath}/conversations/:conversationId` as const;
@@ -473,6 +480,28 @@ export const endpoints = {
   renameLabel: { method: "PATCH", path: labelPath, input: renameLabelInput, output: label },
   /** Takes it off every issue. Nobody can undo that. */
   deleteLabel: { method: "DELETE", path: labelPath, input: nothing, output: nothing },
+
+  /** Gives the view that exists when the ID is there already. */
+  createView: {
+    method: "POST",
+    path: `${workspacePath}/views`,
+    input: createViewInput,
+    output: savedView,
+  },
+  /** The last name wins. */
+  renameView: { method: "PATCH", path: viewPath, input: renameViewInput, output: savedView },
+  /**
+   * Answers `changed_elsewhere` when someone saved other settings since `revision`. Saving what
+   * already applies changes nothing.
+   */
+  updateView: {
+    method: "PUT",
+    path: `${viewPath}/settings`,
+    input: updateViewInput,
+    output: savedView,
+  },
+  /** For everyone, and nobody can undo that. The issues stay as they are. */
+  deleteView: { method: "DELETE", path: viewPath, input: nothing, output: nothing },
 
   /** Without those in Trash, by name. */
   projects: {

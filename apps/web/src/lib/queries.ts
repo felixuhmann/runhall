@@ -382,8 +382,8 @@ export function useIssueEdits({ id: workspaceId, issuePrefix }: Workspace) {
   return { edits, running: new Set(running.flat()) };
 }
 
-/** Creates, renames or deletes a label. Every list and issue that is open shows it afterwards. */
-export function useLabelChange<Output, Input>(
+/** Changes a label or a saved view. Every list and issue that is open shows it afterwards. */
+export function useListChange<Output, Input>(
   workspaceId: string,
   mutationFn: (input: Input) => Promise<Output>,
 ) {

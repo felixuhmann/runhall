@@ -21,8 +21,9 @@ const noProjects: Array<ProjectChoice> = [];
 /** The list that the address names, for its own screen and for an issue that was opened from it. */
 export function useIssueList() {
   const { me, workspace } = useShell();
-  const [address, setAddress] = useIssueAddress();
   const query = useQuery(issuesQuery(workspace.id));
+  const opened = useIssueAddress(query.data?.views);
+  const { address, isThere } = opened;
   const members = useQuery(peopleQuery(workspace.id)).data?.members ?? noMembers;
   const labels = query.data?.labels ?? noLabels;
   const projects = query.data?.projects ?? noProjects;
@@ -48,8 +49,11 @@ export function useIssueList() {
   );
   const ties = useMemo(() => tiesIn(data?.issues ?? []), [data]);
   const groups = useMemo(
-    () => data && arrange(data.issues, arrangementOf(address), looker, names, projects),
-    [data, address, looker, names, projects],
+    () =>
+      data && isThere
+        ? arrange(data.issues, arrangementOf(address), looker, names, projects)
+        : undefined,
+    [data, isThere, address, looker, names, projects],
   );
   /** Opens an issue with the way back to this list, if it stands in it. */
   const pathOf = (issue: IssueSummary) =>
@@ -59,8 +63,7 @@ export function useIssueList() {
       matchesAll(issue, arrangementOf(address).filters, looker) ? address : undefined,
     );
   return {
-    address,
-    setAddress,
+    ...opened,
     query,
     groups,
     members,

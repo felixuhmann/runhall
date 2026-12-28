@@ -510,6 +510,13 @@ test("an issue leads to the other issues once its project is in Trash", async ({
   await expect(trail).toContainText("Mobile launch");
   const target = { workspaceId: workspaceIn(workspace), projectId: id };
   await callApi(ana, endpoints.trashProject, target, null);
+  await expect(trail).toContainText("All");
+  // A new issue made here does not go into the project in Trash either.
+  await mira.keyboard.press("c");
+  await expect(dialog(mira).getByRole("button", { name: "Project: No project" })).toBeVisible();
+  await expect(dialog(mira).getByRole("alert")).toHaveCount(0);
+  await mira.keyboard.press("Escape");
+  await expect(dialog(mira)).toHaveCount(0);
   await trail.getByRole("link", { name: "All" }).click();
   await expect(heading(mira, "All")).toBeVisible();
   await expect(numbers(mira)).toHaveCount(1);
