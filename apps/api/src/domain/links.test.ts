@@ -213,6 +213,11 @@ it("takes out an image whose description holds a closed link", () => {
   });
   const named = `A ![Chart from [Pay bands][a]](${image}) B\n\n[a]: page:${CLOSED}`;
   expect(copied(named)).toEqual({ text: "A (link removed) B\n\n", removed: 1 });
+  const range = `![Range (40k, 60k\\] from [Pay bands][a]]`;
+  for (const end of [`(${image})`, "[img]", "[]", ""]) {
+    const definitions = `\n\n[a]: page:${CLOSED}\n\n[img]: ${image}`;
+    expect(copied(range + end + definitions).text).not.toContain("Pay bands");
+  }
   const open = `![Chart from [Price list](page:${OPEN})](${image})`;
   expect(copied(open)).toEqual({ text: open, removed: 0 });
   expect(idsIn(open, BASE)).toContain(OPEN);

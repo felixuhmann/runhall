@@ -117,7 +117,8 @@ export function withoutClosedLinks(written: string, here: Here): { text: string;
     const source = text.slice(position?.start.offset, position?.end.offset);
     return (
       (type === "image" || type === "imageReference") &&
-      (isClosed(source) || (labels.size > 0 && /^!\[[^\]]*\[/u.test(source)))
+      (isClosed(source) ||
+        (labels.size > 0 && source.replace(/\]\[[^[\]]*\]$/u, "").includes("[", 2)))
     );
   };
   const isClosedLink = (node: Nodes) =>
