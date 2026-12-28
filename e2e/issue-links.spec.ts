@@ -48,7 +48,7 @@ const paste = (page: Page, words: string) =>
 async function openSearch(page: Page) {
   await page.keyboard.press("ControlOrMeta+k");
   await expect(
-    page.getByPlaceholder("Search pages, issues, projects and threads, or go to…"),
+    page.getByPlaceholder("Search pages, issues, projects, objectives and threads, or go to…"),
   ).toBeFocused();
 }
 

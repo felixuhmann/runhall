@@ -477,14 +477,19 @@ test("an agent creates a project for everyone, and the thread and the search lea
   await mira.getByRole("menuitemradio", { name: /^Only me/u }).click();
   await say(
     mira,
-    [{ name: "find_projects", input: { words: "billing" } }],
+    [{ name: "find_projects", input: { kind: "project", words: "billing" } }],
     [
       {
         name: "create_project",
-        input: { name: "Billing v2", summary: "Customers pay by invoice", lead: "ana" },
+        input: {
+          kind: "project",
+          name: "Billing v2",
+          summary: "Customers pay by invoice",
+          lead: "ana",
+        },
       },
     ],
-    [{ name: "create_project", input: { name: "Web", lead: "Nobody Known" } }],
+    [{ name: "create_project", input: { kind: "project", name: "Web", lead: "Nobody Known" } }],
   );
   await mira.getByRole("button", { name: /^Searched once and created 1 project/u }).press("Enter");
   const lines = mira.getByRole("list", { name: "Steps" });
@@ -497,7 +502,9 @@ test("an agent creates a project for everyone, and the thread and the search lea
   await ana.goto(`${workspace}/projects`);
   await expect(row(ana, "Billing v2")).toBeVisible();
   await ana.keyboard.press("ControlOrMeta+k");
-  await ana.getByPlaceholder("Search pages, issues, projects and threads, or go to…").fill("pay");
+  await ana
+    .getByPlaceholder("Search pages, issues, projects, objectives and threads, or go to…")
+    .fill("pay");
   await ana.getByRole("option", { name: "Billing v2 Customers pay by invoice" }).click();
   await expect(heading(ana, "Billing v2")).toBeVisible();
   await expect(ana.getByText("Desk created this project")).toBeVisible();
