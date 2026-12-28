@@ -5,6 +5,8 @@ import type { APIRequestContext, Browser, Page, PlaywrightWorkerArgs } from "@pl
 import type { z } from "zod";
 import { endpoints } from "../packages/shared/src/index.ts";
 import type {
+  CreateCompanyInput,
+  CreateContactInput,
   CreateProjectInput,
   PickedModel,
   createIssueInput,
@@ -329,6 +331,44 @@ export const addProject = (page: Page, workspace: string, more: Partial<CreatePr
       status: "backlog",
       startOn: null,
       targetOn: null,
+      ...more,
+    },
+  );
+
+/** Adds a company as an agent would. */
+export const addCompany = (page: Page, workspace: string, more: Partial<CreateCompanyInput> = {}) =>
+  callApi(
+    page,
+    endpoints.createCompany,
+    { workspaceId: workspaceIn(workspace) },
+    {
+      id: randomUUID(),
+      name: "Northstar",
+      website: null,
+      about: null,
+      relationship: "prospect",
+      ownerId: null,
+      labelIds: [],
+      ...more,
+    },
+  );
+
+/** Adds a contact as an agent would. */
+export const addContact = (page: Page, workspace: string, more: Partial<CreateContactInput> = {}) =>
+  callApi(
+    page,
+    endpoints.createContact,
+    { workspaceId: workspaceIn(workspace) },
+    {
+      id: randomUUID(),
+      name: "Ren Ito",
+      emails: [],
+      role: null,
+      phone: null,
+      link: null,
+      company: { kind: "none" },
+      ownerId: null,
+      doNotContact: false,
       ...more,
     },
   );

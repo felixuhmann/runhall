@@ -4,12 +4,13 @@ import { Button } from "@/components/ui/button";
 import { ErrorText } from "@/components/feedback";
 import { Spinner } from "@/components/ui/spinner";
 import { useShell } from "@/hooks/use-shell";
+import { describeOwned } from "@/lib/customers";
 import { describeLeaving } from "@/lib/issues";
 import { explain } from "@/lib/messages";
-import { issuesQuery, objectivesQuery } from "@/lib/queries";
+import { companiesQuery, contactsQuery, issuesQuery, objectivesQuery } from "@/lib/queries";
 
 /**
- * What the question before someone leaves says about their open work. It counts that while
+ * What the question before someone leaves says about their open work and their customers. It counts that while
  * `isAsked`. Until the number is known, the question is incomplete and `details` says why.
  */
 export function useLeaving(who: string, userId: string, isAsked: boolean) {
@@ -17,12 +18,17 @@ export function useLeaving(who: string, userId: string, isAsked: boolean) {
   const once = { enabled: isAsked, refetchInterval: false } as const;
   const issues = useQuery({ ...issuesQuery(workspace.id), ...once });
   const objectives = useQuery({ ...objectivesQuery(workspace.id), ...once });
-  const error = issues.error ?? objectives.error;
-  const isFetching = issues.isFetching || objectives.isFetching;
-  const refetch = () => Promise.all([issues.refetch(), objectives.refetch()]);
-  if (issues.data && objectives.data && !error && !isFetching) {
+  const companies = useQuery({ ...companiesQuery(workspace.id), ...once });
+  const contacts = useQuery({ ...contactsQuery(workspace.id), ...once });
+  const all = [issues, objectives, companies, contacts];
+  const error = all.find((it) => it.error)?.error;
+  const isFetching = all.some((it) => it.isFetching);
+  const refetch = () => Promise.all(all.map((it) => it.refetch()));
+  if (issues.data && objectives.data && companies.data && contacts.data && !error && !isFetching) {
     return {
-      sentence: describeLeaving(who, issues.data, objectives.data, userId),
+      sentence:
+        describeLeaving(who, issues.data, objectives.data, userId) +
+        describeOwned(who, companies.data, contacts.data, userId),
       isIncomplete: false,
     };
   }

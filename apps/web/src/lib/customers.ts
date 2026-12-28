@@ -4,8 +4,6 @@ import {
   domainOfEmail,
   emailAddress,
   nameOfDomain,
-  noCompanyFilter,
-  noContactFilter,
   relationshipName,
 } from "@company/shared";
 import type {
@@ -13,11 +11,9 @@ import type {
   ChangeContactInput,
   Company,
   CompanyActivity,
-  CompanyFilter,
   CompanySummary,
   Contact,
   ContactActivity,
-  ContactFilter,
   ContactSummary,
   CreateCompanyInput,
   CustomerKind,
@@ -68,9 +64,6 @@ const contactAddress = {
 export const useCompanyAddress = () => useQueryStates(companyAddress);
 export const useContactAddress = () => useQueryStates(contactAddress);
 export const useCustomerView = () => useQueryStates({ view: list.view })[0].view;
-/** What clears everything that hides something of a view. */
-export const allCompanies: CompanyFilter & { find: string } = { ...noCompanyFilter, find: "" };
-export const allContacts: ContactFilter & { find: string } = { ...noContactFilter, find: "" };
 
 /** Those of a view. `mine` are the ones that this person owns. */
 export const customersIn = <Row extends CompanySummary | ContactSummary>(
@@ -79,7 +72,7 @@ export const customersIn = <Row extends CompanySummary | ContactSummary>(
   userId: string,
 ) => (view === "mine" ? rows.filter((row) => row.owner?.userId === userId) : rows);
 
-/** Such as “set the phone number to …”, and never what an address or a number was before. */
+/** Such as “set the phone number to …”. */
 const describeText = (what: string, { from, to }: { from: string | null; to: string | null }) =>
   to === null
     ? `removed the ${what} ${from ?? ""}`
@@ -90,11 +83,12 @@ const describeText = (what: string, { from, to }: { from: string | null; to: str
 type Common = Extract<CompanyActivity, ContactActivity>;
 function describeCommon(line: Common, kind: CustomerKind): string {
   const who = line.by.name;
+  const them = kind === "company" ? "it" : "them";
   switch (line.kind) {
     case "created":
       return `${who} added this ${kind}`;
     case "name":
-      return `${who} renamed it from “${line.from}” to “${line.to}”`;
+      return `${who} renamed ${them} from “${line.from}” to “${line.to}”`;
     case "owner":
       return line.to
         ? line.from
@@ -104,9 +98,9 @@ function describeCommon(line: Common, kind: CustomerKind): string {
     case "owner_left":
       return `${line.who.name} left the workspace, so this ${kind} has no owner`;
     case "trashed":
-      return `${who} moved it to Trash`;
+      return `${who} moved ${them} to Trash`;
     case "restored":
-      return `${who} restored it from Trash`;
+      return `${who} restored ${them} from Trash`;
   }
 }
 
