@@ -6,7 +6,7 @@ Every workspace has a home page and other Markdown pages. Members write them, li
 
 - `write` adds a page, edits it in place and links it to others. Changes save by themselves.
 - `nest` adds a page below another one, and orders and nests pages by dragging or with `Move to…`.
-- `relations` ends a page with its parent page and the pages its text links to.
+- `relations` ends a page with its parent page and the pages its text links to, and the [projects](projects.md) that link to it.
 - `format` covers the toolbar, `/` for blocks, tables, callouts, find and replace, and the command list.
 - `AI help` suggests how the text goes on and changes a selection as told.
 - `access` limits a page to selected [roles](roles.md) and people. The workspace owner can always read it.
@@ -21,7 +21,7 @@ Every workspace has a home page and other Markdown pages. Members write them, li
 - Choose `Company brain` in the sidebar, then a page under `Pages`, or follow a link inside a page. `+` beside `Pages` adds one at the top level and opens it. `+` on a row adds one below that page, and so does `/page` in the text. Drag a row to move it.
 - A page is always open for writing. `Visibility` and `…` are at its top, with `Saved` beside them and the formatting bar below. `…` has the view options, `Visibility`, `History`, `Move to…` and `Move to Trash`. Both open the same menu.
 - Select words for the small menu with `Ask AI`. Type `/` for blocks. Command or Control, Shift and P lists every command.
-- `Search` in `Company brain`, or Command or Control and K, finds pages, [issues](issues.md) and threads by their words and by what they say, the best match first. `Trash` is at the bottom of `Company brain`.
+- `Search` in `Company brain`, or Command or Control and K, finds pages, [issues](issues.md), [projects](projects.md) and threads by their words and by what they say, the best match first. `Trash` is at the bottom of `Company brain`.
 - On a narrow screen, the button at the top left opens the sidebar.
 
 ## Driving it with verify-app

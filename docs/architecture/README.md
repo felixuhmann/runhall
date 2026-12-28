@@ -20,21 +20,21 @@ The frontend uses React Router, TanStack Query, nuqs, React Hook Form with Zod r
 
 Every screen is built from [shadcn](https://ui.shadcn.com) components in their default theme. They sit unchanged in `apps/web/src/components/ui`, so the shadcn command line can update them. The one exception is the toaster, which is fixed to the light theme. Lint refuses restyling them elsewhere, except in the three parts below. Text is set in Inter and code in JetBrains Mono.
 
-- **The sidebar** in `components/shell` is a rail with one icon for each area, and a panel with what the open area holds. The panel lists pages only in Company brain. In Agents it always lists every agent. Those that someone can only change stand at the end and lead to their settings. Issues leads to My issues, Active, Backlog and All, each with its count, and to Trash. A view keeps the layout, the grouping and the order of the one before, and lets go of its filters. Connections lists skills, MCP servers and plugins.
+- **The sidebar** in `components/shell` is a rail with one icon for each area, and a panel with what the open area holds. The panel lists pages only in Company brain. In Agents it always lists every agent. Those that someone can only change stand at the end and lead to their settings. Issues leads to My issues, Active, Backlog and All, each with its count, and to Trash. Projects leads to All, My projects and Trash. A view keeps the layout, the grouping and the order of the one before, and lets go of its filters. Connections lists skills, MCP servers and plugins.
 - **The threads** stand on the right of everything in Agents, those of the open agent or of all. An active one has three lines, as in T3 Code: its agent and how long ago or what goes on, its name, and who sees it with the icon of its model. People and the names of its owners mean shared, a lock means Only me. Snooze, Settle and a `…` menu take the place of the time under the pointer and by keyboard. On a touch screen Settle and `…` always show, and `…` has Snooze. Snoozed and Settled are closed groups with one line for each thread. The newest activity comes first, but every row stays where it is while someone points at the list or moves through it. The place of one that leaves stays empty until then, and a new one waits while someone is in Snoozed or Settled. An open thread that is older than the loaded ones stands at the end. A thread opened from All agents has an address of its own, `agents/threads/:conversationId`, and **Open agent** leads to the same thread with its agent.
 - **An edge** in `components/shell/panel-edge.tsx` resizes both and the [computer](README.md#computers-of-agents), by dragging or with the arrow keys. `lib/panel.ts` keeps the width of each and whether it is hidden in the browser. About 400 pixels stay for the chat. When there is less room, a panel shows narrower than someone made it, and gets its own width back in a wider window. Opening the computer folds the threads, and closing it brings them back. Until then, **Show threads** opens them over the screen. Without room for the chat and the computer, and below 768 pixels, the computer stands over the window. Below 1024 pixels **Threads** in the bar opens the threads over the screen, and All agents shows them in the middle.
 - **The chat** in `components/chat` runs on [assistant-ui](https://www.assistant-ui.com), which handles scrolling, the composer, Stop and Copy. The conversation from our API stays the only record. `messagesOf` in `lib/conversations.ts` turns it into messages.
 - **The page editor** in `components/editor` runs on [Tiptap](https://tiptap.dev) and is ported from [Scribe](https://github.com/felixuhmann/scribe). A page opens in it straight away and stays Markdown in the database. Blocks nobody touched keep their exact text. An [issue](README.md#issues) uses the same editor with fewer tools. Command or Control, Shift and P lists every command.
 
-| What a person needs    | Where it always is                                                                              |
-| ---------------------- | ----------------------------------------------------------------------------------------------- |
-| Going somewhere        | The rail, the panel beside it and the threads, or Search with Command or Control and K          |
-| Where they are         | The bar at the top, left. A page shows the pages above it                                       |
-| The main action        | The bar at the top, right                                                                       |
-| What a list shows      | Below the bar: filters, grouping and order on the left, the layout on the right                 |
-| Rarer actions          | A `…` menu beside the thing they act on. Destructive ones are red and ask first                 |
-| Adding something small | A dialog, such as an invitation, an issue or a model connection. A page has a screen of its own |
-| The result             | A toast at the top, away from Send. An error stays next to what caused it                       |
+| What a person needs    | Where it always is                                                                                         |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Going somewhere        | The rail, the panel beside it and the threads, or Search with Command or Control and K                     |
+| Where they are         | The bar at the top, left. A page shows the pages above it                                                  |
+| The main action        | The bar at the top, right                                                                                  |
+| What a list shows      | Below the bar: filters, grouping and order on the left, the layout on the right                            |
+| Rarer actions          | A `…` menu beside the thing they act on. Destructive ones are red and ask first                            |
+| Adding something small | A dialog, such as an invitation, an issue, a project or a model connection. A page has a screen of its own |
+| The result             | A toast at the top, away from Send. An error stays next to what caused it                                  |
 
 `Screen` in `apps/web/src/components/screen.tsx` draws the bar and the content column.
 
@@ -102,7 +102,7 @@ The founder approved building this slice on 25 December 2026. It covers Markdown
 
 ## Issues
 
-The founder approved building [issues, projects and objectives](work.md) on 27 December 2026. Of its nine steps the first four and the sixth are built: issues with a status, a priority, an assignee, a due day and labels, their activity and Trash, shown as a list or a board with filters, comments with news in the [inbox](README.md#inbox), search and the tools of agents, and sub-issues and relations. Everyone in the workspace sees and changes every issue.
+The founder approved building [issues, projects and objectives](work.md) on 27 December 2026. Of its nine steps the first four, the sixth and the seventh are built: issues with a status, a priority, an assignee, a due day and labels, their activity and Trash, shown as a list or a board with filters, comments with news in the [inbox](README.md#inbox), search and the tools of agents, sub-issues and relations, and [projects](README.md#projects). Everyone in the workspace sees and changes every issue.
 
 ```mermaid
 flowchart LR
@@ -156,19 +156,48 @@ flowchart LR
 
 **Agents split and link issues too.** `create_issue` takes a parent. `change_issue` sets or clears the parent and adds or removes one relation, by the same rules as a click. `read_issue` names the parent, the sub-issues with how many are done, and the relations, all without issues in Trash. A call that touches a parent or a relation takes the workspace alone, also after an approval, and a refusal says why in a sentence. A card names each issue that the change adds or takes away, also the original that a new status removes. It compares those issues by ID when someone allows it. If one has another title by then or went to Trash, nothing is saved.
 
-**An agent filters as people do.** `find_issues` takes the status, priority, assignee, label and due day of the toolbar, and the order. The same code in `issue-filter.ts` reads both, so the same filter finds the same issues. An agent writes names, and a name that several people have stands for all of them. `none` is an issue without a label, unless a label has this name. `me` is the person it works for, and is refused in a shared thread of a public agent. With words, the filter comes before the search, so it finds a match behind any number of issues that do not fit. The answer has at most 20 issues and says how many there are. Labels go on and off by name, and all others stay. No tool creates one: an unknown name is refused with the names there are.
+**An agent filters as people do.** `find_issues` takes the status, priority, assignee, label, project and due day of the toolbar, and the order. The same code in `issue-filter.ts` reads both, so the same filter finds the same issues. An agent writes names, and a name that several people have stands for all of them. Only a project is named by its ID, because two can share a name. `none` is an issue without a label, unless a label has this name. `me` is the person it works for, and is refused in a shared thread of a public agent. With words, the filter comes before the search, so it finds a match behind any number of issues that do not fit. The answer has at most 20 issues and says how many there are. Labels go on and off by name, and all others stay. No tool creates one: an unknown name is refused with the names there are.
 
 **An agent comments as a person does.** `comment_on_issue` uses the same function as the screen, so followers and whoever is named hear of it, and assigning or closing by an agent is news too. The agent itself follows nothing. It names people as `@Ana` or `@Ana Rivera`. A name that several members have is refused, and an `@` before anything else stays as it is. The comment, its number, the news and the receipt of the call are one transaction, so a crash leaves exactly one comment. `read_issue` lists the newest 30 comments, the oldest first, and says how to read those before them. Each has an ID, which the agent gives to answer it.
 
 **A link to an issue is `<issue:12>`.** It shows the status, the number and the title as they are now, on pages, in issues and in answers. It holds the number, which people and models read and addresses use. So it means another issue when someone copies the text into another workspace. Pasting the address of an issue makes such a link. The box for a comment is plain text, so an address of an issue or a page stays there as it is and becomes a link when the comment is sent. **Edit** shows the address again. Code stays as it was written, both ways. Agents are told to write this link too, so a thread shows how an issue stands today, not how it stood when the agent answered. The list of issues and the answer of a search carry the prefix they were read with, so both show a new one with the next answer.
 
-## Search
+## Projects
 
-People search in the menu, and agents with `search_pages`, `find_issues` and `find_threads`. All of them use one ranking, and row-level security decides what it sees. It covers parts 1 and 2 of [MEM-10](../requirements/company-brain.md#mem-10-search-precisely-or-by-meaning). Only `find_issues` has filters.
+A project is work with an outcome and an end. It has a name, one line of summary, a lead, a status, a start and a target day, milestones, links and a page as its home. Everyone in the workspace sees and changes every project. They look alike in the browser and for agents, who have four tools.
 
 ```mermaid
 flowchart LR
-  Save[Page, issue, comment, message or name of a thread is saved] -- trigger, same transaction --> Passage[(passage)]
+  P[Project] -->|is_home, made with it| H[Page, its home]
+  P --> L[Links to pages and web addresses]
+  P --> M[Milestones, by day]
+  I[Issue] -->|one project or none| P
+  I -->|one of the same project| M
+```
+
+**The home is an ordinary page.** It is made in the transaction of the project, at the top level and open to everyone, and is one of the links of the project. After that both go their own way. Renaming, moving or restricting the page changes nothing about the project, and a project in Trash leaves its page. The browser chooses the ID of the project, so a request that is sent again finds the project it already made, before anything else is checked.
+
+**A link to a page is there only for those who can open the page.** The policy of `project_link` asks the policy of the page. So neither the title nor the number of links says that there is another one, for people and for agents. The card of an agent that links a page shows the ID and not the title, because not everyone who sees the card can open the page.
+
+**A change names what the person saw,** as for issues. The name and the day of a milestone count apart. What is so already counts as saved. Everything that writes a project takes the workspace alone, so no lead leaves and no issue gets a milestone while that is deleted. The activity has the changes of the project itself. It says nothing of links and milestones, because a link can be hidden.
+
+**An issue has one project, and a milestone only of that one.** Both are one value, `assignment`, and are compared as one. Another project clears the milestone. A foreign key over workspace, project and milestone keeps the pair right, and a check refuses a milestone without a project. A new sub-issue starts in the project of its parent, without a milestone. All projects travel with every answer about issues, as labels do, so a new name reaches every list without changing an issue.
+
+**A project in Trash takes nothing from its issues.** They stay where they are and show no project. Changing something else about an issue never writes the two columns, so restoring the project brings its issues back with their milestones, except those that someone put into another one. After 30 days it is deleted for good, and its issues and pages stay.
+
+**Progress is counted, never stored.** The server counts it for the table, the project and agents: the issues that are done, of all that are not canceled or duplicates. A milestone is complete when it has issues and none of them is open. Nothing closes a project by itself. The Issues tab is the list and the board of [issues](README.md#issues) with the project as a filter that nobody can take away.
+
+**Whoever leaves loses the projects they lead that are not closed,** also in Trash, with a line in the activity. A closed one keeps the name until it opens again. The question before removing someone counts them.
+
+**Agents have four tools for projects.** `find_projects`, `read_project`, `create_project` and `change_project` are On, and the two that write can be set to [Ask](README.md#questions-and-approvals). An agent names a project by its ID, and so do `find_issues`, `create_issue` and `change_issue`. `change_project` changes one thing in a call and does not say what it saw: it reads the project first, and the values of now stand on the card. A card compares projects and milestones by ID when someone allows it, because two projects can have one name. The tools do not move a project to Trash.
+
+## Search
+
+People search in the menu, and agents with `search_pages`, `find_issues`, `find_projects` and `find_threads`. All of them use one ranking, and row-level security decides what it sees. It covers parts 1 and 2 of [MEM-10](../requirements/company-brain.md#mem-10-search-precisely-or-by-meaning). Only `find_issues` has filters.
+
+```mermaid
+flowchart LR
+  Save[Page, issue, project, comment, message or name of a thread is saved] -- trigger, same transaction --> Passage[(passage)]
   Worker -- meaning of new passages --> Passage
   Worker -- words that are there --> Word[(word)]
   Query --> Words[Words, beginnings, similar words]
@@ -176,11 +205,11 @@ flowchart LR
   Passage --> Words
   Word --> Words
   Passage --> Meaning
-  Words -- half --> Fit[Best passage of each page, issue or thread]
+  Words -- half --> Fit[Best passage of each page, issue, project or thread]
   Meaning -- half --> Fit
 ```
 
-**A passage is what is searched.** Triggers cut each page, issue, comment and message into passages of at most 900 characters, at the end of a line or a sentence, and give each the title. A passage of a comment has no title, because the words of the title belong to the issue and would count for every comment. This happens in the transaction that saves, so words are found at once, and an old text never is. Passages that did not change stay. A page, an issue or a thread takes the place of its best passage, and the menu and the agent see that passage. So an issue comes once, also when only a comment fits. The words of a comment show the names of people as they are now. A search does not find a comment by a name after `@`, because the comment keeps an ID there. A deleted comment loses its passages with its words. An issue in Trash keeps them, and no search looks at them.
+**A passage is what is searched.** Triggers cut each page, issue, comment and message into passages of at most 900 characters, at the end of a line or a sentence, and give each the title. A passage of a comment has no title, because the words of the title belong to the issue and would count for every comment. This happens in the transaction that saves, so words are found at once, and an old text never is. Passages that did not change stay. A page, an issue or a thread takes the place of its best passage, and the menu and the agent see that passage. So an issue comes once, also when only a comment fits. The words of a comment show the names of people as they are now. A search does not find a comment by a name after `@`, because the comment keeps an ID there. A deleted comment loses its passages with its words. An issue in Trash keeps them, and no search looks at them. A project has one passage, its name and its summary. Its home is a page and is found as one.
 
 **`FOR-12` is looked up and not ranked.** With the prefix of now or as `#12`, in any case, that issue comes before everything else. `12` alone is a word like others, so an amount or a year never puts an issue first.
 
@@ -192,9 +221,9 @@ flowchart LR
 
 **"Quoted words" have to stand together as written, `or` offers a choice and `-word` leaves out.** Otherwise not every word has to be there.
 
-**The index says where, the policy says whether.** Behind row-level security PostgreSQL does not use a text index. `passages_with` returns the places of the words among the pages, the threads or the issues of this workspace past the policies, and how often, but no text. The words of each kind have an index of their own, so a search for pages does not weigh the words of comments. The query joins them to the passages that the reader can see. How rare a word is counts only among those too. `words_like` can find a similar word on a page that the reader cannot open. It then finds nothing, and says nothing about the page.
+**The index says where, the policy says whether.** Behind row-level security PostgreSQL does not use a text index. `passages_with` returns the places of the words among the pages, the threads, the issues or the projects of this workspace past the policies, and how often, but no text. The words of each kind have an index of their own, so a search for pages does not weigh the words of comments. The query joins them to the passages that the reader can see. How rare a word is counts only among those too. `words_like` can find a similar word on a page that the reader cannot open. It then finds nothing, and says nothing about the page.
 
-**It reads every vector of the kind that it looks for.** That is exact and needs no index for vectors. The menu looks for pages, threads and issues at the same time. Among 5,000 of each, with a comment on every issue and 25,000 passages, that takes 69 ms, and 83 ms at the 95th percentile, on a Mac with two processors for the database. With one processor it takes 170 and 229 ms. The time grows with everything that is written. Only for the results that are shown does the database look up the rest, such as the status of a thread.
+**It reads every vector of the kind that it looks for.** That is exact and needs no index for vectors. The menu looks for pages, threads, issues and projects at the same time. Among 5,000 of each, with a comment on every issue and 25,000 passages, that takes 69 ms, and 83 ms at the 95th percentile, on a Mac with two processors for the database. With one processor it takes 170 and 229 ms. The time grows with everything that is written. Only for the results that are shown does the database look up the rest, such as the status of a thread.
 
 **Two tests hold the quality.** [One](../../apps/api/test/search-quality.db.test.ts) asks 165 queries of six kinds about 20 pages among 288 others and 60 comments, and fails when too few find the right page first or among the first five, or when a code is not found. [The other](../../apps/api/test/search-speed.db.test.ts) needs an answer within 300 ms at the 95th percentile. The first weights were picked with 86 of the queries. The other 79 came later, so they say more about how good the search is for others. The [meeting notes](../meetings/2026-12-27/search.md) have the measurements and what was left out.
 

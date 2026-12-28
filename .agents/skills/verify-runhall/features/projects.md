@@ -1,0 +1,55 @@
+# Projects
+
+A project is work with an outcome and an end, such as `Mobile launch`. Everyone in the workspace sees and changes every project. It has a summary, a lead, a status, days, milestones, links and a page as its home, and it shows how many of its issues are done.
+
+## Sub-features
+
+- `create` adds a project from a dialog, together with the page that is its home.
+- `table` lists every project with status, lead, progress, issues and target day. `Filter` picks a status. `My projects` has those someone leads.
+- `overview` has the summary, the progress, the home page, the links, the properties and the activity.
+- `properties` are `Status`, `Lead`, `Start` and `Target`. They apply at once, each alone. When someone else was faster, nothing is saved and the screen says so.
+- `milestones` stand in the order of their days, each with a bar.
+- `links` lead to pages and web addresses. A page that someone may not open is not there for them.
+- `issues` is the list or board of [issues](issues.md) in this project. What someone adds there is in it too.
+- `assign` gives an issue one project, and a milestone of that project.
+- `progress` counts done issues of all that are not canceled or duplicates. A milestone is done when it has issues and all are closed.
+- `trash` takes a project away for up to 30 days and restores it with its issues. Its page stays.
+- `search` finds a project by its name and summary.
+- `agents` find, read, create and change projects, and put issues into them.
+- `leaving` counts the open projects of whoever goes, then clears their lead.
+
+## How to get to it (user POV)
+
+- Choose `Projects` in the sidebar, then `All` or `My projects`. `Trash` is at the bottom.
+- `New project` is at the top. Choose a row to open a project.
+- `Overview` and `Issues` are tabs under the name. The pencil beside the name and the summary changes them.
+- `Add milestone` and `Add link` stand beside their lists. `…` beside a milestone has `Edit` and `Delete`. `✕` beside a link removes it.
+- `Copy link` and `…` with `Move to Trash` are at the top of `Overview`.
+- An issue has `Project` and `Milestone` in its properties and in `New issue`, and `Project…` in its `…` menu. Several selected issues get a project together.
+
+## Driving it with verify-app
+
+Preconditions:
+
+- Mira and Ana are signed in and share `$WORK`, as in [Issues](issues.md), whose `set_property` is used here too.
+
+- **Create.** Run `app as mira goto "$WORK/projects"`, `app as mira click "getByRole('button', { name: 'New project' }).first()"`, `app as mira fill "getByLabel('Name')" "Mobile launch"`, `app as mira fill "getByLabel('Summary')" "The app is in both stores"` and `app as mira click "getByRole('button', { name: 'Create project' })"`. Run `PROJECT=$(app as mira --raw eval "location.pathname" | tr -d '"')`. `app see mira "This page is empty."` finds the home page.
+- **One home.** Run `app as ana goto "$WORK/projects"`. The table has one row. In `Company brain` there is one page `Mobile launch`, and `Relations` below it names the project. Write in that page as Ana: `Home page` on the project shows it to Mira within 5 seconds.
+- **Plan.** Run `set_property mira Status "In progress"` and `set_property mira Lead "Ana Rivera"`. Run `app as mira click "getByRole('button', { name: 'Add milestone' })"`, fill `Name` with `Beta` and `Day` with `2027-01-08`, and press Enter. `app as ana goto "$PROJECT"` and `app see ana "Beta"` find it. `My projects` has the project for Ana and not for Mira.
+- **Issues.** Run `app as mira click "getByRole('tab', { name: 'Issues' })"` and `app as mira press c`. The dialog has `Project: Mobile launch`. Fill `Title` and create it. Open it and run `set_property mira Milestone "Beta"`. `app see ana "0 of 1 issue"` finds it on the overview.
+- **Progress.** Run `set_property mira Status Done` on the issue. `app see ana "1 of 1 milestone"` finds it, and the project stays `In progress`.
+- **Hidden page.** Restrict a page as Mira so that Ana cannot open it, and add it to the project with `Add link`. Mira sees its title under `Links`. `app as ana --raw eval "document.body.innerText"` has neither the title nor a number that counts it.
+- **Search.** Run `app as ana press ControlOrMeta+k` and `app as ana type "both stores"`. `app see ana "The app is in both stores"` finds the project under `Projects`.
+- **Agent.** With `use_model follows`, `tell mira 'Calls: [[{"name":"create_project","input":{"name":"Billing v2","lead":"Ana"}}],[{"name":"find_projects","input":{"words":"billing"}}]]'`. Open `Created 1 project` and the line below it, then `Open Billing v2`. The activity names the agent. Set `Change projects` to `Ask` in the `Tools` tab and send a `change_project` with the ID from the address: the card has the value before and after. Change the same thing as Ana, then allow it: nothing is saved.
+- **Trash.** Run `choose mira "More actions" "Move to Trash"` and `confirm mira "Move to Trash"`. The issue says `No project`, and the page is still in `Company brain`. `Restore` in the Trash of `Projects` brings back the project with its issue and the milestone.
+- **Proof.** Run `app proof mira projects/overview` and `app proof ana projects/hidden`.
+
+## Gotchas
+
+- The home page and the project have names of their own after the start. Renaming one leaves the other.
+- Two projects can have one name. Nothing marks them.
+- Another project clears the milestone of an issue.
+- `Filter` has no `Project` inside a project.
+- `100 %` means that nothing is left. Less than that is rounded down, and a project without issues shows `0 %`.
+- `Copy link` and `…` are on `Overview` only.
+- The activity says nothing of links and milestones.

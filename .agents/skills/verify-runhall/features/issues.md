@@ -6,11 +6,11 @@ An issue is one piece of work, such as `FOR-12`. Everyone in the workspace sees 
 
 - `create` adds an issue from a dialog. `Create another` keeps the dialog and its choices. `Open` in the notice keeps the list it was added in, if it is there.
 - `views` are My issues, Active, Backlog and All, each with its count.
-- `shown` is a list or a board, filtered, grouped by status, priority, assignee or label and ordered by priority, by hand, by the newest or by the due day. The address keeps all of it.
+- `shown` is a list or a board, filtered, grouped by status, priority, assignee, project or label and ordered by priority, by hand, by the newest or by the due day. The address keeps all of it.
 - `labels` are the same for the whole workspace. Anyone creates, renames and deletes them.
 - `move` drags a row or a card to another group, and with the order By hand to a place in it. The menu of the issue does the same.
 - `several` changes all selected issues at once. Only those that someone else was faster with stay selected, and a notice names what happened to each.
-- `keys` are `C` `J` `K` `X` `S` `P` `A` `L` `I` `F` `V` and Escape in a list, and `C` `J` `K` `S` `P` `A` `L` `I` on an issue.
+- `keys` are `C` `J` `K` `X` `S` `P` `Shift+P` `A` `L` `I` `F` `V` and Escape in a list, and `C` `J` `K` `S` `P` `Shift+P` `A` `L` `I` on an issue. `Shift+P` chooses the [project](projects.md).
 - `properties` apply at once, each alone. When someone else was faster, nothing is saved and the screen says who set what, or a notice does when the person went on to another issue.
 - `text` saves by itself, as on a [page](pages.md). Unsaved words stay when someone else saves or moves the issue to Trash.
 - `activity` lists every change with its author and time.
@@ -105,6 +105,7 @@ set_property() { # person, property, choice
 - The marks count issues that a filter hides.
 - In a window of 1024 pixels a row shows how many labels there are, and `Blocked` as a sign alone. In a narrower one it leaves out labels and the day. Point at a sign for its words.
 - An issue in Trash is in no list of relations and blocks nothing. Restoring it brings both back.
+- An issue whose project is in Trash shows no project. Restoring the project brings it back, unless someone chose another one meanwhile.
 - A closed issue keeps an assignee who left. Reopening it clears them.
 - An issue whose text cannot be saved does not go to Trash. When someone else moves it there, `Restore FOR-1` stands above the kept words, also when they were already in conflict. The conflict is back once the issue is.
 - The question before `Remove` and `Leave workspace` cannot be confirmed while it counts, and offers `Try again` when that fails.

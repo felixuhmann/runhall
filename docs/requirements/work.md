@@ -22,7 +22,7 @@ Draft · First · [Source](../meetings/2026-12-25/decisions.md#work)
 
 As a teammate, I want to switch between a board and a list of the same issues so I can see what is moving and open the work directly.
 
-1. Both views show the same issue IDs and statuses, the person who is responsible and the agent that works beside them. The statuses are Backlog, To do, In progress, In review, Done, Canceled and Duplicate. Group by primary project to see each issue’s status within its project.
+1. Both views show the same issue IDs and statuses, the person who is responsible and the agent that works beside them. The statuses are Backlog, To do, In progress, In review, Done, Canceled and Duplicate. Group by project to see each issue’s status within its project.
 2. Opening a card or row goes straight to the issue. Deferring an inbox decision leaves issue status unchanged, and moving an issue never resolves a separate decision.
 3. Keyboard and pointer changes appear in the board, list, company brain and originating meeting action. A concurrent edit shows the current value before allowing an overwrite.
 4. Open Issues directly from the workspace sidebar. An issue without a project stays visible on the board and in the list.
@@ -43,7 +43,7 @@ Draft · Next · [Source](../meetings/2026-12-24/decisions.md#work)
 
 As a founder, I want the outcome behind every task so I can redirect effort.
 
-1. A project shows its outcome, lead, target date, related jobs and current progress. Access goals through the project.
+1. A project shows its outcome as a summary of one line, its lead, target date, issues and current progress. Access goals through the project.
 2. A completed job with an unmet target leaves the goal open.
 3. Changing direction updates affected briefs and records the rationale.
 
@@ -76,9 +76,9 @@ Draft · First · [Source](../meetings/2026-12-25/decisions.md#work)
 As a project lead, I want to see the customer, context and work in one place so my team can move between them without copying records.
 
 1. Open Projects directly from the workspace sidebar. The same project opens from a linked customer or issue. A project can exist before its first issue.
-2. Show the lead, status, intended outcome, linked pages, meetings and issues. A customer project can include a contact and deal. An internal project needs no customer.
-3. Resources includes the project home and links to original records. Removing a link leaves the original record intact. A private page cannot leak through a project title, preview, link or count.
-4. Each project opens on Overview with health, lead, recent update, milestones and target date. Open Resources, Updates or the project’s Issues tab without losing the project. Its filtered board and the main Issues view open the same issue IDs.
+2. Show the lead, status, summary, milestones, linked pages, meetings and issues. A customer project can include a contact and deal. An internal project needs no customer.
+3. Overview has the project home and links to original records and web addresses. Removing a link leaves the original record intact. A private page cannot leak through a project title, preview, link or count.
+4. Each project opens on Overview with health, lead, recent update, milestones and target date. Open Updates or the project’s Issues tab without losing the project. Its filtered board and the main Issues view open the same issue IDs.
 
 ## WORK-7 Create a project with a Brain home
 
@@ -86,9 +86,9 @@ Draft · First · [Source](../meetings/2026-12-25/decisions.md#work)
 
 As a project lead, I want a shared place for project knowledge as soon as I create a project.
 
-1. Create Mobile launch with a name, lead and optional target date or customer. Cancel creates neither a project nor a page.
+1. Create Mobile launch with a name and an optional summary, lead, target date or customer. Cancel creates neither a project nor a page.
 2. Successful creation creates one project and one editable Markdown home in this workspace. The overview and Brain both open that same page. A retry of the same submission cannot create a second pair.
-3. Link the existing Finance handbook from the home. Editing the handbook updates what both paths open. Removing the link leaves the handbook and other projects intact.
+3. Link the existing Finance handbook from the project. Editing the handbook updates what both paths open. Removing the link leaves the handbook and other projects intact.
 4. Renaming the project preserves its home ID and incoming links. Neither a link nor a project membership changes the page’s audience.
 
 ## WORK-8 Review progress across projects
@@ -97,21 +97,21 @@ Draft · First · [Source](../meetings/2026-12-25/decisions.md#work)
 
 As a founder, I want to compare work across customers and internal projects so I can spot a project that needs attention.
 
-1. All projects shows each visible project once with lead, health, milestone progress and target date. Missing dates stay unset.
+1. All projects shows each project once with status, lead, health, progress, number of issues and target date. Missing dates stay unset.
 2. My projects filters by lead. At risk filters by project health. A user who leads no projects sees an empty result and can return to All projects.
 3. Opening Billing v2 shows the latest update, its author and date. Updates opens the history. Completing one of three milestones changes progress to one of three without closing the project.
-4. Project issue counts and the project’s issue list use the same accessible issue IDs. A linked issue is counted at most once in that project.
+4. Project issue counts and the project’s issue list use the same issue IDs. Progress leaves out canceled issues and duplicates.
 
 ## WORK-9 Organize issues across projects
 
 Draft · First · [Source](../meetings/2026-12-25/decisions.md#work)
 
-As a teammate, I want one issue to contribute to several projects without copying its discussion or status.
+As a teammate, I want to put an issue into the project it belongs to, and move it later, without losing its discussion or status.
 
-1. Create an issue without a project, assign one primary project, or clear that assignment later. An issue has at most one primary project.
-2. Link BIL-42 to Northstar while Billing v2 remains primary. Both project issue lists open the same issue. Linking it twice produces a single association.
-3. The proposed grouping rule displays the issue once under its primary project or No project. Filtering to a project includes primary and linked issues, each once.
-4. Changing or removing a link preserves the issue ID, history, agent sessions and meeting evidence. Reject links across workspaces.
+1. Create an issue without a project, assign one, or clear it later. An issue has at most one project. A sub-issue starts in the project of its parent.
+2. Give BIL-42 a milestone of Billing v2. An issue can only have a milestone of its own project, and moving it to Northstar clears the milestone.
+3. Grouping shows the issue once, under its project or No project. An issue that contributes to another project points to it through a related issue.
+4. Changing or clearing the project preserves the issue ID, history, agent sessions and meeting evidence. A project of another workspace is refused. A project in Trash gives its issues back when it is restored.
 
 ## WORK-10 Filter and group the issue view
 
