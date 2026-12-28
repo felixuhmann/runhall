@@ -4,6 +4,7 @@ import {
   isOpen,
   issueFilter,
   issueGroup,
+  issueKey,
   issueLayout,
   issueOrder,
   issuePriority,
@@ -28,6 +29,7 @@ import type {
   IssueLayout,
   IssueList,
   IssueOrder,
+  IssueSide,
   IssueSummary,
   IssueView,
   Looker,
@@ -144,7 +146,10 @@ export const isIn = (view: IssueView, issue: IssueSummary, looker: Looker) =>
   matches(issue, VIEW_FILTER[view], looker);
 
 /** What someone already knows about an issue that they add. */
-export type IssueStart = Pick<CreateIssueInput, "status" | "priority" | "assigneeId" | "labelIds">;
+export type IssueStart = Pick<
+  CreateIssueInput,
+  "status" | "priority" | "assigneeId" | "labelIds" | "parent"
+>;
 
 /** An issue that is added in a view, or in one of its groups, belongs there. */
 export function startIn(
@@ -157,6 +162,7 @@ export function startIn(
     priority: "none",
     assigneeId: assignee.includes("me") ? userId : null,
     labelIds: [],
+    parent: null,
   };
   switch (within?.group) {
     case "status":
@@ -291,11 +297,33 @@ export function formatDay(day: string, isLong = false, now = new Date()): string
   return (isThisYear ? (isLong ? long : short) : withYear).format(new Date(day));
 }
 
+/** The issues with this in their key or title. One that it names exactly comes first. */
+export function matchingIssues(issues: Array<IssueSummary>, prefix: string, text: string) {
+  const wanted = text.trim().toLowerCase();
+  const keyOf = ({ number }: IssueSummary) => issueKey(prefix, number).toLowerCase();
+  const isNamed = (issue: IssueSummary) =>
+    keyOf(issue) === wanted || String(issue.number) === wanted;
+  const found = issues.filter((issue) =>
+    `${keyOf(issue)} ${issue.title.toLowerCase()}`.includes(wanted),
+  );
+  return [...found.filter(isNamed), ...found.filter((issue) => !isNamed(issue))];
+}
+
 /** Everything in the activity except comments, which stand there with their own words. */
 export type IssueEvent = Exclude<IssueActivity, { kind: "comment" }>;
 
+const relationText: Record<IssueSide, (key: string, added: boolean) => string> = {
+  parent: (key, added) => (added ? `made this a sub-issue of ${key}` : `took this out of ${key}`),
+  child: (key, added) => `${added ? "added" : "removed"} the sub-issue ${key}`,
+  blocks: (key, added) => `marked this as ${added ? "" : "no longer "}blocking ${key}`,
+  blocked_by: (key, added) => `marked this as ${added ? "" : "no longer "}blocked by ${key}`,
+  related: (key, added) => `marked this as ${added ? "" : "no longer "}related to ${key}`,
+  duplicate_of: (key, added) => `marked this as ${added ? "" : "no longer "}a duplicate of ${key}`,
+  duplicated_by: (key, added) => `marked ${key} as ${added ? "" : "no longer "}a duplicate of this`,
+};
+
 /** With `isShort` only what a property became, and not what it was. */
-export function describeActivity(line: IssueEvent, isShort = false): string {
+export function describeActivity(line: IssueEvent, prefix: string, isShort = false): string {
   const who = line.by.name;
   switch (line.kind) {
     case "created":
@@ -335,10 +363,34 @@ export function describeActivity(line: IssueEvent, isShort = false): string {
       return `${who} ${line.added ? "added" : "removed"} the label ${line.label.name}`;
     case "assignee_left":
       return `${line.who.name} left the workspace, so this issue has no assignee`;
+    case "relation":
+      return `${who} ${relationText[line.side](issueKey(prefix, line.number), line.added)}`;
     case "trashed":
       return `${who} moved it to Trash`;
     case "restored":
       return `${who} restored it from Trash`;
+  }
+}
+
+/**
+ * Whether a line can say why a change was refused. Of all relations only “duplicate of” can be, after
+ * another original or status.
+ */
+function concerns(line: IssueEvent, change: NonNullable<ReturnType<typeof partOf>>): boolean {
+  switch (line.kind) {
+    case "relation":
+      return (
+        (change.property === "parent" && line.side === "parent") ||
+        (change.property === "relation" && line.side === "duplicate_of")
+      );
+    case "label":
+      return change.property === "label" && !line.added && line.label.id === change.from;
+    case "assignee_left":
+      return change.property === "assignee";
+    case "status":
+      return change.property === "status" || change.property === "relation";
+    default:
+      return line.kind === change.property;
   }
 }
 
@@ -347,6 +399,7 @@ export function describeRefusal(
   error: Error,
   input: ChangeIssueInput | "trash",
   activity: Array<IssueActivity>,
+  prefix: string,
 ): string {
   const change = input === "trash" ? null : partOf(input);
   const code = codeOf(error);
@@ -356,16 +409,14 @@ export function describeRefusal(
   if (code === "invalid" && change?.property === "label") {
     return "Someone deleted this label. Your change was not saved.";
   }
+  if (code === "invalid" && (change?.property === "parent" || change?.property === "relation")) {
+    return "That issue is no longer there. Your change was not saved.";
+  }
   if (code !== "changed_elsewhere" || !change) {
     return explain(error);
   }
   const line = activity
     .filter((each) => each.kind !== "comment")
-    .findLast((each) =>
-      each.kind === "label"
-        ? change.property === "label" && !each.added && each.label.id === change.from
-        : each.kind === change.property ||
-          (each.kind === "assignee_left" && change.property === "assignee"),
-    );
-  return `${line ? describeActivity(line, true) : "This changed elsewhere"}. Your change was not saved.`;
+    .findLast((each) => concerns(each, change));
+  return `${line ? describeActivity(line, prefix, true) : "This changed elsewhere"}. Your change was not saved.`;
 }

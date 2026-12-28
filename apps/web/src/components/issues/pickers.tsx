@@ -35,15 +35,14 @@ export interface Option<Value> {
   icon: ReactNode;
 }
 
-export const pickerTrigger = (label: string, name: string, isPlain: boolean) => (
-  <Button
-    type="button"
-    variant={isPlain ? "ghost" : "outline"}
-    size="sm"
-    aria-label={`${label}: ${name}`}
-    className="h-auto min-h-7 max-w-full min-w-0 shrink"
-  />
-);
+export const pickerTrigger = (label: string, name: string, isPlain: boolean) =>
+  ({
+    type: "button",
+    variant: isPlain ? "ghost" : "outline",
+    size: "sm",
+    "aria-label": `${label}: ${name}`,
+    className: "h-auto min-h-7 max-w-full min-w-0 shrink",
+  }) as const;
 
 function Menu<Value extends string | null>({
   label,
@@ -67,7 +66,9 @@ function Menu<Value extends string | null>({
         }
       }}
     >
-      <DropdownMenuTrigger render={pickerTrigger(label, current?.label ?? "", isPlain)}>
+      <DropdownMenuTrigger
+        render={<Button {...pickerTrigger(label, current?.label ?? "", isPlain)} />}
+      >
         {current?.icon}
         <span className="truncate">{current?.label}</span>
       </DropdownMenuTrigger>
@@ -165,7 +166,7 @@ export function DuePicker({
         }
       }}
     >
-      <PopoverTrigger render={pickerTrigger("Due", name, isPlain)}>
+      <PopoverTrigger render={<Button {...pickerTrigger("Due", name, isPlain)} />}>
         <Calendar aria-hidden />
         <span className="truncate">{name}</span>
       </PopoverTrigger>

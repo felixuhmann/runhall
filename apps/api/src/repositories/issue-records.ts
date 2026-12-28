@@ -1,7 +1,14 @@
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
-import { OPEN_STATUSES, namedIn, peopleIn, toActivity, workEvent } from "../domain/issue.ts";
-import type { TextLine, WorkEvent } from "../domain/issue.ts";
+import {
+  OPEN_STATUSES,
+  namedIn,
+  peopleIn,
+  sideAt,
+  toActivity,
+  workEvent,
+} from "../domain/issue.ts";
+import type { Relation, TextLine, WorkEvent } from "../domain/issue.ts";
 import { actorFields, authorOf, nameOf, namesOf, runFields, threadOf } from "./actor-records.ts";
 import type { Signer } from "./actor-records.ts";
 import { commentRecords } from "./comment-records.ts";
@@ -29,6 +36,8 @@ interface SummaryRow extends Omit<Properties, "assigneeId"> {
   number: number;
   title: string;
   assignee: { userId: string; name: string } | null;
+  parent: number | null;
+  pointsTo: Array<{ kind: Exclude<Relation["kind"], "parent">; number: number }>;
   trashedAt: Date | null;
 }
 
@@ -56,14 +65,22 @@ interface IssueRow extends SummaryRow {
   follower: { following: boolean; seen: number } | null;
 }
 
-// The day is read as text, because a `Date` would be a moment in some time zone.
-const summary = Prisma.sql`
-  i."id", i."number", r."title", i."status"::text AS "status", i."priority"::text AS "priority",
+const short = Prisma.sql`
+  i."id", i."number", r."title", i."status"::text AS "status",
   CASE WHEN i."assignee_id" IS NOT NULL THEN json_build_object(
     'userId', i."assignee_id", 'name', person."name"
-  ) END AS "assignee",
-  to_char(i."due_on", 'YYYY-MM-DD') AS "dueOn", i."trashed_at" AS "trashedAt", i."position",
-  ARRAY(
+  ) END AS "assignee"`;
+// The day is read as text, because a `Date` would be a moment in some time zone.
+const summary = Prisma.sql`${short}, i."priority"::text AS "priority",
+  to_char(i."due_on", 'YYYY-MM-DD') AS "dueOn", i."trashed_at" AS "trashedAt", i."position", (
+    SELECT e."target" FROM "issue_relation" e
+    WHERE e."workspace_id" = i."workspace_id" AND e."source" = i."number" AND e."kind" = 'parent'
+  ) AS "parent", (
+    SELECT coalesce(
+      json_agg(json_build_object('kind', e."kind", 'number', e."target") ORDER BY e."kind", e."target"), '[]'
+    ) FROM "issue_relation" e
+    WHERE e."workspace_id" = i."workspace_id" AND e."source" = i."number" AND e."kind" <> 'parent'
+  ) AS "pointsTo", ARRAY(
     SELECT il."label_id"::text FROM "issue_label" il
     WHERE il."workspace_id" = i."workspace_id" AND il."issue_id" = i."id" ORDER BY 1
   ) AS "labelIds"`;
@@ -99,6 +116,15 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
       await tx.$queryRaw`
         SELECT 1 FROM "issue" WHERE "workspace_id" = ${workspaceId}::uuid AND "number" = ${number} FOR UPDATE`;
     },
+
+    /** Also of an issue in Trash. */
+    idOf: async (number: number) =>
+      (
+        await tx.issue.findUnique({
+          where: { workspaceId_number: { workspaceId, number } },
+          select: { id: true },
+        })
+      )?.id,
 
     /** Also returns an issue in Trash. */
     find: async (key: { id: string } | { number: number }) => {
@@ -290,6 +316,52 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
       await tx.$executeRaw`
         UPDATE "issue" SET "revision" = "revision"
         WHERE "workspace_id" = ${workspaceId}::uuid AND "id" = ANY(${ids}::uuid[])`;
+    },
+
+    relate: async (relation: Relation) => {
+      await tx.issueRelation.createMany({ data: { workspaceId, ...relation } });
+    },
+
+    unrelate: async (relation: Relation) => {
+      await tx.issueRelation.deleteMany({ where: { workspaceId, ...relation } });
+    },
+
+    isRelated: async (relation: Relation) =>
+      (await tx.issueRelation.count({ where: { workspaceId, ...relation } })) > 0,
+
+    /**
+     * Whether relations of one kind lead from an issue to another. Also through Trash, because an
+     * issue there can come back, but not through one whose 30 days are over.
+     */
+    leads: async (kind: Relation["kind"], from: number, to: number) => {
+      const [{ leads }] = await tx.$queryRaw<[{ leads: boolean }]>`
+        WITH RECURSIVE reached("number") AS (
+          SELECT ${from}::int
+          UNION
+          SELECT e."target" FROM "issue_relation" e
+          JOIN reached ON reached."number" = e."source"
+          JOIN "issue" i ON i."workspace_id" = e."workspace_id" AND i."number" = e."target"
+          WHERE e."workspace_id" = ${workspaceId}::uuid AND e."kind" = ${kind}::issue_relation_kind
+        )
+        SELECT EXISTS (SELECT 1 FROM reached WHERE "number" = ${to}) AS "leads"`;
+      return leads;
+    },
+
+    /** Both directions, without issues in Trash. */
+    relations: async (number: number) => {
+      const rows = await tx.$queryRaw<
+        Array<Pick<SummaryRow, "id" | "number" | "title" | "status" | "assignee"> & Relation>
+      >`
+        SELECT ${short}, e."source", e."kind"::text AS "kind", e."target" FROM ${current}
+        JOIN "issue_relation" e ON e."workspace_id" = i."workspace_id"
+          AND i."number" = CASE WHEN e."source" = ${number} THEN e."target" ELSE e."source" END
+        WHERE e."workspace_id" = ${workspaceId}::uuid AND ${number} IN (e."source", e."target")
+          AND i."trashed_at" IS NULL
+        ORDER BY i."number", e."kind"`;
+      return rows.map(({ source, kind, target, ...issue }) => ({
+        side: sideAt(number, { source, kind, target }),
+        issue,
+      }));
     },
 
     setTrashedAt: async (id: string, trashedAt: Date | null) => {

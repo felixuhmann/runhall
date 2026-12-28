@@ -54,6 +54,15 @@ export function LabelChips({ names, most }: { names: Array<string>; most: number
   );
 }
 
+/** For a place without room for the names. */
+export const LabelCount = ({ names }: { names: Array<string> }) => (
+  <Badge variant="outline" title={names.join(", ")}>
+    <Tag aria-hidden />
+    <span aria-hidden>{names.length}</span>
+    <span className="sr-only">Labels: {names.join(", ")}</span>
+  </Badge>
+);
+
 function useCreateLabel() {
   const { workspace } = useShell();
   return useLabelChange(workspace.id, (input: CreateLabelInput) =>
@@ -170,7 +179,9 @@ export function LabelPicker({
         }
       }}
     >
-      <PopoverTrigger render={pickerTrigger("Labels", names.join(", ") || NO_LABEL, isPlain)}>
+      <PopoverTrigger
+        render={<Button {...pickerTrigger("Labels", names.join(", ") || NO_LABEL, isPlain)} />}
+      >
         {names.length > 0 ? (
           <span className="flex min-w-0 flex-wrap gap-1 py-1">
             <LabelChips names={names} most={names.length} />

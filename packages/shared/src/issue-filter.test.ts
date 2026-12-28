@@ -46,6 +46,8 @@ const issue = (number: number, rest: Partial<IssueSummary> = {}): IssueSummary =
   assignee: null,
   dueOn: null,
   labelIds: [],
+  parent: null,
+  pointsTo: [],
   position: null,
   ...rest,
 });

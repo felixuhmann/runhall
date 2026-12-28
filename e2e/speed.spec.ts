@@ -8,6 +8,8 @@ const ISSUES = 5000;
 const AT_ONCE = 20;
 const ROUNDS = 20;
 const STATUSES = ["in_review", "in_progress", "todo", "backlog", "done"] as const;
+/** So many issues have sub-issues. The rest are those. */
+const PARENTS = 500;
 const EACH = ISSUES / STATUSES.length;
 
 declare global {
@@ -44,6 +46,18 @@ const press = (target: Locator, layout: "List" | "Board", count: number) =>
     { layout, count },
   );
 
+/** Does some work for each number, a few at a time. */
+async function each(from: number, to: number, work: (index: number) => Promise<void>) {
+  const indexes = Array.from({ length: to - from }, (_, index) => from + index).values();
+  await Promise.all(
+    Array.from({ length: AT_ONCE }, async () => {
+      for (const index of indexes) {
+        await work(index);
+      }
+    }),
+  );
+}
+
 test("5,000 issues open, change their layout and are filtered in time", async ({
   solo: { page, workspace },
 }) => {
@@ -55,23 +69,30 @@ test("5,000 issues open, change their layout and are filtered in time", async ({
       callApi(page, endpoints.createLabel, { workspaceId }, { id: randomUUID(), name }),
     ),
   );
-  const numbers = Array.from({ length: ISSUES }, (_, index) => index).values();
-  await Promise.all(
-    Array.from({ length: AT_ONCE }, async () => {
-      for (const index of numbers) {
-        const label = labels[index % 4];
-        const status = STATUSES[index % STATUSES.length] ?? "todo";
-        const priority = issuePriority.options[Math.floor(index / STATUSES.length) % 5] ?? "none";
-        await addIssue(page, workspace, {
-          title: `Issue ${index} of many, with a title as long as they usually are`,
-          status,
-          priority,
-          assigneeId: index % 2 ? user.id : null,
-          labelIds: label ? [label.id] : [],
-        });
-      }
-    }),
-  );
+  const add = async (index: number) => {
+    const label = labels[index % 4];
+    await addIssue(page, workspace, {
+      title: `Issue ${index} of many, with a title as long as they usually are`,
+      status: STATUSES[index % STATUSES.length] ?? "todo",
+      priority: issuePriority.options[Math.floor(index / STATUSES.length) % 5] ?? "none",
+      assigneeId: index % 2 ? user.id : null,
+      labelIds: label ? [label.id] : [],
+      parent: index < PARENTS ? null : (index % PARENTS) + 1,
+    });
+  };
+  const relate = (side: "blocks" | "related", distance: number) => async (number: number) => {
+    await callApi(
+      page,
+      endpoints.changeIssue,
+      { workspaceId, number: String(number) },
+      { property: "relation", side, other: number + distance, added: true, status: "todo" },
+    );
+  };
+  await each(0, PARENTS, add);
+  await each(PARENTS, ISSUES, add);
+  // With the parents about 10,000 relations.
+  await each(1, 2501, relate("blocks", 2500));
+  await each(1, 3001, relate("related", 1));
 
   await page.addInitScript(() => {
     window.firstRow = new Promise((resolve) => {

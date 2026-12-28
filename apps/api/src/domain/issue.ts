@@ -1,5 +1,14 @@
-import { day, isOpen, issuePriority, issueStatus, label, mentionedIn, uuid } from "@company/shared";
-import type { IssueActivity, IssueComment } from "@company/shared";
+import {
+  day,
+  isOpen,
+  issuePriority,
+  issueSide,
+  issueStatus,
+  label,
+  mentionedIn,
+  uuid,
+} from "@company/shared";
+import type { IssueActivity, IssueComment, IssueSide } from "@company/shared";
 import { z } from "zod";
 
 /** What stands before the numbers of a new workspace: the first letters of its name. */
@@ -13,6 +22,42 @@ export function prefixFor(name: string): string {
 
 export const OPEN_STATUSES = issueStatus.options.filter(isOpen);
 
+const SIDES = {
+  parent: ["parent", "child"],
+  blocks: ["blocks", "blocked_by"],
+  related: ["related", "related"],
+  duplicate: ["duplicate_of", "duplicated_by"],
+} as const;
+/** As it is stored, by the numbers of the issue that points and the one it points to. */
+export interface Relation {
+  source: number;
+  kind: keyof typeof SIDES;
+  target: number;
+}
+
+export function relationAt(number: number, side: IssueSide, other: number): Relation {
+  switch (side) {
+    case "parent":
+      return { source: number, kind: "parent", target: other };
+    case "child":
+      return relationAt(other, "parent", number);
+    case "blocks":
+      return { source: number, kind: "blocks", target: other };
+    case "blocked_by":
+      return relationAt(other, "blocks", number);
+    case "related":
+      return { source: Math.min(number, other), kind: "related", target: Math.max(number, other) };
+    case "duplicate_of":
+      return { source: number, kind: "duplicate", target: other };
+    case "duplicated_by":
+      return relationAt(other, "duplicate_of", number);
+  }
+}
+
+/** What this issue is to the other one, or `parent` and `child` for what the other one is. */
+export const sideAt = (number: number, { source, kind }: Relation): IssueSide =>
+  SIDES[kind][source === number ? 0 : 1];
+
 const change = <Value extends z.ZodType>(value: Value) => z.object({ from: value, to: value });
 /** What is kept of a change. Titles and texts have versions, and the first one says who began. */
 export const workEvent = z.discriminatedUnion("kind", [
@@ -23,9 +68,14 @@ export const workEvent = z.discriminatedUnion("kind", [
   /** The label as it was then, because it can get another name or go. */
   z.object({ kind: z.literal("label"), detail: z.object({ label, added: z.boolean() }) }),
   z.object({ kind: z.literal("assignee_left"), detail: z.object({ userId: uuid }) }),
+  z.object({
+    kind: z.literal("relation"),
+    detail: z.object({ side: issueSide, number: z.int(), added: z.boolean() }),
+  }),
   z.object({ kind: z.enum(["trashed", "restored"]), detail: z.object({}) }),
 ]);
 export type WorkEvent = z.infer<typeof workEvent>;
+export type RelationChange = Extract<WorkEvent, { kind: "relation" }>["detail"];
 
 export function peopleIn({ kind, detail }: WorkEvent): Array<string> {
   if (kind === "assignee") {
@@ -83,6 +133,8 @@ function ofEvent(
     case "due":
       return { kind, ...signed, ...detail };
     case "label":
+      return { kind, ...signed, ...detail };
+    case "relation":
       return { kind, ...signed, ...detail };
     default:
       return { kind, ...signed };

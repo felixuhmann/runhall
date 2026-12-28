@@ -5,6 +5,7 @@ import { useMemo } from "react";
 import { useShell } from "@/hooks/use-shell";
 import { arrangementOf, issuePath, lookerAt, useIssueAddress } from "@/lib/issues";
 import { issuesQuery, peopleQuery } from "@/lib/queries";
+import { tiesIn } from "@/lib/relations";
 
 const noMembers: Array<Member> = [];
 const noLabels: Array<Label> = [];
@@ -23,6 +24,7 @@ export function useIssueList() {
     () => namesIn(data?.issues ?? [], members, labels),
     [data, members, labels],
   );
+  const ties = useMemo(() => tiesIn(data?.issues ?? []), [data]);
   const groups = useMemo(
     () => data && arrange(data.issues, arrangementOf(address), looker, names),
     [data, address, looker, names],
@@ -34,6 +36,6 @@ export function useIssueList() {
       issue.number,
       matchesAll(issue, arrangementOf(address).filters, looker) ? address : undefined,
     );
-  return { address, setAddress, query, groups, members, labels, names, pathOf };
+  return { address, setAddress, query, groups, members, labels, names, ties, pathOf };
 }
 export type ShownIssues = ReturnType<typeof useIssueList>;

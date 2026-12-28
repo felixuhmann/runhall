@@ -55,7 +55,7 @@ it("deletes an issue 30 days after it went to Trash, with its history", async ()
   const input = { body: "", status: "todo", priority: "none", assigneeId: null } as const;
   for (const title of ["Old", "Recent"]) {
     const id = randomUUID();
-    const issue = { ...input, id, title, dueOn: null, labelIds: [] };
+    const issue = { ...input, id, title, dueOn: null, parent: null, labelIds: [] };
     const { number } = await owner.ask(endpoints.createIssue, { workspaceId }, issue);
     await owner.ask(endpoints.trashIssue, { workspaceId, number: String(number) }, null);
   }

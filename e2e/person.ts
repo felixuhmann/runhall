@@ -303,6 +303,7 @@ export async function addIssue(
       assigneeId: null,
       dueOn: null,
       labelIds: [],
+      parent: null,
       ...more,
     },
   );

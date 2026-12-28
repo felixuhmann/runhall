@@ -35,20 +35,20 @@ sequenceDiagram
 
 **Adding a tool.** Put a `reads` or `writes` entry in its family under `services/tools`. Each entry gives its description, input schema and `run` function. Add `offered` only when it depends on the run whether the tool is there. Add a new family once in `registry.ts`. The worker checks `offered` when listing tools and again when carrying out a call. A saved write has the step and call ID. The worker parses it before choosing the lock. A task the agent stops is marked reported together with the receipt. The delivery job still checks the remaining siblings.
 
-**Lock order.** Everyone takes locks in this order and skips what they do not need: workspace, thread, agent, rule, then page, note or skill, then place. The counter of issues and an issue come last.
+**Lock order.** Everyone takes locks in this order and skips what they do not need: workspace, thread, agent, rule, then page, note or skill, then place. An issue and the counter of issues come last, in this order.
 
-| Lock      | Alone                                                    | Shared                                                  |
-| --------- | -------------------------------------------------------- | ------------------------------------------------------- |
-| Workspace | Stop, removals, roles, labels, access to agents or pages | Everything else that writes, also calls and deliveries  |
-| Thread    | Whoever adds to a thread or decides on its cards         | Nobody                                                  |
-| Agent     | Saving or restoring its name and version, also by itself | A call that names the agent, until its receipt is saved |
-| Rule      | Choosing a rule, allowing more than once, Ask again      | Every call of the agent, until its receipt is saved     |
-| Page      | Saving it, or a page below it                            | Nobody                                                  |
-| Note      | Changing or clearing it, before the stored events        | Nobody                                                  |
-| Skill     | Saving, restoring, sharing or archiving it               | Nobody                                                  |
-| Place     | Waking, snoozing or settling a thread                    | Nobody                                                  |
-| Counter   | Creating an issue, until it is saved                     | Nobody                                                  |
-| Issue     | Changing or deleting it, comments, following and reading | Nobody                                                  |
+| Lock      | Alone                                                                                     | Shared                                                  |
+| --------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| Workspace | Stop, removals, roles, labels, access to agents or pages, parents and relations of issues | Everything else that writes, also calls and deliveries  |
+| Thread    | Whoever adds to a thread or decides on its cards                                          | Nobody                                                  |
+| Agent     | Saving or restoring its name and version, also by itself                                  | A call that names the agent, until its receipt is saved |
+| Rule      | Choosing a rule, allowing more than once, Ask again                                       | Every call of the agent, until its receipt is saved     |
+| Page      | Saving it, or a page below it                                                             | Nobody                                                  |
+| Note      | Changing or clearing it, before the stored events                                         | Nobody                                                  |
+| Skill     | Saving, restoring, sharing or archiving it                                                | Nobody                                                  |
+| Place     | Waking, snoozing or settling a thread                                                     | Nobody                                                  |
+| Issue     | Changing or deleting it, adding a sub-issue, comments, following and reading              | Nobody                                                  |
+| Counter   | Creating an issue, until it is saved                                                      | Nobody                                                  |
 
 The workspace, the agent, the rule and the note are transaction advisory locks. Whoever comes later queues behind a waiting writer. The workspace and an agent that is saved also lock their row, for foreign keys that touch it directly. A thread locks its first and latest run. Whoever needs several threads takes them in the order of their IDs: a call that writes into another thread, and **Continue** on a row. A call that saves the agent itself takes that lock before the one on its rule. A skill, the counter and an issue lock their row. A run takes no such lock, because it keeps the version it began with and versions never change. Switching a skill on or off for one agent saves the agent, so it takes the lock of the agent and not that of the skill. Installing several skills takes their names in alphabetical order. The place of a thread is the row of the `conversation`. A card or a pause in a task wakes the threads above it without the lock on their runs, from the lowest to the highest, so this lock comes last. **Continue** on a row locks all runs that it continues before it wakes the first thread. Two calls take a lock out of order. `organize_thread` for another thread locks that thread after the rule. It has the workspace for itself, so nobody else holds anything. Answering a task takes the workspace exclusively too, then locks the caller and the task in that order. A model is never asked and nothing is downloaded while one of these is held.
 

@@ -331,6 +331,7 @@ export const addIssue = (
       priority: "none",
       assigneeId: null,
       dueOn: null,
+      parent: null,
       labelIds: [],
       ...input,
     },
@@ -661,6 +662,10 @@ export function stored(workspaceId: string) {
     followers: await tx.issueFollower.findMany({
       where: { workspaceId },
       orderBy: [{ issueId: "asc" }, { userId: "asc" }],
+    }),
+    relations: await tx.issueRelation.findMany({
+      where: { workspaceId },
+      orderBy: [{ source: "asc" }, { kind: "asc" }, { target: "asc" }],
     }),
     issueCounter: await tx.issueCounter.findUnique({ where: { workspaceId } }),
     skills: await tx.skill.findMany({

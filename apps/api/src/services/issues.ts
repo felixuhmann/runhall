@@ -5,13 +5,15 @@ import type {
   Issue,
   IssueList,
   IssueMatch,
+  IssueSide,
   IssueSummary,
   PageTextInput,
   SavePageInput,
+  RelationSide,
   TrashedIssue,
 } from "@company/shared";
-import { workEvent } from "../domain/issue.ts";
-import type { WorkEvent } from "../domain/issue.ts";
+import { relationAt, sideAt, workEvent } from "../domain/issue.ts";
+import type { Relation, RelationChange, WorkEvent } from "../domain/issue.ts";
 import { daysLeft, nextRevision } from "../domain/page.ts";
 import { snippetOf } from "../domain/search.ts";
 import { byPerson } from "../repositories/actor-records.ts";
@@ -40,6 +42,8 @@ export const toSummary = ({
   priority,
   assignee,
   dueOn,
+  parent,
+  pointsTo,
   labelIds,
   position,
 }: SummaryRow): IssueSummary => ({
@@ -50,6 +54,8 @@ export const toSummary = ({
   priority,
   assignee,
   dueOn,
+  parent,
+  pointsTo,
   labelIds,
   position,
 });
@@ -67,6 +73,7 @@ const describeIssue = async (
   },
   labels: await records.labels.all(),
   activity: await records.issues.activity(row.id),
+  relations: await records.issues.relations(row.number),
   news: row.news,
   following: row.follower?.following ?? false,
   seen: row.follower?.seen ?? null,
@@ -150,13 +157,48 @@ export function listIssues(
   );
 }
 
-/** Needs the lock on the counter. Whoever creates an issue follows it, and an assignment is news. */
+/** The other issue of a relation has to be there, and not in Trash. */
+async function checkOther({ issues }: WorkspaceRecords, number: number) {
+  const other = await issues.find({ number });
+  if (!other || other.trashedAt) {
+    throw new Problem("invalid");
+  }
+}
+
+/** Adds or removes a relation and says so on both issues, except on one that is about to be purged. */
+async function saveRelation(
+  { issues }: WorkspaceRecords,
+  by: Signer,
+  relation: Relation,
+  added: boolean,
+) {
+  await (added ? issues.relate(relation) : issues.unrelate(relation));
+  const { source, target } = relation;
+  for (const [number, other] of [
+    [source, target],
+    [target, source],
+  ] as const) {
+    const id = await issues.idOf(number);
+    if (id) {
+      const detail = { side: sideAt(number, relation), number: other, added };
+      await issues.record(by, id, { kind: "relation", detail });
+      if (number === source) {
+        await issues.touch([id]);
+      }
+    }
+  }
+}
+
+/**
+ * Needs the lock on the parent and then the one on the counter. Whoever creates an issue follows it,
+ * and an assignment is news. No loop is possible, because nothing points to a new issue.
+ */
 export async function openIssue(
   records: WorkspaceRecords,
   by: Signer,
   input: CreateIssueInput,
 ): Promise<number> {
-  const { id, assigneeId } = input;
+  const { id, assigneeId, parent } = input;
   const number = await records.issues.create(by, input);
   await records.comments.follow(id, [by.id], 0);
   if (assigneeId !== null && assigneeId !== by.id) {
@@ -165,12 +207,16 @@ export async function openIssue(
       detail: { from: null, to: assigneeId },
     });
   }
+  if (parent !== null) {
+    await saveRelation(records, by, relationAt(number, "parent", parent), true);
+  }
   return number;
 }
 
 /**
  * Takes the counter before it looks for the ID. So of two requests with one ID the second finds the
- * issue, and a request that fails gives its number back.
+ * issue, and a request that fails gives its number back. The parent is locked before the counter,
+ * because nobody waits for an issue while others wait for a number.
  */
 export function createIssue(
   { database }: Runtime,
@@ -180,6 +226,9 @@ export function createIssue(
 ): Promise<Issue> {
   return enter(database, { userId: actor.id, workspaceId, lock: "shared" }, async (entry) => {
     const { issues } = entry.records;
+    if (input.parent !== null) {
+      await issues.lock(input.parent);
+    }
     await issues.lockCounter();
     const known = await issues.find({ id: input.id });
     if (known?.trashedAt) {
@@ -193,6 +242,9 @@ export function createIssue(
     }
     const labelIds = [...new Set(input.labelIds)];
     await checkLabels(entry.records, labelIds);
+    if (input.parent !== null) {
+      await checkOther(entry.records, input.parent);
+    }
     const number = await openIssue(entry.records, byPerson(actor), { ...input, labelIds });
     return describeNow(entry, number);
   });
@@ -213,24 +265,60 @@ const COLUMNS = {
   priority: "priority",
   assignee: "assigneeId",
   due: "dueOn",
+  parent: "parent",
 } as const;
 const PROPERTIES = ["status", "priority", "assignee", "due"] as const;
 
 type Wished = Partial<
   PageTextInput &
-    Pick<CreateIssueInput, "status" | "priority" | "assigneeId" | "dueOn" | "labelIds"> &
-    Pick<IssueRow, "position">
+    Pick<CreateIssueInput, "status" | "priority" | "assigneeId" | "dueOn" | "labelIds" | "parent"> &
+    Pick<IssueRow, "position"> & {
+      /** “Duplicate of” also sets the status, whatever else is wished. */
+      relation: RelationChange & { side: RelationSide };
+    }
 >;
+
+export const originalOf = ({ pointsTo }: IssueRow) =>
+  pointsTo.find(({ kind }) => kind === "duplicate")?.number ?? null;
+
+const relationEvent = (
+  side: "parent" | "duplicate_of",
+  number: number | null,
+  added: boolean,
+): Array<WorkEvent> =>
+  number === null ? [] : [{ kind: "relation", detail: { side, number, added } }];
+
+/**
+ * Whether a new relation would lead an issue back to itself. Needs the workspace alone: two changes
+ * that each look fine can close a loop together, also when they have no issue in common.
+ */
+export function closesLoop(
+  { issues }: WorkspaceRecords,
+  number: number,
+  side: IssueSide,
+  other: number,
+) {
+  const { source, kind, target } = relationAt(number, side, other);
+  return issues.leads(kind, target, source);
+}
 
 /**
  * What it takes to give an issue these values. It writes nothing, and what is so already is no
  * change. Needs the lock of the issue and its row as it is under that lock, so of two changes the
- * second sees the first. A new assignee has to be a member, and a new label has to exist.
+ * second sees the first. A new assignee has to be a member, and a new label has to exist. A new
+ * parent or relation also needs what `closesLoop` needs, and an issue has one original at most.
  */
 export async function plannedChange(records: WorkspaceRecords, row: IssueRow, wished: Wished) {
-  const { title, body, status, priority, assigneeId, dueOn, labelIds, position } = {
+  const { relation } = wished;
+  const isNewRelation =
+    relation !== undefined &&
+    (await records.issues.isRelated(relationAt(row.number, relation.side, relation.number))) !==
+      relation.added;
+  const isOriginal = relation?.side === "duplicate_of";
+  const { title, body, status, priority, assigneeId, dueOn, labelIds, parent, position } = {
     ...row,
     ...wished,
+    ...(isOriginal && relation.added && { status: "duplicate" as const }),
   };
   const values = { status, priority, assigneeId, dueOn, position };
   const events: Array<WorkEvent> = PROPERTIES.flatMap((kind) => {
@@ -255,6 +343,19 @@ export async function plannedChange(records: WorkspaceRecords, row: IssueRow, wi
         ...changed.map((label) => ({ kind: "label" as const, detail: { label, added } })),
       );
     }
+  }
+  if (parent !== row.parent) {
+    events.push(
+      ...relationEvent("parent", row.parent, false),
+      ...relationEvent("parent", parent, true),
+    );
+  }
+  // An issue that is no duplicate any more loses its original. That closes no loop.
+  if (status !== row.status && !(isNewRelation && isOriginal)) {
+    events.push(...relationEvent("duplicate_of", originalOf(row), false));
+  }
+  if (isNewRelation) {
+    events.push({ kind: "relation", detail: relation });
   }
   const text = title === row.title && body === row.body ? null : { title, body };
   const isMoved = events.length > 0 || position !== row.position;
@@ -297,6 +398,11 @@ export async function savePlannedChange(
     await issues.change(row.id, values);
   }
   for (const event of events) {
+    if (event.kind === "relation") {
+      const { side, number, added } = event.detail;
+      await saveRelation(records, by, relationAt(row.number, side, number), added);
+      continue;
+    }
     if (event.kind === "label") {
       const { label, added } = event.detail;
       await (added ? labels.putOn(row.id, label.id) : labels.takeOff(row.id, label.id));
@@ -312,17 +418,30 @@ export async function savePlannedChange(
   }
 }
 
+async function checkRelation(
+  records: WorkspaceRecords,
+  number: number,
+  { side, number: other }: RelationChange,
+) {
+  if (await closesLoop(records, number, side, other)) {
+    throw new Problem("issue_loop");
+  }
+  await checkOther(records, other);
+}
+
 /**
  * For a person, who changes what they saw. `wishedOf` gets the issue as it is now and throws when
- * someone else was faster.
+ * someone else was faster. `isAlone` is for a new parent or relation.
  */
 function changeAsSeen(
   { database }: Runtime,
   actor: Actor,
   { workspaceId, number }: Target,
   wishedOf: (row: IssueRow) => Wished,
+  isAlone = false,
 ): Promise<Issue> {
-  return enter(database, { userId: actor.id, workspaceId, lock: "shared" }, async (entry) => {
+  const lock = isAlone ? true : "shared";
+  return enter(database, { userId: actor.id, workspaceId, lock }, async (entry) => {
     const { records } = entry;
     await records.issues.lock(number);
     const row = await liveIssue(entry, number);
@@ -336,6 +455,11 @@ function changeAsSeen(
     }
     if (plan.events.some(({ kind }) => kind === "assignee") && wished.assigneeId) {
       await checkAssignee(records, wished.assigneeId);
+    }
+    for (const event of plan.events) {
+      if (event.kind === "relation" && event.detail.added) {
+        await checkRelation(records, number, event.detail);
+      }
     }
     await savePlannedChange(records, byPerson(actor), plan);
     return describeNow(entry, number);
@@ -358,7 +482,19 @@ export const saveIssueText = (
 
 /** What a person wants, unless the property has neither the value they saw nor the new one. */
 function wishedBy(change: ReturnType<typeof partOf>, row: IssueRow): Wished {
-  if (!change || change.from === change.to) {
+  if (!change) {
+    return {};
+  }
+  if (change.property === "relation") {
+    const { side, other, added, status } = change;
+    const original = originalOf(row);
+    const isTaken = original !== null || (row.status !== status && row.status !== "duplicate");
+    if (side === "duplicate_of" && added && original !== other && isTaken) {
+      throw new Problem("changed_elsewhere");
+    }
+    return { relation: { side, number: other, added } };
+  }
+  if (change.from === change.to) {
     return {};
   }
   if (change.property === "label") {
@@ -385,11 +521,17 @@ export const changeIssue = (
   target: Target,
   input: ChangeIssueInput,
 ) =>
-  changeAsSeen(runtime, actor, target, (row) => ({
-    ...wishedBy(partOf(input), row),
-    // The last one to choose a place wins.
-    ...(input.property === "position" && { position: input.to }),
-  }));
+  changeAsSeen(
+    runtime,
+    actor,
+    target,
+    (row) => ({
+      ...wishedBy(partOf(input), row),
+      // The last one to choose a place wins.
+      ...(input.property === "position" && { position: input.to }),
+    }),
+    input.property === "parent" || input.property === "relation",
+  );
 
 /** Doing either twice changes nothing the second time. */
 async function setTrashed({ records }: Entry, actor: Actor, number: number, isTrashed: boolean) {
