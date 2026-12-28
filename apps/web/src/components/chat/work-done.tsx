@@ -8,6 +8,7 @@ import {
   FilePen,
   FileText,
   History,
+  Laptop,
   ListCollapse,
   MessageSquareDot,
   MessageSquareShare,
@@ -405,6 +406,13 @@ function ChangeLine({
     return (
       <Opens icon={Plug} label={changeName(change, null, workspace.name)}>
         <StepResult position={position} place={0} status={change.status} />
+      </Opens>
+    );
+  }
+  if (change.kind === "mac") {
+    return (
+      <Opens icon={Laptop} label={changeName(change, null, workspace.name)}>
+        <StepResult position={position} place={0} isOutput />
       </Opens>
     );
   }

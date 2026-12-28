@@ -2,6 +2,7 @@ import {
   change,
   connectedChange,
   lastSeen,
+  MAC,
   PAGE_BODY_LENGTH,
   readerNames,
   searchInput,
@@ -13,6 +14,7 @@ import { foundSkills, skillLookup } from "./skill-use.ts";
 import { changedIssue, findIssuesTool, issueLookup, readIssueTool } from "./issue-tools.ts";
 import { changeIn, handedOver, receiptIn } from "./computer.ts";
 import { isConnected } from "./connected.ts";
+import { macResult } from "./mac.ts";
 import { DIFFERS, UNKNOWN } from "./request.ts";
 
 import { partOf } from "./part.ts";
@@ -338,6 +340,12 @@ export function changeBy({ tool, output }: { tool: string; output: unknown }): C
         status: output === UNKNOWN ? "unknown" : "blocked",
       }
     );
+  }
+  if (tool === MAC) {
+    const { data } = macResult.safeParse(output);
+    return data
+      ? { kind: "mac", title: data.title, platform: data.platform, status: data.status }
+      : null;
   }
   if (tool !== "write_page" && tool !== "edit_page") {
     return changeIn(output);

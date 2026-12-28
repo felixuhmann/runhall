@@ -1,4 +1,4 @@
-import { requestCard, requestContent } from "@company/shared";
+import { MAC, requestCard, requestContent } from "@company/shared";
 import type { DecideInput, RequestCard, RequestContent } from "@company/shared";
 import { asksEachTime } from "../domain/learning.ts";
 import { isConnected } from "../domain/connected.ts";
@@ -41,15 +41,26 @@ export async function toCards(
     return requestCard.parse({
       ...row,
       agent: { id: agentId, name: agent.name, face: agent.face },
-      tool: isConnected(row.tool) ? row.title : (settingOf([], row.tool)?.title ?? row.tool),
+      tool:
+        isConnected(row.tool) || row.tool === MAC
+          ? row.title
+          : (settingOf([], row.tool)?.title ?? row.tool),
       asked: row.asked && nameOf(row.asked),
       since: row.createdAt.toISOString(),
       by: decidedBy && decider ? { id: decidedBy, name: nameOf(decider) } : null,
       at: row.decidedAt?.toISOString() ?? null,
       isStillAllowed: allowed.has(id),
       connected: change?.kind === "connected" ? change.status : null,
+      mac:
+        row.tool !== MAC
+          ? null
+          : result === null
+            ? "waiting"
+            : change?.kind === "mac"
+              ? change.status
+              : "not_run",
       canAllowAlways: canUse,
-      asksEachTime: isPublic && isOnlyMe && asksEachTime.has(row.tool),
+      asksEachTime: row.tool === MAC || (isPublic && isOnlyMe && asksEachTime.has(row.tool)),
       isPublic,
       result: result === null ? null : resultOf(result, row.tool),
     });
@@ -147,7 +158,8 @@ async function grantFor(
 
 /**
  * Where they allow it has to show them the card, and Always needs the right to use the agent. What
- * would show others something from an Only me thread is allowed one by one.
+ * would show others something from an Only me thread, or acts on the computer of the person, is
+ * allowed one by one.
  */
 async function checkAllowance(
   { requests }: WorkspaceRecords,
@@ -156,6 +168,9 @@ async function checkAllowance(
 ) {
   if (input.allowance === "once") {
     return;
+  }
+  if (tool === MAC) {
+    throw new Problem("invalid");
   }
   const access = (await requests.access([id])).get(id);
   if (access?.isPublic && access.isOnlyMe && asksEachTime.has(tool)) {

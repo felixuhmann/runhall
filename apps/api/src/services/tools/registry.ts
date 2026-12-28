@@ -1,4 +1,6 @@
+import { tool } from "ai";
 import type { ToolSet } from "ai";
+import { MAC, macCall } from "@company/shared";
 import type { ToolRule } from "@company/shared";
 import { isConnected } from "../../domain/connected.ts";
 import { CLEARED, isLeftOut } from "../../domain/remember.ts";
@@ -116,6 +118,10 @@ export function toolsFor(
   connected: Array<Connected>,
 ): ToolSet {
   const offered = connectedTools(pinned, connected);
+  if (context.onDevice) {
+    // Only so that its calls can come back. The harness has the tools behind it.
+    offered[MAC] = tool({ description: "", inputSchema: macCall });
+  }
   /** Someone can switch it off while the model writes. */
   const isSwitchedOff = (name: string) => {
     const { runtime, job, reader, agentId } = context;

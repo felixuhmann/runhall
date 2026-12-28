@@ -473,6 +473,11 @@ function Outcome({ card, children }: { card: Card; children: ReactNode }) {
             ) : (
               <p className="text-muted-foreground">{result}</p>
             )
+          ) : card.mac && isDone === false ? (
+            <>
+              {card.mac === "failed" ? <p className="font-medium">It did not work.</p> : null}
+              <Whole label="Result" text={result ?? ""} />
+            </>
           ) : isDone === false ? (
             <>
               <p className="font-medium">Nothing was changed.</p>
@@ -483,8 +488,8 @@ function Outcome({ card, children }: { card: Card; children: ReactNode }) {
           ) : null}
           {state === "allowed" && isDone === null ? (
             <p className="flex items-center gap-2 text-muted-foreground">
-              <Spinner aria-hidden />
-              Doing it now
+              {card.mac ? null : <Spinner aria-hidden />}
+              {card.mac ? `Waits until ${card.agent.name} does it` : "Doing it now"}
             </p>
           ) : null}
         </div>

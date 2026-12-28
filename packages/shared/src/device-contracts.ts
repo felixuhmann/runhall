@@ -2,7 +2,7 @@ import { z } from "zod";
 
 const id = z.uuid().toLowerCase();
 const instant = z.iso.datetime();
-const devicePlatform = z.enum(["macos", "linux"]);
+export const devicePlatform = z.enum(["macos", "linux"]);
 
 /** How long someone has to enter the code of a computer, and how often they can get it wrong. */
 export const DEVICE_REQUEST_MINUTES = 10;
@@ -39,6 +39,45 @@ export const allowDeviceInput = z.object({
   userId: id,
 });
 
+/** The coding tools that Runhall can run on a computer. `scripted` is for its own tests. */
+export const harnessName = z.enum(["claude", "scripted"]);
+export type HarnessName = z.infer<typeof harnessName>;
+const deviceModelName = z.string().min(1).max(200);
+/** Who pays for what a harness does: a plan of the person, or their own key or cloud account. */
+export const payer = z.enum(["plan", "api_key", "cloud"]);
+export type Payer = z.infer<typeof payer>;
+export const readyHarness = z.object({
+  state: z.literal("ready"),
+  harness: harnessName,
+  pays: payer,
+  /** The name of the plan, as its provider calls it. */
+  plan: z.string().max(100).nullable(),
+  models: z
+    .array(
+      z.object({
+        name: deviceModelName,
+        title: deviceModelName,
+        contextWindow: z.int().positive().nullable(),
+      }),
+    )
+    .max(50),
+});
+export type ReadyHarness = z.infer<typeof readyHarness>;
+/** What a harness on a computer can do now. Only one that is ready can take a turn. */
+export const deviceHarness = z.discriminatedUnion("state", [
+  readyHarness,
+  z.object({ state: z.literal("missing"), harness: harnessName }),
+  z.object({
+    state: z.literal("outdated"),
+    harness: harnessName,
+    version: z.string().max(100),
+    /** The oldest one that works. */
+    needs: z.string().max(100),
+  }),
+  z.object({ state: z.literal("signed_out"), harness: harnessName }),
+]);
+export type DeviceHarness = z.infer<typeof deviceHarness>;
+export const deviceHarnesses = z.array(deviceHarness).max(10);
 export const device = z.object({
   id,
   name: z.string(),
@@ -46,6 +85,8 @@ export const device = z.object({
   isOnline: z.boolean(),
   /** Null until it connects for the first time. */
   seenAt: instant.nullable(),
+  /** What it last reported. */
+  harnesses: deviceHarnesses,
 });
 export type Device = z.infer<typeof device>;
 export const devices = z.object({
@@ -54,23 +95,6 @@ export const devices = z.object({
   command: z.string(),
 });
 
-/** The coding tools that Runhall can run on a computer. `scripted` is for its own tests. */
-export const harnessName = z.enum(["scripted"]);
-export type HarnessName = z.infer<typeof harnessName>;
-const deviceModelName = z.string().min(1).max(200);
-/** Who pays for what a harness does: a plan of the person, or their own key or cloud account. */
-export const payer = z.enum(["plan", "api_key", "cloud"]);
-export type Payer = z.infer<typeof payer>;
-/** A harness that is ready on a computer, and what it can run. */
-export const deviceHarness = z.object({
-  harness: harnessName,
-  pays: payer,
-  models: z
-    .array(z.object({ name: deviceModelName, contextWindow: z.int().positive().nullable() }))
-    .max(50),
-});
-export type DeviceHarness = z.infer<typeof deviceHarness>;
-export const deviceHarnesses = z.array(deviceHarness).max(10);
 /** A model on a computer of the person whose Only me thread it is. */
 export const deviceModel = z.object({ deviceId: id, harness: harnessName, model: deviceModelName });
 export type DeviceModel = z.infer<typeof deviceModel>;
@@ -84,13 +108,44 @@ export const turnBegin = z.object({
   instructions: z.string(),
   /** Every message so far, as the AI SDK gives them to a provider. */
   prompt: z.array(z.json()),
+  /** Without any, the harness has none of its own either. */
   tools: z.array(z.object({ name: z.string(), description: z.string(), inputSchema: z.json() })),
+  /**
+   * A session of the harness that ended with the last answer in `prompt`. Only the messages after
+   * `from` are new to it.
+   */
+  resume: z.object({ session: z.string().max(200), from: z.int().nonnegative() }).nullable(),
 });
 export type TurnBegin = z.infer<typeof turnBegin>;
 
+/**
+ * The name under which Runhall keeps the calls that a harness makes with tools of its own. They act on
+ * the computer of the person and not on that of the agent.
+ */
+export const MAC = "mac";
+/** Characters in the result of such a call. The rest stays on the computer. */
+export const MAC_TEXT_LIMIT = 9000;
+/** What the thread knows of such a call. Keys and passwords in `input` are masked. */
+export const macCall = z.object({
+  tool: z.string().max(200),
+  input: z.record(z.string(), z.json()),
+  /** The SHA-256 of the input as the model wrote it. Only an equal call uses what someone allowed. */
+  sha: z.string().regex(/^[0-9a-f]{64}$/u),
+  /** What it would run on. */
+  platform: devicePlatform,
+  /** Whether something in `input` is masked, and whether only its beginning is here. */
+  isMasked: z.boolean(),
+  isCut: z.boolean(),
+});
+export type MacCall = z.infer<typeof macCall>;
+
+const callId = z.string().regex(/^[\u0021-\u007e]{1,200}$/u);
 /** Characters in the text of one step, or in the input of one call. */
 export const STEP_LIMIT = 500_000;
 const count = z.int().nonnegative().nullable();
+/** Why a plan or a key does not work now. Another request would fail too, or cost money. */
+export const planFailure = z.enum(["signed_out", "limit", "extra_usage", "third_party"]);
+export type PlanFailure = z.infer<typeof planFailure>;
 /** What a device adds to a turn. Its parts count from 1. */
 export const turnPart = z.discriminatedUnion("kind", [
   /** The first one. The harness starts only after it arrived. */
@@ -102,9 +157,9 @@ export const turnPart = z.discriminatedUnion("kind", [
     calls: z
       .array(
         z.object({
-          callId: z.string().regex(/^[\u0021-\u007e]{1,200}$/u),
+          callId,
           tool: z.string().regex(/^[\u0021-\u007e]{1,200}$/u),
-          /** As the model wrote it, which need not be JSON. */
+          /** As the model wrote it, which need not be JSON. For `mac` it is a `macCall`. */
           input: z.string().max(STEP_LIMIT),
         }),
       )
@@ -112,13 +167,32 @@ export const turnPart = z.discriminatedUnion("kind", [
     tokens: z.object({ input: count, output: count }),
     /** Whether the turn is over. Otherwise the harness waits for the results of its calls. */
     isLast: z.boolean(),
+    /** The session that a later turn can go on with. Only the last step can have one. */
+    session: z.string().max(200).nullable(),
+  }),
+  /**
+   * The harness asks whether a call of its own may run. `stamp` is the state of the file that it
+   * changes, and null when it changes no file.
+   */
+  z.object({ kind: z.literal("asks"), callId, stamp: z.string().max(100).nullable() }),
+  /** What became of a call of its own. */
+  z.object({
+    kind: z.literal("did"),
+    callId,
+    status: z.enum(["done", "failed", "not_run"]),
+    text: z.string().max(MAC_TEXT_LIMIT),
   }),
   /** Nothing more comes. `retry` can work later. */
   z.object({ kind: z.literal("failed"), reason: z.enum(["retry", "failed", "too_long"]) }),
+  /** The same, because of the plan or key. `resetsAt` is when a used up plan works again. */
+  z.object({ kind: z.literal("refused"), reason: planFailure, resetsAt: instant.nullable() }),
 ]);
 export type TurnPart = z.infer<typeof turnPart>;
-/** The output of a call, as the AI SDK gives it to a provider. */
-export const turnResult = z.object({ callId: z.string(), output: z.json() });
+/** The output of a call, as the AI SDK gives it to a provider, or whether a call of its own may run. */
+export const turnResult = z.union([
+  z.object({ callId: z.string(), isAllowed: z.boolean(), message: z.string() }),
+  z.object({ callId: z.string(), output: z.json() }),
+]);
 export type TurnResult = z.infer<typeof turnResult>;
 
 /** The largest message on the WebSocket of someone who controls a computer, in bytes. */
@@ -149,7 +223,7 @@ export const fromDevice = z.discriminatedUnion("type", [
     type: z.literal("resume"),
     turns: z.array(z.object({ turnId, heard: z.int().nonnegative() })).max(1000),
   }),
-  /** What the computer offers. It gets new turns only after this. */
+  /** What the computer offers, again whenever it may have changed. It gets new turns only after this. */
   z.object({ type: z.literal("report"), harnesses: deviceHarnesses }),
   z.object({ type: z.literal("part"), turnId, number, part: turnPart }),
   /** The whole text so far of the step that `number` will be. */

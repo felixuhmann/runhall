@@ -89,6 +89,7 @@ describe.concurrent("connecting a computer", () => {
     expect(await connected).toEqual({ folder, workspace: "Forma", person: "Sam" });
     expect(await listOf(sam, workspaceId)).toEqual([
       {
+        harnesses: [],
         id: requestId,
         name: "Sam’s MacBook",
         platform: "macos",

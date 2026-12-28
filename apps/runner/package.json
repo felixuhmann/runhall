@@ -11,6 +11,7 @@
     "@ai-sdk/provider": "4.0.43",
     "@anthropic-ai/claude-agent-sdk": "0.3.358",
     "@company/shared": "workspace:*",
+    "@modelcontextprotocol/sdk": "1.32.3",
     "@types/ws": "8.18.2",
     "typescript": "~7.0.0",
     "vite-plus": "catalog:",

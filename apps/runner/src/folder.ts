@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, rmdir, writeFile } from "node:fs/promises";
 import { basename, dirname, resolve } from "node:path";
 import { uuid } from "@company/shared";
 import { z } from "zod";
@@ -12,6 +12,10 @@ export type StoredDevice = z.infer<typeof storedDevice>;
 const FOLDERS = "devices";
 export const programIn = (folder: string) => resolve(folder, "runhall.mjs");
 export const logIn = (folder: string) => resolve(folder, "runner.log");
+const threadsIn = (folder: string) => resolve(folder, "threads");
+/** Where the harness works for one thread. */
+export const threadIn = (folder: string, conversationId: string) =>
+  resolve(threadsIn(folder), conversationId);
 const keyIn = (folder: string) => resolve(folder, "device.json");
 
 /** Removing a device removes its folder, so nothing else may ever pass for one. */
@@ -47,4 +51,20 @@ export async function readDevice(folder: string): Promise<StoredDevice | null> {
 }
 
 export const removeKey = (folder: string) => rm(keyIn(folder), { force: true });
-export const removeFolder = (folder: string) => rm(folder, { recursive: true, force: true });
+
+/** Leaves the files that a harness made for the person. */
+export async function removeFolder(folder: string) {
+  const threads = threadsIn(folder);
+  const made = existsSync(threads) ? await readdir(threads) : [];
+  // Only empty ones go.
+  for (const one of [...made.map((name) => resolve(threads, name)), threads]) {
+    await rmdir(one).catch(() => undefined);
+  }
+  const rest = existsSync(folder) ? await readdir(folder) : [];
+  for (const name of rest) {
+    if (resolve(folder, name) !== threads) {
+      await rm(resolve(folder, name), { recursive: true, force: true });
+    }
+  }
+  await rmdir(folder).catch(() => undefined);
+}

@@ -11,7 +11,7 @@ import type {
   ThreadFile,
 } from "@company/shared";
 import { agentPath, agentsPath } from "./agents.ts";
-import { commandProblems, formatNames, pauseText } from "./messages.ts";
+import { commandProblems, formatNames, ownComputer, pauseText } from "./messages.ts";
 import { mergeRequests } from "./requests.ts";
 
 export const conversationPath = (workspaceId: string, agentId: string, conversationId: string) =>
@@ -386,6 +386,7 @@ export function summaryOf(work: Array<Work>): string {
     issues > 0 && `read ${issues === 1 ? "1 issue" : `${issues} issues`}`,
     changes.some((it) => it.kind === "browser" || it.kind === "picture") && "used its computer",
     changes.some((it) => it.kind === "connected") && "used connected tools",
+    changes.some((it) => it.kind === "mac") && "worked on your own computer",
     written > 0 && `wrote ${written === 1 ? "1 page" : `${written} pages`}`,
     created > 0 && `created ${created === 1 ? "1 issue" : `${created} issues`}`,
     changed > 0 && `changed ${changed === 1 ? "1 issue" : `${changed} issues`}`,
@@ -483,6 +484,16 @@ export function changeName(change: Change, person: string | null, workspace: str
   }
   if (change.kind === "file_failed") {
     return `Could not attach ${change.path}`;
+  }
+  if (change.kind === "mac") {
+    const { title, platform, status } = change;
+    const end = {
+      done: "",
+      failed: " · Failed",
+      unknown: " · Result unknown",
+      not_run: " · Not done",
+    };
+    return `On ${ownComputer[platform]}: ${title}${end[status]}`;
   }
   const { isNew, page } = change;
   return page

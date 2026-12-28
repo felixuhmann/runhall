@@ -121,6 +121,7 @@ const onDevice = (
     messages: [{ role: "assistant", content: text }],
     ...picked,
     harness: "scripted",
+    session: null,
     instructions: 1,
     note: null,
     seen: 1_000_000,

@@ -41,7 +41,11 @@ const { folder } = await connect(host, {
 const harness = scripted({
   url,
   key,
-  models: models.split(",").map((model) => ({ name: model, contextWindow: null })),
+  models: models.split(",").map((model) => ({
+    name: model,
+    title: model,
+    contextWindow: null,
+  })),
 });
 let code = 1;
 while (code !== 0) {

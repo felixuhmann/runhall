@@ -1,11 +1,13 @@
 import type { RequestContent, Workspace } from "@company/shared";
-import { ChevronDown, FileText } from "lucide-react";
+import { ChevronDown, FileText, Laptop, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { Markdown } from "@/components/markdown";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { reachOf } from "@/lib/conversations";
+import { ownComputer } from "@/lib/messages";
 import { pagePath } from "@/lib/pages";
 
 /** From here on, a text gets a height of its own, and a button that shows it whole. */
@@ -74,6 +76,29 @@ export function CallContent({
               <Edits label={content.text} edits={content.edits} />
             </div>
           ) : null}
+        </div>
+      );
+    case "mac":
+      return (
+        <div className="grid gap-3">
+          <p className="flex items-start gap-2 text-muted-foreground">
+            <Laptop aria-hidden className="mt-1 size-4 shrink-0" />
+            This runs on {ownComputer[content.platform]}, in the folder of this thread there.
+          </p>
+          {content.isMasked || content.isCut ? (
+            <Alert>
+              <TriangleAlert aria-hidden />
+              <AlertDescription>
+                {content.isMasked
+                  ? "Parts are hidden, because they look like a password or key. "
+                  : ""}
+                {content.isCut ? "Only the first 8 KB are shown. " : ""}
+                Allow this only if you know the rest.
+              </AlertDescription>
+            </Alert>
+          ) : null}
+          <Fields fields={content.fields} />
+          {content.edits.length > 0 ? <Edits label="Changes" edits={content.edits} /> : null}
         </div>
       );
     case "command":

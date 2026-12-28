@@ -1,7 +1,11 @@
 import type { DeviceHarness, HarnessName, TurnBegin, TurnPart, TurnResult } from "@company/shared";
 
-type Step = Omit<Extract<TurnPart, { kind: "step" }>, "kind">;
-type Reason = Extract<TurnPart, { kind: "failed" }>["reason"];
+type Part<Kind extends TurnPart["kind"]> = Extract<TurnPart, { kind: Kind }>;
+type Step = Omit<Part<"step">, "kind">;
+type Did = Omit<Part<"did">, "kind">;
+type Verdict = Extract<TurnResult, { isAllowed: boolean }>;
+type Result = Exclude<TurnResult, Verdict>;
+export type Failure = Part<"failed" | "refused">;
 
 /** What a harness has of its turn. */
 export interface TurnIO {
@@ -13,7 +17,11 @@ export interface TurnIO {
    * What Runhall says to a call, whether the harness asks before or after that arrives. Rejects when
    * the turn is over.
    */
-  result: (callId: string) => Promise<TurnResult["output"]>;
+  result: (callId: string) => Promise<Result["output"]>;
+  /** Asks whether a call of its own may run now. Rejects as `result` does. */
+  ask: (asks: Omit<Part<"asks">, "kind">) => Promise<Verdict>;
+  /** Says what became of a call of its own. */
+  did: (did: Did) => void;
   /** Aborts when nobody waits for the turn any more. */
   signal: AbortSignal;
 }
@@ -21,8 +29,8 @@ export interface TurnIO {
 /** A coding tool on this computer. */
 export interface Harness {
   name: HarnessName;
-  /** Null when it is not ready here. */
-  report: () => Promise<DeviceHarness | null>;
+  /** What it can do here now. */
+  report: () => Promise<DeviceHarness>;
   /** Works on one turn, up to and with its last step. Fails with a `HarnessFailure` or any error. */
   run: (begin: TurnBegin, io: TurnIO) => Promise<void>;
 }
@@ -30,12 +38,15 @@ export interface Harness {
 /** Tells Runhall what may help. Any other error counts as `retry`. */
 export class HarnessFailure extends Error {
   override readonly name = "HarnessFailure";
-  readonly reason: Reason;
-  constructor(reason: Reason, message: string) {
+  readonly part: Failure;
+  constructor(part: Failure, message: string) {
     super(message);
-    this.reason = reason;
+    this.part = part;
   }
 }
+
+export const failed = (reason: Part<"failed">["reason"], message: string) =>
+  new HarnessFailure({ kind: "failed", reason }, message);
 
 export const isHarnessFailure = (error: unknown): error is HarnessFailure =>
   error instanceof Error && error.name === "HarnessFailure";

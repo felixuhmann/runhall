@@ -11,6 +11,13 @@ import { transition } from "./tasks.ts";
 type Latest = NonNullable<Awaited<ReturnType<WorkspaceRecords["runs"]["hold"]>>>;
 type Found = NonNullable<Awaited<ReturnType<WorkspaceRecords["requests"]["find"]>>>;
 
+/** Its plan or key must not get another request before a person says so. */
+const isPlanOut = ({ status, reason }: Latest) =>
+  status === "paused" &&
+  reason !== null &&
+  typeof reason === "object" &&
+  reason.kind === "plan_failed";
+
 const isTooFar = (handOffs: number | null) => handOffs !== null && handOffs > HAND_OFFS;
 
 /** One answer for each question, or nothing when they do not fit the card. */
@@ -43,7 +50,8 @@ interface Resumed {
 /**
  * Brings a decision to the agent that asked. Needs `hold` and the access of whoever reads in its
  * thread. A run under way takes it in its next step, and otherwise a new one begins. A person also
- * continues a paused one and begins the count of hand-offs again. An agent does neither.
+ * continues a paused one and begins the count of hand-offs again, unless the plan or key of its own
+ * device failed. An agent does neither.
  */
 export async function resume(
   { runs, tasks, agents }: WorkspaceRecords,
@@ -73,6 +81,8 @@ export async function resume(
   await runs.append(key, event);
   if (handOffs !== null) {
     await runs.setHandOffs(run.id, Math.max(run.handOffs, handOffs));
+  } else if (isPlanOut(run)) {
+    return key;
   } else if (run.status === "paused") {
     await runs.continue(
       { ...key, claim: run.claim, reason: run.reason },
@@ -105,7 +115,7 @@ export async function carryOn(
       { kind: "decided", content: { requestId, step, call, tool, ...told } },
     ),
   );
-  const waits = run.status === "paused" ? handOffs !== null : isTooFar(handOffs);
+  const waits = run.status === "paused" ? handOffs !== null || isPlanOut(run) : isTooFar(handOffs);
   // Last, because it changes threads above this one without the lock on their runs.
   await (handOffs === null || waits ? threads.wake(conversationId) : threads.stir(conversationId));
   return waits;

@@ -37,7 +37,7 @@ beforeAll(async () => {
 const harness = scripted({
   url: modelServer.origin + "/v1",
   key: MODEL_KEY,
-  models: ["follows", "teammate"].map((name) => ({ name, contextWindow: null })),
+  models: ["follows", "teammate"].map((name) => ({ name, title: name, contextWindow: null })),
 });
 
 async function desk(origin: string) {

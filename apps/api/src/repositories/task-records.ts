@@ -12,6 +12,9 @@ export function taskRecords(tx: Transaction, workspaceId: string, queue: Queue) 
       orderBy: [{ step: "asc" }, { createdAt: "asc" }],
     });
 
+  const notify = (conversationId: string) =>
+    queue.addThreadJob(tx, { kind: "deliver", workspaceId, conversationId });
+
   return {
     /** Both the edge and the thread are new, and are committed with the caller's receipt. */
     create: async (
@@ -98,8 +101,15 @@ export function taskRecords(tx: Transaction, workspaceId: string, queue: Queue) 
     checkLater: (job: HandBack, when: Date) => queue.addThreadJob(tx, job, when),
     removeCheck: (id: string) => queue.removeHandBack(tx, id),
 
-    notify: (conversationId: string) =>
-      queue.addThreadJob(tx, { kind: "deliver", workspaceId, conversationId }),
+    notify,
+
+    /** Results of tasks wait while a call of the last step has none. */
+    notifyOfResults: async (conversationId: string) => {
+      const results = await from(conversationId, { reportedAt: null, state: { not: "working" } });
+      if (results.length > 0) {
+        await notify(conversationId);
+      }
+    },
 
     openThreadsOf: (id: string) =>
       tx.$queryRaw<Array<{ id: string }>>`SELECT task_threads_of(${id}::uuid) AS id`,

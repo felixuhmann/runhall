@@ -88,6 +88,8 @@ export async function computer(origin: string) {
     uid: 501,
     node: process.execPath,
     path: "/usr/bin",
+    programs: [],
+    env: {},
     hasDesktop: false,
     run: (command, args) => {
       told.push([command, ...args].join(" "));
@@ -226,9 +228,17 @@ export async function bareDevice(
     send({ type: "resume", turns });
     /** Says which models the computer has from now on. */
     const offer = (offered: Array<string>) => {
-      const models = offered.map((name) => ({ name, contextWindow: null }));
+      const models = offered.map((name) => ({ name, title: name, contextWindow: null }));
       const harnesses = offered.length
-        ? [{ harness: "scripted" as const, pays: "plan" as const, models }]
+        ? [
+            {
+              state: "ready" as const,
+              harness: "scripted" as const,
+              pays: "plan" as const,
+              plan: null,
+              models,
+            },
+          ]
         : [];
       send({ type: "report", harnesses });
     };
@@ -264,6 +274,7 @@ export const stepOf = (
   calls: calls.map((call) => ({ ...call, input: JSON.stringify(call.input) })),
   tokens: { input: 20, output: 5 },
   isLast: calls.length === 0,
+  session: null,
 });
 
 /** A computer that this person has allowed, with its runner at work. */
