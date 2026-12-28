@@ -25,6 +25,7 @@ const email = z
   .trim()
   .toLowerCase()
   .pipe(z.email("Enter a valid email address.").max(254));
+export { email as emailAddress };
 export const instant = z.iso.datetime();
 const timeZone = z.string().refine((value) => {
   try {
@@ -229,6 +230,16 @@ export type ProjectName = z.infer<typeof projectName>;
 /** Names either of the two. */
 export const projectRef = projectName.extend({ kind: projectKind });
 export type ProjectRef = z.infer<typeof projectRef>;
+
+/** Whom the team sells to, and whoever works there. */
+export const customerKind = z.enum(["company", "contact"]);
+export type CustomerKind = z.infer<typeof customerKind>;
+export const customerName = z.object({ id, name: z.string() });
+export type CustomerName = z.infer<typeof customerName>;
+/** Names either of the two. */
+export const customerRef = customerName.extend({ kind: customerKind });
+export type CustomerRef = z.infer<typeof customerRef>;
+
 export const page = z.object({
   id,
   parentId: id.nullable(),
@@ -240,6 +251,8 @@ export const page = z.object({
   canManageAccess: z.boolean(),
   /** Those that link to it, by name, and objectives that have it as their home. */
   projects: z.array(projectRef),
+  /** Those that link to it, by name. */
+  companies: z.array(customerName),
 });
 export const trashedPage = z.object({ id, title: z.string(), daysLeft: z.int() });
 export const pageRevisionSummary = activityLine.extend({ number: z.int(), title: z.string() });
@@ -1365,6 +1378,7 @@ export const problemCode = z.enum([
   "invite_only",
   "already_registered",
   "already_created",
+  "already_known",
   "changed_elsewhere",
   "too_many_emails",
   "key_required",
@@ -1401,7 +1415,8 @@ export type ProblemCode = z.infer<typeof problemCode>;
  * with `skill_refused` and says what is wrong with the folder or its source. `provider` comes with
  * `budget_used_up` and is the name of the one that has nothing left this month. `blocked` comes with a
  * refused `continueTask`: the paused thread that needs another model, and the name of its agent.
- * `triesLeft` comes with `wrong_code`.
+ * `triesLeft` comes with `wrong_code`. `known` comes with `already_known`: the company that has the
+ * domain, or the contact that has the address.
  */
 export const problem = z.object({
   error: problemCode,
@@ -1412,5 +1427,7 @@ export const problem = z.object({
   provider: z.string().optional(),
   blocked: z.object({ conversationId: id, agent: z.string() }).optional(),
   triesLeft: z.int().optional(),
+  known: customerRef.extend({ isTrashed: z.boolean() }).optional(),
 });
 export type Blocked = NonNullable<z.infer<typeof problem>["blocked"]>;
+export type KnownCustomer = NonNullable<z.infer<typeof problem>["known"]>;

@@ -82,7 +82,22 @@ import {
   saveIssueText,
   trashIssue,
 } from "../services/issues.ts";
-import { createLabel, deleteLabel, renameLabel } from "../services/labels.ts";
+import {
+  changeCompany,
+  changeContact,
+  createCompany,
+  createContact,
+  deleteContact,
+  listCompanies,
+  listContacts,
+  listTrashedCustomers,
+  readCompany,
+  readContact,
+  restoreCompany,
+  restoreContact,
+  trashCustomer,
+} from "../services/customers.ts";
+import { createLabel, deleteLabel, listLabels, renameLabel } from "../services/labels.ts";
 import { acceptInvitation, previewInvitation, signUpInvited } from "../services/joining.ts";
 import {
   addModel,
@@ -291,6 +306,10 @@ const aProject = ({ workspaceId, projectId }: { workspaceId: string; projectId: 
   ({ workspaceId, kind: "project", id: projectId }) as const;
 const anObjective = ({ workspaceId, objectiveId }: { workspaceId: string; objectiveId: string }) =>
   ({ workspaceId, kind: "objective", id: objectiveId }) as const;
+const aCompany = ({ workspaceId, companyId }: { workspaceId: string; companyId: string }) =>
+  ({ workspaceId, kind: "company", id: companyId }) as const;
+const aContact = ({ workspaceId, contactId }: { workspaceId: string; contactId: string }) =>
+  ({ workspaceId, kind: "contact", id: contactId }) as const;
 
 export function registerRoutes(
   app: Hono<AppEnv>,
@@ -488,6 +507,7 @@ export function registerRoutes(
   signedIn(endpoints.restoreIssue, (actor, { params }) =>
     restoreIssue(runtime, actor, issueIn(params)),
   );
+  signedIn(endpoints.labels, (actor, { params }) => listLabels(runtime, actor, params.workspaceId));
   signedIn(endpoints.createLabel, (actor, { input, params }) =>
     createLabel(runtime, actor, params.workspaceId, input),
   );
@@ -570,6 +590,45 @@ export function registerRoutes(
   );
   signedIn(endpoints.postObjectiveUpdate, (actor, { input, params }) =>
     postUpdate(runtime, actor, anObjective(params), input),
+  );
+
+  signedIn(endpoints.companies, (actor, { params }) =>
+    listCompanies(runtime, actor, params.workspaceId),
+  );
+  signedIn(endpoints.createCompany, (actor, { input, params }) =>
+    createCompany(runtime, actor, params.workspaceId, input),
+  );
+  signedIn(endpoints.company, (actor, { params }) => readCompany(runtime, actor, aCompany(params)));
+  signedIn(endpoints.changeCompany, (actor, { input, params }) =>
+    changeCompany(runtime, actor, aCompany(params), input),
+  );
+  signedIn(endpoints.trashCompany, (actor, { params }) =>
+    trashCustomer(runtime, actor, aCompany(params)),
+  );
+  signedIn(endpoints.restoreCompany, (actor, { params }) =>
+    restoreCompany(runtime, actor, aCompany(params)),
+  );
+  signedIn(endpoints.contacts, (actor, { params }) =>
+    listContacts(runtime, actor, params.workspaceId),
+  );
+  signedIn(endpoints.createContact, (actor, { input, params }) =>
+    createContact(runtime, actor, params.workspaceId, input),
+  );
+  signedIn(endpoints.contact, (actor, { params }) => readContact(runtime, actor, aContact(params)));
+  signedIn(endpoints.changeContact, (actor, { input, params }) =>
+    changeContact(runtime, actor, aContact(params), input),
+  );
+  signedIn(endpoints.trashContact, (actor, { params }) =>
+    trashCustomer(runtime, actor, aContact(params)),
+  );
+  signedIn(endpoints.restoreContact, (actor, { params }) =>
+    restoreContact(runtime, actor, aContact(params)),
+  );
+  signedIn(endpoints.deleteContact, (actor, { params }) =>
+    deleteContact(runtime, actor, aContact(params)),
+  );
+  signedIn(endpoints.trashedCustomers, (actor, { params }) =>
+    listTrashedCustomers(runtime, actor, params.workspaceId),
   );
 
   signedIn(endpoints.pages, (actor, { params }) => listPages(runtime, actor, params.workspaceId));

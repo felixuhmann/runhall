@@ -127,6 +127,30 @@ it("deletes a project 30 days after it went to Trash, and keeps its issue", asyn
   await stop();
 });
 
+it("deletes a company and a contact 30 days after they went to Trash", async () => {
+  const owner = await person("Owner");
+  const workspaceId = await found(owner);
+  const trashedAt = new Date(Date.now() - 30.01 * DAY);
+  await unrestricted(async (tx) => {
+    await tx.company.createMany({
+      data: { workspaceId, id: randomUUID(), name: "Old", relationship: "other", trashedAt },
+    });
+    await tx.contact.createMany({
+      data: { workspaceId, id: randomUUID(), name: "Old", doNotContact: false, trashedAt },
+    });
+  });
+  const stop = start();
+  await vi.waitFor(async () =>
+    expect(
+      await unrestricted(async (tx) => [
+        await tx.company.count({ where: { workspaceId } }),
+        await tx.contact.count({ where: { workspaceId } }),
+      ]),
+    ).toEqual([0, 0]),
+  );
+  await stop();
+});
+
 it("deletes a file that nobody sent for a day", async () => {
   const owner = await person("Owner");
   const workspaceId = await found(owner);

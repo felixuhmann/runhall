@@ -22,6 +22,7 @@ import {
   agentsOf,
   codeOf,
   detailOf,
+  knownIn,
   peopleOf,
   providerOf,
   reasonOf,
@@ -95,6 +96,7 @@ const problems: Record<Exclude<ProblemCode, BudgetUsedUp["kind"]>, string> = {
   already_registered: "This address already has an account. Sign in instead.",
   already_created:
     "An earlier try already created a workspace. You find it under Your workspaces. Create workspace now adds this one too.",
+  already_known: "Another one already has this address.",
   changed_elsewhere: "This changed in another tab or by someone else.",
   too_many_emails: "You sent a lot of emails in the last hour. Wait a while and try again.",
   key_required: "Enter the key again. The stored one works for its earlier address only.",
@@ -163,6 +165,11 @@ export function explain(error: unknown): string {
   const agents = agentsOf(error);
   if (codeOf(error) === "role_held" && agents.length > 0) {
     return `${formatNames(agents)} still ${agents.length === 1 ? "has" : "have"} this role. Open the settings of ${agents.length === 1 ? "this agent" : "these agents"} and take the role away first.`;
+  }
+  const known = knownIn(error);
+  if (known) {
+    const what = known.kind === "company" ? "domain" : "email address";
+    return `${known.name}${known.isTrashed ? " is in Trash and" : ""} already has this ${what}.`;
   }
   const people = peopleOf(error);
   if (codeOf(error) === "not_a_reader" && people.length > 0) {

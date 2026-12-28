@@ -1,5 +1,5 @@
-import { endpoints, projectTarget, webAddress } from "@company/shared";
-import type { Project, ProjectLink } from "@company/shared";
+import { endpoints, linkTarget, webAddress } from "@company/shared";
+import type { Project, WorkLink } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { FileText, Globe, Plus, X } from "lucide-react";
 import { useRef, useState } from "react";
@@ -23,7 +23,7 @@ import { call } from "@/lib/api";
 import { addressFrom, pagePath, pastedPage } from "@/lib/pages";
 import { pagesQuery, useChange } from "@/lib/queries";
 
-const [, webTarget] = projectTarget.options;
+const [, webTarget] = linkTarget.options;
 const linkClass =
   "flex min-w-0 flex-1 items-center gap-2 rounded-md outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground";
 
@@ -34,7 +34,7 @@ export function ProjectLinks({ project }: { project: Project }) {
   const [url, setUrl] = useState<string | null>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   const edit = useProjectEdit(project);
-  const [removing, setRemoving] = useState<ProjectLink | null>(null);
+  const [removing, setRemoving] = useState<WorkLink | null>(null);
   const { links, home } = project;
   return (
     <section aria-label="Links" className="mt-6 grid content-start gap-1 text-sm">
@@ -139,7 +139,7 @@ function RemoveLink({
   onDone,
 }: {
   project: Project;
-  link: ProjectLink;
+  link: WorkLink;
   onClose: () => void;
   onDone: () => void;
 }) {
@@ -165,7 +165,7 @@ function RemoveLink({
   );
 }
 
-function LinkTo({ link }: { link: ProjectLink }) {
+function LinkTo({ link }: { link: WorkLink }) {
   const { workspace } = useShell();
   const { title } = link;
   return link.kind === "page" ? (

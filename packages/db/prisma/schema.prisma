@@ -129,6 +129,8 @@ model Workspace {
   labels      Label[]
   views       SavedView[]
   projects    Project[]
+  companies   Company[]
+  contacts    Contact[]
 
   @@unique([id, ownerId])
   @@map("workspace")
@@ -216,6 +218,8 @@ model Actor {
   worked       ModelUsage[]     @relation("worker")
   assigned     Issue[]
   leads        Project[]
+  companies    Company[]
+  contacts     Contact[]
   issueTexts   IssueRevision[]
   workEvents   WorkEvent[]
   comments     IssueComment[]
@@ -402,17 +406,18 @@ model Page {
   createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
   trashedAt   DateTime?  @map("trashed_at") @db.Timestamptz(3)
 
-  workspace Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  creator   Actor          @relation(fields: [workspaceId, createdBy], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
-  parent    Page?          @relation("children", fields: [workspaceId, parentId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
-  children  Page[]         @relation("children")
+  workspace  Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  creator    Actor          @relation(fields: [workspaceId, createdBy], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  parent     Page?          @relation("children", fields: [workspaceId, parentId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  children   Page[]         @relation("children")
   /// The migration makes this key deferrable. The current revision must exist when the transaction commits.
-  current   PageRevision   @relation("current", fields: [workspaceId, id, revision], references: [workspaceId, pageId, number], onDelete: NoAction, onUpdate: NoAction)
-  revisions PageRevision[] @relation("history")
-  readers   PageReader[]
-  readRoles PageReadRole[]
-  passages  Passage[]
-  links     ProjectLink[]
+  current    PageRevision   @relation("current", fields: [workspaceId, id, revision], references: [workspaceId, pageId, number], onDelete: NoAction, onUpdate: NoAction)
+  revisions  PageRevision[] @relation("history")
+  readers    PageReader[]
+  readRoles  PageReadRole[]
+  passages   Passage[]
+  links      ProjectLink[]
+  salesLinks SalesLink[]
 
   @@id([workspaceId, id])
   @@unique([workspaceId, id, revision])
@@ -1464,6 +1469,8 @@ model WorkEvent {
   workspaceId String   @map("workspace_id") @db.Uuid
   issueId     String?  @map("issue_id") @db.Uuid
   projectId   String?  @map("project_id") @db.Uuid
+  companyId   String?  @map("company_id") @db.Uuid
+  contactId   String?  @map("contact_id") @db.Uuid
   actorId     String   @map("actor_id") @db.Uuid
   kind        String
   detail      Json
@@ -1476,11 +1483,13 @@ model WorkEvent {
 
   issue   Issue?   @relation(fields: [workspaceId, issueId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
   project Project? @relation(fields: [workspaceId, projectId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  company Company? @relation(fields: [workspaceId, companyId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  contact Contact? @relation(fields: [workspaceId, contactId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
   actor   Actor    @relation(fields: [workspaceId, actorId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
   /// The migration sets only `runId` to null.
   run     Run?     @relation(fields: [workspaceId, runId], references: [workspaceId, id], onDelete: SetNull, onUpdate: NoAction)
 
-  /// The migration adds an index of the events of projects alone.
+  /// The migrations add indexes of the events of projects, companies and contacts alone.
   @@index([workspaceId, issueId, createdAt])
   @@index([workspaceId, runId])
   @@map("work_event")
@@ -1631,8 +1640,9 @@ model Label {
   id          String @db.Uuid
   name        String
 
-  workspace Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspace Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   issues    IssueLabel[]
+  companies CompanyLabel[]
 
   @@id([workspaceId, id])
   @@map("label")
@@ -1815,4 +1825,125 @@ model TurnPart {
 
   @@id([workspaceId, turnId, direction, number])
   @@map("turn_part")
+}
+
+enum Relationship {
+  prospect
+  customer
+  former_customer
+  partner
+  other
+
+  @@map("relationship")
+}
+
+model Company {
+  workspaceId   String       @map("workspace_id") @db.Uuid
+  /// Chosen by whoever creates it, so that repeating the request finds it.
+  id            String       @db.Uuid
+  name          String
+  website       String?
+  /// The host of the website or that of the first address of a contact. It counts in Trash too.
+  domain        String?
+  /// One line.
+  about         String?
+  relationship  Relationship
+  ownerId       String?      @map("owner_id") @db.Uuid
+  /// Always a contact of this company.
+  mainContactId String?      @map("main_contact_id") @db.Uuid
+  trashedAt     DateTime?    @map("trashed_at") @db.Timestamptz(3)
+
+  workspace   Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  /// The migration makes this key deferrable.
+  owner       Actor?         @relation(fields: [workspaceId, ownerId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  /// The migration sets only `mainContactId` to null.
+  mainContact Contact?       @relation("main", fields: [workspaceId, id, mainContactId], references: [workspaceId, companyId, id], onDelete: NoAction, onUpdate: NoAction)
+  contacts    Contact[]      @relation("works at")
+  labels      CompanyLabel[]
+  links       SalesLink[]
+  events      WorkEvent[]
+
+  @@id([workspaceId, id])
+  @@unique([workspaceId, domain])
+  @@index([workspaceId, ownerId])
+  @@map("company")
+}
+
+model Contact {
+  workspaceId        String    @map("workspace_id") @db.Uuid
+  /// Chosen by whoever creates it, so that repeating the request finds it.
+  id                 String    @db.Uuid
+  name               String
+  role               String?
+  /// It stays while the company is in Trash.
+  companyId          String?   @map("company_id") @db.Uuid
+  phone              String?
+  link               String?
+  ownerId            String?   @map("owner_id") @db.Uuid
+  doNotContact       Boolean   @map("do_not_contact")
+  trashedAt          DateTime? @map("trashed_at") @db.Timestamptz(3)
+  /// Its company took it along, so restoring the company brings it back.
+  trashedWithCompany Boolean   @default(false) @map("trashed_with_company")
+
+  workspace Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  /// The migration sets only `companyId` to null.
+  company   Company?       @relation("works at", fields: [workspaceId, companyId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  /// The migration makes this key deferrable.
+  owner     Actor?         @relation(fields: [workspaceId, ownerId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  mainOf    Company[]      @relation("main")
+  emails    ContactEmail[]
+  events    WorkEvent[]
+
+  @@id([workspaceId, id])
+  @@unique([workspaceId, companyId, id])
+  @@index([workspaceId, ownerId])
+  @@map("contact")
+}
+
+/// The key gives an address to one contact alone, also while that one is in Trash.
+model ContactEmail {
+  workspaceId String   @map("workspace_id") @db.Uuid
+  /// In lower case.
+  address     String
+  contactId   String   @map("contact_id") @db.Uuid
+  /// The moment of the statement, so that the first address stays the first.
+  createdAt   DateTime @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz(6)
+
+  contact Contact @relation(fields: [workspaceId, contactId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([workspaceId, address])
+  @@index([workspaceId, contactId, createdAt])
+  @@map("contact_email")
+}
+
+model CompanyLabel {
+  workspaceId String @map("workspace_id") @db.Uuid
+  companyId   String @map("company_id") @db.Uuid
+  labelId     String @map("label_id") @db.Uuid
+
+  company Company @relation(fields: [workspaceId, companyId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  label   Label   @relation(fields: [workspaceId, labelId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([workspaceId, companyId, labelId])
+  @@index([workspaceId, labelId])
+  @@map("company_label")
+}
+
+/// Either a page, or a web address with a title. The migration checks which columns are set.
+model SalesLink {
+  workspaceId String  @map("workspace_id") @db.Uuid
+  id          String  @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId   String  @map("company_id") @db.Uuid
+  pageId      String? @map("page_id") @db.Uuid
+  url         String?
+  title       String?
+
+  company Company @relation(fields: [workspaceId, companyId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  page    Page?   @relation(fields: [workspaceId, pageId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([workspaceId, id])
+  @@unique([workspaceId, companyId, pageId])
+  @@unique([workspaceId, companyId, url])
+  @@index([workspaceId, pageId])
+  @@map("sales_link")
 }

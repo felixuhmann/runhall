@@ -1,5 +1,16 @@
 import { z } from "zod";
 import { computer, desktop, threadFile } from "./computer-contracts.ts";
+import {
+  changeCompanyInput,
+  changeContactInput,
+  company,
+  companySummary,
+  contact,
+  contactSummary,
+  createCompanyInput,
+  createContactInput,
+  trashedCustomer,
+} from "./customer-contracts.ts";
 import { searchResults } from "./search-contracts.ts";
 import {
   allowDeviceInput,
@@ -185,6 +196,8 @@ const pagePath = `${workspacePath}/pages/:pageId` as const;
 const issuePath = `${workspacePath}/issues/:number` as const;
 const projectPath = `${workspacePath}/projects/:projectId` as const;
 const objectivePath = `${workspacePath}/objectives/:objectiveId` as const;
+const companyPath = `${workspacePath}/companies/:companyId` as const;
+const contactPath = `${workspacePath}/contacts/:contactId` as const;
 const labelPath = `${workspacePath}/labels/:labelId` as const;
 const viewPath = `${workspacePath}/views/:viewId` as const;
 const commentPath = `${issuePath}/comments/:commentId` as const;
@@ -470,6 +483,13 @@ export const endpoints = {
     output: nothing,
   },
 
+  /** By name. They are the same for issues and companies. */
+  labels: {
+    method: "GET",
+    path: `${workspacePath}/labels`,
+    input: nothing,
+    output: z.array(label),
+  },
   /** Gives the label that exists when the ID or the name is there already. */
   createLabel: {
     method: "POST",
@@ -479,7 +499,7 @@ export const endpoints = {
   },
   /** Answers `label_exists` when another one has the name. */
   renameLabel: { method: "PATCH", path: labelPath, input: renameLabelInput, output: label },
-  /** Takes it off every issue. Nobody can undo that. */
+  /** Takes it off every issue and every company. Nobody can undo that. */
   deleteLabel: { method: "DELETE", path: labelPath, input: nothing, output: nothing },
 
   /** Gives the view that exists when the ID is there already. */
@@ -599,6 +619,80 @@ export const endpoints = {
     path: `${objectivePath}/updates`,
     input: postUpdateInput,
     output: nothing,
+  },
+
+  /** Without those in Trash, by name. */
+  companies: {
+    method: "GET",
+    path: `${workspacePath}/companies`,
+    input: nothing,
+    output: z.array(companySummary),
+  },
+  /**
+   * A repeated request gives the company as it is now. Answers `already_known` with the company that
+   * has the domain, also one in Trash, `already_created` when the ID is of one in Trash, and
+   * `invalid` when the owner is no member or a label does not exist.
+   */
+  createCompany: {
+    method: "POST",
+    path: `${workspacePath}/companies`,
+    input: createCompanyInput,
+    output: company,
+  },
+  company: { method: "GET", path: companyPath, input: nothing, output: company },
+  /**
+   * Answers `changed_elsewhere` when what it changes is no longer `from`. Choosing what already
+   * applies changes nothing. Answers `already_known` when another company has the domain of the new
+   * website, and `invalid` when the owner, the main contact, the label or the page is not there.
+   */
+  changeCompany: { method: "PATCH", path: companyPath, input: changeCompanyInput, output: company },
+  /** Moves the company to Trash, with its contacts that are not there yet. */
+  trashCompany: { method: "DELETE", path: companyPath, input: nothing, output: nothing },
+  /** Brings back the contacts that it took along, and no others. */
+  restoreCompany: {
+    method: "POST",
+    path: `${companyPath}/restore`,
+    input: nothing,
+    output: company,
+  },
+
+  /** Without those in Trash, by name. */
+  contacts: {
+    method: "GET",
+    path: `${workspacePath}/contacts`,
+    input: nothing,
+    output: z.array(contactSummary),
+  },
+  /**
+   * A repeated request gives the contact as it is now. Instead of a new company it takes the one that
+   * has the domain of the address. Answers `already_known` with the contact that has an address, or
+   * with that company when it is in Trash. Otherwise it answers as `createCompany` does.
+   */
+  createContact: {
+    method: "POST",
+    path: `${workspacePath}/contacts`,
+    input: createContactInput,
+    output: contact,
+  },
+  contact: { method: "GET", path: contactPath, input: nothing, output: contact },
+  /** The answers of `changeCompany`. `already_known` names the contact that has the address. */
+  changeContact: { method: "PATCH", path: contactPath, input: changeContactInput, output: contact },
+  /** Moves the contact to Trash. */
+  trashContact: { method: "DELETE", path: contactPath, input: nothing, output: nothing },
+  restoreContact: {
+    method: "POST",
+    path: `${contactPath}/restore`,
+    input: nothing,
+    output: contact,
+  },
+  /** For good, also from the history of others, and whether it is in Trash or not. */
+  deleteContact: { method: "DELETE", path: `${contactPath}/now`, input: nothing, output: nothing },
+  /** Companies and contacts, the last one first. */
+  trashedCustomers: {
+    method: "GET",
+    path: `${workspacePath}/customers/trash`,
+    input: nothing,
+    output: z.array(trashedCustomer),
   },
 
   /** Every page the caller can read, without those in Trash. */

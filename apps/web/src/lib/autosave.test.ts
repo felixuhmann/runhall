@@ -17,6 +17,7 @@ const page = (revision: number, body: string): Page => ({
   access: { kind: "everyone" },
   canManageAccess: true,
   projects: [],
+  companies: [],
 });
 
 /** A server that takes a save when `answers` holds nothing else to do with it. */
