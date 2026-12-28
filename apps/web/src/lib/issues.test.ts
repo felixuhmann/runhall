@@ -380,6 +380,9 @@ describe("moving an issue", () => {
     expect(move("label", "bug", "plan")).toEqual({ property: "label", from: "bug", to: "plan" });
     expect(move("label", "none", "plan")).toEqual({ property: "label", from: null, to: "plan" });
     expect(move("status", "todo", "todo")).toBeNull();
+    // Dragging gives no issue to an agent, because that starts work.
+    expect(move("agent", "none", "cleo")).toBeNull();
+    expect(move("agent", "cleo", "none")).toBeNull();
   });
 
   it("by hand puts it exactly there, together with the change", () => {

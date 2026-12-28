@@ -9,6 +9,7 @@ import {
   addIssue,
   db,
   found,
+  holdAfter,
   join,
   outcome,
   person,
@@ -369,9 +370,10 @@ describe.concurrent("an agent on an issue", () => {
     expect(ofCleo.map(({ words }) => words)).toEqual([["Work on FOR-1.", "Work on FOR-1."]]);
   });
 
-  it("keeps an unfollowed issue unfollowed", async () => {
+  it("lets whoever chose it follow the issue, unless they stopped that", async () => {
     const { create, add } = await team();
     const cleo = await create(mira, "Cleo", "works");
+    expect(await give(jay, await add(), cleo)).toMatchObject({ following: true });
     const at = await add();
     await jay.ask(endpoints.followIssue, inAddress(at), { following: true });
     await jay.ask(endpoints.followIssue, inAddress(at), { following: false });
@@ -527,6 +529,35 @@ describe("several people at once", () => {
     });
     expect(await waiting).toEqual([200, 200]);
     expect((await onlyThread(at)).words).toHaveLength(2);
+  });
+
+  it("reach an agent at the moment when it comments", async () => {
+    const { workspaceId, create, add, onlyThread } = await team();
+    const cleo = await create(mira, "Cleo");
+    const at = await add();
+    const text = `Report ${randomUUID()}`;
+    const held = holdAfter(text, text);
+    const report = { name: "comment_on_issue", input: { issue: String(at.number), text } };
+    await addComment(jay, at, `${named(cleo)} ${calls([report])}`);
+    await held.entered;
+    const { waiting } = await inScope(db, { userId: mira.id, workspaceId }, async (tx) => {
+      await tx.$queryRaw`
+        SELECT 1 FROM "issue"
+        WHERE "workspace_id" = ${workspaceId}::uuid AND "number" = ${at.number} FOR UPDATE`;
+      const written = isAnswered(write(sam, at, `${named(cleo)} and me?`));
+      await untilBlocked(tx, 1);
+      // Sam is first at the issue. Had Sam not locked the thread before it, Cleo would have it now.
+      held.release();
+      await vi.waitFor(() => untilBlocked(tx, 2), { timeout: 15_000 });
+      return { waiting: written };
+    });
+    expect(await waiting).toBe(200);
+    const { target, words } = await onlyThread(at);
+    expect(words).toHaveLength(2);
+    await untilRun(jay, target, "complete");
+    // After a deadlock another worker would take the run over and hide it.
+    expect((await stored(workspaceId)).runs.map(({ claim }) => claim)).toEqual([1]);
+    expect(said(await see(jay, at)).map(({ body }) => body)).toContain(text);
   });
 
   it("reach an agent whose task waits for approval on the same issue", async () => {
