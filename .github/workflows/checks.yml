@@ -26,11 +26,11 @@ jobs:
     name: Database and API
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    # Each part takes every third file of the tests.
+    # Each part takes every fourth file of the tests.
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3]
+        part: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -41,7 +41,7 @@ jobs:
           path: ~/.cache/runhall
           key: search-model-${{ hashFiles('scripts/search-model.mjs') }}
       - run: pnpm run stack
-      - run: pnpm run test:db --shard=${{ matrix.part }}/3
+      - run: pnpm run test:db --shard=${{ matrix.part }}/4
   browser:
     name: Browser journeys
     runs-on: ubuntu-24.04
