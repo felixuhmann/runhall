@@ -36,7 +36,7 @@ export function useProjectEdit(project: Project) {
           const { queryKey } = projectQuery(workspace.id, project.id);
           // It has loaded again before this runs.
           const now = client.getQueryData(queryKey) ?? project;
-          const reason = describeProjectRefusal(error, input, now.activity);
+          const reason = describeProjectRefusal(error, input, now);
           if (isShown.current) {
             setRefusal(reason);
           } else {

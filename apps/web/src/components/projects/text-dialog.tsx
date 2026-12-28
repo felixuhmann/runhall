@@ -22,7 +22,8 @@ import { askToClose } from "@/lib/leaving";
 
 /**
  * Asks for one line. It stays open with what someone wrote until that is saved. After somebody else
- * was faster it shows what stands there now, and only that can be replaced by the next try.
+ * was faster it shows what stands there now, and only that can be replaced by the next try. It does
+ * not close while it saves, so that the answer cannot close another dialog.
  */
 export function TextDialog<Value>({
   title,
@@ -61,7 +62,9 @@ export function TextDialog<Value>({
     onClose();
   };
   const ask = () => {
-    askToClose(close);
+    if (!isPending) {
+      askToClose(close);
+    }
   };
   const submit = async () => {
     const { data, error } = read(text);
@@ -81,7 +84,7 @@ export function TextDialog<Value>({
   };
   return (
     <Dialog open onOpenChange={ask}>
-      <DialogContent>
+      <DialogContent className="max-h-svh overflow-y-auto" showCloseButton={!isPending}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription className="wrap-anywhere">{description}</DialogDescription>
@@ -117,7 +120,7 @@ export function TextDialog<Value>({
             </ErrorText>
           ) : null}
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={ask}>
+            <Button type="button" variant="outline" disabled={isPending} onClick={ask}>
               Cancel
             </Button>
             <PendingButton icon={icon} type="submit" pending={isPending}>

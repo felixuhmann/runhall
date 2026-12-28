@@ -15,6 +15,7 @@ import { namedBy, writerOf } from "../../domain/run.ts";
 import type { Reason } from "../../domain/run.ts";
 import { snippetOf } from "../../domain/search.ts";
 import { nameFrom } from "../../domain/thread.ts";
+import { isOnDevice } from "../../domain/turn.ts";
 import { OPEN } from "../../repositories/run-records.ts";
 import { sendAsAgent } from "../files.ts";
 import { enterAs } from "../gate.ts";
@@ -175,6 +176,10 @@ async function prepareMessage(
   if (files.length > 0 && edge?.callerConversationId !== job.conversationId) {
     return "Files can only go to a task that you handed over in this thread. Nothing was sent.";
   }
+  const model = (await runs.thread(threadId))?.model ?? null;
+  if (wake && isOnDevice(model)) {
+    return "That thread runs on a device of its person, so only people start work there. Nothing was sent. With wake false you can leave a note.";
+  }
   const { name } = agent;
   const done = (said: string): Outcome => {
     const output: ChangedThread = {
@@ -204,7 +209,7 @@ async function prepareMessage(
             : `Sent. ${name} is working and reads this next. Do not send it again.`,
       );
     }
-    const reason = reasonToWait(handOffs, !!(await runs.thread(threadId))?.model);
+    const reason = reasonToWait(handOffs, !!model);
     // A task that has not ended keeps its request, because its places are counted by it.
     const isTask = edge && !edge.endedAt;
     const requestId = isTask ? latest.requestId : run.requestId;

@@ -463,6 +463,21 @@ const device = (workspaceId: string, userId: string) => ({
   platform: "macos" as const,
   keyHash: randomUUID(),
 });
+const turnOn = ({ workspaceId, id }: { workspaceId: string; id: string }, runId: string) => ({
+  workspaceId,
+  id: randomUUID(),
+  runId,
+  claim: 1,
+  deviceId: id,
+  begin: { instructions: "Salaries" },
+});
+const partOf = ({ workspaceId, id }: { workspaceId: string; id: string }) => ({
+  workspaceId,
+  turnId: id,
+  direction: "up" as const,
+  number: 1,
+  content: { kind: "begun" },
+});
 const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000);
 
 const invitation = (workspaceId: string, invitedBy: string) => ({
@@ -601,7 +616,11 @@ beforeAll(async () => {
     await tx.file.createMany({ data: file(juniper, jay) });
     await tx.computer.createMany({ data: computer(juniper, shared, jay) });
     await tx.recording.createMany({ data: recording(juniper, caller, jay) });
-    await tx.device.createMany({ data: device(juniper, jay) });
+    const mac = device(juniper, jay);
+    await tx.device.createMany({ data: mac });
+    const turn = turnOn(mac, runId);
+    await tx.turn.createMany({ data: turn });
+    await tx.turnPart.createMany({ data: partOf(turn) });
   });
 });
 afterAll(() => db.$disconnect());
@@ -633,11 +652,13 @@ describe("a function that reads past the policies", () => {
       FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
       WHERE n.nspname = 'public' AND p.prosecdef ORDER BY name`;
     expect(functions).toEqual([
+      { name: "add_turn_part", callers: ["company_app"] },
       { name: "ask_everyone", callers: null },
       { name: "can_edit_agent", callers: ["company_app"] },
       { name: "can_use_agent", callers: ["company_app"] },
       { name: "clear_own_note_events", callers: ["company_app"] },
       { name: "device_of_key", callers: ["company_app"] },
+      { name: "draft_turn", callers: ["company_app"] },
       { name: "end_draft_attempt", callers: ["company_app"] },
       { name: "existing_computers", callers: ["company_app"] },
       { name: "hold_devices", callers: ["company_app"] },
@@ -650,6 +671,7 @@ describe("a function that reads past the policies", () => {
       { name: "is_creating_agent", callers: ["company_app"] },
       { name: "is_page_reader", callers: ["company_app"] },
       { name: "is_page_within", callers: ["company_app"] },
+      { name: "is_turn_open", callers: null },
       { name: "keep_meanings", callers: ["company_app"] },
       { name: "own_note_events", callers: ["company_app"] },
       { name: "passages_with", callers: ["company_app"] },
@@ -658,6 +680,7 @@ describe("a function that reads past the policies", () => {
       { name: "purge_expired_pages", callers: ["company_app"] },
       { name: "purge_expired_projects", callers: ["company_app"] },
       { name: "purge_recordings", callers: ["company_app"] },
+      { name: "purge_turns", callers: ["company_app"] },
       { name: "purge_unsent_files", callers: ["company_app"] },
       { name: "purge_words", callers: ["company_app"] },
       { name: "show_request", callers: null },
@@ -665,6 +688,7 @@ describe("a function that reads past the policies", () => {
       { name: "thread_holds", callers: ["company_app"] },
       { name: "thread_reader", callers: ["company_app"] },
       { name: "threads_above", callers: ["company_app"] },
+      { name: "turn_news", callers: ["company_app"] },
       { name: "unread_passages", callers: ["company_app"] },
       { name: "usable_agents", callers: ["company_app"] },
       { name: "waits_for_person", callers: ["company_app"] },
@@ -3974,6 +3998,63 @@ describe("a file and a computer", () => {
       ).rejects.toThrow(/row-level security/u);
     }
     await expect(count(inTeam(ana))).resolves.toBe(1);
+  });
+
+  it("shows the turns on a device to its person only, and to no agent", async () => {
+    const mac = device(team, ana);
+    const turn = turnOn(mac, await conversation(inTeam(ana), payroll));
+    await inScope(db, inTeam(ana), async (tx) => {
+      await tx.device.createMany({ data: mac });
+      await tx.turn.createMany({ data: turn });
+      await tx.turnPart.createMany({ data: partOf(turn) });
+    });
+    const count = (scope: Scope) =>
+      inScope(db, scope, async (tx) => [await tx.turn.count(), await tx.turnPart.count()]);
+    await expect(count(inTeam(ana))).resolves.toEqual([1, 1]);
+    for (const scope of [
+      inTeam(mira),
+      inTeam(kim),
+      { userId: ana, workspaceId: forma },
+      asAgent(helpdesk),
+      asAgent(helpdesk, ana),
+      { ...inTeam(ana), actorId: payroll },
+    ]) {
+      await expect(count(scope)).resolves.toEqual([0, 0]);
+      const removed = await inScope(db, scope, async (tx) => [
+        await tx.turnPart.deleteMany(),
+        await tx.turn.deleteMany(),
+      ]);
+      expect(removed).toEqual([{ count: 0 }, { count: 0 }]);
+      const other = { ...partOf(turn), number: 2 };
+      await expect(
+        inScope(db, scope, (tx) => tx.turnPart.createMany({ data: other })),
+      ).rejects.toThrow(/row-level security/u);
+      await expect(
+        inScope(db, scope, (tx) => tx.turn.createMany({ data: turnOn(mac, turn.runId) })),
+      ).rejects.toThrow(/row-level security/u);
+    }
+    await expect(count(inTeam(ana))).resolves.toEqual([1, 1]);
+  });
+
+  it("lets a thread run on a device of its own person only", async () => {
+    const [mine, theirs] = [device(team, ana), device(team, kim)];
+    await inScope(db, inTeam(ana), (tx) => tx.device.createMany({ data: mine }));
+    await inScope(db, inTeam(kim), (tx) => tx.device.createMany({ data: theirs }));
+    const add = (deviceId: string, privateTo: string | null) =>
+      unrestricted((tx) =>
+        tx.conversation.createMany({
+          data: {
+            ...thread(team, ana, helpdesk, "public"),
+            privateTo,
+            deviceId,
+            harness: "scripted",
+            model: "works",
+          },
+        }),
+      );
+    await expect(add(theirs.id, ana)).rejects.toThrow(/Foreign key/u);
+    await expect(add(mine.id, null)).rejects.toThrow(/conversation_model/u);
+    await expect(add(mine.id, ana)).resolves.toEqual({ count: 1 });
   });
 
   it("shows a recording to whoever made it only, for a day, and to no agent", async () => {

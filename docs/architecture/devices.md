@@ -1,6 +1,6 @@
 # MODEL-3, MODEL-6, MODEL-7, MODEL-8, MODEL-9, MODEL-11 · Agents on your own plan
 
-**Approved by the founder on 28 December 2026, together with the [decisions](../meetings/2026-12-28/decisions.md). PR 1, [Your devices](README.md#your-devices), and PR 7, [Share with workspace](README.md#share-after-a-private-run), are built. The rest is not.**
+**Approved by the founder on 28 December 2026, together with the [decisions](../meetings/2026-12-28/decisions.md). PR 1, [Your devices](README.md#your-devices), PR 2, [turns on a device](README.md#turns-on-a-device), and PR 7, [Share with workspace](README.md#share-after-a-private-run), are built. The rest is not.**
 
 ```mermaid
 flowchart LR

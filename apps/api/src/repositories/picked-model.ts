@@ -1,9 +1,12 @@
 import { z } from "zod";
+import { deviceModelOf } from "../domain/turn.ts";
 
 export interface PickedModel {
   connectionId: string;
   model: string;
 }
+
+export type ThreadModel = PickedModel | ReturnType<typeof deviceModelOf>;
 
 /** Both columns are null once the model was removed. */
 export const pickedModel = ({
@@ -14,10 +17,32 @@ export const pickedModel = ({
   model: string | null;
 }): PickedModel | null => (connectionId && model ? { connectionId, model } : null);
 
+/** The same for a thread, which can also run on a device of its person. */
+export const threadModel = ({
+  deviceId,
+  harness,
+  ...picked
+}: {
+  connectionId: string | null;
+  deviceId: string | null;
+  harness: string | null;
+  model: string | null;
+}): ThreadModel | null =>
+  deviceId && picked.model
+    ? deviceModelOf({ deviceId, harness, model: picked.model })
+    : pickedModel(picked);
+
+export const modelColumns = (picked: ThreadModel) => ({
+  connectionId: null,
+  deviceId: null,
+  harness: null,
+  ...picked,
+});
+
 /** How Prisma reports a write that points at a row that is not there. */
 const foreignKeyMissing = z.object({ code: z.literal("P2003") });
 
-/** Null when the model was removed after the caller found it. PostgreSQL then ends the transaction. */
+/** Null when the model or the device was removed after the caller found it. PostgreSQL then ends the transaction. */
 export async function unlessModelRemoved<T>(write: Promise<T>): Promise<T | null> {
   try {
     return await write;

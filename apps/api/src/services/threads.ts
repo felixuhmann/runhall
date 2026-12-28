@@ -36,6 +36,7 @@ const toThread = (row: ThreadRow): Thread => ({
   question: row.question,
   agent: row.agent,
   model: row.model,
+  device: row.device,
   shared: row.shared,
   starter: row.starter,
   isYours: row.isYours,

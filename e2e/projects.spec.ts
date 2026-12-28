@@ -360,6 +360,21 @@ test("nobody saves over a change of a project that they have not seen", async ({
   await expect(dialog(mira)).toBeVisible();
   const { milestoneDetails } = await callApi(ana, endpoints.project, target, null);
   expect(milestoneDetails).toEqual([]);
+  await button(mira, "Cancel").click();
+  await button(mira, "Leave without saving").click();
+
+  // The address has a title already, and the dialog says which.
+  await button(mira, "Add link").click();
+  await mira.getByRole("combobox", { name: "Add link" }).fill("https://example.com/doc");
+  await mira.getByRole("option").click();
+  await dialog(mira).getByLabel("Title").fill("Manual");
+  const link = { kind: "web", url: "https://example.com/doc", title: "User guide" } as const;
+  await change({ property: "link", to: link });
+  await button(mira, "Add link").click();
+  await expect(alert).toHaveText("This address is already linked as “User guide”.");
+  await expect(dialog(mira).getByLabel("Title")).toHaveValue("Manual");
+  const { links } = await callApi(ana, endpoints.project, target, null);
+  expect(links).toMatchObject([link]);
 });
 
 test("the dialogs of a project ask before words are lost", async ({
@@ -410,6 +425,89 @@ test("the dialogs of a project ask before words are lost", async ({
     await expect(dialog(page)).toHaveCount(0);
   }
   await expect(page.getByText("One", { exact: true })).toBeVisible();
+});
+
+test("every dialog of a project can be used on a small phone", async ({
+  solo: { page, workspace },
+}) => {
+  const { id } = await addProject(page, workspace);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${workspace}/projects/${id}`);
+  /** Scrolls the dialog with a finger or a wheel, and presses what stands at its end. */
+  const finish = async (name: string) => {
+    const action = dialog(page).getByRole("button", { name, exact: true });
+    await dialog(page).hover();
+    await page.mouse.wheel(0, 3000);
+    await expect(action).toBeInViewport({ ratio: 1 });
+    await action.click();
+    await expect(dialog(page)).toHaveCount(0);
+  };
+  const long = `https://example.org/report?query=${"Abcdefg123456789".repeat(110)}`;
+  await button(page, "Add link").click();
+  await page.getByRole("combobox", { name: "Add link" }).fill(long);
+  await page.getByRole("option").click();
+  await dialog(page).getByLabel("Title").fill("Report");
+  await finish("Add link");
+  await expect(page.getByRole("link", { name: "Report" })).toHaveAttribute("href", long);
+
+  // As low as with the keyboard of the phone open.
+  await page.setViewportSize({ width: 390, height: 220 });
+  await button(page, "Add milestone").click();
+  await dialog(page).getByLabel("Name").fill("Beta");
+  await dialog(page).getByLabel("Day").fill("2027-01-05");
+  await finish("Add milestone");
+  await expect(page.getByRole("list", { name: "Milestones" })).toContainText("Beta");
+});
+
+test("a dialog of a project stays until it is saved, so it closes no other one", async ({
+  solo: { page, workspace },
+}) => {
+  const { id } = await addProject(page, workspace, { summary: "One" });
+  await page.goto(`${workspace}/projects/${id}`);
+  const cases = [
+    { open: "Edit summary", label: "Summary", save: "Save" },
+    { open: "Add milestone", label: "Name", save: "Add milestone" },
+  ];
+  for (const { open, label, save } of cases) {
+    await button(page, open).click();
+    const words = dialog(page).getByLabel(label);
+    await words.fill("Two");
+    // Only the milestone has a day.
+    for (const day of await dialog(page).getByLabel("Day").all()) {
+      await day.fill("2027-01-05");
+    }
+    const saving = await delayAnswer(page, "PATCH", `**/projects/${id}`);
+    await dialog(page).getByRole("button", { name: save, exact: true }).click();
+    await saving.arrived;
+    await page.keyboard.press("Escape");
+    await page.mouse.click(5, 5);
+    await expect(dialog(page).getByRole("button", { name: "Cancel" })).toBeDisabled();
+    await expect(page.getByRole("alertdialog")).toHaveCount(0);
+    await expect(words).toHaveValue("Two");
+    saving.release();
+    await expect(dialog(page)).toHaveCount(0);
+  }
+  await button(page, "Edit name").click();
+  await expect(dialog(page).getByLabel("Name")).toHaveValue("Mobile launch");
+});
+
+test("an issue leads to the other issues once its project is in Trash", async ({
+  team: { mira, ana, workspace },
+}) => {
+  const { id } = await addProject(mira, workspace);
+  const assignment = { projectId: id, milestoneId: null };
+  await addIssue(mira, workspace, { title: "Sign in", assignment });
+  await mira.goto(`${workspace}/projects/${id}/issues?group=priority&layout=board`);
+  await mira.getByRole("link", { name: /Sign in/u }).click();
+  const trail = mira.getByRole("navigation", { name: "breadcrumb" });
+  await expect(trail).toContainText("Mobile launch");
+  const target = { workspaceId: workspaceIn(workspace), projectId: id };
+  await callApi(ana, endpoints.trashProject, target, null);
+  await trail.getByRole("link", { name: "All" }).click();
+  await expect(heading(mira, "All")).toBeVisible();
+  await expect(numbers(mira)).toHaveCount(1);
+  await expect(button(mira, "Group: Priority")).toBeVisible();
+  await expect(button(mira, "Board")).toHaveAttribute("aria-pressed", "true");
 });
 
 test("work inside a project stays in it", async ({ team: { mira, workspace } }) => {

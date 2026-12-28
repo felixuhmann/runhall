@@ -6,6 +6,7 @@ import type {
   ProjectActivity,
   ProjectStatus,
   ProjectSummary,
+  Project,
 } from "@company/shared";
 import { createSerializer, parseAsStringLiteral, useQueryStates } from "nuqs";
 import type { inferParserType } from "nuqs";
@@ -86,9 +87,10 @@ export function describeProjectActivity(line: ProjectActivity): string {
 /** Why a change was not saved. What someone else did instead comes from the newest line about it. */
 export function describeProjectRefusal(
   error: unknown,
-  { property }: ChangeProjectInput,
-  activity: Array<ProjectActivity>,
+  input: ChangeProjectInput,
+  { activity, links }: Pick<Project, "activity" | "links">,
 ): string {
+  const { property } = input;
   const code = codeOf(error);
   if (code === "not_found") {
     return "Someone moved this project to Trash.";
@@ -101,6 +103,15 @@ export function describeProjectRefusal(
   }
   if (code !== "changed_elsewhere") {
     return explain(error);
+  }
+  if (input.property === "link") {
+    const { to } = input;
+    const known = links.find(
+      (link) => link.kind === "web" && to.kind === "web" && link.url === to.url,
+    );
+    return known
+      ? `This address is already linked as “${known.title}”.`
+      : "This changed elsewhere. The link was not added.";
   }
   const line = activity.findLast(
     ({ kind }) => kind === property || (kind === "lead_left" && property === "lead"),

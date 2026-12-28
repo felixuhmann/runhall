@@ -13,6 +13,7 @@ The workspace owner connects model endpoints with their own keys, tests them and
 - `pick` chooses the default model for new agents and help with writing. It stays picked through an edit and ends when its model is removed. Existing agents and threads keep theirs.
 - `budget` limits what one provider may use in a month, in US dollars if all its models report charges and in tokens otherwise. A budget in dollars names the models it leaves out. Without one the card says that nothing limits it.
 - `person-budget` pauses everything that counts for one person, on every provider.
+- `device` offers the models on a person’s own [devices](devices.md) beside these, for Only me threads. They are never the default and are in no list here.
 - `other-provider` lets a thread that is paused for its budget or its model go on with another model.
 - `owner-only` hides all of this from admins and members.
 

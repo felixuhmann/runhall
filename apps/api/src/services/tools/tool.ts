@@ -28,6 +28,8 @@ export interface RunContext {
   serverAccess: ServerAccess;
   signal: AbortSignal;
   readsPictures: boolean;
+  /** Whether the thread runs on a device of its person. */
+  onDevice: boolean;
 }
 
 export interface Call extends RunContext {

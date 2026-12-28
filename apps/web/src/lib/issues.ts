@@ -580,7 +580,7 @@ export function describeActivity(line: IssueEvent, prefix: string, isShort = fal
 
 /** Why an agent cannot start. */
 export const NO_MODEL =
-  "An agent you chose has no model to work with. Pick one in its settings. Nothing was saved.";
+  "An agent you chose has no model to work with. Pick one in its settings, or in its thread if it has one here. Nothing was saved.";
 
 /**
  * Whether a line can say why a change was refused. Of all relations only “duplicate of” can be, after

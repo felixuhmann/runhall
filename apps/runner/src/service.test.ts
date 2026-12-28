@@ -161,11 +161,17 @@ it.each(["macos", "linux"] as const)(
   },
 );
 
+const noOutput = () => ({
+  say: vi.fn<(line: string) => void>(),
+  signal: new AbortController().signal,
+  harnesses: [],
+});
+
 it("goes on with a removal that was ended halfway", async () => {
   const { host, told, folder, name, jobs } = await computer("macos");
   await install(host, folder, vi.fn());
   await rm(resolve(folder, "device.json"));
-  const output = { say: vi.fn<(line: string) => void>(), signal: new AbortController().signal };
+  const output = noOutput();
   expect(await run(host, folder, "a version", output)).toBe(0);
   expect(existsSync(folder)).toBe(false);
   expect(await readdir(jobs)).toEqual([]);
@@ -174,7 +180,7 @@ it("goes on with a removal that was ended halfway", async () => {
 
 it("never takes another folder for a device", async () => {
   const { host } = await computer("linux");
-  const output = { say: vi.fn<(line: string) => void>(), signal: new AbortController().signal };
+  const output = noOutput();
   const foreign = resolve(host.home, "elsewhere/devices", randomUUID());
   await mkdir(foreign, { recursive: true });
   for (const folder of [host.home, host.data, resolve(host.data, "devices"), foreign]) {

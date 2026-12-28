@@ -27,6 +27,7 @@ import { toolRuleRecords } from "./tool-rule-records.ts";
 import { runRecords } from "./run-records.ts";
 import { threadRecords } from "./thread-records.ts";
 import { skillRecords } from "./skill-records.ts";
+import { turnRecords } from "./turn-records.ts";
 import { usageRecords } from "./usage-records.ts";
 import { viewRecords } from "./view-records.ts";
 
@@ -117,6 +118,7 @@ export function workspaceRecords(
     files: fileRecords(tx, workspaceId),
     recordings: recordingRecords(tx, workspaceId, queue),
     devices: deviceRecords(tx, workspaceId),
+    turns: turnRecords(tx, workspaceId),
 
     /**
      * Check access, read the owner's model settings, end work a person can no longer do, or let an

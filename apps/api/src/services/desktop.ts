@@ -1,5 +1,6 @@
 import { driver as driverSchema, status } from "@company/computer";
 import type { Driver } from "@company/computer";
+import { SOCKET_MESSAGE_LIMIT } from "@company/shared";
 import type { Desktop } from "@company/shared";
 import { WebSocket } from "ws";
 import { computerKey } from "../domain/computer.ts";
@@ -271,8 +272,13 @@ export function relay(
   ] as const) {
     from.on("error", close);
     from.on("close", close);
-    from.on("message", (data, binary) => {
-      if (!binary || to.readyState !== WebSocket.OPEN || to.bufferedAmount > 8 * 1024 * 1024) {
+    from.on("message", (data: Buffer, binary) => {
+      if (
+        !binary ||
+        (from === client && data.byteLength > SOCKET_MESSAGE_LIMIT) ||
+        to.readyState !== WebSocket.OPEN ||
+        to.bufferedAmount > 8 * 1024 * 1024
+      ) {
         return close();
       }
       to.send(data, { binary: true });
