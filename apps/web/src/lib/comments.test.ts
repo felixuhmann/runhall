@@ -65,6 +65,10 @@ describe("an address in a comment", () => {
       expect(withLinks(text, here)).toBe(text);
     }
     expect(withAddresses("<issue:x> <person:1>", "forma", here)).toBe("<issue:x> <person:1>");
+    const saved = "Type `<issue:12>` for <issue:12>.\n\n```\n<issue:7>\n```";
+    const typed = `Type \`<issue:12>\` for ${start}/issues/12.\n\n\`\`\`\n<issue:7>\n\`\`\``;
+    expect(withAddresses(saved, "forma", here)).toBe(typed);
+    expect(withLinks(typed, here)).toBe(saved);
   });
 });
 

@@ -128,9 +128,9 @@ export const withLinks = (text: string, here: Here): string =>
     },
   );
 
-/** The same links as addresses, for a box without them. */
+/** The same links as addresses, for a box without them. Code stays as it is here too. */
 export const withAddresses = (text: string, workspaceId: string, { origin }: Here): string =>
-  text.replaceAll(/<((?:issue|page):[^\s<>]+)>/gu, (written, link: string) => {
+  text.replaceAll(/(`+).*?\1|<([^\s<>]+)>/gsu, (written, _, link: string = "") => {
     const [number, pageId] = [linkedIssue(link), linkedPageId(link)];
     return number
       ? origin + issuePath(workspaceId, number)
