@@ -448,6 +448,8 @@ interface For {
   personId: string | null;
   /** The person of an Only me thread. Null for a shared one. */
   privateTo: string | null;
+  /** Whether the thread has this model already. It then keeps one that nobody can see for now. */
+  isKept: boolean;
 }
 
 /**
@@ -458,7 +460,7 @@ export async function openPlace(
   runtime: Runtime,
   { records, workspace }: Pick<Entry, "records" | "workspace">,
   picked: ThreadModel | null,
-  { personId, privateTo }: For,
+  { personId, privateTo, isKept }: For,
 ): Promise<Found<Unusable, ModelInUse | DeviceInUse>> {
   if (!picked) {
     return { refusal: "model_removed" };
@@ -475,7 +477,7 @@ export async function openPlace(
   const known = device?.harnesses.find(({ harness }) => harness === picked.harness);
   const isUnsure =
     known?.state === "signed_out" || (known?.state === "ready" && known.models.length === 0);
-  if (isUnsure && runtime.harnesses.includes(picked.harness)) {
+  if (isKept && isUnsure && runtime.harnesses.includes(picked.harness)) {
     // Its person may have signed in since, or its provider did not list the models. Only the tool itself
     // can find out, and says why if it does not work.
     return { ask: { picked, contextWindow: null } };

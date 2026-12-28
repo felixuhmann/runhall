@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { describe, expect, it, onTestFinished } from "vite-plus/test";
 import { startOpenAi } from "../test/openai.ts";
 import { signInTo } from "./chatgpt-sign-in.ts";
-import { changeLogin, loginFilesIn, signOut, tokenFor } from "./chatgpt.ts";
+import { accountIn, changeLogin, loginFilesIn, signOut, tokenFor } from "./chatgpt.ts";
 import type { ChatGptLogin } from "./chatgpt.ts";
 import { saveDevice } from "./folder.ts";
 import { thisHost } from "./host.ts";
@@ -13,6 +13,11 @@ import { thisHost } from "./host.ts";
 const press = (at: string, button: string, form: Record<string, string> = {}) =>
   fetch(at + button, { method: "POST", body: new URLSearchParams(form) });
 const agree = { background: "yes" };
+/** As a turn that begins now gets its token. */
+const tokenIn = async (folder: string, turn: string) => {
+  const account = await accountIn(folder);
+  return account && tokenFor(folder, turn, account);
+};
 
 async function computer() {
   const api = await startOpenAi(() => ({ text: "Hello" }));
@@ -91,7 +96,7 @@ describe("signing in to ChatGPT", () => {
     });
     const saved = await login();
     expect(saved?.accounts["user-1"]?.consentedAt).toEqual(expect.any(String));
-    expect(await tokenFor(folder, "a turn")).toBe(saved?.tokens?.access);
+    expect(await tokenIn(folder, "a turn")).toBe(saved?.tokens?.access);
     const { mode } = await stat(loginFilesIn(folder)[0] ?? "");
     expect(mode & 0o077).toBe(0);
   });
@@ -105,7 +110,7 @@ describe("signing in to ChatGPT", () => {
     expect(await (await press(at, "sign-out")).text()).toContain("You’re signed out");
     await over;
     expect(api.signIn.revoked).toHaveLength(1);
-    expect(await tokenFor(folder, "a turn")).toBeNull();
+    expect(await tokenIn(folder, "a turn")).toBeNull();
 
     await signIn();
     const [, again] = api.signIn.authorized;
@@ -116,7 +121,7 @@ describe("signing in to ChatGPT", () => {
     await signOut(folder);
     api.signIn.subject = "user-2";
     expect(await signIn()).toContain("another ChatGPT account");
-    expect(await tokenFor(folder, "a turn")).toBeNull();
+    expect(await tokenIn(folder, "a turn")).toBeNull();
     // The box was for the other account.
     expect(await signIn({})).toContain("Runhall needs the box");
     expect(await signIn()).toContain("You’re using your ChatGPT plan");
@@ -148,7 +153,7 @@ describe("signing in to ChatGPT", () => {
     expect(await (await press(other.at, "switch-off")).text()).toContain("switched off");
     await other.over;
     expect(api.signIn.revoked).toHaveLength(2);
-    expect(await tokenFor(folder, "a turn")).toBeNull();
+    expect(await tokenIn(folder, "a turn")).toBeNull();
     expect(await signIn({})).toContain("Runhall needs the box");
     expect(await signIn()).toContain("You’re signed in again");
   });
@@ -165,7 +170,7 @@ describe("signing in to ChatGPT", () => {
     const { api, folder, signIn } = await computer();
     change(api);
     expect(await signIn()).toContain(words);
-    expect(await tokenFor(folder, "a turn")).toBeNull();
+    expect(await tokenIn(folder, "a turn")).toBeNull();
   });
 
   it("asks ChatGPT for the plan again after someone left it out, and then says welcome", async () => {
@@ -184,7 +189,7 @@ describe("signing in to ChatGPT", () => {
     const callback = new URL("/auth/callback?code=x&state=x&client_id=oaiapp_x", at);
     expect((await fetch(callback)).status).toBe(400);
     expect((await fetch(new URL("/", at))).status).toBe(404);
-    expect(await tokenFor(folder, "a turn")).toBeNull();
+    expect(await tokenIn(folder, "a turn")).toBeNull();
   });
 });
 
@@ -192,15 +197,15 @@ describe("the token", () => {
   it("is gone when a renewal comes back without the plan", async () => {
     const { api, folder, signIn } = await computer();
     await signIn();
-    await tokenFor(folder, "a");
+    await tokenIn(folder, "a");
     const { scope } = api.signIn;
     api.signIn.scope = "openid profile offline_access";
-    expect(await tokenFor(folder, "a")).toBeNull();
-    expect(await tokenFor(folder, "b")).toBeNull();
+    expect(await tokenIn(folder, "a")).toBeNull();
+    expect(await tokenIn(folder, "b")).toBeNull();
     api.signIn.scope = scope;
     await signIn();
     expect(api.signIn.authorized.at(-1)?.get("prompt")).toBe("consent");
-    expect(await tokenFor(folder, "c")).toEqual(expect.any(String));
+    expect(await tokenIn(folder, "c")).toEqual(expect.any(String));
   });
 
   it("is renewed once for several turns, near its end or when OpenAI refused it", async () => {
@@ -211,10 +216,10 @@ describe("the token", () => {
     const renewals = () =>
       api.signIn.granted.filter((it) => it.get("grant_type") === "refresh_token").length;
     const turns = ["a", "b", "c", "d"];
-    const first = await Promise.all(turns.map((turn) => tokenFor(folder, turn)));
+    const first = await Promise.all(turns.map((turn) => tokenIn(folder, turn)));
     expect([new Set(first).size, renewals()]).toEqual([1, 1]);
     // Two of them were refused at the same time.
-    const second = await Promise.all([tokenFor(folder, "a"), tokenFor(folder, "b")]);
+    const second = await Promise.all([tokenIn(folder, "a"), tokenIn(folder, "b")]);
     expect(second[0]).not.toBe(first[0]);
     expect([new Set(second).size, renewals()]).toEqual([1, 2]);
   });
@@ -222,13 +227,13 @@ describe("the token", () => {
   it("stays while OpenAI is out of reach, and is gone once it refuses to renew it", async () => {
     const { api, folder, signIn } = await computer();
     await signIn();
-    await tokenFor(folder, "a");
+    await tokenIn(folder, "a");
     api.signIn.refreshError = { status: 503, error: "server_error" };
-    await expect(tokenFor(folder, "a")).rejects.toThrow("503");
-    expect(await tokenFor(folder, "b")).toEqual(expect.any(String));
+    await expect(tokenIn(folder, "a")).rejects.toThrow("503");
+    expect(await tokenIn(folder, "b")).toEqual(expect.any(String));
     api.signIn.refreshError = { status: 400, error: "invalid_grant" };
-    expect(await tokenFor(folder, "b")).toBeNull();
-    expect(await tokenFor(folder, "c")).toBeNull();
+    expect(await tokenIn(folder, "b")).toBeNull();
+    expect(await tokenIn(folder, "c")).toBeNull();
     expect(await readFile(loginFilesIn(folder)[0] ?? "", "latin1")).not.toContain("LEAK-refresh");
   });
 });

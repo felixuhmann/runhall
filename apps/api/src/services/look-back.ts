@@ -96,6 +96,7 @@ async function look({
     const found = await findPlace(runtime, reader, workspaceId, thread.model, {
       personId,
       privateTo: thread.privateTo,
+      isKept: true,
     });
     const last = await inRecords(async (records) => {
       const { runs, skills, toolRules } = records;

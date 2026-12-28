@@ -8,7 +8,7 @@ import type { DeviceHarness, ReadyHarness, TurnBegin } from "@company/shared";
 import { z } from "zod";
 import { startAppServer } from "./app-server.ts";
 import type { Heard } from "./app-server.ts";
-import { isSignedIn, loginFilesIn, tokenFor } from "./chatgpt.ts";
+import { accountIn, loginFilesIn, tokenFor } from "./chatgpt.ts";
 import { changedBy, commandAsks, exactly, itemIn, outcomeOf, toolOf } from "./codex-items.ts";
 import type { Item, OwnItem } from "./codex-items.ts";
 import { keyIn, logIn, programIn, stateOf, threadIn } from "./folder.ts";
@@ -67,7 +67,7 @@ const settingsFor = (
   host: Host,
   program: string,
   device: string,
-  turn: string,
+  account: string,
 ): Record<string, Setting> => ({
   model_provider: "chatgpt_plan",
   "model_providers.chatgpt_plan": {
@@ -82,7 +82,7 @@ const settingsFor = (
     // With 0 it asks a second time only after OpenAI refused the token.
     auth: {
       command: host.node,
-      args: [programIn(device), "token", device, turn],
+      args: [programIn(device), "token", device, randomUUID(), account],
       refresh_interval_ms: 0,
     },
   },
@@ -215,20 +215,30 @@ export function codex(host: Host, device: string): Harness {
     PATH: host.path,
     CODEX_HOME: homeIn(device),
   });
-  /** Ends each turn that runs now. */
-  const running = new Set<(problem: HarnessFailure) => void>();
-  let models: ReadyHarness["models"] = [];
+  /** What ends each turn that runs now, and the account that it uses. */
+  const running = new Map<(problem: HarnessFailure) => void, string>();
+  /** What OpenAI offered last, and to which account. */
+  let listed: { account: string; models: ReadyHarness["models"] } | null = null;
 
   async function report(): Promise<DeviceHarness> {
     const harness = "codex" as const;
     await mkdir(homeIn(device), { recursive: true, mode: 0o700 });
+    const account = await accountIn(device);
+    for (const [end, its] of running) {
+      if (its !== account) {
+        end(refused("signed_out"));
+      }
+    }
     const found = await installed(host, harness, LOWEST_VERSION, { CODEX_HOME: homeIn(device) });
     if (typeof found !== "string") {
       return found;
     }
+    if (!account) {
+      return { state: "signed_out", harness };
+    }
     const asker = randomUUID();
     const ask = async () => {
-      const token = await tokenFor(device, asker);
+      const token = await tokenFor(device, asker, account);
       return (
         token &&
         fetch(host.chatGpt.api + "/models", {
@@ -242,26 +252,38 @@ export function codex(host: Host, device: string): Harness {
       if (answer && answer.status === 401) {
         answer = await ask();
       }
+      if (!answer && (await accountIn(device))) {
+        // Someone signed in with another account meanwhile.
+        return await report();
+      }
       if (!answer || answer.status === 401) {
-        for (const end of running) {
+        for (const end of running.keys()) {
           end(refused("signed_out"));
         }
         return { state: "signed_out", harness };
       }
-      models = offered
-        .parse(await answer.json())
-        .models.filter(({ visibility }) => visibility === "list")
-        .slice(0, 50)
-        .map(({ slug, display_name: title }) => ({ name: slug, title, contextWindow: null }));
+      const { models: all } = offered.parse(await answer.json());
+      listed = {
+        account,
+        models: all
+          .filter(({ visibility }) => visibility === "list")
+          .slice(0, 50)
+          .map(({ slug, display_name: title }) => ({ name: slug, title, contextWindow: null })),
+      };
     } catch {
       // OpenAI is out of reach. What it offered before is still true, as far as anyone knows.
     }
+    if ((await accountIn(device)) !== account) {
+      return report();
+    }
+    const models = listed?.account === account ? listed.models : [];
     return { state: "ready", harness, pays: "plan", plan: null, models };
   }
 
   async function work(begin: TurnBegin, io: TurnIO): Promise<void> {
     const program = await findProgram(host, "codex");
-    if (!program) {
+    const account = await accountIn(device);
+    if (!program || !account) {
       throw refused("signed_out");
     }
     const made = threadIn(device, begin.conversationId);
@@ -290,7 +312,7 @@ export function codex(host: Host, device: string): Harness {
     const real = await realpath(program);
     const server = startAppServer(
       real,
-      Object.entries(settingsFor(host, real, device, randomUUID())).flatMap(([name, value]) => [
+      Object.entries(settingsFor(host, real, device, account)).flatMap(([name, value]) => [
         "-c",
         `${name}=${toml(value)}`,
       ]),
@@ -351,6 +373,7 @@ export function codex(host: Host, device: string): Harness {
       const { callId, tool, arguments: input } = toolAsks.parse(heard.params);
       send(call, callId, tool, maskedInput(input));
       const found = outputText(await io.result(callId));
+      await checkSignIn();
       server.reply(idOf(heard), {
         contentItems: [{ type: "inputText", text: found }],
         success: true,
@@ -371,6 +394,7 @@ export function codex(host: Host, device: string): Harness {
       send(call, callId, MAC, JSON.stringify(macCallOf(tool, input, host.platform)));
       if (heard) {
         const isAllowed = await mayRun(its, asks, tool, input);
+        await checkSignIn();
         if (isAllowed && (isOver || ending.isOver())) {
           io.did({
             callId,
@@ -432,6 +456,7 @@ export function codex(host: Host, device: string): Harness {
       }
       const about = `${tool} ${JSON.stringify(input).slice(0, 300)}`;
       const note = `Note from Runhall, not from a person, about your call ${about}\n${no}`;
+      await checkSignIn();
       await server
         .request("turn/steer", {
           threadId,
@@ -440,6 +465,16 @@ export function codex(host: Host, device: string): Harness {
         })
         .catch(() => undefined);
       return false;
+    }
+
+    /**
+     * Comes before all that Codex gets, because it then asks OpenAI. Ends the turn when its account is
+     * not signed in here any more or may not be used in the background. Codex then hears nothing.
+     */
+    async function checkSignIn() {
+      if ((await accountIn(device)) !== account) {
+        stop(refused("signed_out"));
+      }
     }
 
     function hear(heard: Heard) {
@@ -461,10 +496,15 @@ export function codex(host: Host, device: string): Harness {
         if (isFirst && /^item\/(?:tool\/call|\w+\/requestApproval)$/u.test(method)) {
           call.hasAsked = true;
           call.asks.resolve(heard);
-        } else if (method.endsWith("/requestApproval") && call) {
-          server.reply(id, { decision: "decline" });
         } else {
-          server.refuse(id);
+          const isApproval = method.endsWith("/requestApproval") && call;
+          checkSignIn().then(() => {
+            if (isApproval) {
+              server.reply(id, { decision: "decline" });
+            } else {
+              server.refuse(id);
+            }
+          }, over.reject);
         }
         return;
       }
@@ -545,7 +585,7 @@ export function codex(host: Host, device: string): Harness {
       over.reject(problem);
       void ending.stop();
     };
-    running.add(stop);
+    running.set(stop, account);
 
     try {
       const last = await Promise.race([converse(), over.promise.then(() => over.promise)]);
@@ -570,7 +610,7 @@ export function codex(host: Host, device: string): Harness {
         if (text) {
           io.step({ text: masked(text), calls: [], tokens, isLast: false, session: null });
         }
-        if (!(await isSignedIn(device))) {
+        if ((await accountIn(device)) !== account) {
           throw refused("signed_out");
         }
       }
@@ -628,6 +668,7 @@ export function codex(host: Host, device: string): Harness {
       const news = asText(prompt.slice(forked ? (resume?.from ?? 0) : 0));
       // A thread that goes on keeps its first instructions, with the time of that turn.
       const now = forked ? clockIn(instructions) : [];
+      await checkSignIn();
       const turn = await server.request("turn/start", {
         threadId,
         input: [{ type: "text", text: [...now, news].join("\n\n") }],

@@ -207,6 +207,7 @@ export async function ask(
     // A thread that opens with words for a teammate keeps this model and asks it nothing.
     personId: mention?.kind === "person" ? null : actor.id,
     privateTo: shared ? null : actor.id,
+    isKept: false,
   });
   await database.queue.ready();
   return enter(database, { ...request, lock: "shared" }, async (entry) => {
@@ -293,7 +294,9 @@ async function checkAllowed(
     throw new Problem("model_removed");
   }
   const privateTo = thread?.privateTo ?? null;
-  const found = await openPlace(runtime, { records, workspace }, picked, { personId, privateTo });
+  const isKept = current ? modelKey(current) === modelKey(picked) : false;
+  const whose = { personId, privateTo };
+  const found = await openPlace(runtime, { records, workspace }, picked, { ...whose, isKept });
   if ("refusal" in found) {
     const { refusal } = found;
     // A paused thread goes on once when the budget of its person is what stops it now, or no longer.
@@ -306,14 +309,14 @@ async function checkAllowed(
       throw refuse(refusal);
     }
   }
-  if (current && modelKey(current) === modelKey(picked)) {
+  if (isKept) {
     return null;
   }
   const leaves = isOnDevice(current) && !isOnDevice(picked);
   const isWithdrawn =
     isOnDevice(current) &&
     "refusal" in
-      (await openPlace(runtime, { records, workspace }, current, { personId, privateTo }));
+      (await openPlace(runtime, { records, workspace }, current, { ...whose, isKept: true }));
   const isBack = isNext && isOnDevice(picked) && (await runs.hasLeftDevice(conversationId));
   const mayChange = leaves
     ? isNext && isWithdrawn
@@ -512,6 +515,7 @@ export async function sendOnIssue(
   const found = await openPlace(runtime, entry, model, {
     personId: actor.id,
     privateTo: isShared ? null : actor.id,
+    isKept: false,
   });
   if ("refusal" in found) {
     throw refuse(found.refusal);
@@ -694,7 +698,11 @@ export async function continueOnCompany(
     }
     const { forId, requestId, agentVersion: version } = run;
     const { privateTo, device } = thread;
-    const found = await openPlace(runtime, entry, model, { personId: forId, privateTo });
+    const found = await openPlace(runtime, entry, model, {
+      personId: forId,
+      privateTo,
+      isKept: false,
+    });
     if ("refusal" in found) {
       throw refuse(found.refusal);
     }

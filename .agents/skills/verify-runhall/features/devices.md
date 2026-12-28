@@ -20,7 +20,7 @@ A person connects their own computer to a workspace with a command, a link and a
 - `last` starts the next Only me thread with this agent on the same model.
 - `free` adds nothing to Spending.
 - `claude` says under each device who pays for Claude Code there: a plan, an API key or a cloud account. It also says when Claude Code is missing, too old or not signed in.
-- `codex` says under each device whether Codex uses the ChatGPT plan, and shows the command that signs in or out. It also says when Codex is missing or too old, and when OpenAI did not say which models there are. Its threads keep their model then.
+- `codex` says under each device whether Codex uses the ChatGPT plan, and shows the command that signs in or out. It also says when Codex is missing or too old, and when OpenAI did not say which models there are. Its threads keep their model then, and a new one cannot start with it.
 - `chatgpt` signs in on a page of the computer itself, with a box for work in the background, and offers to sign out there. A second sign-in of the same account shows that the consent is on, with `Switch it off`, and has no box and no second welcome.
 - `usage` names the ChatGPT plan by the picker while a thread uses Codex, and links to ChatGPT’s page about usage. A pause of the plan has the same link before **Continue**.
 - `mac` asks with a card before Claude Code or Codex changes something on the computer or reads outside the folder of the thread. Allow counts once, for exactly that call in the same folder. The card names the folder when it is another one.

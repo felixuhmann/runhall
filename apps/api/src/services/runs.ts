@@ -225,6 +225,7 @@ async function nextRequest(work: Work): Promise<boolean> {
     : await findPlace(runtime, reader, workspaceId, thread.model, {
         personId: agent.forId,
         privateTo: thread.privateTo,
+        isKept: true,
       });
   if ("refusal" in found) {
     return pause(work, found.refusal);

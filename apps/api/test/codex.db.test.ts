@@ -74,6 +74,9 @@ describe.concurrent("Codex", { timeout: 120_000 }, () => {
     await untilAnswer(it, waiting, "Two.");
     const { devices } = await mira.ask(endpoints.modelChoices, { workspaceId }, null);
     expect(devices).toMatchObject([{ harnesses: [{ harness: "codex", models: [] }] }]);
+    // A new thread needs one that is offered now.
+    const { target: next } = await it.newThread();
+    await expect(it.ask(next)).rejects.toThrow("model_removed");
     await say(mira, quiet, "And now?");
     await untilAnswer(it, quiet, "Three.");
     // OpenAI itself says what is wrong.

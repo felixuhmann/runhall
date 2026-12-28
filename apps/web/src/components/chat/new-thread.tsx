@@ -8,7 +8,7 @@ import { useNavigate } from "react-router";
 import { AudiencePicker } from "@/components/chat/audience";
 import { ChatGptPlan } from "@/components/chat-gpt";
 import { Chat } from "@/components/chat/chat";
-import { isCodex, ModelPicker, sourcesOf, stillOffered } from "@/components/chat/model-picker";
+import { isCodex, ModelPicker, offeredNow, sourcesOf } from "@/components/chat/model-picker";
 import { NoModels, SendFailed } from "@/components/chat/send-failed";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useShell } from "@/hooks/use-shell";
@@ -43,8 +43,10 @@ export function NewThread({
   const sources = choices.data && sourcesOf(choices.data, shared);
   // One that was picked on a device stays behind when the thread becomes a shared one.
   const kept = shared && picked && "deviceId" in picked ? null : picked;
-  const lastPicked = shared ? null : stillOffered(sources, agent.lastPicked);
-  const model = kept ?? lastPicked ?? agent.yours?.model ?? null;
+  const lastPicked = shared ? null : offeredNow(sources, agent.lastPicked);
+  const own = agent.yours?.model ?? null;
+  // One that is gone since does not become that of the agent by itself, because the workspace pays it.
+  const model = kept ? offeredNow(sources, kept) : (lastPicked ?? own);
   const ask = useMutation({
     mutationFn: (input: AskInput) =>
       call(endpoints.ask, { workspaceId: workspace.id, conversationId }, input),
@@ -94,7 +96,9 @@ export function NewThread({
           <Alert>
             <TriangleAlert />
             <AlertDescription className="wrap-anywhere">
-              {sources.length > 0 ? (
+              {kept && own ? (
+                "The model that you picked is not offered now. Pick one for this thread."
+              ) : sources.length > 0 ? (
                 `${agent.name} has no model of its own. Pick one for this thread.${agent.canEdit ? " Its settings hold the one for every new thread." : ""}`
               ) : (
                 <NoModels />
@@ -106,9 +110,17 @@ export function NewThread({
         ) : null
       }
       isPublic={isPublic}
-      send={({ text: question, ...words }) =>
-        ask.mutateAsync({ ...words, agentId, shared, question, ...(model && { model }) })
-      }
+      send={({ text: question, ...words }) => {
+        // The API refuses one that is gone. Without any it would take that of the agent.
+        const asked = model ?? kept;
+        return ask.mutateAsync({
+          ...words,
+          agentId,
+          shared,
+          question,
+          ...(asked && { model: asked }),
+        });
+      }}
     />
   );
 }

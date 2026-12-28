@@ -122,7 +122,7 @@ const problems: Record<Exclude<ProblemCode, BudgetUsedUp["kind"]>, string> = {
   connections_full: `This workspace has ${CONNECTION_LIMIT} model connections. Remove one first.`,
   models_full: `This connection has ${MODEL_LIMIT} models. Remove one first.`,
   no_model: "There is no default model yet. The owner of the workspace can choose one in Models.",
-  model_removed: "This model was removed. Pick another one.",
+  model_removed: "This model is not offered now. Pick another one.",
   device_in_shared: "Devices work only in Only me threads.",
   server_unavailable:
     "Could not reach this MCP server or read its tools. Check the address or try again later.",

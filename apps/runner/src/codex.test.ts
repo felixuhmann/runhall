@@ -8,12 +8,19 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { BEATS, beatsIn, codexDesk, command, heard, patch, script } from "../test/desk.ts";
 import type { Verdict } from "../test/desk.ts";
 import type { OpenAiAnswer } from "../test/openai.ts";
-import { loginFilesIn, signOut } from "./chatgpt.ts";
+import { signedIn } from "../test/codex.ts";
+import { changeLogin, loginFilesIn, signOut } from "./chatgpt.ts";
 import { programIn } from "./folder.ts";
 
 // The real Codex against a stand-in for OpenAI. What is the same as with Claude Code is in
 // harnesses.test.ts.
 const allow = () => "allow" as const;
+/** The consent goes first when someone switches it off. */
+const switchedOff = (home: string) =>
+  changeLogin(home, (now) => {
+    const next = now && { ...now, accounts: { "user-1": { consentedAt: null } } };
+    return Promise.resolve({ next, result: undefined });
+  });
 const search = (query: string) => `tools.search_pages(${JSON.stringify({ query })})`;
 
 describe("what Codex is here", { timeout: 30_000 }, () => {
@@ -43,6 +50,23 @@ describe("what Codex is here", { timeout: 30_000 }, () => {
     }
     api.list.status = 200;
     expect(await harness.report()).toMatchObject({ models: [{ name: "gpt-6.2-sol" }] });
+  });
+
+  it("offers no list of another account, and keeps its own while OpenAI does not answer", async () => {
+    const { harness, api, home } = await codexDesk([]);
+    const listed = { state: "ready", models: [{ name: "gpt-6.2-sol" }] };
+    expect(await harness.report()).toMatchObject(listed);
+    api.list.status = 503;
+    expect(await harness.report()).toMatchObject(listed);
+    await signedIn(home, api, "user-2");
+    expect(await harness.report()).toMatchObject({ state: "ready", models: [] });
+    // Someone signs in while OpenAI still answers for the account before.
+    api.list.status = 200;
+    api.list.until = async () => {
+      await signedIn(home, api, "user-3");
+      api.list.status = 503;
+    };
+    expect(await harness.report()).toMatchObject({ state: "ready", models: [] });
   });
 
   it("says when it is not there or too old", async () => {
@@ -464,6 +488,59 @@ describe("the end of a turn", { timeout: 30_000 }, () => {
       isOver: false,
     });
     answer.resolve({ type: "text", value: "Found" });
+    expect(await outcome).toMatchObject({ kind: "refused", reason: "signed_out" });
+    expect(api.asked).toHaveLength(1);
+  });
+
+  it.each([
+    ["signed out", async (home: string) => void (await signOut(home))],
+    ["switched it off", switchedOff],
+    [
+      "signed in with another account",
+      (home: string, api: Parameters<typeof signedIn>[1]) => signedIn(home, api, "user-2"),
+    ],
+  ])("hands Codex nothing once someone %s, before the runner notices", async (_, leave) => {
+    const isFound = Promise.withResolvers<{ type: "text"; value: string }>();
+    const touch = command("touch made", { writes: ["."] });
+    const signedOut = { kind: "refused", reason: "signed_out", resetsAt: null };
+
+    const ours = await codexDesk([{ code: script(search("a")) }], { found: () => isFound.promise });
+    const waits = ours.turn();
+    await vi.waitFor(() => expect(waits.steps()).toHaveLength(1), { timeout: 15_000 });
+    await leave(ours.home, ours.api);
+    isFound.resolve({ type: "text", value: "Found" });
+    expect(await waits.outcome).toEqual({ ...signedOut, isOver: true });
+    expect(waits.said.at(-1)).toEqual({ ...signedOut, isOver: false });
+    expect(ours.api.asked).toHaveLength(1);
+
+    for (const verdict of ["allow", "deny"] as const) {
+      const isDecided = Promise.withResolvers<Verdict>();
+      const own = await codexDesk([{ code: script(touch) }], { verdict: () => isDecided.promise });
+      const asks = own.turn();
+      await vi.waitFor(() => expect(heard(asks.said)).toContain("asks"), { timeout: 15_000 });
+      await leave(own.home, own.api);
+      isDecided.resolve(verdict);
+      expect(await asks.outcome).toEqual({ ...signedOut, isOver: true });
+      expect(heard(asks.said)).toEqual([
+        "calls mac",
+        "asks",
+        ...(verdict === "allow" ? ["not_run"] : []),
+      ]);
+      expect(existsSync(resolve(own.folder, "made"))).toBe(false);
+      expect(own.api.asked).toHaveLength(1);
+    }
+  });
+
+  it("gives Codex no token of another account", async () => {
+    const { turn, api, home } = await codexDesk(() => {
+      if (api.asked.length > 1) {
+        return { text: "Done" };
+      }
+      // Codex goes on after its own command without a word from here.
+      api.access.clear();
+      return { code: script(command("sleep 1")), until: signedIn(home, api, "user-2") };
+    });
+    const { outcome } = turn();
     expect(await outcome).toMatchObject({ kind: "refused", reason: "signed_out" });
     expect(api.asked).toHaveLength(1);
   });

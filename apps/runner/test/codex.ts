@@ -65,15 +65,16 @@ export async function installRunner(device: string) {
 export const signedIn = (
   device: string,
   { url, grant }: Pick<Awaited<ReturnType<typeof startOpenAi>>, "url" | "grant">,
+  subject = "user-1",
 ) =>
   changeLogin(device, () =>
     Promise.resolve({
       next: {
         hostId: "urn:uuid:test",
         auth: url,
-        client: { id: "oaiapp_test", subject: "user-1" },
+        client: { id: "oaiapp_test", subject },
         idToken: null,
-        accounts: { "user-1": { consentedAt: new Date().toISOString() } },
+        accounts: { [subject]: { consentedAt: new Date().toISOString() } },
         isPlanOff: false,
         tokens: tokensOf(grant("oaiapp_test", null)),
       },

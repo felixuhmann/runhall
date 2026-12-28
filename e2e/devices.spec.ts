@@ -656,6 +656,24 @@ test("a thread of one's own thinks on one's own computer", async ({
   await expect(page.getByTitle("steps-2", { exact: true })).toBeVisible();
   await expect(page.getByText("The model of this thread was removed.")).toHaveCount(0);
 
+  // A new thread needs one that is offered now. This one was picked in the last thread.
+  await page.goto(`${workspace}/agents/${agentId}`);
+  await page.getByRole("button", { name: "Who sees this thread: Shared" }).click();
+  await page.getByRole("menuitemradio", { name: /^Only me/u }).click();
+  await expect(page.getByRole("button", { name: "Pick a model" })).toBeVisible();
+  // And this one just before the list was gone.
+  await offer("steps-2");
+  await page.getByRole("button", { name: "Pick a model" }).click();
+  await page.getByRole("option", { name: "steps-2", exact: true }).click();
+  await offer(null);
+  await page.getByRole("button", { name: "Model: steps-2" }).click();
+  await expect(page.getByRole("button", { name: "Pick a model" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  // The API hears what was picked and decides. Without it, the workspace would pay for the agent's own.
+  const asked = page.waitForRequest((it) => it.url().includes("/conversations/"));
+  await send(page, "Look again");
+  expect((await asked).postDataJSON()).toMatchObject({ model: { model: "steps-2" } });
+
   // As if OpenAI had not listed its models yet.
   await offer(null, "codex");
   await page.goto(`${workspace}/agents/${agentId}`);

@@ -76,20 +76,25 @@ const sourceIdOf = ({ deviceId, harness }: Omit<DeviceModel, "model">) => `${dev
 const has = ({ models }: ModelSource, value: ThreadModel) =>
   models.some((model) => modelKey(model) === modelKey(value));
 
-/** Null for one that its device does not offer any more. Without a list, nobody knows that. */
+/** Null for one that its device does not offer now. */
+export const offeredNow = (
+  sources: Array<ModelSource> | undefined,
+  value: ThreadModel | null,
+): ThreadModel | null =>
+  value && "deviceId" in value && sources && !sources.some((source) => has(source, value))
+    ? null
+    : value;
+
+/** The same for the model of a thread. Without a list nobody knows, so the thread keeps it. */
 export const stillOffered = (
   sources: Array<ModelSource> | undefined,
   value: ThreadModel | null,
 ): ThreadModel | null =>
   value &&
   "deviceId" in value &&
-  sources &&
-  !sources.some(
-    (source) =>
-      has(source, value) || (source.id === sourceIdOf(value) && source.models.length === 0),
-  )
-    ? null
-    : value;
+  sources?.some(({ id, models }) => id === sourceIdOf(value) && models.length === 0)
+    ? value
+    : offeredNow(sources, value);
 
 /** The model, with its source when there are several, because two can offer the same one. */
 function nameOf(sources: Array<ModelSource>, value: ThreadModel) {

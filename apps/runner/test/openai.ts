@@ -67,7 +67,7 @@ export async function startOpenAi(
     revoked: [] as Array<URLSearchParams>,
   };
   /** What the list of models answers. A test changes it. */
-  const list = { status: 200 };
+  const list = { status: 200, until: () => Promise.resolve() };
   /** The tokens that work now. */
   const access = new Set<string>();
   const refresh = new Set<string>();
@@ -261,6 +261,7 @@ export async function startOpenAi(
         json(res, list.status, { error: { code: "no", message: "No" } });
       } else if (at.pathname === "/v1/models") {
         // Codex takes its own list, because this one says too little for it.
+        await list.until();
         json(res, 200, { models: at.searchParams.has("client_version") ? [] : MODELS });
       } else if (at.pathname === "/v1/responses") {
         await respond(req, res, token);

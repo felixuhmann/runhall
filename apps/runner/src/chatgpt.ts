@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { open } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -115,9 +116,18 @@ export async function changeLogin<T>(
   }
 }
 
-export const isSignedIn = async (folder: string): Promise<boolean> =>
-  hasLogin(folder) &&
-  changeLogin(folder, (now) => Promise.resolve({ next: now, result: Boolean(now?.tokens) }));
+/** Whose plan this may use, also in the background. It says nothing about the person. */
+const accountOf = (now: ChatGptLogin | null) => {
+  const subject = now?.tokens && now.client?.subject;
+  return subject && now.accounts[subject]?.consentedAt
+    ? createHash("sha256").update(subject).digest("hex").slice(0, 16)
+    : null;
+};
+/** The account that is signed in now, or null. Waits for a sign-out that has begun. */
+export const accountIn = async (folder: string): Promise<string | null> =>
+  hasLogin(folder)
+    ? changeLogin(folder, (now) => Promise.resolve({ next: now, result: accountOf(now) }))
+    : null;
 
 export const post = (url: string, form: Record<string, string>) =>
   fetch(url, {
@@ -133,17 +143,21 @@ const isRefused = ({ status }: Response) =>
   status >= 400 && status < 500 && status !== 408 && status !== 429;
 
 /**
- * An access token for a turn, or null when nobody is signed in. The first call of a turn gets the one
+ * An access token for a turn, or null when its account is not signed in any more. The first call of a turn gets the one
  * that is there. A second one says that OpenAI refused it, so it gets another. Throws when OpenAI
  * cannot be reached.
  */
-export async function tokenFor(folder: string, turn: string): Promise<string | null> {
+export async function tokenFor(
+  folder: string,
+  turn: string,
+  account: string,
+): Promise<string | null> {
   if (!hasLogin(folder)) {
     return null;
   }
   return changeLogin(folder, async (now) => {
     const had = now?.tokens;
-    if (!now?.client || !had) {
+    if (!now?.client || !had || accountOf(now) !== account) {
       return { next: now, result: null };
     }
     if (!had.givenTo.includes(turn) && had.expiresAt - Date.now() > SPARE_MS) {

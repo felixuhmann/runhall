@@ -28,13 +28,13 @@ async function main(): Promise<number> {
     allowPositionals: true,
     options: { name: { type: "string" }, foreground: { type: "boolean", default: false } },
   });
-  const [command = "", target, turn] = positionals;
+  const [command = "", target, turn, account] = positionals;
   if (!target || !["connect", "run", "chatgpt", "token"].includes(command)) {
     throw new Error("Use the command from Your devices in Runhall.");
   }
   // Codex runs this. It keeps what is printed to itself.
   if (command === "token") {
-    const token = turn && (await tokenFor(target, turn));
+    const token = turn && account && (await tokenFor(target, turn, account));
     if (token) {
       say(token);
     }
