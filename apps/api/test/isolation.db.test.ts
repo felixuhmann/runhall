@@ -94,6 +94,28 @@ const newProject = () => ({
 
 const newUpdate = () => ({ id: randomUUID(), health: "at_risk" as const, body: "Taken" });
 
+const newCompany = () => ({
+  id: randomUUID(),
+  name: "Salaries",
+  website: null,
+  about: null,
+  relationship: "prospect" as const,
+  ownerId: null,
+  labelIds: [],
+});
+
+const newContact = () => ({
+  id: randomUUID(),
+  name: "Salaries",
+  role: null,
+  company: { kind: "none" as const },
+  emails: [],
+  phone: null,
+  link: null,
+  ownerId: null,
+  doNotContact: false,
+});
+
 /** Valid input for each endpoint that takes any. An endpoint missing here fails its test. */
 const mail = {
   name: "Mail",
@@ -158,6 +180,10 @@ const inputs = (
     ["createObjective", newProject()],
     ["changeObjective", { property: "name", from: "Salaries", to: "Taken" }],
     ["postObjectiveUpdate", newUpdate()],
+    ["createCompany", newCompany()],
+    ["changeCompany", { property: "name", from: "Salaries", to: "Taken" }],
+    ["createContact", newContact()],
+    ["changeContact", { property: "name", from: "Salaries", to: "Taken" }],
     ["createComment", { id: randomUUID(), parentId: null, body: "Taken" }],
     ["editComment", { body: "Taken" }],
     ["followIssue", { following: false }],
@@ -283,6 +309,9 @@ async function world() {
     { workspaceId },
     newProject(),
   );
+  const [company, contact] = [newCompany(), newContact()];
+  await owner.ask(endpoints.createCompany, { workspaceId }, company);
+  await owner.ask(endpoints.createContact, { workspaceId }, contact);
   const commentId = randomUUID();
   const comment = { id: commentId, parentId: null, body: "Paid?" };
   await owner.ask(endpoints.createComment, { workspaceId, number: "1" }, comment);
@@ -529,6 +558,8 @@ async function world() {
     viewId: view.id,
     projectId: project.id,
     objectiveId,
+    companyId: company.id,
+    contactId: contact.id,
     commentId,
   };
 }
@@ -669,6 +700,8 @@ const anyParams = {
   viewId: randomUUID(),
   projectId: randomUUID(),
   objectiveId: randomUUID(),
+  companyId: randomUUID(),
+  contactId: randomUUID(),
   commentId: randomUUID(),
   deviceId: randomUUID(),
 };
