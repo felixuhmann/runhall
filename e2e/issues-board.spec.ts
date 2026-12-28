@@ -83,6 +83,7 @@ test("a filter survives the board and a reload", async ({ team: { mira, ana, wor
     assigneeId: me,
     status: "done",
     labelIds: [bug],
+    assignment: null,
   });
   await addIssue(mira, workspace, { title: "Three", priority: "high", assigneeId: other });
   await addIssue(mira, workspace, { title: "Four", priority: "low", assigneeId: me });

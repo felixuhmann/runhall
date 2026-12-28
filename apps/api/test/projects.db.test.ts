@@ -3,7 +3,10 @@ import { inScope } from "@company/db";
 import type { Transaction } from "@company/db";
 import { endpoints } from "@company/shared";
 import type {
+  Assignment,
+  ChangeIssueInput,
   ChangeProjectInput,
+  CreateIssueInput,
   CreateProjectInput,
   MilestoneInput,
   ProjectActivity,
@@ -451,6 +454,234 @@ const lead = (workspaceId: string, id: string) =>
 
 const removal = (workspaceId: string) =>
   ana.call(endpoints.removeMember, { workspaceId, userId: sam.id }, null);
+
+const addIssue = (author: Person, workspaceId: string, input: Partial<CreateIssueInput> = {}) =>
+  author.ask(endpoints.createIssue, { workspaceId }, issueDraft(input));
+const issueDraft = (input: Partial<CreateIssueInput>): CreateIssueInput => ({
+  id: randomUUID(),
+  title: "Invoice",
+  body: "",
+  status: "todo",
+  priority: "none",
+  assigneeId: null,
+  dueOn: null,
+  parent: null,
+  labelIds: [],
+  assignment: null,
+  ...input,
+});
+const readIssue = (reader: Person, workspaceId: string, number: number) =>
+  reader.ask(endpoints.issue, { workspaceId, number: String(number) }, null);
+const changeIssue = (
+  editor: Person,
+  workspaceId: string,
+  number: number,
+  input: ChangeIssueInput,
+) => editor.call(endpoints.changeIssue, { workspaceId, number: String(number) }, input);
+const move = (
+  from: Assignment,
+  to: Assignment,
+): Extract<ChangeIssueInput, { property: "project" }> => ({ property: "project", from, to });
+const within = (projectId: string, milestoneId: string | null = null) => ({
+  projectId,
+  milestoneId,
+});
+const listIssues = (reader: Person, workspaceId: string, since: string | null = null) =>
+  reader.ask(endpoints.issues, { workspaceId }, { since });
+/** A project with one milestone for each name, a week apart. */
+async function planned(workspaceId: string, name: string, ...names: Array<string>) {
+  const { id } = await add(ana, workspaceId, { name });
+  const milestones: Array<{ id: string; name: string }> = [];
+  for (const [index, each] of names.entries()) {
+    const input = milestone(null, { name: each, dueOn: `2027-01-0${index + 1}` });
+    await change(ana, workspaceId, id, input);
+    milestones.push({ id: input.id, name: each });
+  }
+  return { project: { id, name }, milestones };
+}
+
+describe("an issue in a project", () => {
+  it("counts for the project and its milestone, and closes neither", async () => {
+    const workspaceId = await team();
+    const { project, milestones } = await planned(workspaceId, "Mobile", "Beta", "Launch", "Later");
+    const [beta, launch] = milestones.map(({ id }) => within(project.id, id));
+    await change(ana, workspaceId, project.id, status("backlog", "in_progress"));
+    const first = await addIssue(ana, workspaceId, { assignment: beta! });
+    for (const input of [
+      { assignment: beta!, status: "canceled" },
+      { assignment: launch!, status: "in_review" },
+      { assignment: launch!, status: "duplicate" },
+    ] as const) {
+      await addIssue(ana, workspaceId, input);
+    }
+    await addIssue(ana, workspaceId);
+    const counted = { issueCount: 4, progress: { done: 0, of: 2 }, milestones: { done: 0, of: 3 } };
+    await expect(read(sam, workspaceId, project.id)).resolves.toMatchObject(counted);
+
+    const close = { property: "status", from: "todo", to: "done" } as const;
+    await changeIssue(ana, workspaceId, first.number, close);
+    const after = { ...counted, progress: { done: 1, of: 2 }, milestones: { done: 1, of: 3 } };
+    const now = await read(sam, workspaceId, project.id);
+    expect(now).toMatchObject({ ...after, status: "in_progress" });
+    expect(now.milestoneDetails).toMatchObject([
+      { name: "Beta", progress: { done: 1, of: 1 }, isDone: true },
+      { name: "Launch", progress: { done: 0, of: 1 }, isDone: false },
+      { name: "Later", progress: { done: 0, of: 0 }, isDone: false },
+    ]);
+    await expect(list(sam, workspaceId)).resolves.toMatchObject([after]);
+
+    await ana.ask(endpoints.trashIssue, { workspaceId, number: String(first.number) }, null);
+    await expect(read(ana, workspaceId, project.id)).resolves.toMatchObject({
+      issueCount: 3,
+      progress: { done: 0, of: 1 },
+      milestones: { done: 1, of: 3 },
+    });
+  });
+
+  it("says where it went, and loses its milestone in another project", async () => {
+    const workspaceId = await team();
+    const mobile = await planned(workspaceId, "Mobile", "Beta");
+    const web = await planned(workspaceId, "Web", "Relaunch");
+    const [beta] = mobile.milestones;
+    const [relaunch] = web.milestones;
+    const { number } = await addIssue(ana, workspaceId);
+    const steps = [null, within(mobile.project.id, beta!.id), within(web.project.id), null];
+    for (const [index, to] of steps.slice(1).entries()) {
+      const input = move(steps[index]!, to);
+      expect((await changeIssue(ana, workspaceId, number, input)).status).toBe(200);
+      expect((await changeIssue(ana, workspaceId, number, input)).status).toBe(200);
+    }
+    const { activity, assignment } = await readIssue(sam, workspaceId, number);
+    expect(assignment).toBeNull();
+    const inMobile = { project: mobile.project, milestone: beta };
+    const inWeb = { project: web.project, milestone: null };
+    expect(activity.slice(1)).toMatchObject([
+      { kind: "project", from: null, to: inMobile },
+      { kind: "project", from: inMobile, to: inWeb },
+      { kind: "project", from: inWeb, to: null },
+    ]);
+
+    const invalid = problem(400, "invalid");
+    for (const to of [
+      within(randomUUID()),
+      within(mobile.project.id, relaunch!.id),
+      within(mobile.project.id, randomUUID()),
+    ]) {
+      await expect(outcome(changeIssue(ana, workspaceId, number, move(null, to)))).resolves.toEqual(
+        invalid,
+      );
+      await expect(
+        outcome(ana.call(endpoints.createIssue, { workspaceId }, issueDraft({ assignment: to }))),
+      ).resolves.toEqual(invalid);
+    }
+  });
+
+  it("refuses a move of someone who saw another milestone, and keeps its place", async () => {
+    const workspaceId = await team();
+    const { project, milestones } = await planned(workspaceId, "Mobile", "Beta");
+    const { project: web } = await planned(workspaceId, "Web");
+    const { number } = await addIssue(ana, workspaceId, { assignment: within(project.id) });
+    const seen = within(project.id);
+    const beta = within(project.id, milestones[0]!.id);
+    await changeIssue(sam, workspaceId, number, move(seen, beta));
+    const drop = {
+      property: "position",
+      to: "5",
+      change: move(seen, within(web.id)),
+    } as const;
+    await expect(outcome(changeIssue(ana, workspaceId, number, drop))).resolves.toEqual(refused);
+    await expect(readIssue(ana, workspaceId, number)).resolves.toMatchObject({
+      assignment: beta,
+      position: null,
+    });
+    await changeIssue(ana, workspaceId, number, { ...drop, change: move(beta, within(web.id)) });
+    await expect(readIssue(ana, workspaceId, number)).resolves.toMatchObject({
+      assignment: within(web.id),
+      position: "5",
+    });
+    await expect(outcome(changeIssue(sam, workspaceId, number, move(seen, beta)))).resolves.toEqual(
+      refused,
+    );
+  });
+
+  it.each([
+    ["the issue", [200, 200]],
+    ["the deletion", [400, 200]],
+  ])("loses a milestone that someone deletes, by who came first: %s", async (first, statuses) => {
+    const workspaceId = await team();
+    const { project, milestones } = await planned(workspaceId, "Mobile", "Beta");
+    const beta = milestones[0]!;
+    const { number } = await addIssue(ana, workspaceId);
+    const assigning = () =>
+      changeIssue(ana, workspaceId, number, move(null, within(project.id, beta.id)));
+    const seen = { name: "Beta", dueOn: "2027-01-01" };
+    const deleting = () => change(sam, workspaceId, project.id, milestone(seen, null, beta.id));
+    const isIn = first === "the issue";
+    const { waiting } = await holdWorkspace(workspaceId, async (tx) => {
+      const one = isIn ? assigning() : deleting();
+      await untilBlocked(tx, 1);
+      const other = isIn ? deleting() : assigning();
+      await untilBlocked(tx, 2);
+      return { waiting: Promise.all(isIn ? [one, other] : [other, one]) };
+    });
+    expect((await waiting).map((response) => response.status)).toEqual(statuses);
+    const { assignment, activity } = await readIssue(ana, workspaceId, number);
+    expect(assignment).toEqual(isIn ? within(project.id) : null);
+    expect(activity.slice(2)).toMatchObject(
+      isIn
+        ? [
+            {
+              by: { name: "Sam" },
+              kind: "project",
+              from: { project, milestone: beta },
+              to: { project, milestone: null },
+            },
+          ]
+        : [],
+    );
+  });
+
+  it("comes back as it was with its project, whatever else changed meanwhile", async () => {
+    const workspaceId = await team();
+    const { project, milestones } = await planned(workspaceId, "Mobile", "Beta");
+    const { project: web } = await planned(workspaceId, "Web");
+    const beta = within(project.id, milestones[0]!.id);
+    const [kept, moved] = [
+      await addIssue(ana, workspaceId, { assignment: beta }),
+      await addIssue(ana, workspaceId, { assignment: beta }),
+    ];
+    const { cursor } = await listIssues(sam, workspaceId);
+    await trash(ana, workspaceId, project.id);
+    const gone = await listIssues(sam, workspaceId, cursor);
+    expect(gone.projects.map(({ id }) => id)).toEqual([web.id]);
+    expect(gone.issues.map(({ assignment }) => assignment)).toEqual([null, null]);
+
+    const urgent = { property: "priority", from: "none", to: "urgent" } as const;
+    await changeIssue(ana, workspaceId, kept.number, urgent);
+    await changeIssue(ana, workspaceId, moved.number, move(null, within(web.id)));
+    await expect(
+      outcome(changeIssue(ana, workspaceId, kept.number, move(null, within(project.id)))),
+    ).resolves.toEqual(problem(400, "invalid"));
+    await restore(ana, workspaceId, project.id);
+    const back = await listIssues(sam, workspaceId, gone.cursor);
+    expect(back.projects.map(({ name }) => name)).toEqual(["Mobile", "Web"]);
+    expect(back.issues).toMatchObject([
+      { id: moved.id, assignment: within(web.id) },
+      { id: kept.id, assignment: beta, priority: "urgent" },
+    ]);
+  });
+
+  it("tells every list of a new name, although no issue changed", async () => {
+    const workspaceId = await team();
+    const { project } = await planned(workspaceId, "Mobile");
+    const { cursor } = await listIssues(sam, workspaceId);
+    await change(ana, workspaceId, project.id, { property: "name", from: "Mobile", to: "App" });
+    await expect(listIssues(sam, workspaceId, cursor)).resolves.toMatchObject({
+      issues: [],
+      projects: [{ id: project.id, name: "App", status: "backlog", leadId: null, milestones: [] }],
+    });
+  });
+});
 
 describe("leaving", () => {
   it.each(["is removed", "leaves"])("clears the open projects of someone who %s", async (how) => {

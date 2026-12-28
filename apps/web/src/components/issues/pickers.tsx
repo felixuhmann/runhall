@@ -1,7 +1,15 @@
-import { NOBODY, issuePriority, issueStatus, priorityName, statusName } from "@company/shared";
-import type { IssuePriority, IssueStatus } from "@company/shared";
+import {
+  NOBODY,
+  NO_MILESTONE,
+  NO_PROJECT,
+  issuePriority,
+  issueStatus,
+  priorityName,
+  statusName,
+} from "@company/shared";
+import type { Assignment, IssuePriority, IssueStatus, ProjectChoice } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { Calendar, CalendarCheck, X } from "lucide-react";
+import { Box, Calendar, CalendarCheck, Milestone, X } from "lucide-react";
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { FormField } from "@/components/form-field";
@@ -16,7 +24,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { formatDay } from "@/lib/issues";
+import { assignmentTo, formatDay } from "@/lib/issues";
 import { peopleQuery } from "@/lib/queries";
 import { useShell } from "@/hooks/use-shell";
 
@@ -136,6 +144,73 @@ export function AssigneePicker({
       ? [...members, former]
       : members;
   return <Menu label="Assignee" options={assigneeOptions(people)} {...props} />;
+}
+
+export const projectOptions = (projects: Array<ProjectChoice>): Array<Option<string | null>> => [
+  { value: null, label: NO_PROJECT, icon: <Box aria-hidden /> },
+  ...projects.map(({ id, name }) => ({ value: id, label: name, icon: <Box aria-hidden /> })),
+];
+
+interface PlaceProps extends PickerProps<Assignment> {
+  projects: Array<ProjectChoice>;
+}
+
+/** Both know the whole place as it was when the menu opened, because it changes as one. */
+function usePlace({ value, onChange, onOpen, isPlain = false }: PlaceProps) {
+  const [seen, setSeen] = useState(value);
+  return {
+    seen,
+    choose: (next: Assignment) => {
+      onChange(next, seen);
+    },
+    menu: {
+      isPlain,
+      onOpen: () => {
+        setSeen(value);
+        onOpen?.();
+      },
+    },
+  };
+}
+
+export function ProjectPicker(props: PlaceProps) {
+  const { choose, menu } = usePlace(props);
+  return (
+    <Menu
+      {...menu}
+      label="Project"
+      options={projectOptions(props.projects)}
+      value={props.value?.projectId ?? null}
+      onChange={(id) => {
+        choose(assignmentTo(id));
+      }}
+    />
+  );
+}
+
+/** For an issue that is in a project. */
+export function MilestonePicker(props: PlaceProps) {
+  const { value, projects } = props;
+  const { seen, choose, menu } = usePlace(props);
+  const milestones = projects.find(({ id }) => id === value?.projectId)?.milestones ?? [];
+  return (
+    <Menu
+      {...menu}
+      label="Milestone"
+      options={[
+        { value: null, label: NO_MILESTONE, icon: <Milestone aria-hidden /> },
+        ...milestones.map(({ id, name }) => ({
+          value: id,
+          label: name,
+          icon: <Milestone aria-hidden />,
+        })),
+      ]}
+      value={value?.milestoneId ?? null}
+      onChange={(milestoneId) => {
+        choose(seen && { ...seen, milestoneId });
+      }}
+    />
+  );
 }
 
 export function DuePicker({

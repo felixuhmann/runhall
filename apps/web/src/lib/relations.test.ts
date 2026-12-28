@@ -12,6 +12,7 @@ const issue = (number: number, more: Partial<IssueSummary> = {}): IssueSummary =
   assignee: null,
   dueOn: null,
   labelIds: [],
+  assignment: null,
   position: null,
   parent: null,
   pointsTo: [],

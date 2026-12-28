@@ -48,6 +48,7 @@ const draft = (input: Partial<CreateIssueInput> = {}): CreateIssueInput => ({
   assigneeId: null,
   dueOn: null,
   labelIds: [],
+  assignment: null,
   parent: null,
   ...input,
 });

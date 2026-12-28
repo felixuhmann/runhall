@@ -1,18 +1,6 @@
 import { z } from "zod";
 import { oneLine, projectName, uuid as id } from "./contracts.ts";
-import { activityLine as line, day, issuePerson } from "./issue-contracts.ts";
-
-export const projectStatus = z.enum(["backlog", "planned", "in_progress", "completed", "canceled"]);
-export type ProjectStatus = z.infer<typeof projectStatus>;
-export const projectStatusName: Record<ProjectStatus, string> = {
-  backlog: "Backlog",
-  planned: "Planned",
-  in_progress: "In progress",
-  completed: "Completed",
-  canceled: "Canceled",
-};
-const OPEN: ReadonlySet<ProjectStatus> = new Set(["backlog", "planned", "in_progress"]);
-export const isOpenProject = (status: ProjectStatus) => OPEN.has(status);
+import { activityLine as line, day, issuePerson, projectStatus } from "./issue-contracts.ts";
 
 const name = oneLine("Enter a name.");
 const summary = oneLine("Enter a summary.").nullable();

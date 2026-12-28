@@ -55,6 +55,7 @@ function IssueView({ list }: { list: ShownIssues }) {
     groups = nothing,
     members,
     labels,
+    projects,
     names,
     ties,
     pathOf,
@@ -245,6 +246,7 @@ function IssueView({ list }: { list: ShownIssues }) {
             onFilterOpen={setIsFilterOpen}
             members={members}
             labels={labels}
+            projects={projects}
           />
         }
       >
@@ -288,6 +290,7 @@ function IssueView({ list }: { list: ShownIssues }) {
         <NewIssueDialog
           start={start}
           labels={labels}
+          projects={projects}
           pathOf={pathOf}
           onClose={() => {
             setStart(null);
@@ -302,6 +305,7 @@ function IssueView({ list }: { list: ShownIssues }) {
           )}
           members={members}
           labels={labels}
+          projects={projects}
           onClose={() => {
             setAsking(null);
           }}

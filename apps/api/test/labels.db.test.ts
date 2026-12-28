@@ -49,6 +49,7 @@ const add = (workspaceId: string, labelIds: Array<string> = []) =>
       dueOn: null,
       parent: null,
       labelIds,
+      assignment: null,
     },
   );
 const at = (workspaceId: string, number: number) => ({ workspaceId, number: String(number) });

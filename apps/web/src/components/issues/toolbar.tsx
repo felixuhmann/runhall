@@ -1,6 +1,7 @@
 import {
   NOBODY,
   NO_LABEL,
+  NO_PROJECT,
   dueName,
   issueFilter,
   issueGroup,
@@ -10,9 +11,10 @@ import {
   priorityName,
   statusName,
 } from "@company/shared";
-import type { IssueFilter, IssueLayout, Label, Member } from "@company/shared";
+import type { IssueFilter, IssueLayout, Label, Member, ProjectChoice } from "@company/shared";
 import {
   ArrowUpDown,
+  Box,
   CalendarClock,
   Columns3,
   Layers,
@@ -59,7 +61,11 @@ interface Field {
 
 const { status, priority, due } = issueFilter.shape;
 
-function fieldsOf(members: Array<Member>, labels: Array<Label>): Array<Field> {
+function fieldsOf(
+  members: Array<Member>,
+  labels: Array<Label>,
+  projects: Array<ProjectChoice>,
+): Array<Field> {
   return [
     {
       field: "status",
@@ -107,6 +113,16 @@ function fieldsOf(members: Array<Member>, labels: Array<Label>): Array<Field> {
         ...labels.map(({ id, name }) => ({ value: id, name })),
       ],
       gone: "Deleted label",
+    },
+    {
+      field: "project",
+      name: "Project",
+      icon: <Box aria-hidden />,
+      choices: [
+        { value: "none", name: NO_PROJECT },
+        ...projects.map(({ id, name }) => ({ value: id, name })),
+      ],
+      gone: "Unavailable project",
     },
     {
       field: "due",
@@ -168,6 +184,7 @@ export function Toolbar({
   onFilterOpen,
   members,
   labels,
+  projects,
 }: {
   address: IssueAddress;
   onChange: (next: Partial<IssueAddress>) => void;
@@ -175,8 +192,9 @@ export function Toolbar({
   onFilterOpen: (isOpen: boolean) => void;
   members: Array<Member>;
   labels: Array<Label>;
+  projects: Array<ProjectChoice>;
 }) {
-  const fields = fieldsOf(members, labels);
+  const fields = fieldsOf(members, labels, projects);
   const used = fields.filter(({ field }) => address[field].length > 0);
   // Every value comes from the choices of its own field, or stands in the address already.
   const set = (field: keyof IssueFilter, values: Array<string>) => {

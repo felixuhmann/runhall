@@ -345,6 +345,7 @@ function Actions({
         <NewIssueDialog
           start={start}
           labels={issue.labels}
+          projects={issue.projects}
           pathOf={list.pathOf}
           onDraft={onDraft}
           onClose={() => {
@@ -358,6 +359,7 @@ function Actions({
           current={[issue]}
           members={list.members}
           labels={issue.labels}
+          projects={issue.projects}
           onClose={() => {
             setAsking(null);
           }}

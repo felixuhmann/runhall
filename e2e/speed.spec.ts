@@ -77,6 +77,7 @@ test("5,000 issues open, change their layout and are filtered in time", async ({
       priority: issuePriority.options[Math.floor(index / STATUSES.length) % 5] ?? "none",
       assigneeId: index % 2 ? user.id : null,
       labelIds: label ? [label.id] : [],
+      assignment: null,
       parent: index < PARENTS ? null : (index % PARENTS) + 1,
     });
   };

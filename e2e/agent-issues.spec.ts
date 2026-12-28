@@ -105,6 +105,7 @@ test("an agent answers a comment, tells whom it names and leads to its thread", 
       dueOn: null,
       parent: null,
       labelIds: [],
+      assignment: null,
     },
   );
   const asked = randomUUID();
@@ -163,6 +164,7 @@ for (const width of [1280, 390]) {
         dueOn: null,
         parent: null,
         labelIds: [label],
+        assignment: null,
       },
     );
     await callApi(

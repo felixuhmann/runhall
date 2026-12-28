@@ -6,6 +6,7 @@ import {
   ArrowDownToLine,
   ArrowUp,
   ArrowUpToLine,
+  Box,
   ChevronsDown,
   Link2,
   MoreHorizontal,
@@ -24,6 +25,7 @@ import { LabelChips, LabelCount } from "@/components/issues/labels";
 import { IssueMarks } from "@/components/issues/marks";
 import type { Dragging } from "@/components/issues/use-drag";
 import type { Shown } from "@/components/issues/use-shown";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -67,12 +69,13 @@ interface ItemProps {
 function useItem({ issue, group: { key: from }, items }: ItemProps) {
   const { workspace } = useShell();
   const { address, names, selected, running, drag } = items;
-  const { id, number, title, assignee, labelIds } = issue;
+  const { id, number, title, assignee, labelIds, assignment } = issue;
   const mark = drag.over?.group === from && drag.over.mark?.id === id ? drag.over.mark : null;
   return {
     key: issueKey(workspace.issuePrefix, number),
     // The name on the issue can be an old one.
     assignee: assignee ? names.get(assignee.userId) : undefined,
+    project: assignment ? names.get(assignment.projectId) : undefined,
     labelNames: labelIds
       .flatMap((label) => names.get(label) ?? [])
       .toSorted((one, other) => one.localeCompare(other)),
@@ -236,6 +239,13 @@ const Assignee = ({ name = NOBODY }: { name: string | undefined }) => (
     <span className="sr-only">{name}</span>
   </>
 );
+const Project = ({ name }: { name: string }) => (
+  <Badge variant="outline" className="max-w-40 min-w-0 shrink" title={name}>
+    <Box aria-hidden />
+    <span className="sr-only">Project </span>
+    <span className="truncate">{name}</span>
+  </Badge>
+);
 const Due = ({ day }: { day: string }) => (
   <span className="shrink-0 text-muted-foreground">
     <span className="sr-only">Due </span>
@@ -246,7 +256,7 @@ const Due = ({ day }: { day: string }) => (
 /** The title comes first. The narrower the list, the less stands beside it. */
 export function Row(props: ItemProps) {
   const { issue, items } = props;
-  const { key, assignee, labelNames, row, look, link, isSelected } = useItem(props);
+  const { key, assignee, project, labelNames, row, look, link, isSelected } = useItem(props);
   return (
     <li
       {...row}
@@ -270,6 +280,11 @@ export function Row(props: ItemProps) {
           <span className="truncate">{issue.title}</span>
           <IssueMarks ties={items.ties(issue)} />
         </span>
+        {project ? (
+          <span className="flex min-w-0 shrink-0 @max-4xl/list:hidden">
+            <Project name={project} />
+          </span>
+        ) : null}
         {labelNames.length > 0 ? (
           <>
             <span className="flex min-w-0 shrink-0 gap-1 @max-4xl/list:hidden">
@@ -294,7 +309,7 @@ export function Row(props: ItemProps) {
 
 export function IssueCard(props: ItemProps) {
   const { issue, items } = props;
-  const { key, assignee, labelNames, row, look, link, isSelected } = useItem(props);
+  const { key, assignee, project, labelNames, row, look, link, isSelected } = useItem(props);
   return (
     <li
       {...row}
@@ -325,6 +340,7 @@ export function IssueCard(props: ItemProps) {
             <span className="flex min-w-0 flex-wrap items-center gap-2">
               <Priority priority={issue.priority} />
               <IssueMarks ties={items.ties(issue)} />
+              {project ? <Project name={project} /> : null}
               <LabelChips names={labelNames} most={2} />
               {issue.dueOn ? <Due day={issue.dueOn} /> : null}
             </span>

@@ -2,7 +2,9 @@ import { randomUUID } from "node:crypto";
 import {
   NOBODY,
   NO_LABEL,
+  NO_MILESTONE,
   NO_PARENT,
+  NO_PROJECT,
   createCommentInput,
   day,
   inOrder,
@@ -23,11 +25,14 @@ import {
   withNames,
 } from "@company/shared";
 import type {
+  Assignment,
   IssuePriority,
   IssueSide,
   IssueStatus,
   IssueSummary,
   Label,
+  Placement,
+  ProjectChoice,
   RelationSide,
 } from "@company/shared";
 import { z } from "zod";
@@ -39,9 +44,11 @@ import {
   filterCalled,
   labelsCalled,
   listOf,
+  noProjectCalled,
   namingIn,
   noneCalled,
   peopleCalled,
+  projectCalled,
 } from "../../domain/names.ts";
 import { partOf } from "../../domain/part.ts";
 import type { Signer } from "../../repositories/actor-records.ts";
@@ -53,6 +60,7 @@ import {
   closesLoop,
   openIssue,
   originalOf,
+  placementOf,
   plannedChange,
   savePlannedChange,
   searchIssues,
@@ -84,8 +92,10 @@ const forModel = (
     assignee,
     dueOn,
     labelIds,
+    assignment,
   }: IssueSummary & { key: string },
   labels: Array<Label>,
+  projects: Array<ProjectChoice>,
 ) => ({
   key,
   number,
@@ -95,6 +105,9 @@ const forModel = (
   assignee: assignee?.name ?? null,
   due: dueOn,
   labels: namesOf(labels, labelIds),
+  project: null,
+  milestone: null,
+  ...placementOf(projects, assignment),
 });
 
 const titled = ({ key, title }: { key: string; title: string }) => `${key} ${title}`;
@@ -135,12 +148,40 @@ async function memberCalled(call: Call, name: string) {
     ? `Several members are called “${name}”. Only a person can choose one, on the page of the issue.`
     : member;
 }
+
+/** The project and the milestone that a call names by their IDs, or why one is not there. */
+function assignmentCalled(
+  projects: Array<ProjectChoice>,
+  { project: given, milestone }: Pick<z.output<typeof changeInput>, "project" | "milestone">,
+  now: Assignment,
+): Assignment | string {
+  const id = given === undefined ? now?.projectId : given;
+  if (id === undefined || id === null) {
+    return milestone ? "Only an issue in a project can have a milestone." : null;
+  }
+  const project = projectCalled(projects, id);
+  if (!project) {
+    return noProjectCalled(id);
+  }
+  if (milestone === undefined || milestone === null) {
+    const isKept = milestone === undefined && project.id === now?.projectId;
+    return { projectId: project.id, milestoneId: isKept ? now.milestoneId : null };
+  }
+  const found = projectCalled(project.milestones, milestone);
+  return found
+    ? { projectId: project.id, milestoneId: found.id }
+    : `“${project.name}” has no milestone with the ID “${milestone}”. Read the project again.`;
+}
+const placeIds = (place: Placement) =>
+  place ? [place.project.id, ...(place.milestone ? [place.milestone.id] : [])] : [];
+
 const isDay = (due: string | null) => day.nullable().safeParse(due).success;
 const NO_DAY = "due must be a day such as 2027-01-05.";
 
 const person = z.string().nullable().optional();
 const labelNames = z.array(z.string()).optional();
 const parentKey = z.string().nullable().optional();
+const placeId = z.string().nullable().optional();
 const createInput = z.object({
   title: z.string(),
   description: z.string().optional(),
@@ -150,6 +191,8 @@ const createInput = z.object({
   due: z.string().nullable().optional(),
   labels: labelNames,
   parent: parentKey,
+  project: placeId,
+  milestone: placeId,
 });
 const changeInput = z.object({
   issue: z.string(),
@@ -162,6 +205,8 @@ const changeInput = z.object({
   addLabels: labelNames,
   removeLabels: labelNames,
   parent: parentKey,
+  project: placeId,
+  milestone: placeId,
   relation: z.object({ side: relationSide, issue: z.string(), on: z.boolean() }).optional(),
 });
 
@@ -172,6 +217,7 @@ interface Stands {
   assignee: { name: string } | null;
   dueOn: string | null;
   labels: Array<string>;
+  place: Placement;
 }
 /** What people and models read about each property, and which changes are about it. */
 const properties: Array<{
@@ -188,6 +234,12 @@ const properties: Array<{
   },
   { name: "Due", kinds: ["due"], say: ({ dueOn }) => dueOn ?? "No day" },
   { name: "Labels", kinds: ["label"], say: ({ labels }) => labels.join(", ") || NO_LABEL },
+  {
+    name: "Project",
+    kinds: ["project"],
+    say: ({ place }) =>
+      place ? `${place.project.name}, ${place.milestone?.name ?? NO_MILESTONE}` : NO_PROJECT,
+  },
 ];
 
 /** What a card says about the issues that a change adds or takes away, and their IDs. */
@@ -251,8 +303,9 @@ async function planNew(
     priority = "none",
     assignee = null,
     due = null,
-    labels: given = [],
+    labels: labelled = [],
     parent: above = null,
+    ...given
   }: z.output<typeof createInput>,
 ): Promise<Approvable | string> {
   const { data: text, error } = pageTextInput.safeParse({ title, body: description });
@@ -266,7 +319,7 @@ async function planNew(
   if (typeof member === "string") {
     return refused(member);
   }
-  const labels = labelsCalled(await call.records.labels.all(), given);
+  const labels = labelsCalled(await call.records.labels.all(), labelled);
   if (typeof labels === "string") {
     return refused(labels);
   }
@@ -274,6 +327,13 @@ async function planNew(
   if (typeof parent === "string") {
     return refused(parent);
   }
+  const projects = await call.records.projects.choices();
+  const project = given.project === undefined ? parent?.assignment?.projectId : given.project;
+  const assignment = assignmentCalled(projects, { ...given, project }, null);
+  if (typeof assignment === "string") {
+    return refused(assignment);
+  }
+  const place = placementOf(projects, assignment);
   const values = { status, priority, assigneeId: member?.userId ?? null, dueOn: due };
   return {
     title: `Create the issue “${text.title}”`,
@@ -284,7 +344,7 @@ async function planNew(
         ...(parent ? [{ name: sideName.parent, value: titled(parent) }] : []),
         ...properties.map(({ name, say }) => ({
           name,
-          value: say({ ...values, assignee: member, labels: labels.map((it) => it.name) }),
+          value: say({ ...values, assignee: member, labels: labels.map((it) => it.name), place }),
         })),
       ],
     },
@@ -293,6 +353,7 @@ async function planNew(
         ...(member ? [member.userId] : []),
         ...labels.map(({ id }) => id),
         ...(parent ? [parent.id] : []),
+        ...placeIds(place),
       ],
     },
     run: async () => {
@@ -304,6 +365,7 @@ async function planNew(
         ...values,
         parent: parent?.number ?? null,
         labelIds: labels.map((label) => label.id),
+        assignment,
       });
       const key = issueKey(await issues.prefix(), number);
       return saved(`Created ${key} “${text.title}”.`, { number, key, title: text.title });
@@ -384,6 +446,11 @@ async function planChange(
   if (typeof other === "string") {
     return refused(other);
   }
+  const projects = await records.projects.choices();
+  const assignment = assignmentCalled(projects, given, row.assignment);
+  if (typeof assignment === "string") {
+    return refused(assignment);
+  }
   const plan = await plannedChange(records, row, {
     ...text,
     ...(status && { status }),
@@ -391,6 +458,7 @@ async function planChange(
     ...(assignee !== undefined && { assigneeId: member?.userId ?? null }),
     ...(due !== undefined && { dueOn: due }),
     labelIds,
+    assignment,
     ...(above !== undefined && { parent: parent?.number ?? null }),
     ...(relation &&
       other && { relation: { side: relation.side, other: other.number, added: relation.on } }),
@@ -400,8 +468,17 @@ async function planChange(
     return `${key} is already so. Nothing was changed.`;
   }
   const links = await linksIn(records, row, plan.events, [parent, other]);
-  const before = { ...row, labels: namesOf(labels, row.labelIds) };
-  const next = { ...plan.values, assignee: member, labels: namesOf(labels, labelIds) };
+  const before = {
+    ...row,
+    labels: namesOf(labels, row.labelIds),
+    place: placementOf(projects, row.assignment),
+  };
+  const next = {
+    ...plan.values,
+    assignee: member,
+    labels: namesOf(labels, labelIds),
+    place: placementOf(projects, assignment),
+  };
   const fields = [
     ...(text.title === row.title ? [] : [{ name: "Title", value: `${row.title} → ${text.title}` }]),
     ...properties.flatMap(({ name: field, kinds, say }) =>
@@ -426,6 +503,11 @@ async function planChange(
         ...(member ? [member.userId] : []),
         ...[...added, ...removed].map(({ id }) => id),
         ...links.ids,
+        ...plan.events.flatMap((event) =>
+          event.kind === "project"
+            ? [...placeIds(event.detail.from), ...placeIds(event.detail.to)]
+            : [],
+        ),
       ],
     },
     run: async () => {
@@ -537,9 +619,9 @@ async function findIssues(
   const wanted = query ? await wantedBy(runtime, query) : null;
   return enterAs(runtime.database, workspaceId, reader, async (entry) => {
     const { issuePrefix, timeZone } = entry.workspace;
-    const { issues, labels, members } = entry.records;
+    const { issues, labels, projects, members } = entry.records;
     const all = (await issues.changed(null)).rows.map(toSummary);
-    const known = await labels.all();
+    const known = { labels: await labels.all(), projects: await projects.choices() };
     const me = "userId" in reader ? reader.userId : reader.privateTo;
     // Someone who left still stands on closed issues.
     const people = new Map([
@@ -548,7 +630,7 @@ async function findIssues(
         ({ userId, user }) => [userId, { userId, name: user.name }] as const,
       ),
     ]);
-    const filter = filterCalled(named, { people: [...people.values()], labels: known, me });
+    const filter = filterCalled(named, { people: [...people.values()], ...known, me });
     if (typeof filter === "string") {
       return filter;
     }
@@ -558,7 +640,11 @@ async function findIssues(
       { me, today: todayIn(timeZone, new Date()) },
     );
     const describe = (issue: IssueSummary) =>
-      forModel({ ...issue, key: issueKey(issuePrefix, issue.number) }, known);
+      forModel(
+        { ...issue, key: issueKey(issuePrefix, issue.number) },
+        known.labels,
+        known.projects,
+      );
     if (!wanted) {
       return { total: fitting.length, issues: fitting.slice(0, SEARCH_LIMIT).map(describe) };
     }
@@ -614,7 +700,7 @@ export const issueTools = {
             relations.flatMap(({ side, ...issue }) => (side === wanted ? [issue] : []));
           const subIssues = linkedAs("child");
           return {
-            ...forModel(row, await records.labels.all()),
+            ...forModel(row, await records.labels.all(), await records.projects.choices()),
             parent: linkedAs("parent")[0] ?? null,
             subIssues: { ...progressOf(subIssues), issues: subIssues },
             relations: relations.filter(({ side }) => side !== "parent" && side !== "child"),

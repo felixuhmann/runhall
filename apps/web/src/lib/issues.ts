@@ -2,6 +2,7 @@ import {
   VIEW_FILTER,
   flat,
   isOpen,
+  isOpenProject,
   issueFilter,
   issueGroup,
   issueKey,
@@ -19,6 +20,7 @@ import {
 } from "@company/shared";
 import type {
   ArrangedGroup,
+  Assignment,
   ChangeIssueInput,
   CreateIssueInput,
   GroupChange,
@@ -34,6 +36,7 @@ import type {
   IssueView,
   Looker,
   Me,
+  Placement,
   Workspace,
 } from "@company/shared";
 import {
@@ -63,6 +66,7 @@ export const groupByName: Record<IssueGroup, string> = {
   priority: "Priority",
   assignee: "Assignee",
   label: "Label",
+  project: "Project",
 };
 
 export const orderName: Record<IssueOrder, string> = {
@@ -92,6 +96,7 @@ const address = {
   priority: listOf(issueFilter.shape.priority.element),
   assignee: listOf(issueFilter.shape.assignee.element),
   label: listOf(issueFilter.shape.label.element),
+  project: listOf(issueFilter.shape.project.element),
   due: listOf(issueFilter.shape.due.element),
   group: parseAsStringLiteral(issueGroup.options).withDefault("status"),
   order: parseAsStringLiteral(issueOrder.options).withDefault("priority"),
@@ -124,9 +129,9 @@ export const pastedIssue = (text: string, here: Here) =>
 export const viewOf = ({ view }: IssueAddress): IssueView => (view === "trash" ? "active" : view);
 
 export function arrangementOf(shown: IssueAddress): IssueArrangement {
-  const { status, priority, assignee, label, due, group, order, layout } = shown;
+  const { status, priority, assignee, label, project, due, group, order, layout } = shown;
   return {
-    filters: [VIEW_FILTER[viewOf(shown)], { status, priority, assignee, label, due }],
+    filters: [VIEW_FILTER[viewOf(shown)], { status, priority, assignee, label, project, due }],
     group,
     order,
     layout,
@@ -148,7 +153,7 @@ export const isIn = (view: IssueView, issue: IssueSummary, looker: Looker) =>
 /** What someone already knows about an issue that they add. */
 export type IssueStart = Pick<
   CreateIssueInput,
-  "status" | "priority" | "assigneeId" | "labelIds" | "parent"
+  "status" | "priority" | "assigneeId" | "labelIds" | "assignment" | "parent"
 >;
 
 /** An issue that is added in a view, or in one of its groups, belongs there. */
@@ -162,6 +167,7 @@ export function startIn(
     priority: "none",
     assigneeId: assignee.includes("me") ? userId : null,
     labelIds: [],
+    assignment: null,
     parent: null,
   };
   switch (within?.group) {
@@ -173,12 +179,18 @@ export function startIn(
       return { ...start, assigneeId: idOf(within.key) };
     case "label":
       return { ...start, labelIds: within.key === "none" ? [] : [within.key] };
+    case "project":
+      return { ...start, assignment: assignmentTo(idOf(within.key)) };
     case undefined:
       return start;
   }
 }
 
 const idOf = (key: string) => (key === "none" ? null : key);
+
+/** Another project has other milestones, so an issue comes there without one. */
+export const assignmentTo = (projectId: string | null): Assignment =>
+  projectId === null ? null : { projectId, milestoneId: null };
 
 /** How an issue has to change to stand in another group, or null when it stands there already. */
 function groupChange(
@@ -199,6 +211,8 @@ function groupChange(
       return { property: "assignee", from: issue.assignee?.userId ?? null, to: idOf(to) };
     case "label":
       return { property: "label", from: idOf(from), to: idOf(to) };
+    case "project":
+      return { property: "project", from: issue.assignment, to: assignmentTo(idOf(to)) };
   }
 }
 
@@ -269,17 +283,30 @@ export function mergeIssues(known: IssueList | undefined, answer: IssueList): Is
     issues: [...issues.values()].toSorted((one, other) => other.number - one.number),
     gone: [],
     labels: answer.labels,
+    projects: answer.projects,
   };
 }
 
 /** What someone who leaves should know, or nothing when it does not concern them. */
-export function describeLeaving(who: string, issues: Array<IssueSummary>, userId: string) {
+export function describeLeaving(
+  who: string,
+  { issues, projects }: Pick<IssueList, "issues" | "projects">,
+  userId: string,
+) {
   const count = issues.filter(
     ({ status, assignee }) => isOpen(status) && assignee?.userId === userId,
   ).length;
-  return count === 0
-    ? ""
-    : ` ${who} assigned ${count === 1 ? "1 open issue. It" : `${count} open issues. They`} will have no assignee.`;
+  const led = projects.filter(
+    ({ status, leadId }) => isOpenProject(status) && leadId === userId,
+  ).length;
+  return [
+    count === 0
+      ? ""
+      : ` ${who} assigned ${count === 1 ? "1 open issue. It" : `${count} open issues. They`} will have no assignee.`,
+    led === 0
+      ? ""
+      : ` ${who} the lead of ${led === 1 ? "1 open project. It" : `${led} open projects. They`} will have no lead.`,
+  ].join("");
 }
 
 const dayAndMonth = { day: "numeric", timeZone: "UTC" } as const;
@@ -322,6 +349,21 @@ const relationText: Record<IssueSide, (key: string, added: boolean) => string> =
   duplicated_by: (key, added) => `marked ${key} as ${added ? "" : "no longer "}a duplicate of this`,
 };
 
+function describePlace(from: Placement, to: Placement, isShort: boolean): string {
+  if (!to) {
+    return `took it out of the project ${from?.project.name ?? ""}`;
+  }
+  if (from?.project.id === to.project.id) {
+    return to.milestone
+      ? `moved it to the milestone ${to.milestone.name}`
+      : `took it out of the milestone ${from.milestone?.name ?? ""}`;
+  }
+  const place = `${to.project.name}${to.milestone ? `, milestone ${to.milestone.name}` : ""}`;
+  return isShort || !from
+    ? `moved it to the project ${place}`
+    : `moved it from the project ${from.project.name} to ${place}`;
+}
+
 /** With `isShort` only what a property became, and not what it was. */
 export function describeActivity(line: IssueEvent, prefix: string, isShort = false): string {
   const who = line.by.name;
@@ -361,6 +403,8 @@ export function describeActivity(line: IssueEvent, prefix: string, isShort = fal
         : `${who} changed the due day from ${formatDay(line.from, true)} to ${formatDay(line.to, true)}`;
     case "label":
       return `${who} ${line.added ? "added" : "removed"} the label ${line.label.name}`;
+    case "project":
+      return `${who} ${describePlace(line.from, line.to, isShort)}`;
     case "assignee_left":
       return `${line.who.name} left the workspace, so this issue has no assignee`;
     case "relation":
@@ -408,6 +452,9 @@ export function describeRefusal(
   }
   if (code === "invalid" && change?.property === "label") {
     return "Someone deleted this label. Your change was not saved.";
+  }
+  if (code === "invalid" && change?.property === "project") {
+    return "That project or milestone is no longer there. Your change was not saved.";
   }
   if (code === "invalid" && (change?.property === "parent" || change?.property === "relation")) {
     return "That issue is no longer there. Your change was not saved.";

@@ -3,6 +3,7 @@ import type { Issue } from "@company/shared";
 import {
   Bell,
   BellRing,
+  Box as ProjectIcon,
   Calendar,
   Link2,
   Pencil,
@@ -39,6 +40,7 @@ const icons: Record<Exclude<IssueEvent["kind"], "status" | "priority">, LucideIc
   assignee: UserRound,
   due: Calendar,
   label: Tag,
+  project: ProjectIcon,
   assignee_left: UserMinus,
   relation: Link2,
   trashed: Trash2,

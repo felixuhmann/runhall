@@ -50,6 +50,21 @@ export function projectRecords(tx: Transaction, workspaceId: string) {
     /** By name, without those in Trash. */
     live: () => rows(Prisma.sql`p."trashed_at" IS NULL`),
 
+    /** What an issue can be put into, by name. Milestones come in the order of their days. */
+    choices: () => tx.$queryRaw<
+      Array<
+        Named & { status: ProjectValues["status"]; leadId: string | null; milestones: Array<Named> }
+      >
+    >`
+      SELECT p."id", p."name", p."status"::text AS "status", p."lead_id" AS "leadId", (
+        SELECT coalesce(json_agg(
+          json_build_object('id', m."id", 'name', m."name") ORDER BY m."due_on", m."name", m."id"
+        ), '[]') FROM "milestone" m
+        WHERE m."workspace_id" = p."workspace_id" AND m."project_id" = p."id"
+      ) AS "milestones"
+      FROM "project" p WHERE p."workspace_id" = ${workspaceId}::uuid AND p."trashed_at" IS NULL
+      ORDER BY lower(p."name"), p."id"`,
+
     /** Also returns a project in Trash. */
     find: async (id: string) => (await rows(Prisma.sql`p."id" = ${id}::uuid`))[0],
 
@@ -174,9 +189,23 @@ export function projectRecords(tx: Transaction, workspaceId: string) {
       });
     },
 
-    /** Its issues stay in the project, without a milestone. */
-    deleteMilestone: async (projectId: string, id: string) => {
-      await tx.milestone.deleteMany({ where: { workspaceId, projectId, id } });
+    /** Its issues stay in the project, and those that are not in Trash say that they lost it. */
+    deleteMilestone: async (
+      { id: actorId, runId }: Signer,
+      { id: projectId, name }: Named,
+      milestone: Named,
+    ) => {
+      const project = { id: projectId, name };
+      const detail = JSON.stringify({
+        from: { project, milestone },
+        to: { project, milestone: null },
+      });
+      await tx.$executeRaw`
+        INSERT INTO "work_event" ("workspace_id", "issue_id", "actor_id", "run_id", "kind", "detail")
+        SELECT "workspace_id", "id", ${actorId}::uuid, ${runId}::uuid, 'project', ${detail}::jsonb
+        FROM "issue" WHERE "workspace_id" = ${workspaceId}::uuid AND "project_id" = ${projectId}::uuid
+          AND "milestone_id" = ${milestone.id}::uuid AND "trashed_at" IS NULL`;
+      await tx.milestone.deleteMany({ where: { workspaceId, projectId, id: milestone.id } });
     },
 
     /** The page that it starts with. */

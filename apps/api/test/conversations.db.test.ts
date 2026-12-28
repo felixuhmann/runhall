@@ -961,6 +961,7 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
       assigneeId: null,
       dueOn: null,
       labelIds: [label.id],
+      assignment: null,
     };
     const { number } = await owner.ask(
       endpoints.createIssue,

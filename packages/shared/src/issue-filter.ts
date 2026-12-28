@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { uuid as id } from "./contracts.ts";
-import { isOpen, issuePriority, issueStatus } from "./issue-contracts.ts";
-import type { IssueStatus, IssueSummary, Label } from "./issue-contracts.ts";
+import { isOpen, isOpenProject, issuePriority, issueStatus } from "./issue-contracts.ts";
+import type { IssueStatus, IssueSummary, Label, ProjectChoice } from "./issue-contracts.ts";
 
 const NONE = "none";
 
@@ -12,6 +12,7 @@ export const issueFilter = z.object({
   /** `me` is whoever looks, so that a filter means the same for everyone it is sent to. */
   assignee: z.array(z.union([z.enum(["me", NONE]), id])),
   label: z.array(z.union([z.literal(NONE), id])),
+  project: z.array(z.union([z.literal(NONE), id])),
   due: z.array(z.enum(["overdue", "week", NONE])),
 });
 export type IssueFilter = z.infer<typeof issueFilter>;
@@ -20,9 +21,16 @@ export const dueName: Record<IssueFilter["due"][number], string> = {
   week: "Due this week",
   none: "No due day",
 };
-export const noFilter: IssueFilter = { status: [], priority: [], assignee: [], label: [], due: [] };
+export const noFilter: IssueFilter = {
+  status: [],
+  priority: [],
+  assignee: [],
+  label: [],
+  project: [],
+  due: [],
+};
 
-export const issueGroup = z.enum(["status", "priority", "assignee", "label"]);
+export const issueGroup = z.enum(["status", "priority", "assignee", "label", "project"]);
 export type IssueGroup = z.infer<typeof issueGroup>;
 export const issueOrder = z.enum(["priority", "manual", "newest", "due"]);
 export type IssueOrder = z.infer<typeof issueOrder>;
@@ -100,7 +108,7 @@ const fits = <Value>(allowed: Array<Value>, test: (value: Value) => boolean) =>
 
 export function matches(
   issue: IssueSummary,
-  { status, priority, assignee, label, due }: IssueFilter,
+  { status, priority, assignee, label, project, due }: IssueFilter,
   { me, today }: Looker,
 ): boolean {
   const userId = issue.assignee?.userId ?? null;
@@ -115,6 +123,7 @@ export function matches(
     fits(label, (value) =>
       value === NONE ? issue.labelIds.length === 0 : issue.labelIds.includes(value),
     ) &&
+    fits(project, (value) => value === (issue.assignment?.projectId ?? NONE)) &&
     fits(due, (value) => isDue(issue, value, today))
   );
 }
@@ -130,17 +139,18 @@ export const inOrder = (
 ): Array<IssueSummary> =>
   issues.filter((issue) => matchesAll(issue, filters, looker)).toSorted(ORDERS[order]);
 
-/** What people and labels are called, by their ID. Someone who left has only the name on their issues. */
+/** What people, labels and projects are called, by their ID. Someone who left has only the name on their issues. */
 export const namesIn = (
   issues: Array<IssueSummary>,
   members: Array<{ userId: string; name: string }>,
   labels: Array<Label>,
+  projects: Array<ProjectChoice>,
 ): ReadonlyMap<string, string> =>
   new Map([
     ...[...issues.flatMap(({ assignee }) => assignee ?? []), ...members].map(
       ({ userId, name }) => [userId, name] as const,
     ),
-    ...labels.map(({ id: labelId, name }) => [labelId, name] as const),
+    ...[...labels, ...projects].map((each) => [each.id, each.name] as const),
   ]);
 
 const PRIORITIES = ["urgent", "high", "medium", "low", "none"] as const;
@@ -185,15 +195,18 @@ const ORDERS: Record<IssueOrder, (one: IssueSummary, other: IssueSummary) => num
   due: (one, other) => compare(one.dueOn ?? "~", other.dueOn ?? "~") || byNumber(one, other),
 };
 
-/** `key` is a status, a priority, or the ID of a person or a label. Without one it is `none`. */
+/** `key` is a status, a priority, or the ID of a person, a label or a project. Without one it is `none`. */
 export interface ArrangedGroup {
   key: string;
-  /** That of the person or the label. A status, a priority and `none` have words of their own. */
+  /** That of the person, the label or the project. A status, a priority and `none` have words of their own. */
   name: string | null;
   issues: Array<IssueSummary>;
 }
 
-function keysOf({ status, priority, assignee, labelIds }: IssueSummary, group: IssueGroup) {
+function keysOf(
+  { status, priority, assignee, labelIds, assignment }: IssueSummary,
+  group: IssueGroup,
+) {
   switch (group) {
     case "status":
       return [status];
@@ -203,6 +216,8 @@ function keysOf({ status, priority, assignee, labelIds }: IssueSummary, group: I
       return [assignee?.userId ?? NONE];
     case "label":
       return labelIds.length > 0 ? labelIds : [NONE];
+    case "project":
+      return [assignment?.projectId ?? NONE];
   }
 }
 
@@ -220,11 +235,13 @@ export function arrange(
   { filters, group, order, layout }: IssueArrangement,
   looker: Looker,
   names: ReadonlyMap<string, string>,
+  projects: Array<ProjectChoice>,
 ): Array<ArrangedGroup> {
   const groups = new Map<string, Array<IssueSummary>>();
   const fixed = group === "status" ? STATUSES[layout] : group === "priority" ? PRIORITIES : null;
-  if (fixed && layout === "board") {
-    for (const key of fixed) {
+  if (layout === "board") {
+    const open = projects.flatMap((project) => (isOpenProject(project.status) ? project.id : []));
+    for (const key of fixed ?? (group === "project" ? [...open, NONE] : [])) {
       if (filters.every((filter) => isAllowed(filter[group], key))) {
         groups.set(key, []);
       }

@@ -77,6 +77,7 @@ const newIssue = () => ({
   dueOn: null,
   parent: null,
   labelIds: [],
+  assignment: null,
 });
 
 /** Valid input for each endpoint that takes any. An endpoint missing here fails its test. */

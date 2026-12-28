@@ -41,6 +41,7 @@ const issue = (number: number, rest: Partial<IssueSummary> = {}): IssueSummary =
   parent: null,
   pointsTo: [],
   labelIds: [],
+  assignment: null,
   position: null,
   ...rest,
 });
@@ -61,10 +62,23 @@ const answer = (rest: Partial<IssueList>): IssueList => ({
   issues: [],
   gone: [],
   labels: [],
+  projects: [],
   ...rest,
 });
 
 describe("the list", () => {
+  it("replaces all projects, also with none", () => {
+    const app = {
+      id: "app",
+      name: "App",
+      status: "backlog" as const,
+      leadId: null,
+      milestones: [],
+    };
+    const known = answer({ all: true, issues: [issue(1)], projects: [app] });
+    expect(mergeIssues(known, answer({})).projects).toEqual([]);
+  });
+
   const known = answer({ cursor: "10", all: true, issues: [issue(3), issue(2), issue(1)] });
 
   it("puts what changed in its place, adds what is new and drops what is gone", () => {
@@ -147,6 +161,7 @@ describe("a view", () => {
       priority: "none",
       assigneeId: null,
       labelIds: [],
+      assignment: null,
       parent: null,
     };
     expect(startIn(VIEW_FILTER.all, "mira")).toEqual(plain);
@@ -164,16 +179,35 @@ describe("a view", () => {
     expect(within("assignee", "none")).toMatchObject({ assigneeId: null });
     expect(within("label", "bug")).toMatchObject({ labelIds: ["bug"], assigneeId: "mira" });
     expect(within("label", "none")).toMatchObject({ labelIds: [] });
+    expect(within("project", "none")).toMatchObject({ assignment: null });
+    expect(within("project", "app")).toMatchObject({
+      assignment: { projectId: "app", milestoneId: null },
+    });
   });
 
   it("counts what someone leaves behind", () => {
-    expect(describeLeaving("Mira is", issues, "mira")).toBe(
+    expect(describeLeaving("Mira is", answer({ issues }), "mira")).toBe(
       " Mira is assigned 2 open issues. They will have no assignee.",
     );
-    expect(describeLeaving("You are", issues.slice(3), "mira")).toBe(
+    expect(describeLeaving("You are", answer({ issues: issues.slice(3) }), "mira")).toBe(
       " You are assigned 1 open issue. It will have no assignee.",
     );
-    expect(describeLeaving("Sam is", issues, "sam")).toBe("");
+    expect(describeLeaving("Sam is", answer({ issues }), "sam")).toBe("");
+    const projects = (["backlog", "in_progress", "completed"] as const).map((status) => ({
+      id: status,
+      name: "App",
+      status,
+      leadId: "mira",
+      milestones: [],
+    }));
+    expect(describeLeaving("Mira is", answer({ projects }), "mira")).toBe(
+      " Mira is the lead of 2 open projects. They will have no lead.",
+    );
+    expect(
+      describeLeaving("You are", answer({ issues, projects: projects.slice(1) }), "mira"),
+    ).toBe(
+      " You are assigned 2 open issues. They will have no assignee. You are the lead of 1 open project. It will have no lead.",
+    );
   });
 });
 
@@ -195,6 +229,11 @@ it("says what a property was, if it was anything", () => {
     { userId: "ana", name: "Ana" },
     { userId: "sam", name: "Sam" },
   ];
+  const [app, web] = [
+    { id: "app", name: "App" },
+    { id: "web", name: "Web" },
+  ];
+  const beta = { project: app, milestone: { id: "beta", name: "Beta" } };
   const now = new Date().getFullYear();
   const lines = [
     { ...line("Mira"), kind: "status" as const, from: "todo" as const, to: "done" as const },
@@ -216,6 +255,31 @@ it("says what a property was, if it was anything", () => {
     },
     { ...line("Mira"), kind: "label" as const, label: { id: "bug", name: "Bug" }, added: true },
     { ...line("Mira"), kind: "label" as const, label: { id: "bug", name: "Bug" }, added: false },
+    {
+      ...line("Mira"),
+      kind: "project" as const,
+      from: null,
+      to: { project: app, milestone: null },
+    },
+    {
+      ...line("Mira"),
+      kind: "project" as const,
+      from: { project: app, milestone: null },
+      to: beta,
+    },
+    {
+      ...line("Mira"),
+      kind: "project" as const,
+      from: beta,
+      to: { project: app, milestone: null },
+    },
+    {
+      ...line("Mira"),
+      kind: "project" as const,
+      from: { project: web, milestone: null },
+      to: beta,
+    },
+    { ...line("Mira"), kind: "project" as const, from: beta, to: null },
   ];
   expect(lines.map((each) => describeActivity(each, "FOR"))).toEqual([
     "Mira moved it from To do to Done",
@@ -231,6 +295,11 @@ it("says what a property was, if it was anything", () => {
     "Mira marked this as no longer blocking FOR-3",
     "Mira added the label Bug",
     "Mira removed the label Bug",
+    "Mira moved it to the project App",
+    "Mira moved it to the milestone Beta",
+    "Mira took it out of the milestone Beta",
+    "Mira moved it from the project Web to App, milestone Beta",
+    "Mira took it out of the project App",
   ]);
 });
 
@@ -307,6 +376,14 @@ describe("a change that is refused", () => {
     expect(
       describeRefusal(refusal("invalid"), { property: "label", from: null, to: "bug" }, [], "FOR"),
     ).toBe("Someone deleted this label. Your change was not saved.");
+    expect(
+      describeRefusal(
+        refusal("invalid"),
+        { property: "project", from: null, to: { projectId: "app", milestoneId: null } },
+        [],
+        "FOR",
+      ),
+    ).toBe("That project or milestone is no longer there. Your change was not saved.");
   });
 
   it("names what a relation or a parent met", () => {
@@ -368,6 +445,7 @@ describe("the address of a list", () => {
       priority: ["high"],
       assignee: ["me", uuid],
       label: [uuid, "none"],
+      project: ["none", uuid],
       due: ["overdue"],
       group: "assignee",
       order: "manual",
@@ -375,7 +453,7 @@ describe("the address of a list", () => {
     };
     const path = issuePath("w1", 3, shown);
     expect(path).toBe(
-      `/w/w1/issues/3?view=all&status=todo,done&priority=high&assignee=me,${uuid}&label=${uuid},none&due=overdue&group=assignee&order=manual&layout=board`,
+      `/w/w1/issues/3?view=all&status=todo,done&priority=high&assignee=me,${uuid}&label=${uuid},none&project=none,${uuid}&due=overdue&group=assignee&order=manual&layout=board`,
     );
     expect(opened(path)).toEqual(shown);
   });
@@ -393,7 +471,14 @@ describe("the address of a list", () => {
 
   it("knows whether someone filters", () => {
     expect(hasFilter(opened("/x?view=mine&group=label&order=due&layout=board"))).toBe(false);
-    for (const field of ["status=todo", "priority=low", "assignee=me", "label=none", "due=week"]) {
+    for (const field of [
+      "status=todo",
+      "priority=low",
+      "assignee=me",
+      "label=none",
+      "project=none",
+      "due=week",
+    ]) {
       expect(hasFilter(opened(`/x?${field}`))).toBe(true);
     }
   });
@@ -436,6 +521,17 @@ describe("moving an issue", () => {
     expect(move("label", "bug", "plan")).toEqual({ property: "label", from: "bug", to: "plan" });
     expect(move("label", "none", "plan")).toEqual({ property: "label", from: null, to: "plan" });
     expect(move("status", "todo", "todo")).toBeNull();
+    // Another project has other milestones.
+    const assignment = { projectId: "app", milestoneId: "beta" };
+    const place = (from: string, key: string) =>
+      moveIssue({ group: "project", order: "newest" }, issue(1, { assignment }), from, to(key), 0);
+    expect(place("app", "web")).toEqual({
+      property: "project",
+      from: assignment,
+      to: { projectId: "web", milestoneId: null },
+    });
+    expect(place("app", "none")).toMatchObject({ from: assignment, to: null });
+    expect(place("app", "app")).toBeNull();
   });
 
   it("by hand puts it exactly there, together with the change", () => {
@@ -456,6 +552,7 @@ describe("moving an issue", () => {
           { ...all, filters: [] },
           looker,
           new Map(),
+          [],
         ),
       ).map(({ number }) => number);
     };

@@ -72,6 +72,7 @@ test("long names fit a narrow screen, and the table keeps its headings", async (
       dueOn: "2031-03-05",
       parent: null,
       labelIds: [],
+      assignment: null,
     },
   );
   const { id: requestId } = await callApi(

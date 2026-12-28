@@ -272,7 +272,7 @@ export async function planProjectChange(
 export async function saveProjectChange(
   { projects }: WorkspaceRecords,
   by: Signer,
-  { row: { id }, values, events, part }: ProjectPlan,
+  { row: { id, name }, values, events, part }: ProjectPlan,
 ) {
   if (events.length > 0) {
     await projects.change(id, values);
@@ -283,7 +283,7 @@ export async function saveProjectChange(
   if (part?.property === "milestone") {
     await (part.to
       ? projects.saveMilestone(id, part.id, part.to)
-      : projects.deleteMilestone(id, part.id));
+      : projects.deleteMilestone(by, { id, name }, { id: part.id, name: part.from?.name ?? "" }));
   }
   if (part?.property === "link") {
     await projects.addLink(id, part.to);

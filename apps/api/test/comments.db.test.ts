@@ -54,6 +54,7 @@ async function add(
       dueOn: null,
       parent: null,
       labelIds: [],
+      assignment: null,
       ...input,
     },
   );

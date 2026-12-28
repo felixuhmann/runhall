@@ -47,11 +47,15 @@ it("finds labels by their name once, or says which there are", () => {
   expect(why).not.toContain("L50");
 });
 
+const projects = [
+  { id: "a1", name: "Mobile", status: "backlog" as const, leadId: null, milestones: [] },
+];
+
 it("reads the names in a filter, where one name can stand for several people", () => {
   const people = ["Jay Park", "Jay Fox", "Ana"].map((name) => ({ userId: name, name }));
   const read = (named: object, me: string | null = "Ana") =>
-    filterCalled(named, { people, labels, me });
-  const nothing = { status: [], priority: [], assignee: [], label: [], due: [] };
+    filterCalled(named, { people, labels, projects, me });
+  const nothing = { status: [], priority: [], assignee: [], label: [], project: [], due: [] };
   expect(read({})).toEqual(nothing);
   expect(read({ assignee: ["jay", " Me", "NONE"], label: ["bug", "None"] })).toEqual({
     ...nothing,
@@ -59,11 +63,16 @@ it("reads the names in a filter, where one name can stand for several people", (
     label: ["none", "Bug"],
   });
   expect(
-    filterCalled({ label: ["none"] }, { people, labels: [{ id: "N", name: "None" }], me: null }),
+    filterCalled(
+      { label: ["none"] },
+      { people, labels: [{ id: "N", name: "None" }], projects, me: null },
+    ),
   ).toEqual({ ...nothing, label: ["N"] });
   expect(read({ assignee: ["Kim"] })).toBe(
     "There is no person called “Kim”. The people are Jay Park, Jay Fox, and Ana.",
   );
   expect(read({ label: ["Kim"] })).toContain("There is no label called “Kim”.");
+  expect(read({ project: ["A1", "None"] })).toEqual({ ...nothing, project: ["a1", "none"] });
+  expect(read({ project: ["Mobile"] })).toContain("There is no project with the ID “Mobile”.");
   expect(read({ assignee: ["me"] }, null)).toContain("so “me” is nobody");
 });

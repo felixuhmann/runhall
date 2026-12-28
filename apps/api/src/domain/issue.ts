@@ -6,6 +6,7 @@ import {
   issueStatus,
   label,
   mentionedIn,
+  placement,
   uuid,
 } from "@company/shared";
 import type { IssueActivity, IssueComment, IssueSide } from "@company/shared";
@@ -68,6 +69,8 @@ export const workEvent = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("due"), detail: change(day.nullable()) }),
   /** The label as it was then, because it can get another name or go. */
   z.object({ kind: z.literal("label"), detail: z.object({ label, added: z.boolean() }) }),
+  /** The project and the milestone as they were then. */
+  z.object({ kind: z.literal("project"), detail: change(placement) }),
   z.object({ kind: z.literal("assignee_left"), detail: z.object({ userId: uuid }) }),
   z.object({
     kind: z.literal("relation"),
@@ -133,6 +136,8 @@ function ofEvent(
     case "due":
       return { kind, ...signed, ...detail };
     case "label":
+      return { kind, ...signed, ...detail };
+    case "project":
       return { kind, ...signed, ...detail };
     case "relation":
       return { kind, ...signed, ...detail };

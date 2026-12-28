@@ -1,4 +1,4 @@
-import type { ChangeIssueInput, Issue } from "@company/shared";
+import type { Assignment, ChangeIssueInput, Issue } from "@company/shared";
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { ParentPicker } from "@/components/issues/issue-picker";
@@ -6,7 +6,9 @@ import { LabelPicker } from "@/components/issues/labels";
 import {
   AssigneePicker,
   DuePicker,
+  MilestonePicker,
   PriorityPicker,
+  ProjectPicker,
   StatusPicker,
 } from "@/components/issues/pickers";
 import type { PickerProps } from "@/components/issues/pickers";
@@ -61,6 +63,24 @@ export function Properties({ issue }: { issue: Issue }) {
       >
         {(props) => <LabelPicker {...props} labels={issue.labels} />}
       </Property>
+      <Property
+        label="Project"
+        issue={issue}
+        value={issue.assignment}
+        change={(from, to) => ({ property: "project", from, to })}
+      >
+        {(props) => <ProjectPicker {...props} projects={issue.projects} />}
+      </Property>
+      {issue.assignment ? (
+        <Property<Assignment>
+          label="Milestone"
+          issue={issue}
+          value={issue.assignment}
+          change={(from, to) => ({ property: "project", from, to })}
+        >
+          {(props) => <MilestonePicker {...props} projects={issue.projects} />}
+        </Property>
+      ) : null}
       <Property
         label="Parent"
         issue={issue}

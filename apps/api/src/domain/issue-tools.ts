@@ -1,6 +1,7 @@
 import {
   NOBODY,
   NO_LABEL,
+  NO_PROJECT,
   PAGE_BODY_LENGTH,
   dueName,
   issueFilter,
@@ -10,6 +11,7 @@ import {
   issueSide,
   issueStatus,
   priorityName,
+  projectName,
   statusName,
 } from "@company/shared";
 import type { Lookup } from "@company/shared";
@@ -21,11 +23,17 @@ const described = issueName.extend({
   assignee: z.string().nullable(),
   due: z.string().nullable(),
   labels: z.array(z.string()),
+  project: projectName.nullable(),
+  milestone: projectName.nullable(),
 });
 const linked = z.object({ key: z.string(), title: z.string(), status: issueStatus });
 /** The filter that people have, with names in place of IDs. */
 const namedFilter = issueFilter
-  .extend({ assignee: z.array(z.string()), label: z.array(z.string()) })
+  .extend({
+    assignee: z.array(z.string()),
+    label: z.array(z.string()),
+    project: z.array(z.string()),
+  })
   .partial();
 export type NamedFilter = z.infer<typeof namedFilter>;
 export const findIssuesTool = {
@@ -70,18 +78,18 @@ export type ChangedIssue = z.infer<typeof changedIssue>;
 
 const said = (names: Array<string>, own: Record<string, string>) =>
   names.map((name) => own[name.trim().toLowerCase()] ?? name.trim());
-/** A filter as people read it above their own list. */
-const filterInWords = ({
-  status = [],
-  priority = [],
-  assignee = [],
-  label = [],
-  due = [],
-}: NamedFilter) => [
+/** A filter as people read it above their own list. `projects` have the names of those that were found. */
+const filterInWords = (
+  { status = [], priority = [], assignee = [], label = [], project = [], due = [] }: NamedFilter,
+  projects: Record<string, string>,
+) => [
   ...status.map((value) => statusName[value]),
   ...priority.map((value) => priorityName[value]),
   ...said(assignee, { me: "Me", none: NOBODY }),
   ...said(label, { none: NO_LABEL }),
+  ...project.map(
+    (value) => ({ ...projects, none: NO_PROJECT })[value.trim().toLowerCase()] ?? "A project",
+  ),
   ...due.map((value) => dueName[value]),
 ];
 
@@ -94,7 +102,14 @@ export function issueLookup(toolName: string, input: unknown, output?: unknown):
       ? {
           kind: "issues",
           query: call.words?.trim() || null,
-          filter: filterInWords(call),
+          filter: filterInWords(
+            call,
+            Object.fromEntries(
+              (result?.issues ?? []).flatMap(({ project }) =>
+                project ? [[project.id, project.name]] : [],
+              ),
+            ),
+          ),
           // A refusal is no search that found nothing.
           found: result?.total ?? null,
         }

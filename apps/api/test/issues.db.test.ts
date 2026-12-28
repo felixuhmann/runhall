@@ -43,6 +43,7 @@ const draft = (input: Partial<CreateIssueInput> = {}): CreateIssueInput => ({
   dueOn: null,
   parent: null,
   labelIds: [],
+  assignment: null,
   ...input,
 });
 const send = (author: Person, workspaceId: string, input: Partial<CreateIssueInput> = {}) =>
