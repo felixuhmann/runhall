@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { Transaction } from "@company/db";
 import { DEVICE_CLOSED, DEVICE_MESSAGE_LIMIT, endpoints } from "@company/shared";
 import type { ThreadModel } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
@@ -223,6 +224,13 @@ describe.concurrent("the parts of a turn", () => {
   });
 });
 
+/** What the API does with a part from this connection. */
+async function addPart(tx: Transaction, via: string, turnId: string) {
+  const [{ isOpen }] = await tx.$queryRaw<[{ isOpen: boolean }]>`
+    SELECT add_turn_part(${via}::uuid, ${turnId}::uuid, 2, ${JSON.stringify(stepOf("Late"))}::jsonb) AS "isOpen"`;
+  return isOpen;
+}
+
 describe.concurrent("what ends a turn", () => {
   it("takes nothing more after Stop", async () => {
     const { mira, workspaceId, line, ask } = await desk();
@@ -252,15 +260,26 @@ describe.concurrent("what ends a turn", () => {
     });
     const next = await device.dial([{ turnId, heard: 0 }]);
     expect(await closed).toBe(DEVICE_CLOSED.replaced);
-    const add = (via: string, text: string) =>
-      unrestricted(
-        (tx) => tx.$queryRaw<[{ isOpen: boolean }]>`
-          SELECT add_turn_part(${via}::uuid, ${turnId}::uuid, 2, ${JSON.stringify(stepOf(text))}::jsonb) AS "isOpen"`,
-      );
-    expect(await add(old, "From before")).toEqual([{ isOpen: false }]);
+    expect(await unrestricted((tx) => addPart(tx, old, turnId))).toBe(false);
     next.send({ type: "part", turnId, number: 2, part: stepOf("From now") });
     await untilRun(mira, target, "complete");
     expect(await answersIn(mira, target)).toEqual(["From now"]);
+  });
+
+  // At once, before the worker that had the run notices and ends the turn itself.
+  it.each([
+    ["another worker has the run", { claim: { increment: 1 } }],
+    ["the run is not under way", { status: "queued" as const }],
+  ])("takes no part once %s", async (_, data) => {
+    const { workspaceId, line, ask } = await desk();
+    await ask("Write");
+    const { turnId } = await line.begin();
+    const connection = (await stored(workspaceId)).devices[0]?.connection ?? "";
+    const isOpen = await unrestricted(async (tx) => {
+      await tx.run.updateMany({ where: { workspaceId }, data });
+      return addPart(tx, connection, turnId);
+    });
+    expect(isOpen).toBe(false);
   });
 
   it("is over once another worker has the run", async () => {

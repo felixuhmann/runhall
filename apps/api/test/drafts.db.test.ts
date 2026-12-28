@@ -3,6 +3,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { endpoints } from "@company/shared";
 import { beforeAll, expect, it, vi } from "vite-plus/test";
 import { giveComputer } from "./control-server.ts";
+import { bareDevice, listen } from "./devices.ts";
 import {
   askNew,
   modelServer,
@@ -154,6 +155,29 @@ it("says why there is no draft when the model or the budget is gone", async () =
   await expect(untilDraft(owner, take, "failed")).resolves.toMatchObject({
     problem: "model_removed",
   });
+});
+
+it("does not use the key of the company for what someone showed in a thread on a device", async () => {
+  const place = await quietShop();
+  const { owner, take, thread, workspaceId, before } = place;
+  const { origin } = await listen();
+  const device = await bareDevice(owner, workspaceId, { origin, model: "bare" });
+  await device.dial();
+  await vi.waitFor(async () => {
+    const { devices } = await owner.ask(endpoints.modelChoices, { workspaceId }, null);
+    expect(devices).toHaveLength(1);
+  });
+  await unrestricted((tx) =>
+    tx.conversation.updateMany({
+      where: { id: thread.conversationId },
+      data: { connectionId: null, deviceId: device.requestId, harness: "scripted", model: "bare" },
+    }),
+  );
+  const customer = "Jay " + randomUUID();
+  await teach(place, customer);
+  await expect(untilDraft(owner, take, "failed")).resolves.toMatchObject({ problem: "on_device" });
+  expect(requestsAbout(customer)).toHaveLength(0);
+  await expect(tokensUsed(workspaceId)).resolves.toBe(before);
 });
 
 it("ends the request and keeps nothing when its person discards the recording", async () => {
