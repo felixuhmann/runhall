@@ -304,6 +304,7 @@ export function markSeen(
  * Tells the server that this person has seen the news of an issue up to `through`, and takes them out
  * of the inbox at once, also out of a list that is still on its way. A list from after the answer is
  * right by itself, so a failed request only forgets what it said, unless a newer one is on its way.
+ * Then the next look sends it again. What is known already is not sent.
  */
 export async function markIssueSeen(
   client: QueryClient,
@@ -315,14 +316,16 @@ export async function markIssueSeen(
   const known = () => client.getQueryData<SeenIssues>(seenIssuesKey(workspaceId)) ?? {};
   const set = (position: number) =>
     client.setQueryData<SeenIssues>(seenIssuesKey(workspaceId), { ...known(), [id]: position });
-  const seen = Math.max(known()[id] ?? 0, through);
-  set(seen);
+  if (through <= (known()[id] ?? 0)) {
+    return;
+  }
+  set(through);
   client.setQueryData(queryKey, (inbox) => inbox && withoutSeenIssues(inbox, known()));
   try {
     const target = { workspaceId, number: String(number) };
     await call(endpoints.readIssueNews, target, { through });
   } catch (error) {
-    if (known()[id] === seen) {
+    if (known()[id] === through) {
       set(0);
     }
     throw error;
