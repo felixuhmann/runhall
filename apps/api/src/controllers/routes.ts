@@ -124,8 +124,11 @@ import {
 import {
   changeProject,
   createProject,
+  listObjectives,
   listProjects,
   listTrashedProjects,
+  listUpdates,
+  postUpdate,
   readProject,
   restoreProject,
   trashProject,
@@ -280,6 +283,12 @@ interface Guards {
   sockets: ReturnType<typeof deviceSockets>;
   closing: AbortSignal;
 }
+
+/** What a path about a project or an objective is about. */
+const aProject = ({ workspaceId, projectId }: { workspaceId: string; projectId: string }) =>
+  ({ workspaceId, kind: "project", id: projectId }) as const;
+const anObjective = ({ workspaceId, objectiveId }: { workspaceId: string; objectiveId: string }) =>
+  ({ workspaceId, kind: "objective", id: objectiveId }) as const;
 
 export function registerRoutes(
   app: Hono<AppEnv>,
@@ -503,19 +512,53 @@ export function registerRoutes(
   signedIn(endpoints.projects, (actor, { params }) =>
     listProjects(runtime, actor, params.workspaceId),
   );
-  signedIn(endpoints.createProject, (actor, { input, params }) =>
-    createProject(runtime, actor, params.workspaceId, input),
+  signedIn(endpoints.objectives, (actor, { params }) =>
+    listObjectives(runtime, actor, params.workspaceId),
   );
   // Ahead of the project, whose path fits it too.
   signedIn(endpoints.trashedProjects, (actor, { params }) =>
     listTrashedProjects(runtime, actor, params.workspaceId),
   );
-  signedIn(endpoints.project, (actor, { params }) => readProject(runtime, actor, params));
-  signedIn(endpoints.changeProject, (actor, { input, params }) =>
-    changeProject(runtime, actor, params, input),
+  signedIn(endpoints.createProject, (actor, { input, params }) =>
+    createProject(runtime, actor, { ...params, kind: "project" }, input),
   );
-  signedIn(endpoints.trashProject, (actor, { params }) => trashProject(runtime, actor, params));
-  signedIn(endpoints.restoreProject, (actor, { params }) => restoreProject(runtime, actor, params));
+  signedIn(endpoints.createObjective, (actor, { input, params }) =>
+    createProject(runtime, actor, { ...params, kind: "objective" }, input),
+  );
+  signedIn(endpoints.project, (actor, { params }) => readProject(runtime, actor, aProject(params)));
+  signedIn(endpoints.objective, (actor, { params }) =>
+    readProject(runtime, actor, anObjective(params)),
+  );
+  signedIn(endpoints.changeProject, (actor, { input, params }) =>
+    changeProject(runtime, actor, aProject(params), input),
+  );
+  signedIn(endpoints.changeObjective, (actor, { input, params }) =>
+    changeProject(runtime, actor, anObjective(params), input),
+  );
+  signedIn(endpoints.trashProject, (actor, { params }) =>
+    trashProject(runtime, actor, aProject(params)),
+  );
+  signedIn(endpoints.trashObjective, (actor, { params }) =>
+    trashProject(runtime, actor, anObjective(params)),
+  );
+  signedIn(endpoints.restoreProject, (actor, { params }) =>
+    restoreProject(runtime, actor, aProject(params)),
+  );
+  signedIn(endpoints.restoreObjective, (actor, { params }) =>
+    restoreProject(runtime, actor, anObjective(params)),
+  );
+  signedIn(endpoints.projectUpdates, (actor, { params }) =>
+    listUpdates(runtime, actor, aProject(params)),
+  );
+  signedIn(endpoints.objectiveUpdates, (actor, { params }) =>
+    listUpdates(runtime, actor, anObjective(params)),
+  );
+  signedIn(endpoints.postProjectUpdate, (actor, { input, params }) =>
+    postUpdate(runtime, actor, aProject(params), input),
+  );
+  signedIn(endpoints.postObjectiveUpdate, (actor, { input, params }) =>
+    postUpdate(runtime, actor, anObjective(params), input),
+  );
 
   signedIn(endpoints.pages, (actor, { params }) => listPages(runtime, actor, params.workspaceId));
   signedIn(endpoints.createPage, (actor, { input, params }) =>

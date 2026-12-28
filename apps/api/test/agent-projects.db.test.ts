@@ -10,12 +10,21 @@ interface Call {
   name: string;
   input: object;
 }
-const find = (words?: string): Call => ({ name: "find_projects", input: { words } });
-const open = (projectId: string): Call => ({ name: "read_project", input: { projectId } });
-const create = (input: object): Call => ({ name: "create_project", input });
+const find = (words?: string): Call => ({
+  name: "find_projects",
+  input: { kind: "project", words },
+});
+const open = (projectId: string): Call => ({
+  name: "read_project",
+  input: { kind: "project", id: projectId },
+});
+const create = (input: object): Call => ({
+  name: "create_project",
+  input: { kind: "project", ...input },
+});
 const change = (projectId: string, to: object): Call => ({
   name: "change_project",
-  input: { projectId, change: to },
+  input: { kind: "project", id: projectId, change: to },
 });
 const changeIssue = (issue: number, input: object): Call => ({
   name: "change_issue",
@@ -104,19 +113,19 @@ describe.concurrent("tools for projects", () => {
     await addIssue(owner, workspaceId, { assignment: within(billing.id) });
     await untilRead();
     const target = await start(find("billing"), find("purchases and money"), find(), find("zebra"));
-    const line = "- **Billing v2** · In progress · 1 of 2 issues";
+    const line = "- **Billing v2** · In progress · No update yet · 1 of 2 issues";
     await expect(results(target)).resolves.toEqual([
       line,
       line,
-      `- **App** · Backlog · 0 of 0 issues\n${line}`,
-      "It found no projects.",
+      `- **App** · Backlog · No update yet · 0 of 0 issues\n${line}`,
+      "It found none.",
     ]);
     const { events } = await read(owner, target);
     expect(events.flatMap((it) => (it.kind === "step" ? it.lookups : []))).toEqual([
-      { kind: "projects", query: "billing", found: 1 },
-      { kind: "projects", query: "purchases and money", found: 1 },
-      { kind: "projects", query: null, found: 2 },
-      { kind: "projects", query: "zebra", found: 0 },
+      { kind: "projects", of: "project", query: "billing", found: 1 },
+      { kind: "projects", of: "project", query: "purchases and money", found: 1 },
+      { kind: "projects", of: "project", query: null, found: 2 },
+      { kind: "projects", of: "project", query: "zebra", found: 0 },
     ]);
   });
 
@@ -129,8 +138,8 @@ describe.concurrent("tools for projects", () => {
     const target = await start(find('"billing"'), find());
     const { events } = await read(owner, target);
     expect(events.flatMap((it) => (it.kind === "step" ? it.lookups : []))).toEqual([
-      { kind: "projects", query: '"billing"', found: 22 },
-      { kind: "projects", query: null, found: 23 },
+      { kind: "projects", of: "project", query: '"billing"', found: 22 },
+      { kind: "projects", of: "project", query: null, found: 23 },
     ]);
     const [some] = await results(target);
     expect(some!.match(/\*\*Billing/gu)).toHaveLength(20);
@@ -179,9 +188,9 @@ describe.concurrent("tools for projects", () => {
     expect(events.flatMap((it) => (it.kind === "result" ? [it.change] : []))).toEqual([
       {
         kind: "project",
-        isNew: true,
+        did: "created",
         text: "Created the project “Mobile launch”.",
-        project: { id: project.id, name: input.name },
+        project: { kind: "project", id: project.id, name: input.name },
       },
     ]);
   });

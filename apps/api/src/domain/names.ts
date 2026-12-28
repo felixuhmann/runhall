@@ -1,4 +1,4 @@
-import type { IssueFilter, Label, ProjectChoice } from "@company/shared";
+import type { IssueFilter, Label, ProjectChoice, ProjectKind } from "@company/shared";
 import type { NamedFilter } from "./issue-tools.ts";
 import { literal } from "./search.ts";
 
@@ -74,8 +74,8 @@ export const projectCalled = <Project extends { id: string }>(
   projects: Array<Project>,
   id: string,
 ) => projects.find((project) => project.id === lower(id));
-export const noProjectCalled = (id: string) =>
-  `There is no project with the ID “${id}”. It may be in Trash. Look with find_projects.`;
+export const noProjectCalled = (id: string, kind: ProjectKind = "project") =>
+  `There is no ${kind} with the ID “${id}”. It may be in Trash. Look with find_projects.`;
 
 /**
  * A filter with the IDs of whom and what it names, or why one is not there. A name that several people

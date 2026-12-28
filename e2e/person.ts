@@ -355,3 +355,37 @@ export async function setBudget(page: Page, amount: string, provider = "Scripted
   await page.getByLabel("Monthly budget in US dollars").fill(amount);
   await page.getByRole("button", { name: "Save budget" }).click();
 }
+
+/** Adds an objective as an agent would, with the projects that serve it. */
+export async function addObjective(
+  page: Page,
+  workspace: string,
+  projectIds: Array<string> = [],
+  more: Partial<CreateProjectInput> = {},
+) {
+  const workspaceId = workspaceIn(workspace);
+  const objective = await callApi(
+    page,
+    endpoints.createObjective,
+    { workspaceId },
+    {
+      id: randomUUID(),
+      name: "Ten paying teams",
+      summary: null,
+      leadId: null,
+      status: "in_progress",
+      startOn: null,
+      targetOn: null,
+      ...more,
+    },
+  );
+  for (const projectId of projectIds) {
+    await callApi(
+      page,
+      endpoints.changeObjective,
+      { workspaceId, objectiveId: objective.id },
+      { property: "project", projectId, isServed: true },
+    );
+  }
+  return objective;
+}

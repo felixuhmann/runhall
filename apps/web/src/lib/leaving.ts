@@ -7,6 +7,8 @@ export interface Draft {
   flush: () => Promise<boolean>;
   /** Sends the text of a window that closes. Returns whether that works. */
   saveLast: () => boolean;
+  /** Whether a form is on its way. Nobody can take it back then, so nothing leaves it. */
+  isSaving: () => boolean;
 }
 
 /** What someone wanted to do when words were not saved. */
@@ -50,6 +52,9 @@ export function dropGuard(guard: string) {
   ask(drafts.size > 0 ? question : null);
 }
 
+/** Whether the dialog in front saves, so that it has to stay open. */
+export const isSavingInFront = () => known().at(-1)?.isSaving() ?? false;
+
 export const isUnsaved = () => known().some((draft) => draft.isUnsaved());
 
 /** What nobody has saved on the screen, as text to copy. */
@@ -64,9 +69,21 @@ export const saveLast = () =>
     .map((draft) => draft.saveLast())
     .every(Boolean);
 
-/** Saves what these drafts can save by themselves. Asks before `leave` when that is not everything. */
+/**
+ * Saves what these drafts can save by themselves. Asks before `leave` when that is not everything,
+ * and stays without a question while a form is on its way.
+ */
 async function saveOrAsk(these: Array<Draft>, { leave, stay }: Question) {
+  if (these.some((draft) => draft.isSaving())) {
+    stay();
+    return;
+  }
   const saved = await Promise.all(these.map((draft) => draft.flush()));
+  // Someone can send a form while the text behind it saves.
+  if (these.some((draft) => draft.isSaving())) {
+    stay();
+    return;
+  }
   if (saved.every(Boolean) || drafts.size === 0) {
     leave();
     return;
@@ -105,6 +122,7 @@ export function stopAsking() {
 export function formDraft(onChange?: (isUnsaved: boolean) => void) {
   let isUnsaved = false;
   let written = "";
+  let isSaving = false;
   return {
     /** `text` is what someone wrote in it, if they should be able to copy it. */
     set: (next: boolean, text = "") => {
@@ -115,6 +133,13 @@ export function formDraft(onChange?: (isUnsaved: boolean) => void) {
         ask(question);
       }
     },
+    setSaving: (next: boolean) => {
+      if (next !== isSaving) {
+        isSaving = next;
+        ask(question);
+      }
+    },
+    isSaving: () => isSaving,
     unsavedText: () => (isUnsaved ? written : ""),
     isUnsaved: () => isUnsaved,
     flush: () => Promise.resolve(!isUnsaved),

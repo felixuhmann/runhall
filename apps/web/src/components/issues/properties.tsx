@@ -120,7 +120,7 @@ export function Properties({ issue, saveText }: { issue: Issue; saveText: SaveTe
                 variant="ghost"
                 size="icon-sm"
                 title={`Open ${project.name}`}
-                to={projectPath(workspace.id, project.id)}
+                to={projectPath(workspace.id, { kind: "project", id: project.id })}
               >
                 <span className="sr-only">Open {project.name}</span>
               </LinkButton>

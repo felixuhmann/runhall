@@ -1,5 +1,5 @@
 import { endpoints } from "@company/shared";
-import type { Change, Lookup, ProjectName } from "@company/shared";
+import type { Change, Lookup, ProjectRef } from "@company/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Blocks,
@@ -38,6 +38,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { call } from "@/lib/api";
 import { agentNotePath } from "@/lib/agents";
 import {
+  aKind,
   changeName,
   commandName,
   conversationPath,
@@ -308,16 +309,16 @@ function labelOf(lookup: Lookup): string {
     case "projects": {
       const what =
         lookup.query === null
-          ? "Looked through projects"
-          : `Searched projects for “${lookup.query}”`;
-      return `${what}${counted(lookup.found, "project", "projects")}`;
+          ? `Looked through ${lookup.of}s`
+          : `Searched ${lookup.of}s for “${lookup.query}”`;
+      return `${what}${counted(lookup.found, lookup.of, `${lookup.of}s`)}`;
     }
     case "project":
       return lookup.project
         ? `Read ${lookup.project.name}`
         : lookup.isDone
-          ? "Tried a project that is not there"
-          : "Opening a project";
+          ? `Tried ${aKind[lookup.of]} that is not there`
+          : `Opening ${aKind[lookup.of]}`;
     case "skill": {
       const { name, file, skill, isDone } = lookup;
       if (!skill) {
@@ -358,7 +359,9 @@ function LookupLine({
         <OpenLink to={pagePath(workspace.id, lookup.page.id)}>Open {lookup.page.title}</OpenLink>
       ) : null}
       {lookup.kind === "issue" && lookup.issue ? <IssueLink {...lookup.issue} /> : null}
-      {lookup.kind === "project" && lookup.project ? <ProjectLink {...lookup.project} /> : null}
+      {lookup.kind === "project" && lookup.project ? (
+        <ProjectLink kind={lookup.of} {...lookup.project} />
+      ) : null}
       {lookup.kind === "thread" && lookup.thread ? <ThreadLink {...lookup.thread} /> : null}
       {lookup.kind === "skill" && lookup.skill && !("server" in lookup.skill) ? (
         <OpenLink to={skillPath(workspace.id, lookup.skill.id)}>Open {lookup.skill.name}</OpenLink>
@@ -384,9 +387,10 @@ function IssueLink({ number, title }: { number: number; title: string }) {
   return <OpenLink to={issuePath(workspace.id, number)}>Open {title}</OpenLink>;
 }
 
-function ProjectLink({ id, name }: ProjectName) {
+function ProjectLink(project: ProjectRef) {
   const { workspace } = useShell();
-  return <OpenLink to={projectPath(workspace.id, id)}>Open {name}</OpenLink>;
+  const { name } = project;
+  return <OpenLink to={projectPath(workspace.id, project)}>Open {name}</OpenLink>;
 }
 
 const PlainLine = ({ icon: Icon, label }: { icon: LucideIcon; label: string }) => (

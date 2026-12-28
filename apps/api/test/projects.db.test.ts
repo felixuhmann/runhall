@@ -422,7 +422,7 @@ describe("Trash", () => {
     ).resolves.toEqual(missing);
     expect((await list(ana, workspaceId)).map((project) => project.id)).toEqual([other.id]);
     await expect(ana.ask(endpoints.trashedProjects, { workspaceId }, null)).resolves.toEqual([
-      { id, name: "Mobile launch", daysLeft: 30 },
+      { id, name: "Mobile launch", kind: "project", daysLeft: 30 },
     ]);
     await restore(ana, workspaceId, id);
     const { activity } = await restore(ana, workspaceId, id);

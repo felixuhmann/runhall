@@ -1,12 +1,19 @@
-import type { ChangeProjectInput, ProjectActivity } from "@company/shared";
+import type {
+  ChangeProjectInput,
+  ProjectActivity,
+  ProjectStatus,
+  WorkHealth,
+} from "@company/shared";
 import { describe, expect, it } from "vite-plus/test";
 import { Refusal } from "./api.ts";
 import {
   countOf,
+  countProjects,
   describeProjectActivity,
   describeProjectRefusal,
   milestoneStatus,
   percentOf,
+  projectsIn,
 } from "./projects.ts";
 
 const by = (name: string) => ({
@@ -29,6 +36,11 @@ describe("progress", () => {
     expect(countOf({ done: 0, of: 0 }, "issue")).toBe("0 of 0 issues");
   });
 
+  it("says when an objective has nothing to count", () => {
+    expect(countProjects({ done: 2, of: 2 })).toBe("2 of 2 projects");
+    expect(countProjects({ done: 0, of: 0 })).toBe("No projects to count");
+  });
+
   it("shows a milestone as begun once one of its issues is done", () => {
     const beta = { id: "beta", name: "Beta", dueOn: "2027-01-05", isDone: false };
     expect(milestoneStatus({ ...beta, progress: { done: 0, of: 2 } })).toBe("planned");
@@ -39,6 +51,40 @@ describe("progress", () => {
     );
   });
 });
+
+const project = (id: string, status: ProjectStatus, health: WorkHealth | null) => ({
+  kind: "project" as const,
+  id,
+  name: id,
+  summary: null,
+  lead: id === "off" ? ana : null,
+  status,
+  startOn: null,
+  targetOn: null,
+  latest: health && { health, by: { name: "Ana", face: null }, at: "2027-01-05T09:00:00.000Z" },
+  issueCount: 0,
+  progress: { done: 0, of: 0 },
+  milestones: { done: 0, of: 0 },
+});
+
+describe("the views of projects", () => {
+  const all = [
+    project("silent", "in_progress", null),
+    project("on", "in_progress", "on_track"),
+    project("risk", "backlog", "at_risk"),
+    project("off", "planned", "off_track"),
+    project("completed", "completed", "off_track"),
+    project("canceled", "canceled", "at_risk"),
+  ];
+
+  it("has open projects at risk or off track under At risk", () => {
+    expect(projectsIn("at-risk", all, "ana").map(({ id }) => id)).toEqual(["risk", "off"]);
+    expect(projectsIn("mine", all, "ana").map(({ id }) => id)).toEqual(["off"]);
+    expect(projectsIn("all", all, "ana")).toHaveLength(6);
+  });
+});
+
+const words = (line: ProjectActivity) => describeProjectActivity(line, "objective");
 
 describe("what happened to a project", () => {
   it.each<[ProjectActivity, string]>([
@@ -73,7 +119,20 @@ describe("what happened to a project", () => {
     [{ ...by("Ana"), kind: "trashed" }, "Ana moved it to Trash"],
     [{ ...by("Ana"), kind: "restored" }, "Ana restored it from Trash"],
   ])("%# reads as a sentence", (line, text) => {
-    expect(describeProjectActivity(line)).toBe(text);
+    expect(describeProjectActivity(line, "project")).toBe(text);
+  });
+
+  it("calls an objective what it is", () => {
+    expect(words({ ...by("Ana"), kind: "created" })).toBe("Ana created this objective");
+    expect(words({ ...by("Ana"), kind: "lead", from: null, to: sam })).toBe(
+      "Ana made Sam the owner",
+    );
+    expect(words({ ...by("Ana"), kind: "status", from: "planned", to: "in_progress" })).toBe(
+      "Ana moved it from Planned to Active",
+    );
+    expect(words({ ...by("Kim"), kind: "lead_left", who: sam })).toBe(
+      "Sam left the workspace, so this objective has no owner",
+    );
   });
 });
 
@@ -85,6 +144,7 @@ describe("a change of a project that was refused", () => {
   ];
   const why = (code: string, input: ChangeProjectInput) =>
     describeProjectRefusal(new Refusal(code), input, {
+      kind: "project",
       activity,
       links: [{ id: "one", kind: "web", url: "https://example.com/doc", title: "User guide" }],
     });
@@ -101,6 +161,16 @@ describe("a change of a project that was refused", () => {
     expect(
       why("changed_elsewhere", { property: "milestone", id: "beta", from: null, to: null }),
     ).toBe("This changed elsewhere. Your change was not saved.");
+  });
+
+  it("says that a project is gone that an objective should get", () => {
+    const input = { property: "project", projectId: "app", isServed: true } as const;
+    expect(
+      describeProjectRefusal(new Refusal("invalid"), input, { kind: "objective", activity }),
+    ).toBe("This project is no longer there. Your change was not saved.");
+    expect(
+      describeProjectRefusal(new Refusal("not_found"), input, { kind: "objective", activity }),
+    ).toBe("Someone moved this objective to Trash.");
   });
 
   it("names the link that is there already", () => {

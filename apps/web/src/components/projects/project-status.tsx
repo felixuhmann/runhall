@@ -1,5 +1,5 @@
 import { projectStatus, projectStatusName } from "@company/shared";
-import type { IssueStatus, ProjectStatus } from "@company/shared";
+import type { IssueStatus, ProjectKind, ProjectStatus } from "@company/shared";
 import { StatusIcon } from "@/components/issues/icons";
 
 /** The same pictures as for issues, so that nobody has to learn others. */
@@ -15,8 +15,9 @@ export const ProjectStatusIcon = ({ status }: { status: ProjectStatus }) => (
   <StatusIcon status={alike[status]} />
 );
 
-export const projectStatusOptions = projectStatus.options.map((status) => ({
-  value: status,
-  label: projectStatusName[status],
-  icon: <ProjectStatusIcon status={status} />,
-}));
+export const projectStatusOptions = (kind: ProjectKind) =>
+  projectStatus.options.map((status) => ({
+    value: status,
+    label: projectStatusName[kind][status],
+    icon: <ProjectStatusIcon status={status} />,
+  }));

@@ -1,7 +1,7 @@
 import {
   change,
   connectedChange,
-  projectName,
+  projectRef,
   lastSeen,
   PAGE_BODY_LENGTH,
   readerNames,
@@ -36,7 +36,7 @@ export const readPageTool = {
     lastEdit: z.object({ by: z.string(), at: z.string() }),
     parent: pageName.optional(),
     related: z.array(pageName),
-    projects: z.array(projectName),
+    projects: z.array(projectRef),
     readers: readerNames,
     text: z.string(),
     more: z.string().optional(),

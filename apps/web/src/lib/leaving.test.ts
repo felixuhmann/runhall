@@ -4,17 +4,20 @@ import {
   askToLeave,
   dropGuard,
   guardDraft,
+  formDraft,
+  isSavingInFront,
   isUnsaved,
   questionFor,
   saveLast,
   unsavedText,
 } from "./leaving.ts";
 
-const draft = (text: string, isSaving = false) => ({
+const draft = (text: string, savesItself = false) => ({
   isUnsaved: () => text !== "",
   unsavedText: () => text,
-  flush: vi.fn(() => Promise.resolve(isSaving || text === "")),
-  saveLast: () => isSaving || text === "",
+  flush: vi.fn(() => Promise.resolve(savesItself || text === "")),
+  saveLast: () => savesItself || text === "",
+  isSaving: () => false,
 });
 const guards = ["comment", "text", "dialog"];
 const asking = () => guards.find((guard) => questionFor(guard));
@@ -89,4 +92,39 @@ it("keeps the place of a draft that comes later, and the question when a dialog 
   expect(asking()).toBeUndefined();
   guardDraft("text", draft("A text"));
   expect(asking()).toBeUndefined();
+});
+
+it("stays when a form is sent while the text behind it saves", async () => {
+  const [leave, stay] = [vi.fn(), vi.fn()];
+  const form = formDraft();
+  form.set(true, "An issue");
+  guardDraft("text", draft(""));
+  guardDraft("dialog", form);
+  askToLeave(leave, stay);
+  form.setSaving(true);
+  await answered();
+  expect(asking()).toBeUndefined();
+  expect([leave.mock.calls, stay.mock.calls]).toEqual([[], [[]]]);
+});
+
+it("stays without a question while a form is on its way", async () => {
+  const [leave, stay] = [vi.fn(), vi.fn()];
+  const form = formDraft();
+  form.set(true, "An update");
+  form.setSaving(true);
+  guardDraft("comment", draft(""));
+  guardDraft("dialog", form);
+  expect(isSavingInFront()).toBe(true);
+  askToClose(leave);
+  askToLeave(leave, stay);
+  await answered();
+  expect(asking()).toBeUndefined();
+  expect([leave.mock.calls, stay.mock.calls]).toEqual([[], [[]]]);
+
+  form.setSaving(false);
+  expect(isSavingInFront()).toBe(false);
+  askToClose(leave);
+  await answered();
+  expect(asking()).toBe("dialog");
+  expect(leave).not.toHaveBeenCalled();
 });
