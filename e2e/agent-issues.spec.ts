@@ -126,9 +126,9 @@ test("an agent answers a comment, tells whom it names and leads to its thread", 
   await answer.getByRole("link", { name: "Open thread" }).click();
   await expect(mira.getByRole("textbox", { name: "Message" })).toBeVisible();
   await ana.goto(workspace + "/inbox");
-  await expect(ana.getByRole("list", { name: "What happened" })).toContainText(
-    "Desk mentioned you",
-  );
+  const news = ana.getByRole("list", { name: "What happened" });
+  await expect(news).toContainText("Desk mentioned you");
+  await expect(news).toContainText("Not yet, @Ana Rivera. See To do FOR-1 Send the invoice.");
 });
 
 for (const width of [1280, 390]) {

@@ -19,11 +19,15 @@ function toNews(rows: Array<NewsRow>): Array<InboxNews> {
 }
 
 const EXCERPT_LENGTH = 280;
-/** How a comment begins. */
+/** How a comment begins, without half a link at the end. */
 const excerpt = (body: string, nameOf: (id: string) => string) => {
   const text = withNames(body, nameOf);
   return text.length > EXCERPT_LENGTH
-    ? `${text.slice(0, EXCERPT_LENGTH).toWellFormed().trimEnd()}…`
+    ? `${text
+        .slice(0, EXCERPT_LENGTH)
+        .toWellFormed()
+        .replace(/<[\w:-]*$/u, "")
+        .trimEnd()}…`
     : text;
 };
 
