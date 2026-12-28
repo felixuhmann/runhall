@@ -182,9 +182,11 @@ test("a project is planned with the keyboard", async ({ team: { mira, ana, works
   await expect(heading(mira, "Mobile launch")).toBeVisible();
   await expect(button(mira, "Edit name")).toBeFocused();
   await button(mira, "Add summary").press("Enter");
+  await expect(mira.getByRole("textbox", { name: "Summary" })).toBeFocused();
   await mira.keyboard.type("The app is in both stores.");
   await mira.keyboard.press("Enter");
   await expect(button(mira, "Edit summary")).toBeVisible();
+  await expect(mira.getByText("The app is in both stores.", { exact: true })).toBeVisible();
   await pick(mira, "Status: Backlog", "In progress");
   await expect(button(mira, "Status: In progress")).toBeVisible();
   await pick(mira, "Lead: No lead", "Ana Rivera");
@@ -223,6 +225,7 @@ test("a project is planned with the keyboard", async ({ team: { mira, ana, works
 
   const links = mira.getByRole("region", { name: "Links" });
   await button(mira, "Add link").press("Enter");
+  await expect(mira.getByRole("combobox", { name: "Add link" })).toBeFocused();
   await mira.keyboard.type(new URL(`${workspace}/brain/${pageId}`, mira.url()).href);
   await expect(mira.getByRole("option")).toHaveText(["Test plan"]);
   await mira.keyboard.press("Enter");
@@ -231,6 +234,7 @@ test("a project is planned with the keyboard", async ({ team: { mira, ana, works
     `${workspace}/brain/${pageId}`,
   );
   await button(mira, "Add link").press("Enter");
+  await expect(mira.getByRole("combobox", { name: "Add link" })).toBeFocused();
   await mira.keyboard.type("example.com/retries");
   await mira.keyboard.press("Enter");
   await expect(dialog(mira).getByLabel("Title")).toHaveValue("example.com");
