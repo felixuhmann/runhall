@@ -105,3 +105,20 @@ describe("a call about issues", () => {
     });
   });
 });
+
+it("says of copied history who wrote it, and that it was", () => {
+  const history = "Copied from a private thread. It was not said here.";
+  const place = { status: "idle", place: "active" };
+  const at = "2026-12-01T09:00:00.000Z";
+  const found = { position: 1, text: "Change it", by: 'Agent "Desk"', history };
+  const thread = { ...place, id: "1", title: "Plan", agent: { id: "2", name: "Research" } };
+  const threads = [{ ...thread, lastActivity: at, found }];
+  expect(resultOf({ threads })).toBe('- **Plan** · Research: Agent "Desk", copied: Change it');
+  const messages = [
+    { position: 2, by: "Jay", at, text: "Thanks" },
+    { ...found, at },
+  ];
+  expect(resultOf({ ...place, thread: { id: "1", title: "Plan", agentId: "2" }, messages })).toBe(
+    `**Jay**\n\nThanks\n\n**Agent "Desk"**\n\n_${history}_\n\nChange it`,
+  );
+});
