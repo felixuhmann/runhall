@@ -194,6 +194,7 @@ test("a project is planned with the keyboard", async ({ team: { mira, ana, works
   await expect(button(mira, "Lead: Ana Rivera")).toBeVisible();
 
   await button(mira, "Add milestone").press("Enter");
+  await expect(dialog(mira).getByLabel("Name")).toBeFocused();
   await mira.keyboard.press("Enter");
   await expect(dialog(mira).getByText("Enter a name.")).toBeVisible();
   await expect(dialog(mira).getByText("Choose a day.")).toBeVisible();
@@ -454,7 +455,9 @@ test("work inside a project stays in it", async ({ team: { mira, workspace } }) 
   // It leaves the list with the project that it leaves.
   await mira.getByRole("link", { name: /First/u }).focus();
   await mira.keyboard.press("Shift+P");
+  await expect(dialog(mira).getByRole("combobox")).toBeFocused();
   await mira.keyboard.type("Web");
+  await expect(dialog(mira).getByRole("option")).toHaveCount(1);
   await mira.keyboard.press("Enter");
   await expect(numbers(mira)).toHaveCount(3);
   await mira.goto(`${workspace}/projects/${web.id}/issues`);
