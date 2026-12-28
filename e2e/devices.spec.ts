@@ -382,6 +382,8 @@ test("each pause of a plan says what to do, and only a choice lets the workspace
   await expect(page.getByText("Offline. Work waits until it is back.")).toBeVisible();
   await page.getByRole("option", { name: "steps-0", exact: true }).click();
   await send(page, "Back home");
+  // The plan there cost extra before, and nobody has said yet that it may do so again.
+  await page.getByRole("button", { name: "Try again" }).click();
   await expect(waiting(page)).toBeVisible();
   await computer.back();
   await expect(page.getByRole("region", { name: "Answer" })).toHaveCount(2);
