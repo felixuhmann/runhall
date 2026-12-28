@@ -725,6 +725,7 @@ describe.concurrent("the list of conversations", () => {
       issueNumber: null,
       shared: false,
       starter: "Member",
+      device: null,
       isYours: true,
       owners: [{ userId: member.id, name: "Member" }],
       isWaiting: false,

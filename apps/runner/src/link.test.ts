@@ -5,6 +5,9 @@ import { expect, it, onTestFinished, vi } from "vite-plus/test";
 import { z } from "zod";
 import { readOrigin } from "./connect.ts";
 import { stayConnected, waitAfter } from "./link.ts";
+import { openTurns } from "./turns.ts";
+
+const noTurns = () => openTurns([], { say: vi.fn(), stayAwake: () => vi.fn() });
 
 it("sends the key over HTTPS only, except to a computer nearby", () => {
   for (const address of [
@@ -72,6 +75,7 @@ it.each([401, 403, 404, 426, 502])(
     const end = stayConnected({ origin, key: "a key" }, "a version", {
       say: vi.fn(),
       signal: off.signal,
+      turns: noTurns(),
     });
     await vi.waitFor(() => {
       expect(asked()).toBeGreaterThan(1);
@@ -84,6 +88,10 @@ it.each([401, 403, 404, 426, 502])(
 it("ends when Runhall says that the device is gone", async () => {
   const { origin } = await answering(401, { [DEVICE_HEADER]: "gone" });
   const { signal } = new AbortController();
-  const end = stayConnected({ origin, key: "a key" }, "a version", { say: vi.fn(), signal });
+  const end = stayConnected({ origin, key: "a key" }, "a version", {
+    say: vi.fn(),
+    signal,
+    turns: noTurns(),
+  });
   expect(await end).toEqual({ kind: "gone" });
 });

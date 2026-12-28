@@ -15,7 +15,7 @@ import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { logFailure } from "./failure-log.ts";
 import { enter } from "./gate.ts";
 import { requestModel, TICK_MS } from "./model-request.ts";
-import { findModel } from "./models.ts";
+import { findPlace } from "./models.ts";
 import { isProblem } from "./problem.ts";
 import type { Runtime } from "./runtime.ts";
 
@@ -53,14 +53,22 @@ async function writeDraft(runtime: Runtime, job: DraftJob, signal: AbortSignal) 
       return;
     }
     const { row, thread } = work;
-    const found = await findModel(runtime, { userId }, workspaceId, thread.model, userId);
+    const found = await findPlace(runtime, { userId }, workspaceId, thread.model, {
+      personId: userId,
+      privateTo: thread.privateTo,
+    });
     if ("refusal" in found) {
       await fail(found.refusal);
       return;
     }
+    const { ask } = found;
+    if (!("model" in ask)) {
+      await fail("on_device");
+      return;
+    }
     const lost = new AbortController();
     const outcome = await requestModel({
-      ask: found.ask,
+      ask,
       instructions: DRAFT_INSTRUCTIONS,
       messages: [{ role: "user", content: draftPrompt(row) }],
       tools,
@@ -83,7 +91,7 @@ async function writeDraft(runtime: Runtime, job: DraftJob, signal: AbortSignal) 
         const spender = {
           personId: userId,
           agentId: thread.agent.id,
-          provider: found.ask.provider,
+          provider: ask.provider,
         };
         await models.addUsage(spender, spent);
       }

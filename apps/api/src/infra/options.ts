@@ -4,17 +4,22 @@ import { openEmbedder } from "./embedder.ts";
 import type { readEnv } from "./env.ts";
 import { smtpMailer } from "./smtp.ts";
 
-export const runtimeOptions = (env: ReturnType<typeof readEnv>): RuntimeOptions => ({
+type Env = ReturnType<typeof readEnv>;
+
+/** What only tests may use. Nobody can switch it on for the data of a real installation. */
+const forTests = (env: Env): Pick<RuntimeOptions, "testToolOrigins" | "harnesses"> =>
+  env.NODE_ENV === "development" &&
+  env.TEST_TOOL_PORT &&
+  new URL(env.DATABASE_URL).pathname.startsWith("/runhall_test_")
+    ? { testToolOrigins: ["http://127.0.0.1:" + env.TEST_TOOL_PORT], harnesses: ["scripted"] }
+    : { testToolOrigins: [], harnesses: [] };
+
+export const runtimeOptions = (env: Env): RuntimeOptions => ({
   baseUrl: env.BASE_URL,
   databaseUrl: env.DATABASE_URL,
   authSecret: env.AUTH_SECRET,
   encryptionSecret: env.ENCRYPTION_KEY,
-  testToolOrigins:
-    env.NODE_ENV === "development" &&
-    env.TEST_TOOL_PORT &&
-    new URL(env.DATABASE_URL).pathname.startsWith("/runhall_test_")
-      ? ["http://127.0.0.1:" + env.TEST_TOOL_PORT]
-      : [],
+  ...forTests(env),
   privateModelOrigins: env.PRIVATE_MODEL_ORIGINS,
   rateLimit: env.NODE_ENV !== "development",
   gitHubMirror: env.GITHUB_MIRROR,

@@ -1,5 +1,5 @@
 import { endpoints, isUnderWay } from "@company/shared";
-import type { PickedModel, SayInput } from "@company/shared";
+import type { SayInput, ThreadModel } from "@company/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { call, codeOf, fillPath } from "./api.ts";
@@ -64,7 +64,7 @@ export function useConversation(workspaceId: string, conversationId: string) {
 export function useSay(
   workspaceId: string,
   conversationId: string,
-  model: PickedModel | null,
+  model: ThreadModel | null,
   onTaken: () => void,
 ) {
   const client = useQueryClient();

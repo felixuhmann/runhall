@@ -1,6 +1,7 @@
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
 import type { Step } from "../domain/run.ts";
+import type { PickedModel } from "./picked-model.ts";
 
 const connectionFields = {
   id: true,
@@ -35,7 +36,7 @@ interface Budget {
   unit: "usd" | "tokens";
   amount: number;
 }
-type Spent = Pick<Step, "connectionId" | "model" | "cost" | "tokens">;
+type Spent = PickedModel & Pick<Step, "cost" | "tokens">;
 
 const today = () => Prisma.sql`(${new Date()}::timestamptz AT TIME ZONE 'UTC')::date`;
 

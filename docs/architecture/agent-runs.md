@@ -110,6 +110,20 @@ stateDiagram-v2
 
 The first answer wins under the thread lock, even if Stop came meanwhile. A direct call gets a `result`. An approved one already has a waiting result, so its answer goes on the card and in `made`. If a worker takes over after `sent` and finds no answer, it records the outcome as unknown. It never sends again, even if the previous worker died just before the request left. A tool that `repeats` is the exception. Its call is made again and learns what the last worker had noted as sent, so the tool itself sees to it that nothing happens twice, as [commands on a computer](README.md#computers-of-agents) do.
 
+## Thinking on a person’s own computer
+
+In an Only me thread, a [turn on a device](README.md#turns-on-a-device) can take the place of the model requests. The worker still saves every step and runs every call.
+
+| What happens                                        | What is kept                                                                                  |
+| --------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| The connection breaks                               | The turn goes on. What was not confirmed is sent again                                        |
+| The API with the connection crashes                 | The same, over another API                                                                    |
+| The runner crashes or starts again                  | Its turn is lost. The worker reads what came before and begins another from the saved steps   |
+| The worker crashes                                  | Its turn is over. The next worker begins another, and a call with a result does not run again |
+| The worker crashes before the device hears a result | The result is saved, so the next turn has it from the start                                   |
+| Stop, or another worker takes the run               | The runner stops the coding tool. A step that comes later is refused                          |
+| A person writes during a turn                       | The next request begins another turn with the message                                         |
+
 ## One run, with a crash in the middle
 
 ```mermaid
@@ -238,14 +252,14 @@ The worker’s one operation is “do the next step of this run from what is sav
 
 [Connected tools](README.md#tool-identity) keep the definitions and account revisions of their first step on the run. A later approval uses the original run’s snapshot. The gateway lists tools again before dispatch. The transaction that records `sent` checks the account revision and selected tool under the account lock. The call’s own result, protocol error or HTTP 4xx decides the outcome. A lost reply, HTTP 5xx or crash after the mark leaves the effect unknown. A blocked result means nothing was sent, even when Stop arrived just after the mark. Never repeat the call on recovery.
 
-| Next                        | How it fits                                                            |
-| --------------------------- | ---------------------------------------------------------------------- |
-| Questions and approvals     | A run waits without a worker until someone answers                     |
-| Schedules and webhooks      | They add a run                                                         |
-| Helpers working in parallel | A run starts child runs and receives their results                     |
-| Outside writes              | Save the intent before sending and check the destination after a crash |
-| Files and code              | Built as [one computer for each agent](agents.md#the-computer)         |
-| Paired Mac                  | Claude Code and Codex add events to the same thread                    |
+| Next                        | How it fits                                                                   |
+| --------------------------- | ----------------------------------------------------------------------------- |
+| Questions and approvals     | A run waits without a worker until someone answers                            |
+| Schedules and webhooks      | They add a run                                                                |
+| Helpers working in parallel | A run starts child runs and receives their results                            |
+| Outside writes              | Save the intent before sending and check the destination after a crash        |
+| Files and code              | Built as [one computer for each agent](agents.md#the-computer)                |
+| A person’s own computer     | Built for the [turns](README.md#turns-on-a-device), without a coding tool yet |
 
 ## Files and code
 
