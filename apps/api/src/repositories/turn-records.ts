@@ -1,7 +1,7 @@
 import type { Transaction } from "@company/db";
 import { z } from "zod";
 import { readPart } from "../domain/turn.ts";
-import type { Begin } from "../domain/turn.ts";
+import type { Begin, Part, Refusal, Result } from "../domain/turn.ts";
 import type { Claim } from "./run-records.ts";
 import { storable } from "./storable.ts";
 
@@ -10,7 +10,7 @@ const LOST_AFTER_SECONDS = 60;
 
 export interface DownPart {
   number: number;
-  result: { callId: string; output: unknown };
+  result: Result;
 }
 
 const draft = z.object({ number: z.int(), text: z.string() });
@@ -20,16 +20,35 @@ const draft = z.object({ number: z.int(), text: z.string() });
  * device, because nobody else sees any of it.
  */
 export function turnRecords(tx: Transaction, workspaceId: string) {
+  /** What the device has said in the turn of a run. */
+  const left = async (runId: string) => {
+    const rows = await tx.turnPart.findMany({
+      where: { workspaceId, turn: { runId }, direction: "up" },
+      orderBy: { number: "asc" },
+    });
+    return rows.flatMap(({ content }): Part | Array<Part> => readPart(content) ?? []);
+  };
+
   return {
-    /** Takes the place of the turn that the run had. */
+    left,
+
+    /**
+     * Takes the place of the turn that the run had. When the plan or key of the person has just failed
+     * there, it says so and begins none. Needs the lock on the run, so that no part comes in between.
+     */
     begin: async (
       { runId, claim }: Claim,
       { id, deviceId, begin }: { id: string; deviceId: string; begin: Begin },
-    ) => {
+    ): Promise<Refusal | null> => {
+      const last = (await left(runId)).at(-1);
+      if (last?.kind === "refused") {
+        return last;
+      }
       await tx.turn.deleteMany({ where: { workspaceId, runId } });
       await tx.turn.createMany({
         data: { workspaceId, id, runId, claim, deviceId, begin: storable(begin) },
       });
+      return null;
     },
 
     /** Returns false when the turn is gone. */
@@ -80,6 +99,7 @@ export function turnRecords(tx: Transaction, workspaceId: string) {
       };
     },
 
-    end: (turnId: string) => tx.turn.deleteMany({ where: { workspaceId, id: turnId } }),
+    end: ({ runId, claim }: Claim) =>
+      tx.turn.deleteMany({ where: { workspaceId, runId, claim: { lte: claim } } }),
   };
 }

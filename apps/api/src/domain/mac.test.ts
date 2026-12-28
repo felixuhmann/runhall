@@ -1,0 +1,132 @@
+import { randomUUID } from "node:crypto";
+import type { MacCall, ThreadModel } from "@company/shared";
+import { describe, expect, it } from "vite-plus/test";
+import { macAllowed, macCard, macTitle, macWaiting } from "./mac.ts";
+import { withoutNote } from "./remember.ts";
+import { sessionOf } from "./run.ts";
+import type { Saved } from "./run.ts";
+
+const call = (tool: string, input: MacCall["input"], more: Partial<MacCall> = {}): MacCall => ({
+  tool,
+  input,
+  platform: "macos",
+  isMasked: false,
+  isCut: false,
+  ...more,
+});
+
+describe("a call on the computer of the person", () => {
+  it.each<[MacCall, string]>([
+    [call("Bash", { command: "git status" }), "Run git status"],
+    [call("Bash", { command: "one\ntwo" }), "Run one…"],
+    [call("Read", { file_path: "/Users/mira/offer.txt" }), "Read offer.txt"],
+    [
+      call("Edit", { file_path: "offer.txt", old_string: "a", new_string: "b" }),
+      "Change offer.txt",
+    ],
+    [call("Write", { file_path: "notes.md", content: "" }), "Write notes.md"],
+    [call("WebSearch", { query: "rust" }), "Search the web for “rust”"],
+    [call("NewTool", {}), "Use NewTool"],
+  ])("says in words what %o does", (made, title) => {
+    expect(macTitle(made)).toBe(title);
+  });
+
+  it("shows the whole path, both sides of a change and every other field on its card", () => {
+    const input = {
+      new_field: { deep: 1 },
+      file_path: "/Users/mira/offer.txt",
+      old_string: "ten",
+      new_string: "nine",
+      replace_all: true,
+    };
+    const { title, content } = macCard({ ...call("Edit", input, { isCut: true }), folder: null });
+    expect(title).toBe("On your Mac: Change offer.txt");
+    expect(content).toEqual({
+      kind: "mac",
+      platform: "macos",
+      folder: null,
+      hasPath: true,
+      fields: [
+        { name: "File", value: "/Users/mira/offer.txt" },
+        { name: "Every place where it stands", value: "true" },
+        { name: "new_field", value: '{"deep":1}' },
+      ],
+      edits: [{ old: "ten", new: "nine" }],
+      isMasked: false,
+      isCut: true,
+    });
+  });
+
+  it("gives characters that nobody can see a name", () => {
+    const { title, content } = macCard({
+      ...call("Bash", { command: "rm \u202Ea\u200B\tb\nc" }),
+      folder: "/tmp/\u202Ea",
+    });
+    expect(title).toBe("On your Mac: Run rm \\u{202e}a\\u{200b}\tb…");
+    expect(content).toMatchObject({
+      folder: String.raw`/tmp/\u{202e}a`,
+      hasPath: false,
+      fields: [{ value: "rm \\u{202e}a\\u{200b}\tb\nc" }],
+    });
+  });
+
+  it("tells the model exactly what to repeat, and that parts are left out", () => {
+    const input = { command: "touch a" };
+    const words = (more: Partial<MacCall>) =>
+      macAllowed({ step: 3, call: 2 }, "Mira", call("Bash", input, more));
+    expect(words({})).toContain("Mira allowed call 2 in step 3 (Bash)");
+    expect(words({})).toContain('{"command":"touch a"}');
+    expect(words({})).not.toContain("left out");
+    expect(words({ isMasked: true })).toContain("left out");
+    expect(macWaiting({ step: 3, call: 2 }, "/tmp/other")).toContain("in step 3, in /tmp/other.");
+  });
+});
+
+describe("the session that a turn goes on with", () => {
+  const model: ThreadModel = { deviceId: randomUUID(), harness: "claude", model: "sonnet" };
+  const step = (
+    position: number,
+    session: string | null,
+    on: ThreadModel = model,
+    note: number | null = null,
+  ): Saved => {
+    const rest = {
+      messages: [],
+      instructions: 1,
+      note,
+      seen: 1,
+      tokens: { input: 1, output: 1 },
+      cost: null,
+      milliseconds: 1,
+      claim: 1,
+    };
+    const content = "deviceId" in on ? { ...rest, ...on, session } : { ...rest, ...on };
+    return { position, event: { kind: "step", content } };
+  };
+  const stopped: Saved = {
+    position: 9,
+    event: { kind: "stopped", content: { text: "Half", command: null } },
+  };
+  it("is that of the last answer, and none after anything that the harness does not know", () => {
+    expect(sessionOf([], model, null)).toBeNull();
+    expect(sessionOf([step(1, "a"), step(2, "b")], model, null)).toBe("b");
+    expect(sessionOf([step(1, "a"), step(2, null)], model, null)).toBeNull();
+    expect(sessionOf([step(1, "a"), stopped], model, null)).toBeNull();
+    expect(sessionOf([step(1, "a")], { ...model, model: "opus" }, null)).toBeNull();
+    expect(sessionOf([step(1, "a")], { ...model, deviceId: randomUUID() }, null)).toBeNull();
+    const server: ThreadModel = { connectionId: randomUUID(), model: "sonnet" };
+    expect(sessionOf([step(1, "a"), step(2, null, server)], model, null)).toBeNull();
+  });
+
+  it("does not know a note about the person that is another one now, or none", () => {
+    const knows = step(1, "a", model, 5);
+    expect(sessionOf([knows], model, 5)).toBe("a");
+    expect(sessionOf([knows], model, 6)).toBeNull();
+    expect(sessionOf([knows], model, null)).toBeNull();
+    // Clearing it leaves no trace of the note in the step.
+    const cleared = { ...knows, event: withoutNote(knows.event) };
+    expect(sessionOf([cleared], model, null)).toBeNull();
+    const other = step(1, "a");
+    expect(sessionOf([{ ...other, event: withoutNote(other.event) }], model, null)).toBe("a");
+  });
+});

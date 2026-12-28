@@ -51,9 +51,14 @@ export function taskMessage(input: z.infer<typeof assignment>, names: Names) {
 
 const inWords = (reason: WaitReason) => {
   if (typeof reason === "object") {
-    return reason.kind === "budget_used_up"
-      ? `the budget of ${reason.provider} is used up`
-      : `the weekly budget of ${reason.person} is used up`;
+    switch (reason.kind) {
+      case "budget_used_up":
+        return `the budget of ${reason.provider} is used up`;
+      case "weekly_budget_used_up":
+        return `the weekly budget of ${reason.person} is used up`;
+      case "plan_failed":
+        return "the plan or key on the computer of its person does not work now";
+    }
   }
   return reason === "request" ? "a card is open" : reason.replaceAll("_", " ");
 };

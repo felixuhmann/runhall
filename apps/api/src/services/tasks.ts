@@ -13,6 +13,7 @@ import type { RunKey } from "../repositories/run-records.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { oldestCommand } from "./computer-client.ts";
 import { enterAs } from "./gate.ts";
+import { stopMacCalls } from "./mac-calls.ts";
 import { Problem } from "./problem.ts";
 import type { Runtime } from "./runtime.ts";
 
@@ -283,11 +284,8 @@ async function closeRequests({ requests, runs }: WorkspaceRecords, run: RunKey) 
  * command that the run waits for. Nobody knows what became of any other call that was sent, because
  * a stopped run might never get another worker to finish it.
  */
-async function dropDueCalls(
-  { requests, runs }: WorkspaceRecords,
-  run: RunKey,
-  awaited: Latest["awaited"],
-) {
+async function dropDueCalls(records: WorkspaceRecords, run: RunKey, awaited: Latest["awaited"]) {
+  const { requests, runs } = records;
   for (const due of await requests.due(run.conversationId)) {
     const { id: requestId, step, call, toolCallId, tool, decidedBy: by } = due;
     const hasRun = (await runs.callState(run.conversationId, due, true)) === "sent";
@@ -298,6 +296,7 @@ async function dropDueCalls(
       await runs.append(run, { kind: "made", content });
     }
   }
+  await stopMacCalls(records, run, STOPPED);
 }
 
 /** Ends the commands of a thread and of every task below it, also of tasks that have finished. */

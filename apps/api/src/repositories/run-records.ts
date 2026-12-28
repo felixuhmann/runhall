@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { Prisma } from "@company/db";
 import type { Transaction } from "@company/db";
 import type { SentFile } from "../domain/file.ts";
+import { MAC_TOOL } from "../domain/mac.ts";
 import { openCalls, readEvent, wordsIn } from "../domain/run.ts";
 import { actorFields, nameOf } from "./actor-records.ts";
 import { isLeftOut, withoutNote } from "../domain/remember.ts";
@@ -261,10 +262,19 @@ export function runRecords(
       where: { workspaceId, conversationId, kind: { in: kinds }, position: { gt: position } },
     })) > 0;
 
-  /** Someone allowed a call that has not run. It must not wait for the next message. */
+  /**
+   * Someone allowed a call that has not run. It must not wait for the next message. One on the
+   * computer of the person runs only when the model makes it again.
+   */
   const isCallDue = async (conversationId: string) =>
     (await tx.request.count({
-      where: { workspaceId, conversationId, state: "allowed", result: { equals: Prisma.DbNull } },
+      where: {
+        workspaceId,
+        conversationId,
+        state: "allowed",
+        result: { equals: Prisma.DbNull },
+        tool: { not: MAC_TOOL },
+      },
     })) > 0;
 
   /**

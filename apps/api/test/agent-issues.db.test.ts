@@ -603,6 +603,20 @@ describe.concurrent("tools for issues", () => {
     expect(log).not.toContain("Wrong");
   });
 
+  it("read only as many comments at a time as fit into one part", async () => {
+    const { workspaceId, start } = await team();
+    const { number } = await addIssue(mira, workspaceId);
+    for (const name of ["one", "two", "three", "four"]) {
+      await addComment(mira, { workspaceId, number }, name + " x".repeat(4500));
+    }
+    const target = await start(true, [open("1"), open("1", 2)]);
+    const named = (await results(target)).map((it) => it.match(/\b(?:one|two|three|four)\b/gu));
+    expect(named).toEqual([
+      ["three", "four"],
+      ["one", "two"],
+    ]);
+  });
+
   it("comment as the agent, answer a comment and tell whom it names", async () => {
     const { workspaceId, agentId, start } = await team({ kind: "private" });
     const { number } = await addIssue(mira, workspaceId);

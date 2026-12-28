@@ -55,6 +55,8 @@ async function answering(status: number, headers: Record<string, string> = {}) {
   });
   server.on("upgrade", (_, socket) => {
     asked += 1;
+    // The runner ends its side at once.
+    socket.on("error", () => undefined);
     const lines = Object.entries(headers).map(([name, value]) => `${name}: ${value}\r\n`);
     socket.end(`HTTP/1.1 ${status} No\r\n${lines.join("")}content-length: 0\r\n\r\n`);
   });

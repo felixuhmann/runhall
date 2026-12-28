@@ -9,6 +9,10 @@ import type {
   ModelFailure,
   Page,
   PauseReason,
+  Payer,
+  HarnessName,
+  PlanFailure,
+  DeviceHarness,
   ProblemCode,
   Role,
   WakeProblem,
@@ -40,8 +44,30 @@ const pauses: Record<Extract<PauseReason, string>, string> = {
   repeated_call: "It did the same thing 20 times in a row.",
   too_long: "This got too long for the model, even with a summary.",
 };
-export const pauseText = (reason: PauseReason): string =>
-  typeof reason === "string" ? pauses[reason] : usedUp(reason);
+
+/** Why the coding tool on the device of a thread cannot go on. */
+const planFailures: Record<PlanFailure, (resetsAt: string | null) => string> = {
+  signed_out: () =>
+    "Claude could not sign in on this device. Run claude there to sign in, or check your API key, then continue.",
+  limit: (at) =>
+    at
+      ? `Your Claude plan is used up. It works again from ${formatInstant(at)}. You can also pick another model.`
+      : "Your Claude plan or credit is used up. Continue once it works again, or pick another model.",
+  extra_usage: (at) =>
+    `Your Claude plan is used up, and Claude began to charge you for extra usage. This stopped, so that it costs no more. ${
+      at ? `Your plan works again from ${formatInstant(at)}. ` : ""
+    }You can also pick another model.`,
+  third_party: () =>
+    "Anthropic did not let Runhall use your Claude plan. Pick another model, or sign in to Claude Code with an API key.",
+};
+export function pauseText(reason: PauseReason): string {
+  if (typeof reason === "string") {
+    return pauses[reason];
+  }
+  return reason.kind === "plan_failed"
+    ? planFailures[reason.because](reason.resetsAt)
+    : usedUp(reason);
+}
 
 const problems: Record<Exclude<ProblemCode, BudgetUsedUp["kind"]>, string> = {
   invalid: "Something here is not valid. Check it and try again.",
@@ -260,6 +286,34 @@ export const roleAccess: Record<Role, string> = {
 };
 
 export const platformName: Record<Device["platform"], string> = { macos: "macOS", linux: "Linux" };
+/** The computer of the person who reads this. */
+export const ownComputer: Record<Device["platform"], string> = {
+  macos: "your Mac",
+  linux: "your Linux computer",
+};
+
+export const harnessNames: Record<HarnessName, string> = { claude: "Claude", scripted: "Scripted" };
+const payers: Record<Payer, string> = {
+  plan: "your plan",
+  api_key: "your own API key",
+  cloud: "your own cloud account",
+};
+export const payerText = (pays: Payer) => `Uses ${payers[pays]}`;
+
+/** What a coding tool on a device can do now, or what is missing. */
+export function harnessText(it: DeviceHarness): string {
+  const name = harnessNames[it.harness];
+  switch (it.state) {
+    case "ready":
+      return `${name} · ${it.plan ? `${it.plan} plan` : payers[it.pays]}`;
+    case "missing":
+      return `${name} · not installed`;
+    case "outdated":
+      return `${name} · version ${it.version} is too old. Run claude update there. It needs ${it.needs}.`;
+    case "signed_out":
+      return `${name} · not signed in. Run claude there and sign in.`;
+  }
+}
 
 const sizes = ["byte", "kilobyte", "megabyte", "gigabyte", "terabyte"].map(
   (unit) =>

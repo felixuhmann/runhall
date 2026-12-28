@@ -10,6 +10,7 @@ import type {
   OfferedModel,
   PickedModel,
   ProblemCode,
+  ReadyHarness,
   SaveConnectionInput,
   ThreadModel,
 } from "@company/shared";
@@ -337,7 +338,9 @@ type DeviceRow = NonNullable<Awaited<ReturnType<WorkspaceRecords["devices"]["fin
 
 /** What a computer offers and this installation takes. A computer can report anything. */
 const offeredBy = ({ harnesses }: Runtime, device: DeviceRow) =>
-  device.harnesses.filter(({ harness }) => harnesses.includes(harness));
+  device.harnesses.filter(
+    (it): it is ReadyHarness => it.state === "ready" && harnesses.includes(it.harness),
+  );
 
 export async function listChoices(
   runtime: Runtime,

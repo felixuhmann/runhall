@@ -733,7 +733,7 @@ This is the first step of the [plan for devices](devices.md). A person connects 
 
 ### Turns on a device
 
-This is the second step of the [plan for devices](devices.md). An **Only me** thread can run on a model that a coding tool on a computer of its person offers. So far only the tests have such a tool, so nobody can choose one in an ordinary installation. Claude Code is the next step.
+This is the second step of the [plan for devices](devices.md). An **Only me** thread can run on a model that a coding tool on a computer of its person offers. [Claude Code](README.md#claude-code-on-your-own-computer) is the first one.
 
 ```mermaid
 sequenceDiagram
@@ -856,11 +856,37 @@ Prioritize Sign in with ChatGPT for eligible local open-source use. Require expl
 
 Route a blocking question back to its live request. An asynchronous question may remain open while work continues. On answer, check the question revision, actor, current turn and payer before steering the active turn or starting a continuation. A cancelled or superseded question cannot restart work. Reconnecting to an existing session must never replay the last prompt or tool write.
 
-### Claude Code on the paired Mac
+### Claude Code on your own computer
 
-Use the [T3 Code adapter pattern](../research/t3-claude.md) for eligible **Only me** sessions. The owner stays in Runhall chat. The [runner](README.md#turns-on-a-device) on the paired Mac drives the installed, unmodified Claude Code executable through Anthropic’s TypeScript Agent SDK. Claude handles login locally. Verify the effective profile and billing method before dispatch. Confirm provider eligibility for this distribution before enabling plan usage.
+This is the third step of the [plan for devices](devices.md). `apps/runner/src/claude.ts` drives the installed, unmodified Claude Code through Anthropic’s Agent SDK, for **Only me** threads alone. It needs version 2.1.358 or newer.
 
-The adapter is one more harness of the runner. A turn brings it the agent’s instructions, the history and Runhall’s tools, which it offers to Claude Code. It sends each answer back as a step and waits for the results of its calls. Map a pending Claude question to one owner-only inbox request. Return the first valid answer to the live callback. Keep native session identifiers local. Revalidate the profile, working directory and gateway grant before resuming on the same host. An interrupted callback requires reconciliation even if the native transcript survives.
+```mermaid
+flowchart LR
+    C[Claude Code] -->|Runhall’s tools| M[MCP server in the runner] -->|a step with its calls| W[Worker]
+    C -->|its own tools| P{Does Claude Code ask?}
+    P -->|no, it reads in the folder of the thread| T[Runs on the Mac] --> S[Masked and cut] --> W
+    P -->|yes| K{Allowed exactly this call before?}
+    K -->|yes, once| T
+    K -->|no| N[Card in the thread, and the turn ends] -->|Allow| C
+```
+
+**Claude Code signs in by itself.** The runner reads who pays from it, and sends only that, the name of the plan and the models. From the settings of the person it takes what signs in, such as `apiKeyHelper`, and nothing else, because their rules and hooks would let calls through without Runhall. The runner starts with the computer and knows no variables of a terminal, so a key belongs into the settings of Claude Code.
+
+**Its instructions and tools stay, and Runhall’s come on top.** Runhall’s tools have the prefix `mcp__runhall__` and load when they are needed. Switched off is what cannot work in a thread: its own questions, plan mode, schedules, worktrees and sub-agents. Sub-agents come later.
+
+**Its own tools act on the Mac, and Claude Code decides what needs a question.** A question becomes a card under **On your Mac**, or **On your Linux computer**. `mac-calls.ts` keeps the rules:
+
+- **Allow** counts once, for exactly this call in the same folder. A hash of the whole input and the folder decides, because the card can be masked and cut. If the call changes a file, that file must also be as it was when the card was made. The card names the folder when an earlier command moved out of that of the thread.
+- The worker marks the card as used before the computer hears of it. If the computer or the worker is lost after that, the result is unknown and the call is not made again.
+- For a command, the card promises the text of the command and its folder. It says nothing about what the programs in it do.
+- **Stop** ends the command that runs, and what earlier commands of this turn left in the background. The runner looks at the process groups of a command while it runs, and ends those. So a program that a very short command left in the background can go on after **Stop**, and so can one that leaves its group on purpose. A command whose runner was killed can go on too, and the thread says that nobody knows what came of it.
+- What is still waiting for an answer at **Stop** gets none, because every answer would cost another request.
+
+**Little leaves the computer.** `mask.ts` replaces what is a key by its form everywhere, also in answers and in the input of Runhall’s tools. In calls on the Mac and their results it also replaces what a name such as `password=` gives away, and cuts after 8 KB. Elsewhere such a guess would break code that Claude writes. So a secret without a known form reaches Runhall if Claude copies it into an answer or a page. Claude itself still sees everything.
+
+**A session goes on where it can.** The next turn continues it if nothing else happened in the thread and the note about the person is the same. Otherwise a new one begins with the history from Runhall. Each thread has a folder in the folder of the device. **Disconnect** removes the program and the key, and keeps the folder of a thread if there are files in it.
+
+**A plan that does not work pauses the thread** with the reason `plan_failed`: signed out, used up, paid extra usage, or refused as a third-party app. The runner ends the turn at the first sign of paid extra usage, before the next request. Waiting for a computer that is off is the [next step](devices.md#implementation).
 
 An independently opened Claude Code client can also [use the gateway](../research/providers.md#using-claude-code-directly). Starting shared work creates a separate workspace job. Neither path supplies the server with a Claude login.
 

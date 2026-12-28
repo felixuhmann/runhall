@@ -4,7 +4,7 @@ import { memberRole, role } from "./access.ts";
 import { lesson, undoneLesson } from "./learning-contracts.ts";
 import { agentSkillIds, namedAgent, startedSkillIds } from "./skill-contracts.ts";
 import { computerProblem, sentFileIds, threadFile } from "./computer-contracts.ts";
-import { deviceHarness, deviceModel } from "./device-contracts.ts";
+import { deviceModel, devicePlatform, planFailure, readyHarness } from "./device-contracts.ts";
 import { budgetUsedUp } from "./recording-contracts.ts";
 
 /** Members plus unexpired invitations. */
@@ -342,7 +342,7 @@ export const modelChoices = z.object({
       id,
       name: z.string(),
       isOnline: z.boolean(),
-      harnesses: z.array(deviceHarness),
+      harnesses: z.array(readyHarness),
     }),
   ),
   default: pickedModel.nullable(),
@@ -642,6 +642,14 @@ export const awaitedCommand = z.object({
   isWaiting: z.boolean(),
 });
 export type AwaitedCommand = z.infer<typeof awaitedCommand>;
+/** What a coding tool did with one of its own tools, on the computer of the person. */
+export const macChange = z.object({
+  kind: z.literal("mac"),
+  title: z.string(),
+  platform: devicePlatform,
+  /** `unknown` when the computer was lost before it said what came of the call. */
+  status: z.enum(["done", "failed", "unknown", "not_run"]),
+});
 /** What a call of an agent changed. */
 export const change = z.discriminatedUnion("kind", [
   connectedChange,
@@ -680,6 +688,7 @@ export const change = z.discriminatedUnion("kind", [
     command: z.string(),
     outcome: commandOutcome,
   }),
+  macChange,
   /** A file that it attached to its answer. */
   z.object({ kind: z.literal("file"), file: threadFile }),
   z.object({ kind: z.literal("file_failed"), path: z.string() }),
@@ -700,6 +709,12 @@ export const pauseReason = z.union([
     "too_long",
   ]),
   budgetUsedUp,
+  /** `resetsAt` is when a used up plan works again. */
+  z.object({
+    kind: z.literal("plan_failed"),
+    because: planFailure,
+    resetsAt: instant.nullable(),
+  }),
 ]);
 /**
  * A thread keeps its model. Only when it pauses because of that model or its provider, whoever goes
@@ -708,7 +723,7 @@ export const pauseReason = z.union([
 export const mayChangeModel = (reason: z.infer<typeof pauseReason> | null) =>
   reason !== null &&
   (typeof reason === "object"
-    ? reason.kind === "budget_used_up"
+    ? reason.kind !== "weekly_budget_used_up"
     : ["model_removed", "model_failed", "too_long"].includes(reason));
 /** The skills that someone started with their words. */
 const startedSkills = z.array(runSkill);
@@ -899,9 +914,17 @@ export const requestCard = z.object({
   /** Whether what someone allowed for the thread or always still holds. */
   isStillAllowed: z.boolean(),
   connected: connectedChange.shape.status.nullable(),
+  /**
+   * For a call on the computer of the person: what became of it. `waiting` until the model has made
+   * the allowed call again, and `running` from then on.
+   */
+  mac: macChange.shape.status.or(z.enum(["waiting", "running"])).nullable(),
   /** Whether the caller can allow it always, which needs the right to use the agent. */
   canAllowAlways: z.boolean(),
-  /** Whether it can be allowed only once, because it shows others something from an Only me thread. */
+  /**
+   * Whether it can be allowed only once, because it shows others something from an Only me thread or
+   * acts on the computer of the person.
+   */
   asksEachTime: z.boolean(),
   /** Whether a public agent asks, so that Always holds for everyone. */
   isPublic: z.boolean(),
@@ -957,6 +980,22 @@ export const requestContent = z.discriminatedUnion("kind", [
   }),
   /** Runs on the computer of the agent, exactly as it stands here. */
   z.object({ kind: z.literal("command"), command: z.string() }),
+  /**
+   * Acts on the computer of the person. Keys and passwords are masked before they leave it, and so
+   * is everything after its first 8 KB.
+   */
+  z.object({
+    kind: z.literal("mac"),
+    platform: devicePlatform,
+    /** Where it runs. Null in the folder of the thread. */
+    folder: z.string().nullable(),
+    /** Whether it names its file with a whole path, which can be anywhere. */
+    hasPath: z.boolean(),
+    fields: shownFields,
+    edits: shownEdits,
+    isMasked: z.boolean(),
+    isCut: z.boolean(),
+  }),
 ]);
 export type RequestContent = z.infer<typeof requestContent>;
 

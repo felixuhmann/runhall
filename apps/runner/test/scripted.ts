@@ -6,9 +6,9 @@ import type {
   LanguageModelV4ToolCall,
   LanguageModelV4ToolResultPart,
 } from "@ai-sdk/provider";
-import type { DeviceHarness } from "@company/shared";
+import type { ReadyHarness } from "@company/shared";
 import { z } from "zod";
-import { HarnessFailure } from "../src/harness.ts";
+import { failed } from "../src/harness.ts";
 import type { Harness, TurnIO } from "../src/harness.ts";
 
 /** Runhall made these with the same package, so they are taken as they are. */
@@ -18,11 +18,11 @@ const answered = z.custom<LanguageModelV4ToolResultPart["output"]>();
 
 function failureOf(error: unknown) {
   if (!APICallError.isInstance(error)) {
-    return new HarnessFailure("retry", "The scripted model broke off");
+    return failed("retry", "The scripted model broke off");
   }
   const { isRetryable, message, responseBody = "" } = error;
   const isTooLong = /too long|maximum context/u.test(message + responseBody);
-  return new HarnessFailure(isTooLong ? "too_long" : isRetryable ? "retry" : "failed", message);
+  return failed(isTooLong ? "too_long" : isRetryable ? "retry" : "failed", message);
 }
 
 /**
@@ -31,7 +31,7 @@ function failureOf(error: unknown) {
  * of a step it runs first.
  */
 export function scripted(
-  { url, key, models }: { url: string; key: string; models: DeviceHarness["models"] },
+  { url, key, models }: { url: string; key: string; models: ReadyHarness["models"] },
   inOrder = (calls: Array<LanguageModelV4ToolCall>) => calls,
 ): Harness {
   const provider = createOpenAICompatible({ name: "scripted", baseURL: url, apiKey: key });
@@ -68,13 +68,15 @@ export function scripted(
       })),
       tokens,
       isLast: calls.length === 0,
+      session: null,
     });
     return { text, calls };
   }
 
   return {
     name: "scripted",
-    report: () => Promise.resolve({ harness: "scripted", pays: "plan", models }),
+    report: () =>
+      Promise.resolve({ state: "ready", harness: "scripted", pays: "plan", plan: null, models }),
     run: async ({ model, instructions, prompt: given, tools: offered }, io) => {
       const tools = offered.map((tool) => usable.parse({ type: "function", ...tool }));
       const prompt = asked.parse([{ role: "system", content: instructions }, ...given]);

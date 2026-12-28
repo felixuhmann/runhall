@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { homedir } from "node:os";
-import { resolve } from "node:path";
+import { delimiter, resolve } from "node:path";
 
 /** What the runner touches on the computer it runs on. Tests bring another one. */
 export interface Host {
@@ -13,6 +13,9 @@ export interface Host {
   node: string;
   /** Where programs are found in this terminal. A service would know fewer places. */
   path: string;
+  /** Where the coding tools of the person can be. A service looks here too. */
+  programs: Array<string>;
+  env: NodeJS.ProcessEnv;
   hasDesktop: boolean;
   /** Answers null when the program failed or is not there. */
   run: (command: string, args: Array<string>) => Promise<string | null>;
@@ -31,6 +34,14 @@ export function thisHost(): Host {
     uid: process.getuid?.() ?? 0,
     node: process.execPath,
     path: env.PATH ?? "",
+    programs: [
+      ...(env.PATH ?? "").split(delimiter).filter(Boolean),
+      resolve(homedir(), ".local/bin"),
+      resolve(homedir(), ".claude/local"),
+      "/opt/homebrew/bin",
+      "/usr/local/bin",
+    ],
+    env,
     hasDesktop: !isRemote && (platform === "darwin" || Boolean(env.DISPLAY ?? env.WAYLAND_DISPLAY)),
     run: (command, args) =>
       new Promise((done) => {

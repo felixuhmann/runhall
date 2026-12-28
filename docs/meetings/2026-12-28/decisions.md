@@ -17,3 +17,4 @@ The founder decided this while planning devices and personal plans, and approved
 - Everyone may use a personal plan with company content. The page with **Allow** says that the content goes to the person’s own provider account.
 - A new **Only me** thread starts with the model or device that the person chose last for this agent.
 - **Continue on company server** stays in the same thread.
+- Claude Code on one’s own plan is merged without waiting for an answer from Anthropic. Anthropic has not confirmed that our reading of its rules is right. The [risks](../../architecture/devices.md) stay as the plan describes them.

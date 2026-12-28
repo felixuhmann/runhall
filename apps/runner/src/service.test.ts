@@ -24,6 +24,8 @@ async function computer(platform: Host["platform"], failing = "nothing") {
     uid: 501,
     node: "/opt/node 22/bin/node",
     path: "/opt/a&b:/usr/bin",
+    programs: [],
+    env: {},
     hasDesktop: false,
     run: (command, args) => {
       const line = [command, ...args].join(" ");
@@ -176,6 +178,19 @@ it("goes on with a removal that was ended halfway", async () => {
   expect(existsSync(folder)).toBe(false);
   expect(await readdir(jobs)).toEqual([]);
   expect(told.at(-1)).toBe(`launchctl bootout gui/501/${name}`);
+});
+
+it("leaves what a harness made for the person", async () => {
+  const { host, folder } = await computer("macos");
+  await mkdir(resolve(folder, "threads/one"), { recursive: true });
+  await mkdir(resolve(folder, "threads/two"));
+  await writeFile(resolve(folder, "threads/one/offer.txt"), "Mine");
+  await uninstall(host, folder);
+  expect(await readdir(folder, { recursive: true })).toEqual([
+    "threads",
+    "threads/one",
+    "threads/one/offer.txt",
+  ]);
 });
 
 it("never takes another folder for a device", async () => {
