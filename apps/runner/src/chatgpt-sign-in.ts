@@ -109,7 +109,7 @@ const date = new Intl.DateTimeFormat("en", { dateStyle: "long" });
 /** Codex cannot do without it, because its work goes on after the person has left. */
 const consentPart = (consentedAt: string) => `
 <form method="post" action="/PATH/switch-off">
-  <p>Runhall may also use your plan while you are away. You agreed to that on ${date.format(new Date(consentedAt))}. Codex needs it here, so without it you are signed out too.</p>
+  <p>Runhall may also use your plan while you are away. You agreed to that on ${date.format(new Date(consentedAt))}. Codex cannot work here without it, so switching it off also signs you out.</p>
   <button class="quiet">Switch it off</button>
 </form>`;
 
