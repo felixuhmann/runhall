@@ -46,6 +46,8 @@ describe("an address in a comment", () => {
   it("stays as it is when it leads elsewhere or stands in code", () => {
     for (const text of [
       `\`${start}/issues/12\``,
+      `Run \`curl ${start}/issues/12 -o a\` now`,
+      `\`\`\`sh\ncurl ${start}/issues/12\n\`\`\``,
       `<${start}/issues/12>`,
       `${start}/issues`,
       `${start}/issues/12x`,

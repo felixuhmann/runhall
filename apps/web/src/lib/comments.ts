@@ -117,13 +117,16 @@ export function toTyped(
 
 /**
  * Each address of an issue or a page of this workspace as a link that says what it is called now.
- * One in code stays as it is.
+ * Code and what is a link already are found too, and stay as they are.
  */
 export const withLinks = (text: string, here: Here): string =>
-  text.replaceAll(/(?<![`<])https?:\/\/[^\s()<>`]*[^\s!"'()*,.:;<>?_`]/gu, (address) => {
-    const [number, pageId] = [pastedIssue(address, here), pastedPage(address, here)];
-    return number ? `<issue:${number}>` : pageId ? `<page:${pageId}>` : address;
-  });
+  text.replaceAll(
+    /(`+).*?\1|<[^\s<>]*>|https?:\/\/[^\s()<>`]*[^\s!"'()*,.:;<>?_`]/gsu,
+    (address) => {
+      const [number, pageId] = [pastedIssue(address, here), pastedPage(address, here)];
+      return number ? `<issue:${number}>` : pageId ? `<page:${pageId}>` : address;
+    },
+  );
 
 /** The same links as addresses, for a box without them. */
 export const withAddresses = (text: string, workspaceId: string, { origin }: Here): string =>
