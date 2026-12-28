@@ -54,7 +54,7 @@ export function relationAt(number: number, side: IssueSide, other: number): Rela
   }
 }
 
-/** What the other issue of a relation is to this one. */
+/** What this issue is to the other one, or `parent` and `child` for what the other one is. */
 export const sideAt = (number: number, { source, kind }: Relation): IssueSide =>
   SIDES[kind][source === number ? 0 : 1];
 
@@ -75,6 +75,7 @@ export const workEvent = z.discriminatedUnion("kind", [
   z.object({ kind: z.enum(["trashed", "restored"]), detail: z.object({}) }),
 ]);
 export type WorkEvent = z.infer<typeof workEvent>;
+export type RelationChange = Extract<WorkEvent, { kind: "relation" }>["detail"];
 
 export function peopleIn({ kind, detail }: WorkEvent): Array<string> {
   if (kind === "assignee") {

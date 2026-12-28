@@ -13,7 +13,7 @@ import type {
   TrashedIssue,
 } from "@company/shared";
 import { relationAt, sideAt, workEvent } from "../domain/issue.ts";
-import type { Relation, WorkEvent } from "../domain/issue.ts";
+import type { Relation, RelationChange, WorkEvent } from "../domain/issue.ts";
 import { daysLeft, nextRevision } from "../domain/page.ts";
 import { snippetOf } from "../domain/search.ts";
 import { byPerson } from "../repositories/actor-records.ts";
@@ -157,7 +157,7 @@ export function listIssues(
   );
 }
 
-/** What an issue is linked to has to be there, and not in Trash. */
+/** The other issue of a relation has to be there, and not in Trash. */
 async function checkOther({ issues }: WorkspaceRecords, number: number) {
   const other = await issues.find({ number });
   if (!other || other.trashedAt) {
@@ -273,8 +273,8 @@ type Wished = Partial<
   PageTextInput &
     Pick<CreateIssueInput, "status" | "priority" | "assigneeId" | "dueOn" | "labelIds" | "parent"> &
     Pick<IssueRow, "position"> & {
-      /** A new “duplicate of” also sets the status. */
-      relation: { side: RelationSide; other: number; added: boolean };
+      /** “Duplicate of” also sets the status, whatever else is wished. */
+      relation: RelationChange & { side: RelationSide };
     }
 >;
 
@@ -282,7 +282,7 @@ export const originalOf = ({ pointsTo }: IssueRow) =>
   pointsTo.find(({ kind }) => kind === "duplicate")?.number ?? null;
 
 const relationEvent = (
-  side: "parent" | RelationSide,
+  side: "parent" | "duplicate_of",
   number: number | null,
   added: boolean,
 ): Array<WorkEvent> =>
@@ -312,9 +312,9 @@ export async function plannedChange(records: WorkspaceRecords, row: IssueRow, wi
   const { relation } = wished;
   const isNewRelation =
     relation !== undefined &&
-    (await records.issues.isRelated(relationAt(row.number, relation.side, relation.other))) !==
+    (await records.issues.isRelated(relationAt(row.number, relation.side, relation.number))) !==
       relation.added;
-  const isOriginal = isNewRelation && relation.side === "duplicate_of";
+  const isOriginal = relation?.side === "duplicate_of";
   const { title, body, status, priority, assigneeId, dueOn, labelIds, parent, position } = {
     ...row,
     ...wished,
@@ -351,11 +351,11 @@ export async function plannedChange(records: WorkspaceRecords, row: IssueRow, wi
     );
   }
   // An issue that is no duplicate any more loses its original. That closes no loop.
-  if (status !== row.status && !isOriginal) {
+  if (status !== row.status && !(isNewRelation && isOriginal)) {
     events.push(...relationEvent("duplicate_of", originalOf(row), false));
   }
   if (isNewRelation) {
-    events.push(...relationEvent(relation.side, relation.other, relation.added));
+    events.push({ kind: "relation", detail: relation });
   }
   const text = title === row.title && body === row.body ? null : { title, body };
   const isMoved = events.length > 0 || position !== row.position;
@@ -421,7 +421,7 @@ export async function savePlannedChange(
 async function checkRelation(
   records: WorkspaceRecords,
   number: number,
-  { side, number: other }: Extract<WorkEvent, { kind: "relation" }>["detail"],
+  { side, number: other }: RelationChange,
 ) {
   if (await closesLoop(records, number, side, other)) {
     throw new Problem("issue_loop");
@@ -492,7 +492,7 @@ function wishedBy(change: ReturnType<typeof partOf>, row: IssueRow): Wished {
     if (side === "duplicate_of" && added && original !== other && isTaken) {
       throw new Problem("changed_elsewhere");
     }
-    return { relation: { side, other, added } };
+    return { relation: { side, number: other, added } };
   }
   if (change.from === change.to) {
     return {};
