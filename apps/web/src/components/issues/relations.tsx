@@ -33,7 +33,7 @@ const SIDES: Array<Side> = [
 /** What other issues are to this one, beside its parent and its sub-issues. */
 export function Relations({ issue }: { issue: Issue }) {
   const { workspace } = useShell();
-  const [address] = useIssueAddress();
+  const { address } = useIssueAddress();
   /** What the person is choosing an issue for, and the status they saw when they began. */
   const [picking, setPicking] = useState<{
     side: RelationSide;

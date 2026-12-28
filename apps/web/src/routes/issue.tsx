@@ -43,7 +43,7 @@ import type { ShownIssues } from "@/hooks/use-issue-list";
 import { useShell } from "@/hooks/use-shell";
 import { codeOf } from "@/lib/api";
 import { CommentDrafts } from "@/lib/comments";
-import { issuePath, issuesPath, placeIn, scopeOf, startIn, viewName, viewOf } from "@/lib/issues";
+import { issuePath, issuesPath, placeIn, titleOf, viewOf } from "@/lib/issues";
 import type { IssueAddress, IssueStart } from "@/lib/issues";
 import { useKeys } from "@/lib/keys";
 import { projectsPath } from "@/lib/projects";
@@ -169,7 +169,7 @@ function IssueView({
           ? { label: "Projects", to: projectsPath(workspace.id) }
           : { label: "Issues", to: issuesPath(workspace.id) },
         {
-          label: project ? project.name : viewName[address.view],
+          label: project ? project.name : titleOf(address, list.savedView),
           to: issuesPath(workspace.id, address),
         },
       ]}
@@ -259,7 +259,7 @@ function Actions({
   const [asking, setAsking] = useState<{ what: Changed; issues: Array<Issue> } | null>(null);
   const { edit } = useEdits();
   const add = () => {
-    setStart(startIn(scopeOf(address), me.user.id));
+    setStart(list.startIn());
   };
   const go = (to: number | undefined) => {
     if (to !== undefined) {

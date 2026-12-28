@@ -74,13 +74,9 @@ export const viewSettings = issueFilter.extend({
   layout: issueLayout,
 });
 export type ViewSettings = z.infer<typeof viewSettings>;
-export const viewName = z
-  .string()
-  .trim()
-  .min(1, "Enter a name.")
-  .max(80, "Use 80 characters or fewer.");
+const savedName = z.string().trim().min(1, "Enter a name.").max(80, "Use 80 characters or fewer.");
 /** The client picks the ID, so that repeating the request makes no second view. */
-export const createViewInput = z.object({ id, name: viewName, settings: viewSettings });
+export const createViewInput = z.object({ id, name: savedName, settings: viewSettings });
 export type CreateViewInput = z.infer<typeof createViewInput>;
 /** `revision` counts how often the settings were saved. A new name does not count. */
 export const savedView = createViewInput.extend({ revision: z.int().positive() });

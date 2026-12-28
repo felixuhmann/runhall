@@ -110,7 +110,7 @@ export function ParentPicker({
   onOpen,
 }: Omit<PickerProps<number | null>, "isPlain"> & { issue: Issue }) {
   const { workspace } = useShell();
-  const [address] = useIssueAddress();
+  const { address } = useIssueAddress();
   const { data } = useQuery(issuesQuery(workspace.id));
   /** The parent when the picker opened, or null while it is closed. */
   const [open, setOpen] = useState<{ seen: number | null } | null>(null);

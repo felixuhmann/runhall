@@ -222,7 +222,7 @@ test("a comment reaches exactly the agents that were picked and still stand in i
   const editing = mira.getByRole("textbox", { name: "Your comment" });
   await expect(editing).toHaveValue("@Robin (For everyone, 1) and @Robin (For everyone, 2)");
   await mira.keyboard.type(", thank you.");
-  await button(mira, "Save").click();
+  await mira.getByRole("button", { name: "Save", exact: true }).click();
   await expect(editing).toHaveCount(0);
   expect(await lastBody()).toBe(`${both}, thank you.`);
 

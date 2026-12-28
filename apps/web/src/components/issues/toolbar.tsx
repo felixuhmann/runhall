@@ -8,7 +8,6 @@ import {
   issueGroup,
   issueLayout,
   issueOrder,
-  noFilter,
   priorityName,
   statusName,
 } from "@company/shared";
@@ -52,7 +51,15 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { groupByName, layoutName, orderName } from "@/lib/issues";
+import {
+  groupByName,
+  hasFilter,
+  hasScope,
+  layoutName,
+  orderName,
+  viewName,
+  withoutFilters,
+} from "@/lib/issues";
 import type { IssueAddress } from "@/lib/issues";
 
 interface Choice {
@@ -160,7 +167,7 @@ function fieldsOf(
 }
 
 /** What stands on a button on a wide screen only. Its icon has a name for a screen reader. */
-const Words = ({ children }: { children: ReactNode }) => (
+export const Words = ({ children }: { children: ReactNode }) => (
   <span className="max-sm:sr-only">{children}</span>
 );
 
@@ -200,6 +207,30 @@ function Choose<Value extends string>({
   );
 }
 
+function Chip({
+  words,
+  removes,
+  onRemove,
+}: {
+  words: string;
+  removes: string;
+  onRemove: () => void;
+}) {
+  return (
+    <Badge variant="secondary" className="max-w-full">
+      <span className="truncate">{words}</span>
+      <button
+        type="button"
+        aria-label={removes}
+        className="-mr-1 rounded-full p-0.5 outline-none hover:bg-foreground/10 focus-visible:ring-2 focus-visible:ring-ring"
+        onClick={onRemove}
+      >
+        <X aria-hidden className="size-3" />
+      </button>
+    </Badge>
+  );
+}
+
 const layoutIcon: Record<IssueLayout, LucideIcon> = { list: List, board: Columns3 };
 
 export function Toolbar({
@@ -211,6 +242,7 @@ export function Toolbar({
   agents,
   labels,
   projects,
+  children,
 }: {
   address: IssueAddress;
   onChange: (next: Partial<IssueAddress>) => void;
@@ -220,6 +252,8 @@ export function Toolbar({
   agents: ReadonlyMap<string, NamedAgent>;
   labels: Array<Label>;
   projects: Array<ProjectChoice>;
+  /** What can be done with the view. */
+  children: ReactNode;
 }) {
   const fields = fieldsOf(members, agents, labels, projects).filter(
     ({ field }) => field !== "project" || !address.fromProject,
@@ -293,6 +327,7 @@ export function Toolbar({
           onChange({ order });
         }}
       />
+      {children}
       <ToggleGroup
         className="ml-auto"
         variant="outline"
@@ -319,35 +354,34 @@ export function Toolbar({
           );
         })}
       </ToggleGroup>
-      {used.length > 0 ? (
+      {hasFilter(address) ? (
         <div className="flex w-full min-w-0 flex-wrap items-center gap-2">
-          {used.map(({ field, name, choices, gone }) => {
-            const words = address[field].map(
-              (value) => choices.find((choice) => choice.value === value)?.name ?? gone,
-            );
-            return (
-              <Badge key={field} variant="secondary" className="max-w-full">
-                <span className="truncate">
-                  {name}: {words.join(", ")}
-                </span>
-                <button
-                  type="button"
-                  aria-label={`Remove filter ${name}`}
-                  className="-mr-1 rounded-full p-0.5 outline-none hover:bg-foreground/10 focus-visible:ring-2 focus-visible:ring-ring"
-                  onClick={() => {
-                    onChange({ [field]: [] });
-                  }}
-                >
-                  <X aria-hidden className="size-3" />
-                </button>
-              </Badge>
-            );
-          })}
+          {hasScope(address) ? (
+            <Chip
+              words={`In ${viewName[address.view]}`}
+              removes="Remove filter View"
+              onRemove={() => {
+                onChange({ view: "all" });
+              }}
+            />
+          ) : null}
+          {used.map(({ field, name, choices, gone }) => (
+            <Chip
+              key={field}
+              words={`${name}: ${address[field]
+                .map((value) => choices.find((choice) => choice.value === value)?.name ?? gone)
+                .join(", ")}`}
+              removes={`Remove filter ${name}`}
+              onRemove={() => {
+                onChange({ [field]: [] });
+              }}
+            />
+          ))}
           <Button
             variant="ghost"
             size="xs"
             onClick={() => {
-              onChange(noFilter);
+              onChange(withoutFilters(address));
             }}
           >
             <X aria-hidden data-icon="inline-start" />

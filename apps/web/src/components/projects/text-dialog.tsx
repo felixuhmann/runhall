@@ -34,6 +34,7 @@ export function TextDialog<Value>({
   read,
   edit: { isPending, refusal, forget },
   save,
+  onSaved,
   onClose,
 }: {
   title: string;
@@ -43,9 +44,11 @@ export function TextDialog<Value>({
   icon?: LucideIcon;
   action?: string;
   read: (text: string) => z.ZodSafeParseResult<Value>;
-  edit: ProjectEdit;
+  edit: Pick<ProjectEdit, "isPending" | "refusal" | "forget">;
   /** Replaces what the person has seen, which is `seen`. */
   save: (value: Value, seen: string) => Promise<Answer<string>>;
+  /** Runs once it is closed. */
+  onSaved?: () => void;
   onClose: () => void;
 }) {
   const [text, setText] = useState(start);
@@ -68,7 +71,9 @@ export function TextDialog<Value>({
     }
     const answer = await save(data, seen);
     if (answer.isSaved) {
+      draft.set(false);
       close();
+      onSaved?.();
     } else if (answer.now !== null) {
       setSeen(answer.now);
       setIsReplaced(true);
