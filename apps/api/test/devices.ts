@@ -187,7 +187,10 @@ export async function bareDevice(
   await it.connected;
   const key = await keyOf(it);
 
-  async function dial(turns: Array<{ turnId: string; heard: number }> = []) {
+  async function dial(
+    turns: Array<{ turnId: string; heard: number }> = [],
+    names: Array<string> = [model],
+  ) {
     const socket = new WebSocket(origin.replace("http", "ws") + endpoints.deviceConnection.path, {
       headers: { authorization: "Bearer " + key, [RUNNER_VERSION_HEADER]: runner.version },
       maxPayload: DEVICE_MESSAGE_LIMIT,
@@ -221,12 +224,20 @@ export async function bareDevice(
       );
     await next("ping");
     send({ type: "resume", turns });
-    const models = [{ name: model, contextWindow: null }];
-    send({ type: "report", harnesses: [{ harness: "scripted", pays: "plan", models }] });
+    /** Says which models the computer has from now on. */
+    const offer = (offered: Array<string>) => {
+      const models = offered.map((name) => ({ name, contextWindow: null }));
+      const harnesses = offered.length
+        ? [{ harness: "scripted" as const, pays: "plan" as const, models }]
+        : [];
+      send({ type: "report", harnesses });
+    };
+    offer(names);
     return {
       socket,
       heard,
       send,
+      offer,
       next,
       /** Takes the next turn and starts it. */
       begin: async () => {
@@ -247,7 +258,7 @@ export async function bareDevice(
 export const stepOf = (
   text: string,
   ...calls: Array<{ callId: string; tool: string; input: object }>
-): TurnPart => ({
+): Extract<TurnPart, { kind: "step" }> => ({
   kind: "step",
   text,
   calls: calls.map((call) => ({ ...call, input: JSON.stringify(call.input) })),
@@ -264,8 +275,12 @@ export async function startDevice(
   const it = await computer(origin);
   expect((await allow(who, workspaceId, it)).status).toBe(200);
   await it.connected;
-  const ended = it.start(runner.version, undefined, harnesses);
+  const off = new AbortController();
+  cleanups.push(() => {
+    off.abort();
+  });
+  const ended = it.start(runner.version, off.signal, harnesses);
   ended.catch(() => undefined);
   await untilOnline(who, workspaceId, it.requestId);
-  return { ...it, ended };
+  return { ...it, ended, off };
 }

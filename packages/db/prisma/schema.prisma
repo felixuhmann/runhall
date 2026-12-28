@@ -721,7 +721,7 @@ model Run {
   claim          Int       @default(0)
   /// The step in progress, as far as it can be shown.
   draft          Json?
-  /// Whether a model request ended without saying what it used.
+  /// Whether a model request that the workspace pays for ended without saying what it used.
   cutOff         Boolean   @default(false) @map("cut_off")
   /// The attempt that looks back at it, and 0 while that is only planned. Null without one.
   lookBack       Int?      @map("look_back")

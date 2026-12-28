@@ -114,16 +114,22 @@ CREATE FUNCTION is_turn_open(workspace uuid, run uuid, claim integer) RETURNS bo
   END;
 REVOKE EXECUTE ON FUNCTION is_turn_open(uuid, uuid, integer) FROM PUBLIC;
 
+-- Whether a computer that reported these harnesses has the model that a turn begins on.
+CREATE FUNCTION offers_model(harnesses jsonb, begin jsonb) RETURNS boolean
+  LANGUAGE sql IMMUTABLE SET search_path = ''
+  RETURN harnesses @> jsonb_build_array(jsonb_build_object(
+    'harness', begin->'harness', 'models', jsonb_build_array(jsonb_build_object('name', begin->'model'))));
+
 -- What the computers behind these connections have to hear, for an API that acts for nobody. `held` has
 -- the workspace, the device and the connection of each, and its `turns` with the number of the last
--- result that went down. A turn that the computer has forgotten after it began is lost, and goes.
+-- result that went down. A turn that the computer has forgotten after it began is lost. Its worker reads
+-- so after everything that the computer sent, unless that was the end anyway.
 CREATE FUNCTION turn_news(held jsonb)
   RETURNS TABLE (connection uuid, turn_id uuid, kind text, number integer, content jsonb)
   LANGUAGE sql SECURITY DEFINER SET search_path = ''
   BEGIN ATOMIC
     WITH mine AS (
-      SELECT d.workspace_id, d.id AS device_id, d.connection, d.reported_by = d.connection AS has_reported,
-        h.turns
+      SELECT d.workspace_id, d.id AS device_id, d.connection, CASE WHEN d.reported_by = d.connection THEN d.harnesses END AS harnesses, h.turns
       FROM jsonb_to_recordset(held) AS h("workspaceId" uuid, "deviceId" uuid, connection uuid, turns jsonb)
       JOIN public."device" d ON d.workspace_id = h."workspaceId" AND d.id = h."deviceId"
         AND d.connection = h.connection
@@ -134,21 +140,26 @@ CREATE FUNCTION turn_news(held jsonb)
       LEFT JOIN public."turn" t ON t.workspace_id = mine.workspace_id AND t.id = k."turnId"
         AND t.device_id = mine.device_id AND public.is_turn_open(t.workspace_id, t.run_id, t.claim)
     ), other AS (
-      SELECT mine.connection, mine.has_reported, t.workspace_id, t.id, t.begin, EXISTS (
-        SELECT 1 FROM public."turn_part" p WHERE p.workspace_id = t.workspace_id AND p.turn_id = t.id
-          AND p.direction = 'up'
-      ) AS is_lost
+      SELECT mine.connection, mine.harnesses, t.workspace_id, t.id, t.begin, last.number, last.content
       FROM mine JOIN public."turn" t ON t.workspace_id = mine.workspace_id AND t.device_id = mine.device_id
         AND public.is_turn_open(t.workspace_id, t.run_id, t.claim)
+      LEFT JOIN LATERAL (
+        SELECT p.number, p.content FROM public."turn_part" p WHERE p.workspace_id = t.workspace_id
+          AND p.turn_id = t.id AND p.direction = 'up' ORDER BY p.number DESC LIMIT 1
+      ) last ON true
       WHERE NOT EXISTS (SELECT 1 FROM known WHERE known.id = t.id)
+      -- Its worker can end it at this moment.
+      FOR KEY SHARE OF t
     ), lost AS (
-      DELETE FROM public."turn" t USING other
-      WHERE other.is_lost AND t.workspace_id = other.workspace_id AND t.id = other.id
+      INSERT INTO public."turn_part" (workspace_id, turn_id, direction, number, content)
+      SELECT other.workspace_id, other.id, 'up', other.number + 1, '{"kind":"failed","reason":"retry"}'
+      FROM other WHERE other.content->>'kind' <> 'failed' AND NOT other.content @> '{"isLast":true}'
+      ON CONFLICT DO NOTHING
     )
     SELECT known.connection, known.id, 'stop', NULL::integer, NULL::jsonb FROM known WHERE NOT known.is_open
     UNION ALL
     SELECT other.connection, other.id, 'begin', NULL, other.begin FROM other
-      WHERE other.has_reported AND NOT other.is_lost
+      WHERE other.number IS NULL AND public.offers_model(other.harnesses, other.begin)
     UNION ALL
     SELECT known.connection, known.id, 'result', p.number, p.content
       FROM known JOIN public."turn_part" p ON p.workspace_id = known.workspace_id AND p.turn_id = known.id

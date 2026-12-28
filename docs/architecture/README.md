@@ -662,19 +662,19 @@ sequenceDiagram
 
 **A device takes the place of a provider and of nothing else.** `device-turns.ts` is one more model below `requestModel`. Tools, approvals, receipts, summaries, Stop and the limits on steps are those of every run. `conversation` names either a connection and a model or a device, a harness and a model, and each step keeps which it was. A device costs the workspace nothing, so its steps count toward no budget and are not in **Spending**.
 
-**A turn is one session of the coding tool and can have many steps.** It goes on as long as the next request adds only the results of its last step. A message, a changed note or a summary begins another turn with the whole history. Each result goes down as soon as it is saved, because a tool can ask for its calls one after the other.
+**A turn is one session of the coding tool and can have many steps.** Each step says whether it is the last, also one that only has text. The turn goes on as long as the next request adds only the results of its last step. A message, a changed note or a summary begins another turn with the whole history. Each result goes down as soon as it is saved, because a tool can ask for its calls one after the other.
 
 **A turn belongs to one claim of a run and to one device.** `is_turn_open` in the database is the only place that says whether it goes on. Stop, a pause and another worker therefore end it without code of their own. A new worker never takes a turn over. It begins one from the saved steps, so a call that has a result does not run again.
 
-**Both ends count.** Each part and each result has a number. The runner keeps a part until it is confirmed and sends it again over the next connection, and the primary key saves it once. The tool starts only after `begun` was confirmed, so a turn that got lost on the way has cost nothing. A runner that started again has forgotten its turns, and the worker tries the step again. So it does for a computer that it has not heard from for a minute. After the usual tries the thread pauses. `turn` and `turn_part` hold nothing once a run is over.
+**Both ends count.** Each part and each result has a number. The runner keeps a part until it is confirmed and sends it again over the next connection, and the primary key saves it once. The tool starts only after `begun` was confirmed, so a turn that got lost on the way has cost nothing. A runner that started again has forgotten its turns. The worker still reads everything that arrived before, and then begins another turn. So it does for a computer that it has not heard from for a minute. A connection gets a turn only if it has reported the model. After the usual tries the thread pauses. `turn` and `turn_part` hold nothing once a run is over.
 
-**Only the person of the device can choose it, for a thread that nobody else sees.** The API refuses a device in a Shared thread, one of someone else and a model that the device did not report. A constraint and a foreign key refuse the first two again. **Disconnect** takes the model from every thread on that device, which then pauses like one whose model was removed.
+**Only the person of the device can choose it, for a thread that nobody else sees.** The API refuses a device in a Shared thread, one of someone else and a model that the device did not report. A constraint and a foreign key refuse the first two again. **Disconnect** takes the model from every thread on that device, which then pauses like one whose model was removed. When a device no longer offers the model of a thread, its person can pick another one, also after the run has ended.
 
 **The next Only me thread starts with what its person picked last** for this agent, as long as that is still there. Whoever never picked anything else than the model of the agent gets its next one too.
 
 **The computer stays awake during a turn**, with `caffeinate` or `systemd-inhibit`. A closed lid still puts it to sleep.
 
-An agent on a device does not hand over work, write into other threads or look back yet, because all of that would run on the key of the company. A recording made there cannot be drafted into a skill either.
+**No agent works across the two yet.** An agent on a device has no tool that starts or continues the work of another one, because that would run on the key of the company. `registry.ts` leaves out `delegate`, `tasks`, `start_thread` and `message_thread` in one place. An agent on the server cannot start work in a thread on a device either, neither with a message nor by answering its question. It can leave a note. An agent on a device does not look back yet, and a recording made there cannot be drafted into a skill either.
 
 ## Owners, snooze and settle
 

@@ -19,6 +19,7 @@ import type {
 } from "@company/shared";
 import { jobOf } from "../domain/agent.ts";
 import { namedIn, resultsIn, toScreen, usedBy } from "../domain/run.ts";
+import { isOnDevice } from "../domain/turn.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
 import { agentFor } from "./agents.ts";
 import { filesToSend, isSameFiles } from "./files.ts";
@@ -268,7 +269,7 @@ const isForPerson = (reason: PauseReason) =>
 /**
  * Under the thread lock, check the model and both budgets without leaving this transaction, for work
  * that counts for `personId`. A thread without a model takes the one that comes along, and so does
- * one that paused for a `reason` that allows it.
+ * one that paused for a `reason` that allows it or whose device no longer offers its model.
  */
 async function checkAllowed(
   runtime: Runtime,
@@ -302,7 +303,11 @@ async function checkAllowed(
   if (current && modelKey(current) === modelKey(picked)) {
     return;
   }
-  if (current && !mayChangeModel(reason)) {
+  const isWithdrawn =
+    isOnDevice(current) &&
+    "refusal" in
+      (await openPlace(runtime, { records, workspace }, current, { personId, privateTo }));
+  if (current && !isWithdrawn && !mayChangeModel(reason)) {
     throw new Problem("changed_elsewhere");
   }
   if (!(await runs.pickModel(conversationId, picked))) {
@@ -542,7 +547,8 @@ export async function continueTask(
         } catch (error) {
           const thread = isProblem(error) && (await runs.thread(id));
           // A thread that paused for another reason keeps its model, so nobody can pick one there.
-          if (!thread || (thread.model && !mayChangeModel(run.reason))) {
+          const { model = null } = thread || {};
+          if (!thread || (model && !isOnDevice(model) && !mayChangeModel(run.reason))) {
             throw error;
           }
           const blocked = { conversationId: id, agent: thread.agent.name };

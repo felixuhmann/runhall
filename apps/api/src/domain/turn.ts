@@ -1,5 +1,5 @@
 import { deviceHarnesses, harnessName, toDevice, turnPart } from "@company/shared";
-import type { DeviceModel, FromDevice, turnBegin } from "@company/shared";
+import type { DeviceModel, FromDevice, ThreadModel, turnBegin } from "@company/shared";
 import type { z } from "zod";
 
 /** What the database has about devices and their turns, in the words that both ends use. */
@@ -11,6 +11,9 @@ export const deviceModelOf = (stored: {
   harness: string | null;
   model: string;
 }): DeviceModel => ({ ...stored, harness: harnessName.parse(stored.harness) });
+
+export const isOnDevice = (model: ThreadModel | null | undefined): model is DeviceModel =>
+  !!model && "deviceId" in model;
 
 export type Harnesses = ReturnType<typeof readHarnesses>;
 export type Begin = z.infer<typeof turnBegin>;

@@ -799,8 +799,8 @@ export const run = z.object({
     })
     .nullable(),
   /**
-   * What it used, or null while it is under way. `usd` is null unless every request reported its
-   * charge. `isAtLeast` says that a request ended without reporting.
+   * What it used, or null while it is under way. `usd` is null unless every request that the
+   * workspace pays for reported its charge. `isAtLeast` says that a request ended without reporting.
    */
   used: z
     .object({ usd: z.number().nullable(), tokens: z.number(), isAtLeast: z.boolean() })

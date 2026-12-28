@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { DEVICE_CLOSED, DEVICE_PING_SECONDS, fromDevice } from "@company/shared";
 import type { FromDevice, ToDevice } from "@company/shared";
 import { WebSocket } from "ws";
+import type { SentDraft } from "../domain/turn.ts";
 import type { DeviceOfKey } from "../repositories/device-records.ts";
 import { logFailure } from "./failure-log.ts";
 import { enter } from "./gate.ts";
@@ -26,6 +27,8 @@ interface Held {
   turns: Map<string, number> | null;
   /** Its messages, one after the other. */
   reading: Promise<void>;
+  /** The newest draft of each turn that waits to be saved. */
+  drafts: Map<string, SentDraft>;
 }
 
 function end(socket: WebSocket, code: number) {
@@ -139,8 +142,11 @@ export function deviceSockets({ database }: Runtime) {
         send(socket, isOpen ? { type: "ack", turnId, number } : { type: "stop", turnId });
         return;
       }
-      case "draft":
-        await database.devices.draftTurn(connection, message);
+      case "draft": {
+        const newest = one.drafts.get(message.turnId) ?? message;
+        one.drafts.delete(message.turnId);
+        await database.devices.draftTurn(connection, newest);
+      }
     }
   }
 
@@ -202,6 +208,13 @@ export function deviceSockets({ database }: Runtime) {
           return;
         }
         one.hasAnswered = true;
+        if (message.type === "draft") {
+          const isWaiting = one.drafts.has(message.turnId);
+          one.drafts.set(message.turnId, message);
+          if (isWaiting) {
+            return;
+          }
+        }
         one.reading = one.reading
           .then(() => (held.has(connection) ? take(connection, one, message) : undefined))
           .catch((error: unknown) => {
@@ -237,6 +250,7 @@ export function deviceSockets({ database }: Runtime) {
         hasAnswered: false,
         turns: null,
         reading: Promise.resolve(),
+        drafts: new Map(),
       });
       send(socket, { type: "ping" });
     },

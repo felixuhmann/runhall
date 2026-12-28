@@ -52,13 +52,16 @@ export function turnRecords(tx: Transaction, workspaceId: string) {
 
     /**
      * The part with this number, or what the device has written of it so far. `isLost` says that
-     * nothing more can be expected. Null when the turn is gone.
+     * nothing more can be expected, also because the device came back without the model before the
+     * turn began. Null when the turn is gone.
      */
     news: async (turnId: string, number: number) => {
       const [turn] = await tx.$queryRaw<Array<{ part: unknown; draft: unknown; isLost: boolean }>>`
         SELECT p."content" AS "part", t."draft",
           coalesce(d."seen_at", t."created_at") < now() - make_interval(secs => ${LOST_AFTER_SECONDS}::int)
-          OR (t."created_at" < now() - make_interval(secs => ${LOST_AFTER_SECONDS}::int) AND NOT EXISTS (
+          OR ((t."created_at" < now() - make_interval(secs => ${LOST_AFTER_SECONDS}::int) OR (
+            d."reported_by" = d."connection" AND NOT offers_model(d."harnesses", t."begin")
+          )) AND NOT EXISTS (
             SELECT 1 FROM "turn_part" any_part WHERE any_part."workspace_id" = t."workspace_id"
               AND any_part."turn_id" = t."id" AND any_part."direction" = 'up')) AS "isLost"
         FROM "turn" t

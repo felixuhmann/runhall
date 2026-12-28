@@ -16,6 +16,7 @@ import {
   withoutOldReasoning,
 } from "../domain/run.ts";
 import type { Draft, Reason } from "../domain/run.ts";
+import { isOnDevice } from "../domain/turn.ts";
 import { messagesWithin } from "../domain/share.ts";
 import type { Reader } from "../repositories/database.ts";
 import type { Delivery, Listener } from "../repositories/queue.ts";
@@ -86,16 +87,22 @@ async function pause(work: Work, reason: Reason, isCutOff = false) {
 }
 
 /** Waits longer after each try. Returns false when there is nothing to come back to. */
-async function waitToRetry(work: Work, draft: Draft, after: number): Promise<boolean> {
+async function waitToRetry(
+  work: Work,
+  draft: Draft,
+  { after, isCutOff }: { after: number; isCutOff: boolean },
+): Promise<boolean> {
   const { runtime, claim, signal } = work;
   const run = asReader(work);
   const wait = Math.max(runtime.limits.retries[work.tries] ?? Infinity, after);
   if (wait > LONGEST_WAIT_MS) {
-    return pause(work, "model_failed", true);
+    return pause(work, "model_failed", isCutOff);
   }
   work.tries += 1;
   const until = Date.now() + wait;
-  let isHeld = await run((runs) => runs.saveDraft(claim, { ...draft, doing: "retrying" }, true));
+  let isHeld = await run((runs) =>
+    runs.saveDraft(claim, { ...draft, doing: "retrying" }, isCutOff),
+  );
   while (isHeld && !signal.aborted && Date.now() < until) {
     await sleep(Math.min(TICK_MS, until - Date.now()), undefined, { signal }).catch(
       () => undefined,
@@ -134,7 +141,7 @@ async function nextRequest(work: Work): Promise<boolean> {
   }
   const { thread, agent, open, connected } = begun;
   const agentId = thread.agent.id;
-  const onDevice = thread.model !== null && "deviceId" in thread.model;
+  const onDevice = isOnDevice(thread.model);
   if (open.pending.length || open.due.length) {
     // The model was offered these tools when it made the calls, even if it has changed since.
     if (
@@ -362,9 +369,9 @@ async function nextRequest(work: Work): Promise<boolean> {
     case "cancelled":
       return false;
     case "failed":
-      return pause(work, "model_failed", outcome.isCutOff);
+      return pause(work, "model_failed", outcome.isCutOff && !onDevice);
     case "retry":
-      return waitToRetry(work, draft, outcome.after);
+      return waitToRetry(work, draft, { after: outcome.after, isCutOff: !onDevice });
     case "too_long":
       if (picture && !older) {
         work.withoutPicture = true;
@@ -378,7 +385,9 @@ async function nextRequest(work: Work): Promise<boolean> {
     case "done":
   }
   work.tries = 0;
-  const { text, spent, isAnswer } = outcome;
+  const { text, spent } = outcome;
+  // A step on a device can come before another one without calling anything.
+  const isAnswer = outcome.isAnswer && !(onDevice && work.turns.isOpen());
   if (toSummarize) {
     const { upTo } = toSummarize;
     const summary = { ...spent, text, upTo, claim: claim.claim };

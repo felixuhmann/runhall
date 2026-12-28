@@ -10,6 +10,7 @@ import type {
   MemberRole,
   PageAccessInput,
   PickedModel,
+  ThreadModel,
   ProblemCode,
   RunStatus,
 } from "@company/shared";
@@ -516,7 +517,7 @@ export const say = (
   target: Target,
   text: string | null,
   id: string = randomUUID(),
-  model?: PickedModel,
+  model?: ThreadModel,
 ) => asker.ask(endpoints.say, target, { files: [], skills: [], id, text, ...(model && { model }) });
 
 /** Stops the latest run. */

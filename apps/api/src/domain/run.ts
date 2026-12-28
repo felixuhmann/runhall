@@ -345,13 +345,10 @@ export function reasonToPause(
   return current - (before.at(-1) ?? 0) > CLAIM_LIMIT ? "worker_lost" : null;
 }
 
-/** Whether a call of the last step only opened a card, or waits with one. */
+/** Whether a call of the last step has a card that is still open. */
 export function isWaitingForPerson(own: Array<Saved>): boolean {
-  const last = own.findLast(isStep)?.position;
-  return own.some(
-    ({ event }) =>
-      event.kind === "result" && event.content.step === last && event.content.waitsFor !== null,
-  );
+  const last = own.findLast(isStep);
+  return last !== undefined && waitingIn(own, new Set([last.position]), Infinity).length > 0;
 }
 
 export const NOTE = "Note from Runhall, not from the person: ";
@@ -633,21 +630,27 @@ export function contextSize(
   );
 }
 
-/** What a run used. `isCutOff` says that one of its requests ended without a report. */
+/**
+ * What a run used. `isCutOff` says that one of its requests ended without a report. Those on a
+ * device cost nothing, so they do not make the cost unknown.
+ */
 export function usedBy(own: Array<Saved>, isCutOff: boolean): Run["used"] {
   const requests = requestsIn(own);
-  const costs = requests.flatMap(({ cost }) => cost ?? []);
+  const paid = requests.filter((request) => "connectionId" in request);
+  const costs = paid.flatMap(({ cost }) => cost ?? []);
+  const usd =
+    costs.length > 0 && costs.length === paid.length
+      ? costs.reduce((sum, cost) => sum + cost, 0)
+      : null;
   return {
-    usd:
-      costs.length > 0 && costs.length === requests.length
-        ? costs.reduce((sum, cost) => sum + cost, 0)
-        : null,
+    usd,
     tokens: requests.reduce((sum, request) => sum + tokensOf(request), 0),
     isAtLeast:
       isCutOff ||
-      requests.some(
-        ({ cost, tokens }) => cost === null && tokens.input === null && tokens.output === null,
-      ),
+      (usd === null &&
+        requests.some(
+          ({ cost, tokens }) => cost === null && tokens.input === null && tokens.output === null,
+        )),
   };
 }
 

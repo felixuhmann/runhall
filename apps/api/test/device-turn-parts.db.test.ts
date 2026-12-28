@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
 import type { Transaction } from "@company/db";
 import { DEVICE_CLOSED, DEVICE_MESSAGE_LIMIT, endpoints } from "@company/shared";
-import type { ThreadModel } from "@company/shared";
+import type { ThreadModel, TurnPart } from "@company/shared";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { bareDevice, heardSecondsAgo, listen, stepOf, untilOnline } from "./devices.ts";
 import {
+  db,
   found,
   helperOf,
   join,
@@ -66,6 +67,8 @@ const page = (callId: string, title: string) => ({
   tool: "write_page",
   input: { title, body: "Costs fell.", readers: "everyone" },
 });
+
+const questions = [{ question: "Which month?", choices: ["May", "June"] }];
 
 const logOf = async ({ workspaceId, conversationId }: Target) =>
   (await stored(workspaceId)).log.filter((event) => event.conversationId === conversationId);
@@ -177,7 +180,6 @@ describe.concurrent("the parts of a turn", () => {
     const { mira, line, ask } = await desk();
     const target = await ask("Ask me");
     const { say: tell } = await line.begin();
-    const questions = [{ question: "Which month?", choices: ["May", "June"] }];
     tell(2, stepOf("", { callId: "a", tool: "ask_person", input: { questions } }));
     await line.next("result");
     tell(3, stepOf(""));
@@ -208,6 +210,47 @@ describe.concurrent("the parts of a turn", () => {
     expect(await stepsOf(target)).toHaveLength(1);
   });
 
+  it("keeps a step that calls nothing, and goes on until the last one", async () => {
+    const { mira, line, ask } = await desk();
+    const target = await ask("Look");
+    const { say: tell } = await line.begin();
+    tell(2, { ...stepOf("I look."), isLast: false });
+    tell(3, { ...stepOf(""), isLast: false });
+    tell(4, stepOf("Now I search.", search("a")));
+    await line.next("result");
+    tell(5, stepOf("Done."));
+    await untilRun(mira, target, "complete");
+    expect(await answersIn(mira, target)).toEqual(["I look.", "Now I search.", "Done."]);
+    expect(line.heard.filter(({ type }) => type === "begin")).toEqual([]);
+  });
+
+  it("does not end without a word once a message has closed the question", async () => {
+    const { mira, device, line, ask } = await desk();
+    const target = await ask("Ask me");
+    const { say: tell } = await line.begin();
+    tell(2, stepOf("", { callId: "a", tool: "ask_person", input: { questions } }));
+    await line.next("result");
+    await say(mira, target, "Take July.");
+    line.socket.terminate();
+    const next = await (await device.dial()).begin();
+    expect(JSON.stringify(next.begin.prompt)).toContain("Take July.");
+    next.say(2, stepOf(""));
+    await expect(untilRun(mira, target, "paused")).resolves.toMatchObject({
+      run: { reason: "model_failed" },
+    });
+  });
+
+  it("counts what goes into the tools towards the limit of an answer", async () => {
+    const { mira, workspaceId, line, ask } = await desk();
+    const target = await ask("Write");
+    const { say: tell } = await line.begin();
+    tell(2, stepOf("a".repeat(500_000), page("a", "Long")));
+    await expect(untilRun(mira, target, "paused")).resolves.toMatchObject({
+      run: { reason: "model_failed" },
+    });
+    expect(await written(workspaceId)).toEqual([]);
+  });
+
   it("does not learn from work on a device yet", async () => {
     const { mira, workspaceId, line, ask } = await desk();
     const target = await ask("Correct me");
@@ -229,6 +272,32 @@ async function addPart(tx: Transaction, via: string, turnId: string) {
   const [{ isOpen }] = await tx.$queryRaw<[{ isOpen: boolean }]>`
     SELECT add_turn_part(${via}::uuid, ${turnId}::uuid, 2, ${JSON.stringify(stepOf("Late"))}::jsonb) AS "isOpen"`;
   return isOpen;
+}
+
+/** A computer that sends two steps, of which the worker has read one when the runner restarts. */
+async function forgotten(unread: TurnPart) {
+  const { mira, workspaceId, device, line, ask } = await desk();
+  const target = await ask("Write");
+  const { say: tell } = await line.begin();
+  const next = await db.$transaction(
+    async (tx) => {
+      // The worker cannot save the first step before this ends.
+      await tx.$executeRaw`SET LOCAL ROLE NONE`;
+      await tx.$queryRaw`SELECT 1 FROM "run" WHERE "workspace_id" = ${workspaceId}::uuid FOR SHARE`;
+      tell(2, { ...stepOf("One."), isLast: false });
+      await line.next("ack");
+      tell(3, unread);
+      await line.next("ack");
+      line.socket.terminate();
+      const back = await device.dial();
+      // Once another turn has begun, the API knows that this one is lost.
+      await ask("Another");
+      await back.next("begin");
+      return back;
+    },
+    { timeout: 30_000 },
+  );
+  return { mira, workspaceId, target, next };
 }
 
 describe.concurrent("what ends a turn", () => {
@@ -310,6 +379,64 @@ describe.concurrent("what ends a turn", () => {
     expect(await answersIn(mira, target)).toEqual(["Here."]);
   });
 
+  it("still does what the computer sent before it forgot the turn, once", async () => {
+    const { mira, workspaceId, target, next } = await forgotten(stepOf("Two.", page("a", "Kept")));
+    const { begin, say: tell } = await next.begin();
+    expect(JSON.stringify(begin.prompt)).toContain("Created the page [Kept]");
+    tell(2, stepOf("Done."));
+    await untilRun(mira, target, "complete");
+    expect(await answersIn(mira, target)).toEqual(["One.", "Two.", "Done."]);
+    expect(await written(workspaceId)).toEqual(["Kept"]);
+  });
+
+  it("still says why the computer gave up before it forgot the turn", async () => {
+    const { mira, target, next } = await forgotten({ kind: "failed", reason: "failed" });
+    await expect(untilRun(mira, target, "paused")).resolves.toMatchObject({
+      run: { reason: "model_failed" },
+    });
+    expect(next.heard.filter(({ type }) => type === "begin")).toEqual([]);
+  });
+
+  it("does not begin on a computer that has come back without the model", async () => {
+    const { mira, workspaceId, deviceId, device, line, ask } = await desk();
+    line.socket.terminate();
+    await untilOnline(mira, workspaceId, deviceId, false);
+    const target = await ask("Write");
+    await vi.waitFor(async () => expect(await turnsOf(workspaceId)).toHaveLength(1));
+    const back = await device.dial([], ["other"]);
+    await expect(untilRun(mira, target, "paused")).resolves.toMatchObject({
+      run: { reason: "model_removed" },
+    });
+    expect(back.heard.filter(({ type }) => type === "begin")).toEqual([]);
+  });
+
+  it("goes on with another model once the device has none, and only then", async () => {
+    const { mira, workspaceId, line, ask } = await desk();
+    const target = await ask("Write");
+    (await line.begin()).say(2, stepOf("Here."));
+    await untilRun(mira, target, "complete");
+    const model = await pickModel(mira, workspaceId, "works");
+    const send = (picked?: ThreadModel) =>
+      outcome(
+        mira.call(endpoints.say, target, {
+          id: randomUUID(),
+          text: "Go on",
+          files: [],
+          skills: [],
+          ...(picked && { model: picked }),
+        }),
+      );
+    expect(await send(model)).toEqual(problem(409, "changed_elsewhere"));
+    line.offer([]);
+    await vi.waitFor(async () => {
+      const { devices } = await mira.ask(endpoints.modelChoices, { workspaceId }, null);
+      expect(devices).toEqual([]);
+    });
+    expect(await send()).toEqual(problem(409, "model_removed"));
+    await say(mira, target, "Go on", undefined, model);
+    await expect(untilRun(mira, target, "complete")).resolves.toMatchObject({ model });
+  });
+
   it("pauses when the device is disconnected, and goes on with another model", async () => {
     const { mira, workspaceId, agentId, deviceId, picked, line, ask } = await desk();
     const target = await ask("Write");
@@ -322,6 +449,7 @@ describe.concurrent("what ends a turn", () => {
     await mira.ask(endpoints.disconnectDevice, { workspaceId, deviceId }, null);
     const paused = await untilRun(mira, target, "paused");
     expect([paused.run.reason, paused.model]).toEqual(["model_removed", null]);
+    expect(paused.run.used).toEqual({ usd: null, tokens: 25, isAtLeast: false });
     expect((await stepsOf(target)).map(({ content }) => content)).toMatchObject([
       { deviceId, harness: "scripted", model: "bare" },
     ]);
@@ -401,4 +529,155 @@ describe.concurrent("what ends a turn", () => {
       { deviceId: null, harness: null, model: null, connectionId: null },
     ]);
   });
+});
+
+/** Makes an agent on a model of the workspace that does what a question says. */
+async function teammateOf(mira: Person, workspaceId: string) {
+  const model = await pickModel(mira, workspaceId, "teammate");
+  const agentId = randomUUID();
+  await mira.ask(
+    endpoints.createAgent,
+    { workspaceId, agentId },
+    {
+      name: "Teammate",
+      face: "🤖",
+      instructions: "Help.",
+      model,
+      access: { kind: "private" },
+      skillIds: [],
+    },
+  );
+  return { agentId, model };
+}
+
+const calls = (name: string, input: object) => "Calls: " + JSON.stringify([{ name, input }]);
+
+/** Waits until a thread has heard of so many questions of its tasks, and has said something to it. */
+const untilAsked = (mira: Person, target: Target, times: number) =>
+  vi.waitFor(
+    async () => {
+      const { run, tasks, events } = await read(mira, target);
+      expect([run.status, tasks[0]?.state]).toEqual(["complete", "waiting"]);
+      expect(events.filter(({ kind }) => kind === "results")).toHaveLength(times);
+      return tasks[0]?.conversationId ?? "";
+    },
+    { timeout: 20_000 },
+  );
+
+/** A thread on the server whose one task asks a question. */
+async function handedOver(mira: Person, workspaceId: string) {
+  const childAgent = await teammateOf(mira, workspaceId);
+  const parent = await teammateOf(mira, workspaceId);
+  const target = { workspaceId, conversationId: randomUUID() };
+  const task = calls("ask_person", { questions });
+  const tasks = [{ title: "Ask", agentId: childAgent.agentId, task }];
+  await mira.ask(endpoints.ask, target, {
+    agentId: parent.agentId,
+    shared: false,
+    question: calls("delegate", { tasks }),
+    files: [],
+    skills: [],
+  });
+  const conversationId = await untilAsked(mira, target, 1);
+  return {
+    target,
+    child: { workspaceId, conversationId },
+    models: { parent: parent.model, child: childAgent.model },
+  };
+}
+
+describe.concurrent("agents on the server and on a device", () => {
+  it("lets no agent on a device start or continue the work of another", async () => {
+    const { mira, workspaceId, picked, line } = await desk();
+    const { target, child, models } = await handedOver(mira, workspaceId);
+    const { connectionId } = models.parent;
+    const [question] = (await read(mira, child)).requests;
+    await mira.ask(endpoints.removeConnection, { workspaceId, connectionId }, null);
+    const before = await stored(workspaceId);
+    await say(mira, target, "Help", undefined, picked);
+    const { begin, say: tell } = await line.begin();
+    const names = begin.tools.map(({ name }) => name);
+    expect(names).toEqual(expect.arrayContaining(["list_agents", "find_threads", "read_thread"]));
+    const answer = { action: "answer", questionId: question?.id, answers: ["May"] };
+    const refused = {
+      tasks: answer,
+      delegate: { tasks: [{ title: "Look", task: "Look" }] },
+      start_thread: { text: "Look" },
+      message_thread: { threadId: child.conversationId, text: "Look", wake: true, files: [] },
+    };
+    // The model can also make up a call.
+    tell(
+      2,
+      stepOf(
+        "",
+        ...Object.entries(refused).map(([tool, input]) => ({ callId: tool, tool, input })),
+      ),
+    );
+    for (const name of Object.keys(refused)) {
+      expect(names).not.toContain(name);
+      await line.next("result");
+    }
+    expect((await read(mira, child)).requests).toMatchObject([{ state: "open" }]);
+    const after = await stored(workspaceId);
+    expect([after.runs.length, after.usage]).toEqual([before.runs.length + 1, before.usage]);
+  });
+
+  it("lets no agent on the server start work on a device, only leave a note", async () => {
+    const { mira, workspaceId, picked, line } = await desk();
+    const { target, child, models } = await handedOver(mira, workspaceId);
+    // Its person goes on with the task on their own computer, where it asks again.
+    const { connectionId } = models.child;
+    await mira.ask(endpoints.removeConnection, { workspaceId, connectionId }, null);
+    await say(mira, child, "Go on", undefined, picked);
+    const { say: tell } = await line.begin();
+    tell(2, stepOf("", { callId: "a", tool: "ask_person", input: { questions } }));
+    await line.next("result");
+    tell(3, stepOf(""));
+    await untilAsked(mira, target, 2);
+    const [question] = (await read(mira, child)).requests.filter(({ state }) => state === "open");
+    const said = async (name: string, input: object) => {
+      await say(mira, target, calls(name, input));
+      await untilRun(mira, target, "complete");
+    };
+    const { conversationId: threadId } = child;
+    const about = "device of its person";
+    const answer = { action: "answer", questionId: question?.id, answers: ["May"] };
+    await said("tasks", answer);
+    await said("message_thread", { threadId, text: "Look", wake: true, files: [] });
+    expect(JSON.stringify(await logOf(target)).split(about)).toHaveLength(3);
+    expect((await read(mira, child)).requests.filter(({ state }) => state === "open")).toHaveLength(
+      1,
+    );
+    await said("message_thread", { threadId, text: "Good to know", wake: false, files: [] });
+    const { run, events } = await read(mira, child);
+    expect([run.status, events.at(-1)]).toMatchObject([
+      "complete",
+      { kind: "note", text: "Good to know" },
+    ]);
+    expect(line.heard.filter(({ type }) => type === "begin")).toEqual([]);
+  });
+});
+
+// Alone, because it changes a table that every other test writes to.
+it("does not let a step wait for every draft before it", async () => {
+  const { mira, workspaceId, line, ask } = await desk();
+  const target = await ask("Write");
+  const { turnId, say: tell } = await line.begin();
+  const slow = `slow_${workspaceId.replaceAll("-", "")}`;
+  await unrestricted(async (tx) => {
+    await tx.$executeRawUnsafe(`CREATE FUNCTION ${slow}() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN PERFORM pg_sleep(0.2); RETURN NEW; END $$`);
+    await tx.$executeRawUnsafe(`CREATE TRIGGER ${slow} BEFORE UPDATE OF "draft" ON "turn"
+      FOR EACH ROW WHEN (NEW."id" = '${turnId}') EXECUTE FUNCTION ${slow}()`);
+  });
+  const startedAt = Date.now();
+  for (let length = 1; length <= 50; length += 1) {
+    line.send({ type: "draft", turnId, number: 2, text: "a".repeat(length) });
+  }
+  tell(2, stepOf("a".repeat(50)));
+  await line.next("ack");
+  const waited = Date.now() - startedAt;
+  await untilRun(mira, target, "complete");
+  await unrestricted((tx) => tx.$executeRawUnsafe(`DROP FUNCTION ${slow}() CASCADE`));
+  expect(waited).toBeLessThan(5000);
 });

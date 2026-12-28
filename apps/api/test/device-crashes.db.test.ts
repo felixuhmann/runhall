@@ -1,6 +1,7 @@
 import { randomInt, randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { setTimeout as sleep } from "node:timers/promises";
+import type { Transaction } from "@company/db";
 import { endpoints } from "@company/shared";
 import { beforeAll, expect, it, onTestFinished, vi } from "vite-plus/test";
 import { z } from "zod";
@@ -14,6 +15,7 @@ import {
   modelServer,
   person,
   read,
+  stop,
   stored,
   unrestricted,
   untilRun,
@@ -76,6 +78,53 @@ const titlesOf = async (workspaceId: string) =>
     .flatMap(({ title }) => (title === "Home" ? [] : [title]))
     .toSorted();
 
+/** For a trigger that waits as long as the test holds lock 4720. */
+const addCheckpoint = (tx: Transaction) =>
+  tx.$executeRaw`CREATE FUNCTION checkpoint() RETURNS trigger LANGUAGE plpgsql AS $$
+     BEGIN PERFORM pg_advisory_xact_lock(4720); RETURN NEW; END $$`;
+
+/** How many wait for this transaction, or for one that does. */
+async function countWaiting(tx: Transaction) {
+  const [found] = await tx.$queryRaw<[{ count: number }]>`
+    WITH RECURSIVE behind AS (
+      SELECT pg_backend_pid() AS pid
+      UNION
+      SELECT l.pid FROM pg_locks l JOIN behind ON behind.pid = ANY(pg_blocking_pids(l.pid))
+      WHERE NOT l.granted
+    )
+    SELECT count(*)::int - 1 AS "count" FROM behind`;
+  return found.count;
+}
+
+it("leaves nothing of a turn when Stop waits for a call", { timeout: 60_000 }, async () => {
+  const { origin } = await listen();
+  const { workspaceId, ask } = await desk(origin);
+  await startWorkerProcess();
+  await unrestricted(async (tx) => {
+    await addCheckpoint(tx);
+    await tx.$executeRaw`CREATE TRIGGER checkpoint BEFORE INSERT ON page_revision FOR EACH ROW EXECUTE FUNCTION checkpoint()`;
+  });
+  const stopping = await db.$transaction(
+    async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(4720)`;
+      const target = await ask(calls([page("Report")]));
+      await vi.waitFor(async () => expect(await countWaiting(tx)).toBeGreaterThan(0), {
+        timeout: 20_000,
+      });
+      const stopped = stop(mira, target);
+      await vi.waitFor(async () => expect(await countWaiting(tx)).toBeGreaterThan(1));
+      return [stopped];
+    },
+    { timeout: 40_000 },
+  );
+  await Promise.all(stopping);
+  await unrestricted((tx) => tx.$executeRaw`DROP FUNCTION checkpoint() CASCADE`);
+  expect(await titlesOf(workspaceId)).toEqual(["Report"]);
+  await vi.waitFor(async () => {
+    expect(await unrestricted((tx) => tx.turn.count({ where: { workspaceId } }))).toBe(0);
+  });
+});
+
 it(
   "writes a page once when the worker dies before the device has heard of it",
   { timeout: 90_000 },
@@ -83,8 +132,7 @@ it(
     const { origin } = await listen();
     const { workspaceId, ask } = await desk(origin);
     await unrestricted(async (tx) => {
-      await tx.$executeRaw`CREATE FUNCTION checkpoint() RETURNS trigger LANGUAGE plpgsql AS $$
-     BEGIN PERFORM pg_advisory_xact_lock(4720); RETURN NEW; END $$`;
+      await addCheckpoint(tx);
       await tx.$executeRaw`CREATE TRIGGER checkpoint BEFORE INSERT ON turn_part FOR EACH ROW WHEN (NEW.direction = 'down') EXECUTE FUNCTION checkpoint()`;
     });
     const target = await db.$transaction(
@@ -92,15 +140,9 @@ it(
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(4720)`;
         const worker = await startWorkerProcess();
         const asked = await ask(calls([page("Report")]));
-        await vi.waitFor(
-          async () => {
-            const rows = await tx.$queryRaw<
-              Array<{ pid: number }>
-            >`SELECT pid FROM pg_locks WHERE NOT granted AND pg_backend_pid()=ANY(pg_blocking_pids(pid))`;
-            expect(rows.length).toBeGreaterThan(0);
-          },
-          { timeout: 20_000 },
-        );
+        await vi.waitFor(async () => expect(await countWaiting(tx)).toBeGreaterThan(0), {
+          timeout: 20_000,
+        });
         await worker.end("SIGKILL");
         return asked;
       },
@@ -196,10 +238,11 @@ it(
         ({ status }) => status === "queued" || status === "running",
       );
 
-    let off = new AbortController();
+    let { off } = device;
     const restartRunner = async () => {
       // Its turns are only in its memory, so an end of any kind loses them.
       off.abort();
+      await untilOnline(mira, workspaceId, deviceId, false);
       off = new AbortController();
       device.start(runner.version, off.signal, [harness]).catch(() => undefined);
       await untilOnline(mira, workspaceId, deviceId);

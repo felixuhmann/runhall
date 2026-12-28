@@ -138,7 +138,7 @@ export function deviceTurns({
         open.waiting.delete(callId);
       }
     } else {
-      turn = null;
+      await end();
     }
   }
 
@@ -198,7 +198,7 @@ export function deviceTurns({
       turn.prompt = prompt;
       await tell(turn, answers);
     } else {
-      turn = null;
+      await end();
     }
     if (turn) {
       return turn;
@@ -230,7 +230,11 @@ export function deviceTurns({
         failure = part ? "failed" : "retry";
         continue;
       }
-      if (written.length > text.length && written.startsWith(text)) {
+      if (part && !part.isLast && !part.calls.length && !written.trim()) {
+        open.heard += 1;
+        continue;
+      }
+      if (written.trim() && written.length > text.length && written.startsWith(text)) {
         if (!text) {
           yield { type: "text-start", id: "0" };
         }
@@ -248,6 +252,10 @@ export function deviceTurns({
         open.waiting = new Set(open.last);
         for (const { callId, tool, input } of part.calls) {
           open.calls.add(callId);
+          // So that it counts towards the limit of an answer.
+          yield { type: "tool-input-start", id: callId, toolName: tool };
+          yield { type: "tool-input-delta", id: callId, delta: input };
+          yield { type: "tool-input-end", id: callId };
           yield { type: "tool-call", toolCallId: callId, toolName: tool, input };
         }
         yield {
@@ -302,6 +310,9 @@ export function deviceTurns({
         };
       },
     }),
+
+    /** Whether the last step said that another one follows. */
+    isOpen: () => turn !== null && !turn.isOver,
 
     /** Lets the harness go on with every call that has a saved result, before the others have one. */
     passOn: async () => {

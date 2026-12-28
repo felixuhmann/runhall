@@ -238,23 +238,22 @@ export function runRecords(
   };
 
   /** The last step of a run, and the results of its calls so far. */
-  const lastStep = async (runId: string) => {
+  const stepOf = async (runId: string) => {
     const row = await tx.event.findFirst({
       where: { workspaceId, runId, kind: "step" },
       orderBy: { position: "desc" },
     });
     const event = row && readEvent(row);
-    if (!row || event?.kind !== "step") {
-      return null;
-    }
+    return row && event?.kind === "step" ? { position: row.position, step: event.content } : null;
+  };
+  const resultsAfter = async (runId: string, position: number) => {
     const saved = await tx.event.findMany({
-      where: { workspaceId, runId, kind: "result", position: { gt: row.position } },
+      where: { workspaceId, runId, kind: "result", position: { gt: position } },
     });
-    const results = saved.flatMap((it) => {
+    return saved.flatMap((it) => {
       const result = readEvent(it);
       return result.kind === "result" ? [result.content] : [];
     });
-    return { position: row.position, step: event.content, results };
   };
 
   const hasAfter = async (kinds: Array<string>, { conversationId }: RunKey, position: number) =>
@@ -401,17 +400,23 @@ export function runRecords(
     setHandOffs: (id: string, handOffs: number) =>
       tx.run.updateMany({ where: { workspaceId, id }, data: { handOffs } }),
 
-    lastStep,
+    lastStep: async (runId: string) => {
+      const last = await stepOf(runId);
+      return last && { ...last, results: await resultsAfter(runId, last.position) };
+    },
 
     /** A later step never starts until all calls of the previous one have a result. */
     pending: async (runId: string) => {
-      const last = await lastStep(runId);
-      const done = new Set(last?.results.map(({ toolCallId }) => toolCallId));
-      return last
-        ? openCalls(last.step.messages)
-            .filter((it) => !done.has(it.toolCallId))
-            .map((it) => ({ ...it, step: last.position, seen: last.step.seen }))
-        : [];
+      const last = await stepOf(runId);
+      const calls = last ? openCalls(last.step.messages) : [];
+      if (!last || calls.length === 0) {
+        return [];
+      }
+      const results = await resultsAfter(runId, last.position);
+      const done = new Set(results.map(({ toolCallId }) => toolCallId));
+      return calls
+        .filter((it) => !done.has(it.toolCallId))
+        .map((it) => ({ ...it, step: last.position, seen: last.step.seen }));
     },
 
     /** Under hold: a waiting result belongs to the original call, made to its approval. */
@@ -945,11 +950,15 @@ export function runRecords(
      * its job late.
      */
     take: async (runId: string, jobId: string, attempt: number): Promise<Claim | null> => {
-      // A run that is still marked as running lost its worker, perhaps during a model request.
+      // A run that is still marked as running lost its worker, perhaps during a model request. One on
+      // a device costs nothing.
       const [run] = await tx.$queryRaw<Array<{ conversationId: string }>>`
         UPDATE "run"
         SET "claim" = ${attempt}, "status" = 'running', "draft" = NULL,
-            "cut_off" = "cut_off" OR "status" = 'running',
+            "cut_off" = "cut_off" OR ("status" = 'running' AND EXISTS (
+              SELECT 1 FROM "conversation" c WHERE c."workspace_id" = "run"."workspace_id"
+                AND c."id" = "run"."conversation_id" AND c."device_id" IS NULL
+            )),
             "note_revision" = CASE WHEN "claim" > 0 THEN "note_revision" ELSE (
               SELECT newest."revision" FROM (
                 SELECT n."revision", n."text" FROM "person_note" n
@@ -1055,9 +1064,13 @@ export function runRecords(
     ) => {
       await keepWorkspace();
       const [run] = await tx.$queryRaw<
-        Array<{ status: string; text: string | null; command: Draft["command"] }>
+        Array<{ isCutOff: boolean; text: string | null; command: Draft["command"] }>
       >`
-        SELECT "status"::text, "draft"->>'text' AS "text", "draft"->'command' AS "command" FROM "run"
+        SELECT "draft"->>'text' AS "text", "draft"->'command' AS "command",
+          "status" = 'running' AND EXISTS (
+            SELECT 1 FROM "conversation" c WHERE c."workspace_id" = "run"."workspace_id"
+              AND c."id" = "run"."conversation_id" AND c."device_id" IS NULL) AS "isCutOff"
+        FROM "run"
         WHERE "workspace_id" = ${workspaceId}::uuid AND "conversation_id" = ${conversationId}::uuid
           AND "id" = ${runId}::uuid AND "status"::text = ANY(${from})
         FOR UPDATE`;
@@ -1070,7 +1083,7 @@ export function runRecords(
           status: "stopped",
           reason: Prisma.DbNull,
           draft: Prisma.DbNull,
-          ...(run.status === "running" && { cutOff: true }),
+          ...(run.isCutOff && { cutOff: true }),
         },
       });
       await threads.rest(conversationId, runId);

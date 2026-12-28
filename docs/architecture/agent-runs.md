@@ -117,7 +117,7 @@ In an Only me thread, a [turn on a device](README.md#turns-on-a-device) can take
 | --------------------------------------------------- | --------------------------------------------------------------------------------------------- |
 | The connection breaks                               | The turn goes on. What was not confirmed is sent again                                        |
 | The API with the connection crashes                 | The same, over another API                                                                    |
-| The runner crashes or starts again                  | Its turn is lost. The worker begins another from the saved steps                              |
+| The runner crashes or starts again                  | Its turn is lost. The worker reads what came before and begins another from the saved steps   |
 | The worker crashes                                  | Its turn is over. The next worker begins another, and a call with a result does not run again |
 | The worker crashes before the device hears a result | The result is saved, so the next turn has it from the start                                   |
 | Stop, or another worker takes the run               | The runner stops the coding tool. A step that comes later is refused                          |

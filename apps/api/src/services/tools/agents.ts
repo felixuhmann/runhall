@@ -6,12 +6,13 @@ import { handedOver } from "../../domain/computer.ts";
 import { HAND_OFFS } from "../../domain/limits.ts";
 import { partOf } from "../../domain/lookup.ts";
 import { isForPerson } from "../../domain/request.ts";
+import { isOnDevice } from "../../domain/turn.ts";
 import { answersTo, carryOn } from "../decisions.ts";
 import { sendAsAgent } from "../files.ts";
 import { enterAs } from "../gate.ts";
 import { questionsOf, resultOfTask, stopTree } from "../tasks.ts";
 import { bringFiles, fileIdOf } from "./computer.ts";
-import { reads, startsOthers, works, writes } from "./tool.ts";
+import { reads, works, writes } from "./tool.ts";
 import type { Call, Outcome } from "./tool.ts";
 
 const listAgents = reads({
@@ -127,7 +128,6 @@ async function handOver(
 }
 
 const delegate = writes({
-  offered: startsOthers,
   setting: {
     title: "Hand work to agents",
     about: "Gives parts of its work to other agents or to copies of itself.",
@@ -182,11 +182,12 @@ async function answerTask(
   { questionId, answers: given }: { questionId: string; answers: Array<string> },
 ) {
   const found = await records.requests.find(questionId);
+  const thread = found && (await records.runs.thread(found.conversationId));
   if (
     !found ||
+    !thread ||
     !own.some(({ conversationId }) => conversationId === found.conversationId) ||
-    !found.threads.some(({ conversationId }) => conversationId === job.conversationId) ||
-    !(await records.runs.thread(found.conversationId))
+    !found.threads.some(({ conversationId }) => conversationId === job.conversationId)
   ) {
     return "None of your tasks asks a question with that ID.";
   }
@@ -195,6 +196,9 @@ async function answerTask(
   }
   if (isForPerson(found.input)) {
     return "The question is for a person by name, so only people answer it. Nothing was changed.";
+  }
+  if (isOnDevice(thread.model)) {
+    return "The task runs on a device of its person, so only people answer it. Nothing was changed.";
   }
   const answered = answersTo(found, given);
   if (!answered) {
