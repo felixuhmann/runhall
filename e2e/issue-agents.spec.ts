@@ -361,7 +361,7 @@ test("a list shows, filters and groups by agent, and nobody starts one there by 
   // Its name leaves the issues with it.
   const target = { workspaceId: workspaceIn(workspace), agentId: scout };
   await callApi(mira, endpoints.deleteAgent, target, null);
-  await expect(ana.getByText("Agent: Deleted agent")).toBeVisible();
+  await expect(ana.getByText("Agent: Unavailable agent")).toBeVisible();
   await expect(ana.getByText("No issues match these filters")).toBeVisible();
 });
 

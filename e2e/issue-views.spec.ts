@@ -149,7 +149,7 @@ test("a view shows the same to everyone, and only Update view changes it", async
   await expect(numbers(mira)).toHaveText(both);
 
   // Without the filter and without Active everyone sees all five.
-  await button(ana, "Remove filter View").click();
+  await button(ana, "Remove In Active").click();
   await expect(button(ana, "Clear filters")).toHaveCount(0);
   await button(ana, "Update view").click();
   await expect(button(ana, "Update view")).toHaveCount(0);
@@ -214,7 +214,7 @@ test("a view is renamed and deleted for everyone", async ({ team: { mira, ana, w
   await ana.goto(`${workspace}/issues?saved=${id}`);
   await button(ana, "Board").click();
   await mira.goto(`${workspace}/issues?saved=${id}`);
-  await choose(mira, "View actions", "Rename");
+  await choose(mira, "View actions", "Rename view");
   await dialog(mira).getByLabel("Name").fill("  Fires ");
   await mira.keyboard.press("Enter");
   await expect(heading(mira, "Fires")).toBeVisible();

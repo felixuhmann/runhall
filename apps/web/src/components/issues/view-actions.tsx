@@ -52,7 +52,7 @@ export function SaveViewDialog({
   return (
     <TextDialog
       title="Save view"
-      description="Everyone in this workspace can open and change it. “Me” in a view is whoever looks at it."
+      description="Everyone in this workspace can open and change it. “Me” and “My issues” mean whoever looks."
       label="Name"
       start=""
       icon={BookmarkPlus}
@@ -115,17 +115,37 @@ function RenameDialog({ view: { id, name }, onClose }: { view: SavedView; onClos
 }
 
 /** Keeps the list as a view, or changes the one that is open for everyone. */
-export function ViewActions({
-  list: { address, savedView, reset, finishUpdate },
+export function ViewActions({ list, onSave }: { list: ShownIssues; onSave: () => void }) {
+  const { address, savedView } = list;
+  if (savedView) {
+    return <SavedViewActions view={savedView} list={list} onSave={onSave} />;
+  }
+  return (
+    <>
+      <Button variant="ghost" size="sm" onClick={onSave}>
+        <Bookmark aria-hidden data-icon="inline-start" />
+        <Words>{address.saved === null ? "Save view" : "Save as new view"}</Words>
+      </Button>
+      {address.saved === null ? null : (
+        <span className="text-sm text-muted-foreground">Someone deleted this view.</span>
+      )}
+    </>
+  );
+}
+
+function SavedViewActions({
+  view,
+  list: { address, reset, finishUpdate },
   onSave,
 }: {
+  view: SavedView;
   list: ShownIssues;
   onSave: () => void;
 }) {
   const { workspace } = useShell();
   const navigate = useNavigate();
   const [open, setOpen] = useState<"rename" | "delete" | null>(null);
-  const target = { workspaceId: workspace.id, viewId: address.saved ?? "" };
+  const target = { workspaceId: workspace.id, viewId: view.id };
   const update = useListChange(workspace.id, (input: UpdateViewInput) =>
     call(endpoints.updateView, target, input),
   );
@@ -133,19 +153,6 @@ export function ViewActions({
     call(endpoints.deleteView, target, null),
   );
   const { edit } = address;
-  if (!savedView) {
-    return (
-      <>
-        <Button variant="ghost" size="sm" onClick={onSave}>
-          <Bookmark aria-hidden data-icon="inline-start" />
-          <Words>{address.saved === null ? "Save view" : "Save as new view"}</Words>
-        </Button>
-        {address.saved === null ? null : (
-          <span className="text-sm text-muted-foreground">Someone deleted this view.</span>
-        )}
-      </>
-    );
-  }
   return (
     <>
       <DropdownMenu>
@@ -165,7 +172,7 @@ export function ViewActions({
             }}
           >
             <Pencil />
-            Rename
+            Rename view
           </DropdownMenuItem>
           <DropdownMenuItem
             variant="destructive"
@@ -217,7 +224,7 @@ export function ViewActions({
       ) : null}
       {open === "rename" ? (
         <RenameDialog
-          view={savedView}
+          view={view}
           onClose={() => {
             setOpen(null);
           }}
@@ -229,7 +236,7 @@ export function ViewActions({
           setOpen(isOpen ? "delete" : null);
         }}
         icon={Trash2}
-        title={`Delete the view ${savedView.name}?`}
+        title={`Delete the view ${view.name}?`}
         body="It goes away for everyone, and this cannot be undone. The issues in it stay as they are."
         action="Delete view"
         mutation={remove}

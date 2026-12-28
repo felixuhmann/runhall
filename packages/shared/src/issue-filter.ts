@@ -66,7 +66,10 @@ export const VIEW_FILTER: Record<IssueView, IssueFilter> = {
   all: noFilter,
 };
 
-/** How a view shows issues. `view` is the one it began from, and an issue has to fit both. */
+/**
+ * How a view shows issues. `view` is the one it began from, and an issue has to fit both.
+ * It is stored, so a change to it or to a filter needs a migration of `saved_view.settings`.
+ */
 export const viewSettings = issueFilter.extend({
   view: issueView,
   group: issueGroup,

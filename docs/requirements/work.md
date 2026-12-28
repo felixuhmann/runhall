@@ -124,7 +124,7 @@ As a teammate, I want to compare work by status or project without losing my sel
 2. Filter by a project, High priority or My issues. Switching layouts preserves the filter, grouping and exact set of issue IDs. Clearing a filter keeps the grouping.
 3. Open the board from a project’s Issues tab with that project selected. A filter with no matches shows an empty state and a way to clear it.
 4. F opens the filter menu and the layout shortcut switches views outside editable fields. Pointer controls provide the same actions.
-5. Save the filters, grouping, order and layout under a name. Everyone in the workspace finds the view in the panel with its count, and “Me” in it means whoever looks. What someone changes while it is open is theirs until they choose Update view. When two people update it, the second one is told and keeps their changes.
+5. Save the filters, grouping, order and layout under a name. Everyone in the workspace finds the view in the panel with its count, and “Me” and “My issues” in it mean whoever looks. What someone changes while it is open is theirs until they choose Update view. When two people update it, the second one is told and keeps their changes.
 
 ## WORK-11 Update an issue in context
 

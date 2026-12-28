@@ -34,7 +34,7 @@ An issue is one piece of work, such as `FOR-12`. Everyone in the workspace sees 
 - Choose `Issues` in the sidebar, then a view. `Trash` is at the bottom.
 - `New issue` is at the top. `+` beside a group adds one with its value.
 - `Filter`, `Group`, `Order` and `List` or `Board` stand above the issues. On a phone they are icons.
-- `Save view` stands beside them, and `+` beside `Views` in the sidebar does the same. In a saved view `…` has `Save as new view`, `Rename` and `Delete view`. `Update view` and `Reset` appear once something is changed.
+- `Save view` stands beside them, and `+` beside `Views` in the sidebar does the same. In a saved view `…` has `Save as new view`, `Rename view` and `Delete view`. `Update view` and `Reset` appear once something is changed.
 - Point at an issue for its checkbox and its `…` menu. On a touch screen both always show.
 - Choose a row to open an issue. The properties stand on its right, and on a narrow screen between the text and the activity.
 - `Add sub-issue` stands below the text, and becomes `+` once there is one. `Parent` is the last property. A new one starts with the priority and the project of its parent, never with its agent or milestone.
@@ -98,7 +98,7 @@ set_property() { # person, property, choice
 - An issue with two labels stands in both groups and counts once in `3 of 11`. With several labels it cannot be dragged to `No label`.
 - An issue that leaves the list, such as by a filter, is no longer selected, also when it comes back.
 - `In Active` in a saved view is what it began from. Remove it, or choose `Clear filters`, to see closed issues too.
-- The number beside a view counts what it shows to you as it is saved, not with your changes. `Me` in it is whoever looks.
+- The number beside a view counts what it shows to you as it is saved, not with your changes. `Me` and `My issues` mean whoever looks.
 - A new issue in a view starts with what its filters leave no choice about, and never with an agent.
 - A saved view keeps a filter whose label or project is gone. The filter says so, and `✕` removes it.
 - The Issues tab of a project has no saved views.

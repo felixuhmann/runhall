@@ -134,7 +134,7 @@ function fieldsOf(
           icon: <AgentFace face={face} />,
         })),
       ],
-      gone: "Deleted agent",
+      gone: "Unavailable agent",
     },
     {
       field: "label",
@@ -359,7 +359,7 @@ export function Toolbar({
           {hasScope(address) ? (
             <Chip
               words={`In ${viewName[address.view]}`}
-              removes="Remove filter View"
+              removes={`Remove In ${viewName[address.view]}`}
               onRemove={() => {
                 onChange({ view: "all" });
               }}
