@@ -1,10 +1,11 @@
 import { issueKey } from "@company/shared";
 import type { ChangeIssueInput, Issue } from "@company/shared";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
 import { AgentPicker } from "@/components/issues/agent-picker";
 import type { SaveText } from "@/components/issues/comment-box";
+import { ParentPicker } from "@/components/issues/issue-picker";
 import { LabelPicker } from "@/components/issues/labels";
 import {
   AssigneePicker,
@@ -13,7 +14,7 @@ import {
   StatusPicker,
 } from "@/components/issues/pickers";
 import type { PickerProps } from "@/components/issues/pickers";
-import { useIssueEdits } from "@/lib/queries";
+import { useIssueEdit } from "@/hooks/use-issue-edit";
 import { useShell } from "@/hooks/use-shell";
 
 /** What is known about an issue beside its text. Each choice applies at once. */
@@ -99,25 +100,19 @@ export function Properties({ issue, saveText }: { issue: Issue; saveText: SaveTe
       >
         {(props) => <LabelPicker {...props} labels={issue.labels} />}
       </Property>
+      <Property
+        label="Parent"
+        issue={issue}
+        value={issue.parent}
+        change={(from, to) => ({ property: "parent", from, to })}
+      >
+        {(props) => <ParentPicker {...props} issue={issue} />}
+      </Property>
     </section>
   );
 }
 
-function useIsShown() {
-  const isShown = useRef(false);
-  useEffect(() => {
-    isShown.current = true;
-    return () => {
-      isShown.current = false;
-    };
-  }, []);
-  return () => isShown.current;
-}
-
-/**
- * Shows the choice while it is on its way. When someone else was faster it says so and shows what
- * they chose, or in a notice when its author is on another screen by then.
- */
+/** Shows the choice while it is on its way, and what someone else chose when they were faster. */
 function Property<Value>({
   label,
   issue,
@@ -131,36 +126,25 @@ function Property<Value>({
   change: (from: Value, to: Value) => ChangeIssueInput;
   children: (props: PickerProps<Value>) => ReactNode;
 }) {
-  const { workspace } = useShell();
-  const { mutateAsync, reset, isPending, data: refused } = useIssueEdits(workspace.id).edits;
+  const { send, isPending, refusal, forget } = useIssueEdit(issue);
   const [chosen, setChosen] = useState(value);
-  const isShown = useIsShown();
-  const choose = async (to: Value, from: Value) => {
-    setChosen(to);
-    const [late] = await mutateAsync([{ issue, input: change(from, to) }]);
-    if (late && !isShown()) {
-      toast.error(`${issueKey(workspace.issuePrefix, issue.number)}: ${late.reason}`);
-    }
-  };
-  const [problem] = refused ?? [];
   return (
     <div className="grid gap-1">
       <div className="flex min-w-0 items-center gap-2">
         <span className="w-20 shrink-0 text-sm text-muted-foreground">{label}</span>
         {children({
           value: isPending ? chosen : value,
-          onChange: (to, from) => void choose(to, from),
-          onOpen: () => {
-            if (!isPending) {
-              reset();
-            }
+          onChange: (to, from) => {
+            setChosen(to);
+            void send(change(from, to));
           },
+          onOpen: forget,
           isPlain: true,
         })}
       </div>
-      {problem ? (
+      {refusal ? (
         <p role="alert" className="text-sm text-destructive wrap-anywhere">
-          {problem.reason}
+          {refusal}
         </p>
       ) : null}
     </div>

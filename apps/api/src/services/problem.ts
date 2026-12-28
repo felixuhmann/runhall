@@ -19,6 +19,8 @@ export class Problem extends Error {
   readonly provider: string | undefined;
   /** The thread below a task that needs another model to go on. */
   readonly blocked: Blocked | undefined;
+  /** How often someone can still enter the code of a computer, with `wrong_code`. */
+  readonly triesLeft: number | undefined;
 
   constructor(
     code: ProblemCode,
@@ -29,6 +31,7 @@ export class Problem extends Error {
       detail?: string;
       provider?: string | undefined;
       blocked?: Blocked | undefined;
+      triesLeft?: number;
     },
   ) {
     super(code, options);
@@ -39,6 +42,7 @@ export class Problem extends Error {
     this.detail = options?.detail;
     this.provider = options?.provider;
     this.blocked = options?.blocked;
+    this.triesLeft = options?.triesLeft;
   }
 }
 

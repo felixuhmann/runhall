@@ -25,6 +25,8 @@ import { runtimeOptions } from "../src/infra/options.ts";
 import { startGitHub } from "./github-server.ts";
 import { startModelServer } from "./model-server.ts";
 import type { HeldAnswer } from "./model-server.ts";
+import { hashToken } from "../src/domain/token.ts";
+import { runner } from "./runner.ts";
 
 // Vitest replaces BASE_URL with its own value.
 export const env = readEnv({
@@ -62,6 +64,7 @@ export const options = {
   gitHubMirror: gitHub.origin,
   testToolOrigins: [modelServer.origin],
   answerDelay: 0,
+  runner,
   // Nothing of it is there. Tests of computers bring their own.
   computers: computerOptions({ image: "runhall-none", awake: 1 }),
 };
@@ -326,6 +329,7 @@ export const addIssue = (
       priority: "none",
       assigneeId: null,
       dueOn: null,
+      parent: null,
       labelIds: [],
       ...input,
     },
@@ -648,6 +652,10 @@ export function stored(workspaceId: string) {
       where: { workspaceId },
       orderBy: [{ issueId: "asc" }, { userId: "asc" }],
     }),
+    relations: await tx.issueRelation.findMany({
+      where: { workspaceId },
+      orderBy: [{ source: "asc" }, { kind: "asc" }, { target: "asc" }],
+    }),
     issueCounter: await tx.issueCounter.findUnique({ where: { workspaceId } }),
     skills: await tx.skill.findMany({
       where: { workspaceId },
@@ -712,6 +720,7 @@ export function stored(workspaceId: string) {
     }),
     runs: await tx.run.findMany({ where: { workspaceId }, orderBy: { createdAt: "asc" } }),
     computers: await tx.computer.findMany({ where: { workspaceId }, orderBy: { id: "asc" } }),
+    devices: await tx.device.findMany({ where: { workspaceId }, orderBy: { id: "asc" } }),
     files: await tx.file.findMany({
       where: { workspaceId },
       omit: { content: true },
@@ -733,7 +742,12 @@ export async function outcome(request: Promise<Response>) {
 export const problem = (
   status: number,
   code: ProblemCode,
-  named: { provider?: string; people?: Array<string>; blocked?: Blocked } = {},
+  named: {
+    provider?: string;
+    people?: Array<string>;
+    blocked?: Blocked;
+    triesLeft?: number;
+  } = {},
 ) => [status, JSON.stringify({ error: code, ...named })];
 /** What a request for a model of this provider answers when its budget is used up. */
 export const refusedBy = (provider = "Scripted") => problem(409, "budget_used_up", { provider });
@@ -764,3 +778,13 @@ export const releaseDeliveries = () =>
     await tx.$executeRaw`DROP FUNCTION later() CASCADE`;
     return tx.$executeRaw`UPDATE pgboss.job SET start_after=now() WHERE name='threads' AND start_after>now()`;
   });
+
+/** A computer that waits for someone to allow it. */
+export async function askingComputer() {
+  const { id: requestId, code } = await browser().ask(
+    endpoints.requestDevice,
+    {},
+    { name: "MacBook", platform: "macos", keyHash: hashToken(randomUUID()) },
+  );
+  return { requestId, code };
+}

@@ -103,6 +103,7 @@ test("an agent answers a comment, tells whom it names and leads to its thread", 
       priority: "none",
       assigneeId: null,
       dueOn: null,
+      parent: null,
       labelIds: [],
     },
   );
@@ -160,6 +161,7 @@ for (const width of [1280, 390]) {
         priority: "none",
         assigneeId: null,
         dueOn: null,
+        parent: null,
         labelIds: [label],
       },
     );

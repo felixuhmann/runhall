@@ -22,7 +22,9 @@ import { Hint } from "@/components/issues/hint";
 import { IssueThreads } from "@/components/issues/issue-threads";
 import { NewIssueDialog } from "@/components/issues/new-issue-dialog";
 import { Properties } from "@/components/issues/properties";
+import { Relations } from "@/components/issues/relations";
 import { RestoreIssue } from "@/components/issues/restore-issue";
+import { SubIssues } from "@/components/issues/sub-issues";
 import { LeaveGuard } from "@/components/leave-guard";
 import { Markdown } from "@/components/markdown";
 import { Screen } from "@/components/screen";
@@ -127,7 +129,7 @@ function IssueView({
 }: {
   issue: Issue;
   gone: Error | null;
-  /** Tells whether its text is not saved or a comment not sent. */
+  /** Tells whether something that someone wrote here is saved nowhere. */
   onDraft: (isUnsaved: boolean) => void;
 }) {
   const { workspace } = useShell();
@@ -137,7 +139,8 @@ function IssueView({
   const [hasText, setHasText] = useState(false);
   const [hasComment, setHasComment] = useState(false);
   const [comments] = useState(() => new CommentDrafts(setHasComment));
-  const isUnsaved = hasText || hasComment;
+  const [hasNewIssue, setHasNewIssue] = useState(false);
+  const isUnsaved = hasText || hasComment || hasNewIssue;
   useEffect(() => {
     onDraft(isUnsaved);
     return () => {
@@ -165,7 +168,13 @@ function IssueView({
       actions={
         <>
           {draft ? <SaveStatus state={draft.state} /> : null}
-          <Actions issue={issue} list={list} address={address} save={autosave?.flush} />
+          <Actions
+            issue={issue}
+            list={list}
+            address={address}
+            save={autosave?.flush}
+            onDraft={setHasNewIssue}
+          />
         </>
       }
     >
@@ -174,27 +183,31 @@ function IssueView({
       <SeeNews issue={issue} />
       <IssueLayout
         text={
-          <Boundary
-            resetKey={issue.id}
-            fallback={() => (
-              <>
-                <Alert role="note">
-                  <AlertDescription>
-                    The editor did not load, so you can only read. Reload the window to try again.
-                  </AlertDescription>
-                </Alert>
-                {reading}
-              </>
-            )}
-          >
-            <Suspense fallback={reading}>
-              <IssueEditor issue={issue} gone={gone} onDraft={setHasText} onState={setDraft} />
-            </Suspense>
-          </Boundary>
+          <>
+            <Boundary
+              resetKey={issue.id}
+              fallback={() => (
+                <>
+                  <Alert role="note">
+                    <AlertDescription>
+                      The editor did not load, so you can only read. Reload the window to try again.
+                    </AlertDescription>
+                  </Alert>
+                  {reading}
+                </>
+              )}
+            >
+              <Suspense fallback={reading}>
+                <IssueEditor issue={issue} gone={gone} onDraft={setHasText} onState={setDraft} />
+              </Suspense>
+            </Boundary>
+            <SubIssues issue={issue} isGone={gone !== null} onDraft={setHasNewIssue} />
+          </>
         }
         properties={
           <>
             <Properties issue={issue} saveText={autosave?.flush} />
+            <Relations issue={issue} />
             <IssueThreads threads={issue.threads} />
           </>
         }
@@ -209,12 +222,15 @@ function Actions({
   list,
   address,
   save,
+  onDraft,
 }: {
   issue: Issue;
   list: ShownIssues;
   address: IssueAddress;
   /** Saves the text at once and tells whether that worked. Absent while nobody can write. */
   save: (() => Promise<boolean>) | undefined;
+  /** Tells whether someone is writing a new issue. */
+  onDraft: (isUnsaved: boolean) => void;
 }) {
   const { me, workspace } = useShell();
   const { number, assignee } = issue;
@@ -332,6 +348,7 @@ function Actions({
           start={start}
           labels={issue.labels}
           pathOf={list.pathOf}
+          onDraft={onDraft}
           onClose={() => {
             setStart(null);
           }}

@@ -114,6 +114,8 @@ export const joinPreview = z.object({
 /** A page in Trash can be restored for this long. The database applies the same limit. */
 export const TRASH_DAYS = 30;
 export const PAGE_BODY_LENGTH = 100_000;
+/** How much of its first message names a thread without a title. */
+export const THREAD_NAME_LENGTH = 200;
 /** How many pages, issues and threads one search returns, of each. */
 export const SEARCH_LIMIT = 20;
 
@@ -731,6 +733,21 @@ export const conversationEvent = z.discriminatedUnion("kind", [
   }),
   lesson.extend({ position, kind: z.literal("learned") }),
   undoneLesson.extend({ position, kind: z.literal("undone") }),
+  /**
+   * A message of the private thread that `sharedBy` shared as this one. It is history. `at` is when
+   * it was written there, and `isAnswer` says that the agent in `by` answered with it.
+   */
+  z.object({
+    position,
+    kind: z.literal("copied"),
+    text: z.string(),
+    by: id,
+    for: id.nullable(),
+    isAnswer: z.boolean(),
+    at: instant,
+    files,
+    sharedBy: id,
+  }),
 ]);
 export const runStatus = z.enum(["queued", "running", "complete", "stopped", "paused"]);
 export const isUnderWay = (status: z.infer<typeof runStatus>) =>
@@ -936,7 +953,7 @@ export const conversation = z.object({
   shared: z.boolean(),
   /** The names of those who said something in `events`, by their ID. */
   names: z.record(id, z.string()),
-  /** Null once its model was removed. The next follow-up or Continue then needs another one. */
+  /** Null once its model was removed, and in a copy for an agent without one. The next follow-up or Continue then needs another one. */
   model: pickedModel.nullable(),
   /** A `question`, or `results` or `decided` of a new run, begins the events of the next run. */
   events: z.array(conversationEvent),
@@ -1022,6 +1039,45 @@ export const conversationList = z.object({
   next: lastSeen.nullable(),
 });
 
+export const sharePreviewInput = z.object({ agentId: id });
+/** What sharing an Only me thread with this public agent would show, and to whom. */
+export const sharePreview = z.object({
+  /** Stands for all of this and for the newest run. Sharing sends it back. */
+  review: z.string(),
+  agent: namedAgent,
+  /** What the new thread starts on. Null when whoever writes first has to pick one. */
+  model: pickedModel.nullable(),
+  /** Everyone who can use the agent, by name. */
+  people: threadPeople,
+  /** The names of those who wrote the messages, by their ID. */
+  names: z.record(id, z.string()),
+  /** The first one that is included names the new thread. */
+  messages: z.array(
+    z.object({
+      position,
+      by: id,
+      for: id.nullable(),
+      isAnswer: z.boolean(),
+      at: instant,
+      /** As it will be copied. */
+      text: z.string(),
+      /** How many links it lost, because the agent cannot open what they lead to. */
+      linksRemoved: z.int(),
+      /** Offered. Only those that `shareInput` names are copied. */
+      files,
+    }),
+  ),
+});
+export const shareInput = z.object({
+  /** Of the new thread. It stays the same when they send the request again. */
+  id,
+  agentId: id,
+  review: z.string(),
+  /** The positions of the messages that stay private. */
+  leftOut: z.array(position),
+  files: z.array(id),
+});
+
 /** A thread that has something in the inbox. */
 const inboxThread = z.object({ id, agentId: id, name: z.string() });
 /**
@@ -1050,6 +1106,8 @@ export const threadMatch = z.object({
   title: z.string(),
   agent: namedAgent,
   snippet,
+  /** Who wrote the snippet in a private thread, when it is history that was copied from there. */
+  copiedFrom: z.string().nullable(),
   /** Whether an agent handed it over. */
   isTask: z.boolean(),
 });
@@ -1075,6 +1133,9 @@ export type ReaderNames = z.infer<typeof readerNames>;
 export type Change = z.infer<typeof change>;
 export type Reply = z.infer<typeof reply>;
 export type ConversationEvent = z.infer<typeof conversationEvent>;
+export type SharePreviewInput = z.infer<typeof sharePreviewInput>;
+export type SharePreview = z.infer<typeof sharePreview>;
+export type ShareInput = z.infer<typeof shareInput>;
 export type RunStatus = z.infer<typeof runStatus>;
 export type PauseReason = z.infer<typeof pauseReason>;
 export type Run = z.infer<typeof run>;
@@ -1151,8 +1212,10 @@ export const problemCode = z.enum([
   "label_exists",
   "not_a_reader",
   "still_working",
+  "not_finished",
   "request_open",
   "page_loop",
+  "issue_loop",
   "wrong_account",
   "mail_failed",
   "invite_only",
@@ -1180,6 +1243,8 @@ export const problemCode = z.enum([
   "already_recording",
   "recording_gone",
   "nothing_recorded",
+  "wrong_code",
+  "too_many_requests",
 ]);
 export type ProblemCode = z.infer<typeof problemCode>;
 /**
@@ -1191,6 +1256,7 @@ export type ProblemCode = z.infer<typeof problemCode>;
  * with `skill_refused` and says what is wrong with the folder or its source. `provider` comes with
  * `budget_used_up` and is the name of the one that has nothing left this month. `blocked` comes with a
  * refused `continueTask`: the paused thread that needs another model, and the name of its agent.
+ * `triesLeft` comes with `wrong_code`.
  */
 export const problem = z.object({
   error: problemCode,
@@ -1200,5 +1266,6 @@ export const problem = z.object({
   detail: z.string().optional(),
   provider: z.string().optional(),
   blocked: z.object({ conversationId: id, agent: z.string() }).optional(),
+  triesLeft: z.int().optional(),
 });
 export type Blocked = NonNullable<z.infer<typeof problem>["blocked"]>;

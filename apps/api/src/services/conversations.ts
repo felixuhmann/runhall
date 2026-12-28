@@ -15,7 +15,7 @@ import type {
 import { jobOf } from "../domain/agent.ts";
 import { namedIn, resultsIn, toScreen, usedBy } from "../domain/run.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
-import { agentFor } from "./agents.ts";
+import { agentFor, checkAgent } from "./agents.ts";
 import { filesToSend, isSameFiles } from "./files.ts";
 import { enter } from "./gate.ts";
 import type { Entry } from "./gate.ts";
@@ -69,7 +69,11 @@ export async function describe(
   const named = [
     ...namedIn(shown),
     ...screen.flatMap((event) =>
-      event.kind === "result" && event.change?.kind === "note" ? [event.change.about] : [],
+      event.kind === "result" && event.change?.kind === "note"
+        ? [event.change.about]
+        : event.kind === "copied"
+          ? [event.sharedBy]
+          : [],
     ),
   ];
   return conversationContract.parse({
@@ -468,6 +472,7 @@ export async function sendOnIssue(
   }: { agentId: string; text: string; issueNumber: number; title: string },
   held: { conversationId: string; run: HeldRun } | undefined,
 ) {
+  await checkAgent(entry, agentId);
   const plain = { delegateTo: null, skillIds: [], files: [] };
   if (held) {
     const words = { id: randomUUID(), text, by: actor.id, ...plain };

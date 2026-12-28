@@ -2,6 +2,7 @@ import { createIssueInput, endpoints, issueKey } from "@company/shared";
 import type { CreateIssueInput, Issue, Label as IssueLabel } from "@company/shared";
 import { Plus } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { PendingButton } from "@/components/buttons";
@@ -39,10 +40,16 @@ interface Props {
   labels: Array<IssueLabel>;
   /** Where the new issue opens. */
   pathOf: (made: Issue) => string;
+  /** Stands above the form. */
+  notice?: ReactNode;
+  /** Tells whether someone wrote something that is not created. */
+  onDraft?: (isUnsaved: boolean) => void;
   onClose: () => void;
 }
 
-export function NewIssueDialog({ onClose, ...rest }: Props) {
+export function NewIssueDialog({ notice, ...form }: Props) {
+  const { start, onClose } = form;
+  const { workspace } = useShell();
   return (
     <Dialog
       open
@@ -52,12 +59,17 @@ export function NewIssueDialog({ onClose, ...rest }: Props) {
     >
       <DialogContent className="max-h-svh overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>New issue</DialogTitle>
+          <DialogTitle>
+            {start.parent === null
+              ? "New issue"
+              : `New sub-issue of ${issueKey(workspace.issuePrefix, start.parent)}`}
+          </DialogTitle>
           <DialogDescription className="sr-only">
             It gets the next number. Everyone in this workspace sees it.
           </DialogDescription>
         </DialogHeader>
-        <NewIssueForm onClose={onClose} {...rest} />
+        {notice}
+        <NewIssueForm {...form} />
       </DialogContent>
     </Dialog>
   );
@@ -73,10 +85,11 @@ const isAsSent = (made: Issue, sent: CreateIssueInput) =>
   made.priority === sent.priority &&
   (made.assignee?.userId ?? null) === sent.assigneeId &&
   made.dueOn === sent.dueOn &&
+  made.parent === sent.parent &&
   made.labelIds.length === sent.labelIds.length &&
   made.labelIds.every((id) => sent.labelIds.includes(id));
 
-function NewIssueForm({ start, labels, pathOf, onClose }: Props) {
+function NewIssueForm({ start, labels, pathOf, onDraft, onClose }: Omit<Props, "notice">) {
   const { workspace } = useShell();
   const navigate = useNavigate();
   // The same for every try, so that sending again after a lost answer makes one.
@@ -92,10 +105,16 @@ function NewIssueForm({ start, labels, pathOf, onClose }: Props) {
   const [problem, setProblem] = useState<{ title?: string; form?: string }>({});
   const titleBox = useRef<HTMLInputElement>(null);
   const switchId = useId();
-  const [draft] = useState(formDraft);
+  const [draft] = useState(() => formDraft(onDraft));
   useEffect(() => {
     draft.set(Boolean(text.title || text.body), [text.title, text.body].join("\n\n"));
   }, [draft, text]);
+  useEffect(
+    () => () => {
+      draft.set(false);
+    },
+    [draft],
+  );
   const create = useChange(workspace.id, (input: CreateIssueInput) =>
     call(endpoints.createIssue, { workspaceId: workspace.id }, input),
   );

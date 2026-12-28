@@ -57,6 +57,7 @@ function IssueView({ list }: { list: ShownIssues }) {
     agents,
     labels,
     names,
+    ties,
     pathOf,
   } = list;
   const view = viewOf(address);
@@ -141,6 +142,7 @@ function IssueView({ list }: { list: ShownIssues }) {
     address,
     names,
     agents,
+    ties,
     selected: chosen,
     running,
     drag,

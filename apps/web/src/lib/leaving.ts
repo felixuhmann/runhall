@@ -100,16 +100,19 @@ export function stopAsking() {
 
 /**
  * The draft of a form with a Save button, for a `LeaveGuard`. Leaving never saves it, so that asks
- * whenever something changed.
+ * whenever something changed. `onChange` hears when that begins and ends.
  */
-export function formDraft() {
+export function formDraft(onChange?: (isUnsaved: boolean) => void) {
   let isUnsaved = false;
   let written = "";
   return {
     /** `text` is what someone wrote in it, if they should be able to copy it. */
     set: (next: boolean, text = "") => {
-      isUnsaved = next;
       written = text;
+      if (next !== isUnsaved) {
+        isUnsaved = next;
+        onChange?.(next);
+      }
     },
     unsavedText: () => (isUnsaved ? written : ""),
     isUnsaved: () => isUnsaved,
@@ -117,3 +120,4 @@ export function formDraft() {
     saveLast: () => !isUnsaved,
   };
 }
+export type FormDraft = ReturnType<typeof formDraft>;

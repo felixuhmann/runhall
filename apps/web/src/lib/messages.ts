@@ -4,6 +4,7 @@ import type {
   BudgetUsedUp,
   ComputerProblem,
   Conversation,
+  Device,
   DraftProblem,
   ModelFailure,
   Page,
@@ -13,7 +14,16 @@ import type {
   WakeProblem,
   Workspace,
 } from "@company/shared";
-import { agentsOf, codeOf, detailOf, peopleOf, providerOf, reasonOf, requestsOf } from "./api.ts";
+import {
+  agentsOf,
+  codeOf,
+  detailOf,
+  peopleOf,
+  providerOf,
+  reasonOf,
+  requestsOf,
+  triesLeftIn,
+} from "./api.ts";
 
 const usedUp = (reason: BudgetUsedUp) =>
   reason.kind === "budget_used_up"
@@ -47,7 +57,10 @@ const problems: Record<Exclude<ProblemCode, BudgetUsedUp["kind"]>, string> = {
   not_a_reader: "Someone you wrote to cannot open this thread, so this was not sent.",
   request_open: "A request is still open in this thread. Answer it first.",
   still_working: "Agents still work in this thread. Settle it when they are done.",
+  not_finished:
+    "This thread is still working, waiting or paused. Share it once it is done or stopped.",
   page_loop: "A page cannot go below itself.",
+  issue_loop: "This would link an issue back to itself.",
   wrong_account: "This invitation is for a different email address.",
   mail_failed: "The email was not sent. Try again.",
   invite_only: "Only invited people can create an account here. Ask for an invitation.",
@@ -77,6 +90,8 @@ const problems: Record<Exclude<ProblemCode, BudgetUsedUp["kind"]>, string> = {
   recording_gone: "The computer has already forgotten this recording. Show the task again.",
   nothing_recorded:
     "Nothing was recorded, because you did nothing on a page. Show the task in the browser.",
+  wrong_code: "This is not the code that the computer shows.",
+  too_many_requests: "Too many attempts. Wait a minute and try again.",
 };
 
 export const wakeProblems: Record<WakeProblem, string> = {
@@ -111,7 +126,6 @@ const reasons = new Map<string, string>([
   ...Object.entries(problems),
   ["INVALID_EMAIL_OR_PASSWORD", "The email or password is wrong."],
   ["EMAIL_NOT_VERIFIED", "Confirm your email address first."],
-  ["too_many_requests", "Too many attempts. Wait a minute and try again."],
 ]);
 
 export function explain(error: unknown): string {
@@ -130,6 +144,10 @@ export function explain(error: unknown): string {
   const provider = providerOf(error);
   if (provider !== undefined) {
     return usedUp({ kind: "budget_used_up", provider });
+  }
+  const triesLeft = triesLeftIn(error);
+  if (triesLeft !== undefined) {
+    return `${problems.wrong_code} You have ${triesLeft} ${triesLeft === 1 ? "try" : "tries"} left.`;
   }
   const detail = codeOf(error) === "skill_refused" ? detailOf(error) : undefined;
   if (detail) {
@@ -171,6 +189,20 @@ export function explainInvite(error: unknown): string {
   return codeOf(error) === "mail_failed"
     ? "The invitation was saved, but the email was not sent. Send it again."
     : explain(error);
+}
+
+/** Why a thread was not shared. */
+export function explainShare(error: unknown): string {
+  switch (codeOf(error)) {
+    case undefined:
+      return "No answer came, so it may be shared already. Share it again to find out. That makes no second copy.";
+    case "changed_elsewhere":
+      return "Something here changed since you looked, such as a message, a page or who can read it. Look through it again.";
+    case "file_gone":
+      return "A chosen file is no longer there. Leave it out and share again.";
+    default:
+      return explain(error);
+  }
 }
 
 /** Why a skill was not made. An earlier try can have worked, although its answer got lost. */
@@ -223,6 +255,8 @@ export const roleAccess: Record<Role, string> = {
   admin: "Manages people and settings.",
   member: "Works in this workspace. Cannot change people or settings.",
 };
+
+export const platformName: Record<Device["platform"], string> = { macos: "macOS", linux: "Linux" };
 
 const sizes = ["byte", "kilobyte", "megabyte", "gigabyte", "terabyte"].map(
   (unit) =>

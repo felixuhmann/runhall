@@ -16,6 +16,7 @@ import { AssistantMessage } from "@/components/chat/assistant-message";
 import { TaskContext } from "@/components/chat/task-group";
 import { Composer } from "@/components/chat/composer";
 import { SentFiles } from "@/components/chat/files";
+import { History } from "@/components/chat/history";
 import { ErrorText } from "@/components/feedback";
 import { IssueName } from "@/components/issues/issue-name";
 import { PageTitle } from "@/components/page-title";
@@ -276,7 +277,7 @@ function StartedSkill({ skill: { id, name, version } }: { skill: Started }) {
  * the right.
  */
 function UserMessage({
-  message: { text, by, for: person, to, results, files, skills },
+  message: { text, by, for: person, to, results, history, files, skills },
   authors,
   ref,
 }: {
@@ -286,6 +287,9 @@ function UserMessage({
 }) {
   if (results) {
     return <Results results={results} />;
+  }
+  if (history) {
+    return <History history={history} names={authors?.names ?? {}} ref={ref} />;
   }
   const isMine = !authors || by === undefined || by === authors.me;
   const author = authors && (by === undefined ? authors.names[authors.me] : authors.names[by]);

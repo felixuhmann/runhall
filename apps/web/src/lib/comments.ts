@@ -2,6 +2,7 @@ import { replaceMentions } from "@company/shared";
 import type { AgentSummary, Issue, IssueComment, Member } from "@company/shared";
 import { issuePath, linkedIssue, pastedIssue } from "./issues.ts";
 import { formDraft } from "./leaving.ts";
+import type { FormDraft } from "./leaving.ts";
 import { linkedPageId, pagePath, pastedPage } from "./pages.ts";
 import type { Here } from "./pages.ts";
 
@@ -161,12 +162,11 @@ export const commentsIn = ({ activity }: Pick<Issue, "activity">): Array<IssueCo
  */
 export class CommentDrafts {
   /** All of them, for a `LeaveGuard`. Leaving never sends a comment. */
-  readonly all = formDraft();
+  readonly all: FormDraft;
   readonly #drafts = new Map<string, CommentDraft>();
-  readonly #onChange: (isUnsaved: boolean) => void;
 
   constructor(onChange: (isUnsaved: boolean) => void) {
-    this.#onChange = onChange;
+    this.all = formDraft(onChange);
   }
 
   get = (box: string) => this.#drafts.get(box);
@@ -178,10 +178,7 @@ export class CommentDrafts {
     } else {
       this.#drafts.delete(box);
     }
-    const [before, now] = [this.all.isUnsaved(), this.#drafts.size > 0];
-    this.all.set(now, [...this.#drafts.values()].map(({ text }) => text).join("\n\n"));
-    if (now !== before) {
-      this.#onChange(now);
-    }
+    const texts = [...this.#drafts.values()].map(({ text }) => text);
+    this.all.set(texts.length > 0, texts.join("\n\n"));
   };
 }

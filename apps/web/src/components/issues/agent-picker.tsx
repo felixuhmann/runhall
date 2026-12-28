@@ -6,6 +6,7 @@ import { useState } from "react";
 import { pickerTrigger } from "@/components/issues/pickers";
 import type { PickerProps } from "@/components/issues/pickers";
 import { AgentFace } from "@/components/names";
+import { Button } from "@/components/ui/button";
 import {
   Command,
   CommandEmpty,
@@ -63,7 +64,9 @@ export function AgentPicker({
         }
       }}
     >
-      <PopoverTrigger render={pickerTrigger("Agent", shown?.name ?? NO_AGENT, isPlain)}>
+      <PopoverTrigger
+        render={<Button {...pickerTrigger("Agent", shown?.name ?? NO_AGENT, isPlain)} />}
+      >
         {shown ? <AgentFace face={shown.face} /> : <Bot aria-hidden />}
         <span className="truncate">{shown?.name ?? NO_AGENT}</span>
       </PopoverTrigger>

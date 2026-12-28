@@ -12,6 +12,7 @@ import type {
   SkillSummary,
   SpendingInput,
   ThreadPlace,
+  Workspace,
 } from "@company/shared";
 import {
   MutationCache,
@@ -93,6 +94,21 @@ export const ownUsageQuery = (workspaceId: string, month: string | null) =>
     queryKey: [...workspaceKey(workspaceId), "usage", month],
     queryFn: ({ signal }) => call(endpoints.ownUsage, { workspaceId }, { month }, signal),
     placeholderData: keepPreviousData,
+  });
+
+/** The caller’s own. They go offline without telling anyone, so an open list keeps asking. */
+export const devicesQuery = (workspaceId: string) =>
+  queryOptions({
+    queryKey: [...workspaceKey(workspaceId), "devices"],
+    queryFn: ({ signal }) => call(endpoints.devices, { workspaceId }, null, signal),
+    refetchInterval: 3000,
+  });
+
+/** A computer that asks to be connected. */
+export const deviceRequestQuery = (requestId: string) =>
+  queryOptions({
+    queryKey: ["device-request", requestId],
+    queryFn: ({ signal }) => call(endpoints.deviceRequest, { requestId }, null, signal),
   });
 
 /** Every page this person can read. */
@@ -250,7 +266,7 @@ const EDITS_AT_ONCE = 6;
  * and screen shows how all of them stand. Whatever comes after waits for it. One that got no answer
  * is sent once more, because a change that was saved already counts as saved.
  */
-export function useIssueEdits(workspaceId: string) {
+export function useIssueEdits({ id: workspaceId, issuePrefix }: Workspace) {
   const client = useQueryClient();
   const mutationKey = [...workspaceKey(workspaceId), "issue-edits"];
   const send = async ({ issue: { number }, input }: IssueEdit): Promise<string | null> => {
@@ -279,6 +295,7 @@ export function useIssueEdits(workspaceId: string) {
         error instanceof Error ? error : new Error("Unknown"),
         input,
         activity,
+        issuePrefix,
       );
     }
   };
@@ -450,6 +467,19 @@ export const threadPeopleQuery = (workspaceId: string, conversationId: string) =
     queryKey: [...threadsKey(workspaceId), "people", conversationId],
     queryFn: ({ signal }) =>
       call(endpoints.threadPeople, { workspaceId, conversationId }, null, signal),
+  });
+
+/**
+ * What sharing a thread with this agent would show. Someone decides about exactly this, so it only
+ * changes when they ask, and nothing of it is kept.
+ */
+export const sharePreviewQuery = (workspaceId: string, conversationId: string, agentId: string) =>
+  queryOptions({
+    queryKey: [...workspaceKey(workspaceId), "share-preview", conversationId, agentId],
+    queryFn: ({ signal }) =>
+      call(endpoints.sharePreview, { workspaceId, conversationId }, { agentId }, signal),
+    staleTime: Infinity,
+    gcTime: 0,
   });
 
 /** Never changes, because a finished step does not. */

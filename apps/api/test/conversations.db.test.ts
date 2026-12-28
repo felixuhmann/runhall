@@ -6,6 +6,7 @@ import { beforeAll, describe, expect, it, onTestFinished, vi } from "vite-plus/t
 import { z } from "zod";
 import {
   addPage,
+  askingComputer,
   askingHelper,
   askNew,
   browser,
@@ -956,6 +957,8 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
     const issue = {
       title: "Pay Jay",
       body: "",
+      status: "todo" as const,
+      priority: "none" as const,
       assigneeId: null,
       dueOn: null,
       labelIds: [label.id],
@@ -963,7 +966,12 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
     const { number } = await owner.ask(
       endpoints.createIssue,
       { workspaceId: place },
-      { ...issue, id: randomUUID(), status: "todo", priority: "none" },
+      { ...issue, id: randomUUID(), parent: null },
+    );
+    await owner.ask(
+      endpoints.createIssue,
+      { workspaceId: place },
+      { ...issue, id: randomUUID(), parent: number },
     );
     await owner.ask(
       endpoints.changeIssue,
@@ -974,6 +982,11 @@ it("deletes a workspace with everything in it, and nothing of another one", asyn
       endpoints.createComment,
       { workspaceId: place, number: String(number) },
       { id: randomUUID(), parentId: null, body: "Paid?" },
+    );
+    await owner.ask(
+      endpoints.allowDevice,
+      { workspaceId: place },
+      { ...(await askingComputer()), userId: owner.id },
     );
   }
   await setPersonBudget(owner, workspaceId, member, { unit: "usd", amount: 20 });

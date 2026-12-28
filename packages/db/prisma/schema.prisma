@@ -158,6 +158,7 @@ model Membership {
   attempts    OAuthAttempt[]
   computers   Computer[]
   recordings  Recording[]
+  devices     Device[]
   budget      PersonBudget?
   follows     IssueFollower[]
 
@@ -1366,6 +1367,8 @@ model Issue {
   labels    IssueLabel[]
   comments  IssueComment[]
   followers IssueFollower[]
+  outgoing  IssueRelation[] @relation("source")
+  incoming  IssueRelation[] @relation("target")
   passages  Passage[]
   threads   Conversation[]
 
@@ -1376,6 +1379,32 @@ model Issue {
   @@index([workspaceId, assigneeId])
   @@index([workspaceId, agentId])
   @@map("issue")
+}
+
+enum IssueRelationKind {
+  parent
+  blocks
+  related
+  duplicate
+
+  @@map("issue_relation_kind")
+}
+
+/// One relation of two issues, stored once and by their numbers. A sub-issue points to its parent,
+/// an issue to the one it blocks, a duplicate to its original, and of two related ones the smaller
+/// number to the other. It outlives Trash and goes with the first of the two that is purged.
+model IssueRelation {
+  workspaceId String            @map("workspace_id") @db.Uuid
+  source      Int
+  kind        IssueRelationKind
+  target      Int
+
+  from Issue @relation("source", fields: [workspaceId, source], references: [workspaceId, number], onDelete: Cascade, onUpdate: NoAction)
+  to   Issue @relation("target", fields: [workspaceId, target], references: [workspaceId, number], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([workspaceId, source, kind, target])
+  @@index([workspaceId, target])
+  @@map("issue_relation")
 }
 
 /// What an issue said after one save, with the same rules as PageRevision.
@@ -1503,4 +1532,50 @@ model IssueFollower {
   @@id([workspaceId, issueId, userId])
   @@index([workspaceId, userId])
   @@map("issue_follower")
+}
+
+enum DevicePlatform {
+  macos
+  linux
+
+  @@map("device_platform")
+}
+
+/// A computer that asks to be connected. Nobody has allowed it, so it belongs to no one yet.
+model DeviceRequest {
+  id         String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  /// What the computer calls itself.
+  name       String
+  platform   DevicePlatform
+  /// SHA-256 of the key that only the computer has.
+  keyHash    String         @unique @map("key_hash")
+  /// SHA-256 of the ID and the code that the computer shows.
+  codeHash   String         @map("code_hash")
+  wrongTries Int            @default(0) @map("wrong_tries")
+  expiresAt  DateTime       @map("expires_at") @db.Timestamptz(3)
+
+  @@index([expiresAt])
+  @@map("device_request")
+}
+
+/// A computer that one person connected to one workspace. Only that person sees it.
+model Device {
+  workspaceId String         @map("workspace_id") @db.Uuid
+  /// That of its request, so that the computer knows it from the start.
+  id          String         @db.Uuid
+  userId      String         @map("user_id") @db.Uuid
+  name        String
+  platform    DevicePlatform
+  keyHash     String         @unique @map("key_hash")
+  /// The open connection that counts, in any process of the API. A newer one takes its place.
+  connection  String?        @db.Uuid
+  /// When the computer last answered over it.
+  seenAt      DateTime?      @map("seen_at") @db.Timestamptz(3)
+  createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  person Membership @relation(fields: [workspaceId, userId], references: [workspaceId, userId], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([workspaceId, id])
+  @@index([workspaceId, userId])
+  @@map("device")
 }

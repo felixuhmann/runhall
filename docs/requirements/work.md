@@ -55,7 +55,7 @@ As a teammate, I want a permanent page for each issue so people and agents can d
 
 1. Creating an issue gives it a stable ID and link. Its page shows a title, description, status, assignee, priority, project, due date and labels. The assignee is a person, and an agent can work beside them. Renaming or moving it, or changing the prefix of the workspace, preserves the link.
 2. Show comments, status changes and results in time order with author and time. A meeting commitment links to its source and stays with the person who made it until they delegate.
-3. Follow a blocking relationship in either direction and distinguish it from a related issue. A linked GitHub issue has its own identifier and can be inspected as evidence.
+3. Split an issue into sub-issues and see how many are done. Follow a blocking relationship in either direction and distinguish it from a related issue. An open issue shows that it is blocked until the last issue before it closes. A duplicate names its original. No issue can lead back to itself. A linked GitHub issue has its own identifier and can be inspected as evidence.
 4. Show issue properties beside the description and discussion. A priority change appears in activity. The project property opens that project. Previous and next controls navigate issues without returning to the board.
 
 ## WORK-5 Delegate with an agent mention

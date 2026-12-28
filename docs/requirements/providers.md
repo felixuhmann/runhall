@@ -73,11 +73,11 @@ As a founder, I want the option to pay for hosting without changing how my compa
 
 Draft · First · [Source](../meetings/2026-12-24/decisions.md#model)
 
-As a member, I want to pair a computer with one workspace so I can run agents on that device from the web app.
+As a member, I want to connect a computer to one workspace so I can run agents on that device from the web app.
 
-1. A short-lived pairing code identifies the initiating account and workspace. Confirm the device and workspace in the companion. Expired and previously used codes cannot authorize a pairing.
-2. Show availability, eligible providers, access and billing for each environment. Pairing alone imports no files, credentials or other workspace data. Pair the same device separately in each workspace.
-3. I can disconnect just that pairing. The device stops accepting work for that workspace. Other pairings and shared workers continue independently.
+1. My computer shows a link and a short code. I sign in, choose the workspace, enter the code and allow the computer that the page names. The code only confirms the computer and is never in the link. After ten minutes, after use and after five wrong tries, the link and the code connect nothing.
+2. Only I see my devices. Show availability, eligible providers, access and billing for each one. Connecting alone imports no files, credentials or other workspace data. Connect the same device separately in each workspace.
+3. I can disconnect just that device from that workspace. It stops accepting work, and its runner removes itself, at the latest when the computer is on again. The same happens when I leave the workspace. Other devices and shared workers continue independently.
 
 ## MODEL-7 Choose where an agent runs
 
@@ -134,4 +134,6 @@ As the creator of a private conversation, I want to share what I learned with te
 4. The creator initially owns the shared copy. Eligible teammates may join, take ownership and reply there. The first new request starts a fresh workspace-funded run with shared tool connections. Sharing alone triggers no inference or writes to external tools.
 5. The private source stays private. Later messages on either side never synchronize. Canceling creates nothing and duplicate submissions return the same shared copy. A teammate cannot discover or resume the original.
 
-See [provider terms and T3 Code source](../research/thread-sharing.md). The copy is a proposed implementation of post-run sharing. It requires no live session migration.
+See [provider terms and T3 Code source](../research/thread-sharing.md). The copy requires no live session migration.
+
+Built for threads on company models, see [the design](../architecture/README.md#share-after-a-private-run). Still open: a summary that I write instead of the messages, and a list of citations beside the links in the text. The transcripts of personal subscriptions follow with [agents on your own plan](../architecture/devices.md).
