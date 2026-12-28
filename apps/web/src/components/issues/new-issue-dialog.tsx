@@ -1,7 +1,13 @@
-import { createIssueInput, endpoints, isSameAssignment, issueKey } from "@company/shared";
+import {
+  NO_CUSTOMER,
+  createIssueInput,
+  endpoints,
+  isSameAssignment,
+  issueKey,
+} from "@company/shared";
 import type { CreateIssueInput, Issue, Label as IssueLabel, ProjectChoice } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
-import { Plus } from "lucide-react";
+import { Building2, Plus } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { useNavigate } from "react-router";
@@ -20,6 +26,7 @@ import {
   StatusPicker,
 } from "@/components/issues/pickers";
 import { LeaveGuard } from "@/components/leave-guard";
+import { CustomerPicker, useCustomer } from "@/components/sales/pickers";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -77,6 +84,7 @@ const isAsSent = (made: Issue, sent: CreateIssueInput) =>
   (made.assignee?.userId ?? null) === sent.assigneeId &&
   made.dueOn === sent.dueOn &&
   made.parent === sent.parent &&
+  made.companyId === sent.companyId &&
   isSameAssignment(made.assignment, sent.assignment) &&
   made.labelIds.length === sent.labelIds.length &&
   made.labelIds.every((id) => sent.labelIds.includes(id));
@@ -112,6 +120,9 @@ function NewIssueForm({
     ({ id: known }) => known === chosen.assignment?.milestoneId,
   );
   const assignment = project ? { projectId: project.id, milestoneId: milestone?.id ?? null } : null;
+  const own = useCustomer(chosen.companyId);
+  const ofProject = useCustomer(project?.companyId ?? null);
+  const companyId = own.isGone ? null : chosen.companyId;
   const lost = [
     hasLeft
       ? "The assignee has left the workspace. Choose someone else, or create the issue without one."
@@ -121,6 +132,9 @@ function NewIssueForm({
       : chosen.assignment?.milestoneId && !milestone
         ? "Someone deleted the milestone. Choose another one, or create the issue without a milestone."
         : "",
+    own.isGone && !assignment
+      ? "Someone moved the customer to Trash. Choose another one, or create the issue without a customer."
+      : "",
   ]
     .filter(Boolean)
     .join(" ");
@@ -170,8 +184,14 @@ function NewIssueForm({
     }
   };
   const submit = () => {
-    const known = { assigneeId, labelIds, assignment };
-    const input = createIssueInput.safeParse({ id, ...text, ...chosen, ...known });
+    const known = { assigneeId, labelIds, assignment, companyId };
+    const input = createIssueInput.safeParse({
+      id,
+      ...text,
+      ...chosen,
+      ...known,
+      companyId: assignment ? null : companyId,
+    });
     if (!input.success) {
       const [issue] = input.error.issues;
       setProblem(
@@ -284,6 +304,22 @@ function NewIssueForm({
             }}
           />
         ) : null}
+        {assignment ? (
+          <span
+            title="The customer of its project"
+            className="flex h-7 min-w-0 items-center gap-1.5 px-2.5 text-sm text-muted-foreground"
+          >
+            <Building2 aria-hidden className="size-4 shrink-0" />
+            <span className="truncate">{ofProject.company?.name ?? NO_CUSTOMER}</span>
+          </span>
+        ) : (
+          <CustomerPicker
+            value={companyId}
+            onChange={(next) => {
+              setChosen({ ...chosen, companyId: next });
+            }}
+          />
+        )}
       </fieldset>
       {lost ? <ErrorText>{lost}</ErrorText> : null}
       {problem.form ? <ErrorText>{problem.form}</ErrorText> : null}

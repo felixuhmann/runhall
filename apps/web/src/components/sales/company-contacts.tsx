@@ -1,6 +1,8 @@
-import type { Company, ContactSummary } from "@company/shared";
+import type { Company, ContactSummary, CustomerName } from "@company/shared";
 import { Mail, Plus, Star, StarOff } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { PersonAvatar } from "@/components/names";
 import { RowMenu } from "@/components/row-menu";
@@ -12,6 +14,7 @@ import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { useCompanyEdit } from "@/hooks/use-customer-edit";
 import { useShell } from "@/hooks/use-shell";
 import { customerPath } from "@/lib/customers";
+import { companyQuery } from "@/lib/queries";
 
 export function CompanyContacts({ company }: { company: Company }) {
   const { contacts, mainContact } = company;
@@ -23,14 +26,15 @@ export function CompanyContacts({ company }: { company: Company }) {
       {contacts.length > 0 ? (
         <ul className="grid gap-1">
           {contacts.map((contact) => (
-            <Row
-              key={contact.id}
-              contact={contact}
-              isMain={contact.id === mainContact?.id}
-              onMain={(to) => {
-                void send({ property: "mainContact", from: mainContact?.id ?? null, to });
-              }}
-            />
+            <Row key={contact.id} contact={contact} isMain={contact.id === mainContact?.id}>
+              <MainMenu
+                contact={contact}
+                isMain={contact.id === mainContact?.id}
+                onMain={(to) => {
+                  void send({ property: "mainContact", from: mainContact?.id ?? null, to });
+                }}
+              />
+            </Row>
           ))}
         </ul>
       ) : null}
@@ -64,14 +68,35 @@ export function CompanyContacts({ company }: { company: Company }) {
   );
 }
 
+/** Whom to write to about work for a customer. */
+export function MainContact({ company: { id, name } }: { company: CustomerName }) {
+  const { workspace } = useShell();
+  const { data } = useQuery(companyQuery(workspace.id, id));
+  const main = data?.contacts.find((contact) => contact.id === data.mainContact?.id);
+  return main ? (
+    <section
+      aria-label={`Contacts of ${name}`}
+      className="mt-6 grid grid-cols-1 content-start gap-1 text-sm"
+    >
+      <h2 title={name} className="truncate text-muted-foreground">
+        Contacts of {name}
+      </h2>
+      <ul>
+        <Row contact={main} isMain />
+      </ul>
+    </section>
+  ) : null;
+}
+
 function Row({
   contact: { id, name, role, emails, doNotContact },
   isMain,
-  onMain,
+  children,
 }: {
   contact: ContactSummary;
   isMain: boolean;
-  onMain: (contactId: string | null) => void;
+  /** What can be done with the contact. */
+  children?: ReactNode;
 }) {
   const { workspace } = useShell();
   const [email] = emails;
@@ -110,27 +135,39 @@ function Row({
           <Mail aria-hidden />
         </a>
       ) : null}
-      <RowMenu name={name}>
-        {isMain ? (
-          <DropdownMenuItem
-            onClick={() => {
-              onMain(null);
-            }}
-          >
-            <StarOff />
-            Remove as main contact
-          </DropdownMenuItem>
-        ) : (
-          <DropdownMenuItem
-            onClick={() => {
-              onMain(id);
-            }}
-          >
-            <Star />
-            Make main contact
-          </DropdownMenuItem>
-        )}
-      </RowMenu>
+      {children}
     </li>
   );
 }
+
+const MainMenu = ({
+  contact: { id, name },
+  isMain,
+  onMain,
+}: {
+  contact: ContactSummary;
+  isMain: boolean;
+  onMain: (contactId: string | null) => void;
+}) => (
+  <RowMenu name={name}>
+    {isMain ? (
+      <DropdownMenuItem
+        onClick={() => {
+          onMain(null);
+        }}
+      >
+        <StarOff />
+        Remove as main contact
+      </DropdownMenuItem>
+    ) : (
+      <DropdownMenuItem
+        onClick={() => {
+          onMain(id);
+        }}
+      >
+        <Star />
+        Make main contact
+      </DropdownMenuItem>
+    )}
+  </RowMenu>
+);

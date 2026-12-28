@@ -3,6 +3,7 @@ import { endpoints } from "@company/shared";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { createApp } from "../src/controllers/app.ts";
 import {
+  addIssue,
   addPage,
   DAY,
   found,
@@ -63,6 +64,7 @@ it("deletes an issue 30 days after it went to Trash, with its history", async ()
       parent: null,
       labelIds: [],
       assignment: null,
+      companyId: null,
     };
     const { number } = await owner.ask(endpoints.createIssue, { workspaceId }, issue);
     await owner.ask(endpoints.trashIssue, { workspaceId, number: String(number) }, null);
@@ -103,6 +105,7 @@ it("deletes a project 30 days after it went to Trash, and keeps its issue", asyn
       parent: null,
       labelIds: [],
       assignment: null,
+      companyId: null,
     },
   );
   const trashedAt = new Date(Date.now() - 30.01 * DAY);
@@ -127,14 +130,27 @@ it("deletes a project 30 days after it went to Trash, and keeps its issue", asyn
   await stop();
 });
 
-it("deletes a company and a contact 30 days after they went to Trash", async () => {
+it("deletes a company and a contact 30 days after they went to Trash, and keeps the work", async () => {
   const owner = await person("Owner");
   const workspaceId = await found(owner);
+  const issue = await addIssue(owner, workspaceId);
   const trashedAt = new Date(Date.now() - 30.01 * DAY);
+  const companyId = randomUUID();
   await unrestricted(async (tx) => {
     await tx.company.createMany({
-      data: { workspaceId, id: randomUUID(), name: "Old", relationship: "other", trashedAt },
+      data: { workspaceId, id: companyId, name: "Old", relationship: "other", trashedAt },
     });
+    await tx.project.createMany({
+      data: {
+        workspaceId,
+        id: randomUUID(),
+        kind: "project",
+        name: "Pilot",
+        status: "backlog",
+        companyId,
+      },
+    });
+    await tx.issue.updateMany({ where: { id: issue.id }, data: { companyId } });
     await tx.contact.createMany({
       data: { workspaceId, id: randomUUID(), name: "Old", doNotContact: false, trashedAt },
     });
@@ -148,6 +164,12 @@ it("deletes a company and a contact 30 days after they went to Trash", async () 
       ]),
     ).toEqual([0, 0]),
   );
+  await expect(
+    unrestricted(async (tx) => [
+      await tx.project.findMany({ where: { workspaceId }, select: { companyId: true } }),
+      await tx.issue.findMany({ where: { workspaceId }, select: { companyId: true } }),
+    ]),
+  ).resolves.toEqual([[{ companyId: null }], [{ companyId: null }]]);
   await stop();
 });
 

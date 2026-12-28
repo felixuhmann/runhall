@@ -1,5 +1,7 @@
 import {
+  NO_CUSTOMER,
   NO_UPDATE,
+  customerName,
   healthName,
   projectKind,
   projectName,
@@ -12,6 +14,7 @@ import {
 } from "@company/shared";
 import type { Change, Lookup } from "@company/shared";
 import { z } from "zod";
+import { idsInWords } from "./names.ts";
 
 const { progress } = projectSummary.shape;
 const latest = z.object({ health: workHealth, by: z.string(), at: z.string() });
@@ -24,8 +27,9 @@ const described = projectName.extend({
   /** The newest update. */
   latest: latest.nullable(),
 });
-const aProject = described.extend({
+export const aProject = described.extend({
   kind: z.literal("project"),
+  customer: customerName.nullable(),
   issues: progress,
   milestones: progress,
 });
@@ -34,7 +38,11 @@ const anObjective = described.extend({ kind: z.literal("objective"), completed: 
 const page = z.object({ id: z.string(), title: z.string() });
 
 export const findProjectsTool = {
-  input: z.object({ kind: projectKind, words: searchInput.shape.query.optional() }),
+  input: z.object({
+    kind: projectKind,
+    words: searchInput.shape.query.optional(),
+    customer: z.array(z.string()).optional(),
+  }),
   output: z.object({
     /** How many fit, also those that are not here. */
     total: z.int(),
@@ -87,6 +95,13 @@ export function projectLookup(toolName: string, input: unknown, output?: unknown
           kind: "projects",
           of: call.kind,
           query: call.words ?? null,
+          filter: idsInWords(
+            call.customer ?? [],
+            (result?.projects ?? []).map((it) =>
+              it.kind === "project" ? (it.customer?.name ?? null) : null,
+            ),
+            { one: "A customer", none: NO_CUSTOMER },
+          ),
           found: result?.total ?? null,
         }
       : null;
@@ -172,6 +187,7 @@ export function projectsInWords(
     [
       projectStatusName[kind][status],
       ...(lead ? [lead] : []),
+      ...(project.kind === "project" && project.customer ? [project.customer.name] : []),
       ...(start ? [`from ${start}`] : []),
       ...(target ? [`until ${target}`] : []),
       progressIn(project),

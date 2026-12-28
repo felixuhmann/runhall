@@ -1,8 +1,16 @@
-import { NO_COMPANY, NO_OWNER, relationship, relationshipName } from "@company/shared";
+import {
+  NO_COMPANY,
+  NO_CUSTOMER,
+  NO_OWNER,
+  endpoints,
+  relationship,
+  relationshipName,
+} from "@company/shared";
 import type { CustomerName, Relationship } from "@company/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Building2, Plus } from "lucide-react";
 import { useState } from "react";
+import { toast } from "sonner";
 import { Picker, assigneeOptions, pickerTrigger } from "@/components/issues/pickers";
 import type { PickerProps } from "@/components/issues/pickers";
 import { RelationshipIcon } from "@/components/sales/icons";
@@ -17,7 +25,10 @@ import {
 } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useShell } from "@/hooks/use-shell";
-import { companiesQuery, peopleQuery } from "@/lib/queries";
+import { call } from "@/lib/api";
+import { newCompany } from "@/lib/customers";
+import { explain } from "@/lib/messages";
+import { companiesQuery, peopleQuery, useChange } from "@/lib/queries";
 
 export const relationshipOptions = relationship.options.map((value) => ({
   value,
@@ -44,12 +55,17 @@ export function OwnerPicker({
 }
 
 export function CompanyPicker({
+  label = "Company",
+  none = NO_COMPANY,
   current,
   onChoose,
   onCreate,
   isPlain = false,
   onOpen,
 }: {
+  /** What the company is here, and what stands there without one. */
+  label?: string;
+  none?: string;
   current: CustomerName | null;
   /** `from` is what the person saw when they opened it, also when it changed since. */
   onChoose: (companyId: string | null, from: string | null) => void;
@@ -82,13 +98,11 @@ export function CompanyPicker({
         }
       }}
     >
-      <PopoverTrigger
-        render={<Button {...pickerTrigger("Company", current?.name ?? NO_COMPANY, isPlain)} />}
-      >
+      <PopoverTrigger render={<Button {...pickerTrigger(label, current?.name ?? none, isPlain)} />}>
         <Building2 aria-hidden />
-        <span className="truncate">{current?.name ?? NO_COMPANY}</span>
+        <span className="truncate">{current?.name ?? none}</span>
       </PopoverTrigger>
-      <PopoverContent align="start" aria-label="Company">
+      <PopoverContent align="start" aria-label={label}>
         <Command shouldFilter={false} label="Companies">
           <CommandInput
             value={text}
@@ -107,7 +121,7 @@ export function CompanyPicker({
                   }}
                 >
                   <Building2 aria-hidden />
-                  {NO_COMPANY}
+                  {none}
                 </CommandItem>
               ) : null}
               {fitting.map((company) => (
@@ -140,5 +154,51 @@ export function CompanyPicker({
         </Command>
       </PopoverContent>
     </Popover>
+  );
+}
+
+/** The company with this ID. It is gone when somebody moved it to Trash. */
+export function useCustomer(companyId: string | null) {
+  const { workspace } = useShell();
+  const { data } = useQuery(companiesQuery(workspace.id));
+  const company = data?.find(({ id }) => id === companyId) ?? null;
+  return { company, isGone: companyId !== null && data !== undefined && company === null };
+}
+
+/** Who a project or an issue is for. A company that is new is created at once. */
+export function CustomerPicker({
+  value,
+  known = null,
+  onChange,
+  onOpen,
+  isPlain = false,
+}: PickerProps<string | null> & {
+  /** Its name, for as long as the list of companies has not loaded. */
+  known?: CustomerName | null;
+}) {
+  const { workspace } = useShell();
+  const { company } = useCustomer(value);
+  const create = useChange(workspace.id, (name: string) =>
+    call(endpoints.createCompany, { workspaceId: workspace.id }, newCompany({ name })),
+  );
+  return (
+    <CompanyPicker
+      label="Customer"
+      none={NO_CUSTOMER}
+      current={company ?? (known?.id === value ? known : null)}
+      isPlain={isPlain}
+      {...(onOpen ? { onOpen } : null)}
+      onChoose={onChange}
+      onCreate={(name, from) => {
+        create.mutate(name, {
+          onSuccess: ({ id }) => {
+            onChange(id, from);
+          },
+          onError: (error) => {
+            toast.error(explain(error));
+          },
+        });
+      }}
+    />
   );
 }

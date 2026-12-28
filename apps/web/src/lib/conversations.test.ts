@@ -622,7 +622,7 @@ describe("the messages of a conversation", () => {
       },
     });
     const opened = [
-      { kind: "projects" as const, of: "project" as const, query: null, found: 1 },
+      { kind: "projects" as const, of: "project" as const, query: null, filter: [], found: 1 },
       { kind: "project" as const, of: "project" as const, project, isDone: true },
     ];
     expect(

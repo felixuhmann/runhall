@@ -233,13 +233,12 @@ describe.concurrent("tools for issues", () => {
     const { issues: all } = await mira.ask(endpoints.issues, { workspaceId }, { since: null });
     const lists = asked.map(([, filter, order = "newest"]) => {
       const filters = [{ ...noFilter, ...filter }];
-      const looker = { me: mira.id, today };
+      const looker = { me: mira.id, today, projects: new Map() };
       const shown = arrange(
         all,
         { filters, order, group: "status", layout: "list" },
         looker,
         new Map(),
-        [],
       );
       return flat(shown).map(({ number }) => number);
     });
@@ -858,6 +857,7 @@ describe.concurrent("tools for issues", () => {
         { name: "Due", value: "No day" },
         { name: "Labels", value: "Bug" },
         { name: "Project", value: "No project" },
+        { name: "Customer", value: "No customer" },
       ],
     });
     await allow(mira, offered, second);

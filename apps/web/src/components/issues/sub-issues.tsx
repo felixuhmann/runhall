@@ -1,12 +1,10 @@
-import { NOBODY, issueKey, progressOf } from "@company/shared";
+import { issueKey, progressOf } from "@company/shared";
 import type { Issue } from "@company/shared";
 import { cn } from "cn";
 import { Plus } from "lucide-react";
 import { useState } from "react";
-import { Link } from "react-router";
 import { ErrorText } from "@/components/feedback";
-import { AssigneeIcon } from "@/components/issues/icons";
-import { IssueLabel } from "@/components/issues/issue-label";
+import { IssueLine } from "@/components/issues/issue-line";
 import { NewIssueDialog } from "@/components/issues/new-issue-dialog";
 import { RestoreIssue } from "@/components/issues/restore-issue";
 import { Button } from "@/components/ui/button";
@@ -63,20 +61,8 @@ export function SubIssues({
       </div>
       {isSplit ? (
         <ul className="divide-y border-t">
-          {children.map(({ id, number, title, status, assignee }) => (
-            <li key={id}>
-              <Link
-                to={issuePath(workspace.id, number, address)}
-                title={title}
-                className="flex h-10 items-center gap-3 pr-3 pl-4 outline-none hover:bg-muted/40 focus-visible:bg-muted"
-              >
-                <IssueLabel number={number} title={title} status={status} />
-                <span title={assignee?.name ?? NOBODY} className="ml-auto">
-                  <AssigneeIcon name={assignee?.name} />
-                </span>
-                <span className="sr-only">{assignee?.name ?? NOBODY}</span>
-              </Link>
-            </li>
+          {children.map((child) => (
+            <IssueLine key={child.id} issue={child} address={address} />
           ))}
         </ul>
       ) : null}
@@ -90,6 +76,7 @@ export function SubIssues({
             labelIds: [],
             // Of the same project. Its milestone says when the parent is due, and not this one.
             assignment: assignmentTo(issue.assignment?.projectId ?? null),
+            companyId: issue.assignment ? null : issue.companyId,
             parent: issue.number,
           }}
           labels={issue.labels}

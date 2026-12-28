@@ -49,6 +49,7 @@ const draft = (input: Partial<CreateProjectInput> = {}): CreateProjectInput => (
   status: "backlog",
   startOn: null,
   targetOn: null,
+  companyId: null,
   ...input,
 });
 const send = (author: Person, workspaceId: string, input: CreateProjectInput) =>
@@ -468,6 +469,7 @@ const issueDraft = (input: Partial<CreateIssueInput>): CreateIssueInput => ({
   parent: null,
   labelIds: [],
   assignment: null,
+  companyId: null,
   ...input,
 });
 const readIssue = (reader: Person, workspaceId: string, number: number) =>

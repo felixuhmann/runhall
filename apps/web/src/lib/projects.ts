@@ -14,7 +14,7 @@ import type {
 import { createSerializer, parseAsStringLiteral, useQueryStates } from "nuqs";
 import type { inferParserType } from "nuqs";
 import { codeOf } from "./api.ts";
-import { formatDay, listOf } from "./issues.ts";
+import { CUSTOMER_GONE, describeCustomer, formatDay, listOf } from "./issues.ts";
 import { explain } from "./messages.ts";
 
 export const projectViews = ["all", "mine", "at-risk", "trash"] as const;
@@ -103,6 +103,8 @@ export function describeProjectActivity(line: ProjectActivity, kind: ProjectKind
     case "start":
     case "target":
       return `${who} ${describeDay(line.kind, line.from, line.to)}`;
+    case "customer":
+      return `${who} ${describeCustomer(line.from, line.to)}`;
     case "lead_left":
       return `${line.who.name} left the workspace, so this ${kind} has no ${lead}`;
     case "trashed":
@@ -127,6 +129,9 @@ export function describeProjectRefusal(
   }
   if (code === "invalid" && property === "lead") {
     return "This person is no longer in the workspace. Your change was not saved.";
+  }
+  if (code === "invalid" && property === "customer") {
+    return CUSTOMER_GONE;
   }
   if (code === "invalid" && property === "link") {
     return "This page is no longer there. The link was not added.";

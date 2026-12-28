@@ -37,12 +37,12 @@ export async function search(
     enter(
       runtime.database,
       { userId, workspaceId },
-      async ({ records }) => (await records.projects.search(wanted, SEARCH_LIMIT)).found,
+      async ({ records }) => (await records.projects.search(wanted, SEARCH_LIMIT, null)).found,
     ),
     enter(
       runtime.database,
       { userId, workspaceId },
-      async ({ records }) => (await records.objectives.search(wanted, SEARCH_LIMIT)).found,
+      async ({ records }) => (await records.objectives.search(wanted, SEARCH_LIMIT, null)).found,
     ),
   ]);
   return {

@@ -1,6 +1,15 @@
-import { issueKey } from "@company/shared";
+import { NO_CUSTOMER, issueKey } from "@company/shared";
 import type { ChangeIssueInput, IssueSummary, Label, Member, ProjectChoice } from "@company/shared";
-import { Box, ChartNoAxesColumnIncreasing, CircleDot, Tag, UserRound } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import {
+  Box,
+  Building2,
+  ChartNoAxesColumnIncreasing,
+  CircleDot,
+  Tag,
+  UserRound,
+  X,
+} from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { LabelOptions } from "@/components/issues/labels";
@@ -11,6 +20,7 @@ import {
   statusOptions,
 } from "@/components/issues/pickers";
 import type { Option } from "@/components/issues/pickers";
+import { Button } from "@/components/ui/button";
 import {
   Command,
   CommandDialog,
@@ -22,9 +32,10 @@ import {
 } from "@/components/ui/command";
 import { useShell } from "@/hooks/use-shell";
 import { assignmentTo } from "@/lib/issues";
+import { companiesQuery } from "@/lib/queries";
 import type { IssueEdit } from "@/lib/queries";
 
-export type Changed = "status" | "priority" | "assignee" | "label" | "project";
+export type Changed = "status" | "priority" | "assignee" | "label" | "project" | "customer";
 
 interface Change {
   what: Changed;
@@ -47,6 +58,7 @@ export const changes: Array<Change> = [
   { what: "assignee", words: "Assignee", shortcut: "A", key: "a", icon: UserRound },
   { what: "label", words: "Labels", shortcut: "L", key: "l", icon: Tag },
   { what: "project", words: "Project", shortcut: "Shift+P", key: "P", icon: Box },
+  { what: "customer", words: "Customer", shortcut: "Shift+C", key: "C", icon: Building2 },
 ];
 export const changeKeys = (ask: (what: Changed) => void) =>
   Object.fromEntries(
@@ -84,6 +96,10 @@ export function ChangeDialog({
   onEdit: (edits: Array<IssueEdit>) => void;
 }) {
   const { workspace } = useShell();
+  const { data: companies = [] } = useQuery({
+    ...companiesQuery(workspace.id),
+    enabled: what === "customer",
+  });
   const [first] = issues;
   const whose =
     issues.length === 1 && first
@@ -95,6 +111,7 @@ export function ChangeDialog({
     options: Array<Option<Value>>,
     valueOf: (issue: IssueSummary) => Value,
     change: (from: Value, to: Value, issue: IssueSummary) => ChangeIssueInput,
+    changed = issues,
   ): ReactNode => (
     <Command label={title} filter={byName}>
       <CommandInput placeholder={`${title}…`} />
@@ -106,11 +123,11 @@ export function ChangeDialog({
               key={value}
               value={value ?? "none"}
               keywords={[label]}
-              data-checked={issues.every((issue) => valueOf(issue) === value)}
+              data-checked={changed.every((issue) => valueOf(issue) === value)}
               onSelect={() => {
                 onClose();
                 onEdit(
-                  issues
+                  changed
                     .filter((issue) => valueOf(issue) !== value)
                     .map((issue) => ({ issue, input: change(valueOf(issue), value, issue) })),
                 );
@@ -124,6 +141,8 @@ export function ChangeDialog({
       </CommandList>
     </Command>
   );
+  const alone = issues.filter(({ assignment }) => assignment === null);
+  const placed = issues.length - alone.length;
   const isOn = (id: string) => current.every(({ labelIds }) => labelIds.includes(id));
   const content: Record<Changed, () => ReactNode> = {
     status: () =>
@@ -154,6 +173,39 @@ export function ChangeDialog({
           to: assignmentTo(to),
         }),
       ),
+    customer: () => (
+      <>
+        {placed > 0 ? (
+          <p className="px-3 pt-3 text-sm text-muted-foreground">
+            {issues.length === 1
+              ? "This issue is in a project and has the customer of that project. You can change it there."
+              : `${placed === issues.length ? "These issues are" : placed === 1 ? "1 of these issues is" : `${placed} of these issues are`} in a project and ${placed === 1 ? "keeps" : "keep"} the customer of that project.`}
+          </p>
+        ) : null}
+        {alone.length > 0 ? (
+          list(
+            [
+              { value: null, label: NO_CUSTOMER, icon: <Building2 aria-hidden /> },
+              ...companies.map(({ id, name }) => ({
+                value: id,
+                label: name,
+                icon: <Building2 aria-hidden />,
+              })),
+            ],
+            ({ companyId }) => companyId,
+            (from, to) => ({ property: "customer", from, to }),
+            alone,
+          )
+        ) : (
+          <div className="flex justify-end p-3">
+            <Button variant="outline" onClick={onClose}>
+              <X aria-hidden data-icon="inline-start" />
+              Close
+            </Button>
+          </div>
+        )}
+      </>
+    ),
     label: () => (
       <LabelOptions
         labels={labels}

@@ -132,6 +132,7 @@ import {
 import {
   changeObjectiveInput,
   changeProjectInput,
+  createObjectiveInput,
   createProjectInput,
   objective,
   objectiveSummary,
@@ -589,7 +590,7 @@ export const endpoints = {
   createObjective: {
     method: "POST",
     path: `${workspacePath}/objectives`,
-    input: createProjectInput,
+    input: createObjectiveInput,
     output: objective,
   },
   objective: { method: "GET", path: objectivePath, input: nothing, output: objective },

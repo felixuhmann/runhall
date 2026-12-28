@@ -1,6 +1,6 @@
-import { issueKey } from "@company/shared";
+import { NO_CUSTOMER, issueKey } from "@company/shared";
 import type { Assignment, ChangeIssueInput, Issue } from "@company/shared";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, Building2 } from "lucide-react";
 import type { ComponentProps } from "react";
 import { toast } from "sonner";
 import { LinkButton } from "@/components/buttons";
@@ -16,7 +16,9 @@ import {
   ProjectPicker,
   StatusPicker,
 } from "@/components/issues/pickers";
-import { PropertyRow } from "@/components/property-row";
+import { Fact, PropertyRow } from "@/components/property-row";
+import { OpenCompany } from "@/components/sales/open-company";
+import { CustomerPicker } from "@/components/sales/pickers";
 import { useIssueEdit } from "@/hooks/use-issue-edit";
 import { useShell } from "@/hooks/use-shell";
 import { projectPath } from "@/lib/projects";
@@ -138,6 +140,34 @@ export function Properties({ issue, saveText }: { issue: Issue; saveText: SaveTe
           {(props) => <MilestonePicker {...props} projects={issue.projects} />}
         </Property>
       ) : null}
+      {issue.assignment ? (
+        <Fact label="Customer">
+          <span className="flex min-w-0 items-center">
+            <span
+              title="The customer of its project"
+              className="flex min-w-0 items-center gap-1.5 px-2.5 leading-7"
+            >
+              <Building2 aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+              <span className="truncate">{issue.customer?.name ?? NO_CUSTOMER}</span>
+            </span>
+            {issue.customer ? <OpenCompany company={issue.customer} /> : null}
+          </span>
+        </Fact>
+      ) : (
+        <Property
+          label="Customer"
+          issue={issue}
+          value={issue.companyId}
+          change={(from, to) => ({ property: "customer", from, to })}
+        >
+          {(props) => (
+            <>
+              <CustomerPicker {...props} known={issue.customer} />
+              {issue.customer ? <OpenCompany company={issue.customer} /> : null}
+            </>
+          )}
+        </Property>
+      )}
       <Property
         label="Parent"
         issue={issue}

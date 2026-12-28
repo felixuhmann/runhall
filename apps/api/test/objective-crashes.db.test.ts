@@ -42,6 +42,7 @@ it(
       leadId: null,
       startOn: null,
       targetOn: null,
+      companyId: null,
     };
     await owner.ask(
       endpoints.createProject,

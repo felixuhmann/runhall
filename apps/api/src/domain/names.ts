@@ -1,4 +1,11 @@
-import type { CustomerKind, IssueFilter, Label, ProjectChoice, ProjectKind } from "@company/shared";
+import type {
+  CustomerKind,
+  CustomerName,
+  IssueFilter,
+  Label,
+  ProjectChoice,
+  ProjectKind,
+} from "@company/shared";
 import type { NamedFilter } from "./issue-tools.ts";
 import { literal } from "./search.ts";
 
@@ -6,6 +13,9 @@ const NAMES = 50;
 const listed = new Intl.ListFormat("en", { type: "conjunction" });
 /** Such as “Ana, Ben, and Mira”. */
 export const listOf = (names: Array<string>) => listed.format(names);
+
+/** Ends a sentence once, also when the words at its end bring their own full stop. */
+export const ended = (sentence: string) => (/[.!?…]$/u.test(sentence) ? sentence : `${sentence}.`);
 
 /** Says that nothing has this name, and which names there are. */
 export function noneCalled(
@@ -54,6 +64,23 @@ export function namingIn(text: string, people: Array<{ userId: string; name: str
 
 const lower = (name: string) => name.trim().toLowerCase();
 export const isNone = (name: string) => lower(name) === "none";
+
+/**
+ * The IDs of a filter as people read them. Their names are those of what was found. One of which
+ * nothing was found is `one`.
+ */
+export function idsInWords(
+  ids: Array<string>,
+  found: Array<string | null>,
+  { one, none }: { one: string; none: string },
+): Array<string> {
+  const names = [...new Set(found.flatMap((name) => name ?? []))];
+  const chosen = ids.filter((id) => !isNone(id));
+  return [
+    ...chosen.map((_, at) => names[at] ?? one),
+    ...(chosen.length < ids.length ? [none] : []),
+  ];
+}
 
 /** The labels with these names, or why one is not there. */
 export function labelsCalled(labels: Array<Label>, given: Array<string>): Array<Label> | string {
@@ -127,6 +154,15 @@ export function filterOfLabels(
     : [...(names.some(isAbsent) ? ["none" as const] : []), ...chosen.map(({ id }) => id)];
 }
 
+/** The IDs of these companies, or why one is not there. */
+export function filterOfCustomers(
+  ids: Array<string>,
+  companies: Array<CustomerName>,
+): IssueFilter["customer"] | string {
+  const unknown = ids.find((id) => !isNone(id) && !companies.some((it) => it.id === lower(id)));
+  return unknown === undefined ? ids.map(lower) : noCustomerCalled(unknown, "company");
+}
+
 /** A filter with the IDs of whom and what it names, or why one is not there. */
 export function filterCalled(
   {
@@ -136,6 +172,7 @@ export function filterCalled(
     agent = [],
     label = [],
     project = [],
+    customer = [],
     due = [],
   }: NamedFilter,
   {
@@ -143,12 +180,14 @@ export function filterCalled(
     agents,
     labels,
     projects,
+    companies,
     me,
   }: {
     people: Array<{ userId: string; name: string }>;
     agents: Array<{ id: string; name: string }>;
     labels: Array<Label>;
     projects: Array<ProjectChoice>;
+    companies: Array<CustomerName>;
     me: string | null;
   },
 ): IssueFilter | string {
@@ -169,6 +208,10 @@ export function filterCalled(
   if (unknown !== undefined) {
     return noProjectCalled(unknown);
   }
+  const customers = filterOfCustomers(customer, companies);
+  if (typeof customers === "string") {
+    return customers;
+  }
   return typeof labelled === "string"
     ? labelled
     : {
@@ -178,6 +221,7 @@ export function filterCalled(
         agent: working,
         label: labelled,
         project: project.map(lower),
+        customer: customers,
         due,
       };
 }

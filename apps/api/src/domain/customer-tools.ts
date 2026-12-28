@@ -4,13 +4,20 @@ import {
   customerKind,
   customerName,
   customerRef,
+  issueName,
+  issuePriority,
+  issueStatus,
+  priorityName,
+  projectStatusName,
   relationship,
   relationshipName,
   searchInput,
+  statusName,
   trashItem,
 } from "@company/shared";
 import type { Change, Lookup } from "@company/shared";
 import { z } from "zod";
+import { aProject } from "./project-tools.ts";
 
 const aCompany = customerName.extend({
   kind: z.literal("company"),
@@ -35,6 +42,11 @@ const aContact = customerName.extend({
   owner: z.string().nullable(),
   doNotContact: z.boolean(),
 });
+const anIssue = issueName.extend({
+  status: issueStatus,
+  priority: issuePriority,
+  assignee: z.string().nullable(),
+});
 
 export const findCustomersTool = {
   input: z.object({
@@ -57,6 +69,9 @@ export const readCustomerTool = {
   output: z.discriminatedUnion("kind", [
     aCompany.extend({
       contacts: z.array(aContact),
+      projects: z.array(aProject.omit({ customer: true })),
+      /** Of its projects too. `total` counts also those that are not here. */
+      openIssues: z.object({ total: z.int(), issues: z.array(anIssue) }),
       links: z.array(
         z.union([
           /** `id` is of the link. */
@@ -169,6 +184,17 @@ export function customersInWords(
     customer.kind === "company"
       ? [
           ...customer.contacts.map(line),
+          ...customer.projects.map(
+            ({ name, status, issues: { done, of } }) =>
+              `- **${escaped(oneLine(name))}** · ${projectStatusName.project[status]} · ${done} of ${of} issues`,
+          ),
+          ...customer.openIssues.issues.map(
+            ({ key, title, status, priority }) =>
+              `- ${key} ${escaped(oneLine(title))} · ${statusName[status]} · ${priorityName[priority]}`,
+          ),
+          ...(customer.openIssues.total > customer.openIssues.issues.length
+            ? [`- ${customer.openIssues.total} open issues in all`]
+            : []),
           ...customer.links.map((link) =>
             "url" in link ? `- [${escaped(link.title)}](${link.url})` : `- <page:${link.pageId}>`,
           ),

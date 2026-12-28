@@ -203,7 +203,10 @@ const OwnerCell = ({ owner }: Pick<CompanySummary, "owner">) => (
   </TableCell>
 );
 
-function CustomerLink({ name, ...to }: Parameters<typeof customerPath>[1] & { name: string }) {
+export function CustomerLink({
+  name,
+  ...to
+}: Parameters<typeof customerPath>[1] & { name: string }) {
   const { workspace } = useShell();
   return (
     <Link

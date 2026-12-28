@@ -90,6 +90,7 @@ const problems: Record<Exclude<ProblemCode, BudgetUsedUp["kind"]>, string> = {
     "This thread is still working, waiting or paused. Share it once it is done or stopped.",
   page_loop: "A page cannot go below itself.",
   issue_loop: "This would link an issue back to itself.",
+  customer_of_project: "An issue in a project has the customer of that project.",
   wrong_account: "This invitation is for a different email address.",
   mail_failed: "The email was not sent. Try again.",
   invite_only: "Only invited people can create an account here. Ask for an invitation.",

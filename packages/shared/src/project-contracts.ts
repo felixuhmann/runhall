@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   activityLine as line,
+  customerName,
   day,
   oneLine,
   projectName,
@@ -15,6 +16,7 @@ import { linkTarget, workLink } from "./link-contracts.ts";
 /** What the person is called who leads a project or owns an objective, and nobody. */
 export const leadName: Record<ProjectKind, string> = { project: "Lead", objective: "Owner" };
 export const noLead: Record<ProjectKind, string> = { project: "No lead", objective: "No owner" };
+export const NO_CUSTOMER = "No customer";
 
 export const projectStatus = z.enum(["backlog", "planned", "in_progress", "completed", "canceled"]);
 export type ProjectStatus = z.infer<typeof projectStatus>;
@@ -36,6 +38,8 @@ export const isOpenProject = (status: ProjectStatus) => OPEN_PROJECT.has(status)
 export const projectChoice = projectName.extend({
   status: projectStatus,
   leadId: id.nullable(),
+  /** Its customer. Null also while that is in Trash. */
+  companyId: id.nullable(),
   milestones: z.array(projectName),
 });
 export type ProjectChoice = z.infer<typeof projectChoice>;
@@ -52,8 +56,13 @@ export const createProjectInput = z.object({
   status: projectStatus,
   startOn: day.nullable(),
   targetOn: day.nullable(),
+  /** The customer it is for. */
+  companyId: id.nullable(),
 });
 export type CreateProjectInput = z.infer<typeof createProjectInput>;
+/** An objective is of the team itself, so it has no customer. */
+export const createObjectiveInput = createProjectInput.omit({ companyId: true });
+export type CreateObjectiveInput = z.infer<typeof createObjectiveInput>;
 
 export const milestoneInput = z.object({ name, dueOn: day });
 export type MilestoneInput = z.infer<typeof milestoneInput>;
@@ -69,6 +78,7 @@ const valueChanges = [
 ] as const;
 export const changeProjectInput = z.discriminatedUnion("property", [
   ...valueChanges,
+  z.object({ property: z.literal("customer"), from: id.nullable(), to: id.nullable() }),
   /** From null adds it with an ID that the client picks. To null deletes it. */
   z.object({
     property: z.literal("milestone"),
@@ -121,6 +131,8 @@ const summaryOfBoth = projectName.extend({
 });
 export const projectSummary = summaryOfBoth.extend({
   kind: z.literal("project"),
+  /** Its customer. Null also while that is in Trash. */
+  company: customerName.nullable(),
   /** Every issue that is not in Trash. */
   issueCount: z.int(),
   progress,
@@ -154,6 +166,12 @@ export const projectActivity = z.discriminatedUnion("kind", [
   }),
   line.extend({ kind: z.literal("start"), from: day.nullable(), to: day.nullable() }),
   line.extend({ kind: z.literal("target"), from: day.nullable(), to: day.nullable() }),
+  /** With the names they had then. */
+  line.extend({
+    kind: z.literal("customer"),
+    from: customerName.nullable(),
+    to: customerName.nullable(),
+  }),
   /** `who` led it and left the workspace. */
   line.extend({ kind: z.literal("lead_left"), who: workPerson }),
   line.extend({ kind: z.literal("trashed") }),

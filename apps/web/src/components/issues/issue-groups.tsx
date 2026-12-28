@@ -1,6 +1,7 @@
 import {
   NOBODY,
   NO_AGENT,
+  NO_CUSTOMER,
   NO_LABEL,
   NO_PROJECT,
   issuePriority,
@@ -10,7 +11,7 @@ import {
 } from "@company/shared";
 import type { ArrangedGroup } from "@company/shared";
 import { cn } from "cn";
-import { Bot, Box, Plus, Tag } from "lucide-react";
+import { Bot, Box, Building2, Plus, Tag } from "lucide-react";
 import { AssigneeIcon, PriorityIcon, StatusIcon } from "@/components/issues/icons";
 import { IssueCard, Row, ShowMore } from "@/components/issues/issue-item";
 import type { Items } from "@/components/issues/issue-item";
@@ -57,6 +58,11 @@ function describe({ address, agents }: Items, { key, name }: ArrangedGroup) {
       return {
         name: name ?? NO_PROJECT,
         icon: <Box aria-hidden className="size-4 shrink-0 text-muted-foreground" />,
+      };
+    case "customer":
+      return {
+        name: name ?? NO_CUSTOMER,
+        icon: <Building2 aria-hidden className="size-4 shrink-0 text-muted-foreground" />,
       };
   }
 }

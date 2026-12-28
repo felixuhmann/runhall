@@ -7,6 +7,7 @@ import { endpoints } from "../packages/shared/src/index.ts";
 import type {
   CreateCompanyInput,
   CreateContactInput,
+  CreateObjectiveInput,
   CreateProjectInput,
   PickedModel,
   createIssueInput,
@@ -310,6 +311,7 @@ export async function addIssue(
       dueOn: null,
       labelIds: [],
       assignment: null,
+      companyId: null,
       parent: null,
       ...more,
     },
@@ -331,6 +333,7 @@ export const addProject = (page: Page, workspace: string, more: Partial<CreatePr
       status: "backlog",
       startOn: null,
       targetOn: null,
+      companyId: null,
       ...more,
     },
   );
@@ -401,7 +404,7 @@ export async function addObjective(
   page: Page,
   workspace: string,
   projectIds: Array<string> = [],
-  more: Partial<CreateProjectInput> = {},
+  more: Partial<CreateObjectiveInput> = {},
 ) {
   const workspaceId = workspaceIn(workspace);
   const objective = await callApi(

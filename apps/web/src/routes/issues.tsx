@@ -37,6 +37,7 @@ import type { ShownIssues } from "@/hooks/use-issue-list";
 import { useShell } from "@/hooks/use-shell";
 import {
   hasFilter,
+  isWithin,
   issuesPath,
   moveIssue,
   startIn,
@@ -57,7 +58,7 @@ export function IssuesScreen() {
 
 const nothing: Array<ArrangedGroup> = [];
 
-/** The issues of a view. `frame` stands around those of a project instead. */
+/** The issues of a view. `frame` stands around those of a project or a company instead. */
 export function IssueView({
   list,
   frame,
@@ -77,6 +78,7 @@ export function IssueView({
     agents,
     labels,
     projects,
+    companies,
     names,
     ties,
     pathOf,
@@ -135,7 +137,9 @@ export function IssueView({
         ? address.order === "manual"
         : !isClosed(to) &&
           // Which of its labels it should lose is not clear.
-          !(address.group === "label" && to.key === "none" && issue.labelIds.length > 1)),
+          !(address.group === "label" && to.key === "none" && issue.labelIds.length > 1) &&
+          // It has the customer of its project.
+          !(address.group === "customer" && issue.assignment)),
     onDrop: place,
   });
 
@@ -272,8 +276,9 @@ export function IssueView({
                 agents={agents}
                 labels={labels}
                 projects={projects}
+                companies={companies}
               >
-                {address.fromProject ? null : (
+                {isWithin(address) ? null : (
                   <ViewActions
                     // An error goes with the changes it was about.
                     key={String(address.edit === null)}

@@ -1377,6 +1377,8 @@ model Issue {
   /// Both stay while the project is in Trash. The milestone is always one of that project.
   projectId   String?       @map("project_id") @db.Uuid
   milestoneId String?       @map("milestone_id") @db.Uuid
+  /// Its own customer. In a project it is null, because that of the project counts.
+  companyId   String?       @map("company_id") @db.Uuid
   trashedAt   DateTime?     @map("trashed_at") @db.Timestamptz(3)
   /// How much here could be news so far. Each such event or comment gets the next number.
   news        Int           @default(0)
@@ -1392,6 +1394,8 @@ model Issue {
   project   Project?        @relation(fields: [workspaceId, projectId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
   /// The migration sets only `milestoneId` to null when the milestone is deleted.
   milestone Milestone?      @relation(fields: [workspaceId, projectId, milestoneId], references: [workspaceId, projectId, id], onDelete: NoAction, onUpdate: NoAction)
+  /// The migration sets only `companyId` to null.
+  company   Company?        @relation(fields: [workspaceId, companyId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
   revisions IssueRevision[] @relation("history")
   events    WorkEvent[]
   labels    IssueLabel[]
@@ -1409,6 +1413,7 @@ model Issue {
   @@index([workspaceId, assigneeId])
   @@index([workspaceId, agentId])
   @@index([workspaceId, projectId, milestoneId])
+  @@index([workspaceId, companyId])
   @@map("issue")
 }
 
@@ -1529,11 +1534,15 @@ model Project {
   status      ProjectStatus
   startOn     DateTime?     @map("start_on") @db.Date
   targetOn    DateTime?     @map("target_on") @db.Date
+  /// Its customer, only of a project. It stays while the company is in Trash.
+  companyId   String?       @map("company_id") @db.Uuid
   trashedAt   DateTime?     @map("trashed_at") @db.Timestamptz(3)
 
   workspace  Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   /// The migration makes this key deferrable.
   lead       Actor?             @relation(fields: [workspaceId, leadId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  /// The migration sets only `companyId` to null.
+  company    Company?           @relation(fields: [workspaceId, companyId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
   milestones Milestone[]
   links      ProjectLink[]
   issues     Issue[]
@@ -1545,6 +1554,7 @@ model Project {
 
   @@id([workspaceId, id])
   @@index([workspaceId, leadId])
+  @@index([workspaceId, companyId])
   @@map("project")
 }
 
@@ -1862,6 +1872,8 @@ model Company {
   labels      CompanyLabel[]
   links       SalesLink[]
   events      WorkEvent[]
+  projects    Project[]
+  issues      Issue[]
 
   @@id([workspaceId, id])
   @@unique([workspaceId, domain])

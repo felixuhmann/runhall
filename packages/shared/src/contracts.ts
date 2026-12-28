@@ -615,10 +615,12 @@ export const lookup = z.discriminatedUnion("kind", [
     found: z.int().nullable(),
   }),
   z.object({ kind: z.literal("issue"), issue: issueName.nullable(), isDone: z.boolean() }),
+  /** `filter` is as for issues. */
   z.object({
     kind: z.literal("projects"),
     of: projectKind,
     query: z.string().nullable(),
+    filter: z.array(z.string()),
     found: z.int().nullable(),
   }),
   z.object({
@@ -1409,6 +1411,7 @@ export const problemCode = z.enum([
   "request_open",
   "page_loop",
   "issue_loop",
+  "customer_of_project",
   "wrong_account",
   "mail_failed",
   "invite_only",

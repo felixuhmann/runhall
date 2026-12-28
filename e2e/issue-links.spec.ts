@@ -23,6 +23,7 @@ async function addIssue(page: Page, workspace: string, title: string, body = "")
       parent: null,
       labelIds: [],
       assignment: null,
+      companyId: null,
     },
   );
   return number;

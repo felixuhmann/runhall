@@ -38,6 +38,17 @@ export function companyRecords(tx: Transaction, workspaceId: string) {
   return {
     live: () => rows(Prisma.sql`c."trashed_at" IS NULL`),
 
+    /** Those that a project or an issue has as customer, by name, without those in Trash. */
+    ofWork: () => tx.$queryRaw<Array<Named>>`
+      SELECT "id", "name" FROM "company"
+      WHERE "workspace_id" = ${workspaceId}::uuid AND "trashed_at" IS NULL AND "id" IN (
+        SELECT "company_id" FROM "project"
+        WHERE "workspace_id" = ${workspaceId}::uuid AND "trashed_at" IS NULL
+        UNION
+        SELECT "company_id" FROM "issue"
+        WHERE "workspace_id" = ${workspaceId}::uuid AND "trashed_at" IS NULL
+      ) ORDER BY lower("name"), "id"`,
+
     /** Also returns one in Trash. */
     find: async (id: string) => (await rows(Prisma.sql`c."id" = ${id}::uuid`))[0],
 

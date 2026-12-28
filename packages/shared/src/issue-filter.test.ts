@@ -15,7 +15,7 @@ import {
   todayIn,
 } from "./issue-filter.ts";
 import type { IssueArrangement, IssueFilter, Looker } from "./issue-filter.ts";
-import { issuePriority, issueStatus } from "./issue-contracts.ts";
+import { customerOf, issuePriority, issueStatus } from "./issue-contracts.ts";
 import type { IssueSummary } from "./issue-contracts.ts";
 import type { ProjectChoice } from "./project-contracts.ts";
 
@@ -32,20 +32,32 @@ const [mobile, web, old] = [
   "00000000-0000-4000-8000-0000000000a2",
   "00000000-0000-4000-8000-0000000000a3",
 ];
-const choice = (id: string, name: string, status: ProjectChoice["status"]): ProjectChoice => ({
+const [northstar, halden, unused] = [
+  "00000000-0000-4000-8000-0000000000e1",
+  "00000000-0000-4000-8000-0000000000e2",
+  "00000000-0000-4000-8000-0000000000e3",
+];
+const choice = (
+  id: string,
+  name: string,
+  status: ProjectChoice["status"],
+  companyId: string | null = null,
+): ProjectChoice => ({
   id,
   name,
   status,
   leadId: null,
+  companyId,
   milestones: [],
 });
 const projects = [
-  choice(mobile, "Mobile", "in_progress"),
-  choice(old, "Old", "completed"),
+  choice(mobile, "Mobile", "in_progress", northstar),
+  choice(old, "Old", "completed", unused),
   choice("00000000-0000-4000-8000-0000000000a4", "Shut", "canceled"),
   choice(web, "Web", "backlog"),
 ];
-const looker: Looker = { me: mira, today: "2027-01-06" };
+const byId = (all: Array<ProjectChoice>) => new Map(all.map((project) => [project.id, project]));
+const looker: Looker = { me: mira, today: "2027-01-06", projects: byId(projects) };
 const namesOf = (issues: Array<IssueSummary>) =>
   namesIn(
     issues,
@@ -60,8 +72,11 @@ const namesOf = (issues: Array<IssueSummary>) =>
     [
       { id: bug, name: "Bug" },
       { id: design, name: "Design" },
+      ...projects,
+      { id: northstar, name: "Northstar" },
+      { id: halden, name: "Halden Studio" },
+      { id: unused, name: "Zebra" },
     ],
-    projects,
   );
 const issue = (number: number, rest: Partial<IssueSummary> = {}): IssueSummary => ({
   id: `id-${number}`,
@@ -74,6 +89,7 @@ const issue = (number: number, rest: Partial<IssueSummary> = {}): IssueSummary =
   dueOn: null,
   labelIds: [],
   assignment: null,
+  companyId: null,
   parent: null,
   pointsTo: [],
   position: null,
@@ -87,7 +103,7 @@ const arrangement = (rest: Partial<IssueArrangement> = {}): IssueArrangement => 
   ...rest,
 });
 const shape = (issues: Array<IssueSummary>, rest: Partial<IssueArrangement> = {}) =>
-  arrange(issues, arrangement(rest), looker, namesOf(issues), projects).map(
+  arrange(issues, arrangement(rest), looker, namesOf(issues)).map(
     (group) => [group.key, group.issues.map(({ number }) => number)] as const,
   );
 const found = (issues: Array<IssueSummary>, filter: Partial<IssueFilter>, given = looker) =>
@@ -99,7 +115,7 @@ const days = (issues: Array<IssueSummary>, today: string, due: IssueFilter["due"
     matches(each, { ...noFilter, due }, { ...looker, today }) ? [each.dueOn] : [],
   );
 const order = (issues: Array<IssueSummary>, by: IssueArrangement["order"]) =>
-  flat(arrange(issues, arrangement({ order: by }), looker, namesOf(issues), projects)).map(
+  flat(arrange(issues, arrangement({ order: by }), looker, namesOf(issues))).map(
     ({ number }) => number,
   );
 
@@ -229,9 +245,7 @@ describe("groups", () => {
       ["none", [6]],
     ]);
     const called = (group: IssueArrangement["group"]) =>
-      arrange(issues, arrangement({ group }), looker, namesOf(issues), projects).map(
-        ({ name }) => name,
-      );
+      arrange(issues, arrangement({ group }), looker, namesOf(issues)).map(({ name }) => name);
     const given = [issue(3), issue(2, { agentId: scout }), issue(1, { agentId: cleo })];
     expect(shape(given, { group: "agent" })).toEqual([
       [cleo, [1]],
@@ -248,7 +262,7 @@ describe("groups", () => {
       ["none", [6, 4, 2]],
     ]);
     expect(
-      flat(arrange(issues, byLabel, looker, namesOf(issues), projects)).map(({ number }) => number),
+      flat(arrange(issues, byLabel, looker, namesOf(issues))).map(({ number }) => number),
     ).toEqual([5, 3, 6, 4, 2]);
   });
 });
@@ -276,6 +290,54 @@ describe("projects", () => {
   });
 });
 
+describe("the customer of an issue", () => {
+  const inProject = issue(5, within(mobile));
+  const inPlain = issue(4, within(web));
+  const own = issue(3, { companyId: halden });
+  const issues = [inProject, inPlain, own, issue(2), issue(1, { companyId: northstar })];
+
+  it("is that of its project, and without a project its own", () => {
+    const customers = issues.map((each) => customerOf(each, looker.projects));
+    expect(customers).toEqual([northstar, null, halden, null, northstar]);
+    // Nothing else counts in a project, also when that has no customer.
+    const both = { ...inPlain, companyId: halden };
+    expect(customerOf(both, looker.projects)).toBeNull();
+  });
+
+  it("follows the project at once, and leaves issues without one alone", () => {
+    const moved = byId([choice(mobile, "Mobile", "in_progress", halden)]);
+    expect(issues.map((each) => customerOf(each, moved))).toEqual([
+      halden,
+      null,
+      halden,
+      null,
+      northstar,
+    ]);
+  });
+
+  it("filters by one of several, or by none", () => {
+    expect(found(issues, { customer: [northstar] })).toEqual([5, 1]);
+    expect(found(issues, { customer: [halden, "none"] })).toEqual([4, 3, 2]);
+    expect(found(issues, { customer: [northstar], project: ["none"] })).toEqual([1]);
+  });
+
+  it("groups by name, and a board also offers those of open projects", () => {
+    const list = [
+      [halden, [3]],
+      [northstar, [5, 1]],
+      ["none", [4, 2]],
+    ];
+    expect(shape(issues, { group: "customer" })).toEqual(list);
+    expect(shape(issues, { group: "customer", layout: "board" })).toEqual(list);
+    // The one of a project that is completed is not offered.
+    expect(shape([own], { group: "customer", layout: "board" })).toEqual([
+      [halden, [3]],
+      [northstar, []],
+      ["none", []],
+    ]);
+  });
+});
+
 const pick = <Value>(values: ReadonlyArray<Value>, at: number) => values[at % values.length]!;
 
 it("shows the same issues in every grouping, order and layout", () => {
@@ -287,6 +349,7 @@ it("shows the same issues in every grouping, order and layout", () => {
       agentId: pick([null, cleo, scout, null], index),
       labelIds: pick([[], [bug], [design], [bug, design]], index),
       assignment: pick([null, { projectId: web, milestoneId: null }], index),
+      companyId: pick([halden, null, northstar], index),
       dueOn: pick([null, "2027-01-05", "2027-01-09"], index),
       position: pick([null, "5", "4"], index),
     }),
@@ -302,13 +365,7 @@ it("shows the same issues in every grouping, order and layout", () => {
     for (const group of issueGroup.options) {
       for (const order of issueOrder.options) {
         for (const layout of issueLayout.options) {
-          const groups = arrange(
-            issues,
-            { filters, group, order, layout },
-            looker,
-            names,
-            projects,
-          );
+          const groups = arrange(issues, { filters, group, order, layout }, looker, names);
           const shown = flat(groups).map(({ id }) => id);
           expect(shown).toHaveLength(expected.length);
           expect(new Set(shown)).toEqual(new Set(expected));

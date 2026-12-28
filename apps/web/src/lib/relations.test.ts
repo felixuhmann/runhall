@@ -14,6 +14,7 @@ const issue = (number: number, more: Partial<IssueSummary> = {}): IssueSummary =
   dueOn: null,
   labelIds: [],
   assignment: null,
+  companyId: null,
   position: null,
   parent: null,
   pointsTo: [],

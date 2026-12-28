@@ -45,9 +45,16 @@ import { codeOf } from "@/lib/api";
 import { CommentDrafts } from "@/lib/comments";
 import { issuePath, issuesPath, placeIn, startIn, titleOf, viewOf } from "@/lib/issues";
 import type { IssueAddress } from "@/lib/issues";
+import { customersPath } from "@/lib/customers";
 import { useKeys } from "@/lib/keys";
 import { projectsPath } from "@/lib/projects";
-import { issueQuery, markIssueSeen, trashedIssuesQuery, useTrashIssue } from "@/lib/queries";
+import {
+  companyQuery,
+  issueQuery,
+  markIssueSeen,
+  trashedIssuesQuery,
+  useTrashIssue,
+} from "@/lib/queries";
 import { LoadedScreen } from "@/routes/shell";
 
 const IssueEditor = lazy(() => import("@/components/editor/issue-editor"));
@@ -137,11 +144,17 @@ function IssueView({
   const list = useIssueList();
   /** The one whose issues it was opened from. It can be in another one by now. */
   const project = issue.projects.find(({ id }) => id === list.address.fromProject);
-  // Without a project that went to Trash, so that the way back leads to a list.
+  const { fromCompany } = list.address;
+  const { data: company } = useQuery({
+    ...companyQuery(workspace.id, fromCompany ?? ""),
+    enabled: fromCompany !== null,
+  });
+  // Without a project or a company that went to Trash, so that the way back leads to a list.
   const address = {
     ...list.address,
     view: viewOf(list.address),
     fromProject: project?.id ?? null,
+    fromCompany: company?.id ?? null,
   };
   const [draft, setDraft] = useState<IssueDraft | null>(null);
   const [hasText, setHasText] = useState(false);
@@ -172,9 +185,11 @@ function IssueView({
       trail={[
         project
           ? { label: "Projects", to: projectsPath(workspace.id) }
-          : { label: "Issues", to: issuesPath(workspace.id) },
+          : company
+            ? { label: "Companies", to: customersPath(workspace.id, "company") }
+            : { label: "Issues", to: issuesPath(workspace.id) },
         {
-          label: project ? project.name : titleOf(address, list.savedView),
+          label: (project ?? company)?.name ?? titleOf(address, list.savedView),
           to: issuesPath(workspace.id, address),
         },
       ]}

@@ -124,7 +124,12 @@ function Screens({ me }: { me: Me | null }) {
           <Route path="sales">
             <Route index element={<Navigate to="companies" replace />} />
             <Route path="companies" element={<CompaniesScreen />} />
-            <Route path="companies/:companyId" element={<CompanyScreen />} />
+            <Route path="companies/:companyId" element={<CompanyScreen tab="overview" />} />
+            <Route
+              path="companies/:companyId/projects"
+              element={<CompanyScreen tab="projects" />}
+            />
+            <Route path="companies/:companyId/issues" element={<CompanyScreen tab="issues" />} />
             <Route path="contacts" element={<ContactsScreen />} />
             <Route path="contacts/:contactId" element={<ContactScreen />} />
             <Route path="trash" element={<SalesTrash />} />

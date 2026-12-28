@@ -1,4 +1,4 @@
-import { createProjectInput, endpoints } from "@company/shared";
+import { createObjectiveInput, createProjectInput, endpoints } from "@company/shared";
 import type { CreateProjectInput, Objective, Project, ProjectKind } from "@company/shared";
 import { Plus } from "lucide-react";
 import { useState } from "react";
@@ -11,6 +11,7 @@ import { FormField } from "@/components/form-field";
 import { DayPicker } from "@/components/issues/pickers";
 import { LeadPicker, ProjectStatusPicker } from "@/components/projects/pickers";
 import { LeaveGuard } from "@/components/leave-guard";
+import { CustomerPicker, useCustomer } from "@/components/sales/pickers";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useFormDraft } from "@/hooks/use-form-draft";
@@ -22,17 +23,19 @@ import { useChange } from "@/lib/queries";
 
 interface New {
   kind: ProjectKind;
+  /** The customer that a project starts with. */
+  companyId?: string;
   onClose: () => void;
 }
 
-export function NewProjectDialog({ kind, onClose }: New) {
+export function NewProjectDialog({ kind, companyId, onClose }: New) {
   return (
     <FormDialog onClose={onClose} className="sm:max-w-xl">
       <DialogHeader>
         <DialogTitle>New {kind}</DialogTitle>
         <DialogDescription>Everyone can see the {kind} and its new home page.</DialogDescription>
       </DialogHeader>
-      <NewProjectForm kind={kind} onClose={onClose} />
+      <NewProjectForm kind={kind} {...(companyId ? { companyId } : null)} onClose={onClose} />
     </FormDialog>
   );
 }
@@ -44,9 +47,10 @@ const isAsSent = (made: Project | Objective, sent: CreateProjectInput) =>
   (made.lead?.userId ?? null) === sent.leadId &&
   made.status === sent.status &&
   made.startOn === sent.startOn &&
-  made.targetOn === sent.targetOn;
+  made.targetOn === sent.targetOn &&
+  (made.kind === "objective" || (made.company?.id ?? null) === sent.companyId);
 
-function NewProjectForm({ kind, onClose }: New) {
+function NewProjectForm({ kind, companyId, onClose }: New) {
   const { me, workspace } = useShell();
   const navigate = useNavigate();
   // The same for every try, so that sending again after a lost answer makes one.
@@ -57,14 +61,20 @@ function NewProjectForm({ kind, onClose }: New) {
     status: kind === "project" ? "backlog" : "in_progress",
     startOn: null,
     targetOn: null,
+    companyId: companyId ?? null,
   });
+  const customer = useCustomer(chosen.companyId);
   const [problem, setProblem] = useState<{ name?: string; summary?: string; form?: string }>({});
   const create = useChange(
     workspace.id,
     (input: CreateProjectInput): Promise<Project | Objective> =>
       kind === "project"
         ? call(endpoints.createProject, { workspaceId: workspace.id }, input)
-        : call(endpoints.createObjective, { workspaceId: workspace.id }, input),
+        : call(
+            endpoints.createObjective,
+            { workspaceId: workspace.id },
+            createObjectiveInput.parse(input),
+          ),
   );
   const draft = useFormDraft(
     Boolean(text.name || text.summary),
@@ -75,6 +85,7 @@ function NewProjectForm({ kind, onClose }: New) {
     const { data, error } = createProjectInput.safeParse({
       id,
       ...chosen,
+      companyId: customer.isGone ? null : chosen.companyId,
       name: text.name,
       summary: text.summary.trim() || null,
     });
@@ -170,6 +181,14 @@ function NewProjectForm({ kind, onClose }: New) {
             setChosen({ ...chosen, leadId });
           }}
         />
+        {kind === "project" ? (
+          <CustomerPicker
+            value={customer.isGone ? null : chosen.companyId}
+            onChange={(next) => {
+              setChosen({ ...chosen, companyId: next });
+            }}
+          />
+        ) : null}
         <DayPicker
           label="Start"
           value={chosen.startOn}
@@ -185,6 +204,12 @@ function NewProjectForm({ kind, onClose }: New) {
           }}
         />
       </fieldset>
+      {customer.isGone ? (
+        <ErrorText>
+          Someone moved the customer to Trash. Choose another one, or create the project without a
+          customer.
+        </ErrorText>
+      ) : null}
       {problem.form ? <ErrorText>{problem.form}</ErrorText> : null}
       <DialogFooter>
         <CancelButton isSaving={create.isPending} />

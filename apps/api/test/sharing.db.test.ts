@@ -340,6 +340,7 @@ describe.concurrent("sharing an Only me thread", () => {
         status: "backlog",
         startOn: null,
         targetOn: null,
+        companyId: null,
       },
     );
     const change = { property: "page", pageId };

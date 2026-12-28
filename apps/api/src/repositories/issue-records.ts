@@ -39,6 +39,8 @@ interface SummaryRow extends Omit<Properties, "assigneeId"> {
   labelIds: Array<string>;
   /** Null while the project is in Trash, although the row keeps both. */
   assignment: Assignment;
+  /** Its own customer. Null while that is in Trash, and in a project. */
+  companyId: string | null;
   position: string | null;
   id: string;
   number: number;
@@ -57,6 +59,8 @@ export interface Among {
 }
 
 interface IssueRow extends SummaryRow {
+  /** Its own customer, also in Trash. */
+  own: { id: string; name: string } | null;
   assigneeId: string | null;
   agent: NamedAgent | null;
   body: string;
@@ -95,14 +99,16 @@ const summary = Prisma.sql`${short}, i."priority"::text AS "priority", i."agent_
     WHERE il."workspace_id" = i."workspace_id" AND il."issue_id" = i."id" ORDER BY 1
   ) AS "labelIds", CASE WHEN project."id" IS NOT NULL THEN json_build_object(
     'projectId', i."project_id", 'milestoneId', i."milestone_id"
-  ) END AS "assignment"`;
+  ) END AS "assignment", CASE WHEN project."id" IS NULL THEN company."id" END AS "companyId"`;
 const current = Prisma.sql`
   "issue" i
   JOIN "issue_revision" r
     ON r."workspace_id" = i."workspace_id" AND r."issue_id" = i."id" AND r."number" = i."revision"
   LEFT JOIN "user" person ON person."id" = i."assignee_id"
   LEFT JOIN "project" ON project."workspace_id" = i."workspace_id" AND project."id" = i."project_id"
-    AND project."trashed_at" IS NULL`;
+    AND project."trashed_at" IS NULL
+  LEFT JOIN "company" ON company."workspace_id" = i."workspace_id" AND company."id" = i."company_id"
+    AND company."trashed_at" IS NULL`;
 
 const asAgent = Prisma.sql`
   json_build_object('id', agent."id", 'name', agent."name", 'face', agent."face")`;
@@ -161,6 +167,9 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
           CASE WHEN agent."id" IS NOT NULL THEN ${asAgent} END AS "agent", r."body", i."revision", coalesce(account."name", author."name") AS "savedBy",
           author."face" AS "savedByFace", r."author_id" AS "savedById", r."run_id" AS "runId",
           r."created_at" AS "savedAt", r."started_at" AS "startedAt", i."news", (
+            SELECT json_build_object('id', c."id", 'name', c."name") FROM "company" c
+            WHERE c."workspace_id" = i."workspace_id" AND c."id" = i."company_id"
+          ) AS "own", (
             SELECT json_build_object('following', f."following", 'seen', f."seen") FROM "issue_follower" f
             WHERE f."workspace_id" = i."workspace_id" AND f."issue_id" = i."id" AND f."user_id" = scope_user()
           ) AS "follower"
@@ -290,7 +299,8 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
         dueOn,
         labelIds,
         assignment,
-      }: { id: string; labelIds: Array<string>; assignment: Assignment } & Text & Properties,
+        companyId,
+      }: Pick<SummaryRow, "id" | "labelIds" | "assignment" | "companyId"> & Text & Properties,
     ) => {
       const { last: number } = await tx.issueCounter.upsert({
         where: { workspaceId },
@@ -307,6 +317,7 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
           priority,
           assigneeId,
           dueOn: dueOn && new Date(dueOn),
+          companyId,
           ...assignment,
         },
       });
@@ -345,8 +356,8 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
     },
 
     /**
-     * Without an assignment the row keeps the one it has. The project can be in Trash, and nobody
-     * would know that it is lost.
+     * Without an assignment or a customer the row keeps the one it has. The project or the company can
+     * be in Trash, and nobody would know that it is lost.
      */
     change: async (
       id: string,
@@ -354,7 +365,9 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
         dueOn,
         assignment,
         ...values
-      }: Properties & Pick<SummaryRow, "agentId" | "position"> & { assignment?: Assignment },
+      }: Properties &
+        Pick<SummaryRow, "agentId" | "position"> &
+        Partial<Pick<SummaryRow, "assignment" | "companyId">>,
     ) => {
       await tx.issue.updateMany({
         where: { workspaceId, id },
@@ -375,6 +388,42 @@ export function issueRecords(tx: Transaction, workspaceId: string) {
       await tx.$executeRaw`
         UPDATE "issue" SET "revision" = "revision"
         WHERE "workspace_id" = ${workspaceId}::uuid AND "id" = ANY(${ids}::uuid[])`;
+    },
+
+    /** Those that have this company as their own customer. */
+    ofCompany: async (companyId: string) =>
+      (
+        await tx.issue.findMany({
+          where: { workspaceId, companyId, trashedAt: null },
+          select: { id: true },
+        })
+      ).map(({ id }) => id),
+
+    /**
+     * For a project that comes back from Trash. Its customer counts again, so its issues lose the one
+     * that somebody gave them since, also those in Trash. Those that had another one say so. `customer`
+     * is that of the project, also in Trash. Needs the workspace alone.
+     */
+    followCustomer: async (
+      { id: actorId, runId }: Signer,
+      projectId: string,
+      customer: { id: string; name: string; isTrashed: boolean } | null,
+    ) => {
+      const to = customer && !customer.isTrashed ? { id: customer.id, name: customer.name } : null;
+      await tx.$executeRaw`
+        WITH own AS (
+          SELECT i."id", c."id" AS "companyId", c."name" FROM "issue" i
+          JOIN "company" c ON c."workspace_id" = i."workspace_id" AND c."id" = i."company_id"
+          WHERE i."workspace_id" = ${workspaceId}::uuid AND i."project_id" = ${projectId}::uuid
+        ), cleared AS (
+          UPDATE "issue" SET "company_id" = NULL
+          WHERE "workspace_id" = ${workspaceId}::uuid AND "id" IN (SELECT "id" FROM own)
+        )
+        INSERT INTO "work_event" ("workspace_id", "issue_id", "actor_id", "run_id", "kind", "detail")
+        SELECT ${workspaceId}::uuid, "id", ${actorId}::uuid, ${runId}::uuid, 'customer', jsonb_build_object(
+          'from', jsonb_build_object('id', "companyId", 'name', "name"),
+          'to', ${JSON.stringify(to)}::jsonb
+        ) FROM own WHERE "companyId" IS DISTINCT FROM ${customer?.id ?? null}::uuid`;
     },
 
     relate: async (relation: Relation) => {

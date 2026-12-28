@@ -319,7 +319,7 @@ function labelOf(lookup: Lookup): string {
         lookup.query === null
           ? `Looked through ${lookup.of}s`
           : `Searched ${lookup.of}s for “${lookup.query}”`;
-      return `${what}${counted(lookup.found, lookup.of, `${lookup.of}s`)}`;
+      return `${withFilter(what, lookup.filter)}${counted(lookup.found, lookup.of, `${lookup.of}s`)}`;
     }
     case "project":
       return lookup.project

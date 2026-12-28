@@ -57,6 +57,7 @@ async function desk() {
       status: "in_progress",
       startOn: null,
       targetOn: null,
+      companyId: null,
       ...input,
     } satisfies CreateProjectInput;
     return kind === "project"

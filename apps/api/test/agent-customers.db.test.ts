@@ -77,6 +77,7 @@ const addProject = (workspaceId: string, input: Partial<CreateProjectInput> = {}
       status: "backlog",
       startOn: null,
       targetOn: null,
+      companyId: null,
       ...input,
     },
   );
@@ -396,7 +397,7 @@ describe.concurrent("Trash", () => {
     const forAMonth = { name: "In Trash", value: "30 days. Anyone can restore it there." };
     await expect(contentOf(workspaceId, issue!.id)).resolves.toEqual({
       kind: "fields",
-      fields: [{ name: "Stays", value: "Its sub-issues" }, forAMonth],
+      fields: [forAMonth],
     });
     await expect(contentOf(workspaceId, company!.id)).resolves.toEqual({
       kind: "fields",

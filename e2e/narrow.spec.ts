@@ -76,6 +76,7 @@ test("long names fit a narrow screen, and the table keeps its headings", async (
       parent: null,
       labelIds: [],
       assignment: null,
+      companyId: null,
     },
   );
   const project = await addProject(page, workspace, {

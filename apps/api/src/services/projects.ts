@@ -20,6 +20,7 @@ import type { ProjectEvent, ProjectRow, ProjectValues } from "../domain/project.
 import { byPerson } from "../repositories/actor-records.ts";
 import type { Signer } from "../repositories/actor-records.ts";
 import type { WorkspaceRecords } from "../repositories/workspace-records.ts";
+import { chosenCustomer } from "./customers.ts";
 import { enter } from "./gate.ts";
 import { Problem } from "./problem.ts";
 import type { Actor, Runtime } from "./runtime.ts";
@@ -52,7 +53,7 @@ const valuesOf = ({ id, name, summary, lead, status, startOn, targetOn, latest }
 });
 function toProjectSummary(row: ProjectRow): ProjectSummary {
   const { milestoneDetails: _, ...counts } = countProject(row);
-  return { kind: "project", ...valuesOf(row), ...counts };
+  return { kind: "project", ...valuesOf(row), company: row.company, ...counts };
 }
 const toObjectiveSummary = (row: ProjectRow): ObjectiveSummary => ({
   kind: "objective",
@@ -66,6 +67,7 @@ const describeAs: {
   project: async ({ projects }, row) => ({
     kind: "project",
     ...valuesOf(row),
+    company: row.company,
     ...countProject(row),
     ...(await projects.links(row.id)),
     latest: (await projects.updates(row.id, 1))[0] ?? null,
@@ -190,6 +192,7 @@ export async function createWithHome<Kind extends ProjectKind>(
     throw new Problem("already_created");
   }
   await checkLead(records, input.leadId);
+  await chosenCustomer(records, input.companyId);
   const pageId = randomUUID();
   await records.pages.create(by, { id: pageId, parentId: null, title: input.name, body: "" });
   await projects.addHome(input.id, pageId);
@@ -322,6 +325,22 @@ export async function planProjectChange(
   if (input.property === "project") {
     return withPart((await isAsAsked(records, row, input)) ? null : input);
   }
+  if (input.property === "customer") {
+    const { from, to } = input;
+    const now = row.company?.id ?? null;
+    if (now === to) {
+      return null;
+    }
+    if (now !== from) {
+      throw new Problem("changed_elsewhere");
+    }
+    const old = await records.projects.customer(row.id);
+    const detail = {
+      from: old && { id: old.id, name: old.name },
+      to: await chosenCustomer(records, to),
+    };
+    return { row, values: { companyId: to }, events: [{ kind: "customer", detail }], part: null };
+  }
   const { property: kind, from, to } = input;
   const column = COLUMNS[kind];
   const now = row[column];
@@ -444,6 +463,9 @@ export async function setProjectTrashed(
       kind: isTrashed ? "trashed" : "restored",
       detail: {},
     });
+    if (!isTrashed) {
+      await records.issues.followCustomer(by, id, await projects.customer(id));
+    }
     await records.issues.touch(await projects.issueIds(id));
   }
 }

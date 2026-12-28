@@ -12,6 +12,7 @@ const described = {
   labels: [],
   project: null,
   milestone: null,
+  customer: null,
 };
 
 const signed = { by: "Ana", at: "2027-01-05T09:00:00.000Z" };
@@ -76,6 +77,12 @@ describe("a call about issues", () => {
     expect(inApp({ total: 1, issues: [{ ...described, project: "App" }] })).toMatchObject({
       filter: ["App", "No project"],
     });
+    const ofNorthstar = (output?: unknown) =>
+      lookupOf({ toolName: "find_issues", input: { customer: [app, "none"] } }, output);
+    expect(ofNorthstar()).toMatchObject({ filter: ["A customer", "No customer"] });
+    expect(
+      ofNorthstar({ total: 1, issues: [{ ...described, customer: "Northstar" }] }),
+    ).toMatchObject({ filter: ["Northstar", "No customer"] });
     expect(open()).toEqual({ kind: "issue", issue: null, isDone: false });
     expect(open(opened)).toEqual({
       kind: "issue",

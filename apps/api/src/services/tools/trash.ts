@@ -2,7 +2,7 @@ import { TRASH_DAYS, issueKey, uuid } from "@company/shared";
 import type { TrashItem } from "@company/shared";
 import { z } from "zod";
 import type { MovedItem } from "../../domain/customer-tools.ts";
-import { listOf } from "../../domain/names.ts";
+import { ended, listOf } from "../../domain/names.ts";
 import type { Signer } from "../../repositories/actor-records.ts";
 import type { WorkspaceRecords } from "../../repositories/workspace-records.ts";
 import { setCustomerTrashed, trashedCustomers } from "../customers.ts";
@@ -29,6 +29,8 @@ interface Found {
   move: (by: Signer, isTrashed: boolean) => Promise<void>;
   /** The contacts that a company takes along or brings back. */
   along: Array<Named>;
+  /** What a move leaves as it is. The contacts have a line of their own. */
+  stays: string | null;
 }
 /** What has this ID, or the issue with this key. Also in Trash. */
 async function find(records: WorkspaceRecords, kind: Kind, given: string): Promise<Found | null> {
@@ -41,6 +43,9 @@ async function find(records: WorkspaceRecords, kind: Kind, given: string): Promi
           item: { kind, number: row.number, key: issueKey(prefix, row.number), title: row.title },
           isTrashed: row.trashedAt !== null,
           along: [],
+          stays: (await records.issues.relations(row.number)).some(({ side }) => side === "child")
+            ? "Its sub-issues"
+            : null,
           move: (by, to) => setIssueTrashed(records, by, row.number, to),
         }
       : null;
@@ -64,9 +69,14 @@ async function find(records: WorkspaceRecords, kind: Kind, given: string): Promi
       : isTrashed
         ? (await contacts.trashed()).filter(({ withCompany }) => withCompany?.id === id)
         : await contacts.ofCompany(id);
+  const isCustomerOfWork =
+    kind === "company" && (await companies.ofWork()).some((company) => company.id === id);
   return {
     item: { kind, id, name: row.name },
     isTrashed,
+    stays: isCustomerOfWork
+      ? "Its projects and issues, without a customer until it is restored"
+      : (STAYS[kind] ?? null),
     along: along.map(({ id: contactId, name }) => ({ id: contactId, name })),
     move: (by, to) =>
       isCustomer
@@ -98,9 +108,7 @@ const called = (item: TrashItem) =>
   item.kind === "issue"
     ? `the issue ${item.key} “${item.title}”`
     : `the ${item.kind} “${item.name}”`;
-/** What a move leaves as it is. A company has a line of its own for its contacts. */
 const STAYS: Partial<Record<Kind, string>> = {
-  issue: "Its sub-issues",
   project: "Its issues and its pages",
   objective: "Its projects and its home page",
 };
@@ -124,12 +132,11 @@ const plan =
         `There is no ${kind} “${id}” in Trash. ${items.length > 0 ? `In Trash are ${listOf(items)}.` : `No ${kind} is there.`}`,
       );
     }
-    const { item, along, move } = found;
+    const { item, along, stays, move } = found;
     const name = called(item);
     if (found.isTrashed === isTrashed) {
       return refused(`This ${kind} is ${isTrashed ? "in Trash already" : "not in Trash"}.`);
     }
-    const stays = STAYS[kind];
     return {
       title: isTrashed ? `Move ${name} to Trash` : `Restore ${name}`,
       content: {
@@ -149,7 +156,7 @@ const plan =
         await move(signerOf(call), isTrashed);
         const others = along.length > 0 ? ` with ${namesOf(along)}` : "";
         const output: MovedItem = {
-          text: isTrashed ? `Moved ${name} to Trash${others}.` : `Restored ${name}${others}.`,
+          text: ended(isTrashed ? `Moved ${name} to Trash${others}` : `Restored ${name}${others}`),
           item,
         };
         return { output, isDone: true };

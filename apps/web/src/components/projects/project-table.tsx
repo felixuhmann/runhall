@@ -1,4 +1,4 @@
-import { leadName, noLead, projectStatusName } from "@company/shared";
+import { NO_CUSTOMER, leadName, noLead, projectStatusName } from "@company/shared";
 import type { ObjectiveSummary, ProjectKind, ProjectSummary } from "@company/shared";
 import { Box, Goal } from "lucide-react";
 import type { ReactNode } from "react";
@@ -7,6 +7,7 @@ import { AssigneeIcon } from "@/components/issues/icons";
 import { ProjectProgress } from "@/components/projects/project-progress";
 import { ProjectStatusIcon } from "@/components/projects/project-status";
 import { LatestHealth } from "@/components/projects/updates";
+import { CustomerLink } from "@/components/sales/customer-table";
 import {
   Table,
   TableBody,
@@ -42,6 +43,9 @@ export function ProjectTable<It extends Row>({
             <TableHead className="w-full">Name</TableHead>
             <TableHead className="hidden @2xl:table-cell">Health</TableHead>
             <TableHead>Status</TableHead>
+            {kind === "project" ? (
+              <TableHead className="hidden @4xl:table-cell">Customer</TableHead>
+            ) : null}
             <TableHead className="hidden @4xl:table-cell">{leadName[kind]}</TableHead>
             <TableHead>Progress</TableHead>
             <TableHead className="hidden @4xl:table-cell">Target</TableHead>
@@ -71,6 +75,7 @@ function ProjectRow({ row, menu }: { row: Row; menu: ReactNode }) {
   const Icon = kind === "project" ? Box : Goal;
   const isCounted = kind === "project" || progress.of > 0;
   const below = [
+    ...(kind === "project" && row.company ? [row.company.name] : []),
     lead ? `${leadName[kind]}: ${lead.name}` : noLead[kind],
     ...(targetOn ? [formatDay(targetOn)] : []),
     ...(kind === "project" ? [countIssues(row.issueCount)] : []),
@@ -115,6 +120,15 @@ function ProjectRow({ row, menu }: { row: Row; menu: ReactNode }) {
           </span>
         </span>
       </TableCell>
+      {kind === "project" ? (
+        <TableCell className="hidden @4xl:table-cell">
+          {row.company ? (
+            <CustomerLink kind="company" {...row.company} />
+          ) : (
+            <span className="text-muted-foreground">{NO_CUSTOMER}</span>
+          )}
+        </TableCell>
+      ) : null}
       <TableCell className="hidden @4xl:table-cell">
         <span className="flex items-center gap-2">
           <AssigneeIcon name={lead?.name} />

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   activityLine,
+  customerName,
   day,
   instant,
   lastEdit,
@@ -14,6 +15,7 @@ import {
   workPerson,
 } from "./contracts.ts";
 import { projectChoice } from "./project-contracts.ts";
+import type { ProjectChoice } from "./project-contracts.ts";
 import { namedAgent } from "./skill-contracts.ts";
 
 export const issueStatus = z.enum([
@@ -133,10 +135,21 @@ export const issueSummary = z.object({
   labelIds: z.array(id),
   /** Null also while its project is in Trash. */
   assignment,
+  /** The customer it has without a project. `customerOf` says which one counts. */
+  companyId: id.nullable(),
   /** Null until someone placed it by hand. */
   position: position.nullable(),
 });
 export type IssueSummary = z.infer<typeof issueSummary>;
+
+/**
+ * The customer of an issue is that of its project, also when that has none. Without a project it is
+ * the one that the issue has itself. One in Trash is no customer until it is restored.
+ */
+export const customerOf = (
+  { assignment: place, companyId }: Pick<IssueSummary, "assignment" | "companyId">,
+  projects: ReadonlyMap<string, Pick<ProjectChoice, "companyId">>,
+): string | null => (place ? (projects.get(place.projectId)?.companyId ?? null) : companyId);
 
 export const placement = z
   .object({ project: projectName, milestone: projectName.nullable() })
@@ -171,6 +184,12 @@ export const issueActivity = z.discriminatedUnion("kind", [
   activityLine.extend({ kind: z.literal("label"), label, added: z.boolean() }),
   /** With the names they had then. */
   activityLine.extend({ kind: z.literal("project"), from: placement, to: placement }),
+  /** With the names they had then. Another customer of its project leaves no line here. */
+  activityLine.extend({
+    kind: z.literal("customer"),
+    from: customerName.nullable(),
+    to: customerName.nullable(),
+  }),
   /** `who` was assigned and left the workspace. */
   activityLine.extend({ kind: z.literal("assignee_left"), who: workPerson }),
   /** The other issue became this to it, or stopped being it. */
@@ -215,6 +234,8 @@ export const issue = issueSummary.extend({
   /** All of the workspace, and all projects that are not in Trash, so that an issue can be read alone. */
   labels: z.array(label),
   projects: z.array(projectChoice),
+  /** That of `customerOf`. */
+  customer: customerName.nullable(),
   activity: z.array(issueActivity),
   /** In both directions, without issues in Trash. */
   relations: z.array(issueRelation),
@@ -237,6 +258,8 @@ export const createIssueInput = pageTextInput.extend({
   parent: issueNumber.nullable(),
   labelIds: z.array(id),
   assignment,
+  /** Only without a project, because the customer of a project counts for all its issues. */
+  companyId: id.nullable(),
 });
 export type CreateIssueInput = z.infer<typeof createIssueInput>;
 /** `baseRevision` is the revision the writer started from. */
@@ -249,6 +272,8 @@ const groupChanges = [
   /** Adds a label, removes one or puts one in the place of another. Leaves all others alone. */
   z.object({ property: z.literal("label"), from: id.nullable(), to: id.nullable() }),
   z.object({ property: z.literal("project"), from: assignment, to: assignment }),
+  /** Answers `customer_of_project` for an issue in a project that has another customer. */
+  z.object({ property: z.literal("customer"), from: id.nullable(), to: id.nullable() }),
 ] as const;
 const groupChange = z.discriminatedUnion("property", groupChanges);
 export type GroupChange = z.infer<typeof groupChange>;
